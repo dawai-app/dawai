@@ -1,0 +1,43 @@
+# How dawai looks
+
+The code is in [app/look](../app/look/index.ts). To see every control moving, run `npm run gallery` in `app/`. To change anything here, ask the chief designer.
+
+## Four rules
+
+They hold on every screen, so a person learns them once.
+
+| | Says | So |
+|---|---|---|
+| **Colour** | which track | Nothing else has one: not buttons, macros, agents or the playhead |
+| **Brightness** | it's sounding | A playing clip is filled with its track's full colour. At rest it's deep and dim. The rest of the app stays quiet |
+| **Shape** | who | You are a circle. Each agent gets the next shape: triangle, square, diamond. The name is always beside it |
+| **Dashes** | it hasn't happened yet | Waiting changes, queued clips, the rest of a ramp, a cable being drawn |
+
+One colour stands outside them: **red**, for recording, clipping and failure. A word always says which.
+
+## Everything else
+
+- **Ground:** dark bottle green, with clips like printed labels: flat, square, no shine or shadow. Only things that float have a shadow.
+- **Tracks** get 12 colours in turn, then they repeat. The first eight are the easiest to tell apart.
+- **Lettering:** Archivo, which comes with the app. 13 for most things, 12 for values and notes, 14 and wide for track names, 22 for the song's position. Nothing is smaller than 12.
+- **One bright button** in each area. Selected is only a little lighter than the rest.
+- **Off, stopped, undone, missing and failed are said in words.** Never by colour or striking through alone.
+- **Undo** is only on edits to the song. What someone performed is one dim line.
+- **Selected things that are drawn** have a solid pale edge. The keyboard's place is four corners.
+- **Cables** go behind boxes. Sound is thick, in its track's colour, and dim when silent. Controls are thin and pale. A trigger is thin, in the colour of the track it listens to.
+- **Filled or hollow shape:** in the top bar, filled is working now and hollow is connected. In lists they're all filled.
+- **Sizes:** at least 24 px to press, except notes and points in an editor, which the keyboard reaches too.
+- **Between controls:** 4, 8, 12, 16 or 24 px.
+
+A check fails when text is hard to read or under 12 px, when something is too small to press, when the keyboard can't reach it, or when focus doesn't show.
+
+## Pictures
+
+![Colour, lettering, buttons and fields](look/colour-and-buttons.png)
+![Knobs, levels, amounts and readings](look/knobs-and-levels.png)
+![Clips, nodes, cables and samples](look/clips-and-nodes.png)
+![Who, lists, messages, empty and failed](look/lists-and-messages.png)
+
+## What else was tried
+
+Two other looks were drawn on the same three screens. A neutral mid grey was clear, but looked like every other music app. A plum one with outlined clips was lively, but the outlines competed with the notes. The clickable design's amber was both "selected" and an agent, and close to a track.
