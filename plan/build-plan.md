@@ -29,7 +29,7 @@
 | **Awkward cases work** | A clip's automation over the arrangement's; editing an instrument under held notes; a person editing something an agent has waiting; a sampled instrument that's still loading | Tester |
 | **Easy to extend** | An agent new to the code adds an effect with a trigger input as one file | Tester |
 | **Quick** | The full check is within its limit | Tester |
-| **Music** | From 10 tries by fresh agents on fixed briefs, the owner would keep at least 7 | Owner |
+| **Music** | From 10 tries by fresh agents on [fixed briefs](music-briefs.md), the owner would keep at least 7 | Owner |
 | **Feel** | The owner wants to keep using it | Owner |
 
 The Tester tries the first five as soon as there's enough to try, and repeats them every night. Problems with the core are cheapest to fix early.
