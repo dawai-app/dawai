@@ -12,16 +12,19 @@ node! {
         release:   Ms(5.0..2000.0)   = 120.0, "How quickly it lets go.";
         makeup:    Db(0.0..24.0)     = 0.0,   "Turns the result back up.";
     }
+    shows: {
+        turned_down: Db, "How far it's turning down now.";
+    }
 }
 
-struct State<const V: usize> {
+pub struct State<const V: usize> {
     rate: SampleRate,
     /// How far it's turned down now, in dB.
     cut: Wide<V>,
 }
 
 impl<const V: usize> Node<V> for State<V> {
-    type Settings = Settings<V>;
+    type Settings<'a> = Settings<'a, V>;
 
     fn new(rate: SampleRate) -> Self {
         State { rate, cut: Wide::ZERO }
@@ -39,6 +42,7 @@ impl<const V: usize> Node<V> for State<V> {
             self.cut = self.cut + (want - self.cut) * speed;
             io.sound[i] = io.sound[i] * (set.makeup.at(i) - self.cut).from_db();
         }
+        io.show(Shows::turned_down, self.cut);
     }
 }
 
@@ -48,4 +52,5 @@ fn the_trigger_turns_the_sound_down() {
     assert_near(quiet.level(), 0.05); // below the threshold: untouched
     let pushed = quiet.trigger(1.0); // 18 dB over, at 4:1
     assert_near(pushed.level(), 0.05 * 10f32.powf(-13.5 / 20.0));
+    assert_near(pushed.play(4.0).shown[0], 13.5);
 }

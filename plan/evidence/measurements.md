@@ -86,3 +86,17 @@ Electron with GPU drawing scrolled a 2,000-clip timeline at 120 frames a second.
 ## Node files as they'll be written ([code](experiments/example-nodes/))
 
 The two examples in [node-files.md](../node-files.md) build and pass their tests: 53 lines for the LFO and 51 for the compressor, tests included. Three deliberate faults, tried once by hand, were all noticed: an LFO that ignores jumps, an LFO that ignores a setting, and a compressor that ignores its trigger.
+
+## The fuller node kit ([code](experiments/example-nodes/))
+
+22 December 2026, in the sandbox. Six more nodes were added to those two: a saw, an envelope, a filter, a sampler, a limiter and a stutter, 49 to 76 lines each with tests. The LFO and compressor are now 54 and 56.
+
+| Measured | Result |
+|---|---|
+| Edit one node, all tests pass | 0.6 s |
+| Five stereo nodes, eight voices together, filter moved every sample | 12.3 ns per voice per sample |
+| Of which: envelope, LFO, each saw, filter | 1.5, 0.2, 2.9, 4.8 ns |
+
+This isn't comparable with the voice at the top of this page: that one was mono, on the Mac, and built for its processor.
+
+**Twelve deliberate faults.** The tests noticed ten. A fill starting up to a block early, and a list value that did nothing, got past them. A check was added for each, and both are now noticed.
