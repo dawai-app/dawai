@@ -56,8 +56,9 @@ The other five epics each have a lead, an architect and a designer. They:
 
 **Builders are limited by the Mac.** It copes with about three heavy builds at once, or five or six on nodes. aaw has no setting for that, so the coordinator shares them out. The core gets them first.
 
-**Models.** Claude only. The lead picks one for each ticket.
-- **Sonnet 5.6:** small and medium changes, and anything simple.
+**Models.** Claude only. A builder runs on Opus 5.6 unless its lead picks Sonnet 5.6.
+- **Opus 5.6, always:** every builder on the core, and on setting up the project, its checks and its tools, however small the ticket. The owner decided this, to lay good foundations.
+- **Sonnet 5.6:** in the other epics, small and medium changes, and anything simple.
 - **Opus 5.6:** everything else, including both chiefs. It's the top model used.
 
 **Where they run.** Everyone works in aaw's sandboxes except the Tester, who needs real sound and the real window. A worker on the Mac itself can reach all the owner's files, so it's only that one.
