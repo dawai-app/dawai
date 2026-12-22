@@ -4,7 +4,7 @@ import {
   Actions, ActionsAt, Amount, Blank, Box, Button, Cable, Choices, ClipTile, CopyBox, Drawing, DropHere, Field, Heading, Knob, Launch, Level, List, Mark, Menu, Mute, Notice,
   PastLine, PickBar, Popover, Progress, Reading, Rename, Row, SettingRow, Solo, WaitingLabel, Waveform, Who, colours, drawGrid, drawNotes, drawPlace, drawPlayhead,
   drawSelected, keys, trackColours, trackPaint, trackVars, useArrows, type KnobProps,
-} from "../index.ts";
+} from "../look/index.ts";
 import { bass, beat, chords, hats, kick, moss, pico, you } from "./song.ts";
 
 const nothing = () => {};

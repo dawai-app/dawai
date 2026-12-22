@@ -89,19 +89,19 @@
 .strip { display: flex; gap: 7px; min-width: 0; }
 .strip .level .slot { height: 88px; }
 .strip > div:last-child { display: grid; gap: 4px; align-content: start; justify-items: start; min-width: 0; font-size: var(--text-small); line-height: 1.25; }
-.strip .level .clipped { top: 0; left: 0; }
+.strip .level .clipped { top: 0; left: -3px; padding: 0 2px; min-width: 26px; }
 
 /* Sound */
 .sound { flex: 1; }
 .sound-rows { position: relative; min-height: 100%; display: flex; flex-direction: column; justify-content: space-between; padding: 6px 4px 6px 26px; }
 .sound-row { position: relative; flex: 1; min-height: 50px; display: flex; align-items: center; gap: 16px; }
-.sound-row::before { content: ""; position: absolute; z-index: 0; left: 20px; right: 20px; top: 50%; height: 3px; margin-top: -1.5px; background: var(--track); }
-.sound-row.silent::before { background: var(--rest); }
+.sound-row > .wire { position: absolute; z-index: 0; left: 20px; right: 20px; top: 50%; height: 3px; margin-top: -1.5px; background: var(--track); }
+.sound-row.silent > .wire { background: var(--rest); }
 .source { position: relative; z-index: 1; flex: none; width: 176px; height: 36px; display: grid; grid-template-columns: 62px 1fr; align-items: center; gap: 6px; padding: 4px 8px 4px 10px; background: var(--rest); text-align: left; }
 .source.playing { background: var(--track); color: var(--dark); }
 .source b { font-stretch: var(--width-wide); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .source canvas { height: 24px; }
-.sound-row.selected .source { outline: 2px solid var(--ink); outline-offset: 2px; }
+.sound-row.selected::after { content: ""; position: absolute; left: -10px; top: 50%; width: 3px; height: 36px; margin-top: -18px; background: var(--ink); }
 .row-nodes { display: flex; align-items: center; gap: 14px; }
 .out { position: relative; z-index: 1; width: 128px; margin-left: auto; padding: 2px 8px; background: var(--ground); }
 .sound-row > .row-nodes { flex: 1; min-width: max-content; }

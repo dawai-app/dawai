@@ -217,6 +217,7 @@ function SoundRow({ song, now, act, track: t, selected, onSelect }: { song: Song
   const clip: Clip | undefined = sounding(t, now.beat()), arrows = useArrows<HTMLDivElement>("row"), paint = trackPaint(t.colour)[clip ? "lit" : "rest"];
   return (
     <div className={"sound-row" + (selected ? " selected" : "") + (clip ? "" : " silent")} style={trackVars(t.colour)} data-track={t.id}>
+      <i className="wire" />
       <button type="button" className={"source" + (clip ? " playing" : "")} aria-pressed={selected} aria-label={`${t.name}: ${clip ? clip.name : "silent"}`} onClick={() => onSelect("Notes")}>
         <b>{t.name}</b>
         <Drawing draw={(c, w, h) => {

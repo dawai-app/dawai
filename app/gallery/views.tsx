@@ -1,8 +1,8 @@
 // The three views with made-up songs, in every state: ?view=Clips&state=full&open=bass&tab=Sound&still
 import { useMemo, useState } from "react";
-import type { Act, Clip, Node, Now, Song, Tab, Track, View } from "../../views/model.ts";
-import { sounding } from "../../views/model.ts";
-import { Window } from "../../views/window.tsx";
+import type { Act, Clip, Node, Now, Song, Tab, Track, View } from "../views/model.ts";
+import { sounding } from "../views/model.ts";
+import { Window } from "../views/window.tsx";
 import { bass, chords, drums, hats, kick, moss, pico, still, tune, you } from "./song.ts";
 
 const ask = new URLSearchParams(location.search), state = ask.get("state") ?? "usual";

@@ -113,7 +113,8 @@ export function cablePath(a: Point, b: Point, down = false) {
   const pull = Math.max(20, Math.abs(down ? b.y - a.y : b.x - a.x) * 0.5);
   if (!down) return `M${a.x} ${a.y}C${a.x + pull} ${a.y} ${b.x - pull} ${b.y} ${b.x} ${b.y}`;
   const way = b.y > a.y ? pull : -pull;
-  if (b.x - a.x > 200) return `M${a.x} ${a.y}C${a.x + (b.x - a.x) * 0.6} ${a.y} ${b.x} ${b.y - 60} ${b.x} ${b.y}`;
+  // From far to the left it leaves sideways. To something higher up it comes from below, behind the box.
+  if (b.x - a.x > 200) return `M${a.x} ${a.y}C${a.x + (b.x - a.x) * 0.6} ${a.y} ${b.x} ${b.y + (b.y > a.y ? -60 : 60)} ${b.x} ${b.y}`;
   return `M${a.x} ${a.y}C${a.x} ${a.y + way} ${b.x} ${b.y - way} ${b.x} ${b.y}`;
 }
 

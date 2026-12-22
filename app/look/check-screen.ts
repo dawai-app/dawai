@@ -16,16 +16,32 @@ export async function problems(page: Page): Promise<string[]> {
 async function readable(page: Page) {
   await page.evaluate(axe);
   return page.evaluate(async () => {
-    type Found = { id: string; help: string; nodes: { html: string; any: { message: string; data?: { messageKey?: string } }[] }[] }[];
-    const { axe } = window as unknown as { axe: { run: (options: object) => Promise<{ violations: Found; incomplete: Found }> } };
-    const all = await axe.run({ runOnly: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"] });
-    const say = (help: string, n: Found[0]["nodes"][0]) => `${help}: ${n.html.slice(0, 140)} ${n.any[0]?.message ?? ""}`;
-    const found = all.violations.flatMap((v) => v.nodes.map((n) => say(v.help, n)));
-    // Lettering whose contrast it couldn't work out. What's scrolled or folded away is judged where it shows,
-    // and a tick or a cross isn't lettering.
-    for (const v of all.incomplete) if (v.id === "color-contrast") for (const n of v.nodes) {
-      if (!["outsideViewport", "elmPartiallyObscured", "shortTextContent", "nonBmp"].includes(n.any[0]?.data?.messageKey ?? "")) found.push(say("Can't tell whether this is readable", n));
+    interface Fault { html: string; element: HTMLElement; any: { message: string; data?: { messageKey?: string } }[] }
+    interface Ran { violations: { id: string; help: string; nodes: Fault[] }[]; incomplete: { id: string; help: string; nodes: Fault[] }[] }
+    const { axe } = window as unknown as { axe: { run: (where: unknown, options: object) => Promise<Ran> } };
+    const run = async (where: unknown) => {
+      const all = await axe.run(where, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"], elementRef: true });
+      // Lettering whose contrast it can't work out is a fault too. A tick or a cross isn't lettering.
+      const unsure = all.incomplete.filter((v) => v.id === "color-contrast").map((v) => ({ ...v, help: "Can't tell whether this is readable" }));
+      return [...all.violations, ...unsure].flatMap((v) => v.nodes.map((n) => ({ n, key: n.any[0]?.data?.messageKey ?? "", says: `${v.help}: ${n.html.slice(0, 140)} ${n.any[0]?.message ?? ""}` })))
+        .filter((f) => !["shortTextContent", "nonBmp"].includes(f.key));
+    };
+    const hidden = (f: { key: string }) => /outsideViewport|bgOverlap|bscur/.test(f.key);
+    const first = await run(document), found = first.filter((f) => !hidden(f)).map((f) => f.says), moved = new Map<Element, [number, number]>();
+    // Scrolled away, or under something that stays put while the rest scrolls: judge it where it shows. Each is
+    // brought to the middle in turn, unless it could already be judged beside an earlier one.
+    let left = [...new Set(first.filter(hidden).map((f) => f.n.element))];
+    while (left.length) {
+      const middle = left[0]!;
+      for (let x = middle.parentElement; x; x = x.parentElement) if (!moved.has(x)) moved.set(x, [x.scrollLeft, x.scrollTop]);
+      middle.scrollIntoView({ block: "center", inline: "center" });
+      const here = left.filter((e) => { const r = e.getBoundingClientRect(); return e === middle || (r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth); });
+      const again = await run(here);
+      found.push(...again.filter((f) => !hidden(f) || f.n.element === middle).map((f) => f.says));
+      const later = new Set(again.filter(hidden).map((f) => f.n.element));
+      left = left.filter((e) => e !== middle && (!here.includes(e) || later.has(e)));
     }
+    moved.forEach(([x, y], e) => e.scrollTo(x, y));
     const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     while (walk.nextNode()) {
       const e = walk.currentNode.parentElement!;
