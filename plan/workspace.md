@@ -13,7 +13,7 @@ Owner ── Assistant
                  │     ├── Architect  how this epic is built
                  │     ├── Designer   this epic's screens
                  │     └── Builder + Reviewer, a pair for each ticket
-                 ├── Tester           tests from the plan, nightly check, the real Mac
+                 ├── Tester           tests from the plan, deep check, the real Mac
                  └── Player           makes music with dawai, reports what got in the way
 ```
 
@@ -47,7 +47,7 @@ Only the building has to wait for the core. The planning doesn't.
 | **Chief designer** | The look, the shared controls and all three views |
 | **Core lead** | Builds the core with its builders and reviewers |
 | **Other leads** | Plan their epics with their architect and designer: screens, tickets, order. They say early if the core won't give them what they need |
-| **Tester** | The checks, the nightly run and the first tests |
+| **Tester** | The checks, the deep check and the first tests |
 | **Player** | Writes the fixed music briefs, then tries the tools as soon as they answer |
 
 So every epic has tickets ready the moment the core can carry them.
@@ -78,26 +78,26 @@ Everything is checked on this Mac. GitHub Actions isn't used.
 |---|---|---|
 | **Quick** | While building. Only what the change can affect | 30 s, or 5 s for one node |
 | **Full** | Before every merge | 2 min |
-| **Deep** | Every night. Long playback, thousands of random sessions, the real window and sound | 1 hour |
+| **Deep** | When someone starts it. Long playback, thousands of random sessions, the real window and sound | 1 hour |
 
 - **The limit is itself a check.** A change that breaks it doesn't merge. Raising it needs the chief architect's written reason.
-- **Tests aren't deleted to save time.** They get faster or move to the night.
+- **Tests aren't deleted to save time.** They get faster or move to the deep check.
 - **A test that sometimes fails is a bug,** with a ticket. It isn't quietly run again.
-- A fault found at night becomes a ticket and a small, fast test.
+- A fault found by the deep check becomes a ticket and a small, fast test.
 
 **A rule that can be checked should be a check,** not a sentence in a worker's instructions.
 
 ## What reaches the owner
 
 - **When there's something new worth hearing or trying,** a message saying what it is and how to open it.
-- **Once a day,** a short note: what's newly possible, what's stuck, and how long the checks take.
+- **When it's asked for,** a short note: what's newly possible, what's stuck, and how long the checks take.
 - **Real questions only:** anything that changes what dawai is, anything that costs money, whether it's finished, and anything that would let workers reach more than they can now. A lead or chief decides everything else. The assistant decides when a rule should change, and anything they can't settle. A question never stops other work.
 
 ## Before building starts
 
 1. This plan is in the repository. Workers can't message another workspace, so everything they need has to be there.
 2. Every kind of worker is set up, with a short skill and only the access it needs. The GitHub key works on this repository and its board only.
-3. The nightly check and the daily note are scheduled.
+3. Nothing is scheduled. The owner chose that for now, so the deep check and the note to the owner run when someone starts them.
 4. The checks and the setup script for new workers are in place.
 5. **A rehearsal has passed.** One tiny change goes all the way through. A failing test and a slow test are each tried once, and must be stopped.
 6. The usage reset has happened, the Mac is plugged in and kept awake, and no other workspace is building.
