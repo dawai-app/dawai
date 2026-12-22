@@ -3,7 +3,7 @@
 
   ./check quick   while building: only the steps this branch's changes can affect
   ./check full    before a merge: every quick and full step
-  ./check deep    every night: everything
+  ./check deep    when someone starts it: everything
 
 A step is any executable file in checks/quick, checks/full or checks/deep. It passes when it exits 0.
 A quick step can say which files it is about, in a comment in its first 10 lines:
