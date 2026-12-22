@@ -33,7 +33,7 @@ const who=B('Everyone ▾'),log=(b,r=who)=>S('What’s happened',b,r),rail=(...b
 const C=(t,d,b)=>`<div><p class="cap"><b>${t}</b>${d}</p>${b}</div>`,tag=(n,s='',x='')=>`<span class="tag ${n} ${s}">${G(n)}${n}${x?` <small>${x}</small>`:''}</span>`;
 const plus=B('+','').replace('<button','<button aria-label="Connect an agent"'),rest=B('Stop agents','')+B('Keep what I’m hearing',''),bar=b=>`<div class="bar">${b}${rest}</div>`;
 const a=L('Moss','made the bass answer the kick','bars 17–32'),b=L('Pico','wrote “Offbeat” for Hats','Clips'),c=L('You','turned the Bass cutoff down'),d=L('Moss','built Dust from your rain recording'),e=P('You','launched row 1 at bar 18');
-const cmd='<div class="code">claude mcp add --transport http dawai http://localhost:PORT/mcp</div>';
+const cmd='<div class="code">claude mcp add --scope user --transport http dawai http://localhost:PORT/mcp</div>';
 const steps=(x)=>`<div class="box"><p><b>${x}</b></p><p>1. In Terminal, run this once:</p>${cmd}<div class="row">${B('Copy')}${B('Other apps')}</div><p>2. Start Claude Code and ask for something, such as “make a dark 4 bar groove in dawai”.</p><p class="d">The agent shows up here the first time it uses dawai.</p></div>`;
 const H=(t,h)=>document.write(`<h2>${t}</h2>${h}`);
 H('Top bar: who is here',`<div class="bars">`+[
@@ -50,6 +50,8 @@ C('A line opened','Enter or click. What changed is worked out by dawai, not take
 C('Undone','The line stays where it was and says who undid it. A cancelled edit can be redone; a cancelled launch can’t.',rail(log(L('Moss','made the bass answer the kick','undone by You','Redo','un')+L('You','cancelled Moss’s “swap Bass to Rolling”','','Redo','un')+b+P('You','cancelled Pico’s launch of “Sparse”')+c))),
 C('Undo refused: changed since','Nothing is undone. The button goes to the later change.',rail(log(L('Pico','set the Bass cutoff to 420 Hz')+a+c+`<div class="box bad" role="alert"><p>Not undone. Pico changed the Bass cutoff after this, at 12:43.</p><div class="row">${B('Show Pico’s change')}${B('Close')}</div></div>`+d))),
 C('Undo refused: it’s gone','',rail(log(L('You','deleted the track Dust')+a+d+`<div class="box bad" role="alert"><p>Not undone. The track Dust was deleted after this, at 12:43.</p><div class="row">${B('Show the deletion')}${B('Close')}</div></div>`))),
+C('Undo refused: several things changed','Undo is all or nothing. The list shows three, then “and 4 more”.',rail(log(L('Pico','set the Bass cutoff to 420 Hz')+a+L('Moss','made the bass darker')+`<div class="box bad" role="alert"><p>Not undone. These changed after it:</p><p>Bass cutoff, by Pico at 12:43</p><p>Bass drive, by You at 12:44</p><div class="row">${B('Show the latest')}${B('Close')}</div></div>`))),
+C('Work that keeps going','A script that changes things on every loop is one line that grows, with one Undo. It stays in its place.',rail(log(a+L('Moss','is rewriting every part: 6 parts, 14 times so far')+c))),
 C('New lines while you’re in the list','Held back while the pointer or keyboard is in the list, so Undo never moves under your hand.',rail(log(B('3 new changes','more')+a+`<div class="f">${b}</div>`+c+d))),
 C('One person’s changes','From the menu, or from a name in the top bar.',rail(log(a+d,B('Moss ▾')))),
 C('One person, nothing found','',rail(log(no('Pico hasn’t changed anything in this song.')+B('Show everyone'),B('Pico ▾')))),
@@ -57,6 +59,9 @@ C('A long session','Older lines load while scrolling. Each day has a heading.',r
 ].join('')+'</div>');
 H('Pop-ups from the top bar',`<div class="g">`+[
 C('Click a name','Works for a quiet agent too.',`<div class="pop">${tag('Moss','busy')}<p>Working now: measuring bars 17–32</p><p class="no">1 change waiting, no players running</p><div class="seg">${B('Show its changes')}${B('Rename')}</div></div>`),
+C('Click a name: trying something out','Says only that there is a try, never what is in it.',`<div class="pop">${tag('Moss')}<p>Last used dawai 1 minute ago</p><p class="no">Trying something out that nobody else hears</p><div class="seg">${B('Show its changes')}${B('Rename')}</div></div>`),
+C('Other apps','Opens from the button in the steps.',`<div class="pop"><div class="box"><p><b>Any agent on this Mac that can use an MCP address</b></p><div class="code">http://localhost:PORT/mcp</div><div class="row">${B('Copy')}${B('Back')}</div><p class="d">Connectors added in the Claude desktop app can’t reach dawai.</p></div></div>`),
+C('Rename','Enter saves, Escape leaves it. Old log lines show the new name.',`<div class="pop">${tag('Moss')}<div class="code f">Pico</div><p>Pico is taken. Pick another name.</p><div class="seg">${B('Save')}${B('Cancel')}</div></div>`),
 C('Click a quiet name','',`<div class="pop">${tag('Pico','quiet')}<p>Last used dawai 24 minutes ago</p><p class="no">Nothing waiting. 1 player running</p><div class="seg">${B('Show its changes')}${B('Rename')}</div></div>`),
 C('Connect another','From + in the top bar.',`<div class="pop">${steps('Connect an agent')}</div>`),
 C('Copied, still nobody after a minute','The box stays until an agent arrives.',`<div class="pop"><div class="box"><p><b>No agent yet</b></p>${cmd}<div class="row">${B('Copied')}</div><p>Agents only show up once they use dawai. Start a new Claude Code session, then ask it to “look at my dawai song”.</p></div></div>`)].join('')+'</div>');
