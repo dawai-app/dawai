@@ -1,6 +1,6 @@
 # How the work runs in aaw
 
-One fresh private repository, `dawai-app`. One new aaw workspace. This describes how the work should flow. **The new workspace's assistant sets it up,** using aaw's setup guide.
+One private repository, [dawai-app/dawai](https://github.com/dawai-app/dawai). One new aaw workspace. This describes how the work should flow. **The new workspace's assistant sets it up,** using aaw's setup guide.
 
 ## Who does what
 
@@ -19,10 +19,22 @@ Owner ── Assistant
 
 - **The owner talks to the assistant,** which passes things on. They can also open any worker and talk to it.
 - **A lead keeps its epic until the last piece merges,** and starts its own builders and reviewers.
+- **The work is tracked on [the board](https://github.com/orgs/dawai-app/projects/1).** Each epic is one card, owned by its lead, with its tickets under it.
 - **An epic can't change the core or the shared look** without the chief's yes.
 - **The Tester writes tests from the plan,** not from the code.
 
 **The epics:** the core, instruments and effects, arranging and editing, mixing and mastering, live playing, and working with agents.
+
+## When a rule is wrong
+
+The team should fix its own rules as it learns, without waiting for the owner. That means the ways of working, the skills, the checks and their limits, and what each worker may do.
+
+1. Whoever is held up tells their parent: which rule, what it cost, and what they'd do instead. They keep to the rule until it changes.
+2. It goes up to the coordinator, who puts the same complaints together and takes them to the assistant.
+3. The assistant decides. It changes what lives in aaw itself, and gives the coordinator what lives in the repository, as a ticket.
+4. The assistant tells the owner what changed and why.
+
+The owner still decides what dawai is, anything that costs money, whether it's finished, and anything that would let workers reach more than they can now.
 
 ## Everyone is there from day one
 

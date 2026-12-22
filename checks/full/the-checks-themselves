@@ -31,7 +31,7 @@ class Check(unittest.TestCase):
         self.assertEqual(code, 0, said)
 
     def test_a_failing_step_fails_it_and_shows_why(self):
-        self.step("quick/broken", "#!/bin/sh\necho no good\nexit 1\n")
+        self.step("full/broken", "#!/bin/sh\necho no good\nexit 1\n")
         code, said = self.check()
         self.assertEqual(code, 1)
         self.assertIn("no good", said)
