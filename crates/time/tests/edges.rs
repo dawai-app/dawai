@@ -107,5 +107,7 @@ fn no_position_or_time_makes_it_panic() {
     for number in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
         map.ticks_at_seconds(Seconds(number)).next_whole();
         map.seconds(FineTicks(number)).nearest_sample(48_000.0);
+        map.first_tick(i64::MIN, number);
+        map.first_tick(i64::MAX, number);
     }
 }

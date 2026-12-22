@@ -104,6 +104,21 @@ impl TimeMap {
         FineTicks(next.map_or(ticks, |next| ticks.min(next.at)))
     }
 
+    /// The first tick whose nearest sample is this one or later. The engine plays in blocks of
+    /// samples, and a block's ticks are the ones from its own first tick up to, but not including,
+    /// the next block's. So each tick is in exactly one block, and its nearest sample is too.
+    pub fn first_tick(&self, sample: i64, samples_a_second: f64) -> Ticks {
+        // The ticks that round to a sample start half a sample before it. The nearest tick to there
+        // is either the first of them or the one before. Asking which sample it rounds to settles
+        // that, so this and `nearest_sample` can't disagree.
+        let edge = Seconds((sample as f64 - 0.5) / samples_a_second);
+        let tick = self.ticks_at_seconds(edge).nearest();
+        if self.seconds(tick).nearest_sample(samples_a_second) >= sample {
+            return tick;
+        }
+        Ticks(tick.0.saturating_add(1))
+    }
+
     pub fn bar_beat(&self, position: Ticks) -> BarBeat {
         let (signature, _) = part(&self.signatures, |s| s.at <= position.0);
         let ticks = position.0.saturating_sub(signature.at);

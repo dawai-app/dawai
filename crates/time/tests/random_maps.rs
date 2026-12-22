@@ -119,6 +119,78 @@ fn a_sample_there_and_back_is_the_same_sample() {
     }
 }
 
+/// Asks each block of samples afresh what's in it, as the engine does.
+#[test]
+fn playing_in_blocks_finds_every_line_once() {
+    let random = &mut Random(5);
+    let steady = |bpm| {
+        let signature = SignatureChange {
+            at: Ticks(0),
+            top: 4,
+            bottom: 4,
+        };
+        let tempo = TempoChange {
+            at: Ticks(0),
+            bpm,
+            glides: false,
+        };
+        TimeMap::new(&[signature], &[tempo]).unwrap()
+    };
+    let mut maps = vec![(steady(133.7), 960 * 1_000), (steady(97.0), 960 * 1_000)];
+    for _ in 0..100 {
+        let song = song(random, 10, 3_000);
+        maps.push((song.map, song.length));
+    }
+    for (n, (map, length)) in maps.iter().enumerate() {
+        let rate = [48_000.0, 44_100.0, 192_000.0][n % 3];
+        let block = [32, 32, 64, 480][n % 4];
+        let (mut found, mut start) = (vec![], 0);
+        while map.first_tick(start, rate) < Ticks(*length) {
+            let after = map.first_tick(start + block, rate);
+            let mut line = map.next(Line::Beat, map.first_tick(start, rate));
+            while line < after {
+                let sample = map.seconds(line).nearest_sample(rate);
+                assert!(
+                    (start..start + block).contains(&sample),
+                    "{line:?} isn't in its block"
+                );
+                found.push(line);
+                line = map.next(Line::Beat, Ticks(line.0 + 1));
+            }
+            start += block;
+        }
+        // The last block may reach past the end.
+        found.retain(|line| line.0 < *length);
+        let mut expected = vec![];
+        let mut line = Ticks(0);
+        while line.0 < *length {
+            expected.push(line);
+            line = map.next(Line::Beat, Ticks(line.0 + 1));
+        }
+        assert!(found == expected, "lost or doubled a line in {map:?}");
+    }
+}
+
+/// The first tick of any sample is the first one that rounds to it or later, at any sample rate.
+#[test]
+fn the_first_tick_of_a_sample_is_the_first_that_rounds_to_it() {
+    let random = &mut Random(6);
+    for n in 0..2_000 {
+        let song = song(random, 30, [5, 500, 5_000_000][n % 3]);
+        let rate = [48_000.0, 44_100.0, 192_000.0, 1_000.0][n % 4];
+        let sample_of = |tick| song.map.seconds(Ticks(tick)).nearest_sample(rate);
+        for _ in 0..20 {
+            // Half of them are a sample some tick is on.
+            let mut sample = random.whole(0, sample_of(song.length));
+            if random.whole(0, 1) == 0 {
+                sample = sample_of(random.whole(0, song.length));
+            }
+            let first = song.map.first_tick(sample, rate).0;
+            assert!(sample_of(first) >= sample && sample_of(first - 1) < sample);
+        }
+    }
+}
+
 struct Beat {
     at: i64,
     length: i64,

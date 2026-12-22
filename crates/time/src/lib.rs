@@ -16,11 +16,20 @@
 //! assert_eq!(position, Ticks(4560));
 //! assert_eq!(map.seconds(position), Seconds(2.375));
 //!
-//! // The song is playing its 100,000th sample. Where is that, and when is the next bar?
+//! // Someone asks for a change at the next bar, while the 100,000th sample plays.
 //! let now = map.ticks_at_seconds(Seconds::of_sample(100_000, 48_000.0));
 //! let bar = map.next(Line::Bar, now.next_whole());
 //! assert_eq!(bar, Ticks(6720));
-//! assert_eq!(map.seconds(bar).nearest_sample(48_000.0), 168_000);
+//!
+//! // The engine plays a block of 32 samples. Which beats are in it, and on which samples?
+//! let (start, end) = (168_000, 168_032);
+//! let after = map.first_tick(end, 48_000.0);
+//! let mut beat = map.next(Line::Beat, map.first_tick(start, 48_000.0));
+//! while beat < after {
+//!     let sample = map.seconds(beat).nearest_sample(48_000.0);
+//!     assert_eq!((beat, sample), (Ticks(6720), 168_000));
+//!     beat = map.next(Line::Beat, Ticks(beat.0 + 1));
+//! }
 //! # Ok::<(), TimeError>(())
 //! ```
 //!
@@ -65,7 +74,7 @@ impl FineTicks {
     }
 
     /// The first whole tick that isn't before this. Use it to ask a map for the next line after a
-    /// place that's playing.
+    /// place that's playing. To find what's in a block of samples, use [`TimeMap::first_tick`].
     ///
     /// Seconds can't hold every tick exactly, so a place less than a ten-thousandth past a tick
     /// counts as on it. That's far less than a sample, and without it a place on a bar line could
@@ -91,6 +100,8 @@ impl Seconds {
         Seconds(sample as f64 / samples_a_second)
     }
 
+    /// The sample something at this time is heard on. To find what's in a block of samples, use
+    /// [`TimeMap::first_tick`], which rounds in the same way.
     pub fn nearest_sample(self, samples_a_second: f64) -> i64 {
         (self.0 * samples_a_second).round() as i64
     }

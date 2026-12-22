@@ -53,6 +53,7 @@ fn reading_a_map_never_reserves_or_frees_memory() {
         right &= now.nearest() == Ticks(tick);
         right &= map.ticks_at_bar_beat(map.bar_beat(Ticks(tick))) == Ok(Ticks(tick));
         right &= map.next(Line::Bar, Ticks(tick)) >= Ticks(tick);
+        right &= map.first_tick(tick, 48_000.0) >= Ticks(0);
     }
     assert_eq!(USES.get(), before);
     assert!(right);
