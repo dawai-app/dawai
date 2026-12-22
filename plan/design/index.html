@@ -39,7 +39,7 @@ const road=Canvas(66,(x,w,h)=>{const p=songBeat();
  x.font='600 12px '+FONT;if(ramp){const e=X((ramp.a+ramp.n)/4);x.fillStyle=alpha(ACC,.35);x.beginPath();x.moveTo(0,h);x.lineTo(e,h);x.lineTo(e,h-34);x.fill()}
  pend.forEach((p,i)=>{const a=X(p.at);if(a>w)return;const y=17+(i%2)*rh;x.fillStyle=WHO[p.who];rr(x,Math.max(3,a),y,x.measureText(p.what).width+14,rh-4,3);x.fillStyle='#15140f';x.fillText(p.what,Math.max(3,a)+7,y+rh/2+2)});
  const q=T.filter(t=>t.queued);if(q.length){const a=X(q[0].queued.at),s='You: '+(q.length>2?q.length+' tracks':q.map(t=>t.queued.k<0?'stop '+t.name:t.clips[t.queued.k].name).join(', '));x.fillStyle=BG;x.strokeStyle=INK;x.lineWidth=2;rr(x,a,17,x.measureText(s).width+14,rh-4,3);x.stroke();x.fillStyle=INK;x.fillText(s,a+7,17+rh/2+2)}x.fillStyle=ACC;x.fillRect(0,0,3,h)},{'aria-label':'The next 8 bars'});
-const back=btn('Back to the song',()=>{T.forEach(t=>{t.over=t.stopped=false;t.queued=null});changed();say('You','went back to the song')},{class:'back'});onFrame(document.body,()=>{back.style.visibility=isOver()?'visible':'hidden'});
+const back=btn('Back to the song',()=>{T.forEach(t=>{t.over=t.stopped=false;t.queued=null});changed();did('You','went back to the song')},{class:'back'});onFrame(document.body,()=>{back.style.visibility=isOver()?'visible':'hidden'});
 const sw=t=>{const e=$('div',{class:'sw'},t.clips.map((c,k)=>btn(k+1,q=>{q.stopPropagation();launch(t,k)},{title:c.name,'aria-label':'Launch '+c.name})));onFrame(e,()=>[...e.children].forEach((b,k)=>{b.classList.toggle('on',playing(t)===k);b.classList.toggle('qd',t.queued?.k===k)}));return e};
 
 /* Song: a track opens where it is, on the same timeline */
