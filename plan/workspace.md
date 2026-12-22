@@ -14,7 +14,7 @@ Owner ── Assistant
                  │     ├── Designer   this epic's screens
                  │     └── Builder + Reviewer, a pair for each ticket
                  ├── Tester           tests from the plan, nightly check, the real Mac
-                 └── Player           makes music with dawai daily, reports what got in the way
+                 └── Player           makes music with dawai, reports what got in the way
 ```
 
 - **The owner talks to the assistant,** which passes things on. They can also open any worker and talk to it.
