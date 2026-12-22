@@ -28,7 +28,7 @@
 .reads { font-size: var(--text-small); color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .turning .reads { color: var(--ink); }
 .typing { display: grid; justify-items: center; }
-.typing input { width: 68px; height: 20px; text-align: center; font-size: var(--text-small); background: var(--well); outline: 1.5px solid var(--ink); user-select: text; }
+.typing input { width: 68px; height: 24px; margin: -2px 0; text-align: center; font-size: var(--text-small); background: var(--well); outline: 1.5px solid var(--ink); user-select: text; }
 
 /* levels */
 .level { position: relative; display: inline-grid; justify-items: center; }
