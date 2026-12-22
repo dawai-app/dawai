@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-22
 
+- Ten fixed music briefs are written down, from easy to hard, to judge the music dawai makes later. ([#18](https://github.com/dawai-app/dawai/pull/18))
 - The assistant now settles what the team can't, so the owner needs to be asked less. ([#14](https://github.com/dawai-app/dawai/pull/14))
 - For building dawai: AGENTS.md is shorter, and folders with their own rules get their own AGENTS.md. ([#12](https://github.com/dawai-app/dawai/pull/12))
 - Work is tracked on a GitHub project board, each epic has its own lead, and a rule that slows the team down can be fixed. ([#10](https://github.com/dawai-app/dawai/pull/10))
