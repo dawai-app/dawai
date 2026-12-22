@@ -36,6 +36,9 @@ test("a knob: arrows, fine steps, ends, back to its start, and typing", async ()
   await page.keyboard.type("900");
   await page.keyboard.press("Enter");
   assert.equal(await page.getByRole("alert").filter({ hasText: "0 to 100" }).count(), 1);
+  assert.deepEqual(await problems(page), [], "while a value is being typed");
+  await knob.focus(); // the check went through the page with Tab, which leaves the box
+  await page.keyboard.press("Enter");
   await page.keyboard.press("ControlOrMeta+a");
   await page.keyboard.type("80");
   await page.keyboard.press("Enter");
