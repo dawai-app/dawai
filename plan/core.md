@@ -37,20 +37,22 @@ Each is a crate in `crates/`. A check fails if one uses something that isn't in 
 
 - Both what was asked and the moment it works out to are kept. The moment is worked out again after a jump, when playback starts, and when tempo or a signature changes, and whoever asked is told.
 - `bar 33` means the first time the song is at or past bar 33. The others keep their number of bars to go.
-- A moment that has passed is refused, and the reply offers the next one.
-- Nothing sounding is touched by it, or playback is paused: it lands at once.
+- Asking for a bar that has already gone by is refused, and the reply offers the next one.
+- An edit that touches nothing sounding, or is made while playback is paused, lands at once.
+- **Cues while paused:** a person's launch starts the music, from a bar line. An agent's launch, and any ramp, waits for Play.
 
 **Moments are on the running clock,** which counts ticks played and never goes back. The song position is worked out from it, so loops and jumps never fire something twice or skip it.
 
 **One queue** holds edits, launches, ramps and other cues. What's due together lands together, on the exact sample, before that beat's notes. If a person and an agent launch on the same track for the same moment, the person's wins and the agent is told. Otherwise the latest wins.
 
-**Landing works field by field.** These rules were tried with a million landings:
+**Landing works field by field.** These rules were tried with a million landings. The first is the one that matters most:
 
-1. A change leaves alone any field that a later change has already landed. So a person's knob never waits for an agent's change, and isn't put back by it.
-2. A change made on a record waits for that record, and for that copy of it if it was removed and brought back.
-3. What's due lands one change at a time where it can. **What's left lands together, checked once at the end.** Two changes can each need the other gone first, and would otherwise wait for ever.
-4. If that still isn't valid, they need something that isn't due yet, so they wait for it. The list says for what. For example, adding B→A waits if removing A→B hasn't landed.
-5. A change that uses a new sample waits until it's loaded, and says so.
+1. **A person's change never waits.** If an agent's waiting change is in its way, that comes forward with it, and only what's needed. The agent is told. For example, a person drags a note to a place that an agent's change is about to clear.
+2. A change leaves alone any field that a later change has already landed. So an agent's change can't put back a knob a person has moved since.
+3. A change made on a record waits for that record, and for that copy of it if it was removed and brought back.
+4. What's due lands one change at a time where it can. **What's left lands together, checked once at the end.** Two changes can each need the other gone first, and would otherwise wait for ever.
+5. If that still isn't valid, they need something that isn't due yet, so they wait for it. The list says for what. For example, adding B→A waits if removing A→B hasn't landed.
+6. A change that uses a new sample waits until it's loaded, and says so. This one can hold up a person too: there's nothing to hear yet.
 
 **Cancelling a waiting edit is undoing it,** recorded as done by whoever cancelled. Cancelling a cue just removes it.
 
@@ -83,7 +85,7 @@ A try is a list of edits on top of the current song, not a copy. It belongs to w
 
 ## The log
 
-One numbered stream of edits, performing and landings, which the window, `look` and "Keep" all read. It's as agreed in [the live playing plan](https://github.com/dawai-app/dawai/issues/5#issuecomment-7971793785): numbers never repeat, edits last as long as undo needs them, performing lasts until dawai closes. Dragged values and players' notes are a separate record on the same clock, kept for ten minutes. When old entries go, a picture of what was sounding then is kept, so "Keep" can still rebuild it.
+One numbered stream of edits, performing and landings, which the window, `look` and "Keep" all read. It's as agreed in [the live playing plan](https://github.com/dawai-app/dawai/issues/5#issuecomment-7971793785): numbers never repeat, edits last as [song-format.md](song-format.md#saving) says, performing lasts until dawai closes. Dragged values and players' notes are a separate record on the same clock, kept for ten minutes. When old entries go, a picture of what was sounding then is kept, so "Keep" can still rebuild it.
 
 ## The engine
 
@@ -91,7 +93,7 @@ One numbered stream of edits, performing and landings, which the window, `look` 
 - A new plan is built away from the audio thread and swapped in. A node that's in both plans keeps what it remembers.
 - **Every position is worked out from ticks,** never by adding up. So a loop is as exact after ten hours as at the start.
 - Nothing is reserved or freed on the audio thread, and nothing there waits.
-- **Delay is evened out wherever sounds meet:** inside a patch, at sends, at the final mix and at triggers. Adding or removing a node that delays moves other tracks by a few milliseconds. That's the one case where an edit elsewhere touches them, so the old and new timing crossfade over about 20 ms.
+- **Delay is evened out wherever sounds meet:** inside a patch, at sends, at the final mix and at triggers. Adding or removing a node that delays moves other tracks by a few milliseconds. That's the one case where an edit elsewhere touches them, so they slide to the new timing over about a second. The mixing architect tried both ways: a crossfade was audible, and the slide changed the pitch by 2 cents.
 - A node that gives something that isn't a number, or fails, is switched off, and sound passes round it. `cue` turns it back on.
 - Notes end at the end of their clip or loop. Starting partway through a held note plays the rest of it. On stop or a jump, notes are let go and echoes ring out.
 - **There's one offline render,** through the same code. It takes the song or a try, what plays, where to listen (many places in one pass), a run-in and what to do with the tail. It hands sound over in pieces, reports progress and can be cancelled. Export, stems, `hear` and "turn into a sample" all use it.
@@ -112,6 +114,5 @@ One numbered stream of edits, performing and landings, which the window, `look` 
 ## Not proven yet
 
 - Landing with real sound: the test had no engine.
-- The crossfade when a delay changes. The mixing architect is trying it.
 - Whether 7373 and that folder are free on the owner's Mac. The Tester can look.
 - Speed with a full-sized song, in the real engine.

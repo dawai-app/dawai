@@ -31,7 +31,7 @@ fn random(d: &mut Dice, s: &Song, new: &mut u64) -> Vec<Step> {
     }
     out
 }
-fn session(seed: u64, c: &mut [u32; 6]) {
+fn session(seed: u64, c: &mut [u32; 6], hand: &mut [u32; 10]) {
     let mut d = Dice(seed.wrapping_mul(0x9E37_79B9_7F4A_7C15)); let mut s = Stage::default(); let mut new = 0;
     let (mut due, mut waited) = (HashMap::new(), HashSet::new());
     for turn in 0..200u64 {
@@ -43,6 +43,8 @@ fn session(seed: u64, c: &mut [u32; 6]) {
             let steps = random(&mut d, &s.song, &mut new);
             match s.edit(who, steps) { Ok(n) => { c[0] += 1; if turn % 7 == 0 { let u = s.undo(who, n).unwrap(); assert!(s.song == was, "undo returns exactly what was there"); s.undo(who, u).unwrap(); } } Err(_) => { c[1] += 1; assert!(s.song == was, "a refused edit changes nothing"); } }
         }
+        // Number 0 is the person: what they do is heard at once, whatever the agents have waiting.
+        for n in s.waiting.clone() { if s.done[n as usize - 1].who == 0 && s.waiting.contains(&n) { let with = s.land_now(n); assert!(!s.waiting.contains(&n)); c[4] += 1 + with.len() as u32; hand[with.len().min(9)] += 1; } }
         // Each change is due at its own random moment, in no order. A third are due at once.
         for n in &s.waiting { due.entry(*n).or_insert(if d.to(3) == 0 { turn } else { turn + d.to(16) }); }
         let now: Vec<u64> = s.waiting.iter().filter(|n| due[n] <= turn).copied().collect();
@@ -72,9 +74,11 @@ fn big(times: u64) {
     assert!(back == s);
 }
 fn main() {
-    let (mut c, go) = ([0; 6], Instant::now());
+    let (mut c, mut hand, go) = ([0; 6], [0; 10], Instant::now());
     let many = std::env::args().nth(1).map_or(300, |a| a.parse().unwrap());
-    for seed in 1..=many { session(seed, &mut c); }
+    let first = std::env::args().nth(2).map_or(1, |a| a.parse().unwrap());
+    for seed in first..first + many { session(seed, &mut c, &mut hand); }
     println!("{many} sessions, {:.1} s: {} edits, {} refused, {} undone, {} undos refused, {} landed, {} of them later than asked", go.elapsed().as_secs_f32(), c[0], c[1], c[2], c[3], c[4], c[5]);
-    big(1); big(10);
+    println!("a person's changes, by how many waiting ones came forward (0, 1, 2 ... 9 or more): {hand:?}");
+    if many <= 300 { big(1); big(10); }
 }

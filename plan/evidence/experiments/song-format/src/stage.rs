@@ -51,6 +51,25 @@ impl Stage {
         }
         match self.together(&left) { Ok(()) => vec![], Err(why) => left.into_iter().map(|n| (n, why.clone())).collect() }
     }
+    /// Lands a person's change at once, whatever is waiting. If something is in its way, that comes forward with it,
+    /// and nothing more than that. Returns what came forward.
+    pub fn land_now(&mut self, n: u64) -> Vec<u64> {
+        if self.together(&[n]).is_ok() { return vec![]; }
+        let others: Vec<u64> = self.waiting.iter().copied().filter(|w| *w != n).collect();
+        let fits = |s: &mut Self, with: &[u64]| { let mut set = with.to_vec(); set.push(n); set.sort(); s.together(&set).is_ok() };
+        for w in &others { if fits(self, &[*w]) { return vec![*w]; } }
+        // Several are in the way. Everything waiting always fits, because that's the song. Take away what isn't needed.
+        let mut need = others;
+        for w in need.clone() { let less: Vec<u64> = need.iter().copied().filter(|x| *x != w).collect(); if self.would(&less, n) { need = less; } }
+        assert!(fits(self, &need), "a hand never waits");
+        need
+    }
+    fn would(&mut self, with: &[u64], n: u64) -> bool {
+        let mut set = with.to_vec(); set.push(n); set.sort();
+        let (sound, landed, waiting) = (self.sound.clone(), self.landed.clone(), self.waiting.clone());
+        let ok = self.together(&set).is_ok();
+        (self.sound, self.landed, self.waiting) = (sound, landed, waiting); ok
+    }
     /// All or nothing. What a later change has already settled is left alone.
     fn together(&mut self, set: &[u64]) -> Result<(), String> {
         let mut put: Vec<Did> = vec![]; let mut marks: HashMap<Spot, u64> = HashMap::new();
