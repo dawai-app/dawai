@@ -57,20 +57,21 @@ let pend=[],log=[],ramp=null,idea=0;
 const players=[{n:'Hat variations',who:'Pico',on:'Hats',d:'a new pattern every 4 bars',go:true},{n:'Drifting grains',who:'Moss',on:'Dust',d:'moves the position each loop',go:true}];
 const subs=[];const changed=()=>subs.forEach(f=>f());
 const watch=(el,f)=>{const g=()=>el.replaceChildren(...[f()].flat());subs.push(g);g();return el};
-const say=(who,what)=>{log.unshift({who,what,bar:barNow()%SONG+1});log=log.slice(0,40);changed()};
-[['Moss','built Dust from your rain recording'],['You','turned the bass cutoff down'],['Pico','wrote “Offbeat” for Hats'],['Moss','made the bass answer the kick'],['You','launched the first row']].forEach(([w,x],i)=>log.unshift({who:w,what:x,bar:6+i*3}));
+// Undo is for edits to the song. Performing (launches, stops, ramps) is only listed.
+const say=(who,what,edit=true)=>{log.unshift({who,what,edit,bar:barNow()%SONG+1});log=log.slice(0,40);changed()},did=(who,what)=>say(who,what,false);
+[['Moss','built Dust from your rain recording'],['You','turned the bass cutoff down'],['Pico','wrote “Offbeat” for Hats'],['Moss','made the bass answer the kick'],['You','launched the first row']].forEach(([w,x],i)=>log.unshift({who:w,what:x,edit:!/^launched/.test(x),bar:6+i*3}));
 const IDEAS=[['Moss','Bass: swap to “Rolling”',3,1],['Pico','Hats: open the filter a little',1],['Moss','Chords: thin out the low notes',4],['Pico','Perc: bring in the toms',2,1],['Moss','Dust: longer grains',6],['Moss','Bass: back to “Answer”',3,0],['Pico','Perc: back to the backbeat',2,0]];
 const addPend=d=>{const[w,x,ti,k]=IDEAS[idea++%IDEAS.length];pend.push({who:w,what:x,ti,k,at:barNow()+d});pend.sort((a,b)=>a.at-b.at)};addPend(2);addPend(4);addPend(7);
 function launch(t,k){t.queued={k,at:barNow()+1};changed()}
-function stopAgents(){const n=pend.length+players.filter(p=>p.go).length;pend=[];players.forEach(p=>p.go=false);S.quiet=true;say('You','stopped everything agents had running');toast(n+' things stopped. Your own clips keep playing.')}
+function stopAgents(){const n=pend.length+players.filter(p=>p.go).length;pend=[];players.forEach(p=>p.go=false);S.quiet=true;did('You','stopped everything agents had running');toast(n+' things stopped. Your own clips keep playing.')}
 function startRamp(m,to,bars){ramp={m,from:M[m].v,to,a:S.abs,n:bars*4}}
 let last=performance.now(),lastBar=barNow();
 function tick(now){const dt=Math.min(.1,Math.max(0,now-last)/1000);last=now;if(S.play)S.abs+=dt*S.bpm/60;
  const b=barNow();if(b!==lastBar){lastBar=b;let ch=false;
   T.forEach(t=>{if(t.queued&&b>=t.queued.at){if(t.queued.k<0)t.stopped=true;else{t.play=t.queued.k;t.stopped=false}t.over=true;t.queued=null;ch=true}});
-  pend.filter(p=>p.at<=b).forEach(p=>{if(p.k!=null)Object.assign(T[p.ti],{play:p.k,over:true,stopped:false});log.unshift({who:p.who,what:p.what,bar:b%SONG+1});ch=true});
+  pend.filter(p=>p.at<=b).forEach(p=>{if(p.k!=null)Object.assign(T[p.ti],{play:p.k,over:true,stopped:false});log.unshift({who:p.who,what:p.what,edit:p.k==null,bar:b%SONG+1});ch=true});
   pend=pend.filter(p=>p.at>b);if(!S.quiet&&pend.length<3){addPend(5+b%3);ch=true}if(ch)changed()}
- if(ramp){const k=clamp((S.abs-ramp.a)/ramp.n);M[ramp.m].v=ramp.from+(ramp.to-ramp.from)*k;if(k>=1){const m=ramp.m;ramp=null;say('You','finished the ramp on '+m)}}
+ if(ramp){const k=clamp((S.abs-ramp.a)/ramp.n);M[ramp.m].v=ramp.from+(ramp.to-ramp.from)*k;if(k>=1){const m=ramp.m;ramp=null;did('You','finished the ramp on '+m)}}
  for(const[el,f]of frames)if(el.isConnected&&el.getClientRects().length)f();
  requestAnimationFrame(tick)}
 requestAnimationFrame(tick);
