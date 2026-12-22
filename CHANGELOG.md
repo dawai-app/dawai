@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-22
 
+- The clickable design shows Undo only on edits to the song, not on launches or stops. ([#65](https://github.com/dawai-app/dawai/pull/65))
 - For building dawai: the song format and how changes are saved and played back are settled on paper, with a throwaway test of the core idea. ([#57](https://github.com/dawai-app/dawai/pull/57))
 - For building dawai: the Rust project is set up, with checks that stop one part of dawai from using another part it shouldn't. ([#55](https://github.com/dawai-app/dawai/pull/55))
 - The core is built first, and the other parts of dawai wait for it. ([#53](https://github.com/dawai-app/dawai/pull/53))
