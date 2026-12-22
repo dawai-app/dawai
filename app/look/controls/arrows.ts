@@ -1,32 +1,46 @@
 // Arrow keys inside a group, with one Tab stop for the whole group.
-import { useEffect, useRef, type KeyboardEvent } from "react";
+import { useEffect, useRef, type FocusEvent, type KeyboardEvent } from "react";
 
 const ITEMS = "[data-item]:not(:disabled)";
 
-/** Put `props` on the group and `data-item` on each thing in it. `columns` makes it a grid.
+/** Spread what it returns on the group, and put `data-item` on each thing in it. `columns` makes it a grid.
  *  In a list, right and left go to an item's own buttons and back. */
 export function useArrows<T extends HTMLElement>(kind: "row" | "list" | { columns: number }) {
   const ref = useRef<T>(null);
   const items = () => [...(ref.current?.querySelectorAll<HTMLElement>(ITEMS) ?? [])];
 
-  // Exactly one item can be reached with Tab: the one used last, else the chosen one, else the first.
+  const used = useRef<{ item: HTMLElement; at: number } | null>(null); // the item with focus in it
+
+  const stopAt = (stop: HTMLElement | undefined) => items().forEach((e) => {
+    e.tabIndex = e === stop ? 0 : -1;
+    if (kind === "list") buttons(e).forEach((b) => (b.tabIndex = e.tabIndex));
+  });
+
+  // Exactly one item can be reached with Tab: the one with focus, else the chosen one, else the one used last, else the first.
   useEffect(() => {
-    const all = items();
+    const all = items(), was = used.current;
+    // What had focus is gone, such as an Undo that was pressed: stay in the group, at the same place.
+    if (was && document.activeElement === document.body) (was.item.isConnected ? was.item : all[Math.min(was.at, all.length - 1)])?.focus();
     const inside = (e: HTMLElement) => e.contains(document.activeElement);
     const stop = all.find(inside) ?? all.find((e) => e.dataset.chosen === "true") ?? all.find((e) => e.tabIndex === 0) ?? all[0];
-    all.forEach((e) => (e.tabIndex = e === stop ? 0 : -1));
-    if (kind === "list") all.forEach((e) => buttons(e).forEach((b) => (b.tabIndex = e === stop ? 0 : -1)));
+    stopAt(stop);
   });
 
   const go = (to: HTMLElement | undefined) => {
-    if (!to) return false;
-    items().forEach((e) => {
-      e.tabIndex = e === to || e.contains(to) ? 0 : -1;
-      if (kind === "list") buttons(e).forEach((b) => (b.tabIndex = e.tabIndex));
-    });
-    to.focus();
-    return true;
+    to?.focus();
+    return !!to;
   };
+
+  // However focus got here, by key or by mouse, this is now the group's place.
+  function onFocus(e: FocusEvent) {
+    const all = items(), at = all.findIndex((x) => x.contains(e.target));
+    if (at < 0) return;
+    used.current = { item: all[at]!, at };
+    stopAt(all[at]);
+  }
+  function onBlur(e: FocusEvent) {
+    if (!ref.current?.contains(e.relatedTarget)) used.current = null;
+  }
 
   function onKeyDown(e: KeyboardEvent) {
     const target = e.target as HTMLElement;
@@ -39,7 +53,7 @@ export function useArrows<T extends HTMLElement>(kind: "row" | "list" | { column
       done = go(own[own.indexOf(target) + (e.key === "ArrowRight" ? 1 : -1)]);
     } else if (typeof kind === "object") {
       const n = kind.columns;
-      const to = { ArrowRight: i + 1, ArrowLeft: i - 1, ArrowDown: i + n, ArrowUp: i - n, Home: i - (i % n), End: i - (i % n) + n - 1 }[e.key];
+      const to = { ArrowRight: i + 1, ArrowLeft: i - 1, ArrowDown: i + n, ArrowUp: i - n, Home: i - (i % n), End: Math.min(i - (i % n) + n, all.length) - 1 }[e.key];
       const wraps = (e.key === "ArrowRight" && i % n === n - 1) || (e.key === "ArrowLeft" && i % n === 0);
       if (to !== undefined && !wraps) done = go(all[to]);
     } else {
@@ -50,7 +64,7 @@ export function useArrows<T extends HTMLElement>(kind: "row" | "list" | { column
     }
     if (done) e.preventDefault();
   }
-  return { ref, onKeyDown };
+  return { ref, onKeyDown, onFocus, onBlur, "data-arrows": typeof kind === "object" ? "grid" : kind };
 }
 
 const buttons = (e: HTMLElement) => [...e.querySelectorAll<HTMLElement>("button:not(:disabled)")];

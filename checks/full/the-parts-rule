@@ -1,0 +1,81 @@
+#!/usr/bin/env python3
+"""checks/quick/rust-parts, tried on a scratch copy of our crates."""
+import shutil, subprocess, tempfile, unittest
+from pathlib import Path
+
+REAL = Path.cwd()
+
+
+class Parts(unittest.TestCase):
+    def setUp(self):
+        self.work = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.work)
+        for path in ("Cargo.toml", "checks/parts.json", "checks/quick/rust-parts"):
+            (self.work / path).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy(REAL / path, self.work / path)
+        shutil.copytree(REAL / "crates", self.work / "crates")
+        # Start every crate with no dependencies, so real ones can't get in the way of a test.
+        for crate in (self.work / "crates").glob("*/Cargo.toml"):
+            crate.write_text(f'[package]\nname = "{crate.parent.name}"\nedition = "2024"\n')
+
+    def add(self, crate, dependency, table="dependencies"):
+        with open(self.work / "crates" / crate / "Cargo.toml", "a") as f:
+            f.write(f"[{table}]\n{dependency}\n")
+
+    def passes(self):
+        code, said = self.check()
+        self.assertEqual(code, 0, said)
+
+    def fails(self, *words):
+        code, said = self.check()
+        self.assertEqual(code, 1, said)
+        for word in words:
+            self.assertIn(word, said)
+
+    def check(self):
+        p = subprocess.run(["checks/quick/rust-parts"], cwd=self.work, capture_output=True, text=True)
+        return p.returncode, p.stdout + p.stderr
+
+    def test_allowed(self):
+        self.add("engine", 'kit = { path = "../kit" }')
+        self.add("kit", 'linkme = "0.3"')
+        self.add("dawai", 'nodes = { path = "../nodes" }')
+        self.passes()
+
+    def test_the_engine_on_the_song(self):
+        self.add("engine", 'song = { path = "../song" }')
+        self.fails("engine may not depend on song. It may depend on: kit, time.")
+
+    def test_a_build_script_counts(self):
+        self.add("song", 'nodes = { path = "../nodes" }', "build-dependencies")
+        self.fails("song may not depend on nodes. It may depend on: time.")
+
+    def test_only_for_the_mac_counts(self):
+        self.add("stage", 'engine = { path = "../engine" }', "target.'cfg(target_os = \"macos\")'.dependencies")
+        self.fails("stage may not depend on engine.")
+
+    def test_a_new_name_for_it_counts(self):
+        self.add("engine", 'plain = { path = "../song", package = "song" }')
+        self.fails("engine may not depend on song.")
+
+    def test_an_outside_crate_in_a_node(self):
+        self.add("nodes", 'rand = "0.9"')
+        self.fails("nodes may not depend on the outside crate rand. It may depend on: linkme.")
+
+    def test_an_outside_crate_with_the_name_of_one_of_ours(self):
+        self.add("engine", 'time = "0.3"')
+        self.fails("engine may not depend on the outside crate time.")
+
+    def test_tests_may_use_nodes_but_not_everything(self):
+        self.add("engine", 'nodes = { path = "../nodes" }', "dev-dependencies")
+        self.passes()
+        self.add("translator", 'stage = { path = "../stage" }', "dev-dependencies")
+        self.fails("A test in translator may not depend on stage.")
+
+    def test_a_crate_nobody_listed(self):
+        shutil.copytree(self.work / "crates/time", self.work / "crates/extra")
+        (self.work / "crates/extra/Cargo.toml").write_text('[package]\nname = "extra"\nedition = "2024"\n')
+        self.fails("extra isn't in checks/parts.json")
+
+
+unittest.main()

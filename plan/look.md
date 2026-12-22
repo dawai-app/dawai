@@ -29,7 +29,7 @@ One colour stands outside them: **red**, for recording, clipping and failure. A 
 - **Sizes:** at least 24 px to press, except notes and points in an editor, which the keyboard reaches too.
 - **Between controls:** 4, 8, 12, 16 or 24 px.
 
-A check fails when text is hard to read, when something can't be reached by keyboard, or when focus doesn't show.
+A check fails when text is hard to read or under 12 px, when something is too small to press, when the keyboard can't reach it, or when focus doesn't show.
 
 ## Pictures
 
