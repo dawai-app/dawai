@@ -13,6 +13,7 @@ const pictures = {
 const gallery = await openGallery();
 const page = await gallery.browser.newPage({ viewport: { width: 1320, height: 900 }, reducedMotion: "reduce" });
 await page.goto(gallery.url + "?still");
+await page.addStyleTag({ content: "html, body, #root { height: auto !important; overflow: visible !important }" }); // the whole page, not a window of it
 await page.waitForTimeout(400);
 for (const [name, [first, last]] of Object.entries(pictures)) {
   const box = (section: string) => page.locator("section", { has: page.getByRole("heading", { name: section, exact: true, level: 2 }) }).first().boundingBox();

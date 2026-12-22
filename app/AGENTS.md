@@ -2,8 +2,9 @@
 
 TypeScript, React and Vite. It only draws the song and sends actions: nothing here owns any of it. `look/` knows nothing about the song or the engine.
 
-**Before you draw anything,** read [plan/look.md](../plan/look.md), then run `npm run gallery` in this folder to see every shared control and state at port 5310.
+**Before you draw anything,** read [plan/look.md](../plan/look.md), then run `npm run gallery` in this folder. Port 5310 shows every shared control. `?view=Song`, `Clips` or `Sound` shows a view, and `&state=clips`, `trouble`, `full` or `empty` a state of it.
 
+- **Folders:** `look/` is the shared controls, `views/` the window and its three views, `gallery/` shows them with made-up songs and tests them.
 - **Use what's in `look/`.** Import from `look/index.ts`. If it can't show what you need, ask the chief designer before making something new.
 - **No colours, letter sizes or fonts of your own.** Use the CSS variables, or `look/tokens.ts` on a canvas.
 - **Keys** are listed in `look/keys.ts`. Changes go through the chief designer.
