@@ -12,6 +12,8 @@ dawai is a music app for the Mac where one person and several AI agents make mus
 |---|---|
 | [product.md](product.md) | What dawai does, what it won't do, and how the app is laid out |
 | [architecture.md](architecture.md) | The ideas it's built on |
+| [core.md](core.md) | The core's parts, how changes reach the sound, and what's performing |
+| [song-format.md](song-format.md) | What a song is made of, how it changes and how it's saved |
 | [agents.md](agents.md) | How agents use it, through seven tools |
 | [node-files.md](node-files.md) | Two example nodes, as a starting point |
 | [build-plan.md](build-plan.md) | What gets built in what order, how it's tested, and what finished means |
@@ -29,7 +31,7 @@ dawai is a music app for the Mac where one person and several AI agents make mus
 ## What the plan leaves open
 
 These get settled first, because many builders depend on them:
-- **Chief architect:** the song format, exactly what each tool accepts and returns, and the node kit.
+- **Chief architect:** the song format is settled: [song-format.md](song-format.md). Next, exactly what each tool accepts and returns, and the node kit.
 - **Chief designer:** colours, lettering, spacing and the shared controls.
 
 Each writes the answer into the repository, next to this plan.

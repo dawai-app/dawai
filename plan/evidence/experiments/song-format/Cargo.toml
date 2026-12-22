@@ -1,0 +1,13 @@
+[package]
+name = "song-format"
+version = "0.0.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+serde_json = { version = "1", features = ["float_roundtrip"] }
+
+[profile.dev]
+opt-level = 2
+
+[workspace]
