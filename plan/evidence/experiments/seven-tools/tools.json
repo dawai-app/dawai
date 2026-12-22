@@ -1,0 +1,52 @@
+{
+"instructions": "dawai is a music app. A person and several agents play the same song together, live. Start with `look`: it gives you `me`, your name here. Pass `me` in every call after that. Then `find` sounds and nodes, `edit` the song, `hear` what you made in numbers, and `cue` what plays. `find` also answers questions, such as \"how do I make a drum kit\".\n\nNames: a track is \"bass\". What's on it is \"bass/filter\" (a node), \"bass/Answer\" (a clip) or \"bass@17\" (the timeline clip at bar 17). A setting is \"bass/filter.cutoff\". Ids such as n12 work too, and never change.\nPlaces are bar|beat, both from 1: \"3|2.5\". A beat is the signature's bottom number: 7/8 has beats 1 to 7.\nValues take their unit: \"400 Hz\", \"-6 dB\", \"35 %\", \"120 ms\", \"2 beats\". A plain number is in the setting's own unit.\nWhile music plays, what you do lands on the next bar unless you say `when`: \"now\", \"beat\", \"bar\", \"4 bars\" (the next line of every four), \"loop\" (the end of that clip's loop) or \"bar 33\". The reply says when it will be heard.",
+"tools": [
+{"name": "look",
+ "description": "Read the song. With nothing but `me`: an outline of tracks, clips and macros, what's playing, what's waiting to land, and what others changed since you last looked. Your first look, without `me`, gives you one.",
+ "inputSchema": {"type": "object", "additionalProperties": false, "properties": {
+  "me": {"type": "string"},
+  "at": {"type": "array", "items": {"type": "string"}, "description": "Read these in full: a track, node, clip, or one of \"macros\", \"samples\", \"players\", \"waiting\", \"log\""},
+  "bars": {"type": "string", "description": "Only these bars, such as \"17-24\""},
+  "try": {"type": "string", "description": "Read your private try instead of the song"},
+  "wait": {"type": "number", "description": "Wait up to this many seconds, 50 at most, for someone else to change something"}}}},
+{"name": "find",
+ "description": "Search dawai's sounds, nodes, note tools, samples and help. Give a node's id to see all its settings. Several searches at once are fine.",
+ "inputSchema": {"type": "object", "additionalProperties": false, "required": ["for"], "properties": {
+  "for": {"type": "array", "items": {"type": "string"}, "description": "Such as [\"mono bass\", \"phaser\", \"how do ramps work\"]"},
+  "kind": {"enum": ["sound", "node", "note tool", "sample", "help"]}}}},
+{"name": "edit",
+ "description": "Change the song. All the steps happen, or none do. It's refused if someone else changed the same thing since you last looked; the reply shows what, and sending it again goes ahead.\n\nEach step is one of these. A thing you add can be used by its name in later steps.\n{\"add\": \"track\", \"name\": \"Bass\", \"sound\": \"mono bass\"}  a sound from `find`; leave it out for an empty track\n{\"add\": \"clip\", \"to\": \"bass\", \"name\": \"Answer\", \"loop\": \"4 bars\", \"notes\": \"...\", and \"row\": \"Row 1\" for the grid, or \"at\": \"17|1\", \"for\": \"16 bars\" for the timeline}\n{\"add\": \"node\", \"is\": \"phaser\", \"to\": \"bass\", \"after\": \"filter\", \"set\": {\"centre\": \"800 Hz\"}}  joined up for you. A Notes box (\"is\": \"notes\") can have \"inside\": [nodes, in order]\n{\"add\": \"sample\", \"name\": \"thud\", \"file\": \"/path/thud.wav\"}, or \"render\": \"bass\" with \"bars\": \"17-20\"\n{\"add\": \"row\" | \"section\" | \"tempo\" | \"signature\" | \"player\", ...}  see `find`\n{\"set\": {\"bass/filter.cutoff\": \"400 Hz\", \"bass.level\": \"-6 dB\", \"song.key\": \"F minor\"}}\n{\"notes\": \"bass/Answer\", \"bars\": \"1-2\", \"are\": \"...\"}  replaces all notes there; without bars, the whole clip. Or \"add\": \"...\", \"remove\": \"2|3.5 Ab1\"\n{\"curve\": \"bass/filter.cutoff\", \"are\": \"17|1 400 Hz line\\n21|1 2 kHz hold\"}  automation. \"in\": \"bass/Answer\" puts it in a clip\n{\"connect\": \"energy\", \"to\": \"bass/filter.cutoff\", \"by\": \"+12 st\"}  a macro or LFO moves a setting. Hz by st, times and beats by \"x2\", others in their own unit\n{\"connect\": \"kick\", \"to\": \"bass/compressor.trigger\"}, or \"to\": \"reverb\", \"by\": \"-12 dB\" to send a track to another\n{\"disconnect\": \"energy\", \"from\": \"bass/filter.cutoff\"}\n{\"copy\": \"bass/Answer\", \"to\": \"bass\", \"at\": \"33|1\"}, {\"move\": \"bass@17\", \"at\": \"25|1\"}, {\"remove\": \"bass/phaser\"}\n{\"shape\": \"hats/Sixteens\", \"with\": \"swing\", \"amount\": 55}  note tools\n{\"keep\": \"last 8 bars\", \"at\": \"33|1\"}  puts what was just heard into the song, launches and ramps included\n\nNotes, one a line: start, pitch, length in beats, velocity: \"2|3.5 Ab1 .5 v96\". C4 is middle C. 1/3 works for triplets: \"2|1+1/3 C4 1/3\". Bars count from the clip's start. On a track with named rows, use the name for the pitch, or a grid with one | | for each bar: \"kick |x...x...x...x...|\". x is a hit, X a loud one, o a quiet one.",
+ "inputSchema": {"type": "object", "additionalProperties": false, "required": ["me"], "properties": {
+  "me": {"type": "string"},
+  "steps": {"type": "array", "items": {"type": "object"}},
+  "say": {"type": "string", "description": "A few words for the log, such as \"make the bass answer the kick\""},
+  "when": {"type": "string"},
+  "try": {"type": "string", "description": "Do it in a private try with this name. Nobody else hears it"},
+  "apply": {"type": "string", "description": "Put this try into the song, as one change"},
+  "drop": {"type": "string", "description": "Throw this try away"},
+  "group": {"type": "string", "description": "Edits with the same group undo as one"}}}},
+{"name": "cue",
+ "description": "Perform: change what's playing without changing the song. Each action is one of:\n{\"play\": \"17|1\"} from there, or {\"play\": true}; {\"stop\": true}\n{\"launch\": \"bass/Answer\"}, or \"Row 1\" for the whole row; {\"stop\": \"bass\"}; {\"back\": \"bass\"} gives a track or a setting back to the song, {\"back\": true} everything\n{\"ramp\": \"energy\", \"to\": \"90 %\", \"over\": \"16 bars\"}  a macro or any setting, from where it is now\n{\"start\": \"hat variations\"}, {\"stop\": \"hat variations\"}  a player\n{\"solo\": \"bass\"}, {\"unsolo\": true}\n{\"cancel\": 415}  something of yours that's still waiting\n{\"restart\": \"bass/phaser\"}  a node that failed",
+ "inputSchema": {"type": "object", "additionalProperties": false, "required": ["me", "do"], "properties": {
+  "me": {"type": "string"},
+  "do": {"type": "array", "items": {"type": "object"}},
+  "when": {"type": "string"}}}},
+{"name": "hear",
+ "description": "Render something and measure it. You can't hear it, and this doesn't judge it: it gives loudness, balance, clashes between tracks, timing and silence, and what changed. The song keeps playing.",
+ "inputSchema": {"type": "object", "additionalProperties": false, "required": ["me"], "properties": {
+  "me": {"type": "string"},
+  "what": {"type": "array", "items": {"type": "string"}, "description": "Tracks or clips, heard together. Leave out for the whole mix"},
+  "bars": {"type": "string", "description": "Such as \"17-24\". Leave out for what's playing now, or a clip's whole loop"},
+  "note": {"type": "string", "description": "Play this through one track instead of its clips: \"C2 2 v100\""},
+  "try": {"type": "string"},
+  "against": {"type": "string", "description": "Compare with \"song\" (for a try), or with the song as it was at a change number"}}}},
+{"name": "undo",
+ "description": "Undo your last change, or one of yours by number. Undoing an undo brings it back. It's refused, with the reason, if someone has changed the same thing since.",
+ "inputSchema": {"type": "object", "additionalProperties": false, "required": ["me"], "properties": {
+  "me": {"type": "string"}, "change": {"type": "integer"}, "group": {"type": "string"}}}},
+{"name": "project",
+ "description": "List, open, make or export songs. Opening or making one closes the song everyone is playing, so it's refused while someone else is here unless you say \"anyway\": true.",
+ "inputSchema": {"type": "object", "additionalProperties": false, "required": ["me", "do"], "properties": {
+  "me": {"type": "string"}, "do": {"enum": ["list", "open", "new", "copy", "export"]},
+  "name": {"type": "string"}, "what": {"enum": ["mix", "stems"]}, "bars": {"type": "string"}, "anyway": {"type": "boolean"}}}}
+]}
