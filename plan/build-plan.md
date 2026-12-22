@@ -29,10 +29,10 @@
 | **Awkward cases work** | A clip's automation over the arrangement's; editing an instrument under held notes; a person editing something an agent has waiting; a sampled instrument that's still loading | Tester |
 | **Easy to extend** | An agent new to the code adds an effect with a trigger input as one file | Tester |
 | **Quick** | The full check is within its limit | Tester |
-| **Music** | From 10 tries by fresh agents on fixed briefs, the owner would keep at least 7 | Owner |
+| **Music** | From 10 tries by fresh agents on [fixed briefs](music-briefs.md), the owner would keep at least 7 | Owner |
 | **Feel** | The owner wants to keep using it | Owner |
 
-The Tester tries the first five as soon as there's enough to try, and repeats them every night. Problems with the core are cheapest to fix early.
+The Tester tries the first five as soon as there's enough to try, and repeats them with every deep check. Problems with the core are cheapest to fix early.
 
 ## Tests
 
@@ -60,7 +60,7 @@ Tests can't judge tone, layout or taste. That's what the designers, the Player a
 
 ## Main risks
 
-1. **The core design is wrong somewhere, and a lot is already built on it.** The Tester pushes it to full size early. The Tester and Player can report faults straight to the owner's daily note, not only to the architect.
+1. **The core design is wrong somewhere, and a lot is already built on it.** The Tester pushes it to full size early. The Tester and Player can report faults straight to the assistant for the owner's note, not only to the architect.
 2. **It works but feels bland.** A chief designer has the final say on every screen.
 3. **The tools are harder to use than they look.** Tried in step 1.
 4. **It never quite finishes.** Only what's in product.md gets built.
