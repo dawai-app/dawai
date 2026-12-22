@@ -18,6 +18,7 @@ Owner ── Assistant
 ```
 
 - **The owner talks to the assistant,** which passes things on. They can also open any worker and talk to it.
+- **The assistant has the final say when the others can't settle something,** so the work never waits for the owner. Everyone directly under the coordinator can write to it when it's really needed. The rest go through their parent.
 - **A lead keeps its epic until the last piece merges,** and starts its own builders and reviewers.
 - **The work is tracked on [the board](https://github.com/orgs/dawai-app/projects/1).** Each epic is one card, owned by its lead, with its tickets under it.
 - **An epic can't change the core or the shared look** without the chief's yes.
@@ -30,7 +31,7 @@ Owner ── Assistant
 The team should fix its own rules as it learns, without waiting for the owner. That means the ways of working, the skills, the checks and their limits, and what each worker may do.
 
 1. Whoever is held up tells their parent: which rule, what it cost, and what they'd do instead. They keep to the rule until it changes.
-2. It goes up to the coordinator, who puts the same complaints together and takes them to the assistant.
+2. It goes up to the assistant, usually through the coordinator, who puts the same complaints together. A chief, a lead, the Tester or the Player can also take it there directly.
 3. The assistant decides. It changes what lives in aaw itself, and gives the coordinator what lives in the repository, as a ticket. That goes in like any other change, with the yes it needs.
 4. The assistant tells the owner what changed and why.
 
@@ -90,7 +91,7 @@ Everything is checked on this Mac. GitHub Actions isn't used.
 
 - **When there's something new worth hearing or trying,** a message saying what it is and how to open it.
 - **Once a day,** a short note: what's newly possible, what's stuck, and how long the checks take.
-- **Real questions only:** anything that changes what dawai is, anything that costs money, whether it's finished, and anything that would let workers reach more than they can now. A lead or chief decides everything else, and the assistant decides when a rule should change. A question never stops other work.
+- **Real questions only:** anything that changes what dawai is, anything that costs money, whether it's finished, and anything that would let workers reach more than they can now. A lead or chief decides everything else. The assistant decides when a rule should change, and anything they can't settle. A question never stops other work.
 
 ## Before building starts
 
