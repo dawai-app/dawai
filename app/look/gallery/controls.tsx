@@ -1,3 +1,4 @@
+import "./gallery.css";
 import { useState, type ReactNode } from "react";
 import {
   Actions, Amount, Blank, Box, Button, Cable, Choices, ClipTile, CopyBox, Drawing, DropHere, Field, Heading, Knob, Launch, Level, List, Mark, Menu, Mute, Notice,

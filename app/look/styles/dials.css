@@ -43,8 +43,8 @@
 .level.up .fill { transform: scaleY(var(--now, 0)); }
 .level.right .fill { transform: scaleX(var(--now, 0)); }
 .level .peak { position: absolute; background: var(--track, var(--ink)); }
-.level.up .peak { left: 0; right: 0; height: 2px; bottom: calc(var(--peak, 0) * 100% - 1px); }
-.level.right .peak { top: 0; bottom: 0; width: 2px; left: calc(var(--peak, 0) * 100% - 1px); }
+.level.up .peak { left: 0; right: 0; height: 2px; bottom: calc(var(--peak, 0) * 100% - 2px); }
+.level.right .peak { top: 0; bottom: 0; width: 2px; left: calc(var(--peak, 0) * 100% - 2px); }
 .level .handle, .level .moved { position: absolute; background: var(--ink); border-radius: 1px; box-shadow: 0 0 0 1.5px var(--ground); }
 .level.up .handle { left: 0; right: 0; height: 4px; bottom: calc(var(--at) * (100% - 4px)); }
 .level.right .handle { top: 2px; bottom: 2px; width: 4px; left: calc(var(--at) * (100% - 4px)); }

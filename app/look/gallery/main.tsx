@@ -1,5 +1,6 @@
 import { createRoot } from "react-dom/client";
 import { Controls } from "./controls.tsx";
-import "./gallery.css";
+import { Views } from "./views.tsx";
 
-createRoot(document.getElementById("root")!).render(<Controls />);
+// Without ?view it shows the shared controls.
+createRoot(document.getElementById("root")!).render(new URLSearchParams(location.search).has("view") ? <Views /> : <Controls />);
