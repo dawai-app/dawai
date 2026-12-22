@@ -1,0 +1,3 @@
+[package]
+name = "nodes"
+edition.workspace = true
