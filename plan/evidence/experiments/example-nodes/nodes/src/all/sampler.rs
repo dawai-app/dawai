@@ -37,8 +37,8 @@ impl<const V: usize> Node<V> for State<V> {
         io.sound = [Stereo::SILENCE; BLOCK];
         for v in 0..V {
             if io.started.0[v] {
-                let pitch = io.note.pitch.end().0[v].round();
-                let hit = set.samples.iter().find(|e| e.lowest <= pitch && pitch <= e.highest);
+                let note = io.note.number.0[v]; // not `pitch`, which may still be gliding here
+                let hit = set.samples.iter().find(|e| e.lowest <= note && note <= e.highest);
                 let length = hit.and_then(|e| e.sample).map_or(0, |a| a.sound.len());
                 self.playing[v] = hit.map(|e| e.id);
                 self.place[v] = length as f64 * set.start.end().0[v] as f64 / 100.0;
@@ -72,5 +72,6 @@ fn plays_the_right_recording_at_the_right_pitch() {
     let kit = s.no_entries().entry(&[("lowest", 36.0), ("highest", 36.0), ("follow", 0.0)]);
     assert_near(kit.note(36.0, 4.0).play(1.0).hz(0.0, 1.0) / 220.0, 1.0);
     assert_near(kit.note(38.0, 4.0).play(1.0).loud(0.0, 1.0), 0.0);
+    assert_near(kit.note(36.0, 4.0).glide_from(50.0).play(1.0).hz(0.0, 1.0) / 220.0, 1.0); // a glide doesn't change which
     assert!(s.play(3.0).finished.is_some());
 }

@@ -21,6 +21,12 @@ pub enum Gives { Sound, Control }
 pub enum Runs { /** For each voice inside a Notes box, once outside. */ Either, /** Never inside a Notes box. */ Once }
 #[derive(Debug)]
 pub struct Setting { pub id: &'static str, pub unit: Unit, pub lo: f32, pub hi: f32, pub default: fn() -> f32, pub choices: &'static [&'static str], pub fast: bool, pub help: &'static str }
+/// Stops the build if a range can't work.
+pub const fn range(unit: Unit, lo: f32, hi: f32) -> f32 {
+    assert!(lo < hi, "A range goes from its lowest to its highest.");
+    assert!(lo > 0.0 || !matches!(unit, Hz | Ms | Beats | Ratio), "Hz, Ms, Beats and Ratio are moved by doubling, so a range can't start at 0. Start it at something too small to notice, such as 0.1 ms.");
+    lo
+}
 #[derive(Debug)]
 pub struct List { pub id: &'static str, pub help: &'static str, pub each: &'static [Setting] }
 #[derive(Debug)]
@@ -46,7 +52,7 @@ macro_rules! choices { ($t:ident: $($n:ident),* $(,)?) => {
 macro_rules! seen { ($a:lifetime, $v:ident, Choice($t:ident)) => { $crate::Steps<$t> }; ($a:lifetime, $v:ident, Switch) => { $crate::Steps<bool> }; ($a:lifetime, $v:ident, Sample) => { Option<&$a $crate::Audio> };
     ($a:lifetime, $v:ident, $u:ident($r:expr) fast) => { $crate::Fast<$v> }; ($a:lifetime, $v:ident, $u:ident($r:expr)) => { $crate::Value<$v> } }
 #[macro_export]
-macro_rules! got { ($x:expr, Choice($t:ident)) => { $x.steps(|x| <$t as $crate::Pick>::from_index(x as usize)) }; ($x:expr, Switch) => { $x.steps(|x| x > 0.5) }; ($x:expr, Sample) => { $x.sample };
+macro_rules! got { ($x:expr, Choice($t:ident)) => { $x.steps(|x| <$t as $crate::Pick>::from_index(x as usize)) }; ($x:expr, Switch) => { $x.steps(|x| x > 0.5) }; ($x:expr, Sample) => { $x.sample }; ($x:expr, Count($r:expr)) => { $x.whole() };
     ($x:expr, $u:ident($r:expr) fast) => { $x.fast() }; ($x:expr, $u:ident($r:expr)) => { $x.value() } }
 #[macro_export]
 macro_rules! seen_each { ($a:lifetime, Sample) => { Option<&$a $crate::Audio> }; ($a:lifetime, Switch) => { bool }; ($a:lifetime, $u:ident($r:expr)) => { f32 } }
@@ -57,8 +63,8 @@ macro_rules! setting {
     ($id:ident, Choice($t:ident), $d:expr, $h:literal) => { $crate::Setting { id: stringify!($id), unit: $crate::Unit::Choice, lo: 0.0, hi: (<$t as $crate::Pick>::NAMES.len() - 1) as f32, default: || $crate::Pick::index($d) as f32, choices: <$t as $crate::Pick>::NAMES, fast: false, help: $h } };
     ($id:ident, Switch, $d:expr, $h:literal) => { $crate::Setting { id: stringify!($id), unit: $crate::Unit::Switch, lo: 0.0, hi: 1.0, default: || $d as u8 as f32, choices: &["off", "on"], fast: false, help: $h } };
     ($id:ident, Sample, $d:expr, $h:literal) => { $crate::Setting { id: stringify!($id), unit: $crate::Unit::Sample, lo: 0.0, hi: 0.0, default: || 0.0, choices: &[], fast: false, help: $h } };
-    ($id:ident, $u:ident($r:expr) fast, $d:expr, $h:literal) => { $crate::Setting { id: stringify!($id), unit: $crate::Unit::$u, lo: $r.start, hi: $r.end, default: || $d, choices: &[], fast: true, help: $h } };
-    ($id:ident, $u:ident($r:expr), $d:expr, $h:literal) => { $crate::Setting { id: stringify!($id), unit: $crate::Unit::$u, lo: $r.start, hi: $r.end, default: || $d, choices: &[], fast: false, help: $h } };
+    ($id:ident, $u:ident($r:expr) fast, $d:expr, $h:literal) => { $crate::Setting { id: stringify!($id), unit: $crate::Unit::$u, lo: $crate::range($crate::Unit::$u, $r.start, $r.end), hi: $r.end, default: || $d, choices: &[], fast: true, help: $h } };
+    ($id:ident, $u:ident($r:expr), $d:expr, $h:literal) => { $crate::Setting { id: stringify!($id), unit: $crate::Unit::$u, lo: $crate::range($crate::Unit::$u, $r.start, $r.end), hi: $r.end, default: || $d, choices: &[], fast: false, help: $h } };
 }
 #[macro_export]
 macro_rules! or { ($d:expr;) => { $d }; ($d:expr; $x:expr) => { $x } }
@@ -83,6 +89,7 @@ macro_rules! node {
                 let set = Settings { $($s: { let x = g.next().unwrap(); $crate::got!(x, $u $(($($r)*))? $($fast)?) },)* $($list: &$list,)? _a: std::marker::PhantomData };
                 $crate::Node::run(self, &set, io)
             }
+            fn wipe(&mut self, which: $crate::Which<V>) { $crate::Node::clear(self, which) }
         }
         #[$crate::linkme::distributed_slice($crate::NODES)] #[linkme(crate = $crate::linkme)]
         static DEF: $crate::Def = $crate::Def { id: $id, name: $name, about: $about, takes: &[$(stringify!($take)),*], gives: $crate::Gives::$gives, fast: $crate::or!(false; $(stringify!($gfast).len() == 4)?),

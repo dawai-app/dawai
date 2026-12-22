@@ -44,6 +44,10 @@ impl<const V: usize> Node<V> for State<V> {
         }
         io.show(Shows::turned_down, self.cut);
     }
+
+    fn clear(&mut self, which: Which<V>) {
+        self.cut.clear(which);
+    }
 }
 
 #[test]

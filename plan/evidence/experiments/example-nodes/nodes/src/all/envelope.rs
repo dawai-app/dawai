@@ -42,6 +42,10 @@ impl<const V: usize> Node<V> for State<V> {
             io.controls[i] = self.now * depth;
         }
     }
+
+    fn clear(&mut self, which: Which<V>) {
+        self.now.clear(which);
+    }
 }
 
 #[test]

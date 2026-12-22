@@ -13,10 +13,13 @@ impl<const V: usize> Which<V> {
     pub fn pick(self, yes: Wide<V>, no: Wide<V>) -> Wide<V> { Wide(from_fn(|v| if self.0[v] { yes.0[v] } else { no.0[v] })) }
     pub fn or(self, b: Self) -> Self { Which(from_fn(|v| self.0[v] || b.0[v])) }
     pub fn and(self, b: Self) -> Self { Which(from_fn(|v| self.0[v] && b.0[v])) }
+    pub const ALL: Self = Which([true; V]);
     pub fn any(self) -> bool { self.0.contains(&true) }
 }
 impl<const V: usize> Wide<V> {
     pub const ZERO: Self = Wide([0.0; V]);
+    /// 0 for these voices, and as it was for the rest.
+    pub fn clear(&mut self, which: Which<V>) { *self = which.pick(Self::ZERO, *self); }
     pub const ONE: Self = Wide([1.0; V]);
     pub fn all(x: f32) -> Self { Wide([x; V]) }
     pub fn map(self, f: impl Fn(f32) -> f32) -> Self { Wide(self.0.map(f)) }
@@ -68,13 +71,24 @@ impl SampleRate {
 }
 
 /// The last while of a sound. All its memory is reserved when it's made.
-pub struct Line<const V: usize> { kept: Box<[Stereo<V>]>, at: usize }
+pub struct Line<const V: usize> { kept: Box<[Stereo<V>]>, at: usize, /** How much each voice has put in since it was cleared. */ since: [usize; V] }
 impl<const V: usize> Line<V> {
-    pub fn new(samples: usize) -> Self { Line { kept: vec![Stereo::SILENCE; samples + 2].into(), at: 0 } }
-    pub fn push(&mut self, x: Stereo<V>) { self.at = (self.at + 1) % self.kept.len(); self.kept[self.at] = x; }
+    pub fn new(samples: usize) -> Self { Line { kept: vec![Stereo::SILENCE; samples + 4].into(), at: 0, since: [0; V] } }
+    pub fn push(&mut self, x: Stereo<V>) { self.at = (self.at + 1) % self.kept.len(); self.kept[self.at] = x; for n in &mut self.since { *n = n.saturating_add(1); } }
     /// What was pushed this many samples ago. 0 is the newest.
-    pub fn ago(&self, samples: usize) -> Stereo<V> { let n = self.kept.len(); self.kept[(self.at + n - samples.min(n - 1)) % n] }
+    pub fn ago(&self, samples: usize) -> Stereo<V> { let n = self.kept.len(); let x = self.kept[(self.at + n - samples.min(n - 1)) % n]; x * Which(self.since.map(|s| samples < s)).pick(Wide::ONE, Wide::ZERO) }
+    /// The same, with its own distance for each voice, and smooth between samples. 1 or more.
+    pub fn between(&self, samples: Wide<V>) -> Stereo<V> {
+        let mut out = Stereo::SILENCE; let n = self.kept.len();
+        for v in 0..V { let w = samples.0[v].floor(); let f = samples.0[v] - w; let w = w as usize;
+            let s = |k: usize| { let k = (w + k).saturating_sub(1); if k < self.since[v].min(n) { let x = &self.kept[(self.at + n - k) % n]; [x.left.0[v], x.right.0[v]] } else { [0.0; 2] } };
+            let [l, r] = smooth(s(0), s(1), s(2), s(3), f); out.left.0[v] = l; out.right.0[v] = r; }
+        out
+    }
+    /// Takes no time, however long the line is.
+    pub fn clear(&mut self, which: Which<V>) { for v in 0..V { if which.0[v] { self.since[v] = 0; } } }
 }
+fn smooth(a: [f32; 2], b: [f32; 2], c: [f32; 2], d: [f32; 2], f: f32) -> [f32; 2] { from_fn(|e| b[e] + 0.5 * f * (c[e] - a[e] + f * (2.0 * a[e] - 5.0 * b[e] + 4.0 * c[e] - d[e] + f * (3.0 * (b[e] - c[e]) + d[e] - a[e])))) }
 
 /// A recording. Reading between samples is smooth.
 #[derive(Debug)]
@@ -83,7 +97,18 @@ impl Audio {
     pub fn read(&self, at: f64) -> [f32; 2] {
         let w = at.floor(); let f = (at - w) as f32; let i = w as isize;
         let s = |k: isize| self.sound.get((i + k) as usize).copied().unwrap_or([0.0; 2]);
-        let (a, b, c, d) = (s(-1), s(0), s(1), s(2));
-        from_fn(|e| b[e] + 0.5 * f * (c[e] - a[e] + f * (2.0 * a[e] - 5.0 * b[e] + 4.0 * c[e] - d[e] + f * (3.0 * (b[e] - c[e]) + d[e] - a[e]))))
+        smooth(s(-1), s(0), s(1), s(2), f)
     }
+}
+
+#[test]
+fn a_line_has_its_own_distance_for_each_voice() {
+    let wave = |i: f32| (i * 0.05).sin();
+    let mut line = Line::<2>::new(300);
+    for i in 0..1000 { line.push(Stereo::both(Wide::all(wave(i as f32)))); }
+    let x = line.between(Wide([100.5, 7.25])).left;
+    assert!((x.0[0] - wave(999.0 - 100.5)).abs() < 1e-3 && (x.0[1] - wave(999.0 - 7.25)).abs() < 1e-3);
+    line.clear(Which([true, false]));
+    let x = line.between(Wide([100.5, 7.25])).left;
+    assert!(x.0[0] == 0.0 && x.0[1] != 0.0);
 }

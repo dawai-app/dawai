@@ -100,3 +100,7 @@ The two examples in [node-files.md](../node-files.md) build and pass their tests
 This isn't comparable with the voice at the top of this page: that one was mono, on the Mac, and built for its processor.
 
 **Twelve deliberate faults.** The tests noticed ten. A fill starting up to a block early, and a list value that did nothing, got past them. A check was added for each, and both are now noticed.
+
+**What the review found** by writing two more nodes from the page alone. An echo worked first time. A granular player didn't: it had no recording to test with, and its random numbers changed when another note started. The LFO here added up beats and was 109 ms out after an hour. A reused filter or envelope still held the last note. The kit now answers each of these, with a ninth node, `grains`, and shared tests for a reused voice and for notes that disturb each other.
+
+**Ten more faults** were tried against those tests, and one is refused by the build. The tests noticed seven of the other nine at first. The two misses came from the stand-in doing things the engine wouldn't, and were fixed. All 22 are now noticed. The voice above took 11.5 ns on the second run: the same, within what the sandbox varies.

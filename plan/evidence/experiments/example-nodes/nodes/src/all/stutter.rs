@@ -18,36 +18,37 @@ node! {
 const LONGEST: f32 = 12_000.0;
 
 pub struct State<const V: usize> {
+    longest: usize,
+    /// Everything since the fill started, up to the longest slice.
     line: Line<V>,
-    /// While held: how many samples a slice is, and how many have gone by.
-    held: Option<(usize, usize)>,
+    /// While held: how many samples have gone by since the fill started.
+    held: Option<usize>,
 }
 
 impl<const V: usize> Node<V> for State<V> {
     type Settings<'a> = Settings<'a, V>;
 
     fn new(rate: SampleRate) -> Self {
-        State { line: Line::new(rate.samples(LONGEST)), held: None }
+        let longest = rate.samples(LONGEST);
+        State { longest, line: Line::new(longest), held: None }
     }
 
     fn run(&mut self, set: &Settings<V>, io: &mut Io<V>) {
+        let slice = ((set.slice.end().0[0] as f64 / io.song.each).round() as usize).clamp(1, self.longest);
         for i in 0..BLOCK {
             if !set.hold.at(i) {
                 self.held = None;
-                self.line.push(io.sound[i]);
                 continue;
             }
-            let slice_now = (set.slice.end().0[0] as f64 / io.song.each).round() as usize;
-            let (slice, done) = self.held.unwrap_or((slice_now, 0));
-            // The first time round is the sound as it comes. After that, the same slice again and again.
-            let round = done / slice;
-            if round == 0 {
+            let done = self.held.unwrap_or(0);
+            // It goes on listening underneath, so `slice` can grow or shrink and still repeat what was caught.
+            if done < self.longest {
                 self.line.push(io.sound[i]);
-            } else {
-                let quieter = (1.0 - set.fade.at(i) / 100.0).map(|x| x.powi(round as i32));
-                io.sound[i] = self.line.ago(slice - 1 - done % slice) * quieter;
             }
-            self.held = Some((slice, done + 1));
+            let newest = done.min(self.longest - 1);
+            let quieter = (1.0 - set.fade.at(i) / 100.0).map(|x| x.powi((done / slice) as i32));
+            io.sound[i] = self.line.ago(newest - done % slice) * quieter;
+            self.held = Some(done + 1);
         }
     }
 }
@@ -63,5 +64,16 @@ fn repeats_exactly_from_where_the_fill_starts() {
     for i in from..from + slice {
         assert_eq!(heard[i], heard[i + slice]);
         assert_eq!(heard[i], heard[i + 2 * slice]);
+    }
+}
+
+#[test]
+fn a_new_slice_keeps_the_caught_sound() {
+    let s = Try::node("stutter").set("hold", 0.0).then(1.0, "hold", 1.0).wave(|t| t as f32);
+    let heard = s.then(1.5, "slice", 0.5).then(3.0, "slice", 0.125).play(4.0).sound;
+    let from = 24_000;
+    for i in 0..3_000 {
+        assert_eq!(heard[from + 24_000 + 9_000 + i], (from + 9_000 + i) as f32 / 48000.0); // the longer slice's end
+        assert_eq!(heard[from + 48_000 + 3_000 + i], (from + i) as f32 / 48000.0); // the short one: from the start
     }
 }

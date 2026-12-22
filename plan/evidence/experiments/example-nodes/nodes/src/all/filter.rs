@@ -48,6 +48,12 @@ impl<const V: usize> Node<V> for State<V> {
             });
         }
     }
+
+    fn clear(&mut self, which: Which<V>) {
+        for memory in self.a.iter_mut().chain(&mut self.b) {
+            memory.clear(which);
+        }
+    }
 }
 
 #[test]
