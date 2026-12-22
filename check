@@ -72,7 +72,7 @@ args = args.parse_args()
 
 limit = json.loads(Path("checks/limits.json").read_text())[args.level]["seconds"]
 changed = changed_files() if args.level == "quick" else None
-times, failed, used, started = {}, [], 0.0, time.monotonic()
+times, failed, used, took, started = {}, [], 0.0, 0.0, time.monotonic()
 
 for step in steps(args.level):
     if args.level == "quick" and not affected(step, changed):
@@ -84,8 +84,9 @@ for step in steps(args.level):
     if result == "too slow":
         seconds = clock
     used += seconds
-    times[str(step.relative_to("checks"))] = round(seconds, 2)
-    print(f"{result:8} {seconds:6.1f} s  {step}", flush=True)
+    times[str(step.relative_to("checks"))] = seconds
+    took += clock
+    print(f"{result:8} took {clock:6.1f} s, counts {seconds:6.1f} s  {step}", flush=True)
     if result != "passed":
         failed.append(str(step))
         print("\n".join("    " + line for line in output.splitlines()[-40:]), flush=True)
@@ -99,4 +100,4 @@ if used > limit:
 if failed:
     print(f"\nFAILED: {', '.join(failed)}")
     sys.exit(1)
-print(f"\nPASSED: {args.level}, {len(times)} steps, {used:.1f} s of {limit} s.")
+print(f"\nPASSED: {args.level}, {len(times)} steps, took {took:.1f} s, counts {used:.1f} s of {limit} s.")
