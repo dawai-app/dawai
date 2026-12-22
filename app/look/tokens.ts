@@ -35,7 +35,7 @@ export const letters = {
   big: 22, // the song's position, and nothing else
   normal: 430,
   strong: 620,
-  narrow: 80, // width in %, for names that wouldn't fit
+  narrow: 90, // width in %, for notes in tight places
   wide: 110, // for track names and the position
 } as const;
 

@@ -13,7 +13,7 @@
 .tile.waiting { outline: 2px dashed var(--ink); outline-offset: -2px; }
 .tile.playing.waiting { outline-color: var(--dark); }
 .tile.waiting:focus-visible, .tile.playing:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-.tile .state { display: flex; align-items: center; gap: 5px; justify-self: start; margin-top: 3px; padding: 1px 6px 1px 5px; max-width: 100%; border-radius: 2px; background: var(--well); color: var(--ink); font-size: var(--text-small); font-stretch: 90%; white-space: nowrap; overflow: hidden; }
+.tile .state { display: flex; align-items: center; gap: 5px; justify-self: start; margin-top: 3px; padding: 1px 6px 1px 5px; max-width: 100%; border-radius: 2px; background: var(--well); color: var(--ink); font-size: var(--text-small); font-stretch: var(--width-narrow); white-space: nowrap; overflow: hidden; }
 .tile .state .mark { width: 10px; height: 10px; }
 .tile .state.problem { background: var(--alarm); color: var(--dark); font-weight: var(--weight-strong); }
 .tile.empty { grid-template-rows: 1fr; place-items: center; background: var(--well); font-size: 18px; }

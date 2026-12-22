@@ -16,7 +16,7 @@
 .knob .face .target { stroke: var(--ink); }
 .knob .name { font-size: var(--text-small); }
 .knob.large .name { font-size: var(--text-name); font-weight: var(--weight-strong); }
-.knob .note { font-size: var(--text-small); font-stretch: 90%; }
+.knob .note { font-size: var(--text-small); font-stretch: var(--width-narrow); }
 .knob .by { position: absolute; right: -9px; top: -6px; display: grid; padding: 4px; background: var(--ground); border-radius: 10px; }
 .knob .by .mark { width: 10px; height: 10px; }
 .knob .by.waiting { outline: 1.5px dashed var(--ink); outline-offset: -1.5px; }

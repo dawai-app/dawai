@@ -16,6 +16,7 @@ dawai is a music app for the Mac where one person and several AI agents make mus
 | [node-files.md](node-files.md) | Two example nodes, as a starting point |
 | [build-plan.md](build-plan.md) | What gets built in what order, how it's tested, and what finished means |
 | [workspace.md](workspace.md) | How the work runs in aaw, and how checks stay fast |
+| [look.md](look.md) | Colours, lettering, spacing and the shared controls |
 | [design/](design/index.html) | The clickable design. Open it in Chrome |
 | [evidence/](evidence/README.md) | Measurements, research and test code behind the plan. Not instructions |
 
@@ -29,7 +30,7 @@ dawai is a music app for the Mac where one person and several AI agents make mus
 
 These get settled first, because many builders depend on them:
 - **Chief architect:** the song format, exactly what each tool accepts and returns, and the node kit.
-- **Chief designer:** colours, lettering, spacing and the shared controls.
+- **Chief designer:** colours, lettering, spacing and the shared controls. Settled in [look.md](look.md).
 
 Each writes the answer into the repository, next to this plan.
 
