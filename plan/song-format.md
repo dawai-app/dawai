@@ -25,7 +25,7 @@ Each record is one thing, such as a track or a note. It has an id, a kind and so
 | Kind | Letter | Fields |
 |---|---|---|
 | **song** | `song` | name, key ("F minor"), aim (loudness target, in LUFS) |
-| **tempo** | b | at, bpm, then (`hold` or `line` to the next) |
+| **tempo** | b | at, bpm, then (`hold` or `line` to the next). A `line` is straight against beats, not time: halfway there in beats, the tempo is halfway too |
 | **signature** | g | at, top, bottom. It always starts a new bar, so the bar before may be short |
 | **section** | s | at, name. It lasts until the next |
 | **track** | t | name, colour, order. The final mix is a track with the id `main` |
