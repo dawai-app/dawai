@@ -2,7 +2,7 @@
 
 dawai is a music app for the Mac where one person and several AI agents make music together, live, on the same song. This folder is the plan for building it from scratch in a new repository. It says what to build and which ideas to keep, and leaves the details to the architects and designers.
 
-**Status, 22 December 2026: planning. Nothing has been built. Nothing starts until the owner says go.**
+**Status: building.** The owner said go on 22 December 2026. The core comes first. The other epics are planned once the song format, the tools and the node kit are in main.
 
 "The owner" is the person dawai is being made for.
 
@@ -15,6 +15,7 @@ dawai is a music app for the Mac where one person and several AI agents make mus
 | [agents.md](agents.md) | How agents use it, through seven tools |
 | [node-files.md](node-files.md) | Two example nodes, as a starting point |
 | [build-plan.md](build-plan.md) | What gets built in what order, how it's tested, and what finished means |
+| [music-briefs.md](music-briefs.md) | The ten fixed pieces the music is judged by |
 | [workspace.md](workspace.md) | How the work runs in aaw, and how checks stay fast |
 | [look.md](look.md) | Colours, lettering, spacing and the shared controls |
 | [design/](design/index.html) | The clickable design. Open it in Chrome |
