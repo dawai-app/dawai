@@ -1,0 +1,65 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><title>Working with agents: every state</title>
+<!-- A picture of each state, not a working screen. Drawn by hand in the chief designer's look. Swap in the real controls from app/look when they are in, and delete this once the screens are built. -->
+<style>
+:root{--bg:#14211f;--ink:#f3eee0;--dim:#9db0aa;--line:#2a3b38;--btn:#20312f;--sel:#2b423f;--well:#0e1716;--pop:#1b2b29;--red:#ff6b5e}
+*{box-sizing:border-box;margin:0}body{background:#0a100f;color:var(--ink);font:13px/1.4 -apple-system,"SF Pro Text","Helvetica Neue",Arial,sans-serif;padding:24px;width:1440px}
+h1{font-size:20px}h2{font-size:15px;margin:28px 0 10px}.cap{color:var(--dim);margin:0 0 8px;min-height:36px}.cap b{color:var(--ink);display:block}
+button,select{font:inherit;color:inherit;background:var(--btn);border:0;border-radius:6px;padding:5px 10px;white-space:nowrap}button.on{background:var(--sel);font-weight:600}.q{padding:2px 8px;font-size:12px;min-height:24px}
+.f{outline:2px solid var(--ink);outline-offset:1px;border-radius:4px}
+.g{display:grid;grid-template-columns:repeat(4,276px);gap:32px 60px;align-items:start}
+.rail{background:var(--bg);border:1px solid var(--line);padding:12px 14px;display:flex;flex-direction:column;gap:16px;width:276px}
+.seg{display:flex;gap:4px}h3{font-size:12.5px;font-weight:600;color:var(--dim);display:flex;align-items:center;gap:6px;margin-bottom:4px}h3 span{flex:1}
+.li{padding:5px 0 7px;border-bottom:1px solid var(--line)}.l1{display:flex;gap:8px;align-items:center;min-height:24px}.l1 .n{flex:1;text-align:right}.perf{padding:3px 0;color:var(--dim)}.perf .w{color:var(--dim)}.n{color:var(--dim);font-size:12px;white-space:nowrap}
+.un .tx{color:var(--dim)}.no{color:var(--dim);padding:4px 0}.w{font-weight:600}svg{width:11px;height:11px;flex:none;overflow:visible}svg *{fill:none;stroke:currentColor;stroke-width:1.6}.busy svg *,.li svg *{fill:currentColor}.quiet{color:var(--dim)}.w{display:inline-flex;gap:5px;align-items:center}
+.box{background:var(--pop);border-radius:6px;padding:8px 10px;margin:4px 0 6px;display:grid;gap:6px;font-size:12.5px}.box p.d{color:var(--dim)}.box .row{display:flex;gap:6px;flex-wrap:wrap}
+.bad{border-left:3px solid var(--ink)}.more{align-self:center;display:block;margin:4px auto}
+.bar{background:var(--bg);border:1px solid var(--line);padding:8px 16px;display:flex;gap:14px;align-items:center;width:640px;justify-content:flex-end}
+.tag{font-weight:600;display:inline-flex;align-items:center;gap:5px}.tag small{font-weight:400;color:var(--dim);font-size:12px}
+.pop{background:var(--pop);border:1px solid var(--line);border-radius:10px;padding:12px;width:276px;display:grid;gap:8px;box-shadow:0 12px 40px #0008}
+.code{background:var(--well);border-radius:6px;padding:8px;font:12px/1.4 ui-monospace,Menlo,monospace;word-break:break-all}.toast{background:var(--ink);color:var(--bg);padding:9px 16px;border-radius:8px;font-size:14px;display:inline-block;margin:0 0 8px}
+.day{color:var(--dim);font-size:12px;padding:10px 0 2px}.off{opacity:.45}.bars{display:grid;grid-template-columns:1fr 1fr;gap:16px 60px}
+</style><body><h1>Working with agents: every state</h1>
+<script>
+const SH={You:'<circle cx="6" cy="6" r="4.6"/>',Moss:'<path d="M6 1.2 11 10.6H1Z"/>',Pico:'<rect x="1.6" y="1.6" width="8.8" height="8.8"/>'},G=w=>`<svg viewBox="0 0 12 12" aria-hidden="true">${SH[w]}</svg>`;
+const W=w=>`<span class="w">${G(w)}${w}</span>`,B=(t,c='q')=>`<button class="${c}">${t}</button>`;
+// A change to the song has two lines and a button. Something performed is one dim line with no button.
+const L=(w,t,n='',b='Undo',c='')=>`<div class="li ${c}"><div class="l1">${W(w)}<span class="n">${n}</span>${b?B(b):''}</div><div class="tx">${t}</div></div>`;
+const P=(w,t)=>`<div class="li perf"><span class="w">${G(w)}${w}</span> ${t}</div>`;
+const tabs='<div class="seg"><button class="on">Agents</button><button>Sounds</button><button>Master</button></div>';
+const S=(h,b,r='')=>`<div><h3>${h}<span></span>${r}</h3>${b}</div>`,no=t=>`<p class="no">${t}</p>`;
+const land=S('About to land',L('Moss','swap Bass to “Rolling”','in 2 bars','Cancel')+L('Pico','open the Hats filter a little','in 4 bars','Cancel')),
+play=S('Players running',L('Pico','Hat variations on Hats','','Stop').replace('</div></div>','</div>'+B('Keep as notes')+'</div>')),nol=S('About to land',no('Nothing is waiting to land.')),nop=S('Players running',no('No players running.'));
+const who=B('Everyone ▾'),log=(b,r=who)=>S('What’s happened',b,r),rail=(...b)=>`<div class="rail">${tabs}${b.join('')}</div>`;
+const C=(t,d,b)=>`<div><p class="cap"><b>${t}</b>${d}</p>${b}</div>`,tag=(n,s='',x='')=>`<span class="tag ${n} ${s}">${G(n)}${n}${x?` <small>${x}</small>`:''}</span>`;
+const plus=B('+','').replace('<button','<button aria-label="Connect an agent"'),rest=B('Stop agents','')+B('Keep what I’m hearing',''),bar=b=>`<div class="bar">${b}${rest}</div>`;
+const a=L('Moss','made the bass answer the kick','bars 17–32'),b=L('Pico','wrote “Offbeat” for Hats','Clips'),c=L('You','turned the Bass cutoff down'),d=L('Moss','built Dust from your rain recording'),e=P('You','launched row 1 at bar 18');
+const cmd='<div class="code">claude mcp add --transport http dawai http://localhost:PORT/mcp</div>';
+const steps=(x)=>`<div class="box"><p><b>${x}</b></p><p>1. In Terminal, run this once:</p>${cmd}<div class="row">${B('Copy')}${B('Other apps')}</div><p>2. Start Claude Code and ask for something, such as “make a dark 4 bar groove in dawai”.</p><p class="d">The agent shows up here the first time it uses dawai.</p></div>`;
+const H=(t,h)=>document.write(`<h2>${t}</h2>${h}`);
+H('Top bar: who is here',`<div class="bars">`+[
+C('No agent yet','The button has words until the first agent arrives.',bar(tag('You','busy')+B('Connect an agent',''))),
+C('Moss is working, Pico is here','Filled: a request is running now. Hollow: used in the last 10 minutes.',bar(tag('You','busy')+tag('Moss','busy')+tag('Pico')+plus)),
+C('Pico has gone quiet','Hollow, dim and “quiet”: nothing for 10 minutes. After an hour the name leaves, unless it has something waiting or running.',bar(tag('You','busy')+tag('Moss')+tag('Pico','quiet','quiet')+plus)),
+C('More agents than fit','The rest are behind a number. Working ones are shown first.',bar(tag('You','busy')+tag('Moss','busy')+tag('Pico')+B('4 more','')+plus))].join('')+'</div>');
+H('The panel',`<div class="g">`+[
+C('Before the first agent','Steps sit above the lists.',rail(steps('Connect an agent'),nol,nop,log(no('Changes to the song show up here, and any of them can be undone.'),''))),
+C('Everyday','Changes to the song have an Undo button. Things performed are one dim line without one.',rail(land,play,log(e+a+b+P('Pico','started Hat variations')+c+d))),
+C('Connected, nothing done yet','',rail(nol,nop,log(no('Moss is here. Changes to the song show up here, and any of them can be undone.'),''))),
+C('dawai’s sound program isn’t answering','The last known lists stay, greyed, with buttons off.',rail(`<div class="box bad"><p>Reconnecting… These lists may be out of date.</p></div>`,`<div class="off">${land}</div>`,`<div class="off">${log(a+b+c)}</div>`)),
+C('A line opened','Enter or click. What changed is worked out by dawai, not taken from the agent’s words.',rail(log(`<div class="f">${a}<div class="box"><p>Bass, clip “Answer”, bars 17–32</p><p>12 notes removed, 16 added</p><p class="d">Today at 12:41</p><div class="row">${B('Show in the song')}</div></div></div>`+b+c))),
+C('Undone','The line stays where it was and says who undid it. A cancelled edit can be redone; a cancelled launch can’t.',rail(log(L('Moss','made the bass answer the kick','undone by You','Redo','un')+L('You','cancelled Moss’s “swap Bass to Rolling”','','Redo','un')+b+P('You','cancelled Pico’s launch of “Sparse”')+c))),
+C('Undo refused: changed since','Nothing is undone. The button goes to the later change.',rail(log(L('Pico','set the Bass cutoff to 420 Hz')+a+c+`<div class="box bad" role="alert"><p>Not undone. Pico changed the Bass cutoff after this, at 12:43.</p><div class="row">${B('Show Pico’s change')}${B('Close')}</div></div>`+d))),
+C('Undo refused: it’s gone','',rail(log(L('You','deleted the track Dust')+a+d+`<div class="box bad" role="alert"><p>Not undone. The track Dust was deleted after this, at 12:43.</p><div class="row">${B('Show the deletion')}${B('Close')}</div></div>`))),
+C('New lines while you’re in the list','Held back while the pointer or keyboard is in the list, so Undo never moves under your hand.',rail(log(B('3 new changes','more')+a+`<div class="f">${b}</div>`+c+d))),
+C('One person’s changes','From the menu, or from a name in the top bar.',rail(log(a+d,B('Moss ▾')))),
+C('One person, nothing found','',rail(log(no('Pico hasn’t changed anything in this song.')+B('Show everyone'),B('Pico ▾')))),
+C('A long session','Older lines load while scrolling. Each day has a heading.',rail(log(`<div class="day">Today</div>`+a+b+c+`<div class="day">Yesterday</div>`+d+L('You','moved Energy to 60%')+no('Loading older changes…'))))
+].join('')+'</div>');
+H('Pop-ups from the top bar',`<div class="g">`+[
+C('Click a name','Works for a quiet agent too.',`<div class="pop">${tag('Moss','busy')}<p>Working now: measuring bars 17–32</p><p class="no">1 change waiting, no players running</p><div class="seg">${B('Show its changes')}${B('Rename')}</div></div>`),
+C('Click a quiet name','',`<div class="pop">${tag('Pico','quiet')}<p>Last used dawai 24 minutes ago</p><p class="no">Nothing waiting. 1 player running</p><div class="seg">${B('Show its changes')}${B('Rename')}</div></div>`),
+C('Connect another','From + in the top bar.',`<div class="pop">${steps('Connect an agent')}</div>`),
+C('Copied, still nobody after a minute','The box stays until an agent arrives.',`<div class="pop"><div class="box"><p><b>No agent yet</b></p>${cmd}<div class="row">${B('Copied')}</div><p>Agents only show up once they use dawai. Start a new Claude Code session, then ask it to “look at my dawai song”.</p></div></div>`)].join('')+'</div>');
+H('Undo from the keyboard: a short message at the bottom of the window',[
+'Undone: turned the Bass cutoff down','Redone: turned the Bass cutoff down','Not undone: Pico changed the Bass cutoff after you. Press ⌘Z again for the change before it.','You have nothing left to undo. Agents’ changes are undone in the Agents panel.','You have nothing to redo.','Moss is here.'].map(t=>`<div><span class="toast">${t}</span></div>`).join(''));
+</script></body></html>
