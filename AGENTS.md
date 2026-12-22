@@ -22,7 +22,7 @@ The pull request's title and description become the commit message, so keep them
 **CHANGELOG.md** is only edited by the changelog worker. A change to that file alone needs no tests, no review and no yes, and doesn't count as main moving.
 
 **Tickets** are GitHub issues in this repository, and [the board](https://github.com/orgs/dawai-app/projects/1) shows them all.
-- Each epic is an issue labelled `epic`, owned by its lead. Its tickets are its sub-issues, which puts them on the board by themselves.
+- Each epic is an issue labelled `epic`, owned by its lead. Its tickets are its sub-issues, which puts them on the board by themselves. Add a ticket that belongs to no epic by hand: `gh project item-add 1 --owner dawai-app --url <the ticket>`.
 - Put `Closes #<ticket>` in the pull request. The card then moves to In Progress when the pull request opens, and to Done when it merges.
 - Leads can move any card of their epic by hand, and keep the epic's own card true.
 
