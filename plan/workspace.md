@@ -37,20 +37,22 @@ The team should fix its own rules as it learns, without waiting for the owner. T
 
 The owner still decides what dawai is, anything that costs money, whether it's finished, and anything that would let workers reach more than they can now.
 
-## Everyone is there from day one
+## The core comes first
 
-Only the building has to wait for the core. The planning doesn't.
+Until the song format, the tools and the node kit are all in main, only the core lead with its builders and reviewers, the two chiefs, the Tester and the Player work. The owner decided this.
+
+The other five epics each have a lead, an architect and a designer. They:
+1. Send the chief architect one list of what they need from the core, save their drafts, and stop.
+2. Start planning again when all three are in main. They check their drafts against those first.
+3. Start building once the parts they need are in main.
 
 | Who | What they do while the core is built |
 |---|---|
 | **Chief architect** | Settles the song format, the tools and the node kit first, then guides the core |
 | **Chief designer** | The look, the shared controls and all three views |
 | **Core lead** | Builds the core with its builders and reviewers |
-| **Other leads** | Plan their epics with their architect and designer: screens, tickets, order. They say early if the core won't give them what they need |
 | **Tester** | The checks, the deep check and the first tests |
 | **Player** | Writes the fixed music briefs, then tries the tools as soon as they answer |
-
-So every epic has tickets ready the moment the core can carry them.
 
 **Builders are limited by the Mac.** It copes with about three heavy builds at once, or five or six on nodes. aaw has no setting for that, so the coordinator shares them out. The core gets them first.
 
