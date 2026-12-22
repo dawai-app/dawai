@@ -11,17 +11,18 @@ export interface Setting {
   movedBy?: string; // "Energy", or "3 things"
   disabled?: boolean;
   onTurn: (value: number) => void; // while it moves
-  onDone?: (value: number) => void; // once, at the end: one step to undo
+  onDone?: (value: number) => void; // once, at the end of a drag or when the key comes up: one step to undo
   onType?: (text: string) => string | undefined | void; // typed after Enter. Return what's wrong, if anything
 }
 
 const clamp = (v: number) => Math.max(0, Math.min(1, v));
 
-/** `along`: which way a drag goes. `reach`: how many pixels from one end to the other. */
-export function useDial(s: Setting, { along, reach }: { along: "up" | "right"; reach: number | "itself" }) {
+/** `along`: which way a drag goes. `reach`: how many pixels from one end to the other, or the element it runs along. */
+export function useDial(s: Setting, { along, reach }: { along: "up" | "right"; reach: number | "itself" | (() => Element) }) {
   const [typing, setTyping] = useState(false);
   const [turning, setTurning] = useState(false);
   const drag = useRef<{ at: number; value: number; from: number; long: number } | null>(null);
+  const keying = useRef<number | null>(null); // the value before a key went down
   const last = useRef(s.value);
   last.current = s.value;
 
@@ -29,9 +30,19 @@ export function useDial(s: Setting, { along, reach }: { along: "up" | "right"; r
     last.current = clamp(v);
     s.onTurn(last.current);
   };
-  const jump = (v: number) => {
-    turn(v);
-    s.onDone?.(last.current);
+  const finish = (from: number | null | undefined) => {
+    if (from != null && last.current !== from) s.onDone?.(last.current);
+  };
+  const letGo = () => {
+    const from = drag.current?.from;
+    drag.current = null;
+    setTurning(false);
+    finish(from);
+  };
+  const keyUp = () => {
+    const from = keying.current;
+    keying.current = null;
+    finish(from);
   };
 
   const props = {
@@ -46,8 +57,8 @@ export function useDial(s: Setting, { along, reach }: { along: "up" | "right"; r
     "aria-orientation": along === "right" ? ("horizontal" as const) : ("vertical" as const),
     onPointerDown(e: PointerEvent<HTMLElement>) {
       if (s.disabled || e.button !== 0) return;
-      const box = e.currentTarget.getBoundingClientRect();
-      const long = reach === "itself" ? (along === "right" ? box.width : box.height) : reach;
+      const box = (typeof reach === "function" ? reach() : e.currentTarget).getBoundingClientRect();
+      const long = typeof reach === "number" ? reach : along === "right" ? box.width : box.height;
       e.currentTarget.setPointerCapture(e.pointerId);
       drag.current = { at: along === "right" ? e.clientX : e.clientY, value: s.value, from: s.value, long };
       setTurning(true);
@@ -61,15 +72,17 @@ export function useDial(s: Setting, { along, reach }: { along: "up" | "right"; r
       d.value += moved; // kept unclamped, so the hand and the knob stay together past the ends
       turn(d.value);
     },
-    onPointerUp() {
-      const d = drag.current;
-      drag.current = null;
-      setTurning(false);
-      if (d && last.current !== d.from) s.onDone?.(last.current);
-    },
+    onPointerUp: letGo,
+    onPointerCancel: letGo, // the Mac took the mouse away
+    onLostPointerCapture: letGo,
     onDoubleClick() {
-      if (!s.disabled && s.start !== undefined) jump(s.start);
+      const from = last.current;
+      if (s.disabled || s.start === undefined) return;
+      turn(s.start);
+      finish(from);
     },
+    onKeyUp: keyUp,
+    onBlur: keyUp,
     onKeyDown(e: KeyboardEvent<HTMLElement>) {
       if (s.disabled || e.metaKey || e.ctrlKey || e.altKey) return;
       const d = drag.current;
@@ -79,9 +92,10 @@ export function useDial(s: Setting, { along, reach }: { along: "up" | "right"; r
         turn(d.from);
       } else if (e.key === "Enter" && s.onType) setTyping(true);
       else {
-        const v = keyed(e.key, e.shiftKey, s.value, s.start);
+        const v = keyed(e.key, e.shiftKey, last.current, s.start);
         if (v === undefined) return;
-        jump(v);
+        keying.current ??= last.current;
+        turn(v);
       }
       e.preventDefault();
       e.stopPropagation();

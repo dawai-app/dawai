@@ -67,6 +67,6 @@
 .waveform.none { display: grid; place-content: center; justify-items: center; gap: 8px; }
 .waveform .playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ink); }
 .waveform .handle { position: absolute; top: 0; bottom: 0; width: 24px; margin-left: -12px; cursor: ew-resize; touch-action: none; }
-.waveform .handle::before { content: ""; position: absolute; left: 11px; top: 0; bottom: 0; width: 2px; background: var(--ink); }
+.waveform .handle i { position: absolute; left: 11px; top: 0; bottom: 0; width: 2px; background: var(--ink); }
 .waveform .handle span { position: absolute; left: 12px; top: calc(var(--row) * 20px); padding: 1px 6px; background: var(--ink); color: var(--dark); font-size: var(--text-small); white-space: nowrap; border-radius: 0 2px 2px 0; }
 .waveform .handle.end span { left: auto; right: 12px; border-radius: 2px 0 0 2px; }

@@ -1,6 +1,6 @@
-import { useRef, type PointerEvent, type ReactNode } from "react";
+import { useRef, type CSSProperties, type ReactNode } from "react";
 import { useFrame } from "../clock.ts";
-import { keyed } from "../dial.ts";
+import { useDial } from "../dial.ts";
 import { Drawing, drawNotes, type Note } from "../draw.tsx";
 import { colours, trackPaint, trackVars } from "../tokens.ts";
 import { Mark, type Person } from "../who.tsx";
@@ -140,7 +140,7 @@ export function Waveform({ name, peaks, track, handles, at, state, onMove, onDon
   onMove: (handle: number, at: number) => void;
   onDone?: (handle: number) => void;
 }) {
-  const box = useRef<HTMLDivElement>(null), head = useRef<HTMLElement>(null), held = useRef<number | null>(null);
+  const box = useRef<HTMLDivElement>(null), head = useRef<HTMLElement>(null);
   useFrame(() => {
     const p = at?.();
     if (head.current) {
@@ -150,10 +150,6 @@ export function Waveform({ name, peaks, track, handles, at, state, onMove, onDon
   });
   if (state) return <div className="waveform none"><p className="dim">{state.text}</p>{state.action}</div>;
   const paint = trackPaint(track);
-  const place = (e: PointerEvent) => {
-    const r = box.current!.getBoundingClientRect();
-    return Math.max(0, Math.min(1, (e.clientX - r.left) / r.width));
-  };
   const [from, to] = [handles[0]?.at ?? 0, handles[1]?.at ?? 1];
   return (
     <div ref={box} className="waveform" style={trackVars(track)}>
@@ -165,22 +161,23 @@ export function Waveform({ name, peaks, track, handles, at, state, onMove, onDon
         }
       }} />
       <i ref={head} className="playhead" />
-      {handles.map((k, i) => (
-        <div key={k.name} className={"handle" + (i === 1 ? " end" : "")} role="slider" tabIndex={0} style={{ left: `${k.at * 100}%`, "--row": i } as Record<string, string | number>}
-          aria-label={`${name}: ${k.name}`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(k.at * 100)} aria-valuetext={k.text}
-          onPointerDown={(e) => { held.current = i; e.currentTarget.setPointerCapture(e.pointerId); }}
-          onPointerMove={(e) => held.current === i && onMove(i, place(e))}
-          onPointerUp={() => { held.current = null; onDone?.(i); }}
-          onKeyDown={(e) => {
-            const v = keyed(e.key, e.shiftKey, k.at);
-            if (v === undefined) return;
-            e.preventDefault();
-            onMove(i, v);
-            onDone?.(i);
-          }}>
-          <span aria-hidden>{k.name}</span>
-        </div>
-      ))}
+      {handles.map((k, i) => <Handle key={k.name} {...{ k, i, name, onMove, onDone }} along={() => box.current!} />)}
+    </div>
+  );
+}
+
+function Handle({ k, i, name, along, onMove, onDone }: {
+  k: { name: string; at: number; text: string };
+  i: number;
+  name: string;
+  along: () => Element;
+  onMove: (handle: number, at: number) => void;
+  onDone?: (handle: number) => void;
+}) {
+  const dial = useDial({ name: `${name}: ${k.name}`, value: k.at, text: k.text, onTurn: (v) => onMove(i, v), onDone: () => onDone?.(i) }, { along: "right", reach: along });
+  return (
+    <div className={"handle" + (i === 1 ? " end" : "")} style={{ left: `${k.at * 100}%`, "--row": i } as CSSProperties} {...dial.props}>
+      <i /><span aria-hidden>{k.name}</span>
     </div>
   );
 }

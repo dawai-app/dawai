@@ -1,0 +1,45 @@
+#!/usr/bin/env python3
+# affects: crates/**, Cargo.toml, checks/parts.json, checks/quick/rust-parts
+"""Each of our crates depends only on what checks/parts.json allows.
+
+"uses" is which of our crates it may depend on. "outside" is which outside crates; without it, any.
+Tests may use a little more of ours, and any outside crate.
+"""
+import json, subprocess, sys
+from pathlib import Path
+
+rules = json.loads(Path("checks/parts.json").read_text())
+crates = rules["crates"]
+read = subprocess.run(["cargo", "metadata", "--no-deps", "--format-version", "1"], stdout=subprocess.PIPE, text=True)
+if read.returncode:
+    sys.exit("cargo couldn't read the crates.")
+packages = json.loads(read.stdout)["packages"]
+ours = {str(Path(p["manifest_path"]).parent): p["name"] for p in packages}
+
+wrong = [f"{name} isn't in checks/parts.json. Say there what it may depend on." for name in ours.values() if name not in crates]
+wrong += [f"{name} is in checks/parts.json, but there's no such crate." for name in crates if name not in ours.values()]
+for package in packages:
+    name = package["name"]
+    if name not in crates:
+        continue
+    for dependency in package["dependencies"]:
+        test = dependency["kind"] == "dev"
+        # By folder, not name: an outside crate can have the same name as one of ours.
+        other = ours.get(dependency.get("path"))
+        if other:
+            allowed = crates[name]["uses"]
+            if allowed == "anything":
+                continue
+            allowed = allowed + (rules["tests may also use"] if test else [])
+            who = "A test in " + name if test else name
+            what = f"{who} may not depend on {other}"
+        else:
+            other = dependency["name"]
+            allowed = crates[name].get("outside")
+            if test or allowed is None:
+                continue
+            what = f"{name} may not depend on the outside crate {other}"
+        if other not in allowed:
+            wrong.append(f"{what}. It may depend on: {', '.join(allowed) or 'nothing'}.")
+if wrong:
+    sys.exit("\n".join(wrong) + "\nThe rules are in checks/parts.json. Changing them needs the chief architect's yes.")

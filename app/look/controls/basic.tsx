@@ -119,7 +119,7 @@ export function Heading({ children, count, action }: { children: ReactNode; coun
   );
 }
 
-/** A panel that opens from a button. Escape or a click elsewhere closes it, and focus goes back to the button. */
+/** A panel that opens from a button. Escape closes it and gives focus back to the button. A click elsewhere closes it too. */
 export function Popover({ button, label, kind, small, children }: {
   button: ReactNode;
   label: string;
@@ -185,7 +185,9 @@ export function ActionsAt({ at, label, items, onClose }: { at: { x: number; y: n
     menu.style.left = Math.min(at.x, innerWidth - menu.offsetWidth - 8) + "px";
     menu.style.top = Math.min(at.y, innerHeight - menu.offsetHeight - 8) + "px";
     focusFirst(menu);
-    return () => before?.focus();
+    return () => {
+      if (document.activeElement === document.body) before?.focus(); // unless what was chosen took it, as Rename does
+    };
   }, [at.x, at.y]);
   return (
     <div ref={ref} className="popover actions at-pointer" popover="auto" role="menu" aria-label={label} onToggle={(e) => e.newState === "closed" && onClose()}>

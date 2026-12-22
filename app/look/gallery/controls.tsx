@@ -1,7 +1,7 @@
 import "./gallery.css";
 import { useState, type ReactNode } from "react";
 import {
-  Actions, Amount, Blank, Box, Button, Cable, Choices, ClipTile, CopyBox, Drawing, DropHere, Field, Heading, Knob, Launch, Level, List, Mark, Menu, Mute, Notice,
+  Actions, ActionsAt, Amount, Blank, Box, Button, Cable, Choices, ClipTile, CopyBox, Drawing, DropHere, Field, Heading, Knob, Launch, Level, List, Mark, Menu, Mute, Notice,
   PastLine, PickBar, Popover, Progress, Reading, Rename, Row, SettingRow, Solo, WaitingLabel, Waveform, Who, colours, drawGrid, drawNotes, drawPlace, drawPlayhead,
   drawSelected, keys, trackColours, trackPaint, trackVars, useArrows, type KnobProps,
 } from "../index.ts";
@@ -56,8 +56,9 @@ function OnOff({ kind }: { kind: "mute" | "solo" | "record" }) {
 }
 
 function Name() {
-  const [name, set] = useState("Bass"), [editing, edit] = useState(false);
-  return <div style={{ width: 120, minHeight: 24 }}>
+  const [name, set] = useState("Bass"), [editing, edit] = useState(false), [menu, open] = useState<{ x: number; y: number }>();
+  return <div style={{ width: 120, minHeight: 24 }} onContextMenu={(e) => { e.preventDefault(); open({ x: e.clientX, y: e.clientY }); }}>
+    {menu && <ActionsAt at={menu} label={`Track ${name}`} onClose={() => open(undefined)} items={[{ name: "Rename", keys: "⌘R", onPress: () => edit(true) }, { name: "Duplicate", keys: "⌘D", onPress: nothing }]} />}
     {editing ? <Rename label="Track name" name={name} onDone={(n) => { if (n) set(n); edit(false); }} /> : <button type="button" className="button" onDoubleClick={() => edit(true)} onKeyDown={(e) => e.key === "Enter" && edit(true)}>{name}</button>}
   </div>;
 }
@@ -78,6 +79,7 @@ function Tiles() {
     ["Something’s wrong", <ClipTile name="Chop" track={8} trackName="Voice" problem="Sample missing" onPress={nothing} />],
     ["A name that’s too long", <ClipTile name="The one from Tuesday, slower" track={9} trackName="Lead" notes={bass} length={16} onPress={nothing} />],
     ["Empty", <ClipTile track={0} trackName="Kick" onPress={nothing} />],
+    ["An agent will start it", <ClipTile name="Reply" track={5} trackName="Lead" notes={bass} length={16} waiting={{ who: pico, text: "In 3 bars" }} onPress={nothing} />],
   ];
   return <div {...arrows} style={{ display: "grid", gridTemplateColumns: "repeat(5, 150px)", gap: 14 }}>
     {tiles.map(([says, tile]) => <Item key={says} says={says}><div style={{ width: 150, height: 104 }}>{tile}</div></Item>)}
@@ -85,6 +87,7 @@ function Tiles() {
 }
 
 function Lists() {
+  const [playing, setPlaying] = useState(false);
   const [refused, setRefused] = useState(true);
   const act = (name: string, what: string) => ({ name, label: `${name}: ${what}`, onPress: nothing });
   return <>
@@ -97,7 +100,7 @@ function Lists() {
       <Heading>Players running</Heading>
       <List label="Players running">
         <Row who={pico} what="Hat variations on Hats" when="every 4 bars" actions={[act("Stop", "Hat variations")]}><Button small>Keep as notes</Button></Row>
-        <Row who={moss} what="Drifting grains on Dust" when="Stopped" past actions={[act("Start", "Drifting grains")]} />
+        <Row who={moss} what="Drifting grains on Dust" when={playing ? "every loop" : "Stopped"} past={!playing} actions={[{ ...act(playing ? "Stop" : "Start", "Drifting grains"), onPress: () => setPlaying(!playing) }]} />
       </List>
     </Item>
     <Item wide says="Only edits have Undo. Enter opens a row that has details.">
@@ -123,12 +126,18 @@ function Lists() {
 }
 
 function Wave() {
-  const [at, set] = useState([0.12, 0.86, 0.4]);
+  const [at, set] = useState([0.12, 0.86, 0.4]), [steps, setSteps] = useState(0);
   const peaks = Array.from({ length: 300 }, (_, i) => Math.abs(Math.sin(i * 0.7) * Math.sin(i * 0.031 + 0.2)) * Math.exp(-i / 260));
   return <div style={{ width: 460 }}>
     <Waveform name="Rain on tin" track={6} peaks={peaks} handles={at.map((v, i) => ({ name: ["Start", "End", "Loop"][i]!, at: v, text: (v * 7.8).toFixed(2) + " s" }))}
-      at={() => at[0]! + ((beat() / 8) % 1) * (at[1]! - at[0]!)} onMove={(i, v) => set(at.map((x, k) => (k === i ? v : x)))} />
+      at={() => at[0]! + ((beat() / 8) % 1) * (at[1]! - at[0]!)} onMove={(i, v) => set(at.map((x, k) => (k === i ? v : x)))} onDone={() => setSteps(steps + 1)} />
+    <span className="dim">{`Steps to undo: ${steps}`}</span>
   </div>;
+}
+
+function Picking() {
+  const [picking, set] = useState(true);
+  return <div style={{ width: 400 }}>{picking ? <PickBar onStop={() => set(false)}>Pick what Energy should move</PickBar> : <Button onPress={() => set(true)}>Connect Energy</Button>}</div>;
 }
 
 const Drawn = () => <div style={{ width: 460, height: 190, background: colours.well, borderRadius: 3 }}>
@@ -175,7 +184,7 @@ export function Controls() {
       <Item says="A choice of many"><Menu label="Aim for" options={["−14 LUFS, streaming", "−9 LUFS, club"]} value="−9 LUFS, club" onChoose={nothing} /></Item>
       <Item says="A number"><Field label="Over" unit="bars" value="16" onChange={nothing} /></Item>
       <Item says="A name that’s taken"><Field label="Name" value="Pico" problem="Pico is taken. Pick another name." onChange={nothing} /></Item>
-      <Item says="Double-click or Enter to rename"><Name /></Item>
+      <Item says="Double-click, Enter or its right-click menu renames it"><Name /></Item>
       <Item says="A panel from a button"><Popover button="Keep what I’m hearing" label="Keep what I’m hearing"><Heading>Keep the last</Heading><span className="buttons"><Button>4 bars</Button><Button>8 bars</Button><Button>16 bars</Button></span></Popover></Item>
       <Item says="Things to do, with their keys"><Actions button="Answer" label="Clip Answer" items={[
         { name: "Rename", keys: "⌘R", onPress: nothing }, { name: "Duplicate", keys: "⌘D", onPress: nothing }, { name: "Split", keys: "⌘E", disabled: true, onPress: nothing },
@@ -254,7 +263,7 @@ export function Controls() {
       <Item says="At the bottom of the window"><Notice actions={[{ name: "Undo", onPress: nothing }, { name: "Change", onPress: nothing }]}>Put “Rolling” in the song, bars 22 to 25</Notice></Item>
       <Item wide says="Work that takes a while"><Progress name="Exporting stems" done={0.4} text="4 of 10" onCancel={nothing} /><Progress name="Measuring" /></Item>
       <Item wide says="Text to copy"><CopyBox label="Command to connect an agent" text="claude mcp add --transport http dawai http://localhost:PORT/mcp" /></Item>
-      <Item says="Choosing what to connect"><div style={{ width: 400 }}><PickBar onStop={nothing}>Pick what Energy should move</PickBar></div></Item>
+      <Item says="Choosing what to connect"><Picking /></Item>
     </Section>
 
     <Section name="Empty, loading and failed">

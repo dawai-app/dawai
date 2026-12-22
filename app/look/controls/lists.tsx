@@ -1,4 +1,4 @@
-import { Children, useState, type ReactNode } from "react";
+import { Children, useEffect, useRef, useState, type ReactNode } from "react";
 import { Who, type Person } from "../who.tsx";
 import { useArrows } from "./arrows.ts";
 import { Button } from "./basic.tsx";
@@ -25,7 +25,7 @@ export function Row({ who, title, what, when, actions = [], past, details, refus
   children?: ReactNode; // a second line of buttons
 }) {
   const [open, setOpen] = useState(false);
-  const press = (a: Action) => <Button key={a.name} small kind="quiet" label={a.label} disabled={a.disabled} onPress={a.onPress}>{a.name}</Button>;
+  const press = (a: Action, i: number) => <Button key={i} small kind="quiet" label={a.label} disabled={a.disabled} onPress={a.onPress}>{a.name}</Button>;
   return (
     <li className={"line" + (past ? " past" : "") + (open ? " opened" : "")} data-item tabIndex={-1}
       onKeyDown={(e) => { if (details && e.key === "Enter" && e.target === e.currentTarget) setOpen(!open); }}
@@ -105,6 +105,13 @@ export function SettingRow({ name, help, control, movedBy }: { name: string; hel
 
 /** Says what to do while everything that can be picked is outlined and the rest fades. Escape stops it. */
 export function PickBar({ children, onStop }: { children: ReactNode; onStop: () => void }) {
+  const stop = useRef(onStop);
+  stop.current = onStop;
+  useEffect(() => {
+    const press = (e: KeyboardEvent) => { if (e.key === "Escape") stop.current(); };
+    addEventListener("keydown", press);
+    return () => removeEventListener("keydown", press);
+  }, []);
   return <div className="pickbar" role="status"><span>{children}</span><Button small keys="Esc" onPress={onStop}>Stop</Button></div>;
 }
 
