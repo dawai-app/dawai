@@ -1,0 +1,3 @@
+[package]
+name = "players"
+edition.workspace = true
