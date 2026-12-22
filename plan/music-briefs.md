@@ -6,10 +6,10 @@ Ten pieces, from easy to hard. They decide the **Music** mark in [build-plan.md]
 
 ## How a try is run
 
-- **One new agent for each brief,** with an empty project and nothing but the MCP address. It hasn't seen this repository or the other briefs.
+- **One new agent for each brief,** with an empty project and nothing but the MCP address, so not the skill that ships with dawai either. It hasn't seen this repository or the other briefs. All ten agents are the same model, Opus 5.6.
 - **It's given the text under the brief's heading, word for word,** then: "Make this with dawai. Save the project and export it as a WAV when it's finished." No hints, and no help once it starts.
 - **The first finished piece counts.** A try that doesn't finish counts as one the owner wouldn't keep.
-- **The owner hears all ten,** with the brief beside each, and answers one question: would you keep it?
+- **The owner hears all ten,** with the brief beside each, and answers one question: would you keep it? Brief 1 is a loop, so it's played on repeat.
 - **Practice doesn't count.** The Player and others can use these briefs at any time, but the ten that count are made fresh.
 
 The briefs say what a listener should hear, never which feature to use. Every sound is made or found in dawai, so none needs a singer or a recording from outside.
@@ -44,7 +44,7 @@ Fast, nervous electronic music, about two minutes long, at about 165 beats a min
 
 ## 8. One glass
 
-A piece about two and a half minutes long in which every sound comes from one single sound: a short, glassy ping. The drums, the bass, the chords and the background are all that ping, stretched, squashed, cut up, slowed or layered. It opens with the ping by itself, so the listener knows where everything came from. It then grows into a full, rhythmic piece with real low end. By the end it's hard to believe it was all one sound, but they still seem to belong together.
+A piece about two and a half minutes long in which every sound comes from one single sound: a short, glassy ping. The drums, the bass, the chords and the background are all that ping, stretched, squashed, cut up, slowed or layered. It opens with the ping by itself, so the listener knows where everything came from. It then grows into a full, rhythmic piece with real low end. By the end it's hard to believe it was all one sound, yet every part still seems to belong with the others.
 
 ## 9. The long climb
 
