@@ -4,6 +4,8 @@ What's new in dawai, newest first.
 
 ## 2026-12-22
 
+- For building dawai: the Rust project is set up, with checks that stop one part of dawai from using another part it shouldn't. ([#55](https://github.com/dawai-app/dawai/pull/55))
+- The core is built first, and the other parts of dawai wait for it. ([#53](https://github.com/dawai-app/dawai/pull/53))
 - Building has started, and nothing runs on a schedule for now. ([#22](https://github.com/dawai-app/dawai/pull/22))
 - Ten fixed music briefs are written down, from easy to hard, to judge the music dawai makes later. ([#18](https://github.com/dawai-app/dawai/pull/18))
 - The assistant now settles what the team can't, so the owner needs to be asked less. ([#14](https://github.com/dawai-app/dawai/pull/14))

@@ -4,13 +4,13 @@
 
 ## Order
 
-**1. The core.** The song format, the tools and the node kit are settled first, because everything stands on them. Meanwhile every other epic is planned and designed, so its tickets are ready.
+**1. The core.** The song format, the tools and the node kit are settled first, because everything stands on them. The other epics each say what they need from the core, then stop. They're planned once all three are in main.
 - The check command and the rule on what may depend on what.
 - The song, undo and saving. When changes land. The translator, the engine and the node kit.
 - The seven tools and the app window, connected to the core from the start.
 - Two trials: the seven tools against a set of about twelve, and a player for each of the four jobs in [agents.md](agents.md#players).
 
-**2. Everything else in [product.md](product.md), side by side.** An epic starts building as soon as the parts it needs are in place. This is where many builders help.
+**2. Everything else in [product.md](product.md), side by side.** An epic starts building as soon as the parts it needs are in main. This is where many builders help.
 
 **3. Bringing it together.** Full-size songs, long sessions, and every screen finished to the same standard.
 

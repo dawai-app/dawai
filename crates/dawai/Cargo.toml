@@ -1,0 +1,3 @@
+[package]
+name = "dawai"
+edition.workspace = true

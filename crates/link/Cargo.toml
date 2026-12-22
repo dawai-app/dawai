@@ -1,0 +1,3 @@
+[package]
+name = "link"
+edition.workspace = true
