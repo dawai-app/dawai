@@ -1,0 +1,5 @@
+[workspace]
+members = ["kit", "nodes"]
+resolver = "2"
+[profile.dev]
+opt-level = 1

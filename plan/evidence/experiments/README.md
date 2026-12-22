@@ -1,0 +1,7 @@
+# Throwaway test code
+
+Not product code: see [the warning](../README.md). Results are in [measurements.md](../measurements.md).
+
+- **`example-nodes/`** The two nodes from [node-files.md](../../node-files.md), with a small stand-in for the kit. `cargo test`
+- **`voice-cost/`** What a voice made of nodes costs. `RUSTFLAGS="-C target-cpu=native" cargo run --release`
+- **`one-file-nodes/`** Whether a node can be one file. `cargo test -- --nocapture`. Its tests: `laws.rs` (the project), `landing.rs` (when changes land), `sound.rs` (settings and connections), `undo.rs` (three people, any order). `cargo run --release -p daemon 40` times real, silent audio.

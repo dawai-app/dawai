@@ -1,0 +1,72 @@
+# What dawai does
+
+A fairly standard DAW that agents can play as well as a person can.
+
+## Building
+
+**Playing live**
+- Changes from agents land on a beat, bar or loop. They wait in a visible list, and can be cancelled from it.
+- A person's own knob moves are heard at once. Clips and jumps they launch wait for the next bar.
+- Clip launching, and ramps over a number of bars.
+- **Players:** small generators that keep the music changing while agents think.
+- Keep what I'm hearing: the last bars, as performed, become part of the song.
+- One button that stops everything agents have running.
+
+**Notes and arranging**
+- Piano roll, step grid and a timeline.
+- A small set of note tools, such as swing, humanise and transpose.
+- Any time signature, and tempo changes within a song.
+
+**Sound and mixing**
+- Instruments and effects made of nodes, with a few open starter sounds.
+- Editing patches by hand as well as through agents.
+- A sampler, granular sounds and sample import. Any part can be rendered to a new sample.
+- Stutter fills, drawn on a timeline.
+- A mixer where any track can feed any other.
+- Sidechain. This is only a compressor whose trigger comes from another track, not a special feature. Other effects can have a trigger too.
+- One system for automation, LFOs, envelopes and macros. Macros can move other macros.
+- Recording knob moves as automation.
+- Measurements: loudness, balance, clashes, before and after.
+- Mastering: a limiter and a loudness target.
+- Export as WAV and as stems.
+
+**Working together**
+- Several named agents, a log of who changed what, and undo for each person and agent.
+- Undo that survives a restart.
+
+**The app**
+- Song, Clips and Sound views of one song.
+- Keyboard control and readable contrast, checked automatically.
+
+## Not building
+
+- No live view or performance screen.
+- No view for working with what you want rather than with notes.
+- No Hold button for keeping agents' changes back.
+- No light theme.
+- No listening in a browser. Sound comes only from the Mac app.
+- No third-party plug-ins.
+- No fixed limits on tracks, sends or effects. A CPU and memory budget is used instead.
+
+The first two may come back some day. Don't build anything for them now.
+
+**Possible later, so the core must leave room:** MIDI keyboards and pads, and audio recording.
+
+## The three views
+
+They show the same song in different ways. Keys 1, 2 and 3 switch between them. The selected track, the playhead, the macros and the next 8 bars stay in place.
+
+| View | What it shows |
+|---|---|
+| **Song** | Tracks along a timeline. A track opens where it is, showing its notes, automation, fills and patch on the same timeline. |
+| **Clips** | A grid of clips to launch, with a mixer strip under each track and an editor below. |
+| **Sound** | Each track's sound flowing through its nodes to the mixer. Cables show what macros move and which track triggers a compressor. |
+
+Beside them: the agents' log and waiting changes, the sound browser, and mastering.
+
+**Clips work as they do in Ableton.**
+- A clip on the timeline is its own copy. Changing it doesn't change the one in the grid.
+- Clips can be copied either way between Song and Clips.
+- A launched clip takes over its track until someone presses "Back to the song".
+
+**What the design settles.** [The clickable design](design/index.html) settles the layout and where each feature lives. It doesn't settle colours, lettering or spacing: the chief designer does that. It uses a made-up song and makes no sound.

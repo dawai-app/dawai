@@ -1,0 +1,5 @@
+{
+  "quick": { "seconds": 30, "reason": "The plan's limit, in plan/workspace.md." },
+  "full": { "seconds": 120, "reason": "The plan's limit, in plan/workspace.md." },
+  "deep": { "seconds": 3600, "reason": "The plan's limit, in plan/workspace.md." }
+}

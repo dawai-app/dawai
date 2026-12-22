@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+"""./check, tried on a scratch repository."""
+import json, os, shutil, subprocess, tempfile, unittest
+from pathlib import Path
+
+REAL = Path.cwd()
+
+
+class Check(unittest.TestCase):
+    def setUp(self):
+        self.work = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, self.work)
+        self.env = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")}
+        subprocess.run(["git", "init", "-q"], cwd=self.work, env=self.env, check=True)
+        shutil.copy(REAL / "check", self.work / "check")
+        self.step("full/fine", "#!/bin/sh\nexit 0\n")
+        (self.work / "checks/limits.json").write_text(json.dumps({k: {"seconds": 1, "reason": "test"} for k in ("quick", "full", "deep")}))
+
+    def step(self, name, text):
+        path = self.work / "checks" / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text)
+        path.chmod(0o755)
+
+    def check(self):
+        p = subprocess.run(["./check", "full"], cwd=self.work, env=self.env, capture_output=True, text=True)
+        return p.returncode, p.stdout + p.stderr
+
+    def test_it_passes_when_every_step_does(self):
+        code, said = self.check()
+        self.assertEqual(code, 0, said)
+
+    def test_a_failing_step_fails_it_and_shows_why(self):
+        self.step("quick/broken", "#!/bin/sh\necho no good\nexit 1\n")
+        code, said = self.check()
+        self.assertEqual(code, 1)
+        self.assertIn("no good", said)
+
+    def test_a_slow_step_fails_it(self):
+        self.step("quick/slow", "#!/usr/bin/env python3\nimport time\nwhile time.process_time() < 1.3: pass\n")
+        code, said = self.check()
+        self.assertEqual(code, 1)
+        self.assertIn("over its limit", said)
+
+    def test_waiting_around_is_slow_too(self):
+        self.step("quick/sleepy", "#!/bin/sh\nsleep 30\n")
+        code, said = self.check()
+        self.assertEqual(code, 1)
+        self.assertIn("over its limit", said)
+
+
+unittest.main()

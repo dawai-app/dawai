@@ -1,0 +1,9 @@
+[package]
+name = "engine"
+version = "0.0.0"
+edition = "2021"
+[dependencies]
+sdk = { path = "../sdk" }
+doc = { path = "../doc" }
+nodes = { path = "../nodes" }
+serde_json = "1"

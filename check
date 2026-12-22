@@ -1,0 +1,102 @@
+#!/usr/bin/env python3
+"""Runs dawai's checks, and fails when they take longer than their limit.
+
+  ./check quick   while building: only the steps this branch's changes can affect
+  ./check full    before a merge: every quick and full step
+  ./check deep    every night: everything
+
+A step is any executable file in checks/quick, checks/full or checks/deep. It passes when it exits 0.
+A quick step can say which files it is about, in a comment in its first 10 lines:
+  # affects: crates/**, Cargo.lock
+The limits are in checks/limits.json.
+"""
+import argparse, fnmatch, json, os, resource, signal, subprocess, sys, time
+from pathlib import Path
+
+LEVELS = ["quick", "full", "deep"]
+root = Path(subprocess.check_output(["git", "rev-parse", "--show-toplevel"], text=True).strip())
+os.chdir(root)
+
+
+def steps(level):
+    for name in LEVELS[: LEVELS.index(level) + 1]:
+        for path in sorted(Path("checks", name).glob("*")):
+            if path.is_file() and not path.name.startswith("."):
+                yield path
+
+
+def changed_files():
+    """Files this branch changes, committed or not. None when that can't be worked out."""
+    base = subprocess.run(["git", "merge-base", "HEAD", "origin/main"], capture_output=True, text=True)
+    if base.returncode:
+        return None
+    diff = subprocess.check_output(["git", "diff", "--name-only", base.stdout.strip()], text=True)
+    new = subprocess.check_output(["git", "ls-files", "--others", "--exclude-standard"], text=True)
+    return (diff + new).split("\n")[:-1]
+
+
+def affected(step, changed):
+    if changed is None:
+        return True
+    for line in step.read_text(errors="replace").splitlines()[:10]:
+        if "affects:" in line:
+            patterns = [p.strip() for p in line.split("affects:", 1)[1].split(",")]
+            return any(fnmatch.fnmatch(f, p) for f in changed for p in patterns)
+    return True
+
+
+def processor_time():
+    used = resource.getrusage(resource.RUSAGE_CHILDREN)
+    return used.ru_utime + used.ru_stime
+
+
+def run(step, seconds):
+    """Runs one step. Returns its result, its output, and its time by the clock and by the processor."""
+    if not os.access(step, os.X_OK):
+        return "failed", "It isn't executable: chmod +x it.", 0.0, 0.0
+    clock, processor = time.monotonic(), processor_time()
+    p = subprocess.Popen([f"./{step}"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", start_new_session=True)
+    try:
+        output, _ = p.communicate(timeout=max(seconds, 0.1))
+        result = "passed" if p.returncode == 0 else "failed"
+    except subprocess.TimeoutExpired:
+        os.killpg(p.pid, signal.SIGKILL)
+        output, _ = p.communicate()
+        result = "too slow"
+    return result, output, time.monotonic() - clock, processor_time() - processor
+
+
+args = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+args.add_argument("level", choices=LEVELS)
+args = args.parse_args()
+
+limit = json.loads(Path("checks/limits.json").read_text())[args.level]["seconds"]
+changed = changed_files() if args.level == "quick" else None
+times, failed, used, started = {}, [], 0.0, time.monotonic()
+
+for step in steps(args.level):
+    if args.level == "quick" and not affected(step, changed):
+        continue
+    # A step counts for its clock time or its processor time, whichever is less, so a busy Mac doesn't fail a good
+    # change. Twice the limit by the clock is always too long, so waiting around doesn't pass either.
+    result, output, clock, processor = run(step, 2 * limit - (time.monotonic() - started))
+    seconds = min(clock, processor)
+    if result == "too slow":
+        seconds = clock
+    used += seconds
+    times[str(step.relative_to("checks"))] = round(seconds, 2)
+    print(f"{result:8} {seconds:6.1f} s  {step}", flush=True)
+    if result != "passed":
+        failed.append(str(step))
+        print("\n".join("    " + line for line in output.splitlines()[-40:]), flush=True)
+    if result == "too slow" or used > limit:
+        break
+
+if used > limit:
+    slowest = max(times, key=times.get)
+    print(f"\nFAILED: {args.level} took over its limit of {limit} s. The slowest step is checks/{slowest}, {times[slowest]:.1f} s. Make it faster, or move it to a later level.")
+    sys.exit(1)
+if failed:
+    print(f"\nFAILED: {', '.join(failed)}")
+    sys.exit(1)
+print(f"\nPASSED: {args.level}, {len(times)} steps, {used:.1f} s of {limit} s.")

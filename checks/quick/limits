@@ -1,0 +1,12 @@
+#!/usr/bin/env python3
+# affects: checks/limits.json
+"""Raising a limit needs a new written reason."""
+import json, subprocess, sys
+
+old = subprocess.run(["git", "show", "origin/main:checks/limits.json"], capture_output=True, text=True)
+if old.returncode:
+    sys.exit(0)
+old, new = json.loads(old.stdout), json.load(open("checks/limits.json"))
+bad = [k for k in old if k not in new or (new[k]["seconds"] > old[k]["seconds"] and new[k]["reason"] in ("", old[k]["reason"]))]
+if bad:
+    sys.exit(f"checks/limits.json raises or drops {', '.join(bad)} without a new reason beside it.")
