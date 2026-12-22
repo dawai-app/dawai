@@ -1,0 +1,35 @@
+// Shape says who. You are the circle, and each agent gets the next shape when it first connects.
+import type { ReactNode } from "react";
+
+export interface Person { name: string; shape: number; is?: "working" | "here" | "quiet" }
+
+const SHAPES = [
+  "M6 1a5 5 0 1 0 .01 0Z", // circle
+  "M6 .8 11.3 10.6H.7Z", // triangle
+  "M1.4 1.4h9.2v9.2H1.4Z", // square
+  "M6 .3 11.7 6 6 11.7.3 6Z", // diamond
+  "M4.2.9h3.6v3.3h3.3v3.6H7.8v3.3H4.2V7.8H.9V4.2h3.3Z", // cross
+  "M.7 1.4h10.6L6 11.2Z", // triangle pointing down
+  "M1 9.6a5 7 0 0 1 10 0Z", // half circle
+  "M.8 1h10.4L7.4 6l3.8 5H.8L4.6 6Z", // hourglass
+];
+
+/** The shape alone. Only use it where the name is right beside it, or in the label. */
+export function Mark({ who }: { who: Person }) {
+  return (
+    <svg className={"mark " + (who.is ?? "working")} viewBox="-1 -1 14 14" aria-hidden>
+      <path d={SHAPES[who.shape === 0 ? 0 : 1 + ((who.shape - 1) % (SHAPES.length - 1))]} />
+    </svg>
+  );
+}
+
+export function Who({ who, children }: { who: Person; children?: ReactNode }) {
+  return (
+    <span className="who">
+      <Mark who={who} />
+      <b>{who.name}</b>
+      {who.is === "quiet" && <span className="dim">quiet</span>}
+      {children}
+    </span>
+  );
+}

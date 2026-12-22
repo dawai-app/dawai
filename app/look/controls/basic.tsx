@@ -1,0 +1,209 @@
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useArrows } from "./arrows.ts";
+
+/** `main`: the one bright button in its area. `quiet`: no background until pointed at. `alarm`: recording. */
+export function Button({ kind = "plain", small, on, keys, disabled, label, onPress, children, ...rest }: {
+  kind?: "plain" | "main" | "quiet" | "alarm";
+  small?: boolean;
+  on?: boolean; // makes it an on/off button
+  keys?: string; // the key that does the same
+  disabled?: boolean;
+  label?: string; // when the words on it aren't enough by themselves, such as "Mute Bass"
+  onPress?: () => void;
+  children: ReactNode;
+  popoverTarget?: string;
+}) {
+  return (
+    <button type="button" className={`button ${kind}${small ? " small" : ""}`} aria-pressed={on} aria-label={label}
+      disabled={disabled} onClick={onPress} {...rest}>
+      {kind === "alarm" && <span className="dot" aria-hidden />}
+      {children}
+      {keys && <kbd>{keys}</kbd>}
+    </button>
+  );
+}
+
+/** Mute goes hollow and says "Muted". Solo fills. So they differ in more than their word. */
+export function Mute({ track, on, onPress }: { track: string; on: boolean; onPress: () => void }) {
+  return <button type="button" className="button small mute" aria-pressed={on} aria-label={`Mute ${track}`} onClick={onPress}>{on ? "Muted" : "Mute"}</button>;
+}
+export function Solo({ track, on, onPress }: { track: string; on: boolean; onPress: () => void }) {
+  return <button type="button" className="button small solo" aria-pressed={on} aria-label={`Solo ${track}`} onClick={onPress}>Solo</button>;
+}
+
+/** One of a few. As `tabs` it switches what's shown, else it sets something. Up to about five: more needs a Menu. */
+export function Choices<T extends string>({ label, options, value, keys, tabs, onChoose }: {
+  label: string;
+  options: readonly T[];
+  value: T;
+  keys?: readonly string[];
+  tabs?: boolean;
+  onChoose: (value: T) => void;
+}) {
+  const arrows = useArrows<HTMLDivElement>("row");
+  return (
+    <div className="choices" role={tabs ? "tablist" : "radiogroup"} aria-label={label} {...arrows}>
+      {options.map((o, i) => (
+        <button key={o} type="button" data-item data-chosen={o === value} role={tabs ? "tab" : "radio"}
+          {...(tabs ? { "aria-selected": o === value } : { "aria-checked": o === value })} onClick={() => onChoose(o)}>
+          {o}
+          {keys?.[i] && <kbd aria-hidden>{keys[i]}</kbd>}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+/** One of many. It's the Mac's own menu, so it works as every other one does. */
+export function Menu<T extends string>({ label, options, value, disabled, onChoose }: {
+  label: string;
+  options: readonly T[];
+  value: T;
+  disabled?: boolean;
+  onChoose: (value: T) => void;
+}) {
+  return (
+    <span className="menu">
+      <select aria-label={label} value={value} disabled={disabled} onChange={(e) => onChoose(e.target.value as T)}>
+        {options.map((o) => <option key={o}>{o}</option>)}
+      </select>
+    </span>
+  );
+}
+
+/** Typed text or a number. What's wrong with it goes in `problem`. */
+export function Field({ label, value, unit, placeholder, problem, search, hideLabel, onChange, onEnter }: {
+  label: string;
+  value: string;
+  unit?: string; // "bars", "%"
+  placeholder?: string;
+  problem?: string;
+  search?: boolean;
+  hideLabel?: boolean; // only when it's plain from what's around it
+  onChange: (value: string) => void;
+  onEnter?: () => void;
+}) {
+  const id = useId();
+  return (
+    <div className="field">
+      {!hideLabel && <label htmlFor={id}>{label}</label>}
+      <span className={"box" + (unit ? " number" : "")}>
+        <input id={id} type={search ? "search" : "text"} inputMode={unit ? "decimal" : undefined} value={value} placeholder={placeholder}
+          aria-label={hideLabel ? label : undefined} aria-invalid={problem ? true : undefined} aria-describedby={problem ? id + "p" : undefined}
+          onChange={(e) => onChange(e.target.value)} onKeyDown={(e) => e.key === "Enter" && onEnter?.()} />
+        {unit && <span className="dim">{unit}</span>}
+      </span>
+      {problem && <p id={id + "p"} className="problem">{problem}</p>}
+    </div>
+  );
+}
+
+/** Text to copy into another app. */
+export function CopyBox({ label, text }: { label: string; text: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <div className="copybox">
+      <code tabIndex={0} aria-label={label}>{text}</code>
+      <Button small onPress={() => void navigator.clipboard.writeText(text).then(() => setCopied(true))}>{copied ? "Copied" : "Copy"}</Button>
+    </div>
+  );
+}
+
+/** The heading of a section in a panel, with a count and room for one small control. */
+export function Heading({ children, count, action }: { children: ReactNode; count?: number; action?: ReactNode }) {
+  return (
+    <div className="heading">
+      <h2>{children}{!!count && <span className="count">{count}</span>}</h2>
+      {action}
+    </div>
+  );
+}
+
+/** A panel that opens from a button. Escape or a click elsewhere closes it, and focus goes back to the button. */
+export function Popover({ button, label, kind, small, children }: {
+  button: ReactNode;
+  label: string;
+  kind?: "plain" | "quiet";
+  small?: boolean;
+  children: ReactNode;
+}) {
+  const id = useId();
+  return (
+    <>
+      <Button kind={kind} small={small} popoverTarget={id}>{button}</Button>
+      <div id={id} className="popover" popover="auto" role="dialog" aria-label={label}
+        onToggle={(e) => e.newState === "open" && e.currentTarget.querySelector<HTMLElement>("input, select, button, [tabindex]")?.focus()}>
+        {children}
+      </div>
+    </>
+  );
+}
+
+export interface MenuItem { name: string; keys?: string; ticked?: boolean; disabled?: boolean; heading?: string; onPress: () => void }
+
+function Items({ items, close }: { items: MenuItem[]; close: () => void }) {
+  const arrows = useArrows<HTMLDivElement>("list");
+  const groups: MenuItem[][] = [];
+  items.forEach((m) => (m.heading || !groups.length ? groups.push([m]) : groups.at(-1)!.push(m)));
+  return (
+    <div role="none" {...arrows}>
+      {groups.map((group) => (
+        <div key={group[0]!.name} role="group" aria-label={group[0]!.heading}>
+          {group[0]!.heading && <span className="group" aria-hidden>{group[0]!.heading}</span>}
+          {group.map((m) => (
+            <button key={m.name} type="button" data-item role={m.ticked === undefined ? "menuitem" : "menuitemcheckbox"} aria-checked={m.ticked} disabled={m.disabled}
+              onClick={() => { close(); m.onPress(); }}>
+              <span aria-hidden>{m.ticked ? "✓" : ""}</span><span>{m.name}</span>{m.keys && <kbd aria-hidden>{m.keys}</kbd>}
+            </button>
+          ))}
+        </div>
+      ))}
+    </div>
+  );
+}
+const focusFirst = (menu: HTMLElement) => menu.querySelector<HTMLElement>("button:not(:disabled)")?.focus();
+
+/** A menu of things to do, from a button. `heading` starts a new group. */
+export function Actions({ button, label, items, small }: { button: ReactNode; label: string; items: MenuItem[]; small?: boolean }) {
+  const id = useId(), ref = useRef<HTMLDivElement>(null);
+  return (
+    <>
+      <Button small={small} popoverTarget={id}>{button}</Button>
+      <div ref={ref} id={id} className="popover actions" popover="auto" role="menu" aria-label={label} onToggle={(e) => e.newState === "open" && focusFirst(e.currentTarget)}>
+        <Items items={items} close={() => ref.current?.hidePopover()} />
+      </div>
+    </>
+  );
+}
+
+/** The same menu at a point, for a right-click or Cmd+Enter. Show it while there's a point, and drop it on `onClose`. */
+export function ActionsAt({ at, label, items, onClose }: { at: { x: number; y: number }; label: string; items: MenuItem[]; onClose: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const menu = ref.current!, before = document.activeElement as HTMLElement | null;
+    menu.showPopover();
+    menu.style.left = Math.min(at.x, innerWidth - menu.offsetWidth - 8) + "px";
+    menu.style.top = Math.min(at.y, innerHeight - menu.offsetHeight - 8) + "px";
+    focusFirst(menu);
+    return () => before?.focus();
+  }, [at.x, at.y]);
+  return (
+    <div ref={ref} className="popover actions at-pointer" popover="auto" role="menu" aria-label={label} onToggle={(e) => e.newState === "closed" && onClose()}>
+      <Items items={items} close={() => ref.current?.hidePopover()} />
+    </div>
+  );
+}
+
+/** A name being changed where it stands. Enter or a click elsewhere keeps it, Escape doesn't. */
+export function Rename({ label, name, onDone }: { label: string; name: string; onDone: (name: string | undefined) => void }) {
+  const [text, setText] = useState(name), left = useRef(false);
+  const leave = (keep: boolean) => {
+    if (left.current) return;
+    left.current = true;
+    onDone(keep && text.trim() ? text.trim() : undefined);
+  };
+  return (
+    <input className="rename" autoFocus aria-label={label} value={text} onFocus={(e) => e.target.select()} onChange={(e) => setText(e.target.value)} onBlur={() => leave(true)}
+      onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") leave(true); if (e.key === "Escape") leave(false); }} />
+  );
+}

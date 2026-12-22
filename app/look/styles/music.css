@@ -1,0 +1,72 @@
+.mark { width: 12px; height: 12px; flex: none; fill: var(--ink); stroke: var(--ink); stroke-width: 1.5; stroke-linejoin: round; }
+.mark.here, .mark.quiet { fill: none; }
+.mark.quiet { stroke: var(--dim); }
+.who { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+
+/* clips */
+.tile { position: relative; display: grid; grid-template-rows: 22px minmax(0, 1fr) auto; width: 100%; height: 100%; min-height: 58px; padding: 3px 7px 6px; background: var(--rest); text-align: left; overflow: hidden; }
+.tile:hover { background: color-mix(in srgb, var(--track) 12%, var(--rest)); }
+.tile .name { font-weight: var(--weight-strong); min-width: 0; }
+.tile .name span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile.playing { background: var(--track); color: var(--dark); }
+.tile.open .name span { box-shadow: inset 0 -2px currentColor; }
+.tile.waiting { outline: 2px dashed var(--ink); outline-offset: -2px; }
+.tile.playing.waiting { outline-color: var(--dark); }
+.tile.waiting:focus-visible, .tile.playing:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.tile .state { display: flex; align-items: center; gap: 5px; justify-self: start; margin-top: 3px; padding: 1px 6px 1px 5px; max-width: 100%; border-radius: 2px; background: var(--well); color: var(--ink); font-size: var(--text-small); font-stretch: 90%; white-space: nowrap; overflow: hidden; }
+.tile .state .mark { width: 10px; height: 10px; }
+.tile .state.problem { background: var(--alarm); color: var(--dark); font-weight: var(--weight-strong); }
+.tile.empty { grid-template-rows: 1fr; place-items: center; background: var(--well); font-size: 18px; }
+.tile.empty span { color: var(--dim); visibility: hidden; }
+.tile.empty:hover span, .tile.empty:focus-visible span { visibility: visible; }
+
+.launch { min-width: 24px; min-height: 24px; padding: 0 6px; background: var(--rest); font-size: var(--text-small); }
+.launch:hover { background: color-mix(in srgb, var(--track) 12%, var(--rest)); }
+.launch.playing { background: var(--track); color: var(--dark); font-weight: var(--weight-strong); }
+.launch.waiting { outline: 1.5px dashed var(--ink); outline-offset: -1.5px; }
+.launch.playing.waiting { outline-color: var(--dark); }
+.launch:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+.waiting-label { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 24px; padding: 0 8px 0 7px; background: var(--tint, var(--raised)); outline: 1.5px dashed var(--track, var(--ink)); outline-offset: -1.5px; font-size: var(--text-small); font-weight: var(--weight-strong); }
+.waiting-label:hover { background: var(--rest, var(--lifted)); }
+.waiting-label:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.waiting-label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.waiting-label .mark { width: 10px; height: 10px; }
+
+/* nodes: solid, so cables pass behind them */
+.node { position: relative; z-index: 1; display: inline-grid; background: var(--raised); border-radius: var(--size-radius); }
+.node > button { position: relative; display: grid; justify-items: start; align-content: center; min-height: 32px; padding: 4px 11px; background: none; text-align: left; }
+.node > button:hover { background: var(--lifted); }
+.node b { font-weight: 560; white-space: nowrap; }
+.node.selected { background: var(--lifted); box-shadow: inset 0 -2px var(--track, var(--ink)); }
+.node .moved:not(path) { position: absolute; top: -3px; left: 50%; width: 7px; height: 7px; margin-left: -3px; border-radius: 7px; background: var(--dim); }
+.node .state { font-size: var(--text-small); color: var(--dim); }
+.node.idle { background: var(--ground); box-shadow: inset 0 0 0 1px var(--edge); }
+.node.failed { box-shadow: inset 0 0 0 1.5px var(--alarm); }
+.node.failed .state { color: var(--alarm); }
+.node .wait { display: flex; align-items: center; gap: 5px; padding: 1px 6px; margin: 3px 0 2px -4px; outline: 1.5px dashed var(--ink); outline-offset: -1px; border-radius: 2px; font-size: var(--text-small); white-space: nowrap; }
+.node .wait .mark { width: 10px; height: 10px; }
+.node .knobs { display: flex; gap: 2px; padding: 2px 6px 8px; }
+.node .knob .face .track { stroke: var(--ground); }
+.node .knob .cap { fill: var(--lifted); }
+
+.cables { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; z-index: 0; }
+.cable { fill: none; stroke: var(--track, var(--dim)); stroke-width: 1.5; }
+.cable.sound { stroke-width: 3; }
+.cable.silent { stroke: var(--rest); }
+.cable.control { stroke: var(--dim); opacity: 0.6; }
+.cable.high { stroke-width: 3; opacity: 1; }
+.cable.sound.high { stroke-width: 5; }
+.cable.control.high { stroke: var(--ink); }
+.cable.faded { opacity: 0.15; }
+.cable.drawing { stroke: var(--ink); stroke-dasharray: 5 4; opacity: 1; }
+.cable.refused { stroke: var(--alarm); stroke-dasharray: 5 4; opacity: 1; }
+
+/* samples */
+.waveform { position: relative; height: 120px; background: var(--well); border-radius: var(--size-radius); }
+.waveform.none { display: grid; place-content: center; justify-items: center; gap: 8px; }
+.waveform .playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ink); }
+.waveform .handle { position: absolute; top: 0; bottom: 0; width: 24px; margin-left: -12px; cursor: ew-resize; touch-action: none; }
+.waveform .handle::before { content: ""; position: absolute; left: 11px; top: 0; bottom: 0; width: 2px; background: var(--ink); }
+.waveform .handle span { position: absolute; left: 12px; top: calc(var(--row) * 20px); padding: 1px 6px; background: var(--ink); color: var(--dark); font-size: var(--text-small); white-space: nowrap; border-radius: 0 2px 2px 0; }
+.waveform .handle.end span { left: auto; right: 12px; border-radius: 2px 0 0 2px; }
