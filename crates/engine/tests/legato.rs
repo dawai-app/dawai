@@ -49,6 +49,8 @@ fn in_legato_notes_that_overlap_are_one_sound() {
         near(heard[i][1], (i + 1) as f32 * loud, 0.01);
     };
     told(10_000, 60.0, 1.0);
+    // Not before it begins, though that's partway through a block.
+    told(401 * 25 - 1, 60.0, 1.0);
     told(401 * 25 + 300, 67.0, soft);
     told(20_000, 67.0, soft);
     // Back to the first, with its pitch and its velocity.
@@ -151,6 +153,9 @@ fn a_chord_glides_from_the_last_note_together() {
     assert!(one.all(|x| (x[0] - 120.0).abs() < 1e-3));
     let alone = keys(&set, &notes[..2], START);
     near(alone[10_000 + 2_400][0], 54.0, 0.01);
+    // With nothing before it, a chord doesn't glide, from its own notes either.
+    let first = keys(&set, &[note(0, 800, 48, 127), note(0, 800, 72, 127)], START);
+    assert!(first[5..19_000].iter().all(|x| x[0] == 120.0));
 }
 
 #[test]
@@ -170,4 +175,130 @@ fn nothing_glides_after_the_song_goes_back() {
     // Starting partway through a held note, that one has done its glide.
     let partway = keys(&set, &notes, Start::at(Ticks(510)));
     assert!((300..9_000).all(|i| partway[i][0] == 48.0));
+}
+
+#[test]
+fn a_glide_that_is_caught_on_its_way_goes_on_from_there() {
+    for how in [MONO, LEGATO] {
+        let set = [("play", still(how)), ("glide", still(100.0))];
+        // The third begins 2,400 samples after the second: halfway.
+        let three = [
+            note(0, 1_600, 60, 127),
+            note(401, 1_100, 72, 127),
+            note(497, 900, 60, 127),
+        ];
+        let heard = keys(&set, &three, START);
+        for i in 300..4_700 {
+            let wants = 66.0 - 6.0 * i as f32 / 4_800.0;
+            near(heard[497 * 25 + i][0], wants, 0.17);
+        }
+    }
+}
+
+#[test]
+fn loudness_caught_on_its_way_goes_on_from_there() {
+    let set = [("play", still(LEGATO)), ("velocity", still(100.0))];
+    // 100 samples apart, and each change takes 240.
+    let three = [
+        note(0, 1_600, 60, 127),
+        note(401, 1_100, 60, 20),
+        note(405, 900, 60, 127),
+    ];
+    let heard = keys(&set, &three, START);
+    let loud: Vec<_> = (9_000..12_000)
+        .map(|i| heard[i][1] / (i + 1) as f32)
+        .collect();
+    let steps = loud.windows(2).map(|w| (w[1] - w[0]).abs());
+    assert!(steps.fold(0.0, f32::max) < 1.1 / 240.0);
+    assert!(loud.iter().fold(1.0, |a: f32, b| a.min(*b)) < 0.8);
+}
+
+#[test]
+fn the_velocity_is_that_of_the_note_that_is_held() {
+    // It gives 1 over its velocity. The key stays the same.
+    let two = [note(0, 1_600, 60, 127), note(401, 400, 60, 64)];
+    let set = [("play", still(LEGATO))];
+    let heard = play(&set, &[("test_upset", &[])], once(two), START, 40_000);
+    for (at, velocity) in [
+        (10_000, 127.0),
+        (10_300, 64.0),
+        (20_000, 64.0),
+        (20_300, 127.0),
+    ] {
+        near(heard[at][0], 127.0 / velocity, 1e-3);
+    }
+}
+
+#[test]
+fn a_legato_note_after_a_gap_or_right_after_another_does_not_glide() {
+    for long in [300, 401] {
+        let set = [
+            ("play", still(LEGATO)),
+            ("glide", still(100.0)),
+            ("release", still(1.0)),
+        ];
+        let heard = keys(
+            &set,
+            &[note(0, long, 60, 127), note(401, 800, 48, 127)],
+            START,
+        );
+        let on = 401 * 25;
+        assert!((300..9_000).all(|i| heard[on + i] == [48.0, (i + 1) as f32]));
+    }
+}
+
+#[test]
+fn a_mono_note_that_was_let_go_keeps_its_pitch() {
+    let set = [("play", still(MONO)), ("release", still(100.0))];
+    // The first is written to be held for longer than the second.
+    let two = [note(0, 1_600, 60, 127), note(401, 400, 67, 127)];
+    let heard = keys(&set, &two, START);
+    for i in 10_000..13_000 {
+        let [pitch, count] = heard[401 * 25 + i];
+        near(pitch / count * (i + 1) as f32, 67.0, 0.01);
+    }
+}
+
+#[test]
+fn nothing_slides_over_a_jump() {
+    let set = [("play", still(LEGATO)), ("release", still(1.0))];
+    // The second is still held as the song goes back, at 25,000, right onto the first.
+    let notes = [note(100, 300, 60, 127), note(700, 2_000, 67, 127)];
+    let start = Start {
+        at: Ticks(0),
+        round: Some((Ticks(100), Ticks(1_000))),
+    };
+    let heard = keys(&set, &notes, start);
+    assert!((300..7_000).all(|i| heard[25_000 + i] == [60.0, (i + 1) as f32]));
+}
+
+#[test]
+fn a_clip_trimmed_into_a_note_does_not_glide_to_it() {
+    let clip = |from, to: Option<i64>, into, one| Pattern {
+        from: Ticks(from),
+        to: to.map(Ticks),
+        into: Ticks(into),
+        ..once([one])[0].clone()
+    };
+    let clips = vec![
+        clip(0, Some(400), 0, note(0, 200, 60, 127)),
+        clip(400, None, 100, note(50, 800, 48, 127)),
+    ];
+    let set = [("glide", still(100.0)), ("release", still(1.0))];
+    let heard = play(&set, &[("test_key", &[])], clips, START, 20_000);
+    assert!(heard[10_300..19_000].iter().all(|x| x[0] == 48.0));
+}
+
+#[test]
+fn more_held_notes_than_it_remembers_are_still_played() {
+    let mut notes: Vec<_> = (0..128)
+        .map(|i| note(i * 2, 1_600, i as u8 % 100, 127))
+        .collect();
+    notes.push(note(300, 100, 120, 127));
+    let heard = keys(&[("play", still(LEGATO))], &notes, START);
+    // The newest, and then back to the one before it.
+    assert_eq!(
+        [290, 310, 390, 410].map(|at| heard[at * 25][0]),
+        [27.0, 120.0, 120.0, 27.0]
+    );
 }

@@ -145,6 +145,39 @@ fn the_end_of_the_sound_is_for_each_voice() {
 }
 
 #[test]
+fn what_rings_on_is_left_alone_until_the_note_is_let_go() {
+    // The drum is over, but this box doesn't end with it.
+    let mut w = Write::default();
+    let notes = w.notes_box(&[("release", still(1.0))]);
+    let drum = sampler(&mut w, notes, false);
+    let filter = w.inside(notes, "filter", &[("cutoff", still(60.0))]);
+    w.chain(&[drum, filter, notes]);
+    w.plays(once([note(0, 1_000, 60, 127)]));
+    let last = last(&w.hear(tempo(120.0), notes, START, 20_000));
+    assert!(last > LONG + 600, "{last}");
+}
+
+#[test]
+fn a_jump_lets_go_just_as_it_does_without_the_end() {
+    // On the first sample of a block, and partway through one. The release is long, so it's heard.
+    for to in [320, 400] {
+        let sound = |until| {
+            let mut w = Write::default();
+            let notes = w.notes_box(&[("until", still(until)), ("release", still(100.0))]);
+            let drum = sampler(&mut w, notes, false);
+            w.chain(&[drum, notes]);
+            w.plays(once([note(0, 1_600, 60, 127)]));
+            let start = Start {
+                at: Ticks(0),
+                round: Some((Ticks(300), Ticks(to))),
+            };
+            w.hear(tempo(120.0), notes, start, 11_000)
+        };
+        assert!(sound(0.0) == sound(1.0), "{to}");
+    }
+}
+
+#[test]
 fn a_stop_and_a_jump_end_it_all_the_same() {
     let build = || {
         let mut w = Write::default();
@@ -228,6 +261,28 @@ fn a_closed_hat_cuts_off_an_open_one_in_another_box() {
                 assert_eq!(heard[new + 272][1], 1.0);
             }
         }
+    }
+}
+
+#[test]
+fn a_choked_legato_note_does_not_take_the_next_one_with_it() {
+    // The next one begins over it, while it fades.
+    let notes = [
+        note(0, 1_500, 46, 127),
+        note(400, 1_000, 42, 127),
+        note(404, 900, 47, 127),
+    ];
+    let legato = |w: &mut Write, [_, open]: [NodeId; 2]| {
+        let set = [
+            ("play", 2.0),
+            ("lowest", 46.0),
+            ("highest", 47.0),
+            ("attack", 0.1),
+        ];
+        w.find(open).set = set.map(|(id, x)| (id, still(x))).into();
+    };
+    for swapped in [false, true] {
+        assert_eq!(hats(&notes, swapped, legato)[15_000][1], 2.0);
     }
 }
 

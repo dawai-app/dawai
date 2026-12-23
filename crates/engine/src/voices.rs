@@ -254,7 +254,6 @@ impl Voices {
             pitch,
             velocity,
             loud: Line::still(rules.loudness(velocity)),
-            rings: rules.to_the_end,
             seed: begins.seed,
             ..Voice::FREE
         };
