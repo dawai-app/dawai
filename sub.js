@@ -1,0 +1,4 @@
+// the kick as it's written: one falling sine, loudness (1-t/tail)^2
+const R=48000;function k(tune,punch,tail,level){const o=[];let turn=0,fall=1;const f=Math.exp(-1000/(15*R));const n=Math.floor(tail*R/1000);for(let i=0;i<n;i++){const l=1-i/n;o.push(Math.sin(turn*2*Math.PI)*l*l*10**(level/20));turn=(turn+Math.min(18000,tune*2**(punch*fall/12))/R)%1;fall*=f}return o}
+const pk=(s,t)=>{let m=0;for(let i=Math.floor((t-.03)*R);i<(t+.03)*R;i++)m=Math.max(m,Math.abs(s[Math.max(0,i)]||0));return m?(20*Math.log10(m)).toFixed(1):'silent'};
+for(const a of [[50,30,500,-6],[42,24,2000,-6],[42,24,2500,-6],[42,24,3000,-6],[42,24,4000,-6],[36,24,3000,-6],[47,38,3000,-6]]){const s=k(...a);console.log('tune punch tail level',a.join(' '),'| peak dB at 0.05 0.25 0.5 1 1.5 2 3 s:',[.05,.25,.5,1,1.5,2,3].map(t=>pk(s,t)).join('  '))}

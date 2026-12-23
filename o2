@@ -1,0 +1,34 @@
+{need:.25,rise_db:4,grow:0} EXTRA noise 0 swell 3 other 0 MISSED 0 quiet 0
+   held {"up":[0],"root":33}2 1/1 >1:1 >5:1 8.5@0.100
+   held {"up":[0],"root":33}4 1/1 >1:1 >5:0 5.0@0.100
+   held {"up":[0],"root":33}6 1/1 >1:1 >5:0 2.0@0.100
+   held {"up":[0],"root":33}8 1/1 >1:1 >5:1 12.5@0.100
+   swell {"up":[0],"root":33}8 0/0 EXTRA 0.113(0.76) 0.205(0.26)
+   held {"up":[0],"root":33}10 1/1 >1:1 >5:1 12.0@0.100
+   swell {"up":[0],"root":33}10 0/0 EXTRA 0.186(0.93)
+{need:.2,rise_db:4,grow:0} EXTRA noise 0 swell 3 other 0 MISSED 0 quiet 0
+   held {"up":[0],"root":33}2 1/1 >1:1 >5:1 8.5@0.100
+   held {"up":[0],"root":33}4 1/1 >1:1 >5:0 5.0@0.100
+   held {"up":[0],"root":33}6 1/1 >1:1 >5:0 2.0@0.100
+   held {"up":[0],"root":33}8 1/1 >1:1 >5:1 12.5@0.100
+   swell {"up":[0],"root":33}8 0/0 EXTRA 0.113(0.76) 0.205(0.26)
+   held {"up":[0],"root":33}10 1/1 >1:1 >5:1 12.0@0.100
+   swell {"up":[0],"root":33}10 0/0 EXTRA 0.186(0.93)
+{need:.2,rise_db:4,grow:2} EXTRA noise 0 swell 3 other 0 MISSED 0 quiet 0
+   held {"up":[0],"root":33}2 1/1 >1:1 >5:1 8.5@0.100
+   held {"up":[0],"root":33}4 1/1 >1:1 >5:0 5.0@0.100
+   held {"up":[0],"root":33}6 1/1 >1:1 >5:0 2.0@0.100
+   held {"up":[0],"root":33}8 1/1 >1:1 >5:1 12.5@0.100
+   swell {"up":[0],"root":33}8 0/0 EXTRA 0.113(0.76) 0.205(0.26)
+   held {"up":[0],"root":33}10 1/1 >1:1 >5:1 12.0@0.100
+   swell {"up":[0],"root":33}10 0/0 EXTRA 0.186(0.93)
+{need:.18,rise_db:4,grow:0,ahead:14} EXTRA noise 0 swell 2 other 0 MISSED 0 quiet 0
+   held {"up":[0],"root":33}2 1/1 >1:1 >5:1 8.5@0.100
+   held {"up":[0],"root":33}4 1/1 >1:1 >5:0 5.0@0.100
+   held {"up":[0],"root":33}6 1/1 >1:1 >5:0 2.0@0.100
+   held {"up":[0],"root":33}8 1/1 >1:1 >5:1 12.5@0.100
+   swell {"up":[0],"root":33}8 0/0 EXTRA 0.205(0.21)
+   held {"up":[0],"root":33}10 1/1 >1:1 >5:1 12.0@0.100
+   swell {"up":[0],"root":33}10 0/0 EXTRA 0.186(0.88)
+(node:835) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)

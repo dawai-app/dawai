@@ -1,0 +1,12 @@
+   Compiling measure v0.0.0 (/work/dawai/crates/measure)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 7.98s
+     Running tests/hits.rs (target/debug/build/measure/b8df109d3821f903/out/hits-b8df109d3821f903)
+
+running 22 tests
+
+test result: ok. 22 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 11.04s
+
+no least rise in the close look -> ['silence_and_steady_noise_have_none']
+swells kept -> ['a_chord_that_swells_in_has_none']
+close hits kept apart -> NOTHING NOTICED
+DONE

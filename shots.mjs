@@ -1,0 +1,13 @@
+import { openGallery, settled } from "/work/sound/app/gallery/open.ts";
+const g = await openGallery(), shot = async (page, name) => { await settled(page); await page.screenshot({ path: `/work/try/${name}.png` }); };
+let { page } = await g.open("view=Sound&pretend=boxes");
+await page.getByRole("group", { name: "Bass: sound" }).getByRole("button", { name: /^Filter/ }).click();
+await shot(page, "415-one-box");
+await page.getByRole("group", { name: "Drums: sound" }).getByRole("button", { name: /^Hats/ }).click();
+await shot(page, "415-three-boxes");
+await page.getByRole("group", { name: "Drums: sound" }).getByRole("button", { name: /^Compressor/ }).click();
+await shot(page, "415-compressor-in-sight");
+({ page } = await g.open("view=Sound&state=boxes"));
+await page.getByRole("group", { name: "Perc: sound" }).getByRole("button", { name: /^Clap/ }).click();
+await shot(page, "415-failed-and-off");
+await g.close();

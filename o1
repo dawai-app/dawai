@@ -1,0 +1,26 @@
+{need:.25,rise_db:4,grow:0} EXTRA noise 0 swell 1 other 0 MISSED 0 quiet 0
+   held {"up":[0],"root":33}1 1/1 >1:1 >5:1 10.0@0.100
+   held {"up":[0],"root":33}3 1/1 >1:1 >5:1 6.5@0.100
+   held {"up":[0],"root":33}5 1/1 >1:1 >5:0 3.0@0.100
+   held {"up":[0],"root":33}9 1/1 >1:1 >5:1 12.5@0.100
+   swell {"up":[0],"root":33}9 0/0 EXTRA 0.240(0.39)
+{need:.2,rise_db:4,grow:0} EXTRA noise 0 swell 2 other 0 MISSED 0 quiet 0
+   held {"up":[0],"root":33}1 1/1 >1:1 >5:1 10.0@0.100
+   held {"up":[0],"root":33}3 1/1 >1:1 >5:1 6.5@0.100
+   held {"up":[0],"root":33}5 1/1 >1:1 >5:0 3.0@0.100
+   held {"up":[0],"root":33}9 1/1 >1:1 >5:1 12.5@0.100
+   swell {"up":[0],"root":33}9 0/0 EXTRA 0.240(0.39) 0.405(0.24)
+{need:.2,rise_db:4,grow:2} EXTRA noise 0 swell 2 other 0 MISSED 0 quiet 0
+   held {"up":[0],"root":33}1 1/1 >1:1 >5:1 10.0@0.100
+   held {"up":[0],"root":33}3 1/1 >1:1 >5:1 6.5@0.100
+   held {"up":[0],"root":33}5 1/1 >1:1 >5:0 3.0@0.100
+   held {"up":[0],"root":33}9 1/1 >1:1 >5:1 12.5@0.100
+   swell {"up":[0],"root":33}9 0/0 EXTRA 0.240(0.39) 0.405(0.24)
+{need:.18,rise_db:4,grow:0,ahead:14} EXTRA noise 0 swell 2 other 0 MISSED 0 quiet 0
+   held {"up":[0],"root":33}1 1/1 >1:1 >5:1 10.0@0.100
+   held {"up":[0],"root":33}3 1/1 >1:1 >5:1 6.5@0.100
+   held {"up":[0],"root":33}5 1/1 >1:1 >5:0 3.0@0.100
+   held {"up":[0],"root":33}9 1/1 >1:1 >5:1 12.5@0.100
+   swell {"up":[0],"root":33}9 0/0 EXTRA 0.240(0.34) 0.405(0.23)
+(node:834) [UNDICI-EHPA] Warning: EnvHttpProxyAgent is experimental, expect them to change at any time.
+(Use `node --trace-warnings ...` to show where the warning was created)
