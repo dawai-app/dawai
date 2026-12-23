@@ -35,17 +35,17 @@ Agents can't write automation yet, as far as I can see in `crates/tools/src/edit
 **What a loop needs: one node that breaks it.** I'd not allow loops everywhere. I'd make a Delay node, useful by itself, and a loop is allowed only if it goes through one. chief-architect-1 says the same. It gives what came in at least one block ago, so the order stands again.
 - **The shortest time is 32 samples:** 0.67 ms at 48,000 a second, 0.73 at 44,100. So a Delay from 1 ms up is the same at every rate. That means tuned loops up to about 1,000 Hz. Higher strings have to stay inside one node, as Pluck does. So does a tone that shapes itself, because that needs a loop of one sample.
 - **In the song:** the list of nodes says which node breaks loops, and the rule leaves out cables into it. The song file gets no new kind of thing.
-- **In the engine:** leave the same cables out of the order and of the sums that keep late sound in time. Read what's kept from the block before: `Kept` in `crates/engine/src/kept.rs` can do that already. What the other nodes in the loop are late by has to come off its time, or it's out of tune.
-- **When a playing song is edited,** a loop has to go on through the change, and a closed one has to fade. The engine already cuts an old cable when an edit would make a loop for a moment (`order_all` in wiring.rs). **This is the part I'm least sure of.**
+- **In the engine:** leave the same cables out of the order and of the sums that keep late sound in time. Read what's kept from the block before: `Kept` in `crates/engine/src/kept.rs` can do that already. Nodes in the loop that are late by themselves, such as a Limiter, make it that much longer, and the reply says so.
+- **When a playing song is edited,** a loop has to go on through the change, and a closed one has to fade. The engine already cuts an old cable when an edit would make a loop for a moment (`order_all` in wiring.rs). **This is the part I'm least sure of,** so whoever builds the loop starts with a small trial of it: an edit in the middle of a loop that rings.
 - **In a Notes box** each note has its own loop. That's what makes strings and pipes of it, and what costs memory: 64 voices of half a second at 48,000 take 12 MB (sum). So inside a box it has to be short.
 
 **What can go wrong**
 
 | | What I'd do |
 |---|---|
-| **The level runs away.** Today a node over 120 dB is switched off (`is_sound` in `crates/engine/src/round.rs`), but a level just below that has gone out by then | The Delay has a soft ceiling inside, at full level. Every loop goes through one, so none can grow past it. More than 100 % then howls at a steady level, as on a real one. The song's own limiter comes after |
-| It drifts to one side of zero | A very low cut in the same node |
-| **It never ends,** and a render waits for silence | A render of the whole song already stops 30 s after the last clip (being built, #105). At 100 % and below it should always die away |
+| **The level runs away.** Today a node over 120 dB is switched off (`is_sound` in `crates/engine/src/round.rs`), but a level just below that has gone out by then | A soft ceiling at full level, right where the loop closes. A Delay in no loop leaves the sound as it came, however loud. Every loop goes through one, so none can grow past it. More than 100 % then howls at a steady level, as on a real one. The song's own limiter comes after |
+| It drifts to one side of zero | A very low cut in the same place |
+| **It never ends,** and a render waits for silence | A render of the whole song already stops 30 s after the last clip (being built, #105). Below 100 % it should always die away. At 100 % it may go on, but never grow |
 | It doesn't sound the same from every place in the song | It can't. `hear` runs in from about 4 s before, which is too short for a long loop. It has to say so |
 | A dead tail makes the processor slow | #447 measures that already |
 | Someone makes one by mistake | Loops stay refused without a Delay, and the refusal says so |
