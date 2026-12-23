@@ -23,7 +23,7 @@ Instruments lead: some loops for sale say in the file how many beats long they a
 
 **Must stay true**
 - How a file is read doesn't change: the same sound, start and length, to the frame (plan/core.md).
-- Nothing outside `crates/sound-files` changes, except where something makes a `SoundFile` by hand.
+- Outside `crates/sound-files` only #486's piece that brings a file in changes: it takes `beats` from the file before the name.
 
 **Checks that prove it:** `./check quick`. No planted faults. If you have a real loop with `acid`, say what it gave.
 
