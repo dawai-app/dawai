@@ -316,7 +316,7 @@ impl NotesBox {
         if !beside.is_empty() {
             scores.block(place, around.time, rate, |event| {
                 if let Event::Begins(begins) = &event {
-                    chokes::add(ticks, begins.written, by(begins));
+                    chokes::add(ticks, begins.written.at, by(begins));
                 }
             });
         }
@@ -324,7 +324,7 @@ impl NotesBox {
         let mut ticks = ticks.iter().peekable();
         scores.block(place, around.time, rate, |event| {
             if let Event::Begins(begins) = &event {
-                if let Some((_, groups)) = ticks.next_if(|(tick, _)| *tick == begins.written) {
+                if let Some((_, groups)) = ticks.next_if(|(tick, _)| *tick == begins.written.at) {
                     voices.choke(begins, *groups, keys);
                 } else if full && ticks.peek().is_none() {
                     // More ticks than there's room for: these notes each choke for themselves.
@@ -333,8 +333,8 @@ impl NotesBox {
             }
             if let Event::Turns(turned) = &event {
                 let time = around.time.now;
-                voices.end_by(turned.sample, |key, written| {
-                    turned.ends(scores.now, key, written, time, rate)
+                voices.end_by(turned.sample, |note| {
+                    turned.ends(scores.now, note, time, rate)
                 });
             }
             match &event {

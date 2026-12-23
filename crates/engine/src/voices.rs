@@ -2,12 +2,11 @@
 //!
 //! A voice runs in blocks of its own, counted from the exact sample its note starts on. So its nodes never see a note
 //! begin partway through a block. What it gives is put in the right place when the voices are added together.
-use crate::score::{Begins, Ends, Event};
+use crate::score::{Begins, Ends, Event, Written};
 use kit::BLOCK;
 use kit::notes::Play;
 use legato::{Held, Legato};
 use line::Line;
-use time::Ticks;
 
 mod legato;
 pub(crate) mod line;
@@ -34,8 +33,8 @@ pub(crate) struct Voice {
     pub blocks: i64,
     /// Which note it is, counted from the first. The newest has the highest.
     pub order: u64,
-    /// The running tick its note is written to begin on. With `key` that says which note it is, for when the plan changes.
-    pub written: Ticks,
+    /// Which note it plays, or played last.
+    pub written: Written,
     /// The beat of the song that its age is counted from.
     pub began: f64,
     /// How many seconds of the note had gone by when it began to sound.
@@ -112,7 +111,7 @@ impl Voice {
         taken: NEVER,
         blocks: 0,
         order: 0,
-        written: Ticks(0),
+        written: Written::NOWHERE,
         began: 0.0,
         since: 0.0,
         key: 60.0,
@@ -183,30 +182,32 @@ impl Voices {
         }
     }
 
-    /// Another plan takes over at this sample of the block, and says when each note ends that sounds then.
-    pub fn end_by(&mut self, sample: usize, ends: impl Fn(u8, Ticks) -> Ends) {
+    /// Another plan takes over at this sample of the block, and says when each note ends that still sounds then. One that's
+    /// let go already stays so. One that isn't there any more fades, also if only its tail is left.
+    pub fn end_by(&mut self, sample: usize, ends: impl Fn(&Written) -> Ends) {
         let (now, at) = (self.now, self.now + sample as i64);
-        let ends = |key: f32, written| match ends(key as u8, written) {
-            Ends::At(ends) => Some(now + ends),
+        let ends = |note: &Written| match ends(note) {
+            Ends::At(ends) => Some((now + ends).max(at).max(note.least)),
             Ends::Gone => None,
         };
         // Which note a voice plays is told by those that are still held, so first the voices.
-        for voice in self.all.iter_mut().filter(|v| v.on && v.ends > at) {
-            let (key, written) = self.legato.plays(voice, at);
-            if ends(key, written).is_none() {
-                // It isn't there any more, so it ends whatever `until` says. In Legato, an older one may still be held.
-                voice.gone = true;
+        for voice in self.all.iter_mut().filter(|v| v.on) {
+            let ends = ends(&self.legato.plays(voice, at));
+            voice.gone = ends.is_none();
+            if voice.ends > at {
+                voice.ends = ends.unwrap_or(at);
             }
-            voice.ends = ends(key, written).map_or(at, |ends| ends.max(at));
         }
         self.legato.end_by(at, ends);
         for voice in self.all.iter_mut().filter(|v| v.on) {
             if let Some(ends) = self.legato.ends(voice) {
                 voice.ends = ends;
+                // In Legato, an older one may still be held.
                 voice.gone &= ends <= at;
             }
-            if std::mem::take(&mut voice.gone) {
+            if std::mem::take(&mut voice.gone) && !voice.is_taken() {
                 (voice.cut, voice.rings) = (true, false);
+                voice.fade_from(at);
             }
         }
     }
@@ -254,7 +255,7 @@ impl Voices {
         let held = Held {
             begins: starts,
             ends: self.now + begins.ends,
-            written: begins.written,
+            written: begins.written.counted_from(self.now),
             key,
             velocity,
         };
@@ -297,7 +298,7 @@ impl Voices {
             starts,
             ends: held.ends,
             order: self.notes,
-            written: begins.written,
+            written: held.written,
             began: beat - begins.gone,
             since: begins.since,
             key,
@@ -319,9 +320,9 @@ impl Voices {
     pub fn choke(&mut self, begins: &Begins, chokes: u32, groups: &[u8; 128]) {
         let at = self.now + begins.sample as i64;
         for voice in self.all.iter_mut().filter(|v| v.on && !v.is_taken()) {
-            let (key, written) = self.legato.plays(voice, at);
-            let group = groups[key as usize & 127];
-            if group > 0 && chokes >> group & 1 == 1 && written != begins.written {
+            let note = self.legato.plays(voice, at);
+            let group = groups[note.key as usize & 127];
+            if group > 0 && chokes >> group & 1 == 1 && note.at != begins.written.at {
                 voice.fade_from(at);
             }
         }

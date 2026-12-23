@@ -8,6 +8,16 @@ use time::{TICKS_PER_QUARTER, Ticks, TimeMap};
 #[cfg(test)]
 mod tests;
 
+/// A note that began before a late plan was taken is played after all if it's no more than this late. That's on top of
+/// what the nodes delay, because whoever makes the plan goes by what's heard, and the player is that far ahead of it. It
+/// then sounds for at least this long, or for as long as it's written if that's shorter.
+const LATE_MS: i64 = 50;
+
+/// How many samples that is.
+pub(crate) fn latest(rate: f64) -> i64 {
+    rate as i64 * LATE_MS / 1_000
+}
+
 /// The notes of one track.
 #[derive(Default)]
 pub(crate) struct Score {
@@ -81,13 +91,15 @@ impl Scores<'_> {
                 if self.afresh {
                     take(Event::Back(s.first));
                     afresh = true;
-                } else if !afresh {
+                } else if i > 0 || place.starts.is_none() {
                     take(Event::Turns(Turned {
                         sample: turns.sample,
                         tick: turns.tick,
                         stretch: *s,
                     }));
-                    self.catch_up(&turns, s, (time.now, rate), &mut take);
+                    if !afresh {
+                        self.catch_up(&turns, s, (time.now, rate), &mut take);
+                    }
                 }
             }
             let Some(score) = (if s.new { Some(self.now) } else { self.was }) else {
@@ -118,17 +130,17 @@ impl Scores<'_> {
         }
         (self.now).begin((turns.since, turns.tick), false, &mut |played| {
             let (key, right_after) = (played.note.key, Ticks(played.from.0 + 1));
-            let has = |score: &Score| score.ends(key, played.written, right_after).is_some();
+            let began = (played.written, played.from);
+            let has = |score: &Score| score.ends(key, began, right_after).is_some();
             if self.before.is_some_and(has) {
                 return;
             }
             let mut begins = played.in_block(s, time, rate);
             begins.sample = turns.sample;
-            let now = turns.sample as i64;
-            if begins.ends <= now {
-                // It's over already. A short hit still counts, so it's as long as it's written.
-                begins.ends += now - s.sample_past(played.from, time, rate);
-            }
+            // It ends where it's written to, but a short hit still counts, also when it's over already.
+            let long = begins.ends - s.sample_past(played.from, time, rate);
+            begins.written.least = turns.sample as i64 + long.min(latest(rate));
+            begins.ends = begins.ends.max(begins.written.least);
             take(Event::Begins(begins));
         });
     }
@@ -144,12 +156,43 @@ pub(crate) enum Ends {
 }
 
 impl Turned {
-    /// The note that's known by its key and the running tick it was written on.
-    pub fn ends(&self, score: &Score, key: u8, written: Ticks, time: &TimeMap, rate: f64) -> Ends {
-        let written = Ticks(written.0 - self.stretch.running);
-        match score.ends(key, written, self.tick) {
+    /// Also for a note that's over, or that was played before the song last went back. That one is still there, so it isn't
+    /// gone, but when it ends is no use.
+    pub fn ends(&self, score: &Score, note: &Written, time: &TimeMap, rate: f64) -> Ends {
+        let running = self.stretch.running_at(note.from);
+        let song = |tick: Ticks| Ticks(tick.0 - running);
+        match score.ends(note.key, (song(note.at), song(note.from)), self.tick) {
             Some(ends) => Ends::At(self.stretch.sample_past(ends, time, rate)),
             None => Ends::Gone,
+        }
+    }
+}
+
+/// Which note it is that a voice plays, for when the plan changes.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Written {
+    pub key: u8,
+    /// The running tick it's written to begin on. With its key, that says which note it is.
+    pub at: Ticks,
+    /// The running tick it began to sound on.
+    pub from: Ticks,
+    /// It came late, and no plan that still has it ends it before this sample. For any other note it's long gone.
+    pub least: i64,
+}
+
+impl Written {
+    pub const NOWHERE: Written = Written {
+        key: 60,
+        at: Ticks(0),
+        from: Ticks(0),
+        least: i64::MIN / 2,
+    };
+
+    /// `least` counted from another sample, which is this one now.
+    pub fn counted_from(self, sample: i64) -> Written {
+        Written {
+            least: self.least + sample,
+            ..self
         }
     }
 }
@@ -164,8 +207,8 @@ pub(crate) struct Begins {
     pub ends: i64,
     /// It's a note of the plan that plays now, not of the one before.
     pub new: bool,
-    /// The running tick it's written to begin on. With its key, that says which note it is.
-    pub written: Ticks,
+    /// Its `least` is counted from the start of the block too.
+    pub written: Written,
     /// How many beats of it have gone by already, when the song starts partway through it.
     pub gone: f64,
     /// The same in seconds.
@@ -194,11 +237,13 @@ impl Score {
         })
     }
 
-    /// When the note with this key ends that's written on this tick, if there is one. It was sounding right before `at`.
-    fn ends(&self, key: u8, written: Ticks, at: Ticks) -> Option<Ticks> {
+    /// When the note with this key ends that's written on the first of these ticks, if there is one. On the second it began
+    /// to sound, and it did so before `at`.
+    fn ends(&self, key: u8, (written, from): (Ticks, Ticks), at: Ticks) -> Option<Ticks> {
         let before = Ticks(at.0 - 1);
-        // In a clip that was trimmed into the note, it's written before the clip begins. So first where the song is.
-        let there = [before, written].map(|tick| {
+        // In a clip that was trimmed into the note, it's written before the clip begins. So first where the song is, or
+        // where it began if it's over.
+        let there = [before, from, written].map(|tick| {
             let i = (self.patterns).partition_point(|pattern| pattern.to_or_never() <= tick);
             let pattern = self.patterns.get(i).filter(|p| p.from <= tick)?;
             let (round, _) = pattern.round_at(tick);
@@ -334,7 +379,12 @@ impl Played {
             sample: s.sample_of(self.from, time, rate),
             ends: s.sample_past(self.ends, time, rate),
             new: s.new,
-            written: Ticks(self.written.0 + s.running),
+            written: Written {
+                key: self.note.key,
+                at: Ticks(self.written.0 + s.running),
+                from: Ticks(self.from.0 + s.running),
+                ..Written::NOWHERE
+            },
             gone: (self.from.0 - self.written.0) as f64 / TICKS_PER_QUARTER as f64,
             since: time.seconds(self.from).0 - time.seconds(self.written).0,
             seed: seed.into_iter().fold(0, mix),

@@ -235,7 +235,7 @@ fn a_note_is_known_by_the_running_tick_it_was_written_on() {
         let place = course.block(block * BLOCK as i64, &time);
         play(&score, &place, &time, |event| {
             if let Event::Begins(b) = event {
-                known.push((b.note.key, b.written.0));
+                known.push((b.note.key, b.written.at.0));
             }
         });
     }

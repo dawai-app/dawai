@@ -5,12 +5,8 @@ use super::{Before, Player, times};
 use crate::place::Both;
 use crate::ready::{Does, Playing, Ready};
 use crate::remote::{Knob, Swap};
-use crate::score::Scores;
+use crate::score::{Scores, latest};
 use kit::{BLOCK, Stereo};
-
-/// A note that began before a late plan was taken is played after all if it's no more than this late. That's on top of
-/// what the nodes delay, because whoever makes the plan goes by what's heard, and the player is that far ahead of it.
-const LATE_MS: i64 = 50;
 
 impl Player {
     /// Someone turns a knob. That counts for the plan it's meant for, whether that one plays or waits.
@@ -44,7 +40,7 @@ impl Player {
     pub(super) fn take_over(&mut self, mut swap: Box<Swap>) {
         let at = swap.at.map_or(self.played, |at| at.max(self.played));
         // If it comes late, this is where notes that have gone by since then are still played from.
-        let longest = self.ready.rate as i64 * LATE_MS / 1_000 + self.ready.late as i64;
+        let longest = latest(self.ready.rate as f64) + self.ready.late as i64;
         let asked = swap.at.unwrap_or(at).max(at - longest);
         std::mem::swap(&mut self.ready, &mut swap.ready);
         std::mem::swap(&mut self.spare, &mut swap.spare);

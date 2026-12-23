@@ -23,7 +23,10 @@ fn note(key: u8, sample: usize, ends: i64) -> Event {
         sample,
         ends,
         new: true,
-        written: Ticks(0),
+        written: Written {
+            key,
+            ..Written::NOWHERE
+        },
         gone: 0.0,
         since: 0.0,
         seed: 0,
@@ -154,14 +157,17 @@ fn a_voice_knows_which_note_it_plays() {
     let Event::Begins(begins) = note(64, 3, 9_000) else {
         unreachable!()
     };
-    let written = Ticks(-70);
+    let written = Written {
+        at: Ticks(-70),
+        ..begins.written
+    };
     voices.take(
         Event::Begins(Begins { written, ..begins }),
         &RULES,
         (0.0, 0.0),
     );
     let voice = &voices.all[voices.newest().unwrap()];
-    assert_eq!((voice.key, voice.written), (64.0, written));
+    assert_eq!((voice.key, voice.written.at), (64.0, written.at));
 }
 
 #[test]

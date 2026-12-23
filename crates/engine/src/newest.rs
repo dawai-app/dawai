@@ -44,6 +44,10 @@ impl Newest {
         rate: f64,
     ) {
         self.ends += by;
+        self.note = (self.note.take()).map(|note| Begins {
+            written: note.written.counted_from(by),
+            ..note
+        });
         let had = self.had + by;
         self.had = had.max(0);
         let next = self.now + BLOCK as i64;
@@ -73,18 +77,19 @@ impl Newest {
             Event::Back(at) => *ends = (*ends).min(now + at as i64),
             Event::Turns(turned) => {
                 // What was let go already stays so.
-                let sounds = note.filter(|_| *ends > now + turned.sample as i64);
-                let Some(Begins { note, written, .. }) = sounds else {
+                let sounds = note.as_ref().filter(|_| *ends > now + turned.sample as i64);
+                let Some(Begins { written, .. }) = sounds else {
                     return;
                 };
-                let by = turned.ends(score, note.key, written, time, rate);
-                *ends = match by {
-                    Ends::At(at) => now + at.max(turned.sample as i64),
-                    Ends::Gone => now + turned.sample as i64,
+                let turns = now + turned.sample as i64;
+                *ends = match turned.ends(score, written, time, rate) {
+                    Ends::At(at) => (now + at).max(turns).max(written.least),
+                    Ends::Gone => turns,
                 };
             }
             Event::Begins(begins) => {
-                (*note, *started) = (Some(begins), true);
+                let written = begins.written.counted_from(now);
+                (*note, *started) = (Some(Begins { written, ..begins }), true);
                 *ends = now + begins.ends;
             }
         }
