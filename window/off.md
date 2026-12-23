@@ -1,7 +1,7 @@
 What dawai can't do yet now looks off, and the empty places say what they're for. **Part of #414** (points 1 to 5; 6 and 7 are builder-33's).
 
 **What a person sees**
-1. **What's off is a plain dim word with no outline,** everywhere, also in panels and menus. It keeps its place and size. Pointing at it still says "dawai can't do this yet."
+1. **What's off is a plain dim word with no outline,** everywhere, also in panels and menus. It keeps its place and size. Pointing at it still says "dawai can't do this yet." So words that can be pressed, such as Undo, Cancel, the tempo and "Not heard yet", are bright now.
 2. **The Ramp box and "Record moves" aren't there until they work.** "Ramp…" in a knob's menu is off. With no macros in the song, the left column says "No macros yet."
 3. **The next 8 bars say what they're for:** "What's about to change shows up here, in the bar where it lands." It goes for good the first time something waits there.
 4. **"You'll hear this after you pause…" goes** when dawai stops, is lost or has a fault.
@@ -23,14 +23,15 @@ What dawai can't do yet now looks off, and the empty places say what they're for
 
 - **Not shown at all:** the Ramp box, "Record moves", "Back to the song", "Clear solo", giving a knob back, and starting or stopping a player. Nothing can cause the last four yet.
 - **It works, but isn't heard at once:** while the song plays, a change is only heard from the next Play or jump. The window says so.
-- **Two keys do nothing and don't say so:** S (solo) and Cmd . (stop agents). That's as it was; the chief designer is asked.
+- **Two keys for what's off say so in a notice:** S, "dawai can't solo tracks yet.", and Cmd ., "dawai can't stop agents yet.", with "To stop the sound, press Pause." while it plays.
+- **Still wrong, with a ticket of its own (#424):** a setting that's a recording or a text looks like a knob and does nothing. No song of today's dawai can load a recording yet.
 
 Pictures at 1080 and 1440 px: https://github.com/dawai-app/dawai/tree/shots/303/off
 
-**What was run**
+**What was run,** on 608db34, before the bright words and the two notices:
 - The type check, the 103 quick tests of the app, the window with a stand-in for dawai (28 browser tests) and every view in every state (63). All pass. One of the 28 was wrong; it was corrected, and passed when run alone.
 
-**Still to run:** planted faults, and the views' own tests.
+**Still to run:** all of that again on the last commit, planted faults, and the views' own tests.
 
 **Not checked:** the real dawai. The Tester tried a drag and its undo with it before this change: the drag's line stayed, "undone by You", with Redo.
 
