@@ -5,7 +5,7 @@ import { Drawing, type Note } from "../draw.tsx";
 import { colours, trackPaint, trackVars } from "../tokens.ts";
 import { Mark, type Person } from "../who.tsx";
 import { Spots } from "./shape.tsx";
-import { Button, Rename, keyName, useMenu, type MenuItem } from "./basic.tsx";
+import { Button, Rename, cannotYet, keyName, useMenu, type MenuItem } from "./basic.tsx";
 
 /** Something that will happen, and who asked for it. */
 export interface Waiting { who: Person; text: string } // "Next bar", "Stops next bar"
@@ -59,27 +59,28 @@ export function ClipTile({ name, track, trackName, notes = NONE, length = 4, pit
 }
 
 /** Stops a track at the next bar. Until then it's dashed and says so. Then it says "Stopped". */
-export function Stop({ track, waiting, stopped, onPress }: { track: string; waiting?: Waiting; stopped?: boolean; onPress: () => void }) {
+export function Stop({ track, waiting, stopped, cannot, onPress }: { track: string; waiting?: Waiting; stopped?: boolean; cannot?: string; onPress: () => void }) {
   const done = stopped && !waiting;
   return (
-    <button type="button" className={"button small stop" + (waiting ? " waiting" : "") + (done ? " stopped" : "")} aria-disabled={done || undefined} onClick={done ? undefined : onPress}
+    <button type="button" className={"button small stop" + (waiting ? " waiting" : "") + (done ? " stopped" : "")} aria-disabled={done || undefined} {...cannotYet(cannot, done ? undefined : onPress)}
       aria-label={waiting ? `${waiting.text}: ${track}, asked for by ${waiting.who.name}` : `${done ? "Stopped" : "Stop"} ${track}`}>{waiting?.text ?? (done ? "Stopped" : "Stop")}</button>
   );
 }
 
 /** The same three marks, small: launch buttons on a track's header, and rows. */
-export function Launch({ children, label, track, playing, unheard, waiting, onPress }: {
+export function Launch({ children, label, track, playing, unheard, waiting, cannot, onPress }: {
   children: ReactNode;
   label: string;
   track: number;
   playing?: boolean;
   unheard?: string; // as on a ClipTile
   waiting?: boolean;
+  cannot?: string; // as on a Button
   onPress: () => void;
 }) {
   return (
     <button type="button" className={"launch" + (playing ? (unheard ? " unheard" : " playing") : "") + (waiting ? " waiting" : "")} data-item style={trackVars(track)}
-      aria-label={label + (playing ? ", playing" + (unheard ? `, ${unheard}` : "") : "") + (waiting ? ", waiting" : "")} onClick={onPress}>{children}</button>
+      aria-label={label + (playing ? ", playing" + (unheard ? `, ${unheard}` : "") : "") + (waiting ? ", waiting" : "")} {...cannotYet(cannot, onPress)}>{children}</button>
   );
 }
 
@@ -110,7 +111,7 @@ export interface BoxProps {
   menu?: MenuItem[]; // on Cmd+Enter or a right-click
   more?: number; // settings that aren't shown here. Pressing "4 more" opens it
   onPress?: () => void;
-  onRename?: (name: string | undefined) => string | void; // while it's being renamed where it stands. Answer with what's wrong, if anything
+  onRename?: (name: string | undefined) => string | void | Promise<string | void>; // while it's being renamed where it stands. Answer with what's wrong, if anything
   onOpen?: () => void; // double-click, Enter or "4 more"
   children?: ReactNode;
 }

@@ -32,7 +32,7 @@ export interface KnobProps extends Setting {
   changedBy?: Person; // for a moment, after someone else moved it
   pick?: Picked; // while choosing what to connect
   menu?: MenuItem[]; // on Cmd+Enter or a right-click
-  onRename?: (name: string | undefined) => string | void; // while it's being renamed where it stands. Answer with what's wrong, if anything
+  onRename?: (name: string | undefined) => string | void | Promise<string | void>; // while it's being renamed where it stands. Answer with what's wrong, if anything
 }
 
 /** Solid arc: where it was left. Thin arc: how far other things have moved it. The hand points at what's heard. */

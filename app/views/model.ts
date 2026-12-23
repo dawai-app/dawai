@@ -38,8 +38,8 @@ export interface Track {
 }
 
 export interface Macro extends Setting { id: string; moves: { track: string; node: number }[]; movesMacros: string[]; ramp?: { to: number; text: string }; held?: string } // `held`: what letting go goes back to, "35 %" or "automation"
-export interface Change { id: string; who: Person; text: string; track?: string; bar: number; long?: number } // about to land, counted in bars from now. `long`: it takes that many, such as a ramp
-export interface Event { id: string; who: Person; text: string; when: string; edit: boolean; undone?: string }
+export interface Change { id: string; who: Person; text: string; track?: string; bar: number; long?: number; when?: string; refused?: string } // about to land, counted in bars from now. `long`: it takes that many, such as a ramp. `when`: instead of the bar, when nobody can say which. `refused`: why it couldn't be cancelled
+export interface Event { id: string; who: Person; text: string; when: string; edit: boolean; undone?: string; refused?: string }
 export interface Player { id: string; who: Person; text: string; when: string; running: boolean }
 
 export interface Song {
@@ -73,8 +73,18 @@ export interface Now {
 export interface Tall { tall?: number; onTall: (tall?: number) => void }
 export type View = "Song" | "Clips" | "Sound";
 
-/** Everything a person can do from the three views. */
+type Wrong = string | void;
+/** When a new name is right, its field closes. */
+export const closes = (wrong: Wrong | Promise<Wrong>, close: () => void): Wrong | Promise<Wrong> => {
+  if (wrong instanceof Promise) return wrong.then((w) => closes(w, close));
+  if (!wrong) close();
+  return wrong;
+};
+
+/** Everything a person can do from the three views. `cannot`: what dawai can't do yet, by its name here, and for a box by what it
+ *  `does`. */
 export interface Act {
+  cannot?: ReadonlySet<string>;
   play: () => void;
   seek: (beat: number) => void;
   launch: (track: string, slot: number | "stop") => void;
@@ -89,11 +99,13 @@ export interface Act {
   setting: (track: string, node: number, setting: number, value: number, control?: boolean) => void;
   cancel: (change: string) => void;
   undo: (event: string) => void;
+  back?: (which: "undo" | "redo") => void; // the person's own last change, from the keyboard
+  closeRefusal?: (row: string) => void; // of a change or an event
   player: (id: string) => void;
   stopAgents: () => void;
-  renameMacro: (id: string, name: string) => string | void; // answers with what's wrong, if anything
+  renameMacro: (id: string, name: string) => Wrong | Promise<Wrong>; // answers with what's wrong, if anything
   box: (track: string, box: string, does: "switch" | "restart" | "duplicate" | "sample" | "remove") => void; // a box in a track's sound
-  renameBox: (track: string, box: string, name: string) => string | void;
+  renameBox: (track: string, box: string, name: string) => Wrong | Promise<Wrong>;
   findSound: () => void;
   giveBack: (macro: string) => void; // stop holding it
   keep: (bars?: number) => void; // without a number, the core says how many
@@ -101,8 +113,15 @@ export interface Act {
   startSound: () => void; // after it stopped
 }
 
-/** How the window and the part that plays are getting on, when it isn't well. Shown after half a second, so a blink isn't seen. */
-export type Trouble = "lost" | "starting" | "stopped";
+/** What dawai can't do yet is off, and says so. */
+export const notYet = (act: Act, what: string) => (act.cannot?.has(what) ? "dawai can’t do this yet." : undefined);
+
+/** How the window and dawai are getting on, when it isn't well. Shown after half a second, so a blink isn't seen. `other`:
+ *  they're different versions, so there's no song to show. */
+export type Trouble = "lost" | "starting" | "stopped" | "other";
+
+/** Whether the song is kept when dawai stops. `failing`: not right now, and why. */
+export type Saved = "yes" | "never" | { failing: string };
 
 /** Why a track can't be heard, whatever is playing on it. */
 export const unheard = (t: Track) => (t.muted ? "muted" : t.hushed ? "not soloed" : undefined);

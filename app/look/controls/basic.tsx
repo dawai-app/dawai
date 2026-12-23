@@ -4,13 +4,18 @@ import { useArrows } from "./arrows.ts";
 /** Spread it on a part of the window that can be read but not used for now. Say why nearby. */
 export const off = (yes: boolean | undefined) => (yes ? { inert: true, "data-off": true } : {});
 
+/** For a button that does nothing for now, though it's there. It keeps its place with the keyboard, so both it and pointing at it
+ *  say `why`. */
+export const cannotYet = (why: string | undefined, onPress?: () => void) => (why ? { "aria-disabled": true, "data-cannot": true, title: why } : { onClick: onPress });
+
 /** `main`: the one bright button in its area. `quiet`: no background until pointed at. `alarm`: recording. */
-export function Button({ kind = "plain", small, on, keys, disabled, label, onPress, children, ...rest }: {
+export function Button({ kind = "plain", small, on, keys, disabled, cannot, label, onPress, children, ...rest }: {
   kind?: "plain" | "main" | "quiet" | "alarm";
   small?: boolean;
   on?: boolean; // makes it an on/off button
   keys?: string; // the key that does the same
   disabled?: boolean;
+  cannot?: string; // why it does nothing for now, such as "dawai can’t do this yet."
   label?: string; // when the words on it aren't enough by themselves, such as "Mute Bass"
   onPress?: () => void;
   children: ReactNode;
@@ -20,7 +25,7 @@ export function Button({ kind = "plain", small, on, keys, disabled, label, onPre
 }) {
   return (
     <button type="button" className={`button ${kind}${small ? " small" : ""}`} aria-pressed={on} aria-label={label}
-      disabled={disabled} onClick={onPress} {...rest}>
+      disabled={disabled} {...rest} {...cannotYet(cannot, onPress)}>
       {kind === "alarm" && <span className="dot" aria-hidden />}
       {children}
       {keys && <kbd>{keys}</kbd>}
@@ -32,8 +37,8 @@ export function Button({ kind = "plain", small, on, keys, disabled, label, onPre
 export function Mute({ track, on, onPress }: { track: string; on: boolean; onPress: () => void }) {
   return <button type="button" className="button small mute" aria-pressed={on} aria-label={`Mute ${track}`} onClick={onPress}>{on ? "Muted" : "Mute"}</button>;
 }
-export function Solo({ track, on, onPress }: { track: string; on: boolean; onPress: () => void }) {
-  return <button type="button" className="button small solo" aria-pressed={on} aria-label={`Solo ${track}`} onClick={onPress}>Solo</button>;
+export function Solo({ track, on, cannot, onPress }: { track: string; on: boolean; cannot?: string; onPress: () => void }) {
+  return <button type="button" className="button small solo" aria-pressed={on} aria-label={`Solo ${track}`} {...cannotYet(cannot, onPress)}>Solo</button>;
 }
 
 /** One of a few. As `tabs` it switches what's shown, else it sets something. Up to about five: more needs a Menu. */
@@ -161,7 +166,7 @@ export function PanelUnder({ under, label, onClose, children }: { under: HTMLEle
   return <div ref={ref} className="popover" popover="auto" role="dialog" aria-label={label} onToggle={(e) => e.newState === "closed" && e.target === e.currentTarget && onClose()}>{children}</div>;
 }
 
-export interface MenuItem { name: string; keys?: string; ticked?: boolean; disabled?: boolean; heading?: string; onPress: () => void }
+export interface MenuItem { name: string; keys?: string; ticked?: boolean; disabled?: boolean; cannot?: string; heading?: string; onPress: () => void }
 
 function Items({ items, close }: { items: MenuItem[]; close: () => void }) {
   const arrows = useArrows<HTMLDivElement>("list");
@@ -174,7 +179,7 @@ function Items({ items, close }: { items: MenuItem[]; close: () => void }) {
           {group[0]!.heading && <span className="group" aria-hidden>{group[0]!.heading}</span>}
           {group.map((m) => (
             <button key={m.name} type="button" data-item role={m.ticked === undefined ? "menuitem" : "menuitemcheckbox"} aria-checked={m.ticked} disabled={m.disabled}
-              onClick={() => { close(); m.onPress(); }}>
+              {...cannotYet(m.cannot, () => { close(); m.onPress(); })}>
               <span aria-hidden>{m.ticked ? "✓" : ""}</span><span>{m.name}</span>{m.keys && <kbd aria-hidden>{m.keys}</kbd>}
             </button>
           ))}
@@ -234,7 +239,7 @@ export function useMenu(label: string, items: MenuItem[] | undefined) {
       open({ x: e.clientX, y: e.clientY });
     },
     onKeyDownCapture: (e: KeyboardEvent<HTMLElement>) => {
-      const does = items.find((m) => m.keys === keyName(e) && !m.disabled), opens = keyName(e) === "⌘↩";
+      const does = items.find((m) => m.keys === keyName(e) && !m.disabled && !m.cannot), opens = keyName(e) === "⌘↩";
       if (!does && !opens) return;
       e.preventDefault();
       e.stopPropagation();
@@ -248,12 +253,15 @@ export function useMenu(label: string, items: MenuItem[] | undefined) {
 
 /** A name being changed where it stands. Enter or a click elsewhere keeps it, Escape doesn't. When `onDone` answers with
  *  what's wrong, that's said under it and it stays open: a click elsewhere then leaves the old name. */
-export function Rename({ label, name, onDone }: { label: string; name: string; onDone: (name: string | undefined) => string | void }) {
+export function Rename({ label, name, onDone }: { label: string; name: string; onDone: (name: string | undefined) => string | void | Promise<string | void> }) {
   const [text, setText] = useState(name), [problem, setProblem] = useState<string>(), left = useRef(false), box = useRef<HTMLSpanElement>(null), [from] = useState(() => document.activeElement);
   const leave = (to?: string, byKey?: boolean) => {
     if (left.current) return;
     left.current = true;
-    const wrong = onDone(to?.trim() || undefined);
+    const said = onDone(to?.trim() || undefined);
+    if (said instanceof Promise) void said.then((wrong) => settle(wrong, byKey)); else settle(said, byKey);
+  };
+  const settle = (wrong: string | void, byKey?: boolean) => {
     left.current = !wrong;
     setProblem(wrong || undefined);
     if (wrong && !byKey) requestAnimationFrame(() => box.current?.querySelector("input")?.focus()); // to put it right, or to leave with one more click

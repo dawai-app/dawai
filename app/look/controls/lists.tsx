@@ -52,7 +52,7 @@ export function LiveList({ heading, count, action, label, empty, gone, children 
   );
 }
 
-export interface Action { name: string; label?: string; onPress: () => void; disabled?: boolean; main?: boolean } // `main`: the bright one
+export interface Action { name: string; label?: string; onPress: () => void; disabled?: boolean; cannot?: string; main?: boolean } // `main`: the bright one
 
 /** One thing someone did, will do or keeps running, or one sound to pick. Two lines: who, when and buttons, then what. */
 export function Row({ id, who, title, what, when, actions = [], past, flat, details, refusal, children }: {
@@ -69,7 +69,7 @@ export function Row({ id, who, title, what, when, actions = [], past, flat, deta
   children?: ReactNode; // a second line of buttons
 }) {
   const [open, setOpen] = useState(false);
-  const press = (a: Action, i: number) => <Button key={i} small kind="quiet" label={a.label} disabled={a.disabled} onPress={a.onPress}>{a.name}</Button>;
+  const press = (a: Action, i: number) => <Button key={i} small kind="quiet" label={a.label} disabled={a.disabled} cannot={a.cannot} onPress={a.onPress}>{a.name}</Button>;
   return (
     <li id={id} className={"line" + (past ? " past" : "") + (flat ? " flat" : "") + (open ? " opened" : "")} data-item tabIndex={-1}
       onKeyDown={(e) => { if (details && e.key === "Enter" && e.target === e.currentTarget) setOpen(!open); }}
@@ -194,7 +194,7 @@ export function Blank({ title, children, action, failed, wide }: { title: string
     <div className={"blank" + (failed ? " failed" : "") + (wide ? " wide" : "")} role={failed ? "alert" : undefined}>
       <h3>{title}</h3>
       {children && <div className="dim">{children}</div>}
-      {action && <span className="buttons">{[action].flat().map((a) => <Button key={a.name} kind={a.main ? "main" : "plain"} onPress={a.onPress}>{a.name}</Button>)}</span>}
+      {action && <span className="buttons">{[action].flat().map((a) => <Button key={a.name} kind={a.main ? "main" : "plain"} cannot={a.cannot} onPress={a.onPress}>{a.name}</Button>)}</span>}
     </div>
   );
 }
