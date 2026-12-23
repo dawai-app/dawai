@@ -60,11 +60,18 @@ impl Song {
 
 impl Drop for SongDraft<'_> {
     fn drop(&mut self) {
-        self.song.records_mut().put_back(std::mem::take(&mut self.facts));
+        self.song
+            .records_mut()
+            .put_back(std::mem::take(&mut self.facts));
     }
 }
 
-fn refuse<T>(wrong: impl Into<String>, fix: impl Into<String>, why: Why, on: Id) -> Result<T, Refusal> {
+fn refuse<T>(
+    wrong: impl Into<String>,
+    fix: impl Into<String>,
+    why: Why,
+    on: Id,
+) -> Result<T, Refusal> {
     Err(Refusal::new(wrong, fix).why(why).on(on))
 }
 
@@ -80,14 +87,20 @@ impl SongDraft<'_> {
 
     /// One ordinary step. If it's refused, the draft is as it was before it.
     pub fn step(&mut self, step: Step) -> Result<(), Refusal> {
-        let done = self.song.records_mut().in_a_draft(|draft| draft.step(step.clone()))?;
+        let done = self
+            .song
+            .records_mut()
+            .in_a_draft(|draft| draft.step(step.clone()))?;
         self.facts.extend(done);
         self.steps.push(step);
         Ok(())
     }
 
     /// Does all of it or none, however far it got.
-    fn whole<T>(&mut self, act: impl FnOnce(&mut Self) -> Result<T, Refusal>) -> Result<T, Refusal> {
+    fn whole<T>(
+        &mut self,
+        act: impl FnOnce(&mut Self) -> Result<T, Refusal>,
+    ) -> Result<T, Refusal> {
         let (steps, facts, boxes) = (self.steps.len(), self.facts.len(), self.boxes.len());
         act(self).inspect_err(|_| {
             let undone = self.facts.split_off(facts);
@@ -113,7 +126,11 @@ impl SongDraft<'_> {
         let records = self.records();
         let mut taken = vec![];
         if holder == Id::SONG {
-            taken.extend(records.of(Kind::Track).filter_map(|(id, _)| records.name(id)));
+            taken.extend(
+                records
+                    .of(Kind::Track)
+                    .filter_map(|(id, _)| records.name(id)),
+            );
         }
         let mut next: Vec<Id> = vec![records.track_of(holder).unwrap_or(holder)];
         while let Some(at) = next.pop() {
@@ -123,10 +140,16 @@ impl SongDraft<'_> {
                 next.push(node);
             }
         }
-        let is_taken = |name: &str| taken.iter().any(|one| one.to_lowercase() == name.to_lowercase());
+        let is_taken = |name: &str| {
+            taken
+                .iter()
+                .any(|one| one.to_lowercase() == name.to_lowercase())
+        };
         let numbered = (2..).map(|n| format!("{name} {n}"));
         let mut names = [name.to_string()].into_iter().chain(numbered);
-        names.find(|name| !is_taken(name)).expect("numbers never run out")
+        names
+            .find(|name| !is_taken(name))
+            .expect("numbers never run out")
     }
 
     /// A track with its own nodes, going to the final mix.
@@ -154,7 +177,12 @@ impl SongDraft<'_> {
     /// A place in the order of the tracks: right after this one, or last.
     fn order_after(&mut self, after: Option<Id>) -> Result<f64, Refusal> {
         let records = self.records();
-        let order = |id| records.value(id, "order").and_then(|x| x.number()).unwrap_or(0.0);
+        let order = |id| {
+            records
+                .value(id, "order")
+                .and_then(|x| x.number())
+                .unwrap_or(0.0)
+        };
         let tracks = records.of(Kind::Track).map(|(id, _)| id);
         let mut tracks: Vec<Id> = tracks.filter(|id| *id != Id::MAIN).collect();
         tracks.sort_by(|a, b| order(*a).total_cmp(&order(*b)).then(a.cmp(b)));
@@ -203,7 +231,12 @@ impl SongDraft<'_> {
         for track in [from, to] {
             if track.kind() != Kind::Track || self.records().get(track).is_none() {
                 let wrong = format!("there's no track {track}");
-                return refuse(wrong, "Name two tracks that are there", Why::NotThere, track);
+                return refuse(
+                    wrong,
+                    "Name two tracks that are there",
+                    Why::NotThere,
+                    track,
+                );
             }
         }
         let is_plain = |cable: &crate::Record| cable.get("to").and_then(Value::id) == Some(to);
@@ -235,13 +268,22 @@ impl SongDraft<'_> {
         let tap = send.tap.unwrap_or("after");
         if feed.is_none() && to == Id::MAIN && send.level.is_none() {
             let cable = self.new_id(Kind::Cable);
-            let ends = [("from", from.into()), ("tap", tap.into()), ("to", Value::Id(to))];
+            let ends = [
+                ("from", from.into()),
+                ("tap", tap.into()),
+                ("to", Value::Id(to)),
+            ];
             self.step(Step::make(cable, ends))?;
             return Ok(None);
         }
         let types = self.records().nodes().all();
         let Some(sends) = types.iter().find(|node| node.only_sends_on) else {
-            return refuse("there's no node that sends sound on", "Use a plain cable", Why::NotThere, from);
+            return refuse(
+                "there's no node that sends sound on",
+                "Use a plain cable",
+                Why::NotThere,
+                from,
+            );
         };
         let (is, level) = (sends.id, sends.settings.first().map(|level| level.id));
         let input = *sends.inputs.first().expect("sound goes into it");
@@ -267,7 +309,10 @@ impl SongDraft<'_> {
                     ("into", input.into()),
                 ];
                 self.step(Step::make(arrives, ends))?;
-                self.step(Step::make(leaves, [("from", Value::Id(feed)), ("to", to.into())]))?;
+                self.step(Step::make(
+                    leaves,
+                    [("from", Value::Id(feed)), ("to", to.into())],
+                ))?;
                 feed
             }
         };
