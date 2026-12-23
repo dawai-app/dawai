@@ -93,7 +93,8 @@ impl Each {
         self.by = now;
         if starts.any() {
             let by = along(went.by, into) + was;
-            self.slide.begin(starts, of.moved(along(went.set, into), by));
+            self.slide
+                .begin(starts, of.moved(along(went.set, into), by));
         }
         let Some(every) = &mut self.every else {
             let by = now + went.by.1;

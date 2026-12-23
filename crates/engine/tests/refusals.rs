@@ -157,5 +157,8 @@ fn a_notes_box_says_what_cannot_go_in_it() {
         w.cable(lfo, notes, Goes::Setting("glide", 2.0));
         notes
     });
-    assert!(said.ends_with("Notes box (node 1) > Notes box (node 1)"), "{said}");
+    assert!(
+        said.ends_with("Notes box (node 1) > Notes box (node 1)"),
+        "{said}"
+    );
 }

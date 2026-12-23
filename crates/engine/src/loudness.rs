@@ -130,12 +130,19 @@ mod tests {
             let at = |time: usize| heard[time * ms - 1];
             assert!((at(5) - 0.5).abs() < 0.01 && (at(10) - 1.0).abs() < 0.01);
             assert!(at(105) > 0.5 && (0.55..0.7).contains(&at(60)), "{}", at(60));
-            assert!(heard[112 * ms..200 * ms].iter().all(|x| (x - 0.5).abs() < 1e-5));
+            assert!(
+                heard[112 * ms..200 * ms]
+                    .iter()
+                    .all(|x| (x - 0.5).abs() < 1e-5)
+            );
             assert!(at(245) > 0.0 && (0.05..0.2).contains(&at(225)));
             assert_eq!(at(252), 0.0);
             let over = over.unwrap();
             assert!((250 * ms..252 * ms).contains(&over), "{over}");
-            let most = heard.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0, f32::max);
+            let most = heard
+                .windows(2)
+                .map(|w| (w[1] - w[0]).abs())
+                .fold(0.0, f32::max);
             assert!(most < 1.01 / (10 * ms) as f32, "it jumped by {most}");
         }
     }

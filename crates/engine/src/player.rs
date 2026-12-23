@@ -190,7 +190,12 @@ impl Player {
     }
 }
 
-pub(crate) fn add_up(sound: &mut Sound<1>, from: &[Comes], outs: &[Out], gates: &[(CableId, Gate)]) {
+pub(crate) fn add_up(
+    sound: &mut Sound<1>,
+    from: &[Comes],
+    outs: &[Out],
+    gates: &[(CableId, Gate)],
+) {
     for &Comes { from, wait, gate } in from {
         match gate.map(|gate| &gates[gate].1) {
             Some(gate) if gate.is_shut() => {}
