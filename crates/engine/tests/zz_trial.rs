@@ -491,3 +491,121 @@ fn zz_deleted_drum() {
         );
     }
 }
+
+/// Settings, cables and nodes that delay, edited at random. Some time after the last edit it has to be what a player gives
+/// that had the last plan from the start.
+fn mixed(luck: &mut Luck, seen: &mut (Vec<(i64, f32)>, Vec<(i64, f32)>, [i64; 7])) -> Plan {
+    let (points, switch, is) = seen;
+    match luck.below(9) {
+        0 | 1 => {
+            let i = luck.below(points.len() as i64) as usize;
+            points[i].1 = 100.0 + luck.below(900) as f32;
+        }
+        2 => {
+            let at = 1 + luck.below(SPAN);
+            points.retain(|p| p.0 != at);
+            points.push((at, 100.0 + luck.below(900) as f32));
+            points.sort_by_key(|p| p.0);
+        }
+        3 => {
+            let i = luck.below(switch.len() as i64) as usize;
+            switch[i].1 = 1.0 - switch[i].1;
+        }
+        n => {
+            let i = n as usize - 4 + if luck.below(3) == 0 { 2 } else { 0 };
+            is[i.min(6)] = luck.below(3);
+        }
+    }
+    let mut w = Write::default();
+    let then = if is[0] == 0 { Then::Hold } else { Then::Line };
+    let source = w.node("test_hz", &[("x", Set::Still(100.0 + 50.0 * is[1] as f32))]);
+    let follow = w.node("test_follow", &[]);
+    let fast = w.node("test_follow_fast", &[]);
+    let a = w.node("test_hz", &[("x", curve(points, then))]);
+    let b = w.node("test_level_fast", &[("x", Set::Still(-6.0 * is[2] as f32))]);
+    let c = w.node("test_fade", &[("on", curve(switch, Then::Hold))]);
+    let late = [w.node("test_late", &[]), w.node("test_later", &[])];
+    let level = w.node("level", &[("level", Set::Still(-3.0 * is[3] as f32))]);
+    let mix = w.node("in", &[]);
+    w.track();
+    let out = w.node("out", &[]);
+    match is[4] {
+        0 => w.chain(&[source, follow]),
+        n => w.chain(&[source, late[n as usize - 1], follow]),
+    };
+    w.chain(&[source, fast]);
+    if is[5] > 0 {
+        w.cable(follow, a, Goes::Setting("x", is[5] as f32 * 0.001));
+    }
+    if is[5] < 2 {
+        w.cable(fast, b, Goes::Setting("x", 0.001 + 0.001 * is[1] as f32));
+    }
+    w.chain(&[a, mix]);
+    w.chain(&[c, mix]);
+    if is[6] == 0 {
+        w.chain(&[b, mix]);
+    } else {
+        w.chain(&[b, level, mix]);
+    }
+    w.chain(&[mix, out]);
+    w.plan(tempo(120.0), out)
+}
+
+#[test]
+fn zz_settings() {
+    let get = |name: &str, or: &str| std::env::var(name).unwrap_or(or.into());
+    let count: u64 = get("SESSIONS", "1000").parse().unwrap();
+    let (mut wrong, mut most, mut told) = (0, 0.0f32, 0);
+    for seed in 0..count {
+        let mut luck = Luck(0x9E37_79B9_7F4A_7C15_u64.wrapping_mul(seed + 1));
+        let mut is = (vec![(0, 500.0), (400, 200.0), (700, 900.0)], vec![(0, 0.0), (333, 1.0), (450, 0.0)], [0; 7]);
+        let from = luck.below(3) * 100;
+        let round = (luck.below(3) > 0).then(|| (Ticks(from), Ticks(from + 150 + luck.below(700))));
+        let start = Start { at: Ticks(0), round };
+        let mut last = mixed(&mut luck, &mut is);
+        let (mut player, mut remote) = Player::new(Ready::new(last.clone(), RATE).unwrap(), start).unwrap();
+        let mut sound = vec![[0.0f32; 2]; 60_000];
+        let (mut played, mut landed) = (0, 0);
+        while played < 60_000 {
+            if played < 30_000 {
+                for _ in 0..1 + luck.below(3) {
+                    if luck.below(4) == 0 {
+                        remote.turn(NodeId(4), "x", 100.0 + luck.below(900) as f32).unwrap();
+                    }
+                    let before = is.clone();
+                    let next = mixed(&mut luck, &mut is);
+                    let when = match luck.below(3) {
+                        0 => When::Now,
+                        1 => When::At(played as i64 - luck.below(3_000)),
+                        _ => When::At(played as i64 + luck.below(1_500)),
+                    };
+                    match remote.change(next.clone(), when, &[]) {
+                        Ok(_) => last = next,
+                        Err(_) => is = before,
+                    }
+                }
+            }
+            let much = (1 + luck.below(5_000) as usize).min(60_000 - played);
+            let uses = kit::CountMemory::uses();
+            player.fill(&mut sound[played..played + much]);
+            assert_eq!(uses, kit::CountMemory::uses(), "seed {seed}: it reserves or frees");
+            played += much;
+            while let Some((_, at)) = remote.landed() {
+                landed = at;
+            }
+        }
+        assert_eq!(remote.failed(), None);
+        let whole = play_on(last, start, &[], 60_000);
+        let from = landed as usize + 3_000;
+        let apart = |i: usize| (sound[i][0] - whole[i][0]).abs().max((sound[i][1] - whole[i][1]).abs());
+        most = (from..60_000).map(apart).fold(most, f32::max);
+        if let Some(i) = (from..60_000).find(|&i| apart(i) > 0.02) {
+            wrong += 1;
+            if told < 4 {
+                told += 1;
+                println!("seed {seed} at {i}, last landed {landed}: {:?}, not {:?}; {round:?} {is:?}", sound[i], whole[i]);
+            }
+        }
+    }
+    println!("== settings: {wrong} of {count} wrong, at most {most} apart");
+}
