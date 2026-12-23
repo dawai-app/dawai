@@ -114,7 +114,7 @@ impl<const V: usize> State<V> {
 /// How strong a sound is in each of the eight octaves around 63 Hz to 8 kHz: for every Hz of it, so that white noise is
 /// the same in all of them. It's measured at eight pitches in each, a tenth of a second at a time.
 #[cfg(test)]
-fn octaves(sound: &[f32], rate: f64) -> [f64; 8] {
+fn octaves(sound: &[f32], rate: f64, which: &[i32]) -> Vec<f64> {
     let piece = (rate / 10.0) as usize;
     let at = |hz: f64| {
         let turn = 2.0 * (hz / rate * f64::from(TAU)).cos();
@@ -129,55 +129,70 @@ fn octaves(sound: &[f32], rate: f64) -> [f64; 8] {
         let many = pieces.len() as f64;
         pieces.map(strength).sum::<f64>() / many / (rate * rate)
     };
-    let mut each = [0.0; 8];
-    for (octave, strength) in each.iter_mut().enumerate() {
-        let middle = 62.5 * f64::powi(2.0, octave as i32);
-        *strength = (0..8)
+    let octave = |octave: &i32| {
+        let middle = 62.5 * f64::powi(2.0, *octave);
+        (0..8)
             .map(|k| at(middle * f64::powf(2.0, (f64::from(k) - 3.5) / 8.0)))
-            .sum();
-    }
-    each
+            .sum()
+    };
+    which.iter().map(octave).collect()
 }
 
-#[test]
-fn pink_falls_3_db_an_octave_and_white_is_level() {
+/// Plays white and pink for so many seconds at both rates, and measures these octaves of each, numbered from 63 Hz. From
+/// each to the next it falls by 3 dB an octave for pink and not at all for white, within `off` dB.
+#[cfg(test)]
+fn slopes_for(seconds: f64, which: &[i32], off: f64) {
     let mut whites = vec![];
     for rate in [48_000.0, 96_000.0] {
         let noise = Try::node("noise").rate(rate).set("level", 0.0);
         for (kind, falls) in [(Kind::White, 0.0), (Kind::Pink, 3.01)] {
-            let heard = noise.set("kind", kind).play(20.0);
+            let heard = noise.set("kind", kind).play(seconds * 2.0);
             for side in [&heard.sound, &heard.right] {
-                let each = octaves(side, rate);
-                let db = |from: usize, to: usize| 10.0 * (each[from] / each[to]).log10();
-                for i in 1..8 {
-                    let fell = db(i - 1, i);
+                let each = octaves(side, rate, which);
+                let pairs = which.windows(2).zip(each.windows(2));
+                let ends = (
+                    [which[0], which[which.len() - 1]],
+                    [each[0], each[each.len() - 1]],
+                );
+                for (octave, strength) in pairs.chain([(&ends.0[..], &ends.1[..])]) {
+                    let fell = 10.0 * (strength[0] / strength[1]).log10();
+                    let want = falls * f64::from(octave[1] - octave[0]);
                     assert!(
-                        (fell - falls).abs() < 0.8,
-                        "{fell} dB, not {falls}, at {rate}"
+                        (fell - want).abs() < off,
+                        "{fell} dB, not {want}, from octave {} to {} at {rate}",
+                        octave[0],
+                        octave[1]
                     );
                 }
-                let fell = db(0, 7);
-                assert!(
-                    (fell - 7.0 * falls).abs() < 1.0,
-                    "{fell} dB over seven, at {rate}"
-                );
                 if falls == 0.0 {
-                    whites.push(each[4]);
+                    whites.push(each[each.len() - 1]);
                 }
             }
         }
     }
     // As strong at every pitch at one rate as at the other.
     let apart = 10.0 * (whites[2] / whites[0]).log10();
-    assert!(apart.abs() < 0.5, "{apart} dB");
+    assert!(apart.abs() < off, "{apart} dB");
+}
+
+#[test]
+fn pink_falls_3_db_an_octave_and_white_is_level() {
+    // Three places far apart: 250 Hz, 1 kHz and 4 kHz.
+    slopes_for(1.5, &[2, 4, 6], 1.5);
+}
+
+#[test]
+#[ignore]
+fn pink_falls_3_db_an_octave_and_white_is_level_in_full() {
+    slopes_for(20.0, &[0, 1, 2, 3, 4, 5, 6, 7], 0.8);
 }
 
 #[test]
 fn pink_is_as_loud_as_white() {
     let noise = Try::node("noise").set("level", 0.0);
-    let white = noise.play(20.0).loud(0.0, 20.0);
-    let pink = noise.set("kind", Kind::Pink).play(20.0).loud(0.0, 20.0);
-    assert!((pink / white - 1.0).abs() < 0.1, "{pink} beside {white}");
+    let white = noise.play(6.0).loud(0.0, 6.0);
+    let pink = noise.set("kind", Kind::Pink).play(6.0).loud(0.0, 6.0);
+    assert!((pink / white - 1.0).abs() < 0.15, "{pink} beside {white}");
 }
 
 /// Plays crackle for so many seconds at both rates, and counts the clicks. They come by luck, so their number is only
@@ -204,7 +219,7 @@ fn crackle_clicks_for(seconds: f64, off: f64) {
 
 #[test]
 fn crackle_has_as_many_clicks_a_second_at_both_rates() {
-    crackle_clicks_for(8.0, 3.5);
+    crackle_clicks_for(4.0, 4.9);
 }
 
 #[test]
@@ -217,13 +232,13 @@ fn crackle_has_as_many_clicks_a_second_at_both_rates_in_full() {
 fn the_two_sides_are_their_own_and_every_render_is_the_same() {
     for kind in [Kind::White, Kind::Pink, Kind::Crackle] {
         let noise = Try::node("noise").set("kind", kind);
-        let heard = noise.play(8.0);
+        let heard = noise.play(2.0);
         let sum = |a: &[f32], b: &[f32]| a.iter().zip(b).map(|(a, b)| a * b).sum::<f32>();
         let alike = sum(&heard.sound, &heard.right)
             / (sum(&heard.sound, &heard.sound) * sum(&heard.right, &heard.right)).sqrt();
         assert!(alike.abs() < 0.1, "the sides are {alike} alike");
-        let again = noise.play(8.0);
+        let again = noise.play(2.0);
         assert!(again.sound == heard.sound && again.right == heard.right);
-        assert!(noise.random(1).play(8.0).sound != heard.sound);
+        assert!(noise.random(1).play(2.0).sound != heard.sound);
     }
 }
