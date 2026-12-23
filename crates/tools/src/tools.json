@@ -139,6 +139,13 @@
           "note": {
             "type": "string",
             "description": "One note through one track, played alone and without automation: pitch, length in beats, velocity, such as \"C2 2 v100\""
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            },
+            "description": "As in edit. Measures the song as if they had been made, and changes nothing"
           }
         }
       }

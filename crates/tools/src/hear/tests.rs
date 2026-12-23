@@ -94,7 +94,7 @@ impl Dawai for Pretend {
     fn is_loaded(&self, _: Id) -> bool {
         self.is_loaded
     }
-    fn render(&mut self, what: ToHear, listens: Listens) -> Result<(), String> {
+    fn render(&mut self, song: Records, what: ToHear, listens: Listens) -> Result<(), String> {
         self.was_asked = Some(what);
         if self.is_broken {
             return Ok(());
@@ -106,7 +106,7 @@ impl Dawai for Pretend {
                 silent: self.silent.clone(),
                 pieces: vec![],
                 broken: self.broken.clone(),
-                song: self.stage().song().records().clone(),
+                song,
             })),
             Err(why) => listens(Err(why)),
         }

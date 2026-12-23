@@ -52,7 +52,12 @@ impl Dawai for Pretend {
         true
     }
 
-    fn render(&mut self, _: crate::ToHear, _: crate::Listens) -> Result<(), String> {
+    fn render(
+        &mut self,
+        _: song::Records,
+        _: crate::ToHear,
+        _: crate::Listens,
+    ) -> Result<(), String> {
         Err("nothing is rendered here".into())
     }
 

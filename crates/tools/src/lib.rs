@@ -48,7 +48,7 @@ pub use seen::{Seen, Shown};
 pub use undo::undo;
 
 use serde_json::{Map, Value};
-use song::{Id, Song, Step, Who};
+use song::{Id, Records, Song, Step, Who};
 use stage::Stage;
 use time::Ticks;
 
@@ -74,9 +74,10 @@ pub trait Dawai {
     fn undo(&mut self, number: u64, ask: stage::Ask) -> Result<stage::Asked, stage::Refused>;
     /// Whether a recording's sound is there, so that it can be heard.
     fn is_loaded(&self, sample: Id) -> bool;
-    /// Plays some of the song where nobody hears it, and hands the sound over. That's done elsewhere, after whatever was
+    /// Plays some of this song where nobody hears it, with the recordings dawai has. It can be any copy, such as one with an edit
+    /// that's only tried. It plays it and hands the sound over. That's done elsewhere, after whatever was
     /// asked for before, so this returns at once. An error says why it can't be done.
-    fn render(&mut self, what: ToHear, listens: Listens) -> Result<(), String>;
+    fn render(&mut self, song: Records, what: ToHear, listens: Listens) -> Result<(), String>;
     /// Hands over what an agent has seen of this song. `None` if it hasn't looked at it since dawai was started.
     fn take_seen(&mut self, who: &Who) -> Option<Seen>;
     /// And back, once a tool is done with it.

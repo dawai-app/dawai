@@ -46,7 +46,12 @@ impl Dawai for Stand {
         true
     }
 
-    fn render(&mut self, _: tools::ToHear, _: tools::Listens) -> Result<(), String> {
+    fn render(
+        &mut self,
+        _: song::Records,
+        _: tools::ToHear,
+        _: tools::Listens,
+    ) -> Result<(), String> {
         Err("nothing is rendered here".into())
     }
 

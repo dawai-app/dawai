@@ -6,7 +6,8 @@
 //!
 //! The song is only needed for a moment. The rest happens where the program renders, and whoever asked waits for it on a
 //! thread of its own.
-use crate::about::{few, in_order, info, inside, shown_name};
+use crate::about::{few, in_order, info, inside, plain_spaces, shown_name};
+use crate::edit::{self, Tried};
 use crate::names::Names;
 use crate::{Call, Dawai, Later, Refusal};
 use asked::{Asked, written};
@@ -24,7 +25,7 @@ mod recordings;
 mod say;
 mod silence;
 
-/// With every edit in it, also those that wait to land.
+/// What of a song.
 #[derive(Clone, Debug, PartialEq)]
 pub enum ToHear {
     /// Some of the timeline.
@@ -83,16 +84,65 @@ struct Track {
 
 pub fn hear(call: &mut Call) -> Result<Later, Refusal> {
     let called = Instant::now();
-    let names = Names::new(call.dawai.stage().song().records());
-    match asked::read(&names, call.fields)? {
-        Asked::Bars(asked) => some_bars(call.dawai, asked, called),
-        Asked::Note(asked) => one_note(call.dawai, asked, called),
+    let tried = match call.fields.contains_key("steps") {
+        true => Some(edit::as_if(call).map_err(|no| Refusal {
+            wrong: plain_spaces(&no.wrong),
+            fix: plain_spaces(&no.fix),
+        })?),
+        false => None,
+    };
+    let song = Played::new(call.dawai, tried);
+    match asked::read(&Names::new(&song.records), call.fields)? {
+        Asked::Bars(asked) => some_bars(call.dawai, song, asked, called),
+        Asked::Note(asked) => one_note(call.dawai, song, asked, called),
     }
 }
 
-fn some_bars(dawai: &mut dyn Dawai, asked: asked::Bars, called: Instant) -> Result<Later, Refusal> {
+/// The song that's played: a copy, with every edit in it, also those that wait to land.
+struct Played {
+    records: Records,
+    /// What the reply says of steps that are only tried, after what waits to land.
+    tried: String,
+}
+
+impl Played {
+    fn new(dawai: &dyn Dawai, tried: Option<Tried>) -> Played {
+        let song = || dawai.stage().song().records().clone();
+        let Some(Tried { steps, song: then }) = tried else {
+            return Played {
+                records: song(),
+                tried: String::new(),
+            };
+        };
+        let says = match (&then, steps) {
+            (Some(_), 1) => " Your step is in it too, but not in the song.".into(),
+            (Some(_), n) => format!(" Your {n} steps are in it too, but not in the song."),
+            (None, 1) => " Your step changes nothing, so this is the song as it is.".into(),
+            (None, _) => " Your steps change nothing, so this is the song as it is.".into(),
+        };
+        Played {
+            records: then.unwrap_or_else(song),
+            tried: says,
+        }
+    }
+
+    /// What to call a track. One that's only tried is never said by its id: there's nothing with that id afterwards.
+    fn name(&self, names: &Names, stage: &Stage, track: Id) -> String {
+        match stage.song().records().get(track) {
+            Some(_) => names.name(track),
+            None => shown_name(&self.records, track),
+        }
+    }
+}
+
+fn some_bars(
+    dawai: &mut dyn Dawai,
+    song: Played,
+    asked: asked::Bars,
+    called: Instant,
+) -> Result<Later, Refusal> {
     let stage = dawai.stage();
-    let records = stage.song().records();
+    let records = &song.records;
     let names = Names::new(records);
     let only_these = !asked.tracks.is_empty();
     let tracks = match only_these {
@@ -108,7 +158,7 @@ fn some_bars(dawai: &mut dyn Dawai, asked: asked::Bars, called: Instant) -> Resu
         .iter()
         .map(|&track| Track {
             id: track,
-            name: names.name(track),
+            name: song.name(&names, stage, track),
             why: Why::new(&names, track, (from, to)),
             goes_nowhere: records.goes_nowhere(track),
         })
@@ -117,7 +167,7 @@ fn some_bars(dawai: &mut dyn Dawai, asked: asked::Bars, called: Instant) -> Resu
         true => known.iter().map(|track| track.name.clone()).collect(),
         false => vec![],
     };
-    let first = first_line(stage, bars, &heard);
+    let first = first_line(stage, bars, &heard) + &song.tried;
     let master = names.name(Id::MAIN);
     let not_loaded = not_loaded(dawai, records, &tracks);
     // Where each of the bars ends, in seconds after the first begins: for how many there's time for.
@@ -140,19 +190,24 @@ fn some_bars(dawai: &mut dyn Dawai, asked: asked::Bars, called: Instant) -> Resu
         tracks,
         only_these,
     };
-    let measured = measured(dawai, to_hear, cut, called)?;
+    let measured = measured(dawai, song.records, to_hear, cut, called)?;
     Ok(Box::new(move || {
         let heard = measured(&|fits| too_long(bars, &ends, fits))?;
         Ok(reply(&first, &master, known, &heard, &not_loaded))
     }))
 }
 
-fn one_note(dawai: &mut dyn Dawai, asked: asked::Note, called: Instant) -> Result<Later, Refusal> {
+fn one_note(
+    dawai: &mut dyn Dawai,
+    song: Played,
+    asked: asked::Note,
+    called: Instant,
+) -> Result<Later, Refusal> {
     let stage = dawai.stage();
-    let records = stage.song().records();
+    let records = &song.records;
     let names = Names::new(records);
     let (track, note) = (asked.track, asked.note);
-    let name = names.name(track);
+    let name = song.name(&names, stage, track);
     let beats = match names.bars().beats(note.length) {
         one if one == "1" => "1 beat".into(),
         more => format!("{more} beats"),
@@ -165,6 +220,7 @@ fn one_note(dawai: &mut dyn Dawai, asked: asked::Note, called: Instant) -> Resul
     }
     first += ".";
     first += &waiting(stage);
+    first += &song.tried;
     let master = names.name(Id::MAIN);
     let why = Why::new(&names, track, (Ticks(0), note.length));
     let why_silent = why.says(&[note.pitch]);
@@ -183,7 +239,7 @@ fn one_note(dawai: &mut dyn Dawai, asked: asked::Note, called: Instant) -> Resul
         start: false,
         end: false,
     };
-    let measured = measured(dawai, to_hear, cut, called)?;
+    let measured = measured(dawai, song.records, to_hear, cut, called)?;
     Ok(Box::new(move || {
         let too_long = |_| {
             let wrong = "That note would take too long";
@@ -223,6 +279,7 @@ type Waits = Box<dyn FnOnce(&dyn Fn(f64) -> Refusal) -> Result<Heard, Refusal> +
 
 fn measured(
     dawai: &mut dyn Dawai,
+    song: Records,
     what: ToHear,
     cut: Cut,
     called: Instant,
@@ -235,7 +292,7 @@ fn measured(
         };
         let _ = tell.send(measured); // whoever asked can be gone
     });
-    dawai.render(what, listens).map_err(cant_play)?;
+    dawai.render(song, what, listens).map_err(cant_play)?;
     Ok(Box::new(move |too_long| {
         let left = GIVES_UP.saturating_sub(called.elapsed());
         let measured = told.recv_timeout(left).map_err(|gone| match gone {

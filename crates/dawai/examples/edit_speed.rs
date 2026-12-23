@@ -230,8 +230,13 @@ impl tools::Dawai for Timed {
         tools::Dawai::is_loaded(&self.open, sample)
     }
 
-    fn render(&mut self, what: tools::ToHear, listens: tools::Listens) -> Result<(), String> {
-        tools::Dawai::render(&mut self.open, what, listens)
+    fn render(
+        &mut self,
+        song: song::Records,
+        what: tools::ToHear,
+        listens: tools::Listens,
+    ) -> Result<(), String> {
+        tools::Dawai::render(&mut self.open, song, what, listens)
     }
 
     fn take_seen(&mut self, who: &Who) -> Option<tools::Seen> {

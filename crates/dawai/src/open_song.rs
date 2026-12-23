@@ -699,8 +699,13 @@ impl OpenSong {
 
     /// The same for some of it, with every edit in it, also those that are still waiting to land.
     pub fn to_hear(&self, what: What) -> Render {
+        self.to_hear_in(self.stage.song().records().clone(), what)
+    }
+
+    /// The same for any copy of the song, with the recordings that have been loaded for this one.
+    pub fn to_hear_in(&self, song: Records, what: What) -> Render {
         Render {
-            song: self.stage.song().records().clone(),
+            song,
             recordings: self.recordings.clone(),
             what,
         }
