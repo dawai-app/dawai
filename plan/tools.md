@@ -38,8 +38,9 @@ Exactly what each tool accepts and returns. The ideas are in [agents.md](agents.
 
 - Capitals don't matter. **If a name still fits two things, it's refused, and the reply lists both with their ids.** It never guesses.
 - **In the song a name can be anything, and can repeat.** `look` always shows ids, and an id always works. A name with `/`, `.`, `@` or `|` in it can only be reached by its id.
-- **An agent can't make a name that would be unclear:** one that a track, macro, player, row or sample already has, one with those marks, one shaped like an id, or a word dawai uses (`song`, `main`, `in`, `out`, `set`, and the words `look` takes in `at`). If a person made one, the word means dawai's.
-- Every track has `level`, `pan` and `mute`. A clip has `loop`, `for` and `from`, and a grid clip a `signature`. A node has `on`. A player has `code`. Everything has a `name`. They're set like any setting, and so is any other field in the [song format](song-format.md#the-kinds), by its name there, such as `bass.colour`, `bass.order`, or `section@33.at` to move a section. A sample's `file` gives it another recording. Three things can't be set: what a thing belongs to, a node's `is` (use `swap`), and what dawai fills in itself, such as a player's `by` or a sample's `rate`.
+- **An agent can't make a name that would be unclear:** one that a track, macro, player, row or sample already has, one with those marks, one shaped like an id, or a word dawai uses (`song`, `main`, `in`, `out`, `set`, `none`, and the words `look` takes in `at`). If a person made one, the word means dawai's. A node or a clip can't get a name that something else on its track has already. Only a copied clip keeps its name: `bass@17` tells them apart. A copied node gets the next free number if its name is taken.
+- **Names dawai makes itself are always free ones on that track:** the type's name, or for a send the name of the track it goes to, and with the next number if that's taken, such as `Filter 2`.
+- Every track has `level`, `pan` and `mute`. A clip has `loop`, `for` and `from`, and a grid clip a `signature`. A node has `on`. A player has `code`. Everything has a `name`. They're set like any setting, and so is any other field in the [song format](song-format.md#the-kinds), by its name there, such as `bass.colour`, `bass.order`, or `section@33.at` to move a section. A sample's `file` gives it another recording. `none` empties what can be empty: `song.key`, `song.aim`, or a setting that holds a recording. `song.aim` is a loudness, `-9 LUFS` or `-9`. Three things can't be set: what a thing belongs to, a node's `is` (use `swap`), and what dawai fills in itself, such as a player's `by` or a sample's `rate`.
 
 ### Values, places and notes
 
@@ -109,12 +110,13 @@ Takes one of `steps`, `apply` or `drop`. The rest is optional.
 
 | Step | Also takes | |
 |---|---|---|
-| `add: "track"` | `name`, `sound` | With no sound it's empty |
+| `add: "track"` | `name`, `sound` | `sound` is one from `find`, with its nodes. **It's refused if nothing would come out of it at the end of the edit:** no source reaches its own `out`, and no other track goes into it. A person may make an empty one |
 | `add: "clip"` | `to`, `name`, `loop`, `notes`, and `row` and `signature`, or `at` and `for` | `over: true` replaces what's in the way |
 | `add: "node"` | `is`, `to`, `name`, `after`, `set`, `inside` | See [how nodes are joined](#how-nodes-are-joined). `is` can also be the name of an effect that comes with dawai and is made of several nodes. The reply lists them |
 | `add: "sample"` | `name`, and `file`, or `render` with `bars` and `tail` | `render` takes any name `hear` does. `tail` is `cut`, `keep` to let it ring on, or `wrap` to fold it onto the start, for a loop. Without it, `cut`. The reply comes when it's made, and nothing is in the song before then. One that would take over 50 seconds is refused |
 | `add: "player"` | `name`, `to`, `code` | It's tried for two loops first, and refused if it fails |
-| `add: "macro"`, `"row"`, `"section"`, `"tempo"`, `"signature"` | `name`, `at`, `bpm`, `then`, `is`, as they need | |
+| `add: "macro"` | `name` | One knob, in the song itself. Its name alone is its value. Removing it takes its connections and its automation |
+| `add: "row"`, `"section"`, `"tempo"`, `"signature"` | `name`, `at`, `bpm`, `then`, `is`, as they need | |
 | `set` | | `{setting: value}`, as many as you like. A list setting takes the whole list. A sample's `slices` also takes `hits` or `8 equal`, and the reply gives the places, and what lost its slice |
 | `notes` | `are`, `also` or `without`, and `bars` | `are` replaces them, in those bars or the whole clip |
 | `curve` | `are`, `in`, `bars` | Points, one a line: `17\|1 400 Hz line`, or `hold`. With neither word it's `line`, or `hold` for a switch or a choice. `are` replaces them, in those bars or the whole curve. With `bars`, [nothing outside them changes](song-format.md#one-kind-of-change), and a point can also be exactly at their end. `in` is for a clip's curve. Empty takes them away |
@@ -142,31 +144,39 @@ A node that takes sound is an effect. One that doesn't, such as a saw, a sampler
 
 | | Without `after` | With `after` |
 |---|---|---|
-| **An effect** | Last: everything goes through it, before the track's mute and level | Right after that node, on its sound alone |
-| **A source** | It goes where the first source there goes, or into the first effect | It meets the sound coming out of that node |
+| **An effect** | Last: everything goes through it, before the track's mute and level | Right after that node, on its sound alone. It takes over that node's sound cables on the track. Triggers taken from the node, and settings it moves, stay with it |
+| **A source** | Into the first node that everything there already goes through, or the track's mute if there's none | Into the first node that all of that node's sound goes through after it, so it's never added twice |
 | **A control** | It moves nothing until it's connected | Refused |
 
-- So a second saw goes through the same filter as the first. A second Notes box is a layer, through the same effects. `after: "low"` puts an effect on the low layer only.
-- `after: "in"` is for sound arriving from other tracks, before anything else. `after: "level"` is last of all, such as for a limiter.
-- `to` is a track, or a Notes box on it: `bass/voice`. `inside` follows the same rules, in the order given.
+- **"Everything there"** is every source on the track, and `in`. What reaches nothing doesn't count. In a Notes box it's every source in the box, with the box's `out` in place of the mute.
+- **When no source is left, or none is there yet, an effect with no sound cable into it, or only the one from `in`, counts as if a source were in front of it.** So a saw can be taken out and a kick put in, through the same filter, and an effect can be added before its source. If another track goes into this one, `in` counts as a source, and this doesn't apply. A source whose own sound reaches nothing doesn't count as one that's left.
+- So a second saw goes through the same filter as the first. A second Notes box is a layer, through the same effects, but not through an effect that's on another layer only. `after: "low"` puts an effect on the low layer only.
+- `after: "in"` is for sound arriving from other tracks, before anything else. `after: "level"` is right after the level, so before Master's limiter. To be last of all, name the last node: `after: "limiter"`. `after: "out"` is refused.
+- `to` is a track, or a Notes box on it: `bass/voice`. If `after` names a node in a box, the new one goes in that box, and `to` can be the box or its track. Anything else is refused.
+- **`inside`** follows the same rules, in the order given. Each takes `is`, `name` and `set`.
 - The reply gives the order sound now goes in, and says if nothing reaches a node.
-- **A node that plays notes, added outside a Notes box, gets a new box round it,** in the same edit. To put it in one that's there, say so: `"to": "bass/voice"`.
+- **A source that plays notes, added outside a Notes box, gets a new box round it,** in the same edit. `name` and `set` go to the source, and the box is called `Notes box`. The reply says how the box ends its notes, because it can cut a drum off. To put the source in a box that's there, say so: `"to": "bass/voice"`.
+- **A control that follows notes, such as an envelope, is refused outside a box.** It has to be in the one it follows.
+- `feed` is refused, and points to `connect`: a feed that goes nowhere is silent.
 - `level` can be added anywhere. The second is called `level 2`, because `bass.level` is always the track's own.
-- For any other shape, `connect` and `disconnect` join one node to another by name.
+- For any other shape, `connect` and `disconnect` join one node to another by name. A node connected to its own track goes to the end of it, before the mute, and one connected to its own box goes to the box's `out`.
 
 ### Connections
 
 | `connect` | `to` | `by` | Makes |
 |---|---|---|---|
 | a macro, LFO or envelope | a setting | how far: `+12 st`, `x2`, `+20 %` | A control. Connecting it again changes how far |
-| a sound marked fast | a setting marked fast | the same | The sound moves the setting |
+| a sound marked fast | a setting marked fast | the same | The sound moves the setting. If it's also heard by itself, the reply says so, and how to stop that |
 | a track, or a node on any track | `bass/compressor.trigger` | – | A trigger |
 | a track | a track | a level: `-12 dB` | A send |
 | a node | a node on the same track | – | Sound from one to the other |
 
 - **A send is a `feed` node on the track it comes from, named after where it goes.** So `chords/reverb.level` sets it, and can be automated.
 - **`tap` says where the sound leaves a track:** `after` its level, `before` its level, or, for a trigger only, `raw`, before its mute. Without it a send uses `after` and a trigger uses `raw`.
-- Connecting a send that's already there changes its level or `tap`. Removing the last way out of a send removes its `feed` too. The reply says which tracks now go nowhere.
+- **A track goes to another track only once,** as a plain cable or as a send. A send beside a plain cable is refused, and so is the other way round, because it would be louder and not quieter.
+- **Connecting what's connected already,** with nothing different, is no mistake. The step does nothing, and the reply says so.
+- **Without `by`,** a track goes to `main` by the plain cable a new track has, and to any other track by a send at 0 dB. A control without `by` is refused, with an example in that setting's unit.
+- Connecting a send that's already there changes its level or `tap`. Without `by` it keeps its level. Removing the last way out of a send removes its `feed` too. The reply says which tracks now go nowhere.
 - A new track goes to `main`. To put tracks through a group, send them to it at `0 dB` and disconnect them from `main`.
 - **A trigger can come from one Notes box,** such as `drums/kick`. A row inside a box can't be a trigger, and the refusal says so. dawai's own drum kits have a box for each drum, so the kick is always there to use.
 
