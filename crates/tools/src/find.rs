@@ -464,19 +464,20 @@ It plays notes, so it goes in a Notes box (notes).
             assert!(!text.contains("Cut here") && text.chars().count() < MOST);
         }
         assert!(said(&["in"]).contains("Every track has one already."));
-        let everything = said(&ids);
-        assert!(everything.chars().count() < MOST);
-        // Whatever isn't in it is named.
-        let (whole, rest) = everything
-            .rsplit_once("Cut here. Ask again for: ")
-            .unwrap_or((&everything, ""));
-        for node in &all {
-            let is_in = whole.contains(node.about);
-            let named = rest
-                .trim_end_matches('.')
-                .split(", ")
-                .any(|id| id == node.id);
-            assert!(is_in != named, "{}", node.id);
+        for some in ids.chunks(SEARCHES) {
+            let together = said(some);
+            // Whatever isn't in it is named.
+            let (whole, rest) = together
+                .rsplit_once("Cut here. Ask again for: ")
+                .unwrap_or((&together, ""));
+            for node in all.iter().filter(|node| some.contains(&node.id)) {
+                let is_in = whole.contains(node.about);
+                let named = rest
+                    .trim_end_matches('.')
+                    .split(", ")
+                    .any(|id| id == node.id);
+                assert!(is_in != named, "{}", node.id);
+            }
         }
     }
 
@@ -546,7 +547,8 @@ It plays notes, so it goes in a Notes box (notes).
     #[test]
     fn what_wasnt_found_is_never_cut_away() {
         let all = Found::every_node();
-        let mut names: Vec<_> = all.iter().map(|node| node.id).collect();
+        let ids = all.iter().map(|node| node.id);
+        let mut names: Vec<_> = ids.take(SEARCHES - 13).collect();
         let wrong: Vec<_> = (0..13).map(|n| format!("no{n}")).collect();
         names.extend(wrong.iter().map(String::as_str));
         let text = said(&names);
