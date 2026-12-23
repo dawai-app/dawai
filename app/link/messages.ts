@@ -1,0 +1,155 @@
+// Everything the window and dawai say to each other. The chief architect decides what's in here. There's an example of each
+// in crates/link/messages/, which the tests on both sides read.
+//
+// There are two connections. On the first nothing is lost, and everything comes in order. The second only has what can be
+// dropped, so far the position, and never holds up the first. Each message is one JSON text, and `is` says which it is.
+//
+// - Both start with the window's `hello`. On the first dawai answers with `hello`, `nodes` and `whole`, in that order.
+// - After `whole`, each `change` comes in order. `whole` can come again at any time, and then it's what's true.
+// - The answer to what made a change comes inside that change, so what's new is never there twice. Whatever else a request
+//   caused comes before its answer: `playback` before the answer to `play`, `waiting` before the answer to `cancel`.
+// - The requests of one window are answered in the order they were asked, refusals too. An edit is answered when it's accepted
+//   or refused, not when it's heard. If another one takes long, its answer says that it has begun, so it never holds up the rest.
+// - When a connection breaks, nothing is sent again by itself. A new one starts from `hello`. Before dawai answers with
+//   `back`, it closes the window's old connection and takes nothing more from it.
+import type { Edit, Id, Kind, Thing, Value } from "./records.ts";
+
+/** Goes up when a message changes so that the other side would get it wrong. Most additions don't need that: a field that a
+ *  side doesn't know is left alone, and so is an `is` that the window doesn't know. A request that dawai doesn't know is
+ *  refused, never ignored. */
+export const VERSION = 1;
+
+// The window to dawai.
+
+/** `secret`: from the line in running.json. `back`: this window was connected before. It says to which `run` of
+ *  dawai, what it was called there, and the last answer it got. */
+export interface WindowHello { is: "hello"; version: number; secret: string; back?: { run: string; window: string; answered: number } }
+
+/** A new thing's name until it has an id. The window makes it up, and it's only good within one request. */
+export type MadeUp = `?${string}`;
+export type Ref = Id | MadeUp;
+/** One thing to do in an edit. Without `now` the field is cleared, and a setting goes back to its start. Removing takes what's
+ *  in it and what names it along. */
+export type Step = { make: Thing<Kind, Ref> } | { set: Ref; field: string; now?: Value | { id: MadeUp } } | { remove: Ref };
+
+/** What can be asked for. All steps of an edit are done, or none. `group`: edits with the same one are undone together. The
+ *  window makes it up, and dawai keeps those of different windows apart. */
+export interface Asks {
+  edit: { steps: Step[]; group?: string };
+  undo: { number: number }; // undoing an undo is a redo
+  cancel: { number: number }; // of what's waiting
+  play: object;
+  pause: object;
+  jump: { at: number };
+}
+export type AskName = keyof Asks;
+/** `ask`: a number of the window's own, one higher each time. */
+export type Ask = { [A in AskName]: { is: A; ask: number } & Asks[A] }[AskName];
+
+// dawai to the window.
+
+/** `version` is always first looked at: if it's another one, dawai has to be opened again and nothing else here counts.
+ *  `run` is new each time dawai starts. `window` is this window's name, to come back with. `you` is who its edits are by.
+ *  `takes`: what can be asked for. The rest is off. `back`: it was connected before, and `until` is the last request that
+ *  got here. Any later one was never made. It's left out if this is another run, or if too many answers were missed. */
+export interface Hello { is: "hello"; version: number; run: string; window: string; you: string; takes: string[]; back?: { until: number } }
+
+/** Instead of `hello`, and then the connection closes. */
+export interface No { is: "no"; version: number; wrong: string; fix: string }
+
+/** `semitones`: by pitch, as for Hz. `times`: twice as long is as far as half as long. `never`: it can only be set. */
+export type Moves = "semitones" | "times" | "evenly" | "never";
+export type Unit = "hz" | "semitones" | "db" | "level" | "percent" | "ms" | "beats" | "ratio" | "count" | "pitch" | "choice" | "switch" | "sample" | "text";
+export interface SettingInfo {
+  id: string;
+  name: string;
+  help: string;
+  unit: Unit;
+  moves: Moves;
+  low?: number; // neither for a choice, a switch, a recording or words
+  high?: number;
+  start?: Value; // none for a recording that isn't chosen yet
+  choices?: string[];
+  fast: boolean; // a sound can move it
+  automates: boolean;
+}
+export interface NodeInfo {
+  id: string; // what a node has in `is`
+  name: string;
+  about: string;
+  inputs: string[]; // what a sound can go into
+  notes: boolean; // it plays notes
+  gives: "sound" | "control";
+  once: boolean; // not for each note, so it can't go in a Notes box
+  holds: boolean; // others go in it
+  settings: SettingInfo[];
+  list?: { id: string; help: string; each: SettingInfo[] };
+}
+export interface NodeList { is: "nodes"; nodes: NodeInfo[] }
+
+export interface Someone { id: string; name: string; person: boolean }
+
+/** What's waiting to land, the next one first. */
+export interface Waiting {
+  number: number;
+  who: string;
+  title: string;
+  tracks: Id[];
+  cue: boolean; // not an edit
+  asked: string; // `now`, `beat`, `bar`, `4 bars`, `loop` or `bar 33`
+  lands?: Place; // not if its moment isn't known, or has come
+  held: boolean; // its moment has come, and it lands as soon as what it needs is there
+  needs: number[]; // what has to land first
+  loading: string[]; // the recordings it waits for
+  worked_out?: false; // it isn't known yet what it waits for, so `needs` and `loading` don't say. The list comes again soon
+  makes?: Id[]; // what will be new once it has landed. The notes of a new clip aren't in it
+}
+
+/** In quarter notes. `at` is where in the song. `running` is how much has been played in all, which never goes back. */
+export interface Place { at: number; running: number }
+
+/** `turn` goes up with every play, pause and jump. `unheard`: something was changed that's only heard from the next Play.
+ *  `heard`: it comes out of the speakers. It's false while only an agent pressed Play. */
+export interface Playback { playing: boolean; turn: number; place: Place; unheard: boolean; heard?: boolean }
+/** `never`: this dawai can't save, so all is gone when it stops. `failing`: it can't right now, and `why` is for a person. */
+export type Saving = { saving: "never" } | { saving: "yes" } | { saving: "failing"; why: string };
+
+/** Everything, as it was after change `number`. `answers`: those this window hasn't had yet, refusals too. */
+export interface Whole { is: "whole"; number: number; song: Thing[]; people: Someone[]; waiting: Waiting[]; playback: Playback; saving: Saving; next: Next; answers: (Answer | Refused)[] }
+/** `answer`: only for the window that asked for it. `ids`: what its new things are called. */
+export interface Changed { is: "change"; change: Edit; answer?: { ask: number; ids?: Record<MadeUp, Id> } }
+/** What the person's own undo and redo would undo, by number. Neither if there's nothing. While a request is unanswered,
+ *  the window waits with both: it may be about to change them. */
+export interface Next { undo?: number; redo?: number }
+
+/** Each of these is sent whole when anything in it changes. */
+export interface PeopleNow { is: "people"; people: Someone[] }
+export interface WaitingNow { is: "waiting"; waiting: Waiting[] }
+export interface PlaybackNow { is: "playback"; playback: Playback }
+export interface SavingNow { is: "saving"; saving: Saving }
+export interface NextNow { is: "next"; next: Next }
+
+/** A request that was done. By itself, it changed nothing in the song. In `whole` it can also be one that did: `number` is
+ *  the change it made, and `ids` what its new things are called. */
+export interface Answer { is: "answer"; ask: number; number?: number; ids?: Record<MadeUp, Id> }
+export type Why = "not_allowed" | "not_there" | "in_the_way" | "loop" | "in_use" | "changed_since" | "gone_since" | "added_to_since" | "already_undone";
+/** A request that changed nothing. `wrong` and `fix` are one sentence each, for a person. A new thing goes by its made-up name. */
+export interface Refused { is: "refused"; ask: number; wrong: string; fix?: string; why?: Why; id?: Ref; name?: string; field?: string; causes?: Cause[]; causes_in_all?: number }
+export interface Cause { id?: Ref; name?: string; field?: string; number?: number; who?: string }
+
+/** The song has stopped for good because of a fault in dawai. The sound may go on. It answers all that was still open: nobody
+ *  knows any more what became of it. A window that connects later hears this after `hello`, instead of `nodes` and `whole`.
+ *  `wrong` and `fix` are as in `refused`. */
+export interface Fault { is: "fault"; wrong: string; fix: string }
+/** dawai is about to stop, on purpose. */
+export interface Stopping { is: "stopping" }
+
+export type FromDawai = Hello | No | NodeList | Whole | Changed | PeopleNow | WaitingNow | PlaybackNow | SavingNow | NextNow | Answer | Refused | Fault | Stopping;
+export type FromWindow = WindowHello | Ask;
+
+// The second connection. The window says `hello` there too, with the `window` it was given, and dawai says nothing back.
+
+export interface HelloAgain { is: "hello"; version: number; secret: string; window: string }
+/** Where the song is heard now, while it plays. It counts only if its `turn` is the one in the last `playback`. */
+export interface PlaceNow { is: "place"; turn: number; place: Place }
+export type Droppable = PlaceNow;

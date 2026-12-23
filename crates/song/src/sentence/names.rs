@@ -487,7 +487,7 @@ pub(crate) fn capital(text: &str) -> String {
 }
 
 /// On one line, and not too long.
-fn short(text: &str) -> String {
+pub(crate) fn short(text: &str) -> String {
     cut_at(text, LONGEST_NAME)
 }
 

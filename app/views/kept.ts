@@ -44,7 +44,7 @@ export function useOpened<At>({ opened }: TabPart, show: (at: At) => void) {
 }
 
 /** Tells a track's clips apart. */
-export const clipId = (track: Track, clip: Clip) => { const slot = track.clips.indexOf(clip); return slot < 0 ? clip.name : String(slot); };
+export const clipId = (track: Track, clip: Clip) => { if (clip.id) return clip.id; const slot = track.clips.indexOf(clip); return slot < 0 ? clip.name : String(slot); };
 
 /** All of it, for one window. */
 export class Keeping {

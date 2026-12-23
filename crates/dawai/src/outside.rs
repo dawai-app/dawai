@@ -14,9 +14,14 @@
 //! from agents and the window.
 use crate::{Health, Off, OpenSong, Owner};
 use engine::Why;
+use mac::State;
 use serde_json::{Map, Value, json};
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
+
+/// What whoever plays without being heard is told.
+pub const MUTED: &str =
+    "It's playing with the sound off. It's heard once a person presses Play in dawai's window";
 
 #[derive(Debug, PartialEq)]
 enum Request {
@@ -91,7 +96,11 @@ fn carry_out(song: &mut OpenSong, request: Request) -> Result<Value, String> {
     Ok(match request {
         Request::Play => {
             song.play()?;
-            json!({})
+            // Said here, so nobody thinks that dawai is broken.
+            match song.moves_by_itself() {
+                true => json!({ "heard": false, "say": MUTED }),
+                false => json!({}),
+            }
         }
         Request::Pause => {
             song.pause()?;
@@ -112,6 +121,7 @@ fn carry_out(song: &mut OpenSong, request: Request) -> Result<Value, String> {
             let clips: Vec<_> = now.clips.iter().map(|id| about(song, *id)).collect();
             json!({
                 "playing": now.is_playing,
+                "heard": now.is_heard,
                 "bar": now.place.bar,
                 "beat": now.place.beat,
                 "clips": clips,
@@ -122,14 +132,25 @@ fn carry_out(song: &mut OpenSong, request: Request) -> Result<Value, String> {
             let Health {
                 is_saved,
                 off,
+                device,
                 dropouts,
+                overloads,
                 longest_wait,
                 memory_reserved,
             } = song.how_are_you();
             json!({
                 "saved": is_saved,
                 "switched_off": switched_off(song, &off),
+                "device": match device {
+                    None => "none is used".into(),
+                    Some(State::Starting(_)) => "starting".into(),
+                    Some(State::Playing(device)) => format!("running at {} Hz", device.rate),
+                    Some(State::Resting(_)) => "closed until the next Play".into(),
+                    Some(State::NoDevice) => "the Mac has none".into(),
+                    Some(State::Failed(why)) => why,
+                },
                 "dropouts": or_not_known(dropouts),
+                "overloads": or_not_known(overloads),
                 "longest_wait": or_not_known(longest_wait),
                 "memory_reserved": or_not_known(memory_reserved),
             })

@@ -1,0 +1,91 @@
+// Songs made of records, for the tests and the gallery. They're here to be read and drawn, not to be heard.
+import type { NodeInfo, SettingInfo } from "./messages.ts";
+import type { Id, Thing } from "./records.ts";
+
+const setting = (id: string, unit: SettingInfo["unit"], moves: SettingInfo["moves"], more: Partial<SettingInfo> = {}): SettingInfo => ({ id, name: id[0]!.toUpperCase() + id.slice(1), help: "", unit, moves, fast: false, automates: true, ...more });
+const node = (id: string, settings: SettingInfo[], more: Partial<NodeInfo> = {}): NodeInfo => ({ id, name: id, about: "", inputs: ["sound"], notes: false, gives: "sound", once: false, holds: false, settings, ...more });
+export const NODES: NodeInfo[] = [
+  node("in", []), node("out", []), node("mute", [setting("mute", "switch", "never", { start: false })]),
+  node("level", [setting("level", "level", "evenly", { low: -60, high: 6, start: 0 }), setting("pan", "percent", "evenly", { low: -100, high: 100, start: 0 })]),
+  node("filter", [setting("kind", "choice", "never", { choices: ["Low", "Band", "High"], start: "Low" }), setting("cutoff", "hz", "semitones", { low: 20, high: 20000, start: 1000 })]),
+  node("compressor", [setting("threshold", "db", "evenly", { low: -60, high: 0, start: -18 })], { inputs: ["sound", "trigger"] }),
+  node("sampler", [setting("tune", "semitones", "evenly", { low: -48, high: 48, start: 0 })], { inputs: [], notes: true }),
+  node("notes", [], { notes: true, holds: true }),
+  node("lfo", [setting("depth", "percent", "evenly", { low: 0, high: 100, start: 100 })], { gives: "control", inputs: [] }),
+  node("macro", [setting("value", "percent", "evenly", { low: 0, high: 100, start: 0 })], { gives: "control", inputs: [], once: true }),
+];
+
+/** Makes records, with ids that go up. */
+export class Writing {
+  readonly song: Thing[] = [{ id: "song", kind: "song", name: "Rain song", key: "F minor" }, { id: "b1", kind: "tempo", at: 0, bpm: 120, then: "hold" }, { id: "g1", kind: "signature", at: 0, top: 4, bottom: 4 }];
+  #n = 100;
+  add<K extends Thing["kind"]>(kind: K, letter: string, fields: object): Id {
+    const id = `${letter}${this.#n++}` as Id;
+    this.song.push({ id, kind, ...fields } as Thing);
+    return id;
+  }
+  node(inside: Id, is: string, more: object = {}) { return this.add("node", "n", { in: inside, is, name: is[0]!.toUpperCase() + is.slice(1), on: true, ...more }); }
+  cable(from: Id, to: Id, into = "sound", more: object = {}) { return this.add("cable", "w", { from, to, into, ...more }); }
+  /** A track with its own four, joined up. `level` is what comes before its mute. */
+  track(name: string, order: number, id?: Id) {
+    const track = id ?? this.add("track", "t", { name, colour: 1 + (order % 12), order });
+    if (id) this.song.push({ id, kind: "track", name, colour: 1, order });
+    const [inside, mute, level, out] = ["in", "mute", "level", "out"].map((is) => this.node(track, is, { own: true })) as [Id, Id, Id, Id];
+    this.cable(inside, mute); this.cable(mute, level); this.cable(level, out);
+    return { track, inside, mute, level, out };
+  }
+  clip(track: Id, name: string, fields: object, notes: [at: number, pitch: number][] = []) {
+    const clip = this.add("clip", "c", { in: track, name, loop: 16, from: 0, ...fields });
+    return { clip, notes: notes.map(([at, pitch]) => this.add("note", "x", { in: clip, at, pitch, len: 0.5, vel: 127 })) };
+  }
+}
+
+/** 30 tracks and 6,000 notes, with 8 boxes and a curve on each track. */
+export function large() {
+  const w = new Writing();
+  w.track("Master", 0, "main");
+  const row = Array.from({ length: 8 }, (_, i) => w.add("row", "r", { name: `Row ${i + 1}`, order: i }));
+  const first = { note: "x0" as Id, level: "n0" as Id, clip: "c0" as Id };
+  for (let t = 0; t < 30; t++) {
+    const { track, mute, level } = w.track(`Track ${t + 1}`, t + 1);
+    let last: Id | undefined, filter: Id | undefined;
+    for (let k = 0; k < 8; k++) {
+      const n = w.node(track, k ? "filter" : "sampler", k ? { set: { cutoff: 800 + k } } : {});
+      if (last) w.cable(last, n);
+      last = n;
+      filter = n;
+    }
+    w.cable(last!, mute);
+    w.cable(track, "main", undefined, { tap: "after" });
+    for (let c = 0; c < 10; c++) {
+      const { clip, notes } = w.clip(track, `Part ${c + 1}`, c < 5 ? { row: row[c] } : { at: (c - 5) * 32, for: 32 }, Array.from({ length: 20 }, (_, i) => [i * 0.75, 40 + ((i * 7) % 24)]));
+      if (!t && c === 5) Object.assign(first, { note: notes[3], level, clip });
+    }
+    const curve = w.add("curve", "v", { node: filter, setting: "cutoff" });
+    for (let p = 0; p < 20; p++) w.add("point", "p", { in: curve, at: p * 8, value: 400 + p * 31, then: "line" });
+  }
+  return { song: w.song, first };
+}
+
+/** A small song: drums, a bass with a macro and an LFO, and chords. For the gallery. */
+export function small() {
+  const w = new Writing(), eight = [0, 1, 2, 3, 4, 5, 6, 7], main = (track: Id) => w.cable(track, "main", undefined, { tap: "after" });
+  w.track("Master", 0, "main");
+  const rows = [1, 2, 3].map((order) => w.add("row", "r", { name: `Row ${order}`, order }));
+  w.add("section", "s", { at: 0, name: "Intro" }); w.add("section", "s", { at: 32, name: "Drop" }); w.add("section", "s", { at: 96, name: "Break" });
+  const drums = w.track("Drums", 1), box = w.node(drums.track, "notes", { name: "Kit" });
+  for (const [i, [name, note]] of ([["Hat", 42], ["Snare", 38], ["Kick", 36]] as const).entries()) w.add("entry", "i", { in: box, list: "rows", order: i, set: { name, note } });
+  w.cable(box, drums.mute); main(drums.track);
+  const beat = [...eight.map((i): [number, number] => [i, 36]), ...eight.map((i): [number, number] => [i + 0.5, 42]), [1, 38], [3, 38], [5, 38], [7, 38]] as [number, number][];
+  w.clip(drums.track, "Four floor", { row: rows[0], loop: 8 }, beat); w.clip(drums.track, "Four floor", { at: 0, for: 96, loop: 8 }, beat);
+  const bass = w.track("Bass", 3), sampler = w.node(bass.track, "sampler", { name: "Saw" }), filter = w.node(bass.track, "filter", { name: "Filter", set: { cutoff: 420 } }), lfo = w.node(bass.track, "lfo", { name: "LFO", set: { depth: 40 } });
+  w.cable(sampler, filter); w.cable(filter, bass.mute); w.cable(lfo, filter, "cutoff", { amount: 7 }); main(bass.track);
+  const low = [0.5, 1.5, 2.75, 4.5, 5.5, 7.25, 8.5, 9.5, 10.75, 12.5, 13.5, 15.25].map((at, i): [number, number] => [at, 36 + [0, 0, 3, 0, 0, -2, 0, 0, 5, 3, 0, -2][i]!]);
+  w.clip(bass.track, "Answer", { row: rows[0] }, low); w.clip(bass.track, "Reply", { row: rows[1], loop: 8 }, low.filter(([at]) => at < 8)); w.clip(bass.track, "Answer", { at: 32, for: 64 }, low);
+  const chords = w.track("Chords", 5), pad = w.node(chords.track, "sampler", { name: "Pad" }), four = [0, 4, 8, 12].flatMap((at) => [48, 51, 55].map((p): [number, number] => [at, p + (at % 8 ? -2 : 0)]));
+  w.cable(pad, chords.mute); main(chords.track);
+  w.clip(chords.track, "Four chords", { row: rows[1] }, four); w.clip(chords.track, "Four chords", { at: 32, for: 96 }, four);
+  const energy = w.node("song", "macro", { name: "Energy", set: { value: 35 } });
+  w.cable(energy, filter, "cutoff", { amount: 24 });
+  return { song: w.song, bass: bass.track, filter };
+}

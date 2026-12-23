@@ -33,8 +33,9 @@ fn matters(landed: &Landed) -> bool {
 /// How often each way of landing something had notes or points in it.
 type Counts = BTreeMap<&'static str, u64>;
 
-/// About a second's worth. `checks/deep/song-open-random-sessions` runs many more.
-const USUAL: u64 = 6;
+/// Enough to have tried everything, whichever seed they start from. With fewer, that's luck, so it isn't asked.
+/// `checks/deep/song-open-random-sessions` runs many more.
+const FULL: u64 = 10;
 
 fn session(seed: u64, counts: &mut Counts) {
     let mut dice = Dice::new(seed.wrapping_mul(0xd1342543de82ef95));
@@ -87,7 +88,10 @@ fn session(seed: u64, counts: &mut Counts) {
                     continue;
                 };
                 let sound = vec![[0.1; 2]; dice.whole(1, 2_000) as usize];
-                ("a recording that's loaded", open.loaded(&file, RATE, sound))
+                (
+                    "a recording that's loaded",
+                    open.loaded(vec![(&file, RATE, sound)]),
+                )
             }
             17 => {
                 open.pause().unwrap();
@@ -114,19 +118,29 @@ fn session(seed: u64, counts: &mut Counts) {
 
 #[test]
 fn whatever_makes_something_land_the_translator_is_told() {
+    sessions(6, 2);
+}
+
+#[test]
+#[ignore = "checks/full/tests-in-full runs it"]
+fn whatever_makes_something_land_the_translator_is_told_in_full() {
+    sessions(1, FULL);
+}
+
+fn sessions(from: u64, usual: u64) {
     let from_outside = |name, usual| {
         let given = std::env::var(name).ok();
         given.map_or(usual, |n| n.parse::<u64>().expect("a number"))
     };
-    let first = from_outside("DAWAI_SEED", 1);
-    let sessions = from_outside("DAWAI_SESSIONS", USUAL);
+    let first = from_outside("DAWAI_SEED", from);
+    let sessions = from_outside("DAWAI_SESSIONS", usual);
     let mut counts = Counts::new();
     for seed in first..first + sessions {
         println!("DAWAI_SEED={seed} DAWAI_SESSIONS=1");
         session(seed, &mut counts);
     }
     println!("{counts:?}");
-    if first == 1 && sessions >= USUAL {
+    if sessions >= FULL {
         for way in [
             "an edit",
             "an undo",
@@ -196,7 +210,8 @@ fn a_recording_that_was_in_the_song_from_the_start_can_be_loaded() {
     song.edit(steps, by()).unwrap();
     let mut open = OpenSong::new(song, Moves::Steps);
     let before = told(&open.plan().unwrap());
-    assert_eq!(open.loaded("kick.wav", RATE, vec![[0.5; 2]; 100]), None);
+    let kick = ("kick.wav", RATE, vec![[0.5; 2]; 100]);
+    assert_eq!(open.loaded(vec![kick]), None);
     assert!(told(&open.plan().unwrap()) != before);
 }
 

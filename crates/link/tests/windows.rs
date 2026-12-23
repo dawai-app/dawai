@@ -201,26 +201,36 @@ fn one_that_falls_too_far_behind_gets_the_whole_song_again() {
     let mut slow = desk.window();
     slow.greet(SECRET, None);
     // It asks for something and reads nothing, while an agent writes about 25 MB. Nobody waits for it.
-    const ROUNDS: i64 = 80;
+    const ROUNDS: u64 = 120;
+    let player = desk.does(|dawai| {
+        let id = dawai.stage.make_steps(|song| song.new_id(Kind::Player));
+        let fields: [(&str, song::Value); 5] = [
+            ("name", "Long".into()),
+            ("on", song::Id::SONG.into()),
+            ("code", "".into()),
+            ("seed", 1i64.into()),
+            ("by", "Moss".into()),
+        ];
+        let steps = vec![Step::make(id, fields)];
+        dawai.stage.edit(steps, Ask::agent(agent())).unwrap();
+        id
+    });
     let mut asks = 0;
     for round in 0..ROUNDS {
-        if round == 20 {
+        if round == 30 {
             // By now far more waits than the system takes by itself, so the answer is thrown away with the rest.
             asks = slow.asks(adds(4));
-            while desk.does(|dawai| dawai.stage.song().since(0).count()) < 21 {}
+            while desk.does(|dawai| dawai.stage.song().since(0).count()) < 32 {}
         }
         desk.does(move |dawai| {
-            let steps = (0..1_000).map(|n| {
-                let id = dawai.stage.make_steps(|song| song.new_id(Kind::Section));
-                let at = time::Ticks(100_000 + round * 1_000 + n);
-                Step::make(id, [("name", "x".repeat(200).into()), ("at", at.into())])
-            });
-            let steps: Vec<Step> = steps.collect();
+            // What was there and what's there now: 200 KB for each change.
+            let code = format!("{round}").repeat(99_000 / format!("{round}").len());
+            let steps = vec![Step::set(player, "code", code)];
             dawai.stage.edit(steps, Ask::agent(agent())).unwrap();
         });
     }
     let (mut wholes, mut answered, mut number) = (0, 0, 0);
-    while number < 1 + ROUNDS as u64 {
+    while number < 2 + ROUNDS {
         let next = slow.hear().expect("it's still connected");
         match next["is"].as_str().unwrap() {
             "whole" => {
@@ -254,4 +264,40 @@ fn everyone_hears_who_joins() {
     let people = window.hears("people");
     let moss = json!({"id": "a2", "name": "Moss", "person": false});
     assert_eq!(people["people"][1], moss);
+}
+
+/// What was done before anyone was there is in the whole song, and nowhere else.
+#[test]
+fn a_window_that_comes_late_is_told_only_what_comes_after() {
+    let desk = Desk::new();
+    let adds_one = |at: i64| {
+        move |dawai: &mut common::Program| {
+            let id = dawai.stage.make_steps(|song| song.new_id(Kind::Section));
+            let fields = [("name", "Part".into()), ("at", time::Ticks(at).into())];
+            let ask = Ask::person(song::By::new(&song::Who::new("p1"), 0, 1));
+            drop(dawai.stage.edit(vec![Step::make(id, fields)], ask).unwrap());
+        }
+    };
+    desk.does(adds_one(960));
+    desk.does(adds_one(1920));
+    let mut window = desk.window();
+    let whole = window.greet(SECRET, None).1;
+    assert_eq!(
+        (&whole["number"], &whole["next"]),
+        (&json!(2), &json!({"undo": 2}))
+    );
+    // The last one goes, more is done, and another comes.
+    window.say_text("this ends it");
+    while window.hear().is_some() {}
+    desk.does(adds_one(2880));
+    let mut window = desk.window();
+    let whole = window.greet(SECRET, None).1;
+    assert_eq!(
+        (&whole["number"], &whole["next"]),
+        (&json!(3), &json!({"undo": 3}))
+    );
+    desk.does(adds_one(3840));
+    window.hears("next");
+    let change = &window.hears("change")["change"];
+    assert_eq!((&change["edit"], &change["after"]), (&json!(4), &json!(3)));
 }
