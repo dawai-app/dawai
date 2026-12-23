@@ -44,3 +44,17 @@
 .number { display: flex; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line); }
 .number > :first-child { flex: 1; }
 .goes .level .slot { height: 24px; }
+
+/* Asked of the chief designer for the shared Level. A level with no meter is a plain line, not a dark box, which means silent. */
+.no-meter .level:not(.muted) .well { background: var(--line); }
+.no-meter .level.up:not(.muted) .well { inset: 0 11px; }
+.no-meter .level.right:not(.muted) .well { inset: 11px 0; }
+.no-meter .level:not(.muted) .well > i { display: none; }
+/* Something else moves it: the handle is hollow, because it's where you left it, not what's heard. */
+.left-at .level .handle, .pan-left-at .amount .handle { background: var(--ground); border: 1.5px solid var(--ink); }
+.left-at .level.muted .handle { border-color: var(--dim); }
+.pan-left-at .amount .handle { width: 7px; left: calc(var(--at) * (100% - 7px)); }
+.left-at .level.up .handle { height: 7px; bottom: calc(var(--at) * (100% - 7px)); }
+.left-at .level.right .handle { width: 7px; left: calc(var(--at) * (100% - 7px)); }
+.pan { display: grid; width: 100%; }
+.by { display: block; line-height: 24px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-stretch: var(--width-narrow); }

@@ -4,7 +4,7 @@ import { Actions, Amount, Button, Choices, Heading, Launch, Level, Mute, Popover
 import { is, nothing, signed } from "./state.ts";
 
 interface Send { to: string; level: number; before?: boolean }
-interface Track { name: string; level: number; pan: number; sounds: number; master: boolean; sends: Send[]; muted?: boolean; soloed?: boolean; listens?: string; peak?: string }
+interface Track { name: string; level: number; pan: number; sounds: number; master: boolean; sends: Send[]; muted?: boolean; soloed?: boolean; listens?: string; peak?: string; by?: string; now?: number }
 
 const more = "Hats, the second take/Clap/Toms/Shaker/Sub/Pad/Stabs/Bells/Arp/Rain/Vinyl/Voice/Choir/Breath/Riser/Impact/Drone/Guitar/Piano/Strings/Noise/Echo".split("/");
 const names = is("empty") ? [] : ["Kick", "Hats", "Perc", "Bass", "Chords", "Lead", "Dust", "Room", ...(is("full") ? more : [])].filter((n) => !(is("deleted") && n === "Room"));
@@ -14,10 +14,13 @@ const usual = (name: string): Send[] => {
   if (name === "Bass") return [{ to: "Room", level: 0.35, before: true }];
   return ["Perc", "Chords", "Lead"].includes(name) ? [{ to: "Room", level: 0.5 }] : [];
 };
+// What moves a level, and where that has taken it. In `early` the window can't know where, so only the first is shown.
+const moved: Record<string, { by: string; now: number }> = { Hats: { by: "Energy", now: 0.72 }, Perc: { by: "Energy", now: 0.8 }, Bass: { by: "3 things", now: 0.55 }, Lead: { by: "automation", now: 0.68 } };
 const first: Track[] = names.map((name, i) => ({
   name, sends: usual(name), listens: ["Bass", "Chords"].includes(name) ? "Kick" : undefined,
   level: [0.82, 0.6, 0.65, 0.72, 0.62, 0.5, 0.48, 0.7][i % 8]!, pan: [0.5, 0.4, 0.62, 0.5, 0.5, 0.57, 0.3, 0.5][i % 8]!, sounds: [0.6, 0.35, 0.3, 0.5, 0.3, 0.2, 0.25, 0.15][i % 8]!,
-  master: !(name === "Dust" && is("nowhere")) && !(name === "Perc" && is("stems")), peak: name === "Kick" ? "+2.1 dB" : undefined, muted: name === "Hats" && is("mixer", "stems"), soloed: name === "Bass" && is("soloed"),
+  master: !(name === "Dust" && is("nowhere")) && !(name === "Perc" && is("stems")), peak: name === "Kick" ? "+2.1 dB" : undefined, muted: name === "Hats" && is("mixer", "early", "moved", "stems"), soloed: name === "Bass" && is("soloed"),
+  ...(is("early", "moved") && moved[name]),
 }));
 
 const dB = (v: number) => (v < 0.01 ? "Off" : signed(v * 40 - 34));
@@ -35,6 +38,7 @@ function way(all: Track[], from: string, to: string, listening = false, been: st
 }
 
 function Goes({ t, all, change }: { t: Track; all: Track[]; change: (t: Partial<Track>) => void }) {
+  const by = is("early", "moved") && t.name === "Perc" ? ", moved by Energy" : "";
   const [refused, refuse] = useState(is("loop")), [told, tell] = useState(is("deleted"));
   const places = [...(t.master ? ["Master"] : []), ...t.sends.map((s) => s.to)], coming = all.filter((o) => o.sends.some((s) => s.to === t.name));
   const panel = useRef<HTMLDivElement>(null);
@@ -59,9 +63,10 @@ function Goes({ t, all, change }: { t: Track; all: Track[]; change: (t: Partial<
         {!places.length && <p>Nowhere, so nobody hears it. Other tracks can still listen to it.</p>}
         {t.master && <div className="place"><div className="top"><b>Master</b><Button small kind="quiet" label={`Stop sending ${t.name} to Master`} onPress={() => remove({ master: false })}>Remove</Button></div></div>}
         {t.sends.map((s) => (
-          <div key={s.to} className="place">
+          <div key={s.to} className={"place no-meter" + (by && " left-at")}>
             <div className="top"><b>{s.to}</b><span className="dim">{dB(s.level)}</span><Button small kind="quiet" label={`Stop sending ${t.name} to ${s.to}`} onPress={() => remove({ sends: t.sends.filter((o) => o !== s) })}>Remove</Button></div>
-            <Level along="right" name={`${t.name} to ${s.to}`} value={s.level} text={dB(s.level)} start={0.85} onTurn={(level) => send(s.to, { level })} />
+            <Level along="right" name={`${t.name} to ${s.to}`} value={s.level} text={dB(s.level) + by} start={0.85} onTurn={(level) => send(s.to, { level })} />
+            {by && <span className="dim by" aria-hidden>Moved by Energy</span>}
             <Choices label={`${t.name} to ${s.to}, taken`} options={["After its level", "Before"] as const} value={s.before ? "Before" : "After its level"} onChoose={(v) => send(s.to, { before: v === "Before" })} />
           </div>
         ))}
@@ -77,14 +82,16 @@ export function Mixer() {
   const [tracks, set] = useState(first), [master, setMaster] = useState(0.85), solo = tracks.filter((t) => t.soloed);
   const parts = tracks.map((t, i) => {
     const change = (by: Partial<Track>) => set((all) => all.map((o) => (o.name === t.name ? { ...o, ...by } : o)));
+    const panBy = is("early", "moved") && t.name === "Dust" ? "Space" : undefined;
     const quiet = solo.length > 0 && !solo.some((o) => way(tracks, o.name, t.name) || way(tracks, t.name, o.name));
     return {
       t, i, quiet,
-      level: (along: "up" | "right") => <Level along={along} name={`${t.name} level`} value={t.level} text={dB(t.level) + (t.peak ? `, peaks at ${t.peak}` : "")} start={0.85} muted={t.muted} meter={() => (quiet ? 0 : t.sounds)} onTurn={(level) => change({ level })} />,
+      level: (along: "up" | "right") => <Level along={along} name={`${t.name} level`} value={t.level} text={dB(t.level) + (t.peak && !is("early") ? `, peaks at ${t.peak}` : "") + (t.by ? `, moved by ${t.by}` : "")} live={is("moved") ? t.now : undefined} start={0.85} muted={t.muted} meter={is("early") ? undefined : () => (quiet ? 0 : t.sounds)} onTurn={(level) => change({ level })} />,
       goes: <Goes t={t} all={tracks} change={change} />,
-      pan: <Amount name={`${t.name} pan`} value={t.pan} text={side(t.pan)} showText={false} onTurn={(pan) => change({ pan })} />,
+      pan: <span className={"pan" + (panBy ? " pan-left-at" : "")}><Amount name={`${t.name} pan`} value={t.pan} text={side(t.pan) + (panBy ? `, moved by ${panBy}` : "")} showText={false} onTurn={(pan) => change({ pan })} /></span>,
       two: <span className="two"><Mute track={t.name} on={!!t.muted} onPress={() => change({ muted: !t.muted })} /><Solo track={t.name} on={!!t.soloed} onPress={() => change({ soloed: !t.soloed })} /></span>,
       unmute: () => change({ muted: false }),
+      how: (is("early") ? " no-meter" : "") + (t.by ? " left-at" : ""),
     };
   });
   const some = parts.slice(0, 4);
@@ -93,11 +100,11 @@ export function Mixer() {
       <section>
         <Heading>Clips: under the clips</Heading>
         <div className="scrolls strip-row">
-          <div className="master-cell"><span>Master</span><Level name="Master level" value={master} text={dB(master)} start={0.85} meter={() => (is("empty") ? 0 : 0.8)} clipped={is("limiter-off", "no-limiter")} onSeen={nothing} onTurn={setMaster} /></div>
+          <div className={"master-cell" + (is("early") ? " no-meter" : "")}><span>Master</span><Level name="Master level" value={master} text={dB(master)} start={0.85} meter={is("early") ? undefined : () => (is("empty") ? 0 : 0.8)} clipped={is("limiter-off", "no-limiter")} onSeen={nothing} onTurn={setMaster} /></div>
           {parts.map((p) => (
-            <div key={p.t.name} className="column" style={trackVars(p.i)}>
+            <div key={p.t.name} className={"column" + p.how} style={trackVars(p.i)}>
               <b className="track-name">{p.t.name}</b>
-              <div className="strip">{p.level("up")}<div>{p.two}{p.pan}{p.goes}{p.t.listens && <Button small kind="quiet" label={`${p.t.name}: Listens to ${p.t.listens}. Show where`}>Listens to {p.t.listens}</Button>}</div></div>
+              <div className="strip">{p.level("up")}<div>{p.two}{p.pan}{p.goes}{p.t.listens && <Button small kind="quiet" label={`${p.t.name}: Listens to ${p.t.listens}. Show where`}>Listens to {p.t.listens}</Button>}{p.t.by && !p.t.listens && <span className="dim by" aria-hidden>{p.t.by === "automation" ? "Automated" : `Moved by ${p.t.by}`}</span>}</div></div>
             </div>
           ))}
           {!parts.length && <p className="none">No tracks yet. Their levels show up here.</p>}
@@ -106,7 +113,7 @@ export function Mixer() {
       {some.length > 0 && <div className="slots">
         <section>
           <Heading>Song: a track’s header</Heading>
-          {some.map((p) => <div key={p.t.name} className="song-track" style={trackVars(p.i)}><div className="head with-mixer">
+          {some.map((p) => <div key={p.t.name} className={"song-track" + p.how} style={trackVars(p.i)}><div className="head with-mixer">
             <button type="button" className="track-name">{p.t.name}</button>
             <div className="launches">{[1, 2, 3].map((n) => <Launch key={n} track={p.i} label={`Launch ${p.t.name} ${n}`} onPress={nothing}>{n}</Launch>)}</div>
             <div className="mix">{p.level("right")}{p.two}</div>
@@ -114,7 +121,7 @@ export function Mixer() {
         </section>
         <section>
           <Heading>Sound: the end of a track</Heading>
-          {some.map((p) => <div key={p.t.name} className={"sound-end" + (p.t.muted || p.quiet ? " silent" : "")} style={trackVars(p.i)}><i /><div className="end"><div className={p.t.muted ? "both" : undefined}>{p.t.muted && <Mute track={p.t.name} on onPress={p.unmute} />}{p.level("right")}</div>{p.goes}</div></div>)}
+          {some.map((p) => <div key={p.t.name} className={"sound-end" + (p.t.muted || p.quiet ? " silent" : "") + p.how} style={trackVars(p.i)}><i /><div className="end"><div className={p.t.muted ? "both" : undefined}>{p.t.muted && <Mute track={p.t.name} on onPress={p.unmute} />}{p.level("right")}</div>{p.goes}</div></div>)}
         </section>
       </div>}
       {solo.length > 0 && <section>
