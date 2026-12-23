@@ -10,6 +10,7 @@ use kit::engine::{Cell, Given, Row, mix};
 use kit::{BLOCK, Clock, Io, SampleRate, Sound, Stereo, Wide};
 use std::array::from_fn;
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::atomic::Ordering;
 
 /// Plays a plan from one place.
 pub struct Player {
@@ -31,7 +32,7 @@ impl Player {
     /// Reserves what it needs, so make it away from the audio thread. The [`Remote`] is for speaking to it from there.
     pub fn new(ready: Ready, start: Start) -> Result<(Player, Remote), String> {
         let cables = ready.gates.iter().map(|(id, _)| *id).collect();
-        let (line, remote) = connect(cables, ready.nodes.len());
+        let (line, remote) = connect(cables, ready.nodes.len(), start);
         let course = Course::new(start, &ready.time, ready.rate as f64)?;
         let [settings, cells, rows] = ready.most;
         // As they are before the first block, which moves them all up by one.
@@ -77,6 +78,11 @@ impl Player {
             self.handed += much;
             sound = later;
         }
+        let waiting = BLOCK - self.handed + self.ready.late;
+        let next = self
+            .course
+            .tick(self.played - waiting as i64, &self.ready.time);
+        self.line.at.store(next.0, Ordering::Relaxed);
     }
 
     fn block(&mut self) {

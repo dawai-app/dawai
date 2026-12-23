@@ -21,7 +21,7 @@ Each is a crate in `crates/`. A check fails if one uses something that isn't in 
 | `stage` | Who is here, when changes land, private tries, performing, hearing | song, translator, measure, sound-files, players, note-tools, time |
 | `tools` | The seven tools: text in, text out | stage, song, time |
 | `link` | The window's connection | stage, song, time |
-| `mac` | The Mac's sound device | engine |
+| `mac` | The Mac's sound device | engine, kit, time |
 | `dawai` | The program, which joins them up | anything |
 
 - **Only `translator` knows both the song and the engine.** `song` learns which nodes exist through a list the translator hands it.
