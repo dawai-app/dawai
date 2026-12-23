@@ -1,0 +1,25 @@
+#!/usr/bin/env python3
+"""Stands in for cc. Links with the linker in $LD_WAY (ld, lld), or with both in turn when it's "both", and notes the times."""
+import json, os, resource, subprocess, sys, time
+B = os.environ["LLD_FOLDER"]
+args = sys.argv[1:]
+way = os.environ.get("LD_WAY", "ld")
+out = args[args.index("-o") + 1] if "-o" in args else ""
+def link(which, args):
+    more = ["-B" + B, "-fuse-ld=lld"] if which == "lld" else []
+    before = resource.getrusage(resource.RUSAGE_CHILDREN); start = time.monotonic()
+    code = subprocess.run(["cc", *args, *more]).returncode
+    after = resource.getrusage(resource.RUSAGE_CHILDREN)
+    with open(os.environ["LD_LOG"], "a") as log:
+        log.write(json.dumps({"way": which, "s": time.monotonic() - start, "cpu": after.ru_utime + after.ru_stime - before.ru_utime - before.ru_stime, "out": os.path.basename(out), "kb": after.ru_maxrss}) + "\n")
+    return code
+if way != "both":
+    sys.exit(link(way, args))
+aside = list(args); aside[args.index("-o") + 1] = out + ".aside"
+# Whichever goes first finds cold files, so they take turns.
+first = hash(out) % 2 if False else sum(map(ord, os.path.basename(out))) % 2
+if first: code = link("lld", aside) or link("ld", args)
+else: code = link("ld", args) or link("lld", aside)
+try: os.remove(out + ".aside")
+except OSError: pass
+sys.exit(code)
