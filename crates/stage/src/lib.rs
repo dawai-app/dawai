@@ -9,6 +9,7 @@
 //! - `landing` is what may land, and what that does to the sounding copy. It knows nothing of time.
 //! - `about` says which tracks and clips an edit is about, and whether it can be heard before its moment.
 //! - `unheard` says which waiting lines nothing will be heard of.
+//! - `find` is the one search, for agents and the window.
 //! - `asking`, `settle` and `stage` join those up, with the one queue.
 
 mod about;
@@ -24,7 +25,7 @@ mod unheard;
 mod when;
 
 pub use clock::{Place, time_map, try_time_map};
-pub use find::{Found, find};
+pub use find::{Found, Is, Item, Things};
 pub use said::{Ask, Asked, Cancelled, Landed, News, Told, Waiting};
 pub use stage::Stage;
 pub use translator::{About, AboutSetting, Added, MACRO, Sort};

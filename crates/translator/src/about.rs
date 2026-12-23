@@ -53,6 +53,8 @@ pub struct AboutSetting {
     /// What it is until it's set: `Starts at 1 kHz`.
     pub start: String,
     pub help: &'static str,
+    /// What it can be set to, if that's one of a few: `Low`, `Band`.
+    pub choices: &'static [&'static str],
     /// A sound can move it, and not only a control.
     pub fast: bool,
 }
@@ -129,6 +131,7 @@ fn setting(s: &'static Setting) -> AboutSetting {
         range,
         start,
         help: s.help,
+        choices: s.choices,
         fast: s.fast,
     }
 }
