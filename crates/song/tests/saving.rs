@@ -16,6 +16,8 @@ use std::ops::Range;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 mod common;
+#[path = "saving/beside.rs"]
+mod beside;
 #[path = "saving/real.rs"]
 mod real;
 
@@ -513,7 +515,7 @@ fn a_crash_stops_near_every_end_of_a_line() {
     let mut disk = Pretend::default();
     disk.write("old", &line(10)).unwrap();
     disk.sync("old").unwrap();
-    disk.sync_names().unwrap();
+    disk.sync_names("").unwrap();
     let mut disk = disk.recording();
     disk.write("new", &[line(20), line(30)].concat()).unwrap();
     disk.add("old", 10, &line(40)).unwrap();
