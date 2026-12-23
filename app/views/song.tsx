@@ -2,7 +2,7 @@
 import { useLayoutEffect, useRef } from "react";
 import { Launch, Level, Mute, Solo, trackVars, useArrows } from "../look/index.ts";
 import { clipId } from "./kept.ts";
-import { Lane } from "./lane.tsx";
+import { Lane, says } from "./lane.tsx";
 import { placedAt, unheard, type Placed, type Track } from "./model.ts";
 import { LaneRow, Guard } from "./row.tsx";
 import { Corner, Ruler } from "./ruler.tsx";
@@ -64,7 +64,10 @@ function SongTrack({ slots, part, open, selected, opened, onSelect, onOpen }: { 
             <span className="two"><Mute track={t.name} on={!!t.muted} onPress={() => act.mute(t.id)} /><Solo track={t.name} on={!!t.soloed} onPress={() => act.solo(t.id)} /></span>
           </div>
         </div>
-        <div className="timeline">
+        <div className="timeline" onPointerMove={(e) => { // pointing at a clip says in full what may not fit on it
+          const on = clipThere(t, line.beatAt(e.clientX - e.currentTarget.getBoundingClientRect().left))?.clip, words = on && says(on);
+          e.currentTarget.title = words ? `${on.name}: ${words}` : "";
+        }}>
           <Lane part={p} over={slots.over} />
         </div>
       </div>
