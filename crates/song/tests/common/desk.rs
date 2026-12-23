@@ -1,6 +1,7 @@
 //! Edits that are put together step by step, for tests of actions.
 use super::by;
 use song::*;
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 pub fn node(place: Place, is: &str, name: &str) -> AddNode {
@@ -11,6 +12,59 @@ pub fn node(place: Place, is: &str, name: &str) -> AddNode {
         box_name: "Box".into(),
         set: vec![],
     }
+}
+
+/// What an outcome says of what's lost, by looking at all of the song before and after.
+pub fn lost(before: &Records, after: &Records) -> [Vec<Id>; 3] {
+    let tracks = |records: &Records| {
+        let all = records.of(Kind::Track).map(|(id, _)| id);
+        all.filter(|id| records.goes_nowhere(*id))
+            .collect::<BTreeSet<_>>()
+    };
+    // The nodes with a cable of this kind: at which end they are, and whether it's one that counts.
+    let nodes = |records: &Records, end: &str, counts: &dyn Fn(&NodeInfo, &Record) -> bool| {
+        let all = records.of(Kind::Cable).filter_map(|(_, cable)| {
+            let id = cable.get(end)?.id()?;
+            let is = records.get(id)?.get("is")?.text()?;
+            counts(records.nodes().get(is)?, cable).then_some(id)
+        });
+        all.filter(|id| id.kind() == Kind::Node)
+            .collect::<BTreeSet<_>>()
+    };
+    let triggered = |records: &Records| {
+        nodes(records, "to", &|info, cable| {
+            let into = cable.get("into").and_then(Value::text);
+            into.is_some() && into == info.inputs.get(1).copied()
+        })
+    };
+    let moving = |records: &Records| nodes(records, "from", &|info, _| !info.gives_sound);
+    let there = |id: &Id| before.get(*id).is_some() && after.get(*id).is_some();
+    let gone = |was: BTreeSet<Id>, is: BTreeSet<Id>| {
+        let gone = was.difference(&is).copied();
+        gone.filter(there).collect()
+    };
+    [
+        gone(tracks(after), tracks(before)),
+        gone(triggered(before), triggered(after)),
+        gone(moving(before), moving(after)),
+    ]
+}
+
+/// The outcome is worked out from what the edit touched. This compares it with looking at everything.
+#[track_caller]
+pub fn is_the_whole_outcome(outcome: &Outcome, before: &Records, after: &Records) {
+    let new = |of: &Records, than: &Records| {
+        let ids = of.iter().map(|(id, _)| id);
+        ids.filter(|id| than.get(*id).is_none()).collect::<Vec<_>>()
+    };
+    assert_eq!(outcome.made, new(after, before));
+    assert_eq!(outcome.gone, new(before, after));
+    let says = [
+        &outcome.go_nowhere,
+        &outcome.lost_trigger,
+        &outcome.move_nothing,
+    ];
+    assert_eq!(says.map(Vec::clone), lost(before, after));
 }
 
 /// An edit that's put together step by step, and then done.
@@ -45,6 +99,7 @@ impl Desk {
             expected == *self.song.records(),
             "the steps do what the draft showed"
         );
+        is_the_whole_outcome(&outcome, &before, self.song.records());
         // It's one undo.
         let mut other = self.song.clone();
         other

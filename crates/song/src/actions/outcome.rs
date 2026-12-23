@@ -1,7 +1,7 @@
 //! What a whole edit did, as data: the song before it against the song after it, never step by step.
 use super::Cleared;
 use super::joining::Flow;
-use crate::{Fact, Id, Kind, Part, Records, Value, lookup};
+use crate::{Fact, Id, Kind, Part, Record, Records, Value, lookup};
 use std::collections::BTreeSet;
 
 type Ids = BTreeSet<Id>;
@@ -34,107 +34,150 @@ pub struct Outcome {
     pub left_out: Vec<Id>,
 }
 
-/// What can be seen of a song that an outcome compares.
-pub(super) struct See {
-    there: Ids,
-    silent: Ids,
-    unheard: Ids,
-    nowhere: Ids,
+/// What an edit touched that an outcome asks about. So it takes as long as the edit is large, and not the song.
+pub(super) struct Touched {
+    made: Ids,
+    gone: Ids,
+    /// The nodes that can have lost or got a trigger, or something they move: each end that a changed cable had or has, and
+    /// each node that's of another type now.
+    nodes: Ids,
+}
+
+impl Touched {
+    /// `records` is the song after these facts.
+    pub fn by(facts: &[Fact], records: &Records) -> Touched {
+        let (mut made, mut gone, mut nodes) = (Ids::new(), Ids::new(), Ids::new());
+        for fact in facts {
+            let id = fact.id();
+            match fact {
+                Fact::Made(..) => drop(made.insert(id)),
+                // What was made and removed again on the way was never there.
+                Fact::Gone(..) if !made.remove(&id) => drop(gone.insert(id)),
+                _ => {}
+            }
+            match (id.kind(), fact) {
+                (Kind::Cable, Fact::Made(_, cable) | Fact::Gone(_, cable)) => {
+                    nodes.extend(ends(cable));
+                }
+                // If it's gone by now, that fact has the ends it had then.
+                (Kind::Cable, Fact::Set { was, now, .. }) => {
+                    nodes.extend([was, now].into_iter().flatten().filter_map(Value::id));
+                    nodes.extend(records.get(id).into_iter().flat_map(ends));
+                }
+                (Kind::Node, Fact::Set { field, .. }) if field.is("is") => {
+                    nodes.insert(id);
+                }
+                _ => {}
+            }
+        }
+        nodes.retain(|id| id.kind() == Kind::Node);
+        Touched { made, gone, nodes }
+    }
+}
+
+fn ends(cable: &Record) -> impl Iterator<Item = Id> {
+    let ends = ["from", "to"].into_iter();
+    ends.filter_map(|end| cable.get(end)?.id())
+}
+
+/// What the touched nodes had before an edit, or have after it.
+pub(super) struct Has {
     triggered: Ids,
     moving: Ids,
 }
 
-impl See {
-    pub fn new(records: &Records) -> See {
+impl Has {
+    pub fn new(records: &Records, touched: &Touched) -> Has {
         let node = |id| lookup::node(records, id);
-        let all = [Kind::Track, Kind::Node].into_iter();
-        let there: Ids = all
-            .flat_map(|kind| records.of(kind))
-            .map(|(id, _)| id)
-            .collect();
-        let tracks = || there.iter().copied().filter(|id| id.kind() == Kind::Track);
-        let nodes = || there.iter().copied().filter(|id| id.kind() == Kind::Node);
-        let is_silent = |track: &Id| {
-            let flow = Flow::new(records, *track);
-            let out = flow.end(Part::Out);
-            !flow.comes_in() && !flow.sounds(out)
-        };
-        let is_unheard = |id: &Id| {
-            let Some(record) = records.get(*id) else {
-                return false;
-            };
-            let Some(holder) = record.owner().filter(|_| record.get("own").is_none()) else {
-                return false;
-            };
-            let flow = Flow::new(records, holder);
-            let on: Ids = flow.next(*id).map(|(cable, _)| cable).collect();
-            // One that moves a setting, triggers something or goes to another track does something with its sound.
-            let mut elsewhere = records
-                .cables_from(*id)
-                .filter(|(cable, _)| !on.contains(cable));
-            node(*id).is_some_and(|n| n.gives_sound)
-                && elsewhere.next().is_none()
-                && !flow.reaches(*id, flow.end(Part::Out), None)
-        };
-        let is_triggered = |id: &Id| {
-            let trigger = node(*id).and_then(|n| n.trigger());
+        let is_triggered = |id: &&Id| {
+            let trigger = node(**id).and_then(|n| n.trigger());
             let into = |cable| Some(records.get(cable)?.get("into")?.text()? == trigger?);
-            let cables = records.naming_of(*id, Kind::Cable);
+            let cables = records.naming_of(**id, Kind::Cable);
             let mut cables =
-                cables.filter(|cable| records.value(*cable, "to") == Some(Value::Id(*id)));
+                cables.filter(|cable| records.value(*cable, "to") == Some(Value::Id(**id)));
             cables.any(|cable| into(cable) == Some(true))
         };
-        let is_moving = |id: &Id| {
-            node(*id).is_some_and(|n| !n.gives_sound) && records.cables_from(*id).next().is_some()
+        let is_moving = |id: &&Id| {
+            node(**id).is_some_and(|n| !n.gives_sound) && records.cables_from(**id).next().is_some()
         };
-        See {
-            silent: tracks().filter(is_silent).collect(),
-            nowhere: tracks().filter(|id| records.goes_nowhere(*id)).collect(),
-            unheard: nodes().filter(is_unheard).collect(),
-            triggered: nodes().filter(is_triggered).collect(),
-            moving: nodes().filter(is_moving).collect(),
-            there,
+        let nodes = || touched.nodes.iter();
+        Has {
+            triggered: nodes().filter(is_triggered).copied().collect(),
+            moving: nodes().filter(is_moving).copied().collect(),
         }
     }
 }
 
+fn is_silent(records: &Records, track: Id) -> bool {
+    let flow = Flow::new(records, track);
+    let out = flow.end(Part::Out);
+    !flow.comes_in() && !flow.sounds(out)
+}
+
+fn is_unheard(records: &Records, id: Id) -> bool {
+    let Some(record) = records.get(id) else {
+        return false;
+    };
+    let Some(holder) = record.owner().filter(|_| record.get("own").is_none()) else {
+        return false;
+    };
+    let flow = Flow::new(records, holder);
+    let on: Ids = flow.next(id).map(|(cable, _)| cable).collect();
+    // One that moves a setting, triggers something or goes to another track does something with its sound.
+    let mut elsewhere = records
+        .cables_from(id)
+        .filter(|(cable, _)| !on.contains(cable));
+    lookup::node(records, id).is_some_and(|n| n.gives_sound)
+        && elsewhere.next().is_none()
+        && !flow.reaches(id, flow.end(Part::Out), None)
+}
+
 impl Outcome {
-    pub(super) fn between(
-        before: &See,
-        after: &See,
+    /// The same for a change that's made already, such as an undo: from the song before it, the song after it, and its facts.
+    pub fn of(before: &Records, after: &Records, facts: &[Fact]) -> Outcome {
+        let touched = Touched::by(facts, after);
+        let mut outcome = Outcome::after(after, facts, &touched, vec![]);
+        outcome.lost(&Has::new(before, &touched), &Has::new(after, &touched));
+        outcome
+    }
+
+    /// All but what was lost, which [`Outcome::lost`] adds. `records` is the song after these facts.
+    pub(super) fn after(
+        records: &Records,
         facts: &[Fact],
+        touched: &Touched,
         boxes: Vec<(Id, Id)>,
     ) -> Outcome {
-        let (mut made, mut gone) = (Ids::new(), Ids::new());
-        for fact in facts {
-            match fact {
-                Fact::Made(id, _) => drop(made.insert(*id)),
-                // What was made and removed again on the way was never there.
-                Fact::Gone(id, _) if !made.remove(id) => drop(gone.insert(*id)),
-                _ => {}
-            }
-        }
-        let new = |all: &Ids| all.intersection(&made).copied().collect();
-        let lost = |was: &Ids, is: &Ids| {
-            let lost = was.difference(is).filter(|id| after.there.contains(id));
-            lost.copied().collect()
+        let new = |kind| {
+            let made = touched.made.iter().copied();
+            made.filter(move |id| id.kind() == kind)
         };
-        let went_nowhere = after.nowhere.difference(&before.nowhere);
+        let mut go_nowhere = records.left_going_nowhere(facts);
+        go_nowhere.retain(|id| !touched.made.contains(id));
         Outcome {
-            silent: new(&after.silent),
-            unheard: new(&after.unheard),
-            go_nowhere: went_nowhere
-                .filter(|id| before.there.contains(id))
-                .copied()
-                .collect(),
-            lost_trigger: lost(&before.triggered, &after.triggered),
-            move_nothing: lost(&before.moving, &after.moving),
+            made: touched.made.iter().copied().collect(),
+            gone: touched.gone.iter().copied().collect(),
             boxes,
-            cleared: vec![],
-            copied: vec![],
-            left_out: vec![],
-            made: made.into_iter().collect(),
-            gone: gone.into_iter().collect(),
+            silent: new(Kind::Track)
+                .filter(|id| is_silent(records, *id))
+                .collect(),
+            unheard: new(Kind::Node)
+                .filter(|id| is_unheard(records, *id))
+                .collect(),
+            go_nowhere,
+            ..Outcome::default()
         }
+    }
+
+    /// What's gone hasn't lost anything.
+    pub(super) fn lost(&mut self, before: &Has, after: &Has) {
+        let lost = |was: &Ids, is: &Ids| -> Vec<Id> {
+            let lost = was.difference(is).copied();
+            lost.filter(|id| !self.gone.contains(id)).collect()
+        };
+        let lost_trigger = lost(&before.triggered, &after.triggered);
+        let move_nothing = lost(&before.moving, &after.moving);
+        self.lost_trigger = lost_trigger;
+        self.move_nothing = move_nothing;
     }
 }

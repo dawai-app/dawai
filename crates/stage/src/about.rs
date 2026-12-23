@@ -1,13 +1,18 @@
 //! What an edit is about: which tracks and clips, and whether any of it can be heard before a moment.
 use song::{Fact, Id, Kind, Record, Records, Step, Value};
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 use time::Ticks;
+
+#[cfg(test)]
+mod tests;
 
 /// Everything known about what an edit touches: as it is in the song, as it sounds, and as the edit had it.
 pub(crate) struct About<'a> {
-    pub song: &'a Records,
-    pub sound: &'a Records,
-    pub facts: &'a [Fact],
+    song: &'a Records,
+    sound: &'a Records,
+    facts: &'a [Fact],
+    /// Each thing as the edit had it, sorted by id. An edit can have thousands, and each is asked for more than once.
+    had: Vec<(Id, &'a Record)>,
 }
 
 /// What could be heard before an edit's moment.
@@ -53,13 +58,27 @@ pub(crate) fn clips_in(records: &Records, steps: &[Step]) -> Vec<Id> {
 }
 
 impl<'a> About<'a> {
-    fn versions(&self, id: Id) -> impl Iterator<Item = &'a Record> {
-        let facts = self.facts.iter().filter_map(move |fact| match fact {
-            Fact::Made(of, record) | Fact::Gone(of, record) if *of == id => Some(record),
-            _ => None,
+    pub fn new(song: &'a Records, sound: &'a Records, facts: &'a [Fact]) -> About<'a> {
+        let had = facts.iter().filter_map(|fact| match fact {
+            Fact::Made(id, record) | Fact::Gone(id, record) => Some((*id, record)),
+            Fact::Set { .. } => None,
         });
+        let mut had: Vec<_> = had.collect();
+        had.sort_by_key(|(id, _)| *id);
+        About {
+            song,
+            sound,
+            facts,
+            had,
+        }
+    }
+
+    fn versions(&self, id: Id) -> impl Iterator<Item = &'a Record> {
+        let from = self.had.partition_point(|(of, _)| *of < id);
+        let to = self.had.partition_point(|(of, _)| *of <= id);
+        let had = self.had[from..to].iter().map(|(_, record)| *record);
         let now = [self.song.get(id), self.sound.get(id)];
-        now.into_iter().flatten().chain(facts)
+        now.into_iter().flatten().chain(had)
     }
 
     pub fn tracks(&self) -> Vec<Id> {
@@ -90,10 +109,13 @@ impl<'a> About<'a> {
 
     /// Whether any of it could be heard before its moment. What isn't certain counts as heard.
     pub fn heard(&self, before: &Heard) -> bool {
-        self.facts.iter().any(|fact| self.fact_heard(fact, before))
+        let mut known = HashMap::new();
+        let mut facts = self.facts.iter();
+        facts.any(|fact| self.fact_heard(fact, before, &mut known))
     }
 
-    fn fact_heard(&self, fact: &Fact, before: &Heard) -> bool {
+    /// `known` has the answer for each clip and curve that was asked about. Thousands of notes can be in the same one.
+    fn fact_heard(&self, fact: &Fact, before: &Heard, known: &mut HashMap<Id, bool>) -> bool {
         let id = fact.id();
         let sets = |names: &[&str]| match fact {
             Fact::Set { field, .. } => names.contains(&field.to_string().as_str()),
@@ -106,24 +128,39 @@ impl<'a> About<'a> {
             // By itself, one that has just come is only there to be used.
             Kind::Sample => !sets(&["name"]) && !matches!(fact, Fact::Made(..)),
             Kind::Clip if sets(&["name"]) => false,
-            Kind::Clip | Kind::Note | Kind::Curve | Kind::Point => self.part_heard(id, before),
+            Kind::Clip | Kind::Note | Kind::Curve | Kind::Point => {
+                self.part_heard(id, before, known)
+            }
             Kind::Tempo | Kind::Signature | Kind::Entry | Kind::Cable | Kind::Player => true,
         }
     }
 
     /// A clip, or something that may be in one.
-    fn part_heard(&self, id: Id, before: &Heard) -> bool {
-        let mut versions = self.versions(id);
-        if id.kind() != Kind::Clip {
-            // A curve that isn't in a clip is the arrangement's.
-            return versions.any(|r| r.owner().is_none_or(|of| self.part_heard(of, before)));
+    fn part_heard(&self, id: Id, before: &Heard, known: &mut HashMap<Id, bool>) -> bool {
+        if let Some(heard) = known.get(&id) {
+            return *heard;
         }
+        let heard = match id.kind() {
+            Kind::Clip => self.clip_heard(id, before),
+            // A curve that isn't in a clip is the arrangement's.
+            _ => self.versions(id).any(|record| {
+                let of = record.owner();
+                of.is_none_or(|of| self.part_heard(of, before, known))
+            }),
+        };
+        if [Kind::Clip, Kind::Curve].contains(&id.kind()) {
+            known.insert(id, heard);
+        }
+        heard
+    }
+
+    fn clip_heard(&self, id: Id, before: &Heard) -> bool {
         let Some(stretches) = &before.stretches else {
             return true;
         };
         let time = |record: &Record, field| record.get(field).and_then(Value::time);
         (before.launched)(id)
-            || versions.any(|record| {
+            || self.versions(id).any(|record| {
                 let Some((at, long)) = time(record, "at").zip(time(record, "for")) else {
                     return false; // it's in the grid
                 };

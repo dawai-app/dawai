@@ -60,13 +60,13 @@ async function fits(page: Page, state: string, people: number) {
 }
 
 test("names: at every width they settle at once, and nothing sticks out", async () => {
-  const { page } = await open("");
-  const wrong = await page.locator(".people").first().evaluate(async (row) => {
+  // Four stretches of widths side by side: nearly all of it is waiting for the page to draw.
+  const wrong = await Promise.all([68, 114, 160, 206].map(async (from) => (await open("")).page.locator(".people").first().evaluate(async (row, from) => {
     // The rest of the page would be drawn again for every width.
     for (let x = row.parentElement!; x !== document.body; x = x.parentElement!) for (const e of x.parentElement!.children) if (e !== x) (e as HTMLElement).style.display = "none";
     const box = row.parentElement!, frame = () => new Promise(requestAnimationFrame), found: string[] = [];
     const now = () => [...row.children].filter((e) => !e.classList.contains("no-room")).map((e) => e.querySelector("button")!.innerText).join();
-    for (let w = 68; w < 250; w++) {
+    for (let w = from; w < Math.min(from + 46, 250); w++) {
       box.style.width = `${w}px`;
       await frame();
       await frame();
@@ -75,8 +75,8 @@ test("names: at every width they settle at once, and nothing sticks out", async 
       if (out || now() !== was) found.push(`${w}: ${was}, then ${now()}${out ? ", sticks out" : ""}`);
     }
     return found;
-  });
-  assert.deepEqual(wrong, []);
+  }, from)));
+  assert.deepEqual(wrong.flat(), []);
 });
 
 test("waiting changes: a long one ends in “…”, and none goes under another, whatever the window's width", async () => {
