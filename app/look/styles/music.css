@@ -53,6 +53,7 @@
 .node > button { position: relative; display: grid; justify-items: start; align-content: center; min-height: 32px; padding: 4px 11px; background: none; text-align: left; }
 .node > button:hover { background: var(--lifted); }
 .node b { font-weight: 560; white-space: nowrap; }
+.node > .renaming { padding: 4px 6px; }
 .node.selected { background: var(--lifted); box-shadow: inset 0 -2px var(--track, var(--ink)); }
 .node .moved:not(path) { position: absolute; top: -3px; left: 50%; width: 7px; height: 7px; margin-left: -3px; border-radius: 7px; background: var(--dim); }
 .node .state { font-size: var(--text-small); color: var(--dim); }
@@ -84,6 +85,7 @@
 .cable.control.high { stroke: var(--ink); }
 .cable.faded { opacity: 0.15; }
 .cable.drawing { stroke: var(--ink); stroke-dasharray: 5 4; opacity: 1; }
+.cable.coming { stroke-dasharray: 6 5; }
 .cable.refused { stroke: var(--alarm); stroke-dasharray: 5 4; opacity: 1; }
 
 /* samples */

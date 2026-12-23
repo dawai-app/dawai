@@ -6,7 +6,7 @@ import type { TimeMap } from "../time/map.ts";
 export interface Clip { name: string; beats: number; notes: Note[]; problem?: string; loading?: boolean; note?: string; bar?: { length: number; beat: number } } // `bar`: 4/4 without it
 export interface Placed { clip: Clip; from: number; beats: number } // on the timeline, in beats
 export interface Setting { name: string; value: number; live?: number; text: string; movedBy?: string }
-export interface Node { name: string; settings: Setting[]; state?: string; progress?: number }
+export interface Node { id: string; name: string; settings: Setting[]; state?: string; progress?: number }
 export interface Control extends Node { moves: { node: number; setting: number } } // an LFO or envelope in the patch
 
 export interface Track {
@@ -63,6 +63,7 @@ export interface Now {
   meter: (track: string) => Meter;
 }
 
+export interface Chosen { track: string; id: string; open?: boolean } // a box. `open`: its whole panel shows
 export type View = "Song" | "Clips" | "Sound";
 export type Tab = "Notes" | "Sound" | "Automation" | "Fills";
 
@@ -85,6 +86,8 @@ export interface Act {
   player: (id: string) => void;
   stopAgents: () => void;
   renameMacro: (id: string, name: string) => string | void; // answers with what's wrong, if anything
+  box: (track: string, box: string, does: "switch" | "restart" | "duplicate" | "sample" | "remove") => void; // a box in a track's sound
+  renameBox: (track: string, box: string, name: string) => string | void;
   findSound: () => void;
   giveBack: (macro: string) => void; // stop holding it
   keep: (bars?: number) => void; // without a number, the core says how many

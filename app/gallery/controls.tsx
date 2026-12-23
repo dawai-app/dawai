@@ -126,7 +126,7 @@ function Lists() {
       <small>All on one line, at the top of an editor</small>
     </div>
     <Item wide says="Sounds, and a list with nothing in it.">
-      <Field label="Find" hideLabel search placeholder="Find a sound, effect or pattern" value="" onChange={nothing} />
+      <Field label="Find" hideLabel search placeholder="Find a sound or effect" value="" onChange={nothing} />
       <List label="Sounds">
         <Row title="Tin rain" when="granular" actions={[act("Try", "Tin rain"), act("Add", "Tin rain")]} />
         <Row title="Vinyl clap" when="playing" actions={[act("Stop", "Vinyl clap"), act("Add", "Vinyl clap")]} />
@@ -169,9 +169,9 @@ function DrumRows() {
 }
 function Recordings() {
   const [chosen, choose] = useState(0), heads = [{ name: "Lowest", wide: 56 }, { name: "Highest", wide: 56 }, { name: "Follow", wide: 58 }, { name: "Trim", wide: 78 }];
-  return <div style={{ width: 560 }}><ControlRows label="Recordings" add={<Button small>Add a sample</Button>}>
+  return <div style={{ width: 620 }}><ControlRows label="Recordings" add={<Button small>Add a sample</Button>}>
     <ControlHeads name="Recording" controls={heads} />
-    {[["rain on tin", "C1", "B3"], ["rain on tin, slice 3", "C4", "C4"], ["Hat", "F♯1", "F♯1", "No sample"]].map(([name, low, high, state], i) => <ControlRow key={name} name={name!} state={state} chosen={chosen === i} onChoose={() => choose(i)} onRemove={nothing}
+    {[["rain on tin", "C1", "B3"], ["rain on tin, slice 3", "C4", "C4"], ["Hat", "F♯1", "F♯1", "No sample"]].map(([name, low, high, state], i) => <ControlRow key={name} name={name!} state={state} chosen={chosen === i} action={{ name: "Use another…", label: `Use another recording instead of ${name}`, onPress: nothing }} onChoose={() => choose(i)} onRemove={nothing}
       controls={[{ ...heads[0]!, control: <Field label={`${name}: lowest note`} hideLabel value={low!} onChange={nothing} /> }, { ...heads[1]!, control: <Field label={`${name}: highest note`} hideLabel value={high!} onChange={nothing} /> },
         { ...heads[2]!, control: <Button small on={i === 0} label={`${name}: follow the note`} onPress={nothing}>{i === 0 ? "On" : "Off"}</Button> }, { ...heads[3]!, control: <Field label={`${name}: trim`} hideLabel unit="dB" value={i ? "0" : "−3"} onChange={nothing} /> }]} />)}
   </ControlRows></div>;

@@ -5,7 +5,7 @@ import { FRAME, layOut, type Place, type Size } from "../places.ts";
 import { Button, keyName } from "./basic.tsx";
 import { Grips, type BoardCable } from "./grips.tsx";
 import { Refusal } from "./lists.tsx";
-import { Box, Cable, failed, cableMiddle, cablePath, type BoxProps, type Point } from "./music.tsx";
+import { Box, Cable, failed, cableMiddle, cablePath, cableRoute, type BoxProps, type Point } from "./music.tsx";
 
 export interface BoardBox extends Omit<BoxProps, "selected" | "onPress" | "onOpen"> {
   id: string;
@@ -101,6 +101,16 @@ export function Board({ label, boxes, cables, selected, cable, tools, onSelect, 
     if (c.kind === "sound") return [{ x: a.x + a.w, y: from.frame !== undefined ? leaves(c.from) : a.y + LINE }, from.in === c.to ? { x: b.x + b.w, y: leaves(c.to) } : { x: b.x, y: b.y + LINE }];
     const up = a.y > b.y + b.h / 2;
     return [{ x: a.x + a.w / 2, y: up ? a.y : a.y + a.h }, { x: b.x + knobAt(c.to, c.setting), y: up ? b.y + b.h : b.y }];
+  };
+
+  const coming = (c: BoardCable) => !!(byId.get(c.from)?.coming || byId.get(c.to)?.coming);
+  /** Sound that goes on past a box that isn't there yet goes round it, so both can be seen. */
+  const round = (c: BoardCable, [a, b]: [Point, Point]): Point[] | undefined => {
+    if (c.kind !== "sound" || coming(c)) return;
+    const past = boxes.filter((o) => o.coming && o.frame === undefined).map((o) => rect(o.id)).filter((r) => r.x > a.x && r.x + r.w < b.x && r.y < a.y && r.y + r.h > a.y).sort((p, q) => p.x - q.x);
+    if (!past.length) return;
+    const last = past.at(-1)!, over = Math.min(...past.map((r) => r.y)) - 9, on = last.x + last.w + Math.min(22, (b.x - last.x - last.w) / 2);
+    return [{ x: past[0]!.x - Math.min(22, (past[0]!.x - a.x) / 2), y: a.y }, { x: past[0]!.x - Math.min(22, (past[0]!.x - a.x) / 2), y: over }, { x: on, y: over }, { x: on, y: b.y }];
   };
 
   /* ---- Moving and selecting with the mouse ---- */
@@ -283,7 +293,7 @@ export function Board({ label, boxes, cables, selected, cable, tools, onSelect, 
       </div>
     );
   };
-  const middle = (c: BoardCable) => { const e = ends(c); return e && cableMiddle(e[0], e[1], c.kind !== "sound"); };
+  const middle = (c: BoardCable) => { const e = ends(c); if (!e) return; const by = round(c, e); return by ? { x: (by[1]!.x + by[2]!.x) / 2, y: by[1]!.y } : cableMiddle(e[0], e[1], c.kind !== "sound"); };
   const beside = refused && byId.has(refused.id) ? rect(refused.id) : undefined;
   return (
     <section className={"board" + (small ? " small" : "")} aria-label={label} onKeyDown={keyDown} onKeyUp={(e) => (e.key.startsWith("Arrow") || e.key === "Alt") && settle()} onBlur={settle}>
@@ -302,8 +312,8 @@ export function Board({ label, boxes, cables, selected, cable, tools, onSelect, 
             onFocus={(e) => { const id = e.target.closest<HTMLElement>("[data-place]")?.dataset.place; if (id && id !== used.current) { used.current = id; again((n) => n + 1); } }}>
             <div role="group" aria-label={label} data-arrows="list">{[...boxes].sort((a, b) => Number(b.frame !== undefined) - Number(a.frame !== undefined)).map(draw)}</div>
             <svg className="cables" aria-hidden>
-              {cables.map((c) => { const e = ends(c); return e && <Cable key={c.id} kind={c.kind} track={c.track} from={e[0]} to={e[1]} state={c.id === cable || c.id === hover ? "high" : c.state} />; })}
-              {onCable && cables.map((c) => { const e = ends(c); return e && <path key={c.id} className="near" data-cable={c.id} d={cablePath(e[0], e[1], c.kind !== "sound")} />; })}
+              {cables.map((c) => { const e = ends(c); return e && <Cable key={c.id} kind={c.kind} track={c.track} from={e[0]} by={round(c, e)} to={e[1]} state={c.id === cable || c.id === hover ? "high" : coming(c) ? "coming" : c.state} />; })}
+              {onCable && cables.map((c) => { const e = ends(c), by = e && round(c, e); return e && <path key={c.id} className="near" data-cable={c.id} d={by ? cableRoute([e[0], ...by, e[1]]) : cablePath(e[0], e[1], c.kind !== "sound")} />; })}
             </svg>
             {onCable && <Grips cables={cables} chosen={cable} middle={middle} onHover={point} onCable={onCable} />}
             {band && <i className="band" style={{ left: band.x, top: band.y, width: band.w, height: band.h }} />}

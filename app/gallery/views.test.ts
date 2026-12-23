@@ -432,3 +432,37 @@ test("stopping a track says when, and a stopped one can't be stopped again", asy
   await done.press("Enter");
   assert.equal(await done.getAttribute("aria-disabled"), "true");
 });
+
+test("a box in a track's sound: its menu, its keys, and its panel", async () => {
+  const { page } = await open("view=Sound");
+  const boxes = page.getByRole("group", { name: "Bass: sound" }), box = (name: string) => boxes.getByRole("button", { name: new RegExp(`^${name}`) }), names = () => boxes.locator(".node > button b").allInnerTexts();
+  const held = (at: Locator) => at.evaluate((e) => e === document.activeElement);
+  await box("Filter").click();
+  assert.equal(await box("Filter").getAttribute("aria-pressed"), "true");
+  assert.equal(await page.locator(".patch").getByRole("button", { name: "Filter" }).getAttribute("aria-pressed"), "true", "the patch shows which one");
+
+  await box("Filter").press("Enter");
+  const panel = page.getByRole("group", { name: "Filter", exact: true });
+  await panel.getByRole("slider", { name: "Cutoff" }).press("ArrowUp");
+  await page.keyboard.press("Escape");
+  assert.equal(await panel.count(), 0);
+  await settled(page);
+  assert.ok(await held(page.locator(".patch").getByRole("button", { name: "Filter" })), "the keyboard is on the box it was opened from");
+
+  await box("Filter").press("0");
+  assert.match((await box("Filter").getAttribute("aria-label"))!, /Off/);
+  await box("Filter").press("ControlOrMeta+Enter");
+  await page.getByRole("menuitem", { name: "Rename" }).press("Enter");
+  await page.getByRole("textbox", { name: "Name of Filter" }).fill("Wah");
+  await page.keyboard.press("Enter");
+  await settled(page);
+  assert.ok(await held(box("Wah")), "and stays after renaming");
+  const before = await names();
+  await box("Wah").press("Delete");
+  assert.deepEqual(await names(), before.filter((n) => n !== "Wah"));
+  await settled(page);
+  assert.ok(await page.evaluate(() => !!document.activeElement?.closest(".row-nodes")), "and after removing one");
+  await page.getByRole("button", { name: "Undo", exact: true }).last().click();
+  assert.deepEqual(await names(), before);
+  await page.context().close();
+});

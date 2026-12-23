@@ -88,10 +88,11 @@ export function PastLine({ who, children }: { who: Person; children: ReactNode }
 
 /** One line with controls in it: a drum's row, or one of a sampler's recordings. The controls stand in the same places on
  *  every line, and go onto a second one when there's no room. With `onChoose`, pressing its name chooses it. */
-export function ControlRow({ name, chosen, state, controls, onChoose, onRemove }: {
+export function ControlRow({ name, chosen, state, action, controls, onChoose, onRemove }: {
   name: ReactNode; // words, or what changes them, such as `Rename`
   chosen?: boolean;
   state?: string; // "No sample"
+  action?: Action; // on the chosen line only, so the others stay calm: "Use another…"
   controls: { name: string; wide?: number; control: ReactNode }[]; // `wide`: pixels, 84 without
   onChoose?: () => void;
   onRemove?: () => void;
@@ -99,7 +100,7 @@ export function ControlRow({ name, chosen, state, controls, onChoose, onRemove }
   const label = typeof name === "string" ? name : undefined;
   return (
     <li className={"control-row" + (chosen ? " chosen" : "")} aria-current={chosen || undefined}>
-      <div className="what">{onChoose && label ? <button type="button" className="pick" onClick={onChoose}>{name}</button> : name}{state && <span className="state">{state}</span>}</div>
+      <div className="what">{onChoose && label ? <button type="button" className="pick" onClick={onChoose}>{name}</button> : name}{state && <span className="state">{state}</span>}{chosen && action && <Button small label={action.label} onPress={action.onPress}>{action.name}</Button>}</div>
       <div className="controls">{controls.map((c) => <span key={c.name} style={{ width: c.wide ?? 84 }}>{c.control}</span>)}</div>
       {onRemove && <Button small kind="quiet" label={label && `Remove ${label}`} onPress={onRemove}>Remove</Button>}
     </li>

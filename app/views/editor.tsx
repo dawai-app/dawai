@@ -1,10 +1,10 @@
 // The editor: below Clips and Sound, and inside an open track in Song. It's the same one everywhere.
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
-  Blank, Box, Button, Cable, Choices, Drawing, Knob, colours, drawGrid, drawNotes, drawPlayhead, evenBars, letters, mix, trackPaint, trackVars, type BarStart, type Point,
+  Blank, Box, Button, Cable, Choices, Drawing, Heading, Knob, colours, drawGrid, drawNotes, drawPlayhead, evenBars, failed, letters, mix, trackPaint, trackVars, type BarStart, type Point,
 } from "../look/index.ts";
 import { barsIn, page } from "./bars.ts";
-import { pitches, sounding, type Act, type Clip, type Now, type Song, type Tab, type Track } from "./model.ts";
+import { pitches, sounding, type Act, type Chosen, type Clip, type Node, type Now, type Song, type Tab, type Track } from "./model.ts";
 
 type Range = () => [number, number];
 type Bars = (range: [number, number]) => readonly BarStart[];
@@ -144,8 +144,22 @@ export function Fills({ track, range, at, bars }: { track: Track; range: Range; 
   );
 }
 
+/** Everything one box has, in place of the patch. Escape goes back. */
+function BoxPanel({ track, node, act, onClose }: { track: Track; node: Node; act: Act; onClose: () => void }) {
+  const at = useRef<HTMLDivElement>(null), n = track.nodes.indexOf(node);
+  useEffect(() => at.current?.querySelector("button")?.focus({ preventScroll: true }), [node.id]);
+  return (
+    <div ref={at} className="lane box-panel" role="group" aria-label={node.name} onKeyDown={(e) => { if (e.key === "Escape" && !e.defaultPrevented) { e.preventDefault(); onClose(); } }}>
+      <div className="back"><Button small kind="quiet" keys="Esc" onPress={onClose}>{`‹ ${track.name}’s sound`}</Button></div>
+      <Heading>{node.name}</Heading>
+      {node.state && <p className={failed(node.state) ? "bad" : "dim"}>{node.state}</p>}
+      {node.settings.length ? <div className="all">{node.settings.map((s, i) => <Knob key={s.name} name={s.name} value={s.value} live={s.live} text={s.text} movedBy={s.movedBy} onTurn={(v) => act.setting(track.id, n, i, v)} />)}</div> : <p className="dim">Nothing to set here.</p>}
+    </div>
+  );
+}
+
 /** The patch: sound goes left to right, and what controls it sits underneath. */
-export function Patch({ song, track, act }: { song: Song; track: Track; act: Act }) {
+export function Patch({ song, track, act, box: chosen, onBox }: { song: Song; track: Track; act: Act; box?: string; onBox?: (box: string, open?: boolean) => void }) {
   const box = useRef<HTMLDivElement>(null), [cables, setCables] = useState<{ kind: "sound" | "control" | "trigger"; from: Point; to: Point; track?: number }[]>([]);
   const trigger = song.tracks.find((t) => t.id === track.trigger);
   useLayoutEffect(() => {
@@ -176,7 +190,7 @@ export function Patch({ song, track, act }: { song: Song; track: Track; act: Act
           <div data-part="chain"><Box name="Notes" /></div>
           {track.nodes.map((n, i) => (
             <div key={i} className="stack">
-              <div data-part="chain"><Box name={n.name} track={track.colour} state={n.state} progress={n.progress}>{n.settings.length > 0 && knobs(i, false)}</Box></div>
+              <div data-part="chain"><Box name={n.name} selected={chosen === n.id} onPress={onBox && (() => onBox(n.id))} onOpen={onBox && (() => onBox(n.id, true))} track={track.colour} state={n.state} progress={n.progress}>{n.settings.length > 0 && knobs(i, false)}</Box></div>
               {track.controls.map((k, c) => k.moves.node === i && <div key={c} data-part="control"><Box name={k.name}>{knobs(c, true)}</Box></div>)}
               {trigger && i === track.nodes.length - 1 && <div data-part="trigger"><Box name={`Listens to ${trigger.name}`} /></div>}
             </div>
@@ -192,14 +206,16 @@ const TOOLS = ["Swing", "Humanise", "Octave up", "Octave down", "Reverse", "Snap
 export const NoteTools = ({ drums }: { drums: boolean }) => <div className="tools">{TOOLS.filter((t) => !drums || !t.startsWith("Octave")).map((t) => <Button key={t} small>{t}</Button>)}</div>;
 
 /** The editor below Clips and Sound. In Clips it edits the clip that's open, and in Sound whatever is playing. */
-export function Editor({ song, now, track, clip, act, tab, onTab }: { song: Song; now: Now; track?: Track; clip?: Clip; act: Act; tab: Tab; onTab: (tab: Tab) => void }) {
+export function Editor({ song, now, track, clip, act, tab, onTab, box, onBox }: { song: Song; now: Now; track?: Track; clip?: Clip; act: Act; tab: Tab; onTab: (tab: Tab) => void; box?: Chosen; onBox: (box?: Chosen) => void }) {
+  const lane = useRef<HTMLElement>(null);
   if (!track) return <section className="editor" aria-label="Editor"><Blank title="Nothing selected">Select a track to see its notes and its sound.</Blank></section>;
   const shown = clip ?? sounding(track, now.beat()) ?? track.clips.find((c) => c);
   const first = track.rows ? "Steps" : "Notes", at = () => (shown ? now.clipAt(track, shown) * shown.beats : 0);
   const range = () => page(song, now.beat(), 16), bars = (r: [number, number]) => barsIn(song, r);
+  const mine = box?.track === track.id ? box : undefined, panel = mine?.open ? track.nodes.find((n) => n.id === mine.id) : undefined;
   const names = [first, "Sound", "Automation", "Fills"] as const;
   return (
-    <section className="editor" aria-label={`${track.name} editor`} style={trackVars(track.colour)}>
+    <section ref={lane} className="editor" aria-label={`${track.name} editor`} style={trackVars(track.colour)}>
       <div className="bar">
         <b className="track-name">{track.name}</b>
         <Choices tabs label="What to edit" options={names} value={tab === "Notes" ? first : tab} onChoose={(t) => onTab(t === first ? "Notes" : (t as Tab))} />
@@ -209,7 +225,8 @@ export function Editor({ song, now, track, clip, act, tab, onTab }: { song: Song
       </div>
       {tab === "Notes" && <NoteTools drums={!!track.rows} />}
       {tab === "Notes" && (shown ? <Notes track={track} clip={shown} range={() => [0, shown.beats]} at={at} bars={(r) => evenBars(r, shown.bar?.length, shown.bar?.beat)} /> : <div className="lane"><Blank title="No clip yet" action={{ name: "Add a clip", onPress: () => {} }} /></div>)}
-      {tab === "Sound" && <Patch song={song} track={track} act={act} />}
+      {tab === "Sound" && (panel ? <BoxPanel track={track} node={panel} act={act} onClose={() => { onBox({ track: track.id, id: panel.id }); requestAnimationFrame(() => lane.current?.querySelector<HTMLElement>(".patch [aria-pressed=true]")?.focus()); }} />
+        : <Patch song={song} track={track} act={act} box={mine?.id} onBox={(id, open) => onBox({ track: track.id, id, open })} />)}
       {tab === "Automation" && <Automation track={track} range={range} at={now.beat} bars={bars} />}
       {tab === "Fills" && <Fills track={track} range={range} at={now.beat} bars={bars} />}
     </section>

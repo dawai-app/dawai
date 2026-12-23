@@ -4,7 +4,7 @@ import { useDial } from "../dial.ts";
 import { Drawing, drawNotes, type Note } from "../draw.tsx";
 import { colours, trackPaint, trackVars } from "../tokens.ts";
 import { Mark, type Person } from "../who.tsx";
-import { Button, keyName, useMenu, type MenuItem } from "./basic.tsx";
+import { Button, Rename, keyName, useMenu, type MenuItem } from "./basic.tsx";
 
 /** Something that will happen, and who asked for it. */
 export interface Waiting { who: Person; text: string } // "Next bar", "Stops next bar"
@@ -109,19 +109,20 @@ export interface BoxProps {
   menu?: MenuItem[]; // on Cmd+Enter or a right-click
   more?: number; // settings that aren't shown here. Pressing "4 more" opens it
   onPress?: () => void;
+  onRename?: (name: string | undefined) => string | void; // while it's being renamed where it stands. Answer with what's wrong, if anything
   onOpen?: () => void; // double-click, Enter or "4 more"
   children?: ReactNode;
 }
 
 export const failed = (state: string | undefined) => /fail|missing/i.test(state ?? "");
 
-export function Box({ name, hint, track, selected, state, progress, moved, waiting, coming, going, pick, menu: items, more, onPress, onOpen, children }: BoxProps) {
+export function Box({ name, hint, track, selected, state, progress, moved, waiting, coming, going, pick, menu: items, more, onPress, onRename, onOpen, children }: BoxProps) {
   const { props: opens, menu } = useMenu(name, items);
   const bad = failed(state), loading = progress !== undefined, wait = coming ?? going ?? waiting;
   return (<>
     <div className={"node" + (selected ? " selected" : "") + (state ? " idle" : "") + (bad ? " failed" : "") + (coming ? " coming" : "") + (going ? " going" : "")} data-pick={pick}
       style={track === undefined ? undefined : trackVars(track)}>
-      <button type="button" data-item aria-pressed={selected} disabled={pick === "cannot"} title={hint} onClick={onPress} onDoubleClick={onOpen}
+      {onRename ? <Rename label={`Name of ${name}`} name={name} onDone={onRename} /> : <button type="button" data-item aria-pressed={selected} disabled={pick === "cannot"} title={hint} onClick={onPress} onDoubleClick={onOpen}
         onKeyDown={onOpen && ((e) => { if (keyName(e) === "↩") { e.preventDefault(); onOpen(); } })} {...opens}
         aria-label={[name, state, loading && "loading", moved && "moved by a macro", wait && `${wait.who.name}: ${wait.text}`].filter(Boolean).join(", ")}>
         {moved && <i className="moved" />}
@@ -129,7 +130,7 @@ export function Box({ name, hint, track, selected, state, progress, moved, waiti
         {state && <span className="state">{state}</span>}
         {loading && <span className="state">Loading {Math.round(progress * 100)} %</span>}
         {wait && <span className={"wait" + (coming || going ? " plain" : "")}><Mark who={wait.who} />{wait.text}</span>}
-      </button>
+      </button>}
       {children && <div className="knobs">{children}</div>}
       {!!more && <Button small kind="quiet" label={`${more} more settings of ${name}`} onPress={onOpen}>{more} more</Button>}
     </div>
@@ -180,7 +181,7 @@ export function Cable({ kind, from, by, to, track, state }: {
   by?: Point[]; // corners to go round, on the way
   to: Point;
   track?: number;
-  state?: "high" | "faded" | "drawing" | "refused" | "silent";
+  state?: "high" | "faded" | "drawing" | "refused" | "silent" | "coming"; // `coming`: it's for a box that isn't there yet
 }) {
   return <path className={`cable ${kind} ${state ?? ""}`} style={track === undefined ? undefined : trackVars(track)} d={by ? cableRoute([from, ...by, to]) : cablePath(from, to, kind !== "sound")} />;
 }

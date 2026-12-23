@@ -25,7 +25,7 @@ const START: Thing[] = [
 ];
 const sound = (from: string, to: string, says = `Sound from ${from} to ${to}`): BoardCable => ({ id: `${from}>${to}`, kind: "sound", from, to, track: 3, says });
 const CABLES: BoardCable[] = [
-  sound("saw", "filter"), sound("filter", "notes"), sound("notes", "phaser"), sound("click", "phaser"), sound("phaser", "echo"), sound("echo", "room"), sound("room", "compressor"), sound("compressor", "mixer"),
+  sound("saw", "filter"), sound("filter", "notes"), sound("notes", "phaser"), sound("click", "phaser"), sound("phaser", "echo"), sound("echo", "room"), sound("room", "compressor"), sound("echo", "compressor"), sound("compressor", "mixer"),
   { id: "e>f", kind: "control", from: "envelope", to: "filter", setting: "Cutoff", says: "Envelope moves Cutoff, +24 semitones" },
   { id: "l>p", kind: "control", from: "lfo", to: "phaser", setting: "Centre", says: "LFO moves Centre, +20 %" },
   { id: "k>c", kind: "trigger", from: "listens", to: "compressor", track: 0, says: "Compressor listens to Kick" },
