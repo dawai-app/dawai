@@ -1,0 +1,17 @@
+{
+  "is": "change",
+  "change": {
+    "edit": 416,
+    "after": 415,
+    "who": "p1",
+    "date": 1798000009050,
+    "bar": 21,
+    "title": "changed Bass Cutoff from 900 Hz to 1.2 kHz",
+    "lines": ["Bass Cutoff: 900 Hz → 1.2 kHz"],
+    "group": {"first": 415, "name": "w1 drag 1", "place": 2},
+    "undoes": [],
+    "did": [{"set": "n21", "field": "set.cutoff", "was": 900, "now": 1200}]
+  },
+  "together": "changed Bass Cutoff from 400 Hz to 1.2 kHz",
+  "answer": {"ask": 3}
+}
