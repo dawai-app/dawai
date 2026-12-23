@@ -345,8 +345,13 @@ fn a_late_recording_moves_an_agents_edit_to_the_next_line() {
     assert_eq!(landed.edits, [now.number]);
     let told: Vec<News> = t.stage.take_news();
     assert_eq!(told.len(), 2);
-    for asked in [agents, gone_by] {
-        assert_eq!(t.lands(&asked), Some((7 * BAR, 7 * SAMPLES)));
+    for asked in [&agents, &gone_by] {
+        assert_eq!(t.lands(asked), Some((7 * BAR, 7 * SAMPLES)));
+    }
+    // Wherever it goes now, the one whose bar has gone by stays with the next bar.
+    t.stage.jump(Ticks(9 * BAR + 100));
+    for asked in [&agents, &gone_by] {
+        assert_eq!(t.lands(asked).unwrap().0, 10 * BAR);
     }
 }
 

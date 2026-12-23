@@ -45,10 +45,14 @@ impl Stage {
         }
     }
 
-    /// The moment for something whose own has gone by while its recording was loading.
-    pub(crate) fn work_out_late(&self, asked: When, clips: &[Id]) -> Option<Ticks> {
+    /// The moment for something whose own has gone by while its recording was loading, and whether the bar it asked
+    /// for has gone by too, so that it's the next bar.
+    pub(crate) fn work_out_late(&self, asked: When, clips: &[Id]) -> (Option<Ticks>, bool) {
         let next_bar = || Some(self.clock.next_line(Line::Bar, self.now().running));
-        self.work_out(asked, clips).unwrap_or_else(|_| next_bar())
+        match self.work_out(asked, clips) {
+            Ok(moment) => (moment, false),
+            Err(_) => (next_bar(), true),
+        }
     }
 
     /// The first time the song is at or past a place.
@@ -101,7 +105,8 @@ impl Stage {
                 }
                 at
             };
-            let moment = match item.asked {
+            let asked = if item.missed { When::Bar } else { item.asked };
+            let moment = match asked {
                 When::Now => Some(running),
                 When::Beat => Some(self.clock.next_line(Line::Beat, running)),
                 When::Bar | When::FourBars => Some(after(bars_to_go())),

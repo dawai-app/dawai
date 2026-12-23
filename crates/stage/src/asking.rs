@@ -48,6 +48,7 @@ impl Stage {
             tracks: tracks.into_iter().collect(),
             clips,
             moment,
+            missed: false,
             due: asked == When::Now || come,
             lacks: Lacks::default(),
         };
@@ -150,6 +151,7 @@ impl Stage {
             tracks: about.tracks(),
             clips,
             moment: if due { Some(now) } else { moment },
+            missed: false,
             due,
             lacks: Lacks::default(),
         };

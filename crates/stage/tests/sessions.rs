@@ -21,8 +21,8 @@ const RATE: f64 = 48_000.0;
 type Counts = BTreeMap<String, u64>;
 
 /// Sessions that once found a fault the others hadn't. They're always tried.
-const FOUND: [u64; 10] = [
-    1_266, 1_520, 4_197, 7_160, 8_287, 8_514, 16_220, 17_631, 25_872, 33_214,
+const FOUND: [u64; 11] = [
+    1_266, 1_520, 4_197, 7_160, 8_287, 8_514, 16_220, 17_631, 25_872, 33_214, 100_142,
 ];
 
 #[test]
@@ -104,6 +104,8 @@ struct Session {
     gone: BTreeSet<u64>,
     /// What undid an edit that they land together with, at that one's moment.
     beside: BTreeSet<u64>,
+    /// These asked for a bar that went by while their recording loaded.
+    missed: BTreeSet<u64>,
     cues: BTreeSet<u64>,
     /// What each waiting cue is about.
     cued: BTreeMap<u64, Id>,
@@ -130,6 +132,7 @@ impl Session {
             landed: BTreeSet::new(),
             gone: BTreeSet::new(),
             beside: BTreeSet::new(),
+            missed: BTreeSet::new(),
             cues: BTreeSet::new(),
             cued: BTreeMap::new(),
             loaded: BTreeSet::new(),
@@ -309,7 +312,10 @@ impl Session {
             };
             let bars = old.lands.map_or(1, |at| before.bars_to_go(at.running));
             let sound = self.stage.sound();
-            let moment = after.moment(line.asked, Some(bars), about, sound, &self.launched);
+            // A bar that went by while a recording loaded became the next bar, and stays that.
+            let missed = self.missed.contains(&line.number);
+            let asked = if missed { When::Bar } else { line.asked };
+            let moment = after.moment(asked, Some(bars), about, sound, &self.launched);
             let lands = line.lands.map(|at| at.running);
             assert_eq!(Ok(lands), moment, "{old:?}\nnow {line:?}");
         }
@@ -794,6 +800,20 @@ impl Session {
             let moment = next(line.asked).or(next(When::Bar)).unwrap();
             assert_eq!(moment.map(|at| at.0), Some(course.running), "{line:?}");
         }
+        for late in news
+            .iter()
+            .filter(|n| matches!(n.what, Told::Moved { from: None, .. }))
+        {
+            let line = waiting.iter().find(|w| w.number == late.number);
+            let about = self.clips.get(&late.number);
+            if let (Some(line), Some(about)) = (line, about) {
+                let own = course.moment(line.asked, None, about, &sound, &self.launched);
+                match own {
+                    Ok(_) => self.missed.remove(&line.number),
+                    Err(()) => self.missed.insert(line.number),
+                };
+            }
+        }
         self.landed_now(landed.as_ref(), counts);
         for news in self.stage.take_news() {
             if let Told::Moved { from: None, to } = news.what {
@@ -803,7 +823,8 @@ impl Session {
                 if let (Some(line), Some(about), None) = (line, about, &landed) {
                     let (course, sound) = (self.course(), self.stage.sound());
                     let next = |when| course.moment(when, None, about, sound, &self.launched);
-                    let expected = next(line.asked).or(next(When::Bar));
+                    let own = next(line.asked);
+                    let expected = own.or(next(When::Bar));
                     assert_eq!(Ok(to.map(|at| at.running)), expected, "{line:?}");
                 }
                 let what = "a late recording got a new moment";

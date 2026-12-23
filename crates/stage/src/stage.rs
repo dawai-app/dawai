@@ -50,6 +50,8 @@ pub(crate) struct Item {
     pub who: Who,
     pub person: bool,
     pub asked: When,
+    /// The bar it asked for went by while its recording was loading, so it's for the next bar instead.
+    pub missed: bool,
     /// What a cue is called. An edit has none: the song has its title.
     pub cue: Option<String>,
     pub tracks: Vec<Id>,
@@ -208,11 +210,12 @@ impl Stage {
         let now = self.now().running;
         for number in late {
             let item = &self.queue[&number];
-            let moment = self.work_out_late(item.asked, &item.clips);
+            let (moment, missed) = self.work_out_late(item.asked, &item.clips);
             let (from, to) = (None, moment.map(|at| self.clock.place(at)));
             let who = item.who.clone();
             let item = self.queue.get_mut(&number).expect("it's in the queue");
-            (item.moment, item.due) = (moment, moment.is_some_and(|at| at <= now));
+            (item.moment, item.missed) = (moment, missed);
+            item.due = moment.is_some_and(|at| at <= now);
             self.tell(&who, number, Told::Moved { from, to });
         }
         self.settle_what_is_due(true)
