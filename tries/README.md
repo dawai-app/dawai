@@ -434,6 +434,13 @@ Next come try 4 without macros, and then the five open requests: string, pad, bi
 
 Written on 23 December 2026, on epic-lead-6's word, before it. After the next modules are in, the same six requests go to new agents once more, with two new ones beside them. **The people's words and the way of judging stay as they are.**
 
+**The plan,** from epic-lead-6 on 23 December 2026, agreed with the coordinator:
+1. One rehearsal on 631e95b: how long `hear` takes in our setup, and whether a helper's call could run out of time.
+2. When #516 is in main (macros, `wait`, the new instructions, "Main" as a name): try 4 with its whole sentence, "and a macro or two on top" included, and then 4-next. Try 4 starts in the test song, as it was first planned, because 4-next begins with what it made. **It isn't a repeat of the first try 4:** by now there are `hear`, Tone and new instructions. The judging of the macros is what was written down before.
+3. The second round, eight requests on one commit: synth, string, pad, bird, radio, reese, a bell, and the one only epic-lead-6 knows. It starts when Room and Drive are in as well, or without them if they aren't by 10:00 UTC on 24 December.
+
+**In `tries/brief`,** "synth" is the sentence of the first round's try 4, without macros and in an empty song. "4" is now the whole sentence. The first round's text of try 4 can still be printed from 09462de.
+
 **How much we check beforehand,** from the coordinator through epic-lead-6 on 23 December 2026: one rehearsal per try, and none if only words changed. A run is repeated only when its result is unclear. The judging is still written down first, and we still say what a try doesn't show. Anything that could get suddenly loud goes to epic-lead-1 at once.
 
 **Two things will differ: the new modules and the instructions.** architect-5 has added to the instructions how to take a sound apart, what can move a setting, how to set the key, and telling the person what dawai was missing. That text isn't final and isn't in main yet. **So the second round measures dawai as a whole,** and a better result can't be put down to the modules alone. What the agents themselves say they missed still shows what the modules did. The coordinator agrees.
@@ -462,7 +469,7 @@ We also write down whether each agent used `hear`, and whether it changed anythi
 
 The third is what tells a bell from a plucked string. As with the others, all of them is a yes, all but one is partly, and fewer is a no. They can't say whether it's a good bell.
 
-**Try 4 starts in an empty song on purpose next time,** as epic-lead-6 decided, so that the two rounds can be compared. That's one word more in the message than in the first round's text: its start line ends in `start new` and not in `start`. The first round in fact ran that way too, because `new` was added by mistake when it was sent. **To do when the second round is prepared:** change try 4's song in `tries/brief` from test to new. It isn't changed yet, so that the first round's text can still be printed.
+**Try 4 starts in an empty song on purpose next time,** as epic-lead-6 decided, so that the two rounds can be compared. That's one word more in the message than in the first round's text: its start line ends in `start new` and not in `start`. The first round in fact ran that way too, because `new` was added by mistake when it was sent. `tries/brief synth` prints it.
 
 ## How the open requests are judged
 
