@@ -5,7 +5,7 @@ import {
 } from "../look/index.ts";
 import { Editor } from "./editor.tsx";
 import type { Keeping, Kept } from "./kept.ts";
-import { closes, notYet, onRows, pitches, sounding, unheard, type Act, type Clip, type Node, type Now, type Song, type Tall, type Track } from "./model.ts";
+import { closes, lineOf, notYet, onLine, onRows, pitches, sounding, unheard, type Act, type Clip, type Node, type Now, type Song, type Tall, type Track } from "./model.ts";
 import type { Opened, Part, Slots } from "./slot.ts";
 import { openSound, useBox } from "./tabs/sound.tsx";
 
@@ -108,14 +108,17 @@ function SoundRow({ song, now, act, track: t, selected, kept, onSelect }: { song
         }} />
       </button>
       <div className="row-nodes" role="group" aria-label={`${t.name}: sound`} {...arrows}>
-        {t.nodes.map((n, i) => <div key={n.id} data-node={i}><Box selected={selected && box === n.id} onOpen={() => onSelect(n.id, true)} menu={boxMenu(act, t.id, n, () => onSelect(n.id, true), () => rename(n.id))}
+        {onLine(t).map(({ node: n, at: i, inside }) => <div key={n.id} data-node={i}><Box selected={selected && box === n.id} onOpen={() => onSelect(n.id, true)} menu={boxMenu(act, t.id, n, () => onSelect(n.id, true), () => rename(n.id))}
           onRename={renaming === n.id ? (name) => closes(name && name !== n.name ? act.renameBox(t.id, n.id, name) : undefined, () => rename(undefined)) : undefined}
-           name={n.name} track={t.colour} state={n.state} progress={n.progress} moved={song.macros.some((m) => m.moves.some((v) => v.track === t.id && v.node === i))} onPress={() => onSelect(n.id)} /></div>)}
+           name={n.name} track={t.colour} state={n.state ?? failedIn(inside)} progress={n.progress} moved={song.macros.some((m) => m.moves.some((v) => v.track === t.id && lineOf(t, v.node) === i))} onPress={() => onSelect(n.id)} /></div>)}
       </div>
       <div className="out"><Level along="right" name={`${t.name} level`} value={t.level} text={t.levelText} meter={now.meter?.(t.id)} muted={t.muted} clipped={t.clipped} onSeen={() => act.seen(t.id)} onTurn={(v) => act.level(t.id, v)} /></div>
     </div>
   );
 }
+
+/** What's wrong in a Notes box, when what's in it isn't there to say so. */
+const failedIn = (inside: Node[]) => { const many = inside.filter((n) => failed(n.state)).length; return many ? `${many} failed` : undefined; };
 
 /** What can be done with a box from its row. Connecting it and moving it are for the patch, where there's room to see it. */
 const boxMenu = (act: Act, track: string, n: Node, open: () => void, rename: () => void): MenuItem[] => [
@@ -178,7 +181,9 @@ function SoundCables({ song, now, selected, macroAt }: { song: Song; now: Now; s
         const middle = k ? k.top + k.height / 2 : 0;
         if (!k || !column || middle < column.top || middle > column.bottom) return;
         const others = song.macros.length - 1, x = column.right + 2 + (others - i) * Math.min(4, 10 / Math.max(1, others));
-        for (const to of m.moves) {
+        // One cable to each box, however much it moves in there.
+        const ends = new Map(m.moves.flatMap((to) => { const t = song.tracks.find((o) => o.id === to.track), node = t ? lineOf(t, to.node) : -1; return node < 0 ? [] : [[`${to.track} ${node}`, { track: to.track, node }]]; }));
+        for (const to of ends.values()) {
           const n = part(to.track, `[data-node="${to.node}"]`);
           if (!n) continue;
           const y = gap(to.track, m.id), end = n.left + n.width / 2;
@@ -187,7 +192,7 @@ function SoundCables({ song, now, selected, macroAt }: { song: Song; now: Now; s
         }
       });
       for (const t of song.tracks) {
-        const heard = song.tracks.find((o) => o.id === t.trigger), n = part(t.id, `[data-node="${t.nodes.length - 1}"]`), out = heard && part(heard.id, ".out");
+        const heard = song.tracks.find((o) => o.id === t.trigger), n = part(t.id, `[data-node="${lineOf(t, t.listens ?? t.nodes.length - 1)}"]`), out = heard && part(heard.id, ".out");
         if (!heard || !n || !out) continue;
         const x = out.left - 14 - listened.indexOf(heard) * 4, y = gap(t.id, heard.id), end = n.right - 12;
         found.push({ kind: "trigger", track: heard.colour, state: pointed !== undefined ? "faded" : sounding(heard, now.beat()) ? undefined : "silent",

@@ -1,9 +1,9 @@
 //! The outline: the whole song in one reply, so that an agent that has nothing else knows what's here.
-use super::page::LONGEST;
+use super::page::{LONGEST, quoted};
 use super::values::Reading;
 use crate::about::{
-    MOST_LISTED, counted, few, in_order, info, inside, listed, shown_name, time_in, timeline,
-    title_of,
+    MOST_LISTED, counted, few, in_order, info, inside, listed, shortened, shown_name, time_in,
+    timeline, title_of,
 };
 use crate::places::Bars;
 use crate::seen::Seen;
@@ -18,8 +18,21 @@ const FOR_CHANGES: usize = 3_000;
 const ONE_CHANGE: usize = 500;
 /// The most things that are waiting it lists.
 const MOST_WAITING: usize = 10;
+/// The most characters for them.
+const FOR_WAITING: usize = 1_500;
+/// The most for everything before the tracks. Macros and what else is around them get what's left of it.
+const FOR_THE_START: usize = 6_500;
+/// The least that's left of it for them.
+const FOR_AROUND: usize = 500;
+/// What a line of it has besides what it lists, at most.
+const AROUND_A_LIST: usize = 100;
+/// The most for who changed something and what they call it, and for what's in a line about the song itself.
+const ONE_TITLE: usize = 300;
+const ONE_LINE: usize = 600;
 /// Kept free for saying which tracks are missing.
 const FOR_THE_REST: usize = 1_300;
+/// How long the list of names in that can get.
+const MOST_NAMES: usize = 900;
 
 /// What others did, and the number of the last change that's in it. Nothing if they did nothing.
 pub struct News {
@@ -35,7 +48,7 @@ pub fn news(reading: &Reading, seen: &Seen, me: &Who) -> News {
     for change in &changes {
         let line = one_change(reading, change);
         length += line.chars().count() + 1;
-        if length > FOR_CHANGES {
+        if length > FOR_CHANGES && !lines.is_empty() {
             break;
         }
         lines.push(line);
@@ -58,7 +71,8 @@ pub fn news(reading: &Reading, seen: &Seen, me: &Who) -> News {
 /// `#12 Robin: a darker bass. Bass Cutoff: 900 Hz → 400 Hz`
 fn one_change(reading: &Reading, change: &Change) -> String {
     let who = (reading.room.name_of)(&change.by.who);
-    let mut text = format!("#{} {who}: {}", change.number, title_of(change));
+    let text = format!("#{} {who}: {}", change.number, title_of(change));
+    let mut text = shortened(&text, ONE_TITLE);
     // With one line, dawai's own title says the same.
     if change.by.title.is_some() || change.lines.len() > 1 {
         for (n, line) in change.lines.iter().enumerate() {
@@ -85,7 +99,9 @@ pub fn outline(
     is_first: bool,
     bars: Option<(Ticks, Ticks)>,
 ) -> String {
-    let mut start = vec![head(reading, me).join("\n")];
+    let head = head(reading, me).into_iter();
+    let head: Vec<String> = head.map(|line| shortened(&line, ONE_LINE)).collect();
+    let mut start = vec![head.join("\n")];
     if !news.text.is_empty() {
         start.push(format!(
             "Changed by others since you last looked:\n{}",
@@ -98,7 +114,9 @@ pub fn outline(
     if !waiting.is_empty() {
         start.push(format!("Waiting to land:\n{}", waiting.join("\n")));
     }
-    let around = around_the_tracks(reading);
+    let length: usize = start.iter().map(|part| part.chars().count() + 2).sum();
+    let room = FOR_THE_START.saturating_sub(length).max(FOR_AROUND);
+    let around = around_the_tracks(reading, room);
     if !around.is_empty() {
         start.push(around.join("\n"));
     }
@@ -117,11 +135,11 @@ pub fn outline(
     // Clips go first: then each track only says how many it has.
     let short = all(false);
     let without = format!(
-        "{}\n\nThe clips are left out, because this is too long for one reply. look {{\"at\": [\"{}\"]}} shows a track's.",
+        "{}\n\nThe clips are left out, because this is too long for one reply. look {{\"at\": [{}]}} shows a track's.",
         whole(&short),
         tracks
             .first()
-            .map_or("main".into(), |id| reading.names.name(*id)),
+            .map_or("\"main\"".into(), |id| quoted(&reading.names.name(*id))),
     );
     if !long(&without) {
         return without;
@@ -137,11 +155,11 @@ pub fn outline(
         .map(|id| reading.names.name(*id))
         .collect();
     format!(
-        "{}\n\nCut here, because this is too long for one reply. {} left out: {}. look {{\"at\": [\"{}\"]}} shows one.",
+        "{}\n\nCut here, because this is too long for one reply. {} left out: {}. look {{\"at\": [{}]}} shows one.",
         whole(&short[..fits]),
         counted(left.len(), "track"),
-        listed(&left),
-        left.first().map_or("", |name| name),
+        shortened(&listed(&left), MOST_NAMES),
+        left.first().map_or(String::new(), |name| quoted(name)),
     )
 }
 
@@ -221,10 +239,15 @@ pub fn ends(reading: &Reading, clip: Id) -> Option<Ticks> {
 /// One line for each change that isn't heard yet.
 pub fn waiting(reading: &Reading) -> Vec<String> {
     let all = &reading.waiting;
+    let mut length = 0;
     let lines = all.iter().take(MOST_WAITING).map(|one| waits(reading, one));
+    let lines = lines.take_while(|line| {
+        length += line.chars().count() + 1;
+        length <= FOR_WAITING
+    });
     let mut lines: Vec<String> = lines.collect();
-    if all.len() > MOST_WAITING {
-        lines.push(format!("and {} more", all.len() - MOST_WAITING));
+    if all.len() > lines.len() {
+        lines.push(format!("and {} more", all.len() - lines.len()));
     }
     lines
 }
@@ -257,41 +280,63 @@ fn waits(reading: &Reading, one: &Waiting) -> String {
     let change = room.stage.song().change(one.number);
     // A cue is waiting too, and isn't a change.
     let title = change.map_or_else(|| one.title.clone(), title_of);
-    format!("#{} {who}: {title}, {when}", one.number)
+    let title = shortened(&format!("#{} {who}: {title}", one.number), ONE_TITLE);
+    format!("{title}, {}", shortened(&when, ONE_TITLE))
 }
 
-/// Macros, sections, rows and samples: a line for each sort there is.
-fn around_the_tracks(reading: &Reading) -> Vec<String> {
+/// Macros, sections, rows and samples: a line for each sort there is, and no more characters than `room`.
+fn around_the_tracks(reading: &Reading, mut room: usize) -> Vec<String> {
     let song = reading.song;
-    let mut lines = vec![];
-    // `at` is what shows all of them, if there are too many for a line.
-    let add = |lines: &mut Vec<String>, name: &str, at: &str, all: Vec<String>| {
-        let more = match all.len() > MOST_LISTED {
-            true => format!(": look {{\"at\": [\"{at}\"]}}"),
-            false => String::new(),
-        };
-        if !all.is_empty() {
-            lines.push(format!("{name}: {}{more}", listed(&all)));
-        }
-    };
-    let macros = inside(song, Id::SONG, Kind::Node).map(|id| knob(reading, id));
-    add(&mut lines, "Macros", "macros", macros.collect());
-    add(&mut lines, "Sections", "song", sections(reading));
-    let rows = in_order(song, Kind::Row).into_iter();
-    add(
-        &mut lines,
-        "Rows of the grid",
-        "song",
-        rows.map(|id| reading.short(id)).collect(),
-    );
-    // Nothing can be launched yet, and "in Row 1" would sound as if it's heard.
-    if let Some(rows) = lines.last_mut().filter(|line| line.starts_with("Rows ")) {
-        rows.push_str(". Nothing in the grid is playing.");
-    }
     let of = |kind| song.of(kind).map(|(id, _)| reading.short(id)).collect();
-    add(&mut lines, "Samples", "samples", of(Kind::Sample));
-    add(&mut lines, "Players", "song", of(Kind::Player));
+    let macros = inside(song, Id::SONG, Kind::Node).map(|id| knob(reading, id));
+    let rows = in_order(song, Kind::Row).into_iter();
+    let rows = rows.map(|id| reading.short(id)).collect();
+    // `at` is what shows all of them, if there are too many for a line.
+    let sorts: [(&str, &str, Vec<String>); 5] = [
+        ("Macros", "macros", macros.collect()),
+        ("Sections", "song", sections(reading)),
+        ("Rows of the grid", "song", rows),
+        ("Samples", "samples", of(Kind::Sample)),
+        ("Players", "song", of(Kind::Player)),
+    ];
+    let mut lines = vec![];
+    for (n, (name, at, all)) in sorts.iter().enumerate() {
+        if all.is_empty() {
+            continue;
+        }
+        let share = room / (sorts.len() - n);
+        let mut line = format!(
+            "{name}: {}",
+            some_of(all, at, share.saturating_sub(AROUND_A_LIST))
+        );
+        // Nothing can be launched yet, and "in Row 1" would sound as if it's heard.
+        if *name == "Rows of the grid" {
+            line.push_str(". Nothing in the grid is playing.");
+        }
+        room = room.saturating_sub(line.chars().count() + 1);
+        lines.push(line);
+    }
     lines
+}
+
+/// `Energy, Space and 3 more: look {"at": ["macros"]}`: as many as fit in this many characters.
+fn some_of(all: &[String], at: &str, most: usize) -> String {
+    let mut length = 0;
+    let fits = all.iter().take(MOST_LISTED).take_while(|one| {
+        length += one.chars().count() + 2;
+        length <= most
+    });
+    let fits = fits.count();
+    let more = format!(": look {{\"at\": [\"{at}\"]}}");
+    match all.len() - fits.max(1) {
+        // The first is too long by itself.
+        0 if fits == 0 => format!("{}{more}", shortened(&all[0], most.max(1))),
+        left if fits == 0 => {
+            format!("{} and {left} more{more}", shortened(&all[0], most.max(1)))
+        }
+        0 => all.join(", "),
+        left => format!("{} and {left} more{more}", all[..fits].join(", ")),
+    }
 }
 
 /// `Verse (s5) from 17|1`
