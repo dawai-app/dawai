@@ -1,6 +1,9 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useArrows } from "./arrows.ts";
 
+/** Spread it on a part of the window that can be read but not used for now. Say why nearby. */
+export const off = (yes: boolean | undefined) => (yes ? { inert: true, "data-off": true } : {});
+
 /** `main`: the one bright button in its area. `quiet`: no background until pointed at. `alarm`: recording. */
 export function Button({ kind = "plain", small, on, keys, disabled, label, onPress, children, ...rest }: {
   kind?: "plain" | "main" | "quiet" | "alarm";

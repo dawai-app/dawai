@@ -1,8 +1,20 @@
 # How to write a node
 
-A node is anything that makes, changes or controls sound. **Each one is a single file in the nodes folder.** Nothing else has to be edited: no list, panel, tool or save code. Copy one of the two examples below.
+A node is anything that makes, changes or controls sound. **Each one is a single file in the nodes folder,** `crates/nodes/src/all/`. Nothing else has to be edited: no list, panel, tool or save code. Copy the example nearest to what you want.
 
-**This is a starting point.** Both examples build and pass their tests, against a small stand-in for the kit. The chief architect can change the format. The idea has to stay: one file, with everything else made from it. Once the real kit exists, this page has to match it.
+The chief architect settled this. Every example here builds and passes its tests, against a stand-in for the kit. Once the real kit exists, this page has to match it.
+
+| To write | Start from |
+|---|---|
+| A control that moves by itself | **LFO,** below |
+| An effect, with a trigger or a number to show | **Compressor,** below |
+| A sound that plays notes, and a setting another sound can move | [saw.rs](evidence/experiments/example-nodes/nodes/src/all/saw.rs) |
+| A control that has to be right for every sample | [envelope.rs](evidence/experiments/example-nodes/nodes/src/all/envelope.rs) |
+| An effect with a setting that moves fast | [filter.rs](evidence/experiments/example-nodes/nodes/src/all/filter.rs) |
+| Something that plays recordings, with a list | [sampler.rs](evidence/experiments/example-nodes/nodes/src/all/sampler.rs) |
+| Something with one recording, and its own random numbers | [grains.rs](evidence/experiments/example-nodes/nodes/src/all/grains.rs) |
+| An effect that makes the sound late | [limiter.rs](evidence/experiments/example-nodes/nodes/src/all/limiter.rs) |
+| An effect with a switch drawn on the timeline | [stutter.rs](evidence/experiments/example-nodes/nodes/src/all/stutter.rs) |
 
 ## A control: the LFO
 
@@ -20,36 +32,38 @@ node! {
         shape: Choice(Shape) = Shape::Sine, "The shape of each cycle.";
         cycle: Beats(0.0625..64.0) = 4.0, "How long one cycle lasts.";
         start: Percent(0.0..100.0) = 0.0, "How far into the cycle it begins.";
+        depth: Percent(0.0..100.0) = 100.0, "How much of the movement comes through.";
     }
 }
 
 /// What it remembers between blocks.
-struct State<const V: usize> {
-    phase: Wide<V>,
+pub struct State<const V: usize> {
+    turning: Turning<V>,
 }
 
 impl<const V: usize> Node<V> for State<V> {
-    type Settings = Settings<V>;
+    type Settings<'a> = Settings<'a, V>;
 
     fn new(_: SampleRate) -> Self {
-        State { phase: Wide::ZERO }
+        State { turning: Turning::new() }
     }
 
     fn run(&mut self, set: &Settings<V>, io: &mut Io<V>) {
-        // Normally carry on from where it was, so changing `cycle` never makes it jump.
-        // After a start or a jump, work it out from the beat, so it lines up with the music.
-        let cycle = set.cycle.end();
-        let carry_on = self.phase + io.beats / cycle;
-        let line_up = io.age / cycle;
-        self.phase = io.started.pick(line_up, carry_on).fract();
-
-        let x = (self.phase + set.start.end() / 100.0).fract();
-        io.control = match set.shape {
+        // Worked out from the beat, so it never drifts. Changing `cycle` doesn't make it jump.
+        let turn = self.turning.turn(io, set.cycle.end());
+        let x = (turn + set.start.end() / 100.0).fract();
+        let shape = match set.shape.end() {
             Shape::Sine => (x * TAU).sin(),
             Shape::Triangle => 1.0 - ((x + 0.25).fract() - 0.5).abs() * 4.0,
             Shape::Saw => x * 2.0 - 1.0,
             Shape::Square => x.below(0.5).pick(Wide::ONE, -Wide::ONE),
         };
+        io.control = shape * set.depth.end() / 100.0;
+    }
+
+    /// A new note begins on a voice that played another one.
+    fn clear(&mut self, which: Which<V>) {
+        self.turning.clear(which);
     }
 }
 
@@ -58,7 +72,16 @@ fn lines_up_with_the_beat() {
     let lfo = Try::node("lfo").set("cycle", 4.0);
     assert_near(lfo.control_at_beat(1.0), 1.0); // a quarter of the way: the top
     assert_near(lfo.control_at_beat(3.0), -1.0); // three quarters: the bottom
-    assert_near(lfo.jump_to(101.0).control_at_beat(101.0), 1.0); // the same after a jump
+    assert_near(lfo.jump_to(1_000_001.0).control_at_beat(1_000_003.0), -1.0); // as exact after days of music
+}
+
+#[test]
+fn never_drifts_or_jumps() {
+    let lfo = Try::node("lfo").set("cycle", 4.0);
+    let long = lfo.play(1200.0).control; // ten minutes, played all the way through
+    assert_near(*long.last().unwrap(), 0.0); // where it's steepest, so 3 ms out would show
+    let changed = lfo.then(5.0, "cycle", 1.5).play(12.0).control;
+    assert!(changed.windows(2).all(|w| (w[1] - w[0]).abs() < 0.02));
 }
 ```
 
@@ -81,16 +104,19 @@ node! {
         release:   Ms(5.0..2000.0)   = 120.0, "How quickly it lets go.";
         makeup:    Db(0.0..24.0)     = 0.0,   "Turns the result back up.";
     }
+    shows: {
+        turned_down: Db, "How far it's turning down now.";
+    }
 }
 
-struct State<const V: usize> {
+pub struct State<const V: usize> {
     rate: SampleRate,
     /// How far it's turned down now, in dB.
     cut: Wide<V>,
 }
 
 impl<const V: usize> Node<V> for State<V> {
-    type Settings = Settings<V>;
+    type Settings<'a> = Settings<'a, V>;
 
     fn new(rate: SampleRate) -> Self {
         State { rate, cut: Wide::ZERO }
@@ -108,6 +134,11 @@ impl<const V: usize> Node<V> for State<V> {
             self.cut = self.cut + (want - self.cut) * speed;
             io.sound[i] = io.sound[i] * (set.makeup.at(i) - self.cut).from_db();
         }
+        io.show(Shows::turned_down, self.cut);
+    }
+
+    fn clear(&mut self, which: Which<V>) {
+        self.cut.clear(which);
     }
 }
 
@@ -117,49 +148,104 @@ fn the_trigger_turns_the_sound_down() {
     assert_near(quiet.level(), 0.05); // below the threshold: untouched
     let pushed = quiet.trigger(1.0); // 18 dB over, at 4:1
     assert_near(pushed.level(), 0.05 * 10f32.powf(-13.5 / 20.0));
+    assert_near(pushed.play(4.0).shown[0], 13.5);
 }
 ```
 
-## What the description gives you
+## The description
 
-From the `node!` part alone, dawai makes the panel, what `find` tells agents, automation, saving, range checks and most tests. An agent asking about the LFO sees:
+From the `node!` part alone, dawai makes the panel, what `find` tells agents, automation, saving, range checks and most tests. In this order:
 
-```
-lfo   gives Control
-Moves a setting up and down in a repeating shape.
-  shape   Sine, Triangle, Saw, Square   Sine   The shape of each cycle.
-  cycle   Beats 0.0625 to 64            4      How long one cycle lasts.
-  start   Percent 0 to 100              0      How far into the cycle it begins.
-```
+| Part | What it says |
+|---|---|
+| `id`, `name`, `about` | `id` is saved in songs, so it never changes. `name` can |
+| `takes` | Any of `sound`, `trigger` and `notes` |
+| `gives` | `Sound`, `Control`, or `Control(fast)` for one that gives a value for every sample |
+| `runs: Once` | Only for a node that would be wasteful inside a Notes box, such as an echo. Leave it out otherwise |
+| `delays: 3.0 ms` | Only if its sound comes out late. Everything else is kept in time with it. It stays the same whatever the settings, and while the node is off |
+| `settings` | Each has a unit, a range, a starting value and one plain line of help. `fast` after the range lets a sound move it |
+| `list` | One setting that's a list, such as a sampler's recordings. Its values can be set, not moved |
+| `shows` | Numbers it sends to its panel. They can be dropped, and never go in the song |
+| `test_with` | What to set so that the shared tests hear it work, such as `hold` for a stutter |
 
-## Rules
+**Once a node is in main, its settings' starting values never change,** nor do its ids. A song stores only what was set, so an old song would sound different. To start new songs elsewhere, change the sound that uses the node.
 
-**The description**
-- `id` is saved in songs, so it never changes. `name` can.
-- Every setting has a unit, a range, a starting value and one plain line of help.
-- **Numbers are always in the real unit.** 4 beats is 4 in the file, in the song, on the panel and to an agent. Nothing is secretly 0 to 1.
-- A choice, such as a shape, can be set but not added to.
+**Numbers are always in the real unit.** 4 beats is 4 in the file, in the song, on the panel and to an agent. Nothing is secretly 0 to 1.
 
-**The code**
-- `State` holds what the node remembers. `run` handles one block of 32 samples.
-- **`Wide` is one number for each voice.** Write the maths once and it works for one voice or eight. The patch decides whether a node runs for each voice or once for the whole instrument, so the file doesn't mention it.
-- `set.cycle.end()` is a setting's value at the end of the block. `set.ratio.at(i)` is its value at one sample, sliding smoothly. Controls use the first, sound uses the second.
-- Automation, LFOs and macros are already included in those values. A node never knows what's moving it.
-- **A control gives a number from −1 to 1.** How far that moves something is set on the connection, for example "+7 semitones".
-- `io.started` marks voices that begin in this block. `io.age` is how many beats since the note began, or the position in the song for a whole instrument.
+**The unit says everything about how a setting behaves,** so there's one table to follow and no rule per setting:
+
+| Unit | Written | A cable moves it by | Scale |
+|---|---|---|---|
+| `Hz` | 800 Hz, 1.2 kHz | semitones: `+7 st` | by octaves |
+| `Semitones` | +7 st | semitones | even |
+| `Db` | −6 dB | dB | even |
+| `Level` | −6 dB, and its lowest is "off" | dB | even |
+| `Percent` | 35 % | points: `+20 %` | even |
+| `Ms` | 120 ms, 1.5 s | times, always above 0: `x2`, `x0.5` | by doubling |
+| `Beats` | 0.5 beats, 2 beats. A beat here is always a quarter note | times | by doubling |
+| `Ratio` | 4:1 | times | by doubling |
+| `Count` | 3 | whole steps | even |
+| `Pitch` | C1 | can only be set | by note |
+| `Choice`, `Switch`, `Sample`, and `Text` in a list | its name | can only be set | – |
+
+- **A range in `Hz`, `Ms`, `Beats` or `Ratio` can't start at 0,** because doubling 0 goes nowhere. The build stops and says so. For "none", start at something too short to notice, such as 0.1 ms.
+- The kit rounds a `Count` after everything that moves it, so a node only gets whole numbers. So a `Count` can't be `fast`, and the build says so.
+- A `Sample` can be a setting or be in a list. Either way it's `None` while nothing is chosen or it's still loading: be silent.
+- Knobs, ramps, straight lines in automation and cables all follow the scale. So a ramp from 100 Hz to 6,400 Hz passes 800 Hz halfway.
+- A setting whose range crosses zero has its centre there.
+- **`Level` reaches the node as a multiplier,** 0 when it's off, so silence is really silent. `Db` reaches it in dB.
+
+## The code
+
+- `State` holds what the node remembers. `new` is the only place memory is reserved. `run` handles one block of 32 samples.
+- **`Wide` is one number for each voice.** Write the maths once and it works for one voice or eight. Whether a node is inside a Notes box decides which, so the file doesn't mention it.
+- **Settings.** `set.ratio.at(i)` is the value at one sample, sliding smoothly. `set.cycle.end()` is the value at the end of the block. Automation, LFOs and macros are already in both: a node never knows what's moving it.
+- **Switches and choices change on the exact sample,** with `.at(i)`. Inside a Notes box they change at the start of the block, up to 0.7 ms early, so a note starting right on the change has the new value. Where a wait of under a millisecond doesn't matter, as with an LFO's shape, `.end()` is enough. A number that steps slides over one block, under a millisecond, so it doesn't click.
+- **A control gives a number from −1 to 1,** in `io.control`, or in `io.controls[i]` if it's fast. How far that moves something is on the cable. **A control that moves by itself has a `depth`,** so that something else can move how much it does.
+- **Notes.** `io.note` has the `number` of the key that was played, the `pitch` in semitones with glides already in it, the `velocity` from 0 to 1, whether it's `held`, and `luck`, a random number that stays the same for the whole note. `io.started` marks voices whose note begins in this block. Outside a Notes box, all of this follows the newest note. Choose a recording by `number`, and play it at `pitch`.
+- **A note starts on the exact sample without the node doing anything.** The engine runs a voice from its own start and puts the result in the right place.
+- **Letting go is known at the next block,** at most 0.7 ms late, counted from the note's own start. So it's the same every time.
+- **A voice is used again for later notes, so a node must forget the last one.** Do that in `clear`. The engine calls it before every new note inside a Notes box, once the old note has faded. It isn't called, and `io.started` isn't set, when a legato note slides on. It isn't called when the song jumps, or outside a Notes box, so echoes ring out. A node that remembers nothing leaves `clear` out.
+- **`io.jumped` says the song's place jumped** just before this block: it started, someone moved it, or a loop over part of the song went round. A clip looping isn't a jump. Inside a Notes box it's never set, because the note's own age goes on. Most nodes don't need it.
+- **A voice ends by itself:** the Notes box fades it once the note is let go. A node with nothing left to play sets `io.finished`.
+- **Place.** `io.age.turn(cycle)` is how far through a cycle it is since the note began, or in the song outside a box. `io.song` is always the song. A cycle that may change length keeps a `Turning`, as the LFO does. **Never add up beats yourself:** that LFO was 109 ms out after an hour.
+- `io.random()` gives a number for each voice, and `io.random_for(v)` for one. They're the same every time for the same node, note and place, and one note never changes another's. Nothing else may be random.
 - `io.trigger` is empty when nothing is connected. The node decides what to do then.
+- `Line` is a stretch of past sound, for echoes. `ago` is the same whole number of samples for every voice. `between` has a distance for each voice, smooth between samples, for a chorus or a plucked string.
+- `io.show` sends a number to the panel. Inside a Notes box, the panel gets the newest note's.
 
 **Not allowed**
-- Using anything outside the kit, including other nodes. If two nodes need the same maths, it goes in the kit.
+- Using anything outside the kit, including other nodes. If two nodes need the same maths, it goes in `crates/kit/src/sound/`, with the chief architect's yes.
 - Reserving memory, waiting, or reading files in `run`.
 - Knowing about tracks, clips, agents or the app.
 
-**Tests.** The shared rules already check that every setting matters, levels are sane, and edits elsewhere aren't heard. Add one or two tests for what makes this node itself.
+## Tests
 
-## Not shown yet
+`crates/nodes/tests/every_node.rs` never names a node, and checks every one: each setting, list value and input changes something, everything that can be moved moves, levels stay sane, the same input gives the same output, it's as late as it says, a note sounds the same whatever its voice played before, one note never changes another, and a control that moves by itself has a depth. **Add one or two tests for what makes this node itself,** using `Try`: `.set`, `.note`, `.wave`, `.trigger`, `.moves`, `.then` (a step at a beat), `.glide_from`, `.no_sample`, `.jump_to`, `.bpm`. Break the node once to see them fail.
 
-These need the real engine first. The chief architect adds an example of each to this page as it's settled:
-- a node that plays notes, or plays samples
-- a setting that can be moved at full audio rate, such as filter cutoff
-- a node that delays the sound, such as a limiter
-- a hand-made panel
+## Nodes that are part of the core
+
+| Node | What it is |
+|---|---|
+| `notes` | The Notes box: it holds nodes and runs them once for each note. Its description is in the kit, and the engine does its work |
+| `in`, `out` | Where a track's sound arrives and leaves |
+| `mute`, `level` | On every track. `level` has a level and a pan |
+| `feed` | A level, for sending a track to another one |
+| `macro` | One knob, `value`, that can move anything |
+
+**The Notes box's settings:** `voices` (1 to 64), `play` (poly, mono, legato), `glide`, `lowest` and `highest` note, `until` (`let go`, or `the end` for drums), `velocity` (how much it changes the loudness), and an envelope for the loudness of each voice: `attack`, `decay`, `sustain`, `release`. Its list is `rows`: `name`, `note`, `choke`.
+
+- With `until` at `the end`, a note plays until its nodes say they've finished. If none ever does, it ends when it's let go.
+- A new note in a choke group ends the others in it. A voice that's taken for a new note fades in 5 ms.
+
+## A hand-made panel
+
+The panel made from the description always works. If a node deserves better, add `app/panels/<id>.tsx`. It's found by its name. It's given the settings, where each is being moved to, the numbers in `shows` and the outline of a recording, and it sends the same edits a knob does. The node file doesn't know about it.
+
+## Not proven yet
+
+- The real engine. The stand-in runs one node at a time, with eight equal voices.
+- **Speed.** A voice of five stereo nodes, its filter moved every sample, took 11.5 ns a sample in the sandbox: about 1,800 voices on one core. The filter was the dearest, at 4.9 ns. Quicker shared maths in the kit should cut that.
+- The real engine calling `clear`. Glides, voices that are taken, choke groups, and starting on the exact sample.
+- A tempo change in the middle of a stutter, and a click where its slice changes. Both are left to the real node.
+- A drawn shape, for a custom LFO. A list should hold it.

@@ -1,5 +1,5 @@
 // A made-up song for the gallery. It moves, but makes no sound.
-import type { Note } from "../index.ts";
+import type { Note } from "../look/index.ts";
 
 export const drums = (...rows: string[]): Note[] =>
   rows.flatMap((row, r) => [...row].flatMap((c, i) => (c === "." ? [] : [{ at: i / 4, long: 0.25, pitch: rows.length - 1 - r, loud: c === "x" ? 1 : 0.4 }])));

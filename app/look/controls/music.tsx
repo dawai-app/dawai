@@ -9,7 +9,7 @@ import { Mark, type Person } from "../who.tsx";
 export interface Waiting { who: Person; text: string } // "Next bar", "Stops next bar"
 
 /** A clip in the grid. Filled: playing. Dashed: waiting. Bar under the name: open in the editor. */
-export function ClipTile({ name, track, trackName, notes = [], length = 4, pitches = [0, 12], playing, at, waiting, open, note, loading, problem, onPress }: {
+export function ClipTile({ name, track, trackName, notes = [], length = 4, pitches = [0, 12], playing, unheard, at, waiting, open, note, loading, problem, onPress }: {
   name?: string; // none: an empty slot
   track: number;
   trackName: string;
@@ -17,6 +17,7 @@ export function ClipTile({ name, track, trackName, notes = [], length = 4, pitch
   length?: number; // beats
   pitches?: [number, number];
   playing?: boolean;
+  unheard?: string; // why it can't be heard though it's playing, such as "muted". It isn't lit then
   at?: () => number; // how far through it is, 0 to 1
   waiting?: Waiting;
   open?: boolean;
@@ -25,25 +26,25 @@ export function ClipTile({ name, track, trackName, notes = [], length = 4, pitch
   problem?: string; // "Sample missing"
   onPress: () => void;
 }) {
-  const paint = trackPaint(track)[playing ? "lit" : "rest"];
+  const paint = trackPaint(track)[playing && !unheard ? "lit" : "rest"], silent = playing && unheard;
   if (name === undefined) {
     return <button type="button" className="tile empty" data-item aria-label={`Empty slot on ${trackName}`} onClick={onPress}><span aria-hidden>+</span></button>;
   }
-  const says = [playing && "playing", waiting && `${waiting.text}, asked for by ${waiting.who.name}`, open && "open in the editor", loading && "loading", problem, note].filter(Boolean);
+  const says = [playing && "playing", silent, waiting && `${waiting.text}, asked for by ${waiting.who.name}`, open && "open in the editor", loading && "loading", problem, note].filter(Boolean);
   return (
-    <button type="button" className={"tile" + (playing ? " playing" : "") + (waiting ? " waiting" : "") + (open ? " open" : "")} data-item
+    <button type="button" className={"tile" + (playing && !unheard ? " playing" : "") + (waiting ? " waiting" : "") + (open ? " open" : "")} data-item
       style={trackVars(track)} aria-label={[`${name}, ${trackName}`, ...says].join(", ")} onClick={onPress}>
       <span className="name"><span>{name}</span></span>
       <Drawing draw={(c, w, h) => {
         drawNotes(c, notes, { x: 0, y: 0, w, h }, [0, length], pitches, paint);
         if (playing && at) {
-          c.fillStyle = colours.dark;
+          c.fillStyle = unheard ? colours.dim : colours.dark;
           c.fillRect(Math.round(at() * (w - 2)), 0, 2, h);
         }
       }} />
-      {(waiting || loading || problem || note) && (
+      {(waiting || loading || problem || note || silent) && (
         <span className={"state" + (problem ? " problem" : "")}>
-          {waiting ? <><Mark who={waiting.who} />{waiting.text}</> : problem ?? (loading ? "Loading" : note)}
+          {waiting ? <><Mark who={waiting.who} />{waiting.text}</> : problem ?? (loading ? "Loading" : silent ? unheard[0]!.toUpperCase() + unheard.slice(1) : note)}
         </span>
       )}
     </button>
@@ -51,17 +52,18 @@ export function ClipTile({ name, track, trackName, notes = [], length = 4, pitch
 }
 
 /** The same three marks, small: launch buttons on a track's header, and rows. */
-export function Launch({ children, label, track, playing, waiting, onPress }: {
+export function Launch({ children, label, track, playing, unheard, waiting, onPress }: {
   children: ReactNode;
   label: string;
   track: number;
   playing?: boolean;
+  unheard?: string; // as on a ClipTile
   waiting?: boolean;
   onPress: () => void;
 }) {
   return (
-    <button type="button" className={"launch" + (playing ? " playing" : "") + (waiting ? " waiting" : "")} data-item style={trackVars(track)}
-      aria-label={label + (playing ? ", playing" : "") + (waiting ? ", waiting" : "")} onClick={onPress}>{children}</button>
+    <button type="button" className={"launch" + (playing ? (unheard ? " unheard" : " playing") : "") + (waiting ? " waiting" : "")} data-item style={trackVars(track)}
+      aria-label={label + (playing ? ", playing" + (unheard ? `, ${unheard}` : "") : "") + (waiting ? ", waiting" : "")} onClick={onPress}>{children}</button>
   );
 }
 
@@ -108,11 +110,13 @@ export function Box({ name, track, selected, state, progress, moved, waiting, pi
 
 export interface Point { x: number; y: number }
 
-/** A cable's path. `down`: it leaves and arrives upright, as controls do. Sound goes sideways. */
+/** A cable's path. Sound goes sideways. Controls (`down`) leave and arrive upright, or leave sideways when they go far. */
 export function cablePath(a: Point, b: Point, down = false) {
   const pull = Math.max(20, Math.abs(down ? b.y - a.y : b.x - a.x) * 0.5);
   if (!down) return `M${a.x} ${a.y}C${a.x + pull} ${a.y} ${b.x - pull} ${b.y} ${b.x} ${b.y}`;
   const way = b.y > a.y ? pull : -pull;
+  // From far to the left it leaves sideways. To something higher up it comes from below, behind the box.
+  if (b.x - a.x > 200) return `M${a.x} ${a.y}C${a.x + (b.x - a.x) * 0.6} ${a.y} ${b.x} ${b.y + (b.y > a.y ? -60 : 60)} ${b.x} ${b.y}`;
   return `M${a.x} ${a.y}C${a.x} ${a.y + way} ${b.x} ${b.y - way} ${b.x} ${b.y}`;
 }
 

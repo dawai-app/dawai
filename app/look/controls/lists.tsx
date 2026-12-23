@@ -10,10 +10,11 @@ export function List({ label, empty, children }: { label: string; empty?: string
   return <ul className="list" aria-label={label} {...arrows}>{children}</ul>;
 }
 
-export interface Action { name: string; label?: string; onPress: () => void; disabled?: boolean }
+export interface Action { name: string; label?: string; onPress: () => void; disabled?: boolean; main?: boolean } // `main`: the bright one
 
 /** One thing someone did, will do or keeps running, or one sound to pick. Two lines: who, when and buttons, then what. */
-export function Row({ who, title, what, when, actions = [], past, details, refusal, children }: {
+export function Row({ id, who, title, what, when, actions = [], past, details, refusal, children }: {
+  id?: string; // so something else can send the keyboard here
   who?: Person;
   title?: string; // instead of `who`
   what?: ReactNode;
@@ -27,7 +28,7 @@ export function Row({ who, title, what, when, actions = [], past, details, refus
   const [open, setOpen] = useState(false);
   const press = (a: Action, i: number) => <Button key={i} small kind="quiet" label={a.label} disabled={a.disabled} onPress={a.onPress}>{a.name}</Button>;
   return (
-    <li className={"line" + (past ? " past" : "") + (open ? " opened" : "")} data-item tabIndex={-1}
+    <li id={id} className={"line" + (past ? " past" : "") + (open ? " opened" : "")} data-item tabIndex={-1}
       onKeyDown={(e) => { if (details && e.key === "Enter" && e.target === e.currentTarget) setOpen(!open); }}
       onClick={(e) => { if (details && !(e.target as HTMLElement).closest("button")) setOpen(!open); }}>
       <div className="top">
@@ -71,13 +72,13 @@ export function Notice({ children, actions = [] }: { children: ReactNode; action
   );
 }
 
-/** A panel with nothing in it yet, still loading, or that failed. Says what to do next. */
-export function Blank({ title, children, action, failed }: { title: string; children?: ReactNode; action?: Action; failed?: boolean }) {
+/** A panel with nothing in it yet, still loading, or that failed. Says what to do next. `wide`: all on one line, for a low place. */
+export function Blank({ title, children, action, failed, wide }: { title: string; children?: ReactNode; action?: Action | Action[]; failed?: boolean; wide?: boolean }) {
   return (
-    <div className={"blank" + (failed ? " failed" : "")} role={failed ? "alert" : undefined}>
+    <div className={"blank" + (failed ? " failed" : "") + (wide ? " wide" : "")} role={failed ? "alert" : undefined}>
       <h3>{title}</h3>
       {children && <div className="dim">{children}</div>}
-      {action && <Button onPress={action.onPress}>{action.name}</Button>}
+      {action && <span className="buttons">{[action].flat().map((a) => <Button key={a.name} kind={a.main ? "main" : "plain"} onPress={a.onPress}>{a.name}</Button>)}</span>}
     </div>
   );
 }

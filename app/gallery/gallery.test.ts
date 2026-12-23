@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import type { Page } from "playwright";
-import { problems } from "../check-screen.ts";
+import { problems } from "../look/check-screen.ts";
 import { openGallery } from "./open.ts";
 
 let gallery: Awaited<ReturnType<typeof openGallery>>, page: Page;

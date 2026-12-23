@@ -6,6 +6,6 @@ import { defineConfig } from "vite";
 export default defineConfig({
   root: fileURLToPath(new URL(".", import.meta.url)),
   plugins: [react()],
-  server: { port: 5310, strictPort: true, fs: { allow: ["../.."] } },
-  build: { outDir: "../../dist/gallery", emptyOutDir: true },
+  server: { port: 5310, strictPort: true, fs: { allow: [".."] } },
+  build: { outDir: "../dist/gallery", emptyOutDir: true },
 });

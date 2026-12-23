@@ -2,6 +2,16 @@
 
 What's new in dawai, newest first.
 
+## 2026-12-23
+
+- For building dawai: the song format now says how undo, grouped changes, and slices work, with a throwaway model tested against random sessions. ([#79](https://github.com/dawai-app/dawai/pull/79))
+- For building dawai: the seven tools that connected agents use are settled on paper, and tried by fresh agents with a pretend dawai. ([#78](https://github.com/dawai-app/dawai/pull/78))
+- The window now has designs for a song that is opening, a song that can't be opened, and the sound having stopped. Only drawn so far, not yet connected to the sound. ([#82](https://github.com/dawai-app/dawai/pull/82))
+- For building dawai: the look check now stops at once, with the reason, when its browser can't open. ([#84](https://github.com/dawai-app/dawai/pull/84))
+- For building dawai: ./check shows how long each step really took, as well as how much counts against the limit. ([#19](https://github.com/dawai-app/dawai/pull/19))
+- The Song, Clips and Sound views have the new look, showing made-up songs until the core is ready. ([#74](https://github.com/dawai-app/dawai/pull/74))
+- For building dawai: how a sound-making piece is written is settled, with nine example pieces to test it against. ([#67](https://github.com/dawai-app/dawai/pull/67))
+
 ## 2026-12-22
 
 - For building dawai: musical time is worked out for any time signature and tempo changes, with tests against counting it out by hand. ([#72](https://github.com/dawai-app/dawai/pull/72))

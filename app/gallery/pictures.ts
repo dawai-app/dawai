@@ -2,7 +2,7 @@
 import { fileURLToPath } from "node:url";
 import { openGallery } from "./open.ts";
 
-const folder = fileURLToPath(new URL("../../../plan/look/", import.meta.url));
+const folder = fileURLToPath(new URL("../../plan/look/", import.meta.url));
 const pictures = {
   "colour-and-buttons": ["Colour", "Buttons, choices and fields"],
   "knobs-and-levels": ["Knobs", "Levels, amounts and readings"],
@@ -13,10 +13,18 @@ const pictures = {
 const gallery = await openGallery();
 const page = await gallery.browser.newPage({ viewport: { width: 1320, height: 900 }, reducedMotion: "reduce" });
 await page.goto(gallery.url + "?still");
+await page.addStyleTag({ content: "html, body, #root { height: auto !important; overflow: visible !important }" }); // the whole page, not a window of it
 await page.waitForTimeout(400);
 for (const [name, [first, last]] of Object.entries(pictures)) {
   const box = (section: string) => page.locator("section", { has: page.getByRole("heading", { name: section, exact: true, level: 2 }) }).first().boundingBox();
   const [a, b] = [(await box(first!))!, (await box(last!))!];
   await page.screenshot({ path: `${folder}${name}.png`, fullPage: true, clip: { x: 0, y: a.y, width: 1320, height: b.y + b.height - a.y + 16 } });
+}
+// The three views, as a window of an ordinary size.
+await page.setViewportSize({ width: 1440, height: 900 });
+for (const [name, ask] of Object.entries({ song: "view=Song", clips: "view=Clips&state=clips", sound: "view=Sound&tab=Sound", "track-open": "view=Song&open=bass", "sound-stopped": "view=Sound&state=stopped" })) {
+  await page.goto(`${gallery.url}?still&${ask}`);
+  await page.waitForTimeout(400);
+  await page.screenshot({ path: `${folder}${name}.png` });
 }
 await gallery.close();

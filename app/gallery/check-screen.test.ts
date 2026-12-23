@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import { chromium, type Browser, type Page } from "playwright";
-import { problems } from "../check-screen.ts";
+import { problems } from "../look/check-screen.ts";
 
 let browser: Browser, page: Page;
 before(async () => {
@@ -24,6 +24,23 @@ test("a page with nothing wrong passes, wherever focus was", async () => {
   assert.equal(await says(fine), "");
   await page.focus("#mid");
   assert.deepEqual(await problems(page), []);
+});
+
+const scrolls = (colour: string) => `<div tabindex="0" style="height: 120px; overflow: auto; background: #fff"><h2 style="position: sticky; top: 0; height: 40px; margin: 0; background: #fff">Stays</h2>
+  ${[1, 2, 3, 4, 5, 6].map((n) => `<p style="margin: 0; height: 40px; ${n === 5 ? `color: ${colour}` : ""}">Line number ${n}</p>`).join("")}</div>`;
+
+test("lettering that's scrolled away is judged where it shows, and the page is put back", async () => {
+  assert.equal(await says(scrolls("#111")), "");
+  await page.locator("div").evaluate((e) => e.scrollTo(0, 25));
+  assert.deepEqual(await problems(page), []);
+  assert.equal(await page.locator("div").evaluate((e) => e.scrollTop), 25);
+  assert.match(await says(scrolls("#ccc")), /contrast.*Line number 5/);
+});
+
+test("a part that's switched off needn't be reached, but has to be readable", async () => {
+  const off = (colour: string) => `<button>On</button><div inert style="color: ${colour}"><button style="color: inherit; background: #fff">Off</button> Some words to read</div>`;
+  assert.equal(await says(off("#555")), "");
+  assert.match(await says(off("#ccc")), /contrast.*: <div style/);
 });
 
 const planted: [string, RegExp, string, string?][] = [
