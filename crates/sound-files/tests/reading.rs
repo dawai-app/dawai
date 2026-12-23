@@ -1,4 +1,5 @@
-//! Files whose sound is known, because it's worked out from its place alone. Those in `files/` were made by `make.py`.
+//! Files whose sound is known, because it's worked out from its place alone. Those in `files/` were made by `make.py`,
+//! and three by the Mac: `afconvert -f m4af` on macOS 27.3, with `-d aac`, `aach` and `aacp`, from the same sound.
 //! To try one of your own, and see how long it takes: `cargo run --release -p sound-files --example look -- <file>`
 use sound_files::{Kind, SoundFile, Unreadable};
 use std::ops::ControlFlow;
@@ -257,7 +258,12 @@ fn flacs_and_lossless_m4as_match_exactly() {
 /// The encoder's silence is taken off both ends, so a loop stays a loop.
 #[test]
 fn mp3s_and_m4as_start_and_end_in_the_right_place() {
-    for (name, right) in [("stereo.mp3", 1), ("mono.mp3", 0), ("aac.m4a", 1)] {
+    for (name, right) in [
+        ("stereo.mp3", 1),
+        ("mono.mp3", 0),
+        ("aac.m4a", 1),
+        ("apple-aac.m4a", 1),
+    ] {
         let sound = all(&made(name)).unwrap();
         assert_eq!(sound.len(), FRAMES, "{name}");
         let best = (-100..=100)
@@ -267,6 +273,111 @@ fn mp3s_and_m4as_start_and_end_in_the_right_place() {
         assert_eq!(best, Some(0), "{name}");
         assert!(here < 0.15, "{name}: {here}");
     }
+}
+
+/// An M4A box, with other boxes or anything else inside.
+fn boxed(name: &[u8; 4], inside: &[u8]) -> Vec<u8> {
+    [&(inside.len() as u32 + 8).to_be_bytes()[..], name, inside].concat()
+}
+
+/// `aac.m4a` as macOS would have written it: no list of what to play, and a comment instead.
+fn as_apple_writes(comment: &str) -> Vec<u8> {
+    with_comment(comment, false)
+}
+
+fn with_comment(comment: &str, keep_list: bool) -> Vec<u8> {
+    let mut bytes = std::fs::read(made("aac.m4a")).unwrap();
+    let find =
+        |bytes: &[u8], name: &[u8]| bytes.windows(4).position(|four| four == name).unwrap() - 4;
+    let size = |bytes: &[u8], at: usize| {
+        u32::from_be_bytes(bytes[at..at + 4].try_into().unwrap()) as usize
+    };
+    if !keep_list {
+        let list = find(&bytes, b"edts");
+        bytes[list + 4..list + 8].copy_from_slice(b"free");
+    }
+    // What's about the whole file comes last, so only the box round it has to grow.
+    let (movie, user) = (find(&bytes, b"moov"), find(&bytes, b"udta"));
+    assert_eq!(
+        (user + size(&bytes, user), movie + size(&bytes, movie)),
+        (bytes.len(), bytes.len())
+    );
+    bytes.truncate(user);
+    let item = [
+        boxed(b"mean", b"\0\0\0\0com.apple.iTunes"),
+        boxed(b"name", b"\0\0\0\0iTunSMPB"),
+        boxed(
+            b"data",
+            &[b"\0\0\0\x01\0\0\0\0", comment.as_bytes()].concat(),
+        ),
+    ];
+    let list = boxed(b"ilst", &boxed(b"----", &item.concat()));
+    let kind = boxed(b"hdlr", b"\0\0\0\0\0\0\0\0mdirappl\0\0\0\0\0\0\0\0\0");
+    bytes.extend(boxed(
+        b"udta",
+        &boxed(b"meta", &[&[0; 4][..], &kind, &list].concat()),
+    ));
+    let whole = (bytes.len() - movie) as u32;
+    bytes[movie..movie + 4].copy_from_slice(&whole.to_be_bytes());
+    bytes
+}
+
+#[test]
+fn an_m4a_from_apple_starts_and_ends_where_its_comment_says() {
+    let wanted = all(&made("aac.m4a")).unwrap();
+    let zeros = " 00000000".repeat(8);
+    // 1,024 frames before the sound, 5,000 of it.
+    let right = format!(" 00000000 00000400 00000078 0000000000001388{zeros}");
+    assert_eq!(read(&as_apple_writes(&right)).unwrap(), wanted);
+
+    // A list of what to play wins over it.
+    assert_eq!(read(&with_comment(" 0 10 10 20", true)).unwrap(), wanted);
+
+    // One that's broken, or about some other sound, is passed over: all of it is there, with the run-up.
+    for wrong in [
+        "",
+        "frogs",
+        " 0 400",
+        " 0 zz 78 1388",
+        " 0 400 78 0",
+        &zeros,
+        " 0 400 78 1389",
+        " 0 1 1 ffffffffffffffff",
+    ] {
+        let sound = read(&as_apple_writes(wrong)).unwrap_or_else(|why| panic!("{wrong:?}: {why}"));
+        assert_eq!(sound.len(), 1_024 + FRAMES, "{wrong:?}");
+        assert_eq!(sound[1_024..], wanted[..]);
+    }
+}
+
+/// It keeps its top half in a way that isn't read here, and would open at half its rate, sounding dull.
+#[test]
+fn he_aac_is_refused_however_it_is_marked() {
+    let wanted = "This is an M4A, but of a sort dawai can't read (HE-AAC).";
+    for name in ["apple-he-aac.m4a", "apple-he-aac-2.m4a"] {
+        let bytes = std::fs::read(made(name)).unwrap();
+        assert_eq!(said(&bytes), wanted, "{name}");
+        // The decoder's settings: plain AAC and its rate, then a mark. Without the mark, only the sound itself tells.
+        let settings = bytes
+            .windows(4)
+            .position(|four| four[0] == 0x13 && four[2..] == [0x56, 0xe5])
+            .unwrap();
+        let mut unmarked = bytes.clone();
+        unmarked[settings + 2..settings + 5].fill(0);
+        assert_eq!(said(&unmarked), wanted, "{name}, unmarked");
+    }
+    // The other way to mark it comes first in the settings.
+    let mut bytes = std::fs::read(made("apple-he-aac.m4a")).unwrap();
+    let settings = bytes
+        .windows(5)
+        .position(|five| five == [0x13, 0x90, 0x56, 0xe5, 0xa0])
+        .unwrap();
+    bytes[settings..settings + 5].copy_from_slice(&[0x2b, 0x92, 0x08, 0, 0]);
+    let said = said(&bytes);
+    assert!(
+        said.starts_with("This is an M4A, but of a sort dawai can't read"),
+        "{said}"
+    );
 }
 
 /// Without a header the length is counted, not guessed from the first packets. It has the encoder's silence in it.
@@ -295,6 +406,18 @@ fn an_mp3_that_does_not_say_its_length_is_counted() {
     assert_eq!(
         read(&[&cover[..], &[0; 50], &bytes, &title, &old].concat()).unwrap(),
         whole
+    );
+}
+
+/// Some programs write a length and nothing about the encoder, and it can be out by a packet.
+#[test]
+fn an_mp3_whose_length_comes_without_a_delay_is_counted() {
+    let bytes = std::fs::read(made("no-length.mp3")).unwrap();
+    let mut header = [&[0xff, 0xfb, 0x50, 0x44][..], &[0; 204]].concat();
+    header[36..48].copy_from_slice(b"Xing\0\0\0\x01\0\0\0\x07");
+    assert_eq!(
+        read(&[header, bytes.clone()].concat()).unwrap(),
+        read(&bytes).unwrap()
     );
 }
 

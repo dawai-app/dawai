@@ -1,6 +1,7 @@
 //! Reading. `symphonia` does the decoding. What it leaves out is here: where a loop is, where an M4A's sound really
 //! starts, how long an MP3 really is, and WAVs whose recorder never wrote their length.
 
+mod aac;
 mod boxes;
 
 use boxes::Notes;
@@ -10,6 +11,7 @@ use std::io::{self, ErrorKind, Read, Seek, SeekFrom};
 use std::ops::ControlFlow;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
+use symphonia::core::codecs::audio::well_known::CODEC_ID_AAC;
 use symphonia::core::codecs::audio::{AudioDecoder, AudioDecoderOptions};
 use symphonia::core::errors::Error;
 use symphonia::core::formats::{FormatOptions, FormatReader, Track, TrackType};
@@ -164,6 +166,13 @@ impl SoundFile {
         }
 
         let mut inside = Inside::open(path, kind, start, &notes)?;
+        // It can also say so nowhere but in the sound itself.
+        if inside.is_he_aac() {
+            return Err(Unreadable::Unsupported(kind, aac::HE));
+        }
+        if inside.used {
+            inside = Inside::open(path, kind, start, &notes)?;
+        }
         let (rate, channels) = (inside.rate, inside.channels);
         let mut skip = u64::from(inside.about().delay.unwrap_or(0));
         let mut frames = match inside.length() {
@@ -181,6 +190,11 @@ impl SoundFile {
                 // Rounded up: it's often in thousandths of a second, and the other length is finer.
                 let length = (u128::from(length) * u128::from(rate)).div_ceil(u128::from(scale));
                 frames = frames.min(u64::try_from(length).unwrap_or(u64::MAX));
+            }
+        } else if let Some((start, length)) = notes.comment {
+            // Only if it's about this sound: a program that shortened the file may have left it as it was.
+            if length > 0 && start.checked_add(length).is_some_and(|end| end <= frames) {
+                (skip, frames) = (start, length);
             }
         }
         if frames == 0 {
@@ -310,6 +324,8 @@ struct Inside {
     track: u32,
     /// Which sort of MP3 the first packet was. Tags between or after the sound can look like a packet of another sort.
     sort: Option<[u8; 2]>,
+    /// Some of it has been read, so it has to be opened again to start from the beginning.
+    used: bool,
 }
 
 impl Inside {
@@ -373,6 +389,18 @@ impl Inside {
         if !(1..=1_000_000).contains(&rate) || !(1..=64).contains(&channels) {
             return Err(Unreadable::Damaged(None));
         }
+        // HE-AAC keeps its top half in a way symphonia doesn't read, and what's left would sound dull. A file can say so in
+        // its settings, or only by giving twice the rate of what's in them.
+        if sound.codec == CODEC_ID_AAC {
+            let doubled = |other: u32| other == 2 * rate;
+            let ticks = track
+                .time_base
+                .is_some_and(|base| doubled(base.denom.get()));
+            let settings = sound.extra_data.as_deref().unwrap_or(&[]);
+            if ticks || sound.sample_rate.is_some_and(doubled) || aac::says_he(settings) {
+                return Err(Unreadable::Unsupported(kind, aac::HE));
+            }
+        }
         let track = track.id;
         let inside = Inside {
             kind,
@@ -382,11 +410,8 @@ impl Inside {
             decoder,
             track,
             sort: None,
+            used: false,
         };
-        // HE-AAC keeps its top half in a way symphonia doesn't read. What's left would only sound dull.
-        if kind == Kind::M4a && inside.scale() == 2 * u64::from(rate) {
-            return Err(Unreadable::Unsupported(kind, "HE-AAC"));
-        }
         Ok(inside)
     }
 
@@ -402,8 +427,10 @@ impl Inside {
         let about = self.about();
         match self.kind {
             Kind::Wav | Kind::Aiff => Some(about.num_frames.unwrap_or(0)),
-            // Without a delay, there was no header to give a length either, and this is an estimate.
-            Kind::Mp3 => about.num_frames.filter(|_| about.delay.is_some()),
+            // Only an encoder that wrote its delay is trusted with the length too. Otherwise it's often an estimate.
+            Kind::Mp3 => about
+                .num_frames
+                .filter(|_| about.delay.is_some_and(|delay| delay > 0)),
             Kind::Flac => about.num_frames.filter(|&frames| frames > 0),
             Kind::M4a => about
                 .duration
@@ -430,6 +457,7 @@ impl Inside {
 
     /// The next piece of the sound, not decoded yet, or None at the end.
     fn next(&mut self) -> Result<Option<Packet>, Error> {
+        self.used = true;
         while let Some(packet) = self.format.next_packet()? {
             if packet.track_id != self.track {
                 continue;
@@ -443,6 +471,21 @@ impl Inside {
             return Ok(Some(packet));
         }
         Ok(None)
+    }
+
+    /// Whether its first packets carry the top half of an HE-AAC. That's only done at low rates.
+    fn is_he_aac(&mut self) -> bool {
+        if self.decoder.codec_params().codec != CODEC_ID_AAC || self.rate > 24_000 {
+            return false;
+        }
+        let (mut carry, mut looked_at) = (0, 0);
+        while looked_at < 8 {
+            // Whatever is wrong here, `read` will say so and where.
+            let Ok(Some(packet)) = self.next() else { break };
+            looked_at += 1;
+            carry += usize::from(aac::carries_he(&packet.data));
+        }
+        2 * carry > looked_at
     }
 
     /// How long it really is, in frames, found by going through all of it without decoding.

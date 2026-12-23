@@ -14,6 +14,9 @@ pub struct Notes {
     pub loops: Option<(u64, u64)>,
     /// The parts of an M4A that are meant to be heard, one after another. Empty when it doesn't say.
     pub edits: Vec<Edit>,
+    /// The same from a comment, which is all that Apple's own AAC files have: where the sound starts, and its length, both
+    /// in frames.
+    pub comment: Option<(u64, u64)>,
     /// Places in the file, and what should be there instead.
     pub mend: Vec<(u64, [u8; 4])>,
     /// How many bytes at the end of the file are only tags.
@@ -199,6 +202,8 @@ pub fn m4a(file: &mut File, end: u64) -> io::Result<Notes> {
         let at = if header.first() == Some(&1) { 20 } else { 12 };
         scale = header.get(at..at + 4).map_or(0, big) as u32;
     }
+    // Whatever is wrong in there, the sound can still be fine.
+    notes.comment = comment(file, &movie).unwrap_or(None);
     for track in movie.iter().filter(|part| &part.name == b"trak") {
         let track = inside(file, track.at, track.at + track.size)?;
         let Some(media) = find(&track, b"mdia") else {
@@ -234,6 +239,47 @@ pub fn m4a(file: &mut File, end: u64) -> io::Result<Notes> {
         break;
     }
     Ok(notes)
+}
+
+/// What iTunes and macOS write about the run-up: numbers in hex, of which the second is how many frames to leave out at
+/// the start, the third how many at the end, and the fourth how many are left.
+fn comment(file: &mut File, movie: &[Part]) -> io::Result<Option<(u64, u64)>> {
+    let Some(user) = find(movie, b"udta") else {
+        return Ok(None);
+    };
+    let user = inside(file, user.at, user.at + user.size)?;
+    let Some(about) = find(&user, b"meta") else {
+        return Ok(None);
+    };
+    // Four bytes of its own come before the boxes in it.
+    let about = inside(file, about.at + 4, about.at + about.size)?;
+    let Some(list) = find(&about, b"ilst") else {
+        return Ok(None);
+    };
+    for item in inside(file, list.at, list.at + list.size)? {
+        if &item.name != b"----" {
+            continue;
+        }
+        let item = inside(file, item.at, item.at + item.size)?;
+        let (Some(name), Some(data)) = (find(&item, b"name"), find(&item, b"data")) else {
+            continue;
+        };
+        // Both start with bytes that say what sort of text it is.
+        if contents(file, name, 64)?.get(4..) != Some(b"iTunSMPB") {
+            continue;
+        }
+        let bytes = contents(file, data, 512)?;
+        let text = String::from_utf8_lossy(bytes.get(8..).unwrap_or(&[]));
+        let mut numbers = text.split_whitespace().skip(1);
+        let mut next = || {
+            numbers
+                .next()
+                .and_then(|hex| u64::from_str_radix(hex, 16).ok())
+        };
+        let (start, _end, length) = (next(), next(), next());
+        return Ok(start.zip(length));
+    }
+    Ok(None)
 }
 
 /// Tags at the very end: 128 bytes that start with TAG, and before those perhaps one that ends with its own length.
