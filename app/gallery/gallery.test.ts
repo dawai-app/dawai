@@ -64,7 +64,7 @@ test("a grid and a list: one Tab stop, and arrows inside", async () => {
   await page.keyboard.press("ArrowDown");
   assert.match(await focused(), /^Rain on tin/);
   const list = page.getByRole("list", { name: "What’s happened" });
-  await list.getByRole("listitem").first().focus();
+  await list.locator("[data-item]").first().focus(); // the first is a day, which the arrows pass by
   await page.keyboard.press("ArrowDown");
   assert.match(await focused(), /^Moss/);
   await page.keyboard.press("Enter");
@@ -99,6 +99,42 @@ test("a menu at the pointer: Rename keeps the keyboard", async () => {
   assert.ok(await page.getByRole("button", { name: "Sub", exact: true }).isVisible());
 });
 
+test("a name that's taken: says so under it, and stays open", async () => {
+  await page.getByRole("button", { name: "Sub", exact: true }).press("Enter");
+  const name = page.getByRole("textbox", { name: "Track name" });
+  await name.fill("Kick");
+  await name.press("Enter");
+  assert.ok(await page.getByRole("alert").filter({ hasText: "There’s a Kick already." }).isVisible());
+  await name.fill("Low");
+  await name.press("Enter");
+  await page.getByRole("button", { name: "Low", exact: true }).waitFor();
+});
+
+test("lines with controls: the name chooses the line or can be changed, and each control says whose it is", async () => {
+  await page.getByRole("list", { name: "Recordings" }).getByRole("button", { name: "Hat", exact: true }).click();
+  assert.equal(await page.getByRole("list", { name: "Recordings" }).locator("[aria-current]").filter({ hasText: "Hat" }).count(), 1);
+  const rows = page.getByRole("list", { name: "Rows" });
+  await rows.getByRole("button", { name: "Kick", exact: true }).click();
+  await rows.getByRole("textbox", { name: "Row name" }).fill("Boom");
+  await page.keyboard.press("Enter");
+  await settled(page);
+  assert.equal(await rows.getByRole("button", { name: "Boom", exact: true }).evaluate((e) => e === document.activeElement), true, "the keyboard is on the name again");
+  assert.equal(await rows.getByRole("textbox", { name: "Boom: note" }).inputValue(), "C1");
+  await rows.getByRole("button", { name: "Remove Boom" }).click();
+  assert.equal(await rows.getByRole("button", { name: /^Remove/ }).count(), 2);
+});
+
+test("a taken name, then a click elsewhere: it asks once more, and the next click leaves the old name", async () => {
+  await page.getByRole("button", { name: "Low", exact: true }).press("Enter");
+  const name = page.getByRole("textbox", { name: "Track name" }), away = page.getByRole("heading", { name: "Colour", exact: true });
+  await name.fill("Kick");
+  await away.click();
+  await page.getByRole("alert").filter({ hasText: "There’s a Kick already." }).waitFor();
+  await page.waitForFunction(() => document.activeElement?.matches("input.rename"));
+  await away.click();
+  await page.getByRole("button", { name: "Low", exact: true }).waitFor();
+});
+
 test("a list: keeps its place when a button changes, and remembers where it was clicked", async () => {
   const name = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent ?? "");
   await page.getByRole("button", { name: "Start: Drifting grains" }).focus();
@@ -116,7 +152,7 @@ test("a list: keeps its place when a button changes, and remembers where it was 
 
 test("handles on a sample: one step to undo a drag or a held key, Escape puts it back", async () => {
   const start = page.getByRole("slider", { name: "Rain on tin: Start" }), at = async () => Number(await start.getAttribute("aria-valuenow"));
-  const steps = async () => Number((await page.getByText(/^Steps to undo/).textContent())!.match(/\d+/)![0]);
+  const steps = async () => Number((await page.locator(".item", { hasText: "Handles work with the arrow keys" }).getByText(/^Steps to undo/).textContent())!.match(/\d+/)![0]);
   await start.scrollIntoViewIfNeeded();
   const box = (await start.boundingBox())!, x = box.x + 12, y = box.y + 50;
   await page.mouse.move(x, y);

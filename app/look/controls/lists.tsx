@@ -1,7 +1,7 @@
-import { Children, useEffect, useRef, useState, type ReactNode } from "react";
+import { Children, cloneElement, isValidElement, useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { Who, type Person } from "../who.tsx";
 import { useArrows } from "./arrows.ts";
-import { Button } from "./basic.tsx";
+import { Button, Heading } from "./basic.tsx";
 
 /** Up and down go between rows, right and left to a row's own buttons. Empty: says so in `empty`. */
 export function List({ label, empty, children }: { label: string; empty?: string; children?: ReactNode }) {
@@ -10,33 +10,77 @@ export function List({ label, empty, children }: { label: string; empty?: string
   return <ul className="list" aria-label={label} {...arrows}>{children}</ul>;
 }
 
+/** A heading inside a list, such as "Yesterday". The arrows pass it by. */
+export const Day = ({ children }: { children: ReactNode }) => <li className="day">{children}</li>;
+
+/** A list that changes by itself, under its heading. While the pointer or the keyboard is in use there, no row moves: one
+ *  that's gone stays, dim, and says `gone`. New ones wait behind a small "3 new" in the heading, where nothing is pushed
+ *  down. Ten seconds without a move lets them in. Each row needs a `key`. */
+export function LiveList({ heading, count, action, label, empty, gone, children }: {
+  heading: string;
+  count?: number;
+  action?: ReactNode; // a small Menu or button
+  label?: string; // when the heading isn't enough by itself
+  empty: string;
+  gone: string; // "No longer waiting"
+  children?: ReactNode;
+}) {
+  const now = Children.toArray(children).filter((e): e is ReactElement<Record<string, unknown>> => isValidElement(e));
+  const [held, hold] = useState(false), [, again] = useState(0), kept = useRef(now), timer = useRef(0), part = useRef<HTMLDivElement>(null);
+  const still = held && kept.current.length > 0, here = new Map(now.map((e) => [e.key, e])), fresh = still ? now.filter((e) => !kept.current.some((k) => k.key === e.key)).length : 0;
+  const shown = still ? kept.current.map((k) => here.get(k.key) ?? (k.type === Day ? k : cloneElement(k, k.type === PastLine ? { gone } : { past: true, when: gone, actions: [], children: undefined, refusal: undefined }))) : now;
+  useLayoutEffect(() => { kept.current = still ? kept.current.map((k) => here.get(k.key) ?? k) : now; });
+  // "3 new" goes when it's pressed. The keyboard then goes on to the first of them.
+  const to = useRef<number>(undefined);
+  useEffect(() => {
+    if (to.current === undefined) return;
+    if (document.activeElement === document.body) [...part.current!.querySelectorAll<HTMLElement>(".list > li")].slice(to.current).find((e) => e.matches("[data-item]"))?.focus();
+    to.current = undefined;
+  });
+  const free = () => { clearTimeout(timer.current); hold(false); };
+  const use = () => { hold(true); clearTimeout(timer.current); timer.current = window.setTimeout(() => hold(false), 10_000); };
+  useEffect(() => () => clearTimeout(timer.current), []);
+  return (
+    <div ref={part} onPointerMove={use} onPointerLeave={() => !part.current?.contains(document.activeElement) && free()}
+      onFocus={use} onKeyDown={use} onBlur={(e) => !part.current?.contains(e.relatedTarget) && !part.current?.matches(":hover") && free()}>
+      <Heading count={count} action={(fresh > 0 || action) && <span className="beside">
+        {fresh > 0 && <Button small label={`${fresh} new in ${heading}. Show`} onPress={() => { to.current = now.findIndex((e) => !kept.current.some((k) => k.key === e.key)); kept.current = now; again((n) => n + 1); }}>{fresh} new</Button>}
+        {action}
+      </span>}>{heading}</Heading>
+      <List label={label ?? heading} empty={empty}>{shown}</List>
+    </div>
+  );
+}
+
 export interface Action { name: string; label?: string; onPress: () => void; disabled?: boolean; main?: boolean } // `main`: the bright one
 
 /** One thing someone did, will do or keeps running, or one sound to pick. Two lines: who, when and buttons, then what. */
-export function Row({ id, who, title, what, when, actions = [], past, details, refusal, children }: {
+export function Row({ id, who, title, what, when, actions = [], past, flat, details, refusal, children }: {
   id?: string; // so something else can send the keyboard here
   who?: Person;
   title?: string; // instead of `who`
   what?: ReactNode;
-  when?: string; // "in 2 bars", "undone by You", "Stopped"
+  when?: string; // "in 2 bars", "undone by you", "Stopped"
   actions?: Action[];
   past?: boolean; // undone or stopped: dim, and `when` says which
+  flat?: boolean; // all on one line, for a wide and low place such as the top of an editor
   details?: ReactNode; // shown when the row is opened
-  refusal?: { text: string; actions?: Action[]; onClose: () => void };
+  refusal?: RefusalProps;
   children?: ReactNode; // a second line of buttons
 }) {
   const [open, setOpen] = useState(false);
   const press = (a: Action, i: number) => <Button key={i} small kind="quiet" label={a.label} disabled={a.disabled} onPress={a.onPress}>{a.name}</Button>;
   return (
-    <li id={id} className={"line" + (past ? " past" : "") + (open ? " opened" : "")} data-item tabIndex={-1}
+    <li id={id} className={"line" + (past ? " past" : "") + (flat ? " flat" : "") + (open ? " opened" : "")} data-item tabIndex={-1}
       onKeyDown={(e) => { if (details && e.key === "Enter" && e.target === e.currentTarget) setOpen(!open); }}
       onClick={(e) => { if (details && !(e.target as HTMLElement).closest("button")) setOpen(!open); }}>
       <div className="top">
         {who ? <Who who={who} /> : <b>{title}</b>}
+        {flat && what && <div className="what">{what}</div>}
         {when && <span className="when">{when}</span>}
         {actions.map(press)}
       </div>
-      {what && <div className="what">{what}</div>}
+      {!flat && what && <div className="what">{what}</div>}
       {children && <div className="buttons">{children}</div>}
       {details && open && <div className="details">{details}</div>}
       {refusal && <Refusal {...refusal} />}
@@ -45,29 +89,101 @@ export function Row({ id, who, title, what, when, actions = [], past, details, r
 }
 
 /** Something performed, which can't be undone: one dim line. */
-export function PastLine({ who, children }: { who: Person; children: ReactNode }) {
-  return <li className="line past single" data-item tabIndex={-1}><Who who={who} /> <span>{children}</span></li>;
+export function PastLine({ who, gone, children }: { who: Person; gone?: string; children: ReactNode }) { // `gone`: from `LiveList`
+  return <li className="line past single" data-item tabIndex={-1}><Who who={who} /> <span>{children}</span>{gone && <span className="when">{gone}</span>}</li>;
+}
+
+/** One line with controls in it: a drum's row, or one of a sampler's recordings. The controls stand in the same places on
+ *  every line, and go onto a second one when there's no room. With `onChoose`, pressing its name chooses it. */
+export function ControlRow({ name, chosen, state, action, controls, onChoose, onRemove }: {
+  name: ReactNode; // words, or what changes them, such as `Rename`
+  chosen?: boolean;
+  state?: string; // "No sample"
+  action?: Action; // on the chosen line only, so the others stay calm: "Use another…"
+  controls: { name: string; wide?: number; control: ReactNode }[]; // `wide`: pixels, 84 without
+  onChoose?: () => void;
+  onRemove?: () => void;
+}) {
+  const label = typeof name === "string" ? name : undefined;
+  return (
+    <li className={"control-row" + (chosen ? " chosen" : "")} aria-current={chosen || undefined}>
+      <div className="what">{onChoose && label ? <button type="button" className="pick" onClick={onChoose}>{name}</button> : name}{state && <span className="state">{state}</span>}{chosen && action && <Button small label={action.label} onPress={action.onPress}>{action.name}</Button>}</div>
+      <div className="controls">{controls.map((c) => <span key={c.name} style={{ width: c.wide ?? 84 }}>{c.control}</span>)}</div>
+      {onRemove && <Button small kind="quiet" label={label && `Remove ${label}`} onPress={onRemove}>Remove</Button>}
+    </li>
+  );
+}
+/** What stands over the controls of `ControlRow`s, once for all of them. */
+export const ControlHeads = ({ name, controls }: { name: string; controls: { name: string; wide?: number }[] }) => (
+  <li className="control-row heads" aria-hidden><div className="what">{name}</div><div className="controls">{controls.map((c) => <span key={c.name} style={{ width: c.wide ?? 84 }}>{c.name}</span>)}</div></li>
+);
+/** Holds `ControlRow`s. Tab goes through their controls. `add` goes under them. */
+export const ControlRows = ({ label, add, children }: { label: string; add?: ReactNode; children: ReactNode }) => <div className="control-rows"><ul aria-label={label}>{children}</ul>{add}</div>;
+
+export interface RefusalProps {
+  text: string;
+  causes?: { text: string; onShow: () => void }[]; // when there are several. Three are shown, then "and 3 more"
+  actions?: Action[];
+  onClose: () => void;
 }
 
 /** Why something didn't happen, right beside it. It stays until it's closed. */
-export function Refusal({ text, actions = [], onClose }: { text: string; actions?: Action[]; onClose: () => void }) {
+export function Refusal({ text, causes = [], actions = [], onClose }: RefusalProps) {
   return (
     <div className="refusal" role="alert">
       <p>{text}</p>
+      {causes.length > 0 && <ul>
+        {causes.slice(0, 3).map((c) => <li key={c.text}><span>{c.text}</span><Button small label={`Show it: ${c.text}`} onPress={c.onShow}>Show it</Button></li>)}
+        {causes.length > 3 && <li className="dim">and {causes.length - 3} more</li>}
+      </ul>}
       <div className="buttons">
-        {actions.map((a) => <Button key={a.name} small onPress={a.onPress}>{a.name}</Button>)}
+        {actions.map((a) => <Button key={a.name} small label={a.label} onPress={a.onPress}>{a.name}</Button>)}
         <Button small kind="quiet" onPress={onClose}>Close</Button>
       </div>
     </div>
   );
 }
 
+export interface NoticeProps { children: ReactNode; actions?: Action[] }
+
 /** A short message at the bottom of the window, with room for one or two buttons. */
-export function Notice({ children, actions = [] }: { children: ReactNode; actions?: Action[] }) {
+export function Notice({ children, actions = [] }: NoticeProps) {
   return (
     <div className="notice" role="status">
       <span>{children}</span>
-      {actions.map((a) => <button key={a.name} type="button" onClick={a.onPress}>{a.name}</button>)}
+      {actions.map((a) => <button key={a.name} type="button" aria-label={a.label} onClick={a.onPress}>{a.name}</button>)}
+    </div>
+  );
+}
+
+export interface Message { id: string; text: string; actions?: Action[]; stays?: boolean } // `stays`: something failed or is wrong, so it waits to be closed, or taken away
+
+/** Where notices go: bottom middle. Give it all there are, oldest first, and take one away when `onGone` names it, or when
+ *  it's over. The newest takes the place of the others. It goes after 10 seconds, but not while it's pointed at or has the
+ *  keyboard, and never takes the keyboard's place. Those that stay do, with the newest under them. */
+export function Notices({ messages, onGone }: { messages: Message[]; onGone: (id: string) => void }) {
+  const [busy, setBusy] = useState(false), gone = useRef(onGone), place = useRef<HTMLDivElement>(null), before = useRef<HTMLElement | null>(null); // what had the keyboard before
+  gone.current = onGone;
+  const passing = messages.filter((m) => !m.stays), newest = passing.at(-1), shown = [...messages.filter((m) => m.stays).slice(-3), ...(newest ? [newest] : [])];
+  const inside = () => !!place.current && (place.current.matches(":hover") || place.current.contains(document.activeElement));
+  useEffect(() => passing.slice(0, -1).forEach((m) => gone.current(m.id)), [newest?.id]);
+  useEffect(() => {
+    if (!newest || busy) return;
+    const t = setTimeout(() => gone.current(newest.id), 10_000);
+    return () => clearTimeout(t);
+  }, [newest?.id, busy]);
+  useEffect(() => { // the keyboard was on a button that's gone
+    if (before.current && document.activeElement === document.body) {
+      before.current.focus();
+      before.current = null;
+    }
+    setBusy(inside());
+  }, [shown.map((m) => m.id).join()]);
+  return (
+    <div ref={place} className="notices" aria-live="polite" onPointerEnter={() => setBusy(true)} onPointerLeave={() => setBusy(inside())}
+      onFocus={(e) => { if (!place.current?.contains(e.relatedTarget)) before.current = e.relatedTarget as HTMLElement | null; setBusy(true); }}
+      onBlur={(e) => { const was = e.target; setTimeout(() => { setBusy(inside()); if (was.isConnected && !place.current?.contains(document.activeElement)) before.current = null; }); }}>
+      {shown.map((m) => <Notice key={m.id} actions={[...(m.actions ?? []), ...(m.stays ? [{ name: "Close", onPress: () => onGone(m.id) }] : [])]}>{m.text}</Notice>)}
     </div>
   );
 }
