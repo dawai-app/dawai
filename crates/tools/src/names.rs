@@ -361,7 +361,9 @@ impl<'a> Names<'a> {
         let parts = self.parts(id);
         let found = parts.iter().find(|(name, _)| *name == wanted);
         found.map(|(_, thing)| *thing).ok_or_else(|| {
-            let names: Vec<&str> = parts.iter().map(|(name, _)| *name).collect();
+            // What a node is never changes, so it's not worth offering.
+            let names = parts.iter().map(|(name, _)| *name);
+            let names: Vec<&str> = names.filter(|name| *name != "is").collect();
             let wrong = format!("{} has no \"{name}\"", self.name(id));
             Refusal::new(wrong, format!("It has {}", names.join(", ")))
         })
