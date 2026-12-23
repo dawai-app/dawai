@@ -8,6 +8,8 @@ use std::fs;
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, TcpStream};
 use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 #[path = "../../link/tests/common/window.rs"]
@@ -109,6 +111,87 @@ fn the_window_hears_of_an_agent_that_joins() {
     assert_eq!(list(&place)["agents"].as_array().map(Vec::len), Some(1));
 }
 
+/// The window's button for it is only there because agents can change the song.
+#[test]
+fn a_window_offers_to_connect_agents_because_they_can_edit() {
+    let place = Place::new();
+    let dawai = Dawai::start(&place, "data", (0, 0));
+    let list = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"});
+    let (_, body) = post(dawai.agents, &key(&place), "", &list);
+    let list: Value = serde_json::from_str(&body).expect("JSON");
+    let tools = list["result"]["tools"].as_array().expect("the tools");
+    assert!(tools.iter().any(|tool| tool["name"] == "edit"));
+    let mut window = Window::at(dawai.window, None).expect("it's let in");
+    let (hello, _) = window.greet(&secret(&place), None);
+    let takes = hello["takes"].as_array().expect("a list");
+    assert!(takes.contains(&json!("address")), "{takes:?}");
+}
+
+/// Every file in a folder, and in the folders in it.
+fn files(folder: &Path) -> Vec<PathBuf> {
+    let all = fs::read_dir(folder).expect("a folder");
+    let paths = all.map(|one| one.expect("it's there").path());
+    paths
+        .flat_map(|path| {
+            if path.is_dir() {
+                files(&path)
+            } else {
+                vec![path]
+            }
+        })
+        .collect()
+}
+
+fn secret(place: &Place) -> String {
+    let running = fs::read_to_string(place.at("data").join("running.json")).expect("it's there");
+    let running: Value = serde_json::from_str(&running).expect("one line");
+    running["window_secret"].as_str().expect("a secret").into()
+}
+
+/// A window that has heard everything that comes first.
+fn window(place: &Place, port: u16) -> Window {
+    let mut window = Window::at(port, None).expect("it's let in");
+    window.greet(&secret(place), None);
+    window
+}
+
+/// The address and the key as the window gets them, and whether it's told that the key is new.
+fn address(place: &Place, dawai: &Dawai) -> ([String; 2], bool) {
+    let mut window = window(place, dawai.window);
+    let ask = window.asks(json!({"is": "address"}));
+    let answer = window.until(ask).remove(0);
+    let both = ["address", "key"].map(|name| answer[name].as_str().expect(name).into());
+    (both, answer["new_key"] == true)
+}
+
+#[test]
+fn the_address_the_window_gets_lets_an_agent_in_also_after_a_restart() {
+    let place = Place::new();
+    let mut dawai = Dawai::start(&place, "data", (0, 0));
+    let ([before, secret], is_new) = address(&place, &dawai);
+    assert!(!is_new, "there was no key before");
+    let port = dawai.agents;
+    assert!(
+        before == format!("http://127.0.0.1:{port}/mcp/{secret}"),
+        "it's not where agents connect"
+    );
+    look(port, &secret, json!({}));
+    dawai.stops("TERM");
+    // It's in the file that keeps it, and in no other. What it says has a test of its own: `neither_stream_ever_has_the_key`.
+    let has_it = files(&place.at("data")).into_iter().filter(|file| {
+        let holds = fs::read(file).expect("it's ours");
+        String::from_utf8_lossy(&holds).contains(&secret)
+    });
+    let names: Vec<_> = has_it.collect();
+    assert_eq!(names, [place.at("data").join(KEY)]);
+    // On the same port, as the owner's always is.
+    let again = Dawai::start(&place, "data", (port, 0));
+    let ([now, _], is_new) = address(&place, &again);
+    assert!(now == before && !is_new, "it has changed");
+    let text = look(port, &secret, json!({"me": "juniper"}));
+    assert!(text.starts_with("You are Juniper, as before."), "{text}");
+}
+
 #[test]
 fn only_this_user_can_read_the_key_and_dawai_never_says_it() {
     let place = Place::new();
@@ -137,7 +220,7 @@ fn only_this_user_can_read_the_key_and_dawai_never_says_it() {
 }
 
 /// Runs until it's told to stop, and gives all it said, also on its error stream.
-fn all_it_says(place: &Place, during: impl Fn(u16, &str)) -> String {
+fn all_it_says(place: &Place, during: impl Fn(&Dawai, &str)) -> String {
     let files = ["out", "err"].map(|name| place.at(name));
     let [out, err] = files
         .each_ref()
@@ -147,7 +230,7 @@ fn all_it_says(place: &Place, during: impl Fn(u16, &str)) -> String {
     let read = |path| fs::read_to_string(path).expect("it's text");
     until("it's ready", || read(&files[0]).ends_with('\n'));
     assert!(dawai.hears(&read(&files[0])));
-    during(dawai.agents, &key(place));
+    during(&dawai, &key(place));
     dawai.stops("TERM");
     read(&files[0]) + &read(&files[1])
 }
@@ -155,7 +238,10 @@ fn all_it_says(place: &Place, during: impl Fn(u16, &str)) -> String {
 #[test]
 fn neither_stream_ever_has_the_key() {
     let place = Place::new();
-    let use_it = |port, key: &str| {
+    let use_it = |dawai: &Dawai, key: &str| {
+        let port = dawai.agents;
+        let ([_, told], _) = address(&place, dawai);
+        assert!(told == key, "the window got another one");
         look(port, key, json!({}));
         post(port, &key[1..], "", &json!({}));
         post(port, key, "", &json!({}));
@@ -194,6 +280,7 @@ fn damaged_files_dont_keep_agents_out() {
         let dawai = Dawai::start(&place, "data", (0, 0));
         let text = look(dawai.agents, &key(&place), json!({"me": "Moss"}));
         assert!(text.starts_with("You are Moss. "), "{text}");
+        assert!(address(&place, &dawai).1, "it doesn't say the key is new");
         let aside = fs::read(data.join(format!("{LIST}.damaged"))).expect("it's there");
         assert_eq!(aside, damaged_list);
     }
@@ -214,6 +301,12 @@ fn if_its_files_cant_be_read_it_starts_without_agents() {
             why.ends_with(". Put that right, then quit dawai and open it again."),
             "{why}"
         );
+        // Whoever wants to connect one reads it in the window.
+        let mut window = window(&place, dawai.window);
+        let ask = window.asks(json!({"is": "address"}));
+        let answer = window.until(ask).remove(0);
+        let words = format!("Agents can't connect right now: {why}");
+        assert!(answer["wrong"] == words, "it doesn't say why");
         dawai.stops("TERM");
     }
 }
@@ -237,4 +330,35 @@ fn many_at_once_each_get_a_name_of_their_own() {
     names.sort();
     names.dedup();
     assert_eq!(names.len(), 10, "{names:?}");
+}
+
+/// A crash can come at any moment, and what's there then is what a reader finds at that moment.
+#[test]
+fn a_file_thats_written_again_is_whole_all_the_while() {
+    let place = Place::new();
+    let folder = dawai::folder::open(&place.at("data")).expect("a folder");
+    let kept = folder.keeps(LIST);
+    let (one, other) = ("1".repeat(200_000), "2".repeat(300_000));
+    kept.write(&one).expect("it's written");
+    let path = place.at("data").join(LIST);
+    let mut before = fs::File::open(&path).expect("it's there");
+    let is_done = AtomicBool::new(false);
+    std::thread::scope(|both| {
+        let reads = both.spawn(|| {
+            while !is_done.load(Ordering::Relaxed) {
+                let read = fs::read_to_string(&path).expect("it's always there");
+                assert!(read == one || read == other, "half a file");
+            }
+        });
+        let twice = |_| kept.write(&other).and_then(|()| kept.write(&one));
+        let written = (0..10).try_for_each(twice);
+        is_done.store(true, Ordering::Relaxed);
+        reads.join().expect("each was whole");
+        written.expect("it's written");
+    });
+    // It's another file each time, so the one that was open is as it was.
+    kept.write(&other).expect("it's written");
+    let mut read = String::new();
+    before.read_to_string(&mut read).expect("it's text");
+    assert!(read == one, "it was written over");
 }

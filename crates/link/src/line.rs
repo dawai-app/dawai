@@ -10,8 +10,9 @@ use tungstenite::protocol::frame::coding::{Control, Data, OpCode};
 /// How much can wait behind a whole song. A window that's further behind than this gets the whole song again.
 const MOST: usize = 8 << 20;
 
-/// One message. Most of it is the same for every window, and is only made once.
-#[derive(Clone, Debug)]
+/// One message. Most of it is the same for every window, and is only made once. It doesn't print itself, because the
+/// address for agents can be in it.
+#[derive(Clone)]
 pub struct Text {
     shared: Arc<Vec<u8>>,
     own: Vec<u8>,
@@ -61,6 +62,8 @@ struct Waits {
     all: VecDeque<Text>,
     /// How long all of that is, but for whole songs: a large one mustn't throw itself away.
     behind: usize,
+    /// What only counts until there's a newer one. It goes last, and is never waited for.
+    newest: Option<Text>,
     /// Finished frames that aren't messages, such as the answer to a ping.
     other: VecDeque<Vec<u8>>,
     /// Nothing more is taken. What's there is still sent.
@@ -132,6 +135,11 @@ impl Line {
         self.put(|waits| waits.all.push_back(text));
     }
 
+    /// Takes the place of the one before, if that hasn't been sent. A slow window gets fewer, and never old ones.
+    pub fn newest(&self, text: Text) {
+        self.put(|waits| waits.newest = Some(text));
+    }
+
     pub(crate) fn other(&self, frame: Vec<u8>) {
         self.put(|waits| waits.other.push_back(frame));
     }
@@ -148,6 +156,7 @@ impl Line {
             waits.first.clear();
             waits.all.clear();
             waits.other.clear();
+            waits.newest = None;
             waits.ends = true;
             waits.over = true;
         }
@@ -187,6 +196,9 @@ impl Line {
                 if !text.is_whole {
                     waits.behind -= text.len();
                 }
+                return Some(Next::Text(text));
+            }
+            if let Some(text) = waits.newest.take() {
                 return Some(Next::Text(text));
             }
             if waits.ends {
@@ -275,6 +287,16 @@ mod tests {
         line.say(long(1).answering(Some(9))).unwrap();
         assert_eq!(line.forget(), Some(7));
         assert_eq!(line.forget(), None);
+    }
+
+    #[test]
+    fn only_the_newest_place_waits() {
+        let line = unread();
+        line.newest(long(1));
+        line.newest(long(2));
+        assert!(matches!(line.next(), Some(Next::Text(text)) if text.len() == 2));
+        line.end();
+        assert!(line.next().is_none());
     }
 
     #[test]

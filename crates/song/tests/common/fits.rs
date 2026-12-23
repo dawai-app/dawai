@@ -101,6 +101,7 @@ impl Fits<'_> {
                         Kind::Note => same(a, b, &["in", "at", "pitch"]),
                         Kind::Point => same(a, b, &["in", "at"]),
                         Kind::Curve => same(a, b, &["in", "node", "setting"]),
+                        Kind::Cable => same(a, b, &["from", "tap", "to", "into"]),
                         Kind::Entry => {
                             let sample = self.id(a, "in").unwrap().kind() == Kind::Sample;
                             let at = |id| self.get(id, "set.at").cloned();

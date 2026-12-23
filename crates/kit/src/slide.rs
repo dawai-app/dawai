@@ -71,6 +71,16 @@ impl<const V: usize> Slide<V> {
         self.left = moved.pick(left - each * sample, self.left);
     }
 
+    /// What sets it is something else from this sample of the block that comes next, where it would be `to`, with
+    /// everything that moves it in. It goes on from what the node gets now, also partway through a slide, or on its way
+    /// to a step that was seen coming.
+    pub fn turn(&mut self, which: Which<V>, sample: usize, to: Wide<V>) {
+        let left = self.to - self.setting.gets(to);
+        let each = left * (-1.0 / self.long);
+        self.each = which.pick(each, self.each);
+        self.left = which.pick(left - each * sample as f32, self.left);
+    }
+
     /// The next block. `to` is where it would be at the end of it if nothing slid. `coming` is how far it has gone by then
     /// towards a step that can be seen coming, as the node gets it.
     pub fn next(&mut self, to: Wide<V>, coming: Wide<V>) {
