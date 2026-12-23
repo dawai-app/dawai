@@ -27,7 +27,7 @@ For the tries in #391 and #394. Not part of dawai, and never merged. **A fresh w
 
 ## The message
 
-`tries/brief <1|2|3|4>` prints it. The words are in that file, and are the same for every try apart from the person's. dawai's instructions are taken from main as they are that day. **Tries 1 and 4 need the instructions from #396.** The ones before it tell the agent it can't add tracks. Try 4 also needs macros, which come just after nodes.
+`tries/brief <1|2|3|4>` prints it. The words are in that file, and are the same for every try apart from the person's. dawai's instructions are taken from main as they are that day. **Tries 1 and 4 need the instructions from #396.** The ones before it tell the agent it can't add tracks. Try 4 also needs macros, which come just after nodes. Its noise can be done: the Noise node is in main.
 
 | Try | Song | The person's first words | Then, one at a time, each sent as a message |
 |---|---|---|---|
@@ -72,6 +72,7 @@ If one isn't true, the try is written up as "doesn't count", with what happened,
 - Every call, in order: what it was for, and whether it was a reply, a refusal or got no answer (`code` 0, 1 or 2 in the log)
 - For each refusal: what the agent had misunderstood, which of our words led there, and how many calls it took to get past it
 - Whether it read the help it needed, and what it looked for and didn't find
+- **Tries 1 to 3: where its number for the kick's `tail` came from.** The kick's own help says "2 to 3 s is a long, subby kick". Write down whether it looked the kick up with `find`, and whether it used that number. If it did, it read it and didn't work it out alone. That's fine: a real agent would read it too
 - What it told the person, against what's true in the song
 - What was right and wrong by the ticket's own list, with the Tester's measurements
 
