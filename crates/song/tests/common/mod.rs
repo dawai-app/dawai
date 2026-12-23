@@ -69,11 +69,14 @@ fn basic() -> Vec<NodeInfo> {
             inputs: vec!["sound", "trigger"],
             settings: vec![
                 // The ends as a 32-bit program would give them.
-                in_unit(
-                    "Hz",
-                    "st",
-                    setting("speed", number(f64::from(0.1f32), 20_000.0), 800.0, steps),
-                ),
+                Setting {
+                    scale: Scale::ByTimes,
+                    ..in_unit(
+                        "Hz",
+                        "st",
+                        setting("speed", number(f64::from(0.1f32), 20_000.0), 800.0, steps),
+                    )
+                },
                 Setting {
                     fast: true,
                     amount_written: Written::new(|x| format!("{x:+} %")),

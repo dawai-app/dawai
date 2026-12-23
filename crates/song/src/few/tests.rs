@@ -46,7 +46,9 @@ fn at(setting: &Setting, list: &[Timed], tick: i64) -> Value {
         }
         (Value::Number(a), Value::Number(b)) => Value::Number(a * (1.0 - part) + b * part),
         (Value::Whole(a), Value::Whole(b)) if setting.scale == Scale::Evenly => {
-            Value::Whole((*a as f64 * (1.0 - part) + *b as f64 * part).round() as i64)
+            // In the same order as `between`, so that both fall on the same side of a half.
+            let (a, b) = (*a as f64, *b as f64);
+            Value::Whole((a + (b - a) * part).round() as i64)
         }
         _ => from.value.clone(),
     }

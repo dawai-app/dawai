@@ -12,7 +12,8 @@ mod tests;
 pub struct Timed {
     pub at: Ticks,
     pub value: Value,
-    /// Whether it goes in a line to the next one. If not it stays, and the next one is a jump.
+    /// Whether it goes in a line to the next one, however far off that is. If not it stays, and the next one is a jump.
+    /// So a knob that rests and then moves has to say it stays, or the rest becomes a slow slide.
     pub line: bool,
 }
 

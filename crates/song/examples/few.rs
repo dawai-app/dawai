@@ -1,6 +1,7 @@
 //! Draws a 4-bar sweep of about 500 values and the few points it becomes, one over the other, in `target/few.svg`.
 //! `cargo run --release -p song --example few`
 use song::*;
+use std::f64::consts::PI;
 use std::fmt::Write;
 use std::hint::black_box;
 use std::time::Instant;
@@ -29,7 +30,7 @@ fn main() {
             + match x {
                 x if x < 0.35 => 0.2 + 2.0 * x,
                 x if x < 0.5 => 0.9,
-                x => 0.15 + 0.6 * ((x - 0.5) * 3.14).sin(),
+                x => 0.15 + 0.6 * ((x - 0.5) * PI).sin(),
             }
     };
     let value = |i: i64| Timed {

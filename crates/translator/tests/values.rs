@@ -331,8 +331,16 @@ fn partway_along_a_line_is_the_same_in_the_song_as_it_is_heard() {
                         // The kit counts in 32 bits, and the song keeps six digits.
                         let allowed = 2e-5 * x.abs() + 1e-6 * widest;
                         assert!(off <= allowed, "{case}: {x}, but {heard} is heard");
-                    } else {
-                        assert_eq!(song, value(heard), "{case}");
+                        continue;
+                    }
+                    // Right at a half, 32 bits and 64 can round to different sides: the step comes a hair sooner or later.
+                    let exact = f64::from(from) + f64::from(to - from) * f64::from(part);
+                    let at_a_half = (exact.fract().abs() - 0.5).abs() < 1e-4;
+                    match (&song, value(heard)) {
+                        (Value::Whole(a), Value::Whole(b)) if at_a_half => {
+                            assert!((a - b).abs() <= 1, "{case}: {a}, but {b} is heard");
+                        }
+                        (_, heard) => assert_eq!(song, heard, "{case}"),
                     }
                 }
             }
