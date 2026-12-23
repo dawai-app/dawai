@@ -764,6 +764,18 @@ fn what_is_refused_says_what_to_do() {
             "Bass already has a node called Filter. Use another name, or leave it out",
         ),
         (
+            node(json!({"name": "Main"})),
+            "\"Main\" already means the final mix in dawai. Use another name, or leave it out and dawai picks one",
+        ),
+        (
+            node(json!({"name": "C4"})),
+            "\"C4\" looks like one of dawai's own ids, a letter and a number. Use another name, or leave it out and dawai picks one",
+        ),
+        (
+            json!({"add": "macro", "name": "Main"}),
+            "\"Main\" already means the final mix in dawai. Use another name. Nothing",
+        ),
+        (
             node(json!({"set": {"freq": 3}})),
             "A filter has no \"freq\". It has kind, cutoff and resonance",
         ),

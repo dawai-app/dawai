@@ -22,21 +22,21 @@ const BY_BAR: [Kind; 3] = [Kind::Section, Kind::Tempo, Kind::Signature];
 const CLIPS_LAUNCH: bool = false;
 
 /// These mean something of their own in one tool or another, so an agent can't call anything by them.
-const DAWAIS_WORDS: [&str; 14] = [
-    "song",
-    "main",
-    "in",
-    "out",
-    "set",
-    "macros",
-    "samples",
-    "players",
-    "waiting",
-    "log",
-    "section",
-    "tempo",
-    "signature",
-    "none",
+const DAWAIS_WORDS: [(&str, &str); 14] = [
+    ("song", "the whole song"),
+    ("main", "the final mix"),
+    ("in", "where sound comes into a track"),
+    ("out", "where a track's sound leaves"),
+    ("set", "changing a setting"),
+    ("macros", "all the song's macros"),
+    ("samples", "all the song's samples"),
+    ("players", "all the song's players"),
+    ("waiting", "what's waiting to land"),
+    ("log", "the list of changes"),
+    ("section", "a section of the song"),
+    ("tempo", "the song's tempo"),
+    ("signature", "the song's time signature"),
+    ("none", "an empty setting"),
 ];
 
 /// The words `at` takes besides names. Something in the song that's called one of these goes by its id.
@@ -418,13 +418,19 @@ impl<'a> Names<'a> {
             let wrong = "A name can't have / . @ or | in it";
             return Err(Refusal::new(wrong, "Use letters, numbers and spaces"));
         }
-        if said.parse::<Id>().is_ok() && !DAWAIS_WORDS.contains(&said.as_str()) {
-            let wrong = format!("\"{name}\" looks like an id");
-            return Err(Refusal::new(wrong, "Use another name"));
+        // Something new that needs no name gets one.
+        let fix = match (is, on) {
+            (None, Some(_)) => "Use another name, or leave it out and dawai picks one",
+            _ => "Use another name",
+        };
+        if let Some((_, means)) = DAWAIS_WORDS.iter().find(|(word, _)| *word == said) {
+            let wrong = format!("\"{name}\" already means {means} in dawai");
+            return Err(Refusal::new(wrong, fix));
         }
-        if DAWAIS_WORDS.contains(&said.as_str()) {
-            let wrong = format!("\"{name}\" means something else in dawai");
-            return Err(Refusal::new(wrong, "Use another name"));
+        if said.parse::<Id>().is_ok() {
+            let wrong =
+                format!("\"{name}\" looks like one of dawai's own ids, a letter and a number");
+            return Err(Refusal::new(wrong, fix));
         }
         let taken = self.called(on, name).iter().find(|id| Some(**id) != is);
         let Some(taken) = taken.copied() else {
@@ -443,11 +449,6 @@ impl<'a> Names<'a> {
         let wrong = match on {
             Some(track) => format!("{} already has {known}", shown_name(self.records, track)),
             None => format!("There's already {known}"),
-        };
-        // Something new that needs no name gets one.
-        let fix = match (is, on) {
-            (None, Some(_)) => "Use another name, or leave it out and dawai picks one",
-            _ => "Use another name",
         };
         Err(Refusal::new(wrong, fix))
     }
