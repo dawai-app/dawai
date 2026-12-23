@@ -4,7 +4,7 @@ import { Actions, Amount, Button, Choices, Heading, Launch, Level, Mute, Popover
 import { is, nothing, signed } from "./state.ts";
 
 interface Send { to: string; level: number; before?: boolean }
-interface Track { name: string; level: number; pan: number; sounds: number; master: boolean; sends: Send[]; muted?: boolean; soloed?: boolean; ducks?: string; peak?: string }
+interface Track { name: string; level: number; pan: number; sounds: number; master: boolean; sends: Send[]; muted?: boolean; soloed?: boolean; listens?: string; peak?: string }
 
 const more = "Hats, the second take/Clap/Toms/Shaker/Sub/Pad/Stabs/Bells/Arp/Rain/Vinyl/Voice/Choir/Breath/Riser/Impact/Drone/Guitar/Piano/Strings/Noise/Echo".split("/");
 const names = is("empty") ? [] : ["Kick", "Hats", "Perc", "Bass", "Chords", "Lead", "Dust", "Room", ...(is("full") ? more : [])].filter((n) => !(is("deleted") && n === "Room"));
@@ -15,7 +15,7 @@ const usual = (name: string): Send[] => {
   return ["Perc", "Chords", "Lead"].includes(name) ? [{ to: "Room", level: 0.5 }] : [];
 };
 const first: Track[] = names.map((name, i) => ({
-  name, sends: usual(name), ducks: ["Bass", "Chords"].includes(name) ? "Kick" : undefined,
+  name, sends: usual(name), listens: ["Bass", "Chords"].includes(name) ? "Kick" : undefined,
   level: [0.82, 0.6, 0.65, 0.72, 0.62, 0.5, 0.48, 0.7][i % 8]!, pan: [0.5, 0.4, 0.62, 0.5, 0.5, 0.57, 0.3, 0.5][i % 8]!, sounds: [0.6, 0.35, 0.3, 0.5, 0.3, 0.2, 0.25, 0.15][i % 8]!,
   master: !(name === "Dust" && is("nowhere")) && !(name === "Perc" && is("stems")), peak: name === "Kick" ? "+2.1 dB" : undefined, muted: name === "Hats" && is("mixer", "stems"), soloed: name === "Bass" && is("soloed"),
 }));
@@ -55,7 +55,7 @@ function Goes({ t, all, change }: { t: Track; all: Track[]; change: (t: Partial<
       <div className="goes" ref={panel}>
         <Heading>Where {t.name} goes</Heading>
         {told && t.name === "Bass" && <Refusal text="Pico deleted Room, so Bass doesn’t go there any more." actions={[{ name: "Undo", onPress: nothing }]} onClose={() => tell(false)} />}
-        {!places.length && <p>Nowhere, so nobody hears it. It can still make other tracks duck.</p>}
+        {!places.length && <p>Nowhere, so nobody hears it. Other tracks can still listen to it.</p>}
         {t.master && <div className="place"><div className="top"><b>Master</b><Button small kind="quiet" label={`Stop sending ${t.name} to Master`} onPress={() => remove({ master: false })}>Remove</Button></div></div>}
         {t.sends.map((s) => (
           <div key={s.to} className="place">
@@ -96,7 +96,7 @@ export function Mixer() {
           {parts.map((p) => (
             <div key={p.t.name} className="column" style={trackVars(p.i)}>
               <b className="track-name">{p.t.name}</b>
-              <div className="strip">{p.level("up")}<div>{p.two}{p.pan}{p.goes}{p.t.ducks && <Button small kind="quiet" label={`Ducks to ${p.t.ducks}: show ${p.t.name}’s compressor`}>Ducks to {p.t.ducks}</Button>}</div></div>
+              <div className="strip">{p.level("up")}<div>{p.two}{p.pan}{p.goes}{p.t.listens && <Button small kind="quiet" label={`${p.t.name}: Listens to ${p.t.listens}. Show where`}>Listens to {p.t.listens}</Button>}</div></div>
             </div>
           ))}
           {!parts.length && <p className="none">No tracks yet. Their levels show up here.</p>}
@@ -113,7 +113,7 @@ export function Mixer() {
         </section>
         <section>
           <Heading>Sound: the end of a track</Heading>
-          {some.map((p) => <div key={p.t.name} className="sound-end" style={trackVars(p.i)}><i /><div className="end">{p.t.muted ? <Button small label={`Muted. Unmute ${p.t.name}`} onPress={p.unmute}>Muted. Unmute</Button> : p.level("right")}{p.goes}</div></div>)}
+          {some.map((p) => <div key={p.t.name} className="sound-end" style={trackVars(p.i)}><i /><div className="end">{p.t.muted ? <Mute track={p.t.name} on onPress={p.unmute} /> : p.level("right")}{p.goes}</div></div>)}
         </section>
       </div>}
       {solo.length > 0 && <section>
