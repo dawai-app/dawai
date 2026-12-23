@@ -71,11 +71,11 @@ pub struct Began {
 /// thread never meets a new page of it.
 pub(crate) fn keep(seconds: u32, rate: u32, from: u64) -> (Keep, Kept) {
     let long = LINE * rate as usize;
-    let (mut to, mut from) = RingBuffer::new(long);
+    let (mut to, mut line) = RingBuffer::new(long);
     if let Ok(all) = to.write_chunk(long) {
         all.commit_all();
     }
-    if let Ok(all) = from.read_chunk(long) {
+    if let Ok(all) = line.read_chunk(long) {
         all.commit_all();
     }
     let shared = Arc::new(Shared {
@@ -94,7 +94,7 @@ pub(crate) fn keep(seconds: u32, rate: u32, from: u64) -> (Keep, Kept) {
         shared: shared.clone(),
     };
     let kept = Kept {
-        line: from,
+        line,
         rate,
         shared,
     };
