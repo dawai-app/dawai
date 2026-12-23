@@ -1,6 +1,6 @@
 //! What an edit costs while others wait. `cargo run --release -p stage --example speed`
 use song::*;
-use stage::{Ask, Stage, When};
+use stage::{Ask, Stage};
 use std::sync::Arc;
 use std::time::Instant;
 use time::Ticks;
@@ -158,13 +158,9 @@ fn main() {
         &samplers,
         "and all 50 held for their recordings",
     );
-    // A person's edit that needs all 50.
-    let mine = vec![Step::set(notes[0], "at", Value::Time(Ticks(0)))];
+    // The place of the first note, which is only free once all 50 have moved up.
+    let mine = vec![Step::set(notes[199], "at", Value::Time(Ticks(0)))];
     let mine = stage.edit(mine, Ask::person(by("person"))).unwrap();
-    let mine = mine.or_else(|| {
-        let to = vec![Step::set(notes[199], "at", Value::Time(Ticks(240)))];
-        stage.edit(to, Ask::person(by("person"))).unwrap()
-    });
     let line = mine
         .unwrap()
         .waiting
@@ -175,7 +171,6 @@ fn main() {
         &samplers,
         "and a person's edit that needs those",
     );
-    let _ = When::Now;
     let started = Instant::now();
     for n in 0..50 {
         stage.loaded(&format!("{n}.wav"));
