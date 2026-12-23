@@ -138,8 +138,7 @@ impl Stage {
         let about = About::new(self.song.records(), self.landing.sound(), &change.facts);
         let launched = |clip| {
             let mut cues = self.queue.values().filter(|item| item.cue.is_some());
-            let mut playing = self.launched.values();
-            playing.any(|(playing, _)| *playing == clip) || cues.any(|c| c.clips.contains(&clip))
+            self.on_tracks.is_launched(clip) || cues.any(|c| c.clips.contains(&clip))
         };
         let before = Heard {
             stretches: moment.map(|at| self.clock.stretches(now, at)),

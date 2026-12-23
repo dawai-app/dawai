@@ -2,7 +2,7 @@
 use common::both::finish;
 use common::{all_nodes, by, check, plain};
 use song::{Id, Kind, Part, Song, Step, Value};
-use stage::{Ask, Asked, News, Stage, Told, Waiting, When};
+use stage::{Ask, Asked, News, OnTrack, Stage, Told, Waiting, When};
 use time::Ticks;
 
 mod common;
@@ -77,6 +77,18 @@ fn person() -> Ask {
 }
 
 impl Tried {
+    fn launched(&self, clip: Id, since: Ticks) -> OnTrack {
+        let by = by("agent").who;
+        OnTrack::Clip { clip, since, by }
+    }
+
+    /// What the track plays, and whether that clip is gone.
+    fn plays(&self) -> (OnTrack, bool) {
+        let all = self.stage.tracks();
+        let line = all.into_iter().find(|t| t.track == self.track).unwrap();
+        (line.plays, line.is_gone)
+    }
+
     fn turn(&mut self, to: f64, ask: Ask) -> Asked {
         let steps = vec![Step::set(self.level, "set.level", to)];
         self.stage.edit(steps, ask).unwrap().unwrap()
@@ -133,7 +145,7 @@ fn each_moment_lands_on_its_exact_sample() {
     assert_eq!(t.lands(&asked), Some((4 * BAR, 4 * SAMPLES)));
     // A clip of the grid has loops of its own, from when it was launched.
     let began = Ticks(2 * BAR + 20);
-    t.stage.plays_from_grid(t.track, Some((t.beat, began)));
+    t.stage.plays_on(t.track, t.launched(t.beat, began));
     let cue = t.stage.cue("stop", &[t.beat], agent(When::Loop)).unwrap();
     assert_eq!(t.waiting(&cue).lands.unwrap().running, Ticks(3 * BAR + 20));
     // A knob is in no clip, so there's no loop to wait for.
@@ -143,6 +155,51 @@ fn each_moment_lands_on_its_exact_sample() {
         refused.to_string(),
         "None of the clips this touches is playing. Ask for bar instead of loop."
     );
+}
+
+#[test]
+fn a_track_that_was_stopped_has_no_loop() {
+    let mut t = tried();
+    t.stage.play_to(2 * SAMPLES + 1_000);
+    let by = by("agent").who;
+    t.stage.plays_on(t.track, OnTrack::Nothing { by });
+    let louder = vec![Step::set(t.notes[0], "vel", 120i64)];
+    let refused = t.stage.edit(louder.clone(), agent(When::Loop)).unwrap_err();
+    assert!(refused.to_string().starts_with("None of the clips"));
+    t.stage.plays_on(t.track, OnTrack::Timeline);
+    assert!(t.stage.edit(louder, agent(When::Loop)).is_ok());
+}
+
+#[test]
+fn what_a_track_plays_is_beside_the_song() {
+    let mut t = tried();
+    assert_eq!(t.plays(), (OnTrack::Timeline, false));
+    let song = t.stage.song().records().clone();
+    let changes = t.stage.song().since(0).count();
+    t.stage.play_to(SAMPLES);
+    let launched = t.launched(t.beat, t.stage.now().running);
+    t.stage.plays_on(t.track, launched.clone());
+    // A jump leaves it, and when it was launched.
+    t.stage.jump(Ticks(20 * BAR));
+    assert_eq!(t.plays(), (launched, false));
+    assert!(song == *t.stage.song().records() && song == *t.stage.sound());
+    assert_eq!(t.stage.song().since(0).count(), changes);
+}
+
+#[test]
+fn a_launched_clip_that_is_deleted_leaves_its_track_silent() {
+    let mut t = tried();
+    t.stage.play_to(100);
+    let launched = t.launched(t.beat, Ticks(0));
+    t.stage.plays_on(t.track, launched.clone());
+    let gone = t.stage.edit(vec![Step::Remove(t.beat)], agent(When::Bar));
+    let gone = gone.unwrap().unwrap();
+    // It plays on until that lands.
+    assert_eq!(t.plays(), (launched.clone(), false));
+    t.stage.play_to(SAMPLES + 1);
+    assert_eq!(t.plays(), (launched.clone(), true));
+    t.stage.undo(gone.number, person()).unwrap();
+    assert_eq!(t.plays(), (launched, false));
 }
 
 #[test]

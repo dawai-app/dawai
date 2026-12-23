@@ -91,6 +91,9 @@ Each says who did it. If a player did, it also says who started that player, so 
 
 **What each track plays is handed to the translator:** the timeline, a clip and when it began, or nothing. It never works that out itself. So playing live, `hear` and export are the same code with a different list.
 
+- **The stage keeps the running tick a clip was launched on,** not a place in the song. A jump leaves that as it is.
+- **A clip that's deleted while it plays leaves its track silent,** and the list says so. If that's undone, it plays on in step.
+
 **What a setting is set to,** first that applies: a hand, a ramp, a running player, what a player left there, the playing clip's curve, the arrangement's curve, the stored value. Then everything that adds to it is added, and the result is kept in range.
 
 **For each setting that's moved or held, the list says** what did it (a hand, a ramp or a player), who, if it's still moving, and what it would go back to: a curve or the stored value. For each running player it says which settings have been taken back from it, and which it gives a value for that a hand or a ramp holds, with whose that is.

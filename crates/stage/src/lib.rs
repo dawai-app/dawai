@@ -1,7 +1,7 @@
 //! Who is here, when changes land, private tries, performing, running players and hearing.
 //! It never sees the engine: it asks the translator.
 //!
-//! So far it's when changes land. [`Stage`] has the song, which has every edit at once, and the sounding copy, which
+//! So far it's when changes land, and what each track plays. [`Stage`] has the song, which has every edit at once, and the sounding copy, which
 //! gets each one at its musical moment. "When changes land" in plan/core.md has the rules.
 //!
 //! - `clock` is the running clock: how much has been played, and where in the song that is.
@@ -9,6 +9,7 @@
 //! - `landing` is what may land, and what that does to the sounding copy. It knows nothing of time.
 //! - `about` says which tracks and clips an edit is about, and whether it can be heard before its moment.
 //! - `unheard` says which waiting lines nothing will be heard of.
+//! - `performing` is what's performed beside the song.
 //! - `asking`, `settle` and `stage` join those up, with the one queue.
 
 mod about;
@@ -17,6 +18,7 @@ mod clock;
 mod find;
 mod landing;
 mod moments;
+mod performing;
 mod said;
 mod settle;
 mod stage;
@@ -25,6 +27,7 @@ mod when;
 
 pub use clock::{Place, time_map, try_time_map};
 pub use find::{Found, find};
+pub use performing::{OnTrack, TrackPlays};
 pub use said::{Ask, Asked, Cancelled, Landed, News, Told, Waiting};
 pub use stage::Stage;
 pub use translator::{About, AboutSetting, Added, MACRO, Sort};

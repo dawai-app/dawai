@@ -1,12 +1,22 @@
 //! When something should land and whether it can be heard before then, worked out a second time: by walking through the
 //! song from one beat line to the next, as "When changes land" in plan/core.md says.
 use song::{Fact, Id, Kind, Record, Records, Song, Step, Value};
-use stage::{Stage, When};
+use stage::{OnTrack, Stage, When};
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
 use time::{BarBeat, Line, SignatureChange, TempoChange, Ticks, TimeMap};
 
-type Launched = BTreeMap<Id, (Id, Ticks)>;
+/// What each track plays that doesn't follow the timeline.
+pub type Launched = BTreeMap<Id, OnTrack>;
+
+fn plays(launched: &Launched, clip: Id) -> Option<i64> {
+    launched.values().find_map(|on| match on {
+        OnTrack::Clip {
+            clip: its, since, ..
+        } if *its == clip => Some(since.0),
+        _ => None,
+    })
+}
 
 /// The tempos and signatures of a song.
 pub fn time_map(song: &Records) -> TimeMap {
@@ -124,9 +134,9 @@ impl Course {
             };
             let time = |field| record.get(field).and_then(Value::time).map_or(0, |t| t.0);
             let long = time("loop");
-            let began = launched.values().find(|(playing, _)| playing == clip);
+            let began = plays(launched, *clip);
             let (played, rest) = match began {
-                Some((_, began)) => (self.running - began.0, i64::MAX),
+                Some(began) => (self.running - began, i64::MAX),
                 None if launched.contains_key(&record.owner().unwrap()) => continue,
                 None if record.get("at").is_none() => continue,
                 None => {
@@ -249,7 +259,7 @@ pub fn is_silent(
             let end = at.saturating_add(time(&r, "for").unwrap());
             played.iter().any(|(from, to)| at < *to && *from < end)
         });
-        let playing = launched.values().any(|(playing, _)| *playing == clip);
+        let playing = plays(launched, clip).is_some();
         moment.is_none() || on_timeline || playing || cued.contains(&clip)
     };
     facts.iter().all(|fact| {

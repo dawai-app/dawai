@@ -1,5 +1,6 @@
 use crate::clock::Clock;
 use crate::landing::{Done, Lacks, Landing};
+use crate::performing::OnTracks;
 use crate::{Landed, News, Place, Told, Waiting, When};
 use song::{Change, Id, Records, Song, Who};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
@@ -40,8 +41,7 @@ pub struct Stage {
     /// Edits that were cancelled and what cancelled them: they left the queue, and neither ever landed. Kept while
     /// anything older is waiting.
     pub(crate) never_landed: BTreeSet<u64>,
-    /// The clip each track plays from the grid, and the running tick it began on.
-    pub(crate) launched: BTreeMap<Id, (Id, Ticks)>,
+    pub(crate) on_tracks: OnTracks,
     /// What landed in the last ten minutes of playing, with how many samples had been played.
     recent: VecDeque<(i64, u64)>,
     news: Vec<News>,
@@ -84,7 +84,7 @@ impl Stage {
             song,
             queue: BTreeMap::new(),
             never_landed: BTreeSet::new(),
-            launched: BTreeMap::new(),
+            on_tracks: OnTracks::default(),
             recent: VecDeque::new(),
             news: vec![],
             unlisted: BTreeSet::new(),
@@ -300,14 +300,6 @@ impl Stage {
             }
         }
         !self.unlisted.is_empty()
-    }
-
-    /// Which clip of the grid a track plays, and the running tick it began on. Nothing for the timeline.
-    pub fn plays_from_grid(&mut self, track: Id, clip: Option<(Id, Ticks)>) {
-        match clip {
-            Some(clip) => self.launched.insert(track, clip),
-            None => self.launched.remove(&track),
-        };
     }
 
     /// How often everything that held edits wait for has been worked out. When it's one more, there's a new whole list.
