@@ -55,4 +55,5 @@ For [dawai/SKILL.md](../dawai/SKILL.md), which is what ships. Each part goes in 
 
 - **`hear`:** replaces most of "You can't hear it".
 - **`cue`, once #366 is in:** launching a clip can bring back automation that a person had turned off by moving the knob. Say so before launching. `automation_on` turns it on again without launching anything.
+- **An agent's own Play, with `cue`** (decided by botgod for the owner, 23 December 2026). In the instructions: "Play works once the person has pressed Play themselves since dawai was opened. If they were the last to pause or stop, yours stays silent until they press Play again, and the reply says so. Then ask them to press Play, and don't keep trying." In the introduction, shorter: "If your Play is silent, ask the person to press Play, and don't keep trying."
 - **Looping some bars while they're edited (#365, #374):** the jam no longer needs a long `for`.
