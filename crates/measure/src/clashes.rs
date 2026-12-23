@@ -41,7 +41,7 @@ pub struct Clash {
     /// 1, and (2.5, 3.0) is the second half of the second. They're in quarters of a beat, in order,
     /// with some time between one and the next.
     pub beats: Vec<(f64, f64)>,
-    /// How much, in dB: the most the quieter of the two has in one band and a quarter of a beat,
+    /// How much, in dB: the most that both have at once in one band, over a quarter of a beat,
     /// against the loudest band and quarter of a beat of all the tracks together. It's from −15 to
     /// −3, which is two equally loud tracks sharing the loudest place there is.
     pub db: f64,
@@ -59,8 +59,14 @@ pub struct Clashes {
 /// Finds where tracks clash, from the sound of each, handed over in pieces. Their lengths never
 /// change the answer, nor does it matter which track's pieces come first.
 ///
+/// A clash is told only when it's loud in the whole: one between two quiet tracks is missed under a
+/// loud kick and bass, and found when those two are measured by themselves.
+///
 /// It looks at quarters of a beat through windows of about 43 ms. Left and right are added up, so
 /// two tracks on opposite sides clash as much as two in the middle.
+///
+/// Hand the tracks over side by side, a piece of each in turn, and it needs little memory however
+/// long they are. If one is ahead, about a twentieth of the sound it's ahead by is kept.
 ///
 /// ```
 /// use measure::ClashMeter;
@@ -80,8 +86,18 @@ pub struct Clashes {
 /// # Ok::<(), measure::Unusable>(())
 /// ```
 pub struct ClashMeter {
-    /// The sample each quarter of a beat starts on, and then where the last one ends.
-    parts: Vec<u64>,
+    /// The sample of the first beat, and the one where the last is over.
+    first: u64,
+    end: u64,
+    /// Which windows are in each quarter of a beat: those with their middle in it. The first
+    /// window's is at the first beat.
+    parts: Vec<Range<usize>>,
+    /// How many of those have been settled: every track has been measured for all of it.
+    settled: usize,
+    /// The most energy there has been in one band and quarter of a beat, with all tracks added up.
+    loudest: f64,
+    /// Every place where two tracks share enough of that, so far.
+    shared: Vec<Shared>,
     spectrum: Spectrum,
     /// Which items of a spectrum are in each band.
     bands: [Range<usize>; BANDS],
@@ -89,18 +105,23 @@ pub struct ClashMeter {
     not_a_number: bool,
 }
 
+/// What two tracks have at once in one band and quarter of a beat.
+struct Shared {
+    tracks: [usize; 2],
+    band: usize,
+    part: usize,
+    energy: f64,
+}
+
 struct Track {
-    /// The samples of the window being filled. It starts as silence, and its middle at the first
-    /// beat.
+    /// The samples of the window being filled. It starts half full of silence.
     window: Vec<[f32; 2]>,
     filled: usize,
     /// How many samples have been added, with those before the first beat.
     added: u64,
-    /// The sample in the middle of the window being filled.
-    middle: u64,
     /// The highest value so far.
     peak: f32,
-    /// The energy in each quarter of a beat and band, added up over its windows.
+    /// The energy in each band, for every window since the last quarter of a beat that was settled.
     energy: Vec<[f64; BANDS]>,
 }
 
@@ -108,46 +129,46 @@ impl ClashMeter {
     /// `rate` is samples a second, from 8,000 to 384,000. `beats` is the sample each beat falls on,
     /// and `end` the one where the last beat is over. What's before the first beat, and from the end
     /// on, isn't looked at. In 7/8, give quarter notes.
-    pub fn new(
-        rate: u32,
-        tracks: usize,
-        beats: &[u64],
-        end: u64,
-    ) -> Result<ClashMeter, Unusable> {
+    pub fn new(rate: u32, tracks: usize, beats: &[u64], end: u64) -> Result<ClashMeter, Unusable> {
         if !(8_000..=384_000).contains(&rate) {
             return Err(Unusable::Rate(UnusableRate(rate)));
         }
-        let ends = beats.iter().skip(1).chain([&end]);
-        let mut parts = Vec::with_capacity(beats.len() * PARTS as usize + 1);
-        for (&start, &end) in beats.iter().zip(ends) {
-            if end <= start {
-                return Err(Unusable::Beats);
-            }
-            let part = |i| (i as u128 * (end - start) as u128).div_ceil(PARTS as u128) as u64;
-            parts.extend((0..PARTS).map(|i| start + part(i)));
-        }
-        let &first = beats.first().ok_or(Unusable::Beats)?;
-        parts.push(end);
-
         // About 43 ms, so that a kick doesn't reach into the next quarter of a beat. The silence
         // after it makes the steps about 6 Hz, which fall in the same bands at every sample rate.
         let window = (rate as usize / 24).next_power_of_two();
         let length = window * 4;
         let item = |hz: f64| (hz * length as f64 / rate as f64).ceil() as usize;
         let items = |hz| item(hz).min(length / 2 + 1);
+
+        let &first = beats.first().ok_or(Unusable::Beats)?;
+        let windows = |at: u64| (at - first).div_ceil((window / STEPS) as u64) as usize;
+        let mut parts = Vec::with_capacity(beats.len() * PARTS as usize);
+        for (&start, &end) in beats.iter().zip(beats.iter().skip(1).chain([&end])) {
+            if end <= start {
+                return Err(Unusable::Beats);
+            }
+            let long = (end - start) as u128;
+            let part = |i: u64| start + (i as u128 * long).div_ceil(PARTS as u128) as u64;
+            parts.extend((0..PARTS).map(|i| windows(part(i))..windows(part(i + 1))));
+        }
+
         let track = || Track {
             window: vec![[0.0; 2]; window],
             filled: window / 2,
             added: 0,
-            middle: first,
             peak: 0.0,
-            energy: vec![[0.0; BANDS]; parts.len() - 1],
+            energy: Vec::new(),
         };
         Ok(ClashMeter {
             spectrum: Spectrum::new(window, length),
             bands: std::array::from_fn(|i| items(EDGES[i])..items(EDGES[i + 1])),
             tracks: (0..tracks).map(|_| track()).collect(),
+            first,
+            end,
             parts,
+            settled: 0,
+            loudest: 0.0,
+            shared: Vec::new(),
             not_a_number: false,
         })
     }
@@ -156,10 +177,9 @@ impl ClashMeter {
     /// and one of the right. A track that gets less than the others is silent after that.
     pub fn add(&mut self, track: usize, piece: &[[f32; 2]]) {
         let track = &mut self.tracks[track];
-        let (first, end) = (self.parts[0], self.parts[self.parts.len() - 1]);
         // How many samples of this piece are before a moment.
         let before = |at: u64| at.saturating_sub(track.added).min(piece.len() as u64) as usize;
-        let inside = &piece[before(first)..before(end)];
+        let inside = &piece[before(self.first)..before(self.end)];
         track.added += piece.len() as u64;
 
         let mut clean = [[0.0; 2]; 512];
@@ -170,7 +190,12 @@ impl ClashMeter {
                 *clean = sample.map(usable);
                 track.peak = clean.iter().fold(track.peak, |peak, v| peak.max(v.abs()));
             }
-            track.fill(clean, &mut self.spectrum, &self.bands, &self.parts);
+            track.fill(clean, &mut self.spectrum, &self.bands);
+        }
+        while let Some(part) = self.parts.get(self.settled)
+            && (self.tracks.iter()).all(|track| track.energy.len() >= part.len())
+        {
+            self.settle();
         }
     }
 
@@ -179,7 +204,10 @@ impl ClashMeter {
         for track in &mut self.tracks {
             // Silence, until the last samples have been in the middle of a window too.
             let after = vec![[0.0; 2]; track.window.len()];
-            track.fill(&after, &mut self.spectrum, &self.bands, &self.parts);
+            track.fill(&after, &mut self.spectrum, &self.bands);
+        }
+        while self.settled < self.parts.len() {
+            self.settle();
         }
         let mut worst = self.all();
         // In steps of a hundredth of a dB, so that a tie isn't settled by the last digits. Those in
@@ -196,76 +224,97 @@ impl ClashMeter {
         }
     }
 
-    fn all(&self) -> Vec<Clash> {
-        let step = (self.tracks.first()).map_or(1, |track| track.window.len() / STEPS) as u64;
-        // The average energy over the windows in each quarter of a beat. With their sum, a slower
-        // tempo would count for more.
-        let windows: Vec<f64> = self
-            .parts
-            .windows(2)
-            .map(|part| {
-                let before = |at: u64| (at - self.parts[0]).div_ceil(step);
-                (before(part[1]) - before(part[0])).max(1) as f64
+    /// Works out what's shared in the next quarter of a beat, and lets go of its windows.
+    fn settle(&mut self) {
+        let windows = self.parts[self.settled].len();
+        let part: Vec<Vec<[f64; BANDS]>> = (self.tracks.iter_mut())
+            .map(|track| {
+                track
+                    .energy
+                    .drain(..windows.min(track.energy.len()))
+                    .collect()
             })
             .collect();
-        let average = |track: &Track, part: usize, band: usize| {
-            track.energy[part][band] / windows[part]
-        };
-        let heard: Vec<(usize, &Track)> = (self.tracks.iter().enumerate())
-            .filter(|(_, track)| track.peak > SILENT)
+
+        let alone: Vec<_> = (part.iter())
+            .map(|track| average(windows, track.iter().copied()))
             .collect();
-
-        let mut loudest = 0f64;
-        for part in 0..windows.len() {
-            for band in 0..BANDS {
-                let mut energy: Vec<f64> = (heard.iter())
-                    .map(|(_, track)| average(track, part, band))
-                    .collect();
-                // Adding them in another order would change the last digits.
-                energy.sort_by(f64::total_cmp);
-                loudest = loudest.max(energy.iter().sum());
-            }
+        let before = self.loudest;
+        for band in 0..BANDS {
+            let mut energy: Vec<f64> = alone.iter().map(|track| track[band]).collect();
+            // Adding them in another order would change the last digits.
+            energy.sort_by(f64::total_cmp);
+            self.loudest = self.loudest.max(energy.iter().sum());
         }
-        if loudest == 0.0 {
-            return Vec::new();
+        let least = self.least();
+        if self.loudest > before {
+            self.shared.retain(|shared| shared.energy >= least);
         }
-        let least = loudest * 10f64.powf(-NEAR / 10.0);
 
-        let mut found = Vec::new();
-        for (i, &(a, one)) in heard.iter().enumerate() {
-            for &(b, other) in &heard[i + 1..] {
-                // What they share is what the quieter one has. For each band, the parts of the
-                // stretch where that's enough, and how much it is.
-                let shared: Vec<Vec<(usize, f64)>> = (0..BANDS)
-                    .map(|band| {
-                        (0..windows.len())
-                            .map(|part| {
-                                let [one, other] = [one, other].map(|t| average(t, part, band));
-                                (part, one.min(other))
-                            })
-                            .filter(|&(_, energy)| energy >= least)
-                            .collect()
-                    })
-                    .collect();
-                // Neighbouring bands are one clash.
-                let mut band = 0;
-                for run in shared.chunk_by(|a, b| !a.is_empty() && !b.is_empty()) {
-                    let hz = (EDGES[band], EDGES[band + run.len()]);
-                    band += run.len();
-                    let most = run.iter().flatten().fold(0f64, |most, at| most.max(at.1));
-                    if most > 0.0 {
-                        found.push(Clash {
+        for (a, one) in part.iter().enumerate() {
+            for (b, other) in part.iter().enumerate().skip(a + 1) {
+                // It can't be more than either has, and for most pairs that's already too little.
+                if (0..BANDS).all(|band| alone[a][band].min(alone[b][band]) < least) {
+                    continue;
+                }
+                // What they share is what the quieter one has, window by window: one early in a
+                // quarter of a beat and the other late in it aren't heard at once.
+                let both = one.iter().zip(other);
+                let both = both.map(|(one, other)| std::array::from_fn(|i| one[i].min(other[i])));
+                for (band, energy) in average(windows, both).into_iter().enumerate() {
+                    if energy > 0.0 && energy >= least {
+                        self.shared.push(Shared {
                             tracks: [a, b],
-                            hz,
-                            beats: beats(run.iter().flatten().map(|at| at.0).collect()),
-                            db: 10.0 * (most / loudest).log10(),
+                            band,
+                            part: self.settled,
+                            energy,
                         });
                     }
                 }
             }
         }
-        found
+        self.settled += 1;
     }
+
+    /// The least two tracks must share for it to count.
+    fn least(&self) -> f64 {
+        self.loudest * 10f64.powf(-NEAR / 10.0)
+    }
+
+    /// Every clash, by its tracks and then from low to high.
+    fn all(&mut self) -> Vec<Clash> {
+        let silent = |track: usize| self.tracks[track].peak <= SILENT;
+        self.shared
+            .retain(|shared| !shared.tracks.map(silent).contains(&true));
+        self.shared
+            .sort_by_key(|shared| (shared.tracks, shared.band));
+        // Neighbouring bands are one clash.
+        self.shared
+            .chunk_by(|a, b| a.tracks == b.tracks && b.band - a.band <= 1)
+            .map(|places| {
+                let most = places.iter().fold(0f64, |most, at| most.max(at.energy));
+                let (low, high) = (places[0].band, places[places.len() - 1].band);
+                Clash {
+                    tracks: places[0].tracks,
+                    hz: (EDGES[low], EDGES[high + 1]),
+                    beats: beats(places.iter().map(|at| at.part).collect()),
+                    db: 10.0 * (most / self.loudest).log10(),
+                }
+            })
+            .collect()
+    }
+}
+
+/// The average energy over the windows of one quarter of a beat. With their sum, a slower tempo
+/// would count for more. If there's energy for fewer of them, the rest are silent.
+fn average(windows: usize, energy: impl Iterator<Item = [f64; BANDS]>) -> [f64; BANDS] {
+    let mut sum = [0.0; BANDS];
+    for window in energy {
+        for (sum, energy) in sum.iter_mut().zip(window) {
+            *sum += energy;
+        }
+    }
+    sum.map(|sum| sum / windows.max(1) as f64)
 }
 
 impl Track {
@@ -275,7 +324,6 @@ impl Track {
         mut piece: &[[f32; 2]],
         spectrum: &mut Spectrum,
         bands: &[Range<usize>; BANDS],
-        parts: &[u64],
     ) {
         while !piece.is_empty() {
             let take = piece.len().min(self.window.len() - self.filled);
@@ -283,19 +331,16 @@ impl Track {
             self.filled += take;
             piece = &piece[take..];
             if self.filled == self.window.len() {
-                // The window belongs to the quarter of a beat its middle is in.
-                let part = parts.partition_point(|&start| start <= self.middle) - 1;
-                let sounds = self.window.iter().flatten().any(|&v| v != 0.0);
-                if let Some(sums) = self.energy.get_mut(part).filter(|_| sounds) {
+                let mut found = [0.0; BANDS];
+                // Many tracks are silent much of the time, and this is where the time goes.
+                if self.window.iter().flatten().any(|&v| v != 0.0) {
                     let energy = spectrum.of(&self.window);
-                    for (sum, band) in sums.iter_mut().zip(bands) {
-                        *sum += energy[band.clone()].iter().sum::<f64>();
-                    }
+                    found = std::array::from_fn(|i| energy[bands[i].clone()].iter().sum());
                 }
+                self.energy.push(found);
                 let step = self.window.len() / STEPS;
                 self.window.copy_within(step.., 0);
                 self.filled -= step;
-                self.middle += step as u64;
             }
         }
     }
