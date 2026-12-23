@@ -15,9 +15,9 @@ use std::collections::BTreeSet;
 use std::ops::Range;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
-mod common;
 #[path = "saving/beside.rs"]
 mod beside;
+mod common;
 #[path = "saving/real.rs"]
 mod real;
 

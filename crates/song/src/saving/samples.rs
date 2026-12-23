@@ -1,7 +1,7 @@
 //! The song's recordings: one file each in `samples/`, called by a fingerprint of what's in it. So the same recording is
 //! only there once, and one that's missing or changed is noticed.
-use super::disk::{Disk, Folder};
 use super::SAMPLES;
+use super::disk::{Disk, Folder};
 use sha2::{Digest, Sha256};
 use std::fs::File;
 use std::io::{self, ErrorKind, Read};
