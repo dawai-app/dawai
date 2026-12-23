@@ -52,8 +52,8 @@ impl Translator {
                 // How long its loop is says which of its notes are heard.
                 Kind::Clip => drop(self.notes.remove(&id)),
                 Kind::Curve => drop(self.points.remove(&id)),
-                // What a node is says which number each choice is.
-                Kind::Node => {
+                // What a node is says which number each choice is. Its settings say nothing about its curves.
+                Kind::Node if !matches!(fact, Fact::Set { field, .. } if field.to_string() != "is") => {
                     for curve in records.naming_of(id, Kind::Curve) {
                         self.points.remove(&curve);
                     }

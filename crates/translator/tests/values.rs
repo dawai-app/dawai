@@ -54,7 +54,7 @@ impl Break {
         let mut desk = Desk::default();
         let drums = desk.track("Drums");
         let more = [
-            ("root", 57i64.into()),
+            ("root", 57.0.into()),
             ("beats", 4.0.into()),
             ("loop_from", 10i64.into()),
             ("loop_to", 90i64.into()),
@@ -96,7 +96,7 @@ fn a_recording_is_played_as_the_song_says() {
     assert_eq!(whole.sound[..], counting(100)[..]);
     assert!(Arc::ptr_eq(&whole, &b.sound().unwrap()), "it's kept");
     // With another root it's another recording, but its sound isn't copied.
-    b.desk.set(b.sample, "root", 60i64);
+    b.desk.set(b.sample, "root", 60.0);
     let moved = b.sound().unwrap();
     assert_eq!(moved.root, 60.0);
     assert!(Arc::ptr_eq(&moved.sound, &whole.sound));
@@ -198,7 +198,7 @@ fn a_cable_can_move_a_setting_from_one_end_to_the_other() {
     };
     // 119.589 semitones from 20 Hz to 20 kHz.
     let (low, high) = ends("filter", "cutoff");
-    assert!(high >= 12.0 * 1000f64.log2() && high < 119.59, "{high}");
+    assert!(high >= 12.0 * 1000f64.log2() && high <= 119.59, "{high}");
     assert_eq!(low, -high);
     assert_eq!(ends("filter", "resonance"), (-100.0, 100.0));
     assert_eq!(ends("level", "pan"), (-200.0, 200.0));

@@ -2,10 +2,10 @@
 //! played, and what's kept from before never shows: the plan is the one that a new translator makes.
 //!
 //! `TRANSLATOR_SESSIONS=20000` for more of them, `TRANSLATOR_SEED=123` to start from one that failed.
-use common::{RATE, by, told};
+use common::{Desk, RATE, by, told};
 use engine::{Ready, Start, render};
 use song::random::{Dice, allowed, proposed};
-use song::{Fact, Id, Kind, Song, Value};
+use song::{Fact, Id, Kind, Part, Song, Value};
 use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::Mutex;
@@ -25,7 +25,7 @@ fn every_song_can_be_played_and_nothing_old_is_left_in_it() {
         given.map_or(usual, |n| n.parse::<u64>().expect("a number"))
     };
     let first = from_outside("TRANSLATOR_SEED", 1);
-    let end = first + from_outside("TRANSLATOR_SESSIONS", 60);
+    let end = first + from_outside("TRANSLATOR_SESSIONS", 200);
     let (next, total) = (AtomicU64::new(first), Mutex::new(Counts::new()));
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(3));
     std::thread::scope(|scope| {
@@ -54,7 +54,7 @@ fn every_song_can_be_played_and_nothing_old_is_left_in_it() {
     for (what, n) in &total {
         println!("{n:10}  {what}");
     }
-    if end - first >= 60 {
+    if end - first >= 200 {
         for what in [
             "undone",
             "something came back",
@@ -73,6 +73,32 @@ fn every_song_can_be_played_and_nothing_old_is_left_in_it() {
     }
 }
 
+/// By chance alone it takes long before anything can be heard. So half of them begin with two tracks that can be: one is
+/// moved by a curve and a macro, and ducked by the other.
+fn something_to_hear() -> Song {
+    let mut desk = Desk::default();
+    let made = [0.0, 0.5].map(|at| {
+        let track = desk.track("Saw");
+        let kit = desk.node(track, "notes", &[]);
+        let [saw, filter] = ["saw", "filter"].map(|is| desk.node(kit, is, &[]));
+        desk.cable(saw, filter);
+        desk.cable(filter, kit);
+        let duck = desk.node(track, "compressor", &[]);
+        desk.cable(kit, duck);
+        let mute = desk.own(track, Part::Mute);
+        desk.cable(duck, mute);
+        let clip = desk.clip(track, 0.0, 16.0, 4.0, 0.0);
+        desk.notes(clip, &[(at, 1.0, 50, 100), (at + 2.0, 1.0, 57, 80)]);
+        let points = [(0.0, 300.0, "line"), (3.0, 3000.0, "hold")];
+        desk.curve(Some(clip), filter, "cutoff", &points);
+        let knob = desk.node(Id::SONG, "macro", &[("value", 30.0.into())]);
+        desk.moves(knob, filter, "resonance", 40.0);
+        (track, duck)
+    });
+    desk.join(made[0].0, "raw", made[1].1, "trigger", None);
+    desk.song
+}
+
 struct Session {
     dice: Dice,
     song: Song,
@@ -89,7 +115,11 @@ impl Session {
         Session {
             // Seeds one apart would otherwise share most of their numbers.
             dice: Dice::new(seed.wrapping_mul(0xd1342543de82ef95)),
-            song: Song::new(translator::nodes()),
+            song: if seed.is_multiple_of(2) {
+                something_to_hear()
+            } else {
+                Song::new(translator::nodes())
+            },
             translator: Translator::default(),
             playing: Playing::new(),
             recordings: Recordings::default(),
@@ -150,7 +180,7 @@ impl Session {
 
     fn compare(&mut self) {
         let records = self.song.records();
-        let mut told = |translator: &mut Translator| {
+        let told = |translator: &mut Translator| {
             let plan = translator.plan(records, &self.playing, &self.recordings);
             told(&plan.unwrap())
         };
