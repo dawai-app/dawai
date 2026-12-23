@@ -120,20 +120,12 @@ impl Samples {
     }
 }
 
-pub(super) fn add(
-    disk: &mut impl Disk,
-    contents: impl Read,
-    ending: Ending,
-) -> io::Result<String> {
+pub(super) fn add(disk: &mut impl Disk, contents: impl Read, ending: Ending) -> io::Result<String> {
     let done = bring_in(disk, contents, |its| Some(name(its, ending)));
     done.map(|name| name.expect("it's always wanted"))
 }
 
-pub(super) fn put_back(
-    disk: &mut impl Disk,
-    file: &str,
-    contents: impl Read,
-) -> io::Result<bool> {
+pub(super) fn put_back(disk: &mut impl Disk, file: &str, contents: impl Read) -> io::Result<bool> {
     let wanted = |its: &str| (fingerprint_in(file) == Some(its)).then(|| file.to_string());
     Ok(bring_in(disk, contents, wanted)?.is_some())
 }
@@ -153,7 +145,9 @@ fn bring_in(
             return Ok(None);
         };
         let there = disk.names(SAMPLES)?.into_iter();
-        let old = there.filter(|name| fingerprint_in(name) == Some(&*its)).min();
+        let old = there
+            .filter(|name| fingerprint_in(name) == Some(&*its))
+            .min();
         let name = old.unwrap_or(new);
         disk.sync(&half)?;
         // Also over one that's there: something may have changed what's in it.

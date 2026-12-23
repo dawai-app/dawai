@@ -18,7 +18,7 @@ pub(crate) const LOT: Numbers = Numbers {
 };
 
 /// The longest anything waits for the disk, if more are needed at once than are set aside.
-const LONGEST_WAIT: Duration = Duration::from_secs(1);
+pub(crate) const LONGEST_WAIT: Duration = Duration::from_secs(1);
 
 impl Numbers {
     pub fn plus(self, more: Numbers) -> Numbers {

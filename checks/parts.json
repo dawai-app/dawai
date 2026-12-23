@@ -6,7 +6,7 @@
     "measure":    { "uses": [], "outside": ["ebur128", "rustfft"] },
     "sound-files": { "uses": [], "outside": ["hound", "symphonia"] },
     "players":    { "uses": ["time"], "outside": ["rquickjs", "serde_json"] },
-    "song":       { "uses": ["time"], "outside": ["serde_json"] },
+    "song":       { "uses": ["time"], "outside": ["serde_json", "sha2"] },
     "note-tools": { "uses": ["song", "time"] },
     "engine":     { "uses": ["kit", "time"], "outside": ["rtrb"] },
     "translator": { "uses": ["song", "engine", "kit", "time"] },

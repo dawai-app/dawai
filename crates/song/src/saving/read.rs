@@ -91,7 +91,9 @@ pub(super) fn read(disk: &mut impl Disk, nodes: Arc<Nodes>) -> Result<Read, Stri
         people.add_unknown(who, fits.after + 1);
     }
     if lost && !people.all().is_empty() {
-        let kept = people_unread.as_ref().map_or("", |_| " What was there is kept in the song's folder.");
+        let kept = people_unread
+            .as_ref()
+            .map_or("", |_| " What was there is kept in the song's folder.");
         notes.push(format!(
             "The names of who worked on this song can't be read, so everyone is called by their id until they're back.{kept}"
         ));

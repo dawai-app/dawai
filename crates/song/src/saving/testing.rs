@@ -1,15 +1,17 @@
 //! Saving one step at a time, on any disk, so a test can stop it wherever it likes. The program uses
 //! [`Saver`](super::Saver), which does the same on a thread.
+use super::samples::{add, put_back};
 use super::write::Writer;
-use super::{Begun, Disk, begin};
+use super::{Begun, Disk, Ending, begin};
 use crate::aside::{LOT, Numbers};
-use crate::{Nodes, Song};
+use crate::{Nodes, People, Song};
 use std::io;
 use std::sync::Arc;
 
 pub struct Steps<D> {
     writer: Writer<D>,
     aside: Numbers,
+    pub people: People,
 }
 
 impl<D: Disk> Steps<D> {
@@ -17,7 +19,11 @@ impl<D: Disk> Steps<D> {
     pub fn make(disk: D, song: &Song) -> io::Result<Steps<D>> {
         let aside = song.given().plus(LOT);
         let writer = Writer::make(disk, song.records().clone(), aside)?;
-        Ok(Steps { writer, aside })
+        Ok(Steps {
+            writer,
+            aside,
+            people: People::default(),
+        })
     }
 
     /// The song, and what was wrong with it.
@@ -27,9 +33,14 @@ impl<D: Disk> Steps<D> {
             writer,
             notes,
             on_disk,
-        } = begin(disk, nodes)?;
+        } = begin(disk, nodes, true)?;
         let aside = on_disk.map_err(|e| e.to_string())?;
-        Ok((song, Steps { writer, aside }, notes))
+        let steps = Steps {
+            aside,
+            people: writer.people().clone(),
+            writer,
+        };
+        Ok((song, steps, notes))
     }
 
     /// As far as each count is taken: changes, then ids.
@@ -51,12 +62,27 @@ impl<D: Disk> Steps<D> {
         self.writer.add(&new)
     }
 
+    pub fn write_people(&mut self) -> io::Result<()> {
+        self.writer.set_people(self.people.clone());
+        self.writer.write_people()
+    }
+
+    /// Puts a recording in, and gives its file's name.
+    pub fn add_sample(&mut self, contents: &[u8], ending: Ending) -> io::Result<String> {
+        add(&mut self.writer.disk, contents, ending)
+    }
+
+    pub fn put_back(&mut self, file: &str, contents: &[u8]) -> io::Result<bool> {
+        put_back(&mut self.writer.disk, file, contents)
+    }
+
     pub fn write_song(&mut self) -> io::Result<()> {
         self.writer.write_song()
     }
 
     /// Everything that's done when a song is closed.
     pub fn close(mut self, song: &Song) -> io::Result<D> {
+        self.write_people()?;
         self.add(song)?;
         self.writer.write_song()?;
         self.writer.set_aside(song.given())?;

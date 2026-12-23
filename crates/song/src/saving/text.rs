@@ -8,7 +8,8 @@
 use super::VERSION;
 use crate::value::Field;
 use crate::{
-    By, Change, Fact, Group, Hold, Id, Kind, Nodes, People, Person, Record, SAMPLE_LISTS, Value, Who,
+    By, Change, Fact, Group, Hold, Id, Kind, Nodes, People, Person, Record, SAMPLE_LISTS, Value,
+    Who,
 };
 use serde_json::{Map, Value as Json};
 use std::collections::{HashMap, HashSet};
@@ -444,11 +445,7 @@ pub(super) fn put_people(out: &mut Vec<u8>, people: &People) {
         put_each(out, &person.before, |out, name| put_text(out, name));
         match person.who.is_person() {
             true => out.extend(b",\"is\":\"person\"}"),
-            false => put!(
-                out,
-                ",\"is\":\"agent\",\"not_seen\":{}}}",
-                person.not_seen
-            ),
+            false => put!(out, ",\"is\":\"agent\",\"not_seen\":{}}}", person.not_seen),
         }
     });
     out.extend(b"}\n");
