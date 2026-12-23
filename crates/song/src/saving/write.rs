@@ -7,10 +7,10 @@
 //! Anything that fails can be asked for again: nothing counts as written until all of it is on disk.
 use super::disk::{Disk, half, swap_in};
 use super::text::{put_change, put_record};
-use super::{HISTORY, NUMBERS, SONG, VERSION};
+use super::{HISTORY, NUMBERS, SONG, VERSION, is_full};
 use crate::aside::Numbers;
 use crate::{Change, Records};
-use std::io::{self, ErrorKind, Write};
+use std::io::{self, Write};
 use std::sync::Arc;
 
 /// What the files hold as they were found or made.
@@ -122,7 +122,7 @@ impl<D: Disk> Writer<D> {
         }
         match swap_in(&mut self.disk, HISTORY, &mend.new) {
             // There's no room for it twice. What's there is most likely fine, and more can still be added to it.
-            Err(e) if mend.whole && e.kind() == ErrorKind::StorageFull => {
+            Err(e) if mend.whole && is_full(&e) => {
                 self.disk.sync(HISTORY)?;
             }
             done => {
