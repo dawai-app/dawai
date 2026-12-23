@@ -43,7 +43,7 @@ fn every_value_reads_back() {
     // Orders aren't rounded, so any number at all.
     let track = song.records().of(Kind::Track).next().unwrap().0;
     for _ in 0..20_000 {
-        let x = f64::from_bits(dice.whole(i64::MIN / 2, i64::MAX / 2) as u64);
+        let x = f64::from_bits(((dice.whole(0, u32::MAX as i64) as u64) << 32 | dice.whole(0, u32::MAX as i64) as u64));
         if x.is_finite() { song.edit(vec![Step::set(track, "order", x)], by("person")).unwrap(); }
     }
     for (n, text) in ["", "\"", "\u{0}", "a\nb", "\u{2028}", "\\u0041", "é→\u{1F3B5}"].iter().enumerate() {
@@ -98,7 +98,7 @@ fn chain(seed: u64, seen: &mut BTreeMap<&str, u64>) {
         let start = probe(&song);
         assert!(start.0 >= most.0 && start.1 >= most.1, "given twice: {start:?} {most:?}");
         assert!(steps.saved() >= says.saved);
-        says = Says { saved: steps.saved(), handed: last, given: (0, 0) };
+        says = Says { saved: steps.saved(), handed: last, given: start };
         let base = steps.disk().steps();
         if dice.one_in(3) { let f = base + dice.whole(0, 25) as usize; steps.disk().fails = f..f + dice.whole(1, 6) as usize; *seen.entry("fails").or_default() += 1; }
         if dice.one_in(4) { let u = steps.disk().used(); steps.disk().room = Some(u + dice.whole(0, 9000) as usize); *seen.entry("full").or_default() += 1; }
@@ -116,7 +116,7 @@ fn chain(seed: u64, seen: &mut BTreeMap<&str, u64>) {
                 if let Some(n) = done { states.push((n, song.clone())); }
             }
             let now = probe(&song);
-            most = (most.0.max(now.0), most.1.max(now.1));
+            says.given = now;
             says.handed = states.last().unwrap().0;
             let whole = dice.one_in(3);
             for what in 0..3 {
@@ -135,12 +135,14 @@ fn chain(seed: u64, seen: &mut BTreeMap<&str, u64>) {
             steps.disk().room = None;
             disk = steps.close(&song).unwrap();
             let n = states.last().unwrap().0;
+            most = says.given;
             says = Says { saved: n, handed: n, given: (0, 0) };
             *seen.entry("closed").or_default() += 1;
             continue;
         }
         let moment = &moments[dice.whole(0, moments.len() as i64 - 1) as usize];
         says = moment.says;
+        most = (most.0.max(says.given.0), most.1.max(says.given.1));
         disk = if dice.one_in(2) { *seen.entry("killed").or_default() += 1; moment.killed().with_room() } else {
             *seen.entry("power cut").or_default() += 1;
             let u = moment.unsure();
@@ -184,11 +186,12 @@ fn damage_never_panics() {
                 _ => all.truncate(at),
             }
         }
+        let d_text = d.file("history.jsonl").clone();
         match Steps::open(d, all_nodes()) {
             Err(e) => { refused += 1; let e: String = e.chars().filter(|c| !c.is_ascii_digit()).take(60).collect(); *why.entry(format!("{file}: {e}")).or_default() += 1; }
             Ok((mut s, mut steps, notes)) => {
                 opened += 1;
-                if notes.is_empty() && !s.since(0).eq(song.since(0)) { quiet += 1; }
+                if notes.is_empty() && !s.since(0).eq(song.since(0)) { quiet += 1; let (a, b) = (song.since(0).count(), s.since(0).count()); let half = !d_text.ends_with(b"\n"); *why.entry(format!("QUIET {file} fewer={} ends_in_half_a_line={half}", b < a)).or_default() += 1; }
                 assert!(s.records().check().is_ok() && s.records().lookups_are_right());
                 name(&mut s, "Afterwards");
                 steps.add(&s).unwrap();

@@ -1,5 +1,7 @@
 import subprocess,sys,time
-R='/work/dawai/crates/song/src/'
+import os
+D=os.environ.get('COPY','/work/dawai')
+R=D+'/crates/song/src/'
 F=[
 ('saving/write.rs',"        self.disk.sync(HISTORY)?;\n        self.now.history += more","        self.now.history += more",'history not synced'),
 ('saving/write.rs',"            self.disk.sync(HISTORY)?;\n            self.synced = true;\n            return Ok(());","            self.synced = true;\n            return Ok(());",'opening: no sync when nothing to mend'),
@@ -36,7 +38,7 @@ def main():
         s=open(R+f).read()
         try:
             open(R+f,'w').write(s.replace(a,b)); t=time.time()
-            r=subprocess.run(['cargo','test','--quiet','--offline','-p','song','--lib','--test','saving','--no-fail-fast'],cwd='/work/dawai',capture_output=True,text=True,timeout=400)
+            r=subprocess.run(['cargo','test','--quiet','--offline','-p','song','--lib','--test','saving','--no-fail-fast','--','--test-threads='+os.environ.get('THREADS','3')],cwd=D,capture_output=True,text=True,timeout=400)
             o=r.stdout+r.stderr
             fails=sorted({l.split()[1] for l in o.splitlines() if l.startswith('test ') and l.endswith('FAILED')}|{l.strip() for l in o.splitlines() if l.startswith('    ') and '::' not in l and ' ' not in l.strip()})
             print(i,n,'->','GOT PAST' if r.returncode==0 else ('DOES NOT COMPILE' if 'could not compile' in o else 'noticed '+', '.join(fails)[:200]),round(time.time()-t),flush=True)
