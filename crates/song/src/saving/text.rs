@@ -8,7 +8,7 @@
 use crate::value::Field;
 use crate::{By, Change, Fact, Group, Hold, Id, Kind, Nodes, Record, SAMPLE_LISTS, Value, Who};
 use serde_json::{Map, Value as Json};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io::Write;
 use time::Ticks;
 
@@ -152,8 +152,11 @@ pub(super) fn put_record(out: &mut Vec<u8>, id: Id, record: &Record) {
     out.extend(if before == "," { &b"}}"[..] } else { b"}" });
 }
 
-/// Reads lines. It knows what every setting is called, whichever node has it.
-pub(super) struct Reader(HashMap<&'static str, &'static str>);
+/// Reads lines. It knows which nodes there are, and what every setting is called, whichever node has it.
+pub(super) struct Reader {
+    nodes: HashSet<&'static str>,
+    settings: HashMap<&'static str, &'static str>,
+}
 
 impl Reader {
     pub fn new(nodes: &Nodes) -> Reader {
@@ -163,7 +166,10 @@ impl Reader {
         });
         let of_samples = SAMPLE_LISTS.iter().flat_map(|list| &list.values);
         let all = of_nodes.chain(of_samples).map(|s| (s.id, s.id));
-        Reader(all.collect())
+        Reader {
+            nodes: nodes.all().iter().map(|node| node.id).collect(),
+            settings: all.collect(),
+        }
     }
 
     fn field(&self, kind: Kind, name: &str) -> Result<Field, String> {
@@ -175,7 +181,7 @@ impl Reader {
     }
 
     fn setting(&self, name: &str) -> Option<Field> {
-        self.0.get(name).map(|name| Field::setting(name))
+        self.settings.get(name).map(|name| Field::setting(name))
     }
 
     pub fn record(&self, json: Json) -> Result<(Id, Record), String> {
@@ -211,6 +217,11 @@ impl Reader {
                     );
                 }
             }
+        }
+        // Otherwise it's refused for what the song has to have, such as a track's own nodes.
+        let is = record.get("is").and_then(Value::text);
+        if let Some(is) = is.filter(|is| !self.nodes.contains(is)) {
+            return Err(unknown(&format!("a node called {is:?}")));
         }
         Ok((id, record))
     }

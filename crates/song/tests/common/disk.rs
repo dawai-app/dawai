@@ -59,6 +59,22 @@ pub enum Left {
 }
 
 impl Pretend {
+    /// The same disk, from now on with every moment kept.
+    pub fn recording(self) -> Pretend {
+        Pretend {
+            moments: Some(vec![]),
+            ..self
+        }
+    }
+
+    /// The same disk, no longer full.
+    pub fn with_room(&self) -> Pretend {
+        Pretend {
+            room: None,
+            ..self.clone()
+        }
+    }
+
     /// Whether this step works.
     fn step(&mut self) -> io::Result<()> {
         self.steps += 1;
@@ -190,7 +206,9 @@ impl Disk for Pretend {
         let n = self.find(name).unwrap_or_else(|_| {
             self.files.push(File::default());
             let n = self.files.len() - 1;
-            self.change_names(|names| drop(names.insert(name.into(), n)));
+            self.change_names(|names| {
+                names.insert(name.into(), n);
+            });
             n
         });
         let (fits, result) = self.fits(all);

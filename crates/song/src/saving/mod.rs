@@ -378,11 +378,13 @@ fn keep_saving(mut writer: Writer<impl Disk>, shared: &Shared) {
             work.numbers = false;
             work.closing
         };
-        let numbers = shared.counts.to_set_aside().map_or(Ok(()), |numbers| {
-            writer.set_aside(numbers)?;
-            shared.counts.are_on_disk(numbers);
-            Ok(())
-        });
+        let numbers = match shared.counts.to_set_aside() {
+            Some(numbers) => {
+                let done = writer.set_aside(numbers);
+                done.map(|()| shared.counts.are_on_disk(numbers))
+            }
+            None => Ok(()),
+        };
         let result = (|| {
             writer.mend()?;
             writer.add(&changes)?;

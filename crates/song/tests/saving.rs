@@ -112,9 +112,10 @@ impl Work {
         if self.dice.one_in(3) {
             steps.splice(0..0, a_detour(&self.song, &mut self.dice));
         }
-        let mut players = self.song.records().of(Kind::Player);
+        let player = self.song.records().of(Kind::Player).next();
+        let player = player.map(|(id, _)| id);
         let by = By {
-            player: players.next().map(|(id, _)| id),
+            player,
             title: self.dice.one_in(3).then(|| "\"mine\"\n→ \\ é".into()),
             date: -5,
             bar: self.dice.whole(-3, 90),
@@ -185,7 +186,7 @@ fn a_detour(song: &Song, dice: &mut Dice) -> Vec<Step> {
         (Kind::Tempo, "at"),
         (Kind::Tempo, "bpm"),
         (Kind::Signature, "top"),
-        (Kind::Node, "in"),
+        (Kind::Cable, "to"),
         (Kind::Track, "name"),
         (Kind::Track, "order"),
     ];
@@ -198,10 +199,7 @@ fn a_detour(song: &Song, dice: &mut Dice) -> Vec<Step> {
 /// Opens what a crash left, and looks whether it's what it should be.
 fn opens(work: &Work, says: Says, disk: Pretend, torn: bool) {
     let nodes = work.song.records().nodes().clone();
-    let recording = Pretend {
-        moments: Some(vec![]),
-        ..disk
-    };
+    let recording = disk.recording();
     let (mut song, mut steps, notes) = Steps::open(recording, nodes.clone()).unwrap();
     let last = song.since(0).next_back().map_or(0, |change| change.number);
     let fits = (says.saved..=says.handed).contains(&last);
@@ -372,11 +370,7 @@ fn a_full_disk_leaves_what_was_there() {
         steps.disk().room = Some(room);
         let done = steps.add(&song).and_then(|()| steps.write_song());
         // Whether it fit or not, the song opens.
-        let (found, ..) = open(Pretend {
-            room: None,
-            ..steps.disk().clone()
-        })
-        .unwrap();
+        let (found, ..) = open(steps.disk().with_room()).unwrap();
         if steps.saved() > before {
             assert!(found.records() == song.records());
         } else {
@@ -543,12 +537,12 @@ fn a_song_from_a_newer_dawai_is_refused() {
         ("\"kind\":\"tempo\"", "\"kind\":\"swing\""),
         ("\"bpm\":", "\"beats\":"),
         ("\"records\":", "\"colours\":3,\"records\":"),
+        ("\"is\":\"hush\"", "\"is\":\"hum\""),
+        ("\"loop\":", "\"goes_round\":"),
     ] {
         let why = refused("song.jsonl", from, to);
         assert!(why.contains("a newer one"), "{why}");
     }
-    let why = refused("song.jsonl", "\"is\":\"hush\"", "\"is\":\"hum\"");
-    assert!(why.contains("there's no node called"), "{why}");
     // Losing its last line would leave a song that's fine by itself, but not this one.
     let mut cut = disk.clone();
     let all = lines(&mut cut, "song.jsonl");
