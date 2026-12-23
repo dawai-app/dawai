@@ -91,6 +91,23 @@ export function boxed() {
   return { song: w.song, bass: bass.track, drums: drums.track, saw, filter, lfo, duck };
 }
 
+/** For the gallery: Chord has more boxes than fit in a narrow window, and Bass has some that nobody has joined up: `added`, one that's off
+ *  as well, and one inside its Notes box. */
+export function unjoined() {
+  const w = new Writing(), main = (track: Id) => w.cable(track, "main", undefined, { tap: "after" });
+  w.track("Master", 0, "main");
+  const kick = w.track("Kick", 1), chord = w.track("Chord", 3), bass = w.track("Bass", 5), energy = w.node("song", "macro", { name: "Energy", set: { value: 35 } });
+  const drum = w.node(kick.track, "notes", { name: "Kick drum" }), sound = w.node(drum, "sampler"); w.cable(sound, drum, "out"); w.cable(drum, kick.mute); main(kick.track);
+  const synth = w.node(chord.track, "notes", { name: "Chord synth" }), saws = ["Left saw", "Right saw"].map((name) => w.node(synth, "sampler", { name })), sides = ["Left", "Right"].map((name) => w.node(synth, "level", { name })), soft = w.node(synth, "filter"), dip = w.node(chord.track, "compressor", { name: "Duck" });
+  saws.forEach((saw, i) => { w.cable(saw, sides[i]!); w.cable(sides[i]!, soft); });
+  w.cable(soft, synth, "out"); w.cable(synth, dip); w.cable(dip, chord.mute); w.cable(kick.track, dip, "trigger", { tap: "raw" }); w.cable(energy, soft, "cutoff", { amount: 12 }); main(chord.track);
+  const notes = w.node(bass.track, "notes", { name: "Bass synth" }), saw = w.node(notes, "sampler", { name: "Saw" }), filter = w.node(notes, "filter"), duck = w.node(bass.track, "compressor", { name: "Duck" });
+  const inside = w.node(notes, "filter", { name: "Inner filter" }), added = w.node(bass.track, "filter", { name: "New filter" }), off = w.node(bass.track, "compressor", { name: "Squash", on: false });
+  w.cable(saw, filter); w.cable(filter, notes, "out"); w.cable(notes, duck); const last = w.cable(duck, bass.mute); w.cable(energy, filter, "cutoff", { amount: 12 }); w.cable(energy, added, "cutoff", { amount: 12 }); main(bass.track);
+  w.clip(kick.track, "Four floor", { at: 0, for: 64, loop: 4 }, [0, 1, 2, 3].map((at) => [at, 36])); w.clip(chord.track, "Off the beat", { at: 0, for: 64, loop: 4 }, [[1.5, 57], [1.5, 60], [1.5, 64]]); w.clip(bass.track, "Answer", { at: 0, for: 64, loop: 4 }, [[0.5, 33], [1.5, 33], [2.75, 36]]);
+  return { song: w.song, bass: bass.track, mute: bass.mute, notes, saw, filter, duck, inside, added, off, last };
+}
+
 /** A small song: drums, a bass with a macro and an LFO, and chords. For the gallery. */
 export function small() {
   const w = new Writing(), eight = [0, 1, 2, 3, 4, 5, 6, 7], main = (track: Id) => w.cable(track, "main", undefined, { tap: "after" });

@@ -445,11 +445,16 @@ fn an_agent_reads_what_an_edit_can_do_when_it_asks_for_more() {
         text.ends_with("song.tempo is 124 bpm. It was 120 bpm"),
         "{text}"
     );
-    // Until it's heard while it plays, `when` is a field like any that isn't there.
+    // A moment is asked for beside the steps.
     let steps = json!([{"set": {"song.tempo": 125}}]);
     let (text, is_error) = edit(json!({"me": "Juniper", "steps": steps, "when": "bar"}));
+    assert!(!is_error, "{text}");
+    let steps = json!([{"set": {"song.tempo": 126}}]);
+    let (text, is_error) = edit(json!({"me": "Juniper", "steps": steps, "when": "soon"}));
     assert!(
-        is_error && text.contains("`edit` has no field \"when\""),
+        is_error
+            && text
+                .starts_with("\"soon\" isn't a moment. Use now, beat, bar, 4 bars, loop or bar 33"),
         "{text}"
     );
 }
