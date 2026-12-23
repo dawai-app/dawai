@@ -27,9 +27,12 @@ One colour stands outside them: **red**, for recording, clipping and failure. A 
 - **Cables** in Sound go round things, never behind them, so each can be followed from end to end. A sound's cable is thick, in its track's colour, and dim when silent. Controls are thin and pale. A trigger is thin, in the colour of the track it listens to, and dims with it.
 - **Filled or hollow shape:** in the top bar, filled is working now, and hollow is here: heard from in the last ten minutes, or with something waiting or running. In lists they're all filled.
 - **Tempo, signature and key** are one button in the top bar. When it's narrow it shows only the tempo, and its panel still has all three.
+- **"Not saved"** stands after tempo, signature and key, in bright letters, for as long as dawai can't save. Its panel says what that means. It never gives way. It goes once saving is in.
+- **"Not heard yet"** stands before the names, in dim letters, when something was changed while the song played and is only heard after the next Play. The first such change after each Play also gets a notice, which says whose it is when it's an agent's. It goes once such changes are heard at once.
+- **What dawai can't do yet** is a button that's off, and stays as it is when pointed at. Pointing at it says "dawai can't do this yet.", and VoiceOver reads that out when the keyboard reaches it. A clip in Clips isn't off, since pressing it opens it, but pointing at it says "dawai can't launch clips yet. This opens it below."
 - **Names in the top bar** open a panel about that person. When there's little room they give way before any button does, into "2 more".
 - **Notices** are at the bottom, in the middle, and say what happened with one or two buttons. A new one takes the place of the old. They go after ten seconds, but not while pointed at or reached by keyboard, and never take the keyboard's place. When something failed, the notice stays until it's closed, and the next one goes under it.
-- **A refusal** is said where the person did it, and stays until it's closed. With several causes it shows three, each with "Show it", then "and 3 more".
+- **A refusal** is said where the person did it, and stays until it's closed. What they did shows at once, and goes back without a flash. For something turned, dragged or drawn it's a notice: first what didn't happen, then why. A refused name stays in its field, with the reason under it. With several causes it shows three, each with "Show it", then "and 3 more".
 - **Lists that change by themselves** hold still while they're used. A row that's gone stays, dim, and says "No longer waiting". New ones wait behind "3 new" in the heading. Leaving the list, or ten seconds without a move, lets them in.
 - **Held:** a knob a hand has taken from the song says "Held", with the way back under it: "Back to 35 %" or "Back to automation".
 - **Menus** open with a right-click or Cmd Enter. While the thing has the keyboard, the keys its menu shows work without opening it.
@@ -76,8 +79,10 @@ Made with those controls in [app/views](../app/views/window.tsx), with made-up s
 
 **When something's wrong with the whole window:**
 
-- **The sound has stopped:** a message takes the place of the next 8 bars, so nothing moves. It says the song is saved, with one bright button, "Start it again". Everything looks at rest. Buttons become plain words, handles go grey, and the views and tabs still switch.
+- **The sound has stopped:** a message takes the place of the next 8 bars, so nothing moves. It says the song is saved, with one bright button, "Start it again". When dawai said itself that it was stopping, nothing went wrong, so it says "dawai has stopped" and isn't in the failed look. After 10 seconds without a connection the window can't tell, and says "Can't reach dawai", that it keeps trying, and to leave dawai open if there's still music. Each of these messages is read aloud when it appears. Until saving is in it says that everything is gone, and until the window can start dawai it says "Open dawai again to start it." instead of the button. Everything looks at rest. Buttons become plain words, handles go grey, and the views and tabs still switch.
 - **The window has lost touch with the sound:** the same, but it says the music may still be playing, and comes back by itself. It shows only after half a second.
+- **The connection broke during a change:** if nobody can tell whether it was made, a notice says what to check. If it wasn't made, it says that. A change is never made later by itself.
+- **The window and dawai are different versions,** because dawai was updated while it ran: a message in the same place says to quit and open it again. It isn't red, since nothing has failed. There's no song to show, so the rest is blank.
 - **A song is opening:** its name, and how many samples are loaded. Most songs open too fast to see it.
 - **A song can't be opened:** why, that it hasn't been changed, and a way to another song.
 

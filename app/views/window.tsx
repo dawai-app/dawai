@@ -6,7 +6,7 @@ import { AgentsPanel, Frame, Macros, Road, SoundTrouble, TopBar, changeRow, type
 import { Tools } from "./buttons.tsx";
 import type { Grid } from "./grid.tsx";
 import { Keeping } from "./kept.ts";
-import type { Act, Now, Said, Song, Trouble, View } from "./model.ts";
+import type { Act, Now, Said, Saved, Song, Trouble, View } from "./model.ts";
 import type { Open, Opened, Slots } from "./slot.ts";
 import { slots as ours } from "./slots.ts";
 import { SongView, type OpenTrack } from "./song.tsx";
@@ -16,11 +16,13 @@ import "./views.css";
 
 const NOTHING = () => {};
 
-export function Window({ trouble, said = [], onSaid = NOTHING, onDrop, slots = ours, first = {}, ...live }: {
+export function Window({ trouble, saved = "yes", unheard = false, said = [], onSaid = NOTHING, onDrop, slots = ours, first = {}, ...live }: {
   song: Song;
   now: Now;
   act: Act;
   trouble?: Trouble; // the song stays, to look at, as if at rest
+  saved?: Saved; // the song, when dawai stops
+  unheard?: boolean; // something was changed that's only heard from the next Play
   said?: Said[]; // the notices at the bottom, oldest first
   onSaid?: (id: string) => void; // it's over: take that one away
   onDrop?: (e: DragEvent) => void; // something was dropped, and what's under it didn't take it
@@ -67,7 +69,7 @@ export function Window({ trouble, said = [], onSaid = NOTHING, onDrop, slots = o
   useFrame(() => { if (!trouble) line.step(now.beat(), now.playing); });
 
   // Nothing reaches the song meanwhile, not even from a drag that was already under way.
-  const act = useMemo<Act>(() => (trouble ? { ...(Object.fromEntries(Object.keys(live.act).map((k) => [k, NOTHING])) as unknown as Act), startSound: live.act.startSound } : live.act), [live.act, trouble]);
+  const act = useMemo<Act>(() => (trouble ? { ...(Object.fromEntries(Object.keys(live.act).map((k) => [k, NOTHING])) as unknown as Act), startSound: live.act.startSound, cannot: live.act.cannot } : live.act), [live.act, trouble]);
 
   // Switching a part off takes the keyboard out of it. It goes back when the part does, unless it's been used elsewhere.
   const wasAt = useRef<HTMLElement | null>(null);
@@ -114,12 +116,19 @@ export function Window({ trouble, said = [], onSaid = NOTHING, onDrop, slots = o
       e.preventDefault();
       if (!e.repeat) act.stopAgents();
     };
+    const back = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || trouble || !act.back || e.altKey || !(e.metaKey || e.ctrlKey) || e.key.toLowerCase() !== "z" || (e.target as HTMLElement).matches("input, textarea")) return; // a field has its own
+      e.preventDefault();
+      act.back(e.shiftKey ? "redo" : "undo");
+    };
     addEventListener("keydown", stop, true);
     addEventListener("keydown", press);
+    addEventListener("keydown", back);
     addEventListener("keyup", release);
     return () => {
       removeEventListener("keydown", stop, true);
       removeEventListener("keydown", press);
+      removeEventListener("keydown", back);
       removeEventListener("keyup", release);
     };
   }, [act, selected, trouble, view, line]);
@@ -150,18 +159,18 @@ export function Window({ trouble, said = [], onSaid = NOTHING, onDrop, slots = o
   const shared = { part, keeping, selected, onSelect: select, opened }, editor = { tabs: slots.tabs, tab, onTab: setTab, tall: { tall, onTall: setTall } };
   return (
     <Tools value={slots.tools}><Frame
-      top={<TopBar song={song} now={now} view={view} act={act} off={!!trouble} onView={setView} changing={changing} onChanging={change} />}
-      macros={<Macros song={song} act={act} knobs={(id, e) => macros.current.set(id, e)} />}
-      road={trouble ? <SoundTrouble trouble={trouble} act={act} /> : <Road song={song} now={now} onOpen={(change) => { setPanel("Agents"); want({ change }); }} />}
-      side={<AgentsPanel song={song} act={act} />}
+      top={<TopBar song={song} now={now} view={view} act={act} trouble={trouble} saved={saved} unheard={unheard} onView={setView} changing={changing} onChanging={change} />}
+      macros={trouble !== "other" && <Macros song={song} act={act} knobs={(id, e) => macros.current.set(id, e)} />}
+      road={trouble ? <SoundTrouble trouble={trouble} act={act} saved={saved} /> : <Road song={song} now={now} onOpen={(change) => { setPanel("Agents"); want({ change }); }} />}
+      side={trouble !== "other" && <AgentsPanel song={song} act={act} />}
       notices={<Notices onGone={onSaid} messages={said.map((m) => ({ ...m, actions: [...(m.actions ?? []), ...(m.kept && !trouble ? [{ name: "Change", label: "Change how much was kept", onPress: () => { onSaid(m.id); change(true); } }] : [])] }))} />}
       panel={panel}
       onPanel={setPanel}
       off={!!trouble}
     >
-      {view === "Song" && <SongView {...shared} slots={slots} open={open} onOpen={setOpen} line={line} />}
-      {view === "Clips" && <ClipsView {...shared} {...editor} openSlot={slot} onSlot={setSlot} />}
-      {view === "Sound" && <SoundView {...shared} {...editor} macroAt={macroAt} />}
+      {trouble !== "other" && view === "Song" && <SongView {...shared} slots={slots} open={open} onOpen={setOpen} line={line} />}
+      {trouble !== "other" && view === "Clips" && <ClipsView {...shared} {...editor} openSlot={slot} onSlot={setSlot} />}
+      {trouble !== "other" && view === "Sound" && <SoundView {...shared} {...editor} macroAt={macroAt} />}
     </Frame></Tools>
   );
 }
