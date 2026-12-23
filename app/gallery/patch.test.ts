@@ -245,3 +245,32 @@ test("zoomed out, frames and boxes that stood apart still do", async () => {
   assert.deepEqual(over, []);
   await page.context().close();
 });
+
+test("Fit shows everything, also after a box was far to the left and came back", async () => {
+  const { page } = await gallery.open("patch"), put = (x?: number) => page.evaluate((x) => (window as unknown as Agent).agent((all) => all.map((b) => (b.id === "lfo" ? { ...b, x, y: x === undefined ? undefined : 0 } : b))), x);
+  await put(-3000);
+  await settled(page);
+  await put();
+  await settled(page);
+  for (let i = 0; i < 2; i++) { // also when it's at that zoom already
+    await page.getByRole("button", { name: /^Fit/ }).press("Enter");
+    await settled(page);
+    const w = (await page.locator(".window").boundingBox())!, notes = await at(page, "notes"), mixer = await at(page, "mixer");
+    assert.ok(notes.x >= w.x && notes.x < w.x + 40 && mixer.x + mixer.width <= w.x + w.width + 1, `${notes.x} to ${mixer.x + mixer.width}, in ${w.x} to ${w.x + w.width}`);
+  }
+  await page.context().close();
+});
+
+test("zoomed out, a box that was moved down lands under the hand", async () => {
+  const { page } = await gallery.open("patch");
+  await page.evaluate(() => (window as unknown as Agent).agent(() => [{ id: "a", name: "A", x: 0, y: 0 }, { id: "b", name: "B", x: 0, y: 36 }] as never));
+  for (let i = 0; i < 2; i++) await page.getByRole("button", { name: "Zoom out" }).press("Enter");
+  await settled(page);
+  const a = await at(page, "a"), was = await at(page, "b");
+  assert.ok(was.y >= a.y + a.height, "moved down");
+  await drag(page, "b", 200, 40);
+  await settled(page);
+  const now = await at(page, "b");
+  assert.ok(Math.abs(now.x - was.x - 200) <= 1 && Math.abs(now.y - was.y - 40) <= 1, `${now.x - was.x}, ${now.y - was.y}`);
+  await page.context().close();
+});

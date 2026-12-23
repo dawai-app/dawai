@@ -87,7 +87,7 @@ export function Board({ label, boxes, cables, selected, cable, tools, onSelect, 
     }
     return rest;
   };
-  const rest = areas(shrink);
+  const rest = areas(shrink), lower = new Map<string, number>(); // how far down something is shown from where it is
   // Names and frames' edges don't shrink, so what only now comes to lie over something else moves down.
   if (small) {
     const whole = areas(1), done: string[] = [];
@@ -95,6 +95,7 @@ export function Board({ label, boxes, cables, selected, cable, tools, onSelect, 
       const r = rest.get(id)!, was = r.y;
       for (let on: string | undefined; (on = done.find((o) => overlaps(rest.get(o)!, r) && !overlaps(whole.get(o)!, whole.get(id)!))); ) r.y = rest.get(on)!.y + rest.get(on)!.h + 8;
       for (const b of boxes) if (b.in === id) rest.get(b.id)!.y += r.y - was;
+      for (const b of boxes) if (b.id === id || b.in === id) lower.set(b.id, (r.y - was) / shrink);
       done.push(id);
     }
   }
@@ -148,7 +149,7 @@ export function Board({ label, boxes, cables, selected, cable, tools, onSelect, 
       const stays = !into || b.frame !== undefined || (b.in !== undefined && d.ids.includes(b.in)), to = stays || d.over === d.home ? b.in : d.over, why = to === b.in ? undefined : b.refuses?.(to);
       if (why) return refuse({ id, text: why }); // all of them go back
       const p = place(b);
-      moves.push({ id, x: Math.round(p.x + d.dx), y: Math.round(p.y + d.dy), in: to });
+      moves.push({ id, x: Math.round(p.x + d.dx), y: Math.round(p.y + (lower.get(id) ?? 0) + d.dy), in: to });
     }
     refuse(undefined);
     onMove?.(moves);
@@ -282,6 +283,7 @@ export function Board({ label, boxes, cables, selected, cable, tools, onSelect, 
 
   const keep = useRef<{ x: number; y: number; at: Point }>(undefined); // what stays under the pointer while zooming
   const zoomTo = (to: number, at?: Point) => {
+    if (limit(to, 0.5, 1.5) === zoom) return;
     const v = view.current!, x = at?.x ?? v.clientWidth / 2, y = at?.y ?? v.clientHeight / 2;
     keep.current = { x, y, at: { x: (v.scrollLeft + x) / zoom, y: (v.scrollTop + y) / zoom } };
     setZoom(limit(to, 0.5, 1.5));
@@ -289,20 +291,20 @@ export function Board({ label, boxes, cables, selected, cable, tools, onSelect, 
   const step = (way: number) => zoomTo((way > 0 ? ZOOMS.find((z) => z > zoom + 0.01) : ZOOMS.findLast((z) => z < zoom - 0.01)) ?? zoom);
   const fit = () => {
     const v = view.current!, at100 = (long: number) => (long - EDGE * 2) / shrink + EDGE * 2;
+    far.current = { x: 0, y: 0 }; // room that was only made for something that's gone isn't counted
+    const long = (from: "x" | "y", size: "w" | "h") => Math.max(0, ...all.map((r) => r[from] + r[size])) - Math.min(0, ...all.map((r) => r[from])) + EDGE * 2;
     keep.current = { x: 0, y: 0, at: { x: 0, y: 0 } };
-    setZoom(limit(Math.floor(Math.min(v.clientWidth / at100(wide), v.clientHeight / at100(high)) * 100) / 100, 0.5, 1));
+    setZoom(limit(Math.floor(Math.min(v.clientWidth / at100(long("x", "w")), v.clientHeight / at100(long("y", "h"))) * 100) / 100, 0.5, 1));
+    again((n) => n + 1);
   };
-  useLayoutEffect(() => {
-    const k = keep.current;
-    if (k) view.current!.scrollTo(k.at.x * zoom - k.x, k.at.y * zoom - k.y);
-    keep.current = undefined;
-  }, [zoom]);
   const seen = useRef({ left, top, zoom });
-  useLayoutEffect(() => { // room made on the left or above: what's in sight stays where it is
-    const was = seen.current;
+  useLayoutEffect(() => {
+    const k = keep.current, was = seen.current;
+    keep.current = undefined;
     seen.current = { left, top, zoom };
-    if (was.zoom === zoom && (was.left !== left || was.top !== top)) view.current!.scrollBy((was.left - left) * scale, (was.top - top) * scale);
-  }, [left, top, zoom]);
+    if (k) view.current!.scrollTo(k.at.x * zoom - k.x, k.at.y * zoom - k.y);
+    else if (was.zoom === zoom && (was.left !== left || was.top !== top)) view.current!.scrollBy((was.left - left) * scale, (was.top - top) * scale); // room made on the left or above: what's in sight stays where it is
+  });
   const pinch = useRef((_: WheelEvent) => {});
   pinch.current = (e) => {
     if (!e.metaKey && !e.ctrlKey) return; // a pinch says ctrl
