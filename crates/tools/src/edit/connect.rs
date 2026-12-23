@@ -175,6 +175,7 @@ fn control(
         return Err(Refusal::new(wrong, fix));
     }
     let example = such_as(setting);
+    leaves_its_box(reading, from, node, &to_name, Some(by.unwrap_or(example)))?;
     let Some(by) = by else {
         let wrong = format!("\"connect\" needs \"by\" here: how far {from_name} moves {to_name}");
         return Err(Refusal::new(wrong, format!("Use \"by\": \"{example}\"")));
@@ -245,6 +246,7 @@ fn trigger(
     }
     let tap = read_tap(from, tap)?;
     let to_name = format!("{node_name}.{TRIGGER}");
+    leaves_its_box(reading, from, node, &to_name, None)?;
     let there = cables(reading, from, node, Some(TRIGGER));
     let Some(cable) = there.first().copied() else {
         let make = Make::Cable(ends(from, tap, node, TRIGGER));
@@ -274,6 +276,31 @@ fn only_a_setting(reading: &Reading, from: Id, to: Id) -> Refusal {
         None => "Use the name of a setting for \"to\", such as bass/filter.cutoff".into(),
     };
     Refusal::new(wrong, fix)
+}
+
+/// The sound of a node in a Notes box only leaves through the box, wherever it goes. `end` is what `to` has to be, and `by`
+/// how far, if it moves a setting.
+fn leaves_its_box(
+    reading: &Reading,
+    from: Id,
+    to: Id,
+    end: &str,
+    by: Option<&str>,
+) -> Result<(), Refusal> {
+    let holder = owner(reading, from).filter(|holder| holder.kind() == Kind::Node);
+    let Some(holder) = holder.filter(|_| !is_control(reading, from)) else {
+        return Ok(());
+    };
+    if to == holder || owner(reading, to) == Some(holder) {
+        return Ok(());
+    }
+    let on = reading.names.name(holder);
+    let from = shown_name(reading.song, from);
+    let wrong = format!("{from} is in {on}, and its sound only leaves through that");
+    let by = by.map_or(String::new(), |by| format!(", \"by\": \"{by}\""));
+    let [on, end] = [on.as_str(), end].map(plain);
+    let fix = format!("Use {{\"connect\": \"{on}\", \"to\": \"{end}\"{by}}}");
+    Err(Refusal::new(wrong, fix))
 }
 
 /// Sound from one node to another on the same track.
@@ -306,18 +333,7 @@ fn sound(
             ),
         });
     }
-    let holder = owner(reading, from).filter(|holder| holder.kind() == Kind::Node);
-    if let Some(holder) = holder
-        && to != holder
-        && owner(reading, to) != Some(holder)
-    {
-        let on = names.name(holder);
-        let from = shown_name(song, from);
-        let wrong = format!("{from} is in {on}, and its sound only leaves through that");
-        let [on, to] = [on, to_name].map(|name| plain(&name));
-        let fix = format!("Use {{\"connect\": \"{on}\", \"to\": \"{to}\"}}");
-        return Err(Refusal::new(wrong, fix));
-    }
+    leaves_its_box(reading, from, to, &to_name, None)?;
     no_tap(tap)?;
     if by.is_some() {
         let wrong = "\"by\" is for a control or a send, and this is sound from one node to another";
@@ -346,6 +362,12 @@ fn sound(
     Ok(Work::Steps(vec![make], says))
 }
 
+/// The track that this is the send of, if it goes there.
+fn sender(reading: &Reading, send: Id, to: Id) -> Option<Id> {
+    let track = owner(reading, send).filter(|track| track.kind() == Kind::Track)?;
+    (feed(reading, track, to) == Some(send)).then_some(track)
+}
+
 pub fn disconnect(draft: &mut SongDraft, fields: &Fields) -> Result<String, Refusal> {
     only(fields, "disconnect", &["disconnect", "from"])?;
     let example = "Use {\"disconnect\": \"bass/slow\", \"from\": \"bass/filter.cutoff\"}";
@@ -360,6 +382,11 @@ pub fn disconnect(draft: &mut SongDraft, fields: &Fields) -> Result<String, Refu
         let reading = Reading::of(draft.records());
         let start = start(&reading, what, "disconnect")?;
         let end = end(&reading, from)?;
+        // A send has a name of its own, and an agent may well use that.
+        let start = match end {
+            End::Whole(to) => sender(&reading, start, to).unwrap_or(start),
+            _ => start,
+        };
         let (start_name, end_name) = (reading.names.name(start), end.name(&reading));
         let is_track = start.kind() == Kind::Track;
         let mut says = format!("Disconnected {start_name} from {end_name}");

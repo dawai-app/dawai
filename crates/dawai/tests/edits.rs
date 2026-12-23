@@ -383,6 +383,132 @@ fn what_is_taken_away_is_said_and_one_undo_brings_it_back() {
     assert!(before == *desk.records());
 }
 
+/// Reading a track shows all that's on it. What another track sends there isn't part of it, but goes too, so that's told
+/// before anything is taken away.
+#[test]
+fn a_track_somebody_else_made_can_go_once_it_is_read() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    let theirs = json!([
+        {"add": "track", "name": "Lead"},
+        {"add": "node", "is": "notes", "name": "Hits", "to": "lead", "set": {"rows": [{"name": "low", "note": "C2"}]},
+         "inside": [{"is": "saw"}, {"is": "filter"}, {"is": "envelope"}]},
+        {"connect": "lead/envelope", "to": "lead/filter.cutoff", "by": "+12 st"},
+        {"add": "node", "is": "limiter", "to": "lead"},
+        {"add": "clip", "to": "lead", "name": "Riff", "at": "1|1", "loop": "1 bar", "for": "4 bars", "notes": "1|1 C2 1"}
+    ]);
+    desk.call("Robin", edit, json!({"steps": theirs})).unwrap();
+    desk.call("Juniper", look, json!({"at": ["lead"]})).unwrap();
+    let says = desk.does(json!([{"remove": "lead"}]));
+    assert!(says.starts_with("Removed Lead, and with it "), "{says}");
+
+    let theirs = json!([
+        {"add": "track", "name": "Echo"},
+        {"add": "node", "is": "filter", "to": "echo"},
+        {"connect": "bass", "to": "echo", "by": "-12 dB"}
+    ]);
+    desk.call("Robin", edit, json!({"steps": theirs})).unwrap();
+    desk.call("Juniper", look, json!({"at": ["echo"]})).unwrap();
+    let remove = json!({"steps": [{"remove": "echo"}]});
+    let no = desk.call("Juniper", edit, remove.clone()).unwrap_err();
+    assert!(
+        no.starts_with("Someone else changed this") && no.contains("Bass"),
+        "{no}"
+    );
+    desk.call("Juniper", edit, remove).unwrap();
+}
+
+/// Two filters side by side with nothing in front of them: whatever comes next goes in after both.
+#[test]
+fn a_new_source_goes_where_all_that_is_left_goes() {
+    let mut desk = Desk::new();
+    desk.does(json!([
+        {"add": "track", "name": "Bass"},
+        {"add": "node", "is": "notes", "name": "Voice", "to": "bass", "inside": [
+            {"is": "saw", "name": "Left"}, {"is": "saw", "name": "Right"}, {"is": "level", "name": "Sum"}]},
+        {"add": "node", "is": "filter", "name": "Low", "to": "bass", "after": "left"},
+        {"add": "node", "is": "filter", "name": "High", "to": "bass", "after": "right"}
+    ]));
+    for (from, to) in [
+        ("Left", "Low"),
+        ("Right", "High"),
+        ("Low", "Sum"),
+        ("High", "Sum"),
+    ] {
+        assert_eq!(desk.goes(from), [to], "{from}");
+    }
+    desk.does(json!([
+        {"remove": "bass/left"},
+        {"remove": "bass/right"},
+        {"add": "node", "is": "saw", "name": "New", "to": "bass/voice"}
+    ]));
+    assert_eq!(desk.goes("New"), ["Sum"]);
+}
+
+/// The macro is put in the song by hand: agents can't add one yet.
+#[test]
+fn a_macro_goes_with_its_connections_and_comes_back_with_them() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    let by = || Ask::person(By::new(&Who::new("p1"), 0, 1));
+    let energy = desk.song.make_steps(|song| song.new_id(Kind::Node));
+    let fields: [(&str, Value); 4] = [
+        ("in", Id::SONG.into()),
+        ("is", "macro".into()),
+        ("name", "Energy".into()),
+        ("on", true.into()),
+    ];
+    desk.song
+        .edit(vec![Step::make(energy, fields)], by())
+        .unwrap();
+    desk.call("Juniper", look, json!({})).unwrap();
+    desk.does(json!([{"connect": "energy", "to": "bass/filter.cutoff", "by": "+24 st"}]));
+    let before = desk.records().clone();
+    let says = desk.does(json!([{"remove": "energy"}]));
+    assert!(
+        says.contains("It moved ") && says.contains("cutoff"),
+        "{says}"
+    );
+    let filter = desk.id(Kind::Node, "Filter");
+    let cutoff = |records: &Records| records.value(filter, "set.cutoff");
+    assert_eq!(cutoff(desk.records()), cutoff(&before));
+    assert!(desk.records().get(energy).is_none());
+    assert!(desk.records().iter().count() < before.iter().count() - 1);
+    let newest = desk.song.stage().song().since(0).next_back().unwrap();
+    let (newest, me) = (newest.number, By::new(&Who::new("Juniper"), 0, 1));
+    desk.song.undo(newest, Ask::person(me)).unwrap();
+    assert!(before == *desk.records());
+}
+
+/// `look` and the replies call it Bass/Echo, so that's what an agent may write.
+#[test]
+fn a_send_can_be_ended_by_its_own_name_and_nothing_goes_after_it() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    desk.does(json!([
+        {"add": "track", "name": "Echo"},
+        {"add": "node", "is": "filter", "to": "echo"},
+        {"connect": "bass", "to": "echo", "by": "-12 dB"}
+    ]));
+    let no = desk.refuses(json!([{"add": "node", "is": "filter", "to": "bass", "after": "echo"}]));
+    let says =
+        "Nothing can go after Echo, because it only sends sound to another track. The sound goes ";
+    assert!(no.starts_with(says), "{no}");
+    let says = desk.does(json!([{"disconnect": "bass/echo", "from": "echo"}]));
+    let first = "Bass doesn't go to Echo any more. Its send went with it";
+    assert_eq!(says.lines().next(), Some(first));
+}
+
+#[test]
+fn two_things_cannot_get_one_name_at_once() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    let both = json!({"bass/saw.name": "Low", "bass/filter.name": "low"});
+    let no = desk.refuses(json!([{"set": both}]));
+    assert!(no.contains("Bass already has a node called "), "{no}");
+    desk.does(json!([{"set": {"bass/saw.name": "Low", "bass/filter.name": "High"}}]));
+}
+
 /// Two slices of a recording, each on a note of its own. The recording is put in the song by hand: agents can't yet.
 #[test]
 fn lists_are_set_whole() {
@@ -610,6 +736,14 @@ fn what_is_refused_says_what_to_do() {
         (
             connect("bass/envelope", "bass/voice.release", json!("x2")),
             "Envelope is in Bass/Voice, so it can't move Bass/Voice itself",
+        ),
+        (
+            connect("drums/body", "bass/compressor.trigger", none.clone()),
+            "Body is in Drums/Kick, and its sound only leaves through that. Use {\"connect\": \"drums/kick\", \"to\": \"bass/compressor.trigger\"}",
+        ),
+        (
+            connect("drums/body", "bass/filter.cutoff", json!("+5 st")),
+            "Body is in Drums/Kick, and its sound only leaves through that. Use {\"connect\": \"drums/kick\", \"to\": \"bass/filter.cutoff\", \"by\": \"+5 st\"}",
         ),
         (
             connect("bass", "drums", json!("+12 st")),

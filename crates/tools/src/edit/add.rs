@@ -226,6 +226,13 @@ fn place(
             );
             return Err(Refusal::new(wrong, reading.sound_goes(holder)));
         }
+        if info(song, node).is_some_and(|info| info.only_sends_on) {
+            let wrong = format!(
+                "Nothing can go after {}, because it only sends sound to another track",
+                shown_name(song, node)
+            );
+            return Err(Refusal::new(wrong, reading.sound_goes(holder)));
+        }
         let is_in = song.get(node).and_then(song::Record::owner);
         let is_in = is_in.unwrap_or(holder);
         // The track is enough: a node in a box is on it too.

@@ -185,12 +185,7 @@ fn of_field(reading: &Reading, id: Id, field: &'static str, text: &str) -> Resul
             named.into()
         }
         _ if field == "name" => {
-            let on = crate::about::track_of(reading.song, id);
-            let on = on.filter(|_| [Kind::Node, Kind::Clip].contains(&id.kind()));
-            // A section goes by its bar, and the song by nothing.
-            if ![Kind::Song, Kind::Section].contains(&id.kind()) {
-                reading.names.can_call(Some(id), on, text)?;
-            }
+            can_be_called(reading, id, text)?;
             text.trim().into()
         }
         _ => text.into(),
@@ -291,4 +286,15 @@ pub fn written(reading: &Reading, thing: Thing) -> String {
         },
         Some(Of::List(_)) | None => String::new(),
     }
+}
+
+/// Whether something that's there can have this name.
+pub fn can_be_called(reading: &Reading, id: Id, name: &str) -> Result<(), Refusal> {
+    // A section goes by its bar, and the song by nothing.
+    if [Kind::Song, Kind::Section].contains(&id.kind()) {
+        return Ok(());
+    }
+    let on = crate::about::track_of(reading.song, id);
+    let on = on.filter(|_| [Kind::Node, Kind::Clip].contains(&id.kind()));
+    reading.names.can_call(Some(id), on, name)
 }

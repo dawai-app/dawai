@@ -154,8 +154,19 @@ fn set(draft: &mut SongDraft, fields: &Fields) -> Result<Vec<Act>, Refusal> {
     let (changes, lists) = values_of(&Reading::of(draft.records()), fields)?;
     let mut acts = vec![];
     if !changes.is_empty() {
+        let named = changes.iter().filter(|change| {
+            let mut fields = change.fields.iter();
+            fields.any(|(field, _)| field == "name")
+        });
+        let named: Vec<Id> = named.map(|change| change.thing.id).collect();
         let act = Act::Set(changes);
         acts.push(from_draft(draft, |draft| act.put(draft))?);
+        // Each name was free before, but two of them can be the same.
+        let reading = Reading::of(draft.records());
+        for id in named {
+            let name = reading.song.name(id).unwrap_or_default();
+            values::can_be_called(&reading, id, name)?;
+        }
     }
     for (thing, list, to) in lists {
         let done = lists::set(draft, thing.id, list, to)?;
