@@ -158,12 +158,40 @@ fn bass() -> Json {
     ])
 }
 
+/// `Bass/Filter`: the first filter that has its name to itself on its track. Agents write names, and those cost more to find
+/// than ids.
+fn a_filter(song: &Song) -> Option<String> {
+    let records = song.records();
+    let called = |id: Id| {
+        let mut on = id;
+        while on.kind() == Kind::Node {
+            on = records.get(on)?.get("in")?.id()?;
+        }
+        Some(format!("{}/{}", records.name(on)?, records.name(id)?))
+    };
+    let all: Vec<String> = (records.of(Kind::Node).map(|(id, _)| id))
+        .filter_map(called)
+        .collect();
+    let mut filters = records
+        .of(Kind::Node)
+        .filter(|(_, node)| node.get("is") == Some(&"filter".into()));
+    filters.find_map(|(id, _)| {
+        let name = called(id)?;
+        let same = all.iter().filter(|one| one.eq_ignore_ascii_case(&name));
+        (same.count() == 1).then_some(name)
+    })
+}
+
 /// As many steps, values and notes as one edit can have.
 fn largest(song: &Song) -> Json {
-    let tracks = song.records().of(Kind::Track).map(|(id, _)| id);
-    let names: Vec<String> = tracks
-        .flat_map(|id| [format!("{id}.level"), format!("{id}.pan")])
-        .collect();
+    let records = song.records();
+    // The final mix can share its name with something else.
+    let tracks = records.of(Kind::Track).filter(|(id, _)| *id != Id::MAIN);
+    let tracks: Vec<&str> = tracks.filter_map(|(id, _)| records.name(id)).collect();
+    let names = tracks
+        .iter()
+        .flat_map(|name| [format!("{name}.level"), format!("{name}.pan")]);
+    let names: Vec<String> = names.collect();
     let mut steps: Vec<Json> = vec![];
     let mut next = names.iter().cycle();
     for step in 0..49 {
@@ -181,7 +209,7 @@ fn largest(song: &Song) -> Json {
     };
     let notes: Vec<String> = (0..5_000).map(line).collect();
     steps.push(
-        json!({"add": "clip", "to": names[0].split('.').next(), "name": "Long", "at": "900|1",
+        json!({"add": "clip", "to": tracks[0], "name": "Long", "at": "900|1",
         "loop": "64 bars", "for": "64 bars", "notes": notes.join("\n")}),
     );
     json!(steps)
@@ -203,7 +231,7 @@ fn main() -> Result<(), String> {
         for (changed, [middle, worst]) in [("a knob", knob), ("the tempo", tempo)] {
             println!("{what}, {changed}: {middle:.2} ms in the middle, {worst:.2} at worst");
         }
-        let cutoff = format!("{}.cutoff", is("filter")?);
+        let cutoff = format!("{}.cutoff", a_filter(&song).ok_or("it has a filter")?);
         let set = json!([{"set": {cutoff: "777 Hz"}}]);
         for (edit, times, steps) in [
             ("one set", 40, set),
