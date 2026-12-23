@@ -133,7 +133,6 @@ A sound that never changes gets tiring. A control moves a setting, and does noth
 That's normal, and nothing was changed. Read the reply: it says what to do instead.
 
 - **Someone else changed the same thing.** The reply shows it as it is now. Fit your edit to that and send it again. Sending the old one again wipes out their work.
-- **After dawai has restarted,** you may be refused once for something you had already seen. The reply shows it to you, so go on from there.
 - `undo` takes back only your own edits. If someone has changed the same thing since, make a new edit instead.
 - If the same edit is refused twice, look again before a third.
 
