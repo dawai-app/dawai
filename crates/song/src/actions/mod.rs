@@ -101,7 +101,7 @@ impl SongDraft<'_> {
     }
 
     /// Does all of it or none, however far it got.
-    fn whole<T>(
+    pub(crate) fn whole<T>(
         &mut self,
         act: impl FnOnce(&mut Self) -> Result<T, Refusal>,
     ) -> Result<T, Refusal> {

@@ -6,6 +6,9 @@ use song::{By, Id, Kind, Records, Song, Step, Value, Who};
 use stage::Ask;
 use tools::{Call, edit, find, look};
 
+#[path = "edits/slices.rs"]
+mod slices;
+
 struct Desk {
     song: OpenSong,
 }
@@ -590,11 +593,6 @@ fn lists_are_set_whole() {
         let no = desk.refuses(json!([{"set": {"kit/sampler.samples": list}}]));
         assert!(no.starts_with(says), "{no}");
     }
-    let no = desk.refuses(json!([{"set": {"break.slices": "8 equal"}}]));
-    assert!(
-        no.starts_with("dawai can't cut a sample into slices yet. Use it whole"),
-        "{no}"
-    );
     let no = desk.refuses(json!([{"connect": "kit/low", "to": "kit/hits.release", "by": "x2"}]));
     assert!(no.starts_with("\"low\" is a row in Kit/Hits"), "{no}");
 }
