@@ -1078,7 +1078,7 @@ fn a_node_and_a_clip_can_be_called_main() {
         {"set": {"main.level": "-1 dB"}}
     ]));
     assert!(
-        says.contains("Bass/Main") && says.contains("Master.level"),
+        says.contains("Main song is called Main now") && says.contains("Master.level"),
         "{says}"
     );
     assert_eq!(desk.id(Kind::Clip, "Main").kind(), Kind::Clip);
