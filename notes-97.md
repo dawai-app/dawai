@@ -78,3 +78,6 @@ Answers from chief-architect-1 are in the last comment on #97. builder-33's side
 
 ## Limits
 - The swap by itself: 0.17 ms at worst on 200 tracks, 2,000 nodes. `change`: over 10 ms goes to chief-architect-1.
+
+## For later tickets
+- epic-lead-1, for #365 and #346: don't tie `Turn` (place.rs) to tempo changes for good. A jump and another stretch to go round will use it too. `Turn.then` can already hold any other `Course`; only `Way::turn` takes a `tempo` switch.
