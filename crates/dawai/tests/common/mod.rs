@@ -88,6 +88,7 @@ pub fn send(signal: &str, id: u32) -> bool {
 /// It's killed when this is dropped, so a failed test leaves nothing running.
 pub struct Dawai {
     pub child: Child,
+    /// 0 if it let no agents in.
     pub agents: u16,
     pub window: u16,
     /// The line it said when it was ready.
@@ -201,7 +202,10 @@ impl Dawai {
                 .as_u64()
                 .and_then(|port| u16::try_from(port).ok())
         };
-        let (Some(agents), Some(window)) = (port("agents_port"), port("window_port")) else {
+        // Without agents it says why.
+        let none = line["no_agents"].is_string().then_some(0);
+        let (Some(agents), Some(window)) = (port("agents_port").or(none), port("window_port"))
+        else {
             return false;
         };
         (self.agents, self.window, self.said) = (agents, window, said.into());

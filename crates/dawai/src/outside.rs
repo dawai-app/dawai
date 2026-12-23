@@ -12,7 +12,7 @@
 //!
 //! Each answer has `ok`. If that's false, `why` says why, and nothing has changed. There are no edits here: those come
 //! from agents and the window.
-use crate::{Health, Off, OpenSong, Owner};
+use crate::{Health, Loudness, Off, OpenSong, Owner};
 use engine::Why;
 use mac::State;
 use serde_json::{Map, Value, json};
@@ -132,17 +132,18 @@ fn carry_out(song: &mut OpenSong, request: Request) -> Result<Value, String> {
             let Health {
                 is_saved,
                 off,
+                refused,
                 device,
                 dropouts,
                 overloads,
                 longest_wait,
                 memory_reserved,
-                level,
-                loudest,
+                sound,
             } = song.how_are_you();
             json!({
                 "saved": is_saved,
                 "switched_off": switched_off(song, &off),
+                "cant_be_heard": refused,
                 "device": match device {
                     None => "none is used".into(),
                     Some(State::Starting(_)) => "starting".into(),
@@ -155,18 +156,24 @@ fn carry_out(song: &mut OpenSong, request: Request) -> Result<Value, String> {
                 "overloads": or_not_known(overloads),
                 "longest_wait": or_not_known(longest_wait),
                 "memory_reserved": or_not_known(memory_reserved),
-                "level_db": match level {
-                    None => "not known".into(),
-                    Some(None) => "muted".into(),
-                    Some(Some(db)) => json!(db),
-                },
-                // Before that level, and before what's over 0 is held to it.
-                "loudest_db": match loudest {
-                    Some(db) if db == f32::NEG_INFINITY => "silent so far".into(),
-                    loudest => or_not_known(loudest),
-                },
+                "sound": or_not_known(sound.map(loudness)),
             })
         }
+    })
+}
+
+fn loudness(sound: Loudness) -> Value {
+    let db = |x: Option<f32>| match x {
+        Some(db) => json!((f64::from(db) * 100.0).round() / 100.0),
+        None => "silent".into(),
+    };
+    json!({
+        "level_db": sound.level,
+        "muted": sound.is_muted,
+        "loudest_db": db(sound.song),
+        "would_be_loudest_db": db(sound.would_be),
+        "given_db": db(sound.given),
+        "after_play_db": sound.after_play.into_iter().map(db).collect::<Vec<_>>(),
     })
 }
 

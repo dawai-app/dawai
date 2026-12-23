@@ -48,9 +48,11 @@ mod place {
 
 /// It takes a second to get this loud.
 pub const fn aloud(db: f32) -> Out {
-    Out::Aloud {
+    Out {
         db,
         rises: Duration::from_secs(1),
+        eases: Duration::ZERO,
+        muted: false,
     }
 }
 /// As loud as the song is.
@@ -102,7 +104,7 @@ pub fn make(rate: u32) -> Result<Ready, String> {
 pub struct Song {
     keeper: Keeper<Pretend>,
     pub hands: Hands,
-    make: Make,
+    pub make: Make,
     /// Where it goes on from.
     start: Start,
     pub now: Option<Now>,
@@ -190,8 +192,15 @@ pub fn beat(sides: &[f32]) -> f64 {
 }
 
 /// The world of pretend devices. Every copy is the same one, so a test can change it while it's in use.
+///
+/// Whoever waits for it comes next. A test that asks for sound in a loop would otherwise take it again at once, and the
+/// thread that looks after the device could wait for seconds (#433).
 #[derive(Clone, Default)]
-pub struct Pretend(Arc<Mutex<World>>);
+pub struct Pretend {
+    /// Held only while waiting for the world.
+    next: Arc<Mutex<()>>,
+    world: Arc<Mutex<World>>,
+}
 
 #[derive(Default)]
 pub struct World {
@@ -254,7 +263,8 @@ impl Pretend {
     }
 
     pub fn world(&self) -> MutexGuard<'_, World> {
-        self.0.lock().unwrap()
+        let _next = self.next.lock().unwrap();
+        self.world.lock().unwrap()
     }
 
     /// Another device is in use from now on, or the same one at another rate.

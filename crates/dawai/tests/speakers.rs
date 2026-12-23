@@ -1,8 +1,8 @@
 //! The song through a sound device: a pretend one, which asks for sound when the test says so.
 use common::Pretend;
-use dawai::{Moves, OpenSong, Owner, test_song};
+use dawai::{FIRST, Moves, OpenSong, Owner, first_song, test_song};
 use mac::{Out, Speakers, State};
-use song::{By, Kind, Step, Who};
+use song::{By, Kind, Song, Step, Who};
 use stage::{Ask, When};
 use std::time::{Duration, Instant};
 use time::Ticks;
@@ -17,9 +17,11 @@ const RATE: u32 = 48_000;
 const TICKS_A_SECOND: i64 = 1_456;
 /// The stage says where the next tick is, so it can be this many samples ahead.
 const TICK: i64 = 33;
-const LOUD: Out = Out::Aloud {
+const LOUD: Out = Out {
     db: 0.0,
     rises: Duration::ZERO,
+    eases: Duration::ZERO,
+    muted: false,
 };
 
 /// By the real clock, so it only asks for what comes sooner or later on a busy computer too.
@@ -47,17 +49,25 @@ fn open(out: Out) -> (Pretend, OpenSong) {
     (device, open)
 }
 
+/// In pieces of a tenth of a second. A device that's quiet for a second counts as stopped, and on a busy computer working out
+/// a long piece takes longer than that.
 fn ask(device: &Pretend, samples: usize) -> Vec<[f32; 2]> {
-    let sound = device.ask(samples, 2);
-    sound.chunks(2).map(|x| [x[0], x[1]]).collect()
+    let mut sound = vec![];
+    while sound.len() < samples {
+        let piece = device.ask((samples - sound.len()).min(4_800), 2);
+        sound.extend(piece.chunks(2).map(|x| [x[0], x[1]]));
+    }
+    sound
 }
 
 fn silent(sound: &[[f32; 2]]) -> bool {
     sound.iter().all(|x| *x == [0.0; 2])
 }
 
-fn rendered(open: &mut OpenSong) -> Vec<[f32; 2]> {
+/// The whole test song. It takes a while, so it's done before a device is opened: that would count as stopped meanwhile.
+fn rendered() -> Vec<[f32; 2]> {
     let mut sound = vec![];
+    let mut open = OpenSong::new(test_song(1).unwrap(), Moves::Nothing);
     let render = open.to_render().unwrap();
     render.run(|piece| sound.extend_from_slice(piece)).unwrap();
     sound
@@ -86,8 +96,8 @@ fn switch(device: &Pretend, open: &mut OpenSong, id: u32, rate: u32) {
 
 #[test]
 fn a_persons_play_is_heard_at_once_and_is_the_song() {
+    let song = rendered();
     let (device, mut open) = open(LOUD);
-    let song = rendered(&mut open);
     open.play_aloud().unwrap();
     assert!(open.sounding().is_heard);
     let mut heard = vec![];
@@ -101,8 +111,8 @@ fn a_persons_play_is_heard_at_once_and_is_the_song() {
 
 #[test]
 fn an_agents_play_is_never_heard_by_itself() {
+    let song = rendered();
     let (device, mut open) = open(LOUD);
-    let song = rendered(&mut open);
     open.play().unwrap();
     assert!(open.sounding().is_playing && !open.sounding().is_heard);
     assert!(silent(&ask(&device, 20_000)));
@@ -130,7 +140,7 @@ fn an_agents_play_is_never_heard_by_itself() {
 
 #[test]
 fn started_muted_even_a_persons_play_is_silent_and_it_says_so() {
-    let (device, mut open) = open(Out::Muted);
+    let (device, mut open) = open(Out::MUTED);
     open.play_aloud().unwrap();
     assert!(!open.sounding().is_heard);
     assert!(silent(&ask(&device, 20_000)));
@@ -262,9 +272,12 @@ fn how_it_goes_can_be_read_while_it_plays() {
     assert_eq!(health.overloads, None, "this device doesn't tell");
     assert!(health.longest_wait.is_some_and(|part| part > 0.0));
     assert_eq!(health.memory_reserved, Some(0));
-    assert_eq!(health.level, Some(Some(0.0)));
-    let loudest = health.loudest.unwrap();
-    assert!(loudest.is_finite() && loudest < 0.0, "{loudest} dB");
+    let sound = health.sound.unwrap();
+    assert_eq!((sound.level, sound.is_muted), (0.0, false));
+    assert!(sound.song.is_some_and(|db| db < 0.0));
+    // An agent played it.
+    assert_eq!((sound.would_be, sound.given), (None, None));
+    assert_eq!(sound.after_play, [None; 20]);
     assert!(matches!(
         health.device,
         Some(State::Playing(_) | State::Starting(_))
@@ -295,14 +308,15 @@ fn the_songs_thread_wakes_by_itself_while_it_plays() {
 /// The device would otherwise be kept awake for as long as dawai is open.
 #[test]
 fn a_minute_after_a_pause_the_device_is_closed_and_play_opens_it_again() {
+    let song = rendered();
     let (device, mut open) = open(LOUD);
-    let song = rendered(&mut open);
     open.play_aloud().unwrap();
     ask(&device, 5_000);
     open.pause().unwrap();
     ask(&device, 10 * RATE as usize); // what still rings
-    ask(&device, 61 * RATE as usize);
-    until("it's closed", || !device.is_playing());
+    ask(&device, 45 * RATE as usize); // this fails if it's closed already
+    // Another thread closes it, by the real clock. So how much silence that takes depends on how busy the computer is.
+    until("it's closed", || device.ask_if_open(4_800, 2).is_none());
     open.jump(Ticks(0)).unwrap();
     open.play_aloud().unwrap();
     until("it's open again", || device.is_playing());
@@ -314,7 +328,7 @@ fn a_minute_after_a_pause_the_device_is_closed_and_play_opens_it_again() {
 fn whoever_starts_it_is_told_if_nothing_can_be_heard() {
     let device = Pretend::with(1, RATE);
     assert_eq!(speakers(&device, LOUD).silent_because(), None);
-    let muted = speakers(&device, Out::Muted).silent_because().unwrap();
+    let muted = speakers(&device, Out::MUTED).silent_because().unwrap();
     assert!(muted.contains("--muted"), "{muted}");
     device.world().refuses = Some("It's in use");
     let refused = speakers(&device, LOUD).silent_because().unwrap();
@@ -343,6 +357,150 @@ fn the_music_goes_on_after_a_fault_on_the_songs_thread() {
     );
     std::thread::sleep(Duration::from_millis(300));
     assert!(!silent(&ask(&device, 5_000)));
+}
+
+#[test]
+fn edits_are_heard_on_the_device_while_it_plays() {
+    let (device, mut open) = open(LOUD);
+    open.play_aloud().unwrap();
+    let louder = |sound: &[[f32; 2]]| sound.iter().fold(0.0, |most: f32, x| most.max(x[0].abs()));
+    let before = louder(&ask(&device, 24_000));
+    open.wake();
+    let records = open.stage().song().records();
+    let levels: Vec<_> = (records.of(Kind::Node))
+        .filter(|(_, node)| node.get("is") == Some(&"level".into()))
+        .map(|(id, _)| id)
+        .collect();
+    let quiet = levels.iter().map(|id| Step::set(*id, "set.level", -60.0));
+    open.edit(quiet.collect(), Ask::person(agent())).unwrap();
+    // Within a tenth of a second.
+    ask(&device, 4_800);
+    assert!(open.wake(), "the player has taken it");
+    assert!(!open.wake(), "nothing is new");
+    assert!(louder(&ask(&device, 24_000)) < before / 30.0);
+    // A lot of edits, as when a knob is dragged, and each is freed again on this side.
+    for i in 0..200 {
+        let step = Step::set(levels[0], "set.level", -60.0 + f64::from(i) / 4.0);
+        open.edit(vec![step], Ask::person(agent())).unwrap();
+        ask(&device, 256);
+        open.wake();
+    }
+    let health = open.how_are_you();
+    assert_eq!((health.memory_reserved, health.refused), (Some(0), None));
+    assert!(open.sounding().is_heard);
+}
+
+/// First song on a device, from bar 25, where every track plays but the pad. `before` is set before Play. After a chord and a
+/// bass note have begun, `turns` come one after another, a hundredth of a second apart. Gives a tenth of a second from the
+/// first on.
+fn first_song_turned(before: &[Step], turns: &[Step]) -> Vec<[f32; 2]> {
+    let device = Pretend::with(1, RATE);
+    device.world().settles = true;
+    let mut song = Song::new(translator::nodes());
+    first_song(&mut song, FIRST).unwrap();
+    let mut open = OpenSong::new(song, speakers(&device, LOUD));
+    ask(&device, 24_000);
+    let person = || Ask::person(By::new(&Who::new("p1"), 0, 1));
+    if !before.is_empty() {
+        open.edit(before.to_vec(), person()).unwrap();
+    }
+    open.jump(Ticks::from_quarters(24.0 * 4.0)).unwrap();
+    open.play_aloud().unwrap();
+    let beat = 60.0 / 126.0 * f64::from(RATE);
+    ask(&device, (1.55 * beat) as usize);
+    open.wake();
+    let mut heard = vec![];
+    for i in 0..10 {
+        if let Some(turn) = turns.get(i) {
+            open.edit(vec![turn.clone()], person()).unwrap();
+        }
+        heard.extend(ask(&device, 480));
+        open.wake();
+    }
+    assert_eq!(open.how_are_you().refused, None);
+    heard
+}
+
+/// What the owner tried first: the song plays, and someone turns Energy, or the cutoff of a synth's filter.
+#[test]
+fn turning_a_knob_of_first_song_is_heard_within_a_tenth_of_a_second() {
+    are_heard_at_once(&["Energy, 0 to 100"]);
+}
+
+/// Tests of their own, so that they run side by side.
+#[test]
+fn turning_a_knob_of_first_song_by_hand_is_heard_as_soon() {
+    are_heard_at_once(&["Energy by hand"]);
+}
+
+#[test]
+fn turning_a_filter_of_first_song_is_heard_as_soon() {
+    are_heard_at_once(&["the chord"]);
+}
+
+#[test]
+#[ignore = "checks/deep/first-song runs it"]
+fn turning_a_knob_of_first_song_is_heard_all_of_it() {
+    are_heard_at_once(&["Energy, 100 to 0", "the bass"]);
+}
+
+fn are_heard_at_once(which: &[&str]) {
+    let mut song = Song::new(translator::nodes());
+    first_song(&mut song, FIRST).unwrap();
+    let records = song.records();
+    let named = |name: &str, holder: Option<&str>| {
+        let mut all = records.of(Kind::Node).filter(|(id, node)| {
+            let within = node.get("in").and_then(song::Value::id);
+            let within = within.and_then(|id| records.name(id));
+            records.name(*id) == Some(name) && (holder.is_none() || within == holder)
+        });
+        all.next().expect("it's there").0
+    };
+    let energy = |to: f64| Step::set(named("Energy", None), "set.value", to);
+    let cutoff = |synth, to: f64| Step::set(named("Filter", Some(synth)), "set.cutoff", to);
+    // Turned at once, and by hand: ten steps, one after another.
+    let by_hand: Vec<_> = (1..=10).map(|i| energy(f64::from(i) * 10.0)).collect();
+    let ways: [(&str, Vec<Step>, Vec<Step>); 5] = [
+        ("Energy, 0 to 100", vec![energy(0.0)], vec![energy(100.0)]),
+        ("Energy by hand", vec![energy(0.0)], by_hand),
+        ("Energy, 100 to 0", vec![energy(100.0)], vec![energy(0.0)]),
+        ("the chord", vec![], vec![cutoff("Chord synth", 3_000.0)]),
+        ("the bass", vec![], vec![cutoff("Bass synth", 1_500.0)]),
+    ];
+    let much = |sound: &[[f32; 2]]| {
+        let all = sound.as_flattened().iter();
+        let sum: f64 = all.map(|x| f64::from(*x).powi(2)).sum();
+        10.0 * sum.max(1e-12).log10()
+    };
+    let ways = ways.into_iter().filter(|(what, ..)| which.contains(what));
+    for (what, before, turns) in ways {
+        let left = first_song_turned(&before, &[]);
+        let heard = first_song_turned(&before, &turns);
+        let apart = heard.iter().zip(&left);
+        let apart: Vec<_> = apart.map(|(a, b)| [a[0] - b[0], a[1] - b[1]]).collect();
+        let differs = much(&apart) - much(&left);
+        assert!(differs > -20.0, "{what} is hardly heard: {differs:.1} dB");
+    }
+}
+
+#[test]
+fn a_new_tempo_on_the_device_goes_on_from_the_same_place() {
+    let (device, mut open) = open(LOUD);
+    open.play_aloud().unwrap();
+    ask(&device, 30_000);
+    open.wake();
+    let before = open.sounding().at;
+    let tempo = open.stage().song().records().of(Kind::Tempo).next();
+    let tempo = tempo.unwrap().0;
+    let step = Step::set(tempo, "bpm", 182.0);
+    open.edit(vec![step], Ask::person(agent())).unwrap();
+    ask(&device, 48_000);
+    open.wake();
+    let went = open.sounding().at.0 - before.0;
+    assert!((went - 2 * TICKS_A_SECOND).abs() <= 2, "{went} ticks");
+    let ahead = open.stage().now().song.0 - open.sounding().at.0;
+    assert!(ahead.abs() <= 2, "{ahead} ticks apart");
+    assert!(open.sounding().is_heard);
 }
 
 #[test]
@@ -430,16 +588,21 @@ fn usual() -> Out {
 /// Nobody knows how loud the Mac is turned up at the first Play.
 #[test]
 fn started_without_a_word_about_it_the_song_is_heard_24_db_quieter() {
+    let song = rendered();
     let (device, mut open) = open(usual());
-    assert_eq!(open.how_are_you().level, Some(Some(-24.0)));
-    let song = rendered(&mut open);
+    assert_eq!(open.how_are_you().sound.unwrap().level, -24.0);
     open.play_aloud().unwrap();
-    let heard = ask(&device, 60_000);
-    assert!(!silent(&heard));
+    // The first second is quieter still, and a silent moment in it doesn't count.
+    let heard = ask(&device, 150_000);
+    assert!(!silent(&heard[..5_000]) && !silent(&heard[100_000..]));
     for (i, (heard, song)) in heard.iter().zip(&song).enumerate() {
         for (heard, song) in heard.iter().zip(song) {
-            let off = heard - song * 0.063_096;
-            assert!(off.abs() < 0.000_01, "{heard} for {song} at {i}");
+            let whole = song * 0.063_096;
+            assert!(heard.abs() <= whole.abs() + 0.000_01, "{heard} at {i}");
+            assert!(
+                i < 100_000 || (heard - whole).abs() < 0.000_01,
+                "{heard} at {i}"
+            );
         }
     }
 }
@@ -458,11 +621,38 @@ fn not_even_a_node_thats_60_db_too_loud_gets_over_that() {
         let start = engine::Start::at(Ticks(0));
         let (player, _remote) = engine::Player::new(ready, start).unwrap();
         speakers.play(player, RATE, true).unwrap();
-        let heard = ask(&device, 2_000);
+        let heard = ask(&device, 50_000);
         let loudest = heard
             .as_flattened()
             .iter()
             .fold(0f32, |most, x| most.max(x.abs()));
         assert!((0.063..=0.063_096).contains(&loudest), "{loudest}");
     }
+}
+
+#[test]
+fn a_pause_in_the_first_second_goes_on_from_there_and_later_plays_are_whole() {
+    let (device, mut open) = open(Out {
+        muted: true,
+        ..usual()
+    });
+    // The loudest of the first tenth, which is always the same note.
+    let plays = |open: &mut OpenSong, samples: usize| {
+        open.jump(Ticks(0)).unwrap();
+        open.play_aloud().unwrap();
+        assert!(silent(&ask(&device, samples)));
+        let loudest = open.how_are_you().sound.unwrap().after_play[0].unwrap();
+        open.pause().unwrap();
+        ask(&device, 10 * RATE as usize); // what still rings
+        loudest
+    };
+    let first = plays(&mut open, 9_600);
+    let second = plays(&mut open, 96_000);
+    let third = plays(&mut open, 9_600);
+    let fourth = plays(&mut open, 9_600);
+    assert!(
+        first + 3.0 < second && second < third + 0.01,
+        "{first}, {second}, {third}"
+    );
+    assert!((third - fourth).abs() < 0.01, "{third}, {fourth}");
 }

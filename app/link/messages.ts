@@ -41,6 +41,7 @@ export interface Asks {
   play: object;
   pause: object;
   jump: { at: number };
+  address: object; // where agents connect. It has the key in it, so it's only ever in the answer to this
 }
 export type AskName = keyof Asks;
 /** `ask`: a number of the window's own, one higher each time. */
@@ -116,8 +117,9 @@ export type Saving = { saving: "never" } | { saving: "yes" } | { saving: "failin
 
 /** Everything, as it was after change `number`. `answers`: those this window hasn't had yet, refusals too. */
 export interface Whole { is: "whole"; number: number; song: Thing[]; people: Someone[]; waiting: Waiting[]; playback: Playback; saving: Saving; next: Next; answers: (Answer | Refused)[] }
-/** `answer`: only for the window that asked for it. `ids`: what its new things are called. */
-export interface Changed { is: "change"; change: Edit; answer?: { ask: number; ids?: Record<MadeUp, Id> } }
+/** `answer`: only for the window that asked for it. `ids`: what its new things are called. `together`: the words for the whole
+ *  group so far, if it was one move, such as a drag: from where it began to where it is now. Its own `title` is only its step. */
+export interface Changed { is: "change"; change: Edit; together?: string; answer?: { ask: number; ids?: Record<MadeUp, Id> } }
 /** What the person's own undo and redo would undo, by number. Neither if there's nothing. While a request is unanswered,
  *  the window waits with both: it may be about to change them. */
 export interface Next { undo?: number; redo?: number }
@@ -130,8 +132,10 @@ export interface SavingNow { is: "saving"; saving: Saving }
 export interface NextNow { is: "next"; next: Next }
 
 /** A request that was done. By itself, it changed nothing in the song. In `whole` it can also be one that did: `number` is
- *  the change it made, and `ids` what its new things are called. */
-export interface Answer { is: "answer"; ask: number; number?: number; ids?: Record<MadeUp, Id> }
+ *  the change it made, and `ids` what its new things are called. `address` is where agents connect, whole, and `key` is the
+ *  part of it that nobody should see: it's only there to be copied, and never in a log or a message about what's wrong.
+ *  `new_key`: the old one was damaged, so agents that knew it have to be told this address. */
+export interface Answer { is: "answer"; ask: number; number?: number; ids?: Record<MadeUp, Id>; address?: string; key?: string; new_key?: true }
 export type Why = "not_allowed" | "not_there" | "in_the_way" | "loop" | "in_use" | "changed_since" | "gone_since" | "added_to_since" | "already_undone";
 /** A request that changed nothing. `wrong` and `fix` are one sentence each, for a person. A new thing goes by its made-up name. */
 export interface Refused { is: "refused"; ask: number; wrong: string; fix?: string; why?: Why; id?: Ref; name?: string; field?: string; causes?: Cause[]; causes_in_all?: number }
