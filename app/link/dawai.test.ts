@@ -1,0 +1,329 @@
+// The connection: requests and answers in every order, breaks, the whole song again, and where the song is.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { Dawai, type Clock, type Outcome } from "./dawai.ts";
+import { NODES, example, large } from "./examples.ts";
+import type { Ask, Asks, Changed, FromDawai, Hello, Step, Whole, WindowHello } from "./messages.ts";
+import type { Id } from "./records.ts";
+import { Pretend } from "./pretend.ts";
+
+/** Everything that's to happen without time going by. */
+const settled = () => new Promise<void>((r) => setImmediate(r));
+
+class Time implements Clock {
+  #now = 1000;
+  #all = new Set<{ at: number; run: () => void }>();
+  now = () => this.#now;
+  later = (run: () => void, after: number) => { const t = { at: this.#now + after, run }; this.#all.add(t); return () => { this.#all.delete(t); }; };
+  async pass(ms: number) {
+    const end = this.#now + ms;
+    for (;;) {
+      const next = [...this.#all].filter((t) => t.at <= end).sort((a, b) => a.at - b.at)[0];
+      if (!next) break;
+      this.#all.delete(next);
+      this.#now = Math.max(this.#now, next.at);
+      next.run();
+      await settled();
+    }
+    this.#now = end;
+  }
+}
+
+const SONG = example<Whole>("dawai-whole").song;
+async function start(set: Partial<Pretend> = {}, song = SONG) {
+  const pretend = Object.assign(new Pretend(song, NODES), set), time = new Time(), dawai = new Dawai(pretend.connect, "secret", time);
+  await settled();
+  const pitch = () => dawai.song.is("x33", "note")?.pitch, shown = () => dawai.known().music!.tracks[0]!.clips[0]!.notes.map((n) => n.pitch);
+  const asks = () => pretend.heard.filter((m): m is Ask => m.is !== "hello"), turns = () => asks().map((a) => (a.is === "edit" ? (a.steps[0] as { now?: unknown }).now : a.is));
+  return { pretend, time, dawai, pitch, shown, asks, turns, state: () => dawai.known().state };
+}
+const set = (now: number): Step[] => [{ set: "x33", field: "pitch", now }];
+/** What has become of it so far. */
+const outcome = async (p: Promise<Outcome>) => { let is: string = "waiting"; void p.then((o) => { is = o.is; }); await settled(); return is; };
+
+test("it says hello, takes the song, and then each change", async () => {
+  const { pretend, dawai, shown, state } = await start();
+  assert.deepEqual([pretend.heard, pretend.again], [[{ is: "hello", version: 1, secret: "secret" }], [{ is: "hello", version: 1, secret: "secret", window: "w1" }]]);
+  assert.deepEqual([state(), shown(), dawai.known().you], ["on", [44], "p1"]);
+  pretend.by("a2", ...set(50));
+  assert.deepEqual(shown(), [50]);
+  assert.deepEqual(dawai.known().happened.map((h) => h.change.who), ["a2"]);
+});
+
+test("every example dawai can say is taken in", async () => {
+  const { pretend, dawai } = await start(), known = () => dawai.known();
+  pretend.say(...["people", "waiting", "saving", "next", "answer", "refused", "nodes", "whole", "change", "change-drag", "change-undo", "playback"].map((f) => example<FromDawai>(`dawai-${f}`)));
+  assert.deepEqual([known().people.length, known().playback.turn, known().next, known().music!.tracks[0]!.placed.length], [2, 4, { undo: 409 }, 2]);
+  assert.deepEqual(known().happened.map((h) => [h.change.edit, h.undone?.by]), [[415, 416], [414, undefined]], "an undo marks what it undid");
+  const was = known();
+  pretend.say({ is: "something new" } as unknown as FromDawai);
+  assert.equal(known(), was, "what it doesn't know, it leaves alone");
+});
+
+test("shown at once, once, and the answer changes nothing that's drawn", async () => {
+  const { pretend, dawai, shown } = await start({ holding: true }), done = dawai.edit(set(60)), music = dawai.known().music;
+  assert.deepEqual([shown(), await outcome(done)], [[60], "waiting"]);
+  pretend.answer();
+  assert.equal(await outcome(done), "done");
+  assert.equal(dawai.known().music, music);
+});
+
+test("refused, it goes back, and says why", async () => {
+  const { pretend, dawai, shown } = await start({ holding: true }), done = dawai.edit(set(60));
+  pretend.by("a2", { set: "x33", field: "vel", now: 3 });
+  pretend.refusal = { wrong: "No", fix: "Don't" };
+  pretend.answer();
+  assert.deepEqual(shown(), [44]);
+  assert.equal(dawai.song.is("x33", "note")!.vel, 3, "what someone else did meanwhile stays");
+  assert.deepEqual(await done, { is: "refused", along: 0, why: { is: "refused", ask: 1, wrong: "No", fix: "Don't" } });
+});
+
+test("an answer in the wrong order, twice, or to nothing doesn't break it", async () => {
+  const { pretend, dawai, shown } = await start({ holding: true }), done = dawai.edit(set(60));
+  pretend.say({ is: "answer", ask: 1 }, { is: "answer", ask: 1 }, { is: "refused", ask: 77, wrong: "No" }); // before the change that it's for
+  assert.deepEqual([shown(), await outcome(done)], [[44], "done"]);
+  pretend.answer(); // and its change says it again
+  assert.deepEqual(shown(), [60]);
+});
+
+test("a drag sends its newest value, once the last one is answered", async () => {
+  const { pretend, dawai, turns, asks, shown } = await start({ holding: true });
+  const all = [50, 51, 52, 53].map((p) => dawai.edit(set(p), "drag 1"));
+  assert.deepEqual([turns(), shown()], [[50], [53]]);
+  pretend.answer();
+  assert.deepEqual([turns(), shown()], [[50, 53], [53]]);
+  pretend.answer();
+  assert.deepEqual(await Promise.all(all.map(outcome)), ["done", "done", "done", "done"]);
+  assert.ok(asks().every((a) => a.is === "edit" && a.group === "drag 1"));
+  assert.deepEqual(asks().map((a) => a.ask), [1, 2]);
+});
+
+test("edits go in the order they were made, also after a drag that waits", async () => {
+  const { pretend, dawai, turns } = await start({ holding: true });
+  void dawai.edit(set(50), "drag 1"); void dawai.edit(set(51), "drag 1"); void dawai.edit(set(70)); void dawai.edit(set(52), "drag 2");
+  assert.deepEqual(turns(), [50]);
+  pretend.answer(1);
+  assert.deepEqual(turns(), [50, 51, 70, 52], "only the drag itself has to wait");
+});
+
+test("play and the rest don't wait for edits, and of many jumps only the newest goes", async () => {
+  const { pretend, dawai, turns, asks } = await start({ holding: true });
+  void dawai.edit(set(50), "drag 1"); void dawai.edit(set(51), "drag 1");
+  void dawai.ask("play", {});
+  const jumps = [4, 8, 12].map((at) => dawai.ask("jump", { at }));
+  assert.deepEqual(turns(), [50, "play", "jump"]);
+  pretend.answer(3);
+  assert.deepEqual(asks().filter((a) => a.is === "jump").map((a) => (a as Asks["jump"]).at), [4, 12]);
+  pretend.answer();
+  assert.deepEqual(await Promise.all(jumps.map(outcome)), ["done", "done", "done"]);
+  assert.equal(dawai.beat(), 12);
+});
+
+const CLIP: Step = { make: { id: "?1", kind: "clip", in: "t10", name: "New", loop: 8, from: 0, at: 0, for: 8 } };
+const note = (id: `?${string}`, inside: Id | `?${string}`): Step => ({ make: { id, kind: "note", in: inside, at: 0, pitch: 60, len: 1, vel: 100 } });
+
+test("what's done to a new thing waits for its id, and then goes by it", async () => {
+  const { pretend, dawai, asks } = await start({ holding: true }), clips = () => dawai.known().music!.tracks[0]!.placed.map((p) => [p.clip.name, p.clip.notes.length]);
+  void dawai.edit([CLIP]); void dawai.edit([note("?2", "?1")]); void dawai.edit([{ set: "?2", field: "pitch", now: 61 }]);
+  assert.deepEqual([asks().length, clips()], [1, [["New", 1], ["Long notes", 1]]]);
+  pretend.answer(1);
+  assert.deepEqual([asks().length, clips()], [2, [["New", 1], ["Long notes", 1]]]);
+  assert.equal((asks()[1] as unknown as { steps: { make: { in: string } }[] }).steps[0]!.make.in, "c9000");
+  pretend.answer(); pretend.answer();
+  assert.deepEqual([(asks()[2] as unknown as { steps: { set: string }[] }).steps[0]!.set, clips()], ["x9001", [["New", 1], ["Long notes", 1]]]);
+});
+
+test("when a new thing is refused, what was done to it goes along, and the rest goes on", async () => {
+  const { pretend, dawai, asks, pitch } = await start({ holding: true }), made = dawai.edit([CLIP]), more = [dawai.edit([note("?2", "?1")]), dawai.edit([{ set: "?2", field: "pitch", now: 61 }])], other = dawai.edit(set(60));
+  pretend.refusal = { wrong: "There's something there" };
+  pretend.answer(1);
+  const o = await made;
+  assert.equal(o.is === "refused" && o.along, 2);
+  assert.deepEqual(await Promise.all(more.map(outcome)), ["went along", "went along"]);
+  assert.deepEqual([dawai.known().music!.tracks[0]!.placed.length, asks().length, pitch()], [1, 2, 60]);
+  pretend.answer();
+  assert.equal(await outcome(other), "done");
+});
+
+test("undo waits for every answer, and takes the number dawai gives", async () => {
+  const { pretend, dawai, asks } = await start({ holding: true, next: { undo: 7 } });
+  void dawai.edit(set(60));
+  const undone = dawai.back("undo");
+  assert.equal(asks().length, 1);
+  pretend.answer(1);
+  assert.deepEqual(asks()[1], { is: "undo", ask: 2, number: 501 }, "not 7: that was before the edit");
+  pretend.answer();
+  assert.deepEqual([await outcome(undone), await outcome(dawai.back("redo"))], ["done", "nothing"]);
+});
+
+test("a blink: nothing shows, and what was still to be sent is sent", async () => {
+  const { pretend, time, dawai, state, turns, shown } = await start({ holding: true });
+  void dawai.edit(set(50), "drag 1"); const last = dawai.edit(set(51), "drag 1");
+  pretend.cut();
+  await time.pass(300);
+  assert.deepEqual([state(), shown()], ["on", [51]]);
+  assert.deepEqual((pretend.heard[2] as WindowHello).back, { run: "run 1", window: "w1", answered: 0 });
+  pretend.answer(1);
+  assert.deepEqual([turns(), shown()], [[50, 51], [51]]);
+  pretend.answer();
+  assert.equal(await outcome(last), "done");
+});
+
+test("a longer break: it says so, and comes back by itself with everything since", async () => {
+  const { pretend, time, dawai, state, shown } = await start();
+  pretend.cut(true);
+  await time.pass(499);
+  assert.equal(state(), "on");
+  await time.pass(1);
+  assert.equal(state(), "lost");
+  assert.deepEqual(shown(), [44], "the song stays, to look at");
+  pretend.by("a2", ...set(50));
+  pretend.down = false;
+  await time.pass(2000);
+  assert.deepEqual([state(), shown(), dawai.known().restarted], ["on", [50], 0]);
+});
+
+test("after a break it knows what became of each request", async () => {
+  const { pretend, time, dawai, shown } = await start({ holding: true });
+  const done = dawai.edit(set(50)), no = dawai.edit(set(51)), missing = (pretend.deaf = true, dawai.edit(set(52)));
+  pretend.deaf = false;
+  const line = pretend.connect; void line;
+  pretend.cut(true); // the answers go nowhere
+  pretend.answer(1);
+  pretend.refusal = { wrong: "No" };
+  pretend.answer(1);
+  pretend.down = false;
+  await time.pass(300);
+  assert.deepEqual(await Promise.all([done, no, missing].map(outcome)), ["done", "refused", "not made"]);
+  assert.deepEqual(shown(), [50]);
+  void dawai.edit(set(53));
+  assert.equal(pretend.heard.at(-1)!.is === "edit" && (pretend.heard.at(-1) as Ask).ask, 4, "its numbers go on");
+});
+
+test("if dawai can't tell any more, neither can the window", async () => {
+  const { pretend, time, dawai } = await start({ holding: true }), sent = dawai.edit(set(50));
+  const hello = pretend.say.bind(pretend);
+  pretend.say = (...all) => hello(...all.map((m) => { if (m.is !== "hello") return m; const { back: _, ...rest } = m as Hello; return rest; }));
+  pretend.cut();
+  await time.pass(300);
+  assert.equal(await outcome(sent), "unknown");
+});
+
+test("what waits to be sent when the connection is lost for longer is never sent", async () => {
+  const { pretend, time, dawai, turns, shown } = await start({ holding: true });
+  void dawai.edit(set(50), "drag 1"); const last = dawai.edit(set(51), "drag 1");
+  pretend.cut(true);
+  await time.pass(500);
+  assert.deepEqual([await outcome(last), shown()], ["not made", [50]]);
+  pretend.down = false;
+  await time.pass(2000);
+  pretend.answer();
+  assert.deepEqual([turns(), shown()], [[50], [50]]);
+});
+
+test("dawai stopped and started again: everything is new, and nothing old is asked for", async () => {
+  const { pretend, time, dawai, shown, state } = await start({ holding: true }), old = dawai.edit(set(50));
+  pretend.by("a2", { set: "x33", field: "vel", now: 3 });
+  pretend.restart(SONG);
+  await time.pass(300);
+  assert.deepEqual([await outcome(old), state(), shown(), dawai.known().restarted, dawai.known().happened], ["gone", "on", [44], 1, []]);
+  void dawai.edit(set(51));
+  assert.equal((pretend.heard.at(-1) as Ask).ask, 1);
+});
+
+test("it stops on purpose, or stays away: stopped, not lost", async () => {
+  const a = await start();
+  a.pretend.say({ is: "stopping" });
+  a.pretend.cut(true);
+  assert.equal(a.state(), "stopped");
+  a.pretend.down = false;
+  a.pretend.run = "another";
+  await a.time.pass(2000);
+  assert.deepEqual([a.state(), a.dawai.known().restarted], ["on", 0], "the window has said so already");
+  const b = await start();
+  b.pretend.cut(true);
+  await b.time.pass(9000);
+  assert.equal(b.state(), "lost");
+  await b.time.pass(4000);
+  assert.equal(b.state(), "stopped");
+});
+
+test("another version: nothing else is tried", async () => {
+  for (const say of [(p: Pretend) => { p.version = 2; }, (p: Pretend) => { p.say = (function (this: Pretend, ...all: FromDawai[]) { Pretend.prototype.say.call(this, ...all.map((m) => (m.is === "hello" ? example<FromDawai>("dawai-no") : m))); }); }]) {
+    const pretend = new Pretend(SONG, NODES), time = new Time();
+    say(pretend);
+    const dawai = new Dawai(pretend.connect, "secret", time);
+    await settled();
+    assert.deepEqual([dawai.known().state, dawai.known().music], ["other", undefined]);
+    await time.pass(60_000);
+    assert.equal(pretend.heard.length, 1);
+  }
+});
+
+test("the whole song again, and nothing is drawn for what's the same", async () => {
+  const { pretend, dawai } = await start(), { music } = dawai.known();
+  pretend.whole();
+  assert.equal(dawai.known().music, music);
+  pretend.cut();
+  await settled();
+  assert.equal(dawai.known().music, music);
+});
+
+test("a lot at once, and one that falls behind gets the whole song in between", async () => {
+  const { song, first } = large(), { pretend, dawai } = await start({}, song), { say } = pretend;
+  let behind = 0;
+  pretend.say = (...all) => { if (!behind) say.apply(pretend, all); };
+  const mine = [1, 2, 3].map((n) => dawai.edit([{ set: first.note, field: "pitch", now: 60 + n }], "drag"));
+  for (let i = 0; i < 300; i++) {
+    if (i === 100) behind = 1;
+    pretend.by("a2", { set: first.level, field: "set.level", now: -(i % 60) });
+    if (i === 200) { behind = 0; pretend.whole(); }
+  }
+  assert.deepEqual(await Promise.all(mine.map(outcome)), ["done", "done", "done"]);
+  const { tracks } = dawai.known().music!;
+  assert.deepEqual([tracks[0]!.levelText, tracks[0]!.placed[0]!.clip.notes.find((n) => n.id === first.note)!.pitch], ["-59 dB", 63]);
+});
+
+test("the place: exact when paused, by the song's tempo while it plays, and never back", async () => {
+  const { pretend, time, dawai } = await start(), beat = dawai.beat, beats = (ms: number) => (ms / 60_000) * 122;
+  pretend.playback.place = { at: 8.3125, running: 20 };
+  await dawai.ask("play", {});
+  assert.equal(beat(), 8.3125);
+  await time.pass(500);
+  assert.ok(Math.abs(beat() - 8.3125 - beats(500)) < 1e-6);
+  assert.ok(Math.abs(dawai.running() - 20 - beats(500)) < 1e-6);
+  // dawai is 60 ms behind what the window thought: it slides there.
+  let last = beat();
+  pretend.place(8.3125 + beats(440), 20 + beats(440));
+  assert.ok(Math.abs(beat() - last) < 1e-9);
+  for (let i = 0; i < 40; i++) { await time.pass(10); assert.ok(beat() > last); last = beat(); }
+  assert.ok(Math.abs(beat() - 8.3125 - beats(840)) < 1e-6);
+  pretend.place(40);
+  assert.equal(beat(), 40, "far off, it goes there");
+  pretend.place(99, 99, 1);
+  assert.equal(beat(), 40, "one from before the last jump doesn't count");
+  await dawai.ask("pause", {});
+  const at = beat();
+  await time.pass(1000);
+  assert.equal(beat(), at);
+  pretend.place(77);
+  assert.equal(beat(), at);
+});
+
+test("the tempo changes while it plays: it goes on from where it is", async () => {
+  const { pretend, time, dawai } = await start();
+  await dawai.ask("play", {});
+  await time.pass(1000);
+  const was = dawai.beat();
+  pretend.by("a2", { set: "b1", field: "bpm", now: 61 });
+  assert.ok(Math.abs(dawai.beat() - was) < 1e-9);
+  await time.pass(1000);
+  assert.ok(Math.abs(dawai.beat() - was - 61 / 60) < 1e-6);
+});
+
+test("a change with its answer names the new things, as in the example", async () => {
+  const { pretend, dawai } = await start({ holding: true }), changed = example<Changed>("dawai-change");
+  void dawai.edit([CLIP, note("?note", "?1")]);
+  pretend.say({ ...changed, answer: { ask: 1, ids: { "?1": "c60", "?note": "x61" } } });
+  assert.deepEqual(dawai.known().music!.tracks[0]!.placed.map((p) => [p.clip.id, p.clip.notes.length]), [["c32", 0], ["c60", 1]]);
+});

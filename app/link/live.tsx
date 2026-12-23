@@ -1,6 +1,7 @@
 // The window on a real song: what dawai says, given to the views, and what a person does, given to dawai.
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useFrame, type Person } from "../look/index.ts";
+import { barAt } from "../views/bars.ts";
 import { placedAt, type Change, type Now, type Said, type Saved, type Trouble } from "../views/model.ts";
 import { Window } from "../views/window.tsx";
 import { acting } from "./act.ts";
@@ -13,7 +14,7 @@ const savedAs = (s: Saving): Saved => (s.saving === "failing" ? { failing: s.why
 const troubleOf = (known: Known): Trouble | undefined => ({ opening: undefined, on: undefined, lost: "lost", stopped: "stopped", other: "other" } as const)[known.state];
 
 export function Live({ dawai, first }: { dawai: Dawai; first?: Parameters<typeof Window>[0]["first"] }) {
-  const known = useSyncExternalStore(dawai.watch, dawai.known), { playback, waiting, music, takes } = known;
+  const known = useSyncExternalStore(dawai.watch, dawai.known), { playback, music, takes } = known;
   const [said, setSaid] = useState<Said[]>([]), [refused, setRefused] = useState<ReadonlyMap<string, string>>(new Map());
   const say = useCallback((m: Said) => setSaid((all) => [...all.filter((o) => o.id !== m.id), m]), []), unsay = useCallback((id: string) => setSaid((all) => all.filter((m) => m.id !== id)), []);
   const gesture = useGesture();
@@ -51,25 +52,25 @@ function useGesture() {
 
 /** What's waiting, counted again when what's waiting changes, or the bar that's playing. */
 function useComing(dawai: Dawai, { waiting, music }: Known, who: ReadonlyMap<string, Person>) {
-  const [coming, set] = useState<Change[]>([]), last = useRef("");
-  const count = () => {
-    const now = music ? comingOf(waiting, who, music, dawai.beat(), dawai.running()) : [], text = JSON.stringify(now);
-    if (text !== last.current) { last.current = text; set(now); }
-  };
-  useFrame(() => { if (waiting.length || last.current.length > 2) count(); });
+  const [coming, set] = useState<Change[]>([]), last = useRef<unknown[]>([]);
+  useFrame(() => {
+    const beat = dawai.beat(), now = [waiting, who, music?.time, music && barAt(music, beat)];
+    if (now.every((x, i) => x === last.current[i])) return;
+    last.current = now;
+    set(music ? comingOf(waiting, who, music, beat, dawai.running()) : []);
+  });
   return coming;
 }
 
 /** The first change after each press of Play says that it's heard later. The rest only have the button in the top bar. */
-function useHeardLater({ playback, happened }: Known, who: ReadonlyMap<string, Person>, say: (m: Said) => void) {
-  const { playing, unheard } = playback, owed = useRef(false), top = useRef(happened[0]?.change.edit);
+function useHeardLater({ playback, last }: Known, who: ReadonlyMap<string, Person>, say: (m: Said) => void) {
+  const { playing, unheard } = playback, owed = useRef(false), heard = useRef(last?.edit);
   useEffect(() => { owed.current = playing; }, [playing]);
   useEffect(() => {
-    const latest = happened[0]?.change, fresh = latest && latest.edit !== top.current;
-    if (!playing) top.current = latest?.edit;
-    if (!owed.current || !playing || !unheard || !fresh) return;
+    if (!playing) heard.current = last?.edit;
+    if (!owed.current || !playing || !unheard || !last || last.edit === heard.current) return;
     owed.current = false;
-    const by = who.get(latest.who), whose = !by || by.shape === 0 ? "this" : `${by.name}’s change`;
+    const by = who.get(last.who), whose = !by || by.shape === 0 ? "this" : `${by.name}’s change`;
     say({ id: "heard later", text: `You’ll hear ${whose} after you pause and press Play again.` });
-  }, [playing, unheard, happened]);
+  }, [playing, unheard, last]);
 }
