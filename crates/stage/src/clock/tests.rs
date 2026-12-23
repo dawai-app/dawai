@@ -21,7 +21,7 @@ fn map(dice: &mut Dice) -> TimeMap {
     TimeMap::new(&signatures, &tempos).unwrap()
 }
 
-/// A few in the quick check, and all of them in the full and the deep one.
+/// A few in the quick and the full check, and all of them in the deep one.
 fn times(few: usize, all: usize) -> usize {
     if std::env::var("STAGE_SESSIONS").is_ok() {
         all

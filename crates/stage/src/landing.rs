@@ -34,11 +34,18 @@ pub(crate) struct Landing {
 /// How many ways a search for what can land together looks at before it gives up.
 const TRIES: usize = 100;
 
+#[derive(Default)]
+struct Search {
+    seen: HashSet<BTreeSet<u64>>,
+    tries: usize,
+    went_back: bool,
+}
+
 /// Why some changes can't land together now.
 #[derive(Clone, Debug)]
 enum Stop {
-    /// `by` can only land after `on`.
-    Needs { by: u64, on: u64 },
+    /// `by` can only land after `on`, because of what `on` did to this record.
+    Needs { by: u64, on: u64, id: Id },
     /// The sounding copy wouldn't be valid.
     Refused(Refusal),
     /// `users` use `samples`, which can't be heard yet.
@@ -132,6 +139,7 @@ impl<'a> Together<'a> {
                         return Err(Stop::Needs {
                             by: number,
                             on: *on,
+                            id,
                         });
                     }
                     self.net(id).sets.insert(*field, now.clone());
@@ -142,6 +150,7 @@ impl<'a> Together<'a> {
                         return Err(Stop::Needs {
                             by: number,
                             on: *on,
+                            id,
                         }); // the old one is still to go
                     }
                     let net = self.net(id);
@@ -433,7 +442,7 @@ impl Landing {
         let mut found = self.close_by(number, pool, unloaded_too);
         if found.is_none() {
             let all = pool.iter().chain([&number]).copied().collect();
-            let tried = &mut HashSet::new();
+            let tried = &mut Search::default();
             found = self.without_what_cannot(Some(number), all, unloaded_too, tried);
         }
         let mut set = found?;
@@ -495,27 +504,66 @@ impl Landing {
 
     /// Everything there is, less what can't come. It's how a recording that a later change takes away again stops
     /// mattering, whatever else is waiting for its own reasons. If leaving one thing out leads nowhere, it goes back
-    /// and leaves out another, up to `TRIES` in all: looking at every way could take for ever.
+    /// and leaves out another, up to `TRIES` in all: looking at every way could take for ever. Until it
+    /// first goes back, only real choices count: many can be waiting that have nothing to do with it.
     fn without_what_cannot(
         &mut self,
         number: Option<u64>,
-        set: BTreeSet<u64>,
+        mut set: BTreeSet<u64>,
         unloaded_too: bool,
-        tried: &mut HashSet<BTreeSet<u64>>,
+        search: &mut Search,
     ) -> Option<BTreeSet<u64>> {
-        if set.is_empty() || tried.len() == TRIES || !tried.insert(set.clone()) {
+        while !set.is_empty() && search.tries < TRIES && search.seen.insert(set.clone()) {
+            let Err(stop) = self.would(&set, unloaded_too) else {
+                return Some(set);
+            };
+            let choices = self.to_leave_out(&stop, &set, number);
+            if let [only] = &choices[..] {
+                search.tries += usize::from(search.went_back);
+                set.retain(|n| !only.contains(n));
+                continue;
+            }
+            search.tries += 1;
+            for leave in choices {
+                let less = { set.iter() }
+                    .filter(|n| !leave.contains(n))
+                    .copied()
+                    .collect();
+                let found = self.without_what_cannot(number, less, unloaded_too, search);
+                if found.is_some() {
+                    return found;
+                }
+                search.went_back = true;
+            }
             return None;
         }
-        let Err(stop) = self.would(&set, unloaded_too) else {
-            return Some(set);
-        };
+        None
+    }
+
+    /// What could be left out for the others to land, the likeliest first. Never `number`.
+    fn to_leave_out(&self, stop: &Stop, set: &BTreeSet<u64>, number: Option<u64>) -> Vec<Vec<u64>> {
         let others = || set.iter().rev().copied().filter(|n| Some(*n) != number);
         let each_of = |ids: &HashSet<Id>| -> Vec<Vec<u64>> {
             let touching = others().filter(|n| self.touches(*n, ids));
             touching.map(|n| vec![n]).collect()
         };
-        let choices = match &stop {
-            Stop::Needs { by, .. } => others().filter(|n| n == by).map(|n| vec![n]).collect(),
+        match stop {
+            // Whatever else was made on that same copy of the record can't land either.
+            Stop::Needs { by, on, id } => {
+                let same = |(fact, of): (&Fact, &u64)| {
+                    matches!(fact, Fact::Set { .. }) && fact.id() == *id && of == on
+                };
+                let too = |n: &u64| {
+                    let change = &self.pending[n];
+                    n == by || change.facts.iter().zip(&change.on).any(same)
+                };
+                let all: Vec<u64> = others().filter(too).collect();
+                if Some(*by) == number {
+                    vec![]
+                } else {
+                    vec![all]
+                }
+            }
             // What brings the recording in goes before what only uses it, which may be fine with the one before.
             Stop::Loading { users, samples } => {
                 let bring: Vec<u64> = others().filter(|n| self.brings(*n, samples)).collect();
@@ -528,14 +576,7 @@ impl Landing {
                 choices.extend(each_of(&causes));
                 choices
             }
-        };
-        choices.into_iter().find_map(|leave| {
-            let less = { set.iter() }
-                .filter(|n| !leave.contains(n))
-                .copied()
-                .collect();
-            self.without_what_cannot(number, less, unloaded_too, tried)
-        })
+        }
     }
 
     fn could_help(&self, stop: &Stop, set: &BTreeSet<u64>, pool: &BTreeSet<u64>) -> Vec<u64> {
@@ -614,7 +655,7 @@ impl Landing {
             // What can't land by itself looks for others while they're still there to land with. A person's can also
             // have what isn't due, once nothing that's due is left to help.
             // One long search for any of what's due that fits. Mostly it finds at once that there's nothing.
-            let any = self.without_what_cannot(None, left.clone(), false, &mut HashSet::new());
+            let any = self.without_what_cannot(None, left.clone(), false, &mut Search::default());
             let some = stuck.iter().filter(|_| any.is_some());
             let mut found = { some }.find_map(|number| {
                 let mut set = self.close_by(*number, &left, false)?;

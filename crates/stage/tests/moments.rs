@@ -593,12 +593,14 @@ fn a_person_waits_for_no_recording_that_a_later_edit_takes_away_again() {
     let mine = vec![Step::set(kick, "root", 60.0)];
     let mine = t.stage.edit(mine, person()).unwrap().unwrap();
     assert_eq!(t.waiting(&mine).loading, ["kick.wav".into()]);
-    // Two others wait for a recording of their own, and have nothing to do with it.
+    // Many others wait for a recording of their own, and have nothing to do with it.
     let (hat, make) = sample(&mut t, "hat.wav");
     t.stage.edit(vec![make], agent(When::FourBars)).unwrap();
-    let renames = vec![Step::set(hat, "name", "Hat")];
-    let renames = t.stage.edit(renames, agent(When::Bar)).unwrap().unwrap();
-    assert!(renames.landed.is_none());
+    for n in 0..120 {
+        let renames = vec![Step::set(hat, "name", format!("Hat {n}").as_str())];
+        let renames = t.stage.edit(renames, agent(When::Bar)).unwrap().unwrap();
+        assert!(renames.landed.is_none());
+    }
     // Once the first recording is to go again, nothing the person's needs has to be loaded.
     let removes = vec![Step::Remove(kick), Step::set(t.notes[0], "at", time(480))];
     let removes = t.stage.edit(removes, agent(When::FourBars));

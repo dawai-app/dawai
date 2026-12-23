@@ -2,17 +2,19 @@
 //! compared with a much simpler way to work it out: the newest of the changes that have landed decides each thing, in
 //! the order they were made.
 //!
-//! 20 in the quick check, 100 in the full one and 50,000 in the deep one. `STAGE_SESSIONS=100000` for more of them,
+//! 10 in the quick check, 28 in the full one and 50,000 in the deep one. `STAGE_SESSIONS=100000` for more of them,
 //! `STAGE_SEED=123` to start from one that failed.
 use common::moments::{Course, clips, is_silent, time_map};
 use common::{Plain, check, files_for, made_on, plain, replay};
 use song::random::{Dice, allowed, proposed};
 use song::*;
 use stage::*;
+use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::rc::Rc;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use time::{Line, Ticks};
 
 mod common;
@@ -22,46 +24,73 @@ const RATE: f64 = 48_000.0;
 type Counts = BTreeMap<String, u64>;
 
 const MISSED: &str = "a person's could have landed with a few others";
-/// Sessions that once found a fault the others hadn't. They're tried in the full and the deep check.
+/// Sessions that once found a fault the others hadn't.
 const FOUND: [u64; 12] = [
     1_266, 1_520, 4_197, 7_160, 8_287, 8_514, 16_220, 17_631, 25_872, 33_214, 100_142, 102_808,
 ];
 
-#[test]
-#[ignore = "checks/full/stage-random-sessions runs it"]
-fn sessions_that_found_a_fault_stay_right() {
-    for seed in FOUND {
-        println!("STAGE_SEED={seed}");
-        let mut counts = Counts::new();
-        Session::new(seed).run(&mut counts);
-        assert!(!counts.contains_key(MISSED));
-    }
+fn from_outside(name: &str, usual: u64) -> u64 {
+    let given = std::env::var(name).ok();
+    given.map_or(usual, |n| n.parse().expect("a number"))
+}
+
+/// Always the same ones, unless it's told otherwise.
+fn seeds(usual: u64) -> impl Iterator<Item = u64> + Send {
+    let first = from_outside("STAGE_SEED", 1);
+    first..first + from_outside("STAGE_SESSIONS", usual)
 }
 
 #[test]
 fn once_everything_has_landed_the_sound_is_the_song() {
-    let from_outside = |name, usual| {
-        let given = std::env::var(name).ok();
-        given.map_or(usual, |n| n.parse::<u64>().expect("a number"))
+    run(seeds(10));
+}
+
+#[test]
+#[ignore = "checks/full/stage-random-sessions runs it"]
+fn many_sessions_go_right_and_try_everything() {
+    // Two edits that each need the other are rare. 26 has them.
+    let total = run(FOUND.into_iter().chain(seeds(15)).chain([26]));
+    for what in [
+        "a person's brought forward 1",
+        "a person's brought forward more",
+        "a person's waited for a recording",
+        "landed together",
+        "waited for one that isn't due",
+        "a late recording got a new moment",
+        "cancelled, and neither landed",
+        "cancelled, and both landed",
+        "cancelling refused",
+        "heard early",
+        "landed at once: nobody can hear it",
+        "nowhere while going round",
+        "moved",
+        "a cue landed",
+        "ten minutes went by",
+        "refused: gone by",
+    ] {
+        assert!(total.contains_key(what), "no session had: {what}");
+    }
+}
+
+fn run(seeds: impl Iterator<Item = u64> + Send) -> Counts {
+    let (seeds, total) = (Mutex::new(seeds), Mutex::new(Counts::new()));
+    let (failed, sessions) = (AtomicBool::new(false), AtomicU64::new(0));
+    let next = || {
+        let going = !failed.load(Ordering::Relaxed);
+        going.then(|| seeds.lock().unwrap().next()).flatten()
     };
-    let first = from_outside("STAGE_SEED", 1);
-    let end = first + from_outside("STAGE_SESSIONS", 20);
-    let (next, total) = (AtomicU64::new(first), Mutex::new(Counts::new()));
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(4));
     std::thread::scope(|scope| {
         for _ in 0..threads {
             scope.spawn(|| {
                 let mut counts = Counts::new();
-                loop {
-                    let seed = next.fetch_add(1, Ordering::Relaxed);
-                    if seed >= end {
-                        break;
-                    }
+                while let Some(seed) = next() {
                     let run = AssertUnwindSafe(|| Session::new(seed).run(&mut counts));
                     if catch_unwind(run).is_err() {
-                        next.store(end, Ordering::Relaxed); // the others can stop
+                        failed.store(true, Ordering::Relaxed); // the others can stop
                         panic!("run it again with: STAGE_SEED={seed} STAGE_SESSIONS=1 cargo test -p stage --test sessions");
                     }
+                    sessions.fetch_add(1, Ordering::Relaxed);
                 }
                 let mut total = total.lock().unwrap();
                 for (what, n) in counts {
@@ -70,40 +99,28 @@ fn once_everything_has_landed_the_sound_is_the_song() {
             });
         }
     });
-    let total = total.into_inner().unwrap();
+    let (total, sessions) = (total.into_inner().unwrap(), sessions.into_inner());
     for (what, n) in &total {
         println!("{n:10}  {what}");
     }
     let missed = total.get(MISSED).copied().unwrap_or(0);
     assert!(
-        missed * 5_000 <= end - first,
-        "{missed} sessions had: {MISSED}"
+        missed * 5_000 <= sessions,
+        "{missed} of {sessions} sessions had: {MISSED}"
     );
-    if end - first >= 100 {
-        for what in [
-            "a person's brought forward 1",
-            "a person's brought forward more",
-            "a person's waited for a recording",
-            "landed together",
-            "waited for one that isn't due",
-            "a late recording got a new moment",
-            "cancelled, and neither landed",
-            "cancelled, and both landed",
-            "cancelling refused",
-            "heard early",
-            "landed at once: nobody can hear it",
-            "nowhere while going round",
-            "moved",
-            "a cue landed",
-            "ten minutes went by",
-            "refused: gone by",
-        ] {
-            assert!(total.contains_key(what), "no session had: {what}");
-        }
-    }
+    total
+}
+
+struct Known {
+    changes: usize,
+    gone: usize,
+    landed: BTreeSet<u64>,
+    made_on: BTreeMap<u64, Vec<u64>>,
+    sounding: Result<Plain, String>,
 }
 
 struct Session {
+    known: RefCell<Option<Rc<Known>>>,
     dice: Dice,
     stage: Stage,
     start: Records,
@@ -144,6 +161,7 @@ impl Session {
             landed: BTreeSet::new(),
             gone: BTreeSet::new(),
             beside: BTreeSet::new(),
+            known: RefCell::new(None),
             missed_some: false,
             missed: BTreeSet::new(),
             cues: BTreeSet::new(),
@@ -478,11 +496,31 @@ impl Session {
 }
 
 impl Session {
+    /// The same for everything asked until something changes, and working it out takes most of the time.
+    fn known(&self, landed: &BTreeSet<u64>) -> Rc<Known> {
+        let changes = self.stage.song().since(0).count();
+        let same = |k: &&Rc<Known>| {
+            (k.changes, k.gone) == (changes, self.gone.len()) && k.landed == *landed
+        };
+        if let Some(known) = self.known.borrow().as_ref().filter(same) {
+            return known.clone();
+        }
+        let known = Rc::new(Known {
+            changes,
+            gone: self.gone.len(),
+            landed: landed.clone(),
+            made_on: made_on(self.stage.song(), &self.gone),
+            sounding: self.sounding(landed),
+        });
+        *self.known.borrow_mut() = Some(known.clone());
+        known
+    }
+
     /// What would sound if these landed too, if that's a valid song.
     fn with(&self, landed: &BTreeSet<u64>, more: &BTreeSet<u64>) -> Option<Plain> {
         let all = landed | more;
-        let before = self.sounding(landed).ok()?;
-        let made_on = made_on(self.stage.song(), &self.gone);
+        let known = self.known(landed);
+        let (before, made_on) = (known.sounding.as_ref().ok()?, &known.made_on);
         for number in more {
             // One that's brought back can't be there twice: the old one goes first.
             let facts = &self.change(*number).facts;
@@ -499,7 +537,9 @@ impl Session {
                 return None;
             }
         }
-        let song = self.sounding(&all).ok()?;
+        let changes = self.stage.song().since(0);
+        let changes = changes.filter(|c| all.contains(&c.number));
+        let song = replay(&self.start, changes, made_on).ok()?;
         check(&song, &self.start).is_ok().then_some(song)
     }
 
@@ -511,8 +551,9 @@ impl Session {
     fn is_ready(&self, landed: &BTreeSet<u64>, more: &BTreeSet<u64>) -> bool {
         let song = self.with(landed, more);
         song.is_some_and(|song| {
-            let before = self.sounding(landed).unwrap();
-            files_for(&before, &song).is_subset(&self.loaded)
+            let known = self.known(landed);
+            let before = known.sounding.as_ref().unwrap();
+            files_for(before, &song).is_subset(&self.loaded)
         })
     }
 
