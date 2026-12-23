@@ -6,12 +6,6 @@ For [dawai/SKILL.md](../dawai/SKILL.md), which is what ships. Each part goes in 
 
 In "Changing the song", the line "Change the tempo while it's paused, or when little is ringing" goes.
 
-## With `add: "macro"`, right after the step with nodes (#102)
-
-**In "Movement":** "**A macro is one knob for the person to play with.** Connect it to a few settings that change the sound clearly together: `{"add": "macro", "name": "Bite"}`. At 0 it changes nothing."
-
-**In the table, "more energy":** add "or a macro on several cutoffs, for the person to turn".
-
 ## Later
 
 - **`hear`:** replaces most of "You can't hear it".
