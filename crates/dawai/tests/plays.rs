@@ -261,6 +261,8 @@ fn a_new_tempo_at_a_bar_keeps_the_stage_and_the_sound_together() {
     let records = open.stage().song().records();
     let tempo = records.of(Kind::Tempo).next().unwrap().0;
     open.play().unwrap();
+    // Right on a bar it would land at once.
+    played(&mut open, 1_000);
     open.edit(vec![Step::set(tempo, "bpm", 180.0)], agent())
         .unwrap();
     assert!(!open.has_everything_landed());
@@ -424,10 +426,12 @@ fn a_note_that_lands_on_its_own_bar_is_heard_however_much_the_nodes_delay() {
         open.edit(vec![Step::set(clip, "at", Ticks(100 * 960))], person())
             .unwrap();
         open.play().unwrap();
+        // Right on a bar it would land at once.
+        let mut heard = played(&mut open, 1_000);
         open.edit(vec![Step::set(clip, "at", Ticks(4 * 960))], agent())
             .unwrap();
         assert!(!open.has_everything_landed());
-        let heard = played(&mut open, beats(6.0));
+        heard.extend(played(&mut open, beats(6.0)));
         let first = heard.iter().position(|x| x[0].abs() > 1e-4);
         let first = first.expect("it's heard");
         let late = first as i64 - beats(4.0) as i64;
