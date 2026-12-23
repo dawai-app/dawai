@@ -10,9 +10,9 @@ U=[('no fault','link/socket.ts','let socket','let socket'),
 B=[
 ('why it cannot be is not said','views/connect.tsx','"wrong" in got && !trouble','false','connect'),
 ('the key shows','views/connect.tsx','address.replaceAll(key, "••••••••")','address','connect'),
-('dots are copied','views/connect.tsx','copies={command(at.address)}','copies={command(hidden)}','connect'),
+('dots are copied','views/connect.tsx','copies={command(at.address, at.isNew)}','copies={command(hidden, at.isNew)}','connect'),
 ('asked for before it is wanted','views/connect.tsx','  const short = agents || !room;','  useEffect(() => { void act.connect!(); }, []);\n  const short = agents || !room;','connect'),
-('the button only opens','views/connect.tsx','onOpen(!was.current)','onOpen(true)','connect'),
+('the button only opens','views/connect.tsx','onOpen(!close)','onOpen(true)','connect'),
 ('the words stay','views/connect.tsx','const short = agents || !room;','const short = !room;','connect'),
 ('it never gives way','views/connect.tsx','const short = agents || !room;','const short = agents;','connect'),
 ('nobody is said to come','link/live.tsx','  useArrivals(known, say);\n','','connect'),
@@ -25,8 +25,15 @@ B=[
 ('a short break loses the steps','views/connect.tsx','if (!what) again','if (false) again','connect'),
 ('a new key is not said','views/connect.tsx','{at.isNew && <p>','{false && <p>','connect'),
 ('a new key is always said','views/connect.tsx','{at.isNew && <p>','{<p>','connect'),
+('the old address stays in the way','views/connect.tsx','copies={command(at.address, at.isNew)}','copies={command(at.address)}','connect'),
+('once is said to be enough','views/connect.tsx','{!at.isNew && " Once is enough."}',' Once is enough.','connect'),
+('a press in the panel counts','views/connect.tsx','was.current = open && button!.contains(e.target as Node);','was.current = open;','connect'),
+('a pointer that closed it opens it again','views/connect.tsx','const close = open || was.current;','const close = open;','connect'),
+('a press let go elsewhere counts','views/connect.tsx',' onKeyDownCapture={() => { was.current = false; }}','','connect'),
+('every change is said to be heard later','link/live.tsx','    owed.current = false;\n    const by','    const by','pretend'),
+('a refusal is said under the hand','link/dawai.ts','else if (p.letGo) {','else if (false) {','pretend'),
 ]
-P=["at all: dawai","both buttons","both buttons","both buttons","closes what it opened","comes while","a low window","comes while","here already","comes while","can't be reached","a low window","comes while","closes what","too short","old key","old key"]
+P=["at all: dawai","both buttons","both buttons","both buttons","closes what it opened","comes while","a low window","comes while","here already","comes while","can't be reached","a low window","comes while","closes what","too short","old key","old key","old key","old key","press on Copy","closes what","press on Copy","a change made while","stays under the hand"]
 def copy(root,f,x,y,t=None):
     app=root+'/app'; os.makedirs(app)
     subprocess.run(f'cd {A} && cp -r $(ls -A | grep -v -e node_modules -e dist) {app}/ && ln -s {A}/node_modules {app}/node_modules && mkdir -p {root}/crates/kit {root}/crates/time && cp -r ../crates/link {root}/crates/ && cp ../crates/kit/units.json {root}/crates/kit/ && cp ../crates/time/examples.json {root}/crates/time/ && cp -r ../plan {root}/',shell=True,check=True)

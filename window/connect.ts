@@ -16,11 +16,12 @@ const scenes: [string, string, number, number, ((p: any) => Promise<void>)?][] =
     const room = await p.locator(".people").evaluate((e: Element) => e.clientWidth);
     await p.locator(".topbar").evaluate((e: Element, px: number) => e.querySelector(".people")!.insertAdjacentHTML("beforebegin", `<i style="flex:none;width:${px}px"></i>`), room - 60);
   }],
+  ["4-solo", "view=Song&state=trouble&connect", 1080, 800, async (p) => { await p.locator(".topbar").getByText("Only Kick is heard").waitFor(); await p.locator(".topbar").getByRole("button", { name: "Connect an agent" }).waitFor(); }],
   ["5-not-answering", "&agents=0", 1080, 800, async (p) => { await says(p, "(p) => p.cut(true)"); await p.getByText("Reconnecting to the sound…").waitFor(); await press(p); await p.getByText("it isn’t answering").waitFor(); }],
   ["6-address-taken", "=taken&agents=0", 1080, 800, async (p) => { await press(p); await p.locator(".steps").getByText("Agents can’t connect right now").waitFor(); }],
   ["7-moss-comes", "&agents=0", 1080, 800, here],
   ["8-moss", "&agents=0", 1080, 800, async (p) => { await here(p); await p.keyboard.press("Escape"); await p.locator(".people").getByRole("button", { name: "Moss" }).click(); await p.getByText("Moss has used dawai").waitFor(); }],
   ["9-new-key", "&agents=0", 1080, 800, async (p) => { await says(p, "(p) => { p.newKey = true; }"); await press(p); await steps(p); }],
 ];
-for (const [name, more, width, height, does] of scenes) { const { page } = await g.open(`view=Song&pretend${more}`); await page.setViewportSize({ width, height }); await does?.(page); await settled(page); await page.screenshot({ path: `${to}/${name}-${width}.png` }); await g.done(page); console.log(name, width); }
+for (const [name, more, width, height, does] of scenes) { const { page } = await g.open(more.startsWith("view") ? more : `view=Song&pretend${more}`); await page.setViewportSize({ width, height }); await does?.(page); await settled(page); await page.screenshot({ path: `${to}/${name}-${width}.png` }); await g.done(page); console.log(name, width); }
 await g.close();
