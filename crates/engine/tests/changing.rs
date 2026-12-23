@@ -201,9 +201,9 @@ fn a_knob_stays_where_a_curve_and_a_cable_set_it_too() {
     };
     let (first, probe) = plan(900.0);
     let turn = |remote: &mut Remote| remote.turn(probe, "x", 300.0).unwrap();
-    let asks = [
+    let asks: [Ask; 2] = [
         change(3_000, plan(700.0).0, When::At(8_000)),
-        (4_000, Box::new(turn) as Ask),
+        (4_000, Box::new(turn)),
     ];
     let heard = play_on(first, START, &asks, 25_000);
     let is = |from: usize, to: usize, x: f32| {
