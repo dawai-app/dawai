@@ -1,0 +1,181 @@
+//! A small dawai with a stage and nothing that plays, on a thread of its own, and windows that connect to it.
+#![allow(dead_code)] // each test file uses some of it
+use link::{Address, Dawai, Door, Heard, Playback, Someone, Windows};
+use song::{By, Id, Kind, Song, Step, Who};
+use stage::{Ask, Asked, Cancelled, Refused, Stage};
+use std::net::{Ipv4Addr, TcpListener};
+use std::sync::mpsc::{Sender, channel};
+use std::thread;
+use std::time::Duration;
+use time::Ticks;
+
+pub mod window;
+pub use window::Window;
+
+#[path = "../../../song/tests/common/mod.rs"]
+pub mod song_tests;
+
+pub const SECRET: &str = "a secret";
+pub const PAGE: &str = "dawai://window";
+pub const FAULT: (&str, &str) = ("it has stopped", "Open it again");
+
+pub struct Program {
+    pub stage: Stage,
+    playback: Playback,
+    pub people: Vec<Someone>,
+    pub address: Result<Address, String>,
+    pub agents_can_edit: bool,
+}
+
+pub fn someone(id: &str, name: &str, is_person: bool) -> Someone {
+    Someone {
+        id: id.into(),
+        name: name.into(),
+        is_person,
+    }
+}
+
+impl Dawai for Program {
+    fn stage(&self) -> &Stage {
+        &self.stage
+    }
+    fn new_id(&mut self, kind: Kind) -> Id {
+        self.stage.make_steps(|song| song.new_id(kind))
+    }
+    fn edit(&mut self, steps: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused> {
+        self.playback.unheard |= self.stage.is_playing();
+        self.stage.edit(steps, ask)
+    }
+    fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
+        self.stage.undo(number, ask)
+    }
+    fn cancel(&mut self, number: u64, by: By) -> Result<Cancelled, Refused> {
+        self.stage.cancel(number, by)
+    }
+    fn play(&mut self) -> Result<(), String> {
+        if self.stage.is_playing() {
+            return Err("it plays already".into());
+        }
+        self.stage.play();
+        self.playback.unheard = false;
+        self.playback.turn += 1;
+        Ok(())
+    }
+    fn pause(&mut self) -> Result<(), String> {
+        self.stage.pause();
+        self.playback.turn += 1;
+        Ok(())
+    }
+    fn jump(&mut self, to: Ticks) -> Result<(), String> {
+        self.stage.jump(to);
+        self.playback.turn += 1;
+        Ok(())
+    }
+    fn playback(&self) -> Playback {
+        let now = self.stage.now();
+        Playback {
+            is_playing: self.stage.is_playing(),
+            at: now.song,
+            running: now.running,
+            ..self.playback
+        }
+    }
+    fn people(&self) -> &[Someone] {
+        &self.people
+    }
+    fn agents_can_edit(&self) -> bool {
+        self.agents_can_edit
+    }
+    fn address(&self) -> Result<&Address, &str> {
+        self.address.as_ref().map_err(String::as_str)
+    }
+}
+
+type Job = Box<dyn FnOnce(&mut Program) + Send>;
+
+enum Work {
+    Heard(Heard),
+    Job(Job),
+    Fault,
+    Stop,
+}
+
+pub struct Desk {
+    work: Sender<Work>,
+    pub port: u16,
+}
+
+impl Desk {
+    pub fn new() -> Desk {
+        Desk::with(Song::new(song_tests::nodes()))
+    }
+
+    pub fn with(song: Song) -> Desk {
+        let (work, asked) = channel();
+        thread::spawn(move || {
+            let nodes = link::node_list(song.records().nodes());
+            let mut windows = Windows::new("run 1".into(), "p1", nodes);
+            let mut program = Program {
+                stage: Stage::new(song, 48_000.0),
+                playback: Playback::default(),
+                people: vec![someone("p1", "Anna", true)],
+                address: Err("no agents can connect here".into()),
+                agents_can_edit: true,
+            };
+            let mut is_right = true;
+            for work in asked {
+                match work {
+                    Work::Heard(heard) if is_right => windows.heard(heard, &mut program),
+                    Work::Heard(heard) => windows.heard_after_fault(heard, FAULT.0, FAULT.1),
+                    Work::Job(job) => job(&mut program),
+                    Work::Fault => {
+                        is_right = false;
+                        windows.fault(FAULT.0, FAULT.1);
+                    }
+                    Work::Stop => windows.stop(Duration::from_secs(5)),
+                }
+                if is_right {
+                    windows.look(&program);
+                }
+            }
+        });
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let door = Door {
+            secret: SECRET.into(),
+            pages: vec![PAGE.into()],
+        };
+        let tell = work.clone();
+        let hears = move |heard| drop(tell.send(Work::Heard(heard)));
+        link::open(listener, door, hears).unwrap();
+        Desk { work, port }
+    }
+
+    /// Something that nobody asked for through a window. Everything asked before is done first.
+    pub fn does<T: Send + 'static>(
+        &self,
+        job: impl FnOnce(&mut Program) -> T + Send + 'static,
+    ) -> T {
+        let (tell, told) = channel();
+        let job: Job = Box::new(move |program| drop(tell.send(job(program))));
+        assert!(self.work.send(Work::Job(job)).is_ok());
+        told.recv().unwrap()
+    }
+
+    pub fn fault(&self) {
+        assert!(self.work.send(Work::Fault).is_ok());
+    }
+
+    pub fn stop(&self) {
+        assert!(self.work.send(Work::Stop).is_ok());
+    }
+
+    pub fn window(&self) -> Window {
+        let window = Window::at(self.port, Some(PAGE));
+        window.expect("it's let in")
+    }
+}
+
+pub fn agent() -> By {
+    By::new(&Who::new("a2"), 0, 1)
+}

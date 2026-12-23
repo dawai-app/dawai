@@ -5,7 +5,7 @@ import {
 } from "../look/index.ts";
 import { Editor } from "./editor.tsx";
 import type { Keeping, Kept } from "./kept.ts";
-import { closes, notYet, onRows, pitches, sounding, unheard, type Act, type Clip, type Node, type Now, type Song, type Tall, type Track } from "./model.ts";
+import { closes, lineOf, notYet, onLine, onRows, pitches, sounding, unheard, type Act, type Clip, type Node, type Now, type Song, type Tall, type Track } from "./model.ts";
 import type { Opened, Part, Slots } from "./slot.ts";
 import { openSound, useBox } from "./tabs/sound.tsx";
 
@@ -62,7 +62,7 @@ function Strip({ song, now, act, track: t }: { song: Song; now: Now; act: Act; t
   const trigger = song.tracks.find((o) => o.id === t.trigger);
   return (
     <div className="strip" style={trackVars(t.colour)}>
-      <Level name={`${t.name} level`} value={t.level} text={t.levelText} meter={now.meter(t.id)} muted={t.muted} clipped={t.clipped} onSeen={() => act.seen(t.id)} onTurn={(v) => act.level(t.id, v)} />
+      <Level name={`${t.name} level`} value={t.level} text={t.levelText} meter={now.meter?.(t.id)} muted={t.muted} clipped={t.clipped} onSeen={() => act.seen(t.id)} onTurn={(v) => act.level(t.id, v)} />
       <div>
         <Mute track={t.name} on={!!t.muted} onPress={() => act.mute(t.id)} />
         <Solo track={t.name} on={!!t.soloed} cannot={notYet(act, "solo")} onPress={() => act.solo(t.id)} />
@@ -97,7 +97,7 @@ function SoundRow({ song, now, act, track: t, selected, kept, onSelect }: { song
   const clip: Clip | undefined = sounding(t, now.beat()), arrows = useArrows<HTMLDivElement>("row"), paint = trackPaint(t.colour)[clip ? "lit" : "rest"];
   return (
     <div className={"sound-row" + (selected ? " selected" : "") + (clip ? "" : " silent")} style={trackVars(t.colour)} data-track={t.id}>
-      <i className="wire" />
+      {!t.unreached && <i className="wire" />}
       <button type="button" className={"source" + (clip ? " playing" : "")} aria-pressed={selected} aria-label={`${t.name}: ${clip ? clip.name : "silent"}`} onClick={() => { choose({}); onSelect(); }}>
         <b>{t.name}</b>
         <Drawing moves={() => [clip && now.clipAt(t, clip)]} draw={(c, w, h) => {
@@ -108,20 +108,23 @@ function SoundRow({ song, now, act, track: t, selected, kept, onSelect }: { song
         }} />
       </button>
       <div className="row-nodes" role="group" aria-label={`${t.name}: sound`} {...arrows}>
-        {t.nodes.map((n, i) => <div key={n.id} data-node={i}><Box selected={selected && box === n.id} onOpen={() => onSelect(n.id, true)} menu={boxMenu(act, t.id, n, () => onSelect(n.id, true), () => rename(n.id))}
+        {onLine(t).map(({ node: n, at: i, inside }) => <div key={n.id} data-node={i}><Box selected={selected && box === n.id} onOpen={() => onSelect(n.id, true)} menu={boxMenu(act, t.id, n, () => onSelect(n.id, true), () => rename(n.id))}
           onRename={renaming === n.id ? (name) => closes(name && name !== n.name ? act.renameBox(t.id, n.id, name) : undefined, () => rename(undefined)) : undefined}
-           name={n.name} track={t.colour} state={n.state} progress={n.progress} moved={song.macros.some((m) => m.moves.some((v) => v.track === t.id && v.node === i))} onPress={() => onSelect(n.id)} /></div>)}
+           name={n.name} track={t.colour} state={n.state ?? failedIn(inside)} progress={n.progress} moved={song.macros.some((m) => m.moves.some((v) => v.track === t.id && lineOf(t, v.node) === i))} onPress={() => onSelect(n.id)} /></div>)}
       </div>
-      <div className="out"><Level along="right" name={`${t.name} level`} value={t.level} text={t.levelText} meter={now.meter(t.id)} muted={t.muted} clipped={t.clipped} onSeen={() => act.seen(t.id)} onTurn={(v) => act.level(t.id, v)} /></div>
+      <div className="out"><Level along="right" name={`${t.name} level`} value={t.level} text={t.levelText} meter={now.meter?.(t.id)} muted={t.muted} clipped={t.clipped} onSeen={() => act.seen(t.id)} onTurn={(v) => act.level(t.id, v)} /></div>
     </div>
   );
 }
+
+/** What's wrong in a Notes box, when what's in it isn't there to say so. */
+const failedIn = (inside: Node[]) => { const many = inside.filter((n) => failed(n.state)).length; return many ? `${many} failed` : undefined; };
 
 /** What can be done with a box from its row. Connecting it and moving it are for the patch, where there's room to see it. */
 const boxMenu = (act: Act, track: string, n: Node, open: () => void, rename: () => void): MenuItem[] => [
   ...(failed(n.state) ? [{ name: "Start it again", cannot: notYet(act, "restart"), onPress: () => act.box(track, n.id, "restart") }] : []),
   { name: "Open", keys: "↩", onPress: open }, { name: "Rename", keys: "⌘R", onPress: rename },
-  { name: n.state === "Off" ? "Switch on" : "Switch off", keys: "0", disabled: failed(n.state), onPress: () => act.box(track, n.id, "switch") },
+  { name: n.off ? "Switch on" : "Switch off", keys: "0", disabled: failed(n.state), onPress: () => act.box(track, n.id, "switch") },
   { name: "Duplicate", keys: "⌘D", cannot: notYet(act, "duplicate"), onPress: () => act.box(track, n.id, "duplicate") }, { name: "Turn into a sample…", cannot: notYet(act, "sample"), onPress: () => act.box(track, n.id, "sample") },
   { name: "Remove", keys: "⌫", cannot: notYet(act, "remove"), onPress: () => act.box(track, n.id, "remove") },
 ];
@@ -162,11 +165,13 @@ function SoundCables({ song, now, selected, macroAt }: { song: Song; now: Now; s
     for (const id of moving) song.macros.find((m) => m.id === id)?.movesMacros.forEach((other) => moving.add(other));
     const listened = song.tracks.filter((o) => song.tracks.some((t) => t.trigger === o.id));
     const measure = () => {
-      const seen = scrolls.getBoundingClientRect(), found: Way[] = [];
+      const seen = scrolls.getBoundingClientRect(), { left, right } = seen, found: Way[] = []; // none turns up or down further left, and one that goes on past the right is cut off
+      svg.current!.style.clipPath = `inset(0 ${Math.max(0, innerWidth - right)}px 0 0)`; // one to a box further right is cut off with its row
       const part = (track: string, what: string) => {
         const r = rows.querySelector(`[data-track="${CSS.escape(track)}"] ${what}`)?.getBoundingClientRect();
         return r && r.top >= seen.top - 4 && r.bottom <= seen.bottom + 4 ? r : undefined; // scrolled away: no cable
       };
+      const boxAt = (track: string, node: number) => part(track, `[data-node="${node}"]`);
       // Each macro and each track that's listened to has its own place in the gap above a row.
       const users = new Map(song.tracks.map((t) => [t.id, [...song.macros.filter((m) => m.moves.some((v) => v.track === t.id)).map((m) => m.id), ...(t.trigger ? [t.trigger] : [])]]));
       const gap = (track: string, who: string) => {
@@ -178,18 +183,22 @@ function SoundCables({ song, now, selected, macroAt }: { song: Song; now: Now; s
         const middle = k ? k.top + k.height / 2 : 0;
         if (!k || !column || middle < column.top || middle > column.bottom) return;
         const others = song.macros.length - 1, x = column.right + 2 + (others - i) * Math.min(4, 10 / Math.max(1, others));
-        for (const to of m.moves) {
-          const n = part(to.track, `[data-node="${to.node}"]`);
+        // One cable to each box, however much it moves in there.
+        const ends = new Map(m.moves.flatMap((to) => { const t = song.tracks.find((o) => o.id === to.track), node = t ? lineOf(t, to.node) : -1; return node < 0 ? [] : [[`${to.track} ${node}`, { track: to.track, node }]]; }));
+        for (const to of ends.values()) {
+          const n = boxAt(to.track, to.node);
           if (!n) continue;
           const y = gap(to.track, m.id), end = n.left + n.width / 2;
+          if (end < left) continue; // it would come down over the macros
           found.push({ kind: "control", from: { x: k.right + 2, y: middle }, by: [{ x, y: middle }, { x, y }, { x: end, y }], to: { x: end, y: n.top },
             state: pointed === undefined ? (to.track === selected ? "high" : undefined) : moving.has(m.id) ? "high" : "faded" });
         }
       });
       for (const t of song.tracks) {
-        const heard = song.tracks.find((o) => o.id === t.trigger), n = part(t.id, `[data-node="${t.nodes.length - 1}"]`), out = heard && part(heard.id, ".out");
+        const heard = song.tracks.find((o) => o.id === t.trigger), n = boxAt(t.id, lineOf(t, t.listens ?? onLine(t).at(-1)?.at ?? -1)), out = heard && part(heard.id, ".out");
         if (!heard || !n || !out) continue;
         const x = out.left - 14 - listened.indexOf(heard) * 4, y = gap(t.id, heard.id), end = n.right - 12;
+        if (Math.min(x, end) < left) continue; // the same, at either end
         found.push({ kind: "trigger", track: heard.colour, state: pointed !== undefined ? "faded" : sounding(heard, now.beat()) ? undefined : "silent",
           from: { x, y: out.top + out.height / 2 }, by: [{ x, y }, { x: end, y }], to: { x: end, y: n.top } });
       }

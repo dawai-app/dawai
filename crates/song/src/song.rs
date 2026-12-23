@@ -2,7 +2,7 @@ use crate::aside::{Aside, Numbers};
 use crate::history::History;
 use crate::sentence::{cut, full_name, what_an_undo_changed, what_changed};
 use crate::value::Field;
-use crate::{Cause, Fact, Id, Kind, Nodes, Records, Refusal, Step, Value, Why, rules};
+use crate::{Cause, Fact, Id, Kind, Nodes, Records, Refusal, Step, Value, Why, lookup, rules};
 use std::collections::HashMap;
 use std::fmt;
 use std::sync::Arc;
@@ -92,6 +92,25 @@ impl Change {
     pub fn shown_title(&self) -> &str {
         self.by.title.as_deref().unwrap_or(&self.title)
     }
+}
+
+/// What a change is to whoever made it: something new, going back over what they did, or doing that again.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Course {
+    New,
+    Back,
+    Again,
+}
+
+/// What an undo did, for whoever wants to name the changes: its title has no numbers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Undid {
+    /// It undid an undo, so something is back.
+    pub is_back: bool,
+    /// The changes that are gone or back, the oldest first.
+    pub changes: Vec<u64>,
+    /// What they did, as the title says it after the colon.
+    pub words: String,
 }
 
 /// A song and everything that was done to it.
@@ -334,13 +353,17 @@ impl Song {
     fn undo_all(&mut self, targets: &[u64], ends: Option<u64>, by: By) -> Result<u64, Refusal> {
         self.check_by(&by)?;
         let mut undoes = vec![];
+        // The words for a drag are made from the song as the drag left it: that's now, if this undoes it, and after this if
+        // it brings it back.
+        let still = targets.iter().filter(|n| self.undone_by(**n).is_none());
+        let as_it_is = self.as_one(&self.really(&still.copied().collect::<Vec<_>>()).1);
         let history = &self.history;
         let facts = self.records.change(|draft| {
             undoes = history.undo(draft, targets)?;
             Ok(())
         });
         let facts = facts.map_err(|r| self.with_who(r, &undoes))?;
-        let title = self.title_of_undoing(&undoes);
+        let title = self.title_of_undoing(&undoes, as_it_is);
         let lines = what_an_undo_changed(&self.records, &facts);
         let number = self.new_number();
         self.groups.retain(|_, group| Some(group.first) != ends);
@@ -394,6 +417,45 @@ impl Song {
     pub fn made_by(&self, id: Id) -> Option<&Change> {
         self.records.get(id)?;
         self.change(self.history.last_there(id))
+    }
+
+    /// Which of their own changes this person's next undo takes back, and which the next redo.
+    ///
+    /// Taking back what someone else did is something they did themselves, like an edit. Only undoing their own is
+    /// going back, and bringing that back again is a redo. Nothing is left to redo once they've done something new.
+    pub fn next_undo(&self, who: &Who) -> (Option<u64>, Option<u64>) {
+        let own = self.since(0).rev().filter(|c| c.by.who == *who);
+        let (mut undo, mut redo, mut new) = (None, None, false);
+        for change in own {
+            let counts = self.undone_by(change.number).is_none();
+            match self.course(change) {
+                Course::Back if counts && !new => redo = redo.or(Some(change.number)),
+                Course::Back => {}
+                Course::Again | Course::New if counts => undo = undo.or(Some(change.number)),
+                Course::Again | Course::New => {}
+            }
+            new |= self.course(change) == Course::New;
+            if undo.is_some() && (new || redo.is_some()) {
+                break;
+            }
+        }
+        (undo, redo)
+    }
+
+    fn course<'a>(&'a self, mut change: &'a Change) -> Course {
+        let who = &change.by.who;
+        let mut back = 0;
+        while let Some(undone) = change.undoes.first().and_then(|n| self.change(*n))
+            && undone.by.who == *who
+        {
+            back += 1;
+            change = undone;
+        }
+        match back {
+            0 => Course::New,
+            n if n % 2 == 1 => Course::Back,
+            _ => Course::Again,
+        }
     }
 
     /// The change that undid this one, if it's undone now.
@@ -507,6 +569,10 @@ impl Song {
 
     /// Ids are never used again, even after an undo.
     fn check_new(&self, id: Id) -> Result<(), Refusal> {
+        if id.kind() == Kind::Song {
+            let refusal = Refusal::new("there's only ever one song", "Change that one instead");
+            return Err(refusal.on(id));
+        }
         let wrong = if self.records.get(id).is_some() {
             "it's already there"
         } else if self.history.was_ever_there(id) || id.number() < self.first_new {
@@ -519,29 +585,115 @@ impl Song {
         Err(Refusal::new(wrong, "Take a new id for it").on(id))
     }
 
-    /// Undoing an undo says what's back, instead of "undid the undoing of the undoing".
-    fn title_of_undoing(&self, undoes: &[u64]) -> String {
-        let (mut undoes, mut did) = (undoes, "undid");
-        loop {
-            let Some(change) = undoes.first().and_then(|n| self.change(*n)) else {
-                return format!("{did} an earlier change");
-            };
-            let (number, title) = (change.number, change.shown_title());
-            if undoes.len() > 1 {
-                let count = undoes.len();
-                return cut(&format!(
-                    "{did} {count} changes, the last of them #{number}: {title}"
-                ));
-            }
-            if change.undoes.is_empty() {
-                return cut(&format!("{did} #{number}: {title}"));
-            }
-            undoes = &change.undoes;
-            did = if did == "undid" {
-                "brought back"
-            } else {
-                "undid"
-            };
+    /// The words for this change and those of its group before it, if they were one move, such as a drag: from where that
+    /// began to where this left it. Nothing once anyone has set the same thing again: the words come from the song as it is
+    /// now, so they'd say that value.
+    pub fn group_in_words(&self, change: &Change) -> Option<String> {
+        change.group.as_ref()?;
+        let Some(Fact::Set { id, field, .. }) = change.facts.last() else {
+            return None;
+        };
+        if self.history.last_changed(*id, *field) != change.number {
+            return None;
         }
+        let all = self.history.with_its_group(change.number).iter();
+        let so_far = all.filter(|n| **n <= change.number && self.undone_by(**n).is_none());
+        self.as_one(&so_far.copied().collect::<Vec<_>>())
+    }
+
+    /// What an undo really did: not that it undid an undo, but that something is back. `None` for any other change.
+    pub fn undid(&self, change: &Change) -> Option<Undid> {
+        if change.undoes.is_empty() {
+            return None;
+        }
+        let (is_back, changes) = self.really(&change.undoes);
+        let words = change.title.split_once(": ").map_or("", |(_, words)| words);
+        Some(Undid {
+            is_back,
+            changes,
+            words: words.into(),
+        })
+    }
+
+    /// Whether undoing these brings something back, and the changes it's about in the end, the oldest first.
+    fn really(&self, undoes: &[u64]) -> (bool, Vec<u64>) {
+        let (mut undoes, mut is_back) = (undoes, false);
+        while let [one] = undoes
+            && let Some(change) = self.change(*one)
+            && !change.undoes.is_empty()
+        {
+            undoes = &change.undoes;
+            is_back = !is_back;
+        }
+        let mut changes = undoes.to_vec();
+        changes.sort();
+        (is_back, changes)
+    }
+
+    /// The words for several changes that were one move, such as a drag: they all set the same field. From how it was before
+    /// the first to how it was after the last, and the song has to be as it was then. Nothing if they weren't, if it ended
+    /// where it began, or if someone gave one a title of their own.
+    fn as_one(&self, changes: &[u64]) -> Option<String> {
+        let all: Option<Vec<&Change>> = changes.iter().map(|n| self.change(*n)).collect();
+        let all = all.filter(|all| all.len() > 1 && all.iter().all(|c| c.by.title.is_none()))?;
+        let mut facts = all.iter().flat_map(|change| &change.facts);
+        let Fact::Set {
+            id,
+            field,
+            was,
+            now,
+        } = facts.next()?
+        else {
+            return None;
+        };
+        let mut last = now;
+        for fact in facts {
+            match fact {
+                Fact::Set {
+                    id: of,
+                    field: its,
+                    now,
+                    ..
+                } if (of, its) == (id, field) => last = now,
+                _ => return None,
+            }
+        }
+        let one = Fact::Set {
+            id: *id,
+            field: *field,
+            was: was.clone(),
+            now: last.clone(),
+        };
+        // A setting that nobody has set is where it starts.
+        let start = || {
+            let record = self.records.get(*id).filter(|_| field.setting)?;
+            let setting = lookup::setting(&self.records, id.kind(), record, field.name)?;
+            setting.start.clone()
+        };
+        let [from, to] = [was, last].map(|value| value.clone().or_else(start));
+        (from != to).then(|| what_changed(&self.records, &[one]).title)
+    }
+
+    /// Undoing an undo says what's back, instead of "undid the undoing of the undoing". There are no numbers in it: those are in
+    /// [`Song::undid`].
+    fn title_of_undoing(&self, undoes: &[u64], as_it_was: Option<String>) -> String {
+        let (is_back, changes) = self.really(undoes);
+        let did = if is_back { "brought back" } else { "undid" };
+        let as_one = if is_back {
+            self.as_one(&changes)
+        } else {
+            as_it_was
+        };
+        if let Some(words) = as_one {
+            return cut(&format!("{did}: {words}"));
+        }
+        let Some(last) = changes.last().and_then(|n| self.change(*n)) else {
+            return format!("{did} an earlier change");
+        };
+        let title = last.shown_title();
+        cut(&match changes.len() {
+            1 => format!("{did}: {title}"),
+            count => format!("{did} {count} changes, the last: {title}"),
+        })
     }
 }

@@ -2,6 +2,7 @@
 import type { Act, Said } from "../views/model.ts";
 import type { Dawai, Outcome } from "./dawai.ts";
 import type { Ref, Step } from "./messages.ts";
+import { nameOf } from "./shown.ts";
 import { atPlace } from "./units.ts";
 
 /** `say`: a notice at the bottom. The same `id` again takes its place. `refuse`: under a row, until it's closed. `gesture`:
@@ -11,12 +12,14 @@ import { atPlace } from "./units.ts";
 export interface Window { say: (m: Said) => void; refuse: (row: string, why?: string) => void; gesture: () => number; letGo: () => Promise<void> | undefined; elsewhere: () => boolean }
 
 /** What dawai can't do yet, whatever it says it takes: the core has no way for it, or this window doesn't. */
-const NOT_YET = ["launch", "launchRow", "backToSong", "solo", "clearSolo", "player", "stopAgents", "duplicate", "sample", "remove", "restart", "findSound", "giveBack", "keep", "addTrack", "startSound", "ramp", "tools", "putInSong"];
+const NOT_YET = ["launch", "launchRow", "backToSong", "solo", "clearSolo", "player", "stopAgents", "duplicate", "sample", "remove", "restart", "findSound", "giveBack", "keep", "addTrack", "startSound", "ramp", "tools", "putInSong", "addClip"];
 
 /** What was done to what: “Bass” wasn’t *changed*, while you were *changing* “Bass”. */
 interface What { name: string; done: string; doing: string }
 const changed = (name: string): What => ({ name, done: "changed", doing: "changing" });
-const sentence = (text?: string) => (text ? ` ${text}${/[.!?…]$/.test(text) ? "" : "."}` : "");
+/** dawai writes can't, and the window can’t. */
+export const curly = (text: string) => text.replace(/(?<=\p{L})'(?=\p{L})/gu, "’");
+export const sentence = (text?: string) => (text ? ` ${text}${/[.!?…]$/.test(text) ? "" : "."}` : "");
 const reason = (why: { wrong: string; fix?: string }) => (sentence(why.wrong) + sentence(why.fix)).trim();
 
 /** The notices for requests that didn't happen. A break in the connection can end several at once, and that's one notice. */
@@ -52,15 +55,17 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere }:
   const { song } = dawai, tell = telling(say), { takes } = dawai.known();
   const edit = (what: What, steps: Step[], group?: string) => void dawai.edit(steps, group, group ? letGo() : undefined).then((o) => tell(o, what));
   const own = (track: string, is: string) => song.naming(track as Ref, "node").find((n) => n.in === track && n.own && n.is === is);
+  /** What a box is called on screen. */
+  const named = (id: string) => { const n = song.is(id as Ref, "node"), t = dawai.known().music?.tracks.flatMap((x) => [...x.nodes, ...x.controls]).find((x) => x.id === id); return t?.name ?? (n && nameOf(n, dawai.known().nodes.find((x) => x.id === n.is))); };
   /** Turns a knob, by the setting's own name or its place among the node's. */
   const turn = (id: string, which: string | number, at: number, called?: string) => {
     const node = song.is(id as Ref, "node"), all = dawai.known().nodes.find((n) => n.id === node?.is)?.settings, s = typeof which === "number" ? all?.[which] : all?.find((x) => x.id === which);
     if (!node || !s || s.unit === "sample" || s.unit === "text") return;
-    edit(changed(called ?? `${node.name} ${s.name}`), [{ set: node.id, field: `set.${s.id}`, now: atPlace(s, at) }], `turn ${gesture()} ${node.id} ${s.id}`);
+    edit(changed(called ?? `${named(id)} ${s.name}`), [{ set: node.id, field: `set.${s.id}`, now: atPlace(s, at) }], `turn ${gesture()} ${node.id} ${s.id}`);
   };
   /** The field stays open until dawai has said yes. */
   const rename = async (id: string, name: string) => {
-    const was = song.is(id as Ref, "node")?.name ?? name, o = await dawai.edit([{ set: id as Ref, field: "name", now: name }]);
+    const was = named(id) ?? name, o = await dawai.edit([{ set: id as Ref, field: "name", now: name }]);
     if (o.is !== "refused") { tell(o, { name: was, done: "renamed", doing: "renaming" }); return; }
     if (!elsewhere()) return reason(o.why);
     tell(o, { name: was, done: "renamed", doing: "renaming" });
@@ -92,15 +97,19 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere }:
     renameBox: (_, box, name) => rename(box, name),
     box: (_, box, does) => {
       const n = song.is(box as Ref, "node");
-      if (does === "switch" && n) edit({ name: n.name, done: n.on ? "switched off" : "switched on", doing: "switching" }, [{ set: n.id, field: "on", now: !n.on }]);
+      if (does === "switch" && n) edit({ name: named(box)!, done: n.on ? "switched off" : "switched on", doing: "switching" }, [{ set: n.id, field: "on", now: !n.on }]);
     },
     cancel: (id) => void row(`cancel ${id}`, dawai.ask("cancel", { number: Number(id) }), { name: "The change", done: "cancelled", doing: "cancelling" }),
     undo: (id) => {
       const h = dawai.known().happened.find((x) => String(x.change.edit) === id);
-      if (h) void row(`undo ${id}`, dawai.ask("undo", { number: h.undone?.by ?? h.redone ?? h.change.edit }), { name: h.change.called ?? h.change.title, done: h.undone ? "redone" : "undone", doing: h.undone ? "redoing" : "undoing" });
+      if (h) void row(`undo ${id}`, dawai.ask("undo", { number: h.undone?.by ?? h.redone ?? h.change.edit }), { name: h.together ?? h.change.called ?? h.change.title, done: h.undone ? "redone" : "undone", doing: h.undone ? "redoing" : "undoing" });
     },
     back: (which) => void dawai.back(which).then((o) => tell(o, { name: "Your last change", done: which === "undo" ? "undone" : "redone", doing: which === "undo" ? "undoing" : "redoing" })),
     closeRefusal: (id) => { refuse(`cancel ${id}`); refuse(`undo ${id}`); }, // the same number can be in both lists
-    launch: nothing, launchRow: nothing, backToSong: nothing, solo: nothing, clearSolo: nothing, seen: nothing, player: nothing, stopAgents: nothing, findSound: nothing, giveBack: nothing, keep: nothing, addTrack: nothing, startSound: nothing,
+    // Their buttons are off and say so. Only their keys get here.
+    solo: () => say({ id: "no solo", text: "dawai can’t solo tracks yet." }),
+    stopAgents: () => say({ id: "no stopping", text: `dawai can’t stop agents yet.${dawai.known().playback.playing ? " To stop the sound, press Pause." : ""}` }),
+    launch: nothing, launchRow: nothing, backToSong: nothing, clearSolo: nothing, seen: nothing, player: nothing, findSound: nothing, giveBack: nothing, keep: nothing, addTrack: nothing, startSound: nothing,
+    ...(takes.has("address") && { connect: () => dawai.ask("address", {}).then((o) => (o.is === "done" ? o.address : o.is === "refused" ? { wrong: curly(reason(o.why)) } : undefined)) }),
   };
 }

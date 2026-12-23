@@ -102,6 +102,87 @@ impl Unit {
     }
 }
 
+impl Unit {
+    /// The other way round from [`written`](Self::written): "1.2 kHz", "1200hz" or "1200". A plain number is in the
+    /// unit itself. Nothing if it can't be read, or if it's a recording or some text.
+    pub fn read(self, text: &str) -> Option<f64> {
+        let text = tidy(text);
+        match self {
+            Unit::Pitch => return read_pitch(&text).or_else(|| read_number(&text)),
+            Unit::Sample | Unit::Text => return None,
+            _ => {}
+        }
+        // A number has none of these letters in it, and no unit starts with anything a number has.
+        let end = text.find(|c: char| c.is_ascii_alphabetic() || c == '%' || c == ':');
+        let (number, unit) = text.split_at(end.unwrap_or(text.len()));
+        let times = match (self, unit) {
+            // To a musician "1/16" is a note, which is a quarter of a beat. So it isn't guessed.
+            (Unit::Beats, "") if number.contains('/') => return None,
+            (_, "") => 1.0,
+            (Unit::Hz, "hz") => 1.0,
+            (Unit::Hz, "khz" | "k") => 1000.0,
+            (Unit::Semitones, "st" | "semitone" | "semitones") => 1.0,
+            (Unit::Db | Unit::Level, "db") => 1.0,
+            (Unit::Percent, "%" | "percent") => 1.0,
+            (Unit::Ms, "ms") => 1.0,
+            (Unit::Ms, "s" | "sec" | "second" | "seconds") => 1000.0,
+            (Unit::Beats, "beat" | "beats") => 1.0,
+            (Unit::Ratio, ":1") => 1.0,
+            _ => return None,
+        };
+        let x = read_number(number)? * times;
+        // 1.23457 times 1000 isn't quite 1234.57.
+        Some(if self.whole() { x } else { digits(x) })
+    }
+}
+
+/// In small letters, with ordinary spaces and signs. dawai writes a space that never breaks before a unit, and whoever
+/// copies that has to be understood.
+fn tidy(text: &str) -> String {
+    let text = text.replace('\u{a0}', " ").replace('\u{2212}', "-");
+    text.trim().to_lowercase()
+}
+
+/// "2.5", "+3" or "1/3".
+fn read_number(text: &str) -> Option<f64> {
+    let plain = |text: &str| {
+        let text = text.trim();
+        // Rust would also read "inf" and "nan".
+        let is_number = text.contains(|c: char| c.is_ascii_digit());
+        text.parse::<f64>().ok().filter(|_| is_number)
+    };
+    let x = match text.split_once('/') {
+        Some((top, bottom)) => plain(top)? / plain(bottom)?,
+        None => plain(text)?,
+    };
+    x.is_finite().then_some(x)
+}
+
+/// "C4", "C#4", "Db4" or "D♭4", in small letters.
+fn read_pitch(text: &str) -> Option<f64> {
+    let mut rest = text.chars();
+    let mut note = match rest.next()? {
+        'c' => 0,
+        'd' => 2,
+        'e' => 4,
+        'f' => 5,
+        'g' => 7,
+        'a' => 9,
+        'b' => 11,
+        _ => return None,
+    };
+    let mut octave = rest.as_str();
+    for (sign, by) in [("#", 1), ("♯", 1), ("b", -1), ("♭", -1)] {
+        if let Some(after) = octave.strip_prefix(sign) {
+            note += by;
+            octave = after;
+            break;
+        }
+    }
+    let octave: i32 = octave.parse().ok()?;
+    Some(f64::from(octave.checked_add(1)?.checked_mul(12)? + note))
+}
+
 /// Six significant digits, as songs keep, so what's shown is what's stored. It also hides that 0.1 isn't quite 0.1.
 fn digits(x: f64) -> f64 {
     let x = format!("{x:.5e}").parse().unwrap_or(x);
@@ -142,6 +223,20 @@ impl Setting {
             Some(name) => name.to_string(),
             None => self.unit.written(x),
         }
+    }
+
+    /// The other way round: "1.2 kHz", "off" or "sine". Capitals don't matter. Nothing if it can't be read. It can be
+    /// outside the range: [`check`](Self::check) looks at that.
+    pub fn read(&self, text: &str) -> Option<f64> {
+        if !self.choices.is_empty() {
+            let text = tidy(text);
+            let place = self.choices.iter().position(|c| c.to_lowercase() == text);
+            return place.map(|place| place as f64);
+        }
+        if self.unit == Unit::Level && tidy(text) == "off" {
+            return Some(self.lowest.into());
+        }
+        self.unit.read(text)
     }
 
     /// What's wrong with setting it to this, in words that stand alone.
@@ -197,6 +292,23 @@ impl Setting {
             Unit::Ms | Unit::Beats | Unit::Ratio => format!("x{}", digits(amount as f64)),
             Unit::Pitch | Unit::Choice | Unit::Switch | Unit::Sample | Unit::Text => return None,
         })
+    }
+
+    /// The other way round: "+7 st", "x2", or a plain number. Nothing if it can't be read, or if this can't be moved.
+    pub fn read_amount(&self, text: &str) -> Option<f64> {
+        match self.unit.moves() {
+            Moves::Never => None,
+            // Whoever writes only a number may mean Hz, which is what the setting itself is in.
+            Moves::BySemitones if !text.contains(char::is_alphabetic) => None,
+            Moves::BySemitones => Unit::Semitones.read(text),
+            // "+0.5" would be half as long, when it asks for more.
+            Moves::ByTimes if text.contains('+') => None,
+            Moves::ByTimes => {
+                let text = tidy(text);
+                read_number(text.strip_prefix(['x', '×']).unwrap_or(&text)).map(digits)
+            }
+            Moves::Evenly => self.unit.read(text),
+        }
     }
 
     /// Where it ends up with everything that moves it added in. `by` is each control's value times its

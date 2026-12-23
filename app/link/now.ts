@@ -10,12 +10,13 @@ import { TimeMap } from "../time/map.ts";
 /** Before there's a song, or without one. */
 export const NO_MUSIC: Music = { name: "", bars: 0, time: new TimeMap([{ at: 0, top: 4, bottom: 4 }], [{ at: 0, bpm: 120, glides: false }]), tempo: 120, metre: "4/4", key: "No key", sections: [], tracks: [], macros: [] };
 
-/** You are the circle, and each agent has the next shape, in the order dawai gives them. */
+/** You are the circle, and each agent has the next shape, in the order dawai gives them. It doesn't say yet whether one is
+ *  working, so none is shown as working. */
 export function peopleOf({ people, you }: Pick<Known, "people" | "you">): ReadonlyMap<string, Person> {
   let shape = 0;
-  return new Map(people.map((p) => [p.id, p.id === you ? { name: "You", shape: 0 } : { name: p.name, shape: ++shape }]));
+  return new Map(people.map((p) => [p.id, p.id === you ? { name: "You", shape: 0 } : { name: p.name, shape: ++shape, is: "here" }]));
 }
-const SOMEONE: Person = { name: "Someone", shape: 1 };
+const SOMEONE: Person = { name: "Someone", shape: 1, is: "here" };
 
 /** Why there's no telling when something lands, or that it's about to. */
 const later = (w: Waiting) => (w.loading.length ? "once its sound has loaded" : w.needs.length ? "after what it needs" : w.held ? "any moment" : "when it can");
@@ -30,10 +31,13 @@ export function comingOf(waiting: readonly Waiting[], who: ReadonlyMap<string, P
   });
 }
 
+/** In the middle of a sentence. */
+const by = (p: Person) => (p.shape === 0 ? "you" : p.name);
+
 export function happenedOf(all: Known["happened"], who: ReadonlyMap<string, Person>, refused: ReadonlyMap<string, string>): Event[] {
-  return all.map(({ change: c, undone }) => ({
-    id: String(c.edit), who: who.get(c.who) ?? SOMEONE, text: c.called ?? c.title, when: `bar ${c.bar}`, edit: true,
-    ...(undone && { undone: (who.get(undone.who) ?? SOMEONE).name }), ...(refused.has(`undo ${c.edit}`) && { refused: refused.get(`undo ${c.edit}`) }),
+  return all.map(({ change: c, undone, together }) => ({
+    id: String(c.edit), who: who.get(c.who) ?? SOMEONE, text: together ?? c.called ?? c.title, when: `bar ${c.bar}`, edit: true,
+    ...(undone && { undone: by(who.get(undone.who) ?? SOMEONE) }), ...(refused.has(`undo ${c.edit}`) && { refused: refused.get(`undo ${c.edit}`) }),
   }));
 }
 
