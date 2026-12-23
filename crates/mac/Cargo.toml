@@ -5,6 +5,7 @@ edition.workspace = true
 [dependencies]
 engine = { path = "../engine" }
 kit = { path = "../kit" }
+rtrb = "0.3"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 coreaudio-rs = "0.14.2"

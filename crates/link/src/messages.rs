@@ -154,6 +154,9 @@ pub fn waiting(all: &[Waiting]) -> Json {
         if let Some(at) = one.lands {
             line["lands"] = place(at.song, at.running);
         }
+        if !one.worked_out {
+            line["worked_out"] = false.into();
+        }
         line
     });
     each.collect()
@@ -165,6 +168,7 @@ pub fn playback(now: &Playback) -> Json {
         "turn": now.turn,
         "place": place(now.at, now.running),
         "unheard": now.unheard,
+        "heard": now.is_heard,
     })
 }
 
@@ -562,6 +566,7 @@ mod tests {
             at: Ticks::from_quarters(82.3125),
             running: Ticks::from_quarters(122.8125),
             unheard: true,
+            is_heard: true,
         };
         let undo = MadeUp::new();
         let refused = stage::Refused::Stage {
@@ -628,6 +633,7 @@ mod tests {
     #[test]
     fn the_list_of_what_waits_is_the_example() {
         let line = |number, title: &str, asked, lands: Option<(f64, f64)>| Waiting {
+            worked_out: true,
             number,
             who: Who::new("a2"),
             title: title.into(),
@@ -655,6 +661,13 @@ mod tests {
             loading: vec!["9f3a.wav".into()],
             ..line(413, "added Rain to Bass", When::Bar, None)
         };
+        let not_yet = Waiting {
+            worked_out: false,
+            ..first.clone()
+        };
+        let line = &waiting(&[first.clone(), not_yet]);
+        assert_eq!(line[0].get("worked_out"), None);
+        assert_eq!(line[1]["worked_out"], false);
         let mut example = example("dawai-waiting");
         // What a change makes comes with a pull request of its own.
         example["waiting"][1]

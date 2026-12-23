@@ -314,6 +314,55 @@ fn a_refusal_says_what_the_thing_is_called() {
     assert_eq!(name(&mut song, steps), None);
 }
 
+/// What a refused edit did on the way was never looked at, so nothing may be worked out from it.
+#[test]
+fn a_refusal_is_not_worked_out_from_a_half_done_edit() {
+    let mut song = song();
+    let [row, clip, note] = [Kind::Row, Kind::Clip, Kind::Note].map(|kind| song.new_id(kind));
+    let steps = vec![
+        make(row, "name=Drop order=1.0"),
+        make(
+            clip,
+            &format!("in=t3 name=Odd loop=4q from=0q row={row} top=4 bottom=4"),
+        ),
+        make(note, &format!("in={clip} at=1q pitch=44 len=1q vel=96")),
+    ];
+    song.edit(steps, by("anna")).unwrap();
+    for (thing, field, to) in [
+        ("g2", "bottom", "0"),
+        ("g2", "top", "0"),
+        ("g2", "bottom", "10000"),
+        ("b1", "bpm", "0.0"),
+        ("b1", "bpm", "-1.0"),
+    ] {
+        for bad in ["x5", &note.to_string()] {
+            let steps = vec![set(thing, field, to), set(bad, "bogus", "1")];
+            let refusal = song.edit(steps, by("anna")).unwrap_err();
+            assert_eq!(refusal.id, bad.parse().ok(), "{thing}.{field}={to}");
+            assert!(refusal.name.is_some());
+        }
+    }
+    for (field, to) in [("bottom", "0"), ("top", "0"), ("bottom", "10000")] {
+        let steps = vec![
+            set(&clip.to_string(), field, to),
+            set(&note.to_string(), "bogus", "1"),
+        ];
+        let refusal = song.edit(steps, by("anna")).unwrap_err();
+        assert_eq!(refusal.id, Some(note), "{field}={to}");
+    }
+}
+
+#[test]
+fn there_is_only_one_song() {
+    let mut song = song();
+    let second = song.new_id(Kind::Song);
+    let refusal = song
+        .edit(vec![make(second, "name=Another")], by("anna"))
+        .unwrap_err();
+    assert_eq!(refusal.id, Some(second));
+    assert_eq!(refusal.wrong, "there's only ever one song");
+}
+
 fn turn(song: &mut Song, field: &'static str, to: f64, who: &str) -> u64 {
     let node = "n6".parse().unwrap();
     song.edit(vec![Step::set(node, field, to)], by(who))

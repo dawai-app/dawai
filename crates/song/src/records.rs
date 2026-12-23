@@ -537,33 +537,43 @@ impl Records {
         match result.and_then(|()| fits(self, &facts)) {
             Ok(()) => Ok(facts),
             Err(mut refusal) => {
-                let field = refusal.field.clone();
-                let name = |records: &Records| {
-                    let id = refusal.id?;
-                    full_name(records, &[], id, field.as_deref())
-                };
-                // Something new is only there until it's put back. Anything else goes by the name it still has.
-                // Where a thing is decides its name, and one that's inside itself is nowhere.
-                let can_be_named = facts.iter().all(|fact| self.is_somewhere(fact.id()));
-                let new = can_be_named.then(|| name(self)).flatten();
-                self.put_back(facts);
-                refusal.name = name(self).or(new);
+                // Named only once all is put back: until then nobody has looked at what's in there, and working out a
+                // name from it could go wrong in ways of its own.
+                self.put_back(facts.clone());
+                refusal.name = refusal.id.and_then(|id| {
+                    let there = full_name(self, &[], id, refusal.field.as_deref());
+                    there.or_else(|| self.name_it_would_have(id, &facts))
+                });
                 Err(refusal)
             }
         }
     }
 
-    /// Whether going up from here, from what holds it to what holds that, comes to an end. In a song it always does, but
-    /// not in the middle of an edit that will be refused for it.
-    fn is_somewhere(&self, mut id: Id) -> bool {
-        let mut passed = HashSet::new();
-        while let Some(owner) = self.get(id).and_then(Record::owner) {
-            if !passed.insert(id) {
-                return false;
-            }
-            id = owner;
+    /// What something would have been called that these facts made, and that's gone again. Only from names, because nothing
+    /// else in the facts can be relied on.
+    fn name_it_would_have(&self, id: Id, facts: &[Fact]) -> Option<String> {
+        let made = |id| {
+            facts.iter().find_map(|fact| match fact {
+                Fact::Made(new, record) if *new == id => Some(record),
+                _ => None,
+            })
+        };
+        let get = |id| self.get(id).or_else(|| made(id));
+        let record = made(id)?;
+        let name = record.get("name")?.text()?;
+        // New boxes can be in each other, so it isn't followed for ever.
+        let up = std::iter::successors(record.owner(), |id| get(*id)?.owner());
+        let mut up = up.take(facts.len() + self.all.len() + 1);
+        let on = up.find(|id| [Kind::Track, Kind::Song].contains(&id.kind()));
+        let track = on.filter(|id| id.kind() == Kind::Track);
+        let track = track.and_then(|track| get(track)?.get("name")?.text());
+        match (id.kind(), track) {
+            (Kind::Clip, Some(track)) => Some(format!("\"{name}\" on {track}")),
+            (Kind::Node, Some(track)) => Some(format!("{track} {name}")),
+            (Kind::Node, None) if on.is_none() => None,
+            (Kind::Node | Kind::Track, None) => Some(name.into()),
+            _ => None,
         }
-        true
     }
 
     fn put_back(&mut self, facts: Vec<Fact>) {
