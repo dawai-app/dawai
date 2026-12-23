@@ -87,6 +87,9 @@ pub struct Waiting {
     pub lands: Option<Place>,
     /// Its moment has come, and it lands as soon as what it needs is there.
     pub held: bool,
+    /// Whether what it needs is known. For one that's held it isn't for a moment, until
+    /// [`Stage::work_on_the_list`](crate::Stage::work_on_the_list) has finished, and then the next two are empty.
+    pub worked_out: bool,
     /// The changes that have to land first.
     pub needs: Vec<u64>,
     /// The recordings that have to be loaded first.
