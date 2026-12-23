@@ -33,10 +33,11 @@ pub fn reply(
     let by_itself = "Each track by itself, after its level:";
     let silent = match not_loaded {
         [] => String::new(),
-        [one] => format!("\n\nThe recording {one} isn't loaded, so it's silent here"),
+        [one] => format!("\n\nThe recording \"{one}\" isn't loaded, so it's silent here."),
         some => {
-            let names = few(some);
-            format!("\n\nThe recordings {names} aren't loaded, so they're silent here")
+            let quoted: Vec<String> = some.iter().map(|name| format!("\"{name}\"")).collect();
+            let names = few(&quoted);
+            format!("\n\nThe recordings {names} aren't loaded, so they're silent here.")
         }
     };
     let whole = |shown: usize| {
@@ -49,7 +50,7 @@ pub fn reply(
             let more = counted(rest.len(), "more track");
             let name = &next.name;
             text += &format!(
-                "\n{more} don't fit here, from {name} on. Name them in \"what\" to hear them"
+                "\n{more} don't fit here, from {name} on. To hear them, name them in `what`."
             );
         }
         format!("{text}{silent}\n\n{MEANS}")
@@ -283,12 +284,18 @@ mod tests {
         let shown = said.matches("\nTrack number ").count();
         assert!(shown >= 30);
         let next = format!(
-            "\n{} more tracks don't fit here, from Track number {} on.",
+            "\n{} more tracks don't fit here, from Track number {} on. To hear them, name them in `what`.\n",
             120 - shown,
             shown + 1
         );
         assert!(said.contains(&next), "{said}");
-        assert!(said.contains("\n\nThe recording break isn't loaded, so it's silent here\n\n"));
+        assert!(
+            said.contains("\n\nThe recording \"break\" isn't loaded, so it's silent here.\n\n")
+        );
+        let two = ["break".into(), "my kick".into()];
+        let said = reply(first, "Master", &DRUMS, &some, &two);
+        let says = "\n\nThe recordings \"break\" and \"my kick\" aren't loaded, so they're silent here.\n\n";
+        assert!(said.contains(says), "{said}");
     }
 
     #[test]

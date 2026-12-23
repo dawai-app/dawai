@@ -49,7 +49,10 @@ fn track(names: &Names, name: &str) -> Result<Id, Refusal> {
     }
     let Some(track) = track_of(names.records, id) else {
         let wrong = format!("\"{}\" isn't a track", name.trim());
-        return Err(Refusal::new(wrong, r#"Use a track: "what": ["bass"]"#));
+        return Err(Refusal::new(
+            wrong,
+            r#"Use the name of a track, such as "what": ["bass"]"#,
+        ));
     };
     let what = format!("\"what\": [\"{}\"]", names.name(track));
     if id.kind() != Kind::Clip {
@@ -137,7 +140,7 @@ mod tests {
             ),
             (
                 json!({"bars": "1", "what": ["Energy"]}),
-                r#""Energy" isn't a track. Use a track: "what": ["bass"]."#,
+                r#""Energy" isn't a track. Use the name of a track, such as "what": ["bass"]."#,
             ),
             (
                 json!({"bars": "4-3"}),

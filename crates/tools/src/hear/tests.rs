@@ -212,7 +212,7 @@ fn a_recording_that_isnt_loaded_is_named() {
     let said = |dawai: &mut Pretend| hears(dawai, json!({"bars": "1"})).unwrap();
     assert!(!said(&mut dawai).contains("loaded"));
     dawai.is_loaded = false;
-    let one = "\n\nThe recording break isn't loaded, so it's silent here\n\n";
+    let one = "\n\nThe recording \"break\" isn't loaded, so it's silent here.\n\n";
     assert!(said(&mut dawai).contains(one));
     // It isn't on the pads.
     dawai.plays = Ok(vec![vec![]]);
