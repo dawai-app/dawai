@@ -70,7 +70,7 @@ If any other test fails because of this, look at what it guards first. If it onl
 - `./check full` stays within its limit.
 
 **Checks that prove it**
-- `NODE=multiply cargo test -p nodes --lib -- multiply:: every_node::`, and the same for `level`, `filter` and `kick`. Then `./check full`.
+- `NODE=multiply cargo test -p nodes --lib -- multiply:: every_node::`, and the same for `level`, `filter` and `kick`. Then `./check quick`. The reviewer runs the full check, in its merging turn.
 - Break Multiply twice and see its tests fail: read `amount` once for each block, and leave out the sign. Say in the pull request what you broke.
 - Format with `rustfmt --edition 2024` and the four node files.
 
@@ -97,3 +97,4 @@ If any other test fails because of this, look at what it guards first. If it onl
 Checked against main at 38c1feb, by reading. Nothing was run. plan/node-files.md wins where they differ.
 
 Part of #2.
+

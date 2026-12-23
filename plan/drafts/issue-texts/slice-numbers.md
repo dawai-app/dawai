@@ -31,9 +31,20 @@ Instruments lead: An agent that hasn't seen a sample's new cuts can still name a
 
 `song` needs nothing new, as far as I can see.
 
-**What it says.** Only a suggestion: architect-5 decides the words.
+**What it says.** The words are architect-5's, agreed on 23 December.
 
-`Someone else changed this, and you hadn't seen it yet:` then the changes, `How it is now:` and the sample with its slices, as now. The end: `Break/3 is another slice now than when you last saw it. Send your edit again with the number you mean. Sending the same edit again uses Break/3 as it is now.`
+`Someone else changed this, and you hadn't seen it yet:` then the changes, `How it is now:` and the sample with its slices, as now. Then the end:
+
+| How many numbers | The end |
+|---|---|
+| One | `Break/3 doesn't mean what it did when you last saw Break. Take the number or id you mean from the list above and send your edit again. The same edit again uses Break/3 as it is now.` |
+| Two or three | `Break/2 and Break/3 don't mean what they did when you last saw Break. Take the numbers or ids you mean from the list above and send your edit again. The same edit again uses them as they are now.` |
+| More | The same, beginning `Break/2, Break/3, Break/4 and 5 more don't mean what they did` |
+| From more than one sample | `… when you last saw Break and Vocal.` |
+
+**If the same edit is also refused for replacing someone's work,** both come in one refusal: this first, then the usual sentence, `Fit your edit to that and send it again. Sending the same edit again replaces …'s work.` Two refusals in a row would cost the agent a call for nothing.
+
+`edit` adds `Nothing was changed.` itself. The instructions for agents need no new line.
 
 **Tests**
 - Someone cuts a sample finer. An agent that hasn't seen it uses `break/3` in a list, in a plain setting such as grains', and in `remove`: refused each time, and nothing in the song has changed. The same edit sent again works, and so does one after a new `look`.
@@ -43,6 +54,7 @@ Instruments lead: An agent that hasn't seen a sample's new cuts can still name a
 - Someone cuts it, and then the agent cuts it without having seen that, so that nothing is taken away. Its next edit uses a number from its own reply: it works.
 - One edit that cuts, and uses `break/3` in a later step: it works, also if someone else had cut the sample before.
 - `break/3` where there were only two slices before: refused.
+- Both reasons in one edit give one refusal, and the same edit sent again goes through.
 - By id, it works in all of these while the slice is there.
 - The random sessions in tries.rs, with two agents: whenever an edit goes through, the slice it used is the one with that number when the agent last saw the sample.
 
@@ -50,7 +62,7 @@ Instruments lead: An agent that hasn't seen a sample's new cuts can still name a
 
 **Checks:** `./check quick`, and once through real MCP with two agents. plan/tools.md gets one line, beside where it says what's refused when someone else changed something.
 
-**Needs:** #403's first part in main. **Yes needed:** the chief architect, and architect-5 for the words. **Builder and reviewer:** opus, because `tools` is core code and this works through the history.
+**Needs:** #403's first part in main. **Yes needed:** the chief architect's. architect-5 has agreed to the words. **Builder and reviewer:** opus, because `tools` is core code and this works through the history.
 
 Checked against main at 38c1feb1 and #403's branch at fbfc9321, by reading only.
 
