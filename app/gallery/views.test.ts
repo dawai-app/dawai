@@ -652,6 +652,7 @@ test("several Notes boxes: Sound has each once, and the tab has what's inside th
 test("a box chosen in Sound is in sight in the tab, and one chosen in the tab stays where it is", async () => {
   const { page } = await open("view=Sound&state=boxes"), row = page.getByRole("group", { name: "Perc: sound" }), patch = page.locator(".patch"), scrolled = () => patch.evaluate((e) => e.scrollLeft);
   const inSight = (name: string) => patch.getByRole("button", { name, exact: true }).evaluate((e) => { const box = e.closest("[data-part]")!.getBoundingClientRect(), lane = e.closest(".patch")!.getBoundingClientRect(); return box.left >= lane.left && box.right <= lane.right; });
+  await page.setViewportSize({ width: 1200, height: 900 });
   await row.getByRole("button", { name: "Clap" }).click();
   assert.deepEqual([await scrolled(), await inSight("Clap"), await inSight("Room")], [0, true, false]);
   await row.getByRole("button", { name: "Room" }).click();
