@@ -100,6 +100,12 @@ test("before the song the first signature and tempo carry on backwards", () => {
   assert.equal(map.next("beat", -961), -960);
 });
 
+test("lines are a whole number of bars apart, 1 or more", () => {
+  const map = there();
+  for (const bars of [0, -1, 1.5, NaN, Infinity]) refuses(() => map.next(bars, 100), `There is no line every ${bars} bars. It has to be a whole number of bars, 1 or more.`);
+  assert.equal(map.next(1, 100), 3840);
+});
+
 test("a place on a line is still on it after going through seconds", () => {
   const map = new TimeMap([{ at: 0, top: 4, bottom: 4 }], [{ at: 0, bpm: 133.7, glides: false }]);
   for (let bar = 0; bar < 20_000; bar++) {
