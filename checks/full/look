@@ -3,4 +3,8 @@
 set -euo pipefail
 cd app
 [ -d node_modules ] || { echo "Run .aaw/setup.sh first: the app's packages aren't installed."; exit 1; }
+# Built once for all the test files. A file run by itself builds its own.
+export GALLERY="$(mktemp -d)"
+trap 'rm -rf "$GALLERY"' EXIT
+npx vite build --config gallery/vite.config.ts --outDir "$GALLERY" --logLevel error
 node --test 'gallery/*.test.ts'

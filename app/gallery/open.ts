@@ -12,9 +12,9 @@ export const settled = (page: Page) => page.evaluate(() => (window as unknown as
 
 export async function openGallery() {
   const configFile = fileURLToPath(new URL("./vite.config.ts", import.meta.url));
-  // A folder of its own, so several tests can run at once.
-  const outDir = mkdtempSync(join(tmpdir(), "dawai-gallery-"));
-  await build({ configFile, logLevel: "error", build: { outDir } });
+  // checks/full/look builds it once for all the tests. Otherwise in a folder of its own, so several can run at once.
+  const built = process.env.GALLERY, outDir = built || mkdtempSync(join(tmpdir(), "dawai-gallery-"));
+  if (!built) await build({ configFile, logLevel: "error", build: { outDir } });
   // The browser first: if it can't open, a server already running would keep the test from ever ending.
   const browser = await chromium.launch({ args: ["--font-render-hinting=none"] });
   const server = await preview({ configFile, logLevel: "error", preview: { port: 5311, strictPort: false }, build: { outDir } }).catch(async (e) => {
@@ -42,7 +42,7 @@ export async function openGallery() {
     close: async () => {
       await browser.close();
       await server.close();
-      rmSync(outDir, { recursive: true });
+      if (!built) rmSync(outDir, { recursive: true });
     },
   };
 }
