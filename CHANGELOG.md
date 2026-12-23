@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-23
 
+- The Sound view draws its cables around other parts, and pointing at a macro shows what it moves. ([#96](https://github.com/dawai-app/dawai/pull/96))
 - For building dawai: the song format now says how undo, grouped changes, and slices work, with a throwaway model tested against random sessions. ([#79](https://github.com/dawai-app/dawai/pull/79))
 - For building dawai: the seven tools that connected agents use are settled on paper, and tried by fresh agents with a pretend dawai. ([#78](https://github.com/dawai-app/dawai/pull/78))
 - The window now has designs for a song that is opening, a song that can't be opened, and the sound having stopped. Only drawn so far, not yet connected to the sound. ([#82](https://github.com/dawai-app/dawai/pull/82))
