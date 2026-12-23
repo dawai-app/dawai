@@ -62,11 +62,15 @@ def unpack(base, source, archive):
     must(done, "main's nodes couldn't be unpacked")
 
 
+not_yet = set()  # what main's copy of the printer doesn't print
+
+
 def side_by_side(where, was, now):
     """Main's side, ready to compare. What main's copy of the printer doesn't print yet counts as unchanged. What it
     prints and this branch's doesn't can't be compared, so that's a failure."""
     if missing := was.keys() - now.keys():
         sys.exit(f"{where}: main says its {', '.join(sorted(missing))}, and this branch doesn't, so nothing was compared. Print it again in {PRINTER}.")
+    not_yet.update(now.keys() - was.keys())
     return {**now, **was}
 
 
@@ -142,3 +146,5 @@ wrong = list(changes(old, described(".", here, "This branch's")))
 if wrong:
     sys.exit("\n".join(wrong) + "\n\nWhy: a song stores only what was set in it, by these ids, and what's cabled to what. This would quietly change or break songs that are already made. The rule is in plan/node-files.md.")
 print(f"All {len(old)} nodes in main keep what songs rely on.")
+if not_yet:
+    print(f"Not compared, because main doesn't print it yet: {', '.join(sorted(not_yet))}.")

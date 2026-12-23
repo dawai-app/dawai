@@ -114,14 +114,14 @@ class Nodes(unittest.TestCase):
             self.assertEqual(len(said.split("\n\nWhy:")[0].splitlines()), count, said)
 
     def test_what_may_change(self):
-        self.write("extra", TONE.replace('"tone"', '"extra"'))
+        self.write("extra", TONE.replace('"tone"', '"extra"').replace("gives: Sound", "gives: Control"))
         self.change("tone",
             ("Saw, Square", "Saw, Square, Noise"),
             ("Ms(1.0..500.0)", "Ms(0.5..900.0)"),
             ("Level(-60.0..6.0)", "Level(-60.0..12.0) fast"),
             ('"A tone."', '"Another line of help."'),
             ("        time:", '        colour: Percent(0.0..100.0) = 0.0, "New.";\n        time:'))
-        self.change("player", ("Forwards, Backwards", "Forwards, Backwards, Both"), ("takes: [notes]", "takes: [sound, notes]"), ("        trim:", '        pan: Percent(-100.0..100.0) = 0.0, "New.";\n        trim:'))
+        self.change("player", ("Forwards, Backwards", "Forwards, Backwards, Both"), ("takes: [notes]", "takes: [sound, notes]"), ("Db(-24.0..24.0)", "Db(-30.0..30.0)"), ("        trim:", '        pan: Percent(-100.0..100.0) = 0.0, "New.";\n        trim:'))
         self.passes("All 2 nodes in main")
 
     def test_a_node_written_differently_but_saying_the_same(self):
@@ -174,13 +174,24 @@ class Nodes(unittest.TestCase):
         self.main_is(commit())
         git("checkout", "-q", self.start, "--", PRINTER)
         self.change("tone", (") fast", ")"))
-        self.passes("All 2 nodes in main")
+        self.passes("All 2 nodes in main", "main doesn't print it yet: fast.")
         self.change("tone", ("= 100.0", "= 200.0"))  # and the rest is still compared
         self.fails("tone: `time` starts at 200 ms here", count=1)
 
     def test_something_main_prints_that_is_printed_no_more(self):
         self.without_fast()
         self.fails("main says its fast, and this branch doesn't, so nothing was compared.")
+
+    def test_main_from_before_this_check_is_lent_the_printer_as_it_is_now(self):
+        printer = (WORK / PRINTER).read_text()
+        (WORK / PRINTER).unlink()
+        self.main_is(commit())
+        (WORK / PRINTER).write_text(printer)
+        self.without_fast()
+        self.passes("All 2 nodes in main")
+        (WORK / PRINTER).write_text(printer)
+        self.change("tone", (") fast", ")"))
+        self.fails("tone: `time` is `fast` in main, and it isn't here.", count=1)
 
     def without_fast(self):
         path = WORK / PRINTER
