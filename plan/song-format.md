@@ -119,7 +119,7 @@ A change is a list of small facts: this field was X and is now Y, this record wa
 **Copying a track** makes everything on it again with new ids: its nodes with what's in them, clips, notes and curves. What named one of them names the copy. The copy comes right after the first, with a name and a colour of its own.
 
 - **It goes where the first goes,** with its own sends. What triggers and moves its nodes from other tracks does the same to the copy. What other tracks send to the first isn't sent to the copy.
-- **What stays with the first is told:** its players, and cables by which its controls move something on another track. That would only be moved twice.
+- **What stays with the first is told:** its players, and cables by which its controls or its sound move or trigger something on another track, such as a kick that ducks the bass. That would only happen twice.
 - The final mix can't be copied.
 
 **Copying a node** takes its settings, its lists, and what's in it if it's a box. Its connections, curves and players stay with the first. The copy is joined to what's there as a new node is, on any track.

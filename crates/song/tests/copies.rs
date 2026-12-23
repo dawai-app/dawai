@@ -173,7 +173,7 @@ fn what_stays_with_the_first_is_told() {
         format!("name=Moves on={inside} setting=depth code=x seed=1 by=anna"),
     );
     let (new, outcome) = desk.does(|draft| draft.copy_track(copy(bass)));
-    let mut expected = vec![elsewhere, player];
+    let mut expected = vec![elsewhere, taken, player];
     expected.sort();
     assert_eq!(outcome.left_out, expected);
     let records = desk.song.records();

@@ -1,7 +1,7 @@
 //! Copying a track or a node with everything in it. "Copying" in plan/song-format.md has the rules.
 use super::joining::{Added, Flow, Place};
 use super::{SongDraft, refuse};
-use crate::{Id, Kind, Record, Records, Refusal, Step, Value, Why, lookup};
+use crate::{Id, Kind, Record, Records, Refusal, Step, Value, Why};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// A track again, right after itself.
@@ -75,7 +75,7 @@ impl WithTrack {
                 };
                 if takes {
                     all.insert(cable);
-                } else if lookup::node(records, from).is_some_and(|node| !node.gives_sound) {
+                } else if all.contains(&from) {
                     left_out.insert(cable);
                 }
             }
@@ -131,7 +131,7 @@ impl SongDraft<'_> {
     }
 
     /// Copies a track with everything in it, what moves and triggers it, and where it goes. Players stay with the first, and so does
-    /// what other tracks send to it or take from it: [`crate::Outcome::left_out`].
+    /// what its sound and its controls do elsewhere: [`crate::Outcome::left_out`]. It gets nothing that other tracks send to the first.
     pub fn copy_track(&mut self, copy: CopyTrack) -> Result<Id, Refusal> {
         self.whole(|draft| {
             let track = copy.track;

@@ -29,8 +29,8 @@ pub struct Outcome {
     pub cleared: Vec<Cleared>,
     /// Each track or node that was copied, and its copy, if that's still there. Not what's in them.
     pub copied: Vec<(Id, Id)>,
-    /// What stayed with the first one when a track was copied: its players, and cables by which its controls move something
-    /// outside it.
+    /// What stayed with the first one when a track was copied: its players, and cables by which its controls or its
+    /// sound move, trigger or feed something outside it.
     pub left_out: Vec<Id>,
 }
 
