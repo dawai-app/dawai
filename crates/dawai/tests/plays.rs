@@ -184,7 +184,10 @@ fn an_edit_is_heard_from_the_next_start_or_jump() {
     let at = open.sounding().at;
     open.play().unwrap();
     assert!(played(&mut open, 20_000) == from(at));
-    assert!(open.jump(Ticks(-1)).is_err());
+    for nowhere in [Ticks(-1), Ticks(song::LONGEST + 1), Ticks(i64::MAX)] {
+        assert!(open.jump(nowhere).is_err());
+        assert_eq!(open.sounding().at, open.stage().now().song);
+    }
 }
 
 #[test]

@@ -402,8 +402,18 @@ fn play_from_a_window_is_heard_and_from_anywhere_else_it_isnt() {
         .unwrap();
     assert!(said.contains(r#""heard":false"#), "{said}");
     assert!(silent(&ask(&device, 5_000)));
+    let muted = &window.hears("playback")["playback"];
+    assert_eq!(
+        (&muted["playing"], &muted["heard"]),
+        (&true.into(), &false.into())
+    );
 
-    window.asks(serde_json::json!({"is": "play"}));
+    let asked = window.asks(serde_json::json!({"is": "play"}));
+    let heard = &window.until(asked)[0]["playback"];
+    assert_eq!(
+        (&heard["playing"], &heard["heard"]),
+        (&true.into(), &true.into())
+    );
     until("the window's Play is heard", || !silent(&ask(&device, 480)));
     assert!(owner.ask(|song| song.sounding().is_heard).unwrap());
 }

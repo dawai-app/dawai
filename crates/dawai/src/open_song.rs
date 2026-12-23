@@ -317,6 +317,9 @@ impl OpenSong {
         if to < Ticks(0) {
             return Err("the song has nothing before its start".into());
         }
+        if to > Ticks(song::LONGEST) {
+            return Err("no song is that long".into());
+        }
         self.wake();
         if self.stage.is_playing() {
             self.start(to)?;
@@ -584,6 +587,7 @@ impl link::Dawai for OpenSong {
             at: now.at,
             running: self.stage.now().running,
             unheard: self.unheard,
+            is_heard: now.is_heard,
         }
     }
 
