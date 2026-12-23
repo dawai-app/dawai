@@ -17,9 +17,9 @@ fn wanted(bpm: f64) -> [usize; 5] {
 
 /// As it's played live, with nothing left off its start.
 fn live(w: Write, heard: NodeId) -> (usize, Vec<[f32; 2]>) {
-    let ready = Ready::new(w.plan(tempo(120.0), heard), RATE).unwrap();
+    let ready = Ready::new(w.plan(tempo(400.0), heard), RATE).unwrap();
     let mut player = Player::new(ready, Start::at(Ticks(0))).unwrap();
-    let mut sound = vec![[0.0; 2]; 150_000];
+    let mut sound = vec![[0.0; 2]; 45_000];
     player.fill(&mut sound);
     (player.late(), sound)
 }
@@ -55,7 +55,7 @@ fn live_it_is_all_later_by_just_as_much_as_it_says() {
     w.chain(&[click, late, later]);
     let (late, sound) = live(w, later);
     assert_eq!(late, 144 + 373); // 3 ms and 7.77 ms
-    assert_eq!(clicks(&sound), wanted(120.0).map(|at| at + late));
+    assert_eq!(clicks(&sound), wanted(400.0).map(|at| at + late));
 }
 
 #[test]
@@ -75,8 +75,8 @@ fn a_trigger_waits_for_late_sound_and_late_sound_for_a_trigger() {
         w.chain(&[clicks[0], sound, duck]);
         w.chain(&[clicks[1], trigger]);
         w.cable(trigger, duck, Goes::Trigger);
-        let heard = w.hear(tempo(120.0), duck, Start::at(Ticks(0)), 150_000);
-        for at in wanted(120.0) {
+        let heard = w.hear(tempo(400.0), duck, Start::at(Ticks(0)), 45_000);
+        for at in wanted(400.0) {
             let x = heard[at][0];
             assert!((0.01..0.5).contains(&x), "it gave {x} at {at}");
         }
@@ -136,7 +136,7 @@ fn a_control_made_from_late_sound_is_waited_for() {
         w.chain(&[tone, late, follow]);
         w.cable(follow, probe, Goes::Setting("x", 1.0));
         w.cable(tone, probe, Goes::Sound);
-        let heard = w.hear(tempo(120.0), probe, Start::at(Ticks(0)), 48_000);
+        let heard = w.hear(tempo(400.0), probe, Start::at(Ticks(0)), 48_000);
         for [set, sound] in &heard[64..] {
             near(*set, *sound, 1e-3);
         }
@@ -161,7 +161,7 @@ fn off_means_silent_untouched_or_unmoved() {
     let mut w = Write::default();
     let tone = w.node("test_tone", &[]);
     w.find(tone).on = false;
-    let sound = w.hear(tempo(120.0), tone, Start::at(Ticks(0)), 999);
+    let sound = w.hear(tempo(400.0), tone, Start::at(Ticks(0)), 999);
     assert!(sound == vec![[0.0; 2]; 999]);
 
     let mut w = Write::default();
@@ -172,7 +172,7 @@ fn off_means_silent_untouched_or_unmoved() {
     w.chain(&[tone, level, probe]);
     w.cable(half, probe, Goes::Setting("x", 12.0));
     (w.find(level).on, w.find(half).on) = (false, false);
-    let heard = w.hear(tempo(120.0), probe, Start::at(Ticks(0)), 1_000);
+    let heard = w.hear(tempo(400.0), probe, Start::at(Ticks(0)), 1_000);
     assert!(heard.iter().all(|x| x[0] == 0.0)); // a control moves nothing
     assert!(heard.iter().any(|x| x[1] > 0.9)); // an effect lets the sound through
 }
@@ -198,7 +198,7 @@ fn whatever_way_sound_takes_through_a_random_patch_it_is_on_time() {
             }
             nodes.push(node);
         }
-        let sound = w.hear(tempo(120.0), nodes[12], Start::at(Ticks(0)), 130_000);
-        assert_eq!(clicks(&sound), wanted(120.0));
+        let sound = w.hear(tempo(400.0), nodes[12], Start::at(Ticks(0)), 40_000);
+        assert_eq!(clicks(&sound), wanted(400.0));
     }
 }
