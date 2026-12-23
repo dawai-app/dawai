@@ -121,6 +121,11 @@ const TOOLS: [(&str, Tool); 4] = [
     ("find", Tool::ForAnyone(find::find)),
 ];
 
+/// Whether agents have this tool.
+pub fn has(tool: &str) -> bool {
+    TOOLS.iter().any(|(name, _)| *name == tool)
+}
+
 /// Something to do on the thread that has the song.
 pub type Job = Box<dyn FnOnce(&mut dyn Dawai) + Send>;
 
