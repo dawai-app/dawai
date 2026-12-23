@@ -4,10 +4,11 @@ use song::*;
 use std::sync::Arc;
 use time::Ticks;
 
+pub mod desk;
 pub mod disk;
 pub mod fits;
 
-fn setting(
+pub fn setting(
     id: &'static str,
     holds: Hold,
     start: impl Into<Value>,
@@ -17,6 +18,7 @@ fn setting(
         id,
         holds,
         start: Some(start.into()),
+        unit: "",
         fast: false,
         amount,
         written: Written::default(),
@@ -25,8 +27,9 @@ fn setting(
 }
 
 /// A setting with a unit, which the song only knows from what it's handed.
-fn in_unit(unit: &'static str, amount: &'static str, setting: Setting) -> Setting {
+pub fn in_unit(unit: &'static str, amount: &'static str, setting: Setting) -> Setting {
     Setting {
+        unit,
         written: Written::new(move |x| format!("{x} {unit}")),
         amount_written: Written::new(move |x| format!("{x:+} {amount}")),
         ..setting
@@ -38,6 +41,7 @@ fn recording(id: &'static str) -> Setting {
         id,
         holds: Hold::Recording,
         start: None,
+        unit: "recording",
         fast: false,
         amount: None,
         written: Written::default(),
