@@ -171,6 +171,31 @@ fn a_drag_is_undone_as_one_and_two_windows_can_call_theirs_the_same() {
     assert_eq!(undo["change"]["undoes"], json!([asked[2], asked[0]]));
 }
 
+#[test]
+fn each_step_of_a_drag_says_how_far_it_went_in_all() {
+    let desk = Desk::new();
+    let mut window = desk.window();
+    window.greet(SECRET, None);
+    let mut step = |bpm: i64| {
+        let steps = json!([{"set": "b1", "field": "bpm", "now": bpm}]);
+        let ask = window.asks(json!({"is": "edit", "steps": steps, "group": "drag 1"}));
+        let change = window.until(ask).pop().unwrap();
+        // A number and its unit have a space between them that doesn't break.
+        let together = change.get("together")?.as_str().unwrap();
+        Some(together.replace('\u{a0}', " "))
+    };
+    assert_eq!(step(130), None);
+    assert_eq!(
+        step(140),
+        Some("changed the tempo from 120 bpm to 140 bpm".into())
+    );
+    assert_eq!(
+        step(90),
+        Some("changed the tempo from 120 bpm to 90 bpm".into())
+    );
+    assert_eq!(step(120), None, "it's back where it began");
+}
+
 /// Where it is goes over the other connection. This one only has what changed.
 #[test]
 fn while_it_plays_the_place_alone_is_no_news() {

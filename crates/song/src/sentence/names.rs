@@ -92,6 +92,16 @@ impl<'a> Sides<'a> {
         Some(at)
     }
 
+    /// The track that this node mutes, if it's the one every track has for that.
+    pub fn muted_by(&self, side: Side, id: Id) -> Option<Id> {
+        let node = self
+            .get(side, id)
+            .filter(|node| node.get("own").is_some())?;
+        let part = self.after.nodes().part(node.get("is")?.text()?);
+        self.owner(side, id)
+            .filter(|_| part == Some(crate::Part::Mute))
+    }
+
     /// Whether a track's sound reached another track before.
     pub fn went_somewhere(&self, track: Id) -> bool {
         let still = self.after.of(Kind::Cable).map(|(id, _)| id);
