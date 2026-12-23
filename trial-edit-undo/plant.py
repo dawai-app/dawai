@@ -1,5 +1,5 @@
 """Plants one fault at a time in a worktree, runs the tests that should notice, puts it back. plant.py <worktree> [n ...]
-plant.py <worktree> look: only says whether each old text is there once, and builds nothing. Written at ab8cc8a."""
+plant.py <worktree> look: only says whether each old text is there once, and builds nothing. Written at 6156025."""
 import os, subprocess, sys, time
 from pathlib import Path
 W = Path(sys.argv[1]); T = "crates/tools/src/"; ALL = ["-p", "tools"]
@@ -21,7 +21,7 @@ F = {
 15: (T+"heard.rs", "title: title.map(titled).transpose()?.flatten(),", "title: title.map(str::to_string),"),
 16: (T+"edit.rs", "            can_be_counted(&after).map_err(|no| in_step(n, no))?;", "            let _ = can_be_counted(&after);"),
 17: (T+"edit.rs", "    not_too_much(&steps)?;", "    let _ = not_too_much(&steps);"),
-18: (T+"undo.rs", "plain(&change.title))", "plain(&title_of(change)))"),
+18: (T+"undo.rs", "                plain_spaces(&change.title)", "                plain_spaces(&title_of(change))"),
 19: (T+"seen.rs", "        *shown = number.max(*shown);", "        *shown = newest(song);"),
 20: (T+"heard.rs", "    if is_unheard(song.records(), facts.unwrap_or_default()) {", "    if false && is_unheard(song.records(), facts.unwrap_or_default()) {"),
 21: (T+"names.rs", "one.copied().filter(|_| clips && clips_launch)", "one.copied().filter(|_| clips || clips_launch)"),
