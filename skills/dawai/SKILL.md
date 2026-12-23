@@ -15,6 +15,7 @@ dawai can't measure the sound for you yet either. You know the notes, the settin
 
 - Never say that something sounds good, or that it works. Say what you changed and what it should do: "The bass now leaves beat 1 to the drums. Is that what you meant?"
 - The person's ears decide. Ask what they hear, and believe it over your own idea.
+- **If they hear very little of anything, don't turn the tracks up.** dawai starts much quieter than the song on purpose, 24 dB, to be safe for ears and speakers. The song is fine as it is. Ask them to turn their Mac up a little at a time. If they hear nothing at all, ask first whether it's playing.
 
 ## Start by looking
 
@@ -114,4 +115,4 @@ Rules of thumb, for when you have nothing better to go on. What the person wants
 | softer, dreamier | longer notes, a longer `attack` and `release`, lower velocities |
 | too busy | fewer notes, before you turn anything down |
 | more energy | shorter and more notes, a higher octave, or a gap just before |
-| too loud, too quiet | the track's `level`, 2 or 3 dB at a time |
+| one part is too loud or too quiet | the track's `level`, 2 or 3 dB at a time |
