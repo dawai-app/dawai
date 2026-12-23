@@ -240,21 +240,25 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 
 ## Tests
 
-`crates/nodes/tests/every_node.rs` never names a node, and checks every one:
+`crates/nodes/src/every_node.rs` never names a node, and checks every one:
 - each setting, choice, list value and input changes something, and so does everything that can be moved
 - levels stay sane, and the numbers it shows change
 - the same input gives the same output, and it's as late as it says
 - a note sounds, shows and ends the same whatever its voice played before, and whether it's alone or one of eight
 - one note never changes how another sounds, what it shows or when it ends
 - a `fast` setting is used at every sample
-- a control that moves by itself has a `depth`.
+- a control that moves by itself has a `depth`
+- with three entries in its list, each one matters
+- it has the same pitch, length and level at 96,000 samples a second as at 48,000.
 
-**Add one or two tests for what makes this node itself,** using `Try`: `.set`, `.note`, `.sound`, `.wave`, `.trigger`, `.moves`, `.then` (a step at a beat), `.entry`, `.no_sample`, `.jump_to`, `.bpm`. The shared tests can't know which way round things go: a compressor with its attack and release swapped passed them all. Break the node once to see your tests fail.
+**What the last one can't notice:** a time shorter than about 3 ms or longer than the 1 s test, a small difference in pitch or level (under 3 dB around any pitch), anything only above about 6 kHz, and most of what a node's own random numbers hide. It plays no more than one setting away from the starting values. So test a time or a pitch that matters at another rate yourself, with `.rate(96_000.0)`.
+
+**Add one or two tests for what makes this node itself,** using `Try`: `.set`, `.note`, `.sound`, `.wave`, `.trigger`, `.moves`, `.then` (a step at a beat), `.entry`, `.no_sample`, `.jump_to`, `.bpm`, `.rate`. The shared tests can't know which way round things go: a compressor with its attack and release swapped passed them all. Break the node once to see your tests fail.
 
 To check one node:
 
 ```
-cargo test -p nodes --lib lfo:: && NODE=lfo cargo test -p nodes --test every_node
+NODE=lfo cargo test -p nodes --lib -- lfo:: every_node::
 ```
 
 ## Nodes that are part of the core

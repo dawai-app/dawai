@@ -240,6 +240,11 @@ macro_rules! right_and_wrong {
     };
 }
 
+test_node!(last_only: {
+    id: "last_only", name: "Last", about: "Looks only at the last entry.", takes: [], gives: Sound, settings: {},
+    list parts: "Its parts." { level: Percent(0.0..100.0) = 50.0, "How loud it is."; }
+} |me, set, io| { io.sound = [Stereo::both(Wide::all(set.parts.iter().last().map_or(0.0, |part| part.level / 100.0))); BLOCK]; });
+
 right_and_wrong!(filters "filters", filters_at_48k "filters_at_48k": {
     takes: [sound], gives: Sound,
     settings: { cutoff: Hz(20.0..20000.0) = 1000.0, "What's higher than this is taken away."; }
@@ -353,6 +358,9 @@ right_and_wrong!(plays "plays", plays_at_48k "plays_at_48k": {
     for i in 0..BLOCK {
         io.sound[i] = Stereo::both(tape(io, i, sound, rate.0));
     }
+    // It ends just when the test does.
+    let samples = io.age.beat.map(|beat| (beat / io.age.each) as f32 + BLOCK as f32);
+    io.finished = Wide(samples).above(rate.0 * sound.sound.len() as f32 / sound.rate - 1.0);
 });
 
 test_node!(plays_a_48k_recording: {
@@ -372,6 +380,28 @@ test_node!(fades_by_the_sample: {
     for i in 0..BLOCK {
         let to = if set.shut.at(i) { 1.0 } else { 0.0 };
         me.kept = me.kept + (to - me.kept) * 0.004; // 5 ms at 48,000
+        io.sound[i] = io.sound[i] * (1.0 - me.kept);
+    }
+});
+
+right_and_wrong!(turns_down "turns_down", turns_down_at_48k "turns_down_at_48k": {
+    takes: [sound], gives: Sound, settings: {}
+} |me, set, io, rate| {
+    // A compressor's attack: loud sound comes through for 10 ms, and is then turned down to half.
+    let speed = rate.glide(Wide::all(10.0));
+    for x in &mut io.sound {
+        me.kept = me.kept + (x.loudest().above(0.02).pick(0.5, 0.0) - me.kept) * speed;
+        *x = *x * (1.0 - me.kept);
+    }
+});
+
+test_node!(fades_in_240_samples: {
+    id: "fades_in_240_samples", name: "Fade", about: "Takes 240 samples to shut, whatever the rate.", takes: [sound], gives: Sound,
+    settings: { shut: Switch = false, "Whether it's silent."; }
+} |me, set, io| {
+    for i in 0..BLOCK {
+        let by = if set.shut.at(i) { 1.0 } else { -1.0 };
+        me.kept = (me.kept + by / 240.0).max(0.0).min(1.0);
         io.sound[i] = io.sound[i] * (1.0 - me.kept);
     }
 });
@@ -400,6 +430,7 @@ fn a_node_that_goes_by_its_rate_is_left_alone() {
         "gives_up",
         "rings",
         "plays",
+        "turns_down",
     ];
     for (rule, id) in ids
         .map(|id| ("it_sounds_the_same_at_another_rate", id))
@@ -426,8 +457,10 @@ fn every_way_to_have_a_rate_written_in_is_noticed() {
         ("watches_at_48k", "heard is"),
         ("gives_up_at_48k", "finished after 0.15 s, not after 0.30 s"),
         ("rings_at_48k", "Hz"),
-        ("plays_at_48k", "Hz"),
+        ("plays_at_48k", "finished after 0.50 s, not after 1.00 s"),
         ("plays_a_48k_recording", "Hz"),
+        ("turns_down_at_48k", "quieter"),
+        ("fades_in_240_samples", "when shut goes from off to on"),
         ("fades_by_the_sample", "when shut goes from off to on"),
     ] {
         let said = broken(rule, find(id).unwrap()).unwrap_or_default();
@@ -473,6 +506,11 @@ test_node!(not_fast_either: {
 #[test]
 fn other_ways_to_break_a_rule_are_noticed_too() {
     for (rule, id, words) in [
+        (
+            "every_entry_in_its_list_matters",
+            "last_only",
+            "with three entries in parts, the first does nothing",
+        ),
         ("one_note_never_changes_another", "ends_all", "when it ends"),
         (
             "a_reused_voice_is_like_a_new_one",

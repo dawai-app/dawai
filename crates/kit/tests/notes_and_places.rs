@@ -198,3 +198,54 @@ fn decibels_and_powers_are_close_enough() {
         assert!((Wide([x]).from_db().to_db().0[0] - x).abs() < 1e-3);
     }
 }
+
+/// Gives its rate and its recording's, in thousands, and a random number.
+mod rates {
+    use kit::*;
+
+    node! {
+        id: "rates", name: "Rates", about: "Gives its rate back.", takes: [], gives: Sound,
+        settings: { tape: Sample = (), "A recording."; }
+        shows: { random: Percent(0.0..100.0), "A random number."; }
+    }
+
+    pub struct State<const V: usize>(SampleRate);
+
+    impl<const V: usize> Node<V> for State<V> {
+        type Settings<'a> = Settings<'a, V>;
+
+        fn new(rate: SampleRate) -> Self {
+            State(rate)
+        }
+
+        fn run(&mut self, set: &Settings<V>, io: &mut Io<V>) {
+            let tape = set.tape.map_or(0.0, |tape| tape.rate);
+            io.sound = [Stereo {
+                left: Wide::all(self.0.0 / 1000.0),
+                right: Wide::all(tape / 1000.0),
+            }; BLOCK];
+            let random = io.random();
+            io.show(Shows::random, random);
+        }
+    }
+}
+
+#[test]
+fn a_test_can_choose_the_sample_rate() {
+    let usual = Try::node("rates").play(2.0); // one second
+    assert_eq!((usual.sound[0], usual.right[0]), (48.0, 48.0));
+    assert_eq!(usual.sound.len(), 48_000);
+    let other = Try::node("rates").rate(96_000.0).play(2.0);
+    assert_eq!((other.sound[0], other.right[0]), (96.0, 32.0)); // no two the same
+    assert_eq!(other.sound.len(), 96_000);
+}
+
+#[test]
+fn a_test_can_have_other_random_numbers() {
+    let random = |node: &Try| node.play(1.0).all_shown;
+    let node = Try::node("rates");
+    assert_eq!(random(&node), random(&node));
+    let other = node.other_random();
+    assert_eq!(random(&other), random(&other));
+    assert_ne!(random(&other), random(&node));
+}
