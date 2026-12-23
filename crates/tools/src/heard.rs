@@ -91,7 +91,7 @@ pub fn ask(call: &Call, title: Option<&str>) -> Result<Ask, Refusal> {
     let at = call.dawai.playback().at;
     let bar = call.dawai.stage().time_map().bar_beat(at).bar;
     let by = By {
-        title: title.and_then(titled),
+        title: title.map(titled).transpose()?.flatten(),
         ..By::new(call.by, date, bar)
     };
     let ask = Ask::agent(by);
@@ -103,15 +103,17 @@ pub fn ask(call: &Call, title: Option<&str>) -> Result<Ask, Refusal> {
 
 /// What an agent says it did, as others can read it: on one line, or it could pass for several, and as long as dawai's own
 /// titles are at most. Without a word in it dawai's own is better.
-fn titled(said: &str) -> Option<String> {
+fn titled(said: &str) -> Result<Option<String>, Refusal> {
     let is_space = |c: char| c.is_whitespace() || c.is_control();
     let words = said.split(is_space).filter(|word| !word.is_empty());
     let line = words.collect::<Vec<_>>().join(" ");
-    if line.chars().count() > LONGEST_TITLE {
-        let short: String = line.chars().take(LONGEST_TITLE - 1).collect();
-        return Some(short + "…");
+    let length = line.chars().count();
+    if length > LONGEST_TITLE {
+        let wrong = format!("`say` has {length} characters");
+        let fix = format!("Say it in a few words, {LONGEST_TITLE} characters at most");
+        return Err(Refusal::new(wrong, fix));
     }
-    Some(line).filter(|line| !line.is_empty())
+    Ok(Some(line).filter(|line| !line.is_empty()))
 }
 
 fn moment(when: Option<&str>) -> Result<Option<When>, Refusal> {

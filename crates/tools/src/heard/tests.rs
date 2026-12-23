@@ -151,7 +151,7 @@ fn a_change_says_who_made_it_and_at_which_bar() {
 }
 
 #[test]
-fn what_an_agent_says_it_did_is_one_short_line_or_nothing() {
+fn what_an_agent_says_it_did_is_one_line_and_not_too_long() {
     for (said, title) in [
         ("  a darker bass ", Some("a darker bass")),
         (
@@ -161,12 +161,13 @@ fn what_an_agent_says_it_did_is_one_short_line_or_nothing() {
         ("", None),
         (" \n\t ", None),
     ] {
-        assert_eq!(titled(said).as_deref(), title, "{said:?}");
+        assert_eq!(titled(said).unwrap().as_deref(), title, "{said:?}");
     }
-    let long = titled(&"é ".repeat(3_000)).unwrap();
-    assert!(long.chars().count() == 200 && long.ends_with('…'), "{long}");
     let fits = "é".repeat(200);
-    assert_eq!(titled(&fits), Some(fits));
+    assert_eq!(titled(&fits), Ok(Some(fits.clone())));
+    let no = titled(&(fits + "!")).unwrap_err().to_string();
+    let says = "`say` has 201 characters. Say it in a few words, 200 characters at most.";
+    assert_eq!(no, says);
 }
 
 /// Nobody can launch a clip in the grid yet, so the next Play makes no difference to it.
