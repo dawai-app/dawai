@@ -7,7 +7,11 @@
 .topbar { grid-area: top; display: flex; align-items: center; gap: 12px; padding: 0 16px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .topbar .button.main { min-width: 84px; }
 .position { min-width: 66px; font-size: var(--text-big); font-weight: var(--weight-strong); font-stretch: var(--width-wide); font-variant-numeric: tabular-nums; }
-.facts { display: flex; gap: 12px; margin-right: 8px; color: var(--dim); }
+.facts { display: flex; gap: 12px; }
+.button:has(> .facts) { padding: 0 8px; margin: 0 0 0 -8px; } /* its words stay in line with the rest */
+.facts-panel { display: grid; grid-template-columns: auto auto; gap: 6px 16px; margin: 0; }
+.facts-panel dt { color: var(--dim); }
+.facts-panel dd { margin: 0; }
 .solo-note { display: flex; align-items: center; gap: 10px; min-width: 160px; }
 .solo-note b { overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 1320px) { .facts span:not(:first-child) { display: none; } }
@@ -15,7 +19,7 @@
   .topbar { gap: 8px; padding: 0 12px; }
   .topbar .choices button { padding: 0 8px; }
   .topbar .choices kbd { display: none; }
-  .topbar .facts { margin: 0; }
+  .button:has(> .facts) { margin: 0 -8px; }
 }
 
 .macros { grid-area: macros; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 14px 8px 16px; border-right: 1px solid var(--line); overflow: hidden auto; scrollbar-width: none; }
@@ -45,7 +49,7 @@
 .lane canvas { position: absolute; inset: 0; }
 .lane .inside { padding: 14px; }
 .tools { display: flex; flex-wrap: wrap; gap: 6px; }
-.editor { flex: none; height: 320px; display: flex; flex-direction: column; gap: 8px; padding: 10px 0 12px; margin-top: 10px; border-top: 1px solid var(--line); }
+.editor { flex: none; height: 344px; display: flex; flex-direction: column; gap: 8px; padding: 10px 0 12px; margin-top: 10px; border-top: 1px solid var(--line); }
 .editor .bar { display: flex; align-items: center; gap: 12px; min-height: 28px; }
 .editor .bar .track-name { color: var(--track); min-width: 60px; }
 .patch { overflow: auto; scrollbar-width: thin; scrollbar-color: var(--lifted) transparent; }

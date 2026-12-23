@@ -13,6 +13,10 @@
 .line.single { padding: 6px 0; }
 .line.single .who { margin-right: 3px; vertical-align: bottom; }
 .line:focus-visible { outline-offset: 1px; border-radius: 1px; }
+.line.flat { padding: 2px 10px; border: 0; border-radius: var(--size-radius); background: var(--raised); }
+.line.flat .top > :first-child { flex: none; }
+.line.flat .top { gap: 8px; }
+.line.flat .top .what { flex: 1; min-width: 0; display: block; white-space: nowrap; text-overflow: ellipsis; }
 .none { color: var(--dim); padding: 4px 0 8px; }
 
 .refusal { margin-top: 7px; padding: 9px 11px; background: var(--raised); border-left: 3px solid var(--ink); border-radius: var(--size-radius); }
