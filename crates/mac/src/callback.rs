@@ -1,5 +1,6 @@
 //! What runs on the audio thread. Nothing in here reserves or frees memory, or waits.
-use crate::counts::{Counts, Done};
+use crate::counts::{Counts, Done, SILENT};
+use crate::keeper::Device;
 use crate::voice::Voice;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -23,12 +24,20 @@ const LONGEST: Duration = Duration::from_secs(2);
 pub enum Out {
     /// Silence. The song plays and is measured all the same.
     Muted,
-    /// The song, for everyone in the room to hear, if it was handed over to be heard. 0 dB is the level it was made at, and below that is quieter. It's
-    /// never made louder, and whatever is over what a device can play is held there first.
+    /// The song, for everyone in the room to hear, if it was handed over to be heard. 0 dB is the level it was made at, and
+    /// below that is quieter. It's never made louder, and whatever is over what a device can play is held there first.
     ///
     /// It takes `rises` to get there, each time a device is opened, and at least 5 ms. A song that hasn't begun yet waits
     /// for the device in silence, and it gets louder during that. So with a short `rises` the song begins whole.
-    Aloud { db: f32, rises: Duration },
+    ///
+    /// Nobody knows how loud a device is turned up before they hear it. So the first sound that's heard on one begins 20 dB
+    /// below that, and takes `eases` to get up to it. Only what can be heard counts, and only another device does it again.
+    /// With no time at all, it doesn't.
+    Aloud {
+        db: f32,
+        rises: Duration,
+        eases: Duration,
+    },
 }
 
 impl Out {
@@ -46,6 +55,50 @@ impl Out {
             Out::Aloud { rises, .. } => rises.max(RISES),
             Out::Muted => RISES,
         }
+    }
+
+    /// Which part of the way up each heard sample is.
+    fn eases(self, rate: u32) -> f64 {
+        match self {
+            Out::Aloud { eases, .. } if !eases.is_zero() => {
+                1.0 / (eases.as_secs_f64() * rate as f64)
+            }
+            _ => 1.0,
+        }
+    }
+}
+
+/// How far below its level the first sound on a device begins, in dB.
+const BELOW: f32 = 20.0;
+
+/// How far the first sound that's heard on a device has got up to its level. It goes from device to device with the voice.
+#[derive(Default)]
+pub(crate) struct Ease {
+    /// The last device that somebody heard something on.
+    device: Option<u32>,
+    /// From 0 to 1, in time, because the rate can change on the way.
+    way: f64,
+}
+
+impl Ease {
+    /// What the next sample is multiplied by. `by` is which part of the way it is.
+    fn next(&mut self, device: u32, by: f64, sides: [f32; 2]) -> f32 {
+        if by >= 1.0 || self.device == Some(device) && self.way >= 1.0 {
+            return 1.0;
+        }
+        // Before that nobody can hear it, so it doesn't matter what it's multiplied by, and it doesn't count.
+        if sides.iter().all(|x| x.abs() <= SILENT) {
+            return 1.0;
+        }
+        if self.device != Some(device) {
+            *self = Ease {
+                device: Some(device),
+                way: 0.0,
+            };
+        }
+        let now = 10_f32.powf(BELOW / 20.0 * (self.way as f32 - 1.0));
+        self.way = (self.way + by).min(1.0);
+        now
     }
 }
 
@@ -102,7 +155,9 @@ pub struct Callback {
     level: f32,
     rises: f32,
     falls: f32,
+    eases: f64,
     hush: Arc<Hush>,
+    device: u32,
     rate: u32,
     counts: Arc<Counts>,
     sound: Box<[[f32; 2]; PIECE]>,
@@ -126,10 +181,11 @@ impl Callback {
         voice: Voice,
         home: Home,
         out: Out,
-        rate: u32,
+        device: Device,
         counts: Arc<Counts>,
         hush: Arc<Hush>,
     ) -> Self {
+        let Device { id, rate } = device;
         counts.waits();
         let settling = Settling {
             overloads: counts.overloads(),
@@ -143,6 +199,8 @@ impl Callback {
             level: 0.0,
             rises: each(out.rises()),
             falls: each(FALLS),
+            eases: out.eases(rate),
+            device: id,
             hush,
             rate,
             counts,
@@ -214,7 +272,9 @@ impl Callback {
                         true => (self.level - self.falls).max(0.0),
                         false => (self.level + self.rises).min(most),
                     };
-                    let [left, right] = sides.map(|x| held(x) * self.level);
+                    let sides = sides.map(held);
+                    let level = self.level * voice.ease.next(self.device, self.eases, sides);
+                    let [left, right] = sides.map(|x| x * level);
                     match to {
                         [one] => *one = (left + right) / 2.0,
                         [l, r, ..] => (*l, *r) = (left, right),

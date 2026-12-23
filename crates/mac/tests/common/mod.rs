@@ -51,6 +51,7 @@ pub const fn aloud(db: f32) -> Out {
     Out::Aloud {
         db,
         rises: Duration::from_secs(1),
+        eases: Duration::ZERO,
     }
 }
 /// As loud as the song is.

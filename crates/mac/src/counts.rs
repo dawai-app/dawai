@@ -3,7 +3,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::Relaxed};
 use std::time::Duration;
 
 /// -100 dB. An echo gets ever quieter, and nobody hears it below this.
-const SILENT: f32 = 0.000_01;
+pub(crate) const SILENT: f32 = 0.000_01;
 
 /// Only one callback runs at a time, so only one thread writes most of these. They can be read at any moment, each by
 /// itself.

@@ -18,6 +18,7 @@ const TICK: i64 = 33;
 const LOUD: Out = Out::Aloud {
     db: 0.0,
     rises: Duration::ZERO,
+    eases: Duration::ZERO,
 };
 
 /// By the real clock, so it only asks for what comes sooner or later on a busy computer too.

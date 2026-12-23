@@ -200,7 +200,7 @@ impl<D: Devices> Keeper<D> {
                 .ok_or("the device before this one still plays")?
         };
         let (home, counts, hush) = (self.home.clone(), self.counts.clone(), self.hush.clone());
-        let callback = Callback::new(voice, home, self.out, device.rate, counts, hush);
+        let callback = Callback::new(voice, home, self.out, device, counts, hush);
         Ok(Open {
             device,
             began: false,

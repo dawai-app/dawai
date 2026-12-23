@@ -206,6 +206,7 @@ fn asked() -> Result<(Duration, Out, bool), String> {
         (true, db) => Out::Aloud {
             db: db.unwrap_or(-24.0),
             rises: Duration::from_secs(1),
+            eases: Duration::from_secs(1),
         },
     };
     Ok((Duration::from_secs(seconds), out, presses))

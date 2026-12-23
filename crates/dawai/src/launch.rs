@@ -34,13 +34,15 @@ pub struct Launch {
 }
 
 impl Launch {
-    /// What the sound device is given. The first beat is whole, because it gets this loud during the silence before it.
+    /// What the sound device is given. It gets this loud during the silence before the
+    /// first beat, so that's whole. Only the first second that's heard on a device is quieter.
     pub fn out(&self) -> Out {
         match self.muted {
             true => Out::Muted,
             false => Out::Aloud {
                 db: self.db,
                 rises: Duration::ZERO,
+                eases: Duration::from_secs(1),
             },
         }
     }
@@ -226,8 +228,8 @@ mod tests {
             (format!("--full-level {rest}"), 0.0, None),
         ] {
             let launch = read(&words).expect("it's right");
-            let rises = Duration::ZERO;
-            assert_eq!(launch.out(), Out::Aloud { db, rises });
+            let (rises, eases) = (Duration::ZERO, Duration::from_secs(1));
+            assert_eq!(launch.out(), Out::Aloud { db, rises, eases });
             let quieter = launch.quieter();
             assert_eq!(quieter.is_some(), says.is_some(), "{quieter:?}");
             let said = quieter.unwrap_or_default();

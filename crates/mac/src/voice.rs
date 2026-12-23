@@ -3,6 +3,7 @@
 //!
 //! Players come in on one line and go back on another, and neither side ever waits for the other. So the audio thread
 //! never frees one.
+use crate::callback::Ease;
 use engine::Player;
 use kit::BLOCK;
 use rtrb::{Consumer, Producer, PushError, RingBuffer};
@@ -159,6 +160,7 @@ impl Rest {
 }
 
 pub(crate) struct Voice {
+    pub ease: Ease,
     now: Option<Box<Handed>>,
     /// The one before, while it fades.
     leaves: Option<Box<Handed>>,
@@ -176,6 +178,7 @@ pub(crate) fn connect() -> (Voice, Hands, Arc<Rest>) {
         new: AtomicBool::new(false),
     });
     let voice = Voice {
+        ease: Ease::default(),
         now: None,
         leaves: None,
         next,

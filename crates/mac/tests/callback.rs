@@ -103,7 +103,11 @@ fn it_begins_silent_and_takes_a_second_to_get_as_loud_as_asked() {
 #[test]
 fn a_song_that_starts_at_once_still_doesnt_click() {
     for rises in [Duration::ZERO, Duration::from_millis(5)] {
-        let heard = hear(Out::Aloud { db: 0.0, rises });
+        let heard = hear(Out::Aloud {
+            db: 0.0,
+            rises,
+            eases: Duration::ZERO,
+        });
         // 5 ms is 240 samples. It may round up to one more.
         assert!((heard[119][1] / RIGHT - 0.5).abs() < 0.005);
         assert!(heard[241..].iter().all(|x| x[1] == RIGHT));

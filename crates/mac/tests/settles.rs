@@ -16,6 +16,7 @@ struct Opened {
 const LOUD: Out = Out::Aloud {
     db: 0.0,
     rises: Duration::ZERO,
+    eases: Duration::ZERO,
 };
 const A: Device = Device {
     id: 1,

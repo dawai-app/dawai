@@ -35,6 +35,7 @@ fn open(out: Out) -> Open {
 const LOUD: Out = Out::Aloud {
     db: 0.0,
     rises: std::time::Duration::ZERO,
+    eases: std::time::Duration::ZERO,
 };
 
 fn at(beat: i64) -> Start {
