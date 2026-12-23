@@ -8,7 +8,7 @@ node! {
     takes: [sound],
     gives: Sound,
     settings: {
-        shape:  Choice(Shape) = Shape::Soft, "How it bends the sound. Soft rounds the tops off, Hard cuts them off, Fold turns them back down, and Crush makes it coarse and adds false pitches.";
+        shape:  Choice(Shape) = Shape::Soft, "How it bends the sound. Soft rounds the tops off, Hard cuts them off, Fold turns them back down, and Crush makes it coarser, not louder, and adds false pitches.";
         amount: Db(0.0..36.0) fast  = 12.0,    "How hard the sound is pushed into it. With Crush, how coarse it gets.";
         tone:   Hz(200.0..20000.0)  = 20000.0, "Takes the highs off afterwards. At the top it does nothing.";
         mix:    Percent(0.0..100.0) = 100.0,   "How much of the bent sound is heard, against the sound as it came.";
@@ -292,9 +292,10 @@ fn crush_does_nothing_at_0() {
     let crush = Try::node("drive")
         .set("shape", Shape::Crush)
         .set("amount", 0.0)
+        .set("level", 0.0)
         .wave(tone(700.0, 0.8));
     let (bent, dry) = (crush.play(0.5), crush.set("mix", 0.0).play(0.5));
-    assert!(top(&dry.sound) > 0.3);
+    assert!(top(&dry.sound) > 0.6);
     assert_eq!(bent.sound, dry.sound);
 }
 
