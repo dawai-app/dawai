@@ -2,7 +2,7 @@ use kit::*;
 
 node! {
     id: "compressor", name: "Compressor",
-    about: "Turns the sound down when it, or its trigger, gets loud.",
+    about: "Squashes a sound: turns it down when it, or its trigger, gets loud. With another track as its trigger, that's pumping.",
     takes: [sound, trigger],
     gives: Sound,
     settings: {
