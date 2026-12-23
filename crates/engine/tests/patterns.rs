@@ -196,6 +196,18 @@ fn it_can_be_started_partway_and_gone_round() {
 }
 
 #[test]
+fn going_round_to_a_step_that_was_already_taken_is_no_step() {
+    // It's 12 from beat 2 on, and the song goes round from beat 4 to right there.
+    let round = Start {
+        at: Ticks(0),
+        round: Some((Ticks(1_920), Ticks(3_840))),
+    };
+    let points = around(0.0, HOLD, &[(1_920, None, 9_600, 0, &[(0, 12.0)])]);
+    let heard = set_from("test_semitones", points, round, 200_000);
+    assert!(heard[1_920 * 25 + BEFORE..].iter().all(|x| *x == 12.0));
+}
+
+#[test]
 fn it_is_as_exact_after_ten_million_beats() {
     let points = [(0, 1.0), (480, 2.0)];
     let set = around(0.0, HOLD, &[(0, None, 960, 0, &points)]);
@@ -214,15 +226,15 @@ fn it_is_as_exact_after_ten_million_beats() {
 
 #[test]
 fn a_box_has_room_for_the_most_voices_a_pattern_ever_asks_for() {
-    // One voice, but for a pattern that asks for ten.
-    let voices = around(1.0, HOLD, &[(960, None, 960, 0, &[(0, 10.0)])]);
-    let ten = once((0..10).map(|i| note(1_920, 400, 40 + i, 127)));
+    // One voice, but for a pattern that asks for forty.
+    let voices = around(1.0, HOLD, &[(960, None, 960, 0, &[(0, 40.0)])]);
+    let forty = once((0..40).map(|i| note(1_920, 400, 40 + i, 127)));
     let heard = play(
         &[("voices", voices)],
         &[("test_ping", &[])],
-        ten,
+        forty,
         START,
         60_000,
     );
-    assert_eq!(heard[48_000 + 10][0], 10.0);
+    assert_eq!(heard[48_000 + 10][0], 40.0);
 }
