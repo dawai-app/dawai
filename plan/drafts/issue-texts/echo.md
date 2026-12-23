@@ -59,7 +59,6 @@ It's never in a Notes box, so `clear` only has to clear the lines, the filters a
 **Must stay true**
 - One new file, `crates/nodes/src/all/echo.rs`. Nothing else is edited but one line of a test, which lists everything that can be added: the answer to `reverb` in `crates/dawai/tests/edits.rs`. Put `echo` there under Effects, in the order of the alphabet. The node uses only the kit.
 - `run` reserves no memory, waits for nothing and adds up no beats of its own.
-- **One line in `delay.rs` changes too.** An agent that searches for "delay" gets the node of that name and nothing else, and what it wants is often this one. So Delay's own line ends in: "For repeats in time with the song, use Echo."
 - List every id, unit, range and starting value in the pull request. Once the owner has a copy of dawai with this in it, they can never change.
 - What's far back stays there: nothing that rings is thrown away when `time` or the tempo moves.
 
