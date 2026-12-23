@@ -21,7 +21,7 @@ const RATE: f64 = 48_000.0;
 type Counts = BTreeMap<String, u64>;
 
 /// Sessions that once found a fault the others hadn't. They're always tried.
-const FOUND: [u64; 7] = [1_266, 1_520, 4_197, 7_160, 8_287, 17_631, 33_214];
+const FOUND: [u64; 8] = [1_266, 1_520, 4_197, 7_160, 8_287, 8_514, 17_631, 33_214];
 
 #[test]
 fn sessions_that_found_a_fault_stay_right() {

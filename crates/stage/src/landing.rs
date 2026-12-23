@@ -425,6 +425,10 @@ impl Landing {
             ready.retain(|n| *n == number || to_come.get(n).is_none_or(BTreeSet::is_empty));
         }
         let mut found = self.follow_refusals(number, &ready, unloaded_too);
+        // One that needs a recording by itself may still take away the need for it.
+        if found.is_none() && !unloaded_too {
+            found = self.follow_refusals(number, pool, unloaded_too);
+        }
         if found.is_none() {
             found = self.without_what_cannot(number, pool, unloaded_too);
         }
