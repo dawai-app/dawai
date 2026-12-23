@@ -70,7 +70,7 @@ fn what_cant_be_a_name_is_refused_and_leaves_nothing() {
     let (agents, disk) = agents(None);
     let now = Instant::now();
     let you = [someone("p1", "Anna", &[])];
-    for name in ["anna", "", "  ", "two\nlines", &"x".repeat(41)] {
+    for name in ["anna", "you", "", "  ", "two\nlines", &"x".repeat(41)] {
         let refusal = agents.come(Some(name), &you, now).unwrap_err();
         assert!(refusal.fix.contains("`look`"), "{refusal}");
         agents.known(name, &you, now).unwrap_err();
