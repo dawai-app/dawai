@@ -97,7 +97,8 @@ impl Together<'_> {
         mark.copied().unwrap_or(0)
     }
 
-    fn add(&mut self, number: u64, change: &Pending) -> Result<(), Stop> {
+    /// `set` is every change that lands with this one.
+    fn add(&mut self, number: u64, change: &Pending, set: &BTreeSet<u64>) -> Result<(), Stop> {
         for (fact, on) in change.facts.iter().zip(&change.on) {
             let id = fact.id();
             // Rule 2: what a later change has already settled is left alone.
@@ -117,11 +118,11 @@ impl Together<'_> {
                     self.marks.insert((id, Some(*field)), number);
                 }
                 Fact::Made(_, record) => {
-                    if self.net(id).there() {
+                    if self.net(id).there() && !set.contains(on) {
                         return Err(Stop::Needs(*on)); // the old one is still to go
                     }
                     let net = self.net(id);
-                    net.made = Some(record.clone());
+                    (net.stays, net.made) = (false, Some(record.clone()));
                     net.sets.clear();
                     self.marks.insert((id, None), number);
                 }
@@ -324,8 +325,17 @@ impl Landing {
             nets: BTreeMap::new(),
             marks: HashMap::new(),
         };
+        // The newest to make or remove something decides, so what those before it did to that doesn't matter.
         for number in set {
-            together.add(*number, &self.pending[number])?;
+            for fact in &self.pending[number].facts {
+                let spot = (fact.id(), None);
+                if !matches!(fact, Fact::Set { .. }) && together.mark(spot) < *number {
+                    together.marks.insert(spot, *number);
+                }
+            }
+        }
+        for number in set {
+            together.add(*number, &self.pending[number], set)?;
         }
         Ok(together)
     }

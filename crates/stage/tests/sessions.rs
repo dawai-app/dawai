@@ -87,6 +87,8 @@ struct Session {
     landed: BTreeSet<u64>,
     /// Cancelled, with what undid them: they never sound.
     gone: BTreeSet<u64>,
+    /// What undid an edit that they land together with, at that one's moment.
+    beside: BTreeSet<u64>,
     cues: BTreeSet<u64>,
     /// Every file that has ever been loaded.
     loaded: BTreeSet<String>,
@@ -104,6 +106,7 @@ impl Session {
             played: 0,
             landed: BTreeSet::new(),
             gone: BTreeSet::new(),
+            beside: BTreeSet::new(),
             cues: BTreeSet::new(),
             loaded: BTreeSet::new(),
         }
@@ -446,6 +449,7 @@ impl Session {
             .filter(|n| [waiting.number, undo].contains(n))
             .count();
         if still(&self.stage) || both > 0 {
+            self.beside.insert(undo);
             count("cancelled, and both landed");
         } else {
             self.gone.extend([waiting.number, undo]);
@@ -699,7 +703,7 @@ impl Session {
             }
             // No earlier one that's waiting would let a person's land by itself. A later one can by taking away
             // what the person's was about, but that's no reason to bring it forward.
-            if line.who == self.people[0] {
+            if line.who == self.people[0] && !self.beside.contains(&line.number) {
                 let earlier = waiting
                     .iter()
                     .filter(|w| !w.is_cue && w.number < line.number);
