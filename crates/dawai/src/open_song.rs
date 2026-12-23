@@ -261,10 +261,10 @@ impl OpenSong {
         }
     }
 
-    /// Makes what has landed heard. Every edit ends with this, and so does every wake-up.
-    fn hand_over_what_landed(&mut self) {
-        self.hand_over();
-        self.start_over();
+    /// Makes what has landed heard. Every edit ends with this, and so does every wake-up. Says whether what's heard is
+    /// another plan now, or can't be, or whether there's one on its way.
+    fn hand_over_what_landed(&mut self) -> bool {
+        self.hand_over() | self.start_over()
     }
 
     /// Hands the player a plan with everything that has landed, if there's something it hasn't got.
@@ -272,19 +272,21 @@ impl OpenSong {
     /// **What isn't exact yet** (#97): the stage goes by what has been heard, and the player is ahead of that by what the
     /// device has asked for and by what the nodes delay. So a plan comes a little late. A note that began since then is
     /// still played, late by as much. What landed at two moments between two wake-ups comes with one plan, at the first.
-    fn hand_over(&mut self) {
+    fn hand_over(&mut self) -> bool {
         let is_playing = self.stage.is_playing();
         let Some(heard) = self.heard.as_mut().filter(|_| is_playing) else {
-            return;
+            return false;
         };
-        heard.follow();
+        let news = heard.follow();
         // While some are on their way, only what's newest is kept, and it goes once one of them is there. So quick edits
         // never queue up.
         let Some(from) = heard.missing.filter(|_| heard.away.len() < AWAY) else {
-            return;
+            return news;
         };
         let (plan, clips) = (self.plan(), self.timeline());
-        let Some(heard) = &mut self.heard else { return };
+        let Some(heard) = &mut self.heard else {
+            return news;
+        };
         let told = plan.and_then(|plan| {
             if plan.time != heard.time {
                 // The stage has changed its bars and tempo already, and only a new player is in step with that.
@@ -304,14 +306,17 @@ impl OpenSong {
             // What plays goes on as it was. The next thing that lands tries again.
             Err(why) => (heard.missing, heard.refused) = (None, Some(why)),
         }
+        true
     }
 
     /// Another player from the same place, if the song has got other bars or another tempo. The one
     /// before plays on while this one is made, some 20 ms, so that bit is heard twice.
-    fn start_over(&mut self) {
-        let Some(heard) = &mut self.heard else { return };
+    fn start_over(&mut self) -> bool {
+        let Some(heard) = &mut self.heard else {
+            return false;
+        };
         if !std::mem::take(&mut heard.starts_over) || !self.stage.is_playing() {
-            return;
+            return false;
         }
         let at = self.stage.now().song;
         match self.start(at) {
@@ -323,6 +328,7 @@ impl OpenSong {
                 }
             }
         }
+        true
     }
 
     /// Something has landed, and what plays was made before that.
@@ -460,24 +466,29 @@ impl OpenSong {
 
     /// Goes on to what the device has been given by now, and lands what's due on the way. However late it's called, nothing
     /// is skipped. It comes before anything else that's asked or done, because each of those can take some 20 ms.
+    /// Says whether there's anything new, apart from the time.
     ///
     /// Plans are handed over from here too, and what the player has finished with is freed.
-    pub fn wake(&mut self) {
+    pub fn wake(&mut self) -> bool {
         if !self.moves_by_itself() {
-            return;
+            return false;
         }
-        let Some(heard) = &self.heard else { return };
+        let Some(heard) = &self.heard else {
+            return false;
+        };
         if let PlayedBy::Device(device) = &heard.by {
             let samples = i128::from(device.samples()) * i128::from(RATE) / i128::from(heard.rate);
             // It never goes back: the stage's clock can't.
             self.played = self.played.max(heard.since + samples as i64);
         }
+        let mut news = false;
         for landed in self.stage.play_to(self.played) {
             self.has_landed(Some(&landed));
+            news = true;
         }
-        self.hand_over_what_landed();
+        news |= self.hand_over_what_landed();
         let (Moves::Speakers(speakers), Some(heard)) = (&mut self.moves, &self.heard) else {
-            return;
+            return news;
         };
         speakers.tidy();
         // It waits in silence on a device with another rate, until there's a player for that.
@@ -492,7 +503,9 @@ impl OpenSong {
                 // Making a plan takes a while, so it isn't tried again and again.
                 Err(_) => Some(device.rate),
             };
+            news = true;
         }
+        news
     }
 
     /// The samples a second of a player that's made now.
@@ -559,6 +572,11 @@ impl OpenSong {
         place.collect()
     }
 
+    /// Lets go of the sound device, for when dawai stops. What plays fades out first, so this takes up to half a second.
+    pub fn close_speakers(&mut self) {
+        self.moves = Moves::Nothing;
+    }
+
     // What can be asked.
 
     /// What's sounding now.
@@ -617,9 +635,10 @@ impl OpenSong {
 }
 
 impl Heard {
-    /// Looks which plans the player has taken, and frees what it has given back.
-    fn follow(&mut self) {
+    /// Looks which plans the player has taken, and frees what it has given back. Says whether it has taken any.
+    fn follow(&mut self) -> bool {
         self.remote.tidy();
+        let away = self.away.len();
         while let Some((number, _)) = self.remote.landed() {
             while self.away.front().is_some_and(|(away, _)| *away <= number) {
                 if let Some((_, clips)) = self.away.pop_front() {
@@ -627,6 +646,7 @@ impl Heard {
                 }
             }
         }
+        self.away.len() < away
     }
 
     /// Where in the song the sound is.

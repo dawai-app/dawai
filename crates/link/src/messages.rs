@@ -628,6 +628,7 @@ mod tests {
     #[test]
     fn the_list_of_what_waits_is_the_example() {
         let line = |number, title: &str, asked, lands: Option<(f64, f64)>| Waiting {
+            worked_out: true,
             number,
             who: Who::new("a2"),
             title: title.into(),

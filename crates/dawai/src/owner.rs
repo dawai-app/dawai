@@ -17,6 +17,9 @@ const GOODBYE: Duration = Duration::from_millis(500);
 /// How often it looks how far the sound has got, while a song plays.
 const WAKES: Duration = Duration::from_millis(10);
 
+/// How long stopping waits for the song's thread at most.
+const STOPS: Duration = Duration::from_secs(2);
+
 type Job = Box<dyn FnOnce(&mut OpenSong) + Send>;
 
 enum Work {
@@ -64,9 +67,9 @@ impl Owner {
                 keep(&mut song, &mut windows, &asked);
             }));
             if went.is_err() {
-                // What's left of the song may be half changed, so nothing looks at it again. But it's kept until dawai
+                // What's left of the song may be half changed, so only its speakers are used again, to close them. It's kept until dawai
                 // stops, because what plays belongs to it, and the music goes on.
-                after_a_fault(&mut windows, &asked);
+                after_a_fault(&mut song, &mut windows, &asked);
             }
         };
         let thread = thread::Builder::new().name("song".into());
@@ -93,12 +96,12 @@ impl Owner {
         let _ = self.0.send(Work::Window(heard)); // without the thread, dawai is stopping
     }
 
-    /// Tells the windows that dawai is stopping, after everything asked before.
+    /// For when dawai stops, after everything asked before: what plays fades out, and the windows are told.
     pub fn stop(&self) {
         let (tell, told) = channel();
         if self.0.send(Work::Stop(tell)).is_ok() {
-            // Something that takes long mustn't keep dawai from stopping.
-            let _ = told.recv_timeout(2 * GOODBYE);
+            // Something that hangs mustn't keep dawai from stopping.
+            let _ = told.recv_timeout(STOPS);
         }
     }
 }
@@ -108,37 +111,44 @@ fn keep(song: &mut OpenSong, windows: &mut Windows, asked: &Receiver<Work>) {
     while let Some(work) = next(asked, more, song.moves_by_itself()) {
         // Whatever is due on the song's clock goes first, here and before the piece below. Each of the two can take some
         // 20 ms.
-        song.wake();
+        let mut news = song.wake() || work.is_some();
         match work {
             None => {}
             Some(Work::Job(job)) => job(song),
             Some(Work::Window(heard)) => windows.heard(heard, song),
-            Some(Work::Stop(told)) => {
-                windows.stop(GOODBYE);
-                let _ = told.send(());
-            }
+            Some(Work::Stop(told)) => stop(song, windows, &told),
         }
+        news |= song.wake();
         // Whatever that was, this is the one place to look at what's new in the song. Handing it on to be saved comes
-        // here too, with `stage().song().since(number)` (#60).
-        windows.look(song);
-        song.wake();
+        // here too, with `stage().song().since(number)` (#60). Mostly it only woke up and nothing is new, and then it
+        // doesn't look: with many edits waiting, that takes a while.
+        if news {
+            windows.look(song);
+        }
         // One piece after every request, even if the next is there already. Or while they never stop, there would never
         // be a whole list.
-        more = song.work_on_the_list();
+        let had_more = std::mem::replace(&mut more, song.work_on_the_list());
+        if had_more && !more {
+            windows.look(song); // the list is whole
+        }
     }
 }
 
+/// What plays fades out while the windows still think it's there.
+fn stop(song: &mut OpenSong, windows: &mut Windows, told: &Sender<()>) {
+    song.close_speakers();
+    windows.stop(GOODBYE);
+    let _ = told.send(()); // whoever asked can have given up
+}
+
 /// Nobody is left waiting for an answer. A job that's dropped tells whoever asked for it.
-fn after_a_fault(windows: &mut Windows, asked: &Receiver<Work>) {
+fn after_a_fault(song: &mut OpenSong, windows: &mut Windows, asked: &Receiver<Work>) {
     windows.fault(GONE, FIX);
     for work in asked {
         match work {
             Work::Job(_) => {}
             Work::Window(heard) => windows.heard_after_fault(heard, GONE, FIX),
-            Work::Stop(told) => {
-                windows.stop(GOODBYE);
-                let _ = told.send(());
-            }
+            Work::Stop(told) => stop(song, windows, &told),
         }
     }
 }

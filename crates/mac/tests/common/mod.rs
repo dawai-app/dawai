@@ -272,14 +272,20 @@ impl Pretend {
 
     /// The device asks for this many samples. What was in its memory before is noise.
     pub fn ask(&self, samples: usize, channels: usize) -> Vec<f32> {
+        let sound = self.ask_if_open(samples, channels);
+        sound.expect("no device is playing")
+    }
+
+    /// The same, if it's open.
+    pub fn ask_if_open(&self, samples: usize, channels: usize) -> Option<Vec<f32>> {
         let mut world = self.world();
         let tells = world.settles || world.asked;
         world.asked = true;
-        let (callback, clock) = world.playing.as_mut().expect("no device is playing");
+        let (callback, clock) = world.playing.as_mut()?;
         let mut sound = vec![0.9; samples * channels];
         callback.fill(&mut sound, channels, tells.then_some(*clock));
         *clock += samples as f64;
-        sound
+        Some(sound)
     }
 
     /// The device goes on without us for this many samples.

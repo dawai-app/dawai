@@ -9,6 +9,8 @@ use time::Ticks;
 
 #[path = "../../mac/tests/common/mod.rs"]
 mod common;
+#[path = "../../link/tests/common/window.rs"]
+mod window;
 
 const RATE: u32 = 48_000;
 /// The test song has 91 beats a minute.
@@ -295,9 +297,8 @@ fn a_minute_after_a_pause_the_device_is_closed_and_play_opens_it_again() {
     open.play_aloud().unwrap();
     ask(&device, 5_000);
     open.pause().unwrap();
-    for _ in 0..70 {
-        ask(&device, RATE as usize);
-    }
+    ask(&device, 10 * RATE as usize); // what still rings
+    ask(&device, 61 * RATE as usize);
     until("it's closed", || !device.is_playing());
     open.jump(Ticks(0)).unwrap();
     open.play_aloud().unwrap();
@@ -357,6 +358,10 @@ fn edits_are_heard_on_the_device_while_it_plays() {
     open.edit(quiet.collect(), Ask::person(agent())).unwrap();
     // Within a tenth of a second.
     ask(&device, 4_800);
+    // The windows show whether what's in the song is heard, so they have to be told that it is now.
+    assert!(!open.sounding().is_heard);
+    assert!(open.wake() && open.sounding().is_heard);
+    assert!(!open.wake(), "nothing is new");
     assert!(louder(&ask(&device, 24_000)) < before / 30.0);
     // A lot of edits, as when a knob is dragged, and each is freed again on this side.
     for i in 0..200 {
@@ -388,4 +393,66 @@ fn a_new_tempo_on_the_device_goes_on_from_the_same_place() {
     let ahead = open.stage().now().song.0 - open.sounding().at.0;
     assert!(ahead.abs() <= 2, "{ahead} ticks apart");
     assert!(open.sounding().is_heard);
+}
+
+#[test]
+fn stopping_while_it_plays_fades_out_and_closes_the_device() {
+    let device = Pretend::with(1, RATE);
+    device.world().settles = true;
+    let moves = speakers(&device, LOUD);
+    let owner = Owner::start(dawai::windows("run".into()), || {
+        OpenSong::new(test_song(1).unwrap(), moves)
+    })
+    .unwrap();
+    owner.ask(OpenSong::play_aloud).unwrap().unwrap();
+    ask(&device, 12_000);
+    let asks = device.clone();
+    let hears = std::thread::spawn(move || {
+        let mut heard = vec![];
+        while let Some(sound) = asks.ask_if_open(128, 2) {
+            heard.extend(sound);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        heard
+    });
+    std::thread::sleep(Duration::from_millis(50));
+    // Another part of dawai can still hold on to the song's thread.
+    let other = owner.clone();
+    owner.stop();
+    assert!(!device.is_playing());
+    let heard = hears.join().unwrap();
+    assert!(heard.iter().any(|x| x.abs() > 0.01), "it played");
+    let last = &heard[heard.len() - 256..];
+    assert!(last.iter().all(|x| *x == 0.0), "it was cut off");
+    drop(other);
+}
+
+/// The owner's Play comes this way, and a test's or an agent's doesn't.
+#[test]
+fn play_from_a_window_is_heard_and_from_anywhere_else_it_isnt() {
+    let device = Pretend::with(1, RATE);
+    device.world().settles = true;
+    let moves = speakers(&device, LOUD);
+    let make = || OpenSong::new(test_song(1).unwrap(), moves);
+    let owner = Owner::start(dawai::windows("run".into()), make).unwrap();
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (secret, pages) = ("secret".to_string(), vec![]);
+    let hears = owner.clone();
+    let door = link::Door { secret, pages };
+    link::open(listener, door, move |heard| hears.window(heard)).unwrap();
+    let mut window = window::Window::at(port, None).unwrap();
+    window.greet("secret", None);
+    ask(&device, 12_000);
+
+    let line = r#"{"do":"play"}"#;
+    let said = owner
+        .ask(|song| dawai::outside::answer(song, line))
+        .unwrap();
+    assert!(said.contains(r#""heard":false"#), "{said}");
+    assert!(silent(&ask(&device, 5_000)));
+
+    window.asks(serde_json::json!({"is": "play"}));
+    until("the window's Play is heard", || !silent(&ask(&device, 480)));
+    assert!(owner.ask(|song| song.sounding().is_heard).unwrap());
 }

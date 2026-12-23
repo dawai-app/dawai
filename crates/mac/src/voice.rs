@@ -190,8 +190,9 @@ pub(crate) fn connect() -> (Voice, Hands, Arc<Rest>) {
 }
 
 impl Voice {
-    /// Takes over whatever was handed over last, on a device with this rate.
-    pub fn take(&mut self, rate: u32) {
+    /// Takes over whatever was handed over last, on a device with this rate. What it replaces fades out, if the device has
+    /// been `playing`. While that only gets silence yet, nobody has heard it there, so nothing has to fade.
+    pub fn take(&mut self, rate: u32, playing: bool) {
         // Each can send two back.
         while self.old.slots() >= 2
             && let Ok(new) = self.next.pop()
@@ -202,7 +203,7 @@ impl Voice {
             let Some(was) = self.now.replace(new) else {
                 continue;
             };
-            if was.has_begun() && was.rate == rate && was.loud > 0.0 {
+            if playing && was.has_begun() && was.rate == rate && was.loud > 0.0 {
                 self.leaves = Some(was);
             } else {
                 self.give_back(was);
