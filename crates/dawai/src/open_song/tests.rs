@@ -33,8 +33,9 @@ fn matters(landed: &Landed) -> bool {
 /// How often each way of landing something had notes or points in it.
 type Counts = BTreeMap<&'static str, u64>;
 
-/// About a second's worth. `checks/deep/song-open-random-sessions` runs many more.
-const USUAL: u64 = 6;
+/// Enough to have tried everything, whichever seed they start from. With fewer, that's luck, so it isn't asked.
+/// `checks/deep/song-open-random-sessions` runs many more.
+const FULL: u64 = 10;
 
 fn session(seed: u64, counts: &mut Counts) {
     let mut dice = Dice::new(seed.wrapping_mul(0xd1342543de82ef95));
@@ -114,19 +115,29 @@ fn session(seed: u64, counts: &mut Counts) {
 
 #[test]
 fn whatever_makes_something_land_the_translator_is_told() {
+    sessions(6, 2);
+}
+
+#[test]
+#[ignore = "checks/full/tests-in-full runs it"]
+fn whatever_makes_something_land_the_translator_is_told_in_full() {
+    sessions(1, FULL);
+}
+
+fn sessions(from: u64, usual: u64) {
     let from_outside = |name, usual| {
         let given = std::env::var(name).ok();
         given.map_or(usual, |n| n.parse::<u64>().expect("a number"))
     };
-    let first = from_outside("DAWAI_SEED", 1);
-    let sessions = from_outside("DAWAI_SESSIONS", USUAL);
+    let first = from_outside("DAWAI_SEED", from);
+    let sessions = from_outside("DAWAI_SESSIONS", usual);
     let mut counts = Counts::new();
     for seed in first..first + sessions {
         println!("DAWAI_SEED={seed} DAWAI_SESSIONS=1");
         session(seed, &mut counts);
     }
     println!("{counts:?}");
-    if first == 1 && sessions >= USUAL {
+    if sessions >= FULL {
         for way in [
             "an edit",
             "an undo",

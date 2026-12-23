@@ -233,3 +233,12 @@ fn a_stutter_repeats_what_it_has_when_the_song_stands_still() {
     let longest = 12 * 48_000;
     assert!((240..60_000).all(|i| sound[longest + i] == i as f32));
 }
+
+/// The LFO's own test plays it for a minute.
+#[test]
+#[ignore = "checks/full/tests-in-full runs it"]
+fn an_lfo_never_drifts_in_full() {
+    let lfo = Try::node("lfo").set("cycle", 4.0);
+    let long = lfo.play(1200.0).control; // ten minutes
+    assert_near(*long.last().unwrap(), 0.0);
+}
