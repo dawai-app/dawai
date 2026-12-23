@@ -1,0 +1,611 @@
+//! Files whose sound is known, because it's worked out from its place alone. Those in `files/` were made by `make.py`.
+//! To try one of your own, and see how long it takes: `cargo run --release -p sound-files --example look -- <file>`
+use sound_files::{Kind, SoundFile, Unreadable};
+use std::ops::ControlFlow;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
+
+type Sound = Box<[[f32; 2]]>;
+
+/// How many frames the files in `files/` have.
+const FRAMES: usize = 5_000;
+
+/// The same as in `files/make.py`.
+fn level(i: usize, channel: usize) -> i32 {
+    let turn = ((300 + 200 * channel) * i + i * i / (4 << channel)) % 65_536;
+    turn.min(65_536 - turn) as i32 - 16_384
+}
+
+fn wanted(i: usize, channel: usize) -> f32 {
+    level(i, channel) as f32 / 32_768.0
+}
+
+fn made(name: &str) -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/files")
+        .join(name)
+}
+
+/// A file that's gone again after the test.
+struct Scratch(PathBuf);
+
+impl Scratch {
+    fn new(bytes: &[u8]) -> Scratch {
+        Scratch::named("x", bytes)
+    }
+
+    fn named(name: &str, bytes: &[u8]) -> Scratch {
+        static NEXT: AtomicU32 = AtomicU32::new(0);
+        let next = NEXT.fetch_add(1, Ordering::Relaxed);
+        let path =
+            std::env::temp_dir().join(format!("sound-files-{}-{next}.{name}", std::process::id()));
+        std::fs::write(&path, bytes).unwrap();
+        Scratch(path)
+    }
+}
+
+impl Drop for Scratch {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_file(&self.0);
+    }
+}
+
+fn all(path: &Path) -> Result<Sound, Unreadable> {
+    let file = SoundFile::open(path)?;
+    let frames = file.frames;
+    let sound = file.read(|_| ControlFlow::Continue(()))?;
+    assert_eq!(
+        sound.len() as u64,
+        frames,
+        "read gives as many as open said"
+    );
+    Ok(sound)
+}
+
+fn read(bytes: &[u8]) -> Result<Sound, Unreadable> {
+    all(&Scratch::new(bytes).0)
+}
+
+fn said(bytes: &[u8]) -> String {
+    match read(bytes) {
+        Ok(sound) => format!("{} frames", sound.len()),
+        Err(why) => why.to_string(),
+    }
+}
+
+#[derive(Clone, Copy)]
+struct Form {
+    /// 1 is whole numbers, 3 is floats.
+    tag: u16,
+    bits: u16,
+    channels: u16,
+}
+
+const PLAIN: Form = Form {
+    tag: 1,
+    bits: 16,
+    channels: 2,
+};
+
+fn part(name: &[u8; 4], inside: &[u8]) -> Vec<u8> {
+    let mut bytes = name.to_vec();
+    bytes.extend((inside.len() as u32).to_le_bytes());
+    bytes.extend(inside);
+    bytes.resize(bytes.len().next_multiple_of(2), 0);
+    bytes
+}
+
+fn part_big(name: &[u8; 4], inside: &[u8]) -> Vec<u8> {
+    let mut bytes = part(name, inside);
+    bytes[4..8].copy_from_slice(&(inside.len() as u32).to_be_bytes());
+    bytes
+}
+
+fn wav(form: Form, sound: &[u8], after: &[u8]) -> Vec<u8> {
+    let frame = form.channels * form.bits / 8;
+    let mut about = Vec::new();
+    about.extend(form.tag.to_le_bytes());
+    about.extend(form.channels.to_le_bytes());
+    about.extend(44_100u32.to_le_bytes());
+    about.extend((44_100 * u32::from(frame)).to_le_bytes());
+    about.extend(frame.to_le_bytes());
+    about.extend(form.bits.to_le_bytes());
+    let inside = [
+        b"WAVE".to_vec(),
+        part(b"fmt ", &about),
+        part(b"data", sound),
+        after.to_vec(),
+    ];
+    part(b"RIFF", &inside.concat())
+}
+
+/// Where a file from `wav` keeps the length of its sound.
+const LENGTH: std::ops::Range<usize> = 40..44;
+
+/// 16-bit sound, for a WAV.
+fn plain(frames: usize, channels: usize) -> Vec<u8> {
+    let each = (0..frames).flat_map(|i| (0..channels).map(move |c| level(i, c) as i16));
+    each.flat_map(i16::to_le_bytes).collect()
+}
+
+/// An AIFF at 44,100, whose rate is a float of 80 bits.
+fn aiff(bits: u16, channels: u16, sound: &[u8], frames: u32, after: &[u8]) -> Vec<u8> {
+    let mut about = channels.to_be_bytes().to_vec();
+    about.extend(frames.to_be_bytes());
+    about.extend(bits.to_be_bytes());
+    about.extend([0x40, 0x0e, 0xac, 0x44, 0, 0, 0, 0, 0, 0]);
+    let sound = [&[0; 8], sound].concat();
+    let inside = [
+        b"AIFF".to_vec(),
+        part_big(b"COMM", &about),
+        part_big(b"SSND", &sound),
+        after.to_vec(),
+    ];
+    part_big(b"FORM", &inside.concat())
+}
+
+#[track_caller]
+fn assert_exact(sound: &[[f32; 2]], wanted: impl Fn(usize) -> [f32; 2]) {
+    for (i, frame) in sound.iter().enumerate() {
+        assert_eq!(*frame, wanted(i), "frame {i}");
+    }
+}
+
+fn stereo(i: usize) -> [f32; 2] {
+    [wanted(i, 0), wanted(i, 1)]
+}
+
+/// How far a sound is from what it was made from, as a part of its size, when it's moved by some frames.
+fn distance(sound: &[[f32; 2]], right: usize, moved: isize) -> f64 {
+    let (mut apart, mut size) = (0.0, 0.0);
+    for i in 200..FRAMES - 200 {
+        let there = sound[(i as isize + moved) as usize];
+        for (side, channel) in [(0, 0), (1, right)] {
+            let wanted = f64::from(wanted(i, channel));
+            apart += (f64::from(there[side]) - wanted).powi(2);
+            size += wanted * wanted;
+        }
+    }
+    (apart / size).sqrt()
+}
+
+#[test]
+fn wavs_match_exactly() {
+    let sound = read(&wav(PLAIN, &plain(3_000, 2), &[])).unwrap();
+    assert_eq!(sound.len(), 3_000);
+    assert_exact(&sound, stereo);
+
+    let small: Vec<u8> = (0..=255).collect();
+    let sound = read(&wav(
+        Form {
+            bits: 8,
+            channels: 1,
+            ..PLAIN
+        },
+        &small,
+        &[],
+    ))
+    .unwrap();
+    assert_exact(&sound, |i| [(i as f32 - 128.0) / 128.0; 2]);
+
+    let deep = |i: usize| (level(i, 0) * 512 + i as i32 % 501).clamp(-8_388_608, 8_388_607);
+    let bytes: Vec<u8> = (0..3_000)
+        .flat_map(|i| deep(i).to_le_bytes()[..3].to_vec())
+        .collect();
+    let sound = read(&wav(
+        Form {
+            bits: 24,
+            channels: 1,
+            ..PLAIN
+        },
+        &bytes,
+        &[],
+    ))
+    .unwrap();
+    assert_exact(&sound, |i| [deep(i) as f32 / 8_388_608.0; 2]);
+}
+
+#[test]
+fn floats_keep_what_is_too_loud_and_lose_what_is_not_a_number() {
+    let values = [0.1, -3.5, f32::NAN, f32::INFINITY, 1.0e-20, 1.25];
+    let bytes: Vec<u8> = values.into_iter().flat_map(f32::to_le_bytes).collect();
+    let form = Form {
+        tag: 3,
+        bits: 32,
+        channels: 1,
+    };
+    let sound = read(&wav(form, &bytes, &[])).unwrap();
+    assert_eq!(*sound, [0.1, -3.5, 0.0, 0.0, 1.0e-20, 1.25].map(|v| [v; 2]));
+}
+
+#[test]
+fn aiffs_match_exactly() {
+    let bytes: Vec<u8> = (0..3_000)
+        .flat_map(|i| [level(i, 0), level(i, 1)])
+        .flat_map(|v| (v as i16).to_be_bytes())
+        .collect();
+    let sound = read(&aiff(16, 2, &bytes, 3_000, &[])).unwrap();
+    assert_eq!(sound.len(), 3_000);
+    assert_exact(&sound, stereo);
+
+    let deep = |i: usize| level(i, 0) * 256 + i as i32 % 251;
+    let bytes: Vec<u8> = (0..3_000)
+        .flat_map(|i| deep(i).to_be_bytes()[1..].to_vec())
+        .collect();
+    let sound = read(&aiff(24, 1, &bytes, 3_000, &[])).unwrap();
+    assert_exact(&sound, |i| [deep(i) as f32 / 8_388_608.0; 2]);
+}
+
+#[test]
+fn flacs_and_lossless_m4as_match_exactly() {
+    for (name, kind) in [("stereo-16.flac", Kind::Flac), ("lossless.m4a", Kind::M4a)] {
+        let file = SoundFile::open(&made(name)).unwrap();
+        assert_eq!(
+            (file.kind, file.rate, file.frames, file.channels),
+            (kind, 44_100, FRAMES as u64, 2),
+            "{name}"
+        );
+        assert_exact(&all(&made(name)).unwrap(), stereo);
+    }
+    let sound = all(&made("mono-24.flac")).unwrap();
+    assert_eq!(sound.len(), FRAMES);
+    assert_exact(&sound, |i| {
+        [(level(i, 0) * 256 + i as i32 % 251) as f32 / 8_388_608.0; 2]
+    });
+}
+
+/// The encoder's silence is taken off both ends, so a loop stays a loop.
+#[test]
+fn mp3s_and_m4as_start_and_end_in_the_right_place() {
+    for (name, right) in [("stereo.mp3", 1), ("mono.mp3", 0), ("aac.m4a", 1)] {
+        let sound = all(&made(name)).unwrap();
+        assert_eq!(sound.len(), FRAMES, "{name}");
+        let best = (-100..=100)
+            .min_by(|a, b| distance(&sound, right, *a).total_cmp(&distance(&sound, right, *b)));
+        let here = distance(&sound, right, 0);
+        println!("{name}: {:.1} % from what it was made from", 100.0 * here);
+        assert_eq!(best, Some(0), "{name}");
+        assert!(here < 0.15, "{name}: {here}");
+    }
+}
+
+/// Without a header the length is counted, not guessed from the first packets. It has the encoder's silence in it.
+#[test]
+fn an_mp3_that_does_not_say_its_length_is_counted() {
+    let bytes = std::fs::read(made("no-length.mp3")).unwrap();
+    let whole = all(&made("no-length.mp3")).unwrap();
+    // 5,000 frames, and the encoder's 1,105 before them, take this many packets of 1,152.
+    assert_eq!(whole.len(), 6 * 1_152);
+    let best =
+        (900..1_300).min_by(|a, b| distance(&whole, 1, *a).total_cmp(&distance(&whole, 1, *b)));
+    assert_eq!(best, Some(1_105));
+
+    // Tags around it change nothing: a cover before, a title in 16-bit letters and one of the old sort after.
+    let tag = |inside: &[u8]| {
+        [
+            b"ID3\x03\0\0\0\0",
+            &[(inside.len() >> 7) as u8, inside.len() as u8 & 127][..],
+            inside,
+        ]
+        .concat()
+    };
+    let cover = tag(&[0xff; 700]);
+    let title = tag(b"TIT2\0\0\0\x0b\0\0\x01\xff\xfeA\0B\0C\0D\0");
+    let old = [&b"TAG"[..], &[b' '; 125]].concat();
+    assert_eq!(
+        read(&[&cover[..], &[0; 50], &bytes, &title, &old].concat()).unwrap(),
+        whole
+    );
+}
+
+/// A guess from the first packets would be far too short here: they're much bigger than the silent ones that follow.
+#[test]
+fn an_mp3_that_gets_quieter_is_not_cut_off() {
+    let bytes = std::fs::read(made("no-length.mp3")).unwrap().repeat(4);
+    let silent = [&[0xff, 0xfb, 0x10, 0x44][..], &[0; 100]].concat();
+    let sound = read(&[bytes, silent.repeat(200)].concat()).unwrap();
+    assert_eq!(sound.len(), (4 * 6 + 200) * 1_152);
+}
+
+#[test]
+fn one_channel_goes_to_both_sides_and_of_many_the_first_two_are_used() {
+    let sound = read(&wav(
+        Form {
+            channels: 1,
+            ..PLAIN
+        },
+        &plain(500, 1),
+        &[],
+    ))
+    .unwrap();
+    assert_exact(&sound, |i| [wanted(i, 0); 2]);
+
+    let four = Scratch::new(&wav(
+        Form {
+            channels: 4,
+            ..PLAIN
+        },
+        &plain(500, 4),
+        &[],
+    ));
+    assert_eq!(SoundFile::open(&four.0).unwrap().channels, 4);
+    assert_exact(&all(&four.0).unwrap(), stereo);
+
+    assert_eq!(SoundFile::open(&made("six-16.flac")).unwrap().channels, 6);
+    assert_exact(&all(&made("six-16.flac")).unwrap(), stereo);
+}
+
+fn sampler(loops: &[[u32; 3]]) -> Vec<u8> {
+    let mut inside = [0u32; 9];
+    inside[7] = loops.len() as u32;
+    let mut all = inside.to_vec();
+    all.extend(
+        loops
+            .iter()
+            .flat_map(|&[how, from, to]| [0, how, from, to, 0, 0]),
+    );
+    part(
+        b"smpl",
+        &all.into_iter()
+            .flat_map(u32::to_le_bytes)
+            .collect::<Vec<_>>(),
+    )
+}
+
+fn marks(how: u16) -> Vec<u8> {
+    let mut marks = 3u16.to_be_bytes().to_vec();
+    for (id, place, name) in [(1u16, 5u32, "a"), (2, 100, "from"), (3, 400, "to!")] {
+        marks.extend(id.to_be_bytes());
+        marks.extend(place.to_be_bytes());
+        marks.push(name.len() as u8);
+        marks.extend(name.bytes());
+        marks.resize(marks.len().next_multiple_of(2), 0);
+    }
+    let numbers = [how, 2, 3, 0, 0, 0];
+    let instrument: Vec<u8> = [0; 8]
+        .into_iter()
+        .chain(numbers.into_iter().flat_map(u16::to_be_bytes))
+        .collect();
+    [part_big(b"MARK", &marks), part_big(b"INST", &instrument)].concat()
+}
+
+#[test]
+fn loops_come_from_wavs_and_aiffs() {
+    let of = |bytes: &[u8]| SoundFile::open(&Scratch::new(bytes).0).unwrap().loops;
+    let with = |loops: &[[u32; 3]]| of(&wav(PLAIN, &plain(500, 2), &sampler(loops)));
+    // A WAV names the last frame that's played, so the one after it is the end.
+    assert_eq!(with(&[[0, 100, 399]]), Some((100, 400)));
+    assert_eq!(
+        with(&[[1, 0, 50], [0, 100, 399]]),
+        Some((100, 400)),
+        "one that goes back and forth is passed over"
+    );
+    assert_eq!(
+        with(&[[0, 100, 500]]),
+        Some((100, 500)),
+        "some programs write one too many"
+    );
+    for wrong in [&[][..], &[[0, 400, 100]], &[[0, 600, 700]]] {
+        assert_eq!(with(wrong), None);
+    }
+    let sound = vec![0; 1_000];
+    assert_eq!(of(&aiff(16, 1, &sound, 500, &marks(1))), Some((100, 400)));
+    assert_eq!(of(&aiff(16, 1, &sound, 500, &marks(0))), None);
+    assert_eq!(of(&aiff(16, 1, &sound, 500, &[])), None);
+}
+
+/// Recorders and streams write 0 or the most there can be for a length they don't know.
+#[test]
+fn a_wav_with_no_length_goes_to_the_end_of_the_file() {
+    for length in [0, u32::MAX, u32::MAX - 36, 0x7fff_ffff, 0x7fff_f000] {
+        for whole in [0, 36, u32::MAX] {
+            let mut bytes = wav(PLAIN, &plain(3_000, 2), &[]);
+            bytes[LENGTH].copy_from_slice(&length.to_le_bytes());
+            bytes[4..8].copy_from_slice(&whole.to_le_bytes());
+            bytes.push(7); // part of a frame
+            let sound = read(&bytes).unwrap_or_else(|why| panic!("{length:#x}, {whole:#x}: {why}"));
+            assert_eq!(sound.len(), 3_000);
+            assert_exact(&sound, stereo);
+        }
+    }
+}
+
+#[test]
+fn what_follows_the_sound_is_left_alone() {
+    let words = part(b"LIST", b"INFOISFT\x06\0\0\0dawai\0");
+    for after in [&words[..], b"some junk", &[0xff; 999]] {
+        let mut bytes = wav(PLAIN, &plain(3_000, 2), &[]);
+        bytes.extend(after);
+        assert_exact(&read(&bytes).unwrap(), stereo);
+    }
+    // The length of the whole can also be wrong when the sound's own is right.
+    let mut bytes = wav(PLAIN, &plain(3_000, 2), &words);
+    bytes[4..8].copy_from_slice(&9u32.to_le_bytes());
+    assert_eq!(read(&bytes).unwrap().len(), 3_000);
+    // Tags of the two sorts that go at the end, the second with a picture that looks like sound.
+    let old = [&b"TAG"[..], &[b' '; 125]].concat();
+    let picture = [0xff, 0xfb, 0x90, 0].repeat(300);
+    let ends = |flags: u8| {
+        [
+            &b"APETAGEX\xd0\x07\0\0"[..],
+            &1_232u32.to_le_bytes(),
+            &[1, 0, 0, 0, 0, 0, 0, flags],
+            &[0; 8],
+        ]
+        .concat()
+    };
+    let newer = [ends(0xa0), picture, ends(0x80)].concat();
+    for name in ["stereo-16.flac", "stereo.mp3", "no-length.mp3"] {
+        let bytes = std::fs::read(made(name)).unwrap();
+        for after in [&old, &newer, &[&newer[..], &old].concat()] {
+            let same = read(&[&bytes[..], after].concat()).unwrap() == all(&made(name)).unwrap();
+            assert!(same, "{name}");
+        }
+    }
+    for name in ["stereo.mp3", "lossless.m4a"] {
+        let bytes = std::fs::read(made(name)).unwrap();
+        let same = read(&[&bytes[..], b"\0\0\0\x0cjunk1234"].concat()).unwrap()
+            == all(&made(name)).unwrap();
+        assert!(same, "{name}");
+    }
+}
+
+#[test]
+fn a_name_means_nothing() {
+    let wrong = Scratch::named("mp3", &wav(PLAIN, &plain(100, 2), &[]));
+    assert_eq!(SoundFile::open(&wrong.0).unwrap().kind, Kind::Wav);
+    let not = Scratch::named("wav", b"Dear diary, today I made a song about frogs.");
+    let why = SoundFile::open(&not.0).err().unwrap().to_string();
+    assert_eq!(
+        why,
+        "This isn't a sound file dawai can read. It reads WAV, AIFF, FLAC, MP3 and M4A."
+    );
+}
+
+#[test]
+fn what_cannot_be_read_says_why() {
+    let cut = &wav(PLAIN, &plain(44_100, 2), &[])[..100_000];
+    let mut huge = wav(PLAIN, &plain(10, 2), &[]);
+    huge[LENGTH].copy_from_slice(&0x7000_0000u32.to_le_bytes());
+    let mut odd = wav(PLAIN, &plain(10, 2), &[]);
+    odd[20..22].copy_from_slice(&0x55u16.to_le_bytes());
+    let mut flac = std::fs::read(made("stereo-16.flac")).unwrap();
+    let middle = flac.len() / 2;
+    flac[middle] ^= 16;
+    let letters: Vec<u8> = "\u{feff}Frogs"
+        .encode_utf16()
+        .flat_map(u16::to_le_bytes)
+        .collect();
+    for (bytes, wanted) in [
+        (&b""[..], "There's no sound in this file."),
+        (&wav(PLAIN, &[], &[]), "There's no sound in this file."),
+        (
+            &wav(PLAIN, &[], &part(b"LIST", b"INFO")),
+            "There's no sound in this file.",
+        ),
+        (
+            cut,
+            "This file is cut short or damaged: only the first 0.6 s can be read.",
+        ),
+        (
+            &huge,
+            "This file is cut short or damaged: only the first 0.0 s can be read.",
+        ),
+        (&odd, "This is a WAV, but of a sort dawai can't read"),
+        (&flac, "This file is damaged"),
+        (&letters, "This isn't a sound file"),
+        (b"RIFF", "This isn't a sound file"),
+        (b"\xff\xfb\x90\x00", "This isn't a sound file"),
+    ] {
+        let said = said(bytes);
+        assert!(said.starts_with(wanted), "{said:?} should be {wanted:?}");
+    }
+    let gone = SoundFile::open(Path::new("/no/such/file.wav"))
+        .err()
+        .unwrap();
+    assert_eq!(gone.to_string(), "The file isn't there.");
+    assert!(matches!(
+        SoundFile::open(&std::env::temp_dir()),
+        Err(Unreadable::NotSound)
+    ));
+
+    for name in ["stereo-16.flac", "stereo.mp3", "aac.m4a", "lossless.m4a"] {
+        let bytes = std::fs::read(made(name)).unwrap();
+        let said = said(&bytes[..bytes.len() * 2 / 3]);
+        assert!(said.starts_with("This file is cut short"), "{name}: {said}");
+    }
+}
+
+/// 68 billion frames would take 550 GB. It's only believed as far as the file could hold it.
+#[test]
+fn a_huge_length_in_a_small_file_takes_no_memory() {
+    let mut bytes = std::fs::read(made("stereo-16.flac")).unwrap();
+    // The last 36 bits before the sum of the whole sound.
+    bytes[21] |= 0x0f;
+    bytes[22..26].fill(0xff);
+    let file = Scratch::new(&bytes);
+    assert_eq!(SoundFile::open(&file.0).unwrap().frames, (1 << 36) - 1);
+    assert!(matches!(all(&file.0), Err(Unreadable::CutShort(Some(_)))));
+}
+
+#[test]
+fn reading_says_how_far_it_is_and_can_be_stopped() {
+    let file = Scratch::new(&wav(PLAIN, &plain(44_100, 2), &[]));
+    let mut heard = Vec::new();
+    let sound = SoundFile::open(&file.0).unwrap().read(|done| {
+        heard.push(done);
+        ControlFlow::Continue(())
+    });
+    assert!(sound.is_ok() && heard.is_sorted() && heard.len() > 20);
+    assert_eq!((heard[0], heard[heard.len() - 1]), (0, 44_100));
+
+    let mut calls = 0;
+    let stopped = SoundFile::open(&file.0).unwrap().read(|done| {
+        calls += 1;
+        if done > 10_000 {
+            ControlFlow::Break(())
+        } else {
+            ControlFlow::Continue(())
+        }
+    });
+    assert!(matches!(stopped, Err(Unreadable::Stopped)) && calls < 15);
+}
+
+/// Files with a few bytes changed or the end gone. Any answer will do, but there has to be one, and what's read has to
+/// be numbers. For more of them: `ROUNDS=20000 cargo test --release -p sound-files damage`.
+#[test]
+fn no_damage_crashes_it() {
+    let mut files: Vec<(String, Vec<u8>)> = [
+        "stereo-16.flac",
+        "stereo.mp3",
+        "no-length.mp3",
+        "aac.m4a",
+        "lossless.m4a",
+    ]
+    .map(|name| (name.into(), std::fs::read(made(name)).unwrap()))
+    .into();
+    files.push((
+        "wav".into(),
+        wav(PLAIN, &plain(400, 2), &sampler(&[[0, 1, 9]])),
+    ));
+    files.push(("aiff".into(), aiff(16, 1, &[1; 800], 400, &marks(1))));
+    let mut state = 195u64;
+    let mut random = |below: usize| {
+        state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        (state >> 33) as usize % below
+    };
+    let rounds = std::env::var("ROUNDS").map_or(100, |rounds| rounds.parse().unwrap());
+    for (name, good) in files {
+        let (mut read_well, mut refused) = (0, 0);
+        for round in 0..rounds {
+            let mut bytes = good.clone();
+            // Half the time near the start, where the lengths are. An M4A has them at its end.
+            let near = if round % 2 == 0 {
+                bytes.len()
+            } else {
+                bytes.len().min(120)
+            };
+            for _ in 0..1 + random(4) {
+                let place = if name.ends_with("m4a") && round % 4 < 2 {
+                    bytes.len() - 1 - random(800)
+                } else {
+                    random(near)
+                };
+                bytes[place] = [0, 0xff, 0x7f, random(256) as u8][random(4)];
+            }
+            if random(4) == 0 {
+                bytes.truncate(random(bytes.len()));
+            }
+            match read(&bytes) {
+                Ok(sound) => {
+                    assert!(sound.iter().flatten().all(|value| value.is_finite()));
+                    read_well += 1;
+                }
+                Err(_) => refused += 1,
+            }
+        }
+        println!("{name}: {read_well} read, {refused} refused");
+    }
+}
