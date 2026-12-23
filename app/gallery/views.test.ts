@@ -147,6 +147,47 @@ test("the ruler: a bar, a beat, a section, the ends, and a click", async () => {
   assert.match((await at.textContent())!, /^33\./);
 });
 
+const cut = (page: Page, to?: string) => page.evaluate((t) => (window as unknown as { cutSound: (t?: string) => void }).cutSound(t), to);
+
+test("the sound is lost partway: launched clips go dark, a drag stops counting, and the keyboard's place comes back", async () => {
+  const { page, faults } = await open("view=Clips&state=clips"), lit = page.locator(".tile.playing, .launch.playing");
+  assert.equal(await lit.count(), 5);
+  const knob = page.locator(".macros [aria-label=Energy]"), box = (await knob.boundingBox())!, reached = () => page.evaluate(() => (window as unknown as { reached: () => number }).reached());
+  await knob.focus();
+  await page.mouse.move(box.x + 30, box.y + 30);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 30, box.y + 20);
+  const before = await reached();
+  assert.ok(before > 0);
+  await cut(page, "lost");
+  await page.getByText("Reconnecting to the sound").waitFor();
+  await page.mouse.move(box.x + 30, box.y - 20, { steps: 5 });
+  await page.mouse.up();
+  assert.equal(await reached(), before);
+  assert.equal(await lit.count(), 0);
+  assert.equal(await page.getByRole("button", { name: /playing/, includeHidden: true }).count(), 0);
+  await page.keyboard.press("1");
+  assert.equal(await page.locator(".launch.playing").count(), 0, "in Song too");
+  await cut(page);
+  await page.locator(".landing").first().waitFor();
+  assert.equal(await page.locator(".launch.playing").count(), 5);
+  assert.equal((await focused(page)).name, "Energy");
+  // Once more, but the keyboard moves on meanwhile: it isn't pulled back.
+  await cut(page, "stopped");
+  await page.getByRole("tab", { name: "Master" }).focus();
+  await cut(page);
+  await page.locator(".landing").first().waitFor();
+  assert.equal((await focused(page)).name, "Master");
+  assert.deepEqual(faults, []);
+});
+
+test("a launched clip that can't be heard isn't lit, and says why", async () => {
+  const { page } = await open("view=Clips&state=trouble");
+  assert.equal(await page.locator(".tile.playing").count(), 1);
+  await page.getByRole("button", { name: "Sixteens, Hats, playing, muted" }).waitFor();
+  await page.getByRole("button", { name: "Four chords, Chords, playing, not soloed" }).waitFor();
+});
+
 test("when the sound stops: nothing looks like it plays, nothing changes, and it can be started again", async () => {
   const { page, faults } = await open("view=Clips&state=stopped");
   await page.waitForFunction(() => document.querySelector(".position")?.textContent === "21.2"); // where it was

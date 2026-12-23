@@ -88,6 +88,9 @@ export interface Act {
 /** How the window and the part that plays are getting on, when it isn't well. Shown after half a second, so a blink isn't seen. */
 export type Trouble = "lost" | "starting" | "stopped";
 
+/** Why a track can't be heard, whatever is playing on it. */
+export const unheard = (t: Track) => (t.muted ? "muted" : t.hushed ? "not soloed" : undefined);
+
 export const sounding = (t: Track, beat: number) => {
   if (t.muted || t.hushed || t.launched === "stopped") return undefined;
   return typeof t.launched === "number" ? t.clips[t.launched] : t.placed.find((p) => beat >= p.from && beat < p.from + p.beats)?.clip;

@@ -41,6 +41,7 @@ Made with those controls in [app/views](../app/views/window.tsx), with made-up s
 - **Sound:** cables from the selected track's macros are bright, the others faint. Selected is a pale bar beside the track.
 - **Drums** are edited as steps, everything else as notes.
 - **Soloing** makes the other tracks look silent. The top bar says "Only Kick is heard", with "Clear solo".
+- **A launched clip that can't be heard** isn't lit. Its line still moves, and it says "Muted" or "Not soloed".
 - **When it's very full:** long names end in "…", waiting changes that don't fit are counted, such as "5 more", and lists scroll.
 
 **When something's wrong with the whole window:**

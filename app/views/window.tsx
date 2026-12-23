@@ -1,12 +1,14 @@
 // The whole window: the frame, one of the three views in it, and the keys that work everywhere.
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "../look/index.ts";
 import { AgentsPanel, Frame, Macros, Road, SoundTrouble, TopBar, changeRow, type Panel } from "./frame.tsx";
 import type { Act, Now, Song, Tab, Trouble, View } from "./model.ts";
 import { ClipsView, SongView, SoundView } from "./views.tsx";
 import "./views.css";
 
-export function Window({ trouble, act, first = {}, ...live }: {
+const NOTHING = () => {};
+
+export function Window({ trouble, first = {}, ...live }: {
   song: Song;
   now: Now;
   act: Act;
@@ -25,8 +27,24 @@ export function Window({ trouble, act, first = {}, ...live }: {
 
   const lastBeat = useRef(live.now.beat()); // so the position stays put
   if (!trouble) lastBeat.current = live.now.beat();
-  const song = useMemo(() => (trouble ? { ...live.song, tracks: live.song.tracks.map((t) => ({ ...t, hushed: true })), people: live.song.people.filter((p) => p.shape === 0) } : live.song), [live.song, trouble]);
+  const song = useMemo(() => (trouble ? { ...live.song, tracks: live.song.tracks.map((t) => ({ ...t, hushed: true, launched: undefined, waiting: undefined })), people: live.song.people.filter((p) => p.shape === 0) } : live.song), [live.song, trouble]);
   const now = useMemo<Now>(() => (trouble ? { ...live.now, playing: false, beat: () => lastBeat.current, meter: () => () => 0 } : live.now), [live.now, trouble]);
+
+  // Nothing reaches the song meanwhile, not even from a drag that was already under way.
+  const act = useMemo<Act>(() => (trouble ? { ...(Object.fromEntries(Object.keys(live.act).map((k) => [k, NOTHING])) as unknown as Act), startSound: live.act.startSound } : live.act), [live.act, trouble]);
+
+  // Switching a part off takes the keyboard out of it. It goes back when the part does, unless it's been used elsewhere.
+  const wasAt = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const at = document.activeElement as HTMLElement | null;
+    if (trouble) {
+      if (at?.closest("[inert]")) wasAt.current = at;
+      return;
+    }
+    const back = wasAt.current;
+    wasAt.current = null;
+    if (back?.isConnected && at === document.body) back.focus({ focusVisible: true } as FocusOptions);
+  }, [trouble]);
 
   // What's sounding can change at each beat, so the views look again then. Everything that moves in between is drawn.
   const [, look] = useState(0), last = useRef(-1);

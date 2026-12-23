@@ -4,7 +4,7 @@ import {
   Blank, Box, Button, Cable, ClipTile, Drawing, Launch, Level, Mute, Solo, colours, drawGrid, drawNotes, drawPlayhead, letters, trackPaint, trackVars, useArrows, type Point,
 } from "../look/index.ts";
 import { Automation, Editor, Fills, Notes, NoteTools, Patch } from "./editor.tsx";
-import { pitches, sounding, type Act, type Clip, type Now, type Song, type Tab, type Track } from "./model.ts";
+import { pitches, sounding, unheard, type Act, type Clip, type Now, type Song, type Tab, type Track } from "./model.ts";
 
 export interface ViewProps { song: Song; now: Now; act: Act; selected?: string; onSelect: (track: string) => void; tab: Tab; onTab: (tab: Tab) => void }
 
@@ -85,7 +85,7 @@ function SongTrack({ song, now, act, track: t, range, open, onOpen }: { song: So
         <div className="head">
           <button type="button" className="track-name" aria-expanded={open} onClick={onOpen}>{t.name}</button>
           <div className="launches" role="group" aria-label={`${t.name} clips`} {...arrows}>
-            {t.clips.slice(0, 3).map((c, i) => c && <Launch key={i} track={t.colour} label={`Launch ${c.name}`} playing={playing === i} waiting={t.waiting?.slot === i} onPress={() => act.launch(t.id, i)}>{i + 1}</Launch>)}
+            {t.clips.slice(0, 3).map((c, i) => c && <Launch key={i} track={t.colour} label={`Launch ${c.name}`} playing={playing === i} unheard={unheard(t)} waiting={t.waiting?.slot === i} onPress={() => act.launch(t.id, i)}>{i + 1}</Launch>)}
           </div>
           <Level along="right" name={`${t.name} level`} value={t.level} text={t.levelText} meter={now.meter(t.id)} muted={t.muted} clipped={t.clipped} onSeen={() => act.seen(t.id)} onTurn={(v) => act.level(t.id, v)} />
         </div>
@@ -180,7 +180,7 @@ export function ClipsView(p: ViewProps & { openSlot: number; onSlot: (slot: numb
           {Array.from({ length: rows }, (_, r) => song.tracks.map((t) => {
             const c = t.clips[r], waits = t.waiting?.slot === r;
             return <ClipTile key={t.id + r} name={c?.name} track={t.colour} trackName={t.name} notes={c?.notes} length={c?.beats} pitches={c && pitches(t, c.notes)} loading={c?.loading} problem={c?.problem} note={c?.note}
-              playing={t.launched === r} at={() => (c ? now.clipAt(t, c) : 0)} open={selected === t.id && openSlot === r}
+              playing={t.launched === r} unheard={unheard(t)} at={() => (c ? now.clipAt(t, c) : 0)} open={selected === t.id && openSlot === r}
               waiting={waits ? t.waiting : t.waiting?.slot === "stop" && t.launched === r ? t.waiting : undefined}
               onPress={() => { onSelect(t.id); p.onSlot(r); if (c) act.launch(t.id, r); }} />;
           }))}
