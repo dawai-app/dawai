@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
 """dawai-tools tools               what dawai tells an agent that connects, and its tools
 dawai-tools call <tool> <JSON>  makes one call and prints the reply. With - for the JSON, it reads standard input
-dawai-tools copy                prints the calls made since the last copy, and the song's outline"""
-import hashlib, http.client, json, os, subprocess, sys, time
+dawai-tools copy                packs the calls made since the last copy, and the song's outline. It says how to print them
+dawai-tools part <copy> <part>  prints one part of a copy, as often as you like"""
+import base64, gzip, hashlib, http.client, json, os, subprocess, sys, time
 from pathlib import Path
 
 PROGRAM = Path(__file__).resolve().with_name("dawai")
 HERE = PROGRAM.with_name(".dawai")
 LOG, KEY, SAYS, DONE = HERE / "log", HERE / "data/agents-key", HERE / "says", HERE / "copied"
+PART = 8000  # characters
 
 
 class NoAnswer(Exception): pass
@@ -87,19 +89,38 @@ def copy():
     names = [x["fields"]["me"] for x in map(json.loads, read(LOG)) if "me" in x["fields"]]
     outline, _ = call("look", json.dumps({"me": names[-1]} if names else {}))
     lines, since = read(LOG), len(read(DONE))
+    text = "\n".join([f"CALLS {since + 1} TO {len(lines)}", *lines[since:], "OUTLINE", outline])
+    # Before packing, because afterwards nobody could see it.
+    if any(secret in text for secret in (KEY.read_text().strip(), "[key]", "127.0.0.1", "/mcp/")):
+        raise NoAnswer("Not packed: dawai's address or key is in it.")
     DONE.write_text("\n".join(lines))
-    return "\n".join([f"CALLS {since + 1} TO {len(lines)}", *lines[since:], "OUTLINE", outline]), 0
+    number = len(list(HERE.parent.glob("copy-*"))) + 1
+    packed = base64.b64encode(gzip.compress(text.encode(), mtime=0)).decode()
+    pieces = [packed[i : i + PART] for i in range(0, len(packed), PART)]
+    count, parts = len(pieces), []
+    for n, piece in enumerate(pieces, 1):
+        lines = [piece[i : i + 100] for i in range(0, len(piece), 100)]
+        parts.append("\n".join([f"COPY {number} PART {n} OF {count} SUM {short(piece)}", *lines, "END OF PART"]))
+    (HERE.parent / f"copy-{number}").write_text("\n\n".join(parts))
+    commands = [f"{sys.argv[0]} part {number} {n + 1}" for n in range(count)]
+    return "\n".join([f"Copy {number} has {count} part{'s' * (count > 1)}. To print it, run each line by itself:", *commands]), 0
+
+
+def part(number, n):
+    file = HERE.parent / f"copy-{number}"
+    parts = file.read_text().split("\n\n") if number.isdigit() and file.exists() else []
+    if not n.isdigit() or not 1 <= int(n) <= len(parts):
+        return f"There's no such part. Copy {number} has {len(parts)}.", 2
+    return parts[int(n) - 1], 0
 
 
 def main(name="", *more):
-    does = {"tools 0": tools, "call 2": call, "copy 0": copy, "start 0": start, "start 1": start}.get(f"{name} {len(more)}")
+    does = {"tools 0": tools, "call 2": call, "copy 0": copy, "part 2": part, "start 0": start, "start 1": start}.get(f"{name} {len(more)}")
     try:
         said, code = does(*more) if does else (__doc__, 2)
     except NoAnswer as e:
         said, code = str(e), 2
     key = KEY.read_text().strip() if KEY.exists() else "[key]"
-    if name == "copy" and (key in said or "[key]" in said):
-        said, code = "Not printed: dawai's key is in it.", 2
     print(said.replace(key, "[key]"))
     return code
 

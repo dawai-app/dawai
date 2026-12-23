@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Plays a fresh agent's calls again, to get its song out of its sandbox: replay <dawai.tar.gz> <test|new> <what `copy` printed> <new folder>
 
-Use the very file the agent had. The one with what was printed has everything `dawai-tools copy` printed in that try, one after the other. It makes before.wav, and a sound file
+Use the very file the agent had. The one with what was printed has every part that `dawai-tools part` printed in that try, in any order. A part can
+be there twice: one that's whole is enough. It makes calls.txt, which can be read, before.wav, and a sound file
 for each copy. It ends with 0 only if every line was copied right and every reply was the same as the agent got."""
-import json, re, subprocess, sys, time
+import base64, gzip, json, re, subprocess, sys, time
 from importlib.machinery import SourceFileLoader
 from pathlib import Path
 
@@ -22,41 +23,68 @@ def ask_for_sound(folder, to):
     return text.splitlines()[had]
 
 
+def unpack(text, short):
+    """What the copies say, or nothing if a part is missing or was changed on the way. Then it says which."""
+    good, bad, counts = {}, set(), {}
+    for found in re.finditer(r"COPY (\d+) PART (\d+) OF (\d+) SUM (\w+)(.*?)END OF PART", text, re.S):
+        copy, part, count = map(int, found.groups()[:3])
+        counts[copy] = count
+        piece = "".join(re.findall(r"[A-Za-z0-9+/=]+", found[5]))
+        if short(piece) == found[4]:
+            good[copy, part] = piece
+        else:
+            bad.add((copy, part))
+    said, wanted = [], [(c, p) for c in range(1, max(counts, default=1) + 1) for p in range(1, counts.get(c, 1) + 1)]
+    for at in wanted:
+        if at not in good:
+            print(f"Copy {at[0]}, part {at[1]} {'was changed on the way' if at in bad else 'is missing'}. Ask for: dawai-tools part {at[0]} {at[1]}")
+    if any(at not in good for at in wanted):
+        return None
+    for copy in sorted(counts):
+        packed = "".join(good[copy, part] for part in range(1, counts[copy] + 1))
+        said.append(gzip.decompress(base64.b64decode(packed)).decode())
+    return "\n".join(said) + "\n"
+
+
 def main(packed, song, printed, folder):
     folder = Path(folder).resolve()
     folder.mkdir()
     subprocess.run(["tar", "-xzf", packed, "-C", folder], check=True)
     sys.dont_write_bytecode = True
     dawai = SourceFileLoader("dawai_tools", str(folder / "dawai-tools")).load_module()
+    text = unpack(Path(printed).read_text(), dawai.short)
+    if text is None:
+        return 1
+    (folder / "calls.txt").write_text(text)
     said, code = dawai.start(*(["new"] if song == "new" else []))
     print(said)
     print("before.wav:", ask_for_sound(folder, folder / "before.wav"))
 
     number, copies, wrong, is_calls = 0, 0, 0, False
-    for text in Path(printed).read_text().splitlines():
-        if begins := re.fullmatch(r"CALLS (\d+) TO (\d+)", text.strip()):
+    for line_read in text.splitlines():
+        if begins := re.fullmatch(r"CALLS (\d+) TO (\d+)", line_read):
             is_calls = True
             if int(begins[1]) != number + 1:
                 wrong += 1
                 print(f"Calls are missing: {number + 1} should come next, and it's {begins[1]}.")
                 number = int(begins[1]) - 1
             until = int(begins[2])
-        elif is_calls and text.strip() == "OUTLINE":
+        elif is_calls and line_read == "OUTLINE":
             is_calls, copies = False, copies + 1
             if number != until:
                 wrong += 1
                 print(f"Calls are missing: the last is {number}, and there should be {until}.")
             print(f"copy-{copies}.wav:", ask_for_sound(folder, folder / f"copy-{copies}.wav"))
-        elif is_calls and text.strip():
+        elif is_calls and line_read:
             number += 1
             try:
-                was = json.loads(text)
+                was = json.loads(line_read)
                 line = was.pop("line")
             except (ValueError, KeyError):
                 was = line = None
             if not was or dawai.short(json.dumps(was)) != line:
                 wrong += 1
-                print(f"Call {number} wasn't copied right, so it wasn't made: {text[:200]}")
+                print(f"Call {number} wasn't copied right, so it wasn't made: {line_read[:200]}")
                 continue
             now, code = dawai.call(was["tool"], json.dumps(was["fields"]))
             if (code, dawai.short(now)) != (was["code"], was["said"]):

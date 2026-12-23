@@ -6,7 +6,7 @@ For the tries in #391 and #394. Not part of dawai, and never merged. **A fresh w
 |---|---|
 | `build` | Makes `dawai.tar.gz`, the one file the helper gets: the program and the two below |
 | `start` | Starts dawai in the helper's sandbox, and says "Ready." |
-| `dawai-tools` | The one command the agent uses. It also keeps a log of the calls, and prints it |
+| `dawai-tools` | The one command the agent uses. It also keeps a log of the calls, and prints it packed |
 | `brief` | Prints the whole message for a try, filled in |
 | `replay` | Ours: plays a try's calls again, to get the same song outside, as sound |
 | `pretend` | A pretend dawai, to try the others on |
@@ -18,7 +18,7 @@ For the tries in #391 and #394. Not part of dawai, and never merged. **A fresh w
 3. **Rehearse** in a Linux ARM sandbox that isn't a helper's: unpack, `start`, `tools`, a `look`, an edit, `copy`, `replay`.
 4. **The coordinator starts a new helper** on opus, whose brief only says to wait. Its title and work item say nothing about the sound: "Try 1", `dawai/try/1`. botgod puts the file at /work/dawai.tar.gz there and compares the sha256. The helper has no GitHub key, and nothing goes round that.
 5. **The coordinator sends it the message** that `tries/brief <try>` prints, as it is.
-6. **After each answer** the helper runs `dawai-tools copy`. The coordinator reads what it printed in the transcript, and sends it to the Player exactly as it is, with the tool calls and what the agent told the person.
+6. **After each answer** the helper runs `dawai-tools copy`, and then the commands that prints, one for each part. The coordinator gets the parts to the Player whole, with the tool calls and what the agent told the person. See "Getting the song out".
 7. **The Player plays the calls again** with `replay` and the same file, and gives the sound to the Tester.
 
 **The song.** The small test song, with a bass and a tune, until First song (#380) can be opened. Then `start` changes in one line. The test song is only 2 bars, played twice. `new` gives an empty song.
@@ -81,11 +81,18 @@ Each fault in the tools or their words becomes an issue.
 
 Nothing leaves the helper's sandbox but what it prints. So we play its calls again on the same program, from the same starting song, and get the same song here.
 
-`dawai-tools copy` prints the calls made since the last copy, one on a line, and then the song's outline from one last `look`. Each line has two short sums: `said`, for the reply the agent got, and `line`, for the line itself. It prints nothing if dawai's key is in it.
+`dawai-tools copy` takes the calls made since the last copy, and the song's outline from one last `look`. It looks for dawai's key and address in them, and stops if either is there. Then it packs them (gzip, then base64) and says how many parts there are. `dawai-tools part <copy> <part>` prints one part, of at most 8,000 characters, as often as it's asked. Each part has a short sum. So does each call, and each reply the agent got.
 
-Put all that a try printed into one file, in order. Then `tries/replay <dawai.tar.gz> <test|new> <that file> <new folder>` makes every call again, the refused ones too, because they may use up an id. It says so if a line was miscopied or missing, or if any reply isn't the same as the agent got. A reply that differs isn't always a different song: it could have the time in it. Compare that one with the transcript.
+**How the parts travel, best first**
+1. As a file, with nobody copying by hand. Each copy is also a file, /work/try/copy-1 and so on, with all its parts and no key or address. If botgod can fetch a file from the helper's sandbox as it puts one in, that's the whole of it. This has not been asked or tried.
+2. From the transcript, if a part is there whole.
+3. In a message from the helper, or its `done` summary. An agent that copies 8,000 random-looking characters can slip.
 
-It makes `before.wav`, and `copy-1.wav` and so on, one for each answer. Song minus before is only what the agent added, if it changed nothing else and Master's limiter isn't working.
+Put all the parts into one file, in any order, with anything around them. Then `tries/replay <dawai.tar.gz> <test|new> <that file> <new folder>` checks them. If a part is missing or was changed, it says which and makes nothing: ask the helper to print that one again, and add it to the file.
+
+Then it makes every call again, the refused ones too, because they may use up an id. It says so if any reply isn't the same as the agent got. A reply that differs isn't always a different song: it could have the time in it. Compare that one with the transcript.
+
+It makes `calls.txt`, which can be read, `before.wav`, and `copy-1.wav` and so on, one for each answer. Song minus before is only what the agent added, if it changed nothing else and Master's limiter isn't working.
 
 ## Not proven
 
