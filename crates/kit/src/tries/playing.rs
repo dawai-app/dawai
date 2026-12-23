@@ -124,6 +124,7 @@ impl<'t> Playing<'t> {
             shown: [0.0; SHOWS],
             all_shown: vec![],
             finished: None,
+            will_finish: true,
             from: of.from,
             each: self.each,
             rate: of.rate,
@@ -427,6 +428,7 @@ impl Heard {
         let me = V - 1;
         self.shown = io.shown.map(|x| x.0[me]);
         self.all_shown.push(self.shown);
+        self.will_finish &= io.will_finish.0[me] || io.finished.0[me];
         if io.finished.0[me] {
             self.finished.get_or_insert(first);
         }
