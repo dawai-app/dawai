@@ -78,6 +78,38 @@ fn c_boxes_in_each_other() {
     println!("LONG NAME {:?} bytes come back", answer(&mut window, edit(steps)).map(|a| a.to_string().len()));
 }
 
+/// Mostly something that fits this field.
+fn right(kind: &str, field: &str, by_kind: &dyn Fn(&str) -> Option<Value>, dice: &mut Dice) -> Option<Value> {
+    let n = dice.whole(0, 40);
+    Some(match field {
+        "at" | "from" => json!(n),
+        "for" | "loop" | "len" => json!(n + 1),
+        "name" | "by" | "source" => json!("Rain"),
+        "code" => json!("play()"),
+        "colour" => json!(1 + n % 12),
+        "order" | "x" | "y" => json!(n),
+        "top" => json!(4),
+        "bottom" => json!(4),
+        "bpm" => json!(60 + n),
+        "then" => json!("hold"),
+        "pitch" | "vel" => json!(40 + n),
+        "file" => json!("a.wav"),
+        "rate" | "frames" => json!(48_000),
+        "channels" => json!(2),
+        "seed" => json!(n),
+        "value" => json!(50),
+        "is" => json!(if n % 2 == 0 { "wobbler" } else { "crate" }),
+        "setting" => json!("speed"),
+        "node" => by_kind("node")?,
+        "to" | "on" if kind != "node" => by_kind("node")?,
+        "on" => json!(true),
+        "row" => by_kind("row")?,
+        "in" => by_kind(match kind { "clip" => "track", "note" => "clip", "point" => "curve", "node" if n % 3 == 0 => "node", "node" => "track", "curve" => "clip", _ => "node" })?,
+        "into" => json!("sound"),
+        _ => return None,
+    })
+}
+
 /// Random edits of right and wrong parts. Prints each request that ends the song's thread.
 #[test]
 fn d_random() {
@@ -89,7 +121,8 @@ fn d_random() {
         json!({"id": "?c"}), json!("hold"), json!("line"), json!("speed"), json!("wobbler"), json!("crate"), json!("rows"),
     ];
     let (mut dead, mut done, mut refused) = (0, 0, 0);
-    for seed in 1..=rounds {
+    let from: u64 = std::env::var("FROM").map_or(0, |n| n.parse().unwrap());
+    for seed in from + 1..=from + rounds {
         let mut dice = Dice::new(seed);
         let desk = Desk::new();
         let mut window = desk.window();
@@ -105,18 +138,32 @@ fn d_random() {
                     let all: Vec<&Value> = there.iter().chain(&names).collect();
                     all[dice.whole(0, all.len() as i64 - 1) as usize].clone()
                 };
-                let mut value = |dice: &mut Dice| match dice.one_in(3) {
+                let value = |dice: &mut Dice| match dice.one_in(3) {
                     true => thing(dice),
                     false => odd[dice.whole(0, odd.len() as i64 - 1) as usize].clone(),
+                };
+                let by_kind = |kind: &str| -> Option<Value> {
+                    let k = song::KINDS.iter().find(|k| k.name == kind)?;
+                    let fits = |id: &&Value| {
+                        let id = id.as_str().unwrap();
+                        id.trim_end_matches(|c: char| c.is_ascii_digit()) == k.letter || id.starts_with(&format!("?{kind}"))
+                    };
+                    let all: Vec<&Value> = there.iter().chain(&names).filter(fits).collect();
+                    all.last().map(|v| (*v).clone())
                 };
                 let info = &song::KINDS[dice.whole(1, song::KINDS.len() as i64 - 1) as usize];
                 let step = match dice.whole(1, 6) {
                     1 | 2 => {
-                        let name = format!("?n{n}");
+                        let name = format!("?{}{n}", info.name);
                         let mut make = json!({"id": name, "kind": info.name});
                         for field in info.fields {
-                            if field.name != "set" && !dice.one_in(6) {
-                                make[field.name] = value(&mut dice);
+                            let skip = ["top", "bottom", "own", "tap", "amount", "loop_from", "loop_to", "root", "beats", "row", "set"];
+                            if skip.contains(&field.name) && !(["top", "bottom"].contains(&field.name) && info.name == "signature") {
+                                continue;
+                            }
+                            match right(info.name, field.name, &by_kind, &mut dice).filter(|_| !dice.one_in(60)) {
+                                Some(v) => make[field.name] = v,
+                                None => make[field.name] = value(&mut dice),
                             }
                         }
                         names.push(name.into());
@@ -131,7 +178,8 @@ fn d_random() {
                             true => "set.speed",
                             false => of.fields[dice.whole(0, of.fields.len() as i64 - 1) as usize].name,
                         };
-                        json!({"set": id, "field": field, "now": value(&mut dice)})
+                        let now = right(of.name, field, &by_kind, &mut dice).filter(|_| !dice.one_in(4));
+                        json!({"set": id, "field": field, "now": now.unwrap_or_else(|| value(&mut dice))})
                     }
                 };
                 steps.push(step);
