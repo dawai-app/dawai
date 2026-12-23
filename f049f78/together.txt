@@ -1,0 +1,1132 @@
+together
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #8 Sorrel: changed Bass Cutoff from 400 Hz to 5.594 kHz
+How it is now:
+Bass/filter.cutoff is 5.594 kHz. It goes from 20 Hz to 20 kHz
+Fit your e
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #6 Juniper: changed Tune Cutoff from 2.5 kHz to 5.83 kHz
+How it is now:
+Tune/filter.cutoff is 5.83 kHz. It goes from 20 Hz to 20 kHz
+Fit your e
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #7 Marlow: changed Bass Level from 0 dB to -35 dB
+How it is now:
+Bass.level is -35 dB. It goes from off to 6 dB
+Fit your edit to that and send 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #10 Juniper: undid #6: changed Tune Cutoff from 2.5 kHz to 5.83 kHz
+How it is now:
+Tune/filter.cutoff is 2.5 kHz. It goes from 20 Hz to 20 kHz
+
+  FAULT: it undid another than #16: #17 is in the song now. Nothing is playing.
+brought back #15: changed Bass Level from -37 dB to -16 dB
+Bass Level: -37 dB → -16 dB
+  FAULT: it undid another than #23: #26 is in the song now. Nothing is playing.
+brought back #22: changed Bass Cutoff from 2.133 kHz to 4.982 kHz
+Bass Cutoff: 2.133 kHz → 4.982 kHz
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #24 Juniper: changed Bass Level from -5 dB to -20 dB
+How it is now:
+Bass.level is -20 dB. It goes from off to 6 dB
+Fit your edit to that and se
+  FAULT: it undid another than #26: #28 is in the song now. Nothing is playing.
+undid #22: changed Bass Cutoff from 2.133 kHz to 4.982 kHz
+Bass Cutoff: 4.982 kHz → 2.133 kHz
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #25 Sorrel: changed 2 settings on Tune
+  #24 Juniper: changed Bass Level from -5 dB to -20 dB
+How it is now:
+Bass.level is -20 dB. It goes from
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #28 Juniper: undid #22: changed Bass Cutoff from 2.133 kHz to 4.982 kHz
+How it is now:
+Bass/filter.cutoff is 2.133 kHz. It goes from 20 Hz to 2
+  FAULT: it undid another than #23: #30 is in the song now. Nothing is playing.
+brought back #22: changed Bass Cutoff from 2.133 kHz to 4.982 kHz
+Bass Cutoff: 2.133 kHz → 4.982 kHz
+  FAULT: it undid another than #30: #31 is in the song now. Nothing is playing.
+undid #22: changed Bass Cutoff from 2.133 kHz to 4.982 kHz
+Bass Cutoff: 4.982 kHz → 2.133 kHz
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #34 Juniper: changed Tune Cutoff from 7.417 kHz to 953 Hz
+  #33 Marlow: changed Bass Cutoff from 2.133 kHz to 8.4 kHz
+How it is now:
+Bass/filte
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #45 Juniper: changed Tune Level from -32 dB to -24 dB
+How it is now:
+Tune.level is -24 dB. It goes from off to 6 dB
+Fit your edit to that and s
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #45 Juniper: changed Tune Level from -32 dB to -24 dB
+How it is now:
+Tune.level is -24 dB. It goes from off to 6 dB
+Fit your edit to that and s
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #47 Marlow: changed Tune Cutoff from 1.095 kHz to 452 Hz
+How it is now:
+Tune/filter.cutoff is 452 Hz. It goes from 20 Hz to 20 kHz
+Fit your edi
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #52 Marlow: undid #51: changed Tune Level from -32 dB to -10 dB
+How it is now:
+Tune.level is -32 dB. It goes from off to 6 dB
+Fit your edit to 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #53 Sorrel: undid #50: changed Bass Cutoff from 2.133 kHz to 1.422 kHz
+How it is now:
+Bass/filter.cutoff is 2.133 kHz. It goes from 20 Hz to 20
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #60 Juniper: changed Tune Cutoff from 8.761 kHz to 2.933 kHz
+How it is now:
+Tune/filter.cutoff is 2.933 kHz. It goes from 20 Hz to 20 kHz
+Fit y
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #62 Juniper: undid #60: changed Tune Cutoff from 8.761 kHz to 2.933 kHz
+How it is now:
+Tune/filter.cutoff is 8.761 kHz. It goes from 20 Hz to 2
+  FAULT: it undid another than #68: #69 is in the song now. Nothing is playing.
+brought back #67: changed 2 settings on Tune
+Tune Level: -18 dB → -20 dB
+Tune Cutoff: 8.761 kHz → 5.23 kHz
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #98 Sorrel: changed 2 settings on Bass
+  #97 Marlow: changed Tune Level from -18 dB to -31 dB
+How it is now:
+Bass/filter.cutoff is 1.646 kHz. I
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #97 Marlow: changed Tune Level from -18 dB to -31 dB
+How it is now:
+Tune.level is -31 dB. It goes from off to 6 dB
+Fit your edit to that and se
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #102 Marlow: changed Bass Cutoff from 4.988 kHz to 5.493 kHz
+  #100 Marlow: changed 2 tracks: Tune and Bass
+How it is now:
+Tune/filter.cutoff i
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #107 Marlow: changed Bass Cutoff from 8.351 kHz to 8.776 kHz
+How it is now:
+Bass/filter.cutoff is 8.776 kHz. It goes from 20 Hz to 20 kHz
+Fit y
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #122 Juniper: undid #121: changed Bass Level from -18 dB to -34 dB
+How it is now:
+Bass.level is -18 dB. It goes from off to 6 dB
+Fit your edit 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #122 Juniper: undid #121: changed Bass Level from -18 dB to -34 dB
+How it is now:
+Bass.level is -18 dB. It goes from off to 6 dB
+Fit your edit 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #125 Juniper: changed Bass Cutoff from 3.905 kHz to 625 Hz
+  #124 Marlow: changed 2 tracks: Bass and Tune
+How it is now:
+Bass.level is -16 dB. 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #127 Sorrel: undid #126: changed Bass Cutoff from 625 Hz to 4.308 kHz
+How it is now:
+Bass/filter.cutoff is 625 Hz. It goes from 20 Hz to 20 kHz
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #134 Juniper: undid #129: changed Bass Level from -16 dB to -37 dB
+How it is now:
+Bass.level is -16 dB. It goes from off to 6 dB
+Fit your edit 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #134 Juniper: undid #129: changed Bass Level from -16 dB to -37 dB
+How it is now:
+Bass.level is -16 dB. It goes from off to 6 dB
+Fit your edit 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #159 Juniper: undid #156: changed Bass Level from -11 dB to -27 dB
+  #157 Sorrel: changed 2 settings on Tune
+How it is now:
+Bass.level is -11 d
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #160 Sorrel: changed Tune Cutoff from 8.2 kHz to 3.285 kHz
+How it is now:
+Tune/filter.cutoff is 3.285 kHz. It goes from 20 Hz to 20 kHz
+Fit you
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #171 Juniper: changed Bass Cutoff from 5.954 kHz to 3.052 kHz
+How it is now:
+Bass/filter.cutoff is 3.052 kHz. It goes from 20 Hz to 20 kHz
+Fit 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #171 Juniper: changed Bass Cutoff from 5.954 kHz to 3.052 kHz
+How it is now:
+Bass/filter.cutoff is 3.052 kHz. It goes from 20 Hz to 20 kHz
+Fit 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #184 Juniper: changed Bass Level from -9 dB to -33 dB
+How it is now:
+Bass.level is -33 dB. It goes from off to 6 dB
+Fit your edit to that and s
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #188 Juniper: changed Tune Level from -35 dB to -8 dB
+  #186 Marlow: changed Bass Level from -33 dB to -28 dB
+How it is now:
+Tune.level is -8 d
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #189 Sorrel: changed Tune Cutoff from 6.326 kHz to 4.371 kHz
+How it is now:
+Tune/filter.cutoff is 4.371 kHz. It goes from 20 Hz to 20 kHz
+Fit y
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #193 Marlow: undid #192: changed Tune Cutoff from 105 Hz to 811 Hz
+How it is now:
+Tune/filter.cutoff is 105 Hz. It goes from 20 Hz to 20 kHz
+Fi
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #197 Sorrel: changed Tune Cutoff from 105 Hz to 383 Hz
+  #195 Marlow: changed Bass Cutoff from 5.206 kHz to 7.93 kHz
+How it is now:
+Bass/filter
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #205 Juniper: changed Tune Cutoff from 6.459 kHz to 5.341 kHz
+How it is now:
+Tune/filter.cutoff is 5.341 kHz. It goes from 20 Hz to 20 kHz
+Fit 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #213 Marlow: undid #212: changed Bass Cutoff from 5.408 kHz to 7.969 kHz
+  #210 Sorrel: undid #206: changed Tune Level from -27 dB to -4 dB
+How
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #215 Marlow: changed Tune Cutoff from 4.077 kHz to 6.288 kHz
+How it is now:
+Tune/filter.cutoff is 6.288 kHz. It goes from 20 Hz to 20 kHz
+Fit y
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #221 Sorrel: changed Tune Level from -33 dB to -29 dB
+How it is now:
+Tune.level is -29 dB. It goes from off to 6 dB
+Fit your edit to that and s
+  FAULT: it undid another than #223: #224 is in the song now. Nothing is playing.
+brought back #221: changed Tune Level from -33 dB to -29 dB
+Tune Level: -33 dB → -29 dB
+  FAULT: it undid another than #224: #225 is in the song now. Nothing is playing.
+undid #221: changed Tune Level from -33 dB to -29 dB
+Tune Level: -29 dB → -33 dB
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #222 Juniper: undid #219: changed Bass Level from -30 dB to -31 dB
+How it is now:
+Bass.level is -30 dB. It goes from off to 6 dB
+Fit your edit 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #235 Juniper: changed Tune Level from -28 dB to -33 dB
+How it is now:
+Tune.level is -33 dB. It goes from off to 6 dB
+Fit your edit to that and 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #238 Juniper: changed Tune Cutoff from 3.456 kHz to 4.241 kHz
+How it is now:
+Tune/filter.cutoff is 4.241 kHz. It goes from 20 Hz to 20 kHz
+Fit 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #237 Juniper: undid #235: changed Tune Level from -28 dB to -33 dB
+How it is now:
+Tune.level is -28 dB. It goes from off to 6 dB
+Fit your edit 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #241 Sorrel: undid #239: changed Bass Level from -15 dB to -31 dB
+How it is now:
+Bass.level is -15 dB. It goes from off to 6 dB
+Fit your edit t
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #242 Juniper: changed Bass Cutoff from 1.583 kHz to 3.361 kHz
+  #241 Sorrel: undid #239: changed Bass Level from -15 dB to -31 dB
+How it is now
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #240 Juniper: undid #238: changed Tune Cutoff from 3.456 kHz to 4.241 kHz
+How it is now:
+Tune/filter.cutoff is 3.456 kHz. It goes from 20 Hz to
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #250 Sorrel: changed Tune Level from -29 dB to -16 dB
+How it is now:
+Tune.level is -16 dB. It goes from off to 6 dB
+Fit your edit to that and s
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #252 Juniper: changed Tune Cutoff from 5.974 kHz to 7.567 kHz
+How it is now:
+Tune/filter.cutoff is 7.567 kHz. It goes from 20 Hz to 20 kHz
+Fit 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #254 Sorrel: changed Tune Level from -39 dB to -3 dB
+  #253 Juniper: changed 2 tracks: Tune and Bass
+How it is now:
+Tune.level is -3 dB. It goe
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #259 Marlow: changed Bass Cutoff from 614 Hz to 5.933 kHz
+How it is now:
+Bass/filter.cutoff is 5.933 kHz. It goes from 20 Hz to 20 kHz
+Fit your
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #267 Sorrel: undid #266: changed Bass Level from -24 dB to -20 dB
+How it is now:
+Bass.level is -24 dB. It goes from off to 6 dB
+Fit your edit t
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #269 Sorrel: changed Tune Cutoff from 5.832 kHz to 608 Hz
+How it is now:
+Tune/filter.cutoff is 608 Hz. It goes from 20 Hz to 20 kHz
+Fit your ed
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #274 Sorrel: changed Bass Level from -3 dB to -2 dB
+How it is now:
+Bass.level is -2 dB. It goes from off to 6 dB
+Fit your edit to that and send
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #279 Sorrel: changed Tune Cutoff from 7.931 kHz to 3.805 kHz
+How it is now:
+Tune/filter.cutoff is 3.805 kHz. It goes from 20 Hz to 20 kHz
+Fit y
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #280 Juniper: changed Tune Cutoff from 3.805 kHz to 8.355 kHz
+How it is now:
+Tune/filter.cutoff is 8.355 kHz. It goes from 20 Hz to 20 kHz
+Fit 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #281 Marlow: changed Bass Level from -2 dB to -29 dB
+How it is now:
+Bass.level is -29 dB. It goes from off to 6 dB
+Fit your edit to that and se
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #283 Juniper: changed Bass Level from -29 dB to -39 dB
+  #277 Juniper: changed 2 settings on Tune
+How it is now:
+Tune.level is -26 dB. It goes 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #286 Juniper: undid #284: changed Bass Level from -39 dB to 0 dB
+How it is now:
+Bass.level is -39 dB. It goes from off to 6 dB
+Fit your edit to
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #291 Marlow: changed Tune Level from -36 dB to -18 dB
+How it is now:
+Tune.level is -18 dB. It goes from off to 6 dB
+Fit your edit to that and s
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #297 Juniper: undid #296: changed Bass Cutoff from 3.816 kHz to 5.94 kHz
+How it is now:
+Bass/filter.cutoff is 3.816 kHz. It goes from 20 Hz to 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #298 Juniper: changed Tune Level from -22 dB to -36 dB
+  #297 Juniper: undid #296: changed Bass Cutoff from 3.816 kHz to 5.94 kHz
+How it is now
+    {'edit': 212, 'blind': 118, 'other': 99, 'undo': 89, 'nothing': 4, 'blocked': 121, 'undone': 3}
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #11 Marlow: undid #10: changed Tune Level from -13 dB to -23 dB
+How it is now:
+Tune.level is -13 dB. It goes from off to 6 dB
+Fit your edit to 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #18 Sorrel: changed Bass Level from -13 dB to -31 dB
+How it is now:
+Bass.level is -31 dB. It goes from off to 6 dB
+Fit your edit to that and se
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #19 Sorrel: undid #18: changed Bass Level from -13 dB to -31 dB
+How it is now:
+Bass.level is -13 dB. It goes from off to 6 dB
+Fit your edit to 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #25 Sorrel: changed Tune Cutoff from 3.307 kHz to 1.054 kHz
+  #24 Marlow: changed Tune Level from -21 dB to -5 dB
+How it is now:
+Tune.level is 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #33 Sorrel: changed Bass Level from -3 dB to -33 dB
+How it is now:
+Bass.level is -33 dB. It goes from off to 6 dB
+Fit your edit to that and sen
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #33 Sorrel: changed Bass Level from -3 dB to -33 dB
+  #31 Sorrel: undid #30: changed Tune Cutoff from 3.307 kHz to 2.344 kHz
+How it is now:
+Tun
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #31 Sorrel: undid #30: changed Tune Cutoff from 3.307 kHz to 2.344 kHz
+How it is now:
+Tune/filter.cutoff is 3.307 kHz. It goes from 20 Hz to 20
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #37 Marlow: undid #29: changed Bass Cutoff from 7.793 kHz to 3.25 kHz
+How it is now:
+Bass/filter.cutoff is 7.793 kHz. It goes from 20 Hz to 20 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #38 Juniper: undid #36: changed Tune Cutoff from 3.307 kHz to 7.293 kHz
+  #37 Marlow: undid #29: changed Bass Cutoff from 7.793 kHz to 3.25 kHz
+  FAULT: it undid another than #31: #39 is in the song now. Nothing is playing.
+brought back #30: changed Tune Cutoff from 3.307 kHz to 2.344 kHz
+Tune Cutoff: 3.307 kHz → 2.344 kHz
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #39 Sorrel: brought back #30: changed Tune Cutoff from 3.307 kHz to 2.344 kHz
+How it is now:
+Tune/filter.cutoff is 2.344 kHz. It goes from 20 H
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #40 Marlow: undid #28: changed Bass Cutoff from 4.287 kHz to 7.793 kHz
+How it is now:
+Bass/filter.cutoff is 4.287 kHz. It goes from 20 Hz to 20
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #40 Marlow: undid #28: changed Bass Cutoff from 4.287 kHz to 7.793 kHz
+  #35 Juniper: undid #34: changed Tune Level from -21 dB to -15 dB
+How i
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #43 Juniper: undid #42: changed Bass Level from -33 dB to -7 dB
+How it is now:
+Bass.level is -33 dB. It goes from off to 6 dB
+Fit your edit to 
+  FAULT: it undid another than #40: #46 is in the song now. Nothing is playing.
+brought back #28: changed Bass Cutoff from 4.287 kHz to 7.793 kHz
+Bass Cutoff: 4.287 kHz → 7.793 kHz
+  FAULT: it undid another than #39: #47 is in the song now. Nothing is playing.
+undid #30: changed Tune Cutoff from 3.307 kHz to 2.344 kHz
+Tune Cutoff: 2.344 kHz → 3.307 kHz
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #50 Juniper: undid #49: changed Bass Cutoff from 4.806 kHz to 7.903 kHz
+How it is now:
+Bass/filter.cutoff is 4.806 kHz. It goes from 20 Hz to 2
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #55 Marlow: undid #51: changed Bass Cutoff from 4.806 kHz to 5.973 kHz
+How it is now:
+Bass/filter.cutoff is 4.806 kHz. It goes from 20 Hz to 20
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #60 Juniper: changed Tune Level from -4 dB to -12 dB
+How it is now:
+Tune.level is -12 dB. It goes from off to 6 dB
+Fit your edit to that and se
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #78 Sorrel: undid #77: changed Bass Cutoff from 4.267 kHz to 1.015 kHz
+How it is now:
+Bass/filter.cutoff is 4.267 kHz. It goes from 20 Hz to 20
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #89 Sorrel: undid #88: changed Tune Cutoff from 8.608 kHz to 246 Hz
+How it is now:
+Tune/filter.cutoff is 8.608 kHz. It goes from 20 Hz to 20 kH
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #95 Sorrel: changed Tune Cutoff from 7.722 kHz to 4.762 kHz
+  #94 Sorrel: changed 2 tracks: Tune and Bass
+How it is now:
+Tune/filter.cutoff is 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #102 Sorrel: undid #101: changed Tune Level from -24 dB to -8 dB
+How it is now:
+Tune.level is -24 dB. It goes from off to 6 dB
+Fit your edit to
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #108 Juniper: undid #107: changed Tune Cutoff from 7.722 kHz to 7.176 kHz
+How it is now:
+Tune/filter.cutoff is 7.722 kHz. It goes from 20 Hz to
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #116 Sorrel: changed Tune Level from -34 dB to -26 dB
+How it is now:
+Tune.level is -26 dB. It goes from off to 6 dB
+Fit your edit to that and s
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #122 Marlow: undid #119: changed Tune Level from -26 dB to -28 dB
+How it is now:
+Tune.level is -26 dB. It goes from off to 6 dB
+Fit your edit t
+  FAULT: it undid another than #127: #128 is in the song now. Nothing is playing.
+brought back #126: changed Bass Cutoff from 2.534 kHz to 8.598 kHz
+Bass Cutoff: 2.534 kHz → 8.598 kHz
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #124 Marlow: changed Bass Level from -24 dB to -39 dB
+How it is now:
+Bass.level is -39 dB. It goes from off to 6 dB
+Fit your edit to that and s
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #149 Juniper: changed Bass Cutoff from 2.589 kHz to 1.741 kHz
+How it is now:
+Bass/filter.cutoff is 1.741 kHz. It goes from 20 Hz to 20 kHz
+Fit 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #153 Juniper: changed Tune Cutoff from 4.605 kHz to 5.284 kHz
+How it is now:
+Tune/filter.cutoff is 5.284 kHz. It goes from 20 Hz to 20 kHz
+Fit 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #154 Sorrel: changed Tune Level from -5 dB to -39 dB
+How it is now:
+Tune.level is -39 dB. It goes from off to 6 dB
+Fit your edit to that and se
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #153 Juniper: changed Tune Cutoff from 4.605 kHz to 5.284 kHz
+How it is now:
+Tune/filter.cutoff is 5.284 kHz. It goes from 20 Hz to 20 kHz
+Fit 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #170 Sorrel: changed Bass Cutoff from 2.435 kHz to 8.651 kHz
+How it is now:
+Bass/filter.cutoff is 8.651 kHz. It goes from 20 Hz to 20 kHz
+Fit y
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #178 Marlow: changed Bass Cutoff from 444 Hz to 7.88 kHz
+  #177 Juniper: changed 2 tracks: Tune and Bass
+How it is now:
+Tune/filter.cutoff is 2
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #183 Juniper: changed Tune Cutoff from 2.319 kHz to 4.48 kHz
+How it is now:
+Tune/filter.cutoff is 4.48 kHz. It goes from 20 Hz to 20 kHz
+Fit yo
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #185 Juniper: changed Bass Level from -21 dB to -23 dB
+How it is now:
+Bass.level is -23 dB. It goes from off to 6 dB
+Fit your edit to that and 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #188 Sorrel: undid #187: changed Bass Level from -23 dB to -6 dB
+How it is now:
+Bass.level is -23 dB. It goes from off to 6 dB
+Fit your edit to
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #188 Sorrel: undid #187: changed Bass Level from -23 dB to -6 dB
+How it is now:
+Bass.level is -23 dB. It goes from off to 6 dB
+Fit your edit to
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #193 Juniper: changed Bass Level from -21 dB to -4 dB
+  #190 Juniper: changed 2 settings on Tune
+How it is now:
+Bass.level is -4 dB. It goes fr
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #196 Sorrel: changed Tune Level from -10 dB to -39 dB
+  #195 Juniper: changed Bass Level from -21 dB to -20 dB
+How it is now:
+Bass.level is -20
+  FAULT: it undid another than #206: #209 is in the song now. Nothing is playing.
+brought back #196: changed Tune Level from -10 dB to -39 dB
+Tune Level: -10 dB → -39 dB
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #231 Juniper: undid #228: changed Bass Cutoff from 8.142 kHz to 1.313 kHz
+How it is now:
+Bass/filter.cutoff is 8.142 kHz. It goes from 20 Hz to
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #235 Marlow: undid #223: changed Bass Cutoff from 5.795 kHz to 8.142 kHz
+How it is now:
+Bass/filter.cutoff is 5.795 kHz. It goes from 20 Hz to 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #248 Juniper: changed Tune Level from -39 dB to -22 dB
+How it is now:
+Tune.level is -22 dB. It goes from off to 6 dB
+Fit your edit to that and 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #247 Sorrel: undid #236: changed Bass Level from -33 dB to -39 dB
+How it is now:
+Bass.level is -33 dB. It goes from off to 6 dB
+Fit your edit t
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #263 Sorrel: undid #262: changed Bass Cutoff from 4.874 kHz to 5.535 kHz
+How it is now:
+Bass/filter.cutoff is 4.874 kHz. It goes from 20 Hz to 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #268 Marlow: undid #266: changed Bass Level from -34 dB to -24 dB
+How it is now:
+Bass.level is -34 dB. It goes from off to 6 dB
+Fit your edit t
+  FAULT: it undid another than #269: #270 is in the song now. Nothing is playing.
+brought back #267: changed Tune Cutoff from 6.432 kHz to 6.691 kHz
+Tune Cutoff: 6.432 kHz → 6.691 kHz
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #272 Juniper: changed Tune Level from -7 dB to -22 dB
+  #270 Juniper: brought back #267: changed Tune Cutoff from 6.432 kHz to 6.691 kHz
+How it
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #272 Juniper: changed Tune Level from -7 dB to -22 dB
+  #270 Juniper: brought back #267: changed Tune Cutoff from 6.432 kHz to 6.691 kHz
+How it
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #273 Juniper: undid #272: changed Tune Level from -7 dB to -22 dB
+How it is now:
+Tune.level is -7 dB. It goes from off to 6 dB
+Fit your edit to
+  FAULT: it undid another than #270: #275 is in the song now. Nothing is playing.
+undid #267: changed Tune Cutoff from 6.432 kHz to 6.691 kHz
+Tune Cutoff: 6.691 kHz → 6.432 kHz
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #275 Juniper: undid #267: changed Tune Cutoff from 6.432 kHz to 6.691 kHz
+How it is now:
+Tune/filter.cutoff is 6.432 kHz. It goes from 20 Hz to
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #283 Marlow: changed Tune Cutoff from 976 Hz to 8.073 kHz
+How it is now:
+Tune/filter.cutoff is 8.073 kHz. It goes from 20 Hz to 20 kHz
+Fit your
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #281 Marlow: undid #280: changed Bass Level from -34 dB to -20 dB
+How it is now:
+Bass.level is -34 dB. It goes from off to 6 dB
+Fit your edit t
+  FAULT: it undid another than #287: #290 is in the song now. Nothing is playing.
+brought back #284: changed 2 tracks: Bass and Tune
+Bass Level: -34 dB → -7 dB
+Tune Level: -29 dB → -40 dB
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #298 Marlow: changed 2 tracks: Tune and Bass
+  #296 Marlow: undid #295: changed Bass Cutoff from 8.213 kHz to 417 Hz
+How it is now:
+Bass.level 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #303 Marlow: changed Tune Cutoff from 5.631 kHz to 7.249 kHz
+  #302 Marlow: changed Bass Cutoff from 8.213 kHz to 6.864 kHz
+How it is now:
+Bass
+    {'edit': 208, 'undo': 104, 'other': 90, 'blind': 111, 'nothing': 3, 'blocked': 107, 'undone': 10}
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #9 Sorrel: changed 2 tracks: Bass and Tune
+  #6 Marlow: changed Tune Cutoff from 2.5 kHz to 4.897 kHz
+How it is now:
+Tune/filter.cutoff is 4.89
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #6 Marlow: changed Tune Cutoff from 2.5 kHz to 4.897 kHz
+How it is now:
+Tune/filter.cutoff is 4.897 kHz. It goes from 20 Hz to 20 kHz
+Fit your 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #25 Marlow: changed Tune Level from -19 dB to -5 dB
+How it is now:
+Tune.level is -5 dB. It goes from off to 6 dB
+Fit your edit to that and send
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #26 Sorrel: changed Bass Cutoff from 2.427 kHz to 1.205 kHz
+How it is now:
+Bass/filter.cutoff is 1.205 kHz. It goes from 20 Hz to 20 kHz
+Fit yo
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #34 Juniper: undid #32: changed Bass Level from -31 dB to -5 dB
+How it is now:
+Bass.level is -31 dB. It goes from off to 6 dB
+Fit your edit to 
+  FAULT: it undid another than #30: #36 is in the song now. Nothing is playing.
+brought back #29: changed Bass Level from -31 dB to -12 dB
+Bass Level: -31 dB → -12 dB
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #38 Marlow: changed Bass Cutoff from 345 Hz to 3.241 kHz
+  #36 Sorrel: brought back #29: changed Bass Level from -31 dB to -12 dB
+How it is now
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #38 Marlow: changed Bass Cutoff from 345 Hz to 3.241 kHz
+  #35 Marlow: changed Tune Level from -6 dB to -14 dB
+How it is now:
+Tune.level is -14
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #45 Sorrel: changed Tune Cutoff from 6.183 kHz to 5.644 kHz
+How it is now:
+Tune/filter.cutoff is 5.644 kHz. It goes from 20 Hz to 20 kHz
+Fit yo
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #44 Marlow: undid #35: changed Tune Level from -6 dB to -14 dB
+How it is now:
+Tune.level is -6 dB. It goes from off to 6 dB
+Fit your edit to th
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #53 Marlow: undid #52: changed Tune Cutoff from 5.644 kHz to 6.91 kHz
+How it is now:
+Tune/filter.cutoff is 5.644 kHz. It goes from 20 Hz to 20 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #57 Juniper: changed Tune Level from -1 dB to -29 dB
+How it is now:
+Tune.level is -29 dB. It goes from off to 6 dB
+Fit your edit to that and se
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #59 Marlow: changed Bass Level from -10 dB to -15 dB
+How it is now:
+Bass.level is -15 dB. It goes from off to 6 dB
+Fit your edit to that and se
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #62 Sorrel: undid #61: changed Tune Cutoff from 3.135 kHz to 2.884 kHz
+How it is now:
+Tune/filter.cutoff is 3.135 kHz. It goes from 20 Hz to 20
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #58 Juniper: undid #57: changed Tune Level from -1 dB to -29 dB
+How it is now:
+Tune.level is -1 dB. It goes from off to 6 dB
+Fit your edit to t
+  FAULT: it undid another than #66: #68 is in the song now. Nothing is playing.
+brought back #64: changed Bass Level from -15 dB to -25 dB
+Bass Level: -15 dB → -25 dB
+  FAULT: it undid another than #68: #76 is in the song now. Nothing is playing.
+undid #64: changed Bass Level from -15 dB to -25 dB
+Bass Level: -25 dB → -15 dB
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #76 Sorrel: undid #64: changed Bass Level from -15 dB to -25 dB
+How it is now:
+Bass.level is -15 dB. It goes from off to 6 dB
+Fit your edit to 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #87 Sorrel: undid #84: changed Tune Cutoff from 2.704 kHz to 1.269 kHz
+How it is now:
+Tune/filter.cutoff is 2.704 kHz. It goes from 20 Hz to 20
+  FAULT: it undid another than #92: #93 is in the song now. Nothing is playing.
+brought back #81: changed 2 settings on Bass
+Bass Level: -21 dB → -32 dB
+Bass Cutoff: 6.424 kHz → 261 Hz
+  FAULT: it undid another than #93: #94 is in the song now. Nothing is playing.
+undid #81: changed 2 settings on Bass
+Bass Cutoff: 261 Hz → 6.424 kHz
+Bass Level: -32 dB → -21 dB
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #105 Juniper: undid #97: changed Tune Cutoff from 3.287 kHz to 766 Hz
+How it is now:
+Tune/filter.cutoff is 3.287 kHz. It goes from 20 Hz to 20 
+  FAULT: it undid another than #103: #113 is in the song now. Nothing is playing.
+brought back #96: changed Bass Level from -21 dB to -4 dB
+Bass Level: -21 dB → -4 dB
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #122 Sorrel: changed Tune Cutoff from 3.135 kHz to 1.981 kHz
+How it is now:
+Tune/filter.cutoff is 1.981 kHz. It goes from 20 Hz to 20 kHz
+Fit y
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #124 Juniper: changed Bass Level from -16 dB to -17 dB
+How it is now:
+Bass.level is -17 dB. It goes from off to 6 dB
+Fit your edit to that and 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #125 Juniper: changed Tune Level from -23 dB to -7 dB
+How it is now:
+Tune.level is -7 dB. It goes from off to 6 dB
+Fit your edit to that and se
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #128 Juniper: changed Bass Level from -17 dB to -12 dB
+How it is now:
+Bass.level is -12 dB. It goes from off to 6 dB
+Fit your edit to that and 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #138 Sorrel: changed Bass Cutoff from 4.403 kHz to 7.107 kHz
+How it is now:
+Bass/filter.cutoff is 7.107 kHz. It goes from 20 Hz to 20 kHz
+Fit y
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #140 Sorrel: undid #139: changed Tune Cutoff from 6.982 kHz to 8.289 kHz
+How it is now:
+Tune/filter.cutoff is 6.982 kHz. It goes from 20 Hz to 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #151 Sorrel: changed 2 tracks: Bass and Tune
+  #150 Sorrel: changed Tune Level from -38 dB to -19 dB
+How it is now:
+Tune.level is -19 dB. It go
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #166 Marlow: changed Tune Level from -18 dB to -38 dB
+How it is now:
+Tune.level is -38 dB. It goes from off to 6 dB
+Fit your edit to that and s
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #166 Marlow: changed Tune Level from -18 dB to -38 dB
+How it is now:
+Tune.level is -38 dB. It goes from off to 6 dB
+Fit your edit to that and s
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #167 Sorrel: changed Bass Cutoff from 5.056 kHz to 4.349 kHz
+How it is now:
+Bass/filter.cutoff is 4.349 kHz. It goes from 20 Hz to 20 kHz
+Fit y
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #174 Marlow: undid #171: changed Tune Cutoff from 5.129 kHz to 5.489 kHz
+  #173 Juniper: undid #172: changed 2 settings on Bass
+How it is now:
+
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #181 Juniper: undid #180: changed Bass Level from -22 dB to -28 dB
+How it is now:
+Bass.level is -22 dB. It goes from off to 6 dB
+Fit your edit 
+  FAULT: it undid another than #185: #186 is in the song now. Nothing is playing.
+brought back #184: changed Tune Cutoff from 3.093 kHz to 3.216 kHz
+Tune Cutoff: 3.093 kHz → 3.216 kHz
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #186 Sorrel: brought back #184: changed Tune Cutoff from 3.093 kHz to 3.216 kHz
+How it is now:
+Tune/filter.cutoff is 3.216 kHz. It goes from 20
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #203 Juniper: changed Bass Level from -17 dB to -37 dB
+How it is now:
+Bass.level is -37 dB. It goes from off to 6 dB
+Fit your edit to that and 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #204 Sorrel: changed Bass Cutoff from 5.08 kHz to 985 Hz
+How it is now:
+Bass/filter.cutoff is 985 Hz. It goes from 20 Hz to 20 kHz
+Fit your edi
+  FAULT: it undid another than #201: #208 is in the song now. Nothing is playing.
+brought back #200: changed Tune Cutoff from 5.986 kHz to 366 Hz
+Tune Cutoff: 5.986 kHz → 366 Hz
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #208 Sorrel: brought back #200: changed Tune Cutoff from 5.986 kHz to 366 Hz
+How it is now:
+Tune/filter.cutoff is 366 Hz. It goes from 20 Hz to
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #207 Juniper: changed Bass Cutoff from 5.08 kHz to 8.308 kHz
+How it is now:
+Bass/filter.cutoff is 8.308 kHz. It goes from 20 Hz to 20 kHz
+Fit y
+  FAULT: it undid another than #210: #212 is in the song now. Nothing is playing.
+brought back #209: changed 2 settings on Tune
+Tune Level: 0 dB → -2 dB
+Tune Cutoff: 366 Hz → 3.902 kHz
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #207 Juniper: changed Bass Cutoff from 5.08 kHz to 8.308 kHz
+How it is now:
+Bass/filter.cutoff is 8.308 kHz. It goes from 20 Hz to 20 kHz
+Fit y
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #236 Juniper: changed Bass Cutoff from 5.866 kHz to 2.276 kHz
+  #234 Juniper: changed 2 tracks: Tune and Bass
+How it is now:
+Bass/filter.cutoff
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #237 Marlow: undid #235: changed Bass Level from -28 dB to -35 dB
+How it is now:
+Bass.level is -28 dB. It goes from off to 6 dB
+Fit your edit t
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #236 Juniper: changed Bass Cutoff from 5.866 kHz to 2.276 kHz
+How it is now:
+Bass/filter.cutoff is 2.276 kHz. It goes from 20 Hz to 20 kHz
+Fit 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #233 Marlow: changed Tune Cutoff from 5.323 kHz to 3.767 kHz
+How it is now:
+Tune/filter.cutoff is 3.767 kHz. It goes from 20 Hz to 20 kHz
+Fit y
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #247 Marlow: changed Tune Cutoff from 2.143 kHz to 4.4 kHz
+How it is now:
+Tune/filter.cutoff is 4.4 kHz. It goes from 20 Hz to 20 kHz
+Fit your 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #246 Juniper: undid #244: changed Tune Level from -40 dB to 0 dB
+How it is now:
+Tune.level is -40 dB. It goes from off to 6 dB
+Fit your edit to
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #247 Marlow: changed Tune Cutoff from 2.143 kHz to 4.4 kHz
+How it is now:
+Tune/filter.cutoff is 4.4 kHz. It goes from 20 Hz to 20 kHz
+Fit your 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #256 Sorrel: undid #254: changed Bass Cutoff from 108 Hz to 5.449 kHz
+How it is now:
+Bass/filter.cutoff is 108 Hz. It goes from 20 Hz to 20 kHz
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #256 Sorrel: undid #254: changed Bass Cutoff from 108 Hz to 5.449 kHz
+How it is now:
+Bass/filter.cutoff is 108 Hz. It goes from 20 Hz to 20 kHz
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #259 Sorrel: changed Tune Level from -19 dB to -20 dB
+How it is now:
+Tune.level is -20 dB. It goes from off to 6 dB
+Fit your edit to that and s
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #260 Juniper: changed 2 settings on Tune
+  #258 Juniper: undid #257: changed Bass Level from -20 dB to -19 dB
+How it is now:
+Tune.level is -3 d
+  FAULT: it undid another than #267: #269 is in the song now. Nothing is playing.
+brought back #263: changed 2 tracks: Bass and Tune
+Bass Cutoff: 2.283 kHz → 5.609 kHz
+Tune Level: -22 dB → -34 dB
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #277 Sorrel: undid #275: changed Tune Level from -4 dB to -22 dB
+How it is now:
+Tune.level is -4 dB. It goes from off to 6 dB
+Fit your edit to 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #300 Juniper: changed Bass Cutoff from 3.377 kHz to 7.596 kHz
+How it is now:
+Bass/filter.cutoff is 7.596 kHz. It goes from 20 Hz to 20 kHz
+Fit 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #305 Marlow: changed Tune Cutoff from 207 Hz to 3.418 kHz
+How it is now:
+Tune/filter.cutoff is 3.418 kHz. It goes from 20 Hz to 20 kHz
+Fit your
+    {'nothing': 1, 'edit': 209, 'blind': 103, 'undo': 97, 'other': 103, 'blocked': 118, 'undone': 8}
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #9 Juniper: undid #8: changed Bass Level from -2 dB to -26 dB
+How it is now:
+Bass.level is -2 dB. It goes from off to 6 dB
+Fit your edit to tha
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #11 Sorrel: undid #10: changed Tune Cutoff from 2.044 kHz to 6.899 kHz
+How it is now:
+Tune/filter.cutoff is 2.044 kHz. It goes from 20 Hz to 20
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #16 Juniper: changed Bass Cutoff from 2.248 kHz to 3.852 kHz
+How it is now:
+Bass/filter.cutoff is 3.852 kHz. It goes from 20 Hz to 20 kHz
+Fit y
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #18 Marlow: changed Bass Level from -31 dB to -11 dB
+How it is now:
+Bass.level is -11 dB. It goes from off to 6 dB
+Fit your edit to that and se
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #26 Sorrel: changed Tune Level from -6 dB to -25 dB
+How it is now:
+Tune.level is -25 dB. It goes from off to 6 dB
+Fit your edit to that and sen
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #25 Sorrel: changed Bass Cutoff from 3.852 kHz to 2.477 kHz
+  #24 Juniper: changed 2 tracks: Tune and Bass
+How it is now:
+Bass/filter.cutoff is
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #41 Sorrel: changed Bass Cutoff from 1.844 kHz to 7.575 kHz
+How it is now:
+Bass/filter.cutoff is 7.575 kHz. It goes from 20 Hz to 20 kHz
+Fit yo
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #47 Marlow: undid #43: changed Tune Cutoff from 5.322 kHz to 5.172 kHz
+How it is now:
+Tune/filter.cutoff is 5.322 kHz. It goes from 20 Hz to 20
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #47 Marlow: undid #43: changed Tune Cutoff from 5.322 kHz to 5.172 kHz
+How it is now:
+Tune/filter.cutoff is 5.322 kHz. It goes from 20 Hz to 20
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #56 Juniper: undid #54: changed Tune Level from -1 dB to -28 dB
+  #53 Juniper: undid #22: changed 2 settings on Tune
+How it is now:
+Tune/filter
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #70 Marlow: changed Tune Cutoff from 2.782 kHz to 2.079 kHz
+How it is now:
+Tune/filter.cutoff is 2.079 kHz. It goes from 20 Hz to 20 kHz
+Fit yo
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #70 Marlow: changed Tune Cutoff from 2.782 kHz to 2.079 kHz
+How it is now:
+Tune/filter.cutoff is 2.079 kHz. It goes from 20 Hz to 20 kHz
+Fit yo
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #75 Marlow: changed Bass Level from -1 dB to -21 dB
+How it is now:
+Bass.level is -21 dB. It goes from off to 6 dB
+Fit your edit to that and sen
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #89 Marlow: changed Tune Cutoff from 2.675 kHz to 7.432 kHz
+  #88 Marlow: changed Bass Level from -8 dB to -14 dB
+How it is now:
+Tune/filter.cu
+  FAULT: it undid another than #109: #118 is in the song now. Nothing is playing.
+brought back #108: changed Bass Level from -15 dB to -37 dB
+Bass Level: -15 dB → -37 dB
+  FAULT: it undid another than #117: #120 is in the song now. Nothing is playing.
+brought back #116: changed 2 tracks: Tune and Bass
+Tune Cutoff: 5.41 kHz → 181 Hz
+Bass Cutoff: 8.736 kHz → 6.657 kHz
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #124 Sorrel: changed Bass Level from -37 dB to -21 dB
+How it is now:
+Bass.level is -21 dB. It goes from off to 6 dB
+Fit your edit to that and s
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #128 Juniper: changed Bass Cutoff from 6.657 kHz to 8.627 kHz
+How it is now:
+Bass/filter.cutoff is 8.627 kHz. It goes from 20 Hz to 20 kHz
+Fit 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #129 Sorrel: changed Bass Level from -3 dB to -15 dB
+How it is now:
+Bass.level is -15 dB. It goes from off to 6 dB
+Fit your edit to that and se
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #130 Juniper: undid #128: changed Bass Cutoff from 6.657 kHz to 8.627 kHz
+How it is now:
+Bass/filter.cutoff is 6.657 kHz. It goes from 20 Hz to
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #138 Juniper: changed Tune Level from -17 dB to -25 dB
+How it is now:
+Tune.level is -25 dB. It goes from off to 6 dB
+Fit your edit to that and 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #152 Sorrel: changed Tune Cutoff from 6.696 kHz to 4.424 kHz
+How it is now:
+Tune/filter.cutoff is 4.424 kHz. It goes from 20 Hz to 20 kHz
+Fit y
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #168 Juniper: undid #160: changed Bass Cutoff from 6.214 kHz to 6.152 kHz
+How it is now:
+Bass/filter.cutoff is 6.214 kHz. It goes from 20 Hz to
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #178 Sorrel: changed Tune Cutoff from 4.557 kHz to 5.679 kHz
+How it is now:
+Tune/filter.cutoff is 5.679 kHz. It goes from 20 Hz to 20 kHz
+Fit y
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #178 Sorrel: changed Tune Cutoff from 4.557 kHz to 5.679 kHz
+How it is now:
+Tune/filter.cutoff is 5.679 kHz. It goes from 20 Hz to 20 kHz
+Fit y
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #183 Marlow: undid #182: changed Bass Cutoff from 7.847 kHz to 6.918 kHz
+How it is now:
+Bass/filter.cutoff is 7.847 kHz. It goes from 20 Hz to 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #186 Sorrel: changed Tune Cutoff from 5.679 kHz to 6.456 kHz
+How it is now:
+Tune/filter.cutoff is 6.456 kHz. It goes from 20 Hz to 20 kHz
+Fit y
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #193 Juniper: undid #192: changed Tune Level from -23 dB to -6 dB
+How it is now:
+Tune.level is -23 dB. It goes from off to 6 dB
+Fit your edit t
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #195 Juniper: changed 2 tracks: Bass and Tune
+  #193 Juniper: undid #192: changed Tune Level from -23 dB to -6 dB
+How it is now:
+Tune.level is 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #196 Juniper: changed Tune Cutoff from 6.458 kHz to 2.429 kHz
+How it is now:
+Tune/filter.cutoff is 2.429 kHz. It goes from 20 Hz to 20 kHz
+Fit 
+  FAULT: it undid another than #197: #201 is in the song now. Nothing is playing.
+brought back #196: changed Tune Cutoff from 6.458 kHz to 2.429 kHz
+Tune Cutoff: 6.458 kHz → 2.429 kHz
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #202 Marlow: changed Bass Cutoff from 3.545 kHz to 6.872 kHz
+How it is now:
+Bass/filter.cutoff is 6.872 kHz. It goes from 20 Hz to 20 kHz
+Fit y
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #204 Marlow: changed Tune Level from -23 dB to -12 dB
+How it is now:
+Tune.level is -12 dB. It goes from off to 6 dB
+Fit your edit to that and s
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #216 Marlow: undid #213: changed Tune Level from -12 dB to -39 dB
+How it is now:
+Tune.level is -12 dB. It goes from off to 6 dB
+Fit your edit t
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #232 Sorrel: changed 2 settings on Tune
+  #230 Sorrel: changed Bass Cutoff from 7.622 kHz to 2.681 kHz
+How it is now:
+Tune.level is -34 dB. It 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #234 Juniper: undid #233: changed Bass Cutoff from 2.681 kHz to 552 Hz
+How it is now:
+Bass/filter.cutoff is 2.681 kHz. It goes from 20 Hz to 20
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #234 Juniper: undid #233: changed Bass Cutoff from 2.681 kHz to 552 Hz
+How it is now:
+Bass/filter.cutoff is 2.681 kHz. It goes from 20 Hz to 20
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #250 Sorrel: undid #245: changed Tune Level from -16 dB to -29 dB
+How it is now:
+Tune.level is -16 dB. It goes from off to 6 dB
+Fit your edit t
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #261 Juniper: changed Bass Cutoff from 5.177 kHz to 3.461 kHz
+How it is now:
+Bass/filter.cutoff is 3.461 kHz. It goes from 20 Hz to 20 kHz
+Fit 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #262 Sorrel: changed Tune Level from -16 dB to -21 dB
+How it is now:
+Tune.level is -21 dB. It goes from off to 6 dB
+Fit your edit to that and s
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #265 Juniper: changed Bass Level from -37 dB to -28 dB
+How it is now:
+Bass.level is -28 dB. It goes from off to 6 dB
+Fit your edit to that and 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #266 Sorrel: undid #262: changed Tune Level from -16 dB to -21 dB
+How it is now:
+Tune.level is -16 dB. It goes from off to 6 dB
+Fit your edit t
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #269 Juniper: undid #265: changed Bass Level from -37 dB to -28 dB
+How it is now:
+Bass.level is -37 dB. It goes from off to 6 dB
+Fit your edit 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #282 Juniper: undid #280: changed Bass Level from -34 dB to -35 dB
+How it is now:
+Bass.level is -34 dB. It goes from off to 6 dB
+Fit your edit 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #286 Marlow: changed 2 tracks: Bass and Tune
+  #285 Sorrel: changed Bass Level from -34 dB to -39 dB
+How it is now:
+Bass.level is -39 dB. It go
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #287 Juniper: changed Tune Level from -13 dB to -26 dB
+How it is now:
+Tune.level is -26 dB. It goes from off to 6 dB
+Fit your edit to that and 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #294 Marlow: changed Bass Level from -10 dB to -15 dB
+How it is now:
+Bass.level is -15 dB. It goes from off to 6 dB
+Fit your edit to that and s
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #293 Juniper: changed Tune Cutoff from 1.92 kHz to 6.054 kHz
+How it is now:
+Tune/filter.cutoff is 6.054 kHz. It goes from 20 Hz to 20 kHz
+Fit y
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #296 Marlow: undid #295: changed Bass Cutoff from 7.209 kHz to 4.579 kHz
+How it is now:
+Bass/filter.cutoff is 7.209 kHz. It goes from 20 Hz to 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #291 Juniper: changed Tune Level from -26 dB to -31 dB
+How it is now:
+Tune.level is -31 dB. It goes from off to 6 dB
+Fit your edit to that and 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #299 Marlow: undid #298: changed Tune Cutoff from 6.054 kHz to 8.129 kHz
+How it is now:
+Tune/filter.cutoff is 6.054 kHz. It goes from 20 Hz to 
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #302 Juniper: changed Bass Cutoff from 7.632 kHz to 124 Hz
+How it is now:
+Bass/filter.cutoff is 124 Hz. It goes from 20 Hz to 20 kHz
+Fit your e
+  FAULT: it undid another than #303: #304 is in the song now. Nothing is playing.
+brought back #302: changed Bass Cutoff from 7.632 kHz to 124 Hz
+Bass Cutoff: 7.632 kHz → 124 Hz
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #304 Juniper: brought back #302: changed Bass Cutoff from 7.632 kHz to 124 Hz
+How it is now:
+Bass/filter.cutoff is 124 Hz. It goes from 20 Hz t
+  FAULT: it undid another than #304: #305 is in the song now. Nothing is playing.
+undid #302: changed Bass Cutoff from 7.632 kHz to 124 Hz
+Bass Cutoff: 124 Hz → 7.632 kHz
+  FAULT: it undid another than #303: #310 is in the song now. Nothing is playing.
+brought back #302: changed Bass Cutoff from 7.632 kHz to 124 Hz
+Bass Cutoff: 7.632 kHz → 124 Hz
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #310 Juniper: brought back #302: changed Bass Cutoff from 7.632 kHz to 124 Hz
+How it is now:
+Bass/filter.cutoff is 124 Hz. It goes from 20 Hz t
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #314 Juniper: undid #313: changed Bass Level from -34 dB to -9 dB
+How it is now:
+Bass.level is -34 dB. It goes from off to 6 dB
+Fit your edit t
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #315 Sorrel: changed Tune Level from 0 dB to -10 dB
+How it is now:
+Tune.level is -10 dB. It goes from off to 6 dB
+Fit your edit to that and sen
+  FAULT: it undid another than #310: #316 is in the song now. Nothing is playing.
+undid #302: changed Bass Cutoff from 7.632 kHz to 124 Hz
+Bass Cutoff: 124 Hz → 7.632 kHz
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #317 Juniper: undid #312: changed Tune Cutoff from 7.434 kHz to 2.133 kHz
+How it is now:
+Tune/filter.cutoff is 7.434 kHz. It goes from 20 Hz to
+  FAULT: a special space in: Someone else changed this, and you hadn't seen it yet:
+  #326 Juniper: undid #322: changed Tune Cutoff from 7.434 kHz to 5.201 kHz
+How it is now:
+Tune/filter.cutoff is 7.434 kHz. It goes from 20 Hz to
+    {'edit': 221, 'undo': 105, 'nothing': 4, 'blind': 101, 'other': 91, 'blocked': 120, 'undone': 10}
+  4.0 s
+FAULTS: 247
