@@ -322,6 +322,16 @@ test("dawai stopped and started again: everything is new, and nothing old is ask
   assert.equal((pretend.heard.at(-1) as Ask).ask, 1);
 });
 
+test("dawai started again: whether the song was kept is what the one before it said", async () => {
+  const { pretend, time, dawai } = await start();
+  assert.equal(dawai.known().before, undefined);
+  pretend.say({ is: "saving", saving: { saving: "failing", why: "The disk is full." } });
+  pretend.saving = { saving: "yes" };
+  pretend.restart(SONG);
+  await time.pass(300);
+  assert.deepEqual([dawai.known().before, dawai.known().saving], [{ saving: "failing", why: "The disk is full." }, { saving: "yes" }]);
+});
+
 test("it stops on purpose: stopped. It stays away: only probably", async () => {
   const a = await start();
   a.pretend.say({ is: "stopping" });
@@ -379,6 +389,24 @@ test("a break between hello and the song: what became of each request is still k
   pretend.down = false;
   await time.pass(2000);
   assert.deepEqual([await outcome(sent), shown()], ["done", [50]]);
+});
+
+test("before the first song: whether dawai answered the last time it was tried", async () => {
+  const pretend = Object.assign(new Pretend(SONG, NODES), { whole: () => {} }), time = new Time(), dawai = new Dawai(pretend.connect, time), now = () => [dawai.known().state, dawai.known().there];
+  await settled();
+  assert.deepEqual(now(), ["opening", true]);
+  for (let i = 0; i < 12; i++) { await time.pass(1000); assert.deepEqual(now(), ["opening", true], "it's tried again, and answers each time"); }
+  pretend.cut(true);
+  await time.pass(3000);
+  assert.deepEqual(now(), ["opening", false], "it said hello before, but it's gone");
+  pretend.down = false;
+  await time.pass(3000);
+  assert.deepEqual(now(), ["opening", true]);
+  // It stops while the window still has no song: nothing of the person's is gone.
+  pretend.say({ is: "stopping" });
+  pretend.cut(true);
+  await time.pass(3000);
+  assert.deepEqual(now(), ["opening", false]);
 });
 
 test("another version: nothing else is tried", async () => {

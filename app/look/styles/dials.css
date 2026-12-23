@@ -41,10 +41,10 @@
 .level.up .well { inset: 0 5px; }
 .level.right .well { inset: 7px 0; }
 /* Nobody knows how loud it is. */
-.level.line .well { background: var(--dim); box-shadow: none; }
-.level.line.up .well { inset: 0 11px; }
-.level.line.right .well { inset: 11px 0; }
-.level.line .well > * { display: none; }
+.level.unmetered .well { background: var(--dim); box-shadow: none; }
+.level.unmetered.up .well { inset: 0 11px; }
+.level.unmetered.right .well { inset: 11px 0; }
+.level.unmetered .well > * { display: none; }
 .level .fill { position: absolute; inset: 0; background: var(--track, var(--ink)); transform-origin: 0 100%; }
 .level.up .fill { transform: scaleY(var(--now, 0)); }
 .level.right .fill { transform: scaleX(var(--now, 0)); }

@@ -146,6 +146,11 @@ test("what dawai can't do yet is off, says so, and does nothing", async () => {
     const dim = await page.evaluate(() => { const e = document.body.appendChild(document.createElement("i")); e.style.color = "var(--dim)"; const { color } = getComputedStyle(e); e.remove(); return color; });
     for (const name of ["Stop agents", "Keep what I’m hearing", "Start", "Solo Bass"]) assert.equal(await page.getByRole("button", { name, exact: true }).evaluate((e) => getComputedStyle(e).color), dim, `${name} looks off`);
     if (view === "Clips") assert.equal(await page.getByRole("button", { name: /^Reply, Bass/ }).getAttribute("title"), "dawai can’t launch clips yet. This opens it below.");
+    if (view === "Clips") { // for a track without any clip
+      await pretend(page, (p) => { const all = [...p.song.values()], chords = all.find((x) => x.kind === "track" && x.name === "Chords")!; p.by("a2", ...all.flatMap((x) => (x.kind === "clip" && x.in === chords.id ? [{ remove: x.id }] : []))); });
+      await page.locator(".clips .names").getByRole("button", { name: "Chords" }).click();
+      assert.equal(await page.getByRole("button", { name: "Add a clip" }).getAttribute("title"), "dawai can’t do this yet.");
+    }
     await page.locator("body").press("s");
     assert.deepEqual(await asked(page), []);
     await gallery.done(page);
@@ -258,6 +263,17 @@ test("another version, or a fault in dawai: no song, and nothing that says there
   }
 });
 
+test("a fault, and then it's quit as the message says: still nothing that says the song is empty", async () => {
+  const { page } = await open("fault");
+  await page.getByText("because of a fault in dawai").waitFor();
+  await pretend(page, (p) => { p.say({ is: "stopping" }); p.cut(true); });
+  await page.getByText("dawai has stopped").waitFor();
+  for (const view of ["1", "2", "3"]) {
+    await page.keyboard.press(view);
+    for (const gone of [page.getByText("No tracks yet"), page.getByText("Nothing selected"), page.getByText("bpm"), page.getByRole("timer")]) assert.equal(await gone.count(), 0);
+  }
+});
+
 test("how to quit is said wherever that's what to do, once this window has been told how", async () => {
   const how = "To quit dawai, press Control C in the Terminal window you started it from.";
   for (const scene of ["fault", "other"]) {
@@ -275,17 +291,105 @@ test("Cmd S says whether the song is saved, and the browser doesn't save the pag
   await says(page, "dawai can’t save yet. When dawai stops, everything you and agents did here is gone.");
   await pretend(page, (p) => p.say({ is: "saving", saving: { saving: "yes" } }));
   assert.equal(await press(), true);
-  await says(page, "Your song is saved. dawai saves it as you go.");
+  await says(page, "Saved. dawai also saves by itself as you go.");
   assert.equal(await page.locator(".notice").count(), 1);
-  await pretend(page, (p) => p.say({ is: "saving", saving: { saving: "failing", why: "The disk is full." } }));
-  assert.equal(await press(), true);
-  await says(page, "The disk is full.");
-  await page.locator(".notice", { hasText: "The disk is full." }).getByRole("button", { name: "Close" }).waitFor(); // it stays until then
+  // Also from a field, which keeps its other keys.
+  const field = (await open()).page;
+  await field.getByRole("slider", { name: "Energy" }).click({ button: "right" });
+  await field.getByRole("menuitem", { name: "Rename" }).click();
+  assert.equal(await field.evaluate(() => { const e = new KeyboardEvent("keydown", { key: "s", metaKey: true, bubbles: true, cancelable: true }); document.activeElement!.dispatchEvent(e); return document.activeElement!.matches("input") && e.defaultPrevented; }), true);
+  await says(field, "dawai can’t save yet.");
   const stopped = (await open("stopped")).page;
   await stopped.getByText("dawai has stopped").waitFor();
   assert.equal(await press(stopped), true);
   await frames(stopped);
   assert.equal(await stopped.locator(".notice").count(), 0, "the message there says it already");
+});
+
+const cmdS = (page: Page) => page.evaluate(() => { document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "s", metaKey: true, bubbles: true, cancelable: true })); });
+const PANEL = "The disk is full. Make room, and dawai saves again by itself. If you quit dawai now, your last changes are gone.";
+
+test("Cmd S says that it's saved only once dawai has answered, and asks once", async () => {
+  const { page } = await open("saves"), asked = () => page.evaluate(() => (window as unknown as { pretend: Pretend }).pretend.heard.filter((m) => m.is === "save").length);
+  await page.getByRole("button", { name: "Not saved" }).waitFor({ state: "detached" });
+  await pretend(page, (p) => { p.holding = true; });
+  await cmdS(page);
+  await cmdS(page);
+  await frames(page);
+  assert.equal(await page.locator(".notice").count(), 0);
+  assert.equal(await asked(), 1);
+  await pretend(page, (p) => { p.holding = false; p.answer(); });
+  await says(page, "Saved. dawai also saves by itself as you go.");
+  await cmdS(page);
+  await page.waitForFunction(() => (window as unknown as { pretend: Pretend }).pretend.heard.filter((m) => m.is === "save").length === 2);
+});
+
+test("saving fails by itself: said once, in red as long as it lasts, and it goes when saving works", async () => {
+  const { page } = await open("failing"), notice = page.locator(".notice"), button = page.getByRole("button", { name: "Not saved" }), panel = page.getByRole("dialog", { name: "Not saved" });
+  await says(page, "Your last changes couldn’t be saved. The disk is full. Make room, and dawai saves again by itself.");
+  assert.notEqual(await button.locator(".not-saved").evaluate((e) => getComputedStyle(e).color), await page.getByRole("button", { name: "Play", exact: true }).evaluate((e) => getComputedStyle(e).color));
+  await notice.getByRole("button", { name: "Close" }).click();
+  await pretend(page, (p) => p.say({ is: "saving", saving: { saving: "failing", why: "The disk is still full." } }));
+  await frames(page);
+  assert.equal(await notice.count(), 0, "not said again");
+  await pretend(page, (p) => p.say({ is: "saving", saving: p.saving }));
+  // Cmd S shows why, beside the words that are there already.
+  await cmdS(page);
+  await panel.getByText(PANEL).waitFor();
+  assert.equal(await notice.count(), 0);
+  await page.keyboard.press("Escape");
+  await pretend(page, (p) => p.say({ is: "saving", saving: (p.saving = { saving: "yes" }) }));
+  await button.waitFor({ state: "detached" });
+  await pretend(page, (p) => p.say({ is: "saving", saving: (p.saving = { saving: "failing", why: "The disk is full." }) }));
+  await says(page, "Your last changes couldn’t be saved. The disk is full.");
+  await pretend(page, (p) => p.say({ is: "saving", saving: (p.saving = { saving: "yes" }) }));
+  await notice.waitFor({ state: "detached" });
+});
+
+test("Cmd S is refused before dawai has said that saving fails: it still says why", async () => {
+  const { page } = await open("saves");
+  await page.getByRole("button", { name: "Not saved" }).waitFor({ state: "detached" });
+  await pretend(page, (p) => { p.refusal = { wrong: "The disk is full" }; });
+  await cmdS(page);
+  await says(page, "Your last changes couldn’t be saved. The disk is full.");
+});
+
+test("the connection breaks after Cmd S: the window can't tell, until dawai answers", async () => {
+  const { page } = await open("saves"), unsure = page.getByText("dawai didn’t answer, so this window can’t tell whether your song was saved.");
+  await pretend(page, (p) => { p.holding = true; });
+  await cmdS(page);
+  await pretend(page, (p) => { p.answer(); p.cut(true); }); // the answer never gets here
+  await unsure.waitFor();
+  await pretend(page, (p) => { p.holding = false; p.down = false; });
+  await says(page, "Saved. dawai also saves by itself as you go.");
+  assert.equal(await unsure.count(), 0);
+  await pretend(page, (p) => p.cut(true));
+  await page.getByText("Reconnecting to the sound…").waitFor();
+  await cmdS(page);
+  await unsure.waitFor();
+});
+
+test("dawai stopped while saving failed: the last changes are gone, not the song", async () => {
+  const { page } = await open("failing");
+  await says(page, "Your last changes couldn’t be saved.");
+  await pretend(page, (p) => p.restart([...p.song.values()]));
+  await says(page, "dawai stopped and started again. Your last changes couldn’t be saved, and are gone.");
+  const away = (await open("failing")).page;
+  await says(away, "Your last changes couldn’t be saved.");
+  await pretend(away, (p) => { p.say({ is: "stopping" }); p.cut(true); });
+  await away.locator(".road").getByText("Your last changes couldn’t be saved, and are gone. Open dawai again to start it.").waitFor();
+  assert.equal(await away.locator(".notice").count(), 0, "said once");
+});
+
+test("dawai couldn't start: why, and what to do", async () => {
+  const last = (await open("last")).page;
+  await last.getByRole("alert").getByText("The last song couldn’t be opened").waitFor();
+  assert.equal(await last.getByText("To try again").count(), 0);
+  await last.getByRole("button", { name: "Open First song" }).click();
+  await last.getByText("Opening your song…").waitFor();
+  const { page } = await open("nostart");
+  await page.getByRole("alert").getByText("Another dawai has this song open. Quit that one first. To try again, start dawai again in Terminal.").waitFor();
+  assert.equal(await page.getByRole("button").count(), 0);
 });
 
 test("S alone is still Solo", async () => {
@@ -298,7 +402,7 @@ test("dawai doesn't say yet how loud a track is, so its level never looks silent
   for (const view of ["1", "2", "3"]) {
     await page.keyboard.press(view);
     await page.locator(".level").first().waitFor();
-    assert.deepEqual(await page.locator(".level").evaluateAll((all) => [...new Set(all.map((e) => e.classList.contains("line")))]), [true], view);
+    assert.deepEqual(await page.locator(".level").evaluateAll((all) => [...new Set(all.map((e) => e.classList.contains("unmetered")))]), [true], view);
   }
 });
 
