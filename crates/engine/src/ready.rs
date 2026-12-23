@@ -296,7 +296,7 @@ fn play(
         comes_in.iter().filter_map(mover).collect()
     };
     let settings = (node.is.settings.iter().zip(set))
-        .map(|(setting, set)| Moving::new(setting, set, movers(setting)))
+        .map(|(setting, set)| Moving::new(setting, set, movers(setting), rate))
         .collect();
     Ok(Playing {
         runner: (node.is.one)(rate),

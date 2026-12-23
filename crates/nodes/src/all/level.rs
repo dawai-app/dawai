@@ -67,7 +67,7 @@ fn off_is_real_silence() {
     let off = track.set("level", -60.0).play(1.0);
     assert!(off.sound.iter().chain(&off.right).all(|x| *x == 0.0));
     let turned_off = track.then(1.01, "level", -60.0).play(2.0);
-    assert!(turned_off.sound[24_256..].iter().all(|x| *x == 0.0)); // from the next block
+    assert!(turned_off.sound[24_240 + 256..].iter().all(|x| *x == 0.0)); // 5 ms later, from the next block
 }
 
 #[test]
@@ -93,19 +93,19 @@ fn pan_only_turns_the_other_side_down() {
 #[test]
 fn changes_without_a_click() {
     let track = Try::node("level").wave(tone);
-    // It slides over one block, so this is as far as each may jump. A cut would jump by 1.
+    // It slides over 5 ms, so this is as far as each may jump. A cut would jump by 1.
     for (id, from, to, most) in [
-        ("level", 0.0, -60.0, 0.04),
-        ("level", -60.0, 0.0, 0.04),
-        ("pan", 0.0, -100.0, 0.06),
-        ("pan", 100.0, -100.0, 0.11),
+        ("level", 0.0, -60.0, 0.009),
+        ("level", -60.0, 0.0, 0.009),
+        ("pan", 0.0, -100.0, 0.011),
+        ("pan", 100.0, -100.0, 0.018),
     ] {
         let heard = track.set(id, from).then(1.01, id, to).play(2.0);
         let furthest = jump(&heard.sound).max(jump(&heard.right));
         assert!(furthest < most, "{id} jumped by {furthest}");
-        assert!(
-            furthest > most / 2.0,
-            "{id} didn't change at the tone's top"
-        ); // or a click could hide
+        // It began at the tone's top, where the tone itself hardly moves, or a click could hide.
+        let top = 24_230..24_260;
+        let there = jump(&heard.sound[top.clone()]).max(jump(&heard.right[top]));
+        assert!(there > 0.003, "{id} didn't change at the tone's top");
     }
 }

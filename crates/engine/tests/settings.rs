@@ -92,13 +92,173 @@ fn step(is: &str, from: f32, to: f32) -> Vec<f32> {
     set(w, probe, 48_000)
 }
 
-#[test]
-fn a_step_slides_so_that_it_does_not_click() {
-    let heard = step("test_semitones", -20.0, 20.0);
-    assert!(heard[..24_025 - 32].iter().all(|x| *x == -20.0));
-    assert!(heard[24_025 + 32..].iter().all(|x| *x == 20.0));
+/// The furthest it goes in one sample.
+fn most(heard: &[f32]) -> f32 {
     let steps = heard.windows(2).map(|w| (w[1] - w[0]).abs());
-    near(steps.fold(0.0, f32::max), 40.0 / 32.0, 1e-4); // a cut would be 40
+    steps.fold(0.0, f32::max)
+}
+
+#[test]
+fn a_step_slides_over_5_ms_and_is_never_late() {
+    let to = |x: f32| x + 1e-3;
+    for (is, from, end, gets) in [
+        ("test_semitones", -20.0, 20.0, [-20.0, 20.0]),
+        ("test_percent", 80.0, 10.0, [80.0, 10.0]),
+        ("test_level", 0.0, -60.0, [1.0, 0.0]), // to real silence, and evenly in what it multiplies by
+        ("test_level", -60.0, 0.0, [0.0, 1.0]),
+        ("test_hz", 100.0, 6_400.0, [100.0, 6_400.0]),
+        ("test_hz_fast", 100.0, 6_400.0, [100.0, 6_400.0]),
+    ] {
+        let heard = step(is, from, end);
+        let [from, end] = gets;
+        assert!(heard[..24_025 - 32].iter().all(|x| *x == from), "{is}");
+        assert!(heard[24_025 + 240 + 32..].iter().all(|x| *x == end), "{is}");
+        let halfway = heard[24_025 + 120];
+        near(halfway, (from + end) / 2.0, (end - from).abs() * 0.08);
+        let each = (end - from).abs() / 240.0;
+        assert!(
+            most(&heard) < to(each * 1.05),
+            "{is} went {} at once",
+            most(&heard)
+        );
+    }
+}
+
+#[test]
+fn a_line_right_after_a_step_is_not_late() {
+    // At beat 1 it jumps up, and goes on in a line from there.
+    let mut w = Write::default();
+    let mut points = vec![(960, 20.0), (1_920, 40.0)];
+    let Set::Curve(mut line) = curve(&points, Then::Line) else {
+        unreachable!()
+    };
+    points = vec![(0, 0.0)];
+    let Set::Curve(held) = curve(&points, Then::Hold) else {
+        unreachable!()
+    };
+    line.points.splice(0..0, held.points);
+    let probe = w.node("test_semitones", &[("x", Set::Curve(line))]);
+    let heard = set(w, probe, 48_000);
+    for (i, x) in heard.iter().enumerate().skip(24_000 + 240 + 32) {
+        near(*x, 20.0 * i as f32 / 24_000.0, 0.03);
+    }
+}
+
+#[test]
+fn a_second_step_goes_on_from_where_the_first_had_got_to() {
+    let mut w = Write::default();
+    // 100 samples apart: up, and straight back.
+    let points = [(0, 0.0), (961, 40.0), (965, 0.0), (2_000, 0.0)];
+    let probe = w.node("test_semitones", &[("x", curve(&points, Then::Hold))]);
+    let heard = set(w, probe, 48_000);
+    let top = heard.iter().fold(0.0, |a: f32, x| a.max(*x));
+    near(top, 40.0 * 100.0 / 240.0, 3.0);
+    assert!(most(&heard) < 0.18);
+    assert!(heard[24_125 + 240 + 32..].iter().all(|x| *x == 0.0));
+}
+
+#[test]
+fn a_loop_going_round_slides_and_starting_does_not() {
+    let mut w = Write::default();
+    let points = [(0, -20.0), (960, 20.0)];
+    let probe = w.node("test_semitones", &[("x", curve(&points, Then::Hold))]);
+    for at in [0, 960] {
+        let mut w = Write::default();
+        let probe = w.node("test_semitones", &[("x", curve(&points, Then::Hold))]);
+        let heard = w.hear(tempo(120.0), probe, Start::at(Ticks(at)), 9_000);
+        let want = if at == 0 { -20.0 } else { 20.0 };
+        assert!(heard.iter().all(|x| x[0] == want));
+    }
+    let start = Start {
+        at: Ticks(0),
+        round: Some((Ticks(0), Ticks(1_920))),
+    };
+    let heard = w.hear(tempo(120.0), probe, start, 96_000);
+    let heard: Vec<_> = heard.into_iter().map(|x| x[0]).collect();
+    assert_eq!((heard[47_900], heard[48_300]), (20.0, -20.0));
+    assert!(most(&heard) < 0.17);
+}
+
+#[test]
+fn what_a_cable_brings_is_quick_even_during_a_slide() {
+    // A square goes from top to bottom at beat 2, within a block. It's not a step in what sets it.
+    let mut w = Write::default();
+    let square = [("shape", Set::Still(3.0)), ("cycle", Set::Still(4.0))];
+    let lfo = w.node("lfo", &square);
+    let points = [(0, 0.0), (1_919, 10.0)];
+    let probe = w.node("test_semitones", &[("x", curve(&points, Then::Hold))]);
+    w.cable(lfo, probe, Goes::Setting("x", 12.0));
+    let heard = set(w, probe, 96_000);
+    near(heard[47_967], 12.0, 1e-3);
+    near(heard[47_999] - heard[47_967], -24.0, 2.0);
+    near(heard[48_300], -2.0, 1e-3);
+}
+
+/// The loudest thing above 2 kHz, in dB. Four filters that each take away what's low, one after another.
+fn loudest_above_2_khz(sound: impl Iterator<Item = f32>) -> f64 {
+    // A Butterworth of the 8th order. A 50 Hz tone comes out 250 dB down.
+    let turn = TAU * 2_000.0 / RATE as f64;
+    let (cos, sin) = (turn.cos(), turn.sin());
+    let filters = [0.5098, 0.6013, 0.9000, 2.5629].map(|q| {
+        let a = sin / (2.0 * q);
+        let (b, a0) = ((1.0 + cos) / 2.0, 1.0 + a);
+        [
+            b / a0,
+            -2.0 * b / a0,
+            b / a0,
+            -2.0 * cos / a0,
+            (1.0 - a) / a0,
+        ]
+    });
+    let mut kept = [[0.0; 2]; 4];
+    let mut loudest: f64 = 0.0;
+    for (i, x) in sound.enumerate() {
+        let mut x = x as f64;
+        for (f, s) in filters.iter().zip(&mut kept) {
+            let y = f[0] * x + s[0];
+            *s = [f[1] * x - f[3] * y + s[1], f[2] * x - f[4] * y];
+            x = y;
+        }
+        // The tone itself begins with a corner.
+        if i > 12_000 {
+            loudest = loudest.max(x.abs());
+        }
+    }
+    20.0 * (loudest + 1e-12).log10()
+}
+
+#[test]
+fn turning_a_loud_low_note_up_down_or_across_leaves_no_tick() {
+    let tick = |id, from: f32, to: f32, at: i64| {
+        let mut w = Write::default();
+        let tone = w.node("test_tone", &[("pitch", Set::Still(50.0))]);
+        let set = curve(&[(0, from), (at, to)], Then::Hold);
+        let level = w.node("level", &[(id, set)]);
+        w.chain(&[tone, level]);
+        let sound = w.hear(tempo(120.0), level, Start::at(Ticks(0)), 48_000);
+        let side = |side: usize| loudest_above_2_khz(sound.iter().map(|x| x[side]));
+        side(0).max(side(1))
+    };
+    assert!(
+        tick("level", 0.0, 0.0, 970) < -100.0,
+        "the measuring itself is wrong"
+    );
+    for (id, from, to, most) in [
+        ("level", 0.0, -60.0, -45.0),
+        ("level", -60.0, 0.0, -45.0),
+        ("pan", 0.0, -100.0, -45.0),
+        ("pan", -100.0, 0.0, -45.0),
+        ("pan", 100.0, -100.0, -43.0), // the whole way across in the same time
+    ] {
+        // At its top, where it crosses 0, and between.
+        for at in [970, 975, 980, 985] {
+            let loudest = tick(id, from, to, at);
+            assert!(
+                loudest < most,
+                "{id} from {from} to {to} left {loudest:.1} dB"
+            );
+        }
+    }
 }
 
 #[test]

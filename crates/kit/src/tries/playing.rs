@@ -1,8 +1,10 @@
 //! Gives a node just what the engine would, block by block.
 use super::{Heard, RATE, Try, Wave};
 use crate::describe::{Gives, Setting, Unit};
-use crate::engine::{Cell, Given, Row, Runner, SHOWS, mix};
-use crate::{Audio, BLOCK, Clock, CountMemory, Io, Note, Sound, Stereo, TAU, Value, Which, Wide};
+use crate::engine::{Cell, Given, Row, Runner, SHOWS, Slide, mix};
+use crate::{
+    Audio, BLOCK, Clock, CountMemory, Io, Note, SampleRate, Sound, Stereo, TAU, Value, Which, Wide,
+};
 use std::array::from_fn;
 use std::sync::OnceLock;
 
@@ -44,11 +46,10 @@ struct Block<const V: usize> {
 /// Every setting, from one block to the next.
 struct Settings<const V: usize> {
     now: Vec<f32>,
-    /// Where each one was when the last block ended.
-    last: Vec<Wide<V>>,
+    slides: Vec<Slide<V>>,
 }
 
-/// A setting's values in one block, before they're handed to the node.
+/// What a node gets for a setting in one block.
 struct Moved<const V: usize> {
     from: Wide<V>,
     to: Wide<V>,
@@ -102,7 +103,9 @@ impl<'t> Playing<'t> {
             .collect();
         let mut settings = Settings {
             now: of.set.clone(),
-            last: vec![Wide::ZERO; of.set.len()],
+            slides: (of.def.settings.iter())
+                .map(|s| Slide::new(s, SampleRate(RATE as f32)))
+                .collect(),
         };
         let mut heard = Heard {
             sound: vec![],
@@ -202,7 +205,7 @@ impl<'t> Playing<'t> {
         block: &Block<V>,
         settings: &mut Settings<V>,
     ) -> Vec<Moved<V>> {
-        let Settings { now, last } = settings;
+        let Settings { now, slides } = settings;
         let before = now.clone();
         let mut step = vec![0; now.len()];
         for (place, beat, x) in &self.of.steps {
@@ -217,19 +220,24 @@ impl<'t> Playing<'t> {
             let (now, step) = (now[place], step[place]);
             let to = self.value(place, now, block.first + BLOCK as i64 - 1);
             // A new voice begins from the value at its own start, not from where the last block ended.
-            let own = self.value(
-                place,
-                if step > 0 { before[place] } else { now },
-                block.first,
-            );
-            let from = block.starts.pick(own, last[place]);
-            last[place] = to;
+            let slide = &mut slides[place];
+            let [was, is] = [before[place], now].map(|x| self.value(place, x, block.first));
+            slide.begin(block.starts, if step > 0 { was } else { is });
+            if was != is {
+                // A voice that starts right on the step has the new value already.
+                let new = if step > 0 { Which::NONE } else { block.starts };
+                slide.step(step, new.pick(is, was), is);
+            }
             let fast = setting.fast && self.of.moves.iter().any(|m| m.0 == place);
-            let every =
+            let mut every =
                 fast.then(|| Box::new(from_fn(|i| self.value(place, now, block.first + i as i64))));
+            match &mut every {
+                Some(every) => slide.next_every(every),
+                None => slide.next(to),
+            }
             Moved {
-                from,
-                to,
+                from: slide.from(),
+                to: slide.to(),
                 step: if self.of.in_box() { 0 } else { step },
                 every,
             }
