@@ -10,7 +10,7 @@ Exactly what each tool accepts and returns. The ideas are in [agents.md](agents.
 - **A refusal is an MCP error result with two parts:** what was wrong, and what to do instead, with the right names listed. For an edit it also gives the step, and "Nothing was changed."
 - **An unknown field is refused,** with the ones that exist. So is a value outside its range.
 - **Replies say what isn't obvious.** A new clip in the grid isn't playing yet. Removing what's playing leaves the track silent. A launched clip is covering the song. Fresh agents got each of these wrong until the reply said so.
-- **All the descriptions together stay under 3,000 tokens,** because every agent carries them all the time. A check counts them. At four characters to a token they're about 2,600 now.
+- **All the descriptions together stay under 3,000 tokens,** because every agent carries them all the time. A check counts them. At four characters to a token they're about 2,700 now.
 - **A reply stays under 8,000 characters.** A longer one is cut at a whole item, and says what's missing and which call shows it. In an outline, clips go first: each track then gives only how many it has.
 - A call answers within a second, except `look` with a `wait`, `hear`, and `project` when it exports. None takes over 50 seconds. If an export isn't done by then, the reply says so, and `project` with `list` shows how far it is.
 
@@ -77,7 +77,7 @@ Without `when`, a change lands on the next bar. The moments are in [core.md](cor
 - One that's still to land says so: `-3 dB now, -9 dB from bar 33 (#415)`.
 - **With `at`, a setting gives its value, what moves it, and the points of its curves,** in the arrangement and in clips. They're written as `edit` takes them. A node gives every setting and what moves it. A clip gives its notes. A track gives both. **A player gives its code, which loop it's in, and the notes it's playing in it.**
 
-**What an agent has seen** is kept for each change, not as one number. A change is seen when a reply listed it. A thing is seen as it is when a reply showed it in full. So looking at the bass never hides a change to the drums. A reply that was cut short counts only for what it showed. Everything from before an agent's first look counts as seen.
+**What an agent has seen** is kept for each change, not as one number. A change is seen when a reply listed it. A thing is seen as it is when a reply showed it in full. So looking at the bass never hides a change to the drums. A reply that was cut short counts only for what it showed. Everything from before an agent's first look at this song counts as seen. **When dawai has been restarted, one number is left of all this:** the oldest change the agent hadn't seen. Everything from there on counts as not seen, so it may be told something twice, but never misses anything.
 
 ## `find`
 
@@ -115,18 +115,18 @@ Takes one of `steps`, `apply` or `drop`. The rest is optional.
 | `set` | | `{setting: value}`, as many as you like. A list setting takes the whole list |
 | `notes` | `are`, `also` or `without`, and `bars` | `are` replaces them, in those bars or the whole clip |
 | `curve` | `are`, `in`, `bars` | Points, one a line: `17\|1 400 Hz line`, or `hold`. With neither word it's `line`, or `hold` for a switch or a choice. `are` replaces them, in those bars or the whole curve. `in` is for a clip's curve. Empty takes them away |
-| `connect` | `to`, `by` | See [connections](#connections) |
+| `connect` | `to`, `by`, `tap` | See [connections](#connections) |
 | `disconnect` | `from` | The same names as `connect` took |
 | `copy`, `move` | `to`, `at` or `row`, `for`, `name`, `over` | A clip. A copied timeline clip keeps its length unless you say `for` |
 | `copy`, `move` | `to`, `after`, `name` | A node. Moving keeps everything connected to it, and stays on its track. A copy takes its settings, not its connections or curves |
-| `remove` | | Anything with a name. Taking out a node joins up the sound on either side of it |
+| `remove` | | Anything with a name. Taking out a node joins up the sound on either side of it. Taking out a send's `feed` ends the send |
 | `shape` | `with`, `amount`, `bars` | A note tool |
 | `keep` | `at` | `"last 8 bars"` or `"bars 17-24"` of what was heard. See [keep](#keep) |
 
 - **A new thing's name works in later steps.**
 - The reply has one line for each step: what it was and what it is now, new ids, and anything that isn't obvious.
 - **It's refused if someone else changed the same thing and this agent hasn't [seen](#look) it.** The same thing is one field of one record, never a whole clip, so a person and an agent can change different notes in one clip. The reply says who and what, and **gives the thing in full as it is now,** so the agent can fit its edit to it. Sending the same edit again replaces theirs. The reply counts as having seen it.
-- **Taking something away counts everything in it.** `remove`, `over`, `keep`, and `are` for notes or a curve are refused if someone changed anything they'd take away. So nobody's work goes without a word.
+- **Taking something away counts everything in it.** `remove`, `over`, `keep`, `are` for notes or a curve, and `disconnect` when it takes a send's `feed`, are refused if someone changed anything they'd take away. So nobody's work goes without a word.
 - Adding a signature in the middle moves later bar lines. The reply lists the clips that no longer start on one.
 - A setting that a person is holding, or a curve is moving, can still be edited. The reply says what's hiding it, and that it won't be heard until then.
 
@@ -157,6 +157,8 @@ A node that takes sound is an effect. One that doesn't, such as a saw, a sampler
 | a node | a node on the same track | – | Sound from one to the other |
 
 - **A send is a `feed` node on the track it comes from, named after where it goes.** So `chords/reverb.level` sets it, and can be automated.
+- **`tap` says where the sound leaves a track:** `after` its level, `before` its level, or, for a trigger only, `raw`, before its mute. Without it a send uses `after` and a trigger uses `raw`.
+- Connecting a send that's already there changes its level or `tap`. Removing the last way out of a send removes its `feed` too. The reply says which tracks now go nowhere.
 - A new track goes to `main`. To put tracks through a group, send them to it at `0 dB` and disconnect them from `main`.
 - **A trigger can come from one Notes box,** such as `drums/kick`. A row inside a box can't be a trigger, and the refusal says so. dawai's own drum kits have a box for each drum, except hats that cut each other off, so the kick is always there to use.
 
@@ -192,7 +194,7 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 | `stop_agents: true` | Ends everything agents have waiting or running |
 | `restart: "bass/phaser"` | A node that failed |
 
-**If a person takes a ramping knob,** the ramp ends there and the knob stays with them. `look` gives the bar, how far the ramp had got, and where the knob is now.
+**If a person takes a ramping knob,** the ramp ends there and the knob stays with them. `look` gives the bar, how far the ramp had got, and where the knob is now. A ramp that was still waiting ends too. Once the person has let go, an agent can ask for a new ramp, which starts from there. The reply says who had been holding it. While they're still moving it, `ramp` is refused, and so is `back` for that setting. `back: true` leaves it out and says so.
 
 ## `hear`
 
@@ -215,7 +217,7 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 - **Edits that are still waiting to land are in it,** and the first line says which. So an agent can edit and then hear what it did.
 - The kick is any row, box or track with `kick` or `BD` in its name. With none, that line is left out.
 - What's held, ramped, launched and soloed counts when it's what's playing now. With `bars` it's the song alone.
-- The first version needs nothing from `measure`. A new measurement is a new line, never a new field. The words agents are told describe the finished tool: until then, `hear`'s description names only what it has.
+- In the first version only the peak comes from `measure`. A new measurement is a new line, never a new field. The words agents are told describe the finished tool: until then, `hear`'s description names only what it has.
 - **Silence says why:** nothing on the timeline in those bars, muted, no recording for that note, or no Notes box.
 
 ## `undo`
@@ -236,7 +238,8 @@ Takes `change`, `group` or `try`, and `when`. An agent can undo only its own.
 |---|---|---|
 | `list` | | Songs, which one is open, and exports still going |
 | `open`, `new`, `copy` | `name`, `anyway` | Refused while someone else is here, unless `anyway` is true |
-| `export` | `name`, `what` (`mix` or `stems`), `bars` | Refused if there's nothing on the timeline. The reply gives the file, its length, and any silent bars |
+| `export` | `name`, `what` (`mix` or `stems`), `bars`, `as` | `as` is such as `16-bit 44.1 kHz`. Without it, 24-bit 48 kHz. Files go in `Exports`, inside the songs folder, and a name that's taken gets a number. Refused if there's nothing on the timeline. The reply gives the file, its length, and any silent bars |
+| `cancel` | `name` | An export that's still going |
 
 ## A player's code
 
