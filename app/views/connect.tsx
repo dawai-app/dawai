@@ -36,19 +36,19 @@ export const ConnectAgent = ({ onConnect }: { onConnect: () => void }) => (
 );
 
 function Steps({ act, agents, trouble }: { act: Act; agents: boolean; trouble?: Trouble }) {
-  const [at, set] = useState<{ address: string; key: string }>(), [failed, fail] = useState(false);
+  const [got, set] = useState<Awaited<ReturnType<NonNullable<Act["connect"]>>> | "asking">("asking");
   // Asked for only now, and forgotten when this closes: the key is in it.
   useEffect(() => {
     if (trouble) return;
     let here = true;
-    void act.connect!().then((got) => { if (here) { set(got); fail(!got); } });
+    void act.connect!().then((what) => { if (here) set(what); });
     return () => { here = false; };
   }, [trouble]);
-  const hidden = at && dotted(at);
+  const at = got && got !== "asking" && "address" in got ? got : undefined, hidden = at && dotted(at);
   return (
     <div className="steps" tabIndex={0}>
       <Heading>{agents ? "Connect another agent" : WORDS}</Heading>
-      {trouble || failed ? <p>This needs the part of dawai that plays, and it isn’t answering. The steps will be here once it’s back.</p> : at && hidden && (
+      {got && got !== "asking" && "wrong" in got && !trouble ? <p>{got.wrong}</p> : trouble || !got ? <p>This needs the part of dawai that plays, and it isn’t answering. The steps will be here once it’s back.</p> : at && hidden && (
         <ol>
           <li>
             <p>Keep dawai open, and tell the agent’s app where it is. Once is enough.</p>
@@ -59,7 +59,7 @@ function Steps({ act, agents, trouble }: { act: Act; agents: boolean; trouble?: 
             <p>Your private key is in both. Don’t share them.</p>
           </li>
           <li>
-            <p>Ask the agent for something, such as “make a dark 4 bar groove in dawai”.</p>
+            <p>Ask the agent for something, such as “make the bass line in dawai busier”.</p>
             <p>It shows up here the first time it uses dawai. If its app was already open, start it again.</p>
           </li>
         </ol>

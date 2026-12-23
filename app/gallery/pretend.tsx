@@ -17,6 +17,7 @@ const FAST: Clock = { now: () => performance.now() * 20, later: (run, after) => 
 const FAULT: Fault = { is: "fault", wrong: "The song can't be changed any more, because of a fault in dawai", fix: "Any music goes on until you quit dawai. Then open it again" }; // as in crates/link/messages
 const FULL: Saving = { saving: "failing", why: "The disk is full. Make room, and dawai saves again by itself." }; // the same
 const saving = (p: Pretend, now: Saving) => { p.saving = now; p.say({ is: "saving", saving: now }); };
+const TAKEN = { wrong: "Agents can't connect right now, because something else on this Mac is using dawai's address", fix: "Quit it, then start dawai again" };
 /** What start says when dawai ended before it had a song. */
 const STUCK: Record<string, Stuck> = {
   last: { wrong: "“Rain song” is damaged: its last lines can't be read. The song's folder hasn't been changed", first: true },
@@ -27,6 +28,7 @@ const SCENES: Record<string, (p: Pretend) => void> = {
   later: (p) => { p.playback = { ...p.playback, playing: true }; p.whole(); setTimeout(() => { p.playback.unheard = true; p.say({ is: "playback", playback: p.playback }); p.by("a2", cutoff(900)); }, 100); }, // an agent's change while it plays
   refuses: (p) => { const say = p.answer; p.answer = (many) => { p.refusal = { wrong: "Moss is changing it right now", fix: "Try again in a moment" }; say.call(p, many); }; }, // whatever is asked for
   broken: (p) => { p.holding = p.forgets = true; document.addEventListener("pointerup", () => { p.cut(true); setTimeout(() => { p.holding = false; p.down = false; }, 1500); }, { once: true }); }, // let go of a knob
+  taken: (p) => { const say = p.answer; p.answer = (many) => { p.refusal = TAKEN; say.call(p, many); }; },
   lost: (p) => p.cut(true),
   saves: (p) => saving(p, { saving: "yes" }),
   failing: (p) => saving(p, FULL),

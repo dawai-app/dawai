@@ -102,6 +102,6 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere }:
     back: (which) => void dawai.back(which).then((o) => tell(o, { name: "Your last change", done: which === "undo" ? "undone" : "redone", doing: which === "undo" ? "undoing" : "redoing" })),
     closeRefusal: (id) => { refuse(`cancel ${id}`); refuse(`undo ${id}`); }, // the same number can be in both lists
     launch: nothing, launchRow: nothing, backToSong: nothing, solo: nothing, clearSolo: nothing, seen: nothing, player: nothing, stopAgents: nothing, findSound: nothing, giveBack: nothing, keep: nothing, addTrack: nothing, startSound: nothing,
-    ...(takes.has("address") && { connect: () => dawai.ask("address", {}).then((o) => (o.is === "done" ? o.address : undefined)) }),
+    ...(takes.has("address") && { connect: () => dawai.ask("address", {}).then((o) => (o.is === "done" ? o.address : o.is === "refused" ? { wrong: reason(o.why) } : undefined)) }),
   };
 }

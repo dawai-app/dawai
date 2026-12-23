@@ -90,6 +90,14 @@ test("while dawai can't be reached the button stays, and the steps say why they 
   assert.equal(await why.count(), 0);
 });
 
+test("agents can't connect at all: dawai's own words, and no steps", async () => {
+  const { page } = await open("=taken&agents=0"), why = steps(page).getByText("Agents can't connect right now, because something else on this Mac is using dawai's address. Quit it, then start dawai again.");
+  await button(page).click();
+  await why.waitFor();
+  assert.equal(await steps(page).getByRole("listitem").count(), 0);
+  assert.equal(await steps(page).getByText("isn’t answering").count(), 0);
+});
+
 test("a low window: the steps scroll in their panel. A narrow one: only the sign, and nothing runs over", async () => {
   const { page } = await open();
   await page.setViewportSize({ width: 1080, height: 330 });

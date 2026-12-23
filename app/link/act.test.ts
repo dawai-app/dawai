@@ -139,8 +139,8 @@ test("the address for agents: asked for only when it's wanted, and only if dawai
   assert.deepEqual(asked(), []);
   assert.deepEqual(await act.connect!(), { address: `http://127.0.0.1:7373/mcp/${pretend.key}`, key: pretend.key });
   assert.deepEqual(asked(), [{ is: "address" }]);
-  pretend.refusal = { wrong: "Not now" };
-  assert.equal(await act.connect!(), undefined);
+  pretend.refusal = { wrong: "Something else is using dawai's address", fix: "Close it" };
+  assert.deepEqual(await act.connect!(), { wrong: "Something else is using dawai's address. Close it." });
   assert.deepEqual(said, [], "its panel says so");
   assert.equal((await start(["edit", "play"])).act.connect, undefined);
 });
