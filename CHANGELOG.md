@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-23
 
+- A track that is un-muted on the beat keeps its first hit whole, instead of losing the start of it. ([#288](https://github.com/dawai-app/dawai/pull/288))
 - For building dawai: the players' tests no longer fail just because the computer is busy. Only the tests changed. ([#305](https://github.com/dawai-app/dawai/pull/305))
 - In the Song view, a track can be selected and opened, a clip opens its track when double-clicked, and a part that fails says so while the rest keeps working. ([#284](https://github.com/dawai-app/dawai/pull/284))
 - The stutter and grains sound parts are in place, which completes the set of sound parts for the first build. Nobody has listened to them yet. ([#283](https://github.com/dawai-app/dawai/pull/283))
