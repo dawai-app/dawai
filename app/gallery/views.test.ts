@@ -254,6 +254,23 @@ test("the ruler: a bar, a beat, a section, the ends, and a click", async () => {
   await reads("End", "64.1");
 });
 
+test("the ruler: zoomed in to less than a bar, a click brings the start of that bar into view", async () => {
+  const { page } = await open("view=Song"), ruler = page.getByRole("slider", { name: "Place in the song" });
+  await page.keyboard.press("Space"); // paused, so nothing turns the page by itself
+  await page.getByRole("button", { name: "Play", exact: true }).waitFor();
+  for (let i = 0; i < 14; i++) await page.keyboard.press("+");
+  /** Where the playhead's pale line is, from 0 to 1. Not there: -1. */
+  const playhead = async () => { await settled(page); return ruler.locator("canvas").evaluate((c: HTMLCanvasElement) => {
+    const row = c.getContext("2d")!.getImageData(0, c.height - 1, c.width, 1).data, at = [...Array(c.width).keys()].find((i) => row[i * 4]! > 200 && row[i * 4 + 3]! > 250);
+    return at === undefined ? -1 : at / c.width;
+  }); };
+  assert.ok((await playhead()) > 0.1, "it's in view, partway into bar 21, which starts further left");
+  await ruler.click();
+  await page.waitForFunction(() => document.querySelector(".position")?.textContent === "21.1");
+  const at = await playhead();
+  assert.ok(at >= 0 && at < 0.02, `the playhead is at ${at}`);
+});
+
 test("the ruler and the position in a song that goes to 7/8 and back", async () => {
   const { page } = await open("view=Song&state=sevens");
   const reads = async (key: string, text: string) => { await page.keyboard.press(key); await page.waitForFunction((t) => document.querySelector(".position")?.textContent === t, text); };

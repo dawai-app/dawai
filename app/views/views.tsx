@@ -22,7 +22,7 @@ const REPEATS = 20; // pixels: closer together than this, repeats have no mark
 
 export function SongView({ song, now, act, onSelect, open, onOpen, line, snap }: ViewProps & { open?: string; onOpen: (track?: string) => void; line: Timeline }) {
   const page = useRef<HTMLDivElement>(null);
-  // Sideways moves along the song, and Cmd or a pinch zooms where the pointer is. Up and down is the page's own.
+  // Sideways moves along the song, and Cmd or a pinch zooms where the pointer is, as fast as in a patch. Up and down is the page's own.
   useEffect(() => {
     const e = page.current, wheel = (w: WheelEvent) => {
       const zooms = w.ctrlKey || w.metaKey, on = w.target as HTMLElement;
@@ -30,7 +30,7 @@ export function SongView({ song, now, act, onSelect, open, onOpen, line, snap }:
       w.preventDefault();
       if (!zooms) return line.scroll(w.deltaX / line.beat);
       const left = e!.querySelector(".ruler-strip")!.getBoundingClientRect().left;
-      line.zoom(Math.exp(w.deltaY * 0.004), line.beatAt(Math.max(0, Math.min(line.wide, w.clientX - left))));
+      line.zoom(Math.exp(Math.max(-40, Math.min(40, w.deltaY)) * 0.01), line.beatAt(Math.max(0, Math.min(line.wide, w.clientX - left))));
     };
     e?.addEventListener("wheel", wheel, { passive: false });
     return () => e?.removeEventListener("wheel", wheel);
@@ -78,7 +78,11 @@ function Ruler({ song, now, act, line }: { song: Song; now: Now; act: Act; line:
   useWide(strip, line);
   return (
     <div ref={strip} className="ruler-strip" role="slider" tabIndex={0} aria-label="Place in the song" aria-valuemin={1} aria-valuemax={last} aria-valuenow={shown + 1} aria-valuetext={`Bar ${shown + 1}${section ? `, ${section.name}` : ""}`}
-      onClick={(e) => act.seek(startOf(song, Math.min(line.last, barAt(song, line.beatAt(e.clientX - e.currentTarget.getBoundingClientRect().left)))))}
+      onClick={(e) => {
+        const there = startOf(song, Math.min(line.last, barAt(song, line.beatAt(e.clientX - e.currentTarget.getBoundingClientRect().left))));
+        act.seek(there);
+        line.reveal(there); // zoomed in far, the bar may start before what's shown
+      }}
       onKeyDown={(e) => {
         if (e.metaKey || e.ctrlKey || e.altKey) return;
         // Asked again for each key: the last one may not have been drawn yet.
