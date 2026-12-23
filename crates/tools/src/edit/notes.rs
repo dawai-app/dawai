@@ -127,7 +127,8 @@ pub fn compare(
         }
     }
     if how == How::Are {
-        let is_written = |place| written.iter().any(|one| (one.at, one.pitch) == *place);
+        let is_written =
+            |place: &(Ticks, i64)| written.iter().any(|one| (one.at, one.pitch) == *place);
         let gone = is.iter().filter(|((at, _), _)| is_in(*at));
         let gone = gone.filter(|(place, _)| !is_written(place));
         diff.gone.extend(gone.map(|(_, (id, _))| *id));

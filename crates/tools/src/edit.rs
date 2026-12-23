@@ -58,7 +58,7 @@ fn work(call: &mut Call) -> Result<String, Refusal> {
     let mut all: Vec<Step> = vec![];
     let mut whose: Vec<(Id, usize)> = vec![];
     for (n, step) in steps.iter().enumerate() {
-        let act = with_reading(call, draft.as_ref(), |reading| step::read(reading, step));
+        let act = with_reading(call, draft.as_ref(), |reading| step::step(reading, step));
         let act = act.map_err(|no| in_step(n, no))?;
         let (act, made) = act.steps(&mut |kind| call.dawai.new_id(kind));
         whose.extend(made.iter().map(|step| (about(step), n)));
