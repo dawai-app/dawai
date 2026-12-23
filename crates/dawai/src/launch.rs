@@ -4,11 +4,11 @@
 use std::ffi::OsString;
 use std::path::PathBuf;
 
-use crate::ports;
+use crate::{ports, songs};
 use link::Door;
 
-const HOW: &str = "Start it with: dawai --data <folder> --agents-port <port> --window-port <port>. Port 0 means any free one. A web page may only connect as the window if its address is given with --window-page <address>. For tests there's also --stepped, --muted and --test-song <number>.";
-const HOW_TO_RENDER: &str = "Write: dawai render --test-song <number> --to <file.wav>.";
+const HOW: &str = "Start it with: dawai --data <folder> --agents-port <port> --window-port <port> --songs <folder>. Port 0 means any free one. It opens the song that was open last, or with --first-song our own first one. To open or make a certain song, give --song <its folder> and not --songs. A web page may only connect as the window if its address is given with --window-page <address>. For tests there's also --stepped, --muted, and --test-song <number> and not --songs.";
+const HOW_TO_RENDER: &str = "Write: dawai render --first-song --to <file.wav>, or --test-song <number> and not --first-song.";
 
 #[derive(Debug)]
 pub struct Launch {
@@ -24,20 +24,30 @@ pub struct Launch {
     /// The sound device gets nothing but silence, whoever presses Play. Everything else is as usual, and it takes the same
     /// requests on standard input.
     pub muted: bool,
-    /// Which of the built-in songs for tests to start with, and not a new song.
-    pub test_song: Option<u32>,
+    pub opens: Opens,
+}
+
+/// The song it starts with. There's always one of these given.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Opens {
+    /// One that's kept in a folder, and saved there.
+    Kept(songs::Asked),
+    /// One of the built-in songs for tests. Nobody saves it.
+    Test(u32),
 }
 
 /// What to put in a file, and where. It opens no folder or port.
 #[derive(Debug)]
 pub struct Render {
-    pub test_song: u32,
+    /// The number of a song for tests, or nothing for our own first song.
+    pub test_song: Option<u32>,
     pub to: PathBuf,
 }
 
 pub fn read(words: impl IntoIterator<Item = OsString>) -> Result<Launch, String> {
-    let (mut data, mut agents, mut window, mut song) = (None, None, None, None);
-    let (mut stepped, mut muted, mut pages) = (false, false, vec![]);
+    let (mut data, mut agents, mut window, mut test_song) = (None, None, None, None);
+    let (mut songs, mut song) = (None, None);
+    let (mut stepped, mut muted, mut first, mut pages) = (false, false, false, vec![]);
     let mut words = words.into_iter();
     while let Some(word) = words.next() {
         let name = word.to_string_lossy().into_owned();
@@ -45,7 +55,9 @@ pub fn read(words: impl IntoIterator<Item = OsString>) -> Result<Launch, String>
             "--data" => &mut data,
             "--agents-port" => &mut agents,
             "--window-port" => &mut window,
-            "--test-song" => &mut song,
+            "--songs" => &mut songs,
+            "--song" => &mut song,
+            "--test-song" => &mut test_song,
             "--window-page" => {
                 let mut page = None;
                 take(&mut page, &name, words.next(), HOW)?;
@@ -54,15 +66,17 @@ pub fn read(words: impl IntoIterator<Item = OsString>) -> Result<Launch, String>
                 pages.push(page);
                 continue;
             }
-            "--stepped" if !stepped => {
-                stepped = true;
+            "--stepped" | "--muted" | "--first-song" => {
+                let asked = match name.as_str() {
+                    "--stepped" => &mut stepped,
+                    "--muted" => &mut muted,
+                    _ => &mut first,
+                };
+                if std::mem::replace(asked, true) {
+                    return Err(format!("{name} is there twice. {HOW}"));
+                }
                 continue;
             }
-            "--muted" if !muted => {
-                muted = true;
-                continue;
-            }
-            "--stepped" | "--muted" => return Err(format!("{name} is there twice. {HOW}")),
             _ => return Err(format!("it doesn't know \"{name}\". {HOW}")),
         };
         take(place, &name, words.next(), HOW)?;
@@ -89,19 +103,47 @@ pub fn read(words: impl IntoIterator<Item = OsString>) -> Result<Launch, String>
         window_pages: pages,
         stepped,
         muted,
-        test_song: song.map(|value| number(value, HOW)).transpose()?,
+        opens: opens(songs, song, test_song, first)?,
     })
+}
+
+/// Exactly one of them, so that nobody works on a song that isn't saved without having asked for that.
+fn opens(
+    songs: Option<OsString>,
+    song: Option<OsString>,
+    test_song: Option<OsString>,
+    first: bool,
+) -> Result<Opens, String> {
+    use songs::Asked;
+    if first && songs.is_none() {
+        let why = "--first-song needs --songs, the folder it goes in";
+        return Err(format!("{why}. {HOW}"));
+    }
+    match (songs, song, test_song) {
+        (Some(songs), None, None) if first => Ok(Opens::Kept(Asked::First(songs.into()))),
+        (Some(songs), None, None) => Ok(Opens::Kept(Asked::Last(songs.into()))),
+        (None, Some(song), None) => Ok(Opens::Kept(Asked::This(song.into()))),
+        (None, None, Some(test)) => Ok(Opens::Test(number(test, HOW)?)),
+        (None, None, None) => Err(format!("--songs is missing. {HOW}")),
+        _ => Err(format!(
+            "--songs, --song and --test-song don't go together. {HOW}"
+        )),
+    }
 }
 
 /// What comes after `dawai render`.
 pub fn read_render(words: impl IntoIterator<Item = OsString>) -> Result<Render, String> {
-    let (mut song, mut to) = (None, None);
+    let (mut song, mut to, mut first) = (None, None, false);
     let mut words = words.into_iter();
     while let Some(word) = words.next() {
         let name = word.to_string_lossy().into_owned();
         let place = match name.as_str() {
             "--test-song" => &mut song,
             "--to" => &mut to,
+            "--first-song" if !first => {
+                first = true;
+                continue;
+            }
             _ => return Err(format!("it doesn't know \"{name}\". {HOW_TO_RENDER}")),
         };
         take(place, &name, words.next(), HOW_TO_RENDER)?;
@@ -109,8 +151,16 @@ pub fn read_render(words: impl IntoIterator<Item = OsString>) -> Result<Render, 
     let given = |value: Option<OsString>, name: &str| {
         value.ok_or_else(|| format!("{name} is missing. {HOW_TO_RENDER}"))
     };
+    let test_song = match (first, song) {
+        (true, None) => None,
+        (true, Some(_)) => {
+            let why = "--first-song and --test-song don't go together";
+            return Err(format!("{why}. {HOW_TO_RENDER}"));
+        }
+        (false, song) => Some(number(given(song, "--test-song")?, HOW_TO_RENDER)?),
+    };
     Ok(Render {
-        test_song: number(given(song, "--test-song")?, HOW_TO_RENDER)?,
+        test_song,
         to: given(to, "--to")?.into(),
     })
 }
@@ -160,7 +210,8 @@ mod tests {
 
     #[test]
     fn it_reads_the_folder_and_both_ports_in_any_order() {
-        let launch = read("--window-port 0 --data /a/b --agents-port 5001").expect("it's right");
+        let launch = read("--window-port 0 --songs /c --data /a/b --agents-port 5001");
+        let launch = launch.expect("it's right");
         assert_eq!(launch.data, PathBuf::from("/a/b"));
         assert_eq!((launch.agents_port, launch.window_port), (5001, 0));
     }
@@ -168,28 +219,60 @@ mod tests {
     #[test]
     fn what_is_for_tests_is_only_there_when_its_asked_for() {
         let rest = "--data /a --agents-port 0 --window-port 0";
-        let usual = read(rest).expect("it's right");
-        assert_eq!((usual.stepped, usual.test_song), (false, None));
+        let usual = read(&format!("{rest} --songs /b")).expect("it's right");
+        let last = Opens::Kept(songs::Asked::Last("/b".into()));
+        assert_eq!((usual.stepped, usual.opens), (false, last));
         let words = format!("--stepped --test-song 7 {rest}");
         let tests = read(&words).expect("it's right");
-        assert_eq!((tests.stepped, tests.test_song), (true, Some(7)));
+        assert_eq!((tests.stepped, tests.opens), (true, Opens::Test(7)));
         assert!(!usual.muted && !tests.muted);
-        let words = format!("{rest} --muted");
+        let words = format!("{rest} --muted --test-song 1");
         assert!(read(&words).expect("it's right").muted);
         assert_eq!(tests.data, PathBuf::from("/a"));
+    }
+
+    #[test]
+    fn it_has_to_be_told_which_song_and_only_one() {
+        use songs::Asked;
+        let rest = "--data /a --agents-port 0 --window-port 0";
+        for (words, asked) in [
+            ("--songs /b", Asked::Last("/b".into())),
+            ("--first-song --songs /b", Asked::First("/b".into())),
+            ("--song /b/c", Asked::This("/b/c".into())),
+        ] {
+            let launch = read(&format!("{rest} {words}")).expect(words);
+            assert_eq!(launch.opens, Opens::Kept(asked), "{words}");
+        }
+        assert!(refused(rest).starts_with("--songs is missing"));
+        for (words, says) in [
+            ("--songs /b --song /b/c", "don't go together"),
+            ("--songs /b --test-song 1", "don't go together"),
+            ("--song /b/c --test-song 1", "don't go together"),
+            ("--first-song", "--first-song needs --songs"),
+            ("--first-song --song /b/c", "--first-song needs --songs"),
+            ("--songs /b --first-song --first-song", "is there twice"),
+            ("--songs /b --songs /c", "is there twice"),
+            ("--song", "--song has nothing after it"),
+        ] {
+            let why = refused(&format!("{rest} {words}"));
+            assert!(why.contains(says), "{words}: {why}");
+        }
     }
 
     #[test]
     fn it_reads_what_to_render_and_where() {
         let read = |words: &str| read_render(words.split(' ').map(OsString::from));
         let render = read("--to /a/b.wav --test-song 3").expect("it's right");
-        assert_eq!((render.test_song, render.to), (3, "/a/b.wav".into()));
+        assert_eq!((render.test_song, render.to), (Some(3), "/a/b.wav".into()));
+        let render = read("--first-song --to /a/b.wav").expect("it's right");
+        assert_eq!((render.test_song, render.to), (None, "/a/b.wav".into()));
         for (words, says) in [
             ("--to /a.wav", "--test-song is missing"),
             ("--test-song 1", "--to is missing"),
             ("--test-song 1 --to", "--to has nothing after it"),
             ("--test-song x --to /a.wav", "should be a whole number"),
             ("--test-song 1 --test-song 2 --to /a", "is there twice"),
+            ("--test-song 1 --first-song --to /a", "don't go together"),
             ("--data /a --test-song 1 --to /b", "doesn't know \"--data\""),
         ] {
             let why = read(words).expect_err(words);

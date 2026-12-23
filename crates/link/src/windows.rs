@@ -21,7 +21,7 @@ const ANSWERS: usize = 100;
 const GONE: usize = 20;
 
 /// What can be asked for.
-const TAKES: [&str; 6] = ["edit", "undo", "cancel", "play", "pause", "jump"];
+const TAKES: [&str; 7] = ["edit", "undo", "cancel", "play", "pause", "jump", "save"];
 
 /// Where the song is heard, and what's true of that.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -33,6 +33,17 @@ pub struct Playback {
     pub running: Ticks,
     /// Something was changed that's only heard from the next Play.
     pub unheard: bool,
+}
+
+/// What becomes of the song.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Saving {
+    /// It's gone when dawai stops.
+    Never,
+    /// By itself, all the time.
+    Yes,
+    /// It can't be saved for now, and this is why, for a person.
+    Failing(String),
 }
 
 pub struct Windows {
@@ -210,7 +221,7 @@ impl Windows {
             waiting: messages::waiting(&stage.waiting()),
             ..self.now.clone()
         };
-        now.saving = messages::saving();
+        now.saving = messages::saving(&dawai.saving());
         if has_changed || now.next.is_null() {
             now.next = messages::next(stage.song().next_undo(&self.you));
         }
@@ -340,6 +351,7 @@ impl Windows {
             ("undo" | "cancel", None) => {
                 Answer::cannot(number, "it doesn't say the number of a change")
             }
+            ("save", _) => plain(dawai.save()),
             ("play", _) => plain(dawai.play()),
             ("pause", _) => plain(dawai.pause()),
             ("jump", _) => match ask.get("at").and_then(Json::as_f64) {

@@ -3,11 +3,13 @@
 //! - [`OpenSong`] is the song, the sound of it, and everything that can be asked of them.
 //! - [`Render`] is all of it played from the start, on whichever thread.
 //! - [`Owner`] is the one thread that has it. Agents, the window, the clock and tests all ask through it, in turn.
+//! - [`songs`] is which song dawai opens when it starts, and where.
 //! - [`outside`] is how a test talks to a copy that's running, one line at a time.
 
 /// This is all it takes for every node to be in the program. The rest finds them through the kit's list.
 use nodes as _;
 
+mod first_song;
 pub mod folder;
 pub mod launch;
 mod open_song;
@@ -15,8 +17,10 @@ pub mod outside;
 mod owner;
 pub mod ports;
 mod render;
+pub mod songs;
 mod test_song;
 
+pub use first_song::{FIRST, first_song};
 pub use open_song::{Health, Moves, Off, OpenSong, RATE, Sounding, YOU};
 pub use owner::Owner;
 pub use render::{Render, Rendered};

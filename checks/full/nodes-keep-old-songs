@@ -7,9 +7,8 @@ says about itself. So there's no list to keep, and nothing is guessed from the t
 import json, os, re, shutil, subprocess, sys
 from pathlib import Path
 
-# Off until the first dawai that can save a song: until then changes are only shown. The pull request that lets dawai open
-# or save one turns this on (#326). Once it's on, never turn it off again: people's saved songs then rely on it.
-HELD = False
+# On since dawai can save a song (#326). Never turn it off again: people's saved songs rely on it.
+HELD = True
 
 # How it notices that dawai can open or save a song: all of that is in one module of the song crate, so dawai has to name it.
 SAVING = "saving"

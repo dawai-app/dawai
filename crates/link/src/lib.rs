@@ -16,7 +16,7 @@ mod windows;
 pub use door::{Door, Heard, open};
 pub use line::Line;
 pub use messages::{Someone, node_list};
-pub use windows::{Playback, Windows};
+pub use windows::{Playback, Saving, Windows};
 
 use song::{Id, Kind, Step};
 use stage::{Ask, Asked, Cancelled, Refused, Stage};
@@ -36,6 +36,10 @@ pub trait Dawai {
     fn pause(&mut self) -> Result<(), String>;
     fn jump(&mut self, to: Ticks) -> Result<(), String>;
     fn playback(&self) -> Playback;
+    /// Whether the song is being saved. Windows are told when that changes.
+    fn saving(&self) -> Saving;
+    /// Comes back once everything that's done is really on disk, or says why it isn't. It never waits long.
+    fn save(&mut self) -> Result<(), String>;
     /// Who works on the song, now or before. Windows are told when anyone joins.
     fn people(&self) -> &[Someone];
 }

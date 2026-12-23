@@ -17,31 +17,32 @@ const GOODBYE: Duration = Duration::from_millis(500);
 /// How often it looks how far the sound has got, while a song plays.
 const WAKES: Duration = Duration::from_millis(10);
 
-/// How long stopping waits for the song's thread at most.
-const STOPS: Duration = Duration::from_secs(2);
+/// How long the disk has for what's left when dawai stops.
+const LAST_SAVE: Duration = Duration::from_secs(20);
+
+/// Saving can begin to fail with nobody doing anything, so that's looked at this often too.
+const LOOKS: Duration = Duration::from_secs(1);
 
 type Job = Box<dyn FnOnce(&mut OpenSong) + Send>;
 
 enum Work {
     Job(Job),
     Window(Heard),
-    Stop(Sender<()>),
+    Stop(Sender<Result<(), String>>),
 }
 
 /// What was asked next, or `Some(None)` if that's nothing and there's `more` to do meanwhile. `None` once nobody is left to
 /// ask.
 ///
-/// While the song's clock `moves` by itself, it waits no longer than [`WAKES`].
+/// It waits no longer than [`LOOKS`], or [`WAKES`] while the song's clock `moves` by itself.
 fn next(asked: &Receiver<Work>, more: bool, moves: bool) -> Option<Option<Work>> {
-    if !more && moves {
-        return match asked.recv_timeout(WAKES) {
+    if !more {
+        let long = if moves { WAKES } else { LOOKS };
+        return match asked.recv_timeout(long) {
             Ok(work) => Some(Some(work)),
             Err(RecvTimeoutError::Timeout) => Some(None),
             Err(RecvTimeoutError::Disconnected) => None,
         };
-    }
-    if !more {
-        return asked.recv().ok().map(Some);
     }
     match asked.try_recv() {
         Ok(work) => Some(Some(work)),
@@ -67,8 +68,10 @@ impl Owner {
                 keep(&mut song, &mut windows, &asked);
             }));
             if went.is_err() {
-                // What's left of the song may be half changed, so only its speakers are used again, to close them. It's kept until dawai
-                // stops, because what plays belongs to it, and the music goes on.
+                // What's left of the song may be half changed, so only its speakers are used again, to
+                // close them. It's kept until dawai stops, because what plays belongs to it, and the music goes on.
+                windows.fault(GONE, FIX);
+                song.save_no_more();
                 after_a_fault(&mut song, &mut windows, &asked);
             }
         };
@@ -96,18 +99,28 @@ impl Owner {
         let _ = self.0.send(Work::Window(heard)); // without the thread, dawai is stopping
     }
 
-    /// For when dawai stops, after everything asked before: what plays fades out, and the windows are told.
-    pub fn stop(&self) {
+    /// After everything asked before, saves the song and lets go of it, fades out what plays, and tells the windows that
+    /// dawai is stopping. If something couldn't be saved, this says what and why.
+    pub fn stop(&self) -> Result<(), String> {
         let (tell, told) = channel();
-        if self.0.send(Work::Stop(tell)).is_ok() {
-            // Something that hangs mustn't keep dawai from stopping.
-            let _ = told.recv_timeout(STOPS);
+        if self.0.send(Work::Stop(tell)).is_err() {
+            return Ok(()); // it has stopped already
+        }
+        // A disk that never answers mustn't keep dawai from stopping.
+        match told.recv_timeout(LAST_SAVE) {
+            Ok(went) => went,
+            Err(RecvTimeoutError::Disconnected) => Ok(()),
+            Err(RecvTimeoutError::Timeout) => Err(format!(
+                "the disk didn't answer for {} seconds, so the last changes may not be saved",
+                LAST_SAVE.as_secs()
+            )),
         }
     }
 }
 
 fn keep(song: &mut OpenSong, windows: &mut Windows, asked: &Receiver<Work>) {
     let mut more = true;
+    let mut saving = song.saving();
     while let Some(work) = next(asked, more, song.moves_by_itself()) {
         // Whatever is due on the song's clock goes first, here and before the piece below. Each of the two can take some
         // 20 ms.
@@ -116,12 +129,15 @@ fn keep(song: &mut OpenSong, windows: &mut Windows, asked: &Receiver<Work>) {
             None => {}
             Some(Work::Job(job)) => job(song),
             Some(Work::Window(heard)) => windows.heard(heard, song),
-            Some(Work::Stop(told)) => stop(song, windows, &told),
+            Some(Work::Stop(told)) => return stop(song, windows, &told),
         }
         news |= song.wake();
-        // Whatever that was, this is the one place to look at what's new in the song. Handing it on to be saved comes
-        // here too, with `stage().song().since(number)` (#60). Mostly it only woke up and nothing is new, and then it
-        // doesn't look: with many edits waiting, that takes a while.
+        // Whatever that was, this is the one place to look at what's new in the song. So nobody has to say what they did,
+        // to have it saved or to have the windows told. Mostly it only woke up and nothing is new, and then it doesn't look
+        // for the windows: with many edits waiting, that takes a while.
+        song.hand_over();
+        let before = std::mem::replace(&mut saving, song.saving());
+        news |= saving != before;
         if news {
             windows.look(song);
         }
@@ -134,21 +150,23 @@ fn keep(song: &mut OpenSong, windows: &mut Windows, asked: &Receiver<Work>) {
     }
 }
 
-/// What plays fades out while the windows still think it's there.
-fn stop(song: &mut OpenSong, windows: &mut Windows, told: &Sender<()>) {
+/// The disk gets the last changes first, and writes them while what plays fades out. Only then this waits for it, so a slow
+/// disk doesn't keep the music going. After a fault nothing is saved here any more.
+fn stop(song: &mut OpenSong, windows: &mut Windows, told: &Sender<Result<(), String>>) {
+    song.hand_over();
     song.close_speakers();
+    let went = song.close();
     windows.stop(GOODBYE);
-    let _ = told.send(()); // whoever asked can have given up
+    let _ = told.send(went); // whoever asked can have given up
 }
 
 /// Nobody is left waiting for an answer. A job that's dropped tells whoever asked for it.
 fn after_a_fault(song: &mut OpenSong, windows: &mut Windows, asked: &Receiver<Work>) {
-    windows.fault(GONE, FIX);
     for work in asked {
         match work {
             Work::Job(_) => {}
             Work::Window(heard) => windows.heard_after_fault(heard, GONE, FIX),
-            Work::Stop(told) => stop(song, windows, &told),
+            Work::Stop(told) => return stop(song, windows, &told),
         }
     }
 }
@@ -197,7 +215,7 @@ mod tests {
         assert_eq!(window.hears("fault"), example);
         let ask = window.asks(json!({"is": "play"}));
         assert_eq!(window.hears("refused")["ask"], ask);
-        owner.stop();
+        assert_eq!(owner.stop(), Ok(()));
         window.hears("stopping");
     }
 }

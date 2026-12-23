@@ -14,6 +14,7 @@
 //! from agents and the window.
 use crate::{Health, Off, OpenSong, Owner};
 use engine::Why;
+use link::Saving;
 use mac::State;
 use serde_json::{Map, Value, json};
 use std::io::BufRead;
@@ -131,6 +132,8 @@ fn carry_out(song: &mut OpenSong, request: Request) -> Result<Value, String> {
         Request::HowAreYou => {
             let Health {
                 is_saved,
+                saving,
+                notes,
                 off,
                 device,
                 dropouts,
@@ -140,6 +143,12 @@ fn carry_out(song: &mut OpenSong, request: Request) -> Result<Value, String> {
             } = song.how_are_you();
             json!({
                 "saved": is_saved,
+                "saving": match saving {
+                    Saving::Never => "never".into(),
+                    Saving::Yes => "yes".into(),
+                    Saving::Failing(why) => why,
+                },
+                "notes": notes,
                 "switched_off": switched_off(song, &off),
                 "device": match device {
                     None => "none is used".into(),

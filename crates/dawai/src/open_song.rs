@@ -3,10 +3,13 @@
 //! any of them.
 use crate::Render;
 use engine::{Player, Ready, Remote, Start, Why};
-use link::Someone;
+use link::{Saving, Someone};
 use mac::{Speakers, State};
+use song::saving::{Opened, Saver};
 use song::{By, Fact, Id, Kind, Song, Step, Value};
 use stage::{Ask, Asked, Cancelled, Landed, Refused, Stage};
+use std::thread::sleep;
+use std::time::{Duration, Instant};
 use time::{BarBeat, Ticks, TimeMap};
 use translator::{Playing, Recordings, Translator, song_id};
 
@@ -18,6 +21,9 @@ pub const YOU: &str = "p1";
 
 /// Samples a second, for the song's clock and for renders. A sound device can have another number.
 pub const RATE: u32 = 48_000;
+
+/// How long whoever asks waits for the disk. Everything else that's asked waits too, so it can't be long.
+const DISK: Duration = Duration::from_secs(1);
 
 /// What makes the song's clock go on.
 pub enum Moves {
@@ -70,6 +76,10 @@ pub struct OpenSong {
     /// The sound device's rate, if the engine couldn't play at it.
     cant_play: Option<u32>,
     people: Vec<Someone>,
+    /// Only a song that's in a folder has one.
+    saver: Option<Saver>,
+    /// What was wrong with it when it was opened, for a person.
+    notes: Vec<String>,
 }
 
 /// What's playing, or still ringing after a pause, and what of the song it was made from.
@@ -119,8 +129,12 @@ pub struct Sounding {
 /// What can be known of how it goes. What's `None` isn't known, because only a sound device can tell.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Health {
-    /// Whether the song is on the disk. Nothing saves it yet (#60), so it's gone when dawai stops.
+    /// Whether everything that's been done is on the disk now.
     pub is_saved: bool,
+    /// Whether it's being saved, and if that fails, why.
+    pub saving: Saving,
+    /// What was wrong with the song when it was opened.
+    pub notes: Vec<String>,
     /// Nodes that are switched off since it last started playing, because they went wrong.
     pub off: Vec<Off>,
     /// The sound device: whether there is one, and whether it runs.
@@ -136,8 +150,7 @@ pub struct Health {
 }
 
 impl OpenSong {
-    /// The song comes from whoever starts it: a new one, one for a test, and later one that's opened. No recording is
-    /// loaded yet.
+    /// A song that nobody saves, such as one for a test: it's gone when dawai stops. No recording is loaded yet.
     pub fn new(song: Song, moves: Moves) -> OpenSong {
         OpenSong {
             stage: Stage::new(song, RATE.into()),
@@ -156,6 +169,17 @@ impl OpenSong {
                 name: "You".into(),
                 is_person: true,
             }],
+            saver: None,
+            notes: vec![],
+        }
+    }
+
+    /// A song from its folder. From here on everything that's done to it is saved there.
+    pub fn opened(opened: Opened, moves: Moves) -> OpenSong {
+        OpenSong {
+            saver: Some(opened.saver),
+            notes: opened.notes,
+            ..OpenSong::new(opened.song, moves)
         }
     }
 
@@ -243,6 +267,62 @@ impl OpenSong {
             self.translator.changed(self.stage.sound(), &landed.facts);
             self.unheard |= self.stage.is_playing() && landed.facts.iter().any(can_be_heard);
         }
+    }
+
+    // What saves it.
+
+    /// Hands over what's new in the song, and doesn't wait. It comes after everything that's done, in one place: see
+    /// [`Owner`](crate::Owner).
+    pub fn hand_over(&mut self) {
+        if let Some(saver) = &mut self.saver {
+            saver.save(self.stage.song());
+        }
+    }
+
+    pub fn saving(&self) -> Saving {
+        match self.saver.as_ref().map(|saver| saver.state().trouble) {
+            None => Saving::Never,
+            Some(None) => Saving::Yes,
+            Some(Some(why)) => Saving::Failing(why),
+        }
+    }
+
+    fn is_saved(&self) -> bool {
+        let newest = self.stage.song().since(0).next_back();
+        let newest = newest.map_or(0, |change| change.number);
+        (self.saver.as_ref()).is_some_and(|saver| saver.state().saved >= newest)
+    }
+
+    /// Comes back once everything that's done is on the disk, or says why it isn't.
+    pub fn save(&mut self) -> Result<(), String> {
+        self.hand_over();
+        let since = Instant::now();
+        loop {
+            match self.saving() {
+                Saving::Never => {
+                    return Err(
+                        "this song isn't kept in a folder, so it's gone when dawai stops".into(),
+                    );
+                }
+                Saving::Failing(why) => return Err(why),
+                Saving::Yes if self.is_saved() => return Ok(()),
+                Saving::Yes if since.elapsed() > DISK => {
+                    return Err("the disk is slow, so the last changes aren't on it yet. dawai is still saving them".into());
+                }
+                Saving::Yes => sleep(Duration::from_millis(1)),
+            }
+        }
+    }
+
+    /// For when what's here may be wrong. Only what was handed over before is still written, and the folder is let go of.
+    pub fn save_no_more(&mut self) {
+        self.saver = None;
+    }
+
+    /// Saves everything and lets go of the folder. The song isn't saved any more after this.
+    pub fn close(&mut self) -> Result<(), String> {
+        let saver = self.saver.take();
+        saver.map_or(Ok(()), |saver| saver.close(self.stage.song()))
     }
 
     // What plays it.
@@ -519,7 +599,9 @@ impl OpenSong {
         let part =
             |longest: mac::Longest| longest.took.as_secs_f64() / longest.allowed.as_secs_f64();
         Health {
-            is_saved: false,
+            is_saved: self.is_saved(),
+            saving: self.saving(),
+            notes: self.notes.clone(),
             off: off.unwrap_or_default(),
             device: speakers.and_then(Speakers::state),
             dropouts: numbers.map(|n| n.dropouts.saturating_sub(n.early_dropouts)),
@@ -585,6 +667,14 @@ impl link::Dawai for OpenSong {
             running: self.stage.now().running,
             unheard: self.unheard,
         }
+    }
+
+    fn saving(&self) -> Saving {
+        self.saving()
+    }
+
+    fn save(&mut self) -> Result<(), String> {
+        self.save()
     }
 
     fn people(&self) -> &[Someone] {

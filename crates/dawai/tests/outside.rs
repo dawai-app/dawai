@@ -96,7 +96,7 @@ fn two_copies_play_a_song_each() {
     let names: Vec<_> = clips.iter().map(|clip| &clip["name"]).collect();
     assert_eq!(names, ["Bass", "Tune"]);
 
-    // It's a song from the start again: nothing is saved yet.
+    // It's a song from the start again: nobody saves one for tests.
     let mut one = Dawai::stepped(&place, "one", SONGS[0]);
     one.does(&render_to(&place.at("again.wav")));
     let now = one.does(r#"{"do":"what's sounding"}"#);
@@ -137,6 +137,8 @@ fn it_answers_every_line_and_a_wrong_one_changes_nothing() {
     let how = json!({
         "ok": true,
         "saved": false,
+        "saving": "never",
+        "notes": [],
         "switched_off": [],
         "device": "none is used",
         "dropouts": "not known",

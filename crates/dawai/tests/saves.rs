@@ -1,0 +1,314 @@
+//! A real copy of the program saves its song while it's changed: stopped, killed, moved, started twice.
+//!
+//! Every folder here is made for the test, the songs' folder too.
+mod common;
+
+use common::{Dawai, Place, refused, until, with};
+use dawai::songs::{self, Asked, Couldnt, LAST};
+use dawai::{FIRST, Moves, OpenSong, Owner};
+use serde_json::{Value, json};
+use song::{By, Id, Kind, Step, Who};
+use stage::Ask;
+use std::fs;
+use std::time::{Duration, Instant};
+
+#[path = "../../link/tests/common/window.rs"]
+mod window;
+use window::Window;
+
+const SONGS: [&str; 2] = ["--songs", "songs"];
+const SONG: [&str; 2] = ["--song", "Song.dawai"];
+const HOW: &str = r#"{"do":"how are you"}"#;
+
+/// What a crash may lose.
+const LOST_AT_MOST: Duration = Duration::from_secs(1);
+
+/// A window that's connected to it, and the whole song as it was told.
+fn connects(place: &Place, data: &str, dawai: &Dawai) -> (Window, Value) {
+    let said = fs::read_to_string(place.at(data).join("running.json")).expect("it's there");
+    let said: Value = serde_json::from_str(&said).expect("one line");
+    let mut window = Window::at(dawai.window, None).expect("it's let in");
+    let secret = said["window_secret"].as_str().expect("a secret");
+    let whole = window.greet(secret, None).1;
+    (window, whole)
+}
+
+/// What the song is called that opens with these words. It's closed again.
+fn opens(place: &Place, words: &[&str]) -> String {
+    let mut dawai = Dawai::keeps(place, "data", words);
+    let whole = connects(place, "data", &dawai).1;
+    assert_eq!(dawai.does(HOW)["notes"], json!([]));
+    dawai.stops("TERM");
+    name(&whole)
+}
+
+fn name(whole: &Value) -> String {
+    let song = whole["song"].as_array().expect("a list");
+    let song = song.iter().find(|one| one["id"] == "song");
+    let name = song.expect("there's one")["name"].as_str();
+    name.expect("a name").into()
+}
+
+/// Gives the song this name, and waits for the answer.
+fn names(window: &mut Window, name: &str) {
+    let steps = json!([{"set": "song", "field": "name", "now": name}]);
+    let ask = window.asks(json!({"is": "edit", "steps": steps}));
+    let last = window.until(ask).pop().expect("an answer");
+    assert_eq!(last["is"], "change", "{last}");
+}
+
+/// Asks for it to be saved now, and gives what the answer is.
+fn save(window: &mut Window) -> Value {
+    let ask = window.asks(json!({"is": "save"}));
+    window.until(ask).pop().expect("an answer")["is"].clone()
+}
+
+/// Waits until a window hears that this is what saving does now.
+fn hears_saving(window: &mut Window, is: &str) -> Value {
+    loop {
+        let mut heard = window.hear().expect("it's still there");
+        if heard["is"] == "saving" && heard["saving"]["saving"] == is {
+            return heard["saving"].take();
+        }
+    }
+}
+
+#[test]
+fn the_first_time_it_makes_our_first_song_and_then_opens_the_last_one() {
+    let place = Place::new();
+    let mut dawai = Dawai::keeps(&place, "data", &SONGS);
+    let there = place.at("songs").join(format!("{FIRST}.dawai"));
+    let same = |a: &std::path::Path| a.canonicalize().expect("it's there");
+    assert_eq!(same(&dawai.song()), same(&there));
+    let (mut window, whole) = connects(&place, "data", &dawai);
+    assert_eq!(name(&whole), FIRST);
+    assert_eq!(whole["saving"], json!({"saving": "yes"}));
+    let health = dawai.does(HOW);
+    assert_eq!(
+        (&health["saved"], &health["saving"]),
+        (&json!(true), &json!("yes"))
+    );
+    names(&mut window, "Mine");
+    dawai.stops("TERM");
+    // Nothing is left of how it was made.
+    let all: Vec<_> = fs::read_dir(place.at("songs")).expect("a folder").collect();
+    assert_eq!(all.len(), 1, "{all:?}");
+
+    // It's theirs now, so it's opened as they left it, and never made again.
+    assert_eq!(opens(&place, &SONGS), "Mine");
+    let first = [&SONGS[..], &["--first-song"]].concat();
+    assert_eq!(opens(&place, &first), "Mine");
+
+    // With another one open, that's the last one.
+    let mut dawai = Dawai::keeps(&place, "data", &["--song", "elsewhere/Other.dawai"]);
+    let (mut other, _) = connects(&place, "data", &dawai);
+    names(&mut other, "Other");
+    dawai.stops("INT");
+    assert_eq!(opens(&place, &SONGS), "Other");
+}
+
+/// It says which song and why, and opens no other one.
+#[test]
+fn a_last_song_that_cant_be_opened_is_named() {
+    let place = Place::new();
+    let start = || {
+        let words = with(&place.at("data"), (0, 0), &SONGS);
+        let went = place.command(&words).output().expect("it runs");
+        assert!(went.stdout.is_empty());
+        let why = String::from_utf8(went.stderr).expect("it's text");
+        assert_eq!(went.status.code(), Some(3), "{why}");
+        assert!(!place.at("songs").exists(), "it made another one");
+        why
+    };
+    let last = place.at("data").join(LAST);
+    Dawai::keeps(&place, "data", &SONG).stops("TERM");
+    let said = fs::read_to_string(&last).expect("it's there");
+
+    fs::rename(place.at("Song.dawai"), place.at("Moved.dawai")).expect("it's ours");
+    let why = start();
+    assert!(why.contains("Song.dawai") && why.contains("moved"), "{why}");
+    fs::create_dir(place.at("Song.dawai")).expect("a folder");
+    let why = start();
+    let names_it = why.contains("Song.dawai") && why.contains("open last");
+    assert!(names_it && why.contains("song.jsonl"), "{why}");
+    assert_eq!(fs::read_to_string(&last).expect("it's there"), said);
+    fs::write(&last, "nonsense").expect("it's ours");
+    let why = start();
+    assert!(why.contains(LAST), "{why}");
+
+    // The way out. From then on that's the last one.
+    let first = [&SONGS[..], &["--first-song"]].concat();
+    assert_eq!(opens(&place, &first), FIRST);
+    assert_eq!(opens(&place, &SONGS), FIRST);
+}
+
+/// Killed while edits come in as fast as they're answered.
+#[test]
+fn after_a_crash_at_most_the_last_second_is_lost() {
+    let place = Place::new();
+    let mut next = 1u64;
+    for long in [1_200, 1_350, 1_500] {
+        let mut dawai = Dawai::keeps(&place, "data", &SONG);
+        let (mut window, _) = connects(&place, "data", &dawai);
+        let ask = window.asks(json!({"is": "play"}));
+        window.until(ask);
+        let (since, mut answered) = (Instant::now(), vec![]);
+        while since.elapsed() < Duration::from_millis(long) {
+            names(&mut window, &format!("Take {next}"));
+            answered.push((next, Instant::now()));
+            next += 1;
+        }
+        let killed = Instant::now();
+        dawai.dies();
+        let kept = opens(&place, &SONG);
+        let kept: u64 = kept["Take ".len()..].parse().expect("a number");
+        let sure = answered
+            .iter()
+            .filter(|(_, at)| killed - *at > LOST_AT_MOST);
+        let (sure, _) = sure.last().expect("it went on for longer than that");
+        assert!((*sure..next).contains(&kept), "{kept}, not {sure} or later");
+    }
+}
+
+/// Once that's answered, even a crash right after loses nothing.
+#[test]
+fn when_it_says_its_saved_it_is() {
+    let place = Place::new();
+    for n in 0..3 {
+        let mut dawai = Dawai::keeps(&place, "data", &SONG);
+        let (mut window, _) = connects(&place, "data", &dawai);
+        let name = format!("Saved {n}");
+        names(&mut window, &name);
+        assert_eq!(save(&mut window), "answer");
+        dawai.dies();
+        assert_eq!(opens(&place, &SONG), name);
+    }
+    // A song for tests is kept nowhere, and that's said too.
+    let mut dawai = Dawai::stepped(&place, "other", 1);
+    let (mut window, whole) = connects(&place, "other", &dawai);
+    assert_eq!(whole["saving"], json!({"saving": "never"}));
+    assert_eq!(save(&mut window), "refused");
+    dawai.stops("TERM");
+}
+
+#[test]
+fn two_programs_cant_have_the_same_song_open() {
+    let place = Place::new();
+    let mut first = Dawai::keeps(&place, "one", &SONG);
+    let why = refused(&place, &with(&place.at("two"), (0, 0), &SONG));
+    assert!(why.contains("already open"), "{why}");
+    // That didn't harm it.
+    let (mut window, _) = connects(&place, "one", &first);
+    names(&mut window, "Still here");
+    first.stops("TERM");
+    assert_eq!(opens(&place, &SONG), "Still here");
+}
+
+/// Moving its folder away stops saving on every computer, whoever runs the test.
+#[test]
+fn when_saving_fails_the_window_is_told_and_the_song_stays_open() {
+    let place = Place::new();
+    let [here, away] = ["Song.dawai", "Away.dawai"].map(|name| place.at(name));
+    let mut dawai = Dawai::keeps(&place, "data", &SONG);
+    let (mut window, _) = connects(&place, "data", &dawai);
+    fs::rename(&here, &away).expect("it's ours");
+    names(&mut window, "One");
+    let why = hears_saving(&mut window, "failing")["why"].take();
+    assert!(why.is_string());
+    assert_eq!(save(&mut window), "refused");
+    let health = dawai.does(HOW);
+    assert_eq!((&health["saved"], &health["saving"]), (&json!(false), &why));
+
+    // It can still be changed. Once the folder is back all of it is saved, with nobody asking.
+    names(&mut window, "Two");
+    fs::rename(&away, &here).expect("it's ours");
+    hears_saving(&mut window, "yes");
+    until("it's all saved", || dawai.does(HOW)["saved"] == true);
+
+    // If the last of it can't be saved when dawai stops, that's said.
+    fs::rename(&here, &away).expect("it's ours");
+    names(&mut window, "Three");
+    assert!(common::send("TERM", dawai.child.id()));
+    until("it stopped", || !dawai.is_running());
+    let how = dawai.child.wait().expect("it ended");
+    assert_eq!(how.code(), Some(4));
+    fs::rename(&away, &here).expect("it's ours");
+    assert_eq!(opens(&place, &SONG), "Two");
+}
+
+fn rename(song: &mut OpenSong, name: &str) {
+    let ask = Ask::person(By::new(&Who::new("p1"), 0, 1));
+    let steps = vec![Step::set(Id::SONG, "name", name)];
+    song.edit(steps, ask).expect("it's allowed");
+}
+
+/// A fault in the thread that has the song. What was done before is kept, and what may be half done isn't.
+#[test]
+fn after_a_fault_nothing_more_is_saved_and_it_opens_as_it_was_before() {
+    let place = Place::new();
+    let asked = Asked::This(place.at("Song.dawai"));
+    let opened = songs::open(&asked, &place.at(""))
+        .expect("it's made")
+        .opened;
+    let make = || OpenSong::opened(opened, Moves::Steps);
+    let owner = Owner::start(dawai::windows("run".into()), make).expect("it starts");
+    owner.ask(|song| rename(song, "Before")).expect("it's done");
+    let fault = owner.ask(|song| -> () {
+        rename(song, "Half done");
+        panic!("a fault, for a test")
+    });
+    assert!(fault.is_err());
+    assert!(owner.ask(|song| rename(song, "After")).is_err());
+    assert_eq!(owner.stop(), Ok(()));
+    // It has let go of the folder too.
+    let song = songs::open(&asked, &place.at(""))
+        .expect("it opens")
+        .opened
+        .song;
+    assert_eq!(song.records().name(Id::SONG), Some("Before"));
+}
+
+#[test]
+fn songs_in_the_other_apps_folders_are_refused_and_nothing_is_made() {
+    let place = Place::new();
+    for asked in [
+        Asked::This(place.at(".dawai/Song.dawai")),
+        Asked::First(place.at("dawai-safe-copies")),
+        Asked::Last(place.at(".dawai")),
+    ] {
+        match songs::open(&asked, &place.at("data")) {
+            Err(Couldnt::Open(why)) => assert!(why.contains("belongs to another app"), "{why}"),
+            other => panic!("{asked:?}: {other:?}"),
+        }
+    }
+    let mut all = fs::read_dir(place.at("")).expect("a folder");
+    assert!(all.next().is_none());
+}
+
+/// A crash while our first song was being made leaves a part of it under another name. That's never opened.
+#[test]
+fn the_first_song_is_there_whole_or_not_at_all() {
+    let place = Place::new();
+    let half = place.at("songs").join(format!(".{FIRST}.1.new"));
+    drop(songs::open(&Asked::This(half.clone()), &place.at("")).expect("it's made"));
+    let first = Asked::First(place.at("songs"));
+    let found = songs::open(&first, &place.at("")).expect("it opens");
+    let sections = found.opened.song.records().of(Kind::Section).count();
+    assert!(sections > 0, "it isn't the whole song");
+    assert!(half.exists(), "what someone else made isn't ours to remove");
+}
+
+#[test]
+fn our_first_song_can_be_rendered_without_a_folder() {
+    let place = Place::new();
+    let words = ["render", "--first-song", "--to", "first.wav"].map(Into::into);
+    let went = place.command(&words).output().expect("it runs");
+    let why = String::from_utf8_lossy(&went.stderr);
+    assert!(went.status.success(), "{why}");
+    let said: Value = serde_json::from_slice(&went.stdout).expect("one line");
+    assert_eq!(said["switched_off"], json!([]));
+    assert!(
+        said["seconds"].as_f64().expect("a number") > 120.0,
+        "{said}"
+    );
+}

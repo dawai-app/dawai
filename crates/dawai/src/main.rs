@@ -1,23 +1,26 @@
 //! The program. Starts everything and joins it up.
 //!
-//! `dawai --data <folder> --agents-port <port> --window-port <port>` starts it with no window. On a Mac it opens the sound
-//! device, on silence: nothing is heard until a person presses Play in the window. Anywhere else it can't play. Once
-//! everything is open it says so in one line on standard output, with the ports it got:
+//! `dawai --data <folder> --agents-port <port> --window-port <port> --songs <folder>` starts it with no window, and opens
+//! the song that was open last: see [`songs`]. On a Mac it opens the sound device, on silence: nothing is heard until a
+//! person presses Play in the window. Anywhere else it can't play. Once everything is open it says so in one line on
+//! standard output, with the ports it got, the song's folder, and what was wrong with the song, if anything was:
 //!
-//! `{"ready":true,"agents_port":40123,"window_port":40124}`
+//! `{"ready":true,"agents_port":40123,"window_port":40124,"song":"/songs/First song.dawai","notes":[]}`
 //!
 //! If nothing could be heard, because it's muted or there's no sound device, a sentence on the error stream says so
 //! before that.
 //!
 //! With `--stepped` there's no sound device, and the song's clock only moves when it's told to, on standard input: see
 //! [`outside`]. With `--muted` the device gets silence whoever presses Play, and it takes the same requests. With
-//! `--test-song <number>` it starts with one of the small songs for tests, and not with a new song.
+//! `--test-song <number>` it starts with one of the small songs for tests, which nobody saves.
 //!
 //! `dawai render --test-song <number> --to <file.wav>` makes a sound file and stops. It opens no folder or port.
 //!
 //! The ready line is also in the folder's [`folder::RUNNING`], for a window that's opened later, there with the window's
-//! secret, `window_secret`. If it can't start, the reason
-//! is on the error stream and it ends with [`REFUSED`].
+//! secret, `window_secret`. If it can't start, the reason is on the error stream and it ends with [`REFUSED`], or with
+//! [`LAST_SONG`] if only the song that was open last is the trouble. Then it can be started with `--first-song`.
+//!
+//! When it's asked to stop, it saves the song first. If that fails, it says so and ends with [`NOT_SAVED`].
 //!
 //! It runs until the system asks it to stop, whether or not whoever started it is still there: the window can crash
 //! without stopping the music. So nothing here uses `println!` or `eprintln!`, which end the program when nobody can
@@ -28,9 +31,12 @@ use std::io::{Read, Write};
 use std::process::ExitCode;
 use std::time::Duration;
 
-use dawai::{Moves, OpenSong, Owner, folder, launch, outside, ports, test_song};
+use dawai::launch::Opens;
+use dawai::songs::{self, Couldnt, Found};
+use dawai::{Moves, OpenSong, Owner, first_song, folder, launch, outside, ports, test_song};
 use link::Door;
 use mac::Out;
+use serde_json::json;
 use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 use signal_hook::iterator::Signals;
 use song::Song;
@@ -43,6 +49,24 @@ const RENDER: &str = "render";
 
 /// What the program ends with when it couldn't start, or couldn't make the file.
 const REFUSED: u8 = 2;
+
+/// And when it couldn't start because the song that was open last can't be opened.
+const LAST_SONG: u8 = 3;
+
+/// And when it stopped, and the last changes to the song couldn't be saved.
+const NOT_SAVED: u8 = 4;
+
+/// Why it ended, when not everything went well.
+struct Ended {
+    with: u8,
+    why: String,
+}
+
+impl From<String> for Ended {
+    fn from(why: String) -> Ended {
+        Ended { with: REFUSED, why }
+    }
+}
 
 /// So that what's reserved on the audio thread is counted.
 #[global_allocator]
@@ -62,29 +86,41 @@ fn main() -> ExitCode {
         players::help();
     }
     let (went, what) = if is(RENDER) {
-        (render(), "render")
+        (render().map_err(Ended::from), "render")
     } else {
         (run(), "start")
     };
     match went {
         Ok(()) => ExitCode::SUCCESS,
-        Err(why) => {
-            say(std::io::stderr(), &format!("dawai didn't {what}: {why}"));
-            ExitCode::from(REFUSED)
+        Err(Ended { with, why }) => {
+            let what = match with {
+                NOT_SAVED => "dawai stopped, and not everything is saved".into(),
+                _ => format!("dawai didn't {what}"),
+            };
+            say(std::io::stderr(), &format!("{what}: {why}"));
+            ExitCode::from(with)
         }
     }
 }
 
 fn render() -> Result<(), String> {
     let asked = launch::read_render(std::env::args_os().skip(2))?;
-    let mut song = OpenSong::new(test_song(asked.test_song)?, Moves::Nothing);
+    let song = match asked.test_song {
+        Some(number) => test_song(number)?,
+        None => {
+            let mut song = Song::new(translator::nodes());
+            first_song(&mut song)?;
+            song
+        }
+    };
+    let mut song = OpenSong::new(song, Moves::Nothing);
     let went = outside::render(&mut song, &asked.to)?;
     say(std::io::stdout(), &went.to_string());
     Ok(())
 }
 
 /// From starting to being asked to stop. What it opened is closed again when this ends, however it ends.
-fn run() -> Result<(), String> {
+fn run() -> Result<(), Ended> {
     let asked = launch::read(std::env::args_os().skip(1))?;
     // Listened for from here on, so being asked to stop while still starting isn't missed.
     let mut stop = Signals::new([SIGTERM, SIGINT, SIGHUP])
@@ -95,11 +131,6 @@ fn run() -> Result<(), String> {
     let agents = ports::open(asked.agents_port)?;
     let window = ports::open(asked.window_port)?;
 
-    // The song is made here, and whoever keeps it is only ever handed one. An opened one joins here (#60).
-    let song = match asked.test_song {
-        Some(number) => test_song(number)?,
-        None => Song::new(translator::nodes()),
-    };
     let moves = if asked.stepped {
         Moves::Steps
     } else {
@@ -109,13 +140,32 @@ fn run() -> Result<(), String> {
         say(std::io::stderr(), &why);
     }
     let windows = dawai::windows(new_secret(6)?);
-    let owner = Owner::start(windows, move || OpenSong::new(song, moves))?;
-
-    let ports = format!(
+    let mut ready = format!(
         r#""ready":true,"agents_port":{},"window_port":{}"#,
         ports::number(&agents)?,
         ports::number(&window)?
     );
+    // The song comes after the folder and the ports, so nothing is made in the person's folder if those are refused.
+    let owner = match asked.opens {
+        Opens::Test(number) => {
+            let song = test_song(number)?;
+            Owner::start(windows, move || OpenSong::new(song, moves))?
+        }
+        Opens::Kept(song) => {
+            let Found { opened, folder } =
+                songs::open(&song, folder.path()).map_err(|couldnt| match couldnt {
+                    Couldnt::Last(why) => Ended {
+                        with: LAST_SONG,
+                        why,
+                    },
+                    Couldnt::Open(why) => why.into(),
+                })?;
+            let (folder, notes) = (json!(folder.to_string_lossy()), json!(opened.notes));
+            ready += &format!(r#","song":{folder},"notes":{notes}"#);
+            Owner::start(windows, move || OpenSong::opened(opened, moves))?
+        }
+    };
+
     let door = Door {
         secret: new_secret(32)?,
         pages: asked.window_pages,
@@ -126,15 +176,17 @@ fn run() -> Result<(), String> {
         .map_err(|e| format!("it couldn't let windows in: {e}"))?;
     // In the folder first, so it's there for whoever has read the line. Only there is the secret, because what's printed
     // can end up in a log.
-    folder.says(&format!(r#"{{{ports},"window_secret":"{secret}"}}"#))?;
-    say(std::io::stdout(), &format!("{{{ports}}}"));
+    folder.says(&format!(r#"{{{ready},"window_secret":"{secret}"}}"#))?;
+    say(std::io::stdout(), &format!("{{{ready}}}"));
     if asked.stepped || asked.muted {
         listen(owner.clone())?;
     }
     // The terminal it was started from has closed. That's whoever started it going away, so the music plays on.
     stop.forever().find(|signal| *signal != SIGHUP);
-    owner.stop();
-    Ok(())
+    owner.stop().map_err(|why| Ended {
+        with: NOT_SAVED,
+        why,
+    })
 }
 
 /// The Mac's sound device, open on silence. If that doesn't work, dawai runs without one, and says why on the error stream.
