@@ -4,7 +4,7 @@
 cargo runs one test program after another, and each of these has one long test. So cargo only builds them here, and they run
 side by side. A test program passes when it finds no test, or when one isn't marked #[ignore], so this counts them.
 """
-import json, os, re, subprocess, sys
+import json, os, re, signal, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -20,7 +20,7 @@ programs = []
 for made in map(json.loads, filter(None, built.stdout.splitlines())):
     if made["reason"] != "compiler-artifact" or not made["executable"] or not made["profile"]["test"]:
         continue
-    crate, main = Path(made["manifest_path"]).parent, Path(made["target"]["src_path"])
+    crate, main = Path(made["manifest_path"]).resolve().parent, Path(made["target"]["src_path"]).resolve()
     # The long tests are in its own file, or in one that some program of the crate has as a part.
     if main in long or any(crate in file.parents and file.parent != crate / "tests" for file in long):
         programs.append((made["executable"], crate))
@@ -34,10 +34,16 @@ def run(program):
 
 with ThreadPoolExecutor(AT_ONCE) as side_by_side:
     went = list(side_by_side.map(run, programs))
-if failed := [each.stdout for each in went if each.returncode]:
+def ended(code):
+    """With a number of its own, or because the system stopped it: a crash, or no memory left."""
+    return f"ended with {code}" if code > 0 else f"was stopped by {signal.Signals(-code).name}"
+
+
+if failed := [f"{crate.name}: {Path(file).name} {ended(each.returncode)}.\n{each.stdout}" for (file, crate), each in zip(programs, went) if each.returncode]:
     sys.exit("\n".join(failed))
 ran = sum(int(n) for each in went for n in re.findall(r"^test result: ok\. (\d+) passed", each.stdout, re.M))
 wanted = sum(long.values())
 if not wanted or ran != wanted:
     print(*[line for each in went for line in each.stdout.splitlines() if re.match(r"test .*in_full", line)], sep="\n")
     sys.exit(f"{wanted} tests have in_full in their name, and {ran} of them ran. Each needs #[test] and #[ignore].")
+print(f"Note: {ran} long tests ran.")

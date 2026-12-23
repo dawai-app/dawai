@@ -4,5 +4,15 @@
 set -euo pipefail
 cd app
 [ -d node_modules ] || { echo "Run .aaw/setup.sh first: the app's packages aren't installed."; exit 1; }
-node --test 'gallery/!(speed).test.ts'
-node --test gallery/speed.test.ts
+said=$(mktemp)
+trap 'rm -f "$said"' EXIT
+
+# node is content when no file is found, so this counts what ran.
+these() {
+  node --test --test-reporter=spec "$1" | tee "$said"
+  ran=$(sed -n 's/^ℹ tests //p' "$said")
+  [ "${ran:-0}" -gt 0 ] || { echo "No test ran in $1."; exit 1; }
+  echo "Note: $ran tests ran in $1."
+}
+these 'gallery/!(speed).test.ts'
+these gallery/speed.test.ts
