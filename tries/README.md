@@ -95,7 +95,7 @@ One request may show both. In our try the music waits while the agent thinks, so
 | 0, with helper-4 | 23 December 2026, from 10:26 UTC | f049f78, on builder-30/104-undo. **Not main.** A debug build by builder-30, packed as `files-f049f78` | 9865092. The packed `start` and `dawai-tools` are the same there | cb4dd38 | The first one |
 | 0-ask, with helper-5 | 23 December 2026, 10:37 to 10:38 UTC | f049f78, the same file as try 0 | The one that added this row | cb4dd38 | **The message no longer asks for `copy` or for a wait:** "When you've answered, end your turn." So the answer is the last thing it does. In try 0 the last answer never reached the person, and `copy` came right after it. **The person's first words are the last question of try 0,** because the owner may well ask that first, as botgod said. The rest of the message, the file and the instructions are the same |
 | 0-final, with helper-6 | 23 December 2026, 19:38 UTC | 3740338, in main, the commit the owner gets. A debug build by reviewer-93, packed as `files-3740338` | 301f77a | 3740338. It has the new line that says to always tell the person what you found | **The build:** changes are heard while the music plays, because the owner's copy will have that. **The instructions:** they no longer say to press Play again, for the same reason. **The end of the message:** no `copy` and no wait, as in 0-ask. **The song plays,** so that the agent gets the replies about where a change lands. The person's words are the same. Four things change at once, so a difference between the two tries can't be put down to one of them |
-| 4, then string, pad, bird, radio, reese: not started | | 6aaa0a6, the file `files-6aaa0a6`, the same as try 1 | The one that wrote this | 6aaa0a6, the same text as try 1 | **What the tries are for,** as said above: whatever sound, and not one we know. Try 4's sentence has no macros any more. The five others have an empty song, so that nothing in it can be copied. Between these six nothing changes |
+| 4, with helper-8, then string, pad, bird, radio, reese | 23 December 2026, from about 21:33 UTC | 6aaa0a6, the file `files-6aaa0a6`, the same as try 1 | The one that wrote this | 6aaa0a6, the same text as try 1 | **What the tries are for,** as said above: whatever sound, and not one we know. Try 4's sentence has no macros any more. The five others have an empty song, so that nothing in it can be copied. Between these six nothing changes **One difference from the plan:** try 4 ran in an empty song and not in the test song. See "Try 4, as it went" |
 | 1, with helper-7 | 23 December 2026, about 21:20 UTC | 6aaa0a6, in main: `edit`'s second step (#102) with #396. A debug build by reviewer-93, packed as `files-6aaa0a6` | 56508b5 | 3c2f5ae, the final text of #396 | **Another song and another request,** so it isn't compared with the tries before it. **The instructions** now cover new tracks, sounds, drums and movement. Three things changed since the first rehearsal. aa70eb3: "Use the names the reply gives", because a second noise on a track is called "Noise 2". 3c2f5ae, both from the Player's rehearsal: the exact calls for `find`, and "a long release, a long tail" now begins with drums and says that the box's `release` doesn't make a drum longer with `until` at The end. **That last one is close to the owner's request, so the try shows a little less about what an agent finds out by itself.** The text stays like this until the try is over |
 
 ### Try 0, as it went
@@ -182,6 +182,35 @@ Neither helper wrote "Main". Their looks, made again here on f049f78, were at mo
 - **What was its own:** the pitch, F, taken from the bass, and one hit a bar, so that each can ring.
 
 **The recordings for the owner** are on the branch sounds/try-1-kick (11e8a69), at the song's own level: the kick alone, three hits, 9.9 s, and the song with the kick, 23.1 s. For these, on our own copy, the kick alone goes on for 3 bars with Bass and Tune muted, and the song goes round four times instead of once. No tail is cut and no hit cuts another. **Whether it sounds good is the owner's to say.** This is one run.
+
+### Try 4, as it went
+
+**It built what the sentence asks for, in one edit that dawai took the first time.** Five calls after `tools`: `look`, `find` for seven names, `find` for everything, one `edit`, and a `look` at its new track. None was refused. It asked nothing first.
+
+**It ran in an empty song, not in the test song as planned.** We found that by playing its calls back: in an empty song all five replies are the same, in the test song three aren't. Its message ends that line in `start`, which opens the test song, so something differed on the way. The cause isn't known yet. epic-lead-6 decided that it counts as it ran, and isn't repeated: an empty song is a little harder, as there's nothing in it to copy.
+
+**What it made:** a track "Synth" with one Notes box. Two saws, 0.14 st apart, and pink noise go through one low filter at 450 Hz. An envelope moves its cutoff by +30 st, and an LFO by +5 st every 2 beats. It also made a clip of four bars that goes round to bar 16.
+
+| Point | Result |
+|---|---|
+| From basic parts | Yes: six single nodes in a box, on a new track |
+| Two oscillators and noise | Yes. With either saw or the noise off, it's another sound. **The noise hardly counts:** it's about 24 dB below the whole, and the filter takes most of its hiss away |
+| Through a filter | Yes, all three through the same one |
+| An envelope on the cutoff | Yes. At the start of a short note, what's above 1 kHz is 20 dB louder than with the envelope disconnected. Over a held note it falls by about 19 dB in half a second |
+| An LFO on the cutoff | Yes. On the held chord, what's above 1 kHz goes up and down by about 12 dB, once every 2 beats. Without the LFO it stays within about 3 dB |
+| Each note has its own | Yes, all in one Notes box, and the LFO too |
+| They add up | Yes: only the envelope, only the LFO, both and neither are four different sounds. Both together move the most |
+| The cutoff still works by hand | Yes: at 900 Hz what's above 1 kHz is up to 19 dB louder |
+| Something plays it | Yes, though it wasn't asked for, and it said why it's there |
+| It goes away | Yes: after undoing it, the song is the same file as before |
+| Not too loud | Yes: the highest point is -4.8 dB, and Master's limiter works from -1 dB |
+| What it says | True, in plain words, and it said that it can't hear it. **One slip:** the saws "should sound wide". They're tuned apart, but left and right are nearly the same (likeness 0.99) |
+
+**Where it got stuck**
+- **There's no other oscillator.** It looked for a "square" and dawai said there's none. So its two oscillators could differ in tuning and level, but not in shape. It told the person: "Saw is the only basic oscillator dawai has so far."
+- **It couldn't hear or measure what it made.** It said that itself, asked afterwards. The noise shows what that costs: it had to ask the person whether the hiss can be noticed.
+
+**What this doesn't show:** how it sounds, and anything about macros. The instructions explain each of these parts, though nowhere all together. This is one run.
 
 ## Does the try count?
 
