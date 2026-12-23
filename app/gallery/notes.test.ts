@@ -159,3 +159,65 @@ test("changing the editor's height leaves the notes where they were", async () =
   assert.equal(await high(), was);
   assert.deepEqual(faults, []);
 });
+
+/** What's drawn in one column of the notes, `at` beats from the left of the four bars that show. */
+const column = async (page: Page, at: number) => {
+  await settled(page);
+  return page.locator(".notes .area canvas").evaluate((e: HTMLCanvasElement, at) => [...e.getContext("2d")!.getImageData(Math.round((at / 16) * e.width), 0, 1, e.height).data].join(), at);
+};
+const seek = (page: Page, beat: number) => page.evaluate((beat) => (window as unknown as { seek: (to: number) => void }).seek(beat), beat);
+/** An agent, or a person elsewhere in the window, changes a track. */
+const change = (page: Page, id: string, by: Partial<Song["tracks"][number]>) => page.evaluate(({ id, by }) => (window as unknown as { agent: (f: (s: Song) => Partial<Song>) => void }).agent((s) => ({ tracks: s.tracks.map((t) => (t.id === id ? { ...t, launched: undefined, muted: undefined, hushed: undefined, ...by } : t)) })), { id, by });
+
+test("in an open track, notes light up only when that clip is heard, and the playhead goes over them anyway", async () => {
+  // "Answer" is in the song from beat 64, and four bars show, from 80. It has a note at 2.75 in its loop.
+  const { page, faults } = await gallery.open("view=Song&open=bass&still"), roll = (name: string) => page.locator(".song-track.open").getByRole("group", { name: `${name}, notes` }).waitFor();
+  await page.locator(".song-track.open .timeline").dblclick({ position: { x: 600, y: 30 } }); // so it stays the one that shows
+  await roll("Answer");
+  await seek(page, 90);
+  const rest = await column(page, 3), away = await column(page, 2.85);
+  await seek(page, 82.85);
+  const lit = await column(page, 3);
+  assert.notEqual(lit, rest, "it's heard");
+  for (const [why, by] of Object.entries({ muted: { muted: true }, "another is soloed": { hushed: true }, stopped: { launched: "stopped" }, "another plays from Clips": { launched: 1 }, "the same one plays from Clips, but not here": { launched: 0 } } as const)) {
+    await change(page, "bass", by);
+    await roll("Answer");
+    assert.equal(await column(page, 3), rest, why);
+    assert.notEqual(await column(page, 2.85), away, `the playhead, when ${why}`);
+    await change(page, "bass", {});
+    assert.equal(await column(page, 3), lit, `heard again after: ${why}`);
+  }
+  assert.deepEqual(faults, []);
+});
+
+test("an open track that shows what plays from Clips lights it up", async () => {
+  const { page, faults } = await gallery.open("view=Song&open=bass&still"); // opened at no clip
+  await change(page, "bass", { launched: 1 });
+  await page.locator(".song-track.open").getByRole("group", { name: "Rolling, notes" }).waitFor();
+  await seek(page, 90);
+  const rest = await column(page, 2.8); // it has a note from 2.5 to 2.9
+  await seek(page, 82.6);
+  const lit = await column(page, 2.8);
+  assert.notEqual(lit, rest);
+  await change(page, "bass", { launched: 1, muted: true });
+  assert.equal(await column(page, 2.8), rest);
+  assert.deepEqual(faults, []);
+});
+
+test("below Clips, the clip that's open lights up only when it's the one that's heard", async () => {
+  const { page, faults } = await gallery.open("view=Clips&selected=bass&tab=notes&still"), roll = (name: string) => page.locator(".editor").getByRole("group", { name: `${name}, notes` }).waitFor();
+  await page.getByRole("button", { name: /^Rolling, Bass/ }).click({ modifiers: ["Alt"] }); // the song plays "Answer"
+  await roll("Rolling");
+  await seek(page, 90);
+  const rest = await column(page, 2.8), away = await column(page, 2.6);
+  await seek(page, 82.6);
+  assert.equal(await column(page, 2.8), rest, "another one is heard");
+  assert.notEqual(await column(page, 2.6), away, "the playhead goes over it");
+  await change(page, "bass", { launched: 1 });
+  assert.notEqual(await column(page, 2.8), rest, "it's heard");
+  await change(page, "bass", { launched: 1, hushed: true });
+  assert.equal(await column(page, 2.8), rest, "another track is soloed");
+  await change(page, "bass", { launched: "stopped" });
+  assert.equal(await column(page, 2.8), rest, "stopped");
+  assert.deepEqual(faults, []);
+});

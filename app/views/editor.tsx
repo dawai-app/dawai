@@ -31,7 +31,7 @@ export function Editor({ part, tabs, keeping, track, clip, tab, onTab, opened, t
   const mine = forTrack(tabs, track), names = mine.map((t) => t.name(track)), on = mine.find((t) => t.id === tab) ?? mine[0]!;
   const p: TabPart = {
     ...part, track, kept: keeping.of(on.id, track.id), openTrack: false, inSong: { line: near, at: now.beat }, opened: opened?.tab === on.id && opened.track === track.id ? opened : undefined,
-    inClip: shown && { clip: shown, id: clipId(track, shown), line: whole, at: () => now.clipAt(track, shown) * shown.beats, from: 0, until: shown.beats, into: 0 },
+    inClip: shown && { clip: shown, id: clipId(track, shown), line: whole, at: () => now.clipAt(track, shown) * shown.beats, from: 0, until: shown.beats, into: 0, heard: () => sounding(track, now.beat()) === shown },
   };
   return (
     <section ref={lane} className="editor" aria-label={`${track.name} editor`} style={{ ...trackVars(track.colour), height: high }}>

@@ -15,7 +15,7 @@ const black = (pitch: number) => [1, 3, 6, 8, 10].includes(pitch % 12);
 
 /** The clip's notes, repeated from `from` until `until`. The rows scroll in a box of their own. What's drawn stays put in it
  *  and is drawn from where it's scrolled to, so the notes and what's beside them are always at the same place. */
-export function Roll({ track, grid, kept, openTrack, inClip: { clip, id, line, at, from, until, into } }: { track: Track; grid: Grid; kept: Kept; openTrack: boolean; inClip: NonNullable<TabPart["inClip"]> }) {
+export function Roll({ track, grid, kept, openTrack, inClip: { clip, id, line, at, from, until, into, heard: sounds } }: { track: Track; grid: Grid; kept: Kept; openTrack: boolean; inClip: NonNullable<TabPart["inClip"]> }) {
   const rows = useMemo(() => rowsOf(track.rows, clip.notes), [track.rows, clip.notes]), { names, low, high } = rows, count = many(rows), every = clip.beats;
   const box = useRef<HTMLDivElement>(null), area = useRef<HTMLDivElement>(null), list = useRef<HTMLDivElement>(null), top = useRef(0);
   const [tall, measure] = useState(0), row = rowHigh(rows, tall), all = row * count;
@@ -79,10 +79,10 @@ export function Roll({ track, grid, kept, openTrack, inClip: { clip, id, line, a
                 c.fillRect(r, 0, w - r, h);
                 c.globalAlpha = 1;
               }}
-              moves={() => [at(), top.current, ...line.moves()]}
+              moves={() => [at(), sounds(), top.current, ...line.moves()]}
               over={(c, w, box) => {
                 const h = Math.min(box, all), now = at(), { view } = line;
-                if (now >= from && now < until) {
+                if (now >= from && now < until && sounds()) {
                   const through = (now - from + into) % every, loop = now - through;
                   const on = heard(rows.notes, every).filter((n) => through >= n.at && through < n.at + n.long).map((n) => {
                     const start = Math.max(from, loop + n.at);

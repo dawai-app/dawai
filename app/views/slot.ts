@@ -49,6 +49,7 @@ export interface TabPart extends Part {
     from: number; // where it starts on `line`
     until: number; // and ends. In between it repeats
     into: number; // how far into its loop it starts
+    heard: () => boolean; // it's what sounds on the track now. The playhead goes over it either way. Read it while drawing
   };
   openTrack: boolean; // it's a row of an open track, not below Clips or Sound
   /** What it was opened at, once: use `useOpened`. */
