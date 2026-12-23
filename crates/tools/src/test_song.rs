@@ -150,10 +150,6 @@ impl Made {
         self.stage.song()
     }
 
-    pub fn change(&self, number: u64) -> &Change {
-        self.song().change(number).unwrap()
-    }
-
     pub fn edit(&mut self, steps: Vec<Step>, name: &str) -> Asked {
         let asked = self.stage.edit(steps, Ask::person(by(name)));
         asked.unwrap().unwrap()
