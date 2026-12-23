@@ -1,11 +1,11 @@
 //! Lets agents in, and does for the tools what they need of the song.
 use crate::folder::Folder;
-use crate::{OpenSong, Owner, YOU};
-use song::{Song, Step, Who};
+use crate::{OpenSong, Owner, RATE, Rendering, What, YOU};
+use song::{Id, Song, Step, Who};
 use stage::{Ask, Asked, Refused, Stage};
 use std::io;
 use std::net::TcpListener;
-use tools::{Agents, Door, Key, Playback, Seen, Someone, Within};
+use tools::{Agents, Door, Key, Listens, Playback, Seen, Someone, Sound, ToHear, Within};
 
 /// The key in the address. It stays the same, so that an agent's app has to be told only once.
 pub const KEY: &str = "agents-key";
@@ -77,11 +77,13 @@ pub fn open(folder: &Folder, listener: TcpListener, owner: Owner) -> Result<Vec<
         is_new,
     };
     let song = owner.clone();
+    let bell = owner.bell();
     let ask = move |job: tools::Job| owner.ask(move |song| job(song));
     let door = Door {
         key,
         agents,
         ask: Box::new(ask),
+        bell,
         within: Within::default(),
     };
     tools::open(listener, door).map_err(|e| couldnt("let agents in", e))?;
@@ -139,13 +141,56 @@ impl tools::Dawai for OpenSong {
         self.edit(steps, ask)
     }
 
+    fn is_loaded(&self, sample: Id) -> bool {
+        self.has_loaded(sample)
+    }
+
+    fn render(&mut self, what: ToHear, listens: Listens) -> Result<(), String> {
+        let ToHear {
+            from,
+            to,
+            tracks,
+            only_these,
+        } = what;
+        let render = self.to_hear(What::Bars {
+            from,
+            to,
+            tracks,
+            only_these,
+        });
+        self.renders()?.ask(move || match render.begin() {
+            Ok(mut rendering) => listens(Ok(&mut rendering)),
+            Err(why) => listens(Err(why)),
+        });
+        Ok(())
+    }
+
     /// Once people are kept with the song (#60), an agent it knows starts from the number that's kept there. Until then one
-    /// that comes back after dawai has started again counts as new to the song.
+    /// that comes back after dawai has started again has to look before it can edit.
     fn take_seen(&mut self, who: &Who) -> Option<Seen> {
         self.seen.remove(who)
     }
 
     fn keep_seen(&mut self, who: &Who, seen: Seen) {
         self.seen.insert(who.clone(), seen);
+    }
+}
+
+impl Sound for Rendering {
+    fn rate(&self) -> u32 {
+        RATE
+    }
+
+    fn samples(&self) -> usize {
+        self.how_far().1
+    }
+
+    fn piece(&mut self) -> Option<&[Vec<[f32; 2]>]> {
+        self.next()
+    }
+
+    fn pitches(&self) -> Vec<Vec<i64>> {
+        let keys = |notes: &Vec<engine::Note>| notes.iter().map(|note| note.key.into()).collect();
+        self.notes().iter().map(keys).collect()
     }
 }

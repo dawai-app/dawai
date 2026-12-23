@@ -10,7 +10,8 @@ use std::net::{Ipv4Addr, TcpStream};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::thread;
+use std::time::{Duration, Instant};
 
 #[path = "../../link/tests/common/window.rs"]
 mod window;
@@ -141,6 +142,61 @@ fn what_an_agent_does_is_there_after_a_crash_and_can_still_be_undone() {
     assert_eq!(whole(&again).1, new);
 }
 
+/// What it had seen isn't kept, so nothing it does may rest on that: a person may have changed the same thing meanwhile.
+#[test]
+fn after_a_restart_an_agent_cant_change_a_persons_work_without_knowing() {
+    let place = Place::new();
+    let song = ["--songs", "songs"];
+    let mut dawai = Dawai::keeps(&place, "data", &song);
+    let key = key(&place);
+    look(dawai.agents, &key, json!({}));
+    let edit = |port: u16, name: &str, to: &str| {
+        let steps = json!([{"set": {name: to}}]);
+        call(port, &key, "edit", json!({"me": "Juniper", "steps": steps}))
+    };
+    let said = edit(dawai.agents, "Bass.level", "-9 dB");
+    assert!(said.starts_with('#'), "{said}");
+    // The person gives the bass another name, and the agent isn't told before dawai stops.
+    let mut window = Window::at(dawai.window, None).expect("it's let in");
+    let (_, whole) = window.greet(&secret(&place), None);
+    let all = whole["song"].as_array().expect("a list");
+    let is_bass = |one: &&Value| {
+        let id = one["id"].as_str().unwrap_or_default();
+        id.starts_with('t') && one["name"] == "Bass"
+    };
+    let bass = &all.iter().find(is_bass).expect("the song has a bass")["id"];
+    let steps = json!([{"set": bass, "field": "name", "now": "Low"}]);
+    let ask = window.asks(json!({"is": "edit", "steps": steps}));
+    let last = window.until(ask).pop().expect("an answer");
+    assert_eq!(last["is"], "change", "{last}");
+    dawai.stops("TERM");
+
+    let again = Dawai::keeps(&place, "data", &song);
+    let port = again.agents;
+    let said = edit(port, "Low.name", "Deep");
+    let looks_first = "dawai has been started again, and no longer knows what you have seen. ";
+    assert!(said.starts_with(looks_first), "{said}");
+    // Looking at something else isn't enough, and neither is the outline. It's told who did what.
+    look(port, &key, json!({"me": "Juniper", "at": ["Drums"]}));
+    let text = look(port, &key, json!({"me": "Juniper"}));
+    let cant_say = "dawai has been started again since you last looked, and can't say what others";
+    assert!(text.contains(cant_say), "{text}");
+    let said = edit(port, "Low.name", "Deep");
+    assert!(
+        said.starts_with("Someone else changed this") && said.contains(" the person: "),
+        "{said}"
+    );
+    // Now it knows. What nobody else has changed is never in the way.
+    for (name, to) in [
+        ("Low.name", "Deep"),
+        ("Deep.level", "-11 dB"),
+        ("Pad.level", "-15 dB"),
+    ] {
+        let said = edit(port, name, to);
+        assert!(said.starts_with('#'), "{said}");
+    }
+}
+
 #[test]
 fn the_window_hears_of_an_agent_that_joins() {
     let place = Place::new();
@@ -246,6 +302,39 @@ fn the_address_the_window_gets_lets_an_agent_in_also_after_a_restart() {
     assert!(now == before && !is_new, "it has changed");
     let text = look(port, &secret, json!({"me": "juniper"}));
     assert!(text.starts_with("You are Juniper, as before."), "{text}");
+}
+
+#[test]
+fn an_agent_can_wait_for_another_and_until_dawai_stops() {
+    let place = Place::new();
+    let mut dawai = Dawai::stepped(&place, "data", 1);
+    let (port, key) = (dawai.agents, key(&place));
+    look(port, &key, json!({}));
+    look(port, &key, json!({}));
+    let waits = || {
+        let key = key.clone();
+        let waits = thread::spawn(move || look(port, &key, json!({"me": "Juniper", "wait": 50})));
+        // So that it's asleep, on a Mac that isn't very busy. If it is, the test still passes.
+        thread::sleep(Duration::from_millis(300));
+        waits
+    };
+    let began = Instant::now();
+    let waiting = waits();
+    let steps = json!([{"set": {"song.tempo": 97}}]);
+    let call = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+        "params": {"name": "edit", "arguments": {"me": "Marlow", "steps": steps}}});
+    let (_, body) = post(port, &key, "", &call);
+    assert!(body.contains("\"isError\":false"), "{body}");
+    let text = waiting.join().expect("it's answered");
+    assert!(
+        text.contains(" Marlow: ") && text.contains("97 bpm"),
+        "{text}"
+    );
+    let waiting = waits();
+    dawai.stops("TERM");
+    let text = waiting.join().expect("it's answered");
+    assert!(text.starts_with("dawai is closing."), "{text}");
+    assert!(began.elapsed() < Duration::from_secs(25));
 }
 
 #[test]

@@ -48,12 +48,7 @@ pub enum Rest {
     Lost,
 }
 
-/// What fits, and what that shows.
-pub fn fit(blocks: &[Block]) -> (String, Shown) {
-    fit_in(blocks, LONGEST)
-}
-
-/// The same in a reply that has something else in it too. `most` has to leave room for a few names.
+/// What fits in so many characters, and what that shows. `most` has to leave room for a few names.
 pub fn fit_in(blocks: &[Block], most: usize) -> (String, Shown) {
     let whole = write(blocks, most);
     if whole.missing.is_empty() {
