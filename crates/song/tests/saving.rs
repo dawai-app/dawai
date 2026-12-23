@@ -1,5 +1,6 @@
 //! Whatever is saved opens again as exactly the same song, wherever saving was stopped.
 //!
+//! For the two tests that go through whole songs in full, `-- --ignored in_full`:
 //! `SAVING_SESSIONS=300 SAVING_EVERY=1` for more songs, and a crash at every byte. `SAVING_SEED=12` to start from one that
 //! failed. `SAVING_MADE=1` to have them all begin with a song that was made before it was saved, not only every second one.
 //! `SAVING_EVERY=97 SAVING_ENDS=1` for the same songs as at every byte, much sooner: at every byte near where a line or a
@@ -394,11 +395,15 @@ impl Count {
 fn session(seed: u64, every: usize, fails: impl Fn(usize) -> Range<usize>) -> Count {
     // Every second one, with either set of nodes.
     let made = seed % 4 > 1 || asked("SAVING_MADE", 0) == 1;
-    let mut work = match made {
-        // Longer ones take too long for the quick level.
+    let work = match made {
+        // Longer ones take too long for the full check.
         true => Work::on_a_made_song(seed, if every == 1 || near_ends() { 200 } else { 20 }),
         false => Work::new(seed),
     };
+    two_rounds(work, every, fails)
+}
+
+fn two_rounds(mut work: Work, every: usize, fails: impl Fn(usize) -> Range<usize>) -> Count {
     let mut disk = on_a_disk(&work);
     let mut count = Count::default();
     for _ in 0..2 {
@@ -532,10 +537,11 @@ fn a_crash_stops_near_every_end_of_a_line() {
     assert_eq!(moment.equal(), [101..399]);
 }
 
-/// One song that's worked on from the start. In full it's two, stopped at more places.
+/// A short song that's worked on from the start. In full it's two longer ones.
 #[test]
 fn a_crash_anywhere_leaves_the_song_whole() {
-    sessions(5_000, 1..2, |_, _| 0..0);
+    let count = two_rounds(Work::new(SHORT), 997, |_| 0..0);
+    println!("{} crashes", count.crashes);
 }
 
 #[test]
@@ -544,25 +550,27 @@ fn a_crash_anywhere_leaves_the_song_whole_in_full() {
     sessions(997, 1..3, |_, _| 0..0);
 }
 
-/// The disk says no to one step, or to a few in a row. It's tried again, and a crash is still no trouble. This is one song
-/// that was made before it was saved. In full it's three.
+/// The disk says no to two steps in a row. They're tried again, and a crash is still no trouble. It's a short song that was
+/// made before it was saved. In full it's three longer ones, with other failures.
 #[test]
 fn a_disk_that_fails_loses_nothing() {
-    sessions(5_000, 10..11, fails_a_while);
+    let work = Work::on_a_made_song(SHORT, 5);
+    let count = two_rounds(work, 1_999, |step| step + 12..step + 14);
+    println!("{} crashes, and failed: {:?}", count.crashes, count.failed);
 }
 
+/// The disk says no to one step, or to a few in a row.
+///
 /// It begins at song 8 because songs 3 and 6 take long: each has a player with 100,000 letters of code, and opening them
 /// again reads it all. checks/deep/song-saving has every song from 1 on.
 #[test]
 #[ignore = "takes seconds: checks/full/tests-in-full runs it"]
 fn a_disk_that_fails_loses_nothing_in_full() {
-    sessions(1_999, 8..11, fails_a_while);
-}
-
-/// For songs 8 to 10 it's 12, 15 and 18 steps in, five times in a row, once and twice.
-fn fails_a_while(seed: u64, step: usize) -> Range<usize> {
-    let from = step + (seed as usize + 36) * 3 % 40;
-    from..from + 1 + (seed as usize + 36) % 5
+    sessions(1_999, 8..11, |seed, step| {
+        // 12, 15 and 18 steps in, five times in a row, once and twice.
+        let from = step + (seed as usize + 36) * 3 % 40;
+        from..from + 1 + (seed as usize + 36) % 5
+    });
 }
 
 /// Every step of a short song in turn, alone and with the two after it, so that none is left to luck.
@@ -602,7 +610,7 @@ fn whichever_step_fails_nothing_is_lost_all_of_it() {
     }
 }
 
-/// A song in which everything is saved in every way there is, which the test above makes sure of.
+/// A short song in which everything is saved in every way there is, which the test above makes sure of.
 const SHORT: u64 = 2;
 
 /// A song with so many changes, closed.
