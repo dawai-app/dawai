@@ -2,7 +2,7 @@
 // connection breaks. messages.ts says what goes over it. It knows no React and no browser, so tests can be dawai.
 import { TICKS_PER_QUARTER } from "../time/map.ts";
 import { Held, needs, renamed } from "./held.ts";
-import { VERSION, type Answer, type Ask, type AskName, type Asks, type Droppable, type Fault, type FromDawai, type Hello, type HelloAgain, type MadeUp, type NodeInfo, type Next, type Place, type Playback, type Refused, type Saving, type Someone, type Step, type Waiting, type Whole } from "./messages.ts";
+import { VERSION, type Answer, type Ask, type AskName, type Asks, type Droppable, type Fault, type FromDawai, type Hello, type HelloAgain, type MadeUp, type NodeInfo, type Next, type Place, type PlaceNow, type Playback, type Refused, type Saving, type Someone, type Step, type Waiting, type Whole } from "./messages.ts";
 import type { Edit, Id } from "./records.ts";
 import { Shown, type Music } from "./shown.ts";
 
@@ -64,6 +64,7 @@ export class Dawai {
   #known: Known;
   #line: Line | undefined;
   #places: Line | undefined;
+  #levels: PlaceNow["levels"] = {};
   #hello: Hello | undefined;
   #greeted = false; // dawai has said hello on this connection
   #ready = false; // it has the whole song from this connection
@@ -156,6 +157,9 @@ export class Dawai {
     a?.close();
     b?.close();
   }
+
+  /** How far from 0 a track's sound is on its louder side: 1 is the most a sound device can play. It changes without `watch`. */
+  loud = (track: string) => Math.max(...(this.#levels[track] ?? [0]));
 
   // Sending.
 
@@ -267,6 +271,7 @@ export class Dawai {
     this.#ready = false;
     this.#places?.close();
     this.#places = undefined;
+    this.#levels = {};
     if (this.#known.there !== this.#greeted) this.#tell({ there: this.#greeted });
     if (this.#stopping) {
       this.#stopping = false;
@@ -345,6 +350,7 @@ export class Dawai {
     this.#retry = RETRY;
     this.#places?.close();
     this.#places = undefined;
+    this.#levels = {};
     this.#nothing("fault", { wrong, fix });
   }
   /** There's no song to show, and nothing can be asked. */
@@ -402,11 +408,14 @@ export class Dawai {
       opened: (secret) => line.send(JSON.stringify({ is: "hello", version: VERSION, secret, window: this.#hello!.window } satisfies HelloAgain)),
       heard: (text) => {
         const m = JSON.parse(text) as Droppable, { playing, turn } = this.#known.playback;
-        if (this.#places === line && m.is === "place" && playing && m.turn === turn) this.#at(m.place, true);
+        if (this.#places !== line || m.is !== "place" || m.turn !== turn) return;
+        this.#levels = m.levels;
+        if (playing) this.#at(m.place, true);
       },
       closed: () => {
         if (this.#places !== line) return;
         this.#places = undefined;
+        this.#levels = {};
         this.#later(SLOWEST, () => { if (this.#ready && !this.#places) this.#watchPlace(); }); // meanwhile the place goes on by itself
       },
     });

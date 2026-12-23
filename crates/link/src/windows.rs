@@ -65,6 +65,10 @@ pub struct Windows {
     windows: Vec<Window>,
     /// Those for what can be dropped, each with the number of its line.
     places: Vec<(u64, Line)>,
+    /// Someone has asked how loud the tracks are since the first of those came.
+    listening: bool,
+    /// Something was still sounding when they were last told.
+    sounds: bool,
     names: u64,
 }
 
@@ -99,6 +103,8 @@ impl Windows {
             whole: None,
             windows: vec![],
             places: vec![],
+            listening: false,
+            sounds: false,
             names: 0,
         }
     }
@@ -130,6 +136,7 @@ impl Windows {
             }
             Heard::Gone { line } => {
                 self.places.retain(|(number, _)| *number != line);
+                self.listening &= !self.places.is_empty();
                 if let Some(at) = self.windows.iter().position(|w| w.line == line) {
                     // The one that went last is remembered longest.
                     let mut window = self.windows.remove(at);
@@ -312,9 +319,19 @@ impl Windows {
         !self.places.is_empty()
     }
 
-    /// Where it's heard now. It's only for while it plays: when that changes, [`Windows::look`] says exactly where.
-    pub fn tell_place(&self, dawai: &impl Dawai) {
-        let text = Text::new(messages::place_now(&dawai.playback()).into());
+    /// Whether something still rings after a pause, as far as anyone who wants to know was told. They're told until it's silent.
+    pub fn hear_it_ring(&self) -> bool {
+        self.want_places() && self.sounds
+    }
+
+    /// Where it's heard now, and how loud each track is. When it begins or stops, [`Windows::look`] says exactly where.
+    pub fn tell_place(&mut self, dawai: &mut impl Dawai) {
+        let mut levels = messages::levels(&dawai.levels());
+        if !std::mem::replace(&mut self.listening, true) {
+            levels.clear(); // it's how loud it has been since nobody listened any more, which can be long ago
+        }
+        self.sounds = !levels.is_empty();
+        let text = Text::new(messages::place_now(&dawai.playback(), &levels).into());
         for (_, to) in &self.places {
             to.newest(text.clone());
         }

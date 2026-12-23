@@ -81,6 +81,9 @@ impl Dawai for Program {
             ..self.playback
         }
     }
+    fn levels(&mut self) -> Vec<(Id, [f32; 2])> {
+        vec![]
+    }
     fn saving(&self) -> Saving {
         self.saving.clone()
     }

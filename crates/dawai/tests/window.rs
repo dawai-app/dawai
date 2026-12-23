@@ -94,7 +94,10 @@ fn while_it_plays_a_window_is_told_where() {
         .find(|p| at(p) > 0.0);
     let moved = moved.expect("it moves");
     assert!((at(&moved) - 91.0 / 60.0).abs() < 0.01, "{moved}");
-    // Paused, nothing more comes: `playback` says exactly where it is.
+    // What has been played since has some sound in it.
+    let is_loud = |place: &Value| !place["levels"].as_object().unwrap().is_empty();
+    assert!(is_loud(&moved), "{moved}");
+    // Paused, `playback` says exactly where it is. Nothing more comes but how it falls silent, once.
     let ask = window.asks(json!({"is": "pause"}));
     let paused = window.until(ask).remove(0);
     assert_eq!(paused["playback"]["place"], moved["place"]);
@@ -106,10 +109,18 @@ fn while_it_plays_a_window_is_told_where() {
     let ask = window.asks(json!({"is": "play"}));
     let again = window.until(ask)[0]["playback"]["turn"].clone();
     assert_ne!(&again, still);
-    let told: Vec<_> = std::iter::repeat_with(|| places.hears("place")["turn"].clone())
-        .take_while(|turn| *turn != again)
+    let told = std::iter::repeat_with(|| places.hears("place"));
+    let told: Vec<_> = told.take_while(|place| place["turn"] != again).collect();
+    let told: Vec<_> = told
+        .iter()
+        .filter(|place| place["turn"] == *still)
         .collect();
-    assert!(!told.contains(still), "{told:?}");
+    assert!(
+        told.iter()
+            .all(|now| now["place"] == paused["playback"]["place"])
+    );
+    let silent = told.iter().filter(|now| !is_loud(now)).count();
+    assert!(silent == 1 && !is_loud(told[told.len() - 1]), "{told:?}");
 
     // A window nobody knows is told nothing.
     let mut nobody = Window::at(dawai.window, None).expect("it's let in");
