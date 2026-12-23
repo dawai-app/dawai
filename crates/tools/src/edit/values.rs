@@ -1,4 +1,5 @@
 //! One value of anything that has one: from what an agent writes to what the song keeps, and back.
+use super::lists::recording;
 use crate::Refusal;
 use crate::about::time_in;
 use crate::look::values::Reading;
@@ -17,6 +18,10 @@ pub type Fields = Vec<(String, Option<Value>)>;
 /// What someone wrote for this thing, as the song keeps it.
 pub fn read(reading: &Reading, thing: Thing, to: &Json) -> Result<Fields, Refusal> {
     let Thing { id, part } = thing;
+    if matches!(part, Some(Of::List(_))) {
+        // It would be a list, and not text.
+        return Err(no_slices());
+    }
     let text = match to {
         Json::String(text) => text.clone(),
         Json::Number(x) => x.to_string(),
@@ -38,10 +43,7 @@ pub fn read(reading: &Reading, thing: Thing, to: &Json) -> Result<Fields, Refusa
             let fix = "Write it as 4/4 or 7/8. The first can be 1 to 32, and the second 1, 2, 4, 8, 16 or 32";
             Refusal::new(wrong, fix)
         }),
-        Some(Of::List(_)) => {
-            let wrong = format!("dawai can't set {} yet", name(reading, thing));
-            Err(Refusal::new(wrong, "Lists come later. Leave it out"))
-        }
+        Some(Of::List(_)) => Err(no_slices()),
         None => match names.knob(id) {
             Some(knob) => of_setting(reading, id, knob, &text),
             None => {
@@ -61,6 +63,12 @@ pub fn read(reading: &Reading, thing: Thing, to: &Json) -> Result<Fields, Refusa
             }
         },
     }
+}
+
+/// The only list that gets here: those of a node are set whole, in `lists`.
+fn no_slices() -> Refusal {
+    let wrong = "dawai can't cut a sample into slices yet";
+    Refusal::new(wrong, "Use it whole, or the slices it has")
 }
 
 fn cant_be(reading: &Reading, thing: Thing, text: &str, fix: &str) -> Refusal {
@@ -95,11 +103,7 @@ fn of_setting(
         if plain(text) == NONE {
             return Ok(vec![(field, None)]);
         }
-        let id = reading.names.find(text)?.id;
-        if id.kind() != Kind::Sample && !reading.song.is_slice(id) {
-            let fix = "Use the name of a sample, or of a slice such as break/3";
-            return Err(cant_be(reading, thing, text, fix));
-        }
+        let id = recording(reading, text)?;
         return Ok(vec![(field, Some(id.into()))]);
     }
     let value = setting.read(text);
@@ -181,12 +185,7 @@ fn of_field(reading: &Reading, id: Id, field: &'static str, text: &str) -> Resul
             named.into()
         }
         _ if field == "name" => {
-            let on = crate::about::track_of(reading.song, id);
-            let on = on.filter(|_| [Kind::Node, Kind::Clip].contains(&id.kind()));
-            // A section goes by its bar, and the song by nothing.
-            if ![Kind::Song, Kind::Section].contains(&id.kind()) {
-                reading.names.can_call(Some(id), on, text)?;
-            }
+            can_be_called(reading, id, text)?;
             text.trim().into()
         }
         _ => text.into(),
@@ -235,10 +234,10 @@ fn signature(kind: Kind, text: &str) -> Option<Fields> {
 fn bars(reading: &Reading, id: Id, field: &str) -> Bars {
     let owner = reading.song.get(id).and_then(song::Record::owner);
     match (id.kind(), field, owner) {
-        (Kind::Clip, "at", _) => reading.names.bars.clone(),
+        (Kind::Clip, "at", _) => reading.names.bars().clone(),
         (Kind::Clip, _, _) => Bars::of_clip(reading.song, id),
         (Kind::Note, _, Some(clip)) => Bars::of_clip(reading.song, clip),
-        _ => reading.names.bars.clone(),
+        _ => reading.names.bars().clone(),
     }
 }
 
@@ -287,4 +286,15 @@ pub fn written(reading: &Reading, thing: Thing) -> String {
         },
         Some(Of::List(_)) | None => String::new(),
     }
+}
+
+/// Whether something that's there can have this name.
+pub fn can_be_called(reading: &Reading, id: Id, name: &str) -> Result<(), Refusal> {
+    // A section goes by its bar, and the song by nothing.
+    if [Kind::Song, Kind::Section].contains(&id.kind()) {
+        return Ok(());
+    }
+    let on = crate::about::track_of(reading.song, id);
+    let on = on.filter(|_| [Kind::Node, Kind::Clip].contains(&id.kind()));
+    reading.names.can_call(Some(id), on, name)
 }

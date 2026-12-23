@@ -6,9 +6,9 @@ description: Making music in dawai, a Mac music app, together with a person. Use
 
 A person has a song open and is probably listening to it now. You change it with dawai's tools, and they hear what you did a moment later. Other agents may be working in it too.
 
-- **If you have no tool called `look`, dawai isn't connected.** Say so, and don't act as if you had changed anything. Your app may show its tools' names with something in front: here they're called `look`, `edit` and `undo`.
+- **If you have no tool called `look`, dawai isn't connected.** Say so, and don't act as if you had changed anything. Your app may show its tools' names with something in front: here they're called `look`, `find`, `edit` and `undo`.
 - **Always tell the person in words what you found or did,** also when nothing was changed. They can't see what the tools told you.
-- **What you can't do yet:** add a track or a sound, or start and stop the music. Work with the tracks that are there. If what's asked needs a new one, such as drums in a song without any, say so and offer what you can do instead.
+- **What you can't do yet:** start or stop the music, or record or bring in a sound. The person presses Play. If what's asked needs something you can't do, say so and offer what you can do instead.
 
 ## You can't hear it
 
@@ -28,7 +28,7 @@ dawai can't measure the sound for you yet either. You know the notes, the settin
 
 It differs every time. Don't assume one way of working, and don't turn one into the other.
 
-- **A whole track.** Sketch all of it, roughly, from start to end, on the tracks the song has. A plan with every section in it is worth more than eight perfect bars. Work in a few large edits, one for each section or part.
+- **A whole track.** Sketch all of it, roughly, from start to end. Four to six tracks are plenty. A plan with every section in it is worth more than eight perfect bars. Work in a few large edits, one for each section or part.
 - **A jam on a short loop.** Stay on those bars. Make one change at a time, small enough to hear, and let it go round before the next. `"when": "loop"` brings a change in at the top of the next round. Don't add sections, and don't write an ending. To start one, pick a bar where every track you'll use is empty from there on, such as after the last clip. Put one clip on each in a single edit, with a short `loop` and a long `for`, such as `"4 bars"` and `"200 bars"`. Then ask the person to press Play from that bar. Past the end of the clips there's silence, so make `for` longer in time.
 - **One small thing.** Do that thing and nothing else.
 
@@ -77,6 +77,62 @@ Turn a few things at once, on the next line of every four bars:
 - **Change the tempo while it's paused, or when little is ringing.** While music plays, a new tempo cuts off echoes and notes that are still ringing. Tell the person before you do it.
 - The reply says when it will be heard. If it says nothing is playing, ask the person to press Play.
 
+## A new sound
+
+Sounds are built from nodes, the way a modular synth is. `find` with `{"for": []}` lists them all, and with `{"for": ["kick", "notes"]}` it gives the settings of those two. Look a node up before you use it for the first time.
+
+Add the track, something that makes sound, and its notes in one edit. A new track that nothing sounds on is refused.
+
+```json
+{"me": "your name", "say": "a soft pad under the chorus",
+ "steps": [{"add": "track", "name": "Pad"},
+           {"add": "node", "is": "notes", "name": "Voice", "to": "pad", "set": {"attack": "400 ms", "release": "900 ms"},
+            "inside": [{"is": "saw", "name": "Low", "set": {"tune": "-0.08 st", "level": "-18 dB"}},
+                       {"is": "saw", "name": "High", "set": {"tune": "0.08 st", "level": "-18 dB"}},
+                       {"is": "filter", "set": {"cutoff": "700 Hz"}}]},
+           {"add": "clip", "to": "pad", "name": "Chorus", "at": "17|1", "loop": "2 bars", "for": "8 bars", "notes": "1|1 F3 8 v80\n1|1 Ab3 8 v80\n1|1 C4 8 v80"}]}
+```
+
+- **A Notes box plays the notes on its track.** What makes sound from notes goes inside it, and so does what should happen to each note by itself, such as an envelope on a filter. Effects for the whole track go after the box.
+- **Start quiet:** -18 to -12 dB for a sound that plays chords. Several sources add up, and so do the notes of a chord.
+- The reply gives the order sound goes in. Read it: is that what you meant?
+- **Use the names the reply gives.** No two parts of a track share a name. So a second `noise` on it, also one in another box, is called `Noise 2`, and `drums/noise` still means the first. Names of your own, such as `Hat noise`, keep them apart.
+- If the wrong thing was built, `undo` it, or `remove` the part and add another.
+- A sampler or grains needs a recording. Use one the song has, or build the sound from other nodes.
+
+### Drums
+
+- **Give each drum a Notes box of its own.** Then each has its own level, and can move other things.
+- **For a drum that ends by itself, such as a `kick` or a recording, set the box's `until` to `The end`.** Otherwise a short note cuts it off after about 20 ms, however long the drum itself is set to ring.
+- **`noise` never ends by itself, and nor does a `saw`,** so `The end` does nothing for them, or for anything in the same box. For a hat, a clap or a snare, give the box a short `decay` with `sustain` at 0, and write notes at least as long as that decay:
+
+  ```json
+  {"add": "node", "is": "notes", "name": "Hat", "to": "drums", "set": {"lowest": "F#2", "highest": "F#2", "decay": "60 ms", "sustain": "0 %"},
+   "inside": [{"is": "noise"}, {"is": "filter", "set": {"kind": "High", "cutoff": "7 kHz"}}]}
+  ```
+- For a drum with noise on top of a tone, use two boxes on the same note, one for each.
+- Outside a Notes box, `noise` sounds all the time.
+- For a drum that rings for long, also set `play` to `Mono`, so that hits don't pile up. Mono is for the whole box, so two drums in one would cut each other off.
+- **Every box plays every note on its track.** With several drums on one track, set `lowest` and `highest` of each box to its own note, such as both `C2` for one and both `D2` for the next.
+- **Slices of a recording work the same way.** In the sampler's `samples`, give each slice its own note as `lowest` and `highest`, with `follow` off. With `follow` on, a slice on a low note plays much slower and deeper. Leave `until` at `The end`. `Mono` lets each new slice cut off the last, as in a chopped break, and `Poly` lets them overlap. If a slice clicks at its end, set `until` to `Let go` and make its note a little shorter than the slice.
+
+## Movement
+
+A sound that never changes gets tiring. A control moves a setting, and does nothing until you connect it:
+
+```json
+{"me": "your name", "say": "the pad slowly opens and closes",
+ "steps": [{"add": "node", "is": "lfo", "name": "Slow", "to": "pad", "set": {"cycle": "32 beats"}},
+           {"connect": "pad/slow", "to": "pad/filter.cutoff", "by": "+9 st"}]}
+```
+
+- An `lfo` goes round in time with the song. A `free_lfo` goes at a speed of its own, in Hz. Take that one for vibrato, such as 5 Hz on a saw's `tune` by `+0.2 st`, and for tremolo. Both move a setting as far down as up.
+- For anything slower than a few seconds, take `lfo`. A `free_lfo` begins again each time the song starts or loops, so a very slow one never gets far.
+- An `envelope` follows each note, and goes inside the Notes box.
+- Several controls can move one setting. They add up, so an envelope can open a filter on each note while an LFO moves it slowly.
+- To leave room for a drum, put a `compressor` on the other track and connect the drum's box to it: `{"connect": "drums/kick", "to": "bass/compressor.trigger"}`.
+- To share an effect, put it on a track of its own and send others there: `{"connect": "pad", "to": "echo", "by": "-12 dB"}`. Add that track and the send in the same edit.
+
 ## When an edit is refused
 
 That's normal, and nothing was changed. Read the reply: it says what to do instead.
@@ -107,12 +163,14 @@ Rules of thumb, for when you have nothing better to go on. What the person wants
 - Let the parts come in one after another, and never have all of them playing all the time. Then the fullest part has something to be fuller than.
 - Bring back something from the start near the end, a little changed.
 
-**From words to settings,** if the track has them
+**From words to settings.** If the track has no such setting, add the node
 | They say | Try |
 |---|---|
 | darker, warmer, further away | a lower cutoff, or lower notes |
 | brighter, closer | a higher cutoff |
-| tighter | shorter notes, or a shorter `release` on its Notes box |
+| deep, subby | low notes, or a low `tune` on a drum, and little above them: a lower cutoff |
+| a long release, a long tail | for a drum, a longer ring on the drum itself, with `until` at `The end`: the box's `release` doesn't make it longer then. For anything else, a longer `release` on the Notes box |
+| tighter | shorter notes, a shorter `release`, or a drum that rings less |
 | softer, dreamier | longer notes, a longer `attack` and `release`, lower velocities |
 | too busy | fewer notes, before you turn anything down |
 | more energy | shorter and more notes, a higher octave, or a gap just before |

@@ -366,12 +366,13 @@ fn a_crash_anywhere_leaves_the_song_whole() {
 
 /// The disk says no to one step, or to a few in a row. It's tried again, and a crash is still no trouble.
 ///
-/// It begins at song 4 because song 3 takes 21 s here, five times as long as these. `SAVING_SEED=3` still runs that one.
+/// It begins at song 8 because songs 3 and 6 are large and take long. `SAVING_SEED=6` still runs that one.
 #[test]
 fn a_disk_that_fails_loses_nothing() {
-    sessions(1_999, 4..7, |seed, step| {
-        let from = step + seed as usize * 3 % 40;
-        from..from + 1 + seed as usize % 5
+    sessions(1_999, 8..11, |seed, step| {
+        // 12, 15 and 18 steps in, so that it fails before the song is over. Song 10 only gets that far in its second round.
+        let from = step + (seed as usize + 36) * 3 % 40;
+        from..from + 1 + (seed as usize + 36) % 5
     });
 }
 
