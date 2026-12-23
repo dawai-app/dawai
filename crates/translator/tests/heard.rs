@@ -209,3 +209,130 @@ fn playing_from_the_middle_of_a_held_note_plays_the_rest_of_its_recording() {
     desk.clip(track, 17.0, 4.0, 4.0, 0.0);
     assert_eq!(at(&desk.hear(17.5, BEAT), 0.5), 0.0);
 }
+
+/// A track with a recording of two seconds that never stops, and a sampler with one slice of it on each key from 60 up.
+struct Chops {
+    desk: Desk,
+    kit: Id,
+    clip: Id,
+    /// The recording, played whole by one note.
+    whole: Vec<[f32; 2]>,
+}
+
+/// Two tones, never the same twice and far from silent at any cut. The sides differ.
+fn ringing(rate: u32) -> Vec<[f32; 2]> {
+    let tone = |i: usize, hz: f64| (i as f64 / rate as f64 * hz * std::f64::consts::TAU).cos();
+    (0..2 * rate as usize)
+        .map(|i| [tone(i, 97.3), tone(i, 211.7)].map(|x| (0.3 * x + 0.3 * tone(i, 440.1)) as f32))
+        .collect()
+}
+
+impl Chops {
+    /// Cut in 8, each half a beat, played in a row.
+    fn new(rate: u32) -> Chops {
+        let mut desk = Desk::default();
+        desk.no_limiter();
+        let track = desk.track("Chops");
+        let sound = ringing(rate);
+        let sample = desk.make(
+            Kind::Sample,
+            &[
+                ("name", "ringing.wav".into()),
+                ("file", "ringing.wav".into()),
+                ("rate", i64::from(rate).into()),
+                ("frames", (sound.len() as i64).into()),
+                ("channels", 2i64.into()),
+            ],
+        );
+        desk.recordings.add("ringing.wav", rate, sound);
+        let kit = desk.node(track, "notes", &[]);
+        let sampler = desk.node(kit, "sampler", &[]);
+        let line = desk.entry(sampler, "samples", Some(0.0), &[("sample", sample.into())]);
+        desk.cable(sampler, kit);
+        let mute = desk.own(track, Part::Mute);
+        desk.cable(kit, mute);
+        let clip = desk.clip(track, 0.0, 8.0, 8.0, 0.0);
+        let note = desk.notes(clip, &[(0.0, 5.0, 60, 127)])[0];
+        let whole = desk.hear(0.0, 5 * BEAT);
+
+        desk.edit(vec![Step::Remove(line), Step::Remove(note)]);
+        let places: Vec<i64> = (0..8).map(|i| i * i64::from(rate) / 4).collect();
+        let cuts = desk.song.cut(sample, &places);
+        desk.edit(cuts);
+        for (i, at) in places.iter().enumerate() {
+            let records = desk.song.records();
+            let mut slices = records.naming_of(sample, Kind::Entry);
+            let here = |id: &Id| records.value(*id, "set.at") == Some((*at).into());
+            let slice = slices.find(here).unwrap();
+            drop(slices);
+            let key = 60.0 + i as f64;
+            let plays = [
+                ("sample", slice.into()),
+                ("lowest", key.into()),
+                ("highest", key.into()),
+                ("follow", false.into()),
+            ];
+            desk.entry(sampler, "samples", Some(i as f64 + 1.0), &plays);
+        }
+        Chops {
+            desk,
+            kit,
+            clip,
+            whole,
+        }
+    }
+
+    /// Each slice in turn, for as long as it lasts.
+    fn in_a_row(&mut self) -> Vec<[f32; 2]> {
+        let notes: Vec<_> = (0..8).map(|i| (i as f64 * 0.5, 0.5, 60 + i, 127)).collect();
+        self.desk.notes(self.clip, &notes);
+        self.desk.hear(0.0, 5 * BEAT)
+    }
+
+    /// How far a row of slices ever is from the recording, against its loudest. Its very end isn't looked at: the last
+    /// slice fades there.
+    fn off(&mut self) -> f32 {
+        let row = self.in_a_row();
+        let all = 0..4 * BEAT - 60;
+        let far = |(a, b): (&[f32; 2], &[f32; 2])| (a[0] - b[0]).abs().max((a[1] - b[1]).abs());
+        let off = row[all.clone()].iter().zip(&self.whole[all.clone()]).map(far);
+        let loudest = self.whole[all].iter().flatten().fold(0.0f32, |most, x| most.max(x.abs()));
+        assert!(loudest > 0.4, "{loudest}");
+        off.fold(0.0, f32::max) / loudest
+    }
+}
+
+#[test]
+fn slices_in_a_row_are_the_recording_again() {
+    for (rate, near) in [(48_000, 0.001), (44_100, 0.01), (96_000, 0.01)] {
+        let mut chops = Chops::new(rate);
+        chops.desk.set(chops.kit, "set.until", "The end");
+        let off = chops.off();
+        println!("{rate}: at most {:.3} % off", off * 100.0);
+        assert!(off < near, "{rate}: {off}");
+    }
+}
+
+/// Then the note's own release takes some of the last millisecond too.
+#[test]
+fn slices_let_go_at_each_cut_are_nearly_the_recording() {
+    let mut chops = Chops::new(48_000);
+    let off = chops.off();
+    println!("let go at each cut: at most {:.1} % off", off * 100.0);
+    assert!(off < 0.1, "{off}");
+}
+
+#[test]
+fn a_slice_that_ends_loud_does_not_click() {
+    for i in 0..8 {
+        let mut chops = Chops::new(48_000);
+        chops.desk.set(chops.kit, "set.until", "The end");
+        chops.desk.notes(chops.clip, &[(0.0, 4.0, 60 + i, 127)]);
+        let heard = chops.desk.hear(0.0, BEAT);
+        let steps = heard.windows(2).map(|two| (two[1][0] - two[0][0]).abs());
+        let most = steps.fold(0.0, f32::max);
+        // The recording's own steps are up to 0.022, and a fade over 1 ms adds up to 0.0125.
+        assert!(most < 0.036, "slice {i} jumps by {most}");
+        assert!(heard[BEAT / 2 + 60..].iter().all(|x| *x == [0.0; 2]));
+    }
+}
