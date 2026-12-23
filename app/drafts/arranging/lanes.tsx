@@ -148,7 +148,7 @@ function Lane({ track, clip, song, grid, name, curve, title, setCurve, menu, onC
   // Recording: the line grows behind the playhead for as long as the knob is held.
   const recording = first && state === "recording", from = 17.5;
   const one = points.find((p) => p.id === picked[0]), says = one ? `${setting.text(one.v)}, beat ${+(one.at + 1).toFixed(2)}${partner(points, one) ? `, a jump ${partner(points, one)!.at > one.at ? "to" : "from"} ${setting.text(partner(points, one)!.v)}` : ""}` : "", clipWins = !!curve.clip && !onClip && !song;
-  const mover = held !== undefined ? "Held by You" : first && state === "ramp" ? "Ramp by Moss" : first && state === "player" ? "Player: Restless" : undefined;
+  const mover = held !== undefined ? "Held by you" : first && state === "ramp" ? "Ramp by Moss" : first && state === "player" ? "Player: Restless" : undefined;
   const pointMenu: MenuItem[] = one ? [
     { name: "Straight to the next", ticked: one.then === "line", onPress: () => save(points.map((p) => (picked.includes(p.id) ? { ...p, then: "line" } : p))) }, { name: "Hold until the next", ticked: one.then === "hold", onPress: () => save(points.map((p) => (picked.includes(p.id) ? { ...p, then: "hold" } : p))) },
     { name: "Type a value…", keys: "Enter", heading: "And", onPress: () => type("") }, { name: "Delete", keys: "Delete", onPress: () => { save(without(points, picked)); pick([]); } },

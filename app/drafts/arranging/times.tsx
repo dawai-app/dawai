@@ -59,7 +59,7 @@ function Panel({ place, setPlace, playing, bars, change }: { place: number; setP
     <div className="times-panel">
       <section>{part("Tempo", tempo.at, tempos.length > 1)}
         <Field label="Tempo" hideLabel unit="bpm" value={bpm} problem={fine(bpm, 20, 400) ? undefined : "From 20 to 400"} onChange={(t) => { setBpm(t); const n = fine(t, 20, 400); if (n) change({ tempos: tempos.map((x) => (x === tempo ? { ...x, bpm: n } : x)) }); }} />
-        {after && <div className="until"><span className="dim">Until bar {bar(after.at)}</span><Choices label="Until the next change" options={["Stay", "Glide to it"] as const} value={tempo.then === "line" ? "Glide to it" : "Stay"} onChoose={(v) => change({ tempos: tempos.map((x) => (x === tempo ? { ...x, then: v === "Stay" ? "hold" : "line" } : x)) })} /></div>}
+        {after && <div className="until"><span className="dim">At bar {bar(after.at)}: {after.bpm} bpm</span><Choices label={`How it gets to ${after.bpm} bpm`} options={["Jump to it", "Glide to it"] as const} value={tempo.then === "line" ? "Glide to it" : "Jump to it"} onChoose={(v) => change({ tempos: tempos.map((x) => (x === tempo ? { ...x, then: v === "Jump to it" ? "hold" : "line" } : x)) })} /></div>}
         {buttons("tempos", tempo)}
       </section>
       <section>{part("Signature", sign.at, signatures.length > 1)}

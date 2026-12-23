@@ -10,7 +10,7 @@
 - **Kept:** the one set of keys (now in `look/keys.ts`), selecting and moving clips, landing on clips, trimming, the Grid menu, the velocity strip, lanes and the Song / Clip switch, macros in every track's menu, Put in the song, Copy to Clips, the track menu.
 - **Changed:**
   - An agent's waiting change comes forward with yours. Yours doesn't stop it.
-  - A tempo change says "stay" or "glide to the next one", because that's what the song stores.
+  - A tempo change says "jump to it" or "glide to it", because that's what the song stores.
   - Undoing Record moves takes back the whole pass, on to off.
   - Touching fills join into one catch.
   - "Back to the song" also gives back held settings, and so does undoing the move.
@@ -61,7 +61,7 @@ The keys are in [keys.ts](../../app/look/keys.ts), the same for clips, notes, po
 
 One button in the top bar, "122 bpm  4/4  F minor", opens one panel with all three, for what's true at the playhead. When the window is narrow it shows only the tempo.
 
-- **Tempo:** 20 to 400. If the song's tempo changes, the panel says "From bar 17" and has "Until the next change: Stay / Glide to it".
+- **Tempo:** 20 to 400. If the song's tempo changes, the panel says "From bar 17" and says what comes next, "At bar 21: 140 bpm", with "Jump to it / Glide to it".
 - **Signature:** top 1 to 32, bottom 1, 2, 4, 8, 16 or 32. "Notes stay where they are. Only the bar lines move."
 - Both have "Change from bar 21" (the next bar line) and "Remove this change", except for the one at the start. The panel then shows the new change. While you play on, it stays on the place you opened it for.
 - **In the ruler:** changes after bar 1 get a row of their own under the bar numbers, such as "7/8" and "90 bpm". A glide is a slope between two. Click one to open the panel for it, drag it to move it. With no changes the row isn't there. Where two marks are too close, the first shortens to "4/4 …", then to only its edge.
@@ -74,9 +74,9 @@ One button in the top bar, "122 bpm  4/4  F minor", opens one panel with all thr
 
 - **"Add a track"** sits under the last track in Song, and Cmd+T works everywhere. Its name is ready to type, and Sounds opens beside it. Until it has a sound, it says "No sound yet. Add one from Sounds."
 - **Track menu,** from a small button that shows when you point at or focus the header (its room is always kept), a right-click, or Cmd+Enter: Open, Rename, Duplicate, Add a track after, Move up, Move down, Delete.
-- **Reorder:** drag the name. A line shows where it will go. Option+Up/Down does the same.
+- **Reorder:** drag the name. A line shows where it will go, and the moving track's name area has a selected thing's pale edge. Option+Up/Down does the same.
 - **Delete** doesn't ask. The notice says what it did, only the parts that are true, with Undo: "Deleted Kick and its 6 clips. Bass and Chords lost their trigger." "Hats now goes nowhere, so it's silent."
-- **Duplicate** copies the clips, sound, sends and trigger. What other tracks send to it, or trigger from it, stays with the original. Players aren't copied: "Duplicated Bass as Bass 2. Its player, Hat variations, wasn't copied." [Undo]. With more: "Its 2 players weren't copied." With none, only the first sentence.
+- **Duplicate** copies the clips, sound, sends and trigger. The copy, like any new track, takes the first colour no other track has, then the next in turn. What other tracks send to it, or trigger from it, stays with the original. Players aren't copied: "Duplicated Bass as Bass 2. Its player, Hat variations, wasn't copied." [Undo]. With more: "Its 2 players weren't copied." With none, only the first sentence.
 - **Header:** 24 px for the name and launch buttons, then 24 px for level, Mute and Solo (mixing). The same open or closed.
 
 ## The note editor
@@ -125,7 +125,7 @@ The same one in an open track and below Clips and Sound.
 - With one point the line is level, and dragging the point moves all of it.
 - **One notice per action.** If two sentences are true, they share it.
 - **A shared setting's line is grey,** not the track's colour, because it belongs to no track.
-- **What's moving it,** when it isn't the line, is said at the lane's top right, with its value: "Held by You", "Ramp by Moss", "Player: Hat variations". The line is then faint, and a level line shows the value. When held, the shared give-back button says "Back to automation" here and under the knob.
+- **What's moving it,** when it isn't the line, is said at the lane's top right, with its value: "Held by you", "Ramp by Moss", "Player: Hat variations". The line is then faint, and a level line shows the value. When held, the shared give-back button says "Back to automation" here and under the knob.
 - **A waiting change** is a dashed line, with the agent's row above the lane.
 - **Below Clips,** the Clip line shows the clip's own bars. The Song line shows the song's bars round the playhead.
 - **Any knob's menu** has "Show its automation".
@@ -206,7 +206,7 @@ What someone should see. Every one also needs: all of it by keyboard, one action
 
 **18. Drawing automation.** Draw a filter opening and hear it. Type a value for a point. Hold steps jump, and straight ones slide.
 
-**19. A clip's automation, and who's winning.** With both lines, the clip's plays, and the lane says so. Turn the knob: "Held by You", and "Back to automation" gives it back. Start a ramp, then a player: each is named.
+**19. A clip's automation, and who's winning.** With both lines, the clip's plays, and the lane says so. Turn the knob: "Held by you", and "Back to automation" gives it back. Start a ramp, then a player: each is named.
 
 **20. Record moves.** Record a sweep, play those bars again and hear it, then undo the whole pass in one step. *Paused:* it says to press Play.
 

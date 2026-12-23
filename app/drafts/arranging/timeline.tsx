@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Actions, ActionsAt, Blank, Button, Drawing, Launch, Level, Mute, Notice, Rename, Solo, colours, drawNotes, drawPlace, drawPlayhead, drawSelected, letters, trackPaint, trackVars, useFrame, type MenuItem,
+  trackColours,
 } from "../../look/index.ts";
 import { moss } from "../../gallery/song.ts";
 import { GridMenu, snapTo, stepLong, stepOf, type Grid } from "./grid.tsx";
@@ -121,11 +122,13 @@ export function Timeline({ beat, playing, seek, waitingJump, onSeek, onMark }: {
     { name: "Open", keys: "Enter", onPress: () => openAt(c.track, c) }, { name: "Rename", keys: "Cmd R", onPress: () => rename(c.id) }, { name: "Duplicate", keys: "Cmd D", onPress: () => duplicate(l) }, { name: "Split", keys: "Cmd E", onPress: () => cut(l) },
     { name: "Copy", keys: "Cmd C", onPress: () => {} }, { name: "Copy to Clips", onPress: () => say({ text: `Copied “${c.name}” to row 4 in Clips.`, undo: true }) }, { name: "Add player…", onPress: () => later("Adding a player") }, { name: "Delete", keys: "Delete", onPress: () => remove(l) },
   ]; };
+  // A new track takes the first colour no other has, and when all are taken, the next in turn.
+  const nextColour = () => { const used = tracks.map((t) => t.colour % trackColours.length), free = trackColours.findIndex((_, i) => !used.includes(i)); return free < 0 ? tracks.length : free; };
   const trackMenu = (t: Track): MenuItem[] => {
     const i = tracks.indexOf(t), swap = (to: number) => { past.current.push({ clips, tracks }); const next = [...tracks]; next.splice(i, 1); next.splice(to, 0, t); setTracks(next); };
     return [
       { name: "Open", keys: "Enter", onPress: () => openAt(t.id) }, { name: "Rename", keys: "Cmd R", onPress: () => rename(t.id) },
-      { name: "Duplicate", keys: "Cmd D", onPress: () => { past.current.push({ clips, tracks }); const id = t.id + "2" + past.current.length; setTracks([...tracks.slice(0, i + 1), { ...t, id, name: t.name + " 2" }, ...tracks.slice(i + 1)]); setClips([...clips, ...clips.filter((c) => c.track === t.id).map((c) => ({ ...c, id: c.id + id, track: id }))]); } },
+      { name: "Duplicate", keys: "Cmd D", onPress: () => { past.current.push({ clips, tracks }); const id = t.id + "2" + past.current.length; setTracks([...tracks.slice(0, i + 1), { ...t, id, name: t.name + " 2", colour: nextColour() }, ...tracks.slice(i + 1)]); setClips([...clips, ...clips.filter((c) => c.track === t.id).map((c) => ({ ...c, id: c.id + id, track: id }))]); } },
       { name: "Add a track after", keys: "Cmd T", onPress: () => addTrack(i + 1) }, { name: "Move up", keys: "Option Up", disabled: i === 0, onPress: () => swap(i - 1) }, { name: "Move down", keys: "Option Down", disabled: i === tracks.length - 1, onPress: () => swap(i + 1) },
       { name: "Delete", keys: "Delete", onPress: () => { const n = clips.filter((c) => c.track === t.id).length; past.current.push({ clips, tracks }); setTracks(tracks.filter((x) => x !== t)); setClips(clips.filter((c) => c.track !== t.id)); say({ text: `Deleted ${t.name} and its ${n} clips.${t.id === "kick" ? " Bass and Chords lost their trigger." : ""}`, undo: true }); } },
     ];
@@ -142,7 +145,7 @@ export function Timeline({ beat, playing, seek, waitingJump, onSeek, onMark }: {
     const up = () => end(true), esc = (k: KeyboardEvent) => { if (k.key === "Escape") { k.stopPropagation(); end(false); } };
     addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("keydown", esc, true);
   };
-  const addTrack = (at = tracks.length) => { past.current.push({ clips, tracks }); const id = "new" + past.current.length; setTracks([...tracks.slice(0, at), { id, name: `Track ${tracks.length + 1}`, colour: tracks.length }, ...tracks.slice(at)]); rename(id); };
+  const addTrack = (at = tracks.length) => { past.current.push({ clips, tracks }); const id = "new" + past.current.length; setTracks([...tracks.slice(0, at), { id, name: `Track ${tracks.length + 1}`, colour: nextColour() }, ...tracks.slice(at)]); rename(id); };
 
   const keys = (e: React.KeyboardEvent) => {
     if ((e.target as HTMLElement).matches("input")) return;
@@ -222,7 +225,7 @@ export function Timeline({ beat, playing, seek, waitingJump, onSeek, onMark }: {
       <div className="lanes" role="application" tabIndex={0} aria-label="Clips on the timeline. Arrows move the place">
         <span className="spoken" role="status">{where}</span>
         {tracks.map((t, i) => (
-          <section key={t.id} className={"song-track" + (open === t.id ? " open" : "") + (going?.to === i ? " drop-before" : going?.to === tracks.length && i === tracks.length - 1 ? " drop-after" : "")} style={trackVars(t.colour)} aria-label={t.name}>
+          <section key={t.id} className={"song-track" + (open === t.id ? " open" : "") + (going?.to === i ? " drop-before" : going?.to === tracks.length && i === tracks.length - 1 ? " drop-after" : "") + (going?.id === t.id ? " moving" : "")} style={trackVars(t.colour)} aria-label={t.name}>
             <div className="pair-row">
               <div className="head two-rows" onContextMenu={(e) => { e.preventDefault(); setMenu({ at: { x: e.clientX, y: e.clientY }, track: t.id }); }}>
                 {renaming === t.id ? <Rename label="Track name" name={t.name} onDone={(name) => { if (name) setTracks(tracks.map((x) => (x === t ? { ...t, name } : x))); rename(undefined); }} />
