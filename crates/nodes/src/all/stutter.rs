@@ -68,11 +68,10 @@ impl<const V: usize> Node<V> for State<V> {
         // On its way to a new value it passes others, which mustn't start a repeat of their own.
         let settled = slice == self.slice;
         self.slice = slice;
-        if io.jumped {
-            self.fill = None; // the sound it caught belongs to another place in the song
-        }
+        // When the song jumps, what it caught belongs to another place. The sound jumps too, from the repeat to what comes in.
+        let dropped = io.jumped && self.fill.take().is_some();
         for i in 0..BLOCK {
-            let mut jumps = false;
+            let mut jumps = dropped && i == 0;
             if set.hold.at(i) {
                 let beat = io.song.beat[0] + io.song.each * i as f64;
                 let near = beat + io.song.each / 2.0;
@@ -99,6 +98,11 @@ impl<const V: usize> Node<V> for State<V> {
                     jumps = true;
                 }
                 fill.played = near;
+                // It never has more than this. Only a song that stands still gets here.
+                if fill.place >= self.longest {
+                    fill.place = 0;
+                    jumps = true;
+                }
                 // It goes on listening underneath, so a longer slice has something to play.
                 if fill.done < self.longest {
                     self.line.push(io.sound[i]);
@@ -226,9 +230,26 @@ fn fade_makes_each_repeat_quieter() {
     let heard = Try::node("stutter")
         .set("fade", 50.0)
         .sound(0.8)
-        .play(1.0)
+        .play(2.0)
         .sound;
-    for (repeat, level) in [0.8, 0.4, 0.2, 0.1].into_iter().enumerate() {
-        assert_near(heard[repeat * 6_000 + 3_000], level);
+    for repeat in 0..8 {
+        let ratio = heard[repeat * 6_000 + 3_000] / 0.8;
+        assert_near(ratio * 2f32.powi(repeat as i32), 1.0);
+    }
+}
+
+#[test]
+fn each_side_repeats_what_came_on_it() {
+    let sides = |t: f64| [t as f32, -2.0 * t as f32];
+    let heard = Try::node("stutter").stereo(sides).play(1.0);
+    let caught = |i: usize| {
+        (
+            (i as f64 / 48_000.0) as f32,
+            (-2.0 * i as f64 / 48_000.0) as f32,
+        )
+    };
+    for i in SMOOTHED..6_000 {
+        let [left, right] = [&heard.sound, &heard.right].map(|side| side[6_000 + i]);
+        assert_eq!((left, right), caught(i));
     }
 }
