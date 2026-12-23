@@ -3,14 +3,18 @@
 //! any of them.
 use crate::Render;
 use engine::{Player, Ready, Remote, Start, Why};
+use link::Someone;
 use mac::{Speakers, State};
-use song::{By, Id, Kind, Song, Step, Value};
+use song::{By, Fact, Id, Kind, Song, Step, Value};
 use stage::{Ask, Asked, Cancelled, Landed, Refused, Stage};
 use time::{BarBeat, Ticks, TimeMap};
 use translator::{Playing, Recordings, Translator, song_id};
 
 #[cfg(test)]
 mod tests;
+
+/// The id of the person at this Mac.
+pub const YOU: &str = "p1";
 
 /// Samples a second, for the song's clock and for renders. A sound device can have another number.
 pub const RATE: u32 = 48_000;
@@ -23,6 +27,23 @@ pub enum Moves {
     Speakers(Speakers),
     /// [`OpenSong::go_on`], as fast as whoever calls it likes.
     Steps,
+}
+
+/// How loud it's been, in dB, where 0 is the most a device can play. `None` is silent.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Loudness {
+    /// What the song is turned down by.
+    pub level: f32,
+    pub is_muted: bool,
+    /// The song at its loudest, before anything is done to it. Over 0 it's held to 0 first.
+    pub song: Option<f32>,
+    /// The loudest the device was given, or would have been if it weren't muted. What nobody pressed Play for in the window
+    /// isn't in it.
+    pub would_be: Option<f32>,
+    /// The loudest the device was given.
+    pub given: Option<f32>,
+    /// As `would_be`, since it last began to play, jumped or had another rate: in each tenth of the first two seconds.
+    pub after_play: Vec<Option<f32>>,
 }
 
 impl Moves {
@@ -56,11 +77,16 @@ pub struct OpenSong {
     moves: Moves,
     /// How many samples the stage's clock has gone on. It stands still while paused.
     played: i64,
+    /// Goes up with every play, pause and jump.
+    turn: u64,
+    /// Something landed since it started playing, and what plays was made before that.
+    unheard: bool,
     heard: Option<Heard>,
     /// A person pressed Play in the window. It only counts while the song plays, so not after a pause.
     aloud: bool,
     /// The sound device's rate, if the engine couldn't play at it.
     cant_play: Option<u32>,
+    people: Vec<Someone>,
 }
 
 /// What's playing, or still ringing after a pause, and what of the song it was made from.
@@ -124,10 +150,7 @@ pub struct Health {
     pub longest_wait: Option<f64>,
     /// How often memory was reserved on the audio thread.
     pub memory_reserved: Option<u64>,
-    /// How far below the song's own level the device gets it, in dB. `Some(None)` is muted.
-    pub level: Option<Option<f32>>,
-    /// The loudest the song was so far, in dB, before that. Over 0 it's held to 0 first.
-    pub loudest: Option<f32>,
+    pub sound: Option<Loudness>,
 }
 
 impl OpenSong {
@@ -140,9 +163,26 @@ impl OpenSong {
             recordings: Recordings::default(),
             moves,
             played: 0,
+            turn: 1,
+            unheard: false,
             heard: None,
             aloud: false,
             cant_play: None,
+            // Until people are kept with the song (#60), it starts with one: whoever is at this Mac.
+            people: vec![Someone {
+                id: YOU.into(),
+                name: "You".into(),
+                is_person: true,
+            }],
+        }
+    }
+
+    /// Someone works on it from now on, such as an agent that makes its first call. With an id that's there already, it
+    /// only gives them this name.
+    pub fn joins(&mut self, who: Someone) {
+        match self.people.iter_mut().find(|one| one.id == who.id) {
+            Some(one) => *one = who,
+            None => self.people.push(who),
         }
     }
 
@@ -219,6 +259,7 @@ impl OpenSong {
     fn has_landed(&mut self, landed: Option<&Landed>) {
         if let Some(landed) = landed {
             self.translator.changed(self.stage.sound(), &landed.facts);
+            self.unheard |= self.stage.is_playing() && landed.facts.iter().any(can_be_heard);
         }
     }
 
@@ -265,6 +306,7 @@ impl OpenSong {
             // The player starts right on the tick, so the stage does too, and not a part of a tick before it.
             self.stage.jump(at);
             self.stage.play();
+            self.turn += 1;
         }
         Ok(())
     }
@@ -276,6 +318,7 @@ impl OpenSong {
             let at = heard.place();
             heard.remote.stop()?;
             self.stage.pause();
+            self.turn += 1;
             if let Moves::Speakers(speakers) = &self.moves {
                 speakers.rest();
             }
@@ -292,11 +335,15 @@ impl OpenSong {
         if to < Ticks(0) {
             return Err("the song has nothing before its start".into());
         }
+        if to > Ticks(song::LONGEST) {
+            return Err("no song is that long".into());
+        }
         self.wake();
         if self.stage.is_playing() {
             self.start(to)?;
         }
         self.stage.jump(to);
+        self.turn += 1;
         Ok(())
     }
 
@@ -340,24 +387,29 @@ impl OpenSong {
 
     /// Goes on to what the device has been given by now, and lands what's due on the way. However late it's called, nothing
     /// is skipped. It comes before anything else that's asked or done, because each of those can take some 20 ms.
+    /// Says whether there's anything new, apart from the time.
     ///
     /// **For #97:** plans are handed over from here, so the stage then has to run a little ahead of the sound.
     /// `heard.since` and `heard.rate` turn one count into the other.
-    pub fn wake(&mut self) {
+    pub fn wake(&mut self) -> bool {
         if !self.moves_by_itself() {
-            return;
+            return false;
         }
-        let Some(heard) = &self.heard else { return };
+        let Some(heard) = &self.heard else {
+            return false;
+        };
         if let PlayedBy::Device(device) = &heard.by {
             let samples = i128::from(device.samples()) * i128::from(RATE) / i128::from(heard.rate);
             // It never goes back: the stage's clock can't.
             self.played = self.played.max(heard.since + samples as i64);
         }
+        let mut news = false;
         for landed in self.stage.play_to(self.played) {
             self.has_landed(Some(&landed));
+            news = true;
         }
         let (Moves::Speakers(speakers), Some(heard)) = (&mut self.moves, &self.heard) else {
-            return;
+            return news;
         };
         speakers.tidy();
         // It waits in silence on a device with another rate, until there's a player for that.
@@ -372,7 +424,9 @@ impl OpenSong {
                 // Making a plan takes a while, so it isn't tried again and again.
                 Err(_) => Some(device.rate),
             };
+            news = true;
         }
+        news
     }
 
     /// The samples a second of a player that's made now.
@@ -408,6 +462,7 @@ impl OpenSong {
             clips: self.timeline(),
             off: vec![],
         });
+        self.unheard = false;
         Ok(())
     }
 
@@ -492,8 +547,22 @@ impl OpenSong {
             overloads: numbers.and_then(|n| Some(n.overloads?.saturating_sub(n.early_overloads?))),
             longest_wait: numbers.and_then(|n| n.longest).map(part),
             memory_reserved: numbers.and_then(|n| n.memory),
-            level: speakers.map(Speakers::level),
-            loudest: numbers.map(|n| 20.0 * n.song.log10()),
+            sound: speakers.map(Loudness::of),
+        }
+    }
+}
+
+impl Loudness {
+    fn of(speakers: &Speakers) -> Loudness {
+        let numbers = speakers.numbers();
+        let db = |x: f32| (x > 0.0).then(|| 20.0 * x.log10());
+        Loudness {
+            level: speakers.level(),
+            is_muted: speakers.is_muted(),
+            song: db(numbers.song),
+            would_be: db(numbers.would),
+            given: db(numbers.out),
+            after_play: numbers.after_play.map(db).to_vec(),
         }
     }
 }
@@ -507,6 +576,65 @@ impl Heard {
             _ => self.remote.place().at,
         }
     }
+}
+
+/// What a window needs.
+impl link::Dawai for OpenSong {
+    fn stage(&self) -> &Stage {
+        &self.stage
+    }
+
+    fn new_id(&mut self, kind: Kind) -> Id {
+        self.make_steps(|song| song.new_id(kind))
+    }
+
+    fn edit(&mut self, steps: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused> {
+        self.edit(steps, ask)
+    }
+
+    fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
+        self.undo(number, ask)
+    }
+
+    fn cancel(&mut self, number: u64, by: By) -> Result<Cancelled, Refused> {
+        self.cancel(number, by)
+    }
+
+    /// Only a person's window says this, so it's heard.
+    fn play(&mut self) -> Result<(), String> {
+        self.play_aloud()
+    }
+
+    fn pause(&mut self) -> Result<(), String> {
+        self.pause()
+    }
+
+    fn jump(&mut self, to: Ticks) -> Result<(), String> {
+        self.jump(to)
+    }
+
+    fn playback(&self) -> link::Playback {
+        let now = self.sounding();
+        link::Playback {
+            is_playing: now.is_playing,
+            turn: self.turn,
+            at: now.at,
+            running: self.stage.now().running,
+            unheard: self.unheard,
+            is_heard: now.is_heard,
+        }
+    }
+
+    fn people(&self) -> &[Someone] {
+        &self.people
+    }
+}
+
+/// Whether it can make a difference to the sound. A name or a colour can't.
+fn can_be_heard(fact: &Fact) -> bool {
+    let silent = [Kind::Song, Kind::Section, Kind::Row].contains(&fact.id().kind());
+    let words = |field: &str| ["name", "colour"].contains(&field);
+    !(silent || matches!(fact, Fact::Set { field, .. } if words(&field.to_string())))
 }
 
 impl From<engine::Failed> for Off {

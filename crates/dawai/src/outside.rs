@@ -12,7 +12,7 @@
 //!
 //! Each answer has `ok`. If that's false, `why` says why, and nothing has changed. There are no edits here: those come
 //! from agents and the window.
-use crate::{Health, Off, OpenSong, Owner};
+use crate::{Health, Loudness, Off, OpenSong, Owner};
 use engine::Why;
 use mac::State;
 use serde_json::{Map, Value, json};
@@ -137,8 +137,7 @@ fn carry_out(song: &mut OpenSong, request: Request) -> Result<Value, String> {
                 overloads,
                 longest_wait,
                 memory_reserved,
-                level,
-                loudest,
+                sound,
             } = song.how_are_you();
             json!({
                 "saved": is_saved,
@@ -155,18 +154,24 @@ fn carry_out(song: &mut OpenSong, request: Request) -> Result<Value, String> {
                 "overloads": or_not_known(overloads),
                 "longest_wait": or_not_known(longest_wait),
                 "memory_reserved": or_not_known(memory_reserved),
-                "level_db": match level {
-                    None => "not known".into(),
-                    Some(None) => "muted".into(),
-                    Some(Some(db)) => json!(db),
-                },
-                // Before that level, and before what's over 0 is held to it.
-                "loudest_db": match loudest {
-                    Some(db) if db == f32::NEG_INFINITY => "silent so far".into(),
-                    loudest => or_not_known(loudest),
-                },
+                "sound": or_not_known(sound.map(loudness)),
             })
         }
+    })
+}
+
+fn loudness(sound: Loudness) -> Value {
+    let db = |x: Option<f32>| match x {
+        Some(db) => json!((f64::from(db) * 100.0).round() / 100.0),
+        None => "silent".into(),
+    };
+    json!({
+        "level_db": sound.level,
+        "muted": sound.is_muted,
+        "loudest_db": db(sound.song),
+        "would_be_loudest_db": db(sound.would_be),
+        "given_db": db(sound.given),
+        "after_play_db": sound.after_play.into_iter().map(db).collect::<Vec<_>>(),
     })
 }
 
@@ -231,7 +236,10 @@ mod tests {
     #[test]
     fn after_a_fault_it_still_answers_every_line() {
         let song = test_song(1).unwrap();
-        let owner = Owner::start(|| OpenSong::new(song, Moves::Steps)).unwrap();
+        let owner = Owner::start(crate::windows(String::new()), || {
+            OpenSong::new(song, Moves::Steps)
+        })
+        .unwrap();
         let fault = owner.ask(|_| -> () { panic!("a fault, for a test") });
         assert!(fault.is_err());
         let said = RefCell::new(vec![]);
@@ -239,7 +247,7 @@ mod tests {
         answer_all(lines.as_bytes(), &owner, |line| {
             said.borrow_mut().push(line.to_string());
         });
-        let gone = refused("the song has stopped because of a fault in dawai");
+        let gone = refused("the song can't be changed any more, because of a fault in dawai");
         assert_eq!(said.into_inner(), vec![gone; 3]);
     }
 

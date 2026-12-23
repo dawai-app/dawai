@@ -36,6 +36,7 @@
 .road { grid-area: road; position: relative; z-index: 1; margin: 10px 14px 0; background: var(--well); overflow: hidden; border-radius: var(--size-radius); }
 .road.grows .blank { padding: 10px 16px; }
 .road > canvas { position: absolute; inset: 0; }
+.road > .for { position: absolute; left: 50%; bottom: 12px; translate: -50%; padding: 4px 12px; background: var(--well); color: var(--dim); white-space: nowrap; } /* the bar lines go on behind it */
 .landing { --from: max(6px, calc((var(--bar) - var(--into, 0)) * 12.5% + 1px)); position: absolute; left: var(--from); top: calc(18px + var(--line) * 26px); }
 .landing { pointer-events: none; } /* as wide as there's room for, so a long one ends in "…" */
 .landing .waiting-label { max-width: min(280px, 100%); pointer-events: auto; }
@@ -73,6 +74,7 @@
 .patch .inner { position: relative; width: max-content; min-width: 100%; min-height: 100%; padding: 16px 20px; }
 .patch .chain { display: flex; gap: 34px; align-items: start; }
 .patch .stack { display: grid; gap: 30px; justify-items: start; }
+.patch .stack.beside { margin-left: 34px; } /* another Notes box: it plays beside the one before, not after it */
 .box-panel { overflow: auto; padding: 6px 14px 14px; }
 .box-panel > .back { margin-left: -8px; }
 .box-panel .all { display: flex; flex-wrap: wrap; gap: 10px 14px; padding-top: 8px; }
