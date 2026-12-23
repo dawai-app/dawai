@@ -412,7 +412,7 @@ impl Records {
         self.places.own(track, part).next()
     }
 
-    fn cables_from(&self, id: Id) -> impl Iterator<Item = (Id, &Record)> {
+    pub(crate) fn cables_from(&self, id: Id) -> impl Iterator<Item = (Id, &Record)> {
         let cables = self.naming_of(id, Kind::Cable).map(|c| (c, &self.all[&c]));
         cables.filter(move |(_, cable)| cable_from(cable) == Some(id))
     }
@@ -585,7 +585,45 @@ impl Records {
         }
     }
 
-    fn put_back(&mut self, facts: Vec<Fact>) {
+    /// Does this without looking whether the song is valid after it: for a draft, which is put back. A refusal here names
+    /// nothing, because names can only be worked out from a song that's valid.
+    pub(crate) fn in_a_draft(
+        &mut self,
+        work: impl FnOnce(&mut Draft) -> Result<(), Refusal>,
+    ) -> Result<Vec<Fact>, Refusal> {
+        let mut draft = Draft {
+            records: self,
+            facts: vec![],
+        };
+        let done = work(&mut draft);
+        let facts = draft.facts;
+        match done {
+            Ok(()) => Ok(facts),
+            Err(refusal) => {
+                self.put_back(facts);
+                Err(refusal)
+            }
+        }
+    }
+
+    /// What an edit does last, after all of its steps: a node that only sends sound on, and has nowhere left to, goes too.
+    pub(crate) fn end_draft(&mut self, facts: Vec<Fact>) -> Vec<Fact> {
+        let mut draft = Draft {
+            records: self,
+            facts,
+        };
+        // It only removes what's there, so it has nothing to refuse.
+        let _ = draft.remove_what_sends_nowhere();
+        draft.facts
+    }
+
+    /// The track something is on, in a box or not.
+    pub fn track_of(&self, id: Id) -> Option<Id> {
+        let mut up = std::iter::successors(Some(id), |id| self.get(*id)?.owner());
+        up.find(|id| id.kind() == Kind::Track)
+    }
+
+    pub(crate) fn put_back(&mut self, facts: Vec<Fact>) {
         for fact in facts.into_iter().rev() {
             self.put(&fact.reversed());
         }

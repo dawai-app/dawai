@@ -138,8 +138,10 @@ impl<'a> Flow<'a> {
     }
 
     pub fn sources(&self) -> impl Iterator<Item = Id> {
-        self.nodes()
-            .filter(|id| self.info(*id).is_some_and(|info| role(info) == Role::Source))
+        self.nodes().filter(|id| {
+            self.info(*id)
+                .is_some_and(|info| role(info) == Role::Source)
+        })
     }
 
     /// Where a new source goes: into the first node that everything here goes through already.
@@ -154,12 +156,20 @@ impl<'a> Flow<'a> {
             return self.first_shared(&heads, false, end);
         }
         // Without a source, an effect counts as if there were one in front of it, if nothing else is.
-        let own = |id: Id| self.records.get(id).is_some_and(|node| node.get("own").is_some());
+        let own = |id: Id| {
+            self.records
+                .get(id)
+                .is_some_and(|node| node.get("own").is_some())
+        };
         let effects = self.nodes().filter(|id| {
             let info = self.info(*id);
             let is_effect = info.is_some_and(|n| role(n) == Role::Effect && !n.only_sends_on);
             let from_in = |cable: &Record| cable.get("from").and_then(Value::id) == arrives;
-            is_effect && !own(*id) && self.into(*id).all(|(_, cable)| arrives.is_some() && from_in(cable))
+            is_effect
+                && !own(*id)
+                && self
+                    .into(*id)
+                    .all(|(_, cable)| arrives.is_some() && from_in(cable))
         });
         let effects = effects.filter(|id| self.reaches(*id, end, None));
         let effects: Vec<Id> = effects.collect();
@@ -172,11 +182,18 @@ impl<'a> Flow<'a> {
         let is_shared = |at: &Id| {
             heads.iter().all(|head| match at == head {
                 true => themselves,
-                false => self.reaches(*head, *at, None) && (*at == end || !self.reaches(*head, end, Some(*at))),
+                false => {
+                    self.reaches(*head, *at, None)
+                        && (*at == end || !self.reaches(*head, end, Some(*at)))
+                }
             })
         };
         let shared: Vec<Id> = self.nodes().chain([end]).filter(is_shared).collect();
-        let is_first = |at: &&Id| shared.iter().all(|other| other == *at || self.reaches(**at, *other, None));
+        let is_first = |at: &&Id| {
+            shared
+                .iter()
+                .all(|other| other == *at || self.reaches(**at, *other, None))
+        };
         shared.iter().find(is_first).copied().unwrap_or(end)
     }
 }
@@ -193,12 +210,22 @@ impl SongDraft<'_> {
             Place::In(id) | Place::After(id) => id,
         };
         if records.get(on).is_none() {
-            return refuse(format!("there's no {on}"), "Name one that's there", Why::NotThere, on);
+            return refuse(
+                format!("there's no {on}"),
+                "Name one that's there",
+                Why::NotThere,
+                on,
+            );
         }
         let Some(info) = records.nodes().get(&add.is) else {
             let names: Vec<_> = records.nodes().all().iter().map(|node| node.id).collect();
             let fix = format!("It can be one of: {}", names.join(", "));
-            return refuse(format!("there's no node called \"{}\"", add.is), fix, Why::NotAllowed, on);
+            return refuse(
+                format!("there's no node called \"{}\"", add.is),
+                fix,
+                Why::NotAllowed,
+                on,
+            );
         };
         let (role, plays_notes, sends) = (role(info), info.plays_notes, info.only_sends_on);
         let (holder, after) = match add.place {
@@ -207,32 +234,65 @@ impl SongDraft<'_> {
                 let owner = records.get(node).and_then(Record::owner);
                 match owner.filter(|_| node.kind() == Kind::Node) {
                     Some(owner) => (owner, Some(node)),
-                    None => return refuse(format!("{node} isn't a node"), "Name a node", Why::NotAllowed, node),
+                    None => {
+                        return refuse(
+                            format!("{node} isn't a node"),
+                            "Name a node",
+                            Why::NotAllowed,
+                            node,
+                        );
+                    }
                 }
             }
         };
         let is_box = lookup::node(records, holder).is_some_and(|node| node.holds_nodes);
-        if !(is_box || holder.kind() == Kind::Track || role == Role::Control && holder == Id::SONG) {
+        if !(is_box || holder.kind() == Kind::Track || role == Role::Control && holder == Id::SONG)
+        {
             let fix = "Put it on a track, or in a box that holds nodes";
-            return refuse(format!("no node can be in {holder}"), fix, Why::NotAllowed, holder);
+            return refuse(
+                format!("no node can be in {holder}"),
+                fix,
+                Why::NotAllowed,
+                holder,
+            );
         }
         if let Some(after) = after {
             if role == Role::Control {
                 let wrong = "it gives no sound, so it can't come after another";
-                return refuse(wrong, "Leave out what it comes after, and connect it to a setting", Why::NotAllowed, after);
+                return refuse(
+                    wrong,
+                    "Leave out what it comes after, and connect it to a setting",
+                    Why::NotAllowed,
+                    after,
+                );
             }
             if lookup::node(records, after).is_some_and(|node| !node.gives_sound) {
                 let wrong = "that gives no sound, so nothing can come after it";
-                return refuse(wrong, "Name a node that sound goes through", Why::NotAllowed, after);
+                return refuse(
+                    wrong,
+                    "Name a node that sound goes through",
+                    Why::NotAllowed,
+                    after,
+                );
             }
             if self.own(holder, Part::Out) == Some(after) {
                 let wrong = "that's where the sound leaves the track, so nothing comes after it";
-                return refuse(wrong, "Put it after the track's level", Why::NotAllowed, after);
+                return refuse(
+                    wrong,
+                    "Put it after the track's level",
+                    Why::NotAllowed,
+                    after,
+                );
             }
         }
         if sends {
             let wrong = "a node that sends sound on is silent until it goes to another track";
-            return refuse(wrong, "Send the track to another track instead", Why::NotAllowed, holder);
+            return refuse(
+                wrong,
+                "Send the track to another track instead",
+                Why::NotAllowed,
+                holder,
+            );
         }
         if plays_notes && !is_box && role == Role::Control {
             let wrong = "it follows notes, so it has to be in the box with the notes it follows";
@@ -246,8 +306,17 @@ impl SongDraft<'_> {
             return Ok(Added { node, around: None });
         }
         let boxes = self.records().nodes().all();
-        let Some(around_is) = boxes.iter().find(|node| node.holds_nodes).map(|node| node.id) else {
-            return refuse("there's no box for it to be in", "Add another node", Why::NotThere, holder);
+        let Some(around_is) = boxes
+            .iter()
+            .find(|node| node.holds_nodes)
+            .map(|node| node.id)
+        else {
+            return refuse(
+                "there's no box for it to be in",
+                "Add another node",
+                Why::NotThere,
+                holder,
+            );
         };
         let around = self.new_id(Kind::Node);
         self.make_node(around, holder, around_is, &add.box_name)?;
@@ -332,10 +401,15 @@ impl SongDraft<'_> {
                     .into(node)
                     .map(|(_, cable)| {
                         let start = ["from", "tap"].into_iter();
-                        start.filter_map(|end| Some((end, cable.get(end)?.clone()))).collect()
+                        start
+                            .filter_map(|end| Some((end, cable.get(end)?.clone())))
+                            .collect()
                     })
                     .collect();
-                for (comes, to) in comes.iter().flat_map(|comes| goes.iter().map(move |to| (comes, *to))) {
+                for (comes, to) in comes
+                    .iter()
+                    .flat_map(|comes| goes.iter().map(move |to| (comes, *to)))
+                {
                     let flow = Flow::new(draft.records(), holder);
                     let input = flow.input(to);
                     let is_there = flow.into(to).any(|(_, cable)| {
