@@ -59,7 +59,7 @@ impl Stage {
         (landed, done)
     }
 
-    fn say_what_it_lacks(&mut self, number: u64) {
+    pub(crate) fn say_what_it_lacks(&mut self, number: u64) {
         let lacks = self.landing.lacks(number);
         let item = self.queue.get_mut(&number).expect("it didn't land");
         if item.lacks == lacks {

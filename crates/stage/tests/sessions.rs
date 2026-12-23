@@ -3,7 +3,8 @@
 //! the order they were made.
 //!
 //! `STAGE_SESSIONS=100000` for more of them, `STAGE_SEED=123` to start from one that failed.
-use common::{Plain, check, files, made_on, plain, replay};
+use common::moments::{Course, clips, is_silent};
+use common::{Plain, check, files_for, made_on, plain, replay};
 use song::random::{Dice, allowed, proposed};
 use song::*;
 use stage::*;
@@ -71,6 +72,7 @@ fn once_everything_has_landed_the_sound_is_the_song() {
             "nowhere while going round",
             "moved",
             "a cue landed",
+            "ten minutes went by",
             "refused: gone by",
         ] {
             assert!(total.contains_key(what), "no session had: {what}");
@@ -90,8 +92,16 @@ struct Session {
     /// What undid an edit that they land together with, at that one's moment.
     beside: BTreeSet<u64>,
     cues: BTreeSet<u64>,
-    /// Every file that has ever been loaded.
+    /// What each waiting cue is about.
+    cued: BTreeMap<u64, Id>,
+    /// The files that are loaded.
     loaded: BTreeSet<String>,
+    round: Option<(Ticks, Ticks)>,
+    launched: BTreeMap<Id, (Id, Ticks)>,
+    /// The clips each edit is about.
+    clips: BTreeMap<u64, Vec<Id>>,
+    /// How many samples had been played when each change landed or was cancelled.
+    when: Vec<(i64, u64)>,
 }
 
 impl Session {
@@ -108,7 +118,12 @@ impl Session {
             gone: BTreeSet::new(),
             beside: BTreeSet::new(),
             cues: BTreeSet::new(),
+            cued: BTreeMap::new(),
             loaded: BTreeSet::new(),
+            round: None,
+            launched: BTreeMap::new(),
+            clips: BTreeMap::new(),
+            when: vec![],
         }
     }
 
@@ -135,7 +150,9 @@ impl Session {
                     *counts.entry("moved".into()).or_default() += 1;
                 }
             }
-            if turn % 10 == 0 {
+            let person = |w: &Waiting| w.held && w.who == self.people[0];
+            let persons = self.dice.one_in(3) && self.stage.waiting().iter().any(person);
+            if turn % 10 == 0 || persons {
                 self.nothing_waits_for_nothing(counts);
             }
         }
@@ -183,9 +200,17 @@ impl Session {
 
     fn asks(&mut self, steps: Vec<Step>, ask: Ask, counts: &mut Counts) -> Option<u64> {
         let before = self.stage.song().since(0).count();
+        let course = self.course();
+        let (song, sound) = (
+            self.stage.song().records().clone(),
+            self.stage.sound().clone(),
+        );
         let result = self.stage.edit(steps, ask.clone());
         match result {
             Ok(Some(asked)) => {
+                let about = clips(&self.change(asked.number).facts, &song);
+                self.lands_when_it_should(&asked, &ask, &course, &sound, &about);
+                self.clips.insert(asked.number, about);
                 self.check_asked(&asked, &ask, counts);
                 Some(asked.number)
             }
@@ -193,11 +218,96 @@ impl Session {
             Err(refused) => {
                 assert_eq!(self.stage.song().since(0).count(), before);
                 if refused.to_string().contains("has already gone by") {
+                    let Some(When::AtBar(bar)) = ask.when else {
+                        panic!("{refused}")
+                    };
+                    assert!(self.stage.is_playing() && course.is_past(bar));
                     *counts.entry("refused: gone by".into()).or_default() += 1;
                 }
                 None
             }
         }
+    }
+
+    fn course(&self) -> Course {
+        Course::new(&self.stage, self.round)
+    }
+
+    /// An edit waits for its moment, unless that's here already, playback is paused, or nobody can hear it before then.
+    fn lands_when_it_should(
+        &self,
+        asked: &Asked,
+        ask: &Ask,
+        course: &Course,
+        sound: &Records,
+        about: &[Id],
+    ) {
+        let when = ask.when;
+        let when = when.unwrap_or(if ask.person { When::Now } else { When::Bar });
+        let moment = course.moment(when, None, about, sound, &self.launched);
+        let cued = self.cued.values().copied().collect();
+        let facts = &self.change(asked.number).facts;
+        let due = !self.stage.is_playing() || {
+            let at = moment.expect("it should have been refused");
+            let before = (course, at);
+            let silent = is_silent(
+                facts,
+                self.stage.song(),
+                sound,
+                before,
+                &self.launched,
+                &cued,
+            );
+            silent || at.is_some_and(|at| at.0 == course.running)
+        };
+        match &asked.waiting {
+            Some(line) if due => assert!(line.held, "{line:?}: {facts:?}"),
+            // If something else landed, that could be a new tempo.
+            Some(line) if asked.landed.is_none() => {
+                assert!(!line.held);
+                assert_eq!(line.lands.map(|at| at.running), moment.unwrap(), "{line:?}");
+            }
+            Some(_) => {}
+            None if due => {}
+            None => {
+                let news = self.stage.clone().take_news();
+                let forward = |n: &News| matches!(n.what, Told::CameForward { .. });
+                let told = news.iter().any(|n| n.number == asked.number && forward(n));
+                assert!(
+                    told,
+                    "#{} was heard before {moment:?}: {facts:?}",
+                    asked.number
+                );
+            }
+        }
+    }
+
+    /// After a jump, a new stretch to go round, or a new tempo or signature, everything that was waiting has the right
+    /// moment.
+    fn moved_right(&self, before: &Course, lines: &[Waiting]) {
+        let after = self.course();
+        for line in self.stage.waiting().iter().filter(|w| !w.held) {
+            let old = lines.iter().find(|w| w.number == line.number && !w.held);
+            let about = self.clips.get(&line.number);
+            let (Some(old), Some(about)) = (old, about) else {
+                continue;
+            };
+            let bars = old.lands.map_or(1, |at| before.bars_to_go(at.running));
+            let sound = self.stage.sound();
+            let moment = after.moment(line.asked, Some(bars), about, sound, &self.launched);
+            let lands = line.lands.map(|at| at.running);
+            assert_eq!(Ok(lands), moment, "{old:?}\nnow {line:?}");
+        }
+    }
+
+    fn goes(&mut self, to: Option<Ticks>, round: Option<(Ticks, Ticks)>) {
+        let (before, lines) = (self.course(), self.stage.waiting());
+        match to {
+            Some(to) => self.stage.jump(to),
+            None => self.stage.go_round(round),
+        }
+        self.round = round;
+        self.moved_right(&before, &lines);
     }
 
     fn check_asked(&mut self, asked: &Asked, ask: &Ask, counts: &mut Counts) {
@@ -232,15 +342,18 @@ impl Session {
         let Some(now) = landed else { return };
         for cue in &now.cues {
             assert!(self.cues.remove(cue), "it lands once");
+            self.cued.remove(cue);
             count("a cue landed");
         }
         let earlier = self.landed.clone();
         for number in &now.edits {
             assert!(self.landed.insert(*number), "it lands once");
             assert!(!self.gone.contains(number));
+            self.when.push((self.played, *number));
         }
         self.sounds_right();
-        let used = files(&plain(self.stage.sound()));
+        let before = self.sounding(&earlier).unwrap();
+        let used = files_for(&before, &plain(self.stage.sound()));
         assert!(used.is_subset(&self.loaded), "it can't be heard yet");
         let news = self.stage.take_news();
         let mut forward: BTreeMap<u64, BTreeSet<u64>> = BTreeMap::new();
@@ -363,7 +476,10 @@ impl Session {
     /// Whether they fit, and every recording is loaded.
     fn is_ready(&self, landed: &BTreeSet<u64>, more: &BTreeSet<u64>) -> bool {
         let song = self.with(landed, more);
-        song.is_some_and(|song| files(&song).is_subset(&self.loaded))
+        song.is_some_and(|song| {
+            let before = self.sounding(landed).unwrap();
+            files_for(&before, &song).is_subset(&self.loaded)
+        })
     }
 
     fn sounding(&self, landed: &BTreeSet<u64>) -> Result<Plain, String> {
@@ -440,6 +556,7 @@ impl Session {
         };
         let Some(undo) = cancelled.undo else {
             assert!(self.cues.remove(&waiting.number));
+            self.cued.remove(&waiting.number);
             return;
         };
         assert_eq!(self.change(undo).undoes, [waiting.number]);
@@ -453,6 +570,8 @@ impl Session {
             count("cancelled, and both landed");
         } else {
             self.gone.extend([waiting.number, undo]);
+            self.when.push((self.played, undo));
+            self.when.push((self.played, waiting.number));
             assert!(*self.stage.sound() == before, "nothing heard changes");
             count("cancelled, and neither landed");
         }
@@ -541,7 +660,15 @@ impl Session {
                     &mut Counts::new(),
                 );
             }
-            None => drop(self.cues.insert(asked.number)),
+            None => {
+                self.cues.insert(asked.number);
+                self.cued.insert(asked.number, about);
+                if about.kind() == Kind::Clip {
+                    self.clips.insert(asked.number, vec![about]);
+                } else {
+                    self.clips.insert(asked.number, vec![]);
+                }
+            }
         }
     }
 
@@ -549,15 +676,18 @@ impl Session {
         let bar = 3840;
         match self.dice.whole(1, 6) {
             1 => self.stage.pause(),
-            2 | 3 => self.stage.jump(Ticks(self.dice.whole(0, 64) * 960)),
+            2 | 3 => {
+                let to = Ticks(self.dice.whole(0, 64) * 960);
+                self.goes(Some(to), self.round);
+            }
             4 => {
                 let from = self.dice.whole(0, 32) * 960;
                 let long = self.dice.whole(1, 24) * 960;
                 let long = if self.dice.one_in(4) { 500 } else { long };
-                self.stage.go_round(Some((Ticks(from), Ticks(from + long))));
-                self.stage.jump(Ticks((from - bar).max(0)));
+                self.goes(None, Some((Ticks(from), Ticks(from + long))));
+                self.goes(Some(Ticks((from - bar).max(0))), self.round);
             }
-            5 => self.stage.go_round(None),
+            5 => self.goes(None, None),
             _ => {
                 // A new tempo or signature, on the way.
                 let ask = self.ask();
@@ -571,7 +701,12 @@ impl Session {
                     Kind::Signature
                 };
                 let id = self.stage.sound().of(kind).next().unwrap().0;
+                let (before, lines) = (self.course(), self.stage.waiting());
+                let edits = self.landed.len();
                 self.asks(vec![Step::set(id, field, to)], ask, counts);
+                if self.landed.len() == edits + 1 {
+                    self.moved_right(&before, &lines);
+                }
             }
         }
         if self.dice.one_in(3) {
@@ -580,6 +715,13 @@ impl Session {
     }
 
     fn load(&mut self, counts: &mut Counts) {
+        if self.dice.one_in(3)
+            && let Some(file) = self.dice.pick(self.loaded.clone())
+        {
+            self.stage.not_loaded(&file);
+            self.loaded.remove(&file);
+            return;
+        }
         let waiting = self.stage.waiting();
         let files = waiting.iter().flat_map(|w| w.loading.clone());
         let files: Vec<_> = files.collect();
@@ -591,8 +733,15 @@ impl Session {
         self.landed_now(landed.as_ref(), counts);
         for news in self.stage.take_news() {
             if let Told::Moved { from: None, to } = news.what {
-                let at = to.is_none_or(|at| at.running >= self.stage.now().running);
-                assert!(at, "a late one isn't in the past");
+                let lines = self.stage.waiting();
+                let line = lines.iter().find(|w| w.number == news.number);
+                let about = self.clips.get(&news.number);
+                if let (Some(line), Some(about), None) = (line, about, &landed) {
+                    let (course, sound) = (self.course(), self.stage.sound());
+                    let next = |when| course.moment(when, None, about, sound, &self.launched);
+                    let expected = next(line.asked).or(next(When::Bar));
+                    assert_eq!(Ok(to.map(|at| at.running)), expected, "{line:?}");
+                }
                 let what = "a late recording got a new moment";
                 *counts.entry(what.into()).or_default() += 1;
             }
@@ -606,6 +755,10 @@ impl Session {
         if let Some((track, clip)) = self.dice.pick(clips) {
             let began = self.stage.now().running;
             let clip = (!self.dice.one_in(3)).then_some((clip, began));
+            match clip {
+                Some(clip) => self.launched.insert(track, clip),
+                None => self.launched.remove(&track),
+            };
             self.stage.plays_from_grid(track, clip);
         }
     }
@@ -618,6 +771,8 @@ impl Session {
             return;
         }
         let blocks = match self.dice.whole(1, 3) {
+            // Now and then minutes go by.
+            _ if self.dice.one_in(30) => self.dice.whole(1, 600_000),
             1 => self.dice.whole(1, 100),
             _ => self.dice.whole(1, 8_000),
         };
@@ -658,14 +813,21 @@ impl Session {
     }
 
     fn all_landed(&mut self, landed: &[Landed], counts: &mut Counts) {
+        let to = self.played;
         if let [one] = landed {
-            return self.landed_now(Some(one), counts);
+            self.played = one.at.sample;
+            self.landed_now(Some(one), counts);
+            self.played = to;
+            return;
         }
         for now in landed {
+            let at = now.at.sample;
+            self.when.extend(now.edits.iter().map(|n| (at, *n)));
             let edits = now.edits.iter();
             edits.for_each(|n| assert!(self.landed.insert(*n), "it lands once"));
             let cues = now.cues.iter();
             cues.for_each(|n| assert!(self.cues.remove(n), "it lands once"));
+            now.cues.iter().for_each(|n| drop(self.cued.remove(n)));
         }
         self.sounds_right();
     }
@@ -698,6 +860,14 @@ impl Session {
             );
             let with = line.needs.iter().chain([&line.number]).copied().collect();
             assert!(self.fits(&self.landed, &with), "{line:?}");
+            for need in &line.needs {
+                let mut without = with.clone();
+                without.remove(need);
+                assert!(
+                    !self.fits(&self.landed, &without),
+                    "#{need} isn't needed: {line:?}"
+                );
+            }
             for file in &line.loading {
                 assert!(!self.loaded.contains(&**file), "{file} is loaded");
             }
@@ -724,15 +894,22 @@ impl Session {
                 assert!(!ready, "#{a} and #{b} could have landed");
             }
         }
+        // What's waiting, or landed in the last ten minutes of playing.
         let edits = waiting.iter().filter(|w| !w.is_cue).map(|w| w.number);
-        let oldest = self.stage.oldest_to_keep();
-        assert!(edits.min().is_none_or(|n| oldest.is_some_and(|o| o <= n)));
+        let ago = |at: i64| (self.played - at) as f64 / RATE;
+        let recent = self.when.iter().filter(|(at, _)| ago(*at) <= 600.0);
+        let oldest = edits.chain(recent.map(|(_, n)| *n)).min();
+        assert_eq!(self.stage.oldest_to_keep(), oldest);
+        if self.when.iter().any(|(at, _)| ago(*at) > 600.0) {
+            let what = "ten minutes went by";
+            *counts.entry(what.into()).or_default() += 1;
+        }
     }
 
     /// Plays on until nothing is waiting. Then the sound is the song.
     fn finish(mut self, counts: &mut Counts) {
         self.nothing_waits_for_nothing(counts);
-        self.stage.go_round(None);
+        self.goes(None, None);
         self.stage.play();
         while let Some(file) = self.stage.waiting().iter().find_map(|w| w.loading.first()) {
             self.loaded.insert(file.to_string());

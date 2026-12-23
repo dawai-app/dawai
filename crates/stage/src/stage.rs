@@ -221,6 +221,10 @@ impl Stage {
     /// A recording can't be heard any more, or has to be loaded again.
     pub fn not_loaded(&mut self, file: &str) {
         self.landing.loaded.remove(file);
+        let held = self.queue.iter().filter(|(_, item)| item.due);
+        for number in held.map(|(number, _)| *number).collect::<Vec<_>>() {
+            self.say_what_it_lacks(number);
+        }
     }
 
     /// Which clip of the grid a track plays, and the running tick it began on. Nothing for the timeline.

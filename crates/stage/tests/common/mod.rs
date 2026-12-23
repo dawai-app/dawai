@@ -4,6 +4,7 @@ use song::random::edit_seen_whole;
 use song::{Change, Fact, Id, Kind, Records, Song, Step, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
+pub mod moments;
 #[path = "../../../song/tests/common/mod.rs"]
 pub mod song_tests;
 pub use song_tests::*;
@@ -93,11 +94,28 @@ pub fn check(song: &Plain, start: &Records) -> Result<(), String> {
     edit_seen_whole(start, steps).map_err(|refusal| refusal.to_string())
 }
 
-/// The files of the samples in it, and of nothing else.
-pub fn files(song: &Plain) -> BTreeSet<String> {
-    let samples = song.iter().filter(|(id, _)| id.kind() == Kind::Sample);
-    let files = samples.filter_map(|(_, r)| r.get("file")?.text());
-    files.map(String::from).collect()
+/// The files that have to be loaded to go from one to the other: of each sample that's new or different, and of each
+/// that something new or different plays, whole or a slice of it.
+pub fn files_for(before: &Plain, after: &Plain) -> BTreeSet<String> {
+    let mut used = BTreeSet::new();
+    for (id, record) in after {
+        let old = before.get(id);
+        if old != Some(record) && id.kind() == Kind::Sample {
+            used.insert(*id);
+        }
+        let new = record.iter();
+        let new = new.filter(|(name, value)| old.and_then(|r| r.get(*name)) != Some(*value));
+        used.extend(new.filter_map(|(_, value)| value.id()));
+    }
+    let file = |id: Id| {
+        let sample = match id.kind() {
+            Kind::Entry => after.get(&id)?.get("in")?.id()?,
+            _ => id,
+        };
+        let of_sample = after.get(&sample).filter(|_| sample.kind() == Kind::Sample);
+        Some(of_sample?.get("file")?.text()?.to_string())
+    };
+    used.into_iter().filter_map(file).collect()
 }
 
 /// For each fact of each change, which copy of the record it was made on: the last change before it to make or remove

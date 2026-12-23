@@ -31,24 +31,25 @@ pub(crate) fn clip_of(records: &Records, id: Id) -> Option<Id> {
     }
 }
 
-/// The clips these steps touch that are there already.
+/// The clips these steps touch that are there already. Removing something touches everything that goes with it.
 pub(crate) fn clips_in(records: &Records, steps: &[Step]) -> Vec<Id> {
-    let mut all = BTreeSet::new();
+    let mut ids = vec![];
     for step in steps {
-        let into = |value: Option<&Value>| value.and_then(Value::id);
-        let (id, holder) = match step {
-            Step::Make { id, fields } => {
+        match step {
+            Step::Make { fields, .. } => {
                 let holder = fields.iter().find(|(name, _)| name == "in");
-                (id, into(holder.map(|(_, value)| value)))
+                ids.extend(holder.and_then(|(_, value)| value.id()));
             }
-            Step::Set { id, field, to } => (id, into(to.as_ref()).filter(|_| field == "in")),
-            Step::Remove(id) => (id, None),
-        };
-        let both = [Some(*id), holder].into_iter().flatten();
-        all.extend(both.filter_map(|id| clip_of(records, id)));
+            Step::Set { id, field, to } => {
+                ids.push(*id);
+                ids.extend(to.as_ref().filter(|_| field == "in").and_then(Value::id));
+            }
+            Step::Remove(id) => ids.extend(records.taken_with(*id)),
+        }
     }
-    all.retain(|clip| records.get(*clip).is_some());
-    all.into_iter().collect()
+    let clips = ids.into_iter().filter_map(|id| clip_of(records, id));
+    let there = clips.filter(|clip| records.get(*clip).is_some());
+    there.collect::<BTreeSet<_>>().into_iter().collect()
 }
 
 impl<'a> About<'a> {
