@@ -32,8 +32,8 @@ mod value;
 mod words;
 
 pub use actions::{
-    AddNode, AddSend, AddTrack, Added, Cleared, Outcome, Place, SongDraft, Swap, SwapInstrument,
-    Swapped,
+    AddNode, AddSend, AddTrack, Added, Cleared, CopyNode, CopyTrack, Order, Outcome, Place,
+    SongDraft, Swap, SwapInstrument, Swapped,
 };
 pub use id::Id;
 pub use kinds::{FieldInfo, Hold, If, KINDS, Kind, KindInfo, LONGEST, MODES, Needed, SAMPLE_LISTS};

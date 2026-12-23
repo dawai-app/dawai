@@ -27,6 +27,11 @@ pub struct Outcome {
     /// What a swapped node had that the new one has no place for. Each was there before the edit, so its names are in the song
     /// as it was then.
     pub cleared: Vec<Cleared>,
+    /// Each track or node that was copied, and its copy, if that's still there. Not what's in them.
+    pub copied: Vec<(Id, Id)>,
+    /// What stayed with the first one when a track was copied: its players, and cables by which its controls move something
+    /// outside it.
+    pub left_out: Vec<Id>,
 }
 
 /// What can be seen of a song that an outcome compares.
@@ -126,6 +131,8 @@ impl Outcome {
             move_nothing: lost(&before.moving, &after.moving),
             boxes,
             cleared: vec![],
+            copied: vec![],
+            left_out: vec![],
             made: made.into_iter().collect(),
             gone: gone.into_iter().collect(),
         }
