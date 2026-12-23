@@ -17,7 +17,9 @@ The words are chief-designer-1's, from #326. To try them: `npm run gallery` in `
 
 Pictures at 1080 and 1440 px: https://github.com/dawai-app/dawai/tree/shots/303/saving
 
-**What was run**
+**The last commit, 09e0c4a, hasn't been run yet,** only its types checked. It has two late changes from the review (each Cmd S leads to a save of its own, and the window says nothing about saving until this dawai has) and main brought in.
+
+**What was run** before that
 - On fca26b5: the window with a stand-in for dawai (35 browser tests). All pass.
 - On c2ee9a2, which differs from it by one test only: the type check, the 107 quick tests, the window as it's built (10) and every view in every state (63). All pass. The shared controls and the note editor (25) ran before the review, on fdb1606.
 - The 14 tests about saving and starting, once with the browser slowed down four times. All pass.
