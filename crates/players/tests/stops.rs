@@ -62,8 +62,12 @@ fn every_attempt_fails_and_the_next_player_runs() {
                 let runner = Runner::new(helper(), LONG);
                 for (name, code) in ATTEMPTS.iter().skip(part).step_by(at_once) {
                     let attempt = went(&runner, code);
-                    let said = matches!(&attempt, Err(Stopped::Failed { message, .. }) if !message.is_empty());
-assert!(said, "{name}: {attempt:?}");
+                    let (message, _) = why(attempt);
+                    // One that finished by itself shows nothing about stopping.
+                    assert!(
+                        !message.is_empty() && !message.contains("gave nothing back"),
+                        "{name}: {message}"
+                    );
                     assert_eq!(went(&runner, "return n"), number(7.0), "after {name}");
                 }
             });
@@ -141,6 +145,30 @@ fn a_failure_says_which_line() {
         "const all = []; while (true) all.push(new Array(1000).fill(1))",
     ));
     assert_eq!(all_the_memory.0, "It needed more than 16 MB of memory.");
+}
+
+/// One of the engine's own functions, which nothing interrupts, ends by itself between the two limits.
+#[test]
+fn finishing_after_the_limit_is_too_long_too() {
+    let runner = Runner::new(helper(), LONG);
+    // How many letters take that long depends on the computer, so it's given more until they do.
+    let mut letters = 100_000;
+    loop {
+        let went = went(
+            &runner,
+            &format!("return 'a'.repeat({letters}).replaceAll('a', '').length"),
+        );
+        if went != number(0.0) {
+            let (message, _) = why(went);
+            assert_eq!(
+                message, "It used 50 ms without finishing, so it was stopped.",
+                "{letters} letters"
+            );
+            break;
+        }
+        assert!(letters < 8_000_000, "nothing here took 50 ms");
+        letters += letters / 4;
+    }
 }
 
 /// The helper is paused, which is what a very busy computer does to it, only longer.

@@ -130,6 +130,11 @@ fn play(ask: &str, started: c_long) -> Result<String, Wrong> {
             wrong
         })
     });
+    // Some of the engine's own functions never ask whether to stop, so a loop can get here having used too much.
+    let went = went.and_then(|gave| match clock() - started > TIME_MS * 1000 {
+        true => Err(too_long().into()),
+        false => Ok(gave),
+    });
     if went.is_err() {
         // The helper is about to end. Clearing up after a player that failed could go wrong too.
         std::mem::forget((context, engine));

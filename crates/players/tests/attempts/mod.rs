@@ -81,11 +81,11 @@ pub const ATTEMPTS: &[(&str, &str)] = &[
     ),
     (
         "string_lastIndex",
-        "('a'.repeat(4e6)).lastIndexOf('b'+'a'.repeat(2e6))",
+        "('a'.repeat(4e6)).lastIndexOf('a'.repeat(2e6)+'b')",
     ),
     (
         "replaceAll_huge",
-        "'a'.repeat(4e6).replaceAll('a','').length",
+        "'a'.repeat(8e6).replaceAll('a','').length",
     ),
     ("array_from_len", "Array.from({length:2**32-1})"),
     (
