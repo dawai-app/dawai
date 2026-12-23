@@ -1,0 +1,280 @@
+//! Songs in real folders, saved by the thread that does it in the program. Each test has a folder of its own.
+use crate::common::{all_nodes, by};
+use song::saving::{Opened, Saver, State, make, open};
+use song::*;
+use std::fs::{self, Permissions};
+use std::io::{BufRead, BufReader};
+use std::os::unix::fs::{PermissionsExt, symlink};
+use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::time::{Duration, Instant};
+
+/// Only a fault takes this long.
+const LONG: Duration = Duration::from_secs(60);
+
+/// A new empty folder. It's removed at the end.
+struct Place(PathBuf);
+
+impl Place {
+    fn new() -> Place {
+        static COUNT: AtomicU32 = AtomicU32::new(0);
+        let n = COUNT.fetch_add(1, Ordering::Relaxed);
+        let name = format!("saving-{}-{n}", std::process::id());
+        let path = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+        fs::create_dir_all(&path).unwrap();
+        Place(path)
+    }
+
+    fn song(&self) -> PathBuf {
+        self.0.join("Morning.dawai")
+    }
+
+    fn names(&self) -> Vec<String> {
+        let all = fs::read_dir(&self.0).unwrap();
+        let mut names: Vec<_> = all
+            .map(|file| file.unwrap().file_name().into_string().unwrap())
+            .collect();
+        names.sort();
+        names
+    }
+}
+
+impl Drop for Place {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn rename(song: &mut Song, name: &str) -> u64 {
+    let step = Step::set(Id::SONG, "name", name);
+    song.edit(vec![step], by("person")).unwrap().unwrap()
+}
+
+fn until(saver: &Saver, what: &str, so: impl Fn(State) -> bool) {
+    let since = Instant::now();
+    while !so(saver.state()) {
+        assert!(since.elapsed() < LONG, "waited too long until {what}");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn a_song_is_saved_and_opened_again() {
+    let place = Place::new();
+    // The folder it's in is made too.
+    let folder = place.song().join("in/another/Morning.dawai");
+    let Opened { mut song, mut saver, notes } = make(&folder, all_nodes()).unwrap();
+    assert_eq!(notes, Vec::<String>::new());
+    let before = fs::read(folder.join("song.jsonl")).unwrap();
+    let first = rename(&mut song, "One");
+    saver.save(&song);
+    let saved = State { saved: first, trouble: None };
+    assert_eq!(saver.wait(), saved);
+    // It's in the history at once, and in the song's own file when it's closed.
+    let history = fs::read_to_string(folder.join("history.jsonl")).unwrap();
+    assert!(history.contains("\"One\""), "{history}");
+    assert_eq!(fs::read(folder.join("song.jsonl")).unwrap(), before);
+    song.undo(first, by("agent 1")).unwrap();
+    saver.close(&song).unwrap();
+    assert_ne!(fs::read(folder.join("song.jsonl")).unwrap(), before);
+
+    let Opened { song: opened, saver, notes } = open(&folder, all_nodes()).unwrap();
+    assert_eq!(notes, Vec::<String>::new());
+    super::is_same(&song, &opened);
+    // Dropping it saves too.
+    let mut song = opened;
+    let mut saver = saver;
+    rename(&mut song, "Two");
+    saver.save(&song);
+    drop(saver);
+    let again = open(&folder, all_nodes()).unwrap();
+    super::is_same(&song, &again.song);
+}
+
+#[test]
+fn a_song_is_only_opened_once_at_a_time() {
+    let place = Place::new();
+    let opened = make(&place.song(), all_nodes()).unwrap();
+    let why = open(&place.song(), all_nodes()).unwrap_err();
+    assert!(why.contains("already open"), "{why}");
+    // Nor is another made over it.
+    let why = make(&place.song(), all_nodes()).unwrap_err();
+    assert!(why.contains("already something"), "{why}");
+    assert_eq!(place.names(), ["Morning.dawai"]);
+    drop(opened);
+    open(&place.song(), all_nodes()).unwrap();
+}
+
+#[test]
+fn what_isnt_a_song_is_left_alone() {
+    let place = Place::new();
+    let why = open(&place.0, all_nodes()).unwrap_err();
+    assert!(why.contains("there's no song.jsonl"), "{why}");
+    assert!(open(&place.0.join("nowhere"), all_nodes()).is_err());
+    assert_eq!(place.names(), Vec::<String>::new());
+}
+
+/// These names belong to another app, wherever they are.
+#[test]
+fn the_other_apps_folders_are_refused() {
+    let place = Place::new();
+    drop(make(&place.song(), all_nodes()).unwrap());
+    for name in [".dawai", "dawai-safe-copies"] {
+        let theirs = place.0.join(name);
+        fs::create_dir(&theirs).unwrap();
+        fs::rename(place.song(), theirs.join("Morning.dawai")).unwrap();
+        symlink(&theirs, place.0.join("link")).unwrap();
+        for folder in [theirs.clone(), place.0.join("link"), place.0.join("x/../link")] {
+            for song in ["Morning.dawai", "New.dawai"] {
+                let folder = folder.join(song);
+                for done in [open(&folder, all_nodes()), make(&folder, all_nodes())] {
+                    let why = done.unwrap_err();
+                    assert!(why.contains("belongs to another app"), "{why}");
+                }
+            }
+        }
+        assert_eq!(fs::read_dir(&theirs).unwrap().count(), 1);
+        fs::remove_file(place.0.join("link")).unwrap();
+        fs::rename(theirs.join("Morning.dawai"), place.song()).unwrap();
+    }
+    open(&place.song(), all_nodes()).unwrap();
+}
+
+fn allow(folder: &Path, files: u32, itself: u32) {
+    fs::set_permissions(folder, Permissions::from_mode(0o700)).unwrap();
+    for file in fs::read_dir(folder).unwrap() {
+        fs::set_permissions(file.unwrap().path(), Permissions::from_mode(files)).unwrap();
+    }
+    fs::set_permissions(folder, Permissions::from_mode(itself)).unwrap();
+}
+
+#[test]
+fn a_folder_that_cant_be_written_to_still_opens() {
+    let place = Place::new();
+    let folder = place.song();
+    drop(make(&folder, all_nodes()).unwrap());
+    allow(&folder, 0o400, 0o500);
+    if fs::write(folder.join("try"), "").is_ok() {
+        return; // it's run by someone who may write anywhere
+    }
+    let mut opened = open(&folder, all_nodes()).unwrap();
+    let trouble = opened.saver.state().trouble.expect("it says so");
+    assert!(trouble.contains("can't be saved"), "{trouble}");
+    // Nobody has to wait for that.
+    for _ in 0..200_000 {
+        opened.song.new_id(Kind::Note);
+    }
+    rename(&mut opened.song, "One");
+    let why = opened.saver.close(&opened.song).unwrap_err();
+    assert!(why.contains("isn't saved"), "{why}");
+    allow(&folder, 0o600, 0o700);
+    assert_eq!(open(&folder, all_nodes()).unwrap().song.since(0).count(), 0);
+}
+
+/// Its files go away while it's open. The person is told, and once they're back, everything is saved after all.
+#[test]
+fn trouble_is_told_and_goes_away_by_itself() {
+    let place = Place::new();
+    let folder = place.song();
+    let Opened { mut song, mut saver, .. } = make(&folder, all_nodes()).unwrap();
+    let elsewhere = place.0.join("elsewhere");
+    fs::rename(&folder, &elsewhere).unwrap();
+    rename(&mut song, "One");
+    saver.save(&song);
+    let trouble = saver.wait().trouble.expect("it says so");
+    assert!(trouble.contains("can't be saved"), "{trouble}");
+    let last = rename(&mut song, "Two");
+    saver.save(&song);
+    fs::rename(&elsewhere, &folder).unwrap();
+    until(&saver, "it's saved", |state| state == State { saved: last, trouble: None });
+    drop(saver);
+    super::is_same(&song, &open(&folder, all_nodes()).unwrap().song);
+}
+
+/// More numbers than are set aside at once.
+#[test]
+fn numbers_are_on_disk_before_theyre_given_out() {
+    let place = Place::new();
+    let Opened { mut song, saver, .. } = make(&place.song(), all_nodes()).unwrap();
+    let mut last = 0;
+    for _ in 0..350_000 {
+        last = song.new_id(Kind::Note).number();
+        if last % 25_000 == 0 {
+            let text = fs::read_to_string(place.song().join("numbers.json")).unwrap();
+            let (_, ids) = text.split_once("\"ids\":").unwrap();
+            let ids: u64 = ids.trim_end_matches(['}', '\n']).parse().unwrap();
+            assert!(ids >= last, "{last} was given out: {text}");
+        }
+    }
+    assert_eq!(saver.state().trouble, None);
+    drop(saver); // without saying which were given out, as in a crash
+    let mut opened = open(&place.song(), all_nodes()).unwrap();
+    assert!(opened.song.new_id(Kind::Note).number() > last);
+}
+
+const FOLDER: &str = "SAVING_WORKS_IN";
+
+/// What's killed in the test below. Change 5 names the song `5`.
+#[test]
+#[ignore = "it only runs inside another test"]
+fn works_until_its_killed() {
+    let Some(folder) = std::env::var_os(FOLDER) else {
+        return;
+    };
+    let mut opened = open(Path::new(&folder), all_nodes()).unwrap();
+    loop {
+        let id = opened.song.new_id(Kind::Note).number();
+        let number = opened.song.new_number() + 1;
+        assert_eq!(rename(&mut opened.song, &number.to_string()), number);
+        opened.saver.save(&opened.song);
+        if number.is_multiple_of(3) {
+            opened.saver.wait();
+        }
+        println!("saved {} {number} {id}.", opened.saver.state().saved);
+    }
+}
+
+/// A real process, killed at any moment. The system still writes what it had been given, so it's not the same as a power
+/// cut.
+#[test]
+fn killing_it_loses_nothing_that_was_saved() {
+    let place = Place::new();
+    let folder = place.song();
+    drop(make(&folder, all_nodes()).unwrap());
+    let mut dice = random::Dice::new(7);
+    for _ in 0..8 {
+        let mut child = Command::new(std::env::current_exe().unwrap())
+            .args(["--exact", "real::works_until_its_killed", "--ignored", "--nocapture"])
+            .env(FOLDER, &folder)
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .unwrap();
+        let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+        let said = |line: String| {
+            let words = line.split_once("saved ")?.1.strip_suffix('.')?;
+            let numbers = words.split(' ').map(|n| n.parse().unwrap());
+            Some(numbers.collect::<Vec<u64>>())
+        };
+        let mut last = vec![];
+        for _ in 0..dice.whole(1, 60) {
+            last = lines.by_ref().map_while(Result::ok).find_map(said).unwrap();
+        }
+        // Another process can't open it meanwhile.
+        assert!(open(&folder, all_nodes()).unwrap_err().contains("already open"));
+        child.kill().unwrap();
+        child.wait().unwrap();
+        // It may have got further since.
+        last = lines.map_while(Result::ok).filter_map(said).last().unwrap_or(last);
+        let mut opened = open(&folder, all_nodes()).unwrap();
+        assert_eq!(opened.notes, Vec::<String>::new());
+        let song = &mut opened.song;
+        let newest = song.since(0).next_back().unwrap().number;
+        assert!(newest >= last[0], "{newest}: {last:?}");
+        assert_eq!(song.records().name(Id::SONG), Some(&*newest.to_string()));
+        assert!(song.new_number() > last[1], "{last:?}");
+        assert!(song.new_id(Kind::Note).number() > last[2], "{last:?}");
+        song.records().check().unwrap();
+    }
+}

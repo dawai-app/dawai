@@ -1,5 +1,6 @@
+use crate::aside::{Aside, Numbers};
 use crate::history::History;
-use crate::sentence::{Words, cut, full_name, what_an_undo_changed, what_changed};
+use crate::sentence::{cut, full_name, what_an_undo_changed, what_changed};
 use crate::value::Field;
 use crate::{Cause, Fact, Id, Kind, Nodes, Records, Refusal, Step, Value, Why, rules};
 use std::collections::HashMap;
@@ -79,6 +80,9 @@ pub struct Change {
     pub lines: Vec<String>,
     /// The changes this undoes, newest first. More than one when it undoes a group.
     pub undoes: Vec<u64>,
+    /// The first change of the group this undo ended, so the name starts a new group. Cancelling a change
+    /// doesn't end its group.
+    pub ends: Option<u64>,
     /// In the order they were done.
     pub facts: Vec<Fact>,
 }
@@ -125,6 +129,8 @@ pub struct Song {
     next_number: u64,
     /// The group each person's next change with a name goes in: the last change in it so far.
     groups: HashMap<(Who, Arc<str>), Group>,
+    /// How far both counts may go, for a song that's being saved.
+    aside: Option<Aside>,
 }
 
 impl Song {
@@ -139,6 +145,61 @@ impl Song {
             next_id: next,
             next_number: 1,
             groups: HashMap::new(),
+            aside: None,
+        }
+    }
+
+    /// An opened song: its own records, everything that was done to it after one change, and the last
+    /// numbers that may have been given out.
+    pub(crate) fn opened(
+        records: Records,
+        after: u64,
+        changes: Vec<Change>,
+        given: Numbers,
+    ) -> Song {
+        let mut song = Song {
+            records,
+            history: History::after(after),
+            first_new: given.ids + 1,
+            next_id: given.ids + 1,
+            next_number: given.changes + 1,
+            groups: HashMap::new(),
+            aside: None,
+        };
+        for change in changes {
+            if let Some(group) = &change.group {
+                let key = (change.by.who.clone(), group.name.clone());
+                song.groups.insert(key, group.clone());
+            }
+            if let Some(first) = change.ends {
+                song.groups.retain(|_, group| group.first != first);
+            }
+            song.history.add(Arc::new(change));
+        }
+        // One that can't be undone any more doesn't go on.
+        let history = &song.history;
+        song.groups.retain(|_, group| history.has_all_of(group.first));
+        song
+    }
+
+    /// From here on, numbers are only given out once they've been set aside.
+    pub(crate) fn set_aside(&mut self, aside: Aside) {
+        self.aside = Some(aside);
+    }
+
+    /// The last numbers given out.
+    pub(crate) fn given(&self) -> Numbers {
+        Numbers {
+            changes: self.next_number - 1,
+            ids: self.next_id - 1,
+        }
+    }
+
+    /// Call it before giving out what has just been counted.
+    fn counted(&mut self) {
+        let given = self.given();
+        if let Some(aside) = &mut self.aside {
+            aside.reach(given);
         }
     }
 
@@ -151,6 +212,7 @@ impl Song {
     pub fn new_id(&mut self, kind: Kind) -> Id {
         let id = Id::new(kind, self.next_id);
         self.next_id += 1;
+        self.counted();
         id
     }
 
@@ -168,6 +230,7 @@ impl Song {
         )];
         steps.extend(self.records.nodes().own_nodes(track, self.next_id));
         self.next_id += self.records.nodes().numbers_for_a_track();
+        self.counted();
         let fields = [
             ("from", Value::Id(track)),
             ("tap", "after".into()),
@@ -198,6 +261,7 @@ impl Song {
     /// again.
     pub fn new_number(&mut self) -> u64 {
         self.next_number += 1;
+        self.counted();
         self.next_number - 1
     }
 
@@ -230,7 +294,16 @@ impl Song {
             last.place += 1;
             last.clone()
         });
-        self.log(number, by, group, words, vec![], facts);
+        self.log(Change {
+            number,
+            by,
+            group,
+            title: words.title,
+            lines: words.lines,
+            undoes: vec![],
+            ends: None,
+            facts,
+        });
         Ok(Some(number))
     }
 
@@ -247,19 +320,22 @@ impl Song {
         } else {
             group
         };
-        let undo = self.undo_all(&targets, by)?;
-        let first = targets[0];
-        self.groups.retain(|_, group| group.first != first);
-        Ok(undo)
+        let ends = self.change(number).and_then(|c| c.group.as_ref());
+        self.undo_all(&targets, ends.map(|group| group.first), by)
     }
 
     /// Undoes just this change, and leaves the rest of its group as it is. For cancelling one that
     /// hasn't been heard yet.
     pub fn cancel(&mut self, number: u64, by: By) -> Result<u64, Refusal> {
-        self.undo_all(&[number], by)
+        self.undo_all(&[number], None, by)
     }
 
-    fn undo_all(&mut self, targets: &[u64], by: By) -> Result<u64, Refusal> {
+    fn undo_all(
+        &mut self,
+        targets: &[u64],
+        ends: Option<u64>,
+        by: By,
+    ) -> Result<u64, Refusal> {
         self.check_by(&by)?;
         let mut undoes = vec![];
         let history = &self.history;
@@ -268,12 +344,20 @@ impl Song {
             Ok(())
         });
         let facts = facts.map_err(|r| self.with_who(r, &undoes))?;
-        let words = Words {
-            title: self.title_of_undoing(&undoes),
-            lines: what_an_undo_changed(&self.records, &facts),
-        };
+        let title = self.title_of_undoing(&undoes);
+        let lines = what_an_undo_changed(&self.records, &facts);
         let number = self.new_number();
-        self.log(number, by, None, words, undoes, facts);
+        self.groups.retain(|_, group| Some(group.first) != ends);
+        self.log(Change {
+            number,
+            by,
+            group: None,
+            title,
+            lines,
+            undoes,
+            ends,
+            facts,
+        });
         Ok(number)
     }
 
@@ -289,6 +373,11 @@ impl Song {
 
     /// Every change after this number, oldest first. From 0 it's all of them.
     pub fn since(&self, number: u64) -> impl DoubleEndedIterator<Item = &Change> {
+        self.history.since(number).map(|change| &**change)
+    }
+
+    /// The same, to be kept without copying what they did.
+    pub(crate) fn shared_since(&self, number: u64) -> impl Iterator<Item = &Arc<Change>> {
         self.history.since(number)
     }
 
@@ -316,24 +405,8 @@ impl Song {
         self.history.undone_by(number)
     }
 
-    fn log(
-        &mut self,
-        number: u64,
-        by: By,
-        group: Option<Group>,
-        words: Words,
-        undoes: Vec<u64>,
-        facts: Vec<Fact>,
-    ) {
-        self.history.add(Change {
-            number,
-            by,
-            group,
-            title: words.title,
-            lines: words.lines,
-            undoes,
-            facts,
-        });
+    fn log(&mut self, change: Change) {
+        self.history.add(Arc::new(change));
     }
 
     /// The rules only know what's in the way. The history knows who put it there, and when.

@@ -1,0 +1,170 @@
+//! Writing a song's files, in an order that leaves a song that opens wherever it stops:
+//!
+//! 1. Numbers are set aside before they're given out.
+//! 2. A change goes at the end of the history.
+//! 3. The song is written beside the old one, and swapped in. It never has a change that the history hasn't.
+//!
+//! Anything that fails can be asked for again: nothing counts as written until all of it is on disk.
+use super::disk::{Disk, swap_in};
+use super::text::{put_change, put_record};
+use super::{HISTORY, NUMBERS, SONG, VERSION};
+use crate::aside::Numbers;
+use crate::{Change, Records};
+use std::io::{self, Write};
+use std::sync::Arc;
+
+/// What the files hold as they were found or made.
+pub(super) struct Start {
+    /// The song as far as the history goes.
+    pub records: Records,
+    /// The last change in the history.
+    pub last: u64,
+    /// The last change in the song's own file.
+    pub in_song: u64,
+    /// How long the history is, up to the end of its last whole line.
+    pub history: u64,
+    pub mend: Option<Mend>,
+}
+
+/// A history that isn't right, or not all of it.
+pub(super) struct Mend {
+    /// What was there, to be kept beside the new one. Nothing, if there was no file.
+    pub old: Option<Vec<u8>>,
+    /// All of the new one.
+    pub new: Vec<u8>,
+}
+
+/// Has a copy of the song of its own, so whoever edits never has to wait for it.
+pub(super) struct Writer<D> {
+    pub disk: D,
+    now: Start,
+    /// The last change done to the copy. Later than what's in the history if that couldn't be written.
+    done: u64,
+}
+
+pub(super) fn history_starts(after: u64) -> Vec<u8> {
+    let start = format!("{{\"dawai\":\"history\",\"version\":{VERSION},\"after\":{after}}}\n");
+    start.into_bytes()
+}
+
+impl<D: Disk> Writer<D> {
+    pub fn new(disk: D, start: Start) -> Writer<D> {
+        Writer {
+            disk,
+            done: start.last,
+            now: start,
+        }
+    }
+
+    /// Everything a new song has, in an empty folder.
+    pub fn make(disk: D, records: Records, numbers: Numbers) -> io::Result<Writer<D>> {
+        let history = history_starts(0);
+        let start = Start {
+            records,
+            last: 0,
+            in_song: 0,
+            history: history.len() as u64,
+            mend: None,
+        };
+        let mut writer = Writer::new(disk, start);
+        writer.set_aside(numbers)?;
+        swap_in(&mut writer.disk, HISTORY, &history)?;
+        writer.write_song()?;
+        Ok(writer)
+    }
+
+    pub fn last(&self) -> u64 {
+        self.now.last
+    }
+
+    pub fn song_is_behind(&self) -> bool {
+        self.now.in_song < self.now.last
+    }
+
+    pub fn set_aside(&mut self, numbers: Numbers) -> io::Result<()> {
+        let Numbers { changes, ids } = numbers;
+        let all = format!(
+            "{{\"dawai\":\"numbers\",\"version\":{VERSION},\"changes\":{changes},\"ids\":{ids}}}\n"
+        );
+        swap_in(&mut self.disk, NUMBERS, all.as_bytes())
+    }
+
+    /// Puts right what was wrong when it was opened. Nothing is added to the history before that.
+    pub fn mend(&mut self) -> io::Result<()> {
+        let Some(mend) = &self.now.mend else {
+            return Ok(());
+        };
+        if let Some(old) = &mend.old {
+            keep_beside(&mut self.disk, old)?;
+        }
+        swap_in(&mut self.disk, HISTORY, &mend.new)?;
+        self.now.history = mend.new.len() as u64;
+        self.now.mend = None;
+        Ok(())
+    }
+
+    /// Adds these changes to the history: all of them, or if it fails, none that count. Ones it already has are
+    /// passed over.
+    pub fn add(&mut self, changes: &[Arc<Change>]) -> io::Result<()> {
+        self.mend()?;
+        let (mut more, mut last) = (vec![], self.now.last);
+        for change in changes.iter().filter(|c| c.number > self.now.last) {
+            if change.number > self.done {
+                // Doing it here first is a last check that it can be done again when the song is opened.
+                let did = self.now.records.apply(change.facts.clone());
+                did.map_err(|refusal| {
+                    let number = change.number;
+                    io::Error::other(format!("change {number} doesn't fit what's saved: {refusal}"))
+                })?;
+                self.done = change.number;
+            }
+            put_change(&mut more, last, change);
+            more.push(b'\n');
+            last = change.number;
+        }
+        if more.is_empty() {
+            return Ok(());
+        }
+        self.disk.add(HISTORY, self.now.history, &more)?;
+        self.disk.sync(HISTORY)?;
+        self.now.history += more.len() as u64;
+        self.now.last = last;
+        Ok(())
+    }
+
+    /// Writes the whole song, with everything that's in the history.
+    pub fn write_song(&mut self) -> io::Result<()> {
+        self.mend()?;
+        if self.done > self.now.last {
+            let why = "the song has changes that aren't in the history yet";
+            return Err(io::Error::other(why));
+        }
+        let (records, last) = (&self.now.records, self.now.last);
+        let count = records.len();
+        let mut all = vec![];
+        writeln!(
+            all,
+            "{{\"dawai\":\"song\",\"version\":{VERSION},\"last\":{last},\"records\":{count}}}"
+        )?;
+        for (id, record) in records.iter() {
+            put_record(&mut all, id, record);
+            all.push(b'\n');
+        }
+        swap_in(&mut self.disk, SONG, &all)?;
+        self.now.in_song = last;
+        Ok(())
+    }
+}
+
+/// Under the first name that's free, and only once.
+fn keep_beside(disk: &mut impl Disk, old: &[u8]) -> io::Result<()> {
+    for n in 1.. {
+        let name = format!("history-unread-{n}.jsonl");
+        match disk.read(&name)? {
+            Some(there) if there == old => return Ok(()),
+            Some(_) => {}
+            None => return swap_in(disk, &name, old),
+        }
+    }
+    unreachable!("there's always a free name")
+}

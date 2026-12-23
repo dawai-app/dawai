@@ -1,0 +1,128 @@
+//! What saving asks of a disk, in small steps. A crash can come between any two, or halfway through one, and until
+//! something is synced it may or may not have reached the disk. The tests have a disk of their own that does just that.
+use std::fs::{self, File};
+use std::io::{self, ErrorKind, Seek, SeekFrom, Write};
+use std::path::PathBuf;
+
+/// One song's folder.
+pub trait Disk: Send {
+    /// Nothing, if there's no such file.
+    fn read(&mut self, name: &str) -> io::Result<Option<Vec<u8>>>;
+    /// Makes a file with this in it, or empties the one there first.
+    fn write(&mut self, name: &str, all: &[u8]) -> io::Result<()>;
+    /// Cuts a file off after so many bytes, and adds this. Refused if it's shorter than that, or isn't there.
+    fn add(&mut self, name: &str, after: u64, more: &[u8]) -> io::Result<()>;
+    /// When this returns, what's in the file that was written last is on disk.
+    fn sync(&mut self, name: &str) -> io::Result<()>;
+    /// Gives a file the name of another, which is then gone.
+    fn rename(&mut self, from: &str, to: &str) -> io::Result<()>;
+    /// When this returns, which files there are, and their names, is on disk.
+    fn sync_names(&mut self) -> io::Result<()>;
+}
+
+/// Puts a whole file in the place of another. After a crash it's one or the other.
+pub(super) fn swap_in(disk: &mut impl Disk, name: &str, all: &[u8]) -> io::Result<()> {
+    let new = format!("{name}.new");
+    disk.write(&new, all)?;
+    disk.sync(&new)?;
+    disk.rename(&new, name)?;
+    disk.sync_names()
+}
+
+/// A folder on the Mac's own disk.
+pub(super) struct Folder {
+    path: PathBuf,
+    /// The file whose lock says that nobody else is saving here. Without it, nothing is ever written.
+    in_use: Option<File>,
+    /// What was written last, still open: syncing it then also reports what went wrong while writing.
+    written: Option<(String, File)>,
+}
+
+impl Folder {
+    pub fn new(path: PathBuf, in_use: Option<File>) -> Folder {
+        Folder {
+            path,
+            in_use,
+            written: None,
+        }
+    }
+
+    /// It was made under another name.
+    pub fn is_now(&mut self, path: PathBuf) {
+        self.path = path;
+    }
+
+    fn may_write(&self) -> io::Result<()> {
+        match self.in_use {
+            Some(_) => Ok(()),
+            None => Err(io::Error::new(
+                ErrorKind::PermissionDenied,
+                "dawai may not write in this folder. Once it may, open the song again",
+            )),
+        }
+    }
+}
+
+impl Disk for Folder {
+    fn read(&mut self, name: &str) -> io::Result<Option<Vec<u8>>> {
+        match fs::read(self.path.join(name)) {
+            Ok(all) => Ok(Some(all)),
+            Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    fn write(&mut self, name: &str, all: &[u8]) -> io::Result<()> {
+        self.may_write()?;
+        let path = self.path.join(name);
+        // A link would take it somewhere else.
+        if path.is_symlink() {
+            fs::remove_file(&path)?;
+        }
+        let mut file = File::create(path)?;
+        file.write_all(all)?;
+        self.written = Some((name.into(), file));
+        Ok(())
+    }
+
+    fn add(&mut self, name: &str, after: u64, more: &[u8]) -> io::Result<()> {
+        self.may_write()?;
+        let path = self.path.join(name);
+        if path.is_symlink() {
+            return Err(io::Error::other(format!("{name} is a link, not a file")));
+        }
+        // Opened by its name each time, so it's noticed if someone has taken the folder away.
+        let mut file = File::options().write(true).open(path)?;
+        let there = file.metadata()?.len();
+        if there < after {
+            let less = format!("{name} is shorter than dawai left it: {there} bytes, not {after}");
+            return Err(io::Error::other(less));
+        }
+        if there > after {
+            file.set_len(after)?;
+        }
+        file.seek(SeekFrom::Start(after))?;
+        file.write_all(more)?;
+        self.written = Some((name.into(), file));
+        Ok(())
+    }
+
+    fn sync(&mut self, name: &str) -> io::Result<()> {
+        let Some((written, file)) = self.written.take() else {
+            return Err(io::Error::other(format!("{name} hasn't been written")));
+        };
+        assert_eq!(written, name, "only what was written last is synced");
+        // On a Mac this waits until it's on the disk itself, and not only in the disk's own memory.
+        file.sync_all()
+    }
+
+    fn rename(&mut self, from: &str, to: &str) -> io::Result<()> {
+        self.may_write()?;
+        fs::rename(self.path.join(from), self.path.join(to))
+    }
+
+    fn sync_names(&mut self) -> io::Result<()> {
+        self.may_write()?;
+        File::open(&self.path)?.sync_all()
+    }
+}

@@ -6,6 +6,7 @@ edition.workspace = true
 kit = { path = "../kit" }
 nodes = { path = "../nodes" }
 players = { path = "../players" }
+song = { path = "../song" }
 # Being asked to stop, which Rust's own library can't hear.
 signal-hook = { version = "0.4", default-features = false, features = ["iterator"] }
 

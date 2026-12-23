@@ -1,0 +1,311 @@
+//! Reading a song's files as a crash or anything else left them. Nothing is written here: what has to be put right is
+//! handed to [`Writer`](super::Writer), which does that before anything else.
+use super::disk::Disk;
+use super::text::{Line, Reader, read_record};
+use super::write::{Mend, Start, history_starts};
+use super::{HISTORY, NUMBERS, SONG, VERSION};
+use crate::aside::Numbers;
+use crate::{Change, Fact, Id, Nodes, Records, Song};
+use std::ops::Range;
+use std::sync::Arc;
+
+/// If nothing says how far the counts were taken, they go on this far after the largest number there is.
+const FAR: Numbers = Numbers {
+    changes: 1_000_000,
+    ids: 1_000_000,
+};
+
+pub(super) struct Read {
+    pub song: Song,
+    pub start: Start,
+    /// What whoever opened it should know.
+    pub notes: Vec<String>,
+}
+
+/// Refused if the song itself can't be read, or is from a newer dawai. If it's only the history, it opens with a note.
+pub(super) fn read(disk: &mut impl Disk, nodes: Arc<Nodes>) -> Result<Read, String> {
+    let mut file = |name: &str| {
+        let read = disk.read(name);
+        read.map_err(|e| format!("{name} couldn't be read: {e}"))
+    };
+    let song = file(SONG)?.ok_or_else(|| format!("there's no {SONG} in it"))?;
+    let reader = Reader::new(&nodes);
+    let (records, last) = read_song(&reader, nodes, &song)?;
+    let numbers = file(NUMBERS)?.and_then(|all| read_numbers(&all).ok());
+    let file = file(HISTORY)?;
+    let history = Written::read(&reader, file.as_deref().unwrap_or_default())?;
+
+    let mut found = history.highest(&records);
+    found.changes = found.changes.max(last);
+    let given = match numbers {
+        Some(numbers) => numbers.max(found),
+        None => found.plus(FAR),
+    };
+    if !given.plus(FAR).is_within(LAST) {
+        return Err("its numbers have run out".into());
+    }
+
+    let fits = history.fits(records, last);
+    let notes = fits.notes(last);
+    let (keep, records) = (fits.keep, fits.records);
+    let whole = fits.whole;
+    let lines = match &history.lines[keep.clone()] {
+        [] => 0..0,
+        [first, .., last] => first.at.start..last.at.end,
+        [only] => only.at.clone(),
+    };
+    let mend = (!whole).then(|| {
+        let mut new = history_starts(fits.after);
+        new.extend(&file.as_deref().unwrap_or_default()[lines.clone()]);
+        Mend { old: file, new }
+    });
+    let changes: Vec<Change> = {
+        let kept = history.lines.into_iter().skip(keep.start).take(keep.len());
+        kept.filter_map(|line| Some(line.read.ok()?.1)).collect()
+    };
+    let start = Start {
+        records: records.clone(),
+        last: changes.last().map_or(last, |c| c.number).max(last),
+        in_song: last,
+        // After the first line, at least. Anything more is half a line, which is cut off.
+        history: lines.end.max(history.starts) as u64,
+        mend,
+    };
+    Ok(Read {
+        song: Song::opened(records, fits.after, changes, given),
+        start,
+        notes,
+    })
+}
+
+const LAST: Numbers = Numbers {
+    changes: Id::LAST_NUMBER,
+    ids: Id::LAST_NUMBER,
+};
+
+/// Reads what every file starts with: what it is, and which version of the format it has.
+fn read_start(line: &[u8], is: &str) -> Result<Line, NotRead> {
+    let mut line = Line::read(line)?;
+    if line.text("dawai")? != is {
+        return Err(NotRead::Damaged(format!("it isn't a {is}")));
+    }
+    let version = line.number("version")?;
+    if version > VERSION {
+        return Err(NotRead::Newer);
+    }
+    Ok(line)
+}
+
+enum NotRead {
+    Newer,
+    Damaged(String),
+}
+
+impl From<String> for NotRead {
+    fn from(why: String) -> NotRead {
+        NotRead::Damaged(why)
+    }
+}
+
+impl From<NotRead> for String {
+    fn from(not: NotRead) -> String {
+        match not {
+            NotRead::Newer => "it was saved by a newer dawai. Open it with that one".into(),
+            NotRead::Damaged(why) => why,
+        }
+    }
+}
+
+/// The records, and the last change that's in them.
+fn read_song(reader: &Reader, nodes: Arc<Nodes>, all: &[u8]) -> Result<(Records, u64), String> {
+    let wrong = |n: usize, why: String| match n {
+        0 => format!("{SONG} can't be read: {why}"),
+        n => format!("{SONG} can't be read. Line {}: {why}", n + 1),
+    };
+    let mut lines = all.split(|byte| *byte == b'\n').enumerate();
+    let (_, first) = lines.next().expect("there's always one");
+    let mut start = match read_start(first, "song") {
+        Ok(start) => start,
+        Err(NotRead::Newer) => return Err(NotRead::Newer.into()),
+        Err(NotRead::Damaged(why)) => return Err(wrong(0, why)),
+    };
+    let mut read = || Ok((start.number("last")?, start.number("records")?, start.is_done()?));
+    let (last, count, ()) = read().map_err(|why| wrong(0, why))?;
+    let mut saved = vec![];
+    for (n, line) in lines.filter(|(_, line)| !line.is_empty()) {
+        saved.push(read_record(reader, line).map_err(|why| wrong(n, why))?);
+    }
+    // Records that are missing from the end would leave a song that's valid, but not this one.
+    if saved.len() as u64 != count {
+        let why = format!("it should have {count} records, and has {}", saved.len());
+        return Err(wrong(0, why));
+    }
+    let records = Records::from_saved(nodes, saved);
+    let records = records.map_err(|refusal| wrong(0, refusal.to_string()))?;
+    Ok((records, last))
+}
+
+fn read_numbers(all: &[u8]) -> Result<Numbers, String> {
+    let mut line = read_start(all, "numbers")?;
+    Ok(Numbers {
+        changes: line.number("changes")?,
+        ids: line.number("ids")?,
+    })
+}
+
+/// The history as it was found.
+struct Written {
+    /// The change it starts after, if its first line can be read.
+    after: Result<u64, String>,
+    /// Where its first line ends.
+    starts: usize,
+    /// Every whole line after that. Half a line at the end was never finished, so it isn't one of them.
+    lines: Vec<WrittenLine>,
+}
+
+struct WrittenLine {
+    /// Where it is in the file, with the end of the line.
+    at: Range<usize>,
+    /// The change, and the number of the one before it.
+    read: Result<(u64, Change), String>,
+}
+
+impl Written {
+    /// Refused only if it's from a newer dawai.
+    fn read(reader: &Reader, all: &[u8]) -> Result<Written, String> {
+        let mut at = 0;
+        let mut lines = all.split_inclusive(|byte| *byte == b'\n').map(|line| {
+            let from = at;
+            at += line.len();
+            (from..at, line)
+        });
+        let mut lines = lines.by_ref().filter(|(_, line)| line.ends_with(b"\n"));
+        let (starts, first) = lines.next().unwrap_or_default();
+        let after = match read_start(first, "history") {
+            Err(NotRead::Newer) => return Err(NotRead::Newer.into()),
+            Err(NotRead::Damaged(why)) => Err(why),
+            Ok(mut start) => start.number("after"),
+        };
+        let lines = lines.map(|(at, line)| WrittenLine {
+            at,
+            read: reader.change(line),
+        });
+        Ok(Written {
+            after,
+            lines: lines.collect(),
+            starts: starts.end,
+        })
+    }
+
+    fn changes(&self) -> impl Iterator<Item = (u64, &Change)> {
+        let read = self.lines.iter().filter_map(|line| line.read.as_ref().ok());
+        read.map(|(after, change)| (*after, change))
+    }
+
+    /// The largest numbers in the song and in anything that can be read.
+    fn highest(&self, records: &Records) -> Numbers {
+        let facts = self.changes().flat_map(|(_, change)| &change.facts);
+        let ids = facts.map(Fact::id).chain(records.iter().map(|(id, _)| id));
+        let after = self.after.as_ref().ok().copied();
+        let numbers = self.changes().map(|(after, change)| after.max(change.number));
+        Numbers {
+            changes: numbers.chain(after).max().unwrap_or(0),
+            ids: ids.map(Id::number).max().unwrap_or(0),
+        }
+    }
+
+    /// Finds where the song is in the history. From there it does what came later, and goes back through what came
+    /// before for as long as that fits. So what's kept is known to belong to this song, with nothing missing.
+    fn fits(&self, mut records: Records, last: u64) -> Fits {
+        let read = |n: usize| self.lines.get(n)?.read.as_ref().ok();
+        let count = self.lines.len();
+        // Right after the last change that's in the song, or right before the first that isn't.
+        let is_last = (0..count).find(|n| read(*n).is_some_and(|(_, c)| c.number == last));
+        let is_next = || (0..count).find(|n| read(*n).is_some_and(|(after, _)| *after == last));
+        let nothing = || (count == 0 && self.after == Ok(last)).then_some(0);
+        let Some(place) = is_last.map(|n| n + 1).or_else(is_next).or_else(nothing) else {
+            return Fits {
+                records,
+                keep: 0..0,
+                after: last,
+                whole: false,
+                lost: Lost::All,
+            };
+        };
+
+        let mut earlier = records.clone();
+        let (mut from, mut before) = (place, last);
+        while let Some((after, change)) = from.checked_sub(1).and_then(read)
+            && change.number == before
+            && *after < before
+            && earlier.go_back(&change.facts).is_ok()
+        {
+            (from, before) = (from - 1, *after);
+        }
+        let (mut to, mut newest) = (place, last);
+        while let Some((after, change)) = read(to)
+            && *after == newest
+            && change.number > newest
+            && records.apply(change.facts.clone()).is_ok()
+        {
+            (to, newest) = (to + 1, change.number);
+        }
+        let older = from > 0 || self.after.as_ref().is_ok_and(|after| *after != before);
+        let newer = to < count;
+        Fits {
+            records,
+            keep: from..to,
+            after: before,
+            // Losing only its first line loses nothing, but it has to have one.
+            whole: !older && !newer && self.after.is_ok(),
+            lost: Lost::Some { older, newer, newest },
+        }
+    }
+}
+
+/// How much of the history belongs to the song.
+struct Fits {
+    /// The song with every change that came after it was saved.
+    records: Records,
+    /// Which lines can be kept.
+    keep: Range<usize>,
+    /// The change before the first of those.
+    after: u64,
+    /// Whether that's all of them.
+    whole: bool,
+    lost: Lost,
+}
+
+enum Lost {
+    All,
+    Some {
+        older: bool,
+        newer: bool,
+        newest: u64,
+    },
+}
+
+impl Fits {
+    fn notes(&self, last: u64) -> Vec<String> {
+        const KEPT: &str = "What was there is kept in the song's folder.";
+        let after = self.after;
+        match self.lost {
+            Lost::All => vec![format!(
+                "The song's history can't be read, so nothing that was done before can be undone. The song is as it was saved after change {last}: anything from the minute after that is missing. {KEPT}"
+            )],
+            Lost::Some {
+                older,
+                newer,
+                newest,
+            } => {
+                let older = older.then(|| {
+                    format!("The oldest part of the song's history can't be read, so change {after} and what came before it can't be undone. The song itself is whole. {KEPT}")
+                });
+                let newer = newer.then(|| {
+                    format!("The end of the song's history can't be read, so what was done after change {newest} is missing. {KEPT}")
+                });
+                older.into_iter().chain(newer).collect()
+            }
+        }
+    }
+}

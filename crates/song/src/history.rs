@@ -4,10 +4,13 @@ use crate::sentence::Sides;
 use crate::value::Field;
 use crate::{Cause, Change, Fact, Id, Records, Refusal, Value, Why};
 use std::collections::HashMap;
+use std::sync::Arc;
 
 /// Every change, and for each record and field, the newest one to touch it.
 #[derive(Clone, Debug, Default)]
 pub(crate) struct History {
+    /// What was done up to this change isn't known any more. 0 if everything is.
+    after: u64,
     changes: Vec<Logged>,
     traces: HashMap<Id, Trace>,
     /// The change that undid each one, for as long as it's undone.
@@ -18,7 +21,8 @@ pub(crate) struct History {
 
 #[derive(Clone, Debug)]
 struct Logged {
-    change: Change,
+    /// Shared, so that handing it over to be saved costs nothing.
+    change: Arc<Change>,
     /// One for each of its facts.
     links: Vec<Link>,
 }
@@ -48,8 +52,15 @@ struct Trace {
 }
 
 impl History {
+    pub fn after(change: u64) -> History {
+        History {
+            after: change,
+            ..History::default()
+        }
+    }
+
     pub fn change(&self, number: u64) -> Option<&Change> {
-        self.logged(number).map(|l| &l.change)
+        self.logged(number).map(|l| &*l.change)
     }
 
     fn logged(&self, number: u64) -> Option<&Logged> {
@@ -60,7 +71,7 @@ impl History {
     }
 
     /// Every change after this number, oldest first.
-    pub fn since(&self, number: u64) -> impl DoubleEndedIterator<Item = &Change> {
+    pub fn since(&self, number: u64) -> impl DoubleEndedIterator<Item = &Arc<Change>> {
         let from = self.changes.partition_point(|l| l.change.number <= number);
         self.changes[from..].iter().map(|l| &l.change)
     }
@@ -154,7 +165,7 @@ impl History {
     }
 
     /// Adds a change that has just been done.
-    pub fn add(&mut self, change: Change) {
+    pub fn add(&mut self, change: Arc<Change>) {
         let number = change.number;
         // An undo's facts are those of what it undoes, turned round, from the last to the first.
         let mut undone = Vec::new();
@@ -217,6 +228,13 @@ impl History {
         }
     }
 
+    /// Whether every change of this group is still here. They're counted from 1.
+    pub fn has_all_of(&self, first: u64) -> bool {
+        let group = self.groups.get(&first).map_or(&[][..], |all| all);
+        let place = |number: &u64| Some(self.change(*number)?.group.as_ref()?.place);
+        (1..).zip(group).all(|(n, number)| place(number) == Some(n))
+    }
+
     /// Undoes these changes, except any that are undone already. Refuses if someone has changed the
     /// same thing since. Returns the ones it undid, newest first.
     pub fn undo(&self, draft: &mut Draft, targets: &[u64]) -> Result<Vec<u64>, Refusal> {
@@ -227,7 +245,12 @@ impl History {
         };
         let (mut undoes, mut facts, mut clashes) = (vec![], vec![], vec![]);
         for number in targets.iter().rev() {
-            let logged = self.logged(*number).ok_or_else(|| missing(*number))?;
+            let logged = self.logged(*number).ok_or_else(|| self.missing(*number))?;
+            let group = logged.change.group.as_ref();
+            if group.is_some_and(|group| !self.has_all_of(group.first)) {
+                let wrong = format!("change {number} is in a group that's partly too old");
+                return Err(Refusal::new(wrong, TOO_OLD).why(Why::NotThere));
+            }
             if self.undone_by.contains_key(number) {
                 continue;
             }
@@ -258,6 +281,16 @@ impl History {
         self.refuse(draft.records, undoing.left_behind(draft.records, &facts))?;
         self.refuse(draft.records, undoing.needs(draft.records, &facts))?;
         Ok(undoes)
+    }
+
+    fn missing(&self, number: u64) -> Refusal {
+        let refusal = if (1..=self.after).contains(&number) {
+            Refusal::new(format!("change {number} is too old to undo"), TOO_OLD)
+        } else {
+            let fix = "Look at the history for the changes there are";
+            Refusal::new(format!("{number} isn't a change to the song"), fix)
+        };
+        refusal.why(Why::NotThere)
     }
 
     /// Refuses if there are any clashes. The words are about the first, and the data about all.
@@ -335,13 +368,7 @@ struct Clash {
     change: u64,
 }
 
-fn missing(number: u64) -> Refusal {
-    Refusal::new(
-        format!("{number} isn't a change to the song"),
-        "Look at the history for the changes there are",
-    )
-    .why(Why::NotThere)
-}
+const TOO_OLD: &str = "The history doesn't go back that far. Change it back by hand";
 
 impl Trace {
     fn field(&self, field: Field) -> Option<Place> {
