@@ -132,6 +132,25 @@ fn the_same_plan_gives_the_same_sound() {
     assert!(differ > 47_000, "it isn't random");
 }
 
+/// Noise is spread over more pitches at a higher rate, so it has to be stronger to be as loud at each.
+#[test]
+fn noise_goes_by_the_rate_it_is_played_at() {
+    let first_block = |rate| {
+        let mut w = Write::default();
+        let noise = w.node("test_random", &[]);
+        let ready = Ready::new(w.plan(tempo(120.0), noise), rate).unwrap();
+        let mut sound = vec![];
+        let start = Start::at(Ticks(0));
+        render(ready, start, 32, |piece| sound.extend_from_slice(piece)).unwrap();
+        sound
+    };
+    let (usual, twice) = (first_block(48_000), first_block(96_000));
+    assert!(usual.iter().any(|x| x[0].abs() > 0.5));
+    for (usual, twice) in usual.iter().zip(&twice) {
+        near(twice[0], usual[0] * 2f32.sqrt(), 1e-5);
+    }
+}
+
 #[test]
 fn nothing_is_reserved_or_freed_while_playing() {
     let mut w = Write::default();
