@@ -31,13 +31,19 @@ impl Place {
     }
 
     fn names(&self) -> Vec<String> {
-        let all = fs::read_dir(&self.0).unwrap();
-        let mut names: Vec<_> = all
-            .map(|file| file.unwrap().file_name().into_string().unwrap())
-            .collect();
-        names.sort();
-        names
+        names(&self.0)
     }
+}
+
+/// What's in a folder, but for the files macOS puts beside ours on some disks, such as `._song.jsonl` on exFAT.
+fn names(folder: &Path) -> Vec<String> {
+    let all = fs::read_dir(folder).unwrap();
+    let mut names: Vec<_> = all
+        .map(|file| file.unwrap().file_name().into_string().unwrap())
+        .filter(|name| !name.starts_with("._"))
+        .collect();
+    names.sort();
+    names
 }
 
 impl Drop for Place {
@@ -149,7 +155,7 @@ fn the_other_apps_folders_are_refused() {
                 }
             }
         }
-        assert_eq!(fs::read_dir(&theirs).unwrap().count(), 1);
+        assert_eq!(names(&theirs).len(), 1);
         fs::remove_file(place.0.join("link")).unwrap();
         fs::rename(theirs.join("Morning.dawai"), place.song()).unwrap();
     }
