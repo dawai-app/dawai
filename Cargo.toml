@@ -10,6 +10,8 @@ edition = "2024"
 opt-level = 1
 [profile.dev.package.nodes]
 opt-level = 1
+[profile.dev.package.engine]
+opt-level = 1
 
 # Its random sessions take nine times as long without this.
 [profile.dev.package.song]

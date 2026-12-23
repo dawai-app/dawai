@@ -4,6 +4,8 @@ What's new in dawai, newest first.
 
 ## 2026-12-23
 
+- For building dawai: the first check in a new copy no longer runs out of time just from building everything for the first time. ([#235](https://github.com/dawai-app/dawai/pull/235))
+- The engine can now play a whole plan of sound and render it to a file. The first test render is a short made-up track, not yet something to judge. ([#234](https://github.com/dawai-app/dawai/pull/234))
 - For building dawai: one part of the full check runs its tests side by side, so it takes less time on the Mac. ([#231](https://github.com/dawai-app/dawai/pull/231))
 - For building dawai: every change to a song now has a plain sentence saying what it did, ready for the window and for saving. ([#226](https://github.com/dawai-app/dawai/pull/226))
 - For building dawai: measuring a sound now also gives its balance, brightness and width, with nothing shown on screen yet. ([#222](https://github.com/dawai-app/dawai/pull/222))
