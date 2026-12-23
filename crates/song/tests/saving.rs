@@ -69,6 +69,8 @@ struct Work {
     song: Song,
     /// The song after each change, by its number, and before the first.
     states: Vec<(u64, Song)>,
+    /// What nobody can make again, although nothing says any more that it was there: given out before the history.
+    gone: Vec<Id>,
 }
 
 impl Work {
@@ -81,13 +83,21 @@ impl Work {
             dice: Dice::new(seed.wrapping_mul(0xd1342543de82ef95)),
             states: vec![(0, song.clone())],
             song,
+            gone: vec![],
         }
     }
 
     /// The same, with a song that was already made before anyone saved it. Its history starts after that.
     fn on_a_made_song(seed: u64) -> Work {
         let mut work = Work::new(seed);
-        while work.states.len() < 6 {
+        let [unused, removed] = [(); 2].map(|()| work.song.new_id(Kind::Section));
+        let steps = [make(removed, "name=Gone at=0q"), Step::Remove(removed)];
+        for step in steps {
+            let done = work.song.edit(vec![step], by("person")).unwrap();
+            work.states.push((done.unwrap(), work.song.clone()));
+        }
+        // Edits, groups, undos and cues.
+        while work.states.len() < 20 {
             work.work();
         }
         let (song, last) = made_before(work.song);
@@ -95,6 +105,7 @@ impl Work {
             dice: work.dice,
             states: vec![(last, song.clone())],
             song,
+            gone: vec![unused, removed],
         }
     }
 
@@ -227,6 +238,15 @@ fn opens(work: &Work, says: Says, disk: Pretend, torn: bool) {
     is_same(work.after(last), &song);
     // Something that's written out of order leaves more than half a line, and that's told.
     assert!(notes.is_empty() || torn, "{notes:?}");
+    // Nothing from before its history can be undone, or made again.
+    for id in &work.gone {
+        let refusal = song.edit(vec![make(*id, "name=Gone at=0q")], by("person"));
+        let wrong = refusal.unwrap_err().wrong;
+        assert!(wrong.contains("used before"), "{wrong}");
+        let refusal = song.undo(work.states[0].0, by("person"));
+        let wrong = refusal.unwrap_err().wrong;
+        assert!(wrong.contains("too old"), "{wrong}");
+    }
     // No number is given out twice.
     let given = (song.new_number(), song.new_id(Kind::Note).number());
     assert!(given.0 > says.given.0 && given.1 > says.given.1, "{says:?}");
