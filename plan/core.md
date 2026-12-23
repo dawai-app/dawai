@@ -89,7 +89,7 @@ Each says who did it. If a player did, it also says who started that player, so 
 
 **Players.** One runs for each clip or setting, and starting another there stops the first. Any number can run on the whole song: for each track or setting, the newest that gives something for it is the one that's heard. A clip's own player wins over the song's, and a setting's own over both. If two clips' players set the same setting, the newest wins. Newest means started last: changing a running player's code doesn't move it up.
 
-- **One that isn't ready in time is late.** What's written plays for that loop, and no other player steps in. Three in a row stops it.
+- **One that isn't ready in time is late.** What's written plays for that loop, and no other player steps in. For a player on the whole song, that's only the tracks and settings it gave something for in its last loop. So a late drum player never silences someone else's bass player. In its first loop there are none. Three in a row stops it.
 - **One that fails is stopped at once,** and so is one that hits its limit on time or memory, such as code that never ends.
 - **When a player leaves something out, or is stopped or failed,** the next one in that order is heard, or what's written if there's none.
 
