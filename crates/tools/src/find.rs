@@ -586,11 +586,9 @@ It plays notes, so it goes in a Notes box (notes).
                 continue;
             }
             let mut words = node.about.split_whitespace();
-            let found = words.find_map(|word| {
-                let found = things.search(word);
-                (!found.items.is_empty()).then_some(found)
-            });
-            let found = found.unwrap();
+            let is_small = |word: &str| ["a", "an", "the", "for", "in"].contains(&word);
+            let first = words.find(|word| !is_small(&word.to_lowercase()));
+            let found = things.search(first.unwrap());
             assert!(
                 found.items.iter().any(|item| item.id == node.id),
                 "{}",
