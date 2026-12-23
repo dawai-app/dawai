@@ -1,0 +1,254 @@
+use super::*;
+use crate::test_song::{Made, Small, quarters, small};
+use song::Step;
+
+fn found(made: &Made, name: &str) -> Id {
+    let thing = Names::new(made.song().records()).find(name);
+    let thing = thing.unwrap_or_else(|no| panic!("{name}: {no}"));
+    assert_eq!(thing.part, None, "{name}");
+    thing.id
+}
+
+fn refused(made: &Made, name: &str) -> String {
+    let thing = Names::new(made.song().records()).find(name);
+    thing.unwrap_err().to_string()
+}
+
+#[test]
+fn every_way_to_name_a_thing() {
+    let song = small();
+    let Small { made, bass, .. } = &song;
+    for (name, id) in [
+        ("bass", *bass),
+        (" BASS ", *bass),
+        ("Row 1", song.row),
+        ("energy", song.energy),
+        ("bass/filter", song.filter),
+        ("bass / Filter", song.filter),
+        ("bass/voice/filter", song.filter),
+        ("bass/answer", song.answer),
+        ("bass/Idea", song.idea),
+        ("bass@1", song.answer),
+        ("bass@1|1", song.answer),
+        // It starts in bar 1 and still plays in bar 8.
+        ("bass@8", song.answer),
+        ("song", Id::SONG),
+        ("main", Id::MAIN),
+        ("Master", Id::MAIN),
+    ] {
+        assert_eq!(found(made, name), id, "{name}");
+    }
+    assert_eq!(found(made, "section@5").kind(), Kind::Section);
+    assert_eq!(found(made, "tempo@1").kind(), Kind::Tempo);
+    assert_eq!(found(made, "signature@1").kind(), Kind::Signature);
+}
+
+#[test]
+fn an_id_always_works() {
+    let song = small();
+    let records = song.made.song().records();
+    for (id, _) in records.iter() {
+        assert_eq!(found(&song.made, &id.to_string()), id);
+    }
+    // Also after its track, but not after another.
+    assert_eq!(found(&song.made, &format!("bass/{}", song.filter)), song.filter);
+    let no = refused(&song.made, &format!("pads/{}", song.filter));
+    assert!(no.starts_with("There's no"), "{no}");
+}
+
+#[test]
+fn every_part_of_a_thing() {
+    let song = small();
+    let names = Names::new(song.made.song().records());
+    let own = |part| song.made.own(song.bass, part);
+    let tempo = found(&song.made, "tempo@1");
+    let signature = found(&song.made, "signature@1");
+    for (name, id, part) in [
+        ("bass/filter.cutoff", song.filter, Of::Setting("cutoff")),
+        ("bass/filter.on", song.filter, Of::Field("on")),
+        ("bass.level", own(Part::Level), Of::Setting("level")),
+        ("bass.pan", own(Part::Level), Of::Setting("pan")),
+        ("BASS.Mute", own(Part::Mute), Of::Setting("mute")),
+        ("bass.name", song.bass, Of::Field("name")),
+        ("bass.colour", song.bass, Of::Field("colour")),
+        ("bass/voice.rows", song.voice, Of::List("rows")),
+        ("energy.value", song.energy, Of::Setting("value")),
+        ("song.tempo", tempo, Of::Field("bpm")),
+        ("song.signature", signature, Of::Signature),
+        ("song.key", Id::SONG, Of::Field("key")),
+        ("bass@1.for", song.answer, Of::Field("for")),
+        ("bass@1|1.loop", song.answer, Of::Field("loop")),
+        ("bass/idea.signature", song.idea, Of::Signature),
+        ("bass/answer.from", song.answer, Of::Field("from")),
+    ] {
+        let part = Some(part);
+        assert_eq!(names.find(name), Ok(Thing { id, part }), "{name}");
+    }
+    let no = refused(&song.made, "bass/filter.cutof");
+    let says = "Bass/Filter has no \"cutof\". It has kind, cutoff, is, name, on, x, y.";
+    assert_eq!(no, says);
+    // What something belongs to can't be named.
+    assert!(refused(&song.made, "bass/filter.in").contains("has no \"in\""));
+}
+
+#[test]
+fn a_name_that_fits_two_things_lists_both() {
+    let mut song = small();
+    let made = &mut song.made;
+    let row = made.make(Kind::Row, [("name", "bass".into()), ("order", 2.0.into())]);
+    let says = format!(
+        "\"Bass\" could be two things. Use the id of one: the track Bass ({}), the row bass ({row}).",
+        song.bass
+    );
+    assert_eq!(refused(made, "Bass"), says);
+    // And both can still be told apart.
+    let names = Names::new(made.song().records());
+    assert_eq!(names.name(row), row.to_string());
+    assert_eq!(found(made, &names.name(song.filter)), song.filter);
+
+    let second = made.node(song.bass, "filter", "FILTER");
+    let no = refused(made, &format!("{}/filter", song.bass));
+    assert!(no.contains(&format!("the filter Filter ({}) in Voice", song.filter)), "{no}");
+    assert!(no.contains(&format!("the filter FILTER ({second})")), "{no}");
+}
+
+#[test]
+fn clips_with_one_name() {
+    let mut song = small();
+    let made = &mut song.made;
+    let later = made.clip(song.bass, "Answer", 32.0, 16.0, 16.0);
+    let no = refused(made, "bass/answer");
+    assert!(no.contains(&format!("the clip Answer ({later}) at 9|1")), "{no}");
+    let names = Names::new(made.song().records());
+    assert_eq!(names.name(later), "Bass@9");
+    // Once one is in the grid, that's the one.
+    let grid = made.grid_clip(song.bass, "Hook", song.row);
+    made.edit(vec![Step::Remove(song.idea)], "Robin");
+    made.set(grid, "name", "Answer", "Robin");
+    assert_eq!(found(made, "bass/answer"), grid);
+    let names = Names::new(made.song().records());
+    assert_eq!(names.name(grid), "Bass/Answer");
+    assert_eq!(names.name(song.answer), "Bass@1");
+}
+
+#[test]
+fn two_clips_in_one_bar() {
+    let mut song = small();
+    let made = &mut song.made;
+    let first = made.clip(song.bass, "a", 64.0, 2.0, 2.0);
+    let second = made.clip(song.bass, "b", 66.0, 1.5, 2.0);
+    let no = refused(made, "bass@17");
+    assert!(no.starts_with("\"bass@17\" could be two things"), "{no}");
+    assert_eq!(found(made, "bass@17|1"), first);
+    assert_eq!(found(made, "bass@17|3"), second);
+    // A place with a dot in it, and a part after that.
+    let third = made.clip(song.bass, "c", 67.5, 0.5, 2.0);
+    assert_eq!(found(made, "bass@17|4.5"), third);
+    let names = Names::new(made.song().records());
+    let part = Some(Of::Field("for"));
+    assert_eq!(names.find("bass@17|4.5.for"), Ok(Thing { id: third, part }));
+    let no = refused(made, "bass@30");
+    assert!(no.starts_with("Bass has no clip on the timeline at 30"), "{no}");
+}
+
+#[test]
+fn slices_go_by_their_number() {
+    let mut song = small();
+    let made = &mut song.made;
+    let sample = made.make(
+        Kind::Sample,
+        [
+            ("name", "break".into()),
+            ("file", "a.wav".into()),
+            ("rate", 48_000i64.into()),
+            ("frames", 1_000i64.into()),
+            ("channels", 2i64.into()),
+        ],
+    );
+    let mut slice = |at: i64| {
+        let fields = [
+            ("in", sample.into()),
+            ("list", "slices".into()),
+            ("set.at", at.into()),
+        ];
+        made.make(Kind::Entry, fields)
+    };
+    let (late, early) = (slice(500), slice(0));
+    assert_eq!(found(made, "break/1"), early);
+    assert_eq!(found(made, "break/2"), late);
+    assert_eq!(
+        refused(made, "break/3"),
+        "There's no slice \"3\" of break. It has 2 slices: break/1 to break/2."
+    );
+    assert!(refused(made, "break/0").starts_with("There's no slice"));
+}
+
+#[test]
+fn what_is_not_there_lists_what_is() {
+    let song = small();
+    assert_eq!(
+        refused(&song.made, "drums"),
+        "There's nothing called \"drums\". There's Bass, Pads, Reverb, Master, Energy, Row 1."
+    );
+    assert_eq!(
+        refused(&song.made, "filter"),
+        "There's nothing called \"filter\". On a track there's Bass/Filter, Pads/Filter."
+    );
+    let no = refused(&song.made, "pads/answer");
+    assert!(no.starts_with("There's no \"answer\" on Pads. It has Pads/"), "{no}");
+    assert!(refused(&song.made, "n999").starts_with("There's no n999 in the song"));
+    assert!(refused(&song.made, "").starts_with("There's nothing called"));
+    assert!(refused(&song.made, "energy/x").contains("isn't a track"));
+    assert!(refused(&song.made, "energy@1").contains("isn't a track"));
+    assert!(refused(&song.made, "section@2").starts_with("No section starts at 2. There's section@5"));
+}
+
+#[test]
+fn a_name_dawai_uses_means_dawais() {
+    let mut song = small();
+    let made = &mut song.made;
+    let odd = [
+        "song", "main", "t3", "a/b", "x.y", "me@9", "4|4", "tempo", "", "n12", "two\u{a0}words",
+    ];
+    let tracks: Vec<Id> = odd.iter().map(|name| made.track(name, 9.0)).collect();
+    assert_eq!(found(made, "song"), Id::SONG);
+    assert_eq!(found(made, "main"), Id::MAIN);
+    let names = Names::new(made.song().records());
+    for (track, name) in tracks.iter().zip(odd) {
+        let said = names.name(*track);
+        assert_eq!(found(made, &said), *track, "{name} is called {said}");
+    }
+    assert_eq!(found(made, "two words"), tracks[10]);
+}
+
+/// Whatever is in the song, the name a reply gives for a thing finds that thing.
+#[test]
+fn every_name_finds_its_thing_again() {
+    let mut dice = song::random::Dice::new(3);
+    for _ in 0..30 {
+        let mut made = Made::new();
+        let some = ["a", "A", "b", "t9", "x/y", "Level"];
+        let row = made.make(Kind::Row, [("name", "a".into()), ("order", 1.0.into())]);
+        for n in 0..4 {
+            let mut name = || dice.pick(some).unwrap();
+            let track = made.track(name(), f64::from(n));
+            for _ in 0..3 {
+                made.node(track, "filter", name());
+            }
+            made.grid_clip(track, name(), row);
+            for at in [0.0, 2.0, 7.0] {
+                made.clip(track, name(), at, 2.0, 2.0);
+            }
+            let macros = made.node(Id::SONG, "macro", name());
+            assert_eq!(found(&made, &macros.to_string()), macros);
+        }
+        for at in [0.0, 1.0, 16.0] {
+            made.make(Kind::Section, [("name", "a".into()), ("at", quarters(at))]);
+        }
+        let names = Names::new(made.song().records());
+        for (id, _) in made.song().records().iter() {
+            let name = names.name(id);
+            assert_eq!(found(&made, &name), id, "{name}");
+        }
+    }
+}

@@ -5,6 +5,9 @@ use song::{Id, Kind, Record, Records, Value, note_name, read_note_name};
 use std::collections::HashMap;
 use time::{BarBeat, SignatureChange, TICKS_PER_QUARTER, TempoChange, Ticks, TimeMap};
 
+#[cfg(test)]
+mod tests;
+
 /// What a note's velocity is when nobody says.
 pub const VELOCITY: i64 = 96;
 

@@ -7,6 +7,9 @@ use song::{Id, Kind, Part, Record, Records};
 use std::collections::HashMap;
 use time::Ticks;
 
+#[cfg(test)]
+mod tests;
+
 /// These go by the bar they start at, such as `section@33`.
 const BY_BAR: [Kind; 3] = [Kind::Section, Kind::Tempo, Kind::Signature];
 

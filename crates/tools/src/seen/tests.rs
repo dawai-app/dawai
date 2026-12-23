@@ -1,0 +1,168 @@
+use super::*;
+use crate::test_song::{Small, by, small, who};
+use song::Step;
+
+const CUTOFF: &str = "set.cutoff";
+
+struct Told {
+    song: Small,
+    seen: Seen,
+}
+
+fn told() -> Told {
+    let song = small();
+    let seen = Seen::from_now(song.made.song());
+    Told { song, seen }
+}
+
+impl Told {
+    fn news(&self) -> Vec<u64> {
+        let news = self.seen.news(self.song.made.song(), &who("me"));
+        news.iter().map(|change| change.number).collect()
+    }
+
+    fn unseen(&self, id: Id, field: &str) -> Option<u64> {
+        let change = self.seen.unseen(self.song.made.song(), &who("me"), id, field);
+        change.map(|change| change.number)
+    }
+
+    fn unseen_in(&self, id: Id) -> Option<u64> {
+        let change = self.seen.unseen_in(self.song.made.song(), &who("me"), id);
+        change.map(|change| change.number)
+    }
+}
+
+#[test]
+fn a_new_agent_has_seen_everything_so_far() {
+    let mut told = told();
+    assert!(told.news().is_empty());
+    let filter = told.song.filter;
+    assert_eq!(told.unseen(filter, CUTOFF), None);
+    assert_eq!(told.unseen_in(told.song.bass), None);
+    let one = told.song.made.set(filter, CUTOFF, 400.0, "Robin");
+    assert_eq!(told.news(), [one]);
+    assert_eq!(told.unseen(filter, CUTOFF), Some(one));
+    // Another setting of the same node, and another track, are as they were.
+    assert_eq!(told.unseen(filter, "set.kind"), None);
+    assert_eq!(told.unseen_in(told.song.bass), Some(one));
+    assert_eq!(told.unseen_in(told.song.energy), None);
+}
+
+#[test]
+fn its_own_changes_are_never_news() {
+    let mut told = told();
+    let filter = told.song.filter;
+    let robin = told.song.made.set(filter, CUTOFF, 400.0, "Robin");
+    told.song.made.set(filter, CUTOFF, 500.0, "me");
+    assert_eq!(told.news(), [robin]);
+    assert_eq!(told.unseen(filter, CUTOFF), None);
+}
+
+#[test]
+fn listing_counts_up_to_the_last_one_listed() {
+    let mut told = told();
+    let (filter, answer) = (told.song.filter, told.song.answer);
+    let first = told.song.made.set(filter, CUTOFF, 400.0, "Robin");
+    let second = told.song.made.set(answer, "name", "Hook", "Robin");
+    told.seen.has_listed(first);
+    assert_eq!(told.news(), [second]);
+    assert_eq!(told.unseen(filter, CUTOFF), None);
+    assert_eq!(told.unseen(answer, "name"), Some(second));
+    told.seen.has_listed_all(told.song.made.song());
+    assert!(told.news().is_empty());
+    assert_eq!(told.unseen(answer, "name"), None);
+}
+
+#[test]
+fn showing_one_thing_never_hides_another() {
+    let mut told = told();
+    let (filter, answer) = (told.song.filter, told.song.answer);
+    let first = told.song.made.set(filter, CUTOFF, 400.0, "Robin");
+    let second = told.song.made.set(answer, "name", "Hook", "Robin");
+    let shown = Shown {
+        records: vec![answer],
+        fields: vec![(filter, "set.kind".into())],
+    };
+    told.seen.has_shown(told.song.made.song(), shown);
+    assert_eq!(told.unseen(answer, "name"), None);
+    assert_eq!(told.unseen(filter, CUTOFF), Some(first));
+    // It's still told of both.
+    assert_eq!(told.news(), [first, second]);
+    let shown = Shown {
+        records: vec![],
+        fields: vec![(filter, CUTOFF.into())],
+    };
+    told.seen.has_shown(told.song.made.song(), shown);
+    assert_eq!(told.unseen(filter, CUTOFF), None);
+    // And if it changes again after that, it isn't seen.
+    let third = told.song.made.set(filter, CUTOFF, 600.0, "Robin");
+    assert_eq!(told.unseen(filter, CUTOFF), Some(third));
+}
+
+#[test]
+fn taking_something_away_counts_what_others_put_in_it() {
+    let mut told = told();
+    let answer = told.song.answer;
+    let note = told.song.made.note(answer, 6.0, 48); // by Robin
+    let made = told.song.made.song().made_by(note).unwrap().number;
+    assert_eq!(told.unseen(answer, "name"), None);
+    assert_eq!(told.unseen_in(answer), Some(made));
+    // Seeing the clip's own line isn't enough. The note has to have been shown.
+    let mut show = |told: &mut Told, id| {
+        let records = vec![id];
+        let shown = Shown {
+            records,
+            ..Shown::default()
+        };
+        told.seen.has_shown(told.song.made.song(), shown);
+    };
+    show(&mut told, answer);
+    assert_eq!(told.unseen_in(answer), Some(made));
+    show(&mut told, note);
+    assert_eq!(told.unseen_in(answer), None);
+}
+
+#[test]
+fn two_agents_each_see_what_the_other_did() {
+    let mut told = told();
+    let other = Seen::from_now(told.song.made.song());
+    let filter = told.song.filter;
+    let mine = told.song.made.set(filter, CUTOFF, 400.0, "me");
+    let theirs = told.song.made.set(filter, "set.kind", "High", "other");
+    let song = told.song.made.song();
+    let numbers = |changes: Vec<&Change>| changes.iter().map(|c| c.number).collect::<Vec<_>>();
+    assert_eq!(told.news(), [theirs]);
+    assert_eq!(numbers(other.news(song, &who("other"))), [mine]);
+}
+
+#[test]
+fn an_agent_that_comes_back_after_a_restart_misses_nothing() {
+    let mut told = told();
+    let kept = told.seen.listed();
+    let filter = told.song.filter;
+    // The thing was shown before the restart, but only the number is kept.
+    let shown = Shown {
+        records: vec![filter],
+        ..Shown::default()
+    };
+    let before = told.song.made.set(filter, CUTOFF, 400.0, "Robin");
+    told.seen.has_shown(told.song.made.song(), shown);
+    assert_eq!(told.unseen(filter, CUTOFF), None);
+    told.seen = Seen::up_to(kept);
+    let after = told.song.made.set(told.song.answer, "name", "Hook", "Robin");
+    assert_eq!(told.news(), [before, after]);
+    assert_eq!(told.unseen(filter, CUTOFF), Some(before));
+}
+
+#[test]
+fn an_undo_by_someone_else_is_news_too() {
+    let mut told = told();
+    let filter = told.song.filter;
+    let mine = told.song.made.set(filter, CUTOFF, 400.0, "me");
+    let ask = stage::Ask::person(by("Robin"));
+    let undo = told.song.made.stage.undo(mine, ask).unwrap().number;
+    assert_eq!(told.news(), [undo]);
+    assert_eq!(told.unseen(filter, CUTOFF), Some(undo));
+    told.song.made.edit(vec![Step::set(filter, CUTOFF, 90.0)], "me");
+    assert_eq!(told.unseen(filter, CUTOFF), None);
+}

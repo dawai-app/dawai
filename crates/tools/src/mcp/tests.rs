@@ -1,5 +1,5 @@
 use super::*;
-use crate::{Dawai, Job, Playback, Someone};
+use crate::{Dawai, Job, Playback, Seen, Someone};
 use song::{Nodes, Song, Who};
 use stage::Stage;
 use std::sync::{Arc, Mutex};
@@ -35,6 +35,12 @@ impl Dawai for Stand {
             is_person: false,
         });
     }
+
+    fn take_seen(&mut self, _: &Who) -> Option<Seen> {
+        None
+    }
+
+    fn keep_seen(&mut self, _: &Who, _: Seen) {}
 }
 
 fn desk() -> (Desk, Arc<Mutex<Stand>>) {

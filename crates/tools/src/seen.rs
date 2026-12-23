@@ -3,6 +3,9 @@
 use song::{Change, Id, Song, Who};
 use std::collections::HashMap;
 
+#[cfg(test)]
+mod tests;
+
 /// What one agent has seen of one song.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Seen {
