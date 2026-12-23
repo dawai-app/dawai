@@ -12,12 +12,13 @@ Each is a crate in `crates/`. A check fails if one uses something that isn't in 
 | `kit` | Everything a node file may use, and how a node is described | – |
 | `nodes` | One file per node | kit |
 | `measure` | Numbers about sound, from plain audio and plain notes | – |
+| `sound-files` | Reads and writes sound files | – |
 | `players` | Runs a player's code within its limits | time |
 | `song` | Records, one kind of change, undo, saving, what's valid | time |
 | `note-tools` | Swing, transpose and so on, one file each | song, time |
 | `engine` | Plays a plan | kit, time |
 | `translator` | Turns the song into a plan, and speaks to the engine in the song's words | song, engine, kit, time |
-| `stage` | Who is here, when changes land, private tries, performing, hearing | song, translator, measure, players, note-tools, time |
+| `stage` | Who is here, when changes land, private tries, performing, hearing | song, translator, measure, sound-files, players, note-tools, time |
 | `tools` | The seven tools: text in, text out | stage, song, time |
 | `link` | The window's connection | stage, song, time |
 | `mac` | The Mac's sound device | engine |
@@ -67,10 +68,17 @@ This is beside the song, never saved in it, undone or exported:
 - which players are running, stopped, late or failed
 - nodes that failed and were switched off
 
+Each says who did it. If a player did, it also says who started that player, so Stop agents finds it.
+
+**What each track plays is handed to the translator:** the timeline, a clip and when it began, or nothing. It never works that out itself. So playing live, `hear` and export are the same code with a different list.
+
 **What a setting is set to,** first that applies: a hand, a ramp, a player, the playing clip's curve, the arrangement's curve, the stored value. Then everything that adds to it is added, and the result is kept in range.
 
-- Turning a knob is an edit to the stored value. If a curve or ramp is moving that setting, the hand also holds it, until someone gives it back or presses "Back to the song". Undoing the edit gives it back too.
+- Turning a knob is an edit to the stored value. If a curve, a ramp or a player is moving that setting, the hand also holds it, until someone gives it back or presses "Back to the song". Undoing the edit ends the hand's hold, if it still has one. A ramp that has taken over since carries on.
 - Grabbing a ramp ends it there, with no jump. A finished or stopped ramp holds its value.
+- **Taking a knob ends every ramp already asked for on that setting,** waiting ones too, and whoever asked is told. So a ramp never pulls a knob away from someone who took it later. A ramp asked for after the hand has let go takes over. One asked for while the hand is still on the knob is refused. A ramp always starts from where the setting is at that moment, so one that's waiting still comes if the setting is given back first.
+- Taking a knob also takes that setting out of any "give back" that's still waiting.
+- While a hand is on a knob, only that person can give it back. Someone else naming it is refused. Giving everything back leaves it out, and says so.
 - An agent's edit to a setting a curve is moving changes the stored value and doesn't take over. The reply says the curve is hiding it.
 - While dragging, values are heard at once and the edit is made on release. If the window dies, the last value becomes the edit.
 - Recording writes only while a knob is held: into the curve moving that setting; if there's none, the launched clip's, for a setting on its track; otherwise the arrangement's. One pass, from record on to off, is one group.
@@ -91,12 +99,15 @@ One numbered stream of edits, performing and landings, which the window, `look` 
 
 - One audio thread, blocks of 32 samples. The plan keeps tracks apart, so more threads can come later.
 - A new plan is built away from the audio thread and swapped in. A node that's in both plans keeps what it remembers.
+- **When a plan is swapped in, notes and settings change on the exact sample.** Nodes and sound cables come and go at the start of that block, up to 0.7 ms early, and what's already sounding fades over 5 ms so nothing clicks. Something new that starts from silence doesn't fade, so a new drum track's first hit is whole. When something inside a Notes box changes, notes already sounding finish as they were, and new ones use the new patch.
 - **Every position is worked out from ticks,** never by adding up. So a loop is as exact after ten hours as at the start.
 - Nothing is reserved or freed on the audio thread, and nothing there waits.
 - **Delay is evened out wherever sounds meet:** inside a patch, at sends, at the final mix and at triggers. Adding or removing a node that delays moves other tracks by a few milliseconds. That's the one case where an edit elsewhere touches them, so they slide to the new timing over about a second. The mixing architect tried both ways: a crossfade was audible, and the slide changed the pitch by 2 cents.
-- A node that gives something that isn't a number, or fails, is switched off, and sound passes round it. `cue` turns it back on.
+- A node that gives something that isn't a number, or fails, is switched off, and sound passes round it, just as late as before. `cue` turns it back on.
+- **Every sound cable that leaves a track for another can be shut and opened at once,** without a new plan, fading over 10 ms. That's how soloing works. The engine isn't told why.
+- It gives each track's peak and energy at its `out`, with the time in the sound they belong to, about 60 times a second. The window draws meters from them, and any can be dropped.
 - Notes end at the end of their clip or loop. Starting partway through a held note plays the rest of it. On stop or a jump, notes are let go and echoes ring out.
-- **There's one offline render,** through the same code. It takes the song or a try, what plays, where to listen (many places in one pass), a run-in and what to do with the tail. It hands sound over in pieces, reports progress and can be cancelled. Export, stems, `hear` and "turn into a sample" all use it.
+- **There's one offline render,** through the same code. It takes the song or a try, what plays, where to listen (many places in one pass), the sample rate, a run-in and what to do with the tail. It hands sound over in pieces, gives the notes each track played, reports progress and can be cancelled. Export, stems, `hear` and "turn into a sample" all use it.
 - Anything random is worked out from the node, the note and the position, so a render is the same every time.
 
 ## Built so it can be tested
@@ -114,5 +125,6 @@ One numbered stream of edits, performing and landings, which the window, `look` 
 ## Not proven yet
 
 - Landing with real sound: the test had no engine.
+- Fading nodes and cables in and out, and old notes finishing beside new ones.
 - Whether another app ever uses port 7373 on the owner's Mac. Nothing did when the Tester looked, on 23 December 2026, and neither folder existed yet.
 - Speed with a full-sized song, in the real engine.
