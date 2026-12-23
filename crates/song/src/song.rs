@@ -94,6 +94,14 @@ impl Change {
     }
 }
 
+/// What a change is to whoever made it: something new, going back over what they did, or doing that again.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Course {
+    New,
+    Back,
+    Again,
+}
+
 /// A song and everything that was done to it.
 ///
 /// ```
@@ -396,6 +404,45 @@ impl Song {
         self.change(self.history.last_there(id))
     }
 
+    /// Which of their own changes this person's next undo takes back, and which the next redo.
+    ///
+    /// Taking back what someone else did is something they did themselves, like an edit. Only undoing their own is
+    /// going back, and bringing that back again is a redo. Nothing is left to redo once they've done something new.
+    pub fn next_undo(&self, who: &Who) -> (Option<u64>, Option<u64>) {
+        let own = self.since(0).rev().filter(|c| c.by.who == *who);
+        let (mut undo, mut redo, mut new) = (None, None, false);
+        for change in own {
+            let counts = self.undone_by(change.number).is_none();
+            match self.course(change) {
+                Course::Back if counts && !new => redo = redo.or(Some(change.number)),
+                Course::Back => {}
+                Course::Again | Course::New if counts => undo = undo.or(Some(change.number)),
+                Course::Again | Course::New => {}
+            }
+            new |= self.course(change) == Course::New;
+            if undo.is_some() && (new || redo.is_some()) {
+                break;
+            }
+        }
+        (undo, redo)
+    }
+
+    fn course<'a>(&'a self, mut change: &'a Change) -> Course {
+        let who = &change.by.who;
+        let mut back = 0;
+        while let Some(undone) = change.undoes.first().and_then(|n| self.change(*n))
+            && undone.by.who == *who
+        {
+            back += 1;
+            change = undone;
+        }
+        match back {
+            0 => Course::New,
+            n if n % 2 == 1 => Course::Back,
+            _ => Course::Again,
+        }
+    }
+
     /// The change that undid this one, if it's undone now.
     pub fn undone_by(&self, number: u64) -> Option<u64> {
         self.history.undone_by(number)
@@ -507,6 +554,10 @@ impl Song {
 
     /// Ids are never used again, even after an undo.
     fn check_new(&self, id: Id) -> Result<(), Refusal> {
+        if id.kind() == Kind::Song {
+            let refusal = Refusal::new("there's only ever one song", "Change that one instead");
+            return Err(refusal.on(id));
+        }
         let wrong = if self.records.get(id).is_some() {
             "it's already there"
         } else if self.history.was_ever_there(id) || id.number() < self.first_new {

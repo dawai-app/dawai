@@ -2,6 +2,12 @@
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::Relaxed};
 use std::time::Duration;
 
+/// -100 dB. An echo gets ever quieter, and nobody hears it below this.
+pub(crate) const SILENT: f32 = 0.000_01;
+
+/// How many tenths of a second are measured one by one after each Play.
+pub const TENTHS: usize = 20;
+
 /// Only one callback runs at a time, so only one thread writes most of these. They can be read at any moment, each by
 /// itself.
 #[derive(Default)]
@@ -13,7 +19,11 @@ pub struct Counts {
     dropouts: AtomicU64,
     /// A device is open, and the song waits for it to run evenly.
     waiting: AtomicBool,
-    /// Those of the dropouts and overloads that came while it waited.
+    /// Something plays, and isn't waiting.
+    plays: AtomicBool,
+    /// How long the song has been silent, in billionths of a second.
+    quiet: AtomicU64,
+    /// Those of the dropouts and overloads that came while nothing played.
     early_dropouts: AtomicU64,
     early_overloads: AtomicU64,
     /// Whether the device tells us of overloads at all.
@@ -23,9 +33,12 @@ pub struct Counts {
     /// How long it took, and how long it could have, in billionths of a second. Both in one, so they belong together.
     longest: AtomicU64,
     memory: AtomicU64,
-    /// These two are an f32's bits.
+    /// These are an f32's bits.
     song: AtomicU32,
+    would: AtomicU32,
     out: AtomicU32,
+    /// See [`Numbers::after_play`].
+    after_play: [AtomicU32; TENTHS],
 }
 
 /// All of it so far.
@@ -42,8 +55,8 @@ pub struct Numbers {
     /// How often the Mac itself said that sound didn't come in time. The same fault can be in both. Nothing if it
     /// doesn't say.
     pub overloads: Option<u64>,
-    /// Those of the dropouts and overloads that came before the song began. Nobody can hear them, because the device
-    /// was only getting silence.
+    /// Those of the dropouts and overloads that came before a song began, or with none to play. Nobody can hear them,
+    /// because the device was only getting silence.
     pub early_dropouts: u64,
     pub early_overloads: Option<u64>,
     /// How many callbacks took longer than the sound they gave lasts.
@@ -54,8 +67,12 @@ pub struct Numbers {
     pub memory: Option<u64>,
     /// The loudest sample of the song, before it was muted. 1 is the most a device can play.
     pub song: f32,
+    /// The loudest sample the device was given, or would have been if it weren't muted.
+    pub would: f32,
     /// The loudest sample the device was given.
     pub out: f32,
+    /// As `would`, but only of the player that was handed over last: in each tenth of a second, from its first sample.
+    pub after_play: [f32; TENTHS],
 }
 
 /// The callback that used up most of the time it had.
@@ -75,6 +92,7 @@ pub(crate) struct Done {
     pub early: bool,
     pub memory: u64,
     pub song: f32,
+    pub would: f32,
     pub out: f32,
 }
 
@@ -86,7 +104,7 @@ impl Counts {
 
     /// It does say so. Fine on any thread.
     pub fn overload(&self) {
-        let early = self.waiting.load(Relaxed);
+        let early = !self.plays.load(Relaxed);
         self.early_overloads.fetch_add(early as u64, Relaxed);
         self.overloads.fetch_add(1, Relaxed);
     }
@@ -102,6 +120,8 @@ impl Counts {
     /// A device is about to be opened, and the song waits for it.
     pub(crate) fn waits(&self) {
         self.waiting.store(true, Relaxed);
+        self.plays.store(false, Relaxed);
+        self.heard_now();
     }
 
     pub(crate) fn begins(&self) {
@@ -110,6 +130,21 @@ impl Counts {
 
     pub(crate) fn is_waiting(&self) -> bool {
         self.waiting.load(Relaxed)
+    }
+
+    /// Whether a song is playing on the device from now on.
+    pub(crate) fn plays(&self, plays: bool) {
+        self.plays.store(plays, Relaxed);
+    }
+
+    /// How long it's been since there was anything to hear, muted or not.
+    pub(crate) fn quiet(&self) -> Duration {
+        Duration::from_nanos(self.quiet.load(Relaxed))
+    }
+
+    /// As if there had been something just now.
+    pub(crate) fn heard_now(&self) {
+        self.quiet.store(0, Relaxed);
     }
 
     pub(crate) fn callbacks(&self) -> u64 {
@@ -125,7 +160,13 @@ impl Counts {
         let over = done.took > done.allowed;
         self.over_time.fetch_add(over as u64, Relaxed);
         self.memory.fetch_add(done.memory, Relaxed);
+        if done.song > SILENT {
+            self.heard_now();
+        } else {
+            self.quiet.fetch_add(billionths(done.allowed), Relaxed);
+        }
         louder(&self.song, done.song);
+        louder(&self.would, done.would);
         louder(&self.out, done.out);
         let (most, had) = apart(self.longest.load(Relaxed));
         let (took, allowed) = (short(done.took), short(done.allowed));
@@ -135,6 +176,19 @@ impl Counts {
             self.longest.store(both, Relaxed);
         }
         self.callbacks.fetch_add(1, Relaxed);
+    }
+
+    /// One sample that's given to the device, or would be: which one it is of the player that plays.
+    pub(crate) fn after_play(&self, sample: i64, rate: u32, sides: [f32; 2]) {
+        if sample == 0 {
+            for tenth in &self.after_play {
+                tenth.store(0, Relaxed);
+            }
+        }
+        let tenth = sample as u64 * 10 / rate.max(1) as u64;
+        if let Some(most) = self.after_play.get(tenth as usize) {
+            louder(most, sides[0].abs().max(sides[1].abs()));
+        }
     }
 
     pub fn numbers(&self) -> Numbers {
@@ -156,7 +210,9 @@ impl Counts {
             }),
             memory: counts_memory().then(|| self.memory.load(Relaxed)),
             song: loud(&self.song),
+            would: loud(&self.would),
             out: loud(&self.out),
+            after_play: std::array::from_fn(|i| loud(&self.after_play[i])),
         }
     }
 }
@@ -200,6 +256,7 @@ mod tests {
             early: false,
             memory: 0,
             song: 0.0,
+            would: 0.0,
             out: 0.0,
         });
     }

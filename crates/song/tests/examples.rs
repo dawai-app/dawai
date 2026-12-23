@@ -241,6 +241,128 @@ fn settings_are_rounded_and_times_are_not() {
     assert_eq!(song.records().value(n6, "set.speed"), Some(800.0.into()));
 }
 
+/// Many programs write 900.0 as 900, and JavaScript always does.
+#[test]
+fn a_whole_number_is_a_number_where_a_number_goes() {
+    let mut song = song();
+    let n6: Id = "n6".parse().unwrap();
+    let whole = |field: &'static str, to: i64| vec![Step::set(n6, field, to)];
+    song.edit(whole("set.speed", 900), by("anna")).unwrap();
+    assert_eq!(song.records().value(n6, "set.speed"), Some(900.0.into()));
+    // It's what was there already, so nothing changed.
+    assert_eq!(song.edit(whole("set.speed", 900), by("anna")), Ok(None));
+    // A count stays a count.
+    song.edit(whole("set.count", 5), by("anna")).unwrap();
+    assert_eq!(song.records().value(n6, "set.count"), Some(5i64.into()));
+    let bass: Id = "t3".parse().unwrap();
+    song.edit(vec![Step::set(bass, "order", 7i64)], by("anna"))
+        .unwrap();
+    assert_eq!(song.records().value(bass, "order"), Some(7.0.into()));
+
+    // What a point's value may be hangs on its curve, which can come later in the same step.
+    let [curve, first, second] =
+        [Kind::Curve, Kind::Point, Kind::Point].map(|kind| song.new_id(kind));
+    let point = |id, at: i64, setting: &[(&'static str, Value)]| {
+        let own = [("at", Ticks(at).into()), ("then", "hold".into())];
+        Step::make(id, setting.iter().cloned().chain(own))
+    };
+    let steps = vec![
+        Step::make(
+            curve,
+            [("node", Value::Id(n6)), ("setting", "speed".into())],
+        ),
+        point(first, 0, &[("value", 400i64.into()), ("in", curve.into())]),
+        point(
+            second,
+            960,
+            &[("in", curve.into()), ("value", 1_234_567i64.into())],
+        ),
+    ];
+    let refusal = song.edit(steps.clone(), by("anna")).unwrap_err();
+    assert_eq!(
+        refusal.id,
+        Some(second),
+        "it's too much, but it is a number"
+    );
+    song.edit(steps[..2].to_vec(), by("anna")).unwrap();
+    assert_eq!(song.records().value(first, "value"), Some(400.0.into()));
+}
+
+#[test]
+fn a_refusal_says_what_the_thing_is_called() {
+    let mut song = song();
+    let name = |song: &mut Song, steps| song.edit(steps, by("anna")).unwrap_err().name;
+    let speed = vec![set("n6", "set.speed", "-1.0")];
+    assert_eq!(name(&mut song, speed).as_deref(), Some("Bass Speed"));
+    // Something new goes by the name it would have had, and where.
+    let clip = song.new_id(Kind::Clip);
+    let steps = vec![make(clip, "in=t3 name=Reply loop=4q from=0q at=8q for=4q")];
+    let refusal = song.edit(steps, by("anna")).unwrap_err();
+    assert_eq!(refusal.id, Some(clip));
+    assert_eq!(refusal.name.as_deref(), Some("\"Reply\" on Bass"));
+    // A name that's refused with the rest never was its name.
+    let steps = vec![set("t3", "name", "Sub"), set("t3", "colour", "13")];
+    assert_eq!(name(&mut song, steps).as_deref(), Some("Bass"));
+    assert_eq!(
+        name(&mut song, vec![Step::Remove("x99".parse().unwrap())]),
+        None
+    );
+    // New boxes that hold each other are nowhere, so there's no saying where they'd have been.
+    let [one, two] = [(); 2].map(|_| song.new_id(Kind::Node));
+    let holds = |id, holder: Id| make(id, &format!("in={holder} is=crate name=Crate on=yes"));
+    let steps = vec![holds(one, two), holds(two, one)];
+    assert_eq!(name(&mut song, steps), None);
+}
+
+/// What a refused edit did on the way was never looked at, so nothing may be worked out from it.
+#[test]
+fn a_refusal_is_not_worked_out_from_a_half_done_edit() {
+    let mut song = song();
+    let [row, clip, note] = [Kind::Row, Kind::Clip, Kind::Note].map(|kind| song.new_id(kind));
+    let steps = vec![
+        make(row, "name=Drop order=1.0"),
+        make(
+            clip,
+            &format!("in=t3 name=Odd loop=4q from=0q row={row} top=4 bottom=4"),
+        ),
+        make(note, &format!("in={clip} at=1q pitch=44 len=1q vel=96")),
+    ];
+    song.edit(steps, by("anna")).unwrap();
+    for (thing, field, to) in [
+        ("g2", "bottom", "0"),
+        ("g2", "top", "0"),
+        ("g2", "bottom", "10000"),
+        ("b1", "bpm", "0.0"),
+        ("b1", "bpm", "-1.0"),
+    ] {
+        for bad in ["x5", &note.to_string()] {
+            let steps = vec![set(thing, field, to), set(bad, "bogus", "1")];
+            let refusal = song.edit(steps, by("anna")).unwrap_err();
+            assert_eq!(refusal.id, bad.parse().ok(), "{thing}.{field}={to}");
+            assert!(refusal.name.is_some());
+        }
+    }
+    for (field, to) in [("bottom", "0"), ("top", "0"), ("bottom", "10000")] {
+        let steps = vec![
+            set(&clip.to_string(), field, to),
+            set(&note.to_string(), "bogus", "1"),
+        ];
+        let refusal = song.edit(steps, by("anna")).unwrap_err();
+        assert_eq!(refusal.id, Some(note), "{field}={to}");
+    }
+}
+
+#[test]
+fn there_is_only_one_song() {
+    let mut song = song();
+    let second = song.new_id(Kind::Song);
+    let refusal = song
+        .edit(vec![make(second, "name=Another")], by("anna"))
+        .unwrap_err();
+    assert_eq!(refusal.id, Some(second));
+    assert_eq!(refusal.wrong, "there's only ever one song");
+}
+
 fn turn(song: &mut Song, field: &'static str, to: f64, who: &str) -> u64 {
     let node = "n6".parse().unwrap();
     song.edit(vec![Step::set(node, field, to)], by(who))
