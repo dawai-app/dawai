@@ -19,6 +19,7 @@ if [ ! -x "$cargo" ] || is_stand_in "$cargo"; then
   exec 9>>"$HOME/.rust-install.lock"
   if flock -n 9 && { [ ! -x "$links/cargo" ] || is_stand_in "$links/cargo"; }; then
     for program in cargo-clippy cargo-fmt cargo-miri clippy-driver rls rust-analyzer rust-gdb rust-gdbgui rust-lldb rustc rustdoc rustfmt rustup cargo; do
+      rm -f "$links/.new-$$" # one left by a call that was cut off may lead to the real cargo
       cp .aaw/rust-on-first-use "$links/.new-$$"
       chmod +x "$links/.new-$$"
       mv -fT "$links/.new-$$" "$links/$program"
