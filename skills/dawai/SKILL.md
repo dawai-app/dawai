@@ -130,6 +130,7 @@ A sound that never changes gets tiring. A control moves a setting, and does noth
 - For anything slower than a few seconds, take `lfo`. A `free_lfo` begins again each time the song starts or loops, so a very slow one never gets far.
 - An `envelope` follows each note, and goes inside the Notes box.
 - Several controls can move one setting. They add up, so an envelope can open a filter on each note while an LFO moves it slowly.
+- **A macro is one knob for the person to play with.** Give it a name that says what it does, and connect it to a few settings that change the sound clearly together: `{"add": "macro", "name": "Bite"}`, then `{"connect": "bite", "to": "pad/filter.cutoff", "by": "+24 st"}`. It starts at 0, where it changes nothing, so tell the person it's there and what it does. If the song has macros already, look first whether one of them does it.
 - To leave room for a drum, put a `compressor` on the other track and connect the drum's box to it: `{"connect": "drums/kick", "to": "bass/compressor.trigger"}`.
 - To share an effect, put it on a track of its own and send others there: `{"connect": "pad", "to": "echo", "by": "-12 dB"}`. Add that track and the send in the same edit.
 
@@ -173,5 +174,5 @@ Rules of thumb, for when you have nothing better to go on. What the person wants
 | tighter | shorter notes, a shorter `release`, or a drum that rings less |
 | softer, dreamier | longer notes, a longer `attack` and `release`, lower velocities |
 | too busy | fewer notes, before you turn anything down |
-| more energy | shorter and more notes, a higher octave, or a gap just before |
+| more energy | shorter and more notes, a higher octave, or a gap just before. Or a macro on several cutoffs, for the person to turn |
 | one part is too loud or too quiet | the track's `level`, 2 or 3 dB at a time |
