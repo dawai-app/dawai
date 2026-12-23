@@ -1,0 +1,35 @@
+/* A patch: what holds the boxes, frames and cables. The boxes and cables themselves are in music.css. */
+.board { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; height: 100%; }
+.board > .tools { display: flex; align-items: center; gap: 6px; padding-bottom: 6px; }
+.board > .tools .gap { flex: 1; }
+.board .zoom { min-width: 44px; text-align: center; font-size: var(--text-small); color: var(--dim); font-variant-numeric: tabular-nums; }
+.board > .window { overflow: auto; background: var(--well); border-radius: var(--size-radius); scrollbar-width: thin; scrollbar-color: var(--lifted) transparent; }
+.board .ground { min-width: 100%; min-height: 100%; overflow: clip; }
+.board .things { position: relative; min-width: 100%; min-height: 100%; transform-origin: 0 0; isolation: isolate; touch-action: pan-x pan-y; }
+.board .at { position: absolute; z-index: 1; }
+.board .at.moving { z-index: 3; }
+.board .at .node { min-width: 100%; }
+
+.frame-box { background: color-mix(in srgb, var(--ground) 88%, var(--ink)); border-radius: 5px; box-shadow: inset 0 0 0 1px var(--line); }
+.board .at.frame-box { z-index: -1; }
+.board .at.frame-box.moving { z-index: -1; }
+.frame-box .node, .frame-box .node.selected { background: none; box-shadow: none; }
+.frame-box.selected { box-shadow: inset 0 0 0 1.5px var(--ink); }
+.frame-box.takes { box-shadow: none; outline: 1.5px dashed var(--ink); outline-offset: -1.5px; }
+.frame-box.waits { box-shadow: none; }
+.frame-box > .node > button { width: 100%; }
+.frame-box > p { padding: 2px 14px 14px; }
+
+.cables .near { fill: none; stroke: transparent; stroke-width: 14; pointer-events: stroke; cursor: pointer; }
+.grip { position: absolute; width: 24px; height: 24px; translate: -50% -50%; z-index: 0; background: none; border-radius: 12px; }
+.grip:hover { box-shadow: inset 0 0 0 1.5px var(--dim); }
+.grip[aria-pressed="true"] { box-shadow: inset 0 0 0 7px var(--ink); clip-path: circle(7px); background: var(--ink); }
+.grip[aria-pressed="true"]:focus-visible { clip-path: none; box-shadow: inset 0 0 0 5px var(--well); }
+.band { position: absolute; z-index: 4; border: 1.5px solid var(--ink); background: color-mix(in srgb, var(--ink) 10%, transparent); pointer-events: none; }
+.board .beside { position: absolute; z-index: 4; width: 260px; }
+
+/* Under 100 %, a box is only its name. The letters stay as they are. */
+.board.small .at:not(.frame-box) .node { display: grid; min-width: 0; }
+.board.small .node > button { min-height: 28px; padding: 2px 8px; font-size: var(--text-small); }
+.board.small .at:not(.frame-box) .node b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.board.small .node .state, .board.small .node .wait { display: none; }

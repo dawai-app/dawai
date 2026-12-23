@@ -173,12 +173,12 @@ export function Board({ label, boxes, cables, selected, cable, tools, onSelect, 
   const next = (id: string, key: string): string | undefined => {
     const b = byId.get(id)!, home = rect(id), isFrame = (o?: string) => o !== undefined && byId.get(o)?.frame !== undefined;
     const last = (frame: string) => cables.find((c) => c.kind === "sound" && c.to === frame && byId.get(c.from)?.in === frame)?.from;
-    const along = {
+    const along = ({
       ArrowRight: () => { const to = cables.find((c) => c.kind === "sound" && c.from === id)?.to; return to && to === b.in ? cables.find((c) => c.kind === "sound" && c.from === to)?.to : to; },
       ArrowLeft: () => { const from = cables.find((c) => c.kind === "sound" && c.to === id && byId.get(c.from)?.in !== id)?.from; return isFrame(from) ? last(from!) ?? from : from; },
       ArrowDown: () => (isFrame(id) ? boxes.filter((o) => o.in === id).sort((p, q) => rect(p.id).y - rect(q.id).y || rect(p.id).x - rect(q.id).x)[0]?.id : cables.find((c) => c.kind !== "sound" && c.to === id && rect(c.from).y > home.y)?.from),
       ArrowUp: () => cables.find((c) => c.kind !== "sound" && c.from === id && rect(c.to).y < home.y)?.to,
-    }[key]?.();
+    } as Record<string, () => string | undefined>)[key]?.();
     if (along && byId.has(along)) return along;
     const across = key === "ArrowLeft" || key === "ArrowRight", way = key === "ArrowRight" || key === "ArrowDown" ? 1 : -1;
     return boxes.filter((o) => o.id !== id && o.in !== id).map((o) => { const r = rect(o.id), x = r.x - home.x, y = r.y - home.y; return { id: o.id, on: (across ? x : y) * way, off: Math.abs(across ? y : x) }; })
