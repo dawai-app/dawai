@@ -10,6 +10,7 @@
 use nodes as _;
 
 pub mod agents;
+mod first_song;
 pub mod folder;
 mod kept;
 pub mod launch;
@@ -20,6 +21,7 @@ pub mod ports;
 mod render;
 mod test_song;
 
+pub use first_song::{FIRST, first_song};
 pub use kept::Kept;
 pub use open_song::{Health, Loudness, Moves, Off, OpenSong, RATE, Sounding, YOU};
 pub use owner::Owner;
