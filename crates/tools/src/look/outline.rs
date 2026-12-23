@@ -263,6 +263,20 @@ pub fn waiting(reading: &Reading) -> Vec<String> {
     lines
 }
 
+/// It has been undone, and that's heard no later than it would be itself. `undo` said so, and it's nothing to wait for.
+fn is_never_heard(reading: &Reading, one: &Waiting) -> bool {
+    let song = reading.room.map(|room| room.stage.song());
+    let Some(undo) = song.and_then(|song| song.undone_by(one.number)) else {
+        return false;
+    };
+    match reading.waiting.iter().find(|other| other.number == undo) {
+        None => true,
+        Some(undo) => undo
+            .lands
+            .is_some_and(|undo| one.lands.is_some_and(|own| undo.running <= own.running)),
+    }
+}
+
 /// `#415 Juniper: a darker bass, at 33|1, in 1.97 s`
 fn waits(room: &Room, reading: &Reading, one: &Waiting) -> String {
     let when = match one.lands {
