@@ -151,7 +151,7 @@ fn what_is_undone_before_it_lands_is_not_waiting_and_nor_is_the_undo() {
     window.hears("change");
     agent_undoes(&desk, back, 2);
     assert_eq!(window.hears("waiting")["waiting"], json!([]));
-    assert_eq!(listed(&desk), []);
+    assert_eq!(listed(&desk), [0u64; 0]);
     // It's still what happened, and who did it.
     assert_eq!(window.hears("change")["change"]["undoes"], json!([back]));
 }
@@ -162,7 +162,7 @@ fn a_person_can_bring_back_what_an_agent_undid_before_the_undo_lands() {
     let (desk, mut window) = plays();
     let edit = agents_tempo(&desk, 90.0, None, 5);
     let undo = agent_undoes(&desk, edit, 2);
-    assert_eq!(listed(&desk), []);
+    assert_eq!(listed(&desk), [0u64; 0]);
     let ask = window.asks(json!({"is": "undo", "number": undo}));
     let all = window.until(ask);
     assert_eq!(all.last().unwrap()["change"]["undoes"], json!([undo]));
@@ -172,7 +172,7 @@ fn a_person_can_bring_back_what_an_agent_undid_before_the_undo_lands() {
     });
     assert_eq!(bpm, Some(90.0.into()));
     // It's heard, so there's nothing to wait for, although it was for bar 5.
-    assert_eq!(listed(&desk), []);
+    assert_eq!(listed(&desk), [0u64; 0]);
     assert!(desk.does(move |dawai| dawai.stage.waiting().iter().any(|w| w.number == edit)));
 }
 
@@ -184,7 +184,7 @@ fn what_a_person_has_turned_since_is_not_waiting() {
     let turns = json!({"is": "edit", "steps": [{"set": "b1", "field": "bpm", "now": 100}]});
     let ask = window.asks(turns);
     let turned = window.until(ask).last().unwrap()["change"]["edit"].clone();
-    assert_eq!(listed(&desk), []);
+    assert_eq!(listed(&desk), [0u64; 0]);
     let bpm = |desk: &Desk| {
         desk.does(|dawai| {
             let sound = dawai.stage.sound();
@@ -196,7 +196,7 @@ fn what_a_person_has_turned_since_is_not_waiting() {
     let ask = window.asks(json!({"is": "undo", "number": turned}));
     window.until(ask);
     assert_eq!(bpm(&desk), Some(90.0.into()));
-    assert_eq!(listed(&desk), []);
+    assert_eq!(listed(&desk), [0u64; 0]);
     // And its bar changes nothing.
     desk.does(|dawai| drop(dawai.stage.play_to(600_000)));
     assert_eq!((bpm(&desk), listed(&desk)), (Some(90.0.into()), vec![]));
