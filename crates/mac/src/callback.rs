@@ -182,7 +182,7 @@ impl Callback {
         let Some(voice) = &mut self.voice else { return };
         // A fault seen now came before these samples.
         let early = self.settling.is_some() || !voice.plays(self.rate);
-        voice.take(self.rate);
+        voice.take(self.rate, self.settling.is_none());
         if let Some(settling) = &mut self.settling
             && settling.is_over(samples, self.rate, dropout, &self.counts)
             && !hush

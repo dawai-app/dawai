@@ -17,6 +17,9 @@ const GOODBYE: Duration = Duration::from_millis(500);
 /// How often it looks how far the sound has got, while a song plays.
 const WAKES: Duration = Duration::from_millis(10);
 
+/// How long stopping waits for the song's thread at most.
+const STOPS: Duration = Duration::from_secs(2);
+
 type Job = Box<dyn FnOnce(&mut OpenSong) + Send>;
 
 enum Work {
@@ -139,6 +142,19 @@ fn after_a_fault(windows: &mut Windows, asked: &Receiver<Work>) {
                 windows.stop(GOODBYE);
                 let _ = told.send(());
             }
+        }
+    }
+
+    /// For when dawai stops: what plays fades out, once everything asked before is done. Something that hangs mustn't keep
+    /// dawai from stopping, so it doesn't wait for ever.
+    pub fn stop(&self) {
+        let (tell, told) = channel();
+        let close: Job = Box::new(move |song| {
+            song.close_speakers();
+            let _ = tell.send(());
+        });
+        if self.0.send(close).is_ok() {
+            let _ = told.recv_timeout(STOPS);
         }
     }
 }
