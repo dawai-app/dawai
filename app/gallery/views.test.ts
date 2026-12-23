@@ -1,15 +1,12 @@
 // The keys and the mouse in Song, Clips and Sound. Whether every state of them can be read is in states.test.ts.
 import assert from "node:assert/strict";
-import { after, afterEach, before, test } from "node:test";
+import { test } from "node:test";
 import type { Locator, Page } from "playwright";
 import { problems } from "../look/check-screen.ts";
 import type { Song } from "../views/model.ts";
-import { openGallery, settled } from "./open.ts";
+import { settled, theGallery } from "./open.ts";
 
-let gallery: Awaited<ReturnType<typeof openGallery>>;
-before(async () => { gallery = await openGallery(); });
-afterEach(() => gallery.closePages());
-after(() => gallery.close());
+const gallery = theGallery();
 const open = (ask: string) => gallery.open(ask);
 
 const shows = (page: Page) => page.getByRole("tab", { selected: true }).first().textContent();
@@ -433,7 +430,7 @@ test("Keep: one press, a notice that can change it, and the keyboard comes back"
 });
 
 test("a notice goes after ten seconds, but not while it has the keyboard, and never when something failed", async () => {
-  const { page } = await open("view=Clips"), notice = page.getByText(/^Put the last/), keep = page.getByRole("button", { name: "Keep what I’m hearing" });
+  const { page } = await gallery.own("view=Clips"), notice = page.getByText(/^Put the last/), keep = page.getByRole("button", { name: "Keep what I’m hearing" });
   await page.clock.install();
   await keep.press("Enter");
   await notice.waitFor();
@@ -447,9 +444,7 @@ test("a notice goes after ten seconds, but not while it has the keyboard, and ne
   assert.equal(await notice.count(), 0);
 
   // Its clock has to be there before the page is, or a timer it starts at once isn't moved on.
-  const failed = await gallery.browser.newPage();
-  await failed.clock.install();
-  await failed.goto(`${gallery.url}?still&view=Clips&said=failed`);
+  const { page: failed } = await gallery.own("view=Clips&said=failed", (page) => page.clock.install());
   const failure = failed.getByText("couldn’t be exported"), kept = failed.getByText(/^Put the last/);
   await failure.waitFor();
   await failed.getByRole("button", { name: "Keep what I’m hearing" }).press("Enter");
@@ -470,11 +465,10 @@ test("a notice goes after ten seconds, but not while it has the keyboard, and ne
   await failed.evaluate(() => (window as unknown as Says).unsay("busy"));
   await busy.waitFor({ state: "detached" }); // over, so it goes, also after another one came
   assert.equal(await failed.getByText("Something else").count(), 1);
-  await failed.close();
 });
 
 test("a notice that takes another's place gives the keyboard back, and still goes by itself", async () => {
-  const { page } = await open("view=Clips"), notice = page.getByText(/^Put the last/), keep = page.getByRole("button", { name: "Keep what I’m hearing" });
+  const { page } = await gallery.own("view=Clips"), notice = page.getByText(/^Put the last/), keep = page.getByRole("button", { name: "Keep what I’m hearing" });
   await page.clock.install();
   await keep.press("Enter");
   await page.getByRole("button", { name: "Undo", exact: true }).last().focus();
@@ -488,7 +482,6 @@ test("a notice that takes another's place gives the keyboard back, and still goe
   await notice.waitFor();
   await page.clock.runFor(11000);
   assert.equal(await page.evaluate(() => document.activeElement === document.body), true, "a later one doesn't bring it back there");
-  await page.context().close();
 });
 
 test("the sound stops while Change is open, and comes back: the window is still there", async () => {
@@ -502,7 +495,6 @@ test("the sound stops while Change is open, and comes back: the window is still 
   await page.getByRole("button", { name: "Keep what I’m hearing" }).waitFor();
   assert.equal(await page.getByRole("dialog", { name: "Change how much was kept" }).count(), 0);
   assert.deepEqual(faults, []);
-  await page.context().close();
 });
 
 test("a ramp that's under way ends at its bar", async () => {
@@ -512,7 +504,6 @@ test("a ramp that's under way ends at its bar", async () => {
     return e.getBoundingClientRect().right - (road.left + ((6 - into) / 8) * road.width);
   });
   assert.ok(Math.abs(off) < 5, `${off} px off`);
-  await page.context().close();
 });
 
 test("a clip: Option Enter, Option-click and its menu open it without launching", async () => {
@@ -586,7 +577,6 @@ test("a list in use: what's gone keeps its words, and “new” hands the keyboa
   await page.evaluate(() => (window as unknown as Agent).agent((s) => ({ coming: [{ ...s.coming[0]!, id: "new", text: "Kick: half time", bar: 1 }, ...s.coming] })));
   await page.getByRole("button", { name: "1 new in About to land. Show" }).press("Enter");
   await page.waitForFunction(() => document.activeElement?.matches("li") && document.activeElement.textContent!.includes("half time"));
-  await page.context().close();
 });
 
 test("stopping a track says when, and a stopped one can't be stopped again", async () => {
@@ -629,5 +619,4 @@ test("a box in a track's sound: its menu, its keys, and its panel", async () => 
   assert.ok(await page.evaluate(() => !!document.activeElement?.closest(".row-nodes")), "and after removing one");
   await page.getByRole("button", { name: "Undo", exact: true }).last().click();
   assert.deepEqual(await names(), before);
-  await page.context().close();
 });

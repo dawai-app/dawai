@@ -1,13 +1,11 @@
 // A patch: dragging, frames, keys, cables and zoom, by mouse and by keyboard.
 import assert from "node:assert/strict";
-import { after, before, test } from "node:test";
+import { test } from "node:test";
 import type { Page } from "playwright";
 import { problems } from "../look/check-screen.ts";
-import { openGallery, settled } from "./open.ts";
+import { settled, theGallery } from "./open.ts";
 
-let gallery: Awaited<ReturnType<typeof openGallery>>;
-before(async () => { gallery = await openGallery(); });
-after(() => gallery.close());
+const gallery = theGallery();
 
 const box = (page: Page, name: string) => page.locator(`[data-place="${name}"]`), head = (page: Page, name: string) => box(page, name).locator(".node > [data-item]");
 const at = async (page: Page, name: string) => (await box(page, name).boundingBox())!;
@@ -27,7 +25,7 @@ test("a patch is readable and reached by keyboard, at 100 % and under it, and wi
     if (ask.endsWith("small")) await page.getByRole("button", { name: "Zoom out" }).press("Enter");
     assert.deepEqual(await problems(page), []);
     assert.deepEqual(faults, []);
-    await page.context().close();
+    await gallery.done(page);
   })));
 });
 
@@ -45,7 +43,6 @@ test("dragging: one step to undo, Escape puts it back, and a click isn't a move"
   await page.mouse.up();
   assert.deepEqual(await at(page, "lfo"), now);
   assert.equal(await steps(page), 1);
-  await page.context().close();
 });
 
 test("frames: a box goes in and out, one that can't says why and goes back, and the frame moves what's in it", async () => {
@@ -72,7 +69,6 @@ test("frames: a box goes in and out, one that can't says why and goes back, and 
   await drag(page, "notes", 10, 30);
   await page.waitForFunction(() => document.querySelector(".steps")!.textContent!.endsWith("3"));
   assert.equal((await at(page, "saw")).y - saw.y, 30);
-  await page.context().close();
 });
 
 test("keys: arrows follow the cables, Shift adds, Option moves, and the menu's keys work without it", async () => {
@@ -102,7 +98,6 @@ test("keys: arrows follow the cables, Shift adds, Option moves, and the menu's k
   await box(page, "phaser").waitFor({ state: "detached" });
   await head(page, "room").press("Enter");
   await page.getByText("Its full panel goes here.").waitFor();
-  await page.context().close();
 });
 
 test("several at once: Shift-click, and a frame drawn round them", async () => {
@@ -116,7 +111,6 @@ test("several at once: Shift-click, and a frame drawn round them", async () => {
   await page.mouse.up();
   await page.waitForFunction(() => document.querySelector('[data-place="lfo"] [aria-pressed=true]'));
   assert.deepEqual((await chosen(page)).sort(), ["lfo", "phaser"]);
-  await page.context().close();
 });
 
 test("a cable: pressed anywhere, or by keyboard, it shows how much, and Delete takes it away", async () => {
@@ -131,7 +125,6 @@ test("a cable: pressed anywhere, or by keyboard, it shows how much, and Delete t
   await panel.waitFor({ state: "hidden" });
   await cable.press("Backspace");
   await cable.waitFor({ state: "detached" });
-  await page.context().close();
 });
 
 test("zoom: + and −, Cmd-scroll keeps what's under the pointer, and F fits everything", async () => {
@@ -153,7 +146,6 @@ test("zoom: + and −, Cmd-scroll keeps what's under the pointer, and F fits eve
   assert.equal(await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest<HTMLElement>("[data-place]")?.dataset.place, [x, y]), "b22");
   await page.keyboard.press("f");
   assert.equal(await zoom.innerText(), "50 %", "as small as it goes");
-  await page.context().close();
 });
 
 type Agent = { agent: (f: (all: { id: string; x?: number; y?: number }[]) => unknown[]) => void };
@@ -170,7 +162,6 @@ test("renaming a box where it stands, from its menu: nothing else moves, and the
   assert.match(await head(page, "filter").innerText(), /^Wah/);
   assert.equal(await heldBox(page), "filter");
   assert.deepEqual(faults, []);
-  await page.context().close();
 });
 
 test("several boxes, a little way: each stays in its own frame, or out of it. Over another frame, they all go in", async () => {
@@ -184,7 +175,6 @@ test("several boxes, a little way: each stays in its own frame, or out of it. Ov
   const from = await at(page, "phaser"), to = await at(page, "click");
   await drag(page, "phaser", to.x + 20 - from.x, to.y + 30 - from.y);
   assert.deepEqual([(await homes()).saw, (await homes()).phaser], ["click", "click"]);
-  await page.context().close();
 });
 
 test("a quick drag lands where it's let go, even with one move", async () => {
@@ -195,7 +185,6 @@ test("a quick drag lands where it's let go, even with one move", async () => {
   }, [r.x + 20, r.y + 14]);
   await settled(page);
   assert.equal((await at(page, "lfo")).x - was.x, 100);
-  await page.context().close();
 });
 
 test("the keyboard stays in the patch: after Delete, when an agent removes the box, and after drawing round some", async () => {
@@ -225,7 +214,6 @@ test("the keyboard stays in the patch: after Delete, when an agent removes the b
   await round(true);
   await page.keyboard.press("Delete");
   assert.equal(await box(page, "lfo").count() + await box(page, "phaser").count(), 0);
-  await page.context().close();
 });
 
 test("something put left of everything, by hand or by an agent: nothing in sight moves", async () => {
@@ -240,7 +228,6 @@ test("something put left of everything, by hand or by an agent: nothing in sight
   await page.evaluate(() => (window as unknown as Agent).agent((all) => [...all, { id: "new", name: "New", x: -300, y: -200 } as never]));
   await settled(page);
   assert.deepEqual(await all(), was);
-  await page.context().close();
 });
 
 test("zoomed out, frames and boxes that stood apart still do", async () => {
@@ -250,7 +237,6 @@ test("zoomed out, frames and boxes that stood apart still do", async () => {
   await settled(page);
   const rs = await Promise.all(["a", "b", "c"].map((n) => at(page, n))), over = rs.flatMap((p, i) => rs.slice(i + 1).filter((q) => p.x < q.x + q.width && q.x < p.x + p.width && p.y < q.y + q.height && q.y < p.y + p.height));
   assert.deepEqual(over, []);
-  await page.context().close();
 });
 
 test("Fit shows everything, also after a box was far to the left and came back", async () => {
@@ -265,7 +251,6 @@ test("Fit shows everything, also after a box was far to the left and came back",
     const w = (await page.locator(".window").boundingBox())!, notes = await at(page, "notes"), mixer = await at(page, "mixer");
     assert.ok(notes.x >= w.x && notes.x < w.x + 40 && mixer.x + mixer.width <= w.x + w.width + 1, `${notes.x} to ${mixer.x + mixer.width}, in ${w.x} to ${w.x + w.width}`);
   }
-  await page.context().close();
 });
 
 test("zoomed out, a box that was moved down lands under the hand", async () => {
@@ -279,7 +264,6 @@ test("zoomed out, a box that was moved down lands under the hand", async () => {
   await settled(page);
   const now = await at(page, "b");
   assert.ok(Math.abs(now.x - was.x - 200) <= 1 && Math.abs(now.y - was.y - 40) <= 1, `${now.x - was.x}, ${now.y - was.y}`);
-  await page.context().close();
 });
 
 test("zoomed out, a box in a frame that was moved down goes just as far as it's moved, and so does the frame", async () => {
@@ -292,5 +276,4 @@ test("zoomed out, a box in a frame that was moved down goes just as far as it's 
   assert.deepEqual(await far("g1", () => drag(page, "g1", 10, 0)), [10, 0]);
   for (let i = 0; i < 2; i++) assert.deepEqual(await far("g1", () => head(page, "g1").press("Alt+ArrowRight")), [5, 0]);
   assert.deepEqual(await far("g1", () => drag(page, "g", 10, 30)), [10, 30]);
-  await page.context().close();
 });
