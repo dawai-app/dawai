@@ -85,3 +85,4 @@ ok 8 a_disk_that_fails_loses_nothing 22101 crashes, finished in 38.13s
 # shortcut in long runs of equal letters from here on (equal.patch), as the chief architect decided. Song 17's crash half with it: 32441 crashes, 296310 left out, so all of it has to come to 328751. 19:58:49
 ok 9 a_disk_that_fails_loses_nothing 24050 crashes, 0 left out, finished in 41.57s
 ok 11 a_disk_that_fails_loses_nothing 53019 crashes, 0 left out, finished in 216.15s
+ok 12 a_disk_that_fails_loses_nothing 22318 crashes, 0 left out, finished in 48.19s
