@@ -34,6 +34,7 @@
 .macros > .button { width: 100%; padding: 0; }
 
 .road { grid-area: road; position: relative; z-index: 1; margin: 10px 14px 0; background: var(--well); overflow: hidden; border-radius: var(--size-radius); }
+.road.grows .blank { padding: 10px 16px; }
 .road > canvas { position: absolute; inset: 0; }
 .landing { --from: max(6px, calc((var(--bar) - var(--into, 0)) * 12.5% + 1px)); position: absolute; left: var(--from); top: calc(18px + var(--line) * 26px); }
 .landing { pointer-events: none; } /* as wide as there's room for, so a long one ends in "…" */
