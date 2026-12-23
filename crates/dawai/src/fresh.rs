@@ -214,9 +214,7 @@ mod tests {
     #[test]
     fn it_goes_with_the_last_that_holds_it_unless_an_edit_used_it() {
         let name = format!("fresh-{}", std::process::id());
-        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/tmp");
-        let folder = folder.join(name);
-        fs::create_dir_all(folder.parent().unwrap()).unwrap();
+        let folder = std::env::temp_dir().join(name);
         let _ = fs::remove_dir_all(&folder); // from a test that was stopped
         let opened = saving::make(&folder, translator::nodes()).unwrap();
         let (memory, renders) = (Memory::new(1 << 20), Renders::start("renders").unwrap());
