@@ -1,4 +1,5 @@
 //! What a whole edit did, as data: the song before it against the song after it, never step by step.
+use super::Cleared;
 use super::joining::Flow;
 use crate::{Fact, Id, Kind, Part, Records, Value, lookup};
 use std::collections::BTreeSet;
@@ -23,6 +24,9 @@ pub struct Outcome {
     pub lost_trigger: Vec<Id>,
     /// Controls that moved something before, and don't now.
     pub move_nothing: Vec<Id>,
+    /// What a swapped node had that the new one has no place for. Each was there before the edit, so its names are in the song
+    /// as it was then.
+    pub cleared: Vec<Cleared>,
 }
 
 /// What can be seen of a song that an outcome compares.
@@ -121,6 +125,7 @@ impl Outcome {
             lost_trigger: lost(&before.triggered, &after.triggered),
             move_nothing: lost(&before.moving, &after.moving),
             boxes,
+            cleared: vec![],
             made: made.into_iter().collect(),
             gone: gone.into_iter().collect(),
         }

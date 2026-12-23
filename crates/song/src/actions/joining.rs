@@ -1,7 +1,7 @@
 //! Where a new node goes among those that are there, and how the ends are joined when one is taken out. "How nodes are
 //! joined" in plan/tools.md has the rules.
 use super::{SongDraft, refuse};
-use crate::{Id, Kind, NodeInfo, Part, Record, Records, Refusal, Step, Value, Why, lookup};
+use crate::{Id, Kind, NodeInfo, Nodes, Part, Record, Records, Refusal, Step, Value, Why, lookup};
 
 /// Where a new node goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -34,7 +34,7 @@ pub struct Added {
 
 /// What sound does with a node.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Role {
+pub(super) enum Role {
     /// It makes sound.
     Source,
     /// It takes sound and gives it on.
@@ -43,11 +43,24 @@ enum Role {
     Control,
 }
 
-fn role(info: &NodeInfo) -> Role {
+pub(super) fn role(info: &NodeInfo) -> Role {
     match (info.gives_sound, info.takes_sound()) {
         (false, _) => Role::Control,
         (true, true) => Role::Effect,
         (true, false) => Role::Source,
+    }
+}
+
+/// The node with this id, among all that there are.
+pub(super) fn known<'a>(nodes: &'a Nodes, is: &str, on: Id) -> Result<&'a NodeInfo, Refusal> {
+    match nodes.get(is) {
+        Some(info) => Ok(info),
+        None => {
+            let names: Vec<_> = nodes.all().iter().map(|node| node.id).collect();
+            let fix = format!("It can be one of: {}", names.join(", "));
+            let wrong = format!("there's no node called \"{is}\"");
+            refuse(wrong, fix, Why::NotAllowed, on)
+        }
     }
 }
 
@@ -62,7 +75,7 @@ impl<'a> Flow<'a> {
         Flow { records, holder }
     }
 
-    fn info(&self, id: Id) -> Option<&'a NodeInfo> {
+    pub fn info(&self, id: Id) -> Option<&'a NodeInfo> {
         lookup::node(self.records, id)
     }
 
@@ -217,7 +230,7 @@ impl SongDraft<'_> {
         self.whole(|draft| draft.add_node_in(add))
     }
 
-    fn add_node_in(&mut self, add: AddNode) -> Result<Added, Refusal> {
+    pub(super) fn add_node_in(&mut self, add: AddNode) -> Result<Added, Refusal> {
         let records = self.records();
         let on = match add.place {
             Place::In(id) | Place::After(id) => id,
@@ -230,16 +243,7 @@ impl SongDraft<'_> {
                 on,
             );
         }
-        let Some(info) = records.nodes().get(&add.is) else {
-            let names: Vec<_> = records.nodes().all().iter().map(|node| node.id).collect();
-            let fix = format!("It can be one of: {}", names.join(", "));
-            return refuse(
-                format!("there's no node called \"{}\"", add.is),
-                fix,
-                Why::NotAllowed,
-                on,
-            );
-        };
+        let info = known(records.nodes(), &add.is, on)?;
         let (role, sends) = (role(info), info.only_sends_on);
         // A box takes notes too, but none is put round it.
         let plays_notes = info.plays_notes && !info.holds_nodes;
@@ -325,21 +329,7 @@ impl SongDraft<'_> {
             self.join(node, role, holder, after)?;
             return Ok(Added { node, around: None });
         }
-        let boxes = self.records().nodes().all();
-        let Some(around_is) = boxes
-            .iter()
-            .find(|node| node.holds_nodes)
-            .map(|node| node.id)
-        else {
-            return refuse(
-                "there's no box for it to be in",
-                "Add another node",
-                Why::NotThere,
-                holder,
-            );
-        };
-        let around = self.new_id(Kind::Node);
-        self.make_node(around, holder, around_is, &add.box_name)?;
+        let around = self.make_box(holder, &add.box_name)?;
         self.join(around, Role::Source, holder, after)?;
         self.make_node(node, around, &add.is, &add.name)?;
         self.set_all(node, add.set)?;
@@ -351,12 +341,34 @@ impl SongDraft<'_> {
         })
     }
 
-    fn set_all(&mut self, node: Id, set: Vec<(String, Value)>) -> Result<(), Refusal> {
+    /// A box that holds nodes, with nothing in it and joined to nothing.
+    pub(super) fn make_box(&mut self, holder: Id, name: &str) -> Result<Id, Refusal> {
+        let mut boxes = self.records().nodes().all().iter();
+        let Some(is) = boxes.find(|node| node.holds_nodes).map(|node| node.id) else {
+            return refuse(
+                "there's no box for it to be in",
+                "Choose another node",
+                Why::NotThere,
+                holder,
+            );
+        };
+        let around = self.new_id(Kind::Node);
+        self.make_node(around, holder, is, name)?;
+        Ok(around)
+    }
+
+    pub(super) fn set_all(&mut self, node: Id, set: Vec<(String, Value)>) -> Result<(), Refusal> {
         let mut set = set.into_iter();
         set.try_for_each(|(setting, to)| self.step(Step::set(node, format!("set.{setting}"), to)))
     }
 
-    fn join(&mut self, node: Id, role: Role, holder: Id, after: Option<Id>) -> Result<(), Refusal> {
+    pub(super) fn join(
+        &mut self,
+        node: Id,
+        role: Role,
+        holder: Id,
+        after: Option<Id>,
+    ) -> Result<(), Refusal> {
         let flow = Flow::new(self.records(), holder);
         match (role, after) {
             (Role::Control, _) => Ok(()),
@@ -403,7 +415,7 @@ impl SongDraft<'_> {
         }
     }
 
-    fn cable(&mut self, from: Id, to: Id, holder: Id) -> Result<(), Refusal> {
+    pub(super) fn cable(&mut self, from: Id, to: Id, holder: Id) -> Result<(), Refusal> {
         let input = Flow::new(self.records(), holder).input(to);
         let id = self.new_id(Kind::Cable);
         let ends = [("from", Value::Id(from)), ("to", to.into())];

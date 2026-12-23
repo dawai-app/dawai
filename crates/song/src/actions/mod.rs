@@ -5,9 +5,11 @@
 //! An action only knows ids. Its names come from whoever calls it, and [`Records::free_name`] finds ones.
 mod joining;
 mod outcome;
+mod swap;
 
 pub use joining::{AddNode, Added, Place};
 pub use outcome::Outcome;
+pub use swap::{Cleared, Swap, SwapInstrument, Swapped};
 
 use crate::{Fact, Id, Kind, Part, Records, Refusal, Song, Step, Value, Why, lookup};
 
@@ -21,6 +23,7 @@ pub struct SongDraft<'a> {
     facts: Vec<Fact>,
     /// Each box that was put round a node, and that node.
     boxes: Vec<(Id, Id)>,
+    cleared: Vec<Cleared>,
 }
 
 /// A new track. It's silent until something on it makes a sound.
@@ -53,6 +56,7 @@ impl Song {
             steps: vec![],
             facts: vec![],
             boxes: vec![],
+            cleared: vec![],
         }
     }
 }
@@ -105,12 +109,14 @@ impl SongDraft<'_> {
         &mut self,
         act: impl FnOnce(&mut Self) -> Result<T, Refusal>,
     ) -> Result<T, Refusal> {
-        let (steps, facts, boxes) = (self.steps.len(), self.facts.len(), self.boxes.len());
+        let (steps, facts) = (self.steps.len(), self.facts.len());
+        let (boxes, cleared) = (self.boxes.len(), self.cleared.len());
         act(self).inspect_err(|_| {
             let undone = self.facts.split_off(facts);
             self.song.records_mut().put_back(undone);
             self.steps.truncate(steps);
             self.boxes.truncate(boxes);
+            self.cleared.truncate(cleared);
         })
     }
 
@@ -125,9 +131,18 @@ impl SongDraft<'_> {
             let there = self.records().get(*node);
             there.is_some_and(|node| node.owner() == Some(*around))
         });
+        // A later step can have set it again after all, or it was only there in this edit.
+        let mut cleared = std::mem::take(&mut self.cleared);
+        cleared.sort();
+        cleared.dedup();
+        cleared.retain(|c| !c.is_in(self.records()));
         self.song.records_mut().put_back(facts.clone());
+        cleared.retain(|c| c.is_in(self.records()));
         let before = outcome::See::new(self.records());
-        let outcome = Outcome::between(&before, &after, &facts, boxes);
+        let outcome = Outcome {
+            cleared,
+            ..Outcome::between(&before, &after, &facts, boxes)
+        };
         (std::mem::take(&mut self.steps), outcome)
     }
 

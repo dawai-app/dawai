@@ -19,6 +19,7 @@ fn nodes() -> Arc<Nodes> {
             high: 20_000.0,
         },
         start: Some(1.0.into()),
+        unit: "hz",
         fast: false,
         amount: Some(Hold::Number {
             low: -120.0,
