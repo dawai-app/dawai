@@ -238,23 +238,33 @@ fn one_connection_can_ask_again_and_requests_can_come_in_pieces() {
 }
 
 #[test]
-fn half_a_request_is_given_up_on_and_too_many_connections_are_refused() {
+fn too_many_connections_are_refused_until_there_is_room() {
     let there = open();
-    let since = Instant::now();
-    let mut half = there.connect();
-    half.write_all(b"POST /mcp/").unwrap();
-    // These say nothing at all. With the one above, they're all it has room for.
-    let quiet: Vec<_> = (0..63).map(|_| there.connect()).collect();
-    let mut more = there.connect();
+    // These say nothing at all, and they're all it has room for.
+    let quiet: Vec<_> = (0..64).map(|_| there.connect()).collect();
     let mut said = String::new();
-    more.read_to_string(&mut said).unwrap();
+    there.connect().read_to_string(&mut said).unwrap();
     assert_eq!(status(&said), 503);
     drop(quiet);
+    // It notices in a moment that they're gone.
+    let since = Instant::now();
+    while there.sends(&request(LINE, HOST, "")).0 != 200 {
+        assert!(
+            since.elapsed() < Duration::from_secs(30),
+            "there's never room again"
+        );
+    }
+}
 
-    let mut said = String::new();
-    half.read_to_string(&mut said).unwrap();
-    assert_eq!(status(&said), 408);
-    assert!(since.elapsed() >= Duration::from_secs(5));
-    // There's room again.
-    assert_eq!(there.sends(&request(LINE, HOST, "")).0, 200);
+/// It has 5 seconds for the head of a request, and 10 for the message.
+#[test]
+#[ignore = "it waits 15 seconds: checks/full/tests-in-full"]
+fn half_a_request_is_given_up_on_in_full() {
+    let there = open();
+    let head = format!("{LINE} HTTP/1.1\r\n{HOST}Content-Length: 9\r\n\r\nhalf");
+    for (half, seconds) in [("POST /mcp/", 5), (head.as_str(), 10)] {
+        let since = Instant::now();
+        assert_eq!(there.sends(half).0, 408);
+        assert!(since.elapsed() >= Duration::from_secs(seconds));
+    }
 }
