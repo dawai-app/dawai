@@ -3,7 +3,7 @@
 
 Use the very file the agent had. The one with what was printed has every part that `dawai-tools part` printed in that try, in any order. It can also be the helper's own /work/try/.state/log, if nothing was packed. A part can
 be there twice: one that's whole is enough. It makes calls.txt and outline.txt, which can be read, before.wav, and a sound file
-for each copy and each call that changed something. It ends with 0 only if every line was copied right and every reply was the same as the agent got.
+for each copy and each call that changed something. If the song plays, there's none for each copy, and the last call's is the end. It ends with 0 only if every line was copied right and every reply was the same as the agent got.
 
 What's printed comes from a sandbox where an agent did as it liked. So it's only ever read as a list of calls: nothing in
 it is run, no name in it becomes a file, a call that isn't to one of dawai's own tools is never made, and nothing is played if there's
@@ -86,6 +86,18 @@ def main(packed, song, printed, folder):
     (folder / "calls.txt").write_text(text)
     print("before.wav:", sound("before"))
 
+    # While the song plays, a change waits for its bar, and a sound made before that doesn't have it. So then the sound comes
+    # just before the next call, once it has landed. The song moves on here as it did for the agent, not inside `call`.
+    plays, due = dawai.PLAYS.exists(), []
+    dawai.PLAYS.unlink(missing_ok=True)
+
+    def move_on():
+        if not plays:
+            return
+        dawai.goes_on(dawai.STEP)
+        if due and json.loads(dawai.ask({"do": "has everything landed"}))["landed"]:
+            print(f"{due[0]}.wav:", sound(due.pop()))
+
     number, copies, wrong, is_calls, me = 0, 0, 0, False, {}
     for line_read in text.split("\n"):
         if begins := re.fullmatch(r"CALLS (\d+) TO (\d+)", line_read):
@@ -100,7 +112,8 @@ def main(packed, song, printed, folder):
             if number != until:
                 wrong += 1
                 print(f"Calls are missing: the last is {number}, and there should be {until}.")
-            print(f"copy-{copies}.wav:", sound(f"copy-{copies}"))
+            if not plays:
+                print(f"copy-{copies}.wav:", sound(f"copy-{copies}"))
         elif is_calls and line_read:
             number += 1
             try:
@@ -114,17 +127,27 @@ def main(packed, song, printed, folder):
                 continue
             if was["tool"] not in tools or type(was["fields"]) is not dict:
                 wrong += was["code"] != 1  # an agent may have guessed at a tool, and been refused
-                if dawai.PLAYS.exists():
-                    dawai.goes_on(dawai.STEP)  # it did for the agent too
+                move_on()
                 print(f"Call {number} isn't to one of dawai's tools, so it wasn't made: {line_read[:200]!r}")
                 continue
             me = {"me": was["fields"]["me"]} if "me" in was["fields"] else me
+            move_on()
             now, code = dawai.call(was["tool"], json.dumps(was["fields"]))
             if (code, dawai.short(dawai.lasting(now))) != (was["code"], was["said"]):
                 wrong += 1
                 print(f"Call {number}, {was['tool']}, got another answer than the agent did. Compare this with the transcript:\n{now}\n")
-            if was["tool"] != "look" and code == 0 and "nothing was changed" not in now:  # an agent may make one copy for several answers
-                print(f"call-{number}.wav:", sound(f"call-{number}"))
+            if was["tool"] != "look" and code == 0 and "nothing was changed" not in now:  # one copy can have several answers
+                if not plays:
+                    print(f"call-{number}.wav:", sound(f"call-{number}"))
+                    continue
+                if due:
+                    print(f"{due.pop()}.wav: none, because the next change came before it had landed.")
+                due.append(f"call-{number}")
+    for _ in range(20):
+        if due:
+            move_on()
+    if due:
+        print(f"{due[0]}.wav: none, because it hadn't landed 40 seconds after the last call.")
     # Only now, because a look changes what dawai says next.
     (folder / "outline.txt").write_text(dawai.call("look", json.dumps(me))[0] + "\n")
     print(f"{number} calls, {copies} copies, {wrong} that differ." + ("" if wrong else " It's the same song, as far as the replies show."))
