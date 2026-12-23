@@ -103,11 +103,9 @@ impl Speakers {
         self.hands.rest();
     }
 
-    /// See [`Hands::keep`]. It's at the rate of the device there is now.
-    pub fn keep(&mut self, seconds: u32) -> Result<Kept, String> {
-        let device = self.state().and_then(|state| state.device());
-        let device = device.ok_or("there's no sound device")?;
-        self.hands.keep(seconds, device.rate)
+    /// See [`Hands::keep`].
+    pub fn keep(&mut self, seconds: u32, rate: u32, plays: bool) -> Result<Kept, String> {
+        self.hands.keep(seconds, rate, plays)
     }
 
     /// Frees the players that are done with. Call it now and then.

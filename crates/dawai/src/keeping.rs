@@ -67,13 +67,14 @@ pub struct First {
 }
 
 impl Keeping {
-    /// `players` is what plays now, if anything does.
-    pub fn new(to: &Path, kept: Kept, players: Vec<Player>) -> Result<Keeping, String> {
-        let no = |e| format!("{} can't be made: {e}", to.display());
-        // Before anything is kept, so whoever asks hears at once if it can't be.
-        let mut wav = NewWav::create(to, kept.rate()).map_err(no)?;
+    /// `wav` will be the file `to`, and `plays` is what plays now, if anything does.
+    pub fn new(
+        to: &Path,
+        mut wav: NewWav,
+        mut kept: Kept,
+        plays: Option<Player>,
+    ) -> Result<Keeping, String> {
         let (rate, progress) = (kept.rate(), kept.progress());
-        let mut kept = kept;
         let file = to.to_path_buf();
         let write = move || {
             let no = |e| format!("{} couldn't be written: {e}", file.display());
@@ -87,15 +88,17 @@ impl Keeping {
             file: to.into(),
             rate,
             progress,
-            players,
+            players: plays.into_iter().collect(),
             writes: Some(writes.map_err(|e| format!("it can't be written: {e}"))?),
             went: None,
         })
     }
 
-    /// Another player was handed over. Only what it begins with has to be known.
+    /// Another player was handed over. Only the one it begins with has to be known, and that can be this one: the device may
+    /// have asked for sound in between.
     pub fn starts(&mut self, player: Player) {
-        if self.progress.began().is_none() {
+        let began = self.progress.began();
+        if began.is_none_or(|began| self.players.iter().all(|it| it.number != began.player)) {
             self.players.push(player);
         }
     }

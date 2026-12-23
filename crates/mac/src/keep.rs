@@ -8,6 +8,7 @@ use std::sync::Arc;
 use std::sync::atomic::{
     AtomicI64, AtomicU8, AtomicU64,
     Ordering::{Acquire, Relaxed, Release},
+    fence,
 };
 use std::time::{Duration, Instant, SystemTime};
 
@@ -40,6 +41,8 @@ pub(crate) struct Keep {
     line: Producer<[f32; 2]>,
     left: usize,
     rate: u32,
+    /// It begins with this player, or one that was handed over later.
+    from: u64,
     shared: Arc<Shared>,
 }
 
@@ -64,9 +67,9 @@ pub struct Began {
     pub asked: SystemTime,
 }
 
-/// `seconds` of sound, from the first sample that a song plays after this. All its memory is touched here, so the audio
+/// `seconds` of sound, from the next sample of the player with the number `from`, or of a later one. All its memory is touched here, so the audio
 /// thread never meets a new page of it.
-pub(crate) fn keep(seconds: u32, rate: u32) -> (Keep, Kept) {
+pub(crate) fn keep(seconds: u32, rate: u32, from: u64) -> (Keep, Kept) {
     let long = LINE * rate as usize;
     let (mut to, mut from) = RingBuffer::new(long);
     if let Ok(all) = to.write_chunk(long) {
@@ -87,6 +90,7 @@ pub(crate) fn keep(seconds: u32, rate: u32) -> (Keep, Kept) {
         line: to,
         left: seconds as usize * rate as usize,
         rate,
+        from,
         shared: shared.clone(),
     };
     let kept = Kept {
@@ -100,6 +104,11 @@ pub(crate) fn keep(seconds: u32, rate: u32) -> (Keep, Kept) {
 impl Keep {
     pub fn has_begun(&self) -> bool {
         self.shared.sample.load(Relaxed) != NOWHERE
+    }
+
+    /// Whether it can begin with this player.
+    pub fn waits_for(&self, player: u64) -> bool {
+        player >= self.from
     }
 
     /// It's whole, or it can't go on, or nobody wants it any more.
@@ -116,7 +125,7 @@ impl Keep {
     }
 
     pub fn is_for(&self, rate: u32) {
-        if self.rate != rate {
+        if self.rate != rate && !self.has_ended() {
             self.ends(OTHER_RATE);
         }
     }
@@ -161,6 +170,9 @@ impl Kept {
     ) -> Result<Result<bool, &'static str>, E> {
         // First, so that nothing can come between this and the last of the sound.
         let gone = self.line.is_abandoned();
+        if gone {
+            fence(Acquire); // rtrb leaves this to us
+        }
         let ended = self.shared.ended.load(Acquire);
         if let Ok(sound) = self.line.read_chunk(self.line.slots()) {
             let (one, two) = sound.as_slices();
@@ -216,7 +228,7 @@ mod tests {
 
     #[test]
     fn it_ends_once_its_whole_and_takes_no_more() {
-        let (mut keep, mut kept) = keep(2, RATE);
+        let (mut keep, mut kept) = keep(2, RATE, 1);
         keep.add(some(1_500));
         assert_eq!(taken(&mut kept), (some(1_500).collect(), Ok(false)));
         keep.add(some(1_500));
@@ -226,7 +238,7 @@ mod tests {
 
     #[test]
     fn if_nobody_takes_it_in_time_it_says_so() {
-        let (mut keep, mut kept) = keep(60, RATE);
+        let (mut keep, mut kept) = keep(60, RATE, 1);
         for _ in 0..10 {
             keep.add(some(1_000));
         }
@@ -241,12 +253,12 @@ mod tests {
 
     #[test]
     fn another_rate_or_a_closed_device_ends_it() {
-        let (keep_it, mut kept) = keep(1, RATE);
+        let (keep_it, mut kept) = keep(1, RATE, 1);
         keep_it.is_for(RATE);
         assert_eq!(taken(&mut kept).1, Ok(false));
         keep_it.is_for(44_100);
         assert!(taken(&mut kept).1.unwrap_err().contains("another rate"));
-        let (keep_it, mut kept) = keep(1, RATE);
+        let (keep_it, mut kept) = keep(1, RATE, 1);
         drop(keep_it);
         assert!(taken(&mut kept).1.unwrap_err().contains("closed"));
     }

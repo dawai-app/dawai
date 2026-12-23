@@ -152,11 +152,13 @@ impl Hands {
         self.rest.now.store(true, Relaxed);
     }
 
-    /// Keeps so many seconds of what the device would be given if it weren't muted, from the first sample that a song plays
-    /// after this. What nobody may hear is silent in it, and so is a pause. It has to be the device's rate.
-    pub fn keep(&mut self, seconds: u32, rate: u32) -> Result<Kept, String> {
+    /// Keeps so many seconds of what the device would be given if it weren't muted. It begins with the player that was
+    /// handed over last if that `plays`, and otherwise with the next one, so not with what still rings after a pause.
+    /// From there on it has everything, and what nobody may hear is silent in it. It has to be the device's rate.
+    pub fn keep(&mut self, seconds: u32, rate: u32, plays: bool) -> Result<Kept, String> {
         self.tidy();
-        let (keep, kept) = keep(seconds, rate);
+        let from = if plays { self.count } else { self.count + 1 };
+        let (keep, kept) = keep(seconds, rate, from);
         let full = |_| "the sound device hasn't let go of what was kept before";
         self.keeps.push(Box::new(keep)).map_err(full)?;
         Ok(kept)
@@ -286,6 +288,9 @@ impl Voice {
             return;
         };
         if !keep.has_begun() {
+            if !keep.waits_for(now.number) {
+                return;
+            }
             keep.begins(now.number, begun, asked);
         }
         keep.add(heard.iter().copied());
