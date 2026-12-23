@@ -52,7 +52,7 @@ const NotSaved = ({ saved, quit }: { saved: Exclude<Saved, "yes">; quit?: string
 
 /** Until changes are heard while the song plays. The notice after the first one has said it aloud. */
 const NotHeard = ({ playing }: { playing: boolean }) => (
-  <Popover kind="quiet" button={<span className="dim">Not heard yet</span>} label="Not heard yet">
+  <Popover kind="quiet" button="Not heard yet" label="Not heard yet">
     <p className="says">{playing ? "Some changes were made while the song was playing. You’ll hear them after you pause and press Play again." : "Some changes were made while the song was playing. You’ll hear them when you press Play."}</p>
   </Popover>
 );

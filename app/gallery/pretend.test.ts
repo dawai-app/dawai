@@ -160,8 +160,20 @@ test("what dawai can't do yet is off, says so, and does nothing", async () => {
       await page.locator(".clips .names").getByRole("button", { name: "Chords" }).click();
       assert.equal(await page.getByRole("button", { name: "Add a clip" }).getAttribute("title"), "dawai can’t do this yet.");
     }
+    // Their keys name them, since nobody points at a button then. Twice is still one notice.
+    const notice = page.locator(".notice");
     await page.locator("body").press("s");
+    await page.keyboard.press("s");
+    await says(page, "dawai can’t solo tracks yet.");
+    await page.keyboard.press("Meta+.");
+    await page.keyboard.press("Meta+.");
+    await says(page, "dawai can’t stop agents yet.");
+    assert.deepEqual(await notice.allInnerTexts(), ["dawai can’t stop agents yet."]);
     assert.deepEqual(await asked(page), []);
+    await pretend(page, (p) => { p.playback = { ...p.playback, playing: true }; p.say({ is: "playback", playback: p.playback }); });
+    await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
+    await page.keyboard.press("Meta+.");
+    await says(page, "dawai can’t stop agents yet. To stop the sound, press Pause.");
     await gallery.done(page);
   }
 });

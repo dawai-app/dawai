@@ -10,7 +10,6 @@
 .widest > * { grid-area: 1 / 1; }
 .widest > i { visibility: hidden; font-style: normal; }
 .people .button.quiet { padding: 0 8px; }
-.people .button.quiet:has(.who) { color: var(--ink); }
 .name-list { display: grid; min-width: 150px; margin: -8px -10px; }
 .name-list .button.quiet { width: 100%; justify-content: flex-start; background: none; }
 .name-list .button.quiet:hover, .name-list .button.quiet:focus-visible { background: var(--lifted); }

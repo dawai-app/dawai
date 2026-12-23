@@ -21,8 +21,8 @@ kbd { font: inherit; font-size: var(--text-small); color: var(--dim); margin-lef
 .button:hover { background: var(--lifted); }
 .button:active { background: var(--line); }
 .button.small { min-height: var(--size-small); padding: 0 8px; font-size: var(--text-small); }
-.button.quiet { background: none; color: var(--dim); }
-.button.quiet:not(:disabled, [data-cannot]):hover { background: var(--lifted); color: var(--ink); }
+.button.quiet { background: none; } /* bright, or it would look like one that's off */
+.button.quiet:not(:disabled, [data-cannot]):hover { background: var(--lifted); }
 .button.main { min-height: 36px; padding: 0 18px; font-size: var(--text-name); font-weight: var(--weight-strong); }
 .button.main, .button[aria-pressed="true"] { background: var(--ink); color: var(--dark); }
 .button.main kbd, .button[aria-pressed="true"] kbd { color: inherit; }
@@ -30,7 +30,7 @@ kbd { font: inherit; font-size: var(--text-small); color: var(--dim); margin-lef
 .button.mute[aria-pressed="true"] { background: none; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); }
 .button.stop.waiting { outline: 1.5px dashed var(--ink); outline-offset: -1.5px; }
 .button.stop.waiting:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-.button.stop.stopped { background: none; color: var(--dim); box-shadow: inset 0 0 0 1px var(--line); cursor: default; }
+.button.stop.stopped { background: none; color: var(--dim); cursor: default; }
 .button .dot { width: 9px; height: 9px; border-radius: 9px; margin-right: 7px; background: var(--alarm); }
 .button.alarm[aria-pressed="true"] { background: var(--alarm); }
 .button.alarm[aria-pressed="true"] .dot { background: var(--dark); }
