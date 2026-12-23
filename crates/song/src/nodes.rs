@@ -5,6 +5,9 @@ use std::collections::HashMap;
 use std::fmt;
 use std::sync::Arc;
 
+/// What the input that only sets a node off is called.
+const TRIGGER: &str = "trigger";
+
 /// Which nodes exist. The song is handed this, and knows nothing else about them.
 #[derive(Debug, Default)]
 pub struct Nodes {
@@ -304,15 +307,15 @@ impl Nodes {
 }
 
 impl NodeInfo {
-    /// Whether sound goes through it. That's its first input. What holds nodes has an input too, but sound only gets there
-    /// from inside it.
+    /// Whether sound goes through it. That's its first input, unless that only sets it off. What holds nodes has an input
+    /// too, but sound only gets there from inside it.
     pub fn takes_sound(&self) -> bool {
-        !self.holds_nodes && !self.inputs.is_empty()
+        !self.holds_nodes && self.inputs.first().is_some_and(|input| *input != TRIGGER)
     }
 
-    /// The input for what only sets it off, after the one for sound.
+    /// The input for what only sets it off. It can be all a node takes.
     pub(crate) fn trigger(&self) -> Option<&'static str> {
-        self.inputs.get(1).copied()
+        self.inputs.iter().copied().find(|input| *input == TRIGGER)
     }
 
     pub fn setting(&self, id: &str) -> Option<&Setting> {

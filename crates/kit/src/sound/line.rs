@@ -1,6 +1,6 @@
 //! The last stretch of a sound, for echoes and whatever else needs what came before.
 use super::between::smooth;
-use crate::{Stereo, Which, Wide};
+use crate::{Ago, Stereo, Which, Wide};
 use std::array::from_fn;
 
 /// Remembers a sound for a while. All its memory is reserved when it's made, so make it in `new`.
@@ -53,10 +53,24 @@ impl<const V: usize> Line<V> {
     /// The same, but each voice has its own distance, and it's smooth between samples. 1 is the nearest it can be, and
     /// what it takes for a distance that isn't a number.
     pub fn between(&self, samples: Wide<V>) -> Stereo<V> {
+        let samples = samples.map(|samples| samples.max(1.0).min(self.longest as f32));
+        let whole = samples.0.map(|samples| samples as usize);
+        self.back(&Ago {
+            whole,
+            part: Wide(from_fn(|v| samples.0[v] - whole[v] as f32)),
+        })
+    }
+
+    /// The same for a distance that [`Passed`](crate::Passed) gives. It's as exact for an echo of many seconds as for a short
+    /// one.
+    pub fn back(&self, ago: &Ago<V>) -> Stereo<V> {
         let mut out = Stereo::SILENCE;
         for v in 0..V {
-            let samples = samples.0[v].max(1.0).min(self.longest as f32);
-            let whole = samples as usize;
+            let (whole, part) = match ago.whole[v] {
+                0 => (1, 0.0),
+                whole if whole >= self.longest => (self.longest, 0.0),
+                whole => (whole, ago.part.0[v]),
+            };
             let near: [_; 4] = from_fn(|k| {
                 let ago = whole + k - 1;
                 let x = &self.kept[self.place(ago)];
@@ -66,7 +80,6 @@ impl<const V: usize> Line<V> {
                     [0.0; 2]
                 }
             });
-            let part = samples - whole as f32;
             out.left.0[v] = smooth(near.map(|x| x[0]), part);
             out.right.0[v] = smooth(near.map(|x| x[1]), part);
         }
