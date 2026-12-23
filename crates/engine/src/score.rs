@@ -33,6 +33,8 @@ pub(crate) struct Begins {
     pub sample: usize,
     /// The sample it's let go on, counted from the start of the block.
     pub ends: i64,
+    /// The running tick it's written to begin on. With its key, that says which note it is.
+    pub written: Ticks,
     /// How many beats of it have gone by already, when the song starts partway through it.
     pub gone: f64,
     /// The same in seconds.
@@ -73,10 +75,12 @@ impl Score {
             let mut begins = |played: Played| {
                 take(Event::Begins(played.in_block(s, time, rate)));
             };
-            if s.jumped_from.is_some() || (i == 0 && place.starts.is_some()) {
+            // Nothing before it is still sounding.
+            let afresh = s.jumped_from.is_some() || (i == 0 && place.starts.is_some());
+            if afresh {
                 self.sounding(s.ticks.0, &mut begins);
             }
-            self.begin(s.ticks, &mut begins);
+            self.begin(s.ticks, afresh, &mut begins);
         }
     }
 
@@ -87,17 +91,57 @@ impl Score {
             .partition_point(|pattern| pattern.to_or_never() <= at);
         // One that begins right here is found with the notes that do.
         if let Some(pattern) = self.patterns.get(i).filter(|pattern| pattern.from < at) {
-            self.held(pattern, self.longest[i], at, take);
+            self.held(i, at, take);
         }
     }
 
-    /// The notes of one pattern that are held at this tick and began before it.
-    fn held(&self, pattern: &Pattern, longest: Ticks, at: Ticks, take: &mut impl FnMut(Played)) {
+    /// The notes of the pattern `i` that are held at this tick and began before it.
+    fn held(&self, i: usize, at: Ticks, take: &mut impl FnMut(Played)) {
+        self.on(i, at, &mut |played| {
+            if played.written < at {
+                take(self.goes_on(i, played));
+            }
+        });
+    }
+
+    /// A note that's held to the very end of its pattern goes on where the next one follows straight on and has the same
+    /// note. So nobody hears that a clip was cut in two.
+    fn goes_on(&self, mut i: usize, mut played: Played) -> Played {
+        while self.follows(i + 1) && self.patterns[i + 1].from == played.ends {
+            i += 1;
+            let Some(ends) = self.same(i, played.ends, &played) else {
+                break;
+            };
+            played.ends = ends;
+        }
+        played
+    }
+
+    /// Whether the pattern `i` begins right where the one before it ends.
+    fn follows(&self, i: usize) -> bool {
+        let before = i.checked_sub(1).and_then(|before| self.patterns[before].to);
+        before.is_some() && self.patterns.get(i).map(|pattern| pattern.from) == before
+    }
+
+    /// When this note ends in the pattern `i`, if it's on there at this tick.
+    fn same(&self, i: usize, at: Ticks, played: &Played) -> Option<Ticks> {
+        let mut ends = None;
+        self.on(i, at, &mut |same| {
+            if (same.written, same.note.key) == (played.written, played.note.key) {
+                ends = Some(same.ends);
+            }
+        });
+        ends
+    }
+
+    /// The notes of the pattern `i` that are on at this tick, also those that begin on it. Each ends with its pattern.
+    fn on(&self, i: usize, at: Ticks, take: &mut impl FnMut(Played)) {
+        let (pattern, longest) = (&self.patterns[i], self.longest[i]);
         let into = at.0 - pattern.from.0 + pattern.into.0;
         let round = into.div_euclid(pattern.round.0);
         let into = into.rem_euclid(pattern.round.0);
         let first = (pattern.notes).partition_point(|n| n.at.0 <= into - longest.0);
-        for note in pattern.notes[first..].iter().take_while(|n| n.at.0 < into) {
+        for note in pattern.notes[first..].iter().take_while(|n| n.at.0 <= into) {
             let played = Played::new(pattern, round, *note, Some(at));
             if played.ends > at {
                 take(played);
@@ -105,15 +149,22 @@ impl Score {
         }
     }
 
-    /// The notes that begin from one tick to before another.
-    fn begin(&self, (start, end): (Ticks, Ticks), take: &mut impl FnMut(Played)) {
+    /// The notes that begin from one tick to before another. `afresh`: nothing from before the first is still held.
+    fn begin(&self, (start, end): (Ticks, Ticks), afresh: bool, take: &mut impl FnMut(Played)) {
         let first = self.patterns.partition_point(|p| p.to_or_never() <= start);
         for (i, pattern) in self.patterns.iter().enumerate().skip(first) {
             if pattern.from >= end {
                 break;
             }
             if pattern.from >= start {
-                self.held(pattern, self.longest[i], pattern.from, take);
+                // One that the pattern before held right up to here is still sounding.
+                let goes_on = self.follows(i) && !(afresh && pattern.from == start);
+                let last = Ticks(pattern.from.0 - 1);
+                self.held(i, pattern.from, &mut |played| {
+                    if !goes_on || self.same(i - 1, last, &played).is_none() {
+                        take(played);
+                    }
+                });
             }
             let into = |tick: Ticks| tick.0 - pattern.from.0 + pattern.into.0;
             let from = into(start.max(pattern.from));
@@ -124,7 +175,7 @@ impl Score {
                 let (from, to) = (from - began, (to - began).min(pattern.round.0));
                 let first = pattern.notes.partition_point(|n| n.at.0 < from);
                 for note in pattern.notes[first..].iter().take_while(|n| n.at.0 < to) {
-                    take(Played::new(pattern, round, *note, None));
+                    take(self.goes_on(i, Played::new(pattern, round, *note, None)));
                 }
                 round += 1;
             }
@@ -161,6 +212,7 @@ impl Played {
             note: self.note,
             sample: s.sample_of(self.from, time, rate),
             ends: s.sample_past(self.ends, time, rate),
+            written: Ticks(self.written.0 + s.running),
             gone: (self.from.0 - self.written.0) as f64 / TICKS_PER_QUARTER as f64,
             since: time.seconds(self.from).0 - time.seconds(self.written).0,
             seed: seed.into_iter().fold(0, mix),

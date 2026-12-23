@@ -556,34 +556,120 @@ fn a_fast_control_in_a_box_is_exact_for_every_sample() {
     }
 }
 
-#[test]
-fn a_clip_that_is_cut_in_two_sounds_the_same() {
-    // Its notes have luck, and noise that comes from where they are.
-    let sound = |patterns| play(&[], &[("test_lucky", &[])], patterns, START, 60_000);
-    let notes = [(0, 60), (300, 62), (700, 60), (1_100, 65), (1_500, 60)];
-    let notes = notes.map(|(at, key)| note(at, 200, key, 100));
-    let clip = |from, to, into, notes: &[Note]| Pattern {
+/// A clip from one tick to another, that begins this far into its notes.
+fn clip(from: i64, to: i64, into: i64, notes: &[Note]) -> Pattern {
+    Pattern {
         from: Ticks(from),
         to: Some(Ticks(to)),
         round: Ticks(2_000),
         into: Ticks(into),
         notes: notes.to_vec().into(),
-    };
-    let whole = sound(vec![clip(100, 2_100, 0, &notes)]);
-    // Once with the second half still holding every note, and once with only its own.
-    let cut = sound(vec![
+    }
+}
+
+/// These patterns through a node that gives the note's luck and noise, in a box and outside one.
+fn lucky(patterns: &[Pattern], start: Start) -> [Vec<[f32; 2]>; 2] {
+    [true, false].map(|in_box| {
+        let mut w = Write::default();
+        let mut hear = w.node("test_lucky", &[]);
+        if in_box {
+            hear = w.notes_box(&[]);
+            let lucky = w.inside(hear, "test_lucky", &[]);
+            w.chain(&[lucky, hear]);
+        }
+        w.plays(patterns.to_vec());
+        w.hear(tempo(120.0), hear, start, 60_000)
+    })
+}
+
+#[test]
+fn a_clip_that_is_cut_sounds_the_same() {
+    // Two of its notes are held where it's cut, at 1,100 in the song, and one begins right there.
+    let notes = [
+        (0, 200, 60),
+        (300, 200, 62),
+        (700, 600, 64),
+        (900, 1_000, 67),
+        (1_000, 100, 60),
+        (1_500, 200, 60),
+    ];
+    let notes = notes.map(|(at, long, key)| note(at, long, key, 100));
+    let whole = [clip(100, 2_100, 0, &notes)];
+    let two = [
         clip(100, 1_100, 0, &notes),
         clip(1_100, 2_100, 1_000, &notes),
-    ]);
+    ];
+    let four = [
+        clip(100, 1_099, 0, &notes),
+        clip(1_099, 1_100, 999, &notes),
+        clip(1_100, 1_101, 1_000, &notes),
+        clip(1_101, 2_100, 1_001, &notes),
+    ];
+    // From the start, and from just before the cut, on it and after it. And with the song going round over it, and to it.
+    let round = |from, to| Start {
+        at: Ticks(from),
+        round: Some((Ticks(from), Ticks(to))),
+    };
+    let at = |at| Start::at(Ticks(at));
+    let starts = [
+        at(0),
+        at(1_050),
+        at(1_100),
+        at(1_300),
+        round(900, 1_400),
+        round(1_100, 1_500),
+        round(800, 1_100),
+    ];
+    for start in starts {
+        let wants = lucky(&whole, start);
+        assert!(wants[0].iter().any(|x| x[0] > 0.0));
+        assert!(lucky(&two, start) == wants, "cut in two, from {start:?}");
+        assert!(lucky(&four, start) == wants, "cut in four, from {start:?}");
+    }
+}
+
+#[test]
+fn a_clip_kept_in_two_parts_sounds_the_same() {
+    // Each part has only its own notes, counted from its own start.
+    let notes = [(0, 60), (300, 62), (700, 60), (1_100, 65), (1_500, 60)];
+    let notes = notes.map(|(at, key)| note(at, 200, key, 100));
     let own = notes[3..].iter().map(|n| Note {
         at: Ticks(n.at.0 - 1_000),
         ..*n
     });
     let own: Vec<_> = own.collect();
-    let kept = sound(vec![
+    let parts = [
         clip(100, 1_100, 0, &notes[..3]),
         clip(1_100, 2_100, 0, &own),
-    ]);
-    assert!(whole.iter().any(|x| x[0] > 0.0));
-    assert!(whole == cut && whole == kept);
+    ];
+    let whole = [clip(100, 2_100, 0, &notes)];
+    assert!(lucky(&whole, START) == lucky(&parts, START));
+}
+
+#[test]
+fn a_held_note_takes_the_end_it_has_in_the_next_clip() {
+    // What a node is told on the right: 1 while it's held, and 2 more as a note starts.
+    let told = |first: Pattern, second: Pattern| {
+        let node = [("test_told", &[][..])];
+        let sound = play(&[], &node, vec![first, second], START, 60_000);
+        let held = sound.iter().rposition(|x| x[1] >= 1.0).unwrap();
+        let starts = sound.iter().skip(100).filter(|x| x[1] > 2.5).count();
+        (held as i64 / 25, starts)
+    };
+    let first = |to| clip(0, to, 0, &[note(0, 1_500, 60, 127)]);
+    let second = |key, long| clip(1_000, 2_000, 1_000, &[note(0, long, key, 127)]);
+    let near = |(held, starts): (i64, usize), wants: i64, again: bool| {
+        assert!(
+            (wants - 1..wants + 3).contains(&held),
+            "{held}, not {wants}"
+        );
+        assert_eq!(starts > 0, again);
+    };
+    near(told(first(1_000), second(60, 1_800)), 1_800, false);
+    near(told(first(1_000), second(60, 1_200)), 1_200, false);
+    // It ends there if the next clip hasn't got it.
+    near(told(first(1_000), clip(1_000, 2_000, 0, &[])), 1_000, false);
+    // Another key is another note, and after a gap it plays the rest.
+    near(told(first(1_000), second(62, 1_800)), 1_800, true);
+    near(told(first(990), second(60, 1_800)), 1_800, true);
 }

@@ -193,6 +193,49 @@ fn a_note_is_held_until_the_tick_it_ends_on() {
 }
 
 #[test]
+fn a_note_is_known_by_the_running_tick_it_was_written_on() {
+    let note = |key, at, long| Note {
+        at: Ticks(at),
+        long: Ticks(long),
+        key,
+        velocity: 100,
+    };
+    let score = Score::new(vec![Pattern {
+        from: Ticks(0),
+        to: None,
+        round: Ticks(50_000),
+        into: Ticks(0),
+        notes: [note(60, 50, 200), note(61, 150, 10)].into(),
+    }]);
+    // It starts at 120, plays to 300, and then goes round from 100. The first note is held all through where it goes back.
+    let start = Start {
+        at: Ticks(120),
+        round: Some((Ticks(100), Ticks(300))),
+    };
+    let (score, time) = (score.unwrap(), map(120.0));
+    let course = Course::new(start, &time, RATE).unwrap();
+    let mut known = vec![];
+    for block in 0..400 {
+        let place = course.block(block * BLOCK as i64, &time);
+        score.block(&place, &time, RATE, |event| {
+            if let Event::Begins(b) = event {
+                known.push((b.note.key, b.written.0));
+            }
+        });
+    }
+    // 180 ticks are played before it first goes back, and then 200 each time round.
+    let wants = [
+        (60, -70),
+        (61, 30),
+        (60, 130),
+        (61, 230),
+        (60, 330),
+        (61, 430),
+    ];
+    assert_eq!(known[..6], wants);
+}
+
+#[test]
 fn a_mistake_in_the_notes_is_refused() {
     let note = Note {
         at: Ticks(0),
