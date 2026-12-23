@@ -3,9 +3,11 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
 import { FRAME, layOut, type Place, type Size } from "../places.ts";
 import { Button, keyName } from "./basic.tsx";
+import { PickIn } from "./dials.tsx";
 import { Grips, type BoardCable } from "./grips.tsx";
 import { Refusal } from "./lists.tsx";
 import { Box, Cable, failed, cableMiddle, cablePath, cableRoute, type BoxProps, type Point } from "./music.tsx";
+import { useWire, type Connect } from "./wire.tsx";
 
 export interface BoardBox extends Omit<BoxProps, "selected" | "onPress" | "onOpen"> {
   id: string;
@@ -13,6 +15,7 @@ export interface BoardBox extends Omit<BoxProps, "selected" | "onPress" | "onOpe
   y?: number;
   in?: string; // the frame it's in
   frame?: string; // it holds boxes. This is what it says while it's empty
+  gives?: "sound" | "control"; // what a cable dragged from its edge carries. With none, it can't be dragged from
   refuses?: (frame: string | undefined) => string | undefined; // why it can't go in there, or out of where it is
 }
 export interface Move { id: string; x: number; y: number; in?: string }
@@ -25,14 +28,15 @@ const overlaps = (a: Area, b: Area) => a.x < b.x + b.w && b.x < a.x + a.w && a.y
 const holds = (r: Area, p: Point) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
 const between = (a: Point, b: Point): Area => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) });
 
-/** Without `onMove`, boxes stay where they are. */
-export function Board({ label, boxes, cables, selected, cable, tools, onSelect, onCable, onOpen, onMove }: {
+/** Without `onMove`, boxes stay where they are. Without `connect`, nothing can be dragged from their edges. */
+export function Board({ label, boxes, cables, selected, cable, tools, connect, onSelect, onCable, onOpen, onMove }: {
   label: string; // "Bass’s sound"
   boxes: BoardBox[];
   cables: BoardCable[];
   selected: string[];
   cable?: string; // the one that's selected
   tools?: ReactNode; // left of the zoom, such as "Add" and "Tidy"
+  connect?: Connect;
   onSelect: (ids: string[]) => void;
   onCable?: (id: string | undefined, at?: HTMLElement) => void; // `at`: put a panel under this
   onOpen?: (id: string) => void;
@@ -116,7 +120,7 @@ export function Board({ label, boxes, cables, selected, cable, tools, onSelect, 
     for (let e: HTMLElement | null = knob; e && e.dataset.place === undefined; e = e.offsetParent as HTMLElement | null) x += e.offsetLeft;
     return x;
   };
-  const ends = (c: BoardCable): [Point, Point] | undefined => {
+  const ends = (c: Pick<BoardCable, "kind" | "from" | "to" | "setting">): [Point, Point] | undefined => {
     const from = byId.get(c.from), to = byId.get(c.to);
     if (!from || !to) return;
     const a = rect(c.from), b = rect(c.to);
@@ -158,14 +162,18 @@ export function Board({ label, boxes, cables, selected, cable, tools, onSelect, 
   latest.current = { drop, boxes, rect };
 
   const leave = useRef<() => void>(undefined), dragged = useRef(false), shift = useRef(false), used = useRef<string>(undefined);
+  const wires = useWire({ view, inner, there: (id) => byId.has(id), spot, connect: connect && { ...connect, can: (from, to) => !byId.get(to.id)?.coming && connect.can(from, to) }, onPress: (id) => pressed(id) }), { wire } = wires;
   function press(e: PointerEvent<HTMLElement>) {
-    const target = e.target as HTMLElement, id = target.closest(".node > [data-item]")?.closest<HTMLElement>("[data-place]")?.dataset.place;
+    const target = e.target as HTMLElement, edge = target.closest("[data-out]")?.closest<HTMLElement>("[data-place]")?.dataset.place;
+    if (edge !== undefined) return void (e.button === 0 && wires.start(e, edge));
+    const id = target.closest(".node > [data-item]")?.closest<HTMLElement>("[data-place]")?.dataset.place;
     if (e.button !== 0 || (!id && target.closest("button, input, [role=slider], .node, .refusal, .popover, [data-cable]"))) return;
     if (id && !e.shiftKey && !selected.includes(id)) onSelect([id]);
     const from = spot(e), ids = id ? withInside(selected.includes(id) ? selected : [id]) : [], pointer = e.pointerId;
     let last: Drag | undefined;
     const move = (m: globalThis.PointerEvent) => {
       const at = spot(m);
+      if (m.pointerId === pointer && m.type === "pointermove" && !(m.buttons & 1)) return end(); // it was let go where that couldn't be seen
       if (m.pointerId !== pointer || (id && !onMove) || (!dragged.current && Math.hypot(at.x - from.x, at.y - from.y) * scale < 4)) return;
       dragged.current = true;
       if (!id) return setBand(between(from, at));
@@ -329,20 +337,35 @@ export function Board({ label, boxes, cables, selected, cable, tools, onSelect, 
 
   /* ---- Drawing ---- */
 
-  const draw = ({ id, x: _x, y: _y, in: _in, refuses: _r, frame, children, more, ...box }: BoardBox) => {
-    const r = rect(id), on = selected.includes(id), lifted = moving.has(id) ? " moving" : "";
-    const part = <Box {...box} selected={on} hint={box.hint ?? (small ? [box.name, box.state].filter(Boolean).join(", ") : undefined)} more={small ? undefined : more} onPress={() => pressed(id)} onOpen={onOpen && (() => onOpen(id))}>{small ? undefined : children}</Box>;
-    if (frame === undefined) return <div key={id} data-place={id} className={"at" + lifted} style={{ left: r.x, top: r.y, ...(small && { width: r.w, height: r.h }) }}>{part}</div>;
+  const draw = ({ id, x: _x, y: _y, in: _in, refuses: _r, frame, gives, children, more, ...box }: BoardBox) => {
+    const r = rect(id), on = selected.includes(id), lifted = moving.has(id) ? " moving" : "", pick = wires.picks(id);
+    // Where a cable would leave it. By keyboard, connecting is in its menu.
+    const out = connect && gives && !box.coming && !drag && !band && <i data-out aria-hidden title="Drag to connect it" className={"edge-out" + (gives === "control" ? " up" : "") + (wire?.from === id ? " on" : "")} style={gives === "sound" ? { left: r.w, top: (frame === undefined ? r.y + LINE : leaves(id)) - r.y } : { left: r.w / 2, top: 0 }} />;
+    const part = <Box {...box} selected={on} hint={box.hint ?? (small ? [box.name, box.state].filter(Boolean).join(", ") : undefined)} more={small ? undefined : more} onPress={() => pressed(id)} onOpen={onOpen && (() => onOpen(id))}>{small ? undefined : children && <PickIn value={pick.knob}>{children}</PickIn>}</Box>;
+    if (frame === undefined) return <div key={id} data-place={id} data-pick={pick.box} className={"at" + lifted} style={{ left: r.x, top: r.y, ...(small && { width: r.w, height: r.h }) }}>{part}{out}</div>;
     const takes = moving.size > 0 && drag!.over === id && drag!.home !== id && !drag!.ids.every((d) => byId.get(d)?.in === id);
     return (
-      <div key={id} data-place={id} data-frame className={"at frame-box" + lifted + (on ? " selected" : "") + (takes ? " takes" : "") + (box.coming || box.going ? " waits" : "")} style={{ left: r.x, top: r.y, width: r.w, height: r.h }}>
+      <div key={id} data-place={id} data-frame data-pick={pick.box} className={"at frame-box" + lifted + (on ? " selected" : "") + (takes ? " takes" : "") + (box.coming || box.going ? " waits" : "")} style={{ left: r.x, top: r.y, width: r.w, height: r.h }}>
         <i className="back" />
         {part}
         {!boxes.some((o) => o.in === id) && <p className="dim">{frame}</p>}
+        {out}
       </div>
     );
   };
   const middle = (c: BoardCable) => { const e = ends(c); if (!e) return; const by = round(c, e); return by ? { x: (by[1]!.x + by[2]!.x) / 2, y: by[1]!.y } : cableMiddle(e[0], e[1], c.kind !== "sound"); };
+  // A cable that's being dragged ends where it would when it's let go there, or at the pointer when it can't.
+  const pulled = (): { kind: "sound" | "control"; to: [Point, Point] } | undefined => {
+    const from = wire && byId.get(wire.from);
+    if (!wire || !from) return;
+    const { over, why, at } = wire, kind = over?.setting !== undefined || from.gives === "control" ? "control" : "sound", a = rect(from.id), up = a.y > at.y;
+    return { kind, to: (over && !why ? ends({ kind, from: from.id, to: over.id, setting: over.setting }) : undefined) ?? [kind === "control" ? { x: a.x + a.w / 2, y: up ? a.y : a.y + a.h } : { x: a.x + a.w, y: from.frame !== undefined ? leaves(from.id) : a.y + LINE }, at] };
+  }, pull = pulled();
+  // Why it can't, beside the pointer: on the side where there's room.
+  const words = () => {
+    const r = view.current!.getBoundingClientRect(), { left, top } = wire!.on;
+    return { left, top, translate: `${left > r.left + r.width / 2 ? "calc(-100% - 12px)" : "12px"} ${top > r.bottom - 100 ? "calc(-100% - 12px)" : "16px"}` };
+  };
   const beside = refused && byId.has(refused.id) ? rect(refused.id) : undefined;
   return (
     <section className={"board" + (small ? " small" : "")} aria-label={label} onKeyDown={keyDown} onKeyUp={(e) => (e.key.startsWith("Arrow") || e.key === "Alt") && settle()} onFocus={(e) => (inUse.current = e.target)} onBlur={(e) => { settle(); if (!e.currentTarget.contains(e.relatedTarget)) inUse.current = null; }}>
@@ -354,22 +377,24 @@ export function Board({ label, boxes, cables, selected, cable, tools, onSelect, 
         <span className="zoom">{Math.round(zoom * 100)} %</span>
         <Button small label="Zoom in" disabled={zoom >= 1.5} onPress={() => step(1)}>+</Button>
       </div>
-      <div className="window" ref={view}>
+      <div className="window" ref={view} onScroll={wires.again}>
         <div className="ground" style={{ width: wide * scale, height: high * scale, minWidth: `calc(100% + ${-left * scale}px)`, minHeight: `calc(100% + ${-top * scale}px)` }}>
-          <div className="things" ref={inner} style={{ width: wide, height: high, scale: String(scale) } as CSSProperties} onPointerDownCapture={(e) => { shift.current = e.shiftKey; }} onPointerDown={press}
+          <div className={"things" + (wire ? " wiring" : "")} ref={inner} style={{ width: wide, height: high, scale: String(scale) } as CSSProperties} onPointerDownCapture={(e) => { shift.current = e.shiftKey; }} onPointerDown={press}
             onPointerOver={(e) => { const on = (e.target as Element).closest<SVGElement>("[data-cable], [data-grip]")?.dataset; point(on?.cable ?? on?.grip); }} onPointerLeave={() => point(undefined)}
             onFocus={(e) => { const id = e.target.closest<HTMLElement>("[data-place]")?.dataset.place; if (id && id !== used.current) { used.current = id; again((n) => n + 1); } }}>
             <div role="group" aria-label={label} data-arrows="list">{[...boxes].sort((a, b) => Number(b.frame !== undefined) - Number(a.frame !== undefined)).map(draw)}</div>
             <svg className="cables" aria-hidden>
-              {cables.map((c) => { const e = ends(c); return e && <Cable key={c.id} kind={c.kind} track={c.track} from={e[0]} by={round(c, e)} to={e[1]} state={c.id === cable || c.id === hover ? "high" : coming(c) ? "coming" : c.state} />; })}
+              {cables.map((c) => { const e = ends(c); return e && <Cable key={c.id} kind={c.kind} track={c.track} from={e[0]} by={round(c, e)} to={e[1]} state={wire ? "faded" : c.id === cable || c.id === hover ? "high" : coming(c) ? "coming" : c.state} />; })}
               {onCable && cables.map((c) => { const e = ends(c), by = e && round(c, e); return e && <path key={c.id} className="near" data-cable={c.id} d={by ? cableRoute([e[0], ...by, e[1]]) : cablePath(e[0], e[1], c.kind !== "sound")} />; })}
             </svg>
             {onCable && <Grips cables={cables} chosen={cable} middle={middle} onHover={point} onCable={onCable} />}
+            {pull && <svg className="cables pulled" aria-hidden><Cable kind={pull.kind} from={pull.to[0]} to={pull.to[1]} state={wire!.why ? "refused" : "drawing"} /></svg>}
             {band && <i className="band" style={{ left: band.x, top: band.y, width: band.w, height: band.h }} />}
             {beside && <div className="beside" style={{ left: beside.x, top: beside.y + beside.h + 6 }}><Refusal text={refused!.text} onClose={() => { buttonOf(refused!.id)?.focus(); refuse(undefined); }} /></div>}
           </div>
         </div>
       </div>
+      {wire && <span className="why" role="status" style={words()}>{wire.why}</span>}
     </section>
   );
 }

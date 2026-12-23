@@ -1,6 +1,6 @@
 // The keys and the mouse in Song, Clips and Sound. Whether every state of them can be read is in states.test.ts.
 import assert from "node:assert/strict";
-import { after, before, test } from "node:test";
+import { after, afterEach, before, test } from "node:test";
 import type { Locator, Page } from "playwright";
 import { problems } from "../look/check-screen.ts";
 import type { Song } from "../views/model.ts";
@@ -8,6 +8,7 @@ import { openGallery, settled } from "./open.ts";
 
 let gallery: Awaited<ReturnType<typeof openGallery>>;
 before(async () => { gallery = await openGallery(); });
+afterEach(() => gallery.closePages());
 after(() => gallery.close());
 const open = (ask: string) => gallery.open(ask);
 

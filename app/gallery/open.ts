@@ -39,6 +39,8 @@ export async function openGallery() {
       await settled(page);
       return { page, faults };
     },
+    /** Closes every page. One that's left open goes on drawing 60 times a second, and slows down all that follow. */
+    closePages: async () => { await Promise.all(browser.contexts().map((c) => c.close())); },
     close: async () => {
       await browser.close();
       await server.close();

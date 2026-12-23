@@ -26,6 +26,21 @@
 .grip:hover { box-shadow: inset 0 0 0 1.5px var(--dim); }
 .grip[aria-pressed="true"] { box-shadow: inset 0 0 0 7px var(--ink); clip-path: circle(7px); background: var(--ink); }
 .grip[aria-pressed="true"]:focus-visible { clip-path: none; box-shadow: inset 0 0 0 5px var(--well); }
+/* Where a cable can be dragged from. It shows while the pointer is on its box or near that edge. */
+.edge-out { position: absolute; z-index: 2; width: 20px; height: 28px; translate: -16px -50%; opacity: 0; cursor: crosshair; } /* mostly inside the box, so a short cable beside it can still be pressed */
+.edge-out.up { width: 28px; height: 18px; translate: -50% -8px; }
+.edge-out::after { content: ""; position: absolute; left: 11px; top: 9px; width: 10px; height: 10px; border-radius: 7px; background: var(--ground); box-shadow: inset 0 0 0 2px var(--ink); }
+.edge-out.up::after { left: 9px; top: 3px; }
+.frame-box > .edge-out { width: 16px; translate: -4px -50%; } /* the other way round: what is inside ends just before it */
+.frame-box > .edge-out::after { left: -1px; }
+.edge-out:hover::after, .edge-out.on::after { scale: 1.4; background: var(--ink); }
+.at:hover > .edge-out, .edge-out.on { opacity: 1; }
+.wiring { cursor: crosshair; user-select: none; }
+.wiring .edge-out:not(.on) { display: none; }
+.cables.pulled { z-index: 4; }
+.board .why { position: fixed; z-index: 5; width: max-content; max-width: 240px; padding: 3px 8px; background: var(--well); color: var(--alarm); border-radius: var(--size-radius); font-size: var(--text-small); pointer-events: none; }
+.board .why:first-letter { text-transform: uppercase; }
+.board .why:empty { padding: 0; }
 .band { position: absolute; z-index: 4; border: 1.5px solid var(--ink); background: color-mix(in srgb, var(--ink) 10%, transparent); pointer-events: none; }
 .board .beside { position: absolute; z-index: 4; width: 260px; }
 
@@ -36,3 +51,4 @@
 .board.small .node .wait, .board.small .node:not(.failed) .state { display: none; }
 .board.small .node .state { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 16px; }
 .board.small .frame-box > p { padding-left: 8px; }
+.board.small .frame-box > .edge-out { width: 8px; } /* so little room is left between it and the next box */
