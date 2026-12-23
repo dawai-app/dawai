@@ -1245,6 +1245,36 @@ fn a_level_thats_drawn_is_heard_and_read_back_as_it_was_written() {
     assert!(shown.unwrap().contains("1|1 off"));
 }
 
+/// A musician tunes a kick to a note, and what a reply shows of it is taken back as the same.
+#[test]
+fn a_setting_in_hz_takes_a_note() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    desk.does(kick());
+    let says = desk.does(json!([{"set": {"drums/body.tune": "F1", "bass/filter.cutoff": "Gb3"}}]));
+    let lines = [
+        "Drums/Body.tune is 43.6535 Hz (F1). It was 50 Hz",
+        "Bass/Filter.cutoff is 184.997 Hz (F#3). It was 300 Hz",
+    ];
+    for line in lines {
+        assert!(says.contains(line), "{says}");
+    }
+    let before = desk.records().clone();
+    let says = desk.does(json!([{"set": {"drums/body.tune": "43.6535 Hz (F1)"}}]));
+    assert!(says.contains("was 43.6535 Hz (F1) already"), "{says}");
+    assert!(before == *desk.records());
+    let no = desk.refuses(json!([{"set": {"drums/body.tune": "C-1"}}]));
+    assert!(no.contains("It can be from 20 Hz to 2 kHz"), "{no}");
+    // The points stay as `edit` takes them.
+    desk.does(json!([{"curve": "bass/filter.cutoff", "are": "1|1 a4\n3|1 1 kHz hold"}]));
+    let shown = desk.call("Juniper", look, json!({"at": ["bass/filter.cutoff"]}));
+    let shown = shown.unwrap().replace('\u{a0}', " ");
+    assert!(
+        shown.ends_with("\n1|1 440 Hz line\n3|1 1 kHz hold"),
+        "{shown}"
+    );
+}
+
 #[test]
 fn a_clip_has_a_curve_of_its_own_in_its_own_bars() {
     let mut desk = Desk::new();

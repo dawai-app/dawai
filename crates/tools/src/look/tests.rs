@@ -201,6 +201,26 @@ fn all_of_a_node_and_a_setting() {
     assert_eq!(setting, says);
     let level = desk.look(&["bass.level"]);
     assert_eq!(level, "Bass.level is 0 dB. It goes from -60 dB to 6 dB");
+    // A value in Hz that's within 3 cents of a note has it beside it, as the song's key spells it.
+    for (key, hz, says) in [
+        ("F minor", 43.6535, "43.6535 Hz (F1)"),
+        ("F minor", 103.826, "103.826 Hz (Ab2)"),
+        ("E major", 103.826, "103.826 Hz (G#2)"),
+        ("E major", 440.7, "440.7 Hz (A4)"),
+        ("E major", 441.0, "441 Hz"),
+    ] {
+        desk.song.made.set(Id::SONG, "key", key, "me");
+        let filter = desk.song.filter;
+        desk.song.made.set(filter, "set.cutoff", hz, "me");
+        for (at, before) in [
+            ("bass/filter", ", cutoff"),
+            ("bass/filter.cutoff", "cutoff is"),
+        ] {
+            let text = desk.look(&[at]);
+            let is = format!("{before} {says} ");
+            assert!(text.contains(&is), "{is}: {text}");
+        }
+    }
     let energy = no_ids(&desk.look(&["energy"]));
     assert_eq!(energy, "Energy 0 %, moves Bass/Filter.cutoff +12 st");
 }

@@ -21,7 +21,7 @@ fn setting(id: &'static str, holds: Hold, start: Value, unit: &'static str) -> S
         id,
         holds,
         start: Some(start),
-        unit,
+        unit: if unit == "Hz" { "hz" } else { unit }, // the unit's one word, as the real ones have it
         fast: false,
         amount: number.then_some(moved),
         written: Written::new(move |x| format!("{x} {unit}").trim().into()).and_read(move |text| {
