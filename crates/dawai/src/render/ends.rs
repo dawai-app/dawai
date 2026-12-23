@@ -1,16 +1,17 @@
-//! Where a render of the whole song ends: once what rings has died away.
+//! Where a render of the whole song, or of a note, ends: once what rings has died away.
 use crate::RATE;
 
 /// It has died away once nothing has been louder than this, which is what `measure` calls silent.
 const SILENT: f32 = 0.001; // -60 dB
 
-/// For this long. **It has to be longer than any gap between two echoes,** or the render ends in the gap.
+/// For this long. So much silence is given after the last thing that's heard.
 const QUIET: usize = 2 * RATE as usize;
 
-/// A sound that never ends is stopped this long after the last clip.
-const MOST: usize = 30 * RATE as usize;
+/// How long a render of the whole song goes on listening after that. **It has to be longer than any gap between two echoes,**
+/// or the last ones are missing. Echo's longest is 4 beats at 20 a minute, which is 12 seconds.
+const SLOWEST_ECHO: usize = 25 * RATE as usize / 2;
 
-/// And then it fades out over this, so that it doesn't end in a click.
+/// A sound that never ends is stopped, and then it fades out over this, so that it doesn't end in a click.
 const FADE: usize = RATE as usize / 20;
 
 /// Counted in samples from the start of the render, so it's the same however large the pieces are.
@@ -20,23 +21,57 @@ pub enum Ends {
     Quiet {
         /// Where the last clip ends.
         clips: usize,
+        /// How long after that it's stopped at the latest.
+        most: usize,
         /// The first moment from which nothing has been heard, up to now.
         since: usize,
+        /// How long it's listened to from then on, in case something is heard after all. At least [`QUIET`].
+        listens: usize,
     },
 }
 
 impl Ends {
     /// Once it's quiet after the last clip, which ends here.
-    pub fn once_quiet(clips: usize) -> Ends {
-        let since = 0;
-        Ends::Quiet { clips, since }
+    pub fn once_quiet(clips: usize, most: usize) -> Ends {
+        Ends::Quiet {
+            clips,
+            most,
+            since: 0,
+            listens: QUIET,
+        }
     }
 
-    /// Where it ends, as far as is known now. What's heard before then can only make that later.
+    /// The same, and it's listened to for as long as the slowest echo can keep silent. Where it ends doesn't change if there's none.
+    pub fn once_echoes_are_over(clips: usize, most: usize) -> Ends {
+        Ends::Quiet {
+            clips,
+            most,
+            since: 0,
+            listens: SLOWEST_ECHO,
+        }
+    }
+
+    /// How far to play, as far as is known now. It's never before [`at`](Ends::at), and what's after that is only given if
+    /// something is heard there: see [`HeldBack`].
+    pub fn plays_to(&self) -> usize {
+        match *self {
+            Ends::At(at) => at,
+            Ends::Quiet {
+                clips,
+                most,
+                since,
+                listens,
+            } => (clips.max(since) + listens).min(clips + most),
+        }
+    }
+
+    /// Where it ends, as far as is known now. What's heard before [`plays_to`](Ends::plays_to) can only make that later.
     pub fn at(&self) -> usize {
         match *self {
             Ends::At(at) => at,
-            Ends::Quiet { clips, since } => (clips.max(since) + QUIET).min(clips + MOST),
+            Ends::Quiet {
+                clips, most, since, ..
+            } => (clips.max(since) + QUIET).min(clips + most),
         }
     }
 
@@ -44,14 +79,19 @@ impl Ends {
     pub fn is_cut(&self) -> bool {
         match *self {
             Ends::At(_) => false,
-            Ends::Quiet { clips, since } => since + QUIET > clips + MOST,
+            Ends::Quiet {
+                clips, most, since, ..
+            } => since + QUIET > clips + most,
         }
     }
 
     /// The next pieces of everything that's listened to, from this sample on, and not past the end. They're only changed if
     /// it's stopped soon: what died away just before that is faded too, but nobody can hear that.
     pub fn hears(&mut self, from: usize, pieces: &mut [Vec<[f32; 2]>]) {
-        let Ends::Quiet { clips, since } = self else {
+        let Ends::Quiet {
+            clips, most, since, ..
+        } = self
+        else {
             return;
         };
         let is_loud = |sample: &[f32; 2]| sample.iter().any(|x| x.abs() > SILENT);
@@ -59,7 +99,7 @@ impl Ends {
         if let Some(last) = pieces.iter().filter_map(last).max() {
             *since = from + last + 1;
         }
-        let stops = *clips + MOST;
+        let stops = *clips + *most;
         for piece in pieces {
             for (at, sample) in (from..).zip(piece) {
                 let left = stops - 1 - at;
@@ -67,6 +107,22 @@ impl Ends {
                     *sample = sample.map(|x| x * left as f32 / FADE as f32);
                 }
             }
+        }
+    }
+}
+
+/// What was played past the end as it's known so far. It's given once something is heard after it, and otherwise never.
+#[derive(Default)]
+pub struct HeldBack(Vec<[f32; 2]>);
+
+impl HeldBack {
+    /// Hands over all that comes before the end, which is this many samples before the end of this piece.
+    pub fn add(&mut self, piece: &[[f32; 2]], past: usize, take: &mut impl FnMut(&[[f32; 2]])) {
+        self.0.extend_from_slice(piece);
+        let ready = self.0.len().saturating_sub(past);
+        if ready > 0 {
+            take(&self.0[..ready]);
+            self.0.drain(..ready);
         }
     }
 }
@@ -83,21 +139,30 @@ mod tests {
         most: usize,
         sound: impl Fn(usize) -> [f32; N],
     ) -> (Vec<Vec<[f32; 2]>>, bool) {
+        until(Ends::once_quiet(CLIPS, 30 * SECOND), most, sound)
+    }
+
+    fn until<const N: usize>(
+        mut ends: Ends,
+        most: usize,
+        sound: impl Fn(usize) -> [f32; N],
+    ) -> (Vec<Vec<[f32; 2]>>, bool) {
         let sound = &sound;
-        let mut ends = Ends::once_quiet(CLIPS);
         let mut all = vec![vec![]; N];
+        let mut held: [HeldBack; N] = std::array::from_fn(|_| HeldBack::default());
         let mut done = 0;
-        while done < ends.at() {
-            let now = most.min(ends.at() - done);
+        while done < ends.plays_to() {
+            let now = most.min(ends.plays_to() - done);
             let piece = |place: usize| (done..done + now).map(move |at| [0.0, sound(at)[place]]);
             let mut pieces: Vec<Vec<_>> = (0..N).map(|place| piece(place).collect()).collect();
             ends.hears(done, &mut pieces);
-            for (all, piece) in all.iter_mut().zip(pieces) {
-                all.extend(piece);
-            }
             done += now;
+            let past = done.saturating_sub(ends.at());
+            for ((all, held), piece) in all.iter_mut().zip(&mut held).zip(pieces) {
+                held.add(&piece, past, &mut |piece| all.extend_from_slice(piece));
+            }
         }
-        assert_eq!(done, ends.at());
+        assert!(all.iter().all(|all| all.len() == ends.at()));
         (all, ends.is_cut())
     }
 
@@ -137,6 +202,35 @@ mod tests {
     }
 
     #[test]
+    fn a_song_waits_for_the_slowest_echo_and_ends_no_later_without_one() {
+        let song = || Ends::once_echoes_are_over(CLIPS, 30 * SECOND);
+        // Three repeats, 12 seconds apart, and then only something that nobody can hear.
+        let echo = |at: usize| match at.checked_sub(CLIPS) {
+            Some(since) if since % (12 * SECOND) == 0 && since <= 24 * SECOND => [0.1],
+            _ => [0.0005],
+        };
+        for most in [512, 100_000] {
+            let (all, is_cut) = until(song(), most, echo);
+            assert!(!is_cut);
+            assert_eq!(all[0].len(), CLIPS + 24 * SECOND + 1 + 2 * SECOND);
+            let right = all[0].iter().enumerate();
+            assert!(right.clone().all(|(at, sample)| sample[1] == echo(at)[0]));
+            assert_eq!(right.filter(|(_, sample)| sample[1] == 0.1).count(), 3);
+        }
+        // With nothing that far apart it's the same as before, also when it's stopped.
+        for rings in [0, 5, 27, 29, 40] {
+            let tail = |at| {
+                [if at < CLIPS + rings * SECOND {
+                    0.3
+                } else {
+                    0.0
+                }]
+            };
+            assert!(until(song(), 512, tail) == rendered(512, tail), "{rings} s");
+        }
+    }
+
+    #[test]
     fn what_never_ends_is_faded_out_after_half_a_minute() {
         let (all, is_cut) = rendered(512, |_| [0.5]);
         assert!(is_cut);
@@ -147,6 +241,16 @@ mod tests {
         assert!(fade[0] > 0.499 && fade.is_sorted_by(|a, b| a > b));
         assert_eq!(fade.last(), Some(&0.0));
         assert_eq!(long(|_| 0.5), (CLIPS + 30 * SECOND, true));
+    }
+
+    #[test]
+    fn a_note_can_be_given_less_time_to_ring() {
+        let mut ends = Ends::once_quiet(CLIPS, 10 * SECOND);
+        assert_eq!(ends.at(), CLIPS + 2 * SECOND);
+        let mut pieces = [vec![[0.5; 2]; CLIPS + 10 * SECOND]];
+        ends.hears(0, &mut pieces);
+        assert_eq!((ends.at(), ends.is_cut()), (CLIPS + 10 * SECOND, true));
+        assert_eq!(pieces[0].last(), Some(&[0.0; 2]));
     }
 
     #[test]

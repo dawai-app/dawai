@@ -1,12 +1,42 @@
 //! Why a track is silent. **A reason is only given when it's true all through what was played:** a wrong one sends an
 //! agent looking in the wrong place.
+use super::recordings::Recordings;
 use crate::about::{info, time_in, timeline, track_of};
 use crate::names::Names;
 use song::{Hold, Id, Kind, Part, Record, Value};
 use time::Ticks;
 
+/// What to say of a track, once it's known which notes it played.
+pub struct Why {
+    /// With no notes in those bars, and with some.
+    each: [String; 2],
+    /// Which of its notes have a recording, if that's all it plays and nothing else keeps it silent.
+    recordings: Option<Recordings>,
+}
+
+impl Why {
+    pub fn new(names: &Names, track: Id, stretch: (Ticks, Ticks)) -> Why {
+        let each = [0, 1].map(|notes| why(names, track, stretch, notes));
+        let is_known = each[1] != unclear(names, track);
+        let recordings = (!is_known).then(|| Recordings::of(names, track)).flatten();
+        Why { each, recordings }
+    }
+
+    pub fn says(&self, pitches: &[i64]) -> String {
+        let [without, with] = &self.each;
+        if pitches.is_empty() {
+            return without.clone();
+        }
+        let none = self
+            .recordings
+            .as_ref()
+            .and_then(|all| all.has_none_for(pitches));
+        none.unwrap_or_else(|| with.clone())
+    }
+}
+
 /// `silent. It's muted`, without a full stop. `notes` is how many the track plays in those bars.
-pub fn why(names: &Names, track: Id, (from, to): (Ticks, Ticks), notes: usize) -> String {
+fn why(names: &Names, track: Id, (from, to): (Ticks, Ticks), notes: usize) -> String {
     let records = names.records;
     if is_still(names, track, Part::Mute, "mute", |_, value| {
         *value == Value::Switch(true)
@@ -44,6 +74,10 @@ pub fn why(names: &Names, track: Id, (from, to): (Ticks, Ticks), notes: usize) -
             false => "silent. It has no clip in these bars".into(),
         };
     }
+    unclear(names, track)
+}
+
+fn unclear(names: &Names, track: Id) -> String {
     let name = names.name(track);
     format!("silent, and it isn't clear why. look {{\"at\": [\"{name}\"]}} shows all of it")
 }
