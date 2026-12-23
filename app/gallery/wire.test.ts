@@ -59,11 +59,28 @@ test("where it can't go it's red and says why, and letting go there, beside ever
   const same = async (what: string) => { await settled(page); assert.deepEqual([await steps(page), await cables(page), await pulled(page).count()], [0, before, 0], what); };
   await pull(page, "compressor", "phaser");
   assert.match((await pulled(page).getAttribute("class"))!, /refused/);
-  assert.equal(await why.textContent(), "would make a loop");
+  assert.equal(await why.textContent(), "would make a loop: Phaser > Echo > Room > Compressor > Phaser");
   const w = (await why.boundingBox())!, window = (await page.locator(".board > .window").boundingBox())!;
   assert.ok(w.x >= window.x && w.x + w.width <= window.x + window.width, "its words are in sight");
   await page.mouse.up();
   await same("on what it can't go to");
+  // The words stay in sight in every corner, and don't grow with the zoom.
+  await page.getByRole("button", { name: "Zoom in" }).click();
+  await page.getByRole("button", { name: "Zoom in" }).click();
+  await settled(page);
+  await pull(page, "compressor");
+  for (const [across, down] of [[0.02, 0.05], [0.98, 0.05], [0.02, 0.97], [0.98, 0.97]] as const) {
+    await page.mouse.move(window.x + window.width * across, window.y + window.height * down);
+    await settled(page);
+    const r = await why.evaluate((e) => { e.textContent = "would make a loop: Phaser > Echo > A room with a long name > Compressor > Phaser"; const r = e.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; });
+    assert.ok(r.x >= window.x && r.x + r.width <= window.x + window.width && r.y >= window.y && r.y + r.height <= window.y + window.height, `in sight at ${across}, ${down}: ${JSON.stringify(r)}`);
+    assert.ok(r.width <= 240 && r.height > 30, "it wraps");
+  }
+  await page.keyboard.press("Escape");
+  await page.mouse.up();
+  await same("after Escape, zoomed in");
+  await page.getByRole("button", { name: "Zoom out" }).click();
+  await page.getByRole("button", { name: "Zoom out" }).click();
   await pull(page, "echo", "mixer");
   await page.mouse.move(700, 560);
   await settled(page);
@@ -89,6 +106,9 @@ test("a control: to a knob it's done, to a box it asks which setting, also when 
   assert.deepEqual([await box(page, "filter").locator(".knob", { hasText: "Reso" }).getAttribute("data-pick"), await knob("Depth"), await knob("Centre")], ["over", "can", "cannot"]);
   await page.mouse.up();
   await page.locator('[data-grip][aria-label="LFO moves Reso, +25 %"]').waitFor();
+  await pull(page, "envelope", "echo", "Mix"); // out of its frame, which sound can't do
+  await page.mouse.up();
+  await page.locator('[data-grip][aria-label="Envelope moves Mix, +25 %"]').waitFor();
   await page.getByRole("button", { name: "Zoom in" }).click();
   await pull(page, "lfo", "filter", "Drive");
   await page.mouse.up();
@@ -99,12 +119,12 @@ test("a control: to a knob it's done, to a box it asks which setting, also when 
   await page.mouse.up();
   const asks = page.getByRole("menu", { name: "Which setting" });
   await asks.waitFor();
-  assert.equal(await steps(page), 2, "nothing is connected while it asks");
+  assert.equal(await steps(page), 3, "nothing is connected while it asks");
   assert.ok(await asks.getByRole("menuitem", { name: "Centre (already connected)" }).isDisabled());
   assert.deepEqual(await problems(page), []);
   await asks.getByRole("menuitem", { name: "Depth" }).press("Enter");
   await page.locator('[data-grip][aria-label="LFO moves Depth, +25 %"]').waitFor();
-  assert.equal(await steps(page), 3);
+  assert.equal(await steps(page), 4);
 });
 
 test("someone removes either end meanwhile: it stops, and letting go does nothing", async () => {

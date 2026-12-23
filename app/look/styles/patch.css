@@ -34,7 +34,7 @@
 .wiring { cursor: crosshair; user-select: none; }
 .wiring .edge-out:not(.on) { display: none; }
 .cables.pulled { z-index: 4; }
-.board .why { position: absolute; z-index: 5; padding: 3px 8px; background: var(--well); color: var(--alarm); border-radius: var(--size-radius); font-size: var(--text-small); white-space: nowrap; pointer-events: none; }
+.board .why { position: fixed; z-index: 5; width: max-content; max-width: 240px; padding: 3px 8px; background: var(--well); color: var(--alarm); border-radius: var(--size-radius); font-size: var(--text-small); pointer-events: none; }
 .board .why:first-letter { text-transform: uppercase; }
 .board .why:empty { padding: 0; }
 .band { position: absolute; z-index: 4; border: 1.5px solid var(--ink); background: color-mix(in srgb, var(--ink) 10%, transparent); pointer-events: none; }

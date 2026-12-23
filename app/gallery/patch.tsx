@@ -40,14 +40,15 @@ export function Patch({ many }: { many?: boolean }) {
   const change = (f: (b: Thing) => Thing) => { count((n) => n + 1); set((o) => o.map(f)); };
   const remove = (ids: string[]) => { count((n) => n + 1); set((o) => o.filter((b) => !ids.includes(b.id) && !(b.in && ids.includes(b.in)))); setCables((o) => o.filter((c) => !ids.includes(c.from) && !ids.includes(c.to))); };
   Object.assign(window, { agent: (f: (boxes: Thing[]) => Thing[]) => set(f) }); // for the tests: someone else changes it
-  // What the core will say. Sound stays on its side of a frame, or leaves it. A control goes to a knob, or to a box to ask which.
+  // A stand-in for what the core will say. Sound stays on its side of a frame, or leaves it. A control goes in and out of one.
   const can = (from: string, to: End): boolean | string => {
-    const a = boxes.find((b) => b.id === from)!, b = boxes.find((b) => b.id === to.id)!, control = CONTROLS.includes(from), leads = (at: string): boolean => at === from || cables.some((c) => c.from === at && leads(c.to));
+    const a = boxes.find((b) => b.id === from)!, b = boxes.find((b) => b.id === to.id)!, control = CONTROLS.includes(from), way = (at: string): string[] | undefined => (at === from ? [at] : cables.filter((c) => c.from === at).map((c) => way(c.to)).find((w) => w)?.toSpliced(0, 0, at));
     if (to.id === "listens" || (to.setting !== undefined && !control) || (!control && CONTROLS.includes(to.id)) || (control && (b.frame !== undefined || b.id === "mixer"))) return false;
     if (cables.some((c) => c.from === from && c.to === to.id && c.setting === to.setting)) return "already connected";
-    if (a.in !== b.in && !(b.id === a.in && !control) && !(control && !a.in)) return a.in ? "stays inside Notes" : "is inside Notes";
+    if (!control && a.in !== b.in && b.id !== a.in) return a.in ? "stays inside Notes" : "is inside Notes";
     if (b.frame !== undefined && b.id !== a.in) return "makes its own sound";
-    return leads(to.id) && b.id !== a.in ? "would make a loop" : true;
+    const loop = b.id === a.in ? undefined : way(to.id);
+    return loop ? `would make a loop: ${[...loop, to.id].map((id) => boxes.find((o) => o.id === id)?.name).join(" > ")}` : true;
   };
   const join = (from: string, to: End) => {
     const name = (id: string) => boxes.find((b) => b.id === id)?.name;

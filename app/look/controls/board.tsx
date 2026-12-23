@@ -360,6 +360,11 @@ export function Board({ label, boxes, cables, selected, cable, tools, connect, o
     const { over, why, at } = wire, kind = over?.setting !== undefined || from.gives === "control" ? "control" : "sound", a = rect(from.id), up = a.y > at.y;
     return { kind, to: (over && !why ? ends({ kind, from: from.id, to: over.id, setting: over.setting }) : undefined) ?? [kind === "control" ? { x: a.x + a.w / 2, y: up ? a.y : a.y + a.h } : { x: a.x + a.w, y: from.frame !== undefined ? leaves(from.id) : a.y + LINE }, at] };
   }, pull = pulled();
+  // Why it can't, beside the pointer: on the side where there's room.
+  const words = () => {
+    const r = view.current!.getBoundingClientRect(), { left, top } = wire!.on;
+    return { left, top, translate: `${left > r.left + r.width / 2 ? "calc(-100% - 12px)" : "12px"} ${top > r.bottom - 100 ? "calc(-100% - 12px)" : "16px"}` };
+  };
   const beside = refused && byId.has(refused.id) ? rect(refused.id) : undefined;
   return (
     <section className={"board" + (small ? " small" : "")} aria-label={label} onKeyDown={keyDown} onKeyUp={(e) => (e.key.startsWith("Arrow") || e.key === "Alt") && settle()} onFocus={(e) => (inUse.current = e.target)} onBlur={(e) => { settle(); if (!e.currentTarget.contains(e.relatedTarget)) inUse.current = null; }}>
@@ -383,12 +388,12 @@ export function Board({ label, boxes, cables, selected, cable, tools, connect, o
             </svg>
             {onCable && <Grips cables={cables} chosen={cable} middle={middle} onHover={point} onCable={onCable} />}
             {pull && <svg className="cables pulled" aria-hidden><Cable kind={pull.kind} from={pull.to[0]} to={pull.to[1]} state={wire!.why ? "refused" : "drawing"} /></svg>}
-            {wire && <span className="why" role="status" style={{ left: wire.at.x, top: wire.at.y, translate: `${(wire.at.x * scale - (view.current?.scrollLeft ?? 0)) * 2 > (view.current?.clientWidth ?? 0) ? "calc(-100% - 12px)" : "12px"} 16px` }}>{wire.why}</span>}
             {band && <i className="band" style={{ left: band.x, top: band.y, width: band.w, height: band.h }} />}
             {beside && <div className="beside" style={{ left: beside.x, top: beside.y + beside.h + 6 }}><Refusal text={refused!.text} onClose={() => { buttonOf(refused!.id)?.focus(); refuse(undefined); }} /></div>}
           </div>
         </div>
       </div>
+      {wire && <span className="why" role="status" style={words()}>{wire.why}</span>}
     </section>
   );
 }

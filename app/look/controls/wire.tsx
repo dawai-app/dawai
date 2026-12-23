@@ -11,7 +11,7 @@ export interface Connect {
    *  under `at`. */
   make: (from: string, to: End, at: HTMLElement) => void;
 }
-export interface Wire { from: string; at: Point; over?: End; why?: string }
+export interface Wire { from: string; at: Point; on: { left: number; top: number }; over?: End; why?: string } // `at`: in the patch. `on`: on the screen
 
 const NEAR = 36, FAST = 0.9; // pixels from the edge of the window where it starts to scroll, and per millisecond at the very edge
 
@@ -28,13 +28,13 @@ export function useWire({ view, inner, connect, there, spot, onPress }: {
 
   /** What's under the pointer, asked again each time: someone may have changed it. */
   const look = (from: string, clientX: number, clientY: number): Wire => {
-    const { connect, spot } = latest.current, e = document.elementFromPoint(clientX, clientY), at = spot({ clientX, clientY });
+    const { connect, spot } = latest.current, e = document.elementFromPoint(clientX, clientY), at = spot({ clientX, clientY }), on = { left: clientX, top: clientY };
     const id = inner.current?.contains(e) ? e!.closest<HTMLElement>("[data-place]")?.dataset.place : undefined;
-    if (!connect || id === undefined) return { from, at };
+    if (!connect || id === undefined) return { from, at, on };
     const setting = e!.closest(".knob")?.querySelector("[role=slider]")?.getAttribute("aria-label") ?? undefined;
     let over: End = { id, setting }, can = setting !== undefined && connect.can(from, over);
     if (can === false && id !== from) can = connect.can(from, (over = { id }));
-    return can === false ? { from, at } : { from, at, over, why: can === true ? undefined : can };
+    return can === false ? { from, at, on } : { from, at, on, over, why: can === true ? undefined : can };
   };
 
   function start(e: PointerEvent<HTMLElement>, from: string) {
