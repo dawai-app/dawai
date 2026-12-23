@@ -19,5 +19,6 @@ export * from "./controls/music.tsx";
 export * from "./dial.ts";
 export * from "./draw.tsx";
 export * from "./keys.ts";
+export type { Run } from "./many.ts";
 export * from "./tokens.ts";
 export * from "./who.tsx";

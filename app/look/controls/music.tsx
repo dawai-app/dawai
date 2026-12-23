@@ -1,15 +1,17 @@
-import { useRef, type CSSProperties, type ReactNode } from "react";
+import { useMemo, useRef, type CSSProperties, type ReactNode } from "react";
 import { useFrame } from "../clock.ts";
 import { useDial } from "../dial.ts";
-import { Drawing, drawNotes, type Note } from "../draw.tsx";
+import { Drawing, type Note } from "../draw.tsx";
 import { colours, trackPaint, trackVars } from "../tokens.ts";
 import { Mark, type Person } from "../who.tsx";
 
 /** Something that will happen, and who asked for it. */
 export interface Waiting { who: Person; text: string } // "Next bar", "Stops next bar"
 
+const NONE: Note[] = [];
+
 /** A clip in the grid. Filled: playing. Dashed: waiting. Bar under the name: open in the editor. */
-export function ClipTile({ name, track, trackName, notes = [], length = 4, pitches = [0, 12], playing, unheard, at, waiting, open, note, loading, problem, onPress }: {
+export function ClipTile({ name, track, trackName, notes = NONE, length = 4, pitches = [0, 12], playing, unheard, at, waiting, open, note, loading, problem, onPress }: {
   name?: string; // none: an empty slot
   track: number;
   trackName: string;
@@ -26,7 +28,8 @@ export function ClipTile({ name, track, trackName, notes = [], length = 4, pitch
   problem?: string; // "Sample missing"
   onPress: () => void;
 }) {
-  const paint = trackPaint(track)[playing && !unheard ? "lit" : "rest"], silent = playing && unheard;
+  const paint = trackPaint(track)[playing && !unheard ? "lit" : "rest"], silent = playing && unheard, [low, high] = pitches;
+  const runs = useMemo(() => [{ notes, from: 0, until: length, every: length, pitches: [low, high] as [number, number] }], [notes, length, low, high]);
   if (name === undefined) {
     return <button type="button" className="tile empty" data-item aria-label={`Empty slot on ${trackName}`} onClick={onPress}><span aria-hidden>+</span></button>;
   }
@@ -35,13 +38,10 @@ export function ClipTile({ name, track, trackName, notes = [], length = 4, pitch
     <button type="button" className={"tile" + (playing && !unheard ? " playing" : "") + (waiting ? " waiting" : "") + (open ? " open" : "")} data-item
       style={trackVars(track)} aria-label={[`${name}, ${trackName}`, ...says].join(", ")} onClick={onPress}>
       <span className="name"><span>{name}</span></span>
-      <Drawing draw={(c, w, h) => {
-        drawNotes(c, notes, { x: 0, y: 0, w, h }, [0, length], pitches, paint);
-        if (playing && at) {
-          c.fillStyle = unheard ? colours.dim : colours.dark;
-          c.fillRect(Math.round(at() * (w - 2)), 0, 2, h);
-        }
-      }} />
+      <Drawing when={() => [runs, paint.note]} notes={(w, h) => ({ runs, area: { x: 0, y: 0, w, h }, view: [0, length], edge: 0, note: paint.note })} draw={(c, _w, _h, put) => put(c)} over={playing && at ? (c, w, h) => {
+        c.fillStyle = unheard ? colours.dim : colours.dark;
+        c.fillRect(Math.round(at() * (w - 2)), 0, 2, h);
+      } : undefined} />
       {(waiting || loading || problem || note || silent) && (
         <span className={"state" + (problem ? " problem" : "")}>
           {waiting ? <><Mark who={waiting.who} />{waiting.text}</> : problem ?? (loading ? "Loading" : silent ? unheard[0]!.toUpperCase() + unheard.slice(1) : note)}

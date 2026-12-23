@@ -1,0 +1,199 @@
+// Draws a great many notes at once, on the GPU. Each picture that has to be drawn again in a frame asks for its notes
+// here. They're drawn together at the end of that frame, and each then copies its own part into its canvas. It looks the
+// same as drawNotes, which is used for a few notes, and for all of them where there's no WebGL2.
+import { afterSteps } from "./clock.ts";
+import { drawNotes, type Area, type Note } from "./draw.tsx";
+
+/** A clip's notes on a timeline: from beat `from` until `until`, again every `every` beats. `pitches`: lowest and highest to fit. */
+export interface Run { notes: Note[]; from: number; until: number; every: number; pitches: [number, number] }
+
+/** What to draw. `edge`: pixels left empty at both ends of each run. Keep `runs` the same array until something in it changes: that's how it's known. */
+export interface Notes { runs: readonly Run[]; area: Area; view: [number, number]; edge: number; note: string; lit?: { run: number; note: string } }
+
+const FEW = 4000; // in one frame: up to here drawNotes is quick enough, and the GPU is never started
+const EACH = 8, ACROSS = 1024; // numbers for each note, and how many notes are in a row of the texture they're kept in
+const TALLEST = 4096; // of what's drawn together, in the screen's own pixels. More than that goes in turns
+
+const VERTEX = `#version 300 es
+precision highp sampler2D;
+uniform sampler2D notes; // two dots each, a and b below
+uniform vec4 area; // all in the screen's own pixels
+uniform vec2 view; // the first beat, and how wide a beat is
+uniform vec3 size; // of the whole canvas, and where this picture starts in it
+uniform float dot; // one CSS pixel
+uniform float wide; // this picture
+uniform float edge;
+uniform vec4 rest, lit;
+flat out vec4 box, ink;
+flat out vec2 ends;
+void main() {
+  // Six corners for each note, read from the texture: drawing them as instances is slow when they're this small.
+  int n = gl_VertexID / 6, corner = int[6](0, 1, 2, 2, 1, 3)[gl_VertexID % 6];
+  ivec2 where = ivec2(n % 1024 * 2, n / 1024);
+  vec4 a = texelFetch(notes, where, 0); // starts, lasts, how far down its middle is (0 to 1), how many rows
+  vec4 b = texelFetch(notes, where + ivec2(1, 0), 0); // loudness, its run's start and end, which run
+  float x = area.x + (a.x - view.x) * view.y, y = area.y + a.z * area.w;
+  float tall = max(2. * dot, min(area.w / a.w * .8, 12. * dot));
+  box = vec4(x, y - tall / 2., x + max(2. * dot, a.y * view.y - dot), y + tall / 2.);
+  ends = vec2(max(0., area.x + (b.y - view.x) * view.y) + edge, min(wide, area.x + (b.z - view.x) * view.y) - edge);
+  ink = vec4(b.w == lit.w ? lit.rgb : rest.rgb, 1.) * (.6 + .4 * b.x);
+  vec2 from = floor(vec2(max(box.x, ends.x), box.y)), to = ceil(vec2(min(box.z, ends.y), box.w));
+  vec2 at = to.x > from.x ? mix(from, to, vec2(corner & 1, corner >> 1)) : from;
+  gl_Position = vec4(at.x / size.x * 2. - 1., 1. - (at.y + size.z) / size.y * 2., 0., 1.);
+}`;
+// How much of the pixel the note covers, as a 2D canvas works it out.
+const FRAGMENT = `#version 300 es
+precision highp float;
+uniform vec3 size;
+flat in vec4 box, ink;
+flat in vec2 ends;
+out vec4 colour;
+void main() {
+  vec2 p = vec2(gl_FragCoord.x, size.y - gl_FragCoord.y - size.z);
+  vec2 over = clamp(min(p + .5, box.zw) - max(p - .5, box.xy), 0., 1.);
+  float inside = clamp(min(p.x + .5, ends.y) - max(p.x - .5, ends.x), 0., 1.);
+  colour = ink * over.x * over.y * inside;
+}`;
+
+interface Gpu { gl: WebGL2RenderingContext; canvas: HTMLCanvasElement; at: (name: string) => WebGLUniformLocation | null; kept: WeakMap<readonly Run[], { texture: WebGLTexture; count: number }> }
+let gpu: Gpu | undefined, tried = false;
+
+function start(): Gpu | undefined {
+  const canvas = document.createElement("canvas"), gl = canvas.getContext("webgl2", { antialias: false, depth: false });
+  if (!gl) return undefined;
+  const program = gl.createProgram();
+  for (const [kind, text] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]] as const) {
+    const shader = gl.createShader(kind)!;
+    gl.shaderSource(shader, text);
+    gl.compileShader(shader);
+    gl.attachShader(program, shader);
+  }
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+    if (!gl.isContextLost()) reportError(new Error(`Notes can't be drawn on the GPU: ${gl.getProgramInfoLog(program)}`));
+    return undefined;
+  }
+  gl.useProgram(program);
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+  gl.enable(gl.SCISSOR_TEST);
+  // The Mac can take the GPU away, after sleep for one. The pictures already drawn stay, and the next one starts again.
+  canvas.addEventListener("webglcontextlost", () => { gpu = undefined; tried = false; }, { once: true });
+  const places = new Map<string, WebGLUniformLocation | null>();
+  const at = (name: string) => { if (!places.has(name)) places.set(name, gl.getUniformLocation(program, name)); return places.get(name)!; };
+  return { gl, canvas, at, kept: new WeakMap() };
+}
+
+const counts = new WeakMap<readonly Run[], number>();
+function count(runs: readonly Run[]) {
+  let n = counts.get(runs);
+  if (n === undefined) {
+    n = 0;
+    for (const r of runs) for (let loop = r.from; loop < r.until; loop += r.every) n += r.notes.length;
+    counts.set(runs, n);
+  }
+  return n;
+}
+
+/** Every note where it is on the timeline, repeats too. Sent once, and kept until the runs change. */
+function send({ gl, kept }: Gpu, runs: readonly Run[]) {
+  let mine = kept.get(runs);
+  if (mine) return mine;
+  const all = new Float32Array(Math.ceil(count(runs) / ACROSS) * ACROSS * EACH);
+  let n = 0;
+  runs.forEach(({ notes, from, until, every, pitches: [low, high] }, run) => {
+    const rows = high - low + 1;
+    for (let loop = from; loop < until; loop += every) {
+      for (const k of notes) {
+        all[n++] = loop + k.at;
+        all[n++] = k.long;
+        all[n++] = (high - k.pitch + 0.5) / rows;
+        all[n++] = rows;
+        all[n++] = k.loud;
+        all[n++] = from;
+        all[n++] = until;
+        all[n++] = run;
+      }
+    }
+  });
+  mine = { texture: gl.createTexture(), count: n / EACH };
+  gl.bindTexture(gl.TEXTURE_2D, mine.texture);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, ACROSS * 2, all.length / EACH / ACROSS, 0, gl.RGBA, gl.FLOAT, all);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+  kept.set(runs, mine);
+  return mine;
+}
+
+const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number];
+
+export type Put = (c: CanvasRenderingContext2D) => void;
+interface Job { canvas: HTMLCanvasElement; notes: Notes; paint: (put: Put) => void }
+let jobs: Job[] = [];
+
+/** Calls `paint` at the end of this frame, with something that puts the notes on `canvas` when it's called. */
+export function withNotes(canvas: HTMLCanvasElement, notes: Notes, paint: (put: Put) => void) {
+  if (!jobs.length) afterSteps(drawAll);
+  jobs.push({ canvas, notes, paint });
+}
+
+function drawAll() {
+  const todo = jobs;
+  jobs = [];
+  const few = todo.reduce((sum, j) => sum + count(j.notes.runs), 0) <= FEW;
+  if (!few && !tried) { tried = true; gpu = start(); }
+  if (few || !gpu) return todo.forEach(({ notes, paint }) => paint((c) => oneByOne(c, notes)));
+  while (todo.length) {
+    let n = 0, tall = 0;
+    while (n < todo.length && (!n || tall + todo[n]!.canvas.height <= TALLEST)) tall += todo[n++]!.canvas.height;
+    drawSome(gpu, todo.splice(0, n), tall);
+  }
+}
+
+function drawSome(on: Gpu, some: Job[], tall: number) {
+  const { gl, canvas, at } = on, wide = Math.max(...some.map((j) => j.canvas.width));
+  if (canvas.width < wide) canvas.width = wide; // it only grows: a new size is slow
+  if (canvas.height < tall) canvas.height = tall;
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  gl.scissor(0, 0, canvas.width, canvas.height);
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  let top = 0;
+  const tops = some.map(({ canvas: mine, notes: { runs, area, view: [from, to], edge, note, lit } }) => {
+    const d = devicePixelRatio || 1, { texture, count } = send(on, runs);
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.scissor(0, canvas.height - top - mine.height, mine.width, mine.height);
+    gl.uniform4f(at("area"), area.x * d, area.y * d, area.w * d, area.h * d);
+    gl.uniform2f(at("view"), from, (area.w * d) / (to - from));
+    gl.uniform3f(at("size"), canvas.width, canvas.height, top);
+    gl.uniform1f(at("dot"), d);
+    gl.uniform1f(at("wide"), mine.width);
+    gl.uniform1f(at("edge"), edge * d);
+    gl.uniform4f(at("rest"), ...rgb(note), 0);
+    gl.uniform4f(at("lit"), ...rgb(lit?.note ?? note), lit?.run ?? -1);
+    gl.drawArrays(gl.TRIANGLES, 0, count * 6);
+    top += mine.height;
+    return top - mine.height;
+  });
+  some.forEach(({ canvas: { width, height }, paint }, i) => paint((c) => { // only now, so the GPU's picture is taken once
+    c.save();
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.drawImage(canvas, 0, tops[i]!, width, height, 0, 0, width, height);
+    c.restore();
+  }));
+}
+
+function oneByOne(c: CanvasRenderingContext2D, { runs, area, view: [from, to], edge, note, lit }: Notes) {
+  const beat = area.w / (to - from);
+  runs.forEach((r, i) => {
+    const l = Math.max(0, area.x + (r.from - from) * beat) + edge, right = Math.min(area.x + area.w, area.x + (r.until - from) * beat) - edge;
+    if (right <= l) return;
+    c.save();
+    c.beginPath();
+    c.rect(l, area.y - 4, right - l, area.h + 8);
+    c.clip();
+    for (let loop = r.from; loop < Math.min(r.until, to); loop += r.every) {
+      if (loop + r.every > from) drawNotes(c, r.notes, area, [from - loop, to - loop], r.pitches, { fill: "", text: "", note: i === lit?.run ? lit.note : note });
+    }
+    c.restore();
+  });
+}

@@ -2,7 +2,7 @@
 import { useEffect, useRef } from "react";
 
 const steps = new Set<() => void>(), failing = new Set<() => void>();
-let running = false;
+let running = false, after: (() => void)[] = [];
 function tick() {
   steps.forEach((step) => {
     try {
@@ -12,6 +12,15 @@ function tick() {
       // The others keep moving. Reported once, not sixty times a second.
       if (!failing.has(step)) reportError(e);
       failing.add(step);
+    }
+  });
+  const last = after;
+  after = [];
+  last.forEach((step) => {
+    try {
+      step();
+    } catch (e) {
+      reportError(e);
     }
   });
   running = steps.size > 0;
@@ -29,6 +38,11 @@ export function onFrame(step: () => void) {
     steps.delete(step);
     failing.delete(step);
   };
+}
+
+/** From inside a step: runs `step` once, when every other has had its turn in this frame. */
+export function afterSteps(step: () => void) {
+  after.push(step);
 }
 
 /** Runs `step` on every frame while the component is there. */
