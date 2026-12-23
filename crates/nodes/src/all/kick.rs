@@ -2,13 +2,13 @@ use kit::*;
 
 node! {
     id: "kick", name: "Kick",
-    about: "A drum made from one falling tone: kicks, toms and rims.",
+    about: "A drum made from one falling tone: kicks, toms and rims. In its Notes box, set until to The end, or a short note cuts it off.",
     takes: [notes],
     gives: Sound,
     settings: {
         tune:  Hz(20.0..2000.0)        = 50.0,  "The pitch it falls to.";
         punch: Semitones(0.0..60.0)    = 30.0,  "How far above that it starts. Further falls harder.";
-        tail:  Ms(10.0..4000.0)        = 500.0, "How long it rings.";
+        tail:  Ms(10.0..4000.0)        = 500.0, "How long it rings, its release. 2 to 3 s is a long, subby kick. Then set the box's play to Mono, so hits don't pile up.";
         level: Level(-60.0..6.0) fast  = -6.0,  "How loud it is.";
     }
 }
