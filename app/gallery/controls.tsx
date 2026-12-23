@@ -113,6 +113,11 @@ function Lists() {
           refusal={refused ? { text: "Not undone. Pico changed the bass cutoff after this.", actions: [act("Show the change", "Pico’s bass cutoff")], onClose: () => setRefused(false) } : undefined} />
       </List>
     </Item>
+    <div className="item" style={{ width: 560, justifyItems: "stretch" }}>
+      <List label="Waiting in the editor"><Row flat who={moss} what="Thin out the low notes: 2 new, 2 going" when="in 2 bars" actions={[act("Cancel", "thin out the low notes")]} /></List>
+      <List label="Waiting in the editor, a long one"><Row flat who={pico} what="Hats: open the filter a little, then close it again after the drop, and leave the last bar as it was" when="next bar" actions={[act("Cancel", "open the Hats filter")]} /></List>
+      <small>All on one line, at the top of an editor</small>
+    </div>
     <Item wide says="Sounds, and a list with nothing in it.">
       <Field label="Find" hideLabel search placeholder="Find a sound, effect or pattern" value="" onChange={nothing} />
       <List label="Sounds">

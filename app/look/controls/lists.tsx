@@ -13,14 +13,15 @@ export function List({ label, empty, children }: { label: string; empty?: string
 export interface Action { name: string; label?: string; onPress: () => void; disabled?: boolean; main?: boolean } // `main`: the bright one
 
 /** One thing someone did, will do or keeps running, or one sound to pick. Two lines: who, when and buttons, then what. */
-export function Row({ id, who, title, what, when, actions = [], past, details, refusal, children }: {
+export function Row({ id, who, title, what, when, actions = [], past, flat, details, refusal, children }: {
   id?: string; // so something else can send the keyboard here
   who?: Person;
   title?: string; // instead of `who`
   what?: ReactNode;
-  when?: string; // "in 2 bars", "undone by You", "Stopped"
+  when?: string; // "in 2 bars", "undone by you", "Stopped"
   actions?: Action[];
   past?: boolean; // undone or stopped: dim, and `when` says which
+  flat?: boolean; // all on one line, for a wide and low place such as the top of an editor
   details?: ReactNode; // shown when the row is opened
   refusal?: { text: string; actions?: Action[]; onClose: () => void };
   children?: ReactNode; // a second line of buttons
@@ -28,15 +29,16 @@ export function Row({ id, who, title, what, when, actions = [], past, details, r
   const [open, setOpen] = useState(false);
   const press = (a: Action, i: number) => <Button key={i} small kind="quiet" label={a.label} disabled={a.disabled} onPress={a.onPress}>{a.name}</Button>;
   return (
-    <li id={id} className={"line" + (past ? " past" : "") + (open ? " opened" : "")} data-item tabIndex={-1}
+    <li id={id} className={"line" + (past ? " past" : "") + (flat ? " flat" : "") + (open ? " opened" : "")} data-item tabIndex={-1}
       onKeyDown={(e) => { if (details && e.key === "Enter" && e.target === e.currentTarget) setOpen(!open); }}
       onClick={(e) => { if (details && !(e.target as HTMLElement).closest("button")) setOpen(!open); }}>
       <div className="top">
         {who ? <Who who={who} /> : <b>{title}</b>}
+        {flat && what && <div className="what">{what}</div>}
         {when && <span className="when">{when}</span>}
         {actions.map(press)}
       </div>
-      {what && <div className="what">{what}</div>}
+      {!flat && what && <div className="what">{what}</div>}
       {children && <div className="buttons">{children}</div>}
       {details && open && <div className="details">{details}</div>}
       {refusal && <Refusal {...refusal} />}

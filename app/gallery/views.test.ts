@@ -154,6 +154,17 @@ test("a name opens a panel about that person, also from “more”, by keyboard"
   await page.getByRole("dialog", { name: "Also here" }).waitFor();
 });
 
+test("tempo, signature and key are one button, also when only the tempo shows", async () => {
+  const { page } = await open("view=Song");
+  await page.setViewportSize({ width: 1080, height: 900 });
+  const button = page.getByRole("button", { name: /122 bpm 4\/4 F minor/ });
+  assert.equal((await button.innerText()).trim(), "122 bpm");
+  await button.focus();
+  await page.keyboard.press("Enter");
+  await page.getByRole("dialog", { name: "Tempo, signature and key" }).getByText("F minor").waitFor();
+  assert.deepEqual(await problems(page), []);
+});
+
 test("Cmd . stops the agents, also while typing", async () => {
   const { page } = await open("view=Song");
   await page.getByRole("textbox", { name: /over/ }).focus();
