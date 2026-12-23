@@ -14,9 +14,9 @@ from pathlib import Path
 
 
 def ask_for_sound(folder, to):
-    says = folder / ".dawai/says"
+    says = folder / ".state/says"
     had = len(says.read_text().splitlines())
-    (folder / ".dawai/asks").write_text(json.dumps({"do": "render", "to": str(to)}) + "\n")
+    (folder / ".state/asks").write_text(json.dumps({"do": "render", "to": str(to)}) + "\n")
     for _ in range(3000):
         time.sleep(0.1)
         text = says.read_text()
@@ -70,7 +70,7 @@ def unpack(text, short):
 
 
 def stop(folder):
-    subprocess.run(["pkill", "-f", str(folder / ".dawai/data")])
+    subprocess.run(["pkill", "-f", str(folder / ".state/data")])
 
 
 def main(packed, song, printed, folder):

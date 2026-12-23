@@ -20,6 +20,7 @@ if [ $# = 1 ]; then
   cargo build --release -p dawai --manifest-path "$new/source/Cargo.toml" --target-dir "$PWD/target"
   program="$PWD/target/release/dawai"
 fi
+[ "$(head -c 2 "$program" | od -An -tx1)" != " 1f 8b" ] || { echo "$program is packed. Unpack it first." >&2; exit 1; }
 mkdir "$new/files"
 cp "$program" "$new/files/dawai"
 size() { stat -c %s "$1"; }

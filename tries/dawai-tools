@@ -7,7 +7,7 @@ import base64, gzip, hashlib, http.client, json, os, subprocess, sys, time
 from pathlib import Path
 
 PROGRAM = Path(__file__).resolve().with_name("dawai")
-HERE = PROGRAM.with_name(".dawai")
+HERE = PROGRAM.with_name(".state")
 LOG, KEY, SAYS, DONE = HERE / "log", HERE / "data/agents-key", HERE / "says", HERE / "copied"
 PART = 8000  # characters
 

@@ -105,8 +105,7 @@ It makes `calls.txt` and `outline.txt`, which can be read, `before.wav`, and `co
 
 ## Not proven
 
-- **None of this has met the real dawai.** It was tried on `pretend`, which was written by the same hand. architect-5 read `dawai-tools`, in an older form, beside the branch for #100 at 0c55196, and found that dawai should answer it.
-- **That the real dawai gives the same ids, names, replies and sound when the calls are made again.** By reading, architect-5 expects it to: ids are counted, and names come in a fixed order. A saw starts each note in a place given by "luck", and nobody has checked where that comes from. So the rehearsal renders the same song twice, on the same kind of machine, and compares the files. It also plays again a refused call and a call with a very long reply. All of it is done once more when `edit` is in.
-- The name of the file with the key, `agents-key`, until #100 is in main.
+- **A song that was changed.** The first rehearsal, on 23 December 2026, was with a program that can only `look`: a debug build of 833d71d, which isn't main. It started, answered and refused as expected. 15 calls, one with a reply of 7,108 characters and six refused, played again with the same replies, and four renders of the same song were the same file. `edit` needs a rehearsal of its own before the first real try.
+- Whether a file gets from a helper's sandbox to the Player's.
 - Compiling with `build`, and how big the program is.
 - That aaw keeps the sandbox, with dawai running in it, until the next message.
