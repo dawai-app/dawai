@@ -86,7 +86,11 @@ fn in_full(node: &About, (holds, id): &(String, &str)) -> String {
         let _ = writeln!(text, "It can't go in {another} {holds}.");
     }
     if node.has_trigger {
-        text += "It has a trigger, which sound from any track can work: connect that to this node's .trigger.\n";
+        let _ = writeln!(
+            text,
+            "Its trigger can be the sound of any track: {{\"connect\": \"drums\", \"to\": \"bass/{}.trigger\"}}.",
+            node.id
+        );
     }
     for setting in &node.settings {
         text += &line("  ", setting);
@@ -279,7 +283,7 @@ It plays notes, so it goes in a Notes box (notes).
             ("notes", "\nIt can't go in another Notes box.\n".into()),
             (
                 "compressor",
-                "\nIt has a trigger, which sound from any track can work: connect that to this node's .trigger.\n"
+                "\nIts trigger can be the sound of any track: {\"connect\": \"drums\", \"to\": \"bass/compressor.trigger\"}.\n"
                     .into(),
             ),
         ] {
@@ -289,7 +293,7 @@ It plays notes, so it goes in a Notes box (notes).
         for id in ["filter", "lfo", "saw"] {
             let text = said(&[id]);
             assert!(
-                !text.contains("trigger, which") && !text.contains("can't go in"),
+                !text.contains("Its trigger") && !text.contains("can't go in"),
                 "{text}"
             );
         }
