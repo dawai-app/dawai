@@ -129,14 +129,15 @@ pub struct BroughtIn {
     /// What a sample has in `file`.
     pub file: String,
     pub recording: Recording,
-    /// Once this is gone and no edit has used it, so is the recording.
+    /// Once this is gone, so is the recording, unless an edit used it or the song has it anyway.
     pub held: Arc<dyn Holds>,
 }
 
 /// An edit's hold on a recording.
 pub trait Holds: Send + Sync {
-    /// It's in the song now, so it's not given back.
-    fn stays(&self);
+    /// Whether it's kept once this hold is gone. Said before the edit is done, and taken back if that's refused. It's only for
+    /// this hold: another edit can still use the recording.
+    fn stays(&self, stays: bool);
 }
 
 /// Why a recording's sound isn't there.

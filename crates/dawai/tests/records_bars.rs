@@ -165,8 +165,16 @@ impl Desk {
             .into_vec()
     }
 
-    /// Closed, and opened again.
-    fn again(mut self) -> Desk {
+    fn again(self) -> Desk {
+        self.after(|_| ())
+    }
+
+    fn without_its_recordings(self) -> Desk {
+        self.after(|folder| fs::remove_dir_all(folder.join("samples")).unwrap())
+    }
+
+    /// Closed, and opened again after this was done to its folder.
+    fn after(mut self, does: impl FnOnce(&PathBuf)) -> Desk {
         self.song.save().unwrap();
         self.song.close().unwrap();
         let Desk {
@@ -176,6 +184,7 @@ impl Desk {
             ..
         } = self;
         drop(song);
+        does(&folder);
         let (song, memory) = reads(saving::open(&folder, translator::nodes()).unwrap(), 1 << 30);
         let mut desk = Desk {
             song,
@@ -305,6 +314,23 @@ fn nothing_is_left_of_an_edit_that_is_refused() {
     // And the same twice is one file.
     desk.does(json!([again]));
     assert_eq!(desk.files().len(), 1);
+}
+
+/// The same bars give the same file. If the song's own had gone missing, it's back, and it stays.
+#[test]
+fn a_refused_edit_leaves_what_a_sample_in_the_song_names() {
+    let mut desk = Desk::new();
+    desk.does(json!([chop()]));
+    let files = desk.files();
+    let mut desk = desk.without_its_recordings();
+    assert_eq!(desk.files(), [""; 0]);
+    let mut again = chop();
+    again["name"] = "Twin".into();
+    let steps = json!([again, {"set": {"nobody.level": "-6 dB"}}]);
+    desk.call(edit, json!({"steps": steps})).unwrap_err();
+    // Whatever goes has gone once the next one has been recorded.
+    desk.does(json!([{"add": "sample", "name": "Other", "render": "main", "bars": "1"}]));
+    assert!(desk.files().contains(&files[0]), "{:?}", desk.files());
 }
 
 #[test]

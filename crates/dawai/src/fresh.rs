@@ -1,31 +1,44 @@
 //! Recordings that come into a song together with an edit. Each is made or read away from the song, and it's in the song's
 //! folder and in memory before the edit is done. If no edit uses it after all, everything it took is given back.
 //!
-//! The song's thread only ever hands things over here. What touches the disk is done where renders are.
+//! It takes files out of a person's song, so when in doubt they stay: one too many only takes room, and one too few is a lost
+//! recording. The song's thread only ever hands things over here. What touches the disk is done on other threads.
 use crate::memory::{Full, Memory};
 use crate::render::Renders;
 use song::saving::{Ending, Samples};
 use sound_files::float_wav;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use tools::{BroughtIn, Holds, Recording};
 
 /// Every recording that an edit waits for, by its file. Cloning it gives the same ones.
 #[derive(Clone)]
 pub struct Fresh {
-    held: Arc<Mutex<BTreeMap<String, Held>>>,
+    all: Arc<Mutex<All>>,
+    /// Whoever puts a file in or takes one out has this from looking at the folder until it's done, or one could find a file
+    /// there just before the other removes it. That waits for the disk, so never on the song's thread.
+    folder: Arc<Mutex<()>>,
     samples: Samples,
     /// Without a count nothing is counted.
     memory: Option<Memory>,
     renders: Renders,
 }
 
+/// For a moment only: the song's thread waits for this one.
+#[derive(Default)]
+struct All {
+    held: BTreeMap<String, Held>,
+    /// Every file that a sample of the song had since this began, so also those its history needs.
+    named: BTreeSet<String>,
+}
+
 /// What two edits hold at once is the same recording, and only the last to let go gives it back.
 #[derive(Default)]
 struct Held {
     by: usize,
-    /// An edit used it, so it's the song's now.
+    /// One that let go had used it, so it's the song's now.
     stays: bool,
     /// The file wasn't there before.
     is_new: bool,
@@ -35,47 +48,67 @@ struct Held {
 /// One edit's hold on one.
 struct Hold {
     file: String,
-    all: Fresh,
+    /// Its edit is done, or it's being done.
+    stays: AtomicBool,
+    fresh: Fresh,
 }
 
 impl Fresh {
     pub fn new(samples: Samples, memory: Option<Memory>, renders: Renders) -> Fresh {
         Fresh {
-            held: Arc::default(),
+            all: Arc::default(),
+            folder: Arc::default(),
             samples,
             memory,
             renders,
         }
     }
 
-    fn lock(&self) -> MutexGuard<'_, BTreeMap<String, Held>> {
-        self.held.lock().unwrap_or_else(PoisonError::into_inner)
+    fn lock(&self) -> MutexGuard<'_, All> {
+        self.all.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn folder(&self) -> MutexGuard<'_, ()> {
+        self.folder.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The song has these files, so they stay whatever becomes of an edit.
+    pub fn are_named<'a>(&self, files: impl Iterator<Item = &'a str>) {
+        let mut all = self.lock();
+        for file in files {
+            if !all.named.contains(file) {
+                all.named.insert(file.into());
+            }
+        }
     }
 
     /// For an edit that will use this file, until that's dropped. `is_new` if the file goes again when nothing uses it.
-    pub fn hold(&self, file: &str, is_new: bool, took_room: bool) -> Arc<dyn Holds> {
+    fn hold(&self, file: &str, is_new: bool, took_room: bool) -> Arc<dyn Holds> {
         let mut all = self.lock();
-        let held = all.entry(file.into()).or_default();
+        let held = all.held.entry(file.into()).or_default();
         held.by += 1;
         held.is_new |= is_new;
         held.took_room |= took_room;
         Arc::new(Hold {
             file: file.into(),
-            all: self.clone(),
+            stays: AtomicBool::new(false),
+            fresh: self.clone(),
         })
     }
 
-    /// If nobody holds it any more and nothing used it, it goes. Only where renders are: it waits for the disk, and
-    /// [`keep`](tools::Recorder::keep) can't put the same one in meanwhile.
+    /// If nobody holds it any more and the song never had it, it goes. It waits for the disk.
     fn lets_go(&self, file: &str) {
+        let _folder = self.folder();
         let held = {
             let mut all = self.lock();
-            match all.get(file) {
-                Some(held) if held.by == 0 => all.remove(file),
+            let is_named = all.named.contains(file);
+            let held = match all.held.get(file) {
+                Some(held) if held.by == 0 => all.held.remove(file),
                 _ => None,
-            }
+            };
+            held.filter(|held| !held.stays && !is_named)
         };
-        let Some(held) = held.filter(|held| !held.stays) else {
+        let Some(held) = held else {
             return;
         };
         if held.took_room
@@ -91,20 +124,19 @@ impl Fresh {
 }
 
 impl Holds for Hold {
-    fn stays(&self) {
-        if let Some(held) = self.all.lock().get_mut(&self.file) {
-            held.stays = true;
-        }
+    fn stays(&self, stays: bool) {
+        self.stays.store(stays, Ordering::Relaxed);
     }
 }
 
 impl Drop for Hold {
     fn drop(&mut self) {
-        if let Some(held) = self.all.lock().get_mut(&self.file) {
+        if let Some(held) = self.fresh.lock().held.get_mut(&self.file) {
             held.by -= 1;
+            held.stays |= *self.stays.get_mut();
         }
-        let (all, file) = (self.all.clone(), std::mem::take(&mut self.file));
-        self.all.renders.ask(move || all.lets_go(&file));
+        let (fresh, file) = (self.fresh.clone(), std::mem::take(&mut self.file));
+        self.fresh.renders.ask(move || fresh.lets_go(&file));
     }
 }
 
@@ -118,7 +150,6 @@ impl tools::Recorder for Fresh {
         })
     }
 
-    /// It's called where renders are, so nothing is taken out while this puts something in.
     fn keep(&self, recording: Recording) -> Result<BroughtIn, String> {
         let couldnt = |e: io::Error| match e.kind() {
             io::ErrorKind::StorageFull => "the disk is full".to_string(),
@@ -128,6 +159,7 @@ impl tools::Recorder for Fresh {
             kind => format!("its file couldn't be written: {kind}"),
         };
         let bytes = float_wav(&recording.sound, recording.rate).map_err(couldnt)?;
+        let _folder = self.folder();
         let added = self.samples.add_new(&bytes[..], Ending::Wav);
         let (file, is_new) = added.map_err(couldnt)?;
         drop(bytes);
@@ -211,7 +243,10 @@ mod tests {
 
         // One uses it, and the other is refused after that.
         let (first, second) = (fresh.keep(one(0.5)).unwrap(), fresh.keep(one(0.5)).unwrap());
-        first.held.stays();
+        first.held.stays(true);
+        // Its own edit is refused, and that says nothing of the other's.
+        second.held.stays(true);
+        second.held.stays(false);
         drop(first);
         all_done(&renders);
         drop(second);
@@ -232,6 +267,28 @@ mod tests {
         assert!(fresh.keep(big).is_err());
         all_done(&renders);
         assert_eq!(fs::read_dir(folder.join("samples")).unwrap().count(), 1);
+
+        // What a sample of the song names stays, though it was put there just now and its edit is refused.
+        let named = fresh.keep(one(0.25)).unwrap();
+        let file = named.file.clone();
+        fresh.are_named([&*file].into_iter());
+        drop(named);
+        all_done(&renders);
+        assert!(is_there(&file));
+
+        // One puts the same file in, on a thread of its own, while another lets it go.
+        for _ in 0..100 {
+            let first = fresh.keep(one(0.75)).unwrap();
+            let other = fresh.clone();
+            let second = std::thread::spawn(move || other.keep(one(0.75)).unwrap());
+            drop(first);
+            let second = second.join().unwrap();
+            assert!(is_there(&second.file));
+            drop(second);
+        }
+        all_done(&renders);
+        assert_eq!(fs::read_dir(folder.join("samples")).unwrap().count(), 2);
+        assert!(fresh.lock().held.is_empty());
         drop((opened, fresh));
         fs::remove_dir_all(&folder).unwrap();
     }

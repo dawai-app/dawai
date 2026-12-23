@@ -151,11 +151,7 @@ impl tools::Dawai for OpenSong {
         ask: Ask,
         new: &[&BroughtIn],
     ) -> Result<Option<Asked>, Refused> {
-        let asked = self.edit_with(steps, ask, new);
-        if asked.is_ok() {
-            new.iter().for_each(|one| one.held.stays());
-        }
-        asked
+        self.edit_with(steps, ask, new)
     }
 
     fn recorder(&mut self) -> Result<Box<dyn Recorder>, String> {

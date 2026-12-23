@@ -2,7 +2,7 @@
 //! slow part is held up until the test lets it go on.
 use super::*;
 use song::{Kind, Records};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, channel};
 
 const RATE: u32 = 48_000;
@@ -242,13 +242,10 @@ fn a_step_before_hits_leaves_no_trace_when_there_are_none() {
     );
 }
 
-/// Counts the recordings it makes, until each is used or gone.
+/// Counts the recordings it makes, until each is let go of.
 pub struct Counts(pub Arc<AtomicUsize>);
 
-struct Counted {
-    unused: Arc<AtomicUsize>,
-    is_used: AtomicBool,
-}
+struct Counted(Arc<AtomicUsize>);
 
 impl crate::Recorder for Counts {
     fn has_room(&self, _: usize) -> Result<(), String> {
@@ -257,10 +254,7 @@ impl crate::Recorder for Counts {
 
     fn keep(&self, recording: crate::Recording) -> Result<crate::BroughtIn, String> {
         self.0.fetch_add(1, Ordering::SeqCst);
-        let held = Arc::new(Counted {
-            unused: self.0.clone(),
-            is_used: AtomicBool::new(false),
-        });
+        let held = Arc::new(Counted(self.0.clone()));
         Ok(crate::BroughtIn {
             file: "new.wav".into(),
             recording,
@@ -270,14 +264,12 @@ impl crate::Recorder for Counts {
 }
 
 impl crate::Holds for Counted {
-    fn stays(&self) {
-        self.is_used.store(true, Ordering::SeqCst);
-    }
+    fn stays(&self, _: bool) {}
 }
 
 impl Drop for Counted {
     fn drop(&mut self) {
-        self.unused.fetch_sub(1, Ordering::SeqCst);
+        self.0.fetch_sub(1, Ordering::SeqCst);
     }
 }
 
@@ -335,8 +327,8 @@ fn recorded() -> Value {
 }
 
 impl Held {
-    fn unused(&self) -> usize {
-        self.stand.lock().unwrap().unused.load(Ordering::SeqCst)
+    fn held(&self) -> usize {
+        self.stand.lock().unwrap().holds.load(Ordering::SeqCst)
     }
 }
 
@@ -364,7 +356,7 @@ fn a_recording_that_no_edit_uses_is_let_go_of() {
     let ends = "Nothing was changed. The recording wasn't kept, because the edit wasn't made.";
     assert!(is_error && says.ends_with(ends), "{says}");
     assert!(before == held.records());
-    assert_eq!(held.unused(), 0);
+    assert_eq!(held.held(), 0);
 
     // The bar went by.
     let held = Held::new();
@@ -374,7 +366,7 @@ fn a_recording_that_no_edit_uses_is_let_go_of() {
     });
     let late = "Bar 3 went by while Chop was being recorded. ";
     assert!(is_error && says.starts_with(late), "{says}");
-    assert_eq!(held.unused(), 0);
+    assert_eq!(held.held(), 0);
 
     // The agent left.
     let held = Held::new();
@@ -382,7 +374,7 @@ fn a_recording_that_no_edit_uses_is_let_go_of() {
     let (says, is_error) = held.edit(recorded(), &|| false);
     assert!(is_error && says.starts_with("Nobody is there "), "{says}");
     held.slow.try_recv().unwrap()();
-    assert_eq!(held.unused(), 0);
+    assert_eq!(held.held(), 0);
     assert!(before == held.records());
 
     // dawai closes.
@@ -395,5 +387,5 @@ fn a_recording_that_no_edit_uses_is_let_go_of() {
         assert!(is_error && says.starts_with("dawai is closing. "), "{says}");
         job();
     });
-    assert_eq!(held.unused(), 0);
+    assert_eq!(held.held(), 0);
 }

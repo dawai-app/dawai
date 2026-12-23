@@ -308,9 +308,9 @@ impl OpenSong {
         &mut self,
         steps: Vec<Step>,
         ask: Ask,
-        new: &[&BroughtIn],
+        all: &[&BroughtIn],
     ) -> Result<Option<Asked>, Refused> {
-        let new = new.iter().filter(|one| !self.recordings.has(&one.file));
+        let new = all.iter().filter(|one| !self.recordings.has(&one.file));
         let new: Vec<&BroughtIn> = new.copied().collect();
         for BroughtIn {
             file, recording, ..
@@ -324,18 +324,37 @@ impl OpenSong {
             let landed = self.stage.loaded(&files);
             self.has_landed(landed.as_ref());
         }
+        // Before the edit: if there's a fault in it, it may be in the song all the same.
+        all.iter().for_each(|one| one.held.stays(true));
         let asked = self.edit(steps, ask);
+        if asked.is_err() {
+            all.iter().for_each(|one| one.held.stays(false));
+        }
+        self.says_whats_named();
         for file in files {
-            match (&asked, &mut self.reader) {
-                (Ok(_), Some(reader)) => reader.is_here(file),
-                (Ok(_), None) => {}
-                (Err(_), _) => {
-                    self.recordings.remove(file);
-                    self.stage.not_loaded(file);
+            // Someone else's edit can use it, and have landed with it just now.
+            if asked.is_ok() || self.named().any(|named| named == file) {
+                if let Some(reader) = &mut self.reader {
+                    reader.is_here(file);
                 }
+            } else {
+                self.recordings.remove(file);
+                self.stage.not_loaded(file);
             }
         }
         asked
+    }
+
+    /// The file of every sample in the song, with every edit in it.
+    fn named(&self) -> impl Iterator<Item = &str> {
+        let samples = self.stage.song().records().of(Kind::Sample);
+        samples.filter_map(|(_, sample)| sample.get("file")?.text())
+    }
+
+    fn says_whats_named(&self) {
+        if let Some(fresh) = &self.fresh {
+            fresh.are_named(self.named());
+        }
     }
 
     /// For bringing recordings in, on another thread. Not for a song that's in no folder.
@@ -348,6 +367,7 @@ impl OpenSong {
         let memory = self.reader.as_ref().map(|reader| reader.memory().clone());
         let fresh = Fresh::new(samples, memory, self.renders()?);
         self.fresh = Some(fresh.clone());
+        self.says_whats_named();
         Ok(fresh)
     }
 
@@ -415,11 +435,12 @@ impl OpenSong {
     /// song has changed. Like saving, it comes after everything that's done, in one place.
     pub fn read_soon(&mut self) {
         let newest = Some(self.newest());
-        if let Some(reader) = &mut self.reader
-            && self.looked != newest
-        {
+        if self.looked != newest {
             self.looked = newest;
-            reader.needs(self.stage.song().records());
+            self.says_whats_named();
+            if let Some(reader) = &mut self.reader {
+                reader.needs(self.stage.song().records());
+            }
         }
     }
 

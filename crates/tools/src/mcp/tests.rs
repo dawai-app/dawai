@@ -19,8 +19,8 @@ struct Stand {
     recordings: HashMap<&'static str, crate::Recording>,
     /// What's slow is only handed over here, so a test says when it's done.
     slow: Option<Sender<Slow>>,
-    /// How many recordings were made that no edit used, or not yet.
-    unused: Arc<AtomicUsize>,
+    /// How many recordings that were made are still held.
+    holds: Arc<AtomicUsize>,
 }
 
 type Slow = Box<dyn FnOnce() + Send>;
@@ -84,7 +84,7 @@ impl Dawai for Stand {
     }
 
     fn recorder(&mut self) -> Result<Box<dyn crate::Recorder>, String> {
-        Ok(Box::new(slow::Counts(self.unused.clone())))
+        Ok(Box::new(slow::Counts(self.holds.clone())))
     }
 
     fn take_seen(&mut self, who: &Who) -> Option<Seen> {
@@ -103,7 +103,7 @@ fn desk() -> (Desk, Arc<Mutex<Stand>>) {
         seen: HashMap::new(),
         recordings: HashMap::new(),
         slow: None,
-        unused: Arc::default(),
+        holds: Arc::default(),
     }));
     let song = stand.clone();
     let bell = Bell::default();
