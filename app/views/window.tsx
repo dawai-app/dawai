@@ -1,6 +1,7 @@
 // The whole window: the frame, one of the three views in it, and the keys that work everywhere.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Notices, useFrame } from "../look/index.ts";
+import { position } from "./bars.ts";
 import { AgentsPanel, Frame, Macros, Road, SoundTrouble, TopBar, changeRow, type Panel } from "./frame.tsx";
 import type { Act, Chosen, Now, Said, Song, Tab, Trouble, View } from "./model.ts";
 import { ClipsView, SongView, SoundView } from "./views.tsx";
@@ -51,11 +52,12 @@ export function Window({ trouble, said = [], onSaid = NOTHING, first = {}, ...li
     if (back?.isConnected && at === document.body) back.focus({ focusVisible: true } as FocusOptions);
   }, [trouble]);
 
-  // What's sounding can change at each beat, so the views look again then. Everything that moves in between is drawn.
-  const [, look] = useState(0), last = useRef(-1);
+  // What's sounding can change at each beat, so the views look again then: at each of the bar's own beats, which in 7/8 are
+  // eighths, and at each quarter note. Everything that moves in between is drawn.
+  const [, look] = useState(""), last = useRef("");
   useFrame(() => {
-    const beat = Math.floor(now.beat());
-    if (beat !== last.current) look((last.current = beat));
+    const beat = now.beat(), here = `${position(song, beat)} ${Math.floor(beat)}`;
+    if (here !== last.current) look((last.current = here));
   });
 
   useEffect(() => {
