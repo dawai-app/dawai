@@ -62,7 +62,9 @@ export function Macros({ song, act, knobs }: { song: Song; act: Act; knobs: (id:
 
 const AHEAD = 8; // bars
 
-/** The next 8 bars, moving left. What agents and people have waiting sits where it will land. */
+export const changeRow = (id: string) => `change-${id}`; // where a waiting change is in the Agents panel
+
+/** The next 8 bars, moving left. What agents and people have waiting sits where it will land. Pressing it shows its row. */
 export function Road({ song, now, onOpen }: { song: Song; now: Now; onOpen: (change: string) => void }) {
   const strip = useRef<HTMLDivElement>(null), arrows = useArrows<HTMLDivElement>("row");
   // Two lines of labels. Whatever doesn't fit on them is counted at the end.
@@ -72,7 +74,7 @@ export function Road({ song, now, onOpen }: { song: Song; now: Now; onOpen: (cha
     if (line >= 0) lines[line] = c.bar + (c.text.length * 6.6 + 34) / 125;
     return { ...c, line };
   });
-  const hidden = shown.filter((c) => c.line < 0 || c.bar >= AHEAD).length;
+  const hidden = shown.filter((c) => c.line < 0 || c.bar >= AHEAD);
   useFrame(() => {
     if (strip.current) strip.current.style.setProperty("--into", String((now.beat() / song.beatsInBar) % 1));
   });
@@ -104,7 +106,7 @@ export function Road({ song, now, onOpen }: { song: Song; now: Now; onOpen: (cha
           return <div key={c.id} className="landing" style={{ "--bar": c.bar, "--line": c.line } as Record<string, number>}><WaitingLabel who={c.who} text={c.text} track={track?.colour} onPress={() => onOpen(c.id)} /></div>;
         })}
       </div>
-      {hidden > 0 && <div className="more"><WaitingLabel text={`${hidden} more`} onPress={() => onOpen("")} /></div>}
+      {hidden.length > 0 && <div className="more"><WaitingLabel text={`${hidden.length} more`} onPress={() => onOpen(hidden[0]!.id)} /></div>}
     </div>
   );
 }
@@ -116,7 +118,7 @@ export function AgentsPanel({ song, act }: { song: Song; act: Act }) {
       <section>
         <Heading count={song.coming.length}>About to land</Heading>
         <List label="About to land" empty="Nothing is waiting to land.">
-          {song.coming.map((c) => <Row key={c.id} who={c.who} what={c.text} when={inBars(c.bar)} actions={[{ name: "Cancel", label: `Cancel: ${c.text}`, onPress: () => act.cancel(c.id) }]} />)}
+          {song.coming.map((c) => <Row key={c.id} id={changeRow(c.id)} who={c.who} what={c.text} when={inBars(c.bar)} actions={[{ name: "Cancel", label: `Cancel: ${c.text}`, onPress: () => act.cancel(c.id) }]} />)}
         </List>
       </section>
       <section>
@@ -138,9 +140,11 @@ export function AgentsPanel({ song, act }: { song: Song; act: Act }) {
   );
 }
 
+const PANELS = ["Agents", "Sounds", "Master"] as const;
+export type Panel = (typeof PANELS)[number];
+
 /** Puts the parts in their places. */
-export function Frame({ top, macros, road, side, children }: { top: ReactNode; macros: ReactNode; road: ReactNode; side: ReactNode; children: ReactNode }) {
-  const [panel, show] = useState<"Agents" | "Sounds" | "Master">("Agents");
+export function Frame({ top, macros, road, side, panel, onPanel, children }: { top: ReactNode; macros: ReactNode; road: ReactNode; side: ReactNode; panel: Panel; onPanel: (panel: Panel) => void; children: ReactNode }) {
   return (
     <div className="frame">
       {top}
@@ -148,7 +152,7 @@ export function Frame({ top, macros, road, side, children }: { top: ReactNode; m
       {road}
       <main className="view">{children}</main>
       <aside className="side" aria-label={panel}>
-        <Choices tabs label="Panel" options={["Agents", "Sounds", "Master"] as const} value={panel} onChoose={show} />
+        <Choices tabs label="Panel" options={PANELS} value={panel} onChoose={onPanel} />
         <div className="scrolls">{panel === "Agents" ? side : <p className="none">{panel} comes with its epic.</p>}</div>
       </aside>
     </div>

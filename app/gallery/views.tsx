@@ -1,5 +1,5 @@
 // The three views with made-up songs, in every state: ?view=Clips&state=full&open=bass&tab=Sound&still
-import { useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Act, Clip, Node, Now, Song, Tab, Track, View } from "../views/model.ts";
 import { sounding } from "../views/model.ts";
 import { Window } from "../views/window.tsx";
@@ -79,8 +79,10 @@ function make(): Song {
 
 export function Views() {
   const [song, set] = useState(make), [playing, play] = useState(true);
+  // Where it was when it last started, stopped or was sent somewhere.
+  const place = useRef({ beat: still ? 81.3 : 80, since: performance.now(), moving: !still });
+  const beat = useCallback(() => { const p = place.current; return (p.beat + (p.moving ? ((performance.now() - p.since) / 1000) * (122 / 60) : 0)) % 256; }, []);
   const now = useMemo<Now>(() => {
-    const started = performance.now(), beat = () => (still ? 81.3 : (80 + ((performance.now() - started) / 1000) * (122 / 60)) % 256);
     const clipAt: Now["clipAt"] = (t, c) => { const p = t.launched === undefined ? t.placed.find((x) => beat() >= x.from && beat() < x.from + x.beats) : undefined; return ((beat() - (p?.from ?? 0)) % c.beats) / c.beats; };
     return {
       playing, beat, clipAt,
@@ -91,12 +93,13 @@ export function Views() {
         return t.level * Math.max(0, ...c.notes.map((k) => { const d = at - k.at; return d < 0 ? 0 : d < k.long ? 0.6 + 0.4 * k.loud - (t.rows ? d : 0) : Math.max(0, 0.6 - (d - k.long) * 2.4); }));
       },
     };
-  }, [song, playing]);
+  }, [song, playing, beat]);
+  useEffect(() => { place.current = { beat: beat(), since: performance.now(), moving: playing && !still }; }, [playing, beat]);
   const act = useMemo<Act>(() => {
     const track = (id: string, f: (t: Track) => Partial<Track>) => set((o) => ({ ...o, tracks: o.tracks.map((t) => (t.id === id ? { ...t, ...f(t) } : t)) }));
     const all = (f: (t: Track) => Partial<Track>) => set((o) => ({ ...o, tracks: o.tracks.map((t) => ({ ...t, ...f(t) })) }));
     return {
-      play: () => play((p) => !p), seek() {}, keep() {}, addTrack() {},
+      play: () => play((p) => !p), seek: (to) => { place.current = { ...place.current, beat: to, since: performance.now() }; }, keep() {}, addTrack() {},
       launch: (id, slot) => track(id, () => ({ waiting: { slot, who: you, text: slot === "stop" ? "Stops next bar" : "Next bar" } })),
       launchRow: (slot) => all((t) => (slot === "stop" || t.clips[slot] ? { waiting: { slot, who: you, text: slot === "stop" ? "Stops next bar" : "Next bar" } } : {})),
       backToSong: () => all(() => ({ launched: undefined, waiting: undefined })),

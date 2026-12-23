@@ -26,12 +26,32 @@ export function SongView({ song, now, act, onSelect, open, onOpen }: ViewProps &
     <div className="song scrolls">
       <div className="pair-row ruler">
         <div>{open && <Button onPress={() => onOpen(undefined)}>Whole song</Button>}</div>
-        <button type="button" className="ruler-strip" aria-label="Go to a place in the song" onClick={(e) => {
-          const r = e.currentTarget.getBoundingClientRect(), [from, to] = range();
-          if (e.detail) act.seek(from + ((e.clientX - r.left) / r.width) * (to - from));
-        }}><Drawing draw={(c, w, h) => drawRuler(c, w, h, song, range(), now.beat())} /></button>
+        <Ruler {...{ song, now, act, range }} />
       </div>
       {song.tracks.map((t) => <SongTrack key={t.id} {...{ song, now, act, range }} track={t} open={open === t.id} onOpen={() => { onSelect(t.id); onOpen(open === t.id ? undefined : t.id); }} />)}
+    </div>
+  );
+}
+
+/** Click a place to go there, or use the keys: a bar, a beat with Shift, or a section at a time. */
+function Ruler({ song, now, act, range }: { song: Song; now: Now; act: Act; range: () => [number, number] }) {
+  const n = song.beatsInBar, bar = Math.floor(now.beat() / n), section = song.sections.findLast((s) => s.bar <= bar);
+  return (
+    <div className="ruler-strip" role="slider" tabIndex={0} aria-label="Place in the song" aria-valuemin={1} aria-valuemax={song.bars} aria-valuenow={bar + 1} aria-valuetext={`Bar ${bar + 1}${section ? `, ${section.name}` : ""}`}
+      onClick={(e) => {
+        const r = e.currentTarget.getBoundingClientRect(), [from, to] = range();
+        act.seek(from + ((e.clientX - r.left) / r.width) * (to - from));
+      }}
+      onKeyDown={(e) => {
+        if (e.metaKey || e.ctrlKey || e.altKey) return;
+        const beat = Math.floor(now.beat()), on = e.shiftKey ? beat + 1 : (bar + 1) * n, back = e.shiftKey ? beat - 1 : (bar - 1) * n;
+        const next = song.sections.find((s) => s.bar > bar)?.bar ?? song.bars - 1, before = song.sections.findLast((s) => s.bar < bar)?.bar ?? 0;
+        const to = ({ ArrowRight: on, ArrowUp: on, ArrowLeft: back, ArrowDown: back, PageUp: next * n, PageDown: before * n, Home: 0, End: (song.bars - 1) * n } as Record<string, number>)[e.key];
+        if (to === undefined) return;
+        e.preventDefault();
+        act.seek(Math.max(0, Math.min(song.bars * n - 1, to)));
+      }}>
+      <Drawing draw={(c, w, h) => drawRuler(c, w, h, song, range(), now.beat())} />
     </div>
   );
 }
@@ -248,10 +268,11 @@ function SoundCables({ song, selected, macroAt }: ViewProps & { macroAt: (id: st
         return r && r.top >= seen.top - 4 && r.bottom <= seen.bottom + 4 ? r : undefined; // scrolled away: no cable
       };
       for (const m of song.macros) {
-        const k = macroAt(m.id)?.querySelector(".face")?.getBoundingClientRect();
-        if (k) for (const to of m.moves) {
+        const knob = macroAt(m.id), k = knob?.querySelector(".face")?.getBoundingClientRect(), column = knob?.parentElement?.getBoundingClientRect();
+        const middle = k ? k.top + k.height / 2 : 0;
+        if (k && column && middle > column.top && middle < column.bottom) for (const to of m.moves) {
           const n = part(to.track, `[data-node="${to.node}"]`);
-          if (n) found.push({ kind: "control", from: { x: k.right + 2, y: k.top + k.height / 2 }, to: { x: n.left + n.width / 2, y: n.top }, state: to.track === selected ? "high" : undefined });
+          if (n) found.push({ kind: "control", from: { x: k.right + 2, y: middle }, to: { x: n.left + n.width / 2, y: n.top }, state: to.track === selected ? "high" : undefined });
         }
       }
       for (const t of song.tracks) {
@@ -267,11 +288,11 @@ function SoundCables({ song, selected, macroAt }: ViewProps & { macroAt: (id: st
     const watch = new ResizeObserver(measure);
     watch.observe(rows);
     watch.observe(scrolls);
-    scrolls.addEventListener("scroll", measure);
+    addEventListener("scroll", measure, true); // whichever part scrolls: the tracks, the macros or the window
     void document.fonts.ready.then(measure);
     return () => {
       watch.disconnect();
-      scrolls.removeEventListener("scroll", measure);
+      removeEventListener("scroll", measure, true);
     };
   }, [song.macros, song.tracks, selected, macroAt]);
   return <svg ref={svg} className="cables" aria-hidden>{cables.map((c, i) => <Cable key={i} {...c} />)}</svg>;

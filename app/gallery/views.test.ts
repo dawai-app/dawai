@@ -67,3 +67,78 @@ test("only edits can be undone", async () => {
   await page.getByRole("button", { name: /^Undo: made the bass/ }).click();
   await page.getByRole("button", { name: /^Redo: made the bass/ }).waitFor();
 });
+
+const focused = (page: Page) => page.evaluate(() => { const e = document.activeElement as HTMLElement; return { id: e.id, name: e.getAttribute("aria-label") ?? e.textContent ?? "", ring: getComputedStyle(e).outlineStyle }; });
+
+test("a waiting change on the strip shows its own row, whichever panel is open", async () => {
+  const { page } = await open("view=Song");
+  await page.getByRole("tab", { name: "Master" }).click();
+  await page.getByRole("button", { name: /Hats: open the filter/ }).click();
+  assert.deepEqual([(await focused(page)).id, (await focused(page)).ring], ["change-c2", "solid"]);
+  const full = (await open("view=Song&state=full")).page;
+  await full.getByRole("button", { name: "5 more" }).click();
+  assert.match((await focused(full)).id, /^change-c\d/);
+  assert.ok(!(await full.getByRole("group", { name: "The next 8 bars" }).textContent())!.includes((await full.locator(":focus .what").textContent())!), "one that isn't on the strip");
+});
+
+test("keys held down act once, and caps lock doesn't matter", async () => {
+  const { page } = await open("view=Clips");
+  const play = page.getByRole("button", { name: /^(Play|Pause)/ }), mute = page.getByRole("button", { name: "Mute Bass" });
+  for (const _ of [1, 2, 3, 4]) await page.keyboard.down("Space");
+  await page.keyboard.up("Space");
+  assert.equal(await play.textContent(), "Play");
+  for (const _ of [1, 2, 3, 4]) await page.keyboard.down("M");
+  await page.keyboard.up("M");
+  assert.equal(await mute.getAttribute("aria-pressed"), "true");
+});
+
+test("cables stay on their knobs when the macros or the window scroll", async () => {
+  const { page } = await open("view=Sound");
+  await page.setViewportSize({ width: 900, height: 620 });
+  // How far each control cable's start is from the nearest knob's middle, the worst of them.
+  const off = () => page.evaluate(() => new Promise<number>((done) => requestAnimationFrame(() => requestAnimationFrame(() => {
+    const knobs = [...document.querySelectorAll(".macros .face")].map((k) => k.getBoundingClientRect());
+    const starts = [...document.querySelectorAll<SVGPathElement>(".cable.control")].filter((c) => c.closest(".sound-rows")).map((c) => c.getPointAtLength(0));
+    done(starts.length ? Math.max(...starts.map((s) => Math.min(...knobs.map((k) => Math.hypot(k.right + 2 - s.x, k.top + k.height / 2 - s.y))))) : NaN);
+  }))));
+  assert.ok(Number.isFinite(await off()), "there are cables to measure");
+  assert.ok((await off()) < 1);
+  await page.locator(".macros").evaluate((e) => e.scrollTo(0, 40));
+  assert.equal(await page.locator(".macros").evaluate((e) => e.scrollTop), 40);
+  assert.ok((await off()) < 1, "after the macros scroll");
+  await page.evaluate(() => scrollTo(100, 0));
+  assert.equal(await page.evaluate(() => scrollX), 100);
+  assert.ok((await off()) < 1, "after the window scrolls");
+});
+
+test("a very full Clips: arrows never land on a clip that's covered", async () => {
+  const { page } = await open("view=Clips&state=full");
+  await page.getByRole("button", { name: /^Four floor/ }).first().focus();
+  const covered = () => page.evaluate(() => {
+    const e = document.activeElement!, r = e.getBoundingClientRect();
+    return [[r.left + 3, r.top + 3], [r.right - 3, r.bottom - 3]].some(([x, y]) => !e.contains(document.elementFromPoint(x!, y!)));
+  });
+  for (const key of [...Array(7).fill("ArrowDown"), ...Array(12).fill("ArrowRight"), ...Array(7).fill("ArrowUp"), ...Array(12).fill("ArrowLeft")]) {
+    await page.keyboard.press(key);
+    assert.equal(await covered(), false, `${key} to ${(await focused(page)).name}`);
+  }
+});
+
+test("the ruler: a bar, a beat, a section, the ends, and a click", async () => {
+  const { page } = await open("view=Song");
+  const ruler = page.getByRole("slider", { name: "Place in the song" }), at = page.getByRole("timer", { name: "Position" });
+  const reads = async (key: string, text: string) => { await page.keyboard.press(key); await page.waitForFunction((t) => document.querySelector(".position")?.textContent === t, text); };
+  await ruler.focus();
+  await reads("ArrowRight", "22.1");
+  await reads("Shift+ArrowRight", "22.2");
+  await reads("ArrowLeft", "21.1");
+  await reads("PageUp", "33.1");
+  await page.waitForFunction(() => document.querySelector(".ruler-strip")?.getAttribute("aria-valuetext") === "Bar 33, Break");
+  await reads("PageDown", "17.1");
+  await reads("End", "64.1");
+  await reads("Home", "1.1");
+  const box = (await ruler.boundingBox())!;
+  await page.mouse.click(box.x + box.width / 2 + 2, box.y + 10);
+  await page.waitForFunction(() => document.querySelector(".position")?.textContent?.startsWith("33."));
+  assert.match((await at.textContent())!, /^33\./);
+});
