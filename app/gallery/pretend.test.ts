@@ -113,7 +113,7 @@ test("a name that's right closes its field, and is the knob's", async () => {
   await page.keyboard.type("Fire");
   await page.keyboard.press("Enter");
   await page.getByRole("slider", { name: "Fire" }).waitFor();
-  assert.equal(await page.getByRole("textbox", { name: /Name of/ }).count(), 0);
+  await page.locator("input.rename").waitFor({ state: "detached" }); // once dawai has said yes
 });
 
 test("a refused cancel says so under its row", async () => {
