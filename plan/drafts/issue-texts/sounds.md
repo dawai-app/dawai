@@ -38,9 +38,9 @@ Instruments lead: dawai comes with sounds that anyone can add by name. This make
 3. Recordings beside a sound. Each has a line that says where it came from and that we may ship it, and it's copied into the song's `samples/`. Nothing before 25's Dusty kit needs this.
 
 **Rough approach**
-- **?** A small new crate, `sounds`, that may use only `song`. It holds the list and reads the files. `stage` uses it, so agents, the window and `find` get the same list. That's a new row in plan/core.md, so it's the chief architect's to say.
-- The files are built into the program, found by a build script as `crates/nodes/build.rs` finds nodes. Then none can be missing when it runs. **?** Recordings may be too big for that: settle it in step 3.
-- `song::saving::text::Reader` already reads a record and refuses a node or setting that isn't there.
+- **No new crate. ? The chief architect's to agree.** `song` reads a piece of a song from text and copies it in. `stage` has the list of those that come with dawai, beside its `find`, so agents, the window and the search all get the same one. `tools` and `link` already use both.
+- `song`: the reader in saving/text.rs already reads a record and refuses a node or setting that isn't there. It takes JSON, which `stage` may not use, so `song` gets one function that takes a whole file's text and gives its first line and its records. A sound someone saves themselves is read the same way later.
+- `stage`: a build script finds the files, as `crates/nodes/build.rs` finds nodes, and builds them into the program. Then none can be missing when it runs. `sounds/` is outside the crate, so checks/parts.json has to say that `stage` reads it. That list has only single files so far: check that it takes a folder. **?** Recordings may be too big to build in: settle it in step 3.
 - Copying in is an action of `SongDraft`, beside `add_track` and `add_node`: it makes the track with `add_track`, matches the file's own four nodes to the new ones by `own`, and makes the rest with new ids. An effect's first and last node are joined as `add_node` joins one. Copying a track or a node inside a song (`copy` in plan/tools.md) needs the same thing later, so write it for any set of records.
 - In `tools`, `track` in edit/add.rs refuses `sound` today with "dawai has no ready-made sounds yet". That goes. `kind_of` there looks at the nodes first, and then at these effects.
 - A small example program that takes one track out of a saved song and writes it as a sound, so 25 to 28 can be made by ear and not typed.
@@ -59,7 +59,7 @@ Instruments lead: dawai comes with sounds that anyone can add by name. This make
 - It opens, and the song it's put in is valid.
 - It plays. A drum is given each of its rows, four hits a beat apart. An instrument is given a note and a chord. An effect is given a short tune.
 - It isn't silent, nothing goes over 0 dB, and it's silent again within 10 seconds of the last note.
-- **It's about as loud as the others.** Measured with `measure`: for an instrument its loudness, for a drum its peak, because a low kick measures quiet and doesn't sound it. **?** Settle the two numbers when the first five are there. Until then print them.
+- **It's about as loud as the others.** Measured with `measure`: for an instrument its loudness, for a drum its peak, because a low kick measures quiet and doesn't sound it. **Nobody fixes how close they must be before the first five sounds are there.** Until then the check only prints both numbers for each sound. The lead settles it with those five.
 - No two sounds have the same name, and no effect has a node's name.
 - From step 3: no recording lacks its line.
 
