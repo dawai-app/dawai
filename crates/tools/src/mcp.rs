@@ -175,7 +175,7 @@ impl Desk {
     }
 
     fn tool(&self, tool: &'static str, mut fields: Map<String, Value>) -> Result<String, Refusal> {
-        words::check(tool, &fields)?;
+        words::check(tool, &mut fields)?;
         let me = fields.remove("me");
         let me = me.as_ref().and_then(Value::as_str);
         let people = self.on_the_song(|dawai| dawai.people())?;
@@ -234,26 +234,22 @@ impl Desk {
     }
 }
 
-/// What a `look` says before anything else.
+/// What a `look` says before anything else. An agent at work passes its name each time, so under a minute says nothing.
 fn begins(asker: &Asker, came: &Came) -> String {
     let name = &asker.name;
+    let minutes = |ago: &Duration| ago.as_secs() / 60;
     match came {
         Came::New => format!("You are {name}. Pass that as `me` in every call.\n\n"),
-        Came::Back(None) => format!("You are {name}, as before.\n\n"),
-        Came::Back(Some(ago)) => {
-            let ago = how_long(*ago);
+        Came::Back(Some(ago)) if minutes(ago) > 0 => {
+            let ago = match minutes(ago) {
+                1 => "1 minute".into(),
+                many => format!("{many} minutes"),
+            };
             format!(
-                "You are {name}. That name was last used {ago} ago. If that wasn't you, call `look` without `me` to get a name of your own.\n\n"
+                "You are {name}. That name was last used {ago} ago. If you haven't used dawai in this conversation, and the person didn't give you this name, it may be another agent's: call `look` without `me` to get a name of your own.\n\n"
             )
         }
-    }
-}
-
-fn how_long(time: Duration) -> String {
-    match time.as_secs() {
-        0..60 => "less than a minute".into(),
-        60..120 => "1 minute".into(),
-        seconds => format!("{} minutes", seconds / 60),
+        Came::Back(_) => format!("You are {name}, as before.\n\n"),
     }
 }
 

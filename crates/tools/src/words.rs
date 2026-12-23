@@ -16,8 +16,9 @@ pub fn tools() -> &'static Value {
     &WORDS["tools"]
 }
 
-/// Whether these are fields the tool has, of the right type, with none missing that it needs.
-pub fn check(tool: &str, fields: &Map<String, Value>) -> Result<(), Refusal> {
+/// Whether these are fields the tool has, of the right type, with none missing that it needs. Some apps send `null` for
+/// what they leave out, so those are taken away.
+pub fn check(tool: &str, fields: &mut Map<String, Value>) -> Result<(), Refusal> {
     let tools = tools().as_array().expect("a test reads it");
     let words = tools.iter().find(|words| words["name"] == tool);
     object(
@@ -28,7 +29,7 @@ pub fn check(tool: &str, fields: &Map<String, Value>) -> Result<(), Refusal> {
 }
 
 /// `at` is what it's called in a refusal, such as `edit` or `steps[2]`.
-fn object(words: &Value, fields: &Map<String, Value>, at: &str) -> Result<(), Refusal> {
+fn object(words: &Value, fields: &mut Map<String, Value>, at: &str) -> Result<(), Refusal> {
     let none = Map::new();
     let known = words["properties"].as_object().unwrap_or(&none);
     let list = || match known
@@ -49,7 +50,9 @@ fn object(words: &Value, fields: &Map<String, Value>, at: &str) -> Result<(), Re
         ));
     }
     let needed = words["required"].as_array().into_iter().flatten();
-    for name in needed.filter_map(Value::as_str) {
+    let needed: Vec<_> = needed.filter_map(Value::as_str).collect();
+    fields.retain(|name, value| !value.is_null() || needed.contains(&name.as_str()));
+    for name in needed {
         if !fields.contains_key(name) {
             let what = known[name]["description"]
                 .as_str()
@@ -66,7 +69,7 @@ fn object(words: &Value, fields: &Map<String, Value>, at: &str) -> Result<(), Re
     Ok(())
 }
 
-fn fits(words: &Value, value: &Value, at: &str) -> Result<(), Refusal> {
+fn fits(words: &Value, value: &mut Value, at: &str) -> Result<(), Refusal> {
     let wrong = |is: &str| {
         Err(Refusal::new(
             format!("`{at}` isn't {is}"),
@@ -79,20 +82,20 @@ fn fits(words: &Value, value: &Value, at: &str) -> Result<(), Refusal> {
         Some("integer") if !value.is_i64() => wrong("a whole number"),
         Some("boolean") if !value.is_boolean() => wrong("true or false"),
         Some("array") => {
-            let Some(all) = value.as_array() else {
+            let Some(all) = value.as_array_mut() else {
                 return wrong("a list");
             };
-            for (i, value) in all.iter().enumerate() {
+            for (i, value) in all.iter_mut().enumerate() {
                 fits(&words["items"], value, &format!("{at}[{i}]"))?;
             }
             Ok(())
         }
-        Some("object") => match value.as_object() {
+        Some("object") => match value.as_object_mut() {
             Some(fields) => object(words, fields, at),
             None => wrong("an object"),
         },
         _ => match words["enum"].as_array() {
-            Some(choices) if !choices.contains(value) => {
+            Some(choices) if !choices.contains(&*value) => {
                 let choices: Vec<_> = choices.iter().map(Value::to_string).collect();
                 let fix = format!("Pass one of {}", choices.join(", "));
                 Err(Refusal::new(
@@ -143,7 +146,7 @@ mod tests {
         }
     }
 
-    fn refused(fields: Value) -> String {
+    fn refused(mut fields: Value) -> String {
         let words = json!({"type": "object", "additionalProperties": false, "required": ["say"], "properties": {
             "say": {"type": "string", "description": "Why you do this."},
             "bars": {"type": "integer"},
@@ -153,7 +156,7 @@ mod tests {
             "steps": {"type": "array", "items": {
                 "type": "object", "additionalProperties": false, "properties": {"add": {"type": "string"}}}},
         }});
-        match object(&words, fields.as_object().unwrap(), "edit") {
+        match object(&words, fields.as_object_mut().unwrap(), "edit") {
             Ok(()) => "fits".into(),
             Err(refusal) => refusal.to_string(),
         }
@@ -163,6 +166,9 @@ mod tests {
     fn what_doesnt_fit_is_refused_with_what_does() {
         let all = json!({"say": "a", "bars": 2, "loud": 1, "now": true, "when": "bar", "steps": [{"add": "x"}, {}]});
         assert_eq!(refused(all), "fits");
+        let mut left_out = json!({"me": null}).as_object().unwrap().clone();
+        assert_eq!(check("look", &mut left_out), Ok(()));
+        assert!(left_out.is_empty());
         for (fields, says) in [
             (
                 json!({"say": "a", "sya": 1}),

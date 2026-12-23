@@ -13,7 +13,7 @@ use std::time::{Duration, Instant};
 /// An agent that called within this time is here.
 const HERE: Duration = Duration::from_secs(10 * 60);
 
-/// The longest name, in letters.
+/// The longest name, in characters.
 const LONGEST: usize = 40;
 
 /// For agents that don't ask for one. After these they're numbered.
@@ -239,7 +239,7 @@ fn a_name(me: &str, people: &[Someone]) -> Result<String, Refusal> {
     let me = me.trim();
     let other = "Pass another name to `look`, or call it without `me` to be given one";
     if me.is_empty() || me.chars().count() > LONGEST || me.chars().any(char::is_control) {
-        let wrong = format!("A name has 1 to {LONGEST} letters, on one line");
+        let wrong = format!("A name has 1 to {LONGEST} characters, on one line");
         return Err(Refusal::new(wrong, other));
     }
     let mut persons = people.iter().filter(|one| one.is_person);

@@ -296,6 +296,18 @@ fn a_look_gives_a_name_and_the_song_hears_of_it_once() {
 }
 
 #[test]
+fn it_only_says_when_a_name_was_used_after_a_minute() {
+    let asker = Asker {
+        who: Who::new("a1"),
+        name: "Moss".into(),
+    };
+    let begins = |seconds| begins(&asker, &Came::Back(Some(Duration::from_secs(seconds))));
+    assert_eq!(begins(59), "You are Moss, as before.\n\n");
+    assert!(begins(60).starts_with("You are Moss. That name was last used 1 minute ago. If you"));
+    assert!(begins(599).contains("last used 9 minutes ago"));
+}
+
+#[test]
 fn a_wrong_field_is_refused_before_anyone_gets_a_name() {
     let (desk, _) = desk();
     let (text, is_error) = look(&desk, json!({"mee": "Juniper"}));
