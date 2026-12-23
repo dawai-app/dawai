@@ -20,6 +20,12 @@ impl Refusal {
 
 impl fmt::Display for Refusal {
     fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
-        write!(f, "{}. {}.", self.wrong, self.fix)
+        // A list isn't a sentence.
+        let ends = if self.wrong.contains('\n') {
+            "\n"
+        } else {
+            ". "
+        };
+        write!(f, "{}{ends}{}.", self.wrong, self.fix)
     }
 }

@@ -53,7 +53,8 @@ fn object(words: &Value, fields: &mut Map<String, Value>, at: &str) -> Result<()
     let needed: Vec<_> = needed.filter_map(Value::as_str).collect();
     fields.retain(|name, value| !value.is_null() || needed.contains(&name.as_str()));
     for name in needed {
-        if !fields.contains_key(name) {
+        // Whoever works out who's asking has better words for a missing name.
+        if !fields.contains_key(name) && name != "me" {
             let what = known[name]["description"]
                 .as_str()
                 .unwrap_or("what it's for");
