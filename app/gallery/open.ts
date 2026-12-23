@@ -3,8 +3,28 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { chromium } from "playwright";
+import { chromium, type Page } from "playwright";
 import { build, preview } from "vite";
+
+/** Opens part of the gallery, standing still, once it has finished drawing. `faults` gathers what goes wrong in the page. */
+export async function openPage(page: Page, url: string) {
+  const faults: string[] = [];
+  page.on("pageerror", (e) => faults.push(e.message));
+  page.on("console", (m) => m.type() === "error" && faults.push(m.text()));
+  await page.addInitScript(() => {
+    // Idle means nothing else is waiting to run. Twice, as drawing one thing can lead to measuring and drawing another.
+    const idle = () => new Promise<void>((done) => requestAnimationFrame(() => requestIdleCallback(() => done(), { timeout: 5000 })));
+    Object.assign(window, { settled: async () => { await document.fonts.ready; await idle(); await idle(); } });
+  });
+  await page.goto(url);
+  await page.locator("main").waitFor();
+  await settled(page);
+  return faults;
+}
+
+/** Waits until the page has finished updating, however slow the computer is. Use it between doing something and looking,
+ *  above all to see that something did *not* change. Never wait a fixed time: on a busy computer it's too short. */
+export const settled = (page: Page) => page.evaluate(() => (window as unknown as { settled: () => Promise<void> }).settled());
 
 export async function openGallery() {
   const configFile = fileURLToPath(new URL("./vite.config.ts", import.meta.url));

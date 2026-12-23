@@ -3,20 +3,15 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import type { Page } from "playwright";
 import { problems } from "../look/check-screen.ts";
-import { openGallery } from "./open.ts";
+import { openGallery, openPage, settled } from "./open.ts";
 
 let gallery: Awaited<ReturnType<typeof openGallery>>;
 before(async () => { gallery = await openGallery(); });
 after(() => gallery.close());
 
 async function open(ask: string) {
-  const page = await (await gallery.browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(), faults: string[] = [];
-  page.setDefaultTimeout(3000);
-  page.on("pageerror", (e) => faults.push(e.message));
-  page.on("console", (m) => m.type() === "error" && faults.push(m.text()));
-  await page.goto(`${gallery.url}?still&${ask}`);
-  await page.locator("main").waitFor();
-  return { page, faults };
+  const page = await (await gallery.browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
+  return { page, faults: await openPage(page, `${gallery.url}?still&${ask}`) };
 }
 
 // Each page has a context of its own, so the browser gives each its own process and they run side by side.
@@ -74,9 +69,11 @@ test("a waiting change on the strip shows its own row, whichever panel is open",
   const { page } = await open("view=Song");
   await page.getByRole("tab", { name: "Master" }).click();
   await page.getByRole("button", { name: /Hats: open the filter/ }).click();
+  await settled(page);
   assert.deepEqual([(await focused(page)).id, (await focused(page)).ring], ["change-c2", "solid"]);
   const full = (await open("view=Song&state=full")).page;
   await full.getByRole("button", { name: "5 more" }).click();
+  await settled(full);
   assert.match((await focused(full)).id, /^change-c\d/);
   assert.ok(!(await full.getByRole("group", { name: "The next 8 bars" }).textContent())!.includes((await full.locator(":focus .what").textContent())!), "one that isn't on the strip");
 });
@@ -96,11 +93,11 @@ test("cables stay on their knobs when the macros or the window scroll", async ()
   const { page } = await open("view=Sound");
   await page.setViewportSize({ width: 900, height: 620 });
   // How far each control cable's start is from the nearest knob's middle, the worst of them.
-  const off = () => page.evaluate(() => new Promise<number>((done) => requestAnimationFrame(() => requestAnimationFrame(() => {
+  const off = async () => { await settled(page); return page.evaluate(() => {
     const knobs = [...document.querySelectorAll(".macros .face")].map((k) => k.getBoundingClientRect());
     const starts = [...document.querySelectorAll<SVGPathElement>(".cable.control")].filter((c) => c.closest(".sound-rows")).map((c) => c.getPointAtLength(0));
-    done(starts.length ? Math.max(...starts.map((s) => Math.min(...knobs.map((k) => Math.hypot(k.right + 2 - s.x, k.top + k.height / 2 - s.y))))) : NaN);
-  }))));
+    return starts.length ? Math.max(...starts.map((s) => Math.min(...knobs.map((k) => Math.hypot(k.right + 2 - s.x, k.top + k.height / 2 - s.y))))) : NaN;
+  }); };
   assert.ok(Number.isFinite(await off()), "there are cables to measure");
   assert.ok((await off()) < 1);
   await page.locator(".macros").evaluate((e) => e.scrollTo(0, 40));
@@ -120,7 +117,7 @@ test("no cable in Sound goes behind anything, in every state", { concurrency: 3 
       let cables = 0;
       for (let at = 0; ; at += 23) { // however far it's scrolled
         rows.scrollTo(0, at);
-        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        await (window as unknown as { settled: () => Promise<void> }).settled();
         const things = [...document.querySelectorAll(".sound-rows .source, .sound-rows [data-node], .road, .macros .face")].map((e) => ({ name: e.textContent || e.className, r: e.getBoundingClientRect() }));
         for (const c of document.querySelectorAll<SVGPathElement>(".sound-rows .cable")) {
           cables++;
@@ -149,27 +146,27 @@ test("a macro shows what it moves, also through another macro, when it's pointed
       return `${box?.closest("[data-track]")?.getAttribute("data-track")} ${box?.textContent}`;
     }).sort().join(", ");
   });
-  const become = async (want: (now: string) => boolean) => { for (let i = 0; i < 40; i++) { if (want(await bright())) return bright(); await page.waitForTimeout(25); } return bright(); };
+  const after = async () => { await settled(page); return bright(); };
   await page.locator(".sound-rows .cable").first().waitFor();
   const usual = await bright();
   await page.locator(".macros [aria-label=Energy]").hover();
-  const energy = await become((b) => b !== usual);
+  const energy = await after();
   assert.equal(energy.split(", ").length, 4, energy); // two of its own, two through Dirt
   assert.ok(await page.locator(".sound-rows .cable.faded").count() > 0);
   await page.mouse.move(700, 850);
-  assert.equal(await become((b) => b === usual), usual);
+  assert.equal(await after(), usual);
   await page.locator(".macros [aria-label=Dirt]").focus();
   await page.keyboard.press("Shift+Tab");
   assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Energy");
-  assert.equal(await become((b) => b === energy), energy);
+  assert.equal(await after(), energy);
   // The mouse passes over something else, or over another macro and out of the window: the keyboard is still on Energy.
   await page.mouse.move(720, 840);
-  assert.equal(await become((b) => b !== energy), energy);
+  assert.equal(await after(), energy);
   const space = page.locator(".macros [aria-label=Space]");
   await space.hover();
-  assert.notEqual(await become((b) => b !== energy), energy);
+  assert.notEqual(await after(), energy);
   await space.dispatchEvent("pointerout", { bubbles: true });
-  assert.equal(await become((b) => b === energy), energy);
+  assert.equal(await after(), energy);
 });
 
 test("waiting changes: a long one ends in “…”, and none goes under another, whatever the window's width", async () => {
@@ -177,7 +174,7 @@ test("waiting changes: a long one ends in “…”, and none goes under another
     const { page } = await open(`view=Song&state=${state}`);
     await page.setViewportSize({ width, height: 900 });
     await page.locator(".landing").first().waitFor();
-    await page.waitForTimeout(100);
+    await settled(page);
     const { dots, over } = await page.locator(".road").evaluate((road) => {
       const strip = road.getBoundingClientRect(), all = [...road.querySelectorAll<HTMLElement>(".waiting-label")], over: string[] = [];
       const name = (e: Element) => e.textContent!, r = (e: Element) => e.getBoundingClientRect();
@@ -248,12 +245,14 @@ test("the sound is lost partway: launched clips go dark, a drag stops counting, 
   await page.mouse.move(box.x + 30, box.y + 30);
   await page.mouse.down();
   await page.mouse.move(box.x + 30, box.y + 20);
+  await settled(page);
   const before = await reached();
   assert.ok(before > 0);
   await cut(page, "lost");
   await page.getByText("Reconnecting to the sound").waitFor();
   await page.mouse.move(box.x + 30, box.y - 20, { steps: 5 });
   await page.mouse.up();
+  await settled(page);
   assert.equal(await reached(), before);
   assert.equal(await lit.count(), 0);
   assert.equal(await page.getByRole("button", { name: /playing/, includeHidden: true }).count(), 0);
@@ -261,13 +260,16 @@ test("the sound is lost partway: launched clips go dark, a drag stops counting, 
   assert.equal(await page.locator(".launch.playing").count(), 0, "in Song too");
   await cut(page);
   await page.locator(".landing").first().waitFor();
+  await settled(page);
   assert.equal(await page.locator(".launch.playing").count(), 5);
   assert.equal((await focused(page)).name, "Energy");
   // Once more, but the keyboard moves on meanwhile: it isn't pulled back.
   await cut(page, "stopped");
+  await settled(page);
   await page.getByRole("tab", { name: "Master" }).focus();
   await cut(page);
   await page.locator(".landing").first().waitFor();
+  await settled(page);
   assert.equal((await focused(page)).name, "Master");
   assert.deepEqual(faults, []);
 });
