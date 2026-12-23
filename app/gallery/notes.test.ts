@@ -228,7 +228,7 @@ async function withGap(id: "bass" | "perc") {
   await page.evaluate((id) => (window as unknown as { agent: (f: (s: Song) => Partial<Song>) => void }).agent((s) => ({ tracks: s.tracks.map((t) => {
     if (t.id !== id) return t;
     const hit = (at: number, pitch: number) => ({ at, pitch, long: 1, loud: 1 }), on = (i: number) => t.rows?.[i]?.note ?? 60 + i;
-    const small = { name: "Small", beats: 4, notes: [hit(0, on(0))] }, large = { name: "Large", beats: 4, notes: [hit(0, on(0)), hit(1, on(1)), hit(2, t.rows ? 1 : 100)] }; // on a drum track 1 is on no row
+    const small = { name: "Small", beats: 4, notes: [hit(0, on(0))] }, large = { name: "Large", beats: 4, notes: [hit(0, on(0)), hit(1, on(1)), hit(2, t.rows ? 99 : 100)] }; // on a drum track 99 is on no row
     return { ...t, clips: [], launched: undefined, placed: [{ clip: small, from: 0, beats: 16 }, { clip: large, from: 160, beats: 16 }] };
   }) })), id);
   await page.evaluate(() => (window as unknown as { seek: (to: number) => void }).seek(0));
@@ -248,7 +248,7 @@ for (const id of ["bass", "perc"] as const) test(`an open track keeps its height
   assert.deepEqual(was.slice(1), id === "perc" ? [176, 44] : [216, undefined], "as the largest needs: three drums and the rest");
   await at("No clip", 1200);
   assert.deepEqual(await layout(), was);
-  await at("Large", 3000);
+  await at("Large", 7000);
   assert.deepEqual(await layout(), was);
   await clip("Large", [60]); // on a drum track only on no row, and then on all
   await settled(page);
@@ -257,7 +257,7 @@ for (const id of ["bass", "perc"] as const) test(`an open track keeps its height
   await notes.getByText("No clip here.").waitFor();
   await settled(page);
   assert.deepEqual(await layout(), was);
-  await at("Small", -5000);
+  await at("Small", -9000);
   assert.deepEqual(await layout(), was);
   assert.deepEqual(faults, []);
 });
@@ -275,7 +275,7 @@ test("a drum clip gets notes on no row while its track is open: the rows share t
   await settled(page);
   const was = await layout();
   assert.deepEqual(was.slice(1), [132, 44], "opened again, it's as three drums need");
-  await clip("Small", [1]);
+  await clip("Small", [99]);
   await section.getByText("Other notes").waitFor();
   await settled(page);
   assert.deepEqual(await layout(), [was[0], 132, 33]);
@@ -289,6 +289,7 @@ test("where there's no clip: only the keys or the names, and up and down moves t
     const drawn = (what: string) => notes.locator(what).evaluateAll((all) => all.some((e) => (e as HTMLCanvasElement).getContext("2d")!.getImageData(0, 0, (e as HTMLCanvasElement).width, (e as HTMLCanvasElement).height).data.some((v) => v)));
     assert.equal(await drawn(".area canvas"), false);
     if (id === "perc") assert.match(await notes.locator(".strip-rows").innerText(), /Clap\s+Tom\s+Shaker/); else assert.equal(await drawn(".strip-rows canvas"), true);
+    await rests(page); // or it still belongs to the scroll sideways
     await notes.locator(".area").hover();
     await page.mouse.wheel(0, 40);
     await page.waitForFunction(() => document.querySelector(".song")!.scrollTop > 0);
@@ -304,7 +305,9 @@ test("an agent gives an open track its first sound: it grows once, and what's in
   await page.getByRole("button", { name: "Bass", exact: true }).click();
   await page.getByText("This track has nothing that plays notes.").waitFor();
   assert.equal(await high(), 72);
-  // Scrolled to where the track's notes are above what's in sight.
+  // Scrolled to where the track's notes are above what's in sight. In a usual window there's too little below for that.
+  await page.setViewportSize({ width: 1440, height: 560 });
+  await settled(page);
   await page.locator(".song").evaluate((e) => { const below = document.querySelector(".song-track.open")!.nextElementSibling!; e.scrollTop += below.getBoundingClientRect().top - e.getBoundingClientRect().top - 60; });
   await settled(page);
   const below = () => page.locator(".song-track.open").evaluate((e) => e.nextElementSibling!.getBoundingClientRect().top), was = await below();
@@ -329,13 +332,12 @@ const rests = (page: Page) => page.evaluate(() => new Promise((r) => setTimeout(
 const picture = (page: Page) => page.locator(".notes .area canvas").evaluate((e: HTMLCanvasElement) => { const d = e.getContext("2d")!.getImageData(0, 0, e.width, e.height).data; let sum = 0; for (let i = 0; i < d.length; i++) sum = (sum * 31 + d[i]!) | 0; return sum; });
 
 test("below Clips, a pinch zooms the clip at the pointer and never the page, a sideways scroll moves along it, and + − 0 do the same", async () => {
-  const { page, faults } = await gallery.open("view=Clips&selected=bass&tab=notes"), notes = page.locator(".notes .rows"), grid = page.locator(".editor").getByRole("button", { name: /^Grid: / });
-  const whole = await picture(page), step = await grid.innerText(), put = page.locator(".editor").getByRole("button", { name: "Put in the song" }), at = await put.boundingBox();
+  const { page, faults } = await gallery.open("view=Clips&selected=bass&tab=notes"), notes = page.locator(".notes .rows");
+  const whole = await picture(page), put = page.locator(".editor").getByRole("button", { name: "Put in the song" }), at = await put.boundingBox();
   assert.equal(await all(page).count(), 0);
   for (let i = 0; i < 8; i++) assert.equal(await over(page, { y: -40, pinch: true }), false, "the page can't");
   await all(page).waitFor();
   assert.deepEqual(await put.boundingBox(), at, "nothing else moves");
-  assert.notEqual(await grid.innerText(), step, "the Grid follows the zoom");
   await settled(page);
   const zoomed = await picture(page);
   assert.notEqual(zoomed, whole);
@@ -419,7 +421,16 @@ test("an agent makes a zoomed clip longer: what's in sight stays", async () => {
   await settled(page);
   assert.equal(await all(page).count(), 0, "whole stays whole");
   assert.notEqual(await picture(page), whole);
+  // The Grid follows the zoom, down to 1/16.
+  const grid = page.locator(".editor").getByRole("button", { name: /^Grid: / });
+  await long(64);
+  await settled(page);
+  assert.equal(await grid.innerText(), "Grid: 1/4");
+  for (let i = 0; i < 8; i++) await over(page, { y: -40, pinch: true });
+  await page.locator(".editor").getByRole("button", { name: "Grid: 1/16" }).waitFor();
+  await all(page).click();
   await long(16);
+  await settled(page);
   for (let i = 0; i < 6; i++) await over(page, { y: -40, pinch: true });
   await all(page).waitFor();
   await settled(page);

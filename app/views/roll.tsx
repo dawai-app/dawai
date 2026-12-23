@@ -59,10 +59,9 @@ export function Roll({ track, grid, kept, openTrack, inSong, inClip, sized: give
               : <Drawing moves={() => [top.current]} draw={(c, w, h) => drawKeys(c, w, h, top.current, high, row)} />}
           </div>
           <div ref={area} className="area">
-            <Drawing label={clip && `${clip.name}: ${clip.notes.length} notes`} when={() => [runs, paint.editor.note, row, openTrack, top.current, step(), line.bars(), ...line.view]}
+            {clip ? <Drawing label={`${clip.name}: ${clip.notes.length} notes`} when={() => [runs, paint.editor.note, row, openTrack, top.current, step(), line.bars(), ...line.view]}
               notes={(w) => ({ runs, area: notes(w), view: line.view, edge: 0, tallest, note: paint.editor.note })}
               draw={(c, w, box, put) => {
-                if (!clip) return;
                 const h = Math.min(box, all); // nothing under the last drum
                 const { view, beat } = line, bars = line.bars(), y = (i: number) => i * row - top.current;
                 c.fillStyle = colours.ink;
@@ -91,7 +90,6 @@ export function Roll({ track, grid, kept, openTrack, inSong, inClip, sized: give
               }}
               moves={() => [at(), sounds?.(), top.current, ...line.moves()]}
               over={(c, w, box) => {
-                if (!clip) return;
                 const h = Math.min(box, all), now = at(), { view } = line;
                 if (now >= from && now < until && sounds?.()) {
                   const through = (now - from + into) % every, loop = now - through;
@@ -102,11 +100,10 @@ export function Roll({ track, grid, kept, openTrack, inSong, inClip, sized: give
                   drawNotes(c, on, notes(w), view, [low, high], { ...paint.editor, note: paint.colour }, tallest);
                 }
                 if (now >= view[0] && now <= view[1]) drawPlayhead(c, line.x(now), 0, h);
-              }} />
-            {!clip && <p className="none inside">No clip here.</p>}
+              }} /> : <p className="none inside">No clip here.</p>}
           </div>
         </div>
-        <div style={{ height: Math.max(0, all - tall) }} />
+        <div style={{ height: Math.max(0, all - tall), visibility: "hidden" }} />
       </div>
     </div>
   );

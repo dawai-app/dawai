@@ -62,7 +62,7 @@ test("where a clip's beats are: always the same one for a clip, whatever is edit
   assert.notEqual(keeping.clip(song(8), track("lead", edited), edited), line, "another track");
   const longer = clip("Answer", 32);
   assert.equal(keeping.clip(song(8), track("bass", longer), longer), line, "it keeps its zoom");
-  const other = keeping.clip(song(8), track("lead", longer), longer);
+  const other = keeping.clip(song(8), track("keys", longer), longer);
   assert.deepEqual([other.view, other.wide], [[0, 32], 800], "as wide as the last from the start");
   const odd = clip("Answer", 16, { bar: { length: 3.5, beat: 0.5 } });
   assert.equal(keeping.clip(song(8), track("odd", odd), odd).bars()[1]!.at, 3.5);
