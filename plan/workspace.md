@@ -69,7 +69,7 @@ The other five epics each have a lead, an architect and a designer. They:
 2. The builder runs the checks, opens a pull request and starts a reviewer.
 3. The reviewer reads it against the ticket and the plan. App changes also need a designer's yes, core changes the chief architect's, and changes to Mac sound or the window the Tester's.
 4. The reviewer brings it up to date with main, runs the full check, and squash-merges it on GitHub if everything passed. Nobody asks the owner.
-5. The lead clears away finished workers, since each builder may use about 6 GB of disk.
+5. The lead clears away finished workers, since each builder uses about 2 GB of disk after one full check, Rust included, and more as it goes on building.
 
 The steps are in [AGENTS.md](../AGENTS.md). There's no merge script: agents follow the rules. Only reviewers can merge, apart from the changelog worker, which merges its own lines without tests or a review.
 
