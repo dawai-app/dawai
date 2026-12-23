@@ -427,6 +427,25 @@ fn after_a_pause_a_window_hears_how_loud_an_echo_is_each_time() {
     assert_eq!(hears(), json!({}));
 }
 
+/// A sound device that stops while the song plays doesn't leave the last level standing.
+#[test]
+#[ignore]
+fn nothing_new_for_a_while_is_silence_in_full() {
+    let desk = Desk::new();
+    let mut window = desk.window();
+    let (hello, _) = window.greet(SECRET, None);
+    let mut places = desk.window();
+    let name = &hello["window"];
+    places.say(&json!({"is": "hello", "version": 1, "secret": SECRET, "window": name}));
+    let track = Id::new(Kind::Track, 10);
+    desk.does(|dawai| dawai.stage.play());
+    while !desk.sounds(&[(track, [0.5, 0.5])]) {}
+    while places.hears("place")["levels"] == json!({}) {}
+    std::thread::sleep(std::time::Duration::from_millis(600));
+    desk.sounds(&[(track, [0.0; 2])]);
+    assert_eq!(places.hears("place")["levels"], json!({}));
+}
+
 #[test]
 fn one_that_falls_too_far_behind_gets_the_whole_song_again() {
     let desk = Desk::new();

@@ -329,6 +329,9 @@ impl Windows {
     /// every 12 seconds.
     const RINGS: Duration = Duration::from_millis(12_500);
 
+    /// How long nothing new can come while it plays before that counts as silence.
+    const BETWEEN: Duration = Duration::from_millis(500);
+
     /// Whether something may still ring after a pause, for anyone who wants to know.
     pub fn may_ring(&self) -> bool {
         let lately = |heard: Instant| heard.elapsed() < Self::RINGS;
@@ -344,8 +347,10 @@ impl Windows {
         }
         let sounds = !levels.is_empty();
         let now = dawai.playback();
-        if now.is_playing && !sounds && self.told == Some(now) {
-            return; // nothing has been played since, which isn't silence: a device can take a lot at a time
+        // Nothing has been played since, which isn't silence yet: a device can take a lot at a time. But it can have stopped.
+        let is_between = self.heard.is_some_and(|at| at.elapsed() < Self::BETWEEN);
+        if now.is_playing && !sounds && is_between && self.told == Some(now) {
+            return;
         }
         self.told = Some(now);
         if sounds {
