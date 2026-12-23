@@ -273,6 +273,22 @@ fn the_order_of_the_steps_does_not_matter_to_the_sound() {
     assert_eq!(desk.goes("Kick"), ["Inner"]);
 }
 
+/// Whatever was on either side of it is joined, on a track and in a box.
+#[test]
+fn the_sound_goes_on_where_a_node_is_taken_out() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    desk.does(json!([
+        {"add": "node", "is": "compressor", "to": "bass"},
+        {"add": "node", "is": "filter", "name": "Tone", "to": "bass"}
+    ]));
+    let says = desk.does(json!([{"remove": "bass/compressor"}]));
+    assert!(says.contains("\n  Sound: Voice → Tone → level\n"), "{says}");
+    let says = desk.does(json!([{"remove": "bass/filter"}]));
+    assert!(says.contains("\n  In Voice: Saw → out"), "{says}");
+    assert!(rms(&desk.hears()) > 0.01);
+}
+
 #[test]
 fn an_effect_goes_where_after_says() {
     let mut desk = Desk::new();

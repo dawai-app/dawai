@@ -364,6 +364,34 @@ fn waits_for_bar_3(desk: &mut Desk) -> u64 {
     stage.edit(vec![step], ask).unwrap().unwrap().number
 }
 
+/// An agent that saw it in the list would think it's still coming, and undo it again.
+#[test]
+fn what_is_undone_before_it_lands_is_not_waiting() {
+    let mut desk = desk();
+    let number = waits_for_bar_3(&mut desk);
+    let undo = |desk: &mut Desk, number, bar| {
+        let ask = Ask::agent(by("me")).at(When::AtBar(bar));
+        let undone = desk.song.made.stage.undo(number, ask);
+        undone.unwrap().number
+    };
+    let is_waiting = |desk: &mut Desk, number| {
+        let text = desk.look(&["waiting"]);
+        text.lines()
+            .any(|line| line.starts_with(&format!("#{number} ")))
+    };
+    // Undone later than it lands, it's heard until then.
+    let late = undo(&mut desk, number, 5);
+    assert!(is_waiting(&mut desk, number) && is_waiting(&mut desk, late));
+    // Brought back, and undone in time: only the undo is still to come, and then nothing.
+    undo(&mut desk, late, 2);
+    assert!(is_waiting(&mut desk, number));
+    let early = undo(&mut desk, number, 2);
+    assert!(!is_waiting(&mut desk, number));
+    assert!(is_waiting(&mut desk, early));
+    desk.song.made.stage.play_to(2 * 48_000 + 32);
+    assert_eq!(desk.look(&["waiting"]), "Nothing is waiting to land.");
+}
+
 #[test]
 fn a_setting_says_what_it_is_now_and_what_it_will_be() {
     let mut desk = desk();
