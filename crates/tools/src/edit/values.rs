@@ -1,4 +1,5 @@
 //! One value of anything that has one: from what an agent writes to what the song keeps, and back.
+use super::lists::recording;
 use crate::Refusal;
 use crate::about::time_in;
 use crate::look::values::Reading;
@@ -94,11 +95,7 @@ fn of_setting(
         if plain(text) == NONE {
             return Ok(vec![(field, None)]);
         }
-        let id = reading.names.find(text)?.id;
-        if id.kind() != Kind::Sample && !reading.song.is_slice(id) {
-            let fix = "Use the name of a sample, or of a slice such as break/3";
-            return Err(cant_be(reading, thing, text, fix));
-        }
+        let id = recording(reading, text)?;
         return Ok(vec![(field, Some(id.into()))]);
     }
     let value = setting.read(text);

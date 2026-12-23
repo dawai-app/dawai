@@ -1,19 +1,32 @@
 //! `edit`: changes the song. All its steps happen, or none do.
 //!
-//! - `step` reads what an agent wrote into an [`Act`], with the song as the steps before it leave it.
-//! - `values` is one value of anything that has one, read and written.
+//! They're put together in the song's own draft, where each step finds the song as the steps before it leave it. What
+//! comes out is one ordinary change.
+//!
+//! - `step` reads what an agent wrote and does it to the draft.
+//! - `add`, `connect`, `send` and `remove` are the steps on tracks, nodes and what joins them. `ends` is what they connect.
+//! - `values` is one value of anything that has one, read and written. `lists` is a whole list.
 //! - `notes` is the notes of a clip as text, and what has to change for them to be like that.
-//! - `act` makes plain steps of an act, and says afterwards what it did.
+//! - `act` is what's read of a step, and what the reply says about it.
+//! - `now` is what the reply says of the whole edit: the tracks as they are now, and what's worth knowing.
 //! - `unseen` refuses what would undo someone's work without the agent knowing.
 use crate::look::Room;
 use crate::look::values::Reading;
 use crate::{Call, Refusal, heard};
+use act::Act;
 use serde_json::Value as Json;
-use song::{Id, Records, Step};
+use song::{Id, Outcome, Song, SongDraft, Step};
 use stage::Refused;
 
 mod act;
+mod add;
+mod connect;
+mod ends;
+mod lists;
 mod notes;
+mod now;
+mod remove;
+mod send;
 mod step;
 #[cfg(test)]
 mod tests;
@@ -32,6 +45,15 @@ pub fn edit(call: &mut Call) -> Result<String, Refusal> {
     })
 }
 
+/// An edit that's put together, before it's done.
+struct Whole {
+    acts: Vec<Act>,
+    steps: Vec<Step>,
+    /// Which of the agent's steps each of those is part of.
+    of: Vec<usize>,
+    outcome: Outcome,
+}
+
 fn work(call: &mut Call) -> Result<String, Refusal> {
     let steps = call.fields.get("steps").and_then(Json::as_array).cloned();
     let steps = steps.unwrap_or_default();
@@ -44,59 +66,123 @@ fn work(call: &mut Call) -> Result<String, Refusal> {
         return Err(Refusal::new(wrong, format!("Send {MOST_STEPS} at most")));
     }
     let ask = heard::ask(call, call.fields.get("say").and_then(Json::as_str))?;
-    let in_step = |n: usize, no: Refusal| match steps.len() {
-        1 => no,
-        _ => Refusal {
-            wrong: format!("Step {}: {}", n + 1, no.wrong),
-            ..no
-        },
-    };
 
-    // The song as the steps so far leave it, once there are any.
-    let mut draft: Option<Records> = None;
-    let mut acts = vec![];
-    let mut all: Vec<Step> = vec![];
-    let mut whose: Vec<(Id, usize)> = vec![];
-    for (n, step) in steps.iter().enumerate() {
-        let act = with_reading(call, draft.as_ref(), |reading| step::step(reading, step));
-        let act = act.map_err(|no| in_step(n, no))?;
-        let (act, made) = act.steps(&mut |kind| call.dawai.new_id(kind));
-        whose.extend(made.iter().map(|step| (about(step), n)));
-        if n + 1 < steps.len() {
-            let before = draft.take();
-            let before = before.unwrap_or_else(|| call.dawai.stage().song().records().clone());
-            let after = before.with(made.clone());
-            draft = Some(after.map_err(|no| in_step(n, from_song(&no)))?);
-        }
-        all.extend(made);
-        acts.push(act);
-    }
-
-    unseen::check(call, &all)?;
-    let asked = call.dawai.edit(all, ask).map_err(|no| match no {
+    let whole = in_song(call, |song| put_together(song, &steps))?;
+    unseen::check(call, &whole.steps)?;
+    let before = with_reading(call, |reading| now::Before::new(reading, &whole.steps));
+    let asked = call.dawai.edit(whole.steps.clone(), ask);
+    let asked = asked.map_err(|no| match no {
+        Refused::Stage { wrong, fix } => Refusal { wrong, fix },
         Refused::Song(no) => {
-            let n = whose.iter().find(|(id, _)| Some(*id) == no.id);
-            let said = with_reading(call, draft.as_ref(), |reading| act::why(reading, &no));
-            match n {
-                Some((_, n)) => in_step(*n, said),
+            let mut all = whole.steps.iter().zip(&whole.of);
+            let step = all.find(|(step, _)| Some(about(step)) == no.id);
+            // Its names are those of the song as it would have been.
+            let said = in_song(call, |song| {
+                let mut draft = song.draft();
+                for step in &whole.steps {
+                    if draft.step(step.clone()).is_err() {
+                        break;
+                    }
+                }
+                act::why(&Reading::of(draft.records()), &no)
+            });
+            match step {
+                Some((_, n)) => in_step(*n, steps.len(), said),
                 None => said,
             }
         }
-        Refused::Stage { wrong, fix } => Refusal { wrong, fix },
     })?;
     let first = match &asked {
         Some(asked) => heard::first_line(call.dawai, asked),
         None => "It was all like that already, so nothing was changed.".into(),
     };
-    let lines = with_reading(call, None, |reading| {
-        let lines = acts.iter().flat_map(|act| act.lines(reading));
-        lines.collect::<Vec<String>>()
+    let lines = with_reading(call, |reading| {
+        let mut lines: Vec<String> = whole
+            .acts
+            .iter()
+            .flat_map(|act| act.lines(reading))
+            .collect();
+        lines.extend(now::lines(reading, &before, &whole.steps, &whole.outcome));
+        lines
     });
     Ok(plain_spaces(&short(first, &lines)))
 }
 
-/// Everything about the song that a step can ask, for a moment: ids can only be given out in between.
-fn with_reading<T>(call: &Call, draft: Option<&Records>, work: impl FnOnce(&Reading) -> T) -> T {
+fn in_step(n: usize, all: usize, no: Refusal) -> Refusal {
+    match all {
+        1 => no,
+        _ => Refusal {
+            wrong: format!("Step {}: {}", n + 1, no.wrong),
+            ..no
+        },
+    }
+}
+
+/// Every step after the other. The song is as it was afterwards.
+fn put_together(song: &mut Song, steps: &[Json]) -> Result<Whole, Refusal> {
+    let mut draft = song.draft();
+    let (mut acts, mut of) = (vec![], vec![]);
+    let mut tracks: Vec<(Id, usize)> = vec![];
+    for (n, step) in steps.iter().enumerate() {
+        let done = step::step(&mut draft, step);
+        acts.extend(done.map_err(|no| in_step(n, steps.len(), no))?);
+        for made in &draft.steps()[of.len()..] {
+            if let Step::Make { id, .. } = made
+                && id.kind() == song::Kind::Track
+            {
+                tracks.push((*id, n));
+            }
+        }
+        of.resize(draft.steps().len(), n);
+    }
+    // Whoever makes a track wants to hear it, and only the whole edit shows whether they will.
+    {
+        let reading = Reading::of(draft.records());
+        let there = tracks
+            .iter()
+            .filter(|(id, _)| reading.song.get(*id).is_some());
+        let mut silent = there.filter(|(id, _)| !reading.has_sound(*id));
+        if let Some((track, n)) = silent.next() {
+            let name = reading.names.name(*track);
+            let to = crate::places::plain(&name);
+            let fix = format!(
+                "In the same edit, add a source, such as {{\"add\": \"node\", \"is\": \"notes\", \"to\": \"{to}\", \
+                 \"inside\": [{{\"is\": \"saw\"}}]}}, or connect another track to it"
+            );
+            let no = Refusal::new(format!("Nothing would come out of {name}"), fix);
+            return Err(in_step(*n, steps.len(), no));
+        }
+    }
+    let (steps, outcome) = draft.done();
+    Ok(Whole {
+        acts,
+        steps,
+        of,
+        outcome,
+    })
+}
+
+/// Work on the song itself, for as long as it leaves it as it was.
+fn in_song<T>(call: &mut Call, work: impl FnOnce(&mut Song) -> T) -> T {
+    let (mut work, mut done) = (Some(work), None);
+    call.dawai.draft(&mut |song| {
+        if let Some(work) = work.take() {
+            done = Some(work(song));
+        }
+    });
+    done.expect("a draft is made at once")
+}
+
+/// One action of the song's own. If it's refused, the draft is as it was, and the names are there for saying why.
+fn from_draft<T>(
+    draft: &mut SongDraft,
+    act: impl FnOnce(&mut SongDraft) -> Result<T, song::Refusal>,
+) -> Result<T, Refusal> {
+    act(draft).map_err(|no| act::why(&Reading::of(draft.records()), &no))
+}
+
+/// Everything about the song as it is, for a moment.
+fn with_reading<T>(call: &Call, work: impl FnOnce(&Reading) -> T) -> T {
     let playback = call.dawai.playback();
     let room = Room {
         stage: call.dawai.stage(),
@@ -106,8 +192,7 @@ fn with_reading<T>(call: &Call, draft: Option<&Records>, work: impl FnOnce(&Read
         here: call.here,
         name_of: &|who| call.name_of(who),
     };
-    let song = draft.unwrap_or(room.stage.song().records());
-    work(&Reading::of(&room, song))
+    work(&Reading::new(&room))
 }
 
 /// What a plain step is about.

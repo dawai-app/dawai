@@ -61,7 +61,7 @@ fn check_with(call: &Call, steps: &[Step], seen: &mut Seen) -> Result<(), Refusa
         lines.push(format!("  and {more}"));
     }
 
-    let (things, shown) = with_reading(call, None, |reading| {
+    let (things, shown) = with_reading(call, |reading| {
         let mut names: Vec<String> = vec![];
         for ((id, field), _) in &all {
             let name = what_to_show(reading, *id, field);
@@ -118,6 +118,11 @@ fn what_to_show(reading: &crate::look::values::Reading, id: Id, field: &str) -> 
     match (id.kind(), setting, owner) {
         (_, Some(setting), _) => format!("{id}.{setting}"),
         (Kind::Note | Kind::Point | Kind::Entry, _, Some(owner)) => owner.to_string(),
+        // A cable has no name. What it starts at shows where it goes.
+        (Kind::Cable, ..) => {
+            let from = reading.song.value(id, "from").and_then(|from| from.id());
+            from.unwrap_or(id).to_string()
+        }
         _ => id.to_string(),
     }
 }

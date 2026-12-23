@@ -105,13 +105,52 @@ impl Reading<'_> {
     }
 
     /// Whether another track's sound comes into this one.
-    fn arrives(&self, track: Id) -> bool {
+    pub fn arrives(&self, track: Id) -> bool {
         let mut cables = self.song.naming_of(track, Kind::Cable);
         track.kind() == Kind::Track
             && cables.any(|cable| {
                 let cable = self.song.get(cable);
                 cable.and_then(|cable| cable.get("to")?.id()) == Some(track)
             })
+    }
+
+    /// Where a node's own sound goes on to on its track. Not what it moves or triggers.
+    pub fn next(&self, from: Id) -> Vec<Id> {
+        let cables = self.song.naming_of(from, Kind::Cable);
+        let next = cables.filter_map(|id| {
+            let cable = self.song.get(id)?;
+            let to = cable.get("to")?.id()?;
+            let into = cable.get("into")?.text()?;
+            let is_from = cable.get("from")?.id()? == from;
+            (is_from && into != "trigger" && !self.is_setting(to, into)).then_some(to)
+        });
+        next.collect()
+    }
+
+    /// Whether anything on a track or in a box makes a sound that gets to the end of it. An empty box makes none.
+    pub fn has_sound(&self, holder: Id) -> bool {
+        let end = self.song.own_node(holder, Part::Mute).unwrap_or(holder);
+        let sources = inside(self.song, holder, Kind::Node).filter(|id| {
+            let info = info(self.song, *id);
+            info.is_some_and(|info| {
+                let is_source = info.gives_sound && !info.takes_sound();
+                is_source && (!info.holds_nodes || self.has_sound(*id))
+            })
+        });
+        let mut all: Vec<Id> = sources.collect();
+        let mut next = 0;
+        while let Some(at) = all.get(next).copied() {
+            next += 1;
+            for to in self.next(at) {
+                if to == end {
+                    return true;
+                }
+                if !all.contains(&to) {
+                    all.push(to);
+                }
+            }
+        }
+        self.arrives(holder)
     }
 
     /// The tracks that this one's whole sound goes to.

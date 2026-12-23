@@ -1,17 +1,19 @@
 //! Reads one step, as an agent wrote it. What a step is comes from one word in it.
 use super::act::{Act, Change, NewClip};
+use super::add::{self, Role, role};
 use super::notes::{self, How};
-use super::values;
+use super::{connect, from_draft, lists, remove, values};
 use crate::Refusal;
-use crate::about::{few, time_in, timeline};
+use crate::about::{few, info, shown_name, time_in, timeline};
 use crate::look::values::Reading;
-use crate::places::{Bars, Rows};
+use crate::names::{Of, Thing};
+use crate::places::{Bars, Rows, plain};
 use serde_json::{Map, Value as Json};
-use song::{Id, Kind, Record};
+use song::{Id, Kind, Record, SongDraft};
 use time::Ticks;
 
 /// What there is, for refusing what there isn't.
-const THERE_IS: &str = "An edit can set, write notes, add a clip or remove a clip";
+pub const THERE_IS: &str = "An edit can set, write notes, connect, disconnect, and add or remove a track, a node or a clip";
 /// The first of these in a step says what it is. An `add` or a `shape` can have a `set`, so that comes after them.
 const WORDS: [&str; 13] = [
     "add",
@@ -32,20 +34,36 @@ const NOTES: &str = "Use {\"notes\": \"bass/Answer\", \"are\": \"1|1 C2 .5 v96\"
 const CLIP: &str = "Use {\"add\": \"clip\", \"to\": \"bass\", \"name\": \"Answer\", \"at\": \"17|1\", \
                     \"loop\": \"4 bars\", \"for\": \"16 bars\", \"notes\": \"1|1 C2 .5 v96\"}";
 
-type Fields = Map<String, Json>;
+pub type Fields = Map<String, Json>;
 
-pub fn step(reading: &Reading, step: &Json) -> Result<Act, Refusal> {
+/// Does it to the song that's being put together, and gives what the reply says of it.
+pub fn step(draft: &mut SongDraft, step: &Json) -> Result<Vec<Act>, Refusal> {
     let none = Map::new();
     let fields = step.as_object().unwrap_or(&none);
     let word = WORDS.into_iter().find(|word| fields.contains_key(*word));
+    let said = |says: String| vec![Act::Said(says)];
     match word {
-        Some("set") => set(reading, fields),
-        Some("notes") => notes(reading, fields),
+        Some("set") => set(draft, fields),
+        Some("notes") => {
+            let act = notes(&Reading::of(draft.records()), fields)?;
+            from_draft(draft, |draft| act.put(draft)).map(|act| vec![act])
+        }
         Some("add") => match needed(fields, "add", CLIP)? {
-            "clip" => add_clip(reading, fields),
+            "clip" => {
+                let act = add_clip(&Reading::of(draft.records()), fields)?;
+                from_draft(draft, |draft| act.put(draft)).map(|act| vec![act])
+            }
+            "track" => add::track(draft, fields).map(said),
+            "node" => add::node(draft, fields).map(said),
             other => Err(not_yet(&format!("add {}", with_article(other)))),
         },
-        Some("remove") => remove(reading, fields),
+        Some("connect") => connect::connect(draft, fields).map(said),
+        Some("disconnect") => connect::disconnect(draft, fields).map(said),
+        Some("remove") => remove::remove(draft, fields).map(|act| vec![act]),
+        Some(word @ ("swap" | "move" | "copy")) => {
+            let reading = Reading::of(draft.records());
+            Err(way_round(&reading, fields, word))
+        }
         Some(word) => Err(not_yet(word)),
         None => {
             let has: Vec<String> = fields.keys().map(|name| format!("\"{name}\"")).collect();
@@ -61,18 +79,49 @@ pub fn step(reading: &Reading, step: &Json) -> Result<Act, Refusal> {
     }
 }
 
+/// What isn't there yet, but can be had another way.
+fn way_round(reading: &Reading, fields: &Fields, word: &str) -> Refusal {
+    let wrong = format!("dawai can't {word} yet");
+    let thing = maybe(fields, word).ok().flatten();
+    let id = thing.and_then(|name| reading.names.find(name).ok());
+    let id = id.map(|thing| thing.id);
+    let node = id.and_then(|id| Some((id, info(reading.song, id)?)));
+    let fix = match (word, node, id) {
+        ("copy", ..) => "Add another one like it".into(),
+        ("swap", Some((id, info)), _) if role(info) == Role::Effect => {
+            let after = plain(&shown_name(reading.song, id));
+            let name = reading.names.name(id);
+            format!("Add the new one with \"after\": \"{after}\", then remove {name}")
+        }
+        ("swap", Some((id, _)), _) => {
+            let name = reading.names.name(id);
+            format!("Remove {name}, then add the new one to the same place")
+        }
+        ("move", Some(_), _) => "Remove it, and add it again where it should go".into(),
+        ("move", _, Some(id)) if id.kind() == Kind::Clip => {
+            let name = reading.names.name(id);
+            let name = name.split_once('/').map_or(name.clone(), |(track, clip)| {
+                format!("{}/{clip}", plain(track))
+            });
+            format!("Set where it starts: {{\"set\": {{\"{name}.at\": \"25|1\"}}}}")
+        }
+        _ => THERE_IS.into(),
+    };
+    Refusal::new(wrong, fix)
+}
+
 fn not_yet(what: &str) -> Refusal {
     let what: String = what.chars().take(40).collect();
     Refusal::new(format!("dawai can't {what} yet"), THERE_IS)
 }
 
-fn with_article(what: &str) -> String {
+pub fn with_article(what: &str) -> String {
     let vowel = what.starts_with(['a', 'e', 'i', 'o', 'u']);
     format!("{} {what}", if vowel { "an" } else { "a" })
 }
 
 /// Refuses any field that this step doesn't have.
-fn only(fields: &Fields, word: &str, all: &[&str]) -> Result<(), Refusal> {
+pub fn only(fields: &Fields, word: &str, all: &[&str]) -> Result<(), Refusal> {
     let mut given = fields.iter().filter(|(_, value)| !value.is_null());
     let Some((odd, _)) = given.find(|(name, _)| !all.contains(&name.as_str())) else {
         return Ok(());
@@ -84,7 +133,7 @@ fn only(fields: &Fields, word: &str, all: &[&str]) -> Result<(), Refusal> {
     Err(Refusal::new(wrong, format!("It has {}", few(&all))))
 }
 
-fn maybe<'a>(fields: &'a Fields, name: &str) -> Result<Option<&'a str>, Refusal> {
+pub fn maybe<'a>(fields: &'a Fields, name: &str) -> Result<Option<&'a str>, Refusal> {
     match fields.get(name) {
         None | Some(Json::Null) => Ok(None),
         Some(Json::String(text)) => Ok(Some(text)),
@@ -95,20 +144,48 @@ fn maybe<'a>(fields: &'a Fields, name: &str) -> Result<Option<&'a str>, Refusal>
     }
 }
 
-fn needed<'a>(fields: &'a Fields, name: &str, example: &str) -> Result<&'a str, Refusal> {
+pub fn needed<'a>(fields: &'a Fields, name: &str, example: &str) -> Result<&'a str, Refusal> {
     let text = maybe(fields, name)?;
     text.ok_or_else(|| Refusal::new(format!("This step needs \"{name}\""), example))
 }
 
-fn set(reading: &Reading, fields: &Fields) -> Result<Act, Refusal> {
+/// Settings and fields all at once, and then each list.
+fn set(draft: &mut SongDraft, fields: &Fields) -> Result<Vec<Act>, Refusal> {
+    let (changes, lists) = values_of(&Reading::of(draft.records()), fields)?;
+    let mut acts = vec![];
+    if !changes.is_empty() {
+        let act = Act::Set(changes);
+        acts.push(from_draft(draft, |draft| act.put(draft))?);
+    }
+    for (thing, list, to) in lists {
+        let done = lists::set(draft, thing.id, list, to)?;
+        let name = values::name(&Reading::of(draft.records()), thing);
+        acts.push(Act::Said(lists::line(&name, &done)));
+    }
+    Ok(acts)
+}
+
+type Lists<'a> = Vec<(Thing, &'static str, &'a Json)>;
+
+fn values_of<'a>(
+    reading: &Reading,
+    fields: &'a Fields,
+) -> Result<(Vec<Change>, Lists<'a>), Refusal> {
     only(fields, "set", &["set"])?;
     let Some(all) = fields["set"].as_object().filter(|all| !all.is_empty()) else {
         let fix = "Use {\"set\": {\"bass.level\": \"-6 dB\"}}";
         return Err(Refusal::new("\"set\" takes names and values", fix));
     };
     let mut changes: Vec<Change> = vec![];
+    let mut lists: Lists = vec![];
     for (name, to) in all {
         let thing = reading.names.find(name)?;
+        if let Some(Of::List(list)) = thing.part
+            && thing.id.kind() == Kind::Node
+        {
+            lists.push((thing, list, to));
+            continue;
+        }
         let fields = values::read(reading, thing, to)?;
         // The macro's name and the name of its knob are one setting.
         let twice = changes.iter().any(|change| {
@@ -127,7 +204,7 @@ fn set(reading: &Reading, fields: &Fields) -> Result<Act, Refusal> {
             same,
         });
     }
-    Ok(Act::Set(changes))
+    Ok((changes, lists))
 }
 
 fn clip_called(reading: &Reading, name: &str) -> Result<Id, Refusal> {
@@ -269,23 +346,4 @@ fn in_the_way(reading: &Reading, track: Id, at: Ticks, long: Ticks) -> Result<()
     let wrong = format!("{name} is in the way: it goes from {from} to {to}");
     let fix = "Choose another place or a shorter \"for\", or remove that clip first";
     Err(Refusal::new(wrong, fix))
-}
-
-fn remove(reading: &Reading, fields: &Fields) -> Result<Act, Refusal> {
-    only(fields, "remove", &["remove"])?;
-    let example = "Use {\"remove\": \"bass/Answer\"}";
-    let id = reading.names.find(needed(fields, "remove", example)?)?.id;
-    if id.kind() != Kind::Clip {
-        let what = with_article(id.kind().info().name);
-        return Err(not_yet(&format!("remove {what}")));
-    }
-    let taken = reading.song.taken_with(id);
-    let count = |kind| taken.iter().filter(|id| id.kind() == kind).count();
-    Ok(Act::Remove {
-        id,
-        name: reading.names.with_id(id),
-        notes: count(Kind::Note),
-        curves: count(Kind::Curve),
-        players: count(Kind::Player),
-    })
 }

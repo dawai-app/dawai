@@ -17,13 +17,8 @@ pub enum Act {
         diff: Diff,
     },
     Add(NewClip),
-    Remove {
-        id: Id,
-        name: String,
-        notes: usize,
-        curves: usize,
-        players: usize,
-    },
+    /// Something whose words were clear at once.
+    Said(String),
 }
 
 /// One value.
@@ -116,7 +111,7 @@ impl Act {
                     ..clip
                 }));
             }
-            Act::Remove { id, .. } => draft.step(Step::Remove(*id))?,
+            Act::Said(_) => {}
         }
         Ok(self)
     }
@@ -142,25 +137,7 @@ impl Act {
                 let there = clip.id.filter(|id| song.get(*id).is_some());
                 there.map(|id| added(reading, id)).into_iter().collect()
             }
-            Act::Remove {
-                name,
-                notes,
-                curves,
-                players,
-                ..
-            } => {
-                let with = [
-                    (*notes, "note"),
-                    (*curves, "automated setting"),
-                    (*players, "player"),
-                ];
-                let with = with.iter().filter(|(n, _)| *n > 0);
-                let with: Vec<String> = with.map(|(n, what)| counted(*n, what)).collect();
-                vec![match with.is_empty() {
-                    true => format!("Removed {name}"),
-                    false => format!("Removed {name}, and with it {}", few(&with)),
-                }]
-            }
+            Act::Said(says) => vec![says.clone()],
         }
     }
 }
@@ -237,6 +214,13 @@ fn set_line(reading: &Reading, change: &Change) -> String {
 
 /// Why the song refused an edit, in the terms an agent knows.
 pub fn why(reading: &Reading, no: &song::Refusal) -> Refusal {
+    if no.why == Why::Loop
+        && let Some(way) = round(reading, no)
+    {
+        let wrong = format!("That goes round in a circle: {}", way.join(" > "));
+        let fix = "Leave this step out, or disconnect one of the others";
+        return Refusal::new(wrong, fix);
+    }
     let causes: Vec<Id> = no.causes.iter().filter_map(|cause| cause.id).collect();
     let is_clip = |id: &Id| id.kind() == Kind::Clip && reading.song.get(*id).is_some();
     if no.why != Why::InTheWay || causes.is_empty() || !causes.iter().all(is_clip) {
@@ -249,4 +233,34 @@ pub fn why(reading: &Reading, no: &song::Refusal) -> Refusal {
     let clips: Vec<String> = clips.collect();
     let wrong = format!("There's no room, because of {}", few(&clips));
     Refusal::new(wrong, "Choose another place or a shorter \"for\"")
+}
+
+/// `Bass`, `Reverb`, `Bass`: what a loop goes through. A track's own nodes and its sends only show as the track.
+fn round(reading: &Reading, no: &song::Refusal) -> Option<Vec<String>> {
+    let song = reading.song;
+    let cables = no
+        .id
+        .into_iter()
+        .chain(no.causes.iter().filter_map(|cause| cause.id));
+    let cables: Vec<Id> = cables.filter(|id| id.kind() == Kind::Cable).collect();
+    let end = |cable: &Id, field| song.value(*cable, field)?.id();
+    let first = end(cables.first()?, "from")?;
+    let through = cables.iter().filter_map(|cable| end(cable, "to"));
+    let mut way: Vec<String> = vec![];
+    for id in std::iter::once(first).chain(through) {
+        let is_own = song.get(id).is_some_and(|node| node.get("own").is_some());
+        let is_send = info(song, id).is_some_and(|info| info.only_sends_on);
+        let shown = match is_own || is_send {
+            true => crate::about::track_of(song, id).unwrap_or(id),
+            false => id,
+        };
+        let name = reading.names.name(shown);
+        if way.last() != Some(&name) {
+            way.push(name);
+        }
+    }
+    if way.len() > 1 && way.first() != way.last() {
+        way.push(way[0].clone());
+    }
+    Some(way)
 }

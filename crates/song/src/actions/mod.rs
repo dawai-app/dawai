@@ -81,6 +81,11 @@ impl SongDraft<'_> {
         self.song.records()
     }
 
+    /// The steps so far, for telling which came from what.
+    pub fn steps(&self) -> &[Step] {
+        &self.steps
+    }
+
     pub fn new_id(&mut self, kind: Kind) -> Id {
         self.song.new_id(kind)
     }

@@ -29,6 +29,7 @@ mod words;
 
 pub use agents::{Agents, Someone};
 pub use door::{Door, open};
+pub use edit::edit;
 pub use key::Key;
 pub use look::look;
 pub use random::random;

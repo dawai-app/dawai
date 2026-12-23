@@ -1,0 +1,273 @@
+//! What a reply says of a whole edit: each track whose nodes or cables changed, as `look` shows its sound, and what's worth
+//! knowing that nobody would see from that. Only what's so because of this edit.
+use super::add::{Role, role};
+use super::ends::is_control;
+use super::send::{is_loud, sent_to};
+use crate::about::{entries, info, inside, track_of};
+use crate::look::outline::{connections, knob, unused};
+use crate::look::values::Reading;
+use crate::places::plain;
+use song::{Hold, Id, Kind, NodeInfo, Outcome, Step, Value};
+use std::collections::{BTreeSet, HashSet};
+
+/// The most tracks a reply shows.
+const MOST_TRACKS: usize = 5;
+
+/// What the song was like, for telling what's new.
+pub struct Before {
+    /// Tracks and macros that something on them is taken from, or taken away from.
+    touched: BTreeSet<Id>,
+    has_sound: HashSet<Id>,
+    fed: HashSet<Id>,
+    unused: HashSet<Id>,
+}
+
+fn all_tracks<'a>(reading: &'a Reading) -> impl Iterator<Item = Id> + 'a {
+    reading.song.of(Kind::Track).map(|(id, _)| id)
+}
+
+fn all_nodes<'a>(reading: &'a Reading) -> impl Iterator<Item = (Id, &'a NodeInfo)> {
+    let nodes = reading.song.of(Kind::Node);
+    nodes.filter_map(|(id, _)| Some((id, info(reading.song, id)?)))
+}
+
+impl Before {
+    pub fn new(reading: &Reading, steps: &[Step]) -> Before {
+        Before {
+            touched: touched(reading, steps),
+            has_sound: all_tracks(reading)
+                .filter(|id| reading.has_sound(*id))
+                .collect(),
+            fed: fed(reading),
+            unused: all_tracks(reading)
+                .flat_map(|id| unused(reading, id))
+                .collect(),
+        }
+    }
+}
+
+/// Every node that sound comes into.
+fn fed(reading: &Reading) -> HashSet<Id> {
+    let nodes = all_nodes(reading).filter(|(_, info)| info.gives_sound);
+    let nodes = nodes.map(|(id, _)| id);
+    let into = nodes.chain(all_tracks(reading));
+    into.flat_map(|id| reading.next(id)).collect()
+}
+
+/// The tracks and macros whose nodes or cables these steps change, as far as they're in this song.
+fn touched(reading: &Reading, steps: &[Step]) -> BTreeSet<Id> {
+    let song = reading.song;
+    let on = |id: Id| match track_of(song, id) {
+        None if id.kind() == Kind::Node => song.get(id).map(|_| id),
+        track => track,
+    };
+    let mut all = BTreeSet::new();
+    for step in steps {
+        let (Step::Make { id, .. } | Step::Set { id, .. } | Step::Remove(id)) = step;
+        match id.kind() {
+            Kind::Node if !matches!(step, Step::Set { .. }) => all.extend(on(*id)),
+            Kind::Cable => {
+                let end = |field| song.value(*id, field).and_then(|end| end.id());
+                all.extend(end("from").and_then(on));
+                // A track that's only sent to looks the same as before.
+                let to = end("to").filter(|to| to.kind() == Kind::Node);
+                all.extend(to.and_then(on));
+            }
+            _ => {}
+        }
+    }
+    all
+}
+
+pub fn lines(reading: &Reading, before: &Before, steps: &[Step], outcome: &Outcome) -> Vec<String> {
+    let song = reading.song;
+    let mut touched = touched(reading, steps);
+    touched.extend(&before.touched);
+    touched.retain(|id| song.get(*id).is_some());
+    let (tracks, macros): (Vec<Id>, Vec<Id>) =
+        touched.iter().partition(|id| id.kind() == Kind::Track);
+
+    let mut lines = vec![];
+    let shown: Vec<(Id, Vec<String>)> = tracks
+        .iter()
+        .map(|id| (*id, connections(reading, *id)))
+        .filter(|(_, lines)| !lines.is_empty())
+        .collect();
+    for (track, connections) in shown.iter().take(MOST_TRACKS) {
+        lines.push(format!("{} now:", reading.names.with_id(*track)));
+        lines.extend(connections.iter().map(|line| format!("  {line}")));
+    }
+    if shown.len() > MOST_TRACKS {
+        let more = crate::about::counted(shown.len() - MOST_TRACKS, "more track");
+        lines.push(format!("and {more}: `look` shows them"));
+    }
+    if !macros.is_empty() {
+        let macros: Vec<String> = macros.iter().map(|id| knob(reading, *id)).collect();
+        lines.push(format!("Macros: {}", macros.join(", ")));
+    }
+    lines.extend(worth_knowing(reading, before, &tracks, outcome));
+    lines
+}
+
+fn worth_knowing(
+    reading: &Reading,
+    before: &Before,
+    touched: &[Id],
+    outcome: &Outcome,
+) -> Vec<String> {
+    let (song, names) = (reading.song, &reading.names);
+    let mut lines = vec![];
+    let made = |id: Id| outcome.made.contains(&id);
+    // The nodes on these tracks, in the order of their ids.
+    let nodes: Vec<(Id, &NodeInfo)> = all_nodes(reading)
+        .filter(|(id, _)| track_of(song, *id).is_some_and(|track| touched.contains(&track)))
+        .filter(|(id, _)| song.get(*id).is_some_and(|node| node.get("own").is_none()))
+        .collect();
+
+    for (id, info) in nodes.iter().filter(|(id, _)| made(*id)) {
+        if let Some(setting) = no_recording(reading, *id, info) {
+            let name = names.name(*id);
+            lines.push(format!(
+                "{name} has no recording yet, so it makes no sound. Set its {setting}"
+            ));
+        }
+    }
+    for track in touched.iter().filter(|id| **id != Id::MAIN) {
+        let name = names.name(*track);
+        let no_clip = inside(song, *track, Kind::Clip).next().is_none();
+        if made(*track) && no_clip && !reading.arrives(*track) {
+            lines.push(format!("{name} has no clip yet, so nothing plays on it"));
+        } else if before.has_sound.contains(track) && !reading.has_sound(*track) {
+            lines.push(format!("Nothing on {name} makes a sound now"));
+        }
+    }
+    let fed = fed(reading);
+    for (id, _) in nodes.iter().filter(|(_, info)| role(info) == Role::Effect) {
+        let is_new = made(*id) || before.fed.contains(id);
+        if is_new && !fed.contains(id) {
+            let name = names.name(*id);
+            lines.push(format!("Nothing comes into {name}, so it does nothing"));
+        }
+    }
+    let unused = touched.iter().flat_map(|track| unused(reading, *track));
+    for id in unused.filter(|id| made(*id) || !before.unused.contains(id)) {
+        let name = names.name(id);
+        lines.push(match (is_control(reading, id), made(id)) {
+            (true, true) => format!("{name} moves nothing until you connect it"),
+            (true, false) => format!("{name} moves nothing now"),
+            (false, _) => format!("{name} goes nowhere, so nobody hears it"),
+        });
+    }
+    let new_cables = outcome.made.iter().filter(|id| id.kind() == Kind::Cable);
+    let new_cables: Vec<(Id, Id, Option<Value>)> = new_cables
+        .filter_map(|id| {
+            let end = |field| song.value(*id, field)?.id();
+            Some((end("from")?, end("to")?, song.value(*id, "amount")))
+        })
+        .collect();
+    let mut said: Vec<Id> = vec![];
+    for (from, _, _) in new_cables.iter().filter(|(.., amount)| amount.is_some()) {
+        if said.contains(from) {
+            continue;
+        }
+        said.push(*from);
+        lines.extend(at_nothing(reading, *from).or_else(|| heard_too(reading, *from)));
+    }
+    for (around, _) in &outcome.boxes {
+        lines.extend(how_notes_end(reading, *around));
+    }
+    for (from, to, _) in &new_cables {
+        // A new way from a track to its own send.
+        let is_send = info(song, *to).is_some_and(|info| info.only_sends_on);
+        let still_goes = reading.goes_to(*from).contains(&Id::MAIN);
+        if is_send && made(*to) && still_goes && is_loud(reading, *to) {
+            let (name, main) = (names.name(*from), names.name(Id::MAIN));
+            let there = sent_to(reading, *from, *to);
+            lines.push(format!(
+                "{name} still goes to {main} as well. If {there} is a group, {{\"disconnect\": \"{}\", \"from\": \
+                 \"main\"}} takes it off {main}",
+                plain(&name)
+            ));
+        }
+    }
+    for track in &outcome.go_nowhere {
+        let name = names.name(*track);
+        lines.push(format!(
+            "{name} goes nowhere now, so nobody hears it. {{\"connect\": \"{}\", \"to\": \"main\"}} puts it back",
+            plain(&name)
+        ));
+    }
+    for node in &outcome.lost_trigger {
+        let name = names.name(*node);
+        lines.push(format!(
+            "{name} has no trigger now, so it follows its own sound"
+        ));
+    }
+    lines
+}
+
+/// The setting or list of a source that needs a recording and has none.
+fn no_recording(reading: &Reading, node: Id, info: &NodeInfo) -> Option<&'static str> {
+    let is_empty = |setting: &str| {
+        let value = reading.song.value(node, &format!("set.{setting}"));
+        value.is_none()
+    };
+    let mut settings = info.settings.iter();
+    let setting = settings.find(|s| s.holds == Hold::Recording && is_empty(s.id));
+    let mut lists = info.lists.iter();
+    let list = lists.find(|list| {
+        let holds = list.values.iter().any(|v| v.holds == Hold::Recording);
+        holds && entries(reading.song, node, list.id).is_empty()
+    });
+    setting
+        .map(|setting| setting.id)
+        .or(list.map(|list| list.id))
+}
+
+/// A macro that's connected and turned all the way down.
+fn at_nothing(reading: &Reading, from: Id) -> Option<String> {
+    let knob = reading.names.knob(from)?;
+    let setting = info(reading.song, from)?.setting(knob)?;
+    let value = reading.song.value(from, &format!("set.{knob}"));
+    let value = value.or(setting.start.clone())?.number()?;
+    (value == 0.0).then(|| {
+        format!(
+            "{} is at {}, so it moves nothing until it's turned up",
+            reading.names.name(from),
+            reading.before(from, setting)
+        )
+    })
+}
+
+/// A sound that was joined to the others as every new one is, and now moves a setting as well.
+fn heard_too(reading: &Reading, from: Id) -> Option<String> {
+    if from.kind() != Kind::Node || is_control(reading, from) {
+        return None;
+    }
+    let to = reading.next(from).first().copied()?;
+    let name = reading.names.name(from);
+    let end = plain(&reading.names.name(match reading.song.get(to)?.get("own") {
+        Some(_) => track_of(reading.song, to)?,
+        None => to,
+    }));
+    let from = plain(&name);
+    Some(format!(
+        "{name} is also heard by itself. {{\"disconnect\": \"{from}\", \"from\": \"{end}\"}} stops that"
+    ))
+}
+
+/// How a new box ends its notes, for whoever only asked for what's in it. A kick that's cut short isn't what they meant.
+fn how_notes_end(reading: &Reading, around: Id) -> Option<String> {
+    let info = info(reading.song, around)?;
+    let is = |name| Some(reading.before(around, info.setting(name)?));
+    if is("until")? != "Let go" {
+        return None;
+    }
+    let name = reading.names.name(around);
+    Some(format!(
+        "{name} plays a note until it's let go, then fades over {}. {{\"set\": {{\"{}.until\": \"The end\"}}}} lets it \
+         ring out",
+        is("release")?,
+        plain(&name)
+    ))
+}

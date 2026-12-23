@@ -150,3 +150,10 @@ pub fn is_loud(reading: &Reading, feed: Id) -> bool {
         .and_then(Value::number)
         .is_some_and(|x| x >= -3.0)
 }
+
+/// The name of the track that a send goes to.
+pub fn sent_to(reading: &Reading, from: Id, feed: Id) -> String {
+    let mut sends = reading.sends(from).into_iter();
+    let send = sends.find(|send| send.node == feed);
+    reading.names.name(send.map_or(feed, |send| send.to))
+}

@@ -12,7 +12,7 @@ use time::Ticks;
 mod flow;
 pub(crate) mod full;
 mod others;
-mod outline;
+pub(crate) mod outline;
 pub(crate) mod page;
 #[cfg(test)]
 mod tests;
