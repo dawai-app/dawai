@@ -1,5 +1,6 @@
 //! Small questions about what's in a song, that several tools ask.
-use song::{Change, Id, Kind, NodeInfo, Record, Records, Song};
+use crate::names::{Names, Of};
+use song::{Change, FromTo, Id, Kind, NodeInfo, Record, Records, Song};
 use stage::Found;
 use std::sync::LazyLock;
 use time::Ticks;
@@ -69,6 +70,31 @@ pub fn dawais_title(song: &Song, change: &Change) -> String {
         }
         [] => change.title.clone(),
     }
+}
+
+/// These lines of a change, with a setting called what `edit` takes: `Bass/Filter.cutoff: 400 Hz → 900 Hz`. The song's own
+/// words are for people: `Bass Cutoff`. Lines that say anything else stay as they are, and so do those about something that's
+/// gone.
+pub fn in_names_edit_takes(names: &Names, change: &Change, lines: Vec<String>) -> Vec<String> {
+    let all = song::from_to_lines(names.records, change);
+    let mut left = &all[..];
+    let lines = lines.into_iter().map(|line| {
+        // They come in the same order.
+        let ends = |one: &FromTo| line.ends_with(&format!(": {}", one.values));
+        let Some(at) = left.iter().position(ends) else {
+            return line;
+        };
+        let one = &left[at];
+        left = &left[at + 1..];
+        let part = match one.name {
+            _ if one.id.kind() == Kind::Cable => return line,
+            name if one.is_setting => Of::Setting(name),
+            "top" | "bottom" => Of::Signature,
+            name => Of::Field(name),
+        };
+        format!("{}: {}", names.part_of(one.id, part), one.values)
+    });
+    lines.collect()
 }
 
 /// dawai's own words keep a value and its unit on one line with a special space. An agent gets an ordinary one, as it

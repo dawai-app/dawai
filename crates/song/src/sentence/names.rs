@@ -24,6 +24,8 @@ pub(crate) struct Sides<'a> {
     after: &'a Records,
     /// Only what the facts touch: how it was, or nothing if it wasn't there.
     before: HashMap<Id, Option<Cow<'a, Record>>>,
+    /// For facts from longer ago: what they set, as they left it. Others can have set it again since.
+    then: HashMap<Id, Record>,
     bars: [OnceCell<Option<TimeMap>>; 2],
 }
 
@@ -46,8 +48,28 @@ impl<'a> Sides<'a> {
         Sides {
             after,
             before,
+            then: HashMap::new(),
             bars: Default::default(),
         }
+    }
+
+    /// For facts from longer ago, in the song as it is now. What they set is as they left it. The rest is as it is.
+    pub fn as_they_left_it(now: &'a Records, facts: &'a [Fact]) -> Sides<'a> {
+        let mut sides = Sides::new(now, facts);
+        for fact in facts {
+            if let Fact::Set {
+                id,
+                field,
+                now: value,
+                ..
+            } = fact
+                && let Some(record) = now.get(*id)
+            {
+                let then = sides.then.entry(*id).or_insert_with(|| record.clone());
+                then.put(*field, value.clone());
+            }
+        }
+        sides
     }
 
     pub fn now(&self) -> &'a Records {
@@ -57,7 +79,7 @@ impl<'a> Sides<'a> {
     pub fn get(&self, side: Side, id: Id) -> Option<&Record> {
         match self.before.get(&id) {
             Some(record) if side == Before => record.as_deref(),
-            _ => self.after.get(id),
+            _ => self.then.get(&id).or_else(|| self.after.get(id)),
         }
     }
 

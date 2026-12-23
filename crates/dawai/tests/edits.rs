@@ -1524,3 +1524,39 @@ fn another_instrument_says_what_lost_its_trigger_and_what_a_macro_no_longer_move
     let line = "Bass/Compressor has no trigger now, so it follows its own sound";
     assert!(says.lines().any(|one| one == line), "{says}");
 }
+
+/// An agent is told to use the names a reply gives, so every reply has to give the same one.
+#[test]
+fn a_setting_is_called_the_same_wherever_it_changed() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    desk.call("Robin", look, json!({})).unwrap();
+    for (say, cutoff) in [(None, "500 Hz"), (Some("brighter"), "700 Hz")] {
+        let mut theirs = json!({"steps": [{"set": {"bass/filter.cutoff": cutoff}}]});
+        if let Some(say) = say {
+            theirs["say"] = say.into();
+        }
+        desk.call("Robin", edit, theirs).unwrap();
+    }
+    let clip = json!({"say": "longer", "steps": [{"set": {"bass/line.for": "8 bars", "bass.level": "-3 dB"}}]});
+    desk.call("Robin", edit, clip).unwrap();
+    let says = desk.call("Juniper", look, json!({})).unwrap();
+    // The first is told as it was then, though the second came after it.
+    for line in [
+        " Robin: Bass/Filter.cutoff: 300 Hz → 500 Hz\n",
+        " Robin: brighter. Bass/Filter.cutoff: 500 Hz → 700 Hz\n",
+        "Bass/Line.for: 4 bars → 8 bars",
+        "Bass.level: 0 dB → -3 dB",
+    ] {
+        assert!(says.contains(line), "no {line} in {says}");
+    }
+    desk.does(json!([{"set": {"Bass/Filter.cutoff": "900 Hz"}}]));
+    let says = desk.undoes(None);
+    assert!(
+        says.ends_with("\nBass/Filter.cutoff: 900 Hz → 700 Hz"),
+        "{says}"
+    );
+    // The song's own words are for people, and stay.
+    let last = desk.song.stage().song().since(0).next_back().unwrap();
+    assert_eq!(last.lines, ["Bass Cutoff: 900\u{a0}Hz → 700\u{a0}Hz"]);
+}

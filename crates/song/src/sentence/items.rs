@@ -72,8 +72,12 @@ pub(super) struct Items<'a> {
 
 impl<'a> Items<'a> {
     pub fn new(records: &'a Records, facts: &'a [Fact], is_undo: bool) -> Items<'a> {
+        Items::between(Sides::new(records, facts), facts, is_undo)
+    }
+
+    pub fn between(sides: Sides<'a>, facts: &'a [Fact], is_undo: bool) -> Items<'a> {
         let mut items = Items {
-            sides: Sides::new(records, facts),
+            sides,
             all: vec![],
             is_undo,
             small: HashMap::new(),
