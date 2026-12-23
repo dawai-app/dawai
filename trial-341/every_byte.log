@@ -31,3 +31,4 @@ ok 15 a_disk_that_fails_loses_nothing 136410 crashes, finished in 1084.42s
 ok 8 a_crash_anywhere_leaves_the_song_whole 22101 crashes, finished in 33.43s
 ok 16 a_crash_anywhere_leaves_the_song_whole 25106 crashes, finished in 42.99s
 ok 8 a_disk_that_fails_loses_nothing 22101 crashes, finished in 33.67s
+ok 16 a_disk_that_fails_loses_nothing 25106 crashes, finished in 43.32s
