@@ -8,6 +8,8 @@ pub struct Recordings {
     name: String,
     /// The lowest and the highest note that plays each of them.
     all: Vec<(i64, i64)>,
+    /// The same, before the boxes around it keep any note from it.
+    without_boxes: Vec<(i64, i64)>,
     /// How the song's key spells a note.
     spelled: NoteNames,
 }
@@ -17,7 +19,7 @@ impl Recordings {
     pub fn of(names: &Names, track: Id) -> Option<Recordings> {
         let records = names.records;
         let mut samplers = vec![];
-        let mut all = vec![];
+        let (mut all, mut without_boxes) = (vec![], vec![]);
         // Everything on the track, and between which notes the boxes around it play.
         let mut holders = vec![(track, (0, 127))];
         while let Some((holder, (low, high))) = holders.pop() {
@@ -45,31 +47,41 @@ impl Recordings {
                     if is_there.as_ref().and_then(Value::id).is_none() {
                         continue;
                     }
-                    let lowest = whole(line, "lowest")?.max(low);
-                    let highest = whole(line, "highest")?.min(high);
+                    let (lowest, highest) = (whole(line, "lowest")?, whole(line, "highest")?);
+                    if lowest <= highest {
+                        without_boxes.push((lowest, highest));
+                    }
+                    let (lowest, highest) = (lowest.max(low), highest.min(high));
                     if lowest <= highest {
                         all.push((lowest, highest));
                     }
                 }
             }
         }
-        all.sort_unstable();
-        all.dedup();
+        for ranges in [&mut all, &mut without_boxes] {
+            ranges.sort_unstable();
+            ranges.dedup();
+        }
         let name = match samplers[..] {
             [] => return None,
             [one] => names.name(one),
             _ => names.name(track),
         };
         let spelled = names.notes;
-        Some(Recordings { name, all, spelled })
+        Some(Recordings {
+            name,
+            all,
+            without_boxes,
+            spelled,
+        })
     }
 
     /// `silent. Kit/Sampler has no recording for E2. It has some for C2 and D2`, if it has one for none of these notes.
     pub fn has_none_for(&self, pitches: &[i64]) -> Option<String> {
+        // If a box keeps a note from a recording that's there, it isn't the recordings that are missing.
         let has = |pitch: &i64| {
-            self.all
-                .iter()
-                .any(|(low, high)| (low..=high).contains(&pitch))
+            let mut ranges = self.without_boxes.iter();
+            ranges.any(|(low, high)| (low..=high).contains(&pitch))
         };
         if pitches.is_empty() || pitches.iter().any(has) {
             return None;
@@ -81,14 +93,23 @@ impl Recordings {
         let note = |pitch| self.spelled.write(pitch);
         let asked: Vec<String> = pitches.into_iter().map(note).collect();
         let asked = few(&asked);
-        if self.all.is_empty() {
+        let ranges = |all: &[(i64, i64)]| {
+            let each = all.iter().map(|&(low, high)| match low == high {
+                true => note(low),
+                false => format!("{} to {}", note(low), note(high)),
+            });
+            few(&each.collect::<Vec<_>>())
+        };
+        if self.without_boxes.is_empty() {
             return Some(format!("silent. {name} has no recordings at all"));
         }
-        let some = self.all.iter().map(|&(low, high)| match low == high {
-            true => note(low),
-            false => format!("{} to {}", note(low), note(high)),
-        });
-        let some = few(&some.collect::<Vec<_>>());
+        if self.all.is_empty() {
+            let some = ranges(&self.without_boxes);
+            return Some(format!(
+                "silent. {name} only has recordings for {some}, which its Notes box doesn't play"
+            ));
+        }
+        let some = ranges(&self.all);
         Some(format!(
             "silent. {name} has no recording for {asked}. It has some for {some}"
         ))

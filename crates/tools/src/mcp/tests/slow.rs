@@ -272,3 +272,22 @@ fn hear_refuses_to_try_what_takes_work_of_its_own() {
     assert!(held.slow.lock().unwrap().try_recv().is_err());
     assert!(before == held.records());
 }
+
+/// The song says it's a second long, and the file is 11 minutes.
+#[test]
+fn a_recording_longer_than_the_song_says_is_refused_before_it_is_looked_through() {
+    let held = Held::new();
+    let long = crate::Recording {
+        rate: 10,
+        sound: vec![[0.0; 2]; 6_050].into(),
+    };
+    let mut stand = held.stand.lock().unwrap();
+    stand.recordings.insert("break.wav", long);
+    drop(stand);
+    let (says, is_error) = held.edit(json!([{"set": {"break.slices": "hits"}}]), &|| true);
+    assert!(
+        is_error && says.starts_with("Break is 11 minutes long, "),
+        "{says}"
+    );
+    assert!(held.slow.lock().unwrap().try_recv().is_err());
+}

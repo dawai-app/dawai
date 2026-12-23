@@ -23,6 +23,7 @@ use std::time::{Duration, Instant};
 use time::{TICKS_PER_QUARTER, Ticks};
 
 mod asked;
+mod boxes;
 mod in_time;
 mod recordings;
 mod say;
