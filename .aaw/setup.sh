@@ -3,21 +3,29 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-if ! command -v cargo >/dev/null 2>&1; then
+links="$HOME/.local/bin"
+is_stand_in() { [ ! -L "$1" ] && grep -qs "^# A stand-in for Rust" "$1"; }
+
+# Rust takes over 500 MB, and many who open a copy never use it. So in a sandbox it's installed the first time it's
+# called. .aaw/rust-on-first-use does that. ~/.local/bin is already on the path there.
+cargo="$(command -v cargo || echo "$links/cargo")"
+if [ ! -x "$cargo" ] || is_stand_in "$cargo"; then
   if [ "$(uname -s)" != Linux ]; then
     echo "Rust is missing. Ask the owner to install it: this script only installs it in a sandbox." >&2
     exit 1
   fi
-  if [ ! -x "$HOME/.cargo/bin/cargo" ]; then
-    installer="$(mktemp -d)/rustup-init"
-    curl -sSf --retry 3 "https://static.rust-lang.org/rustup/dist/$(uname -m)-unknown-linux-gnu/rustup-init" -o "$installer"
-    chmod +x "$installer"
-    "$installer" -y -q --no-modify-path --profile minimal -c clippy -c rustfmt
-    rm -rf "$(dirname "$installer")"
+  mkdir -p "$links"
+  # If the lock is taken, Rust is being installed right now, and the stand-ins are already there.
+  exec 9>>"$HOME/.rust-install.lock"
+  if flock -n 9 && { [ ! -x "$links/cargo" ] || is_stand_in "$links/cargo"; }; then
+    for program in cargo-clippy cargo-fmt cargo-miri clippy-driver rls rust-analyzer rust-gdb rust-gdbgui rust-lldb rustc rustdoc rustfmt rustup cargo; do
+      cp .aaw/rust-on-first-use "$links/.new-$$"
+      chmod +x "$links/.new-$$"
+      mv -fT "$links/.new-$$" "$links/$program"
+    done
   fi
-  # ~/.local/bin is already on the path in aaw's sandboxes.
-  mkdir -p "$HOME/.local/bin"
-  ln -sf "$HOME/.cargo/bin/"* "$HOME/.local/bin/"
+  exec 9>&-
+  ready="Ready. Rust installs itself the first time it's used."
 fi
 npm ci --prefix app --ignore-scripts --no-audit --no-fund --loglevel=error
-echo "Ready: $("$(command -v cargo || echo "$HOME/.local/bin/cargo")" --version)"
+echo "${ready:-Ready.}"

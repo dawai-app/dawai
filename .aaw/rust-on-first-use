@@ -1,0 +1,60 @@
+#!/usr/bin/env bash
+# A stand-in for Rust. .aaw/setup.sh copies this to ~/.local/bin as cargo, rustc and the rest, in a sandbox without Rust.
+# The first one that's called installs Rust, puts the real ones in place of the stand-ins, and does what was asked.
+# Everything it says goes to the error stream, because checks read what cargo prints.
+set -euo pipefail
+
+name="$(basename "$0")"
+links="$HOME/.local/bin"
+real="$HOME/.cargo/bin"
+lock="$HOME/.rust-install.lock"
+log="$HOME/.rust-install.log"
+unfinished="$HOME/.rust-install.unfinished"
+from="${RUSTUP_UPDATE_ROOT:-https://static.rust-lang.org/rustup}/dist/$(uname -m)-unknown-linux-gnu/rustup-init"
+
+is_stand_in() { [ ! -L "$1" ] && grep -qs "^# A stand-in for Rust" "$1"; }
+
+works() {
+  for program in cargo rustc cargo-clippy rustfmt; do
+    RUSTUP_AUTO_INSTALL=0 "$real/$program" --version >/dev/null 2>&1 || return 1
+  done
+}
+
+install() {
+  # If the last install was cut off, what it left can look finished and not be. So start clean.
+  if [ -e "$unfinished" ]; then rm -rf "$HOME/.rustup"; fi
+  if [ -e "$unfinished" ] || ! works; then
+    touch "$unfinished"
+    folder="$(mktemp -d)"
+    trap 'rm -rf "$folder"' EXIT
+    echo "Getting $from"
+    curl -sSf --connect-timeout 20 --retry 3 "$from" -o "$folder/rustup-init"
+    chmod +x "$folder/rustup-init"
+    "$folder/rustup-init" -y -q --no-modify-path --profile minimal -c clippy -c rustfmt
+    works || { echo "The installer finished, but Rust doesn't run."; exit 1; }
+    rm "$unfinished"
+  fi
+  # cargo goes last: once it's real, all of them are.
+  for program in "$real"/* "$real/cargo"; do
+    ln -s "$program" "$links/.new-$$"
+    mv -fT "$links/.new-$$" "$links/$(basename "$program")"
+  done
+}
+
+if is_stand_in "$links/cargo"; then
+  exec 9>>"$lock"
+  flock -n 9 || { echo "Rust is being installed by another command. Waiting for it." >&2; flock 9; }
+  if is_stand_in "$links/cargo"; then
+    echo "Installing Rust, because this is the first time it's needed here." >&2
+    # In a process group of its own, so when ./check stops a slow step, the install still finishes.
+    set -m
+    (install) </dev/null >"$log" 2>&1 &
+    set +m
+    if ! wait $!; then
+      { echo "Rust couldn't be installed, so $name didn't run. The next call tries again. What happened:"; tail -n 20 "$log"; } >&2
+      exit 1
+    fi
+  fi
+  exec 9>&-
+fi
+exec "$real/$name" "$@"
