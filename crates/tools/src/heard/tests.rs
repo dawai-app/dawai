@@ -2,7 +2,7 @@ use super::*;
 use crate::test_song::{Small, by, small, who};
 use crate::{Playback, Seen, Someone};
 use serde_json::{Map, Value, json};
-use song::{Song, Step, Who};
+use song::{Kind, Song, Step, Who};
 use stage::{Refused, Stage};
 
 struct Pretend {

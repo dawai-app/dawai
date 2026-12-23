@@ -280,6 +280,11 @@ fn more_than_can_be_listed_says_so() {
 }
 
 impl Pretend {
+    fn new_id(&mut self, kind: Kind) -> Id {
+        let stage = &mut self.song.made.stage;
+        stage.make_steps(|song| song.new_id(kind))
+    }
+
     /// A clip of the agent's own, and the change that made it.
     fn clip(&mut self) -> (Id, u64) {
         let bass = self.song.bass;
