@@ -17,12 +17,22 @@ type Counts = BTreeMap<String, u64>;
 
 #[test]
 fn undo_returns_exactly_what_was_there() {
+    sessions(100);
+}
+
+#[test]
+#[ignore = "checks/full/tests-in-full runs it"]
+fn undo_returns_exactly_what_was_there_in_full() {
+    sessions(500);
+}
+
+fn sessions(usual: u64) {
     let from_outside = |name, usual| {
         let given = std::env::var(name).ok();
         given.map_or(usual, |n| n.parse::<u64>().expect("a number"))
     };
     let first = from_outside("SONG_SEED", 1);
-    let end = first + from_outside("SONG_SESSIONS", 500);
+    let end = first + from_outside("SONG_SESSIONS", usual);
     let (next, total) = (AtomicU64::new(first), Mutex::new(Counts::new()));
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(4));
     std::thread::scope(|scope| {

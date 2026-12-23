@@ -18,14 +18,27 @@ mod common;
 /// What happened, to be sure the sessions really did everything.
 type Counts = BTreeMap<&'static str, u64>;
 
+/// How many sessions `./check quick` has. Together they try everything.
+const QUICK: u64 = 40;
+
 #[test]
 fn every_song_can_be_played_and_nothing_old_is_left_in_it() {
+    sessions(QUICK);
+}
+
+#[test]
+#[ignore = "checks/full/tests-in-full runs it"]
+fn every_song_can_be_played_and_nothing_old_is_left_in_it_in_full() {
+    sessions(200);
+}
+
+fn sessions(usual: u64) {
     let from_outside = |name, usual| {
         let given = std::env::var(name).ok();
         given.map_or(usual, |n| n.parse::<u64>().expect("a number"))
     };
     let first = from_outside("TRANSLATOR_SEED", 1);
-    let end = first + from_outside("TRANSLATOR_SESSIONS", 200);
+    let end = first + from_outside("TRANSLATOR_SESSIONS", usual);
     let (next, total) = (AtomicU64::new(first), Mutex::new(Counts::new()));
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(3));
     std::thread::scope(|scope| {
@@ -54,7 +67,7 @@ fn every_song_can_be_played_and_nothing_old_is_left_in_it() {
     for (what, n) in &total {
         println!("{n:10}  {what}");
     }
-    if end - first >= 200 {
+    if first == 1 && end > QUICK {
         for what in [
             "undone",
             "something came back",

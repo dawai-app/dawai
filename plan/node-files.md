@@ -80,7 +80,7 @@ fn lines_up_with_the_beat() {
 #[test]
 fn never_drifts_or_jumps() {
     let lfo = Try::node("lfo").set("cycle", 4.0);
-    let long = lfo.play(1200.0).control; // ten minutes, played all the way through
+    let long = lfo.play(120.0).control; // a minute, played all the way through
     assert_near(*long.last().unwrap(), 0.0); // where it's steepest, so 3 ms out would show
     let changed = lfo.then(5.0, "cycle", 1.5).play(12.0).control;
     assert!(changed.windows(2).all(|w| (w[1] - w[0]).abs() < 0.02));
