@@ -6,7 +6,6 @@ use std::array::from_fn;
 /// Remembers a sound for a while. All its memory is reserved when it's made, so make it in `new`.
 #[derive(Clone, Debug)]
 pub struct Line<const V: usize> {
-    /// As many as a power of two, so that going round it is quick.
     kept: Box<[Stereo<V>]>,
     /// Where the newest one is.
     at: usize,
@@ -21,7 +20,7 @@ impl<const V: usize> Line<V> {
     pub fn new(longest: usize) -> Self {
         Line {
             // `between` looks at two more.
-            kept: vec![Stereo::SILENCE; (longest + 3).next_power_of_two()].into(),
+            kept: vec![Stereo::SILENCE; longest + 3].into(),
             at: 0,
             since: [0; V],
             longest,
@@ -30,7 +29,10 @@ impl<const V: usize> Line<V> {
 
     /// Puts in the next sample.
     pub fn push(&mut self, x: Stereo<V>) {
-        self.at = (self.at + 1) & (self.kept.len() - 1);
+        self.at += 1;
+        if self.at == self.kept.len() {
+            self.at = 0;
+        }
         self.kept[self.at] = x;
         for since in &mut self.since {
             *since = since.saturating_add(1);
@@ -79,6 +81,10 @@ impl<const V: usize> Line<V> {
     }
 
     fn place(&self, ago: usize) -> usize {
-        self.at.wrapping_sub(ago) & (self.kept.len() - 1)
+        if ago <= self.at {
+            self.at - ago
+        } else {
+            self.at + self.kept.len() - ago
+        }
     }
 }
