@@ -104,8 +104,8 @@ A song is a folder, `Name.dawai`:
 | File | What's in it |
 |---|---|
 | `history.jsonl` | Every edit, one line each, added at the end. **This is written first** |
-| `people.json` | Everyone who has changed the song: permanent id, name, and whether they're a person or an agent |
-| `song.jsonl` | The song, one record a line. Its first line gives the format's version, the last edit it includes and the next free number |
+| `people.json` | Everyone who has changed the song: permanent id, name, names they had before, and whether they're a person or an agent. For an agent, also the oldest change it hasn't seen |
+| `song.jsonl` | The song, one record a line. Its first line gives the format's version, the last edit it includes, and the next free number for changes and for ids |
 | `samples/` | Audio, named by a fingerprint of its contents, so the same sound is stored once |
 
 - Each edit is on disk within a second. `song.jsonl` is written beside the old one, then swapped in.
@@ -116,6 +116,7 @@ A song is a folder, `Name.dawai`:
 - **Joining never changes what undo does.** If any edit from outside the group came in between, whoever made it, and touched the same records or ones that name them, the group is joined only up to there and again after it. An undo counts as outside. A change that was cancelled is never joined, and the group isn't joined across it, even if the cancelling was itself undone. The group may then stay as several entries, which still undo together.
 - **A group with a part dropped can't be undone,** and neither can any change in it. The message says it's too old. A gap in the group's own count shows that a part is missing.
 - **Who changed a field before the oldest edit kept isn't known.** It's shown as "earlier". To an agent that last looked before then, it counts as changed since.
+- **Numbers are set aside before they're used.** Cues and landings take numbers from the same count as changes, and private tries take ids, but neither is saved. So a line in the history says how far each count is taken, at least a thousand ahead, and is on disk before any of those are given out. Opening starts after that. Otherwise `#415` could mean two things to an agent that was here before a crash.
 - If the history can't be read, the song still opens, and says so.
 - A song from a newer dawai is refused with a message, never half-opened.
 - A sample's file goes only when neither the song nor its history uses it.

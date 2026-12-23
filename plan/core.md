@@ -67,10 +67,16 @@ This is beside the song, never saved in it, undone or exported:
 - which players are running, stopped, late or failed
 - nodes that failed and were switched off
 
+Each says who did it. If a player did, it also says who started that player, so Stop agents finds it.
+
+**What each track plays is handed to the translator:** the timeline, a clip and when it began, or nothing. It never works that out itself. So playing live, `hear` and export are the same code with a different list.
+
 **What a setting is set to,** first that applies: a hand, a ramp, a player, the playing clip's curve, the arrangement's curve, the stored value. Then everything that adds to it is added, and the result is kept in range.
 
 - Turning a knob is an edit to the stored value. If a curve or ramp is moving that setting, the hand also holds it, until someone gives it back or presses "Back to the song". Undoing the edit gives it back too.
 - Grabbing a ramp ends it there, with no jump. A finished or stopped ramp holds its value.
+- **Taking a knob ends every ramp already asked for on that setting,** waiting ones too, and whoever asked is told. So a ramp never pulls a knob away from someone who took it later. A ramp asked for after the hand has let go starts from where the hand left it, and takes over. One asked for while the hand is still on the knob is refused.
+- While a hand is on a knob, only that person can give it back.
 - An agent's edit to a setting a curve is moving changes the stored value and doesn't take over. The reply says the curve is hiding it.
 - While dragging, values are heard at once and the edit is made on release. If the window dies, the last value becomes the edit.
 - Recording writes only while a knob is held: into the curve moving that setting; if there's none, the launched clip's, for a setting on its track; otherwise the arrangement's. One pass, from record on to off, is one group.
@@ -91,6 +97,7 @@ One numbered stream of edits, performing and landings, which the window, `look` 
 
 - One audio thread, blocks of 32 samples. The plan keeps tracks apart, so more threads can come later.
 - A new plan is built away from the audio thread and swapped in. A node that's in both plans keeps what it remembers.
+- **When a plan is swapped in, notes and settings change on the exact sample.** Nodes and sound cables come and go at the start of that block, up to 0.7 ms early, and fade over 5 ms so nothing clicks. When something inside a Notes box changes, notes already sounding finish as they were, and new ones use the new patch.
 - **Every position is worked out from ticks,** never by adding up. So a loop is as exact after ten hours as at the start.
 - Nothing is reserved or freed on the audio thread, and nothing there waits.
 - **Delay is evened out wherever sounds meet:** inside a patch, at sends, at the final mix and at triggers. Adding or removing a node that delays moves other tracks by a few milliseconds. That's the one case where an edit elsewhere touches them, so they slide to the new timing over about a second. The mixing architect tried both ways: a crossfade was audible, and the slide changed the pitch by 2 cents.
@@ -114,5 +121,6 @@ One numbered stream of edits, performing and landings, which the window, `look` 
 ## Not proven yet
 
 - Landing with real sound: the test had no engine.
+- Fading nodes and cables in and out, and old notes finishing beside new ones.
 - Whether another app ever uses port 7373 on the owner's Mac. Nothing did when the Tester looked, on 23 December 2026, and neither folder existed yet.
 - Speed with a full-sized song, in the real engine.
