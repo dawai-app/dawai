@@ -25,6 +25,10 @@ const FAINT: f64 = 0.001;
 /// A moment more than 40 dB below the loudest doesn't count for brightness.
 const QUIET: f64 = 0.0001;
 
+/// As bright as this part of the brightest moment is as good as there. A filter that stays open
+/// still wavers a little.
+const OPEN: f64 = 0.98;
+
 /// What was measured about the sound of one note.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Note {
@@ -55,7 +59,8 @@ pub struct Moves {
     pub start: f64,
     /// At its brightest.
     pub top: f64,
-    /// When that is, in seconds from the first sample added.
+    /// When it first gets there, or within 2 % of it, in seconds from the first sample added. So for
+    /// a filter that opens and stays open, it's when it's open.
     pub top_at: f64,
     /// Once it settles: what's usual over the last third of it, up to where it's 40 dB below its
     /// loudest. If it's still moving there, that's the middle of what it moves through.
@@ -215,9 +220,9 @@ impl NoteMeter {
             .map(|(i, at)| (i, at.1))
             .collect();
         let &(first, hz) = counts.first()?;
-        // The earliest, if several are as bright.
-        let (top_at, top) =
-            (counts.iter()).fold((first, hz), |top, &at| if at.1 > top.1 { at } else { top });
+        let top = counts.iter().fold(hz, |top, at| top.max(at.1));
+        let there = counts.iter().find(|at| at.1 >= top * OPEN);
+        let top_at = there.map_or(first, |at| at.0);
         let mut last: Vec<f64> = (counts[counts.len() * 2 / 3..].iter())
             .map(|at| at.1)
             .collect();
