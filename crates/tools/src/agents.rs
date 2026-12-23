@@ -166,7 +166,12 @@ impl Agents {
         };
         let song = people.iter().find(|one| one.who == who);
         if let Some(song) = song {
-            self.learn(all, song)?;
+            let was_there = all.iter().any(|agent| agent.who == who);
+            let learnt = self.learn(all, song);
+            // One that's on disk already comes in, also with a full disk. Its new names are tried again next time.
+            if !was_there {
+                learnt?;
+            }
         }
         let agent = all.iter_mut().find(|agent| agent.who == who);
         let agent = agent.expect("it's on the list, or has just joined it");

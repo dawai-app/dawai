@@ -144,6 +144,21 @@ fn one_that_couldnt_be_saved_isnt_there() {
 }
 
 #[test]
+fn a_full_disk_only_keeps_out_an_agent_that_isnt_on_it() {
+    let saved = r#"{"agents": [{"id": "a7", "name": "Juniper", "before": []}]}"#;
+    let full = |_: &str| Err(io::Error::other("the disk is full"));
+    let agents = Agents::new(Some(saved), full).unwrap();
+    let now = Instant::now();
+    let song = [
+        someone("a7", "Bassist", &["Juniper"]),
+        someone("a8", "Moss", &[]),
+    ];
+    assert_eq!(agents.known("Bassist", &song, now).unwrap().name, "Bassist");
+    agents.known("Moss", &song, now).unwrap_err();
+    assert_eq!(names(agents.here(now)), ["Juniper"]);
+}
+
+#[test]
 fn names_never_run_out() {
     let (agents, _) = agents(None);
     let mut names: Vec<_> = (0..60)
