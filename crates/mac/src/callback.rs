@@ -1,8 +1,8 @@
 //! What runs on the audio thread. Nothing in here reserves or frees memory, or waits.
 use crate::counts::{Counts, Done};
 use crate::voice::Voice;
-use std::sync::{Arc, Mutex, PoisonError};
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 /// How many samples are worked out at a time. The device may ask for any number.

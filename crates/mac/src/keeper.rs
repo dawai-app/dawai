@@ -196,7 +196,8 @@ impl<D: Devices> Keeper<D> {
     fn open(&mut self, device: Device) -> Result<Open<D::Playing>, String> {
         let voice = {
             let mut home = self.home.lock().unwrap_or_else(PoisonError::into_inner);
-            home.take().ok_or("the device before this one still plays")?
+            home.take()
+                .ok_or("the device before this one still plays")?
         };
         let (home, counts, hush) = (self.home.clone(), self.counts.clone(), self.hush.clone());
         let callback = Callback::new(voice, home, self.out, device.rate, counts, hush);

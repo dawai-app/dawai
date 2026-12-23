@@ -97,6 +97,92 @@ pub fn make(rate: u32) -> Result<Ready, String> {
     Ready::new(song(0.0), rate)
 }
 
+/// Does what dawai's song thread does: makes a player for the device's rate, hands it over, and makes another from the
+/// same place when the rate changes.
+pub struct Song {
+    keeper: Keeper<Pretend>,
+    pub hands: Hands,
+    make: Make,
+    /// Where it goes on from.
+    start: Start,
+    pub now: Option<Now>,
+    failed: Vec<Failed>,
+}
+
+pub struct Now {
+    remote: Remote,
+    pub heard: Heard,
+    rate: u32,
+}
+
+impl Song {
+    pub fn new(
+        devices: Pretend,
+        make: impl FnMut(u32) -> Result<Ready, String> + 'static,
+        start: Start,
+        out: Out,
+        counts: Arc<Counts>,
+    ) -> Song {
+        let (keeper, hands) = Keeper::new(devices, out, counts);
+        Song {
+            keeper,
+            hands,
+            make: Box::new(make),
+            start,
+            now: None,
+            failed: vec![],
+        }
+    }
+
+    /// Only the device.
+    pub fn look_after(&mut self) -> State {
+        self.keeper.look()
+    }
+
+    /// The device, and that there's a player that fits it.
+    pub fn look(&mut self) -> State {
+        let state = self.look_after();
+        if let Some(now) = &mut self.now {
+            self.failed
+                .extend(std::iter::from_fn(|| now.remote.failed()));
+        }
+        let Some(device) = state.device() else {
+            return state;
+        };
+        if self.now.as_ref().is_some_and(|now| now.rate == device.rate) {
+            return state;
+        }
+        if let Some(now) = &self.now
+            && now.heard.samples() > 0
+        {
+            self.start = now.remote.place();
+        }
+        match self.play_from(self.start, device.rate, true) {
+            Ok(()) => state,
+            Err(why) => State::Failed(why),
+        }
+    }
+
+    pub fn play_from(&mut self, start: Start, rate: u32, aloud: bool) -> Result<(), String> {
+        let (player, remote) = Player::new((self.make)(rate)?, start)?;
+        let heard = self.hands.play(player, rate, aloud)?;
+        self.now = Some(Now {
+            remote,
+            heard,
+            rate,
+        });
+        Ok(())
+    }
+
+    pub fn failed(&mut self) -> Vec<Failed> {
+        std::mem::take(&mut self.failed)
+    }
+
+    pub fn hush(&mut self) -> bool {
+        self.keeper.hush()
+    }
+}
+
 /// The beat a sample of the song says it's on, however quiet it was made.
 pub fn beat(sides: &[f32]) -> f64 {
     assert!(sides[1] < 0.0, "that's silence");
