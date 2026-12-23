@@ -118,7 +118,8 @@ impl<const V: usize> Node<V> for State<V> {
                 };
                 if first || due {
                     // Asked for even when `random` is 0, so that turning it up doesn't change which numbers come.
-                    let random = io.random_for(v) * set.random.at(i).0[v] / 100.0;
+                    let number = io.random_for(v); // the one place a value's number is taken
+                    let random = number * set.random.at(i).0[v] / 100.0;
                     let goal = (set.value.at(i).0[v] / 100.0 + random).clamp(-1.0, 1.0);
                     self.goal[v] = goal;
                     if first {
