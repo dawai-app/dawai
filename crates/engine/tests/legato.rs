@@ -325,11 +325,10 @@ fn a_late_node_is_told_everything_as_late() {
         play(&set, nodes, once(notes.iter().copied()), START, 24_000)
     };
     let (on_time, late) = (sound(false, &notes), sound(true, &notes));
-    let begins = |sound: &[[f32; 2]]| sound.iter().position(|x| x[0] != 0.0).unwrap();
-    let by = begins(&late) - begins(&on_time);
-    assert!(by >= 144, "{by}");
+    // Rendering takes the wait out again, but the late one has run some blocks before its note began.
+    assert!(late[100][1] > on_time[100][1] + 60.0);
     // The key, as loud as it is at that moment.
-    assert!((0..23_000).all(|i| (on_time[i][0] - late[i + by][0]).abs() < 1e-3));
+    assert!((0..24_000).all(|i| (on_time[i][0] - late[i][0]).abs() < 1e-3));
     let mut keys: Vec<_> = [2_000, 4_000, 6_000].map(|i| on_time[i][0]).into();
     keys.dedup();
     assert_eq!(keys.len(), 3);

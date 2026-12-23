@@ -170,7 +170,9 @@ fn a_late_drum_plays_to_its_end_too() {
         "{}",
         whole.len()
     );
-    assert_eq!(whole[whole.len() - 1] - whole[0], 20_000 + LONG - 1);
+    // The first is at its loudest after 5 samples.
+    let long = whole[whole.len() - 1] - whole[0];
+    assert!((20_000 + LONG - 5..20_000 + LONG).contains(&long), "{long}");
 }
 
 #[test]
@@ -379,7 +381,7 @@ fn what_does_not_choke() {
         assert!(!both(hats(&[open, closed], swapped, moves)));
         let moves = |w: &mut Write, [closed, _]: [NodeId; 2]| {
             let down = curve(&[(0, 43.0), (300, 42.0)], Then::Hold);
-            w.find(closed).set = vec![("lowest", down)];
+            w.find(closed).set = vec![("lowest", down), ("highest", still(42.0))];
         };
         assert!(!both(hats(&[open, closed], swapped, moves)));
     }
