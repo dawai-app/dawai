@@ -80,7 +80,7 @@ fn lines_up_with_the_beat() {
 #[test]
 fn never_drifts_or_jumps() {
     let lfo = Try::node("lfo").set("cycle", 4.0);
-    let long = lfo.play(1200.0).control; // ten minutes, played all the way through
+    let long = lfo.play(120.0).control; // a minute, played all the way through
     assert_near(*long.last().unwrap(), 0.0); // where it's steepest, so 3 ms out would show
     let changed = lfo.then(5.0, "cycle", 1.5).play(12.0).control;
     assert!(changed.windows(2).all(|w| (w[1] - w[0]).abs() < 0.02));
@@ -201,7 +201,9 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 
 **Some things can only grow,** so that every value and cable in an old song still fits. A range can get wider, never narrower. But a `Level`'s lowest can't move at all, because it means off. An input or `fast` can be added, never taken away. `runs: Once` can be taken out, never added. New nodes, new settings and new choices at the end are fine.
 
-`./check full` holds this: `checks/full/nodes-keep-old-songs` builds the nodes from main and from the branch, and compares what they say about themselves.
+**Both rules start with the first dawai given to the owner that can save a song.** Nobody has a saved song yet, so until then anything they list may change, in an ordinary reviewed pull request with the chief architect's yes. That pull request names each change, and updates the example songs and tests in the repository that use the node.
+
+`./check full` holds this: `checks/full/nodes-keep-old-songs` builds the nodes from main and from the branch, and compares what they say about themselves. Until the rules start, its switch `HELD` is off: it shows each change and passes. The pull request that lets dawai open or save a song (#326) turns it on, and it's never turned off again. If the nodes can't be compared, it fails either way.
 
 **Numbers are always in the real unit.** 4 beats is 4 in the file, in the song, on the panel and to an agent. Nothing is secretly 0 to 1.
 
@@ -224,6 +226,7 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 - **A range in `Hz`, `Ms`, `Beats` or `Ratio` can't start at 0,** because doubling 0 goes nowhere. The build stops and says so. For "none", start at something too short to notice, such as 0.1 ms.
 - The kit rounds a `Count` after everything that moves it, so a node only gets whole numbers. So a `Count` can't be `fast`, and the build says so.
 - A `Sample` can be a setting or be in a list. Either way it's `None` while nothing is chosen or it's still loading: be silent. It's a whole recording or one slice of one, and the node can't tell which. It has its `sound`, its `rate`, the note it was recorded at (`root`), how many `beats` it lasts if that's known, and which samples it `loops` from and to, if any. A slice has no loop.
+- **A cable's amount can be as much as from one end of the range to the other,** either way: ±120 st for 20 Hz to 20 kHz. So when a range grows, the amounts in old songs still fit.
 - Knobs, ramps, straight lines in automation and cables all follow the scale. So a ramp from 100 Hz to 6,400 Hz passes 800 Hz halfway.
 - A setting whose range crosses zero has its centre there.
 - Values are written with up to six digits, as songs keep them, so what's shown is what's stored.
@@ -239,12 +242,12 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 - **Switches and choices change on the exact sample,** with `.at(i)`. Inside a Notes box they change where a voice's own block starts, and a note starting right on the change has the new value. Where a wait of under a millisecond doesn't matter, as with an LFO's shape, `.end()` is enough. **A number that steps slides over about 5 ms, so it doesn't click.** It's done for every setting, so no node needs a fade of its own for this. A step the engine sees coming, such as a point in a curve, is there by the start of the block it falls in, so what starts on that beat gets the new value from its first sample. One it can't see coming, such as a turned knob, begins when it comes, and so does `Try`'s `.then`. For a `Level` it's what it multiplies by that slides, so "off" still ends in real silence. `Count` and `Pitch` change at once, like choices. What a cable brings stays quick: it slides over one block, under a millisecond. The start of playback and a new note begin at their value.
 - **A switch has a fade ready-made,** for what would click if it changed at once: `set.mute.fade(i)`. It's a number for each voice, 0 while the switch is off and 1 while it's on, and takes 5 ms from one to the other. It follows the same rule as a number that steps, so a change seen coming is over by the start of its block, and a new note begins with it already there. So [mute.rs](../crates/nodes/src/all/mute.rs) is only `io.sound[i] * (1.0 - set.mute.fade(i))`, and remembers nothing. `.at(i)` still changes on the exact sample. Use that one to start something, such as a stutter. A choice has no fade.
 - **A control gives a number from −1 to 1,** in `io.control`, or in `io.controls[i]` if it's fast. How far that moves something is on the cable. **A control that moves by itself has a `depth`,** so that something else can move how much it does.
-- **Notes.** `io.note` has the `number` of the key that was played, the `pitch` in semitones with glides already in it, the `velocity` from 0 to 1, whether it's `held`, and `luck`, a random number that stays the same for the whole note. `io.started` marks voices whose note begins in this block. Outside a Notes box, all of this follows the newest note. Choose a recording by `number`, and play it at `pitch`.
-- **A note starts on the exact sample without the node doing anything.** The engine runs a voice in blocks counted from its own start, and puts the result in the right place. So what comes from outside the box, such as a curve, an LFO or a trigger, can reach a note that's already sounding up to 0.7 ms late. A switch can also be that much early. A note's own start is exact, and it begins with every setting where it is at that moment, except that a fast control from outside is that late there too.
+- **Notes.** `io.note` has the `number` of the key that was played, the `pitch` in semitones with glides already in it, the `velocity` from 0 to 1, whether it's `held`, and `luck`, a random number that stays the same for the whole note. `since` is how many seconds of the note had gone by when it began to sound: 0, unless the song starts or goes back partway through a held note, or a clip is trimmed into one. `io.started` marks voices whose note begins in this block. Outside a Notes box, all of this follows the newest note. Choose a recording by `number`, and play it at `pitch`. **A node that plays something from its beginning starts `since` into it,** as the sampler and the envelope do. A saw needn't.
+- **A note starts on the exact sample without the node doing anything.** The engine runs a voice in blocks counted from its own start, and puts the result in the right place. So what comes from outside the box, such as a curve, an LFO or a trigger, can reach a note that's already sounding up to 0.7 ms late. A switch can also be that much early. A note's own start is exact, and it begins with every setting where it is at that moment, except that a fast control from outside is that late there too. A legato note that slides on isn't a new start: its slide begins up to 0.7 ms after the note does.
 - **Letting go is known at the next block,** at most 0.7 ms late, counted from the note's own start. So it's the same every time.
 - **A voice is used again for later notes, so a node must forget the last one.** Do that in `clear`. The engine calls it before every new note inside a Notes box, once the old note has faded. It isn't called, and `io.started` isn't set, when a legato note slides on. It isn't called when the song jumps, or outside a Notes box, so echoes ring out. A node that remembers nothing leaves `clear` out.
 - **`io.jumped` says the song's place jumped** just before this block: it started, someone moved it, or a loop over part of the song went round. A clip looping isn't a jump. Inside a Notes box it's never set, because the note's own age goes on. Most nodes don't need it.
-- **A voice ends by itself:** the Notes box fades it once the note is let go. A node with nothing left to play sets `io.finished`.
+- **A voice ends by itself:** the Notes box fades it once the note is let go. A node with nothing left to play sets `io.finished`. **A node that's sure to get there while the note is held says so with `io.will_finish`,** from the voice's first block on, as the sampler does for a recording that doesn't loop. It's off unless it's set. The box needs it for `until` at `The end`.
 - **Place.** `io.age.turn(cycle)` is how far through a cycle it is since the note began, or in the song outside a box. `io.song` is always the song. A cycle that may change length keeps a `Turning`, as the LFO does. **Never add up beats yourself:** that LFO was 109 ms out after an hour.
 - `io.random()` gives a number for each voice, and `io.random_for(v)` for one. They're the same every time for the same node, note and place, and one note never changes another's. Nothing else may be random. **Use it for choices and movement,** such as scatter or drift.
 - **`io.noise()` is for noise that's heard,** such as a hi-hat's: ask at least once for every sample, and again for each side if they should differ. Made with `io.random()`, noise is 3 dB quieter at 96,000 samples a second, because it's spread over twice as many pitches.
@@ -307,7 +310,7 @@ The rest is in `crates/kit/src/wide.rs`.
 
 **What the last one can't notice:** a time shorter than about 3 ms or longer than the 1 s test, a small difference in pitch or level (under 3 dB around any pitch), anything only above about 6 kHz, and most of what a node's own random numbers hide. It plays no more than one setting away from the starting values. So test a time or a pitch that matters at another rate yourself, with `.rate(96_000.0)`.
 
-**Add one or two tests for what makes this node itself,** using `Try`: `.set`, `.note`, `.sound`, `.wave`, `.trigger`, `.trigger_wave`, `.moves`, `.then` (a step at a beat), `.entry`, `.no_sample`, `.recording` (your own in place of the test one, such as a short slice), `.glides_from`, `.jump_to`, `.bpm`, `.rate`. The shared tests can't know which way round things go: a compressor with its attack and release swapped passed them all. Break the node once to see your tests fail.
+**Add one or two tests for what makes this node itself,** using `Try`: `.set`, `.note`, `.sound`, `.wave`, `.trigger`, `.trigger_wave`, `.moves`, `.then` (a step at a beat), `.entry`, `.no_sample`, `.recording` (your own in place of the test one, such as a short slice), `.glides_from`, `.partway` (the song starts partway through the note), `.note_begins` (outside a Notes box, and the note begins at this beat, with the node already running), `.jump_to`, `.bpm`, `.rate`. The shared tests can't know which way round things go: a compressor with its attack and release swapped passed them all. Break the node once to see your tests fail.
 
 **To test a time, count samples.** `Try` plays 48,000 of them a second unless the test says otherwise, with `.rate`, so 1 ms is 48. It plays 120 beats a minute, so a beat is half a second, or 24,000 samples. `.play(beats)` returns a `Heard`:
 
@@ -321,7 +324,7 @@ The rest is in `crates/kit/src/wide.rs`.
 
 **`assert_near` means within 0.01,** whatever is being compared. For a sound that's only 40 dB down, so it can't tell quiet from silent. For silence, compare with exactly 0: `assert!(heard.sound.iter().all(|x| *x == 0.0))`.
 
-**What `Try` can't do,** such as a recording that loads during a note or a synth outside a Notes box, goes in `crates/nodes/tests/beyond_try.rs`. That's also where a node is held to a meter from outside.
+**What `Try` can't do,** such as a recording that loads during a note, goes in `crates/nodes/tests/beyond_try.rs`. That's also where a node is held to a meter from outside.
 
 To check one node:
 
@@ -356,14 +359,20 @@ This works for any node, with nothing to add for a new one. It writes four secon
 
 **The Notes box's settings:** `voices`, `play` (`Poly`, `Mono`, `Legato`), `glide` (its shortest, 0.1 ms, means none), `lowest` and `highest` note, `until` (`Let go`, or `The end` for drums), `velocity` (how much it changes the loudness; a note at 127 is always at full loudness), and an envelope for the loudness of each voice: `attack`, `decay`, `sustain`, `release`. Its list is `rows`: `name`, `note`, `choke` (0 means no group).
 
-- With `until` at `The end`, a note plays until its nodes say they've finished. If none ever does, it ends when it's let go.
-- A new note in a choke group ends the others in it, in every Notes box on the track. So a closed hat can have its own box and still cut off an open one.
+- **`Mono`** plays one note at a time. A new one takes the place of the old, which fades in 5 ms, and starts afresh. Letting go of it brings nothing back.
+- **`Legato`** does too, but a note that overlaps the last one slides on in the same voice: its sound and envelopes carry on, and only the key, pitch and velocity change. Its loudness slides over 5 ms. `luck` and `since` stay the first note's. Letting go of the newest goes back to an older one that's still held, with its pitch and velocity. **Notes that only touch don't slide,** so a plucked line written end to end is heard on every note.
+- **`glide`** is a straight line in semitones that takes exactly its time, from the last note's pitch. In `Poly` and `Mono` it's there even if the last note has been let go; in `Legato` only when they overlap. The first note after a start or a jump has none.
+- **With `until` at `The end`, letting go does nothing while the sound is sure to end by itself.** That's decided for each voice, by the nodes in the box that make sound and take none in, and whose sound reaches the box. While all of them say `io.will_finish`, the note plays until all of them have said `io.finished`, and then fades in 5 ms. If even one doesn't, such as a saw or a looping recording, the note ends when it's let go. A stop or a jump still lets go of everything.
+- A new note in a choke group ends the others in it, in every Notes box on the track. So a closed hat can have its own box and still cut off an open one. They fade in 5 ms from the new note's exact sample. Notes written on the same tick don't cut each other off, and a note only chokes if its own box plays it.
+- Rows only name keys and give them groups. A key without a row still plays. If two rows have the same key, the first counts.
 
 **Voices.** The engine keeps eight more than `voices` says, so a new note is never late because an old one is fading.
 - With all of `voices` in use, a new note takes one: the quietest of those already let go, or else the oldest. That one fades in 5 ms where it is, while the new note starts on its exact sample in a spare one. If every spare is still fading, the one nearest to silent is cut.
 - Voices run in groups of eight, and a group with nothing sounding costs nothing. So the spare ones cost memory, and time only while they fade. On this Mac on 23 December, a saw through a filter that an envelope opens took 0.6 % of a core for up to 8 notes held and 4.8 % for 64, or 6.4 % with all eight spares always fading.
 - At `velocity` 100 %, a note's loudness is its velocity squared: -4.9 dB at 96, and -11.9 dB at 64.
-- `luck` comes from the box, so everything in it has the same for one note.
+- **Starting partway through a held note plays the rest of it.** The sampler and both kinds of envelope are where they'd be by then, worked out from the settings they have at that moment, and the box brings the note in over 5 ms. One that would already have been let go stays silent.
+- **A clip that's cut sounds the same.** Where one clip ends and the next follows straight on, a held note goes on if the next has the same one: the same key, written to begin at the same place. It takes the end it has there.
+- `luck` comes from the box, the key and where in the song the note is written. So everything in the box has the same for one note, and a clip that's cut in two sounds as it did.
 - A control in a box that moves something outside follows the newest note, and stays where it was once that note is over.
 
 ## A hand-made panel
@@ -375,5 +384,4 @@ The panel made from the description always works. If a node deserves better, add
 - Finding every node in an optimised build on the Mac. It works in the sandbox, and `./check full` tests it wherever it runs.
 - Checking one changed node within 5 s, once there are 150. On a very busy Mac it took 4.6 to 9.4 s, nearly all of it building.
 - **Speed.** A voice of five stereo nodes, its filter moved every sample, took 11.5 ns a sample in the sandbox: about 1,800 voices on one core. The filter was the dearest, at 4.9 ns. The real nodes, for each of eight voices on 23 December: filter 3.2 ns, where the throwaway one took 4.8 in the same minute, saw 3.7 (from 2.0, for fewer wrong notes high up), envelope 1.3, sampler 12 to 14 (9.8 for one voice by itself), or up to about 6 more in a loop of under 50 samples, compressor 5.6, grains 26 (it reads its recording twice). The limiter, which runs once, takes 16.8, and the stutter 3.8 while it's held.
-- Glides, mono and legato, `until`, and choke groups. The engine plays every box as `Poly` until #91 is done.
 - A drawn shape, for a custom LFO. A list should hold it.

@@ -42,6 +42,10 @@ pub struct Try {
     note: Option<(f32, f64)>,
     /// Which pitch the note slides from.
     glides_from: Option<f32>,
+    /// How many beats of the note have gone by when it begins to sound.
+    partway: f64,
+    /// Outside a Notes box, the beat on which the note begins, when it isn't there from the start.
+    begins: Option<f64>,
     others: Option<f64>,
     /// For how many beats its voice played another note first.
     reused: Option<f64>,
@@ -67,6 +71,8 @@ pub struct Heard {
     pub all_shown: Vec<[f32; SHOWS]>,
     /// The first sample of the block in which it said it had nothing left to play.
     pub finished: Option<usize>,
+    /// Whether it said in every block that it will finish by itself, or had finished.
+    pub will_finish: bool,
     /// The beat it started from, and how many beats a sample lasts.
     from: f64,
     each: f64,
@@ -157,6 +163,8 @@ impl Try {
             trigger: None,
             note: def.takes(Input::Notes).then_some((57.0, f64::MAX)),
             glides_from: None,
+            partway: 0.0,
+            begins: None,
             others: None,
             reused: None,
             alone: false,
@@ -359,6 +367,23 @@ impl Try {
         }
     }
 
+    /// The song starts this many beats into the note, and plays the rest of it.
+    pub fn partway(&self, beats: f64) -> Self {
+        Try {
+            partway: beats,
+            ..self.clone()
+        }
+    }
+
+    /// Outside a Notes box, and the note begins at this beat of the song. The node is already running when it comes,
+    /// as in the engine. Inside a box a node starts with its note, so there's no hearing what it does before one.
+    pub fn note_begins(&self, beat: f64) -> Self {
+        Try {
+            begins: Some(beat),
+            ..self.clone()
+        }
+    }
+
     /// Starts the song from this beat.
     pub fn jump_to(&self, beat: f64) -> Self {
         Try {
@@ -419,7 +444,7 @@ impl Try {
 
     /// Whether it's inside a Notes box.
     fn in_box(&self) -> bool {
-        self.note.is_some() && self.def.runs == Runs::Either
+        self.note.is_some() && self.def.runs == Runs::Either && self.begins.is_none()
     }
 
     /// Plays this many beats.

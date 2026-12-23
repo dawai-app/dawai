@@ -132,13 +132,13 @@ test("parts that fail say so, are reported once, and spoil nothing else", async 
   const lane = (name: string) => page.getByRole("img", { name: new RegExp(`^${name} on the timeline`) });
   assert.match((await lane("Kick").getAttribute("aria-label"))!, /Broken failed$/);
   assert.doesNotMatch((await lane("Hats").getAttribute("aria-label"))!, /failed/);
-  // Kick has the failing drawing. Against itself without it, every dot is the same but for the label.
+  // Kick has the failing drawing. Against itself without it, every dot is the same but for the label, which has rows 38 to 57.
   const { page: well } = await gallery.open("view=Song&examples&open=bass");
   const dots = (page: Page, track: string) => page.locator(`section[aria-label="${track}"] .timeline canvas`).evaluate((e: HTMLCanvasElement) => [...e.getContext("2d")!.getImageData(0, 0, e.width, e.height).data]);
   const apart = async (track: string) => {
     const [a, b] = [await dots(page, track), await dots(well, track)], wide = a.length / 4 / 60, at = new Set<number>();
     a.forEach((v, i) => { if (v !== b[i]) at.add(i >> 2); });
-    return { many: at.size, elsewhere: [...at].filter((i) => i % wide < wide - 120 || Math.floor(i / wide) < 42 || Math.floor(i / wide) >= 58).length };
+    return { many: at.size, elsewhere: [...at].filter((i) => i % wide < wide - 120 || Math.floor(i / wide) < 38 || Math.floor(i / wide) >= 58).length };
   };
   assert.deepEqual(await apart("Hats"), { many: 0, elsewhere: 0 });
   const kick = await apart("Kick");

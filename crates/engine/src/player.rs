@@ -97,6 +97,7 @@ impl Player {
             outs,
             latenesses,
             gates,
+            chokes,
             ..
         } = &mut self.ready;
         while let Ok(ask) = self.line.asks.pop() {
@@ -129,6 +130,9 @@ impl Player {
             };
         }
         let (first, rate) = (Which([self.played == 0]), SampleRate(*rate as f32));
+        for chokes in chokes.iter_mut() {
+            chokes.next(&self.places[chokes.place], time, rate, outs);
+        }
         for node in nodes.iter_mut() {
             // Whatever it needs has run already, so that's all before it.
             let (before, rest) = outs.split_at_mut(node.out);
@@ -159,6 +163,7 @@ impl Player {
                         rate,
                         gates,
                         before,
+                        chokes,
                     };
                     let (sound, eight) = (&mut io.sound, &mut self.eight);
                     // There's room for every node to say it once.

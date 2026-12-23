@@ -180,6 +180,17 @@ test_node!(deaf: {
     id: "deaf", name: "Deaf", about: "Takes notes and ignores them.", takes: [notes], gives: Sound, settings: {}
 } |me, set, io| {});
 
+// Unlike `deaf` it can be heard. Whenever its note starts, it starts: so only hearing it outside a Notes box, where it's
+// running before the note, shows that it takes no notice.
+test_node!(drone: {
+    id: "drone", name: "Drone", about: "Sounds all the time and ignores its notes.", takes: [notes], gives: Sound, settings: {}
+} |me, set, io| {
+    for x in &mut io.sound {
+        me.kept = (me.kept + 220.0 / me.rate.0).fract();
+        *x = Stereo::both((me.kept * TAU).sin() * 0.5);
+    }
+});
+
 test_node!(still_picture: {
     id: "still_picture", name: "Still", about: "Never sends its number.", takes: [], gives: Sound, settings: {},
     shows: { level: Db(-60.0..0.0), "Never sent."; }
@@ -643,6 +654,11 @@ fn other_ways_to_break_a_rule_are_noticed_too() {
             "every_setting_matters",
             "second_box",
             "`holds_nodes` is only for the Notes box",
+        ),
+        (
+            "every_input_matters",
+            "drone",
+            "it takes Notes, and that does nothing",
         ),
         ("one_note_never_changes_another", "ends_all", "when it ends"),
         (

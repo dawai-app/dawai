@@ -4,3 +4,5 @@ edition.workspace = true
 
 [dependencies]
 time = { path = "../time" }
+# Without `float_roundtrip` some numbers read back a little different from what was saved.
+serde_json = { version = "1", features = ["float_roundtrip"] }
