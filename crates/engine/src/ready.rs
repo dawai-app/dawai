@@ -7,7 +7,7 @@ use crate::notes_box::chokes::{Chokes, groups, range};
 use crate::notes_box::{Inside, NotesBox, Own, Parts, Shared, TICKS};
 use crate::out::Out;
 use crate::plan::{
-    Cable, CableId, CurvePattern, Entry, EntryValue, Goes, Node, NodeId, Plan, Point, Set,
+    Cable, CableId, CurvePattern, Entry, EntryValue, Goes, Node, NodeId, Note, Plan, Point, Set,
 };
 use crate::round::Round;
 use crate::score::Score;
@@ -19,7 +19,7 @@ use kit::engine::{Runner, mix};
 use kit::{BLOCK, SampleRate, Stereo};
 use std::collections::HashMap;
 use std::sync::Arc;
-use time::TimeMap;
+use time::{Ticks, TimeMap};
 
 /// A plan that can be played at once. Make it away from the audio thread: this is where all the work is.
 pub struct Ready {
@@ -71,6 +71,8 @@ pub(crate) struct Playing {
     pub place: usize,
     /// Where what it gives goes. Controls that leave a box come right after what the box gives.
     pub out: usize,
+    /// How many samples later than written that is.
+    pub late: usize,
     pub sounds: Vec<Comes>,
     pub triggers: Vec<Comes>,
     pub settings: Vec<Moving>,
@@ -153,14 +155,7 @@ impl Ready {
         let ends = cables.iter().map(|cable| check(cable, nodes, &place));
         let ends: Vec<(usize, usize)> = ends.collect::<Result<_, _>>()?;
         let heard = *(place.get(&heard)).ok_or(format!("there's no node {} to hear", heard.0))?;
-        let node = &nodes.all[heard];
-        if nodes.boxes[heard].is_some() {
-            let name = name(node);
-            return Err(format!("{name} is in a Notes box, so hear the box instead"));
-        }
-        if node.is.gives != Gives::Sound {
-            return Err(format!("{} gives no sound to hear", name(node)));
-        }
+        can_be_heard(nodes, heard)?;
 
         let mut wiring = Wiring::new(&mut joined, &cables, &ends, heard, before, samples)?;
         let nodes = &joined.nodes;
@@ -258,6 +253,36 @@ impl Ready {
     pub fn late(&self) -> usize {
         self.late
     }
+
+    /// The notes that sound on a track from one tick to before another, in the order they begin. The first track is 0. One
+    /// that began before that is there from the first tick on, and one that goes on after it is as long as it is.
+    pub fn notes(&self, track: usize, from: Ticks, to: Ticks) -> Vec<Note> {
+        let scores = self.scores.get(track);
+        scores.map_or(vec![], |score| score.notes(from, to))
+    }
+
+    /// Which of `outs` this node gives, and how many samples late.
+    pub(crate) fn gives(&self, node: NodeId) -> Result<(usize, usize), String> {
+        let described = self.described.as_ref().ok_or("it's playing already")?;
+        let nodes = &described.nodes;
+        let at = nodes.all.iter().position(|n| n.id == node);
+        let at = at.ok_or_else(|| format!("there's no node {} to hear", node.0))?;
+        can_be_heard(nodes, at)?;
+        let node = &self.nodes[described.each[at].at];
+        Ok((node.out, node.late))
+    }
+}
+
+fn can_be_heard(nodes: &Nodes, at: usize) -> Result<(), String> {
+    let node = &nodes.all[at];
+    if nodes.boxes[at].is_some() {
+        let name = name(node);
+        return Err(format!("{name} is in a Notes box, so hear the box instead"));
+    }
+    if node.is.gives != Gives::Sound {
+        return Err(format!("{} gives no sound to hear", name(node)));
+    }
+    Ok(())
 }
 
 /// Makes the nodes, one after another.
@@ -412,6 +437,7 @@ impl Make {
             round: Round::new(node.is, self.rate),
             place,
             out,
+            late: self.wiring.late[at] + self.wiring.delays[at],
             sounds,
             triggers,
             settings,

@@ -50,6 +50,14 @@ impl Dawai for Stand {
         self.stage.undo(number, ask)
     }
 
+    fn is_loaded(&self, _: song::Id) -> bool {
+        true
+    }
+
+    fn render(&mut self, _: crate::ToHear, _: crate::Listens) -> Result<(), String> {
+        Err("nothing is rendered here".into())
+    }
+
     fn take_seen(&mut self, who: &Who) -> Option<Seen> {
         self.seen.remove(who)
     }
