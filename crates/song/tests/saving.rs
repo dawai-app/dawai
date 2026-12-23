@@ -545,16 +545,19 @@ fn nothing_is_done_after_a_gap() {
     let mut song = Song::new(all_nodes());
     let mut steps = Steps::make(Pretend::default(), &song).unwrap();
     rename(&mut song, "One");
+    rename(&mut song, "Two");
     let step = Step::set(Id::MAIN, "colour", 5i64);
     song.edit(vec![step], by("person")).unwrap();
     steps.add(&song).unwrap();
     let mut disk = steps.disk().clone();
     let mut all = lines(&mut disk, HISTORY);
-    all.remove(1);
+    all.remove(2);
     *disk.file(HISTORY) = all.concat();
     let (opened, _, notes) = open(disk).unwrap();
     assert_eq!(notes.len(), 1, "{notes:?}");
-    assert!(opened.records() == Song::new(all_nodes()).records());
+    assert_eq!(opened.records().name(Id::SONG), Some("One"));
+    let colour = |song: &Song| song.records().value(Id::MAIN, "colour");
+    assert_eq!(colour(&opened), colour(&Song::new(all_nodes())));
 }
 
 #[test]
