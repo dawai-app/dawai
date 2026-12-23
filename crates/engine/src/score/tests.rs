@@ -337,13 +337,14 @@ fn a_note_goes_on_through_a_cut_beside_a_shorter_one_with_its_key() {
         velocity: 100,
     };
     // Both are written on the same tick, in either order. Only the long one gets to the cut.
-    for [a, b] in [[300, 100], [100, 300]] {
+    // The clip may have gone round twice before it gets here.
+    for ([a, b], before) in [([300, 100], 0), ([100, 300], 0), ([300, 100], 2_000)] {
         let notes = [note(60, 0, 1_000), note(62, 50, a), note(62, 50, b)];
         let piece = |from, to| Pattern {
             from: Ticks(from),
             to: Some(Ticks(to)),
             round: Ticks(1_000),
-            into: Ticks(from),
+            into: Ticks(before + from),
             notes: notes.into(),
         };
         let score = Score::new(vec![piece(0, 200), piece(200, 300), piece(300, 1_000)]).unwrap();
