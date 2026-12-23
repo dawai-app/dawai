@@ -100,13 +100,23 @@ pub fn first_song(song: &mut Song, name: &str) -> Result<(), String> {
             to.clip(*track, plays, &[("row", row.into())])?;
         }
     }
+    // Last, because what a noise sounds like goes by its node's number, and these would move the numbers of all after them.
+    for (name, row, note) in [("Kick drum", "Kick", 36), ("Clap", "Clap", 39)] {
+        let records = to.song.records();
+        let found = records
+            .of(Kind::Node)
+            .map(|(id, _)| id)
+            .find(|id| records.name(*id) == Some(name));
+        let the_box = found.ok_or("its Notes box is there")?;
+        to.row(the_box, row, note)?;
+    }
     Ok(())
 }
 
 // What the tracks play.
 
 fn four_to_the_floor() -> Plays {
-    let notes = [0.0, 1.0, 2.0, 3.0].map(|at| (at, 0.96, 36, 127));
+    let notes = [0.0, 1.0, 2.0, 3.0].map(|at| (at, 0.25, 36, 127));
     Plays {
         name: "Four to the floor",
         round: 4.0,
@@ -250,15 +260,7 @@ fn drums(to: &mut Making, knobs: &Knobs) -> Result<Id, String> {
     ] {
         let set = [drum(note), shape(decay, 20.0)].concat();
         let the_box = to.node(track, "notes", name, &set)?;
-        // Only to give the note a name.
-        let row = [
-            ("in", the_box.into()),
-            ("list", "rows".into()),
-            ("order", 1.0.into()),
-            ("set.name", name.into()),
-            ("set.note", note.into()),
-        ];
-        to.make(Kind::Entry, &row)?;
+        to.row(the_box, name, note)?;
         let hiss = to.node(the_box, "noise", "Hiss", &[("level", level.into())])?;
         let highs = [("kind", "High".into()), ("cutoff", 7_000.0.into())];
         let highs = to.node(the_box, "filter", "Highs", &highs)?;
@@ -270,7 +272,7 @@ fn drums(to: &mut Making, knobs: &Knobs) -> Result<Id, String> {
     }
 
     let set = [drum(39), shape(125.0, 60.0)].concat();
-    let clap = to.node(track, "notes", "Clap drum", &set)?;
+    let clap = to.node(track, "notes", "Clap", &set)?;
     let band = [
         ("kind", "Band".into()),
         ("cutoff", 1_600.0.into()),
@@ -318,7 +320,7 @@ fn chord(to: &mut Making, knobs: &Knobs, kick: Id) -> Result<Id, String> {
 
 /// The same sound as the chord, wider.
 fn echo(to: &mut Making, knobs: &Knobs, kick: Id) -> Result<Id, String> {
-    let track = to.track("Echo", 8, &[("level", (-4.5).into())])?;
+    let track = to.track("Echo", 6, &[("level", (-4.5).into())])?;
     stabs(to, track, "Echo synth", 90.0, knobs, kick)?;
     Ok(track)
 }
@@ -343,7 +345,7 @@ fn stabs(
 fn saws(to: &mut Making, voices: Id, filter: Id, apart: f64, wide: f64) -> Result<(), String> {
     for (side, name) in [(-1.0, "Left"), (1.0, "Right")] {
         let saw = [("tune", (apart * side).into()), ("level", (-12.0).into())];
-        let saw = to.node(voices, "saw", "Saw", &saw)?;
+        let saw = to.node(voices, "saw", &format!("{name} saw"), &saw)?;
         let place = to.node(voices, "level", name, &[("pan", (wide * side).into())])?;
         to.sound(saw, place, "sound")?;
         to.sound(place, filter, "sound")?;
@@ -353,14 +355,14 @@ fn saws(to: &mut Making, voices: Id, filter: Id, apart: f64, wide: f64) -> Resul
 
 /// Soft and quiet, behind the others.
 fn held(to: &mut Making, knobs: &Knobs, kick: Id) -> Result<Id, String> {
-    let track = to.track("Held chord", 9, &[("level", (-12.0).into())])?;
+    let track = to.track("Pad", 9, &[("level", (-12.0).into())])?;
     let slow = [
         ("attack", 300.0.into()),
         ("sustain", 100.0.into()),
         ("release", 800.0.into()),
         ("voices", 8i64.into()),
     ];
-    let voices = to.node(track, "notes", "Held synth", &slow)?;
+    let voices = to.node(track, "notes", "Pad synth", &slow)?;
     let soft = to.node(voices, "filter", "Soft", &[("cutoff", 400.0.into())])?;
     to.sound(soft, voices, "out")?;
     saws(to, voices, soft, 0.06, 80.0)?;
@@ -379,15 +381,19 @@ fn metal(to: &mut Making) -> Result<Id, String> {
     ] {
         let set = [drum(note), vec![("until", "The end".into())]].concat();
         let the_box = to.node(track, "notes", name, &set)?;
-        let rings = [(1_100.0, -27.0), (650.0, -28.0), (450.0, -29.0)];
-        for (tune, (tail, level)) in tones.into_iter().zip(rings) {
+        let rings = [
+            ("Low tone", 1_100.0, -27.0),
+            ("Middle tone", 650.0, -28.0),
+            ("High tone", 450.0, -29.0),
+        ];
+        for (tune, (name, tail, level)) in tones.into_iter().zip(rings) {
             let tone = [
                 ("tune", tune.into()),
                 ("punch", 0.0.into()),
                 ("tail", tail.into()),
                 ("level", level.into()),
             ];
-            let tone = to.node(the_box, "kick", "Tone", &tone)?;
+            let tone = to.node(the_box, "kick", name, &tone)?;
             to.sound(tone, the_box, "out")?;
         }
         to.to_mute(the_box, track)?;
@@ -462,6 +468,18 @@ impl Making<'_> {
         let id = self.song.new_id(Kind::Node);
         self.edit(vec![Step::make(id, own.into_iter().chain(set))])?;
         Ok(id)
+    }
+
+    /// Gives this note a name in the box, so that it's drawn by that name.
+    fn row(&mut self, the_box: Id, name: &str, note: i64) -> Result<Id, String> {
+        let row = [
+            ("in", the_box.into()),
+            ("list", "rows".into()),
+            ("order", 1.0.into()),
+            ("set.name", name.into()),
+            ("set.note", note.into()),
+        ];
+        self.make(Kind::Entry, &row)
     }
 
     fn sound(&mut self, from: Id, to: Id, into: &str) -> Result<Id, String> {

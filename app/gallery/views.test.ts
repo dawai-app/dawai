@@ -514,6 +514,24 @@ test("a notice goes after ten seconds, but not while it has the keyboard, and ne
   assert.equal(await failed.getByText("Something else").count(), 1);
 });
 
+test("pressing a notice that goes by itself takes it away, so the knob under it can be turned. One that stays doesn't go", async () => {
+  for (const [said, left] of [["kept", 0], ["failed", 1]] as const) {
+    const { page } = await open(`view=Sound&said=${said}`), notice = page.locator(".notice"), knob = page.getByRole("slider", { name: "Energy" }), value = () => knob.getAttribute("aria-valuetext");
+    const b = (await knob.boundingBox())!, x = b.x + b.width / 2, y = b.y + b.height / 2, was = await value();
+    // Its words right over the knob.
+    await page.evaluate(([x, y]) => {
+      const place = document.querySelector<HTMLElement>(".notices")!, words = place.querySelector("span")!.getBoundingClientRect(), now = place.getBoundingClientRect();
+      Object.assign(place.style, { left: `${now.left + x! - (words.left + words.width / 2)}px`, top: `${now.top + y! - (words.top + words.height / 2)}px`, bottom: "auto", translate: "none" });
+    }, [x, y]);
+    const turn = async () => { await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x, y - 30, { steps: 5 }); await page.mouse.up(); await settled(page); };
+    await turn();
+    assert.deepEqual([await notice.count(), await value()], [left, was], "the notice had that press");
+    await turn();
+    assert.deepEqual([await notice.count(), (await value()) !== was], [left, !left]);
+    if (left) { await notice.getByRole("button", { name: "Close" }).click(); assert.equal(await notice.count(), 0); }
+  }
+});
+
 test("a notice that takes another's place gives the keyboard back, and still goes by itself", async () => {
   const { page } = await gallery.own("view=Clips"), notice = page.getByText(/^Put the last/), keep = page.getByRole("button", { name: "Keep what I’m hearing" });
   await page.clock.install();
@@ -633,6 +651,60 @@ test("stopping a track says when, and a stopped one can't be stopped again", asy
   const done = page.getByRole("button", { name: "Stopped Voice" });
   await done.press("Enter");
   assert.equal(await done.getAttribute("aria-disabled"), "true");
+});
+
+test("several Notes boxes: Sound has each once, and the tab has what's inside them", async () => {
+  const { page } = await open("view=Sound&state=boxes");
+  const row = page.getByRole("group", { name: "Perc: sound" }), says = (at: Locator) => at.locator(".node > button").evaluateAll((all) => all.map((e) => e.getAttribute("aria-label")));
+  assert.deepEqual(await says(row), ["Clap, 1 failed", "Tom, moved by a macro", "Shaker", "Room, moved by a macro"]);
+  await row.getByRole("button", { name: "Tom" }).click();
+  const patch = page.locator(".patch");
+  assert.equal(await patch.getByRole("button", { name: "Tom" }).getAttribute("aria-pressed"), "true");
+  assert.deepEqual(await says(patch), ["Clap", "Sampler, Sample missing", "Filter", "Envelope", "Tom", "Sampler", "Filter, Off", "Shaker", "Sampler", "Room", "Mixer"]);
+  await settled(page);
+  assert.equal(await patch.locator(".cable").count(), 7 + 1, "none from one Notes box into the next, and one from the envelope");
+  await patch.getByRole("slider", { name: "Mix" }).press("ArrowUp");
+  assert.equal(await patch.getByRole("slider", { name: "Mix" }).getAttribute("aria-valuetext") === "25 %", false);
+});
+
+test("a box chosen in Sound is in sight in the tab, and one chosen in the tab stays where it is", async () => {
+  const { page } = await open("view=Sound&state=boxes"), row = page.getByRole("group", { name: "Perc: sound" }), patch = page.locator(".patch"), scrolled = () => patch.evaluate((e) => e.scrollLeft);
+  const inSight = (name: string) => patch.getByRole("button", { name, exact: true }).evaluate((e) => { const box = e.closest("[data-part]")!.getBoundingClientRect(), lane = e.closest(".patch")!.getBoundingClientRect(); return box.left >= lane.left && box.right <= lane.right; });
+  await page.setViewportSize({ width: 1200, height: 900 });
+  await row.getByRole("button", { name: "Clap" }).click();
+  assert.deepEqual([await scrolled(), await inSight("Clap"), await inSight("Room")], [0, true, false]);
+  await row.getByRole("button", { name: "Room" }).click();
+  assert.equal(await inSight("Room"), true);
+  // Half out of sight, a click on it in the tab leaves it there. Choosing it in Sound again brings it back.
+  await patch.evaluate((e) => { e.scrollLeft -= 60; });
+  const at = await scrolled(), edge = await patch.getByRole("button", { name: "Room", exact: true }).boundingBox();
+  await page.mouse.click(edge!.x + 8, edge!.y + 8);
+  assert.deepEqual([await patch.getByRole("button", { name: "Room", exact: true }).getAttribute("aria-pressed"), await scrolled(), await inSight("Room")], ["true", at, false]);
+  await row.getByRole("button", { name: "Room" }).click();
+  assert.equal(await inSight("Room"), true);
+  await row.getByRole("button", { name: "Clap" }).click();
+  assert.equal(await inSight("Clap"), true);
+});
+
+test("a Notes box chosen in Sound brings what's inside it into sight too, or starts at the left when it doesn't fit", async () => {
+  const { page } = await open("view=Sound&pretend=boxes"), row = page.getByRole("group", { name: "Drums: sound" }), patch = page.locator(".patch");
+  /** Where a box and the last one inside it are, from the tab's left edge, and how wide the tab is. */
+  const places = (name: string, inside: number) => patch.evaluate((e, [name, inside]) => {
+    const all = [...e.querySelectorAll('[data-part="chain"]')], at = all.findIndex((x) => x.querySelector("button")!.getAttribute("aria-label") === name), from = e.getBoundingClientRect().left;
+    return { left: Math.round(all[at]!.getBoundingClientRect().left - from), right: Math.round(all[at + inside]!.getBoundingClientRect().right - from), wide: e.clientWidth };
+  }, [name, inside] as const);
+  await page.setViewportSize({ width: 1080, height: 900 });
+  await row.getByRole("button", { name: /^Kick/ }).click();
+  assert.ok((await places("Clap", 2)).right > (await places("Clap", 2)).wide, "what's in Clap starts out of sight");
+  await row.getByRole("button", { name: /^Clap/ }).click();
+  const clap = await places("Clap", 2);
+  assert.ok(clap.left >= 20 && clap.right <= clap.wide, JSON.stringify(clap));
+  await row.getByRole("button", { name: /^Kick/ }).click();
+  await patch.evaluate((e) => { e.style.width = "300px"; });
+  await row.getByRole("button", { name: /^Hats/ }).click();
+  const hats = await places("Hats", 2);
+  assert.ok(hats.right > hats.wide, "too wide to fit");
+  assert.equal(hats.left, 20);
 });
 
 test("a box in a track's sound: its menu, its keys, and its panel", async () => {

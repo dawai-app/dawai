@@ -10,7 +10,8 @@ use link::Door;
 use mac::Out;
 
 const HOW: &str = "Start it with: dawai --data <folder> --agents-port <port> --window-port <port> --songs <folder>. Port 0 means any free one. It opens the song that was open last, or with --first-song our own first one. To open or make a certain song, give --song <its folder> and not --songs. A web page may only connect as the window if its address is given with --window-page <address>. It plays 24 dB quieter than the song. --louder makes that 12 dB, and --full-level plays it at its own level. For tests there's also --stepped, --muted, and --test-song <number> and not --songs.";
-const HOW_TO_RENDER: &str = "Write: dawai render --first-song --to <file.wav>, or --test-song <number> and not --first-song.";
+const HOW_TO_RENDER: &str = "Write: dawai render --first-song --to <file.wav>. For a small song for tests, put --test-song <number> in place of --first-song.";
+const NOT_BOTH: &str = "--first-song and --test-song don't go together";
 
 /// Nobody knows how loud the Mac is turned up when someone presses Play for the first time. So a forgotten word can make it
 /// quiet, and never loud.
@@ -45,14 +46,14 @@ pub enum Opens {
 }
 
 impl Launch {
-    /// What the sound device is given. The first beat is whole, because it gets this loud during the silence before it.
+    /// What the sound device is given. It gets this loud during the silence before the
+    /// first beat, so that's whole. Only the first second that's heard on a device is quieter.
     pub fn out(&self) -> Out {
-        match self.muted {
-            true => Out::Muted,
-            false => Out::Aloud {
-                db: self.db,
-                rises: Duration::ZERO,
-            },
+        Out {
+            db: self.db,
+            rises: Duration::ZERO,
+            eases: Duration::from_secs(1),
+            muted: self.muted,
         }
     }
 
@@ -146,12 +147,6 @@ pub fn read(words: impl IntoIterator<Item = OsString>) -> Result<Launch, String>
         let why = "nothing is heard with --stepped or --muted, so it can't be louder";
         return Err(format!("{why}. {HOW}"));
     }
-    let starts = match (first, song) {
-        (false, None) => Starts::New,
-        (true, None) => Starts::First,
-        (false, Some(song)) => Starts::Test(number(song, HOW)?),
-        (true, Some(_)) => return Err(format!("{NOT_BOTH}. {HOW}")),
-    };
     Ok(Launch {
         data,
         agents_port,
@@ -211,11 +206,9 @@ pub fn read_render(words: impl IntoIterator<Item = OsString>) -> Result<Render, 
     };
     let test_song = match (first, song) {
         (true, None) => None,
-        (true, Some(_)) => {
-            let why = "--first-song and --test-song don't go together";
-            return Err(format!("{why}. {HOW_TO_RENDER}"));
-        }
-        (false, song) => Some(number(given(song, "--test-song")?, HOW_TO_RENDER)?),
+        (true, Some(_)) => return Err(format!("{NOT_BOTH}. {HOW_TO_RENDER}")),
+        (false, Some(song)) => Some(number(song, HOW_TO_RENDER)?),
+        (false, None) => return Err(format!("no song is named. {HOW_TO_RENDER}")),
     };
     Ok(Render {
         test_song,
@@ -326,15 +319,32 @@ mod tests {
             (format!("--full-level {rest}"), 0.0, None),
         ] {
             let launch = read(&words).expect("it's right");
-            let rises = Duration::ZERO;
-            assert_eq!(launch.out(), Out::Aloud { db, rises });
+            let (rises, eases) = (Duration::ZERO, Duration::from_secs(1));
+            assert_eq!(
+                launch.out(),
+                Out {
+                    db,
+                    rises,
+                    eases,
+                    muted: false
+                }
+            );
             let quieter = launch.quieter();
             assert_eq!(quieter.is_some(), says.is_some(), "{quieter:?}");
             let said = quieter.unwrap_or_default();
             assert!(said.ends_with(&says.map_or(String::new(), |word| format!("{word}."))));
         }
         let muted = read(&format!("{rest} --muted")).expect("it's right");
-        assert_eq!((muted.out(), muted.quieter()), (Out::Muted, None));
+        assert_eq!(muted.quieter(), None);
+        // Up to the last step it's the same as what the owner hears.
+        let usual = read(rest).expect("it's right").out();
+        assert_eq!(
+            muted.out(),
+            Out {
+                muted: true,
+                ..usual
+            }
+        );
     }
 
     #[test]
@@ -345,7 +355,10 @@ mod tests {
         let render = read("--first-song --to /a/b.wav").expect("it's right");
         assert_eq!((render.test_song, render.to), (None, "/a/b.wav".into()));
         for (words, says) in [
-            ("--to /a.wav", "--test-song is missing"),
+            (
+                "--to /a.wav",
+                "no song is named. Write: dawai render --first-song",
+            ),
             ("--test-song 1", "--to is missing"),
             ("--test-song 1 --to", "--to has nothing after it"),
             ("--test-song x --to /a.wav", "should be a whole number"),

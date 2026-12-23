@@ -21,7 +21,7 @@ pub mod songs;
 mod test_song;
 
 pub use first_song::{FIRST, first_song};
-pub use open_song::{Health, Moves, Off, OpenSong, RATE, Sounding, YOU};
+pub use open_song::{Health, Loudness, Moves, Off, OpenSong, RATE, Sounding, YOU};
 pub use owner::Owner;
 pub use render::{Render, Rendered};
 pub use test_song::test_song;

@@ -33,7 +33,7 @@ pub struct Speakers {
 }
 
 impl Speakers {
-    /// Having no sound device isn't a mistake: [`state`](Speakers::state) says so. With [`Out::Muted`] nothing is ever
+    /// Having no sound device isn't a mistake: [`state`](Speakers::state) says so. If `out` is muted nothing is ever
     /// heard, whatever is played.
     pub fn open<D: Devices + Send + 'static>(devices: D, out: Out) -> Result<Speakers, String> {
         let counts = Arc::new(Counts::default());
@@ -89,15 +89,12 @@ impl Speakers {
 
     /// Whether nothing is ever heard, whatever is played.
     pub fn is_muted(&self) -> bool {
-        self.out == Out::Muted
+        self.out.muted
     }
 
-    /// How loud it plays, in dB from the song's own level. Nothing if it's muted.
-    pub fn level(&self) -> Option<f32> {
-        match self.out {
-            Out::Aloud { db, .. } => Some(db),
-            Out::Muted => None,
-        }
+    /// How loud it plays, in dB from the song's own level, or would play if it weren't muted.
+    pub fn level(&self) -> f32 {
+        self.out.db
     }
 
     /// The song stands still. See [`Hands::rest`].
