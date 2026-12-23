@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-23
 
+- For building dawai: the look check does about a fifth less work, so the full check has more room on a busy computer. ([#281](https://github.com/dawai-app/dawai/pull/281))
 - For building dawai: the sampler reads its recordings more accurately, from 24 points around each place, so a recording played at another sample rate keeps its highs. ([#275](https://github.com/dawai-app/dawai/pull/275))
 - For building dawai: players' code now runs in a separate helper process that can always be stopped, so a stuck player cannot freeze dawai. Nothing uses it yet. ([#273](https://github.com/dawai-app/dawai/pull/273))
 - In the Song view you can zoom and scroll the timeline, and it follows the playing part of the song. ([#274](https://github.com/dawai-app/dawai/pull/274))
