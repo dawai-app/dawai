@@ -278,7 +278,7 @@ fn what_has_gone_is_never_in_the_list() {
     t.stage.loaded(&files);
     assert!(!t.line(0).needs.is_empty());
     assert_eq!(t.stage.play_to(2 * SAMPLES + 1).len(), 1);
-    assert_eq!(t.line(0).needs, []);
+    assert!(t.line(0).needs.is_empty());
 }
 
 #[test]
