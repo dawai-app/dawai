@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-23
 
+- The window now has designs for a song that is opening, a song that can't be opened, and the sound having stopped. Only drawn so far, not yet connected to the sound. ([#82](https://github.com/dawai-app/dawai/pull/82))
 - For building dawai: the look check now stops at once, with the reason, when its browser can't open. ([#84](https://github.com/dawai-app/dawai/pull/84))
 - For building dawai: ./check shows how long each step really took, as well as how much counts against the limit. ([#19](https://github.com/dawai-app/dawai/pull/19))
 - The Song, Clips and Sound views have the new look, showing made-up songs until the core is ready. ([#74](https://github.com/dawai-app/dawai/pull/74))
