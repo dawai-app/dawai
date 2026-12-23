@@ -306,8 +306,8 @@ impl<const V: usize> State<V> {
                 continue;
             }
             // The next one that isn't there yet.
-            let after = (0..8).map(|k| (self.turn[v] + k) % 8);
-            if let Some(j) = after.into_iter().find(|j| self.scale[*j].0[v] != want) {
+            let mut after = (0..8).map(|k| (self.turn[v] + k) % 8);
+            if let Some(j) = after.find(|j| self.scale[*j].0[v] != want) {
                 self.turn[v] = j;
                 self.next[j].0[v] = want;
                 self.turned.0[v] = step;
