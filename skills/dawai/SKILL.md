@@ -83,6 +83,15 @@ Turn a few things at once, on the next line of every four bars:
 
 Sounds are built from nodes, the way a modular synth is. `find` with `{"for": []}` lists them all, and with `{"for": ["kick", "notes"]}` it gives the settings of those two. Look a node up before you use it for the first time.
 
+**First take apart what's asked for,** whatever it is:
+
+- **What makes the sound?** A tone at the pitch of the note, noise, a recording, or several at once.
+- **How does it begin and end?** At once or slowly, and by itself or when the note is let go. That's `attack`, `decay`, `sustain` and `release` on the Notes box.
+- **What changes while it sounds?** Its pitch, its brightness or its loudness, once with each note or round and round. Each of those is a connection: see Movement.
+- **What happens to it after that?** Effects, on one part of it or on the whole track.
+
+Then find a node for each answer. When you've built it, ask the person what's off, such as too bright, too short or too steady, and change that one thing.
+
 Add the track, something that makes sound, and its notes in one edit. A new track that nothing sounds on is refused.
 
 ```json
@@ -102,7 +111,7 @@ Add the track, something that makes sound, and its notes in one edit. A new trac
 - If the wrong thing was built, `undo` it, or `remove` the part and add another.
 - A sampler or grains needs a recording. Use one the song has, or build the sound from other nodes.
 
-### Drums
+### Drums, and other short sounds
 
 - **Give each drum a Notes box of its own.** Then each has its own level, and can move other things.
 - **For a drum that ends by itself, such as a `kick` or a recording, set the box's `until` to `The end`.** Otherwise a short note cuts it off after about 20 ms, however long the drum itself is set to ring.
@@ -128,9 +137,10 @@ A sound that never changes gets tiring. A control moves a setting, and does noth
            {"connect": "pad/slow", "to": "pad/filter.cutoff", "by": "+9 st"}]}
 ```
 
-- An `lfo` goes round in time with the song. A `free_lfo` goes at a speed of its own, in Hz. Take that one for vibrato, such as 5 Hz on a saw's `tune` by `+0.2 st`, and for tremolo. Both move a setting as far down as up.
+- **Round and round:** an `lfo` goes round in time with the song. A `free_lfo` goes at a speed of its own, in Hz. Take that one for vibrato, such as 5 Hz on a saw's `tune` by `+0.2 st`, and for tremolo. Both move a setting as far down as up.
 - For anything slower than a few seconds, take `lfo`. A `free_lfo` begins again each time the song starts or loops, so a very slow one never gets far.
-- An `envelope` follows each note, and goes inside the Notes box.
+- **Once with each note:** an `envelope`, inside the Notes box. On a `tune` it bends the pitch, on a `cutoff` it opens the sound and closes it again, and on a source's `level` it shapes that source alone: `{"connect": "pad/envelope", "to": "pad/low.tune", "by": "+12 st"}`. A `by` below 0 goes the other way.
+- **As fast as a tone:** where `find` says "A sound can move it", another source can move that setting. That doesn't sound like a movement but like a new tone, often a harsh one. The reply says how to stop hearing that source by itself.
 - For something that happens at some bars only, give it a track of its own, with clips only there.
 - Several controls can move one setting. They add up, so an envelope can open a filter on each note while an LFO moves it slowly.
 - **A macro is one knob for the person to play with.** Give it a name that says what it does, and connect it to a few settings that change the sound clearly together: `{"add": "macro", "name": "Bite"}`, then `{"connect": "bite", "to": "pad/filter.cutoff", "by": "+24 st"}`. It starts at 0, where it changes nothing, so tell the person it's there and what it does. If the song has macros already, look first whether one of them does it.
@@ -172,7 +182,7 @@ Rules of thumb, for when you have nothing better to go on. What the person wants
 |---|---|
 | darker, warmer, further away | a lower cutoff, or lower notes |
 | brighter, closer | a higher cutoff |
-| deep, subby | low notes, or a low `tune` on a drum, and little above them: a lower cutoff |
+| deep, subby | low notes, and little above them: a lower cutoff |
 | a long release, a long tail | for a drum, a longer ring on the drum itself, with `until` at `The end`: the box's `release` doesn't make it longer then. For anything else, a longer `release` on the Notes box |
 | wider | two sources that differ a little, each with a `level` after it, one panned left and one right. If they're only tuned apart, both stay in the middle |
 | tighter | shorter notes, a shorter `release`, or a drum that rings less |
