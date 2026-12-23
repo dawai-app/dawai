@@ -18,6 +18,7 @@ struct Pending {
     /// removed and brought back isn't set on the one before.
     on: Vec<u64>,
     /// Whether any of it can bring in or start to use a recording. Most changes can't, however large they are.
+    /// Worked out once, so `facts` can't get more later.
     uses_recordings: bool,
 }
 
