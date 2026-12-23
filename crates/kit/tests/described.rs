@@ -160,11 +160,14 @@ fn each_setting_reaches_the_node_as_its_unit_says() {
     let def = find("all_parts").unwrap();
     let mut runner = (def.one)(SampleRate(48_000.0));
     let cutoff: [Wide<1>; BLOCK] = std::array::from_fn(|i| Wide([100.0 + i as f32 * 100.0]));
-    let from_off = |to| Given::moving(Wide([-60.0]), Wide([to]));
+    let from_off = |to| {
+        let [from, to] = [-60.0, to].map(|x| def.setting("loud").unwrap().gets(Wide([x])));
+        Given::moving(from, to)
+    };
     let given = [
         Given {
             every: Some(&cutoff),
-            ..Given::still(1.0)
+            ..Given::still(Wide::ONE)
         },
         from_off(0.0),
         from_off(-60.0),
@@ -197,7 +200,7 @@ fn each_setting_reaches_the_node_as_its_unit_says() {
         &mut io,
     );
 
-    // A level slides as a multiplier, from real silence.
+    // A level is a multiplier, and its lowest is real silence.
     assert_eq!(
         (io.sound[0].left, io.sound[15].left, io.sound[31].left),
         (Wide([1.0 / 32.0]), Wide([0.5]), Wide([1.0]))

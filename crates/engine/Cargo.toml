@@ -5,6 +5,7 @@ edition.workspace = true
 [dependencies]
 kit = { path = "../kit" }
 time = { path = "../time" }
+rtrb = "0.3"
 
 [dev-dependencies]
 nodes = { path = "../nodes" }
