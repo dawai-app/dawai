@@ -134,8 +134,9 @@ test("opening a track: four bars, from the one that's playing or the clip it's o
 });
 
 test("an agent changes the song: the lines move, and the view stays", () => {
-  const line = new Timeline(song(40), 0), before = line.bars();
+  const line = new Timeline(song(40), 0);
   line.show(20, 52);
+  assert.deepEqual(bars(line), [6, 7, 8, 9, 10, 11, 12, 13]); // asked for before the change, so they're kept
   line.song = { bars: 40, time: sevens.time };
   assert.deepEqual([view(line), bars(line)], [[20, 52], [6, 7, 8, 9, 10, 11, 12, 13, 14]]);
   line.song = { bars: 2, time: sevens.time }; // now shorter than what's being looked at
@@ -145,5 +146,4 @@ test("an agent changes the song: the lines move, and the view stays", () => {
   line.whole();
   line.song = song(40);
   assert.deepEqual(view(line), [0, 192], "all of it is still all of it");
-  assert.notEqual(line.bars(), before);
 });
