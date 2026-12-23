@@ -104,8 +104,10 @@ fn a_setting_slides_from_the_exact_sample() {
     for at in [10_000, 10_007, 10_031] {
         let asks = [change(9_000, plan(900.0), When::At(at as i64))];
         let heard = play_on(plan(300.0), START, &asks, 20_000);
+        // A slide begins with the block it's in, so that it ends on time.
+        let block = at - at % kit::BLOCK;
         assert!(
-            heard[..at].iter().all(|x| (x[0] - 300.0).abs() < 0.01),
+            heard[..block].iter().all(|x| (x[0] - 300.0).abs() < 0.01),
             "{at}"
         );
         assert!(heard[at + SETTLED..].iter().all(|x| x[0] == 900.0));
@@ -187,13 +189,11 @@ fn a_knob_that_a_fast_cable_moves_too_does_not_jump() {
         let steps = heard[range].windows(2).map(|w| (w[1][0] - w[0][0]).abs());
         steps.fold(0.0, f32::max)
     };
-    // From 0.1 to 0.2 in 240 samples, on top of what the cable does.
+    // The cable adds up to 12 dB, so the knob's step is at most from 0.4 to 0.8, in 240 samples. That's on top of what the
+    // cable does by itself. A jump would be 0.1 or more in one.
     let calm = step(2_000..9_000).max(step(12_000..19_000));
-    assert!(
-        step(9_900..10_500) < calm + 0.001,
-        "{}",
-        step(9_900..10_500)
-    );
+    let turned = step(9_900..10_500);
+    assert!(turned < calm + 0.4 / 240.0, "{turned} after {calm}");
 }
 
 #[test]
@@ -219,4 +219,24 @@ fn a_new_tempo_goes_on_from_the_tick_it_has_got_to() {
         .filter(|&at| at < 60_000)
         .collect();
     assert_eq!(clicks, all);
+}
+
+#[test]
+fn a_plan_can_come_anywhere_around_the_moment_the_song_goes_back() {
+    let (w, out) = song();
+    // It goes back on sample 19_425, and every 14_425 after that.
+    let round = Start {
+        at: Ticks(0),
+        round: Some((Ticks(200), Ticks(777))),
+    };
+    let whole = play_on(w.clone().plan(tempo(120.0), out), round, &[], 24_000);
+    for at in 19_425 - 40..19_425 + 40 {
+        let asks = [change(
+            15_000,
+            w.clone().plan(tempo(120.0), out),
+            When::At(at),
+        )];
+        let heard = play_on(w.clone().plan(tempo(120.0), out), round, &asks, 24_000);
+        assert!(heard == whole, "taken on {at}");
+    }
 }

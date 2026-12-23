@@ -85,7 +85,7 @@ fn begin_and_end(sounds: &mut Vec<(Note, i64)>, notes: &[Note], from: i64, to: i
 #[test]
 fn random_edits_leave_what_a_plain_calculation_says() {
     for seed in 1..=60 {
-        let mut luck = Luck(seed * 0x9E37_79B9_7F4A_7C15);
+        let mut luck = Luck(0x9E37_79B9_7F4A_7C15_u64.wrapping_mul(seed));
         let mut notes: Vec<_> = (0..25).map(|_| some_note(&mut luck)).collect();
         edit(&mut notes, &mut luck);
         let (mut x, mut more) = (500.0, 0);

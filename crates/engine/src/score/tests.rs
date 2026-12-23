@@ -136,6 +136,7 @@ fn every_note_begins_once_each_time_round_and_in_its_place() {
             let first = block * BLOCK as i64;
             let place = course.block(first, &time);
             play(&score, &place, &time, |event| match event {
+                Event::Turns(_) => unreachable!("there is only one plan"),
                 Event::Back(at) => backs.push(first + at as i64),
                 Event::Begins(b) => {
                     assert!(b.sample < BLOCK);

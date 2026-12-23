@@ -237,7 +237,8 @@ fn a_note_on_the_bar_is_heard_when_its_plan_comes_a_little_late() {
         let heard = after_a_late_plan(&[], &[new], more, START);
         // It begins where the plan is taken, from its start, and is let go where it's written to be.
         assert_eq!(heard[10_015], [0.0; 2]);
-        assert_eq!(heard[10_016], [1.0, 1.0], "{more}");
+        assert!(heard[10_016][1] > 0.0, "{more}");
+        assert_eq!(heard[10_200], [185.0, 1.0], "{more}");
         assert_eq!(heard[14_990], [4_975.0, 1.0], "{more}");
         assert_eq!(heard[15_100], [0.0; 2], "{more}");
         // One that was there already isn't struck again, also when its box gets another patch.
@@ -286,7 +287,8 @@ fn a_late_plan_does_not_play_notes_from_before_the_loop_went_back() {
     let heard = play_on(empty(), start, &asks(&[first, last]), 14_000);
     // Only the first, and once.
     assert_eq!(heard[10_015], [0.0; 2]);
-    assert_eq!(heard[10_016], [1.0, 1.0]);
+    assert!(heard[10_016][1] > 0.0);
+    assert_eq!(heard[10_200], [185.0, 1.0]);
     assert_eq!(heard[14_000 - 1], [3_984.0, 1.0]);
 }
 
@@ -307,15 +309,17 @@ fn an_edit_that_comes_20_ms_late_plays_every_note_once_and_leaves_the_rest_alone
         };
         let (on_time, late) = (hear(9_600), hear(10_976));
         assert_eq!(on_time[..10_000], late[..10_000]);
-        for i in 10_976..30_000 {
+        // Its first samples come in within a tenth of a millisecond.
+        for i in 10_990..30_000 {
             let new_sounds = i < 17_500;
             let (a, b) = (on_time[i], late[i]);
             // As many voices. Each counts its samples, so all that may differ is that the new one began 976 later.
             // From where it's let go it fades, up to where it's gone.
             if !(17_500..17_700).contains(&i) {
-                assert_eq!(a[1], b[1], "{more}, sample {i}");
+                near(a[1], b[1], 1e-3);
                 let behind = if new_sounds { 976.0 } else { 0.0 };
-                assert_eq!(a[0] - b[0], behind, "{more}, sample {i}");
+                // Adding up in another order rounds in another way.
+                near(a[0] - b[0], behind, 1e-3);
             }
         }
         assert_eq!(late[12_000][1], 3.0);

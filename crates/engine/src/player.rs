@@ -65,9 +65,6 @@ impl Player {
             blocks.map(place).collect()
         });
         let places = places.collect();
-        for (_, gate) in &mut ready.gates {
-            gate.begin();
-        }
         let player = Player {
             number: 0,
             before: None,
@@ -114,6 +111,7 @@ impl Player {
 
     /// Takes in everything that has been asked for.
     fn hear(&mut self) {
+        let first = self.played == 0;
         while let Ok(ask) = self.line.asks.pop() {
             match ask {
                 Ask::Shut(cable, shut) => {
@@ -134,6 +132,13 @@ impl Player {
                 // The other end never has more on their way than there's room for.
                 Ask::Change(swap) => self.waiting.push_back(swap),
             }
+        }
+        if first {
+            // Nothing has been heard yet, so nothing fades.
+            self.ready
+                .gates
+                .iter_mut()
+                .for_each(|(_, gate)| gate.begin());
         }
     }
 

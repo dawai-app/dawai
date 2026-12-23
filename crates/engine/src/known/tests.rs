@@ -115,7 +115,9 @@ fn what_a_patch_is_made_of_makes_a_new_box() {
         |song| song.nodes[0].holds[1] = node(3, "level"),
         |song| song.nodes[0].holds[1].on = false,
         |song| song.nodes[0].on = false,
-        |song| drop(song.cables.remove(0)),
+        |song| {
+            song.cables.remove(0);
+        },
         |song| song.cables[0].to = NodeId(1),
         |song| song.cables[2].into = Goes::Setting("resonance", 30.0),
         |song| song.nodes[0].holds[0].list.push(entry(3, None)),
@@ -157,7 +159,9 @@ fn only_what_moves_a_setting_in_a_box_at_every_sample_needs_new_room() {
 
 #[test]
 fn outside_a_box_only_the_kind_and_the_switch_count() {
-    let cut = |song: &mut Song| drop(song.cables.pop());
+    let cut = |song: &mut Song| {
+        song.cables.pop();
+    };
     assert_eq!(after(cut), ALL);
     let off = |song: &mut Song| song.nodes[1].on = false;
     assert_eq!(after(off), [1, 6]);

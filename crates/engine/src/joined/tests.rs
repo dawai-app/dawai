@@ -214,10 +214,10 @@ fn a_change_of_an_amount_and_a_cable_is_one_new_patch() {
 
 #[test]
 fn what_leaves_makes_nothing_later() {
-    let delays = SampleRate(48_000.0).samples(find("compressor").unwrap().delays);
+    let delays = SampleRate(48_000.0).samples(find("limiter").unwrap().delays);
     assert!(delays > 0);
     let mut with = song();
-    with.nodes[1] = node(3, "compressor");
+    with.nodes[1] = node(3, "limiter");
     let mut before = with.after(&mut Described::default());
     let late = |of: &Described, id: u64| {
         let i = (0..of.each.len()).find(|&i| of.nodes.all[i].id.0 == id && !of.each[i].leaves);

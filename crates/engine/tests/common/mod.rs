@@ -552,7 +552,7 @@ pub fn play_on(plan: Plan, start: Start, asks: &[Ask], samples: usize) -> Vec<[f
     let (mut player, mut remote) = Player::new(Ready::new(plan, RATE).unwrap(), start).unwrap();
     let mut sound = vec![[0.0; 2]; samples];
     let mut played = 0;
-    let mut fill = |player: &mut Player, sound: &mut [[f32; 2]]| {
+    let fill = |player: &mut Player, sound: &mut [[f32; 2]]| {
         let before = kit::CountMemory::uses();
         player.fill(sound);
         assert_eq!(before, kit::CountMemory::uses(), "it reserves or frees");

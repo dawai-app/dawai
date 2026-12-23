@@ -293,15 +293,21 @@ impl Course {
 
     /// The first tick that's on or after a sample, going round as the blocks do. Before the start it's the start.
     pub fn tick(&self, played: i64, time: &TimeMap) -> Ticks {
+        let tick = self.tick_in_pass(played, time);
+        match &self.round {
+            // It's past this time round's last tick, so the next one is where it goes back to.
+            Some(round) if tick >= round.to => round.from,
+            _ => tick,
+        }
+    }
+
+    /// The same, but past this time round's last tick it's where the round ends.
+    fn tick_in_pass(&self, played: i64, time: &TimeMap) -> Ticks {
         let played = played.max(self.began);
         let pass = self.pass(played);
         let (lowest, highest) = pass.ticks;
-        let tick = time.first_tick(pass.song(played), self.rate).max(lowest);
-        match &self.round {
-            // It's past this time round's last tick, so the next one is where it goes back to.
-            Some(round) if tick >= highest => round.from,
-            _ => tick,
-        }
+        let tick = time.first_tick(pass.song(played), self.rate);
+        tick.clamp(lowest, highest)
     }
 
     fn stretch(&self, pass: &Pass, from: i64, until: i64, played: i64, time: &TimeMap) -> Stretch {
@@ -403,8 +409,9 @@ impl Way {
         let then = tempo.then(|| self.now.go_on(at, time.was, time.now));
         self.turn = Some(Turn {
             at,
-            tick: self.now.tick(at, time.was),
-            since: self.now.tick(since, time.was),
+            // In what goes round, the last samples after its last tick still belong to its end, and not to its start.
+            tick: self.now.tick_in_pass(at, time.was),
+            since: self.now.tick_in_pass(since, time.was),
             // What goes round can be too short at the new tempo. Then it goes on without going round.
             then: then.map(|then| then.unwrap_or_else(|_| self.now.once(at, time))),
         });
