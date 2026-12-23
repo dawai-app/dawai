@@ -18,7 +18,7 @@ One colour stands outside them: **red**, for recording, clipping and failure. A 
 ## Everything else
 
 - **Ground:** dark bottle green, with clips like printed labels: flat, square, no shine or shadow. Only things that float have a shadow.
-- **Tracks** get 12 colours in turn, then they repeat. The first eight are the easiest to tell apart.
+- **Tracks** get 12 colours. A new track or a copy takes the first colour no other track has, and when all are used they repeat in turn. The first eight are the easiest to tell apart.
 - **Lettering:** Archivo, which comes with the app. 13 for most things, 12 for values and notes, 14 and wide for track names, 22 for the song's position. Nothing is smaller than 12.
 - **One bright button** in each area. Selected is only a little lighter than the rest.
 - **Off, stopped, undone, missing and failed are said in words.** Never by colour or striking through alone.
@@ -28,6 +28,11 @@ One colour stands outside them: **red**, for recording, clipping and failure. A 
 - **Filled or hollow shape:** in the top bar, filled is working now, and hollow is here: heard from in the last ten minutes, or with something waiting or running. In lists they're all filled.
 - **Tempo, signature and key** are one button in the top bar. When it's narrow it shows only the tempo, and its panel still has all three.
 - **Names in the top bar** open a panel about that person. When there's little room they give way before any button does, into "2 more".
+- **Notices** are at the bottom, in the middle, one at a time, and say what happened with one or two buttons. They go after ten seconds, but not while pointed at or reached by keyboard, and never take the keyboard's place. When something failed, the notice stays until it's closed.
+- **A refusal** is said where the person did it, and stays until it's closed. With several causes it shows three, each with "Show it", then "and 3 more".
+- **Lists that change by themselves** hold still while they're used. A row that's gone stays, dim, and says "No longer waiting". New ones wait behind "3 new" in the heading. Leaving the list, or ten seconds without a move, lets them in.
+- **Held:** a knob a hand has taken from the song says "Held", with the way back under it: "Back to 35 %" or "Back to automation".
+- **Menus** open with a right-click or Cmd Enter.
 - **Sizes:** at least 24 px to press, except notes and points in an editor, which the keyboard reaches too.
 - **Between controls:** 4, 8, 12, 16 or 24 px.
 
@@ -42,6 +47,11 @@ Made with those controls in [app/views](../app/views/window.tsx), with made-up s
 - **Clips:** names stay at the top, rows at the left, and stops and levels at the bottom, however far it scrolls.
 - **Sound:** cables from the selected track's macros are bright, the others faint. Pointing at a macro, or reaching it by keyboard, brings out everything it moves, also through other macros, and fades the rest. Selected is a pale bar beside the track.
 - **Bars can differ in length.** The lines, numbers and position follow the song's own bars. Every fourth bar since the last change of signature has the strongest line. The next 8 bars are drawn equally wide, whatever their length.
+- **A ramp in the next 8 bars** is as long as it takes. When it goes on past them, its end is open.
+- **A waiting change in a track's lane** is a dashed line with who asked for it, or how many when several land together.
+- **Stop** under a track says "Stops next bar" with a dashed edge until it does, then "Stopped".
+- **Opening a clip without launching it:** Option-click, Option Enter, or its menu.
+- **"Keep what I'm hearing"** is one press. The notice says which bars, with Undo and Change.
 - **Drums** are edited as steps, everything else as notes.
 - **Soloing** makes the other tracks look silent. The top bar says "Only Kick is heard", with "Clear solo".
 - **A launched clip that can't be heard** isn't lit. Its line still moves, and it says "Muted" or "Not soloed".
@@ -62,7 +72,7 @@ Made with those controls in [app/views](../app/views/window.tsx), with made-up s
 
 ![Song](look/song.png)
 ![A track open in Song](look/track-open.png)
-![Clips](look/clips.png)
+![Clips, played live](look/clips.png)
 ![Sound](look/sound.png)
 ![The sound has stopped](look/sound-stopped.png)
 

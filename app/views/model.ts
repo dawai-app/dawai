@@ -1,6 +1,6 @@
 // What the three views need to be drawn, in plain words. They own none of it: whoever connects them to the core turns
 // the song into this, and turns `Act` into the same actions agents send.
-import type { Meter, Note, Person } from "../look/index.ts";
+import type { Message, Meter, Note, Person } from "../look/index.ts";
 import type { TimeMap } from "../time/map.ts";
 
 export interface Clip { name: string; beats: number; notes: Note[]; problem?: string; loading?: boolean; note?: string; bar?: { length: number; beat: number } } // `bar`: 4/4 without it
@@ -31,8 +31,8 @@ export interface Track {
   fills: { from: number; beats: number; rate: 0 | 1 | 2 | 3 }[];
 }
 
-export interface Macro extends Setting { id: string; moves: { track: string; node: number }[]; movesMacros: string[]; ramp?: { to: number; text: string } }
-export interface Change { id: string; who: Person; text: string; track?: string; bar: number } // about to land, counted in bars from now
+export interface Macro extends Setting { id: string; moves: { track: string; node: number }[]; movesMacros: string[]; ramp?: { to: number; text: string }; held?: string } // `held`: what letting go goes back to, "35 %" or "automation"
+export interface Change { id: string; who: Person; text: string; track?: string; bar: number; long?: number } // about to land, counted in bars from now. `long`: it takes that many, such as a ramp
 export interface Event { id: string; who: Person; text: string; when: string; edit: boolean; undone?: string }
 export interface Player { id: string; who: Person; text: string; when: string; running: boolean }
 
@@ -51,6 +51,9 @@ export interface Song {
   players: Player[];
   people: Person[];
 }
+
+/** A notice at the bottom of the window. `kept`: it's about "Keep what I'm hearing", so it can be changed too. */
+export interface Said extends Message { kept?: boolean }
 
 /** What moves on every frame. Read from here while drawing, never through React. */
 export interface Now {
@@ -81,7 +84,8 @@ export interface Act {
   undo: (event: string) => void;
   player: (id: string) => void;
   stopAgents: () => void;
-  keep: (bars: number) => void;
+  giveBack: (macro: string) => void; // stop holding it
+  keep: (bars?: number) => void; // without a number, the core says how many
   addTrack: () => void;
   startSound: () => void; // after it stopped
 }

@@ -1,7 +1,7 @@
 // Song, Clips and Sound: three ways to draw one song. None of them keeps anything about it.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
-  Blank, Box, Button, Cable, ClipTile, Drawing, Launch, Level, Mute, Solo, colours, drawGrid, drawNotes, drawPlayhead, letters, trackPaint, trackVars, useArrows, type Point,
+  Blank, Box, Button, Cable, ClipTile, Drawing, Launch, Level, Mute, Solo, Stop, colours, drawGrid, drawNotes, drawPlayhead, drawWho, letters, trackPaint, trackVars, useArrows, type Person, type Point,
 } from "../look/index.ts";
 import { barAt, barsIn, beatFrom, page, startOf } from "./bars.ts";
 import { Automation, Editor, Fills, Notes, NoteTools, Patch } from "./editor.tsx";
@@ -134,6 +134,22 @@ function drawLane(c: CanvasRenderingContext2D, w: number, h: number, song: Song,
     if (r - l > 28) c.fillText(fit(c, p.clip.name, r - l - 12), l + 7, 15);
     c.restore();
   }
+  const landing = new Map<number, Person[]>();
+  for (const change of song.coming) {
+    if (change.track !== t.id) continue;
+    const b = startOf(song, barAt(song, at) + Math.ceil(change.bar));
+    if (b >= from && b <= to) landing.set(b, [...(landing.get(b) ?? []), change.who]);
+  }
+  for (const b of landing.keys()) {
+    c.strokeStyle = colours.ink;
+    c.lineWidth = 1.5;
+    c.setLineDash([3, 3]);
+    c.beginPath();
+    c.moveTo(x(b), 0);
+    c.lineTo(x(b), h);
+    c.stroke();
+    c.setLineDash([]);
+  }
   if (away) {
     // What's playing instead, from the playhead on.
     const name = t.launched === "stopped" ? "Stopped" : `${t.clips[t.launched as number]?.name ?? ""}, from Clips`;
@@ -146,19 +162,7 @@ function drawLane(c: CanvasRenderingContext2D, w: number, h: number, song: Song,
     c.fillStyle = silent ? colours.ink : colours.dark;
     c.fillText(name, left + 9, h / 2 + 4);
   }
-  for (const change of song.coming) {
-    if (change.track !== t.id) continue;
-    const b = startOf(song, barAt(song, at) + Math.ceil(change.bar));
-    if (b < from || b > to) continue;
-    c.strokeStyle = colours.ink;
-    c.lineWidth = 1.5;
-    c.setLineDash([3, 3]);
-    c.beginPath();
-    c.moveTo(x(b), 0);
-    c.lineTo(x(b), h);
-    c.stroke();
-    c.setLineDash([]);
-  }
+  for (const [b, who] of landing) drawWho(c, who.length > 1 ? who.length : who[0]!, Math.max(9, Math.min(w - 9, x(b))), h - 9);
   drawPlayhead(c, x(at), 0, h);
 }
 
@@ -179,15 +183,16 @@ export function ClipsView(p: ViewProps & { openSlot: number; onSlot: (slot: numb
         </div>
         <div className="grid" role="group" aria-label="Clips" {...arrows}>
           {Array.from({ length: rows }, (_, r) => song.tracks.map((t) => {
-            const c = t.clips[r], waits = t.waiting?.slot === r;
+            const c = t.clips[r], waits = t.waiting?.slot === r, show = () => { onSelect(t.id); p.onSlot(r); };
             return <ClipTile key={t.id + r} name={c?.name} track={t.colour} trackName={t.name} notes={c?.notes} length={c?.beats} pitches={c && pitches(t, c.notes)} loading={c?.loading} problem={c?.problem} note={c?.note}
               playing={t.launched === r} unheard={unheard(t)} at={() => (c ? now.clipAt(t, c) : 0)} open={selected === t.id && openSlot === r}
               waiting={waits ? t.waiting : t.waiting?.slot === "stop" && t.launched === r ? t.waiting : undefined}
-              onPress={() => { onSelect(t.id); p.onSlot(r); if (c) act.launch(t.id, r); }} />;
+              onPress={() => { onSelect(t.id); p.onSlot(r); if (c) act.launch(t.id, r); }} onOpen={c && show}
+              menu={c && [{ name: "Launch", keys: "↩", onPress: () => { show(); act.launch(t.id, r); } }, { name: "Open without launching", keys: "⌥↩", onPress: show }]} />;
           }))}
         </div>
         <div className="corner stop"><Button small onPress={() => act.launchRow("stop")}>Stop all</Button></div>
-        <div className="stops">{song.tracks.map((t) => <Button key={t.id} small label={`Stop ${t.name}`} onPress={() => act.launch(t.id, "stop")}>Stop</Button>)}</div>
+        <div className="stops">{song.tracks.map((t) => <Stop key={t.id} track={t.name} waiting={t.waiting?.slot === "stop" ? t.waiting : undefined} stopped={t.launched === "stopped"} onPress={() => act.launch(t.id, "stop")} />)}</div>
         <div className="corner foot" />
         <div className="strips">{song.tracks.map((t) => <Strip key={t.id} {...{ song, now, act }} track={t} />)}</div>
       </div>

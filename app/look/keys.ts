@@ -24,11 +24,13 @@ export const keys: Record<string, Key[]> = {
     { keys: "Home, End", does: "All the way down, all the way up" },
     { keys: "Enter", does: "Type a value" },
     { keys: "Delete", does: "Back to where it started. Double-click does the same" },
+    { keys: "Cmd Enter", does: "Its menu. Right-click does the same" },
   ],
   "Grids, lists and tabs": [
     { keys: "Arrows", does: "Move to the next one. In a list, right goes to a row's buttons" },
     { keys: "Home, End", does: "The first, the last. In a grid, of that row" },
     { keys: "Enter", does: "Launch a clip, open a row" },
+    { keys: "Option Enter", does: "Open a clip without launching it. Option-click does the same" },
     { keys: "T", does: "Try the sound, in the list of sounds" },
   ],
   "The ruler, above the song": [

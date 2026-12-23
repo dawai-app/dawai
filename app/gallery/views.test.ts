@@ -324,3 +324,92 @@ test("when the sound stops: nothing looks like it plays, nothing changes, and it
   await page.getByText("Starting the sound again").waitFor();
   assert.deepEqual(faults, []);
 });
+
+const place = (page: Page) => page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent ?? "");
+type Agent = { agent: (f: (song: Song) => Partial<Song>) => void };
+
+test("Keep: one press, a notice that can change it, and the keyboard comes back", async () => {
+  const { page, faults } = await open("view=Clips&state=live");
+  await page.getByRole("button", { name: "Keep what I’m hearing" }).press("Enter");
+  assert.equal(await place(page), "Keep what I’m hearing", "a notice never takes the keyboard");
+  await page.getByRole("button", { name: "Change how much was kept" }).press("Enter");
+  const box = page.getByRole("dialog", { name: "Change how much was kept" });
+  await box.waitFor();
+  assert.equal(await page.getByText(/^Put the last/).count(), 0, "the notice has gone");
+  assert.equal(await place(page), "4 bars");
+  await page.keyboard.press("Escape");
+  await page.waitForFunction(() => document.activeElement?.textContent === "Keep what I’m hearing");
+  assert.equal(await page.locator(":popover-open").count(), 0);
+  assert.deepEqual(faults, []);
+});
+
+test("a notice goes after ten seconds, but not while it has the keyboard, and never when something failed", async () => {
+  const { page } = await open("view=Clips"), notice = page.getByText(/^Put the last/), keep = page.getByRole("button", { name: "Keep what I’m hearing" });
+  await page.clock.install();
+  await keep.press("Enter");
+  await notice.waitFor();
+  await page.clock.runFor(9000);
+  assert.equal(await notice.count(), 1);
+  await page.getByRole("button", { name: "Undo", exact: true }).last().focus();
+  await page.clock.runFor(30000);
+  assert.equal(await notice.count(), 1, "while it has the keyboard");
+  await keep.focus();
+  await page.clock.runFor(11000);
+  assert.equal(await notice.count(), 0);
+
+  const failed = await open("view=Clips&said=failed");
+  await failed.page.clock.install();
+  await failed.page.clock.runFor(60000);
+  await failed.page.getByRole("button", { name: "Close" }).press("Enter");
+  assert.equal(await failed.page.getByText("couldn’t be exported").count(), 0);
+});
+
+test("a clip: Option Enter, Option-click and its menu open it without launching", async () => {
+  const { page } = await open("view=Clips"), clip = (name: string) => page.locator(".tile", { hasText: name }), waiting = page.locator(".tile", { hasText: "Next bar" }), shown = (name: string) => page.locator(".editor .bar", { hasText: name }).waitFor();
+  await clip("Toms").press("Alt+Enter");
+  await shown("Toms");
+  await clip("Whole phrase").click({ modifiers: ["Alt"] });
+  await shown("Whole phrase");
+  await clip("Stabs").press("ControlOrMeta+Enter");
+  await page.getByRole("menuitem", { name: "Open without launching" }).press("Enter");
+  await shown("Stabs");
+  assert.equal(await waiting.count(), 0);
+  await clip("Stabs").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Launch", exact: true }).click();
+  await waiting.waitFor();
+});
+
+test("a macro: its menu starts filling in a ramp, and a held one can be given back", async () => {
+  const { page } = await open("view=Song&state=live"), dirt = page.getByRole("slider", { name: "Dirt" });
+  await dirt.press("ControlOrMeta+Enter");
+  await page.getByRole("menuitem", { name: "Ramp…" }).press("Enter");
+  await page.waitForFunction(() => document.activeElement?.matches(".ramp-box input"));
+  assert.equal(await page.getByRole("combobox", { name: "What to ramp" }).inputValue(), "Dirt");
+  await page.getByRole("button", { name: "Back to 35 %" }).press("Enter");
+  assert.equal(await page.getByRole("slider", { name: "Energy" }).getAttribute("aria-valuetext"), "35 %");
+});
+
+test("a list in use stays still while an agent changes it", async () => {
+  const { page } = await open("view=Song"), list = page.getByRole("list", { name: "About to land" }), rows = () => list.getByRole("listitem").allInnerTexts();
+  const change = () => page.evaluate(() => (window as unknown as Agent).agent((s) => ({ coming: [{ ...s.coming[0]!, id: "new" + s.coming.length, text: "Kick: half time", bar: 1 }, ...s.coming.slice(1)] })));
+  await list.getByRole("button", { name: /^Cancel: Hats/ }).focus();
+  await change();
+  await page.getByRole("button", { name: "1 new in About to land. Show" }).waitFor();
+  assert.match((await rows())[0]!, /No longer waiting/);
+  assert.match(await place(page), /^Cancel: Hats/);
+  await page.keyboard.press("Enter"); // cancelled by the person: also stays, and keeps the keyboard's place
+  await page.waitForFunction(() => document.activeElement?.matches("li"));
+  assert.match((await rows())[1]!, /No longer waiting/);
+  await page.getByRole("button", { name: "Stop agents" }).focus();
+  await page.waitForFunction(() => !document.body.innerText.includes("No longer waiting"));
+  assert.match((await rows())[0]!, /half time/);
+});
+
+test("stopping a track says when, and a stopped one can't be stopped again", async () => {
+  const { page } = await open("view=Clips&state=live");
+  await page.getByRole("button", { name: "Stop Kick" }).press("Enter");
+  assert.equal(await page.getByRole("button", { name: "Stops next bar: Kick, asked for by You" }).innerText(), "Stops next bar");
+  const done = page.getByRole("button", { name: "Stopped Voice" });
+  await done.press("Enter");
+  assert.equal(await done.getAttribute("aria-disabled"), "true");
+});

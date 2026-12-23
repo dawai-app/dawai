@@ -42,6 +42,7 @@
 .launch:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
 .waiting-label { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 24px; padding: 0 8px 0 7px; background: var(--tint, var(--raised)); outline: 1.5px dashed var(--track, var(--ink)); outline-offset: -1.5px; font-size: var(--text-small); font-weight: var(--weight-strong); }
+.waiting-label.lasts { width: 100%; }
 .waiting-label:hover { background: var(--rest, var(--lifted)); }
 .waiting-label:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .waiting-label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

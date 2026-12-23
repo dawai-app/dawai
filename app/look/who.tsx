@@ -1,5 +1,6 @@
 // Shape says who. You are the circle, and each agent gets the next shape when it first connects.
 import type { ReactNode } from "react";
+import { colours, letters } from "./tokens.ts";
 
 export interface Person { name: string; shape: number; is?: "working" | "here" | "quiet" }
 
@@ -14,11 +15,32 @@ const SHAPES = [
   "M.8 1h10.4L7.4 6l3.8 5H.8L4.6 6Z", // hourglass
 ];
 
+const shapeOf = (who: Person) => SHAPES[who.shape === 0 ? 0 : 1 + ((who.shape - 1) % (SHAPES.length - 1))]!;
+
+/** Who, on a canvas: the shape in a dark disc, so it shows on any colour. A number instead, when several land together. */
+export function drawWho(c: CanvasRenderingContext2D, who: Person | number, x: number, y: number) {
+  c.fillStyle = colours.dark;
+  c.beginPath();
+  c.arc(x, y, 8.5, 0, 7);
+  c.fill();
+  c.fillStyle = colours.ink;
+  if (typeof who === "number") {
+    c.font = `${letters.strong} 12px ${letters.font}`;
+    c.fillText(String(who), x - c.measureText(String(who)).width / 2, y + 4);
+    return;
+  }
+  c.save();
+  c.translate(x - 5, y - 5);
+  c.scale(10 / 12, 10 / 12);
+  c.fill(new Path2D(shapeOf(who)));
+  c.restore();
+}
+
 /** The shape alone. Only use it where the name is right beside it, or in the label. */
 export function Mark({ who }: { who: Person }) {
   return (
     <svg className={"mark " + (who.is ?? "working")} viewBox="-1 -1 14 14" aria-hidden>
-      <path d={SHAPES[who.shape === 0 ? 0 : 1 + ((who.shape - 1) % (SHAPES.length - 1))]} />
+      <path d={shapeOf(who)} />
     </svg>
   );
 }
