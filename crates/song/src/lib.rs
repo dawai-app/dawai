@@ -10,6 +10,7 @@
 //! It never names a node. It's told which exist, in [`Nodes`].
 
 mod aside;
+mod few;
 pub mod folders;
 mod history;
 mod id;
@@ -29,9 +30,10 @@ mod song;
 mod value;
 mod words;
 
+pub use few::{Timed, few_points};
 pub use id::Id;
 pub use kinds::{FieldInfo, Hold, If, KINDS, Kind, KindInfo, LONGEST, MODES, Needed, SAMPLE_LISTS};
-pub use nodes::{List, NodeInfo, Nodes, Part, Setting, TrackNodes, Written};
+pub use nodes::{List, NodeInfo, Nodes, Part, Scale, Setting, TrackNodes, Written};
 pub use odd::{Odd, What};
 pub use records::{Fact, Record, Records, Step};
 pub use refusal::{Cause, Refusal, Why};

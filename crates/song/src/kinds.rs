@@ -1,6 +1,6 @@
 //! The one table that says what a song can hold. The rules, the random edits and the window's types
 //! are all made from it.
-use crate::{List, Setting, Value, Written};
+use crate::{List, Scale, Setting, Value, Written};
 use Hold::*;
 use std::fmt;
 use std::sync::LazyLock;
@@ -172,6 +172,7 @@ pub static SAMPLE_LISTS: LazyLock<Vec<List>> = LazyLock::new(|| {
                 of: "in",
                 field: "frames",
             },
+            scale: Scale::Steps,
             start: Some(Value::Whole(0)),
             fast: false,
             amount: None,

@@ -15,6 +15,10 @@ fn setting(
 ) -> Setting {
     Setting {
         id,
+        scale: match holds {
+            Hold::Number { .. } | Hold::Whole { .. } => Scale::Evenly,
+            _ => Scale::Steps,
+        },
         holds,
         start: Some(start.into()),
         fast: false,
@@ -37,6 +41,7 @@ fn recording(id: &'static str) -> Setting {
     Setting {
         id,
         holds: Hold::Recording,
+        scale: Scale::Steps,
         start: None,
         fast: false,
         amount: None,

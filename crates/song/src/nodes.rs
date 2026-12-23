@@ -87,6 +87,8 @@ pub struct Setting {
     pub id: &'static str,
     /// Any [`Hold`] that doesn't depend on another field.
     pub holds: Hold,
+    /// How a line in a curve goes from one value to the next.
+    pub scale: Scale,
     /// What it is until someone sets it. Nothing, for a sample that isn't chosen yet.
     pub start: Option<Value>,
     /// Whether a sound can move it. A control can move any that has an `amount`.
@@ -97,6 +99,18 @@ pub struct Setting {
     pub written: Written,
     /// How a cable's amount is written, such as `+7 st`.
     pub amount_written: Written,
+}
+
+/// How a setting's values lie between the ends of its range.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Scale {
+    /// Halfway from 1 to 100 is about 50. A whole number goes in steps.
+    #[default]
+    Evenly,
+    /// Halfway from 1 to 100 is 10. The range has to start above 0.
+    ByTimes,
+    /// There's nothing between two values: it can only be set. A choice, a switch or a pitch.
+    Steps,
 }
 
 /// How a number is put in words. It's handed over, because the song doesn't know the units.
@@ -277,6 +291,9 @@ impl Setting {
             if let Some(Hold::Number { low, high }) = hold {
                 (*low, *high) = (rounded(*low), rounded(*high));
             }
+        }
+        if let (Scale::ByTimes, Hold::Number { low, .. }) = (self.scale, &self.holds) {
+            assert!(*low > 0.0, "{} goes by times, so it can't start at 0", self.id);
         }
         if let Some(Value::Number(x)) = &mut self.start {
             *x = rounded(*x);

@@ -1,6 +1,6 @@
 //! Which nodes exist, for the song.
 use kit::describe::{self, Def, Gives, Input, Moves, Runs, Unit};
-use song::{Hold, List, NodeInfo, Nodes, Setting, TrackNodes, Value, Written};
+use song::{Hold, List, NodeInfo, Nodes, Scale, Setting, TrackNodes, Value, Written};
 use std::sync::Arc;
 
 /// Where the voices of a Notes box leave. It's the box's one input.
@@ -77,6 +77,11 @@ fn setting(s: &'static describe::Setting) -> Setting {
     Setting {
         id: s.id,
         holds,
+        scale: match s.unit.moves() {
+            Moves::BySemitones | Moves::ByTimes => Scale::ByTimes,
+            Moves::Evenly => Scale::Evenly,
+            Moves::Never => Scale::Steps,
+        },
         start,
         fast: s.fast,
         amount: amount(s),
