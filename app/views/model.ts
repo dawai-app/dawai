@@ -108,9 +108,16 @@ export const sounding = (t: Track, beat: number) => {
   return typeof t.launched === "number" ? t.clips[t.launched] : t.placed.find((p) => beat >= p.from && beat < p.from + p.beats)?.clip;
 };
 
-export function pitches(t: Track, notes: Note[]): [number, number] {
+export function pitches(t: Pick<Track, "rows">, notes: Note[]): [number, number] {
   if (t.rows) return [0, t.rows.length - 1];
-  const all = notes.map((n) => n.pitch), low = Math.min(...all, 60), high = Math.max(...all, low);
-  const spare = Math.max(0, 11 - (high - low)); // never less than an octave, so a drone isn't one fat bar
-  return [low - Math.floor(spare / 2), high + Math.ceil(spare / 2)];
+  let span = spans.get(notes);
+  if (!span) {
+    let low = 60, high = -Infinity;
+    for (const n of notes) { low = Math.min(low, n.pitch); high = Math.max(high, n.pitch); }
+    high = Math.max(high, low);
+    const spare = Math.max(0, 11 - (high - low)); // never less than an octave, so a drone isn't one fat bar
+    spans.set(notes, (span = [low - Math.floor(spare / 2), high + Math.ceil(spare / 2)]));
+  }
+  return span;
 }
+const spans = new WeakMap<Note[], [number, number]>(); // a clip's notes are never changed in place
