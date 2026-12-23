@@ -1,0 +1,269 @@
+//! Notes that a new plan takes away, that are over when it comes, or that it brings too late.
+mod common;
+use common::notes::*;
+use common::*;
+use engine::*;
+use time::*;
+
+const START: Start = Start {
+    at: Ticks(0),
+    round: None,
+};
+
+/// How many samples a note fades for that's taken away.
+const FADE: usize = 240;
+
+fn still(x: f32) -> Set {
+    Set::Still(x)
+}
+
+/// A box in which every voice gives 1, at 120 beats a minute: 25 samples to a tick.
+fn ones(set: &[(&'static str, Set)], patterns: Vec<Pattern>) -> Plan {
+    let mut w = Write::default();
+    let holds = w.notes_box(set);
+    let gives = w.inside(holds, "test_ends", &[("blocks", still(512.0))]);
+    w.chain(&[gives, holds]);
+    w.plays(patterns);
+    w.plan(tempo(120.0), holds)
+}
+
+/// The largest step from one sample to the next.
+fn step(sound: &[[f32; 2]]) -> f32 {
+    let steps = sound.windows(2).map(|two| (two[1][0] - two[0][0]).abs());
+    steps.fold(0.0, f32::max)
+}
+
+#[test]
+fn a_deleted_note_fades_whatever_it_was_doing() {
+    let the_end = [("until", still(1.0)), ("release", still(1.0))];
+    let rings = [("release", still(4_000.0))];
+    // It's deleted on tick 200: once it's over, and while it's still held.
+    for set in [&the_end[..], &rings[..]] {
+        for long in [20, 300] {
+            let hit = || ones(set, once([note(0, long, 60, 100)]));
+            let left = play_on(hit(), START, &[], 9_000);
+            assert!(left[5_500][0] > 0.1, "{long} ticks: nothing rang");
+
+            let asks = [change(4_000, ones(set, once([])), When::At(5_000))];
+            let heard = play_on(hit(), START, &asks, 9_000);
+            assert_eq!(heard[..5_000], left[..5_000], "{long} ticks");
+            assert!(
+                heard[5_000 + FADE..].iter().all(|x| *x == [0.0; 2]),
+                "{long} ticks: it was still heard"
+            );
+            let turned = step(&heard[4_900..5_400]);
+            assert!(
+                turned < 1.2 / FADE as f32,
+                "{long} ticks: a click of {turned}"
+            );
+        }
+    }
+}
+
+#[test]
+fn a_deleted_note_fades_too_where_the_song_goes_back() {
+    let rings = [("release", still(4_000.0))];
+    let round = Start {
+        at: Ticks(0),
+        round: Some((Ticks(0), Ticks(200))),
+    };
+    // It goes back on sample 5,000, right as the plan takes over.
+    let asks = [change(4_000, ones(&rings, once([])), When::At(5_000))];
+    let hit = ones(&rings, once([note(10, 20, 60, 100)]));
+    let heard = play_on(hit, round, &asks, 9_000);
+    assert!(heard[4_999][0] > 0.1);
+    // Its voice began in the middle of a block, and what it had given already can't fade. So it's over up to a block later.
+    let over = 5_000 + FADE + 31;
+    assert!(heard[over..].iter().all(|x| *x == [0.0; 2]));
+    assert!(step(&heard[4_900..5_400]) < 1.2 / FADE as f32);
+}
+
+/// The same notes with one more, far ahead.
+fn and(mut patterns: Vec<Pattern>, at: i64) -> Vec<Pattern> {
+    let last = patterns.last_mut().unwrap();
+    let mut notes = last.notes.to_vec();
+    notes.push(note(at, 10, 90, 100));
+    last.notes = notes.into();
+    patterns
+}
+
+#[test]
+fn a_note_that_is_only_behind_us_goes_on_ringing_as_it_did() {
+    let round = |from, to| Start {
+        at: Ticks(0),
+        round: Some((Ticks(from), Ticks(to))),
+    };
+    let hit = |at, long| once([note(at, long, 60, 100)]);
+    // The clip begins on tick 100, in the middle of its note.
+    let mut trimmed = hit(50, 100);
+    (trimmed[0].from, trimmed[0].into) = (Ticks(100), Ticks(100));
+    let cases = [
+        // What plays, from where, the sample another plan takes over on, and the tick and the sample of the note it adds.
+        ("a hit", hit(0, 100), START, 5_000, (400, 10_000)),
+        ("a trimmed clip", trimmed, START, 5_000, (400, 10_000)),
+        // Going round every 5,000 samples. What rings is from the time round before.
+        ("a loop", hit(100, 50), round(0, 200), 5_600, (190, 9_750)),
+        // It begins on tick 100 each time, but is written before it.
+        (
+            "held into a loop",
+            hit(50, 100),
+            round(100, 300),
+            12_600,
+            (280, 17_000),
+        ),
+    ];
+    let the_end = [("until", still(1.0)), ("release", still(4_000.0))];
+    let rings = [("release", still(4_000.0))];
+    for set in [&the_end[..], &rings[..]] {
+        for (what, plays, start, moment, (tick, sample)) in &cases {
+            let left = play_on(ones(set, plays.clone()), *start, &[], *sample);
+            assert!(left[*moment as usize][0] > 0.1, "{what}: nothing rang");
+            let more = ones(set, and(plays.clone(), *tick));
+            let asks = [change(*moment as usize - 500, more, When::At(*moment))];
+            let heard = play_on(ones(set, plays.clone()), *start, &asks, *sample);
+            assert!(heard == left, "{what}: it sounded otherwise");
+        }
+    }
+}
+
+#[test]
+fn what_a_launch_let_go_rings_out_whatever_plan_comes() {
+    let set = [("release", still(4_000.0))];
+    let old = || ones(&set, once([note(0, 300, 60, 100)]));
+    let new = || once([note(400, 10, 64, 100)]);
+    // Another clip is launched on sample 5,000, and its track's notes don't have the old one any more.
+    let launch = |next: Option<Plan>| {
+        let begins = |remote: &mut Remote| {
+            (remote.change(ones(&set, new()), When::At(5_000), &[0])).unwrap();
+        };
+        let launches: Ask = (4_000, Box::new(begins));
+        let mut asks = vec![launches];
+        asks.extend(next.map(|next| change(5_500, next, When::At(6_000))));
+        play_on(old(), START, &asks, 10_000)
+    };
+    let left = launch(None);
+    assert!(left[8_000][0] > 0.1, "nothing rang");
+    assert!(launch(Some(ones(&set, and(new(), 500)))) == left);
+}
+
+/// A box that says on the right how many voices sound.
+fn counts(play: f32, notes: &[Note]) -> Plan {
+    let mut w = Write::default();
+    let holds = w.notes_box(&[("release", still(1.0)), ("play", still(play))]);
+    let count = w.inside(holds, "test_count_up", &[("on", still(1.0))]);
+    w.chain(&[count, holds]);
+    w.plays(once(notes.iter().copied()));
+    w.plan(tempo(120.0), holds)
+}
+
+/// The first and the last sample that something is heard on.
+fn heard_in(sound: &[[f32; 2]]) -> (i64, i64) {
+    let on = |x: &[f32; 2]| x[1] > 0.5;
+    let first = sound.iter().position(on).expect("nothing was heard");
+    let last = sound.iter().rposition(on).unwrap();
+    (first as i64, last as i64)
+}
+
+/// A voice is let go at the start of one of its blocks, and fades for a millisecond.
+fn near(a: i64, b: i64) -> bool {
+    (a - b).abs() <= 80
+}
+
+#[test]
+fn a_late_note_sounds_as_long_as_it_is_written_or_to_its_end() {
+    // It's written on sample 10,000. How many ticks it lasts, the sample its plan is taken on, and the one it ends on.
+    for (long, taken, ends) in [
+        (40, 10_016, 11_016),
+        (40, 10_976, 11_976), // right before its end
+        (40, 11_008, 12_008), // right after it
+        (40, 12_000, 13_000),
+        (100, 12_000, 14_400), // no more than 50 ms
+        (200, 11_008, 15_000), // there's enough left of it
+    ] {
+        let hit = counts(0.0, &[note(400, long, 60, 100)]);
+        let asks = [change(taken, hit, When::At(9_990))];
+        let heard = play_on(counts(0.0, &[]), START, &asks, 18_000);
+        let (first, last) = heard_in(&heard);
+        assert!(near(first, taken as i64), "{long}: from {first}");
+        assert!(near(last, ends), "{long}, taken on {taken}: to {last}");
+    }
+}
+
+#[test]
+fn only_deleting_a_late_note_cuts_it_short() {
+    let hit = note(400, 40, 60, 100);
+    let far = note(900, 40, 61, 100);
+    let heard_to = |next: &[Note]| {
+        let asks = [
+            change(11_008, counts(0.0, &[hit]), When::At(9_990)),
+            change(11_200, counts(0.0, next), When::At(11_300)),
+        ];
+        heard_in(&play_on(counts(0.0, &[]), START, &asks, 18_000)).1
+    };
+    assert!(near(heard_to(&[hit, far]), 12_008));
+    let deleted = heard_to(&[far]);
+    assert!(
+        (11_300..11_300 + FADE as i64).contains(&deleted),
+        "{deleted}"
+    );
+}
+
+#[test]
+fn a_late_note_leaves_the_next_one_with_its_key_alone() {
+    // The first is written on sample 10,000 and heard from 10,400 to 10,650. The next begins on 10,500, to 13,000.
+    let notes = [note(400, 10, 60, 100), note(420, 100, 60, 100)];
+    for (play, both) in [(0.0, 2.0), (2.0, 1.0)] {
+        let asks = [change(10_400, counts(play, &notes), When::At(9_990))];
+        let heard = play_on(counts(play, &[]), START, &asks, 16_000);
+        let voices = |at: usize| heard[at][1];
+        let sounds = [10_580, 11_500, 12_900, 13_200].map(voices);
+        assert_eq!(sounds, [both, 1.0, 1.0, 0.0], "play {play}");
+    }
+}
+
+#[test]
+fn a_new_tempo_can_come_right_where_the_song_goes_back() {
+    let start = Start {
+        at: Ticks(0),
+        round: Some((Ticks(200), Ticks(600))),
+    };
+    // One is held into what goes round, one begins there, and one is held over its end.
+    let into = note(100, 300, 40, 100);
+    let there = note(200, 100, 41, 100);
+    let over = note(500, 400, 43, 100);
+    let plan = |notes: &[Note], bpm| {
+        let mut w = Write::default();
+        let holds = w.notes_box(&[("release", still(1.0))]);
+        let count = w.inside(holds, "test_count_up", &[("on", still(1.0))]);
+        w.chain(&[count, holds]);
+        w.plays(once(notes.iter().copied()));
+        w.plan(tempo(bpm), holds)
+    };
+    // The last tick is on sample 14,975, and it goes back on 15,000.
+    for at in 14_976..=15_000 {
+        // Samples a tick from there on.
+        for (tick, bpm) in [(50, 60.0), (20, 150.0)] {
+            let all = [into, there, over];
+            let again = at + 400 * tick;
+            let asks = [
+                change(12_000, plan(&all, bpm), When::At(at)),
+                change(
+                    again as usize - 2_000,
+                    plan(&[into, over], bpm),
+                    When::At(again + 1_200),
+                ),
+            ];
+            let heard = play_on(plan(&all, 120.0), start, &asks, again as usize + 3_000);
+            let two = [2.0 * 1_001.0, 2.0];
+            assert_eq!(heard[at as usize + 1_000], two, "at {at}, {bpm}");
+            // The next time round it's all where it should be, and each note is still known.
+            assert_eq!(heard[again as usize + 1_000], two, "at {at}, {bpm}, again");
+            let one = [1_801.0, 1.0];
+            assert_eq!(
+                heard[again as usize + 1_800],
+                one,
+                "at {at}, {bpm}, deleted"
+            );
+        }
+    }
+}

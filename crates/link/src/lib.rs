@@ -25,6 +25,22 @@ use time::Ticks;
 /// Of the messages, as in messages.ts.
 pub const VERSION: u64 = 1;
 
+/// Where agents connect, for a person to copy. The key is in it, so it never prints itself: see [`Debug`](std::fmt::Debug).
+#[derive(Clone)]
+pub struct Address {
+    pub address: String,
+    /// The part of it that nobody should see.
+    pub key: String,
+    /// The key was damaged, so it's another one since dawai started. Agents that knew the old one can't come in with it.
+    pub is_new: bool,
+}
+
+impl std::fmt::Debug for Address {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        f.write_str("Address(not shown)")
+    }
+}
+
 /// What a window needs of the program. Whoever has the song does it.
 pub trait Dawai {
     fn stage(&self) -> &Stage;
@@ -38,4 +54,8 @@ pub trait Dawai {
     fn playback(&self) -> Playback;
     /// Who works on the song, now or before. Windows are told when anyone joins.
     fn people(&self) -> &[Someone];
+    /// Whether an agent that connects can do something to the song. Until then no window offers to connect one.
+    fn agents_can_edit(&self) -> bool;
+    /// Where agents connect, or why they can't.
+    fn address(&self) -> Result<&Address, &str>;
 }

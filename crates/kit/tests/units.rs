@@ -66,7 +66,85 @@ fn how_each_is_written() {
         (&HOLD, 1.0, "on"),
     ] {
         assert_eq!(setting.written(x), words);
+        let read = setting.read(words).unwrap();
+        assert!(
+            (read - f64::from(x)).abs() <= read.abs() * 1e-5,
+            "{words}: {read}"
+        );
+        // As the words for a change have it, and in capitals.
+        assert_eq!(
+            setting.read(&words.replace(' ', "\u{a0}")),
+            Some(read),
+            "{words}"
+        );
+        assert_eq!(setting.read(&words.to_uppercase()), Some(read), "{words}");
     }
+}
+
+#[test]
+fn other_ways_to_write_each() {
+    for (setting, words, x) in [
+        (&CUTOFF, "400", 400.0),
+        (&CUTOFF, "400Hz", 400.0),
+        (&CUTOFF, " 1.23457kHz ", 1234.57),
+        (&CUTOFF, "2k", 2000.0),
+        (&TUNE, "-3", -3.0),
+        (&TUNE, "\u{2212}3 semitones", -3.0),
+        (&LEVEL, "-60 dB", -60.0),
+        (&DEPTH, "35%", 35.0),
+        (&ATTACK, "1.5 seconds", 1500.0),
+        (&ATTACK, "1/4 s", 250.0),
+        (&CYCLE, "1/3 beats", 0.333333),
+        (&CYCLE, "1/16 beats", 0.0625),
+        (&CYCLE, "0.25", 0.25),
+        (&RATIO, "4", 4.0),
+        (&KEY, "60", 60.0),
+        (&KEY, "Db4", 61.0),
+        (&KEY, "D♭4", 61.0),
+        (&KEY, "bb3", 58.0),
+        (&KEY, "b3", 59.0),
+        (&KEY, "Cb4", 59.0),
+        (&KEY, "B#3", 60.0),
+        (&KEY, "F♯-1", 6.0),
+        // Out of range, which isn't for this to say.
+        (&CUTOFF, "1 Hz", 1.0),
+    ] {
+        assert_eq!(setting.read(words), Some(x), "{words}");
+    }
+}
+
+#[test]
+fn what_cannot_be_read_is_not_guessed() {
+    for (setting, words) in [
+        (&CUTOFF, ""),
+        (&CUTOFF, "Hz"),
+        (&CUTOFF, "400 dB"),
+        (&CUTOFF, "400 Hz or so"),
+        (&CUTOFF, "4 400 Hz"),
+        (&CUTOFF, "1/0"),
+        (&CUTOFF, "nan"),
+        (&CUTOFF, "inf"),
+        (&CUTOFF, "off"),
+        (&THRESHOLD, "off"),
+        (&CYCLE, "2 bars"),
+        // To a musician that's a note, and a beat has four of them.
+        (&CYCLE, "1/16"),
+        (&CYCLE, "1/3"),
+        (&RATIO, "4:2"),
+        (&VOICES, "3 voices"),
+        (&KEY, "H2"),
+        (&KEY, "C"),
+        (&KEY, "C##4"),
+        (&KEY, "C999999999999"),
+        (&KEY, "C2000000000"),
+        (&SHAPE, "1"),
+        (&SHAPE, "Sin"),
+        (&HOLD, "yes"),
+    ] {
+        assert_eq!(setting.read(words), None, "{words}");
+    }
+    assert_eq!(setting(Unit::Sample, 0.0, 0.0).read("1"), None);
+    assert_eq!(setting(Unit::Text, 0.0, 0.0).read("1"), None);
 }
 
 #[test]
@@ -84,6 +162,9 @@ fn how_a_cable_moves_each() {
         (&VOICES, 8.0, 3.0, "+3", 11.0, 5.0),
     ] {
         assert_eq!(setting.amount_written(amount).unwrap(), words);
+        for words in [words, words.trim_start_matches(['+', 'x'])] {
+            assert_eq!(setting.read_amount(words), Some(amount.into()), "{words}");
+        }
         let by = setting.amount(amount).unwrap();
         let Wide([moved_up, moved_down, still]) = setting.moved(set, Wide([by, -by, 0.0]));
         assert!((moved_up / up - 1.0).abs() < 1e-5, "{words}: {moved_up}");
@@ -167,4 +248,28 @@ fn a_wrong_value_is_told_in_words() {
         "it is one of Sine, Saw, Square, counted from 0, not 3"
     );
     assert!(CYCLE.check(f32::NAN).is_err());
+}
+
+#[test]
+fn an_amount_that_cannot_be_read_is_not_guessed() {
+    for (setting, words) in [
+        (&CUTOFF, "x2"),
+        (&CUTOFF, "+400 Hz"),
+        (&ATTACK, "+20 ms"),
+        (&LEVEL, "off"),
+        (&KEY, "+7"),
+        // In Hz, or in semitones?
+        (&CUTOFF, "100"),
+        (&CUTOFF, "+100"),
+        // Longer, or half as long?
+        (&ATTACK, "+0.5"),
+        (&CYCLE, "+2"),
+        (&RATIO, "x+2"),
+        (&HOLD, "on"),
+    ] {
+        assert_eq!(setting.read_amount(words), None, "{words}");
+    }
+    assert_eq!(ATTACK.read_amount("X\u{a0}1.5"), Some(1.5));
+    assert_eq!(ATTACK.read_amount("2"), Some(2.0));
+    assert_eq!(TUNE.read_amount("+7"), Some(7.0));
 }

@@ -69,6 +69,13 @@ test("a part that's switched off needn't be reached, but has to be readable", as
   assert.match(await says(off("#ccc")), /contrast.*: <div style/);
 });
 
+test("text that only holds the keyboard's place needn't be reached, but a button can't call itself that", async () => {
+  assert.equal(await says(`<div tabindex="-1" data-read style="height: 30px">Three steps</div>`), "");
+  assert.match(await says(`<div tabindex="-1" data-read role="button">Press</div>`), /^Tab never reaches: <div/);
+  assert.match(await says(`<button tabindex="-1" data-read>Press</button>`), /^Tab never reaches: <button/);
+  assert.match(await says(`<div tabindex="-1" style="height: 30px">Three steps</div>`), /^Tab never reaches: <div/);
+});
+
 test("what names a key that does the same as pressing it is tried with that key", async () => {
   const notice = (does: string) => `<div role="status" data-key="Escape" onclick="this.remove()">Kept as bars 14 to 21</div><script>addEventListener("keydown", (e) => { if (e.key === "Escape") { ${does} } })</script>`;
   assert.equal(await says(notice(`document.querySelector("[data-key]")?.remove()`)), "");

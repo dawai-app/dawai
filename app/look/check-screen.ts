@@ -119,7 +119,8 @@ async function keyed(page: Page) {
 
 /** Goes through the page with Tab, from the top: everything that can be pressed is reached, and shows it. In a group
  *  with arrow keys (`useArrows`), one of its items has to be: the arrows do the rest. `data-place` is around an item and
- *  its own controls, which Tab reaches once the arrows have got there. */
+ *  its own controls, which Tab reaches once the arrows have got there. `data-read` is on text that only holds the keyboard's
+ *  place when its panel opens, so that it's read from there: Tab goes on from it, and never back to it. */
 async function reachable(page: Page) {
   const total = await page.evaluate((PRESSABLE) => {
     const top = document.createElement("span");
@@ -128,7 +129,7 @@ async function reachable(page: Page) {
     document.body.prepend(top);
     top.focus();
     const all = [...(document.querySelector("dialog:modal") ?? document).querySelectorAll<HTMLElement>(PRESSABLE)];
-    const shown = all.filter((e) => e !== top && e.checkVisibility({ visibilityProperty: true }) && !(e as HTMLButtonElement).disabled && !e.closest("[inert]")); // switched off on purpose
+    const shown = all.filter((e) => e !== top && e.checkVisibility({ visibilityProperty: true }) && !(e as HTMLButtonElement).disabled && !e.closest("[inert]") && !e.matches('div[data-read][tabindex="-1"]:not([role])')); // switched off on purpose
     // How each looks without focus, and what's around it, to compare with later.
     const looks = new Map<Element, string>();
     const outline = (e: Element) => { const s = getComputedStyle(e); return s.outlineStyle === "none" ? "" : `${s.outlineStyle} ${s.outlineWidth} ${s.outlineColor} ${s.outlineOffset}`; };
