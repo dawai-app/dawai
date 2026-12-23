@@ -21,6 +21,7 @@ fn note(key: u8, sample: usize, ends: i64) -> Event {
         sample,
         ends,
         gone: 0.0,
+        since: 0.0,
         seed: 0,
     })
 }

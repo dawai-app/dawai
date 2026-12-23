@@ -49,7 +49,10 @@ impl Newest {
 
     /// What the node is told of it. `node` is where that node's random numbers come from.
     pub fn tell(&self, io: &mut Io<1>, node: u32) {
-        let Some(Begins { note, seed, .. }) = self.note else {
+        let Some(Begins {
+            note, seed, since, ..
+        }) = self.note
+        else {
             return;
         };
         let key = Wide([note.key as f32]);
@@ -58,6 +61,7 @@ impl Newest {
         io.note.velocity = Wide([note.velocity as f32 / 127.0]);
         io.note.held = Which([self.now < self.ends]);
         io.note.luck = Wide([luck(node, seed)]);
+        io.note.since = [since];
         io.started = Which([self.started]);
     }
 }

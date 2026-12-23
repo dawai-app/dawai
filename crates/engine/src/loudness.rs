@@ -7,6 +7,9 @@ const BEYOND: f32 = 0.05;
 /// How many times `glide`'s time that takes: ln((1 + BEYOND) / BEYOND).
 const FALLS_IN: f32 = 3.044_522_5;
 
+/// How long a note that begins partway takes to come in, so that it doesn't click.
+const COMES_IN_MS: f32 = 5.0;
+
 /// The box's settings for it in one block.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Shape {
@@ -28,6 +31,8 @@ pub(crate) struct Loudness<const V: usize> {
     /// How loud it was when it was let go.
     from: Wide<V>,
     now: Wide<V>,
+    /// How far a note that began partway has come in, from 0 to 1. For any other it's 1 from the start.
+    come: Wide<V>,
 }
 
 impl<const V: usize> Loudness<V> {
@@ -39,6 +44,7 @@ impl<const V: usize> Loudness<V> {
             let_go: Which::ALL,
             from: Wide::ZERO,
             now: Wide::ZERO,
+            come: Wide::ONE,
         }
     }
 
@@ -48,10 +54,10 @@ impl<const V: usize> Loudness<V> {
         self.left.clear(which);
     }
 
-    /// One block. A voice that begins rises from silence.
+    /// One block. A voice that begins rises from silence, or is where it would be after so many seconds of its note.
     pub fn block(
         &mut self,
-        begins: Which<V>,
+        (begins, since): (Which<V>, [f64; V]),
         held: Which<V>,
         shape: Shape,
         rate: SampleRate,
@@ -64,10 +70,15 @@ impl<const V: usize> Loudness<V> {
         self.from = goes.pick(self.now, self.from);
         self.left = begins.or(goes).pick(1.0, self.left);
         self.let_go = self.let_go.or(goes);
+        self.come = begins.pick(1.0, self.come);
+        for v in (0..V).filter(|v| begins.0[*v] && since[*v] > 0.0) {
+            self.begin_partway(v, (since[v] * 1000.0) as f32, &shape);
+        }
 
         let rise = 1000.0 / (shape.attack * rate.0);
         let falls = self.let_go.pick(shape.release, shape.decay);
         let fall = rate.glide(falls / FALLS_IN);
+        let comes = 1000.0 / (COMES_IN_MS * rate.0);
         let (from, to) = shape.sustain;
         std::array::from_fn(|i| {
             let sustain = from + (to - from) * ((i + 1) as f32 / BLOCK as f32);
@@ -79,8 +90,21 @@ impl<const V: usize> Loudness<V> {
             let rests = self.left * (1.0 - sustain) + sustain;
             let held = rising.pick(self.rise, rests);
             self.now = self.let_go.pick(self.from * self.left, held);
-            self.now
+            self.come = (self.come + comes).min(1.0);
+            self.now * self.come
         })
+    }
+
+    /// Puts a voice where it would be this many ms after its note began.
+    fn begin_partway(&mut self, v: usize, ms: f32, shape: &Shape) {
+        self.come.0[v] = 0.0;
+        if ms < shape.attack {
+            self.rise.0[v] = ms / shape.attack;
+            return;
+        }
+        self.rising.0[v] = false;
+        let left = (-(ms - shape.attack) * FALLS_IN / shape.decay).exp();
+        self.left.0[v] = ((1.0 + BEYOND) * left - BEYOND).max(0.0);
     }
 
     /// Where each voice is at the end of the last block.
@@ -112,7 +136,7 @@ mod tests {
         let (mut loud, mut all, mut over) = (Loudness::<1>::new(), vec![], None);
         for i in (0..long).step_by(BLOCK) {
             let (begins, held) = (Which([i == 0]), Which([i < held]));
-            let block = loud.block(begins, held, shape, SampleRate(rate));
+            let block = loud.block((begins, [0.0]), held, shape, SampleRate(rate));
             all.extend(block.map(|x| x.0[0]));
             if loud.over().0[0] {
                 over.get_or_insert(i + BLOCK);
@@ -164,7 +188,7 @@ mod tests {
         let both = [Which([true, false]), Which([false, true])];
         let play = |loud: &mut Loudness<2>, begins, held| {
             loud.forget(begins);
-            loud.block(begins, held, SHAPE, SampleRate(48_000.0))
+            loud.block((begins, [0.0; 2]), held, SHAPE, SampleRate(48_000.0))
         };
         let first = play(&mut loud, both[0], both[0]);
         let silent = play(&mut loud, both[1], Which::ALL);
@@ -174,10 +198,39 @@ mod tests {
         // One that begins some blocks after it's chosen is silent until then, though it was held when it was cut off.
         loud.forget(both[0]);
         for _ in 0..3 {
-            let silent = loud.block(Which::NONE, both[1], SHAPE, SampleRate(48_000.0));
+            let silent = loud.block(
+                (Which::NONE, [0.0; 2]),
+                both[1],
+                SHAPE,
+                SampleRate(48_000.0),
+            );
             assert!(silent.iter().all(|x| x.0[0] == 0.0));
         }
-        let late = loud.block(both[0], both[0], SHAPE, SampleRate(48_000.0));
+        let late = loud.block((both[0], [0.0; 2]), both[0], SHAPE, SampleRate(48_000.0));
         assert_eq!(first.map(|x| x.0[0]), late.map(|x| x.0[0]));
+    }
+
+    #[test]
+    fn partway_it_is_where_it_would_be_and_comes_in_over_5_ms() {
+        let (whole, _) = play(SHAPE, 9_600, 14_400, 48_000.0);
+        // While it rises, at its top, while it falls and once it rests.
+        for from in [96, 320, 480, 512, 2_400, 6_400] {
+            let mut loud = Loudness::<1>::new();
+            let mut rest = vec![];
+            for i in (from..14_400 - BLOCK).step_by(BLOCK) {
+                let begins = (Which([i == from]), [from as f64 / 48_000.0]);
+                let held = Which([i < 9_600]);
+                let block = loud.block(begins, held, SHAPE, SampleRate(48_000.0));
+                rest.extend(block.map(|x| x.0[0]));
+            }
+            for (i, x) in rest.iter().enumerate() {
+                let come = ((i + 1) as f32 / 240.0).min(1.0);
+                let wants = whole[from + i] * come;
+                assert!(
+                    (x - wants).abs() < 1e-3,
+                    "from {from}, at {i}: {x}, not {wants}"
+                );
+            }
+        }
     }
 }

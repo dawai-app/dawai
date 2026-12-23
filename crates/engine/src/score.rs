@@ -35,6 +35,8 @@ pub(crate) struct Begins {
     pub ends: i64,
     /// How many beats of it have gone by already, when the song starts partway through it.
     pub gone: f64,
+    /// The same in seconds.
+    pub since: f64,
     /// Where its random numbers come from: which note it is, and where in the song it's written.
     pub seed: u32,
 }
@@ -159,6 +161,7 @@ impl Played {
             sample: s.sample_of(self.from, time, rate),
             ends: s.sample_past(self.ends, time, rate),
             gone: (self.from.0 - self.written.0) as f64 / TICKS_PER_QUARTER as f64,
+            since: time.seconds(self.from).0 - time.seconds(self.written).0,
             seed: seed.into_iter().fold(0, mix),
         }
     }

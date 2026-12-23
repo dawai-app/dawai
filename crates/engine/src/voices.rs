@@ -29,6 +29,8 @@ pub(crate) struct Voice {
     pub order: u64,
     /// The beat of the song that its age is counted from.
     pub began: f64,
+    /// How many seconds of the note had gone by when it began to sound.
+    pub since: f64,
     pub key: f32,
     /// From 0 to 1.
     pub velocity: f32,
@@ -70,6 +72,7 @@ impl Voice {
         blocks: 0,
         order: 0,
         began: 0.0,
+        since: 0.0,
         key: 60.0,
         velocity: 0.0,
         loud: 0.0,
@@ -152,6 +155,7 @@ impl Voices {
             ends: self.now + begins.ends,
             order: self.notes,
             began: beat - begins.gone,
+            since: begins.since,
             key: begins.note.key as f32,
             velocity,
             loud: 1.0 - rules.velocity * (1.0 - velocity * velocity),
