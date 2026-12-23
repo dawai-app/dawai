@@ -27,7 +27,13 @@ fn opened(out: Out, rate: u32) -> Opened {
     device.world().settles = true;
     let counts = Arc::new(Counts::default());
     let start = Start::at(Ticks(960));
-    let mut keeper = Keeper::new(device.clone(), Box::new(make) as Make, start, out, counts.clone());
+    let mut keeper = Keeper::new(
+        device.clone(),
+        Box::new(make) as Make,
+        start,
+        out,
+        counts.clone(),
+    );
     keeper.look();
     Opened {
         device,
@@ -62,7 +68,10 @@ fn the_song_begins_whole_after_a_quarter_of_a_second_that_was_even() {
     for (rate, silent) in [(48_000, 12_000), (96_000, 24_000), (8_000, 2_000)] {
         let (silence, sound) = opened(LOUD, rate).silence();
         assert_eq!(silence, silent);
-        assert!((beat(&sound[..2]) - 1.0).abs() < 0.0015, "it lost its start");
+        assert!(
+            (beat(&sound[..2]) - 1.0).abs() < 0.0015,
+            "it lost its start"
+        );
         assert!(sound[1].abs() < 0.007, "its fade-in had begun before it");
     }
 }
@@ -72,7 +81,10 @@ fn the_song_begins_whole_after_a_quarter_of_a_second_that_was_even() {
 fn the_song_is_exact_after_the_silence() {
     let mut song = vec![];
     let ready = make(48_000).unwrap();
-    render(ready, Start::at(Ticks(960)), 20_000, |piece| song.extend_from_slice(piece)).unwrap();
+    render(ready, Start::at(Ticks(960)), 20_000, |piece| {
+        song.extend_from_slice(piece)
+    })
+    .unwrap();
     for samples in [1, 7, 31, 32, 33, 100, 513] {
         let it = opened(LOUD, 48_000);
         it.device.ask(12_000, 2);
@@ -81,7 +93,10 @@ fn the_song_is_exact_after_the_silence() {
             heard.extend(it.device.ask(samples, 2).chunks(2).map(|x| [x[0], x[1]]));
         }
         // By then it's at its full level. Before that, the two sides still say where it is.
-        assert!(heard[300..] == song[300..heard.len()], "{samples} at a time");
+        assert!(
+            heard[300..] == song[300..heard.len()],
+            "{samples} at a time"
+        );
         for (i, (heard, song)) in heard.iter().zip(&song).enumerate().take(300) {
             let apart = (heard[0] * song[1] - heard[1] * song[0]).abs();
             assert!(apart < 1e-7, "{samples} at a time, sample {i}");
@@ -117,7 +132,11 @@ fn each_fault_makes_it_wait_a_quarter_of_a_second_more() {
         let (silence, sound) = it.silence();
         assert_eq!(silence, 12_000);
         assert!((beat(&sound[..2]) - 1.0).abs() < 0.0015);
-        let faults = if overloads { [0, 4, 0, 4] } else { [4, 0, 4, 0] };
+        let faults = if overloads {
+            [0, 4, 0, 4]
+        } else {
+            [4, 0, 4, 0]
+        };
         assert_eq!(it.faults(), faults);
     }
 }
@@ -142,7 +161,14 @@ fn faults_once_the_song_plays_arent_counted_as_early_and_dont_stop_it() {
     it.silence();
     it.device.skip(128.0);
     it.counts.overload();
-    assert!(it.device.ask(100, 2).iter().skip(1).step_by(2).all(|x| *x != 0.0));
+    assert!(
+        it.device
+            .ask(100, 2)
+            .iter()
+            .skip(1)
+            .step_by(2)
+            .all(|x| *x != 0.0)
+    );
     assert_eq!(it.faults(), [1, 2, 0, 1]);
 }
 

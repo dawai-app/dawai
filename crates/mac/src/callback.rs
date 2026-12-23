@@ -69,7 +69,13 @@ struct Settling {
 
 impl Settling {
     /// Whether the song can begin with the samples it asks for now. `dropout` is nothing if the device has no clock.
-    fn is_over(&mut self, samples: usize, rate: u32, dropout: Option<bool>, counts: &Counts) -> bool {
+    fn is_over(
+        &mut self,
+        samples: usize,
+        rate: u32,
+        dropout: Option<bool>,
+        counts: &Counts,
+    ) -> bool {
         let overloads = counts.overloads();
         if dropout == Some(true) || overloads != self.overloads {
             (self.even, self.overloads) = (0, overloads);
