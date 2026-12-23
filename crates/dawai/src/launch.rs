@@ -5,8 +5,9 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 
 use crate::ports;
+use link::Door;
 
-const HOW: &str = "Start it with: dawai --data <folder> --agents-port <port> --window-port <port>. Port 0 means any free one. For tests there's also --stepped and --test-song <number>.";
+const HOW: &str = "Start it with: dawai --data <folder> --agents-port <port> --window-port <port>. Port 0 means any free one. A web page may only connect as the window if its address is given with --window-page <address>. For tests there's also --stepped, --muted and --test-song <number>.";
 const HOW_TO_RENDER: &str = "Write: dawai render --test-song <number> --to <file.wav>.";
 
 #[derive(Debug)]
@@ -16,8 +17,13 @@ pub struct Launch {
     pub agents_port: u16,
     /// Where the app's window connects.
     pub window_port: u16,
+    /// The addresses of the web pages that may connect as the window.
+    pub window_pages: Vec<String>,
     /// The song's clock only moves when it's told to, on standard input.
     pub stepped: bool,
+    /// The sound device gets nothing but silence, whoever presses Play. Everything else is as usual, and it takes the same
+    /// requests on standard input.
+    pub muted: bool,
     /// Which of the built-in songs for tests to start with, and not a new song.
     pub test_song: Option<u32>,
 }
@@ -31,7 +37,7 @@ pub struct Render {
 
 pub fn read(words: impl IntoIterator<Item = OsString>) -> Result<Launch, String> {
     let (mut data, mut agents, mut window, mut song) = (None, None, None, None);
-    let mut stepped = false;
+    let (mut stepped, mut muted, mut pages) = (false, false, vec![]);
     let mut words = words.into_iter();
     while let Some(word) = words.next() {
         let name = word.to_string_lossy().into_owned();
@@ -40,11 +46,23 @@ pub fn read(words: impl IntoIterator<Item = OsString>) -> Result<Launch, String>
             "--agents-port" => &mut agents,
             "--window-port" => &mut window,
             "--test-song" => &mut song,
+            "--window-page" => {
+                let mut page = None;
+                take(&mut page, &name, words.next(), HOW)?;
+                let page = page.unwrap_or_default().to_string_lossy().into_owned();
+                Door::allows(&page).map_err(|why| format!("{why}. {HOW}"))?;
+                pages.push(page);
+                continue;
+            }
             "--stepped" if !stepped => {
                 stepped = true;
                 continue;
             }
-            "--stepped" => return Err(format!("--stepped is there twice. {HOW}")),
+            "--muted" if !muted => {
+                muted = true;
+                continue;
+            }
+            "--stepped" | "--muted" => return Err(format!("{name} is there twice. {HOW}")),
             _ => return Err(format!("it doesn't know \"{name}\". {HOW}")),
         };
         take(place, &name, words.next(), HOW)?;
@@ -60,11 +78,17 @@ pub fn read(words: impl IntoIterator<Item = OsString>) -> Result<Launch, String>
             "agents and the window can't both have port {agents_port}. Give them different ones."
         ));
     }
+    if stepped && muted {
+        let why = "--stepped has no sound device, so there's nothing for --muted to keep silent";
+        return Err(format!("{why}. {HOW}"));
+    }
     Ok(Launch {
         data,
         agents_port,
         window_port,
+        window_pages: pages,
         stepped,
+        muted,
         test_song: song.map(|value| number(value, HOW)).transpose()?,
     })
 }
@@ -149,6 +173,9 @@ mod tests {
         let words = format!("--stepped --test-song 7 {rest}");
         let tests = read(&words).expect("it's right");
         assert_eq!((tests.stepped, tests.test_song), (true, Some(7)));
+        assert!(!usual.muted && !tests.muted);
+        let words = format!("{rest} --muted");
+        assert!(read(&words).expect("it's right").muted);
         assert_eq!(tests.data, PathBuf::from("/a"));
     }
 
@@ -217,6 +244,14 @@ mod tests {
             (
                 format!("--data /a {rest} --stepped --stepped"),
                 "--stepped is there twice",
+            ),
+            (
+                format!("--data /a {rest} --muted --muted"),
+                "--muted is there twice",
+            ),
+            (
+                format!("--data /a {rest} --muted --stepped"),
+                "--stepped has no sound device",
             ),
             (
                 format!("--data /a {rest} --test-song -1"),

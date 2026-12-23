@@ -1,6 +1,6 @@
 //! Lets agents in, and does for the tools what they need of the song.
 use crate::folder::Folder;
-use crate::{OpenSong, Owner};
+use crate::{OpenSong, Owner, YOU};
 use song::Who;
 use stage::Stage;
 use std::io;
@@ -88,17 +88,28 @@ impl tools::Dawai for OpenSong {
         }
     }
 
-    /// Until people are kept with the song (#60), there's one: whoever is at this Mac. An agent reads this name, so it
-    /// can't be "You", as in the window.
+    /// Whoever is at this Mac is "the person" here. An agent reads this name, so it can't be "You", as in the window.
     fn people(&self) -> Vec<Someone> {
-        vec![Someone {
-            who: Who::new("p1"),
-            name: "the person".into(),
+        let people = link::Dawai::people(self).iter();
+        let named = |one: &link::Someone| match one.id.as_str() {
+            YOU => "the person".into(),
+            _ => one.name.clone(),
+        };
+        let people = people.map(|one| Someone {
+            who: Who::new(&one.id),
+            name: named(one),
             before: vec![],
-            is_person: true,
-        }]
+            is_person: one.is_person,
+        });
+        people.collect()
     }
 
-    /// Nobody has to know yet. The window does, once it's connected (#303).
-    fn joins(&mut self, _: &Who, _: &str) {}
+    /// The windows hear of it like of anything else that's new, once this is done.
+    fn joins(&mut self, who: &Who, name: &str) {
+        self.joins(link::Someone {
+            id: who.id().into(),
+            name: name.into(),
+            is_person: false,
+        });
+    }
 }
