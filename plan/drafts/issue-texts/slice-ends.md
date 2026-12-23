@@ -23,6 +23,7 @@ Instruments lead: a slice that ends while it's still loud stops dead, and that c
 - Slices in a row through a real Notes box give the original, at the song's rate and at another one.
 - A slice that ends loud, played alone with `until` The end, doesn't click.
 - The last slice fades within itself.
+- A note let go right at the cut, with `until` Let go and the usual `release` of 20 ms: say how far a row of slices is from the original. This wasn't tried in the trial.
 - After a cut is moved or taken away, the slice before it is made afresh, and a slice that didn't change is kept.
 - Two cuts less than 1 ms apart, and a file that's shorter than the song says, are fine.
 
