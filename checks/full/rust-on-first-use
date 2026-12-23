@@ -110,6 +110,16 @@ class FirstUse(unittest.TestCase):
                 self.assertIn(words, errors)
         self.assertEqual(self.run_it("cargo", "test")[:2], (0, "real cargo: test\n"))
 
+    def test_an_installer_that_calls_a_stand_in_fails_and_does_not_wait_for_itself(self):
+        self.setup()
+        download = next(self.work.glob("site/dist/*/rustup-init"))
+        download.write_text("#!/bin/bash\nrustc --version\n")
+        code, said, errors = self.run_it("cargo", "test")
+        self.assertEqual((code, said), (1, ""))
+        self.assertIn("installer called rustc", errors)
+        download.write_text(INSTALLER)
+        self.assertEqual(self.run_it("cargo", "test")[:2], (0, "real cargo: test\n"))
+
     def test_an_install_cut_off_half_way_starts_clean(self):
         self.setup()
         p = self.start("cargo", "x", INSTALL_TAKES="60")

@@ -35,11 +35,22 @@ install() {
     rm "$unfinished"
   fi
   # cargo goes last: once it's real, all of them are.
-  for program in "$real"/* "$real/cargo"; do
-    ln -s "$program" "$links/.new-$$"
-    mv -fT "$links/.new-$$" "$links/$(basename "$program")"
+  for program in "$real"/*; do
+    if [ "$program" != "$real/cargo" ]; then link "$program"; fi
   done
+  link "$real/cargo"
 }
+
+link() {
+  ln -s "$1" "$links/.new-$$"
+  mv -fT "$links/.new-$$" "$links/$(basename "$1")"
+}
+
+# Whatever the installer calls has to be its own. A stand-in would wait for this same install, for ever.
+if [ -n "${INSTALLING_RUST:-}" ]; then
+  echo "The Rust installer called $name before it was installed." >&2
+  exit 1
+fi
 
 if is_stand_in "$links/cargo"; then
   exec 9>>"$lock"
@@ -48,7 +59,7 @@ if is_stand_in "$links/cargo"; then
     echo "Installing Rust, because this is the first time it's needed here." >&2
     # In a process group of its own, so when ./check stops a slow step, the install still finishes.
     set -m
-    (install) </dev/null >"$log" 2>&1 &
+    (export INSTALLING_RUST=1; install) </dev/null >"$log" 2>&1 &
     set +m
     if ! wait $!; then
       { echo "Rust couldn't be installed, so $name didn't run. The next call tries again. What happened:"; tail -n 20 "$log"; } >&2
