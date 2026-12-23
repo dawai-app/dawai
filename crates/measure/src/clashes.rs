@@ -72,8 +72,9 @@ pub struct Clashes {
 /// It looks at quarters of a beat through windows of about 43 ms. Left and right are added up, so
 /// two tracks on opposite sides clash as much as two in the middle.
 ///
-/// Hand the tracks over side by side, a piece of each in turn, and it needs little memory however
-/// long they are. If one is ahead, about a twentieth of the sound it's ahead by is kept.
+/// Hand the tracks over side by side, a piece of each in turn, and it needs little memory:
+/// about 10 MB for 5 minutes of 30 tracks, and more only when many play the same thing equally
+/// loud. If one is ahead, about a twentieth of the sound it's ahead by is kept.
 ///
 /// ```
 /// use measure::ClashMeter;
@@ -112,12 +113,14 @@ pub struct ClashMeter {
     not_a_number: bool,
 }
 
-/// What two tracks have at once in one band and quarter of a beat.
+/// What two tracks have at once in one band and quarter of a beat. It's kept small, because many
+/// tracks playing the same thing make a lot of them. Each of the two has at least a 32nd of the
+/// loudest place's energy, so however many tracks there are, no more than 31 can be in it at once.
 struct Shared {
-    tracks: [usize; 2],
-    band: usize,
-    part: usize,
     energy: f64,
+    tracks: [u32; 2],
+    part: u32,
+    band: u8,
 }
 
 struct Track {
@@ -271,10 +274,10 @@ impl ClashMeter {
                 for (band, energy) in average(windows, both).into_iter().enumerate() {
                     if energy > 0.0 && energy >= least {
                         self.shared.push(Shared {
-                            tracks: [a, b],
-                            band,
-                            part: self.settled,
                             energy,
+                            tracks: [a as u32, b as u32],
+                            part: self.settled as u32,
+                            band: band as u8,
                         });
                     }
                 }
@@ -290,21 +293,21 @@ impl ClashMeter {
 
     /// Every clash, by its tracks and then from low to high.
     fn all(&mut self) -> Vec<Clash> {
-        let silent = |track: usize| self.tracks[track].peak <= SILENT;
+        let silent = |track: u32| self.tracks[track as usize].peak <= SILENT;
         self.shared
             .retain(|shared| !shared.tracks.map(silent).contains(&true));
         self.shared
-            .sort_by_key(|shared| (shared.tracks, shared.band));
+            .sort_unstable_by_key(|shared| (shared.tracks, shared.band, shared.part));
         // Neighbouring bands are one clash.
         self.shared
             .chunk_by(|a, b| a.tracks == b.tracks && b.band - a.band <= 1)
             .map(|places| {
                 let most = places.iter().fold(0f64, |most, at| most.max(at.energy));
-                let (low, high) = (places[0].band, places[places.len() - 1].band);
+                let [low, high] = [0, places.len() - 1].map(|i| places[i].band as usize);
                 Clash {
-                    tracks: places[0].tracks,
+                    tracks: places[0].tracks.map(|track| track as usize),
                     hz: (EDGES[low], EDGES[high + 1]),
-                    beats: beats(places.iter().map(|at| at.part).collect()),
+                    beats: beats(places.iter().map(|at| at.part as usize).collect()),
                     db: 10.0 * (most / self.loudest).log10(),
                 }
             })
