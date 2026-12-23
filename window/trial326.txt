@@ -1,0 +1,59 @@
+✔ 1. Cmd S during a drag, with answers 0 ms late: what's on the screen then is saved, and the drag goes on (1336.50653ms)
+✔ 1. Cmd S during a drag, with answers 80 ms late: what's on the screen then is saved, and the drag goes on (1206.481299ms)
+✔ 2. dawai is killed while the hand is still on the knob, right after Saved: that's there again (947.157799ms)
+ℹ tests 3
+ℹ suites 0
+ℹ pass 3
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3994.460181
+   try 1: the break took 121 ms, the knob said 41 %, the window said: Saved. dawai also saves by itself as you go.
+   try 2: the break took 120 ms, the knob said 40 %, the window said: Saved. dawai also saves by itself as you go.
+   try 3: the break took 120 ms, the knob said 41 %, the window said: Saved. dawai also saves by itself as you go.
+   try 4: the break took 121 ms, the knob said 40 %, the window said: Saved. dawai also saves by itself as you go.
+   try 5: the break took 119 ms, the knob said 41 %, the window said: Saved. dawai also saves by itself as you go.
+   try 6: the break took 123 ms, the knob said 40 %, the window said: Saved. dawai also saves by itself as you go.
+   try 7: the break took 121 ms, the knob said 41 %, the window said: Saved. dawai also saves by itself as you go.
+   try 8: the break took 121 ms, the knob said 40 %, the window said: Saved. dawai also saves by itself as you go.
+✔ 3. a change just before a short break, then Cmd S: "Saved" is only said if the change is in it (4794.31383ms)
+   try 1: the break took 120 ms, the knob said 41 %, the window said: Saved. dawai also saves by itself as you go.
+   try 2: the break took 121 ms, the knob said 40 %, the window said: Saved. dawai also saves by itself as you go.
+   try 3: the break took 120 ms, the knob said 41 %, the window said: Saved. dawai also saves by itself as you go.
+   try 4: the break took 121 ms, the knob said 40 %, the window said: Saved. dawai also saves by itself as you go.
+   try 5: the break took 121 ms, the knob said 41 %, the window said: Saved. dawai also saves by itself as you go.
+   try 6: the break took 121 ms, the knob said 40 %, the window said: Saved. dawai also saves by itself as you go.
+   try 7: the break took 122 ms, the knob said 41 %, the window said: Saved. dawai also saves by itself as you go.
+   try 8: the break took 120 ms, the knob said 40 %, the window said: “Energy” wasn’t changed. The connection to dawai broke.
+Close | Saved. dawai also saves by itself as you go.
+✔ 3. a change during a short break, then Cmd S: "Saved" is only said if the change is in it (4369.438882ms)
+ℹ tests 2
+ℹ suites 0
+ℹ pass 2
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 9625.000884
+   the panel: The song’s folder isn’t at /tmp/dawai-trial-326-Se761V/place-HSggFz/songs/First song.dawai any more. Put it back there, and dawai saves again by itself. If you quit dawai now, your last changes are gone.
+   after it stopped: dawai has stopped Your last changes couldn’t be saved, and are gone. Open dawai again to start it.
+✔ 4. dawai stops while saving fails: the window says that the last changes are gone, and they are (1958.282335ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2462.932722
+   the window: The last song couldn’t be opened the song /tmp/dawai-trial-326-xzJAKP/place-ixBF2R/songs/First song.dawai can’t be opened: song.jsonl can’t be read: expected value at line 1 column 1. It’s the song that was open last. Open First song
+✔ 5. Open First song, pressed twice: one dawai starts, one song is made, and the broken one stays as it is (1007.729726ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 1590.790004

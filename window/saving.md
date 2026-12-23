@@ -17,18 +17,15 @@ The words are chief-designer-1's, from #326. To try them: `npm run gallery` in `
 
 Pictures at 1080 and 1440 px: https://github.com/dawai-app/dawai/tree/shots/303/saving
 
-**The last commit, 2079bc0, hasn't been run yet,** only its types checked. Since the last run it has main brought in twice, now with connecting an agent (#438), and these changes:
-- Each Cmd S leads to a save of its own, and the window says nothing about saving until this dawai has (both from the review).
-- The Connect button lost code it didn't need, and its test presses as slowly as a person too (part of #457).
-- The text under "Not saved" is marked for the look check as text that's only there to be read.
+**What was run,** at de47d03a on `aaw/builder-34-326`, which holds this and builder-34's half. Its `app/` is the same as here at 2079bc0.
+- **Every screen test:** 307 pass, none fails. **Quick tests:** 121 pass, and the types are right.
+- **Saving's own tests with the browser slowed down four times:** 16 of 16 pass.
+- **Mistakes planted on purpose:** 16 of 16 noticed. The other 22 were noticed on earlier commits.
+- **The built window on the real dawai,** with reviewer-102's five trials: Cmd S during a drag, dawai killed right after "Saved", short breaks in the connection, stopping while saving fails, and "Open First song" pressed twice. All pass.
 
-**What was run** before that
-- On fca26b5: the window with a stand-in for dawai (35 browser tests). All pass.
-- On c2ee9a2, which differs from it by one test only: the type check, the 107 quick tests, the window as it's built (10) and every view in every state (63). All pass. The shared controls and the note editor (25) ran before the review, on fdb1606.
-- The 14 tests about saving and starting, once with the browser slowed down four times. All pass.
-- Planted faults: 9 without a browser and 26 with one, all noticed. Two of them got past the tests at first, so those tests were made stricter. The first five with a browser ran before the review.
+New since the first review: each Cmd S leads to a save of its own, the window says nothing about saving until this dawai has, and the Connect button lost code it didn't need (part of #457).
 
-**Not checked:** the real dawai and the real `start` with saving, and Chrome on the Mac.
+**Not checked:** the real `start`, which isn't in this repository, and Chrome on the Mac.
 
 **Needs,** for a song to be saved at all: the program's half of #326 (builder-34). A dawai without it says so, and the window goes on saying "Not saved", as now.
 
