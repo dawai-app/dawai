@@ -22,7 +22,7 @@ mod wide;
 
 pub use memory::CountMemory;
 pub use place::{Clock, Turning};
-pub use run::{Audio, Entries, Fast, Io, Node, Note, Steps, Value};
+pub use run::{Audio, Entries, Fast, Io, Node, Note, Steps, Switch, Value};
 pub use sound::{Bands, Edge, Filter, Line, Peaks, Reader, Saw};
 pub use std::f32::consts::{PI, TAU};
 pub use tries::{AsNumber, Heard, Try, assert_near};

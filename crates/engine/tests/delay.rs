@@ -110,10 +110,16 @@ fn settings_switches_controls_and_the_song_keep_time_with_late_sound() {
         w.hear(tempo(97.31), mix, Start::at(Ticks(33)), 170_000)
     };
     let on_time = hear("in");
+    // A mute's fade is over by the start of its block, and late sound has its blocks elsewhere. So the fades themselves
+    // are up to a block apart, and only the 300 samples before each change are left out.
+    let fades = [3_001, 4_444].map(|tick| {
+        let change = (tick - 33) as f64 / 960.0 * 60.0 / 97.31 * RATE as f64;
+        change as usize - 300..change as usize + 1
+    });
     for late in ["test_late", "test_later"] {
         let heard = hear(late);
         // The first block is where the place says it jumped.
-        for i in 32..heard.len() {
+        for i in (32..heard.len()).filter(|i| !fades.iter().any(|fade| fade.contains(i))) {
             for side in 0..2 {
                 // What moves slowly is a straight line through other points, so it may be out by a hair.
                 let (a, b) = (heard[i][side], on_time[i][side]);

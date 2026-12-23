@@ -182,24 +182,30 @@ fn a_failure_says_which_line() {
         );
         assert_eq!(line, Some(2), "{unsaid}");
     }
-    let all_the_memory = why(went(
-        &runner,
-        "const all = []; while (true) all.push(new Array(1000).fill(1))",
-    ));
     // When there's no memory left to make an error with, the engine throws null.
     assert!(
         why(went(&runner, "throw null"))
             .0
             .ends_with("needed more than 16 MB of memory.")
     );
-    // Whether there is depends on the system.
-    assert!(
-        all_the_memory
-            .0
-            .ends_with("needed more than 16 MB of memory."),
-        "{}",
-        all_the_memory.0
-    );
+}
+
+/// In big blocks that are never filled, which take next to no time. Filling the memory bit by bit can use up the time first
+/// on a busy computer, where the same work takes more processor time.
+#[test]
+fn a_player_can_use_16_mb_and_no_more() {
+    let runner = Runner::new(helper(), LONG);
+    let block = |mb: usize| format!("return new ArrayBuffer({mb} * 2 ** 20).byteLength / 2 ** 20");
+    assert_eq!(went(&runner, &block(15)), number(15.0));
+    let adding_up = "const all = []; while (true) all.push(new ArrayBuffer(2 ** 20))";
+    for code in [&block(16), adding_up] {
+        let (message, line) = why(went(&runner, code));
+        assert!(
+            message.ends_with("needed more than 16 MB of memory."),
+            "{code}: {message}"
+        );
+        assert_eq!(line, Some(2), "{code}");
+    }
 }
 
 /// One of the engine's own functions, which nothing interrupts, that ends by itself between the two limits.
@@ -207,8 +213,13 @@ fn a_failure_says_which_line() {
 fn finishing_after_the_limit_is_too_long_too() {
     let runner = Runner::new(helper(), LONG);
     // How many letters take that long depends on the computer, so it looks for a number between too few and too many.
-    let (mut few, mut many) = (0, 8_000_000);
-    for _ in 0..40 {
+    // How busy it is changes that on the way, so when there's nothing left between them it starts again.
+    let all = (0, 8_000_000);
+    let (mut few, mut many) = all;
+    for _ in 0..200 {
+        if many - few < 1000 {
+            (few, many) = all;
+        }
         let letters = (few + many) / 2;
         let went = went(
             &runner,

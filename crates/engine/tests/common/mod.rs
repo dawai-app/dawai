@@ -37,6 +37,70 @@ mod click {
     }
 }
 
+/// A low drum that starts at its loudest, on the exact sample its switch changes. Before the first it's silent.
+mod kick {
+    use kit::*;
+    node! {
+        id: "test_kick", name: "Kick", about: "A drum.", takes: [], gives: Sound,
+        settings: { hit: Switch = false, "Each change is a hit."; }
+    }
+    pub struct State<const V: usize> {
+        was: Option<bool>,
+        /// Samples since the hit.
+        age: f32,
+        rate: f32,
+    }
+    impl<const V: usize> Node<V> for State<V> {
+        type Settings<'a> = Settings<'a, V>;
+        fn new(rate: SampleRate) -> Self {
+            State {
+                was: None,
+                age: f32::INFINITY,
+                rate: rate.0,
+            }
+        }
+        fn run(&mut self, set: &Settings<V>, io: &mut Io<V>) {
+            for i in 0..BLOCK {
+                let now = set.hit.at(i);
+                if self.was.is_some_and(|was| was != now) {
+                    self.age = 0.0;
+                }
+                self.was = Some(now);
+                if self.age.is_finite() {
+                    let t = self.age / self.rate;
+                    let x = (t * 60.0 * TAU).cos() * (-t * 12.0).exp();
+                    io.sound[i] = Stereo::both(Wide::all(x));
+                    self.age += 1.0;
+                }
+            }
+        }
+    }
+}
+
+/// A switch's fade on the left, and the switch itself on the right.
+mod fade {
+    use kit::*;
+    node! {
+        id: "test_fade", name: "Fade", about: "Gives its switch.", takes: [], gives: Sound,
+        settings: { on: Switch = false, "What it gives."; }
+    }
+    pub struct State<const V: usize>;
+    impl<const V: usize> Node<V> for State<V> {
+        type Settings<'a> = Settings<'a, V>;
+        fn new(_: SampleRate) -> Self {
+            State
+        }
+        fn run(&mut self, set: &Settings<V>, io: &mut Io<V>) {
+            for i in 0..BLOCK {
+                io.sound[i] = Stereo {
+                    left: set.on.fade(i),
+                    right: Wide::all(set.on.at(i) as u8 as f32),
+                };
+            }
+        }
+    }
+}
+
 /// A steady tone that never stops.
 mod tone {
     use kit::*;
