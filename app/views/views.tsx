@@ -112,9 +112,10 @@ function drawRuler(c: CanvasRenderingContext2D, w: number, h: number, song: Song
   const every = [1, 2, 4, 8, 16, 32].find((n) => (n * w) / many > 34) ?? 64;
   let room = -Infinity; // numbers never touch, also where bars are short
   for (const b of bars) {
-    if ((b.bar - 1) % every || b.at < from || line.x(b.at) < room) continue;
-    c.fillText(String(b.bar), line.x(b.at) + 4, 33);
-    room = line.x(b.at) + 30;
+    const x = line.x(b.at), number = String(b.bar);
+    if ((b.bar - 1) % every || b.at < from || x < room || x + 4 + c.measureText(number).width > w) continue;
+    c.fillText(number, x + 4, 33);
+    room = x + 30;
   }
   drawPlayhead(c, line.x(beat), 0, h);
 }
