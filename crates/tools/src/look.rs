@@ -77,7 +77,7 @@ pub fn read(room: &Room, me: &Who, seen: &mut Seen, asked: &Asked) -> Result<Str
     let song = room.stage.song();
     let bars = asked.bars.as_deref();
     if asked.at.is_empty() {
-        let stretch = bars.map(|bars| reading.names.bars.read_stretch(bars));
+        let stretch = bars.map(|bars| reading.names.bars().read_stretch(bars));
         let stretch = stretch.transpose()?;
         let news = outline::news(room, seen, me);
         let text = outline::outline(room, &reading, me, &news, asked.is_first, stretch);

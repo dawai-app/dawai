@@ -6,6 +6,7 @@ use crate::about::{
 };
 use crate::places::{Bars, plain};
 use song::{Id, Kind, Part, Record, Records};
+use std::cell::OnceCell;
 use std::collections::HashMap;
 use time::Ticks;
 
@@ -70,36 +71,49 @@ pub fn unheard_clip<'a>(record: impl Fn(Id) -> Option<&'a Record>, id: Id) -> Op
     Some(at).filter(|_| in_grid && !CLIPS_LAUNCH)
 }
 
-/// Every name in a song, to look things up in. Made once for a call.
+/// By the track something is on, or nothing if it goes by its name alone, and the name in small letters.
+type ByName = HashMap<(Option<Id>, String), Vec<Id>>;
+
+/// Every name in a song, to look things up in. An edit reads the song again after each of its steps, so the names and the
+/// bars are only worked out once something asks for them.
 pub struct Names<'a> {
     pub records: &'a Records,
-    /// The timeline's.
-    pub bars: Bars,
-    /// By the track something is on, or nothing if it goes by its name alone, and the name in small letters.
-    all: HashMap<(Option<Id>, String), Vec<Id>>,
+    bars: OnceCell<Bars>,
+    all: OnceCell<ByName>,
 }
 
 /// From a name to the thing.
 impl<'a> Names<'a> {
     pub fn new(records: &'a Records) -> Names<'a> {
-        let mut all: HashMap<_, Vec<Id>> = HashMap::new();
-        let alone = [Kind::Track, Kind::Row, Kind::Sample, Kind::Player];
-        for kind in alone.into_iter().chain([Kind::Node, Kind::Clip]) {
-            for (id, _) in records.of(kind) {
-                let on = track_of(records, id).filter(|_| !alone.contains(&kind));
-                let name = plain(records.name(id).unwrap_or_default());
-                all.entry((on, name)).or_default().push(id);
-            }
-        }
         Names {
             records,
-            bars: Bars::of_song(records),
-            all,
+            bars: OnceCell::new(),
+            all: OnceCell::new(),
         }
     }
 
+    /// The timeline's.
+    pub fn bars(&self) -> &Bars {
+        self.bars.get_or_init(|| Bars::of_song(self.records))
+    }
+
+    fn all(&self) -> &ByName {
+        self.all.get_or_init(|| {
+            let mut all = ByName::new();
+            let alone = [Kind::Track, Kind::Row, Kind::Sample, Kind::Player];
+            for kind in alone.into_iter().chain([Kind::Node, Kind::Clip]) {
+                for (id, _) in self.records.of(kind) {
+                    let on = track_of(self.records, id).filter(|_| !alone.contains(&kind));
+                    let name = plain(self.records.name(id).unwrap_or_default());
+                    all.entry((on, name)).or_default().push(id);
+                }
+            }
+            all
+        })
+    }
+
     fn called(&self, on: Option<Id>, name: &str) -> &[Id] {
-        let found = self.all.get(&(on, plain(name)));
+        let found = self.all().get(&(on, plain(name)));
         found.map_or(&[], |ids| ids)
     }
 
@@ -242,7 +256,7 @@ impl<'a> Names<'a> {
     /// `at 17|1`, or `in Row 1`.
     pub fn clip_place(&self, clip: Id) -> String {
         if let Some(at) = time_in(self.records, clip, "at") {
-            return format!("at {}", self.bars.place(at));
+            return format!("at {}", self.bars().place(at));
         }
         let row = self
             .records
@@ -325,7 +339,7 @@ impl<'a> Names<'a> {
 
     /// `bass@17`, `bass@17|3` or `section@33`.
     fn at_place(&self, of: &str, place: &str) -> Result<Id, Refusal> {
-        let at = self.bars.read_place(place)?;
+        let at = self.bars().read_place(place)?;
         let kind = BY_BAR.into_iter().find(|k| k.info().name == plain(of));
         let (name, all) = match kind {
             Some(kind) => {
@@ -345,7 +359,7 @@ impl<'a> Names<'a> {
         };
         let start = |id: &Id| time_in(self.records, *id, "at");
         let starts = |id: &&Id| match (start(id), place.contains('|')) {
-            (Some(start), false) => self.bars.bar(start) == self.bars.bar(at),
+            (Some(start), false) => self.bars().bar(start) == self.bars().bar(at),
             (start, _) => start == Some(at),
         };
         let mut here: Vec<Id> = all.iter().filter(starts).copied().collect();
@@ -514,7 +528,7 @@ impl Names<'_> {
 
     /// `Bass@17`, or `Bass@17|3` if that's what it takes.
     fn name_at(&self, id: Id, of: &str, at: Ticks) -> Option<String> {
-        let place = self.bars.place(at);
+        let place = self.bars().place(at);
         let bar = place.split('|').next()?;
         let mut names = [bar, place.as_str()]
             .into_iter()

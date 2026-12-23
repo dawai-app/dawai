@@ -234,10 +234,10 @@ fn signature(kind: Kind, text: &str) -> Option<Fields> {
 fn bars(reading: &Reading, id: Id, field: &str) -> Bars {
     let owner = reading.song.get(id).and_then(song::Record::owner);
     match (id.kind(), field, owner) {
-        (Kind::Clip, "at", _) => reading.names.bars.clone(),
+        (Kind::Clip, "at", _) => reading.names.bars().clone(),
         (Kind::Clip, _, _) => Bars::of_clip(reading.song, id),
         (Kind::Note, _, Some(clip)) => Bars::of_clip(reading.song, clip),
-        _ => reading.names.bars.clone(),
+        _ => reading.names.bars().clone(),
     }
 }
 

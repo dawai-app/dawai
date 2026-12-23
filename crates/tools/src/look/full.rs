@@ -106,7 +106,7 @@ fn track(reading: &Reading, id: Id, bars: Option<&str>) -> Result<Vec<Block>, Re
             holders.push(node);
         }
     }
-    let stretch = bars.map(|text| reading.names.bars.read_stretch(text));
+    let stretch = bars.map(|text| reading.names.bars().read_stretch(text));
     let mut clips = timeline(song, id);
     match stretch.transpose()? {
         Some((from, to)) => clips.retain(|clip| {
@@ -277,7 +277,7 @@ fn curve(reading: &Reading, id: Id, bars: Option<&str>) -> Result<Block, Refusal
     };
     let clip = record.and_then(Record::owner);
     let count = clip.map(|clip| Bars::of_clip(song, clip));
-    let count = count.as_ref().unwrap_or(&reading.names.bars);
+    let count = count.as_ref().unwrap_or(reading.names.bars());
     let stretch = bars.map(|text| count.read_stretch(text)).transpose()?;
     let setting = info(song, node).and_then(|info| info.setting(name));
     let points = song.naming_of(id, Kind::Point);

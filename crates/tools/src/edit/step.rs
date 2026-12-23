@@ -314,7 +314,7 @@ fn add_clip(reading: &Reading, fields: &Fields) -> Result<Act, Refusal> {
         }
         None => names.free(track, "Clip"),
     };
-    let at = names.bars.read_place(needed(fields, "at", CLIP)?)?;
+    let at = names.bars().read_place(needed(fields, "at", CLIP)?)?;
     let bars = Bars::of_clip_at(reading.song, at);
     let length = |name| -> Result<Option<Ticks>, Refusal> {
         let length = maybe(fields, name)?.map(|text| bars.read_length(text));
@@ -352,7 +352,7 @@ fn in_the_way(reading: &Reading, track: Id, at: Ticks, long: Ticks) -> Result<()
     let Some((clip, from, to)) = there.find(|(_, from, to)| *from < end && *to > at) else {
         return Ok(());
     };
-    let [from, to] = [from, to].map(|at| reading.names.bars.place(at));
+    let [from, to] = [from, to].map(|at| reading.names.bars().place(at));
     let name = reading.names.with_id(clip);
     let wrong = format!("{name} is in the way: it goes from {from} to {to}");
     let fix = "Choose another place or a shorter \"for\", or remove that clip first";

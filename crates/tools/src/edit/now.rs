@@ -22,45 +22,70 @@ pub struct Before {
     unused: HashSet<Id>,
 }
 
-fn all_tracks<'a>(reading: &'a Reading) -> impl Iterator<Item = Id> + 'a {
-    reading.song.of(Kind::Track).map(|(id, _)| id)
-}
-
-fn all_nodes<'a>(reading: &'a Reading) -> impl Iterator<Item = (Id, &'a NodeInfo)> {
-    let nodes = reading.song.of(Kind::Node);
-    nodes.filter_map(|(id, _)| Some((id, info(reading.song, id)?)))
+/// The nodes on these tracks, in the order of their ids.
+fn nodes_on<'a>(reading: &'a Reading, tracks: &[Id]) -> Vec<(Id, &'a NodeInfo)> {
+    let nodes = reading.song.of(Kind::Node).map(|(id, _)| id);
+    let nodes =
+        nodes.filter(|id| track_of(reading.song, *id).is_some_and(|on| tracks.contains(&on)));
+    nodes
+        .filter_map(|id| Some((id, info(reading.song, id)?)))
+        .collect()
 }
 
 impl Before {
+    /// It only looks at the tracks that [`lines`] can ask about, because the song waits meanwhile.
     pub fn new(reading: &Reading, steps: &[Step]) -> Before {
+        let touched = touched(reading, steps);
+        let named = named_in(reading, steps).into_iter();
+        let mut tracks: Vec<Id> = named.chain(touched.iter().copied()).collect();
+        tracks.retain(|id| id.kind() == Kind::Track);
+        tracks.sort();
+        tracks.dedup();
+        let with_sound = tracks.iter().filter(|id| reading.has_sound(**id));
         Before {
-            touched: touched(reading, steps),
-            has_sound: all_tracks(reading)
-                .filter(|id| reading.has_sound(*id))
-                .collect(),
-            fed: fed(reading),
-            unused: all_tracks(reading)
-                .flat_map(|id| unused(reading, id))
-                .collect(),
+            has_sound: with_sound.copied().collect(),
+            fed: fed(reading, &tracks),
+            unused: tracks.iter().flat_map(|id| unused(reading, *id)).collect(),
+            touched,
         }
     }
 }
 
-/// Every node that sound comes into.
-fn fed(reading: &Reading) -> HashSet<Id> {
-    let nodes = all_nodes(reading).filter(|(_, info)| info.gives_sound);
-    let nodes = nodes.map(|(id, _)| id);
-    let into = nodes.chain(all_tracks(reading));
-    into.flat_map(|id| reading.next(id)).collect()
+/// The nodes that sound from these tracks, or from anything on them, comes into. Whatever sound goes into on a track comes
+/// from that track, or from its own first node.
+fn fed(reading: &Reading, tracks: &[Id]) -> HashSet<Id> {
+    let nodes = nodes_on(reading, tracks).into_iter();
+    let nodes = nodes.filter(|(_, info)| info.gives_sound).map(|(id, _)| id);
+    let from = nodes.chain(tracks.iter().copied());
+    from.flat_map(|id| reading.next(id)).collect()
+}
+
+/// The track or macro that something is, or is on.
+fn on(reading: &Reading, id: Id) -> Option<Id> {
+    match track_of(reading.song, id) {
+        None if id.kind() == Kind::Node => reading.song.get(id).map(|_| id),
+        track => track,
+    }
+}
+
+/// Where everything is that a new thing in these steps is put in or joined to, as far as it's in this song.
+fn named_in(reading: &Reading, steps: &[Step]) -> BTreeSet<Id> {
+    let mut all = BTreeSet::new();
+    let mut names = |value: &Value| all.extend(value.id().and_then(|id| on(reading, id)));
+    for step in steps {
+        match step {
+            Step::Make { fields, .. } => fields.iter().for_each(|(_, value)| names(value)),
+            Step::Set { to, .. } => to.iter().for_each(&mut names),
+            Step::Remove(_) => {}
+        }
+    }
+    all
 }
 
 /// The tracks and macros whose nodes or cables these steps change, as far as they're in this song.
 fn touched(reading: &Reading, steps: &[Step]) -> BTreeSet<Id> {
     let song = reading.song;
-    let on = |id: Id| match track_of(song, id) {
-        None if id.kind() == Kind::Node => song.get(id).map(|_| id),
-        track => track,
-    };
+    let on = |id: Id| on(reading, id);
     let mut all = BTreeSet::new();
     for step in steps {
         let (Step::Make { id, .. } | Step::Set { id, .. } | Step::Remove(id)) = step;
@@ -118,11 +143,8 @@ fn worth_knowing(
     let (song, names) = (reading.song, &reading.names);
     let mut lines = vec![];
     let made = |id: Id| outcome.made.contains(&id);
-    // The nodes on these tracks, in the order of their ids.
-    let nodes: Vec<(Id, &NodeInfo)> = all_nodes(reading)
-        .filter(|(id, _)| track_of(song, *id).is_some_and(|track| touched.contains(&track)))
-        .filter(|(id, _)| song.get(*id).is_some_and(|node| node.get("own").is_none()))
-        .collect();
+    let mut nodes = nodes_on(reading, touched);
+    nodes.retain(|(id, _)| song.get(*id).is_some_and(|node| node.get("own").is_none()));
 
     for (id, info) in nodes.iter().filter(|(id, _)| made(*id)) {
         if let Some(setting) = no_recording(reading, *id, info) {
@@ -151,7 +173,7 @@ fn worth_knowing(
             lines.push(format!("Nothing on {name} makes a sound now"));
         }
     }
-    let fed = fed(reading);
+    let fed = fed(reading, touched);
     for (id, _) in nodes.iter().filter(|(_, info)| role(info) == Role::Effect) {
         let is_new = made(*id) || before.fed.contains(id);
         if is_new && !fed.contains(id) {

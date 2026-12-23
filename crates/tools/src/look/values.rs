@@ -98,7 +98,7 @@ impl<'a> Reading<'a> {
         let waiting = self.waiting.iter().find(|w| w.number == number);
         let place = waiting.and_then(|waiting| waiting.lands);
         place.map_or("once it lands".into(), |place| {
-            format!("from {}", self.names.bars.place(place.song))
+            format!("from {}", self.names.bars().place(place.song))
         })
     }
 
@@ -211,7 +211,7 @@ impl<'a> Reading<'a> {
     /// Where a clip or a section starts: `17|1`.
     pub fn starts(&self, id: Id) -> String {
         let at = time_in(self.song, id, "at");
-        at.map_or(String::new(), |at| self.names.bars.place(at))
+        at.map_or(String::new(), |at| self.names.bars().place(at))
     }
 
     /// `Filter (n12)`: without its track, where that's already said.

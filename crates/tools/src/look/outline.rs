@@ -169,7 +169,7 @@ pub fn outline(
 /// The song itself, where it is, and who's here.
 fn head(room: &Room, reading: &Reading, me: &Who) -> Vec<String> {
     let song = reading.song;
-    let bars = &reading.names.bars;
+    let bars = reading.names.bars();
     let mut about = vec![];
     for kind in [Kind::Tempo, Kind::Signature] {
         let mut all: Vec<Id> = song.of(kind).map(|(id, _)| id).collect();
@@ -547,7 +547,7 @@ fn settings_with_curves(reading: &Reading, track: Id) -> Vec<String> {
 /// `Loop (c31) 17|1 to 25|1, 12 notes`, or `Idea (c32) in Row 2, 6 notes`.
 pub fn clip_in_short(reading: &Reading, id: Id) -> String {
     let notes = reading.song.naming_of(id, Kind::Note).count();
-    let end = ends(reading, id).map(|end| reading.names.bars.place(end));
+    let end = ends(reading, id).map(|end| reading.names.bars().place(end));
     let place = match end {
         Some(end) => format!("{} to {end}", reading.starts(id)),
         None => reading.names.clip_place(id),
