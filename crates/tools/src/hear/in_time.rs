@@ -35,13 +35,6 @@ pub struct Cut {
     pub end: bool,
 }
 
-impl Cut {
-    /// All of it is there, as for one note by itself.
-    fn is_whole(&self) -> bool {
-        !self.start && !self.end
-    }
-}
-
 #[derive(Debug, PartialEq)]
 pub struct Heard {
     /// The final mix, and then each track.
@@ -140,7 +133,11 @@ pub fn all(
         Some((&among.tracks, meter))
     });
     let mut comes_and_goes = ComesAndGoes::default();
-    let note = cut.is_whole().then(|| NoteMeter::new(rate)).transpose();
+    let note = held.map(|held| {
+        let samples = (held * f64::from(rate)).round() as u64;
+        Ok(NoteMeter::new(rate)?.held(samples))
+    });
+    let note: Result<Option<NoteMeter>, UnusableRate> = note.transpose();
     let mut note = note.map_err(|e| Stopped::CantPlay(e.to_string()))?;
     let (mut done, mut faded) = (0, vec![]);
     while let Some(pieces) = sound.piece() {

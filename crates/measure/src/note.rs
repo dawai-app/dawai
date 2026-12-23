@@ -25,6 +25,9 @@ const FAINT: f64 = 0.001;
 /// A moment more than 40 dB below the loudest doesn't count for brightness.
 const QUIET: f64 = 0.0001;
 
+/// The first moment that's this near the loudest counts as it, so that a steady note is loudest from its start: 0.1 dB.
+const AS_LOUD: f64 = 0.977;
+
 /// What was measured about the sound of one note.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Note {
@@ -34,6 +37,9 @@ pub struct Note {
     pub pitch: Option<Pitch>,
     /// How its brightness moves. None when it's silent.
     pub brightness: Option<Moves>,
+    /// How it falls while it's held. None unless [`NoteMeter::held`] said for how long that is, or when it's held for less
+    /// than about 65 ms, or is still getting louder in the last third of that.
+    pub falls: Option<Falls>,
     /// Some value was infinite or not a number. Each was measured as 0, so the rest still counts.
     pub not_a_number: bool,
 }
@@ -47,6 +53,15 @@ pub struct Pitch {
     pub cents: f64,
 }
 
+/// How loud a note stays while it's held, over about 43 ms at a time.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Falls {
+    /// How many dB below its loudest it settles: the middle of the last third of the time it's held.
+    pub by: f64,
+    /// When it's halfway there, in seconds from the first sample added.
+    pub halfway: f64,
+}
+
 /// Brightness as a note goes on, each in Hz: the middle of its energy, as in
 /// [`Numbers`](crate::Numbers), over about 43 ms.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -57,8 +72,8 @@ pub struct Moves {
     pub top: f64,
     /// When that is, in seconds from the first sample added.
     pub top_at: f64,
-    /// Once it settles: what's usual over the last third of it, up to where it's 40 dB below its
-    /// loudest. If it's still moving there, that's the middle of what it moves through.
+    /// Once it settles: what's usual over the last third of the time it's held. If that isn't known, or
+    /// is too short, it's the last third of all of it, up to where it's 40 dB below its loudest. If it's still moving there, that's the middle of what it moves through.
     pub settled: f64,
 }
 
@@ -82,6 +97,8 @@ pub struct NoteMeter {
     rate: f64,
     /// How many samples have been added.
     added: u64,
+    /// The first sample after it's let go.
+    ends: Option<u64>,
     /// The first sample above −60 dB, and the one after the last. Windows start at the first.
     sounds: Option<(u64, u64)>,
     for_pitch: Windows,
@@ -110,6 +127,7 @@ impl NoteMeter {
         Ok(NoteMeter {
             rate: rate as f64,
             added: 0,
+            ends: None,
             sounds: None,
             for_pitch: Windows::new(long),
             for_brightness: Windows::new(short),
@@ -120,6 +138,14 @@ impl NoteMeter {
             brightnesses: Vec::new(),
             not_a_number: false,
         })
+    }
+
+    /// The note is let go after so many samples. What comes later is it fading, which isn't where it settles.
+    pub fn held(self, samples: u64) -> NoteMeter {
+        NoteMeter {
+            ends: Some(samples),
+            ..self
+        }
     }
 
     /// The next piece of the sound. Each item is one sample of the left and one of the right.
@@ -171,6 +197,7 @@ impl NoteMeter {
         Note {
             pitch: self.pitch(),
             brightness: self.moves(start, (end - start) as usize),
+            falls: self.falls(start),
             not_a_number: self.not_a_number,
         }
     }
@@ -203,6 +230,36 @@ impl NoteMeter {
         })
     }
 
+    /// How many windows lie wholly in the time it's held, if they're enough to say anything.
+    fn in_time(&self, start: u64) -> Option<usize> {
+        let Windows { window, step, .. } = &self.for_brightness;
+        let held = self.ends?.checked_sub(start)? as usize;
+        let many = held.checked_sub(window.len())? / step + 1;
+        Some(many.min(self.brightnesses.len())).filter(|many| *many >= 3)
+    }
+
+    fn falls(&self, start: u64) -> Option<Falls> {
+        let Windows { window, step, .. } = &self.for_brightness;
+        let held = &self.brightnesses[..self.in_time(start)?];
+        let most = held.iter().fold(0f64, |most, at| most.max(at.0));
+        let loudest = held.iter().position(|at| at.0 >= most * AS_LOUD)?;
+        let third = held.len() * 2 / 3;
+        if loudest >= third || most == 0.0 {
+            return None;
+        }
+        let below = |energy: f64| 10.0 * (most / energy.max(most * 1e-12)).log10();
+        let mut last: Vec<f64> = held[third..].iter().map(|at| below(at.0)).collect();
+        last.sort_by(f64::total_cmp);
+        let by = last[last.len() / 2];
+        let after = held.iter().enumerate().skip(loudest);
+        let mut half = after.filter(|(_, at)| below(at.0) >= by / 2.0);
+        let (halfway, _) = half.next()?;
+        Some(Falls {
+            by,
+            halfway: (start as f64 + (halfway * step + window.len() / 2) as f64) / self.rate,
+        })
+    }
+
     fn moves(&self, start: u64, long: usize) -> Option<Moves> {
         let Windows { window, step, .. } = &self.for_brightness;
         // A sound that stops dead, or a window that's part silence, spreads over every frequency. So
@@ -218,7 +275,10 @@ impl NoteMeter {
         // The earliest, if several are as bright.
         let (top_at, top) =
             (counts.iter()).fold((first, hz), |top, &at| if at.1 > top.1 { at } else { top });
-        let mut last: Vec<f64> = (counts[counts.len() * 2 / 3..].iter())
+        let in_time = self.in_time(start).unwrap_or(0);
+        let held = counts.iter().filter(|(i, _)| *i < in_time).count();
+        let to = if held >= 3 { held } else { counts.len() };
+        let mut last: Vec<f64> = (counts[to * 2 / 3..to].iter())
             .map(|at| at.1)
             .collect();
         last.sort_by(f64::total_cmp);

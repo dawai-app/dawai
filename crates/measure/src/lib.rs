@@ -28,7 +28,7 @@ mod tone;
 pub use clashes::{Clash, ClashMeter, Clashes, Unusable};
 use ebur128::{EbuR128, Mode};
 pub use hits::{CLEAR, Hit, cuts, hits};
-pub use note::{Moves, Note, NoteMeter, Pitch};
+pub use note::{Falls, Moves, Note, NoteMeter, Pitch};
 use std::fmt;
 pub use tone::BANDS;
 use tone::Tone;

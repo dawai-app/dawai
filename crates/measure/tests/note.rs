@@ -342,3 +342,53 @@ fn a_rate_it_cant_measure_is_refused() {
         assert!(off(&got, 69.0).abs() < 5.0, "{rate}: {got:?}");
     }
 }
+
+/// A second of a dull tone that's held, and then a brighter one that rings for as long.
+#[test]
+fn it_settles_while_its_held_and_not_as_it_fades() {
+    let voice = |t: f64| {
+        let hz = if t < 1.0 { 500.0 } else { 2_000.0 };
+        0.5 * (-(t - 1.0).max(0.0) * 3.0).exp() * sine(hz * t)
+    };
+    let sound = sound(48_000, 2.0, voice);
+    let settled = |held: Option<u64>| {
+        let mut meter = NoteMeter::new(48_000).unwrap();
+        if let Some(held) = held {
+            meter = meter.held(held);
+        }
+        meter.add(&sound);
+        meter.finish().brightness.unwrap().settled
+    };
+    assert!((settled(Some(48_000)) - 500.0).abs() < 10.0);
+    // As before, if nobody says when it ends, or it's too short to tell.
+    for held in [None, Some(2_000), Some(0)] {
+        assert!((settled(held) - 2_000.0).abs() < 40.0, "{held:?}");
+    }
+}
+
+/// From its loudest at 10 ms down to 12 dB below that, as an envelope falls.
+#[test]
+fn how_far_it_falls_and_when_its_halfway() {
+    let falls = |decay: f64, level: &dyn Fn(f64) -> f64| {
+        let voice = |t: f64| {
+            let db = -12.0 * (1.0 - (-(t - 0.01).max(0.0) / decay).exp());
+            0.5 * level(t) * 10f64.powf(db / 20.0) * sine(500.0 * t)
+        };
+        let mut meter = NoteMeter::new(48_000).unwrap().held(48_000);
+        meter.add(&sound(48_000, 1.5, voice));
+        meter.finish().falls
+    };
+    let quick = falls(0.05, &|_| 1.0).unwrap();
+    let slow = falls(0.15, &|_| 1.0).unwrap();
+    for one in [quick, slow] {
+        assert!((10.0..12.5).contains(&one.by), "{one:?}");
+    }
+    // Halfway in dB is after 0.69 of the decay.
+    assert!((0.02..0.08).contains(&quick.halfway), "{quick:?}");
+    assert!((0.09..0.16).contains(&slow.halfway), "{slow:?}");
+
+    let steady = falls(1e9, &|_| 1.0).unwrap();
+    assert!(steady.by.abs() < 0.2, "{steady:?}");
+    // It's still getting louder when it's let go.
+    assert_eq!(falls(1e9, &|t| t.min(1.0)), None);
+}
