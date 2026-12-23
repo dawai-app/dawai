@@ -196,7 +196,7 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 | `launch: "bass/Answer"`, `launch: "Row 1"` | A row leaves tracks alone where it has no clip |
 | `stop: "bass"` | Silent until it's launched or given back |
 | `stop: "energy"` | Ends a ramp where it is now |
-| `back: "bass"`, `back: "energy"`, `back: true` | Gives a track, a setting or everything back to the song, and its automation plays again. A running player goes on, and the reply says so |
+| `back: "bass"`, `back: "energy"`, `back: true` | Gives a track, a setting or everything back to the song, and its automation plays again. A running player leaves those settings alone until it's started again, and goes on with the rest. The reply says so |
 | `ramp: "energy", to: "90 %", over: "16 bars"` | From where it is now. Any setting that can be moved |
 | `start`, `stop` with a player's name | |
 | `solo: "bass"`, `unsolo: "bass"`, `unsolo: true` | |
