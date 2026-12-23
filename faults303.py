@@ -31,6 +31,8 @@ F=[('held','an answered request stays laid over','link/held.ts','this.#asked = t
 ('dawai','goes on trying with another version','link/dawai.ts','if (this.#line === line) this.#closed(opened);','this.#closed(opened);'),
 ('dawai','never gives up','link/dawai.ts','GIVE_UP = 10_000','GIVE_UP = 1e9'),
 ('dawai','says it restarted after saying it stopped','link/dawai.ts','Number(this.#known.state !== "stopped")','1'),
+('dawai','says nothing when it only guessed before','link/dawai.ts','Number(this.#known.state !== "stopped")','Number(this.#known.state !== "stopped" && this.#known.state !== "away")'),
+('dawai','a guess is said as certain','link/dawai.ts','this.#tell({ state: "away" })','this.#tell({ state: "stopped" })'),
 ('dawai','later edits of a refused thing are sent','link/dawai.ts','along.forEach((o) => this.#finish(o, { is: "went along" }));',''),
 ('act','mute only ever mutes','link/act.ts','now: n.set?.mute !== true','now: true'),
 ('act','redo undoes the first change again','link/act.ts','h.undone?.by ?? h.change.edit','h.change.edit'),
