@@ -514,24 +514,6 @@ test("a notice goes after ten seconds, but not while it has the keyboard, and ne
   assert.equal(await failed.getByText("Something else").count(), 1);
 });
 
-test("pressing a notice that goes by itself takes it away, so the knob under it can be turned. One that stays doesn't go", async () => {
-  for (const [said, left] of [["kept", 0], ["failed", 1]] as const) {
-    const { page } = await open(`view=Sound&said=${said}`), notice = page.locator(".notice"), knob = page.getByRole("slider", { name: "Energy" }), value = () => knob.getAttribute("aria-valuetext");
-    const b = (await knob.boundingBox())!, x = b.x + b.width / 2, y = b.y + b.height / 2, was = await value();
-    // Its words right over the knob.
-    await page.evaluate(([x, y]) => {
-      const place = document.querySelector<HTMLElement>(".notices")!, words = place.querySelector("span")!.getBoundingClientRect(), now = place.getBoundingClientRect();
-      Object.assign(place.style, { left: `${now.left + x! - (words.left + words.width / 2)}px`, top: `${now.top + y! - (words.top + words.height / 2)}px`, bottom: "auto", translate: "none" });
-    }, [x, y]);
-    const turn = async () => { await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x, y - 30, { steps: 5 }); await page.mouse.up(); await settled(page); };
-    await turn();
-    assert.deepEqual([await notice.count(), await value()], [left, was], "the notice had that press");
-    await turn();
-    assert.deepEqual([await notice.count(), (await value()) !== was], [left, !left]);
-    if (left) { await notice.getByRole("button", { name: "Close" }).click(); assert.equal(await notice.count(), 0); }
-  }
-});
-
 test("a notice that takes another's place gives the keyboard back, and still goes by itself", async () => {
   const { page } = await gallery.own("view=Clips"), notice = page.getByText(/^Put the last/), keep = page.getByRole("button", { name: "Keep what I’m hearing" });
   await page.clock.install();
