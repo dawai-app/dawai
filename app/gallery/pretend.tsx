@@ -33,6 +33,7 @@ export function Pretending() {
     if (scene === "other") p.version = 2;
     p.delay = 30;
     if (scene === "never") p.down = true;
+    if (scene === "slow") p.whole = () => {};
     const d = new Dawai(p.connect, scene === "away" ? FAST : undefined);
     const off = d.watch(() => { if (d.known().state === "on") { off(); setTimeout(() => SCENES[scene ?? ""]?.(p)); } });
     Object.assign(window, { pretend: p, dawai: d }); // for the tests
