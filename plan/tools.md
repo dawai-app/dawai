@@ -245,7 +245,8 @@ cue   {"do": [{"back": true}, {"play": "33|1"}]}
 
 A pretend dawai with these tools and no sound ([code](evidence/experiments/seven-tools/)), and twelve fresh Claude Sonnet agents. Each was told only what a connected agent is told.
 
-- **Every job got done, both times,** in 7 to 31 calls. The first five agents had 8 refusals and the last seven had 6. Nobody got stuck.
+- **Five agents did one job each. Then the tools were changed, and five more did the same jobs,** with two others sharing one song. Each used 10 to 38 calls. The first five had 8 refusals between them, and the last seven had 6. Everyone got past theirs.
+- **The song came out as asked each time,** by its notes and settings. Two things didn't: an export came out too long, because the pretend dawai ignored `bars`, and the first agent with players couldn't see whether they changed anything. Both are fixed.
 - **What the first five ran into, now changed:** a new grid clip that wasn't playing, bars that were silent because the music came from the grid, a knob shown as stored and not as it was, a player whose notes couldn't be seen, a copy that came out shorter, `find` refusing `me`, and no help on exporting.
 - **Two agents in one song,** one on rhythm and one on harmony, both changing the bass. The second was refused, looked, and wrote its notes to the first one's rhythm. It said that sending the edit again, as the reply offered, would have wiped the other's work. So the reply now shows the notes as they are.
 - **What the last seven ran into, now changed:** the refusal above, a `wait` that didn't say what ended it, row names with a space, `energy` refused where `energy.value` worked, a muted track that didn't say so, and a held knob hiding an edit. Only a scripted run has tried these last changes.
