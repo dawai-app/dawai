@@ -92,6 +92,8 @@ test("a refused cancel says so under its row", async () => {
   await row.getByText("in 4 bars").waitFor();
   await held.getByText("once its sound has loaded").waitFor();
   assert.equal(await page.getByRole("group", { name: "The next 8 bars" }).getByRole("button").count(), 1, "only what has a bar is on the strip");
+  await pretend(page, (p) => p.place(45));
+  await row.getByText("in 3 bars").waitFor(); // the song has moved on, and nothing else has changed
   await pretend(page, (p) => { p.refusal = { wrong: "It has landed", fix: "Undo it instead" }; });
   await row.getByRole("button", { name: /^Cancel/ }).click();
   await row.getByRole("alert").getByText("It has landed. Undo it instead.").waitFor();
@@ -125,7 +127,7 @@ test("a change made while it plays: said once after each Play, whose it is, and 
   await knob(page).focus();
   await page.keyboard.press("ArrowUp");
   await frames(page);
-  assert.equal(await page.locator(".notice").count(), 1, "not one for every change");
+  assert.deepEqual(await page.locator(".notice").allInnerTexts(), ["You’ll hear Moss’s change after you pause and press Play again."], "nothing is said for the next change");
   await page.getByRole("button", { name: "Pause", exact: true }).click();
   await button.click();
   await page.getByText("You’ll hear them when you press Play.").waitFor();

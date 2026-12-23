@@ -136,6 +136,6 @@ export class Pretend {
     }
     const edit = ++this.number;
     if (who === "p1") this.say({ is: "next", next: (this.next = { undo: edit }) }); // before the answer, like all that a request causes
-    return { edit, after: edit - 1, who, date: 0, bar: 1, title: `changed ${steps.length} things`, lines: [], undoes: [], did };
+    return { edit, after: edit - 1, who, date: 0, bar: 1, title: `changed ${steps.length} ${steps.length === 1 ? "thing" : "things"}`, lines: [], undoes: [], did };
   }
 }
