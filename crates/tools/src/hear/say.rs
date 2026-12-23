@@ -1,4 +1,5 @@
 //! What was measured, in words. It never says whether that's good.
+use super::in_time::{Broken, Shape};
 use crate::MOST;
 use crate::about::{counted, few};
 use measure::Numbers;
@@ -6,8 +7,6 @@ use song::note_name;
 
 /// Under the numbers in every reply: an agent has no other place to learn what they mean.
 pub const MEANS: &str = "Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.";
-
-const BROKEN: &str = ", and something in it is broken: some of its sound isn't a number. The rest of this line leaves those moments out. Undo your last change to it, or take its nodes out one at a time";
 
 /// One track, as it was heard by itself.
 #[derive(Clone, Debug)]
@@ -22,24 +21,9 @@ pub struct Track {
 }
 
 /// All of it. If there are more tracks than fit, it's cut at a whole one, and says how to hear the rest.
-pub fn reply(
-    first: &str,
-    master: &str,
-    numbers: &Numbers,
-    all: &[Track],
-    not_loaded: &[String],
-) -> String {
+pub fn reply(first: &str, master: &str, numbers: &Numbers, all: &[Track], after: &str) -> String {
     let together = together(master, numbers);
     let by_itself = "Each track by itself, after its level:";
-    let silent = match not_loaded {
-        [] => String::new(),
-        [one] => format!("\n\nThe recording \"{one}\" isn't loaded, so it's silent here."),
-        some => {
-            let quoted: Vec<String> = some.iter().map(|name| format!("\"{name}\"")).collect();
-            let names = few(&quoted);
-            format!("\n\nThe recordings {names} aren't loaded, so they're silent here.")
-        }
-    };
     let whole = |shown: usize| {
         let (shown, rest) = all.split_at(shown);
         let mut text = format!("{first}\n{together}");
@@ -53,13 +37,104 @@ pub fn reply(
                 "\n{more} don't fit here, from {name} on. To hear them, name them in `what`."
             );
         }
-        format!("{text}{silent}\n\n{MEANS}")
+        format!("{text}{after}\n\n{MEANS}")
     };
     let mut shown = all.len();
     while shown > 0 && whole(shown).chars().count() >= MOST {
         shown -= 1;
     }
     whole(shown)
+}
+
+/// One note through one track.
+pub fn note(
+    first: &str,
+    master: &str,
+    track: &Track,
+    together_numbers: &Numbers,
+    shape: Option<String>,
+    after: &str,
+) -> String {
+    let together = together(master, together_numbers);
+    let shape = shape.map_or(String::new(), |shape| format!("\n{shape}"));
+    let tracks = tracks(std::slice::from_ref(track));
+    format!("{first}\n{tracks}\n{together}{shape}{after}\n\n{MEANS}")
+}
+
+/// Under this, its windows are longer than the sound is.
+const SHORT: f64 = 0.17; // seconds
+
+/// `It's loudest 8 ms in, and rings for 240 ms after the note ends.` Nothing if it's never heard. `ends` is when the note does.
+pub fn shape(shape: &Shape, ends: f64) -> Option<String> {
+    let over = shape.over?;
+    let loudest = long(shape.loudest);
+    let after = over - ends;
+    let mut line = if shape.still_sounds {
+        let most = long(shape.all - ends);
+        format!(
+            "It's loudest {loudest} in, and still rings {most} after the note ends, where this stops."
+        )
+    } else if after >= 0.001 {
+        let rings = long(after);
+        format!("It's loudest {loudest} in, and rings for {rings} after the note ends.")
+    } else if after > -0.001 {
+        format!("It's loudest {loudest} in, and over as the note ends.")
+    } else {
+        let over = long(over);
+        format!("It's loudest {loudest} in, and over after {over}, before the note ends.")
+    };
+    if over < SHORT {
+        line += " It's very short, so its brightness and balance are rough.";
+    }
+    Some(line)
+}
+
+/// `240 ms`, and from a second on `1.2 s`.
+fn long(seconds: f64) -> String {
+    let ms = (seconds * 1_000.0).round();
+    match ms < 1_000.0 {
+        true => format!("{ms} ms"),
+        false => format!("{} s", tenths(seconds)),
+    }
+}
+
+/// For one note of a track that has automation.
+pub fn left_out(name: &str) -> String {
+    format!(
+        "\n\n{name} has automation, and it's left out here: each setting is as it's set. To hear it with that, use `bars`."
+    )
+}
+
+/// The nodes that broke on the way, or nothing. Each broke by itself: the engine looks at every node before the next one gets
+/// its sound.
+pub fn broken(broken: &[Broken]) -> String {
+    let mut names: Vec<String> = broken.iter().map(|one| one.name.clone()).collect();
+    let [was, it] = match names.len() {
+        0 => return String::new(),
+        1 => ["was", "it"],
+        _ => ["were", "them"],
+    };
+    if names.len() > 3 {
+        let more = names.split_off(3).len();
+        names.push(format!("{more} more"));
+    }
+    let names = few(&names);
+    format!(
+        "\n\n{names} broke while this played and {was} switched off, so the numbers are without {it} from there on. If you've just changed {it}, undo that. Otherwise remove {it}."
+    )
+}
+
+/// The recordings that dawai hasn't loaded, or nothing.
+pub fn missing(not_loaded: &[String]) -> String {
+    match not_loaded {
+        [] => String::new(),
+        [one] => format!("\n\nThe recording \"{one}\" isn't loaded, so it's silent here."),
+        some => {
+            let quoted: Vec<String> = some.iter().map(|name| format!("\"{name}\"")).collect();
+            let names = few(&quoted);
+            format!("\n\nThe recordings {names} aren't loaded, so they're silent here.")
+        }
+    }
 }
 
 /// `Together, as it leaves Master: loudness -14.2 LUFS, …`
@@ -69,7 +144,7 @@ pub fn together(master: &str, numbers: &Numbers) -> String {
     if numbers.over > 0 {
         line += &format!(", {} over 0 dB, so it clips", samples(numbers.over));
     }
-    broken(line, numbers)
+    line
 }
 
 /// A line for each track, and once that they may go over 0 dB, if one does.
@@ -85,12 +160,7 @@ impl Track {
     pub fn line(&self) -> String {
         let numbers = &self.numbers;
         let Some(mut line) = measured(numbers) else {
-            // What's broken is the reason then, and a better one than any other.
-            let why = match numbers.not_a_number {
-                true => "silent".into(),
-                false => self.why_silent.clone(),
-            };
-            return broken(format!("{}: {why}", self.name), numbers);
+            return format!("{}: {}", self.name, self.why_silent);
         };
         if numbers.over > 0 {
             line += &format!(", {} over 0 dB", samples(numbers.over));
@@ -104,14 +174,7 @@ impl Track {
         if self.goes_nowhere {
             line += ", goes nowhere, so it isn't in the mix";
         }
-        broken(format!("{}: {line}", self.name), numbers)
-    }
-}
-
-fn broken(line: String, numbers: &Numbers) -> String {
-    match numbers.not_a_number {
-        true => line + BROKEN,
-        false => line,
+        format!("{}: {line}", self.name)
     }
 }
 
@@ -213,8 +276,6 @@ mod tests {
         track.numbers.over = 12;
         let more = ", 12 samples over 0 dB, goes nowhere, so it isn't in the mix";
         assert_eq!(track.line(), format!("{line}{more}"));
-        track.numbers.not_a_number = true;
-        assert_eq!(track.line(), format!("{line}{more}{BROKEN}"));
     }
 
     #[test]
@@ -235,12 +296,6 @@ mod tests {
         };
         let said = drums(faint).line();
         assert!(said.starts_with("Drums: too quiet for a loudness, peak -4.1 dB, "));
-        // Its being broken is why, whatever else is so.
-        let broken = Numbers {
-            not_a_number: true,
-            ..NOTHING
-        };
-        assert_eq!(drums(broken).line(), format!("Drums: silent{BROKEN}"));
     }
 
     #[test]
@@ -273,13 +328,13 @@ mod tests {
         };
         let first = "Bars 17-24 of the song after #417.";
         let some: Vec<Track> = (1..=30).map(track).collect();
-        let said = reply(first, "Master", &DRUMS, &some, &[]);
+        let said = reply(first, "Master", &DRUMS, &some, "");
         assert!(said.chars().count() < MOST, "{}", said.chars().count());
         assert!(said.starts_with(first) && said.ends_with(MEANS));
         assert!(said.contains("\nTrack number 30: ") && !said.contains("don't fit"));
 
         let many: Vec<Track> = (1..=120).map(track).collect();
-        let said = reply(first, "Master", &DRUMS, &many, &["break".into()]);
+        let said = reply(first, "Master", &DRUMS, &many, &missing(&["break".into()]));
         assert!(said.chars().count() < MOST && said.ends_with(MEANS));
         let shown = said.matches("\nTrack number ").count();
         assert!(shown >= 30);
@@ -293,9 +348,70 @@ mod tests {
             said.contains("\n\nThe recording \"break\" isn't loaded, so it's silent here.\n\n")
         );
         let two = ["break".into(), "my kick".into()];
-        let said = reply(first, "Master", &DRUMS, &some, &two);
+        let said = reply(first, "Master", &DRUMS, &some, &missing(&two));
         let says = "\n\nThe recordings \"break\" and \"my kick\" aren't loaded, so they're silent here.\n\n";
         assert!(said.contains(says), "{said}");
+    }
+
+    #[test]
+    fn what_broke_is_named_once() {
+        let one = |name: &str| Broken {
+            track: None,
+            name: name.into(),
+        };
+        assert_eq!(broken(&[]), "");
+        assert_eq!(
+            broken(&[one("Bass/Filter")]),
+            "\n\nBass/Filter broke while this played and was switched off, so the numbers are without it from there on. If you've just changed it, undo that. Otherwise remove it."
+        );
+        assert_eq!(
+            broken(&["A", "B", "C", "D", "E"].map(one)),
+            "\n\nA, B, C and 2 more broke while this played and were switched off, so the numbers are without them from there on. If you've just changed them, undo that. Otherwise remove them."
+        );
+    }
+
+    #[test]
+    fn how_a_note_comes_and_goes() {
+        let says = |loudest, over: f64, still_sounds| {
+            let over = Some(over);
+            let all = 11.0;
+            let it = Shape {
+                loudest,
+                over,
+                still_sounds,
+                all,
+            };
+            shape(&it, 1.0).unwrap()
+        };
+        for (said, want) in [
+            (
+                says(0.008, 1.24, false),
+                "It's loudest 8 ms in, and rings for 240 ms after the note ends.",
+            ),
+            (
+                says(1.52, 3.04, false),
+                "It's loudest 1.5 s in, and rings for 2 s after the note ends.",
+            ),
+            (
+                says(0.0, 1.0, false),
+                "It's loudest 0 ms in, and over as the note ends.",
+            ),
+            (
+                says(0.002, 0.48, false),
+                "It's loudest 2 ms in, and over after 480 ms, before the note ends.",
+            ),
+            (
+                says(0.002, 0.12, false),
+                "It's loudest 2 ms in, and over after 120 ms, before the note ends. It's very short, so its brightness and balance are rough.",
+            ),
+            (
+                says(0.008, 11.0, true),
+                "It's loudest 8 ms in, and still rings 10 s after the note ends, where this stops.",
+            ),
+        ] {
+            assert_eq!(said, want);
+        }
+        assert_eq!(shape(&Shape::default(), 1.0), None);
     }
 
     #[test]
