@@ -53,7 +53,9 @@ fn a_saw_has_the_strengths_it_should_and_no_wrong_notes() {
 
 #[test]
 fn a_saw_that_is_too_high_is_silent() {
-    assert!(saw(30_000.0, 48_000).iter().all(|x| x.abs() < 1e-6));
+    let mut saw = Saw::<1>::new(SampleRate(48_000.0));
+    saw.begin(Which::ALL, 0.3);
+    assert!((0..1000).all(|_| saw.next(Wide([30_000.0])) == Wide::ZERO));
 }
 
 #[test]

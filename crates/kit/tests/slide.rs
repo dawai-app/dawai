@@ -130,6 +130,12 @@ fn a_step_while_a_sound_moves_the_setting_is_as_smooth_as_the_sound_and_the_slid
             .fold(0f32, |most, (a, b)| most.max((a - b).abs()))
             / 240.0;
         let most = fastest(&before).max(fastest(&after)) + slide;
+        // One that starts right on the step has the new value from its first sample.
+        let on = moved(from).then(0.0, "hz", to).play(1.0).sound;
+        assert!(
+            on == after,
+            "it slides from {from} to {to}, though it starts there"
+        );
         // Every place in a block, and in the sound that moves it.
         for sample in 12_000..12_160 {
             let heard = moved(from)

@@ -60,3 +60,10 @@ fn a_sound_can_move_its_pitch_within_each_cycle() {
     let saw = Try::node("saw").note(57.0, 4.0).moves("tune", 12.0, sway);
     assert_near(saw.play(2.0).hz(0.0, 2.0) / 275.0, 1.0);
 }
+
+#[test]
+fn begins_where_its_luck_says() {
+    // `Try` gives it 0.5: halfway up, so near 0. At the start of its cycle it would be near an end.
+    let heard = Try::node("saw").note(33.0, 4.0).play(0.1).sound;
+    assert!(heard[1..4].iter().all(|x| x.abs() < 0.01));
+}

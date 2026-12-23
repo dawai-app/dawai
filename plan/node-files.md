@@ -2,15 +2,15 @@
 
 A node is anything that makes, changes or controls sound. **Each one is a single file in the nodes folder,** `crates/nodes/src/all/`. The file is named after the node's `id`. Nothing else has to be edited: no list, panel, tool or save code. Copy the example nearest to what you want.
 
-The chief architect settled this. The kit is `crates/kit`. The two nodes on this page are the real ones, and a test checks they match. The other examples still run against a throwaway stand-in for the kit, until the real ones replace them.
+The chief architect settled this. The kit is `crates/kit`. The two nodes on this page are the real ones, and a test checks they match. In the table, a file in `crates/nodes` is real too. The rest still run against a throwaway stand-in for the kit, until the real ones replace them (#70).
 
 | To write | Start from |
 |---|---|
 | A control that moves by itself | **LFO,** below |
 | An effect, with a trigger or a number to show | **Compressor,** below |
-| A sound that plays notes, and a setting another sound can move | [saw.rs](evidence/experiments/example-nodes/nodes/src/all/saw.rs) |
-| A control that has to be right for every sample | [envelope.rs](evidence/experiments/example-nodes/nodes/src/all/envelope.rs) |
-| An effect with a setting that moves fast | [filter.rs](evidence/experiments/example-nodes/nodes/src/all/filter.rs) |
+| A sound that plays notes, and a setting another sound can move | [saw.rs](../crates/nodes/src/all/saw.rs) |
+| A control that has to be right for every sample | [envelope.rs](../crates/nodes/src/all/envelope.rs) |
+| An effect with a setting that moves fast | [filter.rs](../crates/nodes/src/all/filter.rs) |
 | Something that plays recordings, with a list | [sampler.rs](evidence/experiments/example-nodes/nodes/src/all/sampler.rs) |
 | Something with one recording, and its own random numbers | [grains.rs](evidence/experiments/example-nodes/nodes/src/all/grains.rs) |
 | An effect that makes the sound late | [limiter.rs](evidence/experiments/example-nodes/nodes/src/all/limiter.rs) |
@@ -263,6 +263,7 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 | `which.pick(yes, no)` | `yes` for the voices that are, `no` for the rest. Use it where you'd write `if` |
 | `a.clear(which)` | Puts these voices back to 0 |
 | `a.to_db()`, `a.from_db()` | How loud in dB, and dB as what to multiply by |
+| `a.to_hz()` | A pitch in semitones, such as `io.note.pitch.at(i)`, in Hz |
 | `a.pow2()` | 2 to this power: `(semitones / 12.0).pow2()` is what to multiply a pitch by |
 | `io.sound[i] * a`, `one + other` | Turns a sound up or down, and mixes two |
 | `Stereo::both(a)`, `Stereo::SILENCE` | The same on both sides, and nothing on either |
@@ -274,6 +275,14 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 **`glide`'s time isn't when it arrives.** After that many ms it's about two thirds of the way there. After three times as long it's all but there. For something that has to end on time, count with `rate.samples(ms)`.
 
 The rest is in `crates/kit/src/wide.rs`.
+
+**Shared sound,** from `crates/kit/src/sound/`. Use these before writing your own: they're quick, and have been measured.
+
+| Written | What it is |
+|---|---|
+| `Saw::new(rate)`, then `saw.next(hz)` at every sample | A saw without harsh wrong notes high up. `saw.begin(which, turn)` starts these voices somewhere in the cycle. [saw.rs](../crates/nodes/src/all/saw.rs) uses it |
+| `Edge::new(rate, hz, peak)` | Where a filter splits, and how high it peaks there: 0.707 is flat. Make it at every sample if it moves, or once if several filters share it |
+| `Filter::new()`, then `filter.next(sound, &edge)` at every sample | Gives `low`, `band` and `high` together, for an EQ, an echo or a room. However quickly its edge moves, it can't run away. Clear it in `clear`. [filter.rs](../crates/nodes/src/all/filter.rs) uses it |
 
 **Not allowed**
 - Using anything outside the kit, including other nodes and `std`. The build stops and says so. So tests are written straight in the file, with no `mod tests`. If two nodes need the same maths, it goes in `crates/kit/src/sound/`, with the chief architect's yes.
@@ -304,6 +313,7 @@ The rest is in `crates/kit/src/wide.rs`.
 | `sound`, `right` | The left side and the right side, one number for every sample |
 | `control` | What a control gave, for every sample. One that isn't fast gives the same for a whole block |
 | `shown` | The last numbers it sent to its panel, in the order of `shows`. `all_shown` has them for every block |
+| `loud(from, to)`, `hz(from, to)` | How loud the left side is between two beats, and its pitch if it's one plain tone |
 | `finished` | The first sample of the block where it set `io.finished`, if it did |
 
 **`assert_near` means within 0.01,** whatever is being compared. For a sound that's only 40 dB down, so it can't tell quiet from silent. For silence, compare with exactly 0: `assert!(heard.sound.iter().all(|x| *x == 0.0))`.
@@ -353,7 +363,7 @@ The panel made from the description always works. If a node deserves better, add
 - The real engine. `Try` runs one node at a time.
 - Finding every node in an optimised build on the Mac. It works in the sandbox, and `./check full` tests it wherever it runs.
 - Checking one changed node within 5 s, once there are 150. On a very busy Mac it took 4.6 to 9.4 s, nearly all of it building.
-- **Speed.** A voice of five stereo nodes, its filter moved every sample, took 11.5 ns a sample in the sandbox: about 1,800 voices on one core. The filter was the dearest, at 4.9 ns. The real compressor takes 5.6 ns. Quicker shared maths in the kit should cut that.
+- **Speed.** A voice of five stereo nodes, its filter moved every sample, took 11.5 ns a sample in the sandbox: about 1,800 voices on one core. The filter was the dearest, at 4.9 ns. The real nodes, for each of eight voices on a busy Mac on 23 December: filter 3.4 ns, where the throwaway one took 5.5 to 6.4 in the same minute, saw 3.8, envelope 1.2, compressor 5.6.
 - The real engine calling `clear`. Glides, voices that are taken, choke groups, and starting on the exact sample.
 - A tempo change in the middle of a stutter, and a click where its slice changes. Both are left to the real node.
 - A drawn shape, for a custom LFO. A list should hold it.

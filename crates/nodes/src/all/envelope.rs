@@ -98,3 +98,13 @@ fn decay_and_release_end_when_they_say() {
         assert_eq!(at(&let_go, 602.0), 0.0);
     }
 }
+
+#[test]
+fn a_note_let_go_while_it_rises_falls_from_there() {
+    // Let go after a quarter of its second of attack.
+    let envelope = Try::node("envelope").set("attack", 1000.0).note(60.0, 0.5);
+    let heard = envelope.play(1.0).control;
+    assert_near(heard[11_999], 0.25);
+    assert!(heard[12_500] < 0.25);
+    assert_eq!(heard[23_900], 0.0);
+}

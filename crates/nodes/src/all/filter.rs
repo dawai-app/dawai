@@ -65,8 +65,8 @@ fn the_cutoff_is_where_it_says() {
                 [Kind::Low, Kind::Band, Kind::High].map(|k| filter.set("kind", k));
             let at = cutoff as f64;
             // At 10 % there's no peak, and it's 3 dB down right there.
-            assert_near(gain(&low, at), 0.7071);
-            assert_near(gain(&high, at), 0.7071);
+            assert_near(gain(&low, at), 0.5f32.sqrt());
+            assert_near(gain(&high, at), 0.5f32.sqrt());
             assert_near(gain(&band, at), 1.0);
         }
     }
@@ -97,4 +97,20 @@ fn resonance_peaks_at_the_cutoff_by_as_much_as_it_says() {
     assert_near(gain(&filter.set("resonance", 50.0), 500.0) / 2.8284, 1.0);
     // It changes nothing far below.
     assert_near(gain(&filter.set("resonance", 100.0), 30.0), 1.0);
+}
+
+#[test]
+fn its_kind_changes_on_the_exact_sample() {
+    let filter = Try::node("filter")
+        .set("cutoff", 200.0)
+        .set("kind", Kind::High);
+    let filter = filter.wave(|t| (t * 1000.0 * TAU as f64).sin() as f32);
+    let on = 24_010; // inside a block, and away from where the tone is 0
+    let changed = filter
+        .then(on as f64 / 24_000.0, "kind", Kind::Low)
+        .play(2.0)
+        .sound;
+    let [high, low] = [&filter, &filter.set("kind", Kind::Low)].map(|kind| kind.play(2.0).sound);
+    assert_eq!(changed[..on], high[..on]);
+    assert_eq!(changed[on..], low[on..]);
 }
