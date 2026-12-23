@@ -54,25 +54,35 @@ export function Drawing({ draw, when, over, notes, className, label }: {
       c.setTransform(d, 0, 0, d, 0, 0);
       over(c, w, h);
     };
-    if (when) {
-      const now = [w, h, d, fonts, gpuLost(), !over, ...when()], was = last.current;
-      if (was?.length === now.length && now.every((v, i) => Object.is(v, was[i]))) return finish();
-      last.current = now;
-    }
-    if (over && !kept.current) {
-      kept.current = document.createElement("canvas");
-      kept.current.addEventListener("contextrestored", again);
-    }
-    const on = over ? kept.current! : e, k = over ? on.getContext("2d")! : c;
-    if (over) fit(on, w * d, h * d);
-    const paint = (put: Put) => {
-      k.setTransform(d, 0, 0, d, 0, 0);
-      k.clearRect(0, 0, w, h);
-      draw(k, w, h, put);
-      finish();
+    const failed = () => { // it's drawn again on the next frame, without what it left half done, such as a clip
+      last.current = undefined;
+      c.reset();
+      kept.current?.getContext("2d")?.reset();
     };
-    if (notes) withNotes(on, notes(w, h), paint);
-    else paint(() => {});
+    try {
+      if (when) {
+        const now = [w, h, d, fonts, gpuLost(), !over, ...when()], was = last.current;
+        if (was?.length === now.length && now.every((v, i) => Object.is(v, was[i]))) return finish();
+        last.current = now;
+      }
+      if (over && !kept.current) {
+        kept.current = document.createElement("canvas");
+        kept.current.addEventListener("contextrestored", again);
+      }
+      const on = over ? kept.current! : e, k = over ? on.getContext("2d")! : c;
+      if (over) fit(on, w * d, h * d);
+      const paint = (put: Put) => {
+        k.setTransform(d, 0, 0, d, 0, 0);
+        k.clearRect(0, 0, w, h);
+        draw(k, w, h, put);
+        finish();
+      };
+      if (notes) withNotes(on, notes(w, h), paint, failed);
+      else paint(() => {});
+    } catch (wrong) {
+      failed();
+      throw wrong; // the clock reports it
+    }
   });
   return <canvas ref={ref} className={className} {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })} />;
 }

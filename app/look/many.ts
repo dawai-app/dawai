@@ -1,7 +1,7 @@
 // Draws a great many notes at once, on the GPU. Each picture that has to be drawn again in a frame asks for its notes
 // here. They're drawn together at the end of that frame, and each then copies its own part into its canvas. It looks the
 // same as drawNotes, which is used for a few notes, and for all of them where there's no WebGL2.
-import { afterSteps } from "./clock.ts";
+import { afterSteps, attempt, reportOnce } from "./clock.ts";
 import { drawNotes, type Area, type Note } from "./draw.tsx";
 
 /** A clip's notes on a timeline: from beat `from` until `until`, again every `every` beats. `pitches`: lowest and highest to fit. */
@@ -134,32 +134,52 @@ function send({ gl, kept }: Gpu, runs: readonly Run[]) {
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) as [number, number, number];
 
 export type Put = (c: CanvasRenderingContext2D) => void;
-interface Job { canvas: HTMLCanvasElement; notes: Notes; paint: (put: Put) => void }
+interface Job { canvas: HTMLCanvasElement; notes: Notes; many: number; paint: (put: Put) => void; failed: () => void }
 let jobs: Job[] = [];
 
-/** Calls `paint` at the end of this frame, with something that puts the notes on `canvas` when it's called. */
-export function withNotes(canvas: HTMLCanvasElement, notes: Notes, paint: (put: Put) => void) {
+/** Calls `paint` at the end of this frame, with something that puts the notes on `canvas` when it's called. If that goes
+ *  wrong it calls `failed`, and the others are still drawn. */
+export function withNotes(canvas: HTMLCanvasElement, notes: Notes, paint: (put: Put) => void, failed: () => void) {
+  const many = count(notes.runs); // first: it fails here if the notes are wrong
   if (!jobs.length) afterSteps(drawAll);
-  jobs.push({ canvas, notes, paint });
+  jobs.push({ canvas, notes, many, paint, failed });
 }
 
 function drawAll() {
   const todo = jobs;
   jobs = [];
-  const few = todo.reduce((sum, j) => sum + count(j.notes.runs), 0) <= FEW;
+  const few = todo.reduce((sum, j) => sum + j.many, 0) <= FEW;
   if (!few && !gpu && performance.now() >= tryAt) {
     tryAt = performance.now() + 10_000;
     gpu = start();
   }
-  if (few || !gpu) return todo.forEach(({ notes, paint }) => paint((c) => oneByOne(c, notes)));
   while (todo.length) {
     let n = 0, tall = 0;
     while (n < todo.length && (!n || tall + todo[n]!.canvas.height <= TALLEST)) tall += todo[n++]!.canvas.height;
-    drawSome(gpu, todo.splice(0, n), tall);
+    const some = todo.splice(0, n);
+    let drawn: Drawn | undefined;
+    if (!few && gpu) try {
+      drawn = drawSome(gpu, some, tall);
+    } catch (e) {
+      reportOnce(gpu, e); // they're drawn the other way
+    }
+    some.forEach(({ canvas: { width, height }, canvas, notes, paint, failed }, i) => {
+      const put: Put = drawn ? (c) => {
+        c.save();
+        c.setTransform(1, 0, 0, 1, 0, 0);
+        c.drawImage(drawn.all, 0, drawn.tops[i]!, width, height, 0, 0, width, height);
+        c.restore();
+      } : (c) => oneByOne(c, notes);
+      if (!attempt(canvas, () => paint(put))) failed();
+    });
+    drawn?.all.close();
   }
 }
 
-function drawSome(on: Gpu, some: Job[], tall: number) {
+/** Every picture's notes, one picture above the other, and how far down each starts. */
+interface Drawn { all: ImageBitmap; tops: number[] }
+
+function drawSome(on: Gpu, some: Job[], tall: number): Drawn {
   const { gl, canvas, at } = on, wide = Math.max(...some.map((j) => j.canvas.width));
   if (canvas.width < wide) canvas.width = wide; // it only grows: a new size is slow
   if (canvas.height < tall) canvas.height = tall;
@@ -183,14 +203,7 @@ function drawSome(on: Gpu, some: Job[], tall: number) {
     top += mine.height;
     return top - mine.height;
   });
-  const all = canvas.transferToImageBitmap(); // once: a canvas on the GPU is copied each time another one draws it
-  some.forEach(({ canvas: { width, height }, paint }, i) => paint((c) => {
-    c.save();
-    c.setTransform(1, 0, 0, 1, 0, 0);
-    c.drawImage(all, 0, tops[i]!, width, height, 0, 0, width, height);
-    c.restore();
-  }));
-  all.close();
+  return { all: canvas.transferToImageBitmap(), tops }; // taken once: a canvas on the GPU is copied each time another one draws it
 }
 
 function oneByOne(c: CanvasRenderingContext2D, { runs, area, view: [from, to], edge, note, lit }: Notes) {
