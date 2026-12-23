@@ -1,10 +1,13 @@
 //! What must be true of every node. Nothing here names one. Each rule stops with what's wrong, in words that stand
 //! alone.
-use kit::describe::{Def, Gives, Input, Moves, Runs, Unit, nodes};
+use kit::describe::{Def, Gives, Input, Moves, Runs, Setting, Unit, nodes};
 use kit::*;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
+mod in_use;
 mod rates;
+
+use in_use::{Tried, matters, matters_in_use};
 
 pub type Rule = fn(&Def);
 
@@ -186,13 +189,11 @@ fn its_description_is_right(def: &Def) {
 
 fn every_setting_matters(def: &Def) {
     for s in def.settings {
+        let tried = Tried::Setting(s);
+        let nothing = format!("{} does nothing", s.id);
         if s.unit == Unit::Sample {
-            let without = play(&base(def).no_sample(s.id), 2.0);
-            assert!(
-                differ(&play(&base(def), 2.0), &without),
-                "{} does nothing",
-                s.id
-            );
+            let does = |base: &Try| differ(&play(base, 2.0), &play(&base.no_sample(s.id), 2.0));
+            matters(def, tried, does, &nothing);
         } else if s.choices.is_empty() {
             // Not quite the highest, because all the way round a cycle is the same as not at all.
             let high = s.lowest + (s.highest - s.lowest) * 0.93;
@@ -201,21 +202,27 @@ fn every_setting_matters(def: &Def) {
             } else {
                 high.round()
             };
-            let [low, high] = [s.lowest, high].map(|x| play(&base(def).set(s.id, x), 2.0));
-            assert!(differ(&low, &high), "{} does nothing", s.id);
+            let does = |base: &Try| {
+                let [low, high] = [s.lowest, high].map(|x| play(&base.set(s.id, x), 2.0));
+                differ(&low, &high)
+            };
+            matters(def, tried, does, &nothing);
             play(&base(def).set(s.id, s.highest), 2.0);
         } else {
             let each: Vec<_> = (0..s.choices.len())
                 .map(|i| play(&base(def).set(s.id, i as f32), 2.0))
                 .collect();
             for (a, b) in (0..each.len()).flat_map(|b| (0..b).map(move |a| (a, b))) {
-                assert!(
-                    differ(&each[a], &each[b]),
-                    "{}: {} and {} sound the same",
-                    s.id,
-                    s.choices[a],
-                    s.choices[b]
-                );
+                if differ(&each[a], &each[b]) {
+                    continue;
+                }
+                let does = |base: &Try| {
+                    let [a, b] = [a, b].map(|i| play(&base.set(s.id, i as f32), 2.0));
+                    differ(&a, &b)
+                };
+                let [a, b] = [s.choices[a], s.choices[b]];
+                let same = format!("{}: {a} and {b} sound the same", s.id);
+                matters_in_use(def, tried, does, &same);
             }
         }
     }
@@ -272,35 +279,46 @@ fn every_entry_in_its_list_matters(def: &Def) {
     }
 }
 
+/// How far something moves it here. Nothing if it can only be set.
+fn amount(s: &Setting) -> Option<f32> {
+    match s.unit.moves() {
+        Moves::Never => None,
+        Moves::ByTimes => Some(4.0),
+        Moves::BySemitones | Moves::Evenly => Some((s.highest - s.lowest).min(24.0) / 2.0),
+    }
+}
+
 fn what_can_be_moved_moves(def: &Def) {
     let still = play(&base(def), 2.0);
     for s in def.settings {
-        let amount = match s.unit.moves() {
-            Moves::Never => continue,
-            Moves::ByTimes => 4.0,
-            Moves::BySemitones | Moves::Evenly => (s.highest - s.lowest).min(24.0) / 2.0,
+        let Some(amount) = amount(s) else { continue };
+        let tried = Tried::Setting(s);
+        let moved = |base: &Try| {
+            let moved = base.moves(s.id, amount, |t| if t < 0.3 { 0.9 } else { -0.9 });
+            play(&moved, 2.0)
         };
-        let moved = play(
-            &base(def).moves(s.id, amount, |t| if t < 0.3 { 0.9 } else { -0.9 }),
-            2.0,
-        );
-        assert!(
-            differ(&moved, &still),
-            "{} does nothing when something moves it",
-            s.id
-        );
+        if !differ(&moved(&base(def)), &still) {
+            let does = |base: &Try| differ(&moved(base), &play(base, 2.0));
+            let nothing = format!("{} does nothing when something moves it", s.id);
+            matters_in_use(def, tried, does, &nothing);
+        }
         // A sound that moves it only in the first half of each block, or only in the second. The last sample is left
         // alone, so a node that asks once for each block hears nothing of one or the other.
         for half in [0..15, 16..31].iter().filter(|_| s.fast) {
-            let half = half.clone();
-            let within = move |t: f64| (t * 48_000.0).round() as i64 % BLOCK as i64;
-            let wobble = move |t| if half.contains(&within(t)) { 0.9 } else { 0.0 };
-            let moved = play(&base(def).moves(s.id, amount, wobble), 2.0);
-            assert!(
-                differ(&moved, &still),
-                "{id} is `fast`, but isn't used at every sample. Read it with `set.{id}.at(i)`",
-                id = s.id
-            );
+            let within = |t: f64| (t * 48_000.0).round() as i64 % BLOCK as i64;
+            let moved = |base: &Try| {
+                let half = half.clone();
+                let wobble = move |t| if half.contains(&within(t)) { 0.9 } else { 0.0 };
+                play(&base.moves(s.id, amount, wobble), 2.0)
+            };
+            if !differ(&moved(&base(def)), &still) {
+                let does = |base: &Try| differ(&moved(base), &play(base, 2.0));
+                let slow = format!(
+                    "{id} is `fast`, but isn't used at every sample. Read it with `set.{id}.at(i)`",
+                    id = s.id
+                );
+                matters_in_use(def, tried, does, &slow);
+            }
         }
     }
 }
@@ -308,23 +326,31 @@ fn what_can_be_moved_moves(def: &Def) {
 fn every_input_matters(def: &Def) {
     let usual = play(&base(def), 2.0);
     for input in def.takes {
-        let matters = match input {
-            Input::Sound => differ(&usual, &play(&base(def).sound(0.0), 2.0)),
-            Input::Trigger => differ(&usual, &play(&base(def).trigger(1.0), 2.0)),
+        // Whether it does something, set up like this and heard like that.
+        let does = |base: &Try, heard: &Heard| match input {
+            Input::Sound => differ(heard, &play(&base.sound(0.0), 2.0)),
+            Input::Trigger => differ(heard, &play(&base.trigger_wave(|t| music(t)[0]), 2.0)),
             Input::Notes => {
                 let [short, higher] =
-                    [(57.0, 0.5), (64.0, 1.0)].map(|(key, long)| base(def).note(key, long));
+                    [(57.0, 0.5), (64.0, 1.0)].map(|(key, long)| base.note(key, long));
                 // A drum takes no notice of either, only of when its note begins. That's tried outside a Notes box,
                 // where a node that ignores its notes is the same both times. Inside one, every node starts with its
                 // note.
-                let [at_once, later] =
-                    [0.0, 0.5].map(|beat| play(&base(def).note_begins(beat), 2.0));
-                differ(&usual, &play(&short, 2.0))
-                    || differ(&usual, &play(&higher, 2.0))
+                let [at_once, later] = [0.0, 0.5].map(|beat| play(&base.note_begins(beat), 2.0));
+                differ(heard, &play(&short, 2.0))
+                    || differ(heard, &play(&higher, 2.0))
                     || differ(&at_once, &later)
             }
         };
-        assert!(matters, "it takes {input:?}, and that does nothing");
+        let first = match input {
+            Input::Trigger => differ(&usual, &play(&base(def).trigger(1.0), 2.0)),
+            _ => does(&base(def), &usual),
+        };
+        if !first {
+            let nothing = format!("it takes {input:?}, and that does nothing");
+            let does = |base: &Try| does(base, &play(base, 2.0));
+            matters_in_use(def, Tried::Input(*input), does, &nothing);
+        }
     }
 }
 

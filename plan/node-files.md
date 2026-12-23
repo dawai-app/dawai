@@ -316,6 +316,8 @@ The rest is in `crates/kit/src/wide.rs`.
 - with three entries in its list, each one matters
 - it has the same pitch, length and level at 96,000 samples a second as at 48,000.
 
+**What does nothing at first is tried again in use:** with music on its trigger and every other `fast` setting moved, with each of its choices, and then in a Notes box. That's for settings and inputs, not for a list. If a setting only counts with certain choices, its help has to name one of them, such as "With Hit: how loud its trigger must be." If it only counts in a Notes box, its help has "in a Notes box" in it.
+
 **What the last one can't notice:** a time shorter than about 3 ms or longer than the 1 s test, a small difference in pitch or level (under 3 dB around any pitch), anything only above about 6 kHz, and most of what a node's own random numbers hide. It plays no more than one setting away from the starting values. So test a time or a pitch that matters at another rate yourself, with `.rate(96_000.0)`.
 
 **Add one or two tests for what makes this node itself,** using `Try`: `.set`, `.note`, `.sound`, `.wave`, `.trigger`, `.trigger_wave`, `.moves`, `.then` (a step at a beat), `.entry`, `.no_sample`, `.recording` (your own in place of the test one, such as a short slice), `.glides_from`, `.partway` (the song starts partway through the note), `.note_begins` (outside a Notes box, and the note begins at this beat, with the node already running), `.jump_to`, `.bpm`, `.rate`. The shared tests can't know which way round things go: a compressor with its attack and release swapped passed them all. Break the node once to see your tests fail.
