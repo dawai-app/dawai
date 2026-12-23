@@ -314,12 +314,13 @@ fn a_minute_after_a_pause_the_device_is_closed_and_play_opens_it_again() {
     ask(&device, 5_000);
     open.pause().unwrap();
     ask(&device, 10 * RATE as usize); // what still rings
-    // It can close at any moment after a minute.
+    // Another thread closes it, by the real clock. So how much silence that takes depends on how busy the computer is.
     let mut silence = 0;
-    while let Some(sound) = device.ask_if_open(4_800, 2) {
-        silence += sound.len() / 2;
-        assert!(silence < 200 * RATE as usize, "it's never closed");
-    }
+    until("it's closed", || {
+        let sound = device.ask_if_open(4_800, 2);
+        silence += sound.as_ref().map_or(0, |sound| sound.len() / 2);
+        sound.is_none()
+    });
     assert!(silence > 45 * RATE as usize, "after {silence} samples");
     open.jump(Ticks(0)).unwrap();
     open.play_aloud().unwrap();
