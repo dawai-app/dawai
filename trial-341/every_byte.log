@@ -57,3 +57,6 @@ ok 13 a_crash_anywhere_leaves_the_song_whole 23832 crashes, finished in 73.02s
 ok 11 a_disk_that_fails_loses_nothing 42964 crashes, finished in 760.57s
 # on 10:19:38
 ok 13 a_disk_that_fails_loses_nothing 23832 crashes, finished in 358.61s
+# one processor: session8 and session9 frozen 10:20:16
+# frozen 10:23:08
+# ended for the Mac's swap 10:30:32
