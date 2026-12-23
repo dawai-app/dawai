@@ -9,21 +9,17 @@
 .more-button .button { width: 24px; padding: 0; }
 .song-track:hover .more-button, .more-button:focus-within, .more-button:has(:popover-open) { opacity: 1; }
 .arrange .timeline { touch-action: none; user-select: none; }
-.arrange .song-track > .pair-row { height: 60px; }
 .arrange .rename { width: 100%; }
 .arrange .head .rename { width: calc(100% - 4px); margin-left: 4px; padding-left: 6px; }
 .rename-clip { position: absolute; top: 3px; width: 130px; z-index: 2; }
 .add-track { padding: 8px 0 24px; border-top: 1px solid var(--line); }
 .add-track .button { justify-self: start; }
-.arrange .head .mix .level { grid-column: auto; }
 .lanes { position: relative; }
 .spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .lanes:focus-visible, .lane.edit:focus-visible { outline-offset: -2px; }
 .lanes:focus-visible::after, .lane.edit:focus-visible::after { content: ""; position: absolute; inset: 0; z-index: 3; border: 2px solid var(--ink); pointer-events: none; } /* above what's drawn */
 .arrange > .notice { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 9; }
 /* the note editor */
-.arrange .song-track.open > .pair-row { height: 60px; margin-bottom: 6px; }
-.arrange .song-track.open .head .level { display: grid; }
 .lane.edit { touch-action: none; user-select: none; }
 .note-row .with-tools { padding: 0 0 6px 18px; }
 .note-row .tools + .with-tools { padding-top: 6px; }

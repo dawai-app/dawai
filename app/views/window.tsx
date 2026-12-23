@@ -3,33 +3,51 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { Notices, useFrame } from "../look/index.ts";
 import { position } from "./bars.ts";
 import { AgentsPanel, Frame, Macros, Road, SoundTrouble, TopBar, changeRow, type Panel } from "./frame.tsx";
-import type { Act, Chosen, Now, Said, Song, Tab, Trouble, View } from "./model.ts";
+import { Tools } from "./buttons.tsx";
 import type { Grid } from "./grid.tsx";
+import { Keeping } from "./kept.ts";
+import type { Act, Now, Said, Song, Trouble, View } from "./model.ts";
+import type { Open, Opened, Slots } from "./slot.ts";
+import { slots as ours } from "./slots.ts";
+import { SongView, type OpenTrack } from "./song.tsx";
 import { Timeline } from "./timeline.ts";
-import { ClipsView, SongView, SoundView } from "./views.tsx";
+import { ClipsView, SoundView } from "./views.tsx";
 import "./views.css";
 
 const NOTHING = () => {};
 
-export function Window({ trouble, said = [], onSaid = NOTHING, first = {}, ...live }: {
+export function Window({ trouble, said = [], onSaid = NOTHING, onDrop, slots = ours, first = {}, ...live }: {
   song: Song;
   now: Now;
   act: Act;
   trouble?: Trouble; // the song stays, to look at, as if at rest
   said?: Said[]; // the notices at the bottom, oldest first
   onSaid?: (id: string) => void; // it's over: take that one away
-  first?: { view?: View; selected?: string; tab?: Tab; open?: string; line?: Timeline }; // where it starts. `line`: to zoom and scroll Song from outside
+  onDrop?: (e: DragEvent) => void; // something was dropped, and what's under it didn't take it
+  slots?: Slots; // the lanes, tabs, drawings and note tools. A test adds its own
+  first?: { view?: View; selected?: string; tab?: string; open?: string; line?: Timeline }; // where it starts. `line`: to zoom and scroll Song from outside
 }) {
-  const [view, setView] = useState<View>(first.view ?? "Song"), [tab, setTab] = useState<Tab>(first.tab ?? "Notes");
-  const [selected, select] = useState(first.selected), [open, setOpen] = useState(first.open), [slot, setSlot] = useState(0);
-  const [box, setBox] = useState<Chosen>(), [tall, setTall] = useState<number>();
-  // Kept here, so Song is as it was after a visit to Clips.
+  const [view, setView] = useState<View>(first.view ?? "Song"), [tab, setTab] = useState(first.tab ?? "notes");
+  const [selected, select] = useState(first.selected), [open, setOpen] = useState<OpenTrack | undefined>(first.open === undefined ? undefined : { track: first.open }), [slot, setSlot] = useState(0);
+  const [opened, setOpened] = useState<Opened>(), [tall, setTall] = useState<number>();
+  // Kept here, so Song is as it was after a visit to Clips, and so is every tab.
+  const [keeping] = useState(() => new Keeping());
   const [line] = useState(() => {
     const made = first.line ?? new Timeline(live.song, live.now.beat());
     if (first.open && !first.line) made.open();
     return made;
   });
   const [grid, setGrid] = useState<Grid>({ by: "zoom", triplets: false });
+  const openTab = useCallback<Open>((what) => {
+    select(what.track);
+    setTab(what.tab);
+    if (view === "Song" && open?.track !== what.track) {
+      line.open();
+      setOpen({ track: what.track });
+    }
+    setOpened({ ...what });
+  }, [view, open, line]);
+  useEffect(() => { if (opened) setOpened(undefined); }, [opened]); // the tab has shown it by now, and doesn't again when it's back
   const [panel, setPanel] = useState<Panel>("Agents"), [wanted, want] = useState<{ change: string }>();
   // Runs once the Agents panel is showing.
   useEffect(() => {
@@ -74,6 +92,7 @@ export function Window({ trouble, said = [], onSaid = NOTHING, first = {}, ...li
 
   useEffect(() => {
     const press = (e: KeyboardEvent) => {
+      if (e.defaultPrevented) return; // what has the keyboard took it
       if ((e.target as HTMLElement).matches("input, textarea, select") || e.altKey || e.metaKey || e.ctrlKey) return;
       const key = e.key.toLowerCase(), to = ({ 1: "Song", 2: "Clips", 3: "Sound" } as Record<string, View>)[key]; // caps lock may be on
       if (to) setView(to);
@@ -105,9 +124,32 @@ export function Window({ trouble, said = [], onSaid = NOTHING, first = {}, ...li
     };
   }, [act, selected, trouble, view, line]);
 
-  const shared = { song, now, act, selected, onSelect: select, tab, onTab: setTab, box, onBox: setBox, tall: { tall, onTall: setTall }, snap: { grid, onGrid: setGrid } };
+  // What's dropped where nothing takes it. Without this the browser would leave dawai and open the file.
+  useEffect(() => {
+    // Words dragged into a field are the field's. A file isn't: the browser would open that too.
+    const takes = (e: DragEvent) => !e.defaultPrevented && (e.dataTransfer!.types.includes("Files") || !(e.target as HTMLElement).matches?.("input, textarea"));
+    const over = (e: DragEvent) => {
+      if (!takes(e)) return;
+      e.preventDefault();
+      e.dataTransfer!.dropEffect = onDrop && !trouble ? "copy" : "none";
+    };
+    const drop = (e: DragEvent) => {
+      if (!takes(e)) return;
+      e.preventDefault();
+      if (!trouble) onDrop?.(e);
+    };
+    addEventListener("dragover", over);
+    addEventListener("drop", drop);
+    return () => {
+      removeEventListener("dragover", over);
+      removeEventListener("drop", drop);
+    };
+  }, [onDrop, trouble]);
+
+  const part = { song, now, act, open: openTab, grid, onGrid: setGrid };
+  const shared = { part, keeping, selected, onSelect: select, opened }, editor = { tabs: slots.tabs, tab, onTab: setTab, tall: { tall, onTall: setTall } };
   return (
-    <Frame
+    <Tools value={slots.tools}><Frame
       top={<TopBar song={song} now={now} view={view} act={act} off={!!trouble} onView={setView} changing={changing} onChanging={change} />}
       macros={<Macros song={song} act={act} knobs={(id, e) => macros.current.set(id, e)} />}
       road={trouble ? <SoundTrouble trouble={trouble} act={act} /> : <Road song={song} now={now} onOpen={(change) => { setPanel("Agents"); want({ change }); }} />}
@@ -117,17 +159,17 @@ export function Window({ trouble, said = [], onSaid = NOTHING, first = {}, ...li
       onPanel={setPanel}
       off={!!trouble}
     >
-      {view === "Song" && <SongView {...shared} open={open} onOpen={setOpen} line={line} />}
-      {view === "Clips" && <ClipsView {...shared} openSlot={slot} onSlot={setSlot} />}
-      {view === "Sound" && <SoundView {...shared} macroAt={macroAt} />}
-    </Frame>
+      {view === "Song" && <SongView {...shared} slots={slots} open={open} onOpen={setOpen} line={line} />}
+      {view === "Clips" && <ClipsView {...shared} {...editor} openSlot={slot} onSlot={setSlot} />}
+      {view === "Sound" && <SoundView {...shared} {...editor} macroAt={macroAt} />}
+    </Frame></Tools>
   );
 }
 
-/** Zooms or follows if that's what the key is for, and says so. Not when what has the keyboard took it, or a menu is open. */
+/** Zooms or follows if that's what the key is for, and says so. Not when a menu is open. */
 function zoomKey(e: KeyboardEvent, key: string, line: Timeline) {
   const does = ({ "+": () => line.zoom(0.7), "=": () => line.zoom(0.7), "-": () => line.zoom(1 / 0.7), "−": () => line.zoom(1 / 0.7), 0: () => line.whole(), f: () => line.follow() } as Record<string, () => void>)[key];
-  if (!does || e.defaultPrevented || document.querySelector(":popover-open")) return false;
+  if (!does || document.querySelector(":popover-open")) return false;
   does();
   return true;
 }
