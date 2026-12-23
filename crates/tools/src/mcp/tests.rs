@@ -346,7 +346,10 @@ fn it_only_says_when_a_name_was_used_after_a_minute() {
 fn a_wrong_field_is_refused_before_anyone_gets_a_name() {
     let (desk, _) = desk();
     let (text, is_error) = look(&desk, json!({"mee": "Juniper"}));
-    assert_eq!(text, "`look` has no field \"mee\". `look` takes `me`.");
+    assert_eq!(
+        text,
+        "`look` has no field \"mee\". `look` takes `at`, `bars`, `me`."
+    );
     assert!(is_error && !desk.agents.any());
 }
 

@@ -134,8 +134,8 @@ fn clips_with_one_name() {
     let names = Names::new(made.song().records());
     assert_eq!(names.name(later), "Bass@9");
     // Once one is in the grid, that's the one.
-    let grid = made.grid_clip(song.bass, "Hook", song.row);
     made.edit(vec![Step::Remove(song.idea)], "Robin");
+    let grid = made.grid_clip(song.bass, "Hook", song.row);
     made.set(grid, "name", "Answer", "Robin");
     assert_eq!(found(made, "bass/answer"), grid);
     let names = Names::new(made.song().records());

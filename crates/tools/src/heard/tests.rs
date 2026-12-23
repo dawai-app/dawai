@@ -8,6 +8,7 @@ use stage::Stage;
 struct Pretend {
     song: Small,
     playing: bool,
+    cutoff: f64,
 }
 
 impl Dawai for Pretend {
@@ -43,6 +44,7 @@ fn playing() -> Pretend {
     Pretend {
         song,
         playing: true,
+        cutoff: 900.0,
     }
 }
 
@@ -50,12 +52,15 @@ fn paused() -> Pretend {
     Pretend {
         song: small(),
         playing: false,
+        cutoff: 900.0,
     }
 }
 
 impl Pretend {
+    /// Another value each time: the same one again is no change.
     fn darker(&mut self, when: When) -> Asked {
-        let step = Step::set(self.song.filter, "set.cutoff", 400.0);
+        self.cutoff -= 100.0;
+        let step = Step::set(self.song.filter, "set.cutoff", self.cutoff);
         let ask = Ask::agent(by("me")).at(when);
         let asked = self.song.made.stage.edit(vec![step], ask);
         asked.unwrap().unwrap()

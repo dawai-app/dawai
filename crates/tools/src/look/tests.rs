@@ -599,3 +599,27 @@ fn a_trigger_reads_as_one_and_not_as_a_setting() {
         "{compressor}"
     );
 }
+
+/// Each source has a line, and every line says where its sound goes on.
+#[test]
+fn sources_side_by_side_all_go_on_to_the_level() {
+    let mut desk = desk();
+    let (bass, pads) = (desk.song.bass, desk.song.made.track("Keys", 9.0));
+    let made = &mut desk.song.made;
+    made.bass(pads);
+    let low = made.node(pads, "notes", "Low");
+    let mute = made.own(pads, song::Part::Mute);
+    made.joined(low, mute, "sound");
+    // And another track's sound comes in there too.
+    let ends = [
+        ("from", Value::Id(bass)),
+        ("tap", "after".into()),
+        ("to", pads.into()),
+    ];
+    made.make(Kind::Cable, ends);
+    let keys = no_ids(&desk.look(&["keys"]));
+    for line in ["Voice → level", "Low → level", "in → level"] {
+        let line = format!("\n  Sound: {line}\n");
+        assert_eq!(keys.matches(&line).count(), 1, "{line} in {keys}");
+    }
+}
