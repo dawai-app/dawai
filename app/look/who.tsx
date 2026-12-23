@@ -21,7 +21,7 @@ const shapeOf = (who: Person) => SHAPES[who.shape === 0 ? 0 : 1 + ((who.shape - 
 export function drawWho(c: CanvasRenderingContext2D, who: Person | number, x: number, y: number) {
   c.fillStyle = colours.dark;
   c.beginPath();
-  c.arc(x, y, 9, 0, 7);
+  c.arc(x, y, 8.5, 0, 7);
   c.fill();
   c.fillStyle = colours.ink;
   if (typeof who === "number") {

@@ -1,11 +1,11 @@
 import "./gallery.css";
 import { useState, type ReactNode } from "react";
 import {
-  Actions, ActionsAt, Amount, Blank, Box, Button, Cable, Choices, ClipTile, CopyBox, Drawing, DropHere, Field, Heading, Knob, Launch, Level, List, Mark, Menu, Mute, Names, Notice,
-  PastLine, PickBar, Popover, Progress, Reading, Rename, Row, SettingRow, Solo, WaitingLabel, Waveform, Who, colours, drawGrid, drawNotes, drawPlace, drawPlayhead, evenBars,
+  Actions, ActionsAt, Amount, Blank, Box, Button, Cable, Choices, ClipTile, CopyBox, Day, Drawing, DropHere, Field, Heading, Knob, Launch, Level, List, LiveList, Mark, Menu, Mute, Names, Notice,
+  PastLine, PickBar, Popover, Progress, Reading, Rename, Row, SettingRow, Solo, Stop, WaitingLabel, Waveform, Who, colours, drawGrid, drawNotes, drawPlace, drawPlayhead, evenBars,
   drawSelected, keys, trackColours, trackPaint, trackVars, useArrows, type KnobProps,
 } from "../look/index.ts";
-import { bass, beat, chords, hats, kick, moss, pico, you } from "./song.ts";
+import { bass, beat, chords, hats, kick, moss, pico, still, you } from "./song.ts";
 
 const nothing = () => {};
 const Item = ({ says, wide, children }: { says?: string; wide?: boolean; children: ReactNode }) => (
@@ -59,7 +59,7 @@ function Name() {
   const [name, set] = useState("Bass"), [editing, edit] = useState(false), [menu, open] = useState<{ x: number; y: number }>();
   return <div style={{ width: 120, minHeight: 24 }} onContextMenu={(e) => { e.preventDefault(); open({ x: e.clientX, y: e.clientY }); }}>
     {menu && <ActionsAt at={menu} label={`Track ${name}`} onClose={() => open(undefined)} items={[{ name: "Rename", keys: "⌘R", onPress: () => edit(true) }, { name: "Duplicate", keys: "⌘D", onPress: nothing }]} />}
-    {editing ? <Rename label="Track name" name={name} onDone={(n) => { if (n) set(n); edit(false); }} /> : <button type="button" className="button" onDoubleClick={() => edit(true)} onKeyDown={(e) => e.key === "Enter" && edit(true)}>{name}</button>}
+    {editing ? <Rename label="Track name" name={name} onDone={(n) => { if (n === "Kick") return "There’s a Kick already."; if (n) set(n); edit(false); }} /> : <button type="button" className="button" onDoubleClick={() => edit(true)} onKeyDown={(e) => e.key === "Enter" && edit(true)}>{name}</button>}
   </div>;
 }
 
@@ -69,7 +69,7 @@ function Tiles() {
   const arrows = useArrows<HTMLDivElement>({ columns: 5 });
   const through = (n: number) => () => (beat() % n) / n;
   const tiles: [string, ReactNode][] = [
-    ["At rest", <ClipTile name="Four floor" track={0} trackName="Kick" notes={kick} pitches={[0, 1]} onPress={nothing} />],
+    ["At rest", <ClipTile name="Four floor" track={0} trackName="Kick" notes={kick} pitches={[0, 1]} onPress={nothing} onOpen={nothing} menu={[{ name: "Launch", keys: "↩", onPress: nothing }, { name: "Open without launching", keys: "⌥↩", onPress: nothing }]} />],
     ["Playing", <ClipTile name="Sixteens" track={1} trackName="Hats" notes={hats} pitches={[0, 1]} playing at={through(4)} onPress={nothing} />],
     ["Waiting to start", <ClipTile name="Answer" track={3} trackName="Bass" notes={bass} length={16} waiting={{ who: you, text: "Next bar" }} onPress={nothing} />],
     ["Playing, and will stop", <ClipTile name="Four chords" track={4} trackName="Chords" notes={chords} length={16} pitches={[0, 18]} playing at={through(16)} waiting={{ who: moss, text: "Stops next bar" }} onPress={nothing} />],
@@ -104,13 +104,15 @@ function Lists() {
       </List>
     </Item>
     <Item wide says="Only edits have Undo. Enter opens a row that has details.">
-      <Heading action={<Menu label="Whose changes" options={["Everyone", "You", "Moss", "Pico"]} value="Everyone" onChoose={nothing} />}>What’s happened</Heading>
+      <Heading action={<Menu small label="Whose changes" options={["Everyone", "You", "Moss", "Pico"]} value="Everyone" onChoose={nothing} />}>What’s happened</Heading>
       <List label="What’s happened">
+        <Day>Today</Day>
         <PastLine who={you}>launched row 1 at bar 18</PastLine>
         <Row who={moss} what="made the bass answer the kick" when="bars 17–32" actions={[act("Undo", "made the bass answer the kick")]} details="Bass, clip “Answer”: 12 notes removed, 16 added." />
+        <Day>Yesterday</Day>
         <Row who={pico} what="wrote “Offbeat” for Hats" when="undone by you" past actions={[act("Redo", "wrote Offbeat for Hats")]} />
         <Row who={you} what="turned the bass cutoff down" when="bar 9" actions={[act("Undo", "turned the bass cutoff down")]}
-          refusal={refused ? { text: "Not undone. Pico changed the bass cutoff after this.", actions: [act("Show the change", "Pico’s bass cutoff")], onClose: () => setRefused(false) } : undefined} />
+          refusal={refused ? { text: "Not undone. Pico changed the bass cutoff after this.", actions: [{ name: "Show it", label: "Show Pico’s change to the bass cutoff", onPress: nothing }], onClose: () => setRefused(false) } : undefined} />
       </List>
     </Item>
     <div className="item" style={{ width: 560, justifyItems: "stretch" }}>
@@ -129,6 +131,25 @@ function Lists() {
     </Item>
   </>;
 }
+
+/** Press "Agent" while something in the list has the keyboard: nothing moves until it's left. */
+function Changing() {
+  const [ids, set] = useState([1, 2, 3]), what = ["Kick", "Hats", "Bass", "Chords", "Lead"];
+  return <Item wide says="It changes by itself. While you’re using it no row moves, and new ones wait">
+    <LiveList heading="Waiting" count={ids.length} empty="Nothing is waiting." gone="No longer waiting" action={<Menu small label="Waiting on" options={["Every track", "Hats, the second take, slower"]} value="Hats, the second take, slower" onChoose={nothing} />}>
+      {ids.map((i) => <Row key={i} who={i % 2 ? moss : pico} what={`${what[i % 5]}: change number ${i}`} when="in 2 bars" actions={[{ name: "Cancel", label: `Cancel number ${i}`, onPress: () => set(ids.filter((x) => x !== i)) }]} />)}
+    </LiveList>
+    <span className="buttons"><Button small onPress={() => setTimeout(() => set((o) => [Math.max(...o, 0) + 1, ...o.slice(0, -1)]), still ? 300 : 2000)}>Agent changes it soon</Button></span>
+  </Item>;
+}
+
+const Refused = () => {
+  const [on, set] = useState(true), cause = (text: string) => ({ text, onShow: nothing });
+  return <Item wide says="Several things stand in the way">
+    <List label="Several causes"><Row who={you} what="deleted the Bass" when="bar 9" actions={[{ name: "Undo", label: "Undo: deleted the Bass", onPress: () => set(true) }]}
+      refusal={on ? { text: "Not undone. These came after it:", causes: [cause("Moss moved the Bass clip “Answer”"), cause("Pico drew automation on its filter"), cause("You renamed it"), cause("a"), cause("b"), cause("c")], onClose: () => set(false) } : undefined} /></List>
+  </Item>;
+};
 
 function Wave() {
   const [at, set] = useState([0.12, 0.86, 0.4]), [steps, setSteps] = useState(0);
@@ -197,10 +218,11 @@ export function Controls() {
     </Section>
 
     <Section name="Knobs">
-      <Item says="A macro"><Dial name="Energy" size="large" first={0.35} /></Item>
+      <Item says="A macro. Right-click or Cmd Enter for its menu"><Dial name="Energy" size="large" first={0.35} menu={[{ name: "Ramp…", onPress: nothing }]} /></Item>
       <Item says="Pale: where you left it. Grey: what Energy adds"><Dial name="Dirt" size="large" first={0.2} live={0.36} movedBy="Energy" /></Item>
       <Item says="Ramping to a mark"><Dial name="Space" size="large" first={0.3} ramp={{ to: 0.9, text: "to 90 %, 3 bars left" }} /></Item>
-      <Item says="Held by hand after a ramp"><Dial name="Energy" size="large" first={0.6} held={{ text: "Held. Song: 35 %", back: "Back to the song", onBack: nothing }} /></Item>
+      <Item says="Held by hand. The song has another value"><Dial name="Energy" size="large" first={0.6} held={{ text: "Held", back: "Back to 35 %", onBack: nothing }} /></Item>
+      <Item says="Held, where a line moves it"><Dial name="Cutoff" first={0.6} words={hz} held={{ text: "Held", back: "Back to automation", onBack: nothing }} /></Item>
       <Item says="Ordinary"><Dial name="Cutoff" first={0.6} words={hz} /></Item>
       <Item says="Zero in the middle"><Dial name="Pitch" first={0.7} centre words={(v) => signed(v * 24 - 12, "st")} /></Item>
       <Item says="Moss just changed it"><Dial name="Drive" first={0.4} changedBy={moss} /></Item>
@@ -228,6 +250,8 @@ export function Controls() {
           <Launch track={3} label="Launch Answer" onPress={nothing}>1</Launch><Launch track={3} label="Launch Rolling" playing onPress={nothing}>2</Launch><Launch track={3} label="Launch Long notes" waiting onPress={nothing}>3</Launch></span></Item>
         <Item says="On the strip of the next 8 bars"><div style={{ display: "grid", gap: 8, justifyItems: "start", maxWidth: 220 }}>
           <WaitingLabel who={moss} track={3} text="Bass: swap to “Rolling”" /><WaitingLabel who={you} track={4} text="Four chords" /><WaitingLabel text="+3 more" /><WaitingLabel who={pico} track={1} text="Hats: open the filter a little, then close it" /></div></Item>
+        <Item says="A ramp there is as long as it takes"><div style={{ width: 260 }}><WaitingLabel lasts who={you} text="Energy to 90 %" /></div></Item>
+        <Item says="Stopping a track: ready, on its way, done"><span className="buttons"><Stop track="Bass" onPress={nothing} /><Stop track="Lead" waiting={{ who: moss, text: "Stops next bar" }} onPress={nothing} /><Stop track="Voice" stopped onPress={nothing} /></span></Item>
       </div>
       <Item says="Drawn notes: the one sounding is brightest, a solid edge is selected, corners are the keyboard’s place"><Drawn /></Item>
     </Section>
@@ -263,12 +287,13 @@ export function Controls() {
       <Item says="The shapes, in the order agents get them. Then they repeat"><span style={{ display: "flex", gap: 12 }}>{[0, 1, 2, 3, 4, 5, 6, 7].map((i) => <Mark key={i} who={{ name: "", shape: i }} />)}</span></Item>
     </Section>
 
-    <Section name="Lists"><Lists /></Section>
+    <Section name="Lists"><Lists /><Changing /><Refused /></Section>
 
     <Section name="Messages">
       <Item says="At the bottom of the window"><Notice actions={[{ name: "Undo", onPress: nothing }, { name: "Change", onPress: nothing }]}>Put “Rolling” in the song, bars 22 to 25</Notice></Item>
       <Item wide says="Work that takes a while"><Progress name="Exporting stems" done={0.4} text="4 of 10" onCancel={nothing} /><Progress name="Measuring" /></Item>
       <Item wide says="Text to copy"><CopyBox label="Command to connect an agent" text="claude mcp add --transport http dawai http://localhost:PORT/mcp" /></Item>
+      <Item wide says="Copies the whole key, but only shows its end"><CopyBox label="Key" text="••••••••4f2a" copies="made-up-key-4f2a" /></Item>
       <Item says="Choosing what to connect"><Picking /></Item>
     </Section>
 

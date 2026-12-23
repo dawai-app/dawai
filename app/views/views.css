@@ -35,6 +35,11 @@
 .landing { position: absolute; left: max(6px, calc((var(--bar) - var(--into, 0)) * 12.5% + 1px)); top: calc(18px + var(--line) * 26px); }
 .landing { pointer-events: none; } /* as wide as there's room for, so a long one ends in "…" */
 .landing .waiting-label { max-width: min(280px, 100%); pointer-events: auto; }
+/* A ramp is as long as it takes. When it goes on past the 8 bars, its end is open. */
+.landing.lasts:not(.on) { right: auto !important; width: max(60px, calc(var(--long) * 12.5% - 4px)); }
+.landing.lasts .waiting-label { max-width: none; }
+.landing.on .waiting-label { clip-path: inset(0 2px 0 0); }
+.landing.on .waiting-label:focus-visible { clip-path: none; }
 .more { position: absolute; right: 6px; bottom: 2px; }
 
 .no-song { height: 100vh; display: grid; place-content: center; }

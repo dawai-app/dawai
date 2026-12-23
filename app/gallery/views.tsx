@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { TICKS_PER_QUARTER, TimeMap } from "../time/map.ts";
 import { startOf } from "../views/bars.ts";
-import type { Act, Clip, Node, Now, Song, Tab, Track, View } from "../views/model.ts";
+import type { Act, Clip, Node, Now, Said, Song, Tab, Track, View } from "../views/model.ts";
 import { sounding } from "../views/model.ts";
 import { CouldNotOpen, Opening } from "../views/opening.tsx";
 import { Window } from "../views/window.tsx";
@@ -94,6 +94,9 @@ function make(): Song {
     dust: { hushed: true, nodes: [{ name: "Grains", settings: [], progress: 0.4 }, ...usual[6]!.nodes.slice(1)], clips: [clip("Rain on tin", 16, [], { loading: true }), ...usual[6]!.clips.slice(1)] },
     voice: { hushed: true, nodes: [usual[7]!.nodes[0]!, { name: "Stutter", settings: [], state: "Failed, switched off" }, { ...usual[7]!.nodes[2]!, state: "Off" }] },
   }) };
+  if (state === "live") return { ...base, tracks: change(usual, launched), // hands and ramps on the macros
+    macros: base.macros.map((m) => ({ ...m, ...({ energy: { value: 0.7, held: "35 %" }, dirt: { held: "automation" }, space: { ramp: { to: 0.9, text: "to 90 %, 6 bars left" } } } as Record<string, object>)[m.id] })),
+    coming: [{ id: "r1", who: you, text: "Space to 90 %", bar: 0, long: 6 }, { id: "c1", who: moss, text: "Bass: swap to “Rolling”", track: "bass", bar: 2 }, { id: "c2", who: pico, text: "Bass: open the filter", track: "bass", bar: 2 }, { id: "r2", who: moss, text: "Hats: Cutoff to 6 kHz", track: "hats", bar: 6, long: 8 }] };
   if (state === "sevens") {
     // Bars 9 to 16 are in 7/8. Everything keeps its bars, and the clips there lose the end of each loop.
     const sevens = { ...base, metre: "7/8", time: new TimeMap([{ at: 0, top: 4, bottom: 4 }, { at: 32 * TICKS_PER_QUARTER, top: 7, bottom: 8 }, { at: 60 * TICKS_PER_QUARTER, top: 4, bottom: 4 }], tempos) };
@@ -114,8 +117,14 @@ function make(): Song {
   return base;
 }
 
+const kept = (bars: number): Said => ({ id: `kept ${bars}`, kept: true, text: `Put the last ${bars} bars in the song, bars ${22 - bars} to 21`, actions: [{ name: "Undo", onPress() {} }] });
+const SAID: Record<string, Said> = {
+  kept: kept(8),
+  failed: { id: "failed", stays: true, text: "“Rain song” couldn’t be exported. The disk is full." },
+};
+
 export function Views() {
-  const [song, set] = useState(() => moved(make())), [playing, play] = useState(true);
+  const [song, set] = useState(() => moved(make())), [playing, play] = useState(true), [said, say] = useState<Said | undefined>(SAID[ask.get("said") ?? ""]);
   // Where it was when it last started, stopped or was sent somewhere.
   const place = useRef({ beat: state === "sevens" ? 43.2 : still ? 81.3 : 80, since: performance.now(), moving: !still });
   const end = useRef(startOf(song, song.bars + 1));
@@ -139,7 +148,8 @@ export function Views() {
     const trackMoved: typeof track = (id, f) => set((o) => moved({ ...o, tracks: o.tracks.map((t) => (t.id === id ? { ...t, ...f(t) } : t)) }));
     const all = (f: (t: Track) => Partial<Track>) => set((o) => ({ ...o, tracks: o.tracks.map((t) => ({ ...t, ...f(t) })) }));
     return {
-      play: () => play((p) => !p), startSound() {}, seek: (to) => { place.current = { ...place.current, beat: to, since: performance.now() }; }, keep() {}, addTrack() {},
+      play: () => play((p) => !p), startSound() {}, seek: (to) => { place.current = { ...place.current, beat: to, since: performance.now() }; }, keep: (bars = 8) => say(kept(bars)), addTrack() {},
+      giveBack: (id) => set((o) => moved({ ...o, macros: o.macros.map((m) => (m.id === id ? { ...m, held: undefined, value: m.id === "energy" ? 0.35 : m.value } : m)) })),
       launch: (id, slot) => track(id, () => ({ waiting: { slot, who: you, text: slot === "stop" ? "Stops next bar" : "Next bar" } })),
       launchRow: (slot) => all((t) => (slot === "stop" || t.clips[slot] ? { waiting: { slot, who: you, text: slot === "stop" ? "Stops next bar" : "Next bar" } } : {})),
       backToSong: () => all(() => ({ launched: undefined, waiting: undefined })),
@@ -154,10 +164,10 @@ export function Views() {
     };
   }, []);
   const [trouble, setTrouble] = useState(TROUBLE.find((t) => t === state));
-  // For the tests: lose the sound partway through something, and see what still reaches the song.
-  Object.assign(window, { cutSound: (to?: (typeof TROUBLE)[number]) => setTrouble(to), reached: () => reached.current });
+  // For the tests: lose the sound partway through something, see what still reaches the song, and be an agent.
+  Object.assign(window, { cutSound: (to?: (typeof TROUBLE)[number]) => setTrouble(to), reached: () => reached.current, agent: (f: (song: Song) => Partial<Song>) => set((o) => ({ ...o, ...f(o) })) });
   act.startSound = () => { setTrouble("starting"); if (!still) setTimeout(() => setTrouble(undefined), 1500); };
   if (state === "opening") return <Opening name="Rain song" done={0.6} text="12 of 20" />;
   if (state === "newer") return <CouldNotOpen name="Rain song" why="It was made with a newer dawai than this one. Update dawai to open it. The song hasn’t been changed." actions={[{ name: "Open another song", onPress() {} }, { name: "Show it in Finder", onPress() {} }]} />;
-  return <Window trouble={trouble} song={song} now={now} act={act} first={{ view: (ask.get("view") as View) ?? "Song", selected: song.tracks.some((t) => t.id === "bass") ? "bass" : song.tracks[8]?.id, open: ask.get("open") ?? undefined, tab: (ask.get("tab") as Tab) ?? "Notes" }} />;
+  return <Window trouble={trouble} said={said} onSaid={() => say(undefined)} song={song} now={now} act={act} first={{ view: (ask.get("view") as View) ?? "Song", selected: song.tracks.some((t) => t.id === "bass") ? "bass" : song.tracks[8]?.id, open: ask.get("open") ?? undefined, tab: (ask.get("tab") as Tab) ?? "Notes" }} />;
 }

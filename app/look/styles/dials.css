@@ -24,7 +24,7 @@
 .knob[data-disabled] .cap { fill: none; }
 .knob[data-disabled] .face { cursor: default; }
 .knob[data-disabled] .face .value, .knob[data-disabled] .face .hand { stroke: var(--edge); }
-.knob .button { height: auto; white-space: normal; line-height: 1.2; }
+.knob .button { height: auto; padding-block: 4px; white-space: normal; line-height: 1.2; }
 .reads { font-size: var(--text-small); color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .turning .reads { color: var(--ink); }
 .typing { display: grid; justify-items: center; }

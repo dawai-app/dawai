@@ -37,7 +37,8 @@ export function ClipTile({ name, track, trackName, notes = [], length = 4, pitch
   const says = [playing && "playing", silent, waiting && `${waiting.text}, asked for by ${waiting.who.name}`, open && "open in the editor", loading && "loading", problem, note].filter(Boolean);
   return (<>
     <button type="button" className={"tile" + (playing && !unheard ? " playing" : "") + (waiting ? " waiting" : "") + (open ? " open" : "")} data-item
-      style={trackVars(track)} aria-label={[`${name}, ${trackName}`, ...says].join(", ")} onClick={(e) => (e.altKey && onOpen ? onOpen() : onPress())} {...opens}>
+      style={trackVars(track)} aria-label={[`${name}, ${trackName}`, ...says].join(", ")} onClick={(e) => (e.altKey && onOpen ? onOpen() : onPress())}
+      onKeyDown={(e) => { if (e.key === "Enter" && e.altKey && onOpen) { e.preventDefault(); onOpen(); } }} {...opens}>
       <span className="name"><span>{name}</span></span>
       <Drawing draw={(c, w, h) => {
         drawNotes(c, notes, { x: 0, y: 0, w, h }, [0, length], pitches, paint);

@@ -67,7 +67,7 @@ test("a grid and a list: one Tab stop, and arrows inside", async () => {
   await page.keyboard.press("ArrowDown");
   assert.match(await focused(), /^Rain on tin/);
   const list = page.getByRole("list", { name: "What’s happened" });
-  await list.getByRole("listitem").first().focus();
+  await list.locator("[data-item]").first().focus(); // the first is a day, which the arrows pass by
   await page.keyboard.press("ArrowDown");
   assert.match(await focused(), /^Moss/);
   await page.keyboard.press("Enter");
@@ -100,6 +100,17 @@ test("a menu at the pointer: Rename keeps the keyboard", async () => {
   assert.equal(await name.inputValue(), "Sub");
   await page.keyboard.press("Enter");
   assert.ok(await page.getByRole("button", { name: "Sub", exact: true }).isVisible());
+});
+
+test("a name that's taken: says so under it, and stays open", async () => {
+  await page.getByRole("button", { name: "Sub", exact: true }).press("Enter");
+  const name = page.getByRole("textbox", { name: "Track name" });
+  await name.fill("Kick");
+  await name.press("Enter");
+  assert.ok(await page.getByRole("alert").filter({ hasText: "There’s a Kick already." }).isVisible());
+  await name.fill("Low");
+  await name.press("Enter");
+  await page.getByRole("button", { name: "Low", exact: true }).waitFor();
 });
 
 test("a list: keeps its place when a button changes, and remembers where it was clicked", async () => {
