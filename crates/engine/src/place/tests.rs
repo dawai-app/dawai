@@ -30,7 +30,7 @@ fn played(course: &Course, time: &TimeMap, blocks: std::ops::Range<i64>) -> Vec<
         let place = course.block(first, time);
         for s in place.stretches() {
             for tick in s.ticks.0.0..s.ticks.1.0 {
-                let on = s.sample_of(Ticks(tick), time, course.rate);
+                let on = s.sample_of(Ticks(tick), time, course.of.rate());
                 all.push((tick, first + on as i64));
             }
         }
@@ -122,11 +122,15 @@ fn every_tick_that_was_played_is_found_again_from_any_later_time_round() {
     let (was, now) = (map(120.0), map(97.0));
     for at in [20, 120] {
         let first = Course::new(round(at, 100, 300), &was, 48_000.0).unwrap();
-        let back = first.pass(0).end;
-        let again = first.pass(back).end;
+        let back = first.of.pass(0).ends;
+        let again = first.of.pass(back).ends;
         // A new tempo comes in the first time round, and all around where it goes back.
         for cut in [1_000, back - 3, back, back + 1, again - 1, again] {
-            let next = first.go_on(cut, &was, &now).unwrap();
+            let next = Course {
+                of: first.of.go_on(cut, &was, &now),
+                goes_on: true,
+                ..first
+            };
             // What's played, by the song's ticks and by the running ones.
             let mut played: Vec<(i64, i64)> = vec![];
             let mut go = |course: &Course, time: &TimeMap, from: i64, blocks: i64| {
