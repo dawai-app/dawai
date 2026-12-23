@@ -301,20 +301,26 @@ fn turned_while_it_rings(song: &Song, steps: Vec<Step>) -> (Vec<[f32; 2]>, usize
     (sound, turned)
 }
 
-#[test]
-fn turning_a_knob_cuts_off_nothing_that_rings() {
+/// The song as it was, and with this knob turned up, and the sample it was turned on.
+fn with_and_without(name: &str) -> [(Vec<[f32; 2]>, usize); 2] {
     let song = new();
     let knobs = macros(&song);
-    let at = |name: &str, to: f64| {
-        let knob = knobs.iter().find(|(_, its)| its == name);
-        vec![turned(knob.unwrap().0, to)]
-    };
-    let (left, _) = turned_while_it_rings(&song, vec![]);
+    let knob = knobs.iter().find(|(_, its)| its == name);
+    let steps = vec![turned(knob.unwrap().0, 100.0)];
+    [vec![], steps].map(|steps| turned_while_it_rings(&song, steps))
+}
+
+#[test]
+fn turning_a_knob_leaves_what_it_does_not_move_as_it_was() {
     // Air only moves the drums, which rest here. So all that plays and rings is the same, to the last bit.
-    let (heard, _) = turned_while_it_rings(&song, at("Air", 100.0));
+    let [(left, _), (heard, _)] = with_and_without("Air");
     assert!(heard == left, "Air changed what it doesn't move");
+}
+
+#[test]
+fn turning_a_knob_cuts_off_nothing_that_rings() {
     // Energy moves the pad and both chords. They go on, only brighter: each hundredth of a second is there.
-    let (heard, from) = turned_while_it_rings(&song, at("Energy", 100.0));
+    let [(left, _), (heard, from)] = with_and_without("Energy");
     assert!(heard[..from] == left[..from]);
     let pairs = heard[from..].chunks(480).zip(left[from..].chunks(480));
     for (i, (now, before)) in pairs.enumerate() {

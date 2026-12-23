@@ -86,7 +86,7 @@ fn changes_nothing(seeds: usize) {
             }
             let asks: Vec<_> = (1..9)
                 .map(|i| {
-                    let played = i * 4_000 + seed * 77;
+                    let played = i * 4_000 + seed * 77 % 4_000;
                     let when = match (i + seed) % 4 {
                         0 => When::Now,
                         early => When::At((played + early * 731 - 700) as i64),

@@ -424,7 +424,18 @@ fn first_song_turned(before: &[Step], turns: &[Step]) -> Vec<[f32; 2]> {
 /// What the owner tried first: the song plays, and someone turns Energy, or the cutoff of a synth's filter.
 #[test]
 fn turning_a_knob_of_first_song_is_heard_within_a_tenth_of_a_second() {
-    are_heard_at_once(&["Energy, 0 to 100", "Energy by hand", "the chord"]);
+    are_heard_at_once(&["Energy, 0 to 100"]);
+}
+
+/// Tests of their own, so that they run side by side.
+#[test]
+fn turning_a_knob_of_first_song_by_hand_is_heard_as_soon() {
+    are_heard_at_once(&["Energy by hand"]);
+}
+
+#[test]
+fn turning_a_filter_of_first_song_is_heard_as_soon() {
+    are_heard_at_once(&["the chord"]);
 }
 
 #[test]
@@ -461,18 +472,13 @@ fn are_heard_at_once(which: &[&str]) {
         let sum: f64 = all.map(|x| f64::from(*x).powi(2)).sum();
         10.0 * sum.max(1e-12).log10()
     };
-    let mut left: Option<(Vec<Step>, Vec<[f32; 2]>)> = None;
     let ways = ways.into_iter().filter(|(what, ..)| which.contains(what));
     for (what, before, turns) in ways {
-        // Two in a row can begin in the same way.
-        let (_, left) = match left.take() {
-            Some(same) if same.0 == before => left.insert(same),
-            _ => left.insert((before.clone(), first_song_turned(&before, &[]))),
-        };
+        let left = first_song_turned(&before, &[]);
         let heard = first_song_turned(&before, &turns);
-        let apart = heard.iter().zip(&*left);
+        let apart = heard.iter().zip(&left);
         let apart: Vec<_> = apart.map(|(a, b)| [a[0] - b[0], a[1] - b[1]]).collect();
-        let differs = much(&apart) - much(left);
+        let differs = much(&apart) - much(&left);
         assert!(differs > -20.0, "{what} is hardly heard: {differs:.1} dB");
     }
 }
