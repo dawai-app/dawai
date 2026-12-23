@@ -1,0 +1,10 @@
+Take away a track, a node, a macro or a clip
+also: delete clear erase rid
+
+What's in it goes too, and so does what moved it. The reply says how much that was.
+
+{"remove": "bass/filter"}
+
+{"remove": "drums"}
+
+Notes are taken out with `notes`, and a curve by writing it with no points. To leave a node out only for now, set its `on` to `off`.
