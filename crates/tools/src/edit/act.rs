@@ -224,7 +224,7 @@ fn set_line(reading: &Reading, change: &Change) -> String {
         if !automated.is_empty() {
             let places = few(&automated);
             line.push_str(&format!(
-                ". It's automated in {places}, and those points are heard there instead"
+                ". It's automated in {places}, and those points are heard there instead. To change those, use `curve`"
             ));
         }
     }
