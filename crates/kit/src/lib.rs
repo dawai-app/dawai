@@ -16,12 +16,14 @@ pub mod notes;
 mod place;
 mod run;
 mod slide;
+mod sound;
 mod tries;
 mod wide;
 
 pub use memory::CountMemory;
 pub use place::{Clock, Turning};
 pub use run::{Audio, Entries, Fast, Io, Node, Note, Steps, Value};
+pub use sound::{Bands, Edge, Filter, Saw};
 pub use std::f32::consts::{PI, TAU};
 pub use tries::{AsNumber, Heard, Try, assert_near};
 pub use wide::{BLOCK, SampleRate, Sound, Stereo, ToWide, Which, Wide};
