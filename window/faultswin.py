@@ -18,8 +18,11 @@ U=[('no fault','link/socket.ts','let socket','let socket'),
 ('fault: its words stay','link/dawai.ts','state: "on", fault: undefined,','state: "on",'),
 ('fault: still ready for requests','link/dawai.ts','    this.#calm();\n    this.#ready = false;','    this.#calm();'),
 ('fault: the jump that waits','link/dawai.ts','...(this.#jump ? [this.#jump.made] : [])];\n    this.#jump = undefined;\n    this.#under','];\n    this.#jump = undefined;\n    this.#under'),
+('hello counts for good','link/dawai.ts','if (this.#known.there !== this.#greeted) this.#tell({ there: this.#greeted });',''),
+('slow is there only once','link/dawai.ts','    this.#greeted = true;\n',''),
+('stopped before a first song','link/dawai.ts','if (this.#known.state !== "opening") {','{'),
 ]
-B=[('no fault','link/live.tsx','return null','return null','window'),
+B=[('no fault','link/live.tsx','return at','return at','window'),
 ('it asks /where once','window/main.tsx','connectTo(async () => read(await fetch("/where", { cache: "no-store" })))','connectTo(((w?: ReturnType<typeof read>) => () => (w ??= fetch("/where").then(read)))())','window'),
 ('nothing before the first song','link/live.tsx','return at ? <Reaching','return false ? <Reaching','window'),
 ('slow is said as gone','link/live.tsx','there ? "slow" : "away"','"away"','window'),
@@ -28,12 +31,15 @@ B=[('no fault','link/live.tsx','return null','return null','window'),
 ('Cmd S is the browser\'s','link/live.tsx','      e.preventDefault(); // or','      // or','pretend'),
 ('Cmd S while stopped','link/live.tsx','["on", "lost", "away"].includes(dawai.known().state)','true','pretend'),
 ('a failed save goes by itself','link/live.tsx','stays: saving.saving === "failing"','stays: false','pretend'),
-('a level looks silent','look/controls/dials.tsx','meter ? "" : " line"','""','pretend'),
-('fault: it says there are no tracks','views/model.ts','trouble === "other" || trouble === "fault"','trouble === "other"','pretend'),
+('a level looks silent','look/controls/dials.tsx','meter ? "" : " unmetered"','""','pretend'),
+('fault: it says there are no tracks','link/live.tsx','none={!music}','none={false}','pretend'),
 ('how to quit is missing from the panel','views/frame.tsx',': saved.failing} {quit}',': saved.failing}','pretend'),
 ('how to quit is missing from the message','views/frame.tsx','{fault?.text} {quit}','{fault?.text}','pretend'),
+("Cmd S from a field is the browser's",'link/live.tsx','addEventListener("keydown", save, true); //','addEventListener("keydown", save); //','pretend'),
+('a level is taller without a meter','look/controls/dials.tsx','" unmetered"','" line unmetered"','gallery'),
+('Add a clip can be pressed','link/act.ts',', "addClip"','','pretend'),
 ]
-P=['',"starts again somewhere else","isn't there","sends no song","title is","dark before","Cmd S","Cmd S","Cmd S","never looks silent","another version, or a fault","how to quit","how to quit"]
+P=['',"starts again somewhere else","isn't there","sends no song","title is","dark before","Cmd S","Cmd S","Cmd S","never looks silent","another version, or a fault","how to quit","how to quit","Cmd S","same size",'can.t do yet']
 def copy(root,f,x,y,t=None):
     app=root+'/app'; os.makedirs(app)
     subprocess.run(f'cd {A} && cp -r $(ls -A | grep -v -e node_modules -e dist) {app}/ && ln -s {A}/node_modules {app}/node_modules && mkdir -p {root}/crates/kit {root}/crates/time && cp -r ../crates/link {root}/crates/ && cp ../crates/kit/units.json {root}/crates/kit/ && cp ../crates/time/examples.json {root}/crates/time/ && cp -r ../plan {root}/',shell=True,check=True)
