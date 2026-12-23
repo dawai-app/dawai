@@ -17,18 +17,27 @@ const boxes = new WeakMap<Element, { w: number; h: number }>();
 const measure = (e: Element) => boxes.set(e, { w: e.clientWidth, h: e.clientHeight });
 const sizes = new ResizeObserver((all) => all.forEach(({ target }) => measure(target)));
 
-/** A canvas that fits its box. It's drawn on every frame, or with `when`, only when something in that list changes: what
- *  moves then goes in `over`, drawn on top on every frame. `notes` is for a lot of them: `put` in `draw` puts them there. */
-export function Drawing({ draw, when, over, notes, className, label }: {
+const same = (a: readonly unknown[] | undefined, b: readonly unknown[]) => a?.length === b.length && b.every((v, i) => Object.is(v, a[i]));
+
+/** A canvas that fits its box. On every frame it looks whether to draw again. Two lists tell it when:
+ *  - `moves`: only what's read while drawing that React doesn't know about. The playhead and the timeline's view are, and so
+ *    is all that's kept in a ref or an object: a drag under way, where the pointer is. Leave out what comes from a render,
+ *    because a new `draw` or `over` counts as well. (One that's the same function each time doesn't: list what it reads.)
+ *    With nothing that moves it's an empty list. Without a list it draws on every frame: slow, but never out of date.
+ *  - `when`: everything `draw` reads, for a picture that's costly to draw. A render alone doesn't draw it again. What moves
+ *    goes in `over`, on top of it, and `moves` is then for that.
+ *  `notes` is for a lot of them: `put` in `draw` puts them there. */
+export function Drawing({ draw, when, moves, over, notes, className, label }: {
   draw: (c: CanvasRenderingContext2D, w: number, h: number, put: Put) => void;
   when?: () => readonly unknown[];
+  moves?: () => readonly unknown[];
   over?: (c: CanvasRenderingContext2D, w: number, h: number) => void;
   notes?: (w: number, h: number) => Notes;
   className?: string;
   label?: string; // leave it out when the words beside it already say it
 }) {
-  const ref = useRef<HTMLCanvasElement>(null), last = useRef<readonly unknown[]>(undefined), kept = useRef<HTMLCanvasElement>(undefined);
-  const again = useRef(() => { last.current = undefined; }).current; // the GPU was taken away and came back, with the canvas empty
+  const ref = useRef<HTMLCanvasElement>(null), last = useRef<readonly unknown[]>(undefined), top = useRef<readonly unknown[]>(undefined), kept = useRef<HTMLCanvasElement>(undefined);
+  const again = useRef(() => { last.current = top.current = undefined; }).current; // the GPU was taken away and came back, with the canvas empty
   useEffect(() => {
     const e = ref.current!;
     measure(e);
@@ -45,7 +54,7 @@ export function Drawing({ draw, when, over, notes, className, label }: {
     const { w, h } = box, d = devicePixelRatio || 1;
     fit(e, w * d, h * d);
     const c = e.getContext("2d");
-    if (!c || !w || !h) return;
+    if (!c || !w || !h) return again(); // hidden, and empty when it's back
     const finish = () => {
       if (!over) return;
       c.setTransform(1, 0, 0, 1, 0, 0);
@@ -55,16 +64,22 @@ export function Drawing({ draw, when, over, notes, className, label }: {
       over(c, w, h);
     };
     const failed = () => { // it's drawn again on the next frame, without what it left half done, such as a clip
-      last.current = undefined;
+      again();
       c.reset();
       kept.current?.getContext("2d")?.reset();
     };
     try {
-      if (when) {
-        const now = [w, h, d, fonts, gpuLost(), !over, ...when()], was = last.current;
-        if (was?.length === now.length && now.every((v, i) => Object.is(v, was[i]))) return finish();
+      const above = when && over && moves && [over, ...moves()];
+      if (when || moves) {
+        const now = [w, h, d, fonts, gpuLost(), !over, ...(when ? when() : [draw, over, notes, ...moves!()])];
+        if (same(last.current, now)) {
+          if (above ? same(top.current, above) : !when || !over) return;
+          top.current = above;
+          return finish();
+        }
         last.current = now;
       }
+      top.current = above;
       if (over && !kept.current) {
         kept.current = document.createElement("canvas");
         kept.current.addEventListener("contextrestored", again);

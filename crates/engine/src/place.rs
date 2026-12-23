@@ -210,6 +210,19 @@ impl Course {
         }
     }
 
+    /// The first tick that's on or after a sample, going round as the blocks do. Before the start it's the start.
+    pub fn tick(&self, played: i64, time: &TimeMap) -> Ticks {
+        let played = played.max(0);
+        let pass = self.pass(played);
+        let (lowest, highest) = pass.ticks;
+        let tick = time.first_tick(pass.song(played), self.rate).max(lowest);
+        match &self.round {
+            // It's past this time round's last tick, so the next one is where it goes back to.
+            Some(round) if tick >= highest => round.from,
+            _ => tick,
+        }
+    }
+
     fn stretch(&self, pass: &Pass, from: i64, until: i64, played: i64, time: &TimeMap) -> Stretch {
         let (lowest, highest) = pass.ticks;
         let tick = |at| (time.first_tick(pass.song(at), self.rate)).clamp(lowest, highest);

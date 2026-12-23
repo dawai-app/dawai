@@ -44,7 +44,7 @@ export function Ruler({ song, now, act, line }: { song: Song; now: Now; act: Act
         act.seek(there);
         line.reveal(there);
       }}>
-      <Drawing draw={(c, w, h) => drawRuler(c, w, h, song, line, now.beat())} />
+      <Drawing moves={() => [now.beat(), ...line.moves()]} draw={(c, w, h) => drawRuler(c, w, h, song, line, now.beat())} />
     </div>
   );
 }
