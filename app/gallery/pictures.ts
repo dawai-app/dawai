@@ -7,6 +7,7 @@ const pictures = {
   "colour-and-buttons": ["Colour", "Buttons, choices and fields"],
   "knobs-and-levels": ["Knobs", "Levels, amounts and readings"],
   "clips-and-nodes": ["Clips", "Samples and settings"],
+  "shapes-and-lines": ["Shapes and slices", "Lines with controls"],
   "lists-and-messages": ["Who", "Empty, loading and failed"],
 };
 
@@ -22,9 +23,14 @@ for (const [name, [first, last]] of Object.entries(pictures)) {
 }
 // The three views, as a window of an ordinary size.
 await page.setViewportSize({ width: 1440, height: 900 });
-for (const [name, ask] of Object.entries({ song: "view=Song", clips: "view=Clips&state=clips", sound: "view=Sound&tab=Sound", "track-open": "view=Song&open=bass", "sound-stopped": "view=Sound&state=stopped" })) {
+for (const [name, ask] of Object.entries({ song: "view=Song", clips: "view=Clips&state=live&said=kept", sound: "view=Sound&tab=Sound", "track-open": "view=Song&open=bass", "sound-stopped": "view=Sound&state=stopped" })) {
   await page.goto(`${gallery.url}?still&${ask}`);
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${folder}${name}.png` });
 }
+// A patch, with room for all of it.
+await page.goto(`${gallery.url}?still&patch`);
+await page.addStyleTag({ content: ".patch-page { width: 1400px !important; height: 620px !important; margin-block: 20px !important }" });
+await page.waitForTimeout(400);
+await page.locator(".board").screenshot({ path: `${folder}patch.png` });
 await gallery.close();

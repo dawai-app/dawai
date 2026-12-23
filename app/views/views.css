@@ -7,7 +7,11 @@
 .topbar { grid-area: top; display: flex; align-items: center; gap: 12px; padding: 0 16px; border-bottom: 1px solid var(--line); white-space: nowrap; }
 .topbar .button.main { min-width: 84px; }
 .position { min-width: 66px; font-size: var(--text-big); font-weight: var(--weight-strong); font-stretch: var(--width-wide); font-variant-numeric: tabular-nums; }
-.facts { display: flex; gap: 12px; margin-right: 8px; color: var(--dim); }
+.facts { display: flex; gap: 12px; }
+.button:has(> .facts) { padding: 0 8px; margin: 0 0 0 -8px; } /* its words stay in line with the rest */
+.facts-panel { display: grid; grid-template-columns: auto auto; gap: 6px 16px; margin: 0; }
+.facts-panel dt { color: var(--dim); }
+.facts-panel dd { margin: 0; }
 .solo-note { display: flex; align-items: center; gap: 10px; min-width: 160px; }
 .solo-note b { overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 1320px) { .facts span:not(:first-child) { display: none; } }
@@ -15,7 +19,7 @@
   .topbar { gap: 8px; padding: 0 12px; }
   .topbar .choices button { padding: 0 8px; }
   .topbar .choices kbd { display: none; }
-  .topbar .facts { margin: 0; }
+  .button:has(> .facts) { margin: 0 -8px; }
 }
 
 .macros { grid-area: macros; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 14px 8px 16px; border-right: 1px solid var(--line); overflow: hidden auto; scrollbar-width: none; }
@@ -28,9 +32,14 @@
 
 .road { grid-area: road; position: relative; z-index: 1; margin: 10px 14px 0; background: var(--well); overflow: hidden; border-radius: var(--size-radius); }
 .road > canvas { position: absolute; inset: 0; }
-.landing { position: absolute; left: max(6px, calc((var(--bar) - var(--into, 0)) * 12.5% + 1px)); top: calc(18px + var(--line) * 26px); }
+.landing { --from: max(6px, calc((var(--bar) - var(--into, 0)) * 12.5% + 1px)); position: absolute; left: var(--from); top: calc(18px + var(--line) * 26px); }
 .landing { pointer-events: none; } /* as wide as there's room for, so a long one ends in "…" */
 .landing .waiting-label { max-width: min(280px, 100%); pointer-events: auto; }
+/* A ramp is as long as it takes. When it goes on past the 8 bars, its end is open. */
+.landing.lasts:not(.on) { right: auto !important; width: max(60px, calc((var(--bar) + var(--long) - var(--into, 0)) * 12.5% - 3px - var(--from))); } /* under way, it ends where it did */
+.landing.lasts .waiting-label { max-width: none; }
+.landing.on .waiting-label { clip-path: inset(0 2px 0 0); }
+.landing.on .waiting-label:focus-visible { clip-path: none; }
 .more { position: absolute; right: 6px; bottom: 2px; }
 
 .no-song { height: 100vh; display: grid; place-content: center; }
@@ -45,13 +54,17 @@
 .lane canvas { position: absolute; inset: 0; }
 .lane .inside { padding: 14px; }
 .tools { display: flex; flex-wrap: wrap; gap: 6px; }
-.editor { flex: none; height: 320px; display: flex; flex-direction: column; gap: 8px; padding: 10px 0 12px; margin-top: 10px; border-top: 1px solid var(--line); }
+.editor { position: relative; flex: none; height: 344px; display: flex; flex-direction: column; gap: 8px; padding: 10px 0 12px; margin-top: 10px; border-top: 1px solid var(--line); }
 .editor .bar { display: flex; align-items: center; gap: 12px; min-height: 28px; }
 .editor .bar .track-name { color: var(--track); min-width: 60px; }
 .patch { overflow: auto; scrollbar-width: thin; scrollbar-color: var(--lifted) transparent; }
 .patch .inner { position: relative; width: max-content; min-width: 100%; min-height: 100%; padding: 16px 20px; }
 .patch .chain { display: flex; gap: 34px; align-items: start; }
 .patch .stack { display: grid; gap: 30px; justify-items: start; }
+.box-panel { overflow: auto; padding: 6px 14px 14px; }
+.box-panel > .back { margin-left: -8px; }
+.box-panel .all { display: flex; flex-wrap: wrap; gap: 10px 14px; padding-top: 8px; }
+.box-panel .bad { color: var(--alarm); }
 
 /* Song */
 .song { flex: 1; scroll-padding-top: 42px; margin-right: -8px; padding-right: 8px; }
