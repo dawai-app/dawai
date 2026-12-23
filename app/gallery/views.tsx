@@ -93,7 +93,7 @@ function make(): Song {
   }) };
   if (state === "full") {
     const names = ["Kick", "Kick top", "Hats", "Hats, the second take", "Clap", "Toms", "Shaker", "Sub", "Bass", "Bass answer", "Chords", "Stabs", "Pad", "Lead", "Lead octave", "Bells", "Arp", "Dust", "Rain", "Vinyl", "Voice", "Voice chop", "Choir", "Breath", "Riser", "Impact", "Drone", "Guitar", "Piano", "Strings"];
-    const tracks = names.map((name, i): Track => { const t = usual[i % 8]!; return { ...t, id: "t" + i, name, colour: i, trigger: i === 8 || i === 10 ? "t0" : undefined, clips: [...t.clips, ...t.clips, i % 3 ? undefined : t.clips[0], undefined] }; });
+    const tracks = names.map((name, i): Track => { const t = usual[i % 8]!; return { ...t, id: "t" + i, name, colour: i, trigger: i === 8 || i === 10 ? "t0" : undefined, launched: i === 5 ? 1 : undefined, clips: [...t.clips, ...t.clips, i % 3 ? undefined : t.clips[0], undefined] }; });
     return { ...base, tracks, macros: base.macros.map((m, i) => ({ ...m, moves: [{ track: "t" + (i * 2 + 2), node: 1 }, { track: "t" + (i + 9), node: 1 }] })),
       coming: Array.from({ length: 9 }, (_, i) => ({ id: "c" + i, who: i % 2 ? pico : moss, text: `${names[i * 3]}: a change with quite a long description`, track: "t" + i * 3, bar: 1 + Math.floor(i / 2) })),
       happened: Array.from({ length: 40 }, (_, i) => ({ id: "e" + i, who: [you, moss, pico][i % 3]!, text: `changed ${names[i % 30]}, and moved its second half later`, when: `bar ${60 - i}`, edit: i % 5 !== 0 })),

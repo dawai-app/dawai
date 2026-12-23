@@ -55,28 +55,31 @@ export function Window({ trouble, first = {}, ...live }: {
 
   useEffect(() => {
     const press = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).matches("input, textarea, select") || e.altKey) return;
-      if (e.metaKey || e.ctrlKey) {
-        if (e.key === "." && !trouble) act.stopAgents();
-        else return;
-      } else {
-        const key = e.key.toLowerCase(), to = ({ 1: "Song", 2: "Clips", 3: "Sound" } as Record<string, View>)[key]; // caps lock may be on
-        if (to) setView(to);
-        else if (trouble) return; // the rest changes something
-        else if (e.repeat && [" ", "m", "s"].includes(key)) {} // held down: once is enough
-        else if (key === " ") act.play();
-        else if (key === "m" && selected) act.mute(selected);
-        else if (key === "s" && selected) act.solo(selected);
-        else if (key === "k") [...macros.current.values()][0]?.querySelector<HTMLElement>("[role=slider]")?.focus();
-        else return;
-      }
+      if ((e.target as HTMLElement).matches("input, textarea, select") || e.altKey || e.metaKey || e.ctrlKey) return;
+      const key = e.key.toLowerCase(), to = ({ 1: "Song", 2: "Clips", 3: "Sound" } as Record<string, View>)[key]; // caps lock may be on
+      if (to) setView(to);
+      else if (trouble) return; // the rest changes something
+      else if (e.repeat && [" ", "m", "s"].includes(key)) {} // held down: once is enough
+      else if (key === " ") act.play();
+      else if (key === "m" && selected) act.mute(selected);
+      else if (key === "s" && selected) act.solo(selected);
+      else if (key === "k") [...macros.current.values()][0]?.querySelector<HTMLElement>("[role=slider]")?.focus();
+      else return;
       e.preventDefault();
     };
     // Space would also press the focused button when it comes back up.
     const release = (e: KeyboardEvent) => e.key === " " && !(e.target as HTMLElement).matches("input, textarea, select") && e.preventDefault();
+    // The emergency stop comes before anything else, also in a field that keeps its own keys.
+    const stop = (e: KeyboardEvent) => {
+      if (e.key !== "." || !(e.metaKey || e.ctrlKey) || trouble) return;
+      e.preventDefault();
+      if (!e.repeat) act.stopAgents();
+    };
+    addEventListener("keydown", stop, true);
     addEventListener("keydown", press);
     addEventListener("keyup", release);
     return () => {
+      removeEventListener("keydown", stop, true);
       removeEventListener("keydown", press);
       removeEventListener("keyup", release);
     };

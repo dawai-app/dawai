@@ -1,7 +1,7 @@
 import "./gallery.css";
 import { useState, type ReactNode } from "react";
 import {
-  Actions, ActionsAt, Amount, Blank, Box, Button, Cable, Choices, ClipTile, CopyBox, Drawing, DropHere, Field, Heading, Knob, Launch, Level, List, Mark, Menu, Mute, Notice,
+  Actions, ActionsAt, Amount, Blank, Box, Button, Cable, Choices, ClipTile, CopyBox, Drawing, DropHere, Field, Heading, Knob, Launch, Level, List, Mark, Menu, Mute, Names, Notice,
   PastLine, PickBar, Popover, Progress, Reading, Rename, Row, SettingRow, Solo, WaitingLabel, Waveform, Who, colours, drawGrid, drawNotes, drawPlace, drawPlayhead,
   drawSelected, keys, trackColours, trackPaint, trackVars, useArrows, type KnobProps,
 } from "../look/index.ts";
@@ -97,8 +97,8 @@ function Lists() {
         <Row who={moss} what="Bass: swap to “Rolling”" when="in 2 bars" actions={[act("Cancel", "swap Bass to Rolling")]} />
         <Row who={pico} what="Hats: open the filter a little, and close it again after the drop" when="next bar" actions={[act("Cancel", "open the Hats filter")]} />
       </List>
-      <Heading>Players running</Heading>
-      <List label="Players running">
+      <Heading>Players</Heading>
+      <List label="Players">
         <Row who={pico} what="Hat variations on Hats" when="every 4 bars" actions={[act("Stop", "Hat variations")]}><Button small>Keep as notes</Button></Row>
         <Row who={moss} what="Drifting grains on Dust" when={playing ? "every loop" : "Stopped"} past={!playing} actions={[{ ...act(playing ? "Stop" : "Start", "Drifting grains"), onPress: () => setPlaying(!playing) }]} />
       </List>
@@ -254,6 +254,7 @@ export function Controls() {
       <Item says="Working now"><Who who={{ ...moss, is: "working" }} /></Item>
       <Item says="Here"><Who who={{ ...pico, is: "here" }} /></Item>
       <Item says="Nothing for ten minutes"><Who who={{ name: "Fern", shape: 3, is: "quiet" }} /></Item>
+      <Item wide says="In the top bar. Each opens a panel. When there’s little room the names give way, and the button after them never does"><div style={{ display: "flex", gap: 12 }}><Names people={[you, { ...moss, is: "working" }, { ...pico, is: "here" }, { name: "Fern", shape: 3, is: "quiet" }, { name: "Otter", shape: 4, is: "here" }, { name: "Juniper", shape: 5, is: "here" }]} about={(p) => <><Who who={p} /><span>What it’s doing now.</span></>} add={<Popover hint="Connect an agent" button="+" label="Connect an agent">The steps go here.</Popover>} /></div></Item>
       <Item says="The shapes, in the order agents get them. Then they repeat"><span style={{ display: "flex", gap: 12 }}>{[0, 1, 2, 3, 4, 5, 6, 7].map((i) => <Mark key={i} who={{ name: "", shape: i }} />)}</span></Item>
     </Section>
 

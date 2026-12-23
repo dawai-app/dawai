@@ -7,7 +7,8 @@ const ITEMS = "[data-item]:not(:disabled)";
  *  In a list, right and left go to an item's own buttons and back. */
 export function useArrows<T extends HTMLElement>(kind: "row" | "list" | { columns: number }) {
   const ref = useRef<T>(null);
-  const items = () => [...(ref.current?.querySelectorAll<HTMLElement>(ITEMS) ?? [])];
+  // Not those of a group inside this one, such as a list in a panel that opens from it.
+  const items = () => [...(ref.current?.querySelectorAll<HTMLElement>(ITEMS) ?? [])].filter((e) => e.closest("[data-arrows]") === ref.current);
 
   const used = useRef<{ item: HTMLElement; at: number } | null>(null); // the item with focus in it
 

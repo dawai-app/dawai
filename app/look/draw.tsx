@@ -74,14 +74,19 @@ export function drawSelected(c: CanvasRenderingContext2D, a: Area) {
 
 /** The keyboard's place in a timeline or a note grid: four corners round one step of one row. */
 export function drawPlace(c: CanvasRenderingContext2D, a: Area) {
-  const arm = Math.min(6, a.w / 3, a.h / 3), [l, t, r, b] = [a.x - 2, a.y - 2, a.x + a.w + 2, a.y + a.h + 2];
+  const arm = Math.max(3, Math.min(6, a.w / 3, a.h / 3)), [l, t, r, b] = [a.x - 2, a.y - 2, a.x + a.w + 2, a.y + a.h + 2];
   c.beginPath();
   for (const [x, y, dx, dy] of [[l, t, 1, 1], [r, t, -1, 1], [r, b, -1, -1], [l, b, 1, -1]] as const) {
     c.moveTo(x + dx * arm, y);
     c.lineTo(x, y);
     c.lineTo(x, y + dy * arm);
   }
+  c.lineCap = "square";
+  c.lineWidth = 5; // a dark edge, so it shows on a sounding clip
+  c.strokeStyle = colours.dark;
+  c.stroke();
   c.lineWidth = 2;
   c.strokeStyle = colours.ink;
   c.stroke();
+  c.lineCap = "butt";
 }
