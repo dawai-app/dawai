@@ -1,11 +1,11 @@
 //! Lets agents in, and does for the tools what they need of the song.
 use crate::folder::Folder;
 use crate::{OpenSong, Owner, YOU};
-use song::Who;
-use stage::Stage;
+use song::{Id, Kind, Step, Who};
+use stage::{Ask, Asked, Refused, Stage};
 use std::io;
 use std::net::TcpListener;
-use tools::{Agents, Door, Key, Playback, Someone, Within};
+use tools::{Agents, Door, Key, Playback, Seen, Someone, Within};
 
 /// The key in the address. It stays the same, so that an agent's app has to be told only once.
 pub const KEY: &str = "agents-key";
@@ -125,5 +125,26 @@ impl tools::Dawai for OpenSong {
             name: name.into(),
             is_person: false,
         });
+    }
+
+    fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
+        self.undo(number, ask)
+    }
+
+    fn new_id(&mut self, kind: Kind) -> Id {
+        self.make_steps(|song| song.new_id(kind))
+    }
+
+    fn edit(&mut self, steps: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused> {
+        self.edit(steps, ask)
+    }
+
+    /// Once songs are opened (#326), an agent the song knows starts from the number that's kept with it.
+    fn take_seen(&mut self, who: &Who) -> Option<Seen> {
+        self.seen.remove(who)
+    }
+
+    fn keep_seen(&mut self, who: &Who, seen: Seen) {
+        self.seen.insert(who.clone(), seen);
     }
 }

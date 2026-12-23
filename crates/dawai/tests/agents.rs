@@ -9,6 +9,7 @@ use std::io::{Read, Write};
 use std::net::{Ipv4Addr, TcpStream};
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 #[path = "../../link/tests/common/window.rs"]
@@ -110,21 +111,20 @@ fn the_window_hears_of_an_agent_that_joins() {
     assert_eq!(list(&place)["agents"].as_array().map(Vec::len), Some(1));
 }
 
-/// The window has a button for it from the day an agent can change the song, and not before.
+/// The window's button for it is only there because agents can change the song.
 #[test]
-fn a_window_offers_to_connect_agents_once_they_can_edit() {
+fn a_window_offers_to_connect_agents_because_they_can_edit() {
     let place = Place::new();
     let dawai = Dawai::start(&place, "data", (0, 0));
     let list = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/list"});
     let (_, body) = post(dawai.agents, &key(&place), "", &list);
     let list: Value = serde_json::from_str(&body).expect("JSON");
     let tools = list["result"]["tools"].as_array().expect("the tools");
-    assert!(tools.iter().any(|tool| tool["name"] == "look"));
-    let can_edit = tools.iter().any(|tool| tool["name"] == "edit");
+    assert!(tools.iter().any(|tool| tool["name"] == "edit"));
     let mut window = Window::at(dawai.window, None).expect("it's let in");
     let (hello, _) = window.greet(&secret(&place), None);
     let takes = hello["takes"].as_array().expect("a list");
-    assert_eq!(takes.contains(&json!("address")), can_edit);
+    assert!(takes.contains(&json!("address")), "{takes:?}");
 }
 
 /// Every file in a folder, and in the folders in it.
@@ -331,4 +331,35 @@ fn many_at_once_each_get_a_name_of_their_own() {
     names.sort();
     names.dedup();
     assert_eq!(names.len(), 10, "{names:?}");
+}
+
+/// A crash can come at any moment, and what's there then is what a reader finds at that moment.
+#[test]
+fn a_file_thats_written_again_is_whole_all_the_while() {
+    let place = Place::new();
+    let folder = dawai::folder::open(&place.at("data")).expect("a folder");
+    let kept = folder.keeps(LIST);
+    let (one, other) = ("1".repeat(200_000), "2".repeat(300_000));
+    kept.write(&one).expect("it's written");
+    let path = place.at("data").join(LIST);
+    let mut before = fs::File::open(&path).expect("it's there");
+    let is_done = AtomicBool::new(false);
+    std::thread::scope(|both| {
+        let reads = both.spawn(|| {
+            while !is_done.load(Ordering::Relaxed) {
+                let read = fs::read_to_string(&path).expect("it's always there");
+                assert!(read == one || read == other, "half a file");
+            }
+        });
+        let twice = |_| kept.write(&other).and_then(|()| kept.write(&one));
+        let written = (0..10).try_for_each(twice);
+        is_done.store(true, Ordering::Relaxed);
+        reads.join().expect("each was whole");
+        written.expect("it's written");
+    });
+    // It's another file each time, so the one that was open is as it was.
+    kept.write(&other).expect("it's written");
+    let mut read = String::new();
+    before.read_to_string(&mut read).expect("it's text");
+    assert!(read == one, "it was written over");
 }
