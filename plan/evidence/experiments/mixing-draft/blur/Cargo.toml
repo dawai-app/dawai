@@ -1,0 +1,8 @@
+[package]
+name="blur"
+version="0.1.0"
+edition="2024"
+[dependencies]
+rustfft="6"
+measure={path="../../../../../crates/measure"}
+[workspace]
