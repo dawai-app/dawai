@@ -85,6 +85,28 @@ fn settings_and_lists_are_checked() {
         });
         assert!(said.contains(words), "{said}");
     }
+    let one: &[_] = &[(0, 1.0)];
+    let patterns: [(&[Around], &str); 6] = [
+        (&[(0, None, 9, 0, &[])], "empty curve"),
+        (&[(0, None, 9, 0, &[(0, 99.0)])], "cycle goes from"),
+        (
+            &[(9, Some(9), 9, 0, one)],
+            "from tick 9 on that ends before it begins",
+        ),
+        (&[(0, None, 0, 0, one)], "go round in 1 tick or more"),
+        (&[(0, None, 9, -1, one)], "can't begin before its start"),
+        (
+            &[(0, Some(9), 9, 0, one), (8, None, 9, 0, one)],
+            "goes on after the next one begins",
+        ),
+    ];
+    for (patterns, words) in patterns {
+        let said = refused(|w| {
+            w.node("lfo", &[("cycle", around(1.0, Then::Hold, patterns))]);
+            w.node("in", &[])
+        });
+        assert!(said.contains(words), "{said}");
+    }
     let said = refused(|w| {
         let list = w.node("test_list", &[]);
         let values = vec![EntryValue::Number(1.0)];

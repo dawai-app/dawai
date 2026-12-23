@@ -14,7 +14,7 @@ node! {
     holds_nodes: true,
     settings: {
         voices:   Count(1.0..64.0)     = 16.0,        "How many notes can sound at once.";
-        play:     Choice(Play)         = Play::Poly,  "Poly plays chords. Mono plays one note at a time. Legato does too, and slides on without starting again.";
+        play:     Choice(Play)         = Play::Poly,  "Poly plays chords. Mono plays one note at a time. Legato does too, and slides on without starting again when the notes overlap.";
         glide:    Ms(0.1..5000.0)      = 0.1,         "How long the pitch takes to slide from the last note. 0.1 ms means none.";
         lowest:   Pitch(0.0..127.0)    = 0.0,         "The lowest note it plays.";
         highest:  Pitch(0.0..127.0)    = 127.0,       "The highest note it plays.";

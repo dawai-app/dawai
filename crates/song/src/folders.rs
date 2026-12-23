@@ -18,13 +18,13 @@ const ONLY_THIS_USER: u32 = 0o600;
 /// Where this really is, whether or not it's there yet. Refused, with the reason, if it's the other app's. Use only
 /// what this gives from then on, so what was checked is what's opened. Nothing is made or written.
 pub fn ours(asked: &Path) -> Result<PathBuf, String> {
-    let couldnt = |what: &str, e: io::Error| format!("{what} the folder {}: {e}", asked.display());
+    let couldnt = |what: &str, e: io::Error| format!("{what} {}: {e}", asked.display());
     let real = really(asked).map_err(|e| couldnt("it couldn't find", e))?;
     if is_not_ours(&real, std::env::home_dir().as_deref())
         .map_err(|e| couldnt("it couldn't check", e))?
     {
         return Err(format!(
-            "the folder {} belongs to another app on this Mac, which uses {}. Give another.",
+            "{} belongs to another app on this Mac, which uses {}. Give another place.",
             asked.display(),
             NOT_OURS.join(" and ")
         ));

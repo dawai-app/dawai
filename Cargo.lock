@@ -75,12 +75,17 @@ checksum = "0c87e182de0887fd5361989c677c4e8f5000cd9491d6d563161a8f3a5519fc7f"
 name = "dawai"
 version = "0.0.0"
 dependencies = [
+ "engine",
  "kit",
  "nodes",
  "players",
  "serde_json",
  "signal-hook",
  "song",
+ "sound-files",
+ "stage",
+ "time",
+ "translator",
 ]
 
 [[package]]
@@ -159,6 +164,12 @@ dependencies = [
  "equivalent",
  "foldhash",
 ]
+
+[[package]]
+name = "hound"
+version = "3.5.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "62adaabb884c94955b19907d60019f4e145d091c75345379e70d1ee696f7854f"
 
 [[package]]
 name = "itoa"
@@ -537,6 +548,7 @@ dependencies = [
 name = "sound-files"
 version = "0.0.0"
 dependencies = [
+ "hound",
  "symphonia",
 ]
 
@@ -715,6 +727,13 @@ version = "0.0.0"
 [[package]]
 name = "translator"
 version = "0.0.0"
+dependencies = [
+ "engine",
+ "kit",
+ "nodes",
+ "song",
+ "time",
+]
 
 [[package]]
 name = "transpose"
