@@ -438,6 +438,12 @@ Written on 23 December 2026, on epic-lead-6's word, before it. After the next mo
 
 **Two things will differ: the new modules and the instructions.** architect-5 has added to the instructions how to take a sound apart, what can move a setting, how to set the key, and telling the person what dawai was missing. That text isn't final and isn't in main yet. **So the second round measures dawai as a whole,** and a better result can't be put down to the modules alone. What the agents themselves say they missed still shows what the modules did. The coordinator agrees.
 
+**A third thing may differ:** `hear` for bars (#505), if it's in main by then. Its instructions tell an agent to measure a new sound before it says it's done. epic-lead-6 expects it to show in two places, so we look at both:
+- **How loud the sounds come out.** In the first round the bird was at -29 LUFS and the radio at -27, and the other four between -17 and -20.
+- **What agents say about width.** In the first round try 4's agent said that two saws "should sound wide", though left and right were nearly the same.
+
+We also write down whether each agent used `hear`, and whether it changed anything after it.
+
 **Not to be compared at all:** whether the agent tells the person what was missing. In the first round five of the six didn't, and the instructions now ask for it. The instructions are part of what's sent, so the messages' lengths and sums will be new. Before the second round, look again at what dawai gives away about each of the five sounds, because the new text may say more.
 
 **The pad will show more than in the first round:** its example is gone from the new text.
