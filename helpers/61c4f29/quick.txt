@@ -1,0 +1,11 @@
+passed   took    0.0 s, used    0.0 s, counts    0.0 s  checks/build/rust
+passed   took    0.1 s, used    0.1 s, counts    0.1 s  checks/build/quick/rust-test
+passed   took    0.0 s, used    0.0 s, counts    0.0 s  checks/quick/links
+passed   took    0.7 s, used    0.7 s, counts    0.7 s  checks/quick/rust-format
+passed   took    0.8 s, used    0.8 s, counts    0.8 s  checks/quick/rust-lint
+passed   took    0.0 s, used    0.0 s, counts    0.0 s  checks/quick/rust-parts
+passed   took   17.7 s, used   39.3 s, counts   17.7 s  checks/quick/rust-test
+    Note: tested only dawai, link, song, stage, tools, translator: the crates this change can reach. ./check full tests all.
+
+PASSED: quick, 5 steps, took 19.3 s, used 40.9 s, counts 19.3 s of 30 s.
+On a busy machine it could count 40.9 s, 10.9 s over its limit.

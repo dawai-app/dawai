@@ -1,0 +1,10 @@
+
+running 4 tests
+test names::tests::every_name_finds_its_thing_again_in_full ... ok
+test places::tests::random_notes_read_back_in_full ... ok
+test look::tests::anything_in_random_songs_can_be_read_in_full ... ok
+test tries::whatever_agents_send_the_song_goes_on_in_full ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 121 filtered out; finished in 6.23s
+
+exit 0

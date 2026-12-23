@@ -1,0 +1,16 @@
+big
+    500 notes: in after 0.00 s: '#6 is in the song now. Nothing is playing.\nAdded Bass/Big 500 (c53) at 1501|1, for 300 bars. It goes round every 300 bars, and has 500 notes'; the next look 0.00 s
+      the same again 0.00 s
+      undo 0.00 s
+    2000 notes: in after 0.02 s: '#8 is in the song now. Nothing is playing.\nAdded Bass/Big 2000 (c554) at 3001|1, for 300 bars. It goes round every 300 bars, and has 2000 no'; the next look 0.00 s
+      the same again 0.01 s
+      undo 0.01 s
+    5000 notes: in after 0.05 s: '#10 is in the song now. Nothing is playing.\nAdded Bass/Big 5000 (c2555) at 6001|1, for 300 bars. It goes round every 300 bars, and has 5000 '; the next look 0.00 s
+      the same again 0.02 s
+      undo 0.03 s
+    5001 notes: refused after 0.00 s: "That's 5001 lines of notes in one edit. Send 5000 at most, and the rest in another edit. Nothing was changed."; the next look 0.00 s
+    30000 notes: refused after 0.01 s: "That's 30000 lines of notes in one edit. Send 5000 at most, and the rest in another edit. Nothing was changed."; the next look 0.00 s
+    120000 notes: refused after 0.03 s: "That's 120000 lines of notes in one edit. Send 5000 at most, and the rest in another edit. Nothing was changed."; the next look 0.00 s
+    50 steps 0.002 s, True
+  0.2 s
+FAULTS: 0

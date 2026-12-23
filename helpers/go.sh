@@ -13,6 +13,7 @@ rest)
  step 383 timeout 110 python3 /work/383/run.py /work/383/SKILL.md target/debug/dawai
  step trial timeout 280 python3 /work/trial/trial-edit-undo/trial.py target/debug/dawai wrecks mistakes say seen steps together
  cat /proc/loadavg >>$S; step big timeout 110 python3 /work/trial/trial-edit-undo/trial.py target/debug/dawai big; cat /proc/loadavg >>$S;;
+quick) step quick ./check quick; step random checks/full/stage-random-sessions;;
 faults) step mine python3 /work/faults/undo.py; step theirs python3 /work/trial/trial-edit-undo/plant.py /work/dawai;;
 esac
 echo "ended $1 at $(date +%T)" >>$S

@@ -1,0 +1,14 @@
+
+running 8 tests
+test if_its_files_cant_be_read_it_starts_without_agents ... ok
+test the_window_hears_of_an_agent_that_joins ... ok
+test only_this_user_can_read_the_key_and_dawai_never_says_it ... ok
+test damaged_files_dont_keep_agents_out ... ok
+test an_agent_is_the_same_one_after_dawai_started_again ... ok
+test neither_stream_ever_has_the_key ... ok
+test many_at_once_each_get_a_name_of_their_own ... ok
+test a_file_thats_written_again_is_whole_all_the_while ... ok
+
+test result: ok. 8 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.16s
+
+exit 0

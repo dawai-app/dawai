@@ -1,0 +1,14 @@
+steps
+    #7 is in the song now. Nothing is playing. / Bass/Bass.at is 3|1. It was 1|1 / Bass/Two.at is 1|1. It was 3|1
+    #9 is in the song now. Nothing is playing. / Bass/Bass.at is 3|1. It was 1|1 / Bass/Two.at is 1|1. It was 3|1
+    #11 is in the song now. Nothing is playing. / Bass is called Low now (t12) / Low.level is -5 dB. It was 0 dB / Bass is called Riff now (c27) / Low/Riff: 3 notes → 1, with 1 added and 3 taken out
+    #13 is in the song now. Nothing is playing. / Removed Tune/Tmp (c55), and with it 1 note / Tune.level is -5 dB. It was 0 dB
+    #15 is in the song now. Nothing is playing. / Bass.level is -31 dB. It was 0 dB / Bass.level is -31 dB. It was -30 dB
+  0.0 s
+together
+    {'edit': 212, 'blind': 118, 'other': 99, 'undo': 89, 'nothing': 4, 'blocked': 121, 'undone': 3}
+    {'edit': 208, 'undo': 104, 'other': 90, 'blind': 111, 'nothing': 3, 'blocked': 107, 'undone': 10}
+    {'nothing': 1, 'edit': 209, 'blind': 103, 'undo': 97, 'other': 103, 'blocked': 118, 'undone': 8}
+    {'edit': 221, 'undo': 105, 'nothing': 4, 'blind': 101, 'other': 91, 'blocked': 120, 'undone': 10}
+  2.3 s
+FAULTS: 0

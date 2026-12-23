@@ -1,0 +1,7 @@
+dc26542
+build: exit 0, 11 s
+tests: exit 1, 16 s
+ended first at 10:27:02
+mine: exit 0, 53 s
+theirs: exit 0, 70 s
+ended faults at 10:31:15

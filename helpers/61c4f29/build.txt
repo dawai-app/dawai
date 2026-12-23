@@ -1,0 +1,16 @@
+    Finished `dev` profile [unoptimized + debuginfo] target(s) in 0.05s
+   Compiling tools v0.0.0 (/work/dawai/crates/tools)
+    Finished `test` profile [unoptimized + debuginfo] target(s) in 2.32s
+  Executable unittests src/lib.rs (target/debug/build/dawai/19c4921cc79aeb77/out/dawai-19c4921cc79aeb77)
+  Executable unittests src/main.rs (target/debug/build/dawai/7a1cbbd7c8b09cbf/out/dawai-7a1cbbd7c8b09cbf)
+  Executable tests/agents.rs (target/debug/build/dawai/50c798e94869960c/out/agents-50c798e94869960c)
+  Executable tests/first_song.rs (target/debug/build/dawai/7829556444ea7b2b/out/first_song-7829556444ea7b2b)
+  Executable tests/leaves_the_folder.rs (target/debug/build/dawai/1cedcab20367ef74/out/leaves_the_folder-1cedcab20367ef74)
+  Executable tests/outside.rs (target/debug/build/dawai/a41cb0850acf7f75/out/outside-a41cb0850acf7f75)
+  Executable tests/plays.rs (target/debug/build/dawai/07c44c98bda6fd10/out/plays-07c44c98bda6fd10)
+  Executable tests/runs_players.rs (target/debug/build/dawai/04646461d09aeff1/out/runs_players-04646461d09aeff1)
+  Executable tests/speakers.rs (target/debug/build/dawai/0bf9aedc3d173755/out/speakers-0bf9aedc3d173755)
+  Executable tests/starts.rs (target/debug/build/dawai/fdf1c84a62706060/out/starts-fdf1c84a62706060)
+  Executable tests/window.rs (target/debug/build/dawai/6720e8346af47cb5/out/window-6720e8346af47cb5)
+  Executable unittests src/lib.rs (target/debug/build/tools/badd79134046d7b4/out/tools-badd79134046d7b4)
+  Executable tests/door.rs (target/debug/build/tools/54ee5e222aefcb03/out/door-54ee5e222aefcb03)

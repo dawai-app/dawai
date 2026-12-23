@@ -1,0 +1,13 @@
+
+running 7 tests
+test whoever_has_the_key_is_let_in_and_nobody_else ... ok
+test too_many_connections_are_refused_until_there_is_room ... ok
+test what_isnt_a_whole_request_is_refused ... ok
+test one_connection_can_ask_again_and_requests_can_come_in_pieces ... ok
+test half_a_request_is_given_up_on ... ok
+test a_byte_now_and_then_doesnt_make_it_wait_longer ... ok
+test a_long_message_that_isnt_too_long_is_read_whole ... ok
+
+test result: ok. 7 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.27s
+
+exit 0

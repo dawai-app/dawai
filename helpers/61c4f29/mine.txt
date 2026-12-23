@@ -1,0 +1,17 @@
+own and another swapped: undo::tests::whats_already_undone_says_by_whom_and_is_skipped
+spaces that never break: edit::tests::main_is_refused_while_something_else_is_called_that, edit::tests::what_someone_else_changed_is_refused_until_it_has_been_seen, look::tests::anything_in_a_random_song_can_be_read, look::tests::everything::all_that_look_says_about_a_song_with_everything_in_it, look::tests::five_hundred_changes_are_all_told_in_the_end, look::tests::how_a_track_is_mixed, look::tests::too_long::a_change_with_a_very_long_title_is_told, look::tests::what_is_waiting_to_land, look::tests::what_others_changed_is_told_once, mcp::tests::an_agent_looks_edits_and_takes_it_back, undo::tests::it_goes_back_one_more_each_time_and_can_bring_back
+more than listed not said: undo::tests::more_than_can_be_listed_says_so
+same line twice: undo::tests::with_several_in_the_way_it_says_which_goes_first_and_each_change_once
+what changed is left out: mcp::tests::an_agent_looks_edits_and_takes_it_back, undo::tests::it_goes_back_one_more_each_time_and_can_bring_back
+long quotes: edit::tests::a_refusal_quotes_only_some_of_something_long
+any signature: edit::tests::a_step_that_would_break_the_bars_is_refused_before_the_next
+any place: edit::tests::a_step_that_would_break_the_bars_is_refused_before_the_next
+any length: edit::tests::a_step_that_would_break_the_bars_is_refused_before_the_next
+silent said each time: edit::tests::a_clip_in_the_grid_can_be_changed_and_says_once_that_nobody_hears_it
+silent in the list not said: names::tests::clips_with_one_name
+main is always the final mix: edit::tests::main_is_refused_while_something_else_is_called_that, names::tests::a_name_dawai_uses_means_dawais, names::tests::main_is_the_final_mix_until_something_else_is_called_that
+main refused before a slash: names::tests::main_is_the_final_mix_until_something_else_is_called_that
+master/main is master: names::tests::main_is_the_final_mix_until_something_else_is_called_that
+look suggests too many: look::tests::too_long::a_cut_reply_never_asks_for_more_than_look_takes
+line breaks stay: edit::tests::what_an_agent_says_it_did_goes_in_as_one_line_or_not_at_all, heard::tests::what_an_agent_says_it_did_is_one_line_and_not_too_long
+to look at: []

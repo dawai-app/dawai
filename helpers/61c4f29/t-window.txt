@@ -1,0 +1,10 @@
+
+running 4 tests
+test every_node_is_told ... ok
+test it_knows_the_pages_it_was_started_with ... ok
+test the_secret_is_new_each_time_and_is_never_printed ... ok
+test a_window_sees_the_song_changes_it_and_plays_it ... ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.13s
+
+exit 0
