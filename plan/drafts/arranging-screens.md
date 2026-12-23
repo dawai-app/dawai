@@ -92,7 +92,7 @@ The same one in an open track and below Clips and Sound.
 - **Repeats** of the loop are all shown, with a line between them. Editing any one edits them all.
 - **Where there's no clip,** adding a note makes a one-bar clip.
 - **Loop length:** "Loop 4 bars", a number field beside the clip's name. Shorter hides notes past the end, and longer shows them again.
-- **Step grid:** click a box to switch it, drag to paint or clear. Boxes follow the Grid, 1/16 when it follows the zoom. A hit is drawn at its true place, so swing shows. Clicking a box clears every hit nearest to it. Notes on no row get a last row, "Other notes", so nothing is hidden (A).
+- **Step grid:** click a box to switch it, drag to paint or clear. Boxes follow the Grid, 1/16 when it follows the zoom, and there are none where one would be under 7 px. A hit is drawn at its true place, so swing shows. Clicking a box clears every hit nearest to it. Notes on no row get a last row, "Other notes", so nothing is hidden (A).
 - **Scrolling:** up and down moves through the pitches, then the page. A scroll that began on the page keeps moving the page. Sideways, and zooming, move the timeline. It's agreed with instruments for the [whole open track](https://github.com/dawai-app/dawai/issues/2#issuecomment-7971757394).
 - **Escape** clears the selection first, then closes the track.
 - **Velocity:** a strip 36 px high under the notes, 1 to 127. Drag a bar, or across to paint. Selected notes move together. In a step grid it shows the row you're on.
