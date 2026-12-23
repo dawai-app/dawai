@@ -95,6 +95,11 @@ impl Counts {
         self.moved.notify_all();
     }
 
+    /// It isn't failing any more, so what isn't set aside is waited for again.
+    pub fn works_again(&self) {
+        self.known().without = false;
+    }
+
     /// From here on nothing waits for the disk, until it works again.
     pub fn go_without(&self) {
         self.known().without = true;

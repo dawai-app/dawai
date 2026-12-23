@@ -78,6 +78,9 @@ pub fn make(folder: &Path, nodes: Arc<Nodes>) -> Result<Opened, String> {
     let (Some(parent), Some(name)) = (real.parent(), real.file_name()) else {
         return Err(there());
     };
+    // The names of folders that are new too have to be on disk.
+    let above = parent.ancestors().take_while(|folder| !folder.exists());
+    let above: Vec<&Path> = above.filter_map(Path::parent).collect();
     fs::create_dir_all(parent).map_err(couldnt)?;
     // It gets its name once everything is in it, so there's never half a song.
     let half = parent.join(format!(
@@ -97,7 +100,14 @@ pub fn make(folder: &Path, nodes: Arc<Nodes>) -> Result<Opened, String> {
         }
     })?;
     let saver = Saver::start(writer, Ok(on_disk), &mut song).map_err(couldnt)?;
-    let notes = vec![];
+    // It's there now, so this is no reason to say that it isn't.
+    let synced = above.into_iter().chain([parent]).try_for_each(sync_names);
+    let notes = synced.err().map(|e| {
+        format!(
+            "The song is made, but its folder could still be lost if the Mac loses power now ({e})."
+        )
+    });
+    let notes = notes.into_iter().collect();
     Ok(Opened { song, saver, notes })
 }
 
@@ -112,10 +122,12 @@ fn fill(half: &Path, real: &Path, song: &Song) -> io::Result<(Writer<disk::Folde
     let mut writer = Writer::make(disk, song.records().clone(), aside)?;
     fs::rename(half, real)?;
     writer.disk.is_now(real.into());
-    if let Some(parent) = real.parent() {
-        fs::File::open(parent)?.sync_all()?;
-    }
     Ok((writer, aside))
+}
+
+/// When this returns, what's in the folder is still called that after a crash.
+fn sync_names(folder: &Path) -> io::Result<()> {
+    fs::File::open(folder)?.sync_all()
 }
 
 /// Opens the song in this folder. Refused, with the reason, if there's none, if it's open already, if it's from a newer
@@ -175,7 +187,7 @@ fn begin<D: Disk>(mut disk: D, nodes: Arc<Nodes>) -> Result<Begun<D>, String> {
     let read = read::read(&mut disk, nodes)?;
     let mut writer = Writer::new(disk, read.start);
     let aside = read.song.given().plus(LOT);
-    let on_disk = writer.set_aside(aside).and_then(|()| writer.mend());
+    let on_disk = writer.mend().and_then(|()| writer.set_aside(aside));
     Ok(Begun {
         song: read.song,
         writer,
@@ -221,6 +233,8 @@ struct Work {
     numbers: bool,
     closing: Option<Closing>,
     state: State,
+    /// What was handed over can't be put on disk for now.
+    stuck: bool,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -242,8 +256,8 @@ impl Saver {
             counts: counts.clone(),
             ..Shared::default()
         });
-        let saved = writer.last();
-        shared.work().state.saved = saved;
+        let handed = writer.last();
+        shared.work().state.saved = writer.saved();
         if let Err(e) = &on_disk {
             shared.failed(e);
         }
@@ -259,7 +273,7 @@ impl Saver {
         Ok(Saver {
             shared,
             thread: Some(thread),
-            handed: saved,
+            handed,
         })
     }
 
@@ -289,21 +303,20 @@ impl Saver {
     /// Waits until everything handed over is on disk, or something stops that.
     pub fn wait(&self) -> State {
         let mut work = self.shared.work();
-        while work.state.saved < self.handed && work.state.trouble.is_none() {
+        while work.state.saved < self.handed && !work.stuck {
             // It looks up now and then, in case the thread has gone.
             let waited = self.shared.done.wait_timeout(work, AGAIN);
             drop(waited.unwrap_or_else(PoisonError::into_inner));
-            let state = self.state();
-            if state.trouble.is_some() {
-                return state;
+            if self.thread.as_ref().is_some_and(JoinHandle::is_finished) {
+                return self.state();
             }
             work = self.shared.work();
         }
         work.state.clone()
     }
 
-    /// Saves everything, and lets go of the folder. The song can't be saved any more after this. If it fails, the reason
-    /// says what isn't on disk.
+    /// Saves everything, and lets go of the folder. If that fails the reason says so, but the song can't be saved any more
+    /// after this. To let someone make room first, look at what [`Saver::wait`] says before.
     pub fn close(mut self, song: &Song) -> Result<(), String> {
         self.save(song);
         let state = self.finish(Some(song.given()));
@@ -348,7 +361,9 @@ impl Shared {
         let trouble = format!(
             "The song can't be saved: {why}. It stays open, and what was saved before is still there."
         );
-        self.work().state.trouble = Some(trouble);
+        let mut work = self.work();
+        (work.state.trouble, work.stuck) = (Some(trouble), true);
+        drop(work);
         self.done.notify_all();
     }
 }
@@ -358,6 +373,7 @@ fn keep_saving(mut writer: Writer<impl Disk>, shared: &Shared) {
     let mut changes: Vec<Arc<Change>> = vec![];
     // When the oldest change that isn't in the song's own file was done.
     let mut behind = writer.song_is_behind().then(Instant::now);
+    let mut song: io::Result<()> = Ok(());
     let mut again: Option<Instant> = shared.work().state.trouble.is_some().then(Instant::now);
     loop {
         let closing = {
@@ -386,28 +402,35 @@ fn keep_saving(mut writer: Writer<impl Disk>, shared: &Shared) {
             None => Ok(()),
         };
         let result = (|| {
-            writer.mend()?;
             writer.add(&changes)?;
             changes.clear();
-            if writer.song_is_behind() {
-                let since = *behind.get_or_insert_with(Instant::now);
-                if closing.is_some() || since.elapsed() >= SONG_EVERY {
-                    writer.write_song()?;
-                    behind = None;
-                }
-            }
             // Changes are tried even if this failed: they matter more.
-            numbers?;
-            if let Some(given) = closing.and_then(|closing| closing.given) {
-                writer.set_aside(given)?;
-            }
-            Ok(())
+            numbers
         })();
-        shared.work().state.saved = writer.last();
+        if writer.song_is_behind() {
+            let since = *behind.get_or_insert_with(Instant::now);
+            if result.is_ok() && (closing.is_some() || since.elapsed() >= SONG_EVERY) {
+                song = writer.write_song();
+                // If it failed, it isn't tried before another minute: it's large, and what's been done is safe.
+                behind = song.is_err().then(Instant::now);
+            }
+        }
+        let result = result.and_then(|()| match closing.and_then(|closing| closing.given) {
+            Some(given) => writer.set_aside(given),
+            None => Ok(()),
+        });
+        shared.work().state.saved = writer.saved();
         match result {
             Ok(()) => {
                 again = None;
-                shared.work().state.trouble = None;
+                shared.counts.works_again();
+                let mut work = shared.work();
+                work.stuck = false;
+                work.state.trouble = song.as_ref().err().map(|e| {
+                    format!(
+                        "The disk may be nearly full: {SONG} can't be written ({e}). Everything that was done is still saved, in {HISTORY}."
+                    )
+                });
             }
             Err(e) => {
                 again = Some(Instant::now() + AGAIN);

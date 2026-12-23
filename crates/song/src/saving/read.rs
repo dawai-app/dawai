@@ -1,7 +1,7 @@
 //! Reading a song's files as a crash or anything else left them. Nothing is written here: what has to be put right is
 //! handed to [`Writer`](super::Writer), which does that before anything else.
 use super::disk::Disk;
-use super::text::{Line, Reader, read_record};
+use super::text::{Line, NotRead, Reader, read_record};
 use super::write::{Mend, Start, history_starts};
 use super::{HISTORY, NUMBERS, SONG, VERSION};
 use crate::aside::Numbers;
@@ -45,7 +45,7 @@ pub(super) fn read(disk: &mut impl Disk, nodes: Arc<Nodes>) -> Result<Read, Stri
         return Err("its numbers have run out".into());
     }
 
-    let fits = history.fits(records, last);
+    let fits = history.fits(records, last)?;
     let notes = fits.notes(last);
     let (keep, records) = (fits.keep, fits.records);
     let whole = fits.whole;
@@ -91,29 +91,10 @@ fn read_start(line: &[u8], is: &str) -> Result<Line, NotRead> {
     }
     let version = line.number("version")?;
     if version > VERSION {
-        return Err(NotRead::Newer);
+        let why = "it was saved by a newer dawai. Open it with that one";
+        return Err(NotRead::Newer(why.into()));
     }
     Ok(line)
-}
-
-enum NotRead {
-    Newer,
-    Damaged(String),
-}
-
-impl From<String> for NotRead {
-    fn from(why: String) -> NotRead {
-        NotRead::Damaged(why)
-    }
-}
-
-impl From<NotRead> for String {
-    fn from(not: NotRead) -> String {
-        match not {
-            NotRead::Newer => "it was saved by a newer dawai. Open it with that one".into(),
-            NotRead::Damaged(why) => why,
-        }
-    }
 }
 
 /// The records, and the last change that's in them.
@@ -126,7 +107,7 @@ fn read_song(reader: &Reader, nodes: Arc<Nodes>, all: &[u8]) -> Result<(Records,
     let (_, first) = lines.next().expect("there's always one");
     let mut start = match read_start(first, "song") {
         Ok(start) => start,
-        Err(NotRead::Newer) => return Err(NotRead::Newer.into()),
+        Err(NotRead::Newer(why)) => return Err(why),
         Err(NotRead::Damaged(why)) => return Err(wrong(0, why)),
     };
     let mut read = || {
@@ -136,10 +117,10 @@ fn read_song(reader: &Reader, nodes: Arc<Nodes>, all: &[u8]) -> Result<(Records,
             start.is_done()?,
         ))
     };
-    let (last, count, ()) = read().map_err(|why| wrong(0, why))?;
+    let (last, count, ()) = read().map_err(|why: NotRead| wrong(0, why.into()))?;
     let mut saved = vec![];
     for (n, line) in lines.filter(|(_, line)| !line.is_empty()) {
-        saved.push(read_record(reader, line).map_err(|why| wrong(n, why))?);
+        saved.push(read_record(reader, line).map_err(|why| wrong(n, why.into()))?);
     }
     // Records that are missing from the end would leave a song that's valid, but not this one.
     if saved.len() as u64 != count {
@@ -151,7 +132,7 @@ fn read_song(reader: &Reader, nodes: Arc<Nodes>, all: &[u8]) -> Result<(Records,
     Ok((records, last))
 }
 
-fn read_numbers(all: &[u8]) -> Result<Numbers, String> {
+fn read_numbers(all: &[u8]) -> Result<Numbers, NotRead> {
     let mut line = read_start(all, "numbers")?;
     Ok(Numbers {
         changes: line.number("changes")?,
@@ -173,7 +154,7 @@ struct WrittenLine {
     /// Where it is in the file, with the end of the line.
     at: Range<usize>,
     /// The change, and the number of the one before it.
-    read: Result<(u64, Change), String>,
+    read: Result<(u64, Change), NotRead>,
 }
 
 impl Written {
@@ -188,7 +169,7 @@ impl Written {
         let mut lines = lines.by_ref().filter(|(_, line)| line.ends_with(b"\n"));
         let (starts, first) = lines.next().unwrap_or_default();
         let after = match read_start(first, "history") {
-            Err(NotRead::Newer) => return Err(NotRead::Newer.into()),
+            Err(NotRead::Newer(why)) => return Err(why),
             Err(NotRead::Damaged(why)) => Err(why),
             Ok(mut start) => start.number("after"),
         };
@@ -224,21 +205,30 @@ impl Written {
 
     /// Finds where the song is in the history. From there it does what came later, and goes back through what came
     /// before for as long as that fits. So what's kept is known to belong to this song, with nothing missing.
-    fn fits(&self, mut records: Records, last: u64) -> Fits {
+    ///
+    /// Refused if what came later has something only a newer dawai knows. Otherwise the song would open without it, and
+    /// go on as if it had never been there.
+    fn fits(&self, mut records: Records, last: u64) -> Result<Fits, String> {
         let read = |n: usize| self.lines.get(n)?.read.as_ref().ok();
         let count = self.lines.len();
         // Right after the last change that's in the song, or right before the first that isn't.
         let is_last = (0..count).find(|n| read(*n).is_some_and(|(_, c)| c.number == last));
         let is_next = || (0..count).find(|n| read(*n).is_some_and(|(after, _)| *after == last));
-        let nothing = || (count == 0 && self.after == Ok(last)).then_some(0);
-        let Some(place) = is_last.map(|n| n + 1).or_else(is_next).or_else(nothing) else {
-            return Fits {
+        let first = || (self.after == Ok(last)).then_some(0);
+        let place = is_last.map(|n| n + 1).or_else(is_next).or_else(first);
+        for line in &self.lines[place.unwrap_or(0)..] {
+            if let Err(NotRead::Newer(why)) = &line.read {
+                return Err(format!("in {HISTORY}, {why}"));
+            }
+        }
+        let Some(place) = place else {
+            return Ok(Fits {
                 records,
                 keep: 0..0,
                 after: last,
                 whole: false,
                 lost: Lost::All,
-            };
+            });
         };
 
         let mut earlier = records.clone();
@@ -260,7 +250,7 @@ impl Written {
         }
         let older = from > 0 || self.after.as_ref().is_ok_and(|after| *after != before);
         let newer = to < count;
-        Fits {
+        Ok(Fits {
             records,
             keep: from..to,
             after: before,
@@ -271,7 +261,7 @@ impl Written {
                 newer,
                 newest,
             },
-        }
+        })
     }
 }
 

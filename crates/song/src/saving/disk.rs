@@ -1,7 +1,9 @@
 //! What saving asks of a disk, in small steps. A crash can come between any two, or halfway through one, and until
 //! something is synced it may or may not have reached the disk. The tests have a disk of their own that does just that.
+use super::IN_USE;
 use std::fs::{self, File};
 use std::io::{self, ErrorKind, Seek, SeekFrom, Write};
+use std::os::unix::fs::MetadataExt;
 use std::path::PathBuf;
 
 /// One song's folder.
@@ -12,20 +14,30 @@ pub trait Disk: Send {
     fn write(&mut self, name: &str, all: &[u8]) -> io::Result<()>;
     /// Cuts a file off after so many bytes, and adds this. Refused if it's shorter than that, or isn't there.
     fn add(&mut self, name: &str, after: u64, more: &[u8]) -> io::Result<()>;
-    /// When this returns, what's in the file that was written last is on disk.
+    /// When this returns, what's in the file is on disk, whoever wrote it.
     fn sync(&mut self, name: &str) -> io::Result<()>;
     /// Gives a file the name of another, which is then gone.
     fn rename(&mut self, from: &str, to: &str) -> io::Result<()>;
+    fn remove(&mut self, name: &str) -> io::Result<()>;
     /// When this returns, which files there are, and their names, is on disk.
     fn sync_names(&mut self) -> io::Result<()>;
 }
 
-/// Puts a whole file in the place of another. After a crash it's one or the other.
+/// What a file is called until it's all there.
+pub(super) fn half(name: &str) -> String {
+    format!("{name}.new")
+}
+
+/// Puts a whole file in the place of another. After a crash it's one or the other. If it fails, the room it took is free
+/// again: the history may need it.
 pub(super) fn swap_in(disk: &mut impl Disk, name: &str, all: &[u8]) -> io::Result<()> {
-    let new = format!("{name}.new");
-    disk.write(&new, all)?;
-    disk.sync(&new)?;
-    disk.rename(&new, name)?;
+    let new = half(name);
+    let written = disk.write(&new, all);
+    let there = written.and_then(|()| disk.sync(&new));
+    if let Err(e) = there.and_then(|()| disk.rename(&new, name)) {
+        let _ = disk.remove(&new);
+        return Err(e);
+    }
     disk.sync_names()
 }
 
@@ -52,14 +64,24 @@ impl Folder {
         self.path = path;
     }
 
+    /// Files are opened by their path, and the folder there can have become another one since. That one isn't locked by
+    /// this, and its song would be written over.
     fn may_write(&self) -> io::Result<()> {
-        match self.in_use {
-            Some(_) => Ok(()),
-            None => Err(io::Error::new(
+        let Some(in_use) = &self.in_use else {
+            return Err(io::Error::new(
                 ErrorKind::PermissionDenied,
                 "dawai may not write in this folder. Once it may, open the song again",
-            )),
+            ));
+        };
+        let there = fs::symlink_metadata(self.path.join(IN_USE));
+        let ours = in_use.metadata()?;
+        if there.is_ok_and(|there| (there.dev(), there.ino()) == (ours.dev(), ours.ino())) {
+            return Ok(());
         }
+        let path = self.path.display();
+        Err(io::Error::other(format!(
+            "its folder isn't at {path} any more. Put it back there"
+        )))
     }
 }
 
@@ -118,10 +140,11 @@ impl Disk for Folder {
     }
 
     fn sync(&mut self, name: &str) -> io::Result<()> {
-        let Some((written, file)) = self.written.take() else {
-            return Err(io::Error::other(format!("{name} hasn't been written")));
+        self.may_write()?;
+        let file = match self.written.take().filter(|(written, _)| written == name) {
+            Some((_, file)) => file,
+            None => File::options().write(true).open(self.path.join(name))?,
         };
-        assert_eq!(written, name, "only what was written last is synced");
         // On a Mac this waits until it's on the disk itself, and not only in the disk's own memory.
         file.sync_all()
     }
@@ -129,6 +152,12 @@ impl Disk for Folder {
     fn rename(&mut self, from: &str, to: &str) -> io::Result<()> {
         self.may_write()?;
         fs::rename(self.path.join(from), self.path.join(to))
+    }
+
+    fn remove(&mut self, name: &str) -> io::Result<()> {
+        self.may_write()?;
+        self.written = None;
+        fs::remove_file(self.path.join(name))
     }
 
     fn sync_names(&mut self) -> io::Result<()> {

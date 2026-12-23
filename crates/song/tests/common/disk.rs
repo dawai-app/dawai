@@ -16,7 +16,7 @@ pub struct Pretend {
     steps: usize,
     /// These steps fail, counted from the first.
     pub fails: Range<usize>,
-    /// How many more bytes fit.
+    /// How many bytes fit on it, with everything that has a name.
     pub room: Option<usize>,
     /// The disk after each step, if it's asked for, with what the test had to say then.
     pub moments: Option<Vec<Moment>>,
@@ -97,18 +97,17 @@ impl Pretend {
         }
     }
 
-    fn fits(&mut self, more: &[u8]) -> (usize, io::Result<()>) {
-        match &mut self.room {
-            Some(room) if *room < more.len() => {
-                let part = std::mem::take(room);
-                (part, Err(ErrorKind::StorageFull.into()))
-            }
-            Some(room) => {
-                *room -= more.len();
-                (more.len(), Ok(()))
-            }
+    /// How much of this fits, besides what's there.
+    fn fits(&self, more: &[u8]) -> (usize, io::Result<()>) {
+        let free = self.room.map(|room| room.saturating_sub(self.used()));
+        match free.filter(|free| *free < more.len()) {
+            Some(free) => (free, Err(ErrorKind::StorageFull.into())),
             None => (more.len(), Ok(())),
         }
+    }
+
+    pub fn used(&self) -> usize {
+        self.names.values().map(|n| self.files[*n].now.len()).sum()
     }
 
     fn change_names(&mut self, change: impl FnOnce(&mut Names)) {
@@ -149,6 +148,15 @@ impl Moment {
     /// How many ways the names can be left.
     pub fn ways(&self) -> usize {
         self.disk.names_since.len().max(1)
+    }
+
+    /// Only the program is stopped right then. The system still has everything it was given, and what wasn't on disk yet
+    /// still isn't.
+    pub fn killed(&self) -> Pretend {
+        Pretend {
+            fails: 0..0,
+            ..self.disk.clone()
+        }
     }
 
     /// The disk as it's found after a crash right then.
@@ -211,6 +219,7 @@ impl Disk for Pretend {
             });
             n
         });
+        self.files[n].now.clear();
         let (fits, result) = self.fits(all);
         self.files[n].now = all[..fits].to_vec();
         self.files[n].forgotten = false;
@@ -222,9 +231,9 @@ impl Disk for Pretend {
         self.step()?;
         let n = self.find(name)?;
         assert!(self.files[n].now.len() >= after as usize, "{name}");
+        self.files[n].now.truncate(after as usize);
         let (fits, result) = self.fits(more);
         let file = &mut self.files[n];
-        file.now.truncate(after as usize);
         file.now.extend(&more[..fits]);
         file.forgotten = false;
         self.done();
@@ -249,6 +258,16 @@ impl Disk for Pretend {
         self.change_names(|names| {
             names.remove(from);
             names.insert(to.into(), n);
+        });
+        self.done();
+        Ok(())
+    }
+
+    fn remove(&mut self, name: &str) -> io::Result<()> {
+        self.find(name)?;
+        self.step()?;
+        self.change_names(|names| {
+            names.remove(name);
         });
         self.done();
         Ok(())

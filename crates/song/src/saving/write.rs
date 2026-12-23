@@ -5,7 +5,7 @@
 //! 3. The song is written beside the old one, and swapped in. It never has a change that the history hasn't.
 //!
 //! Anything that fails can be asked for again: nothing counts as written until all of it is on disk.
-use super::disk::{Disk, swap_in};
+use super::disk::{Disk, half, swap_in};
 use super::text::{put_change, put_record};
 use super::{HISTORY, NUMBERS, SONG, VERSION};
 use crate::aside::Numbers;
@@ -38,6 +38,8 @@ pub(super) struct Mend {
 pub(super) struct Writer<D> {
     pub disk: D,
     now: Start,
+    /// Whoever wrote the history last may have been stopped before it was synced. It can be read, and still be lost.
+    synced: bool,
     /// The last change done to the copy. Later than what's in the history if that couldn't be written.
     done: u64,
 }
@@ -52,6 +54,7 @@ impl<D: Disk> Writer<D> {
         Writer {
             disk,
             done: start.last,
+            synced: false,
             now: start,
         }
     }
@@ -69,12 +72,21 @@ impl<D: Disk> Writer<D> {
         let mut writer = Writer::new(disk, start);
         writer.set_aside(numbers)?;
         swap_in(&mut writer.disk, HISTORY, &history)?;
+        writer.synced = true;
         writer.write_song()?;
         Ok(writer)
     }
 
     pub fn last(&self) -> u64 {
         self.now.last
+    }
+
+    /// The last change that's certain to be on disk.
+    pub fn saved(&self) -> u64 {
+        match self.synced {
+            true => self.now.last,
+            false => 0,
+        }
     }
 
     pub fn song_is_behind(&self) -> bool {
@@ -89,9 +101,18 @@ impl<D: Disk> Writer<D> {
         swap_in(&mut self.disk, NUMBERS, all.as_bytes())
     }
 
-    /// Puts right what was wrong when it was opened. Nothing is added to the history before that.
+    /// Puts right what was wrong when it was opened. Nothing else is written before that, but for numbers.
     pub fn mend(&mut self) -> io::Result<()> {
+        if self.synced {
+            return Ok(());
+        }
+        // What a crash left half written. It's no use, and takes room.
+        for name in [SONG, HISTORY, NUMBERS] {
+            let _ = self.disk.remove(&half(name));
+        }
         let Some(mend) = &self.now.mend else {
+            self.disk.sync(HISTORY)?;
+            self.synced = true;
             return Ok(());
         };
         if let Some(old) = &mend.old {
@@ -100,6 +121,7 @@ impl<D: Disk> Writer<D> {
         swap_in(&mut self.disk, HISTORY, &mend.new)?;
         self.now.history = mend.new.len() as u64;
         self.now.mend = None;
+        self.synced = true;
         Ok(())
     }
 

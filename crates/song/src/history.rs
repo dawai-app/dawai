@@ -244,12 +244,18 @@ impl History {
             there: HashMap::new(),
         };
         let (mut undoes, mut facts, mut clashes) = (vec![], vec![], vec![]);
+        let mut looked_at = None;
         for number in targets.iter().rev() {
             let logged = self.logged(*number).ok_or_else(|| self.missing(*number))?;
-            let group = logged.change.group.as_ref();
-            if group.is_some_and(|group| !self.has_all_of(group.first)) {
-                let wrong = format!("change {number} is in a group that's partly too old");
-                return Err(Refusal::new(wrong, TOO_OLD).why(Why::NotThere));
+            if let Some(group) = &logged.change.group
+                && looked_at != Some(group.first)
+            {
+                // Once for all of it: a group can have thousands.
+                looked_at = Some(group.first);
+                if !self.has_all_of(group.first) {
+                    let wrong = format!("change {number} is in a group that's partly too old");
+                    return Err(Refusal::new(wrong, TOO_OLD).why(Why::NotThere));
+                }
             }
             if self.undone_by.contains_key(number) {
                 continue;

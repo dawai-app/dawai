@@ -239,13 +239,48 @@ fn trouble_is_told_and_goes_away_by_itself() {
     super::is_same(&song, &open(&folder, all_nodes()).unwrap().song);
 }
 
-/// More numbers than are set aside at once.
+/// Another song is put where ours was. It isn't ours to write in, and may be open somewhere else.
+#[test]
+fn another_song_in_its_place_is_left_alone() {
+    let place = Place::new();
+    let (folder, elsewhere) = (place.song(), place.0.join("elsewhere"));
+    let mut ours = make(&folder, all_nodes()).unwrap();
+    let mut other = make(&place.0.join("other"), all_nodes()).unwrap();
+    for name in ["A", "B", "C"] {
+        rename(&mut other.song, name);
+    }
+    other.saver.close(&other.song).unwrap();
+    fs::rename(&folder, &elsewhere).unwrap();
+    fs::rename(place.0.join("other"), &folder).unwrap();
+    let files = ["song.jsonl", "history.jsonl", "numbers.json"];
+    let read = || files.map(|name| fs::read(folder.join(name)).unwrap());
+    let before = read();
+
+    rename(&mut ours.song, "Ours");
+    ours.saver.save(&ours.song);
+    let trouble = ours.saver.wait().trouble.expect("it says so");
+    assert!(trouble.contains("isn't at"), "{trouble}");
+    ours.saver.close(&ours.song).unwrap_err();
+    assert!(read() == before);
+    super::is_same(&other.song, &open(&folder, all_nodes()).unwrap().song);
+}
+
+/// More numbers than are set aside at once. There was some trouble before, but not any more.
 #[test]
 fn numbers_are_on_disk_before_theyre_given_out() {
     let place = Place::new();
     let Opened {
-        mut song, saver, ..
+        mut song,
+        mut saver,
+        ..
     } = make(&place.song(), all_nodes()).unwrap();
+    let elsewhere = place.0.join("elsewhere");
+    fs::rename(place.song(), &elsewhere).unwrap();
+    rename(&mut song, "One");
+    saver.save(&song);
+    assert!(saver.wait().trouble.is_some());
+    fs::rename(&elsewhere, place.song()).unwrap();
+    until(&saver, "it's saved", |state| state.trouble.is_none());
     let (mut last, mut longest) = (0, Duration::ZERO);
     for _ in 0..350_000 {
         let start = Instant::now();

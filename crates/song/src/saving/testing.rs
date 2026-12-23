@@ -65,7 +65,7 @@ impl<D: Disk> Steps<D> {
 
     /// The last change that's on disk.
     pub fn saved(&self) -> u64 {
-        self.writer.last()
+        self.writer.saved()
     }
 
     pub fn disk(&mut self) -> &mut D {

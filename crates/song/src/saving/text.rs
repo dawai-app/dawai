@@ -12,6 +12,36 @@ use std::collections::{HashMap, HashSet};
 use std::io::Write;
 use time::Ticks;
 
+/// Why something couldn't be read.
+#[derive(Debug)]
+pub(super) enum NotRead {
+    /// It says something that this dawai doesn't know, and a newer one may.
+    Newer(String),
+    Damaged(String),
+}
+
+impl NotRead {
+    fn at(self, id: Id, field: Field) -> NotRead {
+        match self {
+            NotRead::Newer(why) => NotRead::Newer(why),
+            NotRead::Damaged(why) => NotRead::Damaged(format!("{id}.{field}: {why}")),
+        }
+    }
+}
+
+impl From<String> for NotRead {
+    fn from(why: String) -> NotRead {
+        NotRead::Damaged(why)
+    }
+}
+
+impl From<NotRead> for String {
+    fn from(not: NotRead) -> String {
+        let (NotRead::Newer(why) | NotRead::Damaged(why)) = not;
+        why
+    }
+}
+
 /// What a field holds nearly always, so it doesn't have to be said.
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Usual {
@@ -85,15 +115,15 @@ fn from_quarters(quarters: f64) -> Ticks {
     Ticks::from_quarters(quarters)
 }
 
-fn read_value(usual: Usual, json: Json) -> Result<Value, String> {
-    let wrong = |json: &Json| Err(format!("{json} can't be there"));
+fn read_value(usual: Usual, json: Json) -> Result<Value, NotRead> {
+    let wrong = |json: &Json| Err(format!("{json} can't be there").into());
     Ok(match (usual, json) {
-        (_, Json::Object(said)) => return read_said(said),
+        (_, Json::Object(said)) => return Ok(read_said(said)?),
         (Usual::Time, Json::Number(n)) => match n.as_f64() {
             Some(quarters) => from_quarters(quarters).into(),
             None => return wrong(&Json::Number(n)),
         },
-        (Usual::Id, Json::String(id)) => Value::Id(id.parse()?),
+        (Usual::Id, Json::String(id)) => Value::Id(read_id(&id)?),
         // Some programs leave out the point.
         (Usual::Number, Json::Number(n)) => match n.as_f64() {
             Some(x) => x.into(),
@@ -172,7 +202,7 @@ impl Reader {
         }
     }
 
-    fn field(&self, kind: Kind, name: &str) -> Result<Field, String> {
+    fn field(&self, kind: Kind, name: &str) -> Result<Field, NotRead> {
         let found = match name.strip_prefix("set.") {
             Some(name) => self.setting(name),
             None => kind.info().field(name).map(|info| Field::own(info.name)),
@@ -184,7 +214,7 @@ impl Reader {
         self.settings.get(name).map(|name| Field::setting(name))
     }
 
-    pub fn record(&self, json: Json) -> Result<(Id, Record), String> {
+    pub fn record(&self, json: Json) -> Result<(Id, Record), NotRead> {
         let mut json = Line::new(json)?;
         let kind = json.text("kind")?;
         if !crate::KINDS.iter().any(|info| info.name == kind) {
@@ -192,7 +222,7 @@ impl Reader {
         }
         let id = json.id("id")?;
         if id.kind().info().name != kind {
-            return Err(format!("{id} isn't a {kind}"));
+            return Err(format!("{id} isn't a {kind}").into());
         }
         let mut record = Record::default();
         for (name, value) in json.0 {
@@ -202,19 +232,13 @@ impl Reader {
                         let field = self.setting(&name);
                         let field = field.ok_or_else(|| unknown(&format!("a setting {name:?}")))?;
                         let value = read_value(Usual::Plain, value);
-                        record.put(
-                            field,
-                            Some(value.map_err(|e| format!("{id}.{field}: {e}"))?),
-                        );
+                        record.put(field, Some(value.map_err(|e| e.at(id, field))?));
                     }
                 }
                 value => {
                     let field = self.field(id.kind(), &name)?;
                     let value = read_value(usual(id.kind(), field), value);
-                    record.put(
-                        field,
-                        Some(value.map_err(|e| format!("{id}.{field}: {e}"))?),
-                    );
+                    record.put(field, Some(value.map_err(|e| e.at(id, field))?));
                 }
             }
         }
@@ -226,7 +250,7 @@ impl Reader {
         Ok((id, record))
     }
 
-    fn fact(&self, json: Json) -> Result<Fact, String> {
+    fn fact(&self, json: Json) -> Result<Fact, NotRead> {
         let mut json = Line::new(json)?;
         if let Some(record) = json.0.remove("made") {
             json.is_done()?;
@@ -259,7 +283,7 @@ impl Reader {
     }
 
     /// The change, and the number of the one before it.
-    pub fn change(&self, line: &[u8]) -> Result<(u64, Change), String> {
+    pub fn change(&self, line: &[u8]) -> Result<(u64, Change), NotRead> {
         let mut json = Line::read(line)?;
         let after = json.number("after")?;
         let player = json.0.contains_key("player");
@@ -289,7 +313,9 @@ impl Reader {
             group,
             title: json.text("title")?,
             lines: json.each("lines", as_text)?,
-            undoes: json.each("undoes", |n| n.as_u64().ok_or_else(|| "a number".into()))?,
+            undoes: json.each("undoes", |n| {
+                n.as_u64().ok_or_else(|| format!("{n} isn't a number"))
+            })?,
             ends: ends.then(|| json.number("ends")).transpose()?,
             facts: json.each("did", |fact| self.fact(fact))?,
         };
@@ -299,8 +325,26 @@ impl Reader {
 }
 
 /// What this dawai has never heard of is most likely from one that came later.
-fn unknown(what: &str) -> String {
-    format!("it has {what}, which this dawai doesn't know. It may be from a newer one")
+fn unknown(what: &str) -> NotRead {
+    NotRead::Newer(format!(
+        "it has {what}, which this dawai doesn't know. It may be from a newer one"
+    ))
+}
+
+fn read_id(text: &str) -> Result<Id, NotRead> {
+    text.parse().map_err(|why: String| {
+        let letter = text.starts_with(|c: char| c.is_ascii_lowercase());
+        // One that's made just as ours are, with a letter for a kind there isn't.
+        let theirs = letter && text[1..].parse().is_ok_and(|n: u32| n > 0);
+        match theirs
+            && !crate::KINDS
+                .iter()
+                .any(|kind| text.starts_with(kind.letter))
+        {
+            true => unknown(&format!("a kind of thing with the id {text}")),
+            false => why.into(),
+        }
+    })
 }
 
 fn as_text(json: Json) -> Result<String, String> {
@@ -417,22 +461,22 @@ impl Line {
         as_text(self.take(name)?)
     }
 
-    fn id(&mut self, name: &str) -> Result<Id, String> {
-        self.text(name)?.parse()
+    fn id(&mut self, name: &str) -> Result<Id, NotRead> {
+        read_id(&self.text(name)?)
     }
 
-    fn each<T>(
+    fn each<T, E: From<String>>(
         &mut self,
         name: &str,
-        read: impl FnMut(Json) -> Result<T, String>,
-    ) -> Result<Vec<T>, String> {
+        read: impl FnMut(Json) -> Result<T, E>,
+    ) -> Result<Vec<T>, E> {
         match self.take(name)? {
             Json::Array(all) => all.into_iter().map(read).collect(),
-            json => Err(format!("{name:?} can't be {json}")),
+            json => Err(format!("{name:?} can't be {json}").into()),
         }
     }
 
-    pub fn is_done(&self) -> Result<(), String> {
+    pub fn is_done(&self) -> Result<(), NotRead> {
         match self.0.keys().next() {
             Some(name) => Err(unknown(&format!("{name:?}"))),
             None => Ok(()),
@@ -441,6 +485,6 @@ impl Line {
 }
 
 /// Reads one record from a line of a song.
-pub(super) fn read_record(reader: &Reader, line: &[u8]) -> Result<(Id, Record), String> {
+pub(super) fn read_record(reader: &Reader, line: &[u8]) -> Result<(Id, Record), NotRead> {
     reader.record(serde_json::from_slice(line).map_err(|e| e.to_string())?)
 }
