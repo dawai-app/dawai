@@ -19,7 +19,7 @@ pub fn swap(draft: &mut Making, fields: &Fields) -> Result<String, Refusal> {
         let Thing { id, part } = reading.names.find(needed(fields, "swap", SWAP)?)?;
         if part.is_some() || ![Kind::Node, Kind::Track].contains(&id.kind()) {
             let name = super::values::name(&reading, Thing { id, part });
-            let wrong = format!("{name} isn't a node or a track, so nothing can take its place");
+            let wrong = format!("{name} isn't a node or a track, so it can't be swapped");
             return Err(Refusal::new(wrong, SWAP));
         }
         id
@@ -214,6 +214,16 @@ fn can_take_its_place(reading: &Reading, id: Id, new: &NodeInfo) -> Result<(), R
     Ok(())
 }
 
+/// `Filter` or `Filter 2` for a filter. Once it's something else, that name would mislead. One that someone chose stays.
+fn is_named_by_dawai(name: &str, info: &NodeInfo) -> bool {
+    let name = plain(name);
+    let kind = plain(&kind_name(info));
+    name.strip_prefix(&kind).is_some_and(|rest| {
+        let number = rest.strip_prefix(' ').and_then(|n| n.parse::<u32>().ok());
+        rest.is_empty() || number.is_some()
+    })
+}
+
 fn node(draft: &mut Making, fields: &Fields, id: Id) -> Result<String, Refusal> {
     if fields.get("inside").is_some_and(|inside| !inside.is_null()) {
         let wrong = "\"inside\" is for swapping a track's whole instrument";
@@ -233,10 +243,16 @@ fn node(draft: &mut Making, fields: &Fields, id: Id) -> Result<String, Refusal> 
         if let Some(name) = name {
             names.can_call(Some(id), track, name)?;
         }
+        let new_name = || {
+            let free = |track| names.free(track, &kind_name(kind));
+            let old = info(reading.song, id).filter(|old| old.id != kind.id)?;
+            let is_dawais = is_named_by_dawai(reading.song.name(id)?, old);
+            track.filter(|_| is_dawais).map(free)
+        };
         let swap = Swap {
             node: id,
             is: kind.id.into(),
-            name: name.map(|name| name.trim().to_string()),
+            name: name.map(|name| name.trim().to_string()).or_else(new_name),
             box_name: track.map_or(String::new(), |track| names.free(track, "Notes box")),
             set: vec![],
         };
@@ -266,8 +282,33 @@ fn node(draft: &mut Making, fields: &Fields, id: Id) -> Result<String, Refusal> 
     Ok(says)
 }
 
+/// A cable that moves a setting, and that setting's name while it's still there.
+struct Moved {
+    cable: Id,
+    from: Id,
+    what: String,
+}
+
+fn what_moves(reading: &Reading, nodes: &[(Id, String)]) -> Vec<Moved> {
+    let mut all = vec![];
+    for (node, _) in nodes {
+        let settings = info(reading.song, *node).into_iter();
+        for setting in settings.flat_map(|info| &info.settings) {
+            let cables = reading.moving(*node, setting.id);
+            all.extend(cables.filter_map(|(cable, record)| {
+                Some(Moved {
+                    cable,
+                    from: record.get("from")?.id()?,
+                    what: reading.names.setting(*node, setting.id),
+                })
+            }));
+        }
+    }
+    all
+}
+
 fn instrument(draft: &mut Making, fields: &Fields, track: Id) -> Result<String, Refusal> {
-    let (swap, on, inside, before) = {
+    let (swap, on, inside, before, moved) = {
         let reading = draft.reading();
         let names = &reading.names;
         let on = names.name(track);
@@ -309,7 +350,8 @@ fn instrument(draft: &mut Making, fields: &Fields, track: Id) -> Result<String, 
         let nodes = reading.song.of(Kind::Node).map(|(id, _)| id);
         let nodes = nodes.filter(|id| track_of(reading.song, *id) == Some(track));
         let nodes: Vec<(Id, String)> = nodes.map(|id| (id, names.name(id))).collect();
-        (swap, on, inside, nodes)
+        let moved = what_moves(&reading, &nodes);
+        (swap, on, inside, nodes, moved)
     };
     let swapped = from_draft(draft, |draft| draft.swap_instrument(swap))?;
     let node = swapped.added.node;
@@ -340,5 +382,22 @@ fn instrument(draft: &mut Making, fields: &Fields, track: Id) -> Result<String, 
         true => ". It had none before".into(),
         false => format!(". Gone with the old one: {}", listed(&went)),
     });
+    // What lost its trigger is told at the end of every edit.
+    let song = reading.song;
+    let lost = moved
+        .into_iter()
+        .filter(|one| song.get(one.cable).is_none() && song.get(one.from).is_some());
+    let lost: Vec<String> = lost
+        .map(|one| {
+            format!(
+                "{} no longer moves {}",
+                reading.names.name(one.from),
+                one.what
+            )
+        })
+        .collect();
+    if !lost.is_empty() {
+        says.push_str(&format!(". {}", few(&lost)));
+    }
     Ok(says)
 }

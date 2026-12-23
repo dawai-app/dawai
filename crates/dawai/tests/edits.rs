@@ -1452,3 +1452,41 @@ fn a_swap_that_takes_away_what_someone_else_did_is_refused_once() {
     let says = desk.does(mine);
     assert!(says.contains("resonance 60 %"), "{says}");
 }
+
+/// What dawai called it by its kind is called by its new kind. A name that someone chose stays.
+#[test]
+fn a_swapped_node_gets_a_name_that_fits_it() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    desk.does(json!([
+        {"add": "node", "is": "filter", "to": "bass"},
+        {"add": "node", "is": "filter", "name": "Filter sweep", "to": "bass"},
+        {"add": "node", "is": "gate", "to": "bass"}
+    ]));
+    let says = desk.does(json!([
+        {"swap": "bass/filter 2", "is": "gate"},
+        {"swap": "bass/filter sweep", "is": "gate"}
+    ]));
+    let begins = "Bass/Filter 2 is a gate now, called Bass/Gate 2";
+    assert!(says.starts_with(begins), "{says}");
+    assert!(says.contains("\nBass/Filter sweep is a gate now"), "{says}");
+    assert!(!says.contains("called Bass/Gate 3"), "{says}");
+}
+
+/// Something elsewhere hung on the old instrument. A trigger or a macro that goes with it would go without a word.
+#[test]
+fn another_instrument_says_what_lost_its_trigger_and_what_a_macro_no_longer_moves() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    desk.does(kick());
+    desk.does(json!([
+        {"add": "macro", "name": "Bite"},
+        {"connect": "bite", "to": "drums/body.decay", "by": "x2"},
+        {"connect": "bite", "to": "bass/filter.cutoff", "by": "+12 st"}
+    ]));
+    let says = desk.does(json!([{"swap": "drums", "is": "noise"}]));
+    let lost = ". Bite no longer moves Drums/Body.decay";
+    assert!(says.lines().next().unwrap().ends_with(lost), "{says}");
+    let line = "Bass/Compressor has no trigger now, so it follows its own sound";
+    assert!(says.lines().any(|one| one == line), "{says}");
+}
