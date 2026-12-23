@@ -1,14 +1,14 @@
 //! Changing the notes of a clip with a note tool. What the tools are, what they do and what they can be set to comes
 //! from the tools, so a new one works here by itself.
-use super::act::{self, Act};
+use super::act::Act;
 use super::step::{Fields, clip_called, maybe, needed, only};
 use super::values::{one_value, text_of};
+use super::{Making, from_draft};
 use crate::Refusal;
 use crate::about::{counted, few};
-use crate::look::values::Reading;
 use crate::places::{Bars, plain};
 use serde_json::Value as Json;
-use song::{Id, SongDraft, Value, note_name};
+use song::{Id, Value, note_name};
 use stage::{NotShaped, NoteTool, Shaped, ToolRefusal, ToolSetting, Which, note_tools};
 
 const SHAPE: &str = "Use {\"shape\": \"bass/Line\", \"with\": \"octave up\"}";
@@ -47,13 +47,13 @@ impl Shape {
 
 type Settings = Vec<(&'static str, Value)>;
 
-pub fn shape(draft: &mut SongDraft, fields: &Fields) -> Result<Act, Refusal> {
+pub fn shape(draft: &mut Making, fields: &Fields) -> Result<Act, Refusal> {
     only(fields, "shape", &["shape", "with", "amount", "bars", "set"])?;
     let tool = tool_called(needed(fields, "with", SHAPE)?)?;
     let settings = settings(tool, fields)?;
     let bars = maybe(fields, "bars")?;
     let (clip, name, which) = {
-        let reading = Reading::of(draft.records());
+        let reading = draft.reading();
         let clip = clip_called(&reading, needed(fields, "shape", SHAPE)?)?;
         let which = match bars {
             Some(bars) => {
@@ -64,11 +64,15 @@ pub fn shape(draft: &mut SongDraft, fields: &Fields) -> Result<Act, Refusal> {
         };
         (clip, reading.names.name(clip), which)
     };
-    let done = stage::shape(draft, clip, &which, tool, &settings);
-    let Shaped { changed, went, .. } = done.map_err(|no| match no {
-        NotShaped::Tool(no) => refused(tool, &name, bars, no),
-        NotShaped::Song(no) => act::why(&Reading::of(draft.records()), &no),
+    // What the song refuses is said by `from_draft`, as for every step, and what the tool refuses here.
+    let done = from_draft(draft, |draft| {
+        match stage::shape(draft, clip, &which, tool, &settings) {
+            Ok(shaped) => Ok(Ok(shaped)),
+            Err(NotShaped::Tool(no)) => Ok(Err(no)),
+            Err(NotShaped::Song(no)) => Err(no),
+        }
     })?;
+    let Shaped { changed, went, .. } = done.map_err(|no| refused(tool, &name, bars, no))?;
     // Its main setting is always said, also when it was left where it starts.
     let amount = tool.amount.and_then(|id| tool.setting(id)).map(|main| {
         let given = settings.iter().find(|(id, _)| *id == main.id);

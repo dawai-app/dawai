@@ -220,3 +220,79 @@ fn outside_a_box_it_plays_the_rest_too() {
         near(place(heard[i]), (25_000 + i) as f32, 3.0);
     }
 }
+
+/// The middle of each eighth of a beat, for two beats, in ticks.
+fn eighths() -> impl Iterator<Item = i64> {
+    (0..16).map(|count| count * 120 + 60)
+}
+
+#[test]
+fn a_random_number_for_a_count_is_the_same_wherever_the_song_starts() {
+    // 481 and 1,003 are in the middle of a block, counted from the song's start.
+    let hear = |rate: u32, start: i64, another: bool| {
+        let mut w = Write::default();
+        if another {
+            w.node("test_counts", &[]);
+        }
+        let node = w.node("test_counts", &[]);
+        let sample = |tick: i64| ((tick - start) as f64 * rate as f64 / 1_920.0) as usize;
+        let sound = hear_at(rate, w.plan(tempo(120.0), node), at(start), sample(1_920));
+        let heard = eighths().filter(|tick| *tick > start);
+        heard.map(|tick| sound[sample(tick)]).collect::<Vec<_>>()
+    };
+    let whole = hear(48_000, 0, false);
+    assert_eq!(whole.len(), 16);
+    for (i, x) in whole.iter().enumerate() {
+        assert!(!whole[..i].contains(x), "{whole:?}");
+    }
+    for (rate, start) in [
+        (48_000, 481),
+        (48_000, 1_003),
+        (44_100, 481),
+        (96_000, 1_003),
+    ] {
+        let part = hear(rate, start, false);
+        assert!(part.len() > 6);
+        let same = &whole[whole.len() - part.len()..];
+        assert_eq!(part, same, "at {rate}, from tick {start}");
+    }
+    let other = hear(48_000, 0, true);
+    assert!(whole.iter().zip(&other).all(|(a, b)| a != b));
+}
+
+#[test]
+fn a_note_that_starts_partway_has_the_random_numbers_it_has_when_whole() {
+    // The note begins at tick 100. What's heard is at the same ticks, wherever the song starts.
+    let hear = |start: i64, key: u8, second: bool| {
+        let mut w = Write::default();
+        let notes = w.notes_box(&[]);
+        let nodes = ["test_counts"; 2].map(|is| w.inside(notes, is, &[]));
+        w.chain(&[nodes[second as usize], notes]);
+        w.plays(once([note(100, 1_800, key, 127)]));
+        let sound = w.hear(
+            tempo(120.0),
+            notes,
+            at(start),
+            (1_920 - start as usize) * 25,
+        );
+        // An eighth of the song changes 60 ticks from here, and one of the note 20 ticks from here.
+        let heard = eighths().filter(|tick| *tick > start.max(100) + 20);
+        heard
+            .map(|tick| sound[(tick - start) as usize * 25])
+            .collect::<Vec<_>>()
+    };
+    let whole = hear(0, 60, false);
+    assert_eq!(whole.len(), 15);
+    for (i, x) in whole.iter().enumerate() {
+        let before = &whole[..i];
+        assert!(before.iter().all(|y| y[0] != x[0] && y[1] != x[1]));
+    }
+    for start in [481, 1_003] {
+        let part = hear(start, 60, false);
+        assert!(part.len() > 6);
+        assert_eq!(part, whole[whole.len() - part.len()..], "from tick {start}");
+    }
+    for other in [hear(0, 61, false), hear(0, 60, true)] {
+        assert!((0..15).all(|i| whole[i][0] != other[i][0] && whole[i][1] != other[i][1]));
+    }
+}

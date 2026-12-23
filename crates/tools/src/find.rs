@@ -63,10 +63,12 @@ fn in_full(node: &About, (holds, id): &(String, &str)) -> String {
     match node.added {
         Added::ByAnyone => {}
         Added::WithItsTrack => text += "Every track has one already.\n",
-        // Until there's `add: "macro"`. Then it's in the list too.
         Added::ToTheSong => {
-            text += "It's for the whole song, not a track. dawai can't add one yet. \
-                     One that's in the song can be connected.\n"
+            let _ = writeln!(
+                text,
+                "It's for the whole song, not a track. Add it with {{\"add\": \"{}\", \"name\": \"Energy\"}}.",
+                node.id
+            );
         }
         Added::WithASend => text += "It comes with a send.\n",
     }
@@ -143,6 +145,10 @@ fn line(space: &str, setting: &AboutSetting) -> String {
     format!("{space}{id}: {range}. {start}. {help}{fast}\n")
 }
 
+fn can_be_added(node: &About) -> bool {
+    matches!(node.added, Added::ByAnyone | Added::ToTheSong)
+}
+
 /// Every node that can be added and every note tool, in a line each.
 fn list(not_found: &[String], all: &[About], tools: &[AboutTool]) -> String {
     let mut text = String::new();
@@ -171,7 +177,7 @@ fn list(not_found: &[String], all: &[About], tools: &[AboutTool]) -> String {
     ] {
         let mut some = all
             .iter()
-            .filter(|node| node.sort == sort && node.added == Added::ByAnyone)
+            .filter(|node| node.sort == sort && can_be_added(node))
             .peekable();
         if some.peek().is_some() {
             let _ = writeln!(text, "{title}");
@@ -238,7 +244,7 @@ It plays notes, so it goes in a Notes box (notes).
         assert_eq!(said(&["saw", "reverb"]).matches("Sources:").count(), 1);
         for node in Found::every_node() {
             let listed = list.contains(&format!("\n  {}: ", node.id));
-            assert_eq!(listed, node.added == Added::ByAnyone, "{}", node.id);
+            assert_eq!(listed, can_be_added(&node), "{}", node.id);
         }
     }
 
@@ -278,10 +284,6 @@ Use it in an edit: {\"shape\": \"bass/Line\", \"with\": \"octave up\"}";
             ("in", "Every track has one already.\n"),
             ("mute", "Every track has one already.\n"),
             ("out", "Every track has one already.\n"),
-            (
-                "macro",
-                "It's for the whole song, not a track. dawai can't add one yet. One that's in the song can be connected.\n",
-            ),
         ] {
             assert!(!list.contains(&format!("\n  {id}: ")), "{list}");
             let text = said(&[id]);
@@ -290,6 +292,9 @@ Use it in an edit: {\"shape\": \"bass/Line\", \"with\": \"octave up\"}";
             assert!(after.is_some_and(|after| after.starts_with(why)), "{text}");
         }
         assert!(list.contains("\n  level: "), "{list}");
+        // A macro isn't added to a track either, but an agent can add one.
+        let says = "It's for the whole song, not a track. Add it with {\"add\": \"macro\", \"name\": \"Energy\"}.\n";
+        assert!(said(&["macro"]).contains(says));
     }
 
     #[test]

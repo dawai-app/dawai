@@ -1,7 +1,9 @@
 //! What a step does, once it's read: the plain steps it's made of, and what the reply says about it.
+use super::curve;
 use super::from_song;
 use super::notes::Diff;
 use super::shape::Shape;
+use super::slices::Cut;
 use super::values::{self, Fields};
 use crate::Refusal;
 use crate::about::{counted, few, info, time_in};
@@ -20,6 +22,9 @@ pub enum Act {
     },
     Shape(Shape),
     Add(NewClip),
+    Curve(curve::Diff),
+    /// A sample, into slices.
+    Cut(Cut),
     /// Something whose words were clear at once.
     Said(String),
 }
@@ -114,7 +119,8 @@ impl Act {
                     ..clip
                 }));
             }
-            Act::Said(_) | Act::Shape(_) => {}
+            Act::Curve(diff) => diff.put(draft)?,
+            Act::Cut(_) | Act::Said(_) | Act::Shape(_) => {}
         }
         Ok(self)
     }
@@ -168,6 +174,13 @@ impl Act {
                 let there = clip.id.filter(|id| song.get(*id).is_some());
                 there.map(|id| added(reading, id)).into_iter().collect()
             }
+            Act::Curve(diff) => {
+                let line = diff.line(reading);
+                let line =
+                    line.map(|line| line + &diff.changed_clip().map_or(String::new(), silent));
+                line.into_iter().collect()
+            }
+            Act::Cut(cut) => cut.lines(reading),
             Act::Said(says) => vec![says.clone()],
         }
     }
@@ -227,7 +240,7 @@ fn set_line(reading: &Reading, change: &Change) -> String {
         if !automated.is_empty() {
             let places = few(&automated);
             line.push_str(&format!(
-                ". It's automated in {places}, and those points are heard there instead"
+                ". It's automated in {places}, and those points are heard there instead. To change those, use `curve`"
             ));
         }
     }

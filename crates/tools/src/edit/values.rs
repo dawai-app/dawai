@@ -18,10 +18,6 @@ pub type Fields = Vec<(String, Option<Value>)>;
 /// What someone wrote for this thing, as the song keeps it.
 pub fn read(reading: &Reading, thing: Thing, to: &Json) -> Result<Fields, Refusal> {
     let Thing { id, part } = thing;
-    if matches!(part, Some(Of::List(_))) {
-        // It would be a list, and not text.
-        return Err(no_slices());
-    }
     let text = text_of(to).ok_or_else(|| one_value(&name(reading, thing)))?;
     let names = &reading.names;
     match part {
@@ -32,7 +28,8 @@ pub fn read(reading: &Reading, thing: Thing, to: &Json) -> Result<Fields, Refusa
             let fix = "Write it as 4/4 or 7/8. The first can be 1 to 32, and the second 1, 2, 4, 8, 16 or 32";
             Refusal::new(wrong, fix)
         }),
-        Some(Of::List(_)) => Err(no_slices()),
+        // Whoever calls this sets those whole, in `lists` and `slices`.
+        Some(Of::List(_)) => Err(cant_be(reading, thing, &text, "It's a list, set whole")),
         None => match names.knob(id) {
             Some(knob) => of_setting(reading, id, knob, &text),
             None => {
@@ -67,12 +64,6 @@ pub fn text_of(json: &Json) -> Option<String> {
 pub fn one_value(name: &str) -> Refusal {
     let fix = "Use text or a number, such as \"400 Hz\" or -6";
     Refusal::new(format!("{name} takes one value"), fix)
-}
-
-/// The only list that gets here: those of a node are set whole, in `lists`.
-fn no_slices() -> Refusal {
-    let wrong = "dawai can't cut a sample into slices yet";
-    Refusal::new(wrong, "Use it whole, or the slices it has")
 }
 
 fn cant_be(reading: &Reading, thing: Thing, text: &str, fix: &str) -> Refusal {
