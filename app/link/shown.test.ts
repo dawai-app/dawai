@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { lineOf, onLine, onRows, pitches } from "../views/model.ts";
 import { example } from "./examples.ts";
-import { NODES, Writing, large } from "./songs.ts";
+import { NODES, Writing, large, unjoined } from "./songs.ts";
 import { Held } from "./held.ts";
 import type { NodeList, Whole } from "./messages.ts";
 import type { Fact, Id, Kinds, Thing } from "./records.ts";
@@ -112,6 +112,48 @@ test("what comes after a box stands right after it, and what plays beside it com
   const [, ...inside] = shown(w.song).now().tracks[0]!.nodes;
   assert.deepEqual(inside.map((n) => n.name), ["Left saw", "Left", "Right saw", "Right", "Filter", "Low", "High"], "and one that goes into several has them in their order");
   assert.deepEqual(inside.filter((n) => n.apart).map((n) => n.name), ["Right saw", "High"]);
+});
+
+/** Each node by its name, with what the tab draws: where its cable comes from if it has one, and what it says. */
+const joins = (t: ReturnType<ReturnType<typeof shown>["now"]>["tracks"][number]) => t.nodes.map((n, i) => [n.name, i === 0 || n.apart ? "" : t.nodes[n.after ?? i - 1]!.name, n.state ?? ""]);
+
+test("what nobody has joined up comes last and says so, and takes its place once it's joined", () => {
+  const { song, bass, mute, notes, duck, inside, added, off, last } = unjoined(), { now, did } = shown(song), track = () => now().tracks.find((t) => t.id === bass)!;
+  const mixes = () => track().nodes[track().mixes!]?.name;
+  assert.deepEqual(joins(track()), [["Bass synth", "", ""], ["Saw", "Bass synth", ""], ["Filter", "Saw", ""], ["Inner filter", "", "Not connected"], ["Duck", "Filter", ""], ["New filter", "", "Not connected"], ["Squash", "", "Off, not connected"]]);
+  assert.deepEqual([mixes(), track().nodes.map((n) => n.loose), track().nodes.at(-1)!.off], ["Duck", [undefined, undefined, undefined, "out", undefined, "out", "out"], true]);
+  assert.deepEqual(now().tracks.filter((t) => t.id !== bass).flatMap((t) => t.nodes.filter((n) => n.loose || n.apart || n.after !== undefined).map((n) => n.name)), ["Right saw"], "the rest are all joined up");
+  // Two that are joined to each other only.
+  did({ made: { id: "w900" as Id, kind: "cable", from: added, to: off, into: "sound" } as Thing });
+  assert.deepEqual(joins(track()).slice(-2), [["New filter", "", "Not connected"], ["Squash", "New filter", "Off, not connected"]]);
+  // Into the mixer isn't enough while nothing comes in.
+  did({ made: { id: "w901" as Id, kind: "cable", from: off, to: mute, into: "sound" } as Thing });
+  assert.deepEqual([track().nodes.slice(-2).map((n) => n.loose), mixes()], [["in", "in"], "Duck"]);
+  did({ set: last, field: "to", was: mute, now: added });
+  assert.deepEqual(joins(track()).slice(4), [["Duck", "Filter", ""], ["New filter", "Duck", ""], ["Squash", "New filter", "Off"]]);
+  assert.equal(mixes(), "Squash");
+  did({ made: { id: "w902" as Id, kind: "cable", from: inside, to: notes, into: "out" } as Thing });
+  assert.equal(track().nodes[3]!.loose, "in");
+  did({ set: last, field: "to", was: added, now: inside });
+  assert.ok(track().nodes.every((n) => n.id !== duck || !n.loose), "what goes into something elsewhere is used");
+});
+
+test("what another track uses, or listens to, is joined up, and so is a circle that gets out", () => {
+  const w = new Writing(), a = w.track("One", 1), b = w.track("Two", 2), play = (track: Id, name: string) => w.node(track, "sampler", { name });
+  const sends = play(a.track, "Sends"), pushes = play(a.track, "Pushes"), nowhere = play(a.track, "Nowhere"), echo = w.node(b.track, "filter", { name: "Echo" }), dip = w.node(b.track, "compressor", { name: "Dip" });
+  w.cable(sends, b.track); w.cable(pushes, dip, "trigger"); w.cable(b.inside, echo); w.cable(echo, dip); w.cable(dip, echo); w.cable(dip, b.mute);
+  const [one, two] = shown(w.song).now().tracks;
+  assert.deepEqual(one!.nodes.map((n) => [n.id, n.loose]), [[sends, undefined], [pushes, undefined], [nowhere, "out"]]);
+  assert.equal(one!.mixes, -1, "none of them goes to this track's own mixer");
+  assert.deepEqual(two!.nodes.map((n) => n.loose), two!.nodes.map(() => undefined));
+});
+
+test("a Notes box that isn't joined up comes last with all that's in it, and only it says so", () => {
+  const w = new Writing(), { track, mute } = w.track("Drums", 1), made = ["Kick", "Hat"].map((name) => { const box = w.node(track, "notes", { name }), sound = w.node(box, "sampler", { name: `${name} sound` }), filter = w.node(box, "filter", { name: `${name} filter` }); w.cable(sound, filter); w.cable(filter, box, "out"); return box; });
+  w.cable(made[1]!, mute);
+  const [drums] = shown(w.song).now().tracks;
+  assert.deepEqual(joins(drums!), [["Hat", "", ""], ["Hat sound", "Hat", ""], ["Hat filter", "Hat sound", ""], ["Kick", "", "Not connected"], ["Kick sound", "Kick", ""], ["Kick filter", "Kick sound", ""]]);
+  assert.equal(drums!.nodes[drums!.mixes!]!.name, "Hat filter");
 });
 
 test("drums: each row by its note, in its order", () => {

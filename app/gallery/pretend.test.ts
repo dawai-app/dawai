@@ -1,7 +1,7 @@
 // The window on a song that a program sends it: what a person does reaches the program, and what goes wrong is said.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Page } from "playwright";
+import type { Locator, Page } from "playwright";
 import type { Pretend } from "../link/pretend.ts";
 import type { Dawai } from "../link/dawai.ts";
 import { settled, theGallery } from "./open.ts";
@@ -508,5 +508,54 @@ test("a Notes box shows only the knobs that something moves in the Sound tab, an
   }
   await page.waitForFunction(() => (window as unknown as Its).pretend.heard.some((m) => m.is === "edit"));
   assert.deepEqual(await steps(), [["Hats", "set.decay"]], "it turns its own setting, not the first");
+  assert.deepEqual(faults, []);
+});
+
+test("a box that nobody has joined up stands after the mixer without a cable, and takes its place once it's joined, in a hand that holds its neighbour", async () => {
+  const { page, faults } = await gallery.open("view=Sound&pretend=unjoined"), patch = page.locator(".patch"), row = page.getByRole("group", { name: "Bass: sound" });
+  await row.getByRole("button", { name: /^Duck/ }).click();
+  await settled(page);
+  const says = (at: Locator) => at.locator(".node > [data-item]").evaluateAll((all) => all.map((e) => e.getAttribute("aria-label")!.replace(", moved by a macro", "")));
+  assert.deepEqual(await says(row), ["Bass synth", "Saw", "Filter", "Inner filter, Not connected", "Duck", "New filter, Not connected", "Squash, Off, not connected"]);
+  assert.deepEqual(await says(patch), ["Bass synth", "Saw", "Filter", "Inner filter, Not connected", "Duck", "Mixer", "New filter, Not connected", "Squash, Off, not connected"]);
+  assert.equal(await patch.locator(".cable.sound").count(), 4, "synth, Saw, Filter, Duck, Mixer");
+  /** Which boxes a cable goes behind, or stops at an end of. */
+  const touched = () => patch.locator(".cable.sound").evaluateAll((all) => {
+    const boxes = [...document.querySelectorAll<HTMLElement>('.patch [data-part="chain"]')].map((e) => [e.querySelector("b")!.textContent!, e.getBoundingClientRect()] as const);
+    return all.map((e) => { const p = e as SVGPathElement, home = p.ownerSVGElement!.getBoundingClientRect(), long = p.getTotalLength(); return boxes.filter(([, r]) => Array.from({ length: 101 }, (_, i) => p.getPointAtLength((long * i) / 100)).some((q) => q.x + home.left > r.left - 1 && q.x + home.left < r.right + 1 && q.y + home.top > r.top && q.y + home.top < r.bottom)).map(([name]) => name).join(" to "); });
+  });
+  assert.deepEqual(await touched(), ["Bass synth to Saw", "Saw to Filter", "Filter to Duck", "Duck to Mixer"]);
+  assert.equal(await row.getByRole("button", { name: /^New filter/ }).getAttribute("title"), "Its sound doesn’t reach the mixer.");
+  await row.getByRole("button", { name: /^Squash/ }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Switch on" }).waitFor();
+  await page.keyboard.press("Escape");
+  // Moss joins the new filter up while a hand is on the Duck, which then changes places with it.
+  const id = (name: string) => page.evaluate((name) => [...(window as unknown as Its).pretend.song.values()].find((x) => x.kind === "node" && x.name === name && (x as { in?: string }).in !== undefined)!.id, name);
+  const value = async (name: string, of: string) => page.evaluate(([name, of]) => JSON.stringify((([...(window as unknown as Its).pretend.song.values()].filter((x) => x.kind === "node" && x.name === name).at(-1) as unknown as { set?: Record<string, unknown> }).set ?? {})[of!]), [name, of]);
+  const added = await id("New filter"), before = await patch.getByRole("button", { name: "Duck", exact: true }).boundingBox();
+  const knob = patch.locator(".node", { has: page.getByRole("button", { name: "Duck", exact: true }) }).getByRole("slider", { name: "Threshold" }), b = (await knob.boundingBox())!, x = b.x + b.width / 2, y = b.y + b.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y - 10, { steps: 2 });
+  await settled(page);
+  await page.evaluate((added) => {
+    const p = (window as unknown as Its).pretend, cables = [...p.song.values()].filter((x) => x.kind === "cable") as unknown as { id: string; from: string; to: string; into: string }[], synth = [...p.song.values()].find((x) => x.kind === "node" && x.name === "Bass synth")!.id, out = cables.find((w) => w.from === synth)!;
+    // From the synth into the new filter, and from there into the Duck.
+    p.by("Moss", { set: out.id, field: "to", now: added } as never, { make: { id: "$1", kind: "cable", from: added, to: out.to, into: "sound" } } as never);
+  }, added);
+  await patch.getByRole("button", { name: "New filter", exact: true }).waitFor();
+  await settled(page);
+  assert.deepEqual(await says(patch), ["Bass synth", "Saw", "Filter", "Inner filter, Not connected", "New filter", "Duck", "Mixer", "Squash, Off, not connected"]);
+  assert.ok((await patch.getByRole("button", { name: "Duck", exact: true }).boundingBox())!.x > before!.x + 50, "it has moved along");
+  const halfway = await value("Duck", "threshold");
+  await page.mouse.move(x, y - 40, { steps: 5 });
+  await page.mouse.up();
+  await settled(page);
+  const last = await value("Duck", "threshold");
+  assert.notEqual(last, halfway, "it's still in the hand");
+  await page.mouse.move(x, y - 70, { steps: 3 });
+  await settled(page);
+  assert.equal(await value("Duck", "threshold"), last, "and let go when the hand lets go");
+  assert.deepEqual(await touched(), ["Bass synth to Saw", "Saw to Filter", "Filter to New filter", "New filter to Duck", "Duck to Mixer"]);
   assert.deepEqual(faults, []);
 });

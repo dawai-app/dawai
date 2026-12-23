@@ -532,6 +532,46 @@ test("pressing a notice that goes by itself takes it away, so the knob under it 
   }
 });
 
+test("Escape takes away a notice that goes by itself, but only when nothing else uses it", async () => {
+  const notice = (page: Page) => page.locator(".notice"), gone = async (page: Page, what: string) => {
+    await settled(page);
+    assert.equal(await notice(page).count(), 1, `${what} uses it first`);
+    await page.keyboard.press("Escape");
+    await settled(page);
+    assert.equal(await notice(page).count(), 0, `and then the notice goes, after ${what}`);
+  };
+  { const { page } = await open("view=Sound&said=kept"), box = page.getByRole("group", { name: "Bass: sound" }).getByRole("button", { name: /^Filter/ });
+    await box.press("ControlOrMeta+Enter");
+    await page.getByRole("menu").waitFor();
+    await page.keyboard.press("Escape");
+    assert.equal(await page.getByRole("menu").count(), 0);
+    await gone(page, "a menu"); }
+  { const { page } = await open("view=Sound&said=kept"), panel = page.locator(".box-panel");
+    await page.getByRole("group", { name: "Bass: sound" }).getByRole("button", { name: /^Filter/ }).dblclick();
+    await panel.waitFor();
+    await page.keyboard.press("Escape");
+    assert.equal(await panel.count(), 0);
+    await gone(page, "a box's panel"); }
+  { const { page } = await open("view=Sound&said=kept"), knob = page.getByRole("slider", { name: "Energy" }), value = () => knob.getAttribute("aria-valuetext"), was = await value(), b = (await knob.boundingBox())!;
+    await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(b.x + b.width / 2, b.y - 10, { steps: 3 });
+    assert.notEqual(await value(), was);
+    await page.keyboard.press("Escape");
+    assert.equal(await value(), was);
+    await page.mouse.up();
+    await gone(page, "a drag");
+    await page.evaluate(() => { const field = document.createElement("input"); document.body.append(field); field.focus(); (window as unknown as { say: (m: object) => void }).say({ id: "next", text: "Put the last word in" }); });
+    await notice(page).waitFor();
+    await page.keyboard.press("Escape");
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    await gone(page, "a field"); }
+  const { page } = await open("view=Sound&said=failed");
+  await page.keyboard.press("Escape");
+  await settled(page);
+  assert.equal(await notice(page).count(), 1, "one that stays has its Close button");
+});
+
 test("a notice that takes another's place gives the keyboard back, and still goes by itself", async () => {
   const { page } = await gallery.own("view=Clips"), notice = page.getByText(/^Put the last/), keep = page.getByRole("button", { name: "Keep what I’m hearing" });
   await page.clock.install();
@@ -708,20 +748,20 @@ test("a Notes box chosen in Sound brings what's inside it into sight too, or sta
 });
 
 test("in a narrow window, cables to boxes out of sight are cut off with their row", async () => {
-  const { page } = await open("view=Sound&pretend=boxes");
-  await page.setViewportSize({ width: 960, height: 900 });
+  const { page } = await open("view=Sound&pretend=unjoined");
+  await page.setViewportSize({ width: 1080, height: 900 });
   await settled(page);
-  const sound = page.locator(".sound"), side = page.locator(".side"), box = page.getByRole("group", { name: "Bass: sound" }).getByRole("button", { name: /^Compressor/ });
+  const sound = page.locator(".sound"), side = page.locator(".side"), box = page.getByRole("group", { name: "Chord: sound" }).getByRole("button", { name: /^Duck/ });
   const edge = await sound.evaluate((e) => e.getBoundingClientRect().right), ends = () => page.locator(".sound .cable").evaluateAll((all) => Math.max(...all.map((e) => e.getBoundingClientRect().right)));
-  assert.ok((await box.boundingBox())!.x + 60 > edge && (await ends()) > edge, "one goes on past the edge");
+  assert.ok((await box.boundingBox())!.x > edge && (await ends()) > edge, "one goes on past the edge");
   // Scrolled halfway and all the way, with the tracks' names out of sight, they're as high as before. One to a box past the left edge isn't there.
-  const heights = () => page.locator(".sound .cable.control").evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().top))), high = await heights(), left = await sound.evaluate((e) => e.getBoundingClientRect().left);
+  const heights = () => page.locator(".sound .cable.control").evaluateAll((all) => all.map((e) => { const p = e as SVGPathElement; return Math.round(p.getPointAtLength(p.getTotalLength() - 25).y); })), high = await heights(), left = await sound.evaluate((e) => e.getBoundingClientRect().left);
   for (const part of [0.5, 1]) {
     await sound.evaluate((e, part) => { e.scrollLeft = (e.scrollWidth - e.clientWidth) * part; }, part);
     await settled(page);
     const seen = await page.locator(".sound [data-node]:has(.moved)").evaluateAll((all, left) => all.filter((e) => e.getBoundingClientRect().right > left).length, left);
     assert.equal(await page.locator(".sound .cable.control").count(), seen);
-    assert.ok((await heights()).every((y) => high.includes(y)), `${await heights()} and not ${high}`);
+    assert.ok(high.length > seen - 1 && (await heights()).every((y) => high.includes(y)), `${await heights()} and not ${high}`);
   }
   await sound.evaluate((e) => { e.scrollLeft = 0; });
   await settled(page);

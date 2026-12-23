@@ -1,7 +1,7 @@
 // What every screen in dawai must pass. Call it from a screen's own test, in each state worth checking.
 import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
-import type { Page } from "playwright";
+import type { ElementHandle, Page } from "playwright";
 
 const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
 const PRESSABLE = ["button", "input", "select", "textarea", "a[href]", "summary", "[tabindex]", "[contenteditable=true]",
@@ -9,7 +9,7 @@ const PRESSABLE = ["button", "input", "select", "textarea", "a[href]", "summary"
 
 /** Everything wrong with the page as it stands, in words. Empty when it's fine. */
 export async function problems(page: Page): Promise<string[]> {
-  return [...(await readable(page)), ...(await pressable(page)), ...(await reachable(page))];
+  return [...(await readable(page)), ...(await pressable(page)), ...(await reachable(page)), ...(await keyed(page))];
 }
 
 /** Contrast, names for screen readers, and lettering of at least 12 px. */
@@ -81,7 +81,8 @@ async function readable(page: Page) {
   });
 }
 
-/** Everything that can be pressed is at least 24 px each way, and nothing is pressable by mouse alone. */
+/** Everything that can be pressed is at least 24 px each way, and nothing is pressable by mouse alone. What names a key that does the same,
+ *  with `data-key`, is tried with it last of all. */
 async function pressable(page: Page) {
   return page.evaluate((PRESSABLE) => {
     const found: string[] = [], shown = (e: Element) => e.checkVisibility({ visibilityProperty: true });
@@ -95,10 +96,25 @@ async function pressable(page: Page) {
       const props = (e as unknown as Record<string, Record<string, unknown>>)[Object.keys(e).find((k) => k.startsWith("__reactProps$")) ?? ""];
       const hand = getComputedStyle(e).cursor === "pointer" && getComputedStyle(e.parentElement!).cursor !== "pointer";
       const pressed = hand || e.onclick || props?.onClick || props?.onPointerDown || props?.onMouseDown;
-      if (pressed && shown(e) && !e.closest(PRESSABLE + ", label") && !e.querySelector(PRESSABLE)) found.push(`Only the mouse can press: ${e.outerHTML.slice(0, 140)}`);
+      if (pressed && shown(e) && !e.dataset.key && !e.closest(PRESSABLE + ", label") && !e.querySelector(PRESSABLE)) found.push(`Only the mouse can press: ${e.outerHTML.slice(0, 140)}`);
     }
     return found;
   }, PRESSABLE);
+}
+
+/** What says a key does the same as pressing it really goes with that key. Panels that use it first may take it a few times. */
+async function keyed(page: Page) {
+  const found: string[] = [];
+  for (const e of await page.locator("[data-key]").elementHandles() as ElementHandle<HTMLElement>[]) {
+    const is = await e.evaluate((e) => ({ key: e.dataset.key!, html: e.outerHTML.slice(0, 140) })), there = () => e.evaluate((e) => e.isConnected && e.checkVisibility({ visibilityProperty: true }));
+    await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+    for (let i = 0; i < 4 && (await there()); i++) {
+      await page.keyboard.press(is.key);
+      await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+    }
+    if (await there()) found.push(`Only the mouse can press, and ${is.key} doesn't do the same: ${is.html}`);
+  }
+  return found;
 }
 
 /** Goes through the page with Tab, from the top: everything that can be pressed is reached, and shows it. In a group

@@ -144,12 +144,12 @@ export function Refusal({ text, causes = [], actions = [], onClose }: RefusalPro
   );
 }
 
-export interface NoticeProps { children: ReactNode; actions?: Action[]; onPress?: () => void } // `onPress`: anywhere but on its buttons
+export interface NoticeProps { children: ReactNode; actions?: Action[]; onPress?: () => void } // `onPress`: anywhere but on its buttons. Whoever gives it lets Escape do the same
 
 /** A short message at the bottom of the window, with room for one or two buttons. */
 export function Notice({ children, actions = [], onPress }: NoticeProps) {
   return (
-    <div className="notice" role="status" onPointerDown={onPress && ((e) => { if (!(e.target as Element).closest("button")) onPress(); })}>
+    <div className="notice" role="status" data-key={onPress && "Escape"} onPointerDown={onPress && ((e) => { if (!(e.target as Element).closest("button")) onPress(); })}>
       <span>{children}</span>
       {actions.map((a) => <button key={a.name} type="button" aria-label={a.label} onClick={a.onPress}>{a.name}</button>)}
     </div>
@@ -161,6 +161,7 @@ export interface Message { id: string; text: string; actions?: Action[]; stays?:
 /** Where notices go: bottom middle. Give it all there are, oldest first, and take one away when `onGone` names it, or when
  *  it's over. The newest takes the place of the others. It goes after 10 seconds, but not while it's pointed at or has the
  *  keyboard, and never takes the keyboard's place. Pressed, it goes at once, so it's never in the way of what's under it.
+ *  So does it with Escape, when nothing else uses that: a field, a menu, a panel, a drag or a mode.
  *  Those that stay do, with the newest under them. */
 export function Notices({ messages, onGone }: { messages: Message[]; onGone: (id: string) => void }) {
   const [busy, setBusy] = useState(false), gone = useRef(onGone), place = useRef<HTMLDivElement>(null), before = useRef<HTMLElement | null>(null); // what had the keyboard before
@@ -173,6 +174,16 @@ export function Notices({ messages, onGone }: { messages: Message[]; onGone: (id
     const t = setTimeout(() => gone.current(newest.id), 10_000);
     return () => clearTimeout(t);
   }, [newest?.id, busy]);
+  useEffect(() => {
+    if (!newest) return;
+    const press = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || (e.target as Element).matches?.("input, textarea, select, [contenteditable=true]") || document.querySelector(":popover-open, dialog:modal, .pickbar")) return;
+      e.preventDefault();
+      gone.current(newest.id);
+    };
+    addEventListener("keydown", press);
+    return () => removeEventListener("keydown", press);
+  }, [newest?.id]);
   useEffect(() => { // the keyboard was on a button that's gone
     if (before.current && document.activeElement === document.body) {
       before.current.focus();
@@ -226,7 +237,7 @@ export function PickBar({ children, onStop }: { children: ReactNode; onStop: () 
   const stop = useRef(onStop);
   stop.current = onStop;
   useEffect(() => {
-    const press = (e: KeyboardEvent) => { if (e.key === "Escape") stop.current(); };
+    const press = (e: KeyboardEvent) => { if (e.key !== "Escape" || e.defaultPrevented) return; e.preventDefault(); stop.current(); };
     addEventListener("keydown", press);
     return () => removeEventListener("keydown", press);
   }, []);

@@ -10,8 +10,10 @@ export interface Placed { clip: Clip; from: number; beats: number; into?: number
 /** `movedBy`: a macro. `moved`: anything moves it, such as an LFO. */
 export interface Setting { name: string; value: number; live?: number; text: string; movedBy?: string; moved?: boolean }
 /** `holds`: it's a Notes box, and what's inside comes right after it. `inside`: the Notes box it's in, by its id.
- *  `apart`: no sound comes to it from the one before, such as a second saw beside the first. */
-export interface Node { id: string; name: string; settings: Setting[]; state?: string; progress?: number; holds?: boolean; inside?: string; apart?: boolean }
+ *  `apart`: no sound comes to it from the one before, such as a second saw beside the first. `after`: what goes into it isn't
+ *  the one right before it but this one of the `nodes`. `off`: switched off by hand. `loose`: it isn't joined up, so it can't be heard:
+ *  its sound goes nowhere, or nothing goes into it. Those come after all that are. */
+export interface Node { id: string; name: string; settings: Setting[]; state?: string; progress?: number; holds?: boolean; inside?: string; apart?: boolean; after?: number; off?: boolean; loose?: "out" | "in" }
 export interface Control extends Node { moves: { node: number; setting: number } } // an LFO or envelope in the patch
 
 /** Which note plays it. A clip's notes keep their own, on drums too. */
@@ -36,6 +38,7 @@ export interface Track {
   trigger?: string; // the track its compressor listens to
   listens?: number; // which of its nodes that is. Without it, the last
   nodes: Node[]; // sound goes through them in this order
+  mixes?: number; // which of its nodes goes to the mixer, last of all that do, or -1. Without it, the last
   controls: Control[];
   automation?: { name: string; points: [beat: number, value: number][] };
   fills: { from: number; beats: number; rate: 0 | 1 | 2 | 3 }[];
@@ -138,6 +141,9 @@ export function onLine({ nodes }: Pick<Track, "nodes">): { node: Node; at: numbe
 }
 /** Where on that line the box is that has this one of its `nodes`: itself, or the Notes box it's in. */
 export const lineOf = (t: Pick<Track, "nodes">, at: number) => (onLine(t).some((x) => x.at === at) ? at : t.nodes.findIndex((n) => n.id === t.nodes[at]?.inside));
+
+/** What's wrong with a box that isn't joined up. */
+export const whyLoose = ({ loose }: Node) => loose && (loose === "out" ? "Its sound doesn’t reach the mixer." : "No sound goes into it.");
 
 /** Why a track can't be heard, whatever is playing on it. */
 export const unheard = (t: Track) => (t.muted ? "muted" : t.hushed ? "not soloed" : undefined);
