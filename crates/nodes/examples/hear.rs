@@ -475,6 +475,99 @@ mod tests {
         }
     }
 
+    /// Gives back what it was given: the trigger is added on the left.
+    mod inputs {
+        use kit::*;
+
+        node! {
+            id: "test_inputs", name: "Test inputs", about: "Gives back what comes in.",
+            takes: [sound, trigger], gives: Sound, settings: {}
+        }
+
+        pub struct State<const V: usize>;
+
+        impl<const V: usize> Node<V> for State<V> {
+            type Settings<'a> = Settings<'a, V>;
+
+            fn new(_: SampleRate) -> Self {
+                State
+            }
+
+            fn run(&mut self, _: &Settings<V>, io: &mut Io<V>) {
+                for i in 0..BLOCK {
+                    if let Some(trigger) = io.trigger {
+                        io.sound[i].left += trigger[i].left;
+                    }
+                }
+            }
+        }
+    }
+
+    mod control {
+        use kit::*;
+
+        node! {
+            id: "test_control", name: "Test control", about: "Gives one number.",
+            takes: [], gives: Control,
+            settings: { value: Percent(-100.0..100.0) = 0.0, "The number."; }
+        }
+
+        pub struct State<const V: usize>;
+
+        impl<const V: usize> Node<V> for State<V> {
+            type Settings<'a> = Settings<'a, V>;
+
+            fn new(_: SampleRate) -> Self {
+                State
+            }
+
+            fn run(&mut self, set: &Settings<V>, io: &mut Io<V>) {
+                io.control = set.value.end() / 100.0;
+            }
+        }
+    }
+
+    /// How often it goes up through 0 on the left in one second.
+    fn hz(sound: &[[f32; 2]]) -> f32 {
+        let ups = sound.windows(2).filter(|w| w[0][0] < 0.0 && w[1][0] >= 0.0);
+        ups.count() as f32 * RATE as f32 / sound.len() as f32
+    }
+
+    #[test]
+    fn music_and_the_kick_arrive_on_their_own_sides() {
+        for (i, [left, right]) in play(find("test_inputs").unwrap(), &[])
+            .into_iter()
+            .enumerate()
+        {
+            let t = i as f64 / RATE as f64;
+            let [music_left, music_right] = music(t);
+            assert_eq!(
+                [left, right],
+                [music_left + kick(t), music_right],
+                "at {t} s"
+            );
+        }
+        let far =
+            |f: &dyn Fn(f64) -> f32| (0..RATE).any(|i| f(i as f64 / RATE as f64).abs() > 0.05);
+        assert!(far(&kick), "the kick is next to silent");
+        assert!(
+            far(&|t| music(t)[0] - music(t)[1]),
+            "both sides of the music are the same"
+        );
+    }
+
+    #[test]
+    fn a_control_moves_the_tone_by_up_to_an_octave() {
+        let def = find("test_control").unwrap();
+        for (value, expected) in [(-100.0, 110.0), (0.0, 220.0), (100.0, 440.0)] {
+            let heard = hz(&play(def, &[(0, value)])[..RATE]);
+            assert!(
+                (heard - expected).abs() < 2.0,
+                "{value} %: {heard} Hz, not {expected}"
+            );
+        }
+    }
+
     #[test]
     fn every_node_can_be_heard_and_measured() {
         let all = nodes();
@@ -508,16 +601,12 @@ mod tests {
     fn notes_are_played_one_after_another() {
         let sound = play(find("a_test_voice").unwrap(), &[]);
         for (n, key) in KEYS.into_iter().enumerate() {
-            // How often it goes up through 0 in the half second each note is held.
+            // The half second it's held.
             let held = &sound[n * RATE..n * RATE + RATE / 2];
-            let ups = held
-                .windows(2)
-                .filter(|w| w[0][0] < 0.0 && w[1][0] >= 0.0)
-                .count();
-            let hz = 440.0 * 2f32.powf((key - 69.0) / 12.0);
+            let (heard, expected) = (hz(held), 440.0 * 2f32.powf((key - 69.0) / 12.0));
             assert!(
-                (ups as f32 * 2.0 - hz).abs() < 4.0,
-                "note {n}: {ups} in half a second, not {hz} Hz"
+                (heard - expected).abs() < 4.0,
+                "note {n}: {heard} Hz, not {expected}"
             );
         }
     }

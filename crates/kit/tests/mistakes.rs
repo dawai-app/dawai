@@ -85,6 +85,12 @@ fn a_part_in_the_wrong_place_is_told_where_to_go() {
 
 #[test]
 fn a_part_that_is_there_twice_is_named() {
+    let runs = said! { gives: Sound, runs: Once, runs: Once, settings: {} };
+    assert_eq!(runs, "`node!` has two of `runs`. Take one out");
+    let delays = said! { gives: Sound, delays: 3.0 ms, delays: 3.0 ms, settings: {} };
+    assert_eq!(delays, "`node!` has two of `delays`. Take one out");
+    let only_sends = said! { gives: Sound, only_sends: true, only_sends: true, settings: {} };
+    assert_eq!(only_sends, "`node!` has two of `only_sends`. Take one out");
     let list = said! { gives: Sound, settings: {} list a: "A." {} list b: "B." {} };
     assert_eq!(list, "`node!` has two of `list`. A node can have one");
     let shows = said! { gives: Sound, settings: {} shows: {} shows: {} };
@@ -127,4 +133,32 @@ fn a_comma_is_asked_for_only_where_one_is_needed() {
             "{said}"
         );
     }
+}
+
+/// They're allowed there, so they mustn't hide what is wrong.
+#[test]
+fn commas_after_the_later_parts_change_nothing() {
+    let said = said! {
+        gives: Sound,
+        settings: { hold: Switch = false, "Whether it holds."; },
+        test_with: { hold: true },
+        shows: { depth: Db(0.0..24.0), "How deep."; },
+    };
+    must_move(said, "test_with", "to the end");
+    let said = said! {
+        gives: Sound, settings: {},
+        shows: { depth: Db(0.0..24.0), "How deep."; },
+        list rows: "Its rows." { key: Count(1.0..8.0) = 1.0, "Which."; },
+    };
+    must_move(said, "list", "above `shows`");
+    let said = said! {
+        gives: Sound, settings: {},
+        list rows: "Its rows." { key: Count(1.0..8.0) = 1.0, "Which." },
+        shows: {},
+        test_with: {},
+    };
+    assert!(
+        said.starts_with("`key` needs a `;` after its help"),
+        "{said}"
+    );
 }

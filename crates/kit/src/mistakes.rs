@@ -109,13 +109,19 @@ macro_rules! __node_is_wrong {
     (@runs $($rest:tt)*) => { $crate::__node_is_wrong!(@delays $($rest)*); };
     (@delays delays: $x:literal ms, $($rest:tt)*) => { $crate::__node_is_wrong!(@only_sends $($rest)*); };
     (@delays delays $($rest:tt)*) => { $crate::__expected!(comma "it as `delays: 3.0 ms,`", delays $($rest)*); };
+    (@delays runs $($rest:tt)*) => { compile_error!("`node!` has two of `runs`. Take one out"); };
     (@delays $($rest:tt)*) => { $crate::__node_is_wrong!(@only_sends $($rest)*); };
     (@only_sends only_sends: $x:literal, $($rest:tt)*) => { $crate::__node_is_wrong!(@holds_nodes $($rest)*); };
     (@only_sends only_sends $($rest:tt)*) => { $crate::__expected!(comma "it as `only_sends: true,`", only_sends $($rest)*); };
+    (@only_sends delays $($rest:tt)*) => { compile_error!("`node!` has two of `delays`. Take one out"); };
     (@only_sends $($rest:tt)*) => { $crate::__node_is_wrong!(@holds_nodes $($rest)*); };
     (@holds_nodes holds_nodes $($rest:tt)*) => { compile_error!("`holds_nodes` is only for the Notes box, which is in the kit"); };
+    (@holds_nodes only_sends $($rest:tt)*) => { compile_error!("`node!` has two of `only_sends`. Take one out"); };
     (@holds_nodes $($rest:tt)*) => { $crate::__node_is_wrong!(@settings $($rest)*); };
-    (@settings settings: { $($lines:tt)* } $(,)? $($rest:tt)*) => { $crate::__node_is_wrong!(@line [$($lines)*] @list $($rest)*); };
+    // Two rules for each part from here on, with a comma after it and without: `$(,)?` before what's left could be read
+    // two ways, and then Rust says only that.
+    (@settings settings: { $($lines:tt)* }, $($rest:tt)*) => { $crate::__node_is_wrong!(@line [$($lines)*] @list $($rest)*); };
+    (@settings settings: { $($lines:tt)* } $($rest:tt)*) => { $crate::__node_is_wrong!(@line [$($lines)*] @list $($rest)*); };
     (@settings list $($rest:tt)*) => { $crate::__must_move!("list", "below `settings`"); };
     (@settings shows $($rest:tt)*) => { $crate::__must_move!("shows", "below `settings`"); };
     (@settings test_with $($rest:tt)*) => { $crate::__must_move!("test_with", "below `settings`"); };
@@ -125,14 +131,17 @@ macro_rules! __node_is_wrong {
     (@settings $($rest:tt)*) => {
         $crate::__expected!("`settings: { ... }` after `gives`, with only `runs`, `delays` and `only_sends` between them, in that order", $($rest)*);
     };
-    (@list list $x:ident: $y:literal { $($lines:tt)* } $(,)? $($rest:tt)*) => { $crate::__node_is_wrong!(@line [$($lines)*] @shows $($rest)*); };
+    (@list list $x:ident: $y:literal { $($lines:tt)* }, $($rest:tt)*) => { $crate::__node_is_wrong!(@line [$($lines)*] @shows $($rest)*); };
+    (@list list $x:ident: $y:literal { $($lines:tt)* } $($rest:tt)*) => { $crate::__node_is_wrong!(@line [$($lines)*] @shows $($rest)*); };
     (@list list $($rest:tt)*) => { $crate::__expected!("it as `list samples: \"What the list is.\" { ... }`", list $($rest)*); };
     (@list $($rest:tt)*) => { $crate::__node_is_wrong!(@shows $($rest)*); };
-    (@shows shows: { $($x:ident: $y:ident($($r:tt)*), $z:literal;)* } $(,)? $($rest:tt)*) => { $crate::__node_is_wrong!(@test_with $($rest)*); };
+    (@shows shows: { $($x:ident: $y:ident($($r:tt)*), $z:literal;)* }, $($rest:tt)*) => { $crate::__node_is_wrong!(@test_with $($rest)*); };
+    (@shows shows: { $($x:ident: $y:ident($($r:tt)*), $z:literal;)* } $($rest:tt)*) => { $crate::__node_is_wrong!(@test_with $($rest)*); };
     (@shows shows $($rest:tt)*) => { $crate::__expected!("it as `shows: { turned_down: Db(0.0..24.0), \"One line of help.\"; }`, each ending with `;`", shows $($rest)*); };
     (@shows list $($rest:tt)*) => { compile_error!("`node!` has two of `list`. A node can have one"); };
     (@shows $($rest:tt)*) => { $crate::__node_is_wrong!(@test_with $($rest)*); };
-    (@test_with test_with: { $($x:ident: $y:expr),* $(,)? } $(,)? $($rest:tt)+) => { $crate::__node_is_wrong!(@end $($rest)*); };
+    (@test_with test_with: { $($x:ident: $y:expr),* $(,)? }, $($rest:tt)*) => { $crate::__node_is_wrong!(@end $($rest)*); };
+    (@test_with test_with: { $($x:ident: $y:expr),* $(,)? } $($rest:tt)*) => { $crate::__node_is_wrong!(@end $($rest)*); };
     (@test_with test_with $($rest:tt)*) => { $crate::__expected!("it as `test_with: { hold: true }`", test_with $($rest)*); };
     (@test_with list $($rest:tt)*) => { $crate::__must_move!("list", "above `shows`"); };
     (@test_with shows $($rest:tt)*) => { compile_error!("`node!` has two of `shows`. Put all the numbers in one"); };
