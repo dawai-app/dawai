@@ -100,7 +100,7 @@ function SoundRow({ song, now, act, track: t, selected, kept, onSelect }: { song
       <i className="wire" />
       <button type="button" className={"source" + (clip ? " playing" : "")} aria-pressed={selected} aria-label={`${t.name}: ${clip ? clip.name : "silent"}`} onClick={() => { choose({}); onSelect(); }}>
         <b>{t.name}</b>
-        <Drawing draw={(c, w, h) => {
+        <Drawing moves={() => [clip && now.clipAt(t, clip)]} draw={(c, w, h) => {
           if (!clip) return;
           drawNotes(c, clip.notes, { x: 0, y: 0, w, h }, [0, clip.beats], pitches(t, clip.notes), paint);
           c.fillStyle = colours.dark;
