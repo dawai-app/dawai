@@ -2,7 +2,7 @@
 
 Read [plan/README.md](plan/README.md) first. The plan files are the decisions: when something changes, change them in place.
 
-**Checks.** `./check quick` while you build, and `./check full` before you open a pull request. Going over a time limit is a failure.
+**Checks.** `./check quick` while you build, and `./check full` before you open a pull request. Going over a time limit is a failure. Before you write a test, read [checks/AGENTS.md](checks/AGENTS.md).
 
 **Getting in.** Every change goes through a pull request. Its reviewer merges it, never its builder, and nobody pushes to main.
 

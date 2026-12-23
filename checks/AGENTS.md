@@ -7,3 +7,4 @@
 - If a check builds a lot, put a file at the same path in `build` that builds it with the same command: `checks/build/quick/rust-test` is for `checks/quick/rust-test`. Those run first, and only for the checks that will run.
 - The first build in a new copy, or after a change to `Cargo.toml`, `Cargo.lock` or the Rust version, has the `build` limit. Later ones count towards the level's own limit.
 - Break the thing it checks once, to see the check fail.
+- **A test never counts on the computer's speed.** It waits for the thing itself, not for a fixed time, and fails if that never came. Try it on a busy computer before you trust it.
