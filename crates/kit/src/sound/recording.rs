@@ -161,7 +161,7 @@ impl Reader {
 /// nothing is cut. It's close to the logarithm, without the slow way of working that out.
 fn cut(speed: f32) -> (usize, f32) {
     /// 2 to the powers of 0, a quarter, a half, three quarters and 1.
-    const EACH: [f32; STEPS + 1] = [1.0, 1.189_207_1, 1.414_213_5, 1.681_792_9, 2.0];
+    const EACH: [f32; STEPS + 1] = [1.0, 1.189_207_1, std::f32::consts::SQRT_2, 1.681_792_9, 2.0];
     let (mut speed, mut octaves) = (speed.max(1.0), 0);
     while speed >= 2.0 {
         octaves += 1;
