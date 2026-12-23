@@ -1,10 +1,10 @@
 //! Reads one step, as an agent wrote it. What a step is comes from one word in it.
 use super::act::{Act, Change, NewClip};
-use super::add::{self, Role, role};
+use super::add;
 use super::notes::{self, How};
 use super::{Making, connect, curve, from_draft, lists, remove, slices, swap, values};
 use crate::Refusal;
-use crate::about::{few, info, shown_name, time_in, timeline};
+use crate::about::{few, info, time_in, timeline};
 use crate::look::values::Reading;
 use crate::names::{Of, Thing};
 use crate::places::{Bars, Rows, plain};
