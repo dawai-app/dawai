@@ -52,7 +52,9 @@ impl Desk {
 fn line<'a>(said: &'a str, name: &str) -> &'a str {
     let begins = format!("{name}: ");
     let mut lines = said.lines();
-    let line = lines.find(|line| line.starts_with(&begins) || line.starts_with(name));
+    // The mix's line is `Together, as it leaves Master: …`. A clash's also begins with a track's name.
+    let mix = |line: &str| name == "Together" && line.starts_with(name);
+    let line = lines.find(|line| line.starts_with(&begins) || mix(line));
     line.unwrap_or_else(|| panic!("no {name} in {said}"))
 }
 
