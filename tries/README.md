@@ -71,7 +71,7 @@ Each try has a new helper. Try 3's first words are mine: #391 only says "a beat 
 | Try | Day | dawai built from | Commit of this folder | SKILL.md at | What changed since the last try, and why |
 |---|---|---|---|---|---|
 | 0, with helper-4 | 23 December 2026, from 10:26 UTC | f049f78, on builder-30/104-undo. **Not main.** A debug build by builder-30, packed as `files-f049f78` | 9865092. The packed `start` and `dawai-tools` are the same there | cb4dd38 | The first one |
-| 0-ask, not started | | f049f78, the same file as try 0 | The one that added this row | cb4dd38 | **The message no longer asks for `copy` or for a wait:** "When you've answered, end your turn." So the answer is the last thing it does. In try 0 the last answer never reached the person, and `copy` came right after it. **The person's first words are the last question of try 0,** because the owner may well ask that first, as botgod said. The rest of the message, the file and the instructions are the same |
+| 0-ask, with helper-5 | 23 December 2026, 10:37 to 10:38 UTC | f049f78, the same file as try 0 | The one that added this row | cb4dd38 | **The message no longer asks for `copy` or for a wait:** "When you've answered, end your turn." So the answer is the last thing it does. In try 0 the last answer never reached the person, and `copy` came right after it. **The person's first words are the last question of try 0,** because the owner may well ask that first, as botgod said. The rest of the message, the file and the instructions are the same |
 | 0-final, not started | | The final build for the hand-over, from main | | As in main by then, with a new line that says to always tell the person what you found | **The build:** changes are heard while the music plays, because the owner's copy will have that. **The instructions:** they no longer say to press Play again, for the same reason. **The song plays,** so that the agent gets the replies about where a change lands. The person's words are the same. Three things change at once, so a difference between the two tries can't be put down to one of them |
 
 ### Try 0, as it went
@@ -95,6 +95,19 @@ The last question goes to a new helper, as try 0-ask.
 - After the first answer it didn't run `copy`, and didn't wait with its sandbox kept. The coordinator didn't remind it, because only the person's words may reach it, and sent "undo that" straight away. So the edit and the undo are both in copy-1.
 - After the last question it ran `copy`, and the person got no answer.
 - Both slips are around `copy`, which is our housekeeping and which no real agent has. **For the next tries, `copy` should be asked for only at the very end.** To be agreed with epic-lead-6.
+
+### Try 0-ask, as it went
+
+**The person got a full answer, and it's right but for two small slips.** The coordinator sent it word for word, as the helper gave it back afterwards. I checked it by reading First song's source at f049f78. No sound was made or measured.
+
+- **Calls:** `tools`, a first `look`, a `look` at the bass, its first clip and the macros, and one at the first clip of each other track and the bass's second. None refused, and nothing changed. It took about 20 seconds.
+- **Right:** the length, tempo and metre, every track's bars, what each plays, both chords and how often each comes, how the song builds and drops, and how the bass is made: a saw, one note at a time, through a low filter that springs open on each note, pushed down by each kick. What Energy and Pump do is right, and so is everything they reach. It said that it can't hear the song.
+- **Clear without knowing dawai:** it says "main controls" and not "macros", and explains each step of the bass by what it should do to the sound.
+- **Slip 1:** "a C at the end of the first bar". The C comes at 1|3.75, and one more A follows at 1|4.5. `look` lists both in order, so its words didn't cause this.
+- **Slip 2:** after a kick the bass "recovers in about a tenth of a second". The 90 ms is right as the setting, but only counts from when the kick has become quiet enough. So the dip should last longer than that. `look` says "release 90 ms" and not when it starts. Not measured.
+- **Worth knowing, not wrong:** the filter takes 220 ms to close, and each bass note is only about 105 ms long. So it probably never closes all the way before the note ends. `look` gives both numbers, but the note's length in beats.
+
+**What this shows:** the message was the same as try 0's but for the copy, the wait and the first words. So our copying step was the likely cause of the missing answer. The question also came first here and last there, and it's one run, so it isn't proof.
 
 ## Does the try count?
 
