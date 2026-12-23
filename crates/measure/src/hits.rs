@@ -32,8 +32,9 @@ pub struct Hit {
 /// Every hit in a whole sound, in order. Empty when there are none.
 ///
 /// `rate` is samples a second, from 8,000 to 384,000. `clear` is how clear a hit has to be: how
-/// many dB louder the sound gets within 5 ms, on average over its whole range from low to high. Start
-/// with [`CLEAR`]. Lower finds more quiet hits, and more that aren't there.
+/// many dB louder 20 ms of sound are than the loudest of the 40 ms before, on average over the whole
+/// range from low to high. In each part of the range the first 1.5 dB don't count, and no more than
+/// 12 do. Start with [`CLEAR`]. Lower finds more quiet hits, and more that aren't there.
 ///
 /// What to expect:
 /// - **Drums** are found within about a millisecond. A quiet one right after a loud one that still
@@ -48,8 +49,8 @@ pub struct Hit {
 ///   drum does. If it just goes on, it was cut from the middle of something, and there's none.
 /// - A hit in the last few milliseconds isn't found.
 ///
-/// Turning the sound up or down, or swapping its sides, changes nothing. A value that's infinite or
-/// not a number counts as 0.
+/// Turning the sound up or down, or swapping its sides, changes nothing. But one that never gets
+/// above −60 dB counts as silent, and has none. A value that's infinite or not a number counts as 0.
 ///
 /// ```
 /// use measure::{CLEAR, cuts, hits};
