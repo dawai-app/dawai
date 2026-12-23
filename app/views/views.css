@@ -26,6 +26,8 @@
 .landing .waiting-label { max-width: 280px; }
 .more { position: absolute; right: 6px; bottom: 2px; }
 
+.no-song { height: 100vh; display: grid; place-content: center; }
+
 .view { grid-area: view; min-height: 0; display: flex; flex-direction: column; padding: 10px 14px 0; }
 .side { grid-area: side; display: flex; flex-direction: column; gap: 10px; padding: 12px 0 0 14px; border-left: 1px solid var(--line); min-height: 0; }
 .side > .choices { margin-right: 14px; }

@@ -2,9 +2,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Act, Clip, Node, Now, Song, Tab, Track, View } from "../views/model.ts";
 import { sounding } from "../views/model.ts";
+import { CouldNotOpen, Opening } from "../views/opening.tsx";
 import { Window } from "../views/window.tsx";
 import { bass, chords, drums, hats, kick, moss, pico, still, tune, you } from "./song.ts";
 
+const TROUBLE = ["lost", "starting", "stopped"] as const;
 const ask = new URLSearchParams(location.search), state = ask.get("state") ?? "usual";
 const clip = (name: string, beats: number, notes: Clip["notes"], more: Partial<Clip> = {}): Clip => ({ name, beats, notes, ...more });
 const s = (name: string, value: number, text: string, live?: number) => ({ name, value, text, live });
@@ -99,7 +101,7 @@ export function Views() {
     const track = (id: string, f: (t: Track) => Partial<Track>) => set((o) => ({ ...o, tracks: o.tracks.map((t) => (t.id === id ? { ...t, ...f(t) } : t)) }));
     const all = (f: (t: Track) => Partial<Track>) => set((o) => ({ ...o, tracks: o.tracks.map((t) => ({ ...t, ...f(t) })) }));
     return {
-      play: () => play((p) => !p), seek: (to) => { place.current = { ...place.current, beat: to, since: performance.now() }; }, keep() {}, addTrack() {},
+      play: () => play((p) => !p), startSound() {}, seek: (to) => { place.current = { ...place.current, beat: to, since: performance.now() }; }, keep() {}, addTrack() {},
       launch: (id, slot) => track(id, () => ({ waiting: { slot, who: you, text: slot === "stop" ? "Stops next bar" : "Next bar" } })),
       launchRow: (slot) => all((t) => (slot === "stop" || t.clips[slot] ? { waiting: { slot, who: you, text: slot === "stop" ? "Stops next bar" : "Next bar" } } : {})),
       backToSong: () => all(() => ({ launched: undefined, waiting: undefined })),
@@ -113,5 +115,9 @@ export function Views() {
       stopAgents: () => set((o) => ({ ...o, coming: [], players: o.players.map((p) => ({ ...p, running: false })) })),
     };
   }, []);
-  return <Window song={song} now={now} act={act} first={{ view: (ask.get("view") as View) ?? "Song", selected: song.tracks.some((t) => t.id === "bass") ? "bass" : song.tracks[8]?.id, open: ask.get("open") ?? undefined, tab: (ask.get("tab") as Tab) ?? "Notes" }} />;
+  const [trouble, setTrouble] = useState(TROUBLE.find((t) => t === state));
+  act.startSound = () => { setTrouble("starting"); if (!still) setTimeout(() => setTrouble(undefined), 1500); };
+  if (state === "opening") return <Opening name="Rain song" done={0.6} text="12 of 20" />;
+  if (state === "newer") return <CouldNotOpen name="Rain song" why="It was made with a newer dawai than this one. Update dawai to open it. The song hasn’t been changed." actions={[{ name: "Open another song", onPress() {} }, { name: "Show it in Finder", onPress() {} }]} />;
+  return <Window trouble={trouble} song={song} now={now} act={act} first={{ view: (ask.get("view") as View) ?? "Song", selected: song.tracks.some((t) => t.id === "bass") ? "bass" : song.tracks[8]?.id, open: ask.get("open") ?? undefined, tab: (ask.get("tab") as Tab) ?? "Notes" }} />;
 }

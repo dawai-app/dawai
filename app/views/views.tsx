@@ -35,16 +35,17 @@ export function SongView({ song, now, act, onSelect, open, onOpen }: ViewProps &
 
 /** Click a place to go there, or use the keys: a bar, a beat with Shift, or a section at a time. */
 function Ruler({ song, now, act, range }: { song: Song; now: Now; act: Act; range: () => [number, number] }) {
-  const n = song.beatsInBar, bar = Math.floor(now.beat() / n), section = song.sections.findLast((s) => s.bar <= bar);
+  const n = song.beatsInBar, shown = Math.floor(now.beat() / n), section = song.sections.findLast((s) => s.bar <= shown);
   return (
-    <div className="ruler-strip" role="slider" tabIndex={0} aria-label="Place in the song" aria-valuemin={1} aria-valuemax={song.bars} aria-valuenow={bar + 1} aria-valuetext={`Bar ${bar + 1}${section ? `, ${section.name}` : ""}`}
+    <div className="ruler-strip" role="slider" tabIndex={0} aria-label="Place in the song" aria-valuemin={1} aria-valuemax={song.bars} aria-valuenow={shown + 1} aria-valuetext={`Bar ${shown + 1}${section ? `, ${section.name}` : ""}`}
       onClick={(e) => {
         const r = e.currentTarget.getBoundingClientRect(), [from, to] = range();
         act.seek(from + ((e.clientX - r.left) / r.width) * (to - from));
       }}
       onKeyDown={(e) => {
         if (e.metaKey || e.ctrlKey || e.altKey) return;
-        const beat = Math.floor(now.beat()), on = e.shiftKey ? beat + 1 : (bar + 1) * n, back = e.shiftKey ? beat - 1 : (bar - 1) * n;
+        // Asked again for each key: the last one may not have been drawn yet.
+        const beat = Math.floor(now.beat()), bar = Math.floor(beat / n), on = e.shiftKey ? beat + 1 : (bar + 1) * n, back = e.shiftKey ? beat - 1 : (bar - 1) * n;
         const next = song.sections.find((s) => s.bar > bar)?.bar ?? song.bars - 1, before = song.sections.findLast((s) => s.bar < bar)?.bar ?? 0;
         const to = ({ ArrowRight: on, ArrowUp: on, ArrowLeft: back, ArrowDown: back, PageUp: next * n, PageDown: before * n, Home: 0, End: (song.bars - 1) * n } as Record<string, number>)[e.key];
         if (to === undefined) return;
@@ -256,9 +257,10 @@ function SoundRow({ song, now, act, track: t, selected, onSelect }: { song: Song
 }
 
 /** Pale cables show what macros move: those of the selected track are stronger. Coloured ones show who listens to whom. */
-function SoundCables({ song, selected, macroAt }: ViewProps & { macroAt: (id: string) => HTMLElement | null | undefined }) {
+function SoundCables({ song, now, selected, macroAt }: ViewProps & { macroAt: (id: string) => HTMLElement | null | undefined }) {
   const svg = useRef<SVGSVGElement>(null);
-  const [cables, set] = useState<{ kind: "control" | "trigger"; from: Point; to: Point; track?: number; state?: "high" }[]>([]);
+  const [cables, set] = useState<{ kind: "control" | "trigger"; from: Point; to: Point; track?: number; state?: "high" | "silent" }[]>([]);
+  const playing = song.tracks.map((t) => (sounding(t, now.beat()) ? 1 : 0)).join(""); // measured again when it changes
   useLayoutEffect(() => {
     const rows = svg.current!.parentElement!, scrolls = rows.parentElement!;
     const measure = () => {
@@ -279,7 +281,7 @@ function SoundCables({ song, selected, macroAt }: ViewProps & { macroAt: (id: st
         const heard = song.tracks.find((o) => o.id === t.trigger), n = part(t.id, `[data-node="${t.nodes.length - 1}"]`), out = heard && part(heard.id, ".out");
         if (heard && n && out) {
           const down = n.top > out.top;
-          found.push({ kind: "trigger", track: heard.colour, from: { x: out.left - 14, y: out.top + out.height / 2 }, to: { x: n.left + n.width / 2, y: down ? n.top : n.bottom } });
+          found.push({ kind: "trigger", track: heard.colour, state: sounding(heard, now.beat()) ? undefined : "silent", from: { x: out.left - 14, y: out.top + out.height / 2 }, to: { x: n.left + n.width / 2, y: down ? n.top : n.bottom } });
         }
       }
       set(found);
@@ -294,6 +296,6 @@ function SoundCables({ song, selected, macroAt }: ViewProps & { macroAt: (id: st
       watch.disconnect();
       removeEventListener("scroll", measure, true);
     };
-  }, [song.macros, song.tracks, selected, macroAt]);
+  }, [song.macros, song.tracks, selected, macroAt, now, playing]);
   return <svg ref={svg} className="cables" aria-hidden>{cables.map((c, i) => <Cable key={i} {...c} />)}</svg>;
 }

@@ -10,23 +10,23 @@ before(async () => { gallery = await openGallery(); });
 after(() => gallery.close());
 
 async function open(ask: string) {
-  const page = await gallery.browser.newPage({ viewport: { width: 1440, height: 900 } }), faults: string[] = [];
+  const page = await (await gallery.browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(), faults: string[] = [];
   page.setDefaultTimeout(3000);
   page.on("pageerror", (e) => faults.push(e.message));
   page.on("console", (m) => m.type() === "error" && faults.push(m.text()));
   await page.goto(`${gallery.url}?still&${ask}`);
-  await page.getByRole("tab", { name: /^Song/ }).waitFor();
+  await page.locator("main").waitFor();
   return { page, faults };
 }
 
-const states = ["usual", "clips", "trouble", "full", "empty"].flatMap((s) => ["Song", "Clips", "Sound"].map((v) => `view=${v}&state=${s}`));
-// Three at a time: they don't depend on each other.
-test("every view, in every state", { concurrency: 3 }, async (t) => {
-  await Promise.all([...states, "view=Song&open=bass", "view=Song&open=perc", ...["Sound", "Automation", "Fills"].map((tab) => `view=Clips&tab=${tab}`)].map((ask) => t.test(ask, async () => {
+// Each page has a context of its own, so the browser gives each its own process and they run side by side.
+const states = ["usual", "clips", "trouble", "full", "empty", "stopped"].flatMap((s) => ["Song", "Clips", "Sound"].map((v) => `view=${v}&state=${s}`));
+test("every view, in every state", { concurrency: 5 }, async (t) => {
+  await Promise.all([...states, "view=Song&open=bass", "view=Song&open=perc", ...["lost", "starting", "opening", "newer"].map((s) => `view=Song&state=${s}`), ...["Sound", "Automation", "Fills"].map((tab) => `view=Clips&tab=${tab}`)].map((ask) => t.test(ask, async () => {
     const { page, faults } = await open(ask);
     assert.deepEqual(await problems(page), []);
     assert.deepEqual(faults, []);
-    await page.close();
+    await page.context().close();
   })));
 });
 
@@ -137,8 +137,30 @@ test("the ruler: a bar, a beat, a section, the ends, and a click", async () => {
   await reads("PageDown", "17.1");
   await reads("End", "64.1");
   await reads("Home", "1.1");
+  await page.evaluate(() => { // faster than it's drawn
+    for (let i = 0; i < 10; i++) document.querySelector(".ruler-strip")!.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }));
+  });
+  await page.waitForFunction(() => document.querySelector(".position")?.textContent === "11.1");
   const box = (await ruler.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2 + 2, box.y + 10);
   await page.waitForFunction(() => document.querySelector(".position")?.textContent?.startsWith("33."));
   assert.match((await at.textContent())!, /^33\./);
+});
+
+test("when the sound stops: nothing looks like it plays, nothing changes, and it can be started again", async () => {
+  const { page, faults } = await open("view=Clips&state=stopped");
+  await page.waitForFunction(() => document.querySelector(".position")?.textContent === "21.2"); // where it was
+  await page.getByRole("alert").getByText("The sound has stopped").waitFor();
+  assert.equal(await page.locator(".tile.playing, .source.playing").count(), 0);
+  const mute = page.locator("[aria-label='Mute Bass']");
+  await page.keyboard.press("m");
+  await page.keyboard.press("Space");
+  assert.equal(await mute.getAttribute("aria-pressed"), "false");
+  assert.equal(await page.getByRole("button", { name: "Play" }).isDisabled(), true);
+  await page.keyboard.press("3");
+  assert.match((await shows(page))!, /^Sound/, "looking at another view still works");
+  await page.getByRole("button", { name: "Start it again" }).focus();
+  await page.keyboard.press("Enter");
+  await page.getByText("Starting the sound again").waitFor();
+  assert.deepEqual(faults, []);
 });

@@ -1,9 +1,9 @@
 // What stays in place while the views change: the top bar, the macros, the next 8 bars and the panel on the right.
 import { useRef, useState, type ReactNode } from "react";
 import {
-  Button, Choices, Drawing, Field, Heading, Knob, List, Menu, PastLine, Popover, Row, WaitingLabel, Who, colours, letters, useArrows, useFrame, type Person,
+  Blank, Button, Choices, Drawing, Field, Heading, Knob, List, Menu, PastLine, Popover, Row, WaitingLabel, Who, off as switchedOff, colours, letters, useArrows, useFrame, type Person,
 } from "../look/index.ts";
-import type { Act, Now, Song, View } from "./model.ts";
+import type { Act, Now, Song, Trouble, View } from "./model.ts";
 
 function Position({ now, beatsInBar }: { now: Now; beatsInBar: number }) {
   const ref = useRef<HTMLSpanElement>(null);
@@ -14,23 +14,23 @@ function Position({ now, beatsInBar }: { now: Now; beatsInBar: number }) {
   return <span ref={ref} className="position" aria-label="Position" role="timer" />;
 }
 
-export function TopBar({ song, now, view, act, onView }: { song: Song; now: Now; view: View; act: Act; onView: (view: View) => void }) {
+export function TopBar({ song, now, view, act, off, onView }: { song: Song; now: Now; view: View; act: Act; off?: boolean; onView: (view: View) => void }) {
   const solo = song.tracks.filter((t) => t.soloed), away = song.tracks.some((t) => t.launched !== undefined);
   return (
     <header className="topbar">
-      <Button kind="main" onPress={act.play}>{now.playing ? "Pause" : "Play"}</Button>
+      <Button kind="main" disabled={off} onPress={act.play}>{now.playing ? "Pause" : "Play"}</Button>
       <Position now={now} beatsInBar={song.beatsInBar} />
       <span className="facts"><span>{song.tempo} bpm</span><span>{song.metre}</span><span>{song.key}</span></span>
       <Choices tabs label="View" options={["Song", "Clips", "Sound"] as const} keys={["1", "2", "3"]} value={view} onChoose={onView} />
-      {away && <Button onPress={act.backToSong}>Back to the song</Button>}
-      {solo.length > 0 && <span className="solo-note"><b>Only {solo.length > 2 ? `${solo.length} tracks` : solo.map((t) => t.name).join(" and ")} {solo.length > 1 ? "are" : "is"} heard</b><Button onPress={act.clearSolo}>Clear solo</Button></span>}
+      {away && !off && <Button onPress={act.backToSong}>Back to the song</Button>}
+      {solo.length > 0 && !off && <span className="solo-note"><b>Only {solo.length > 2 ? `${solo.length} tracks` : solo.map((t) => t.name).join(" and ")} {solo.length > 1 ? "are" : "is"} heard</b><Button onPress={act.clearSolo}>Clear solo</Button></span>}
       <span className="gap" />
       <People people={song.people} />
-      <Button onPress={act.stopAgents}>Stop agents</Button>
-      <Popover button="Keep what I’m hearing" label="Keep what I’m hearing">
+      {!off && <Button onPress={act.stopAgents}>Stop agents</Button>}
+      {!off && <Popover button="Keep what I’m hearing" label="Keep what I’m hearing">
         <Heading>Keep the last</Heading>
         <span className="buttons">{[4, 8, 16].map((n) => <Button key={n} onPress={() => act.keep(n)}>{n} bars</Button>)}</span>
-      </Popover>
+      </Popover>}
     </header>
   );
 }
@@ -43,7 +43,7 @@ function People({ people }: { people: Person[] }) {
 export function Macros({ song, act, knobs }: { song: Song; act: Act; knobs: (id: string, element: HTMLElement | null) => void }) {
   const [ramp, set] = useState({ macro: song.macros[0]?.name ?? "", to: "90", over: "4" }), [recording, record] = useState(false);
   return (
-    <aside className="macros" aria-label="Macros">
+    <>
       {song.macros.map((m) => (
         <div key={m.id} ref={(e) => knobs(m.id, e)}>
           <Knob name={m.name} size="large" value={m.value} live={m.live} text={m.text} movedBy={m.movedBy} ramp={m.ramp} start={0} onTurn={(v) => act.macro(m.id, v)} />
@@ -56,7 +56,7 @@ export function Macros({ song, act, knobs }: { song: Song; act: Act; knobs: (id:
         <Button>Start</Button>
       </div>
       <Button kind="alarm" on={recording} onPress={() => record(!recording)}>{recording ? "Recording" : "Record moves"}</Button>
-    </aside>
+    </>
   );
 }
 
@@ -140,20 +140,31 @@ export function AgentsPanel({ song, act }: { song: Song; act: Act }) {
   );
 }
 
+/** Instead of the next 8 bars, which mean nothing while nothing plays. */
+export function SoundTrouble({ trouble, act }: { trouble: Trouble; act: Act }) {
+  return (
+    <div className="road">
+      {trouble === "lost" && <Blank wide title="Reconnecting to the sound…">The music may still be playing. Until it’s back you can look around, but not change anything.</Blank>}
+      {trouble === "starting" && <Blank wide title="Starting the sound again…">Your song is saved. It’ll be paused where it stopped.</Blank>}
+      {trouble === "stopped" && <Blank wide failed title="The sound has stopped" action={{ name: "Start it again", main: true, onPress: act.startSound }}>Something went wrong in the part of dawai that plays. Your song is saved, up to the last second.</Blank>}
+    </div>
+  );
+}
+
 const PANELS = ["Agents", "Sounds", "Master"] as const;
 export type Panel = (typeof PANELS)[number];
 
 /** Puts the parts in their places. */
-export function Frame({ top, macros, road, side, panel, onPanel, children }: { top: ReactNode; macros: ReactNode; road: ReactNode; side: ReactNode; panel: Panel; onPanel: (panel: Panel) => void; children: ReactNode }) {
+export function Frame({ top, macros, road, side, panel, onPanel, off, children }: { top: ReactNode; macros: ReactNode; road: ReactNode; side: ReactNode; panel: Panel; onPanel: (panel: Panel) => void; off?: boolean; children: ReactNode }) {
   return (
     <div className="frame">
       {top}
-      {macros}
+      <aside className="macros" aria-label="Macros" {...switchedOff(off)}>{macros}</aside>
       {road}
-      <main className="view">{children}</main>
+      <main className="view" {...switchedOff(off)}>{children}</main>
       <aside className="side" aria-label={panel}>
         <Choices tabs label="Panel" options={PANELS} value={panel} onChoose={onPanel} />
-        <div className="scrolls">{panel === "Agents" ? side : <p className="none">{panel} comes with its epic.</p>}</div>
+        <div className="scrolls" {...switchedOff(off)}>{panel === "Agents" ? side : <p className="none">{panel} comes with its epic.</p>}</div>
       </aside>
     </div>
   );

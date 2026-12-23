@@ -82,7 +82,11 @@ export interface Act {
   stopAgents: () => void;
   keep: (bars: number) => void;
   addTrack: () => void;
+  startSound: () => void; // after it stopped
 }
+
+/** How the window and the part that plays are getting on, when it isn't well. Shown after half a second, so a blink isn't seen. */
+export type Trouble = "lost" | "starting" | "stopped";
 
 export const sounding = (t: Track, beat: number) => {
   if (t.muted || t.hushed || t.launched === "stopped") return undefined;
