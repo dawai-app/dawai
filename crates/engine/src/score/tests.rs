@@ -1,6 +1,5 @@
 use super::*;
 use crate::place::{Course, Start};
-use crate::plan::NoteId;
 use kit::BLOCK;
 use time::{SignatureChange, TempoChange};
 
@@ -39,13 +38,12 @@ fn pattern(r: &mut Random, from: i64) -> Pattern {
     let mut at: Vec<_> = (0..r.below(12)).map(|_| r.below(round + 200)).collect();
     at.sort();
     let note = |(i, at)| Note {
-        id: NoteId(i),
         at: Ticks(at),
         long: Ticks(1 + r.below(2_000)),
         key: r.below(128) as u8,
-        velocity: 100,
+        velocity: i, // so that no two in it are the same
     };
-    let notes: Vec<_> = (from as u64 * 100..).zip(at).map(note).collect();
+    let notes: Vec<_> = (1..).zip(at).map(note).collect();
     Pattern {
         from: Ticks(from),
         to: Some(Ticks(from + 1 + r.below(6_000))),
@@ -55,8 +53,15 @@ fn pattern(r: &mut Random, from: i64) -> Pattern {
     }
 }
 
+/// Which note it is: its key and its velocity.
+type Who = (u8, u8);
+
+fn who(note: &Note) -> Who {
+    (note.key, note.velocity)
+}
+
 /// The notes written on each tick from one to another, found by looking at every tick: the note, and where it ends.
-fn written(patterns: &[Pattern], from: i64, to: i64) -> Vec<(i64, NoteId, i64)> {
+fn written(patterns: &[Pattern], from: i64, to: i64) -> Vec<(i64, Who, i64)> {
     let mut all = vec![];
     for tick in from..to {
         for p in patterns {
@@ -67,7 +72,7 @@ fn written(patterns: &[Pattern], from: i64, to: i64) -> Vec<(i64, NoteId, i64)> 
             let into = (tick - p.from.0 + p.into.0) % p.round.0;
             for note in p.notes.iter().filter(|n| n.at.0 == into) {
                 let ends = (tick + note.long.0).min(tick - into + p.round.0).min(end);
-                all.push((tick, note.id, ends));
+                all.push((tick, who(note), ends));
             }
             // One that began before the pattern does, in the part that's cut away.
             if tick == p.from.0 {
@@ -77,7 +82,7 @@ fn written(patterns: &[Pattern], from: i64, to: i64) -> Vec<(i64, NoteId, i64)> 
                     .filter(|n| n.at.0 < into && n.at.0 + n.long.0 > into)
                 {
                     let ends = (note.at.0 + note.long.0).min(p.round.0) - into + tick;
-                    all.push((tick, note.id, ends.min(end)));
+                    all.push((tick, who(note), ends.min(end)));
                 }
             }
         }
@@ -120,7 +125,7 @@ fn every_note_begins_once_each_time_round_and_in_its_place() {
                 Event::Begins(b) => {
                     assert!(b.sample < BLOCK);
                     let at = first + b.sample as i64;
-                    begins.push((at, b.note.id, first + b.ends, b.gone));
+                    begins.push((at, who(&b.note), first + b.ends, b.gone));
                 }
             });
         }
@@ -160,11 +165,10 @@ fn every_note_begins_once_each_time_round_and_in_its_place() {
 
 #[test]
 fn a_note_is_held_until_the_tick_it_ends_on() {
-    let note = |id, at, long| Note {
-        id: NoteId(id),
+    let note = |key, at, long| Note {
         at: Ticks(at),
         long: Ticks(long),
-        key: 60,
+        key,
         velocity: 100,
     };
     let score = Score::new(vec![Pattern {
@@ -183,15 +187,57 @@ fn a_note_is_held_until_the_tick_it_ends_on() {
         (100, vec![]),
     ] {
         let mut held = vec![];
-        score.sounding(Ticks(at), &mut |played| held.push(played.note.id.0));
+        score.sounding(Ticks(at), &mut |played| held.push(played.note.key));
         assert_eq!(held, wanted, "at {at}");
     }
 }
 
 #[test]
+fn a_note_is_known_by_the_running_tick_it_was_written_on() {
+    let note = |key, at, long| Note {
+        at: Ticks(at),
+        long: Ticks(long),
+        key,
+        velocity: 100,
+    };
+    let score = Score::new(vec![Pattern {
+        from: Ticks(0),
+        to: None,
+        round: Ticks(50_000),
+        into: Ticks(0),
+        notes: [note(60, 50, 200), note(61, 150, 10)].into(),
+    }]);
+    // It starts at 120, plays to 300, and then goes round from 100. The first note is held all through where it goes back.
+    let start = Start {
+        at: Ticks(120),
+        round: Some((Ticks(100), Ticks(300))),
+    };
+    let (score, time) = (score.unwrap(), map(120.0));
+    let course = Course::new(start, &time, RATE).unwrap();
+    let mut known = vec![];
+    for block in 0..400 {
+        let place = course.block(block * BLOCK as i64, &time);
+        score.block(&place, &time, RATE, |event| {
+            if let Event::Begins(b) = event {
+                known.push((b.note.key, b.written.0));
+            }
+        });
+    }
+    // 180 ticks are played before it first goes back, and then 200 each time round.
+    let wants = [
+        (60, -70),
+        (61, 30),
+        (60, 130),
+        (61, 230),
+        (60, 330),
+        (61, 430),
+    ];
+    assert_eq!(known[..6], wants);
+}
+
+#[test]
 fn a_mistake_in_the_notes_is_refused() {
     let note = Note {
-        id: NoteId(1),
         at: Ticks(0),
         long: Ticks(10),
         key: 60,
@@ -279,5 +325,34 @@ fn a_mistake_in_the_notes_is_refused() {
     ] {
         let said = Score::new(patterns).err().expect("it was allowed");
         assert!(said.contains(words), "{said}");
+    }
+}
+
+#[test]
+fn a_note_goes_on_through_a_cut_beside_a_shorter_one_with_its_key() {
+    let note = |key, at, long| Note {
+        at: Ticks(at),
+        long: Ticks(long),
+        key,
+        velocity: 100,
+    };
+    // Both are written on the same tick, in either order. Only the long one gets to the cut.
+    // The clip may have gone round twice before it gets here.
+    for ([a, b], before) in [([300, 100], 0), ([100, 300], 0), ([300, 100], 2_000)] {
+        let notes = [note(60, 0, 1_000), note(62, 50, a), note(62, 50, b)];
+        let piece = |from, to| Pattern {
+            from: Ticks(from),
+            to: Some(Ticks(to)),
+            round: Ticks(1_000),
+            into: Ticks(before + from),
+            notes: notes.into(),
+        };
+        let score = Score::new(vec![piece(0, 200), piece(200, 300), piece(300, 1_000)]).unwrap();
+        let mut ends = vec![];
+        score.begin((Ticks(0), Ticks(1_000)), true, &mut |played| {
+            ends.push((played.note.key, played.written.0, played.ends.0));
+        });
+        ends.sort();
+        assert_eq!(ends, [(60, 0, 1_000), (62, 50, 150), (62, 50, 350)]);
     }
 }

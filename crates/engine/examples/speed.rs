@@ -62,8 +62,11 @@ fn plan(tracks: u64) -> Plan {
             value: -(beat as f32 % 7.0),
             then: Then::Line,
         });
-        let points = points.collect();
-        nodes[4].set = vec![("level", Set::Curve(Curve { points }))];
+        let curve = Curve {
+            points: points.collect(),
+            patterns: vec![],
+        };
+        nodes[4].set = vec![("level", Set::Curve(curve))];
         all.push(Track {
             nodes,
             plays: vec![],
@@ -98,7 +101,6 @@ fn voices(count: usize, more: bool) -> Plan {
         into,
     };
     let note = |i: usize, at: i64| Note {
-        id: NoteId(i as u64),
         at: Ticks(at),
         long: Ticks(1 << 30),
         key: 36 + (i % 60) as u8,

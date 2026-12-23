@@ -4,6 +4,10 @@ What's new in dawai, newest first.
 
 ## 2026-12-23
 
+- A real song now makes sound in the engine: tracks, clips, curves, sends and macros play as they are written. Nobody has listened to it yet. ([#340](https://github.com/dawai-app/dawai/pull/340))
+- For building dawai: the engine can now play a setting's curve as a loop that goes round with the clip, with nothing for a person to hear yet. ([#332](https://github.com/dawai-app/dawai/pull/332))
+- There is a draft of the mixer showing levels that something else moves, levels held by hand, and levels before meters exist. It isn't part of the app yet. ([#314](https://github.com/dawai-app/dawai/pull/314))
+- When playback starts partway through a held note, the note now carries on from where it would be, instead of starting again from its beginning. ([#323](https://github.com/dawai-app/dawai/pull/323))
 - For building dawai: the quick check runs only the Rust tests that a change could reach, so it finishes within its time on a busy Mac. ([#319](https://github.com/dawai-app/dawai/pull/319))
 - When the window is paused and nothing changes, it no longer redraws the same picture 60 times a second, so it uses far less of the Mac's processor. ([#293](https://github.com/dawai-app/dawai/pull/293))
 - A song can now play through the Mac's speakers. It is muted unless you ask for sound, and then it is never louder than the song's own level. ([#321](https://github.com/dawai-app/dawai/pull/321))

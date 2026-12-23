@@ -1,3 +1,12 @@
 [package]
 name = "translator"
 edition.workspace = true
+
+[dependencies]
+engine = { path = "../engine" }
+kit = { path = "../kit" }
+song = { path = "../song" }
+time = { path = "../time" }
+
+[dev-dependencies]
+nodes = { path = "../nodes" }

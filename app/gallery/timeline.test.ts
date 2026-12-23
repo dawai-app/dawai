@@ -147,3 +147,24 @@ test("an agent changes the song: the lines move, and the view stays", () => {
   line.song = song(40);
   assert.deepEqual(view(line), [0, 192], "all of it is still all of it");
 });
+
+test("it says which bar the playhead is in while that's out of view, and tells only when that changes", () => {
+  const line = new Timeline(song(20), 18); // in bar 5
+  let told = 0;
+  line.step(18, true);
+  assert.equal(line.away, 0, "there's never one with the whole song there");
+  line.show(16, 32);
+  assert.equal(line.away, 0);
+  line.scroll(8);
+  assert.equal(line.away, -5);
+  line.show(0, 16);
+  assert.equal(line.away, 5);
+  line.step(18, true);
+  line.watch(() => told++);
+  for (const at of [18.1, 18.5, 19.9]) line.step(at, true);
+  assert.equal(told, 0);
+  line.step(20, true);
+  assert.deepEqual([told, line.away], [1, 6]);
+  line.follow();
+  assert.equal(line.away, 0);
+});
