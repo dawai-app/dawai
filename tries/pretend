@@ -20,7 +20,8 @@ def new_id():
 def look(me=None):
     if me not in agents:
         agents.append(me or ["Juniper", "Marlow", "Sorrel"][len(agents)])
-    return f"You are {me or agents[-1]}.\n" + "\n".join(f"{i} {name}" for i, name in song.items())
+    ago = f" That name was last used {random.randrange(99)} minutes ago." if me else ""
+    return f"You are {me or agents[-1]}.{ago}\n\n" + "\n".join(f"{i} {name}" for i, name in song.items())
 
 
 def edit(me=None, add=None, rename=None, to=None):
@@ -87,7 +88,7 @@ threading.Thread(target=server.serve_forever, daemon=True).start()
 with open(os.path.join(sys.argv[sys.argv.index("--data") + 1], "agents-key"), "w") as file:
     file.write(KEY + "\n")
 port = None if HOW == "full" else server.server_address[1]
-print(json.dumps({"ready": True, "agents_port": port, "window_port": 1}, separators=(",", ":")), flush=True)
+print(json.dumps({"ready": True, "agents_port": port, "window_port": 1} | ({"no_agents": "another program has that port"} if HOW == "full" else {}), separators=(",", ":")), flush=True)
 for line in sys.stdin:
     with wave.open(json.loads(line)["to"], "wb") as out:
         out.setnchannels(1); out.setsampwidth(1); out.setframerate(48000)

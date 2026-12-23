@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """dawai-tools tools               what dawai tells an agent that connects, and its tools
 dawai-tools call <tool> <JSON>  makes one call and prints the reply. With - for the JSON, it reads standard input
-dawai-tools copy                packs the calls made since the last copy, and the song's outline. It says how to print them
+dawai-tools copy                packs the calls made since the last copy, and says how to print them
 dawai-tools part <copy> <part>  prints one part of a copy, as often as you like"""
 import base64, gzip, hashlib, http.client, json, os, subprocess, sys, time
 from pathlib import Path
@@ -25,6 +25,8 @@ def start(*song):
     for _ in range(100):
         time.sleep(0.1)
         if "\n" in SAYS.read_text():
+            if why := json.loads(SAYS.read_text().splitlines()[0]).get("no_agents"):
+                raise NoAnswer(f"dawai has no place for agents: {why}")
             connect()
             return "Ready.", 0
     raise NoAnswer("dawai didn't start. " + (HERE / "wrong").read_text()[:500])
@@ -74,10 +76,15 @@ def call(tool, text):
         said, code = "\n".join(part["text"] for part in result["content"]), int(result.get("isError", False))
     except NoAnswer as e:
         said, code = str(e), 2
-    entry = {"tool": tool, "fields": fields, "code": code, "said": short(said)}
+    entry = {"tool": tool, "fields": fields, "code": code, "said": short(lasting(said))}
     with LOG.open("a") as log:
         print(json.dumps(entry | {"line": short(json.dumps(entry))}, ensure_ascii=False), file=log)
     return said, code
+
+
+def lasting(said):
+    """Without a greeting that says how long ago the agent was here."""
+    return said.partition("\n\n")[2] if said.startswith("You are") else said
 
 
 def short(text):
@@ -85,11 +92,9 @@ def short(text):
 
 
 def copy():
-    read = lambda file: file.read_text().splitlines() if file.exists() else []
-    names = [x["fields"]["me"] for x in map(json.loads, read(LOG)) if "me" in x["fields"]]
-    outline, _ = call("look", json.dumps({"me": names[-1]} if names else {}))
+    read = lambda file: file.read_text().rstrip("\n").split("\n") if file.exists() else []
     lines, since = read(LOG), len(read(DONE))
-    text = "\n".join([f"CALLS {since + 1} TO {len(lines)}", *lines[since:], "OUTLINE", outline])
+    text = "\n".join([f"CALLS {since + 1} TO {len(lines)}", *lines[since:], "END OF COPY"])
     # Before packing, because afterwards nobody could see it.
     if any(secret in text for secret in (KEY.read_text().strip(), "[key]", "127.0.0.1", "/mcp/")):
         raise NoAnswer("Not packed: dawai's address or key is in it.")
@@ -101,14 +106,16 @@ def copy():
     for n, piece in enumerate(pieces, 1):
         lines = [piece[i : i + 100] for i in range(0, len(piece), 100)]
         parts.append("\n".join([f"COPY {number} PART {n} OF {count} SUM {short(piece)}", *lines, "END OF PART"]))
-    (HERE.parent / f"copy-{number}").write_text("\n\n".join(parts))
+    file = HERE.parent / f"copy-{number}"
+    file.write_text("\n\n".join(parts) + "\n")
+    about = f"FILE {file} SIZE {file.stat().st_size} SHA256 {hashlib.sha256(file.read_bytes()).hexdigest()}"
     commands = [f"{sys.argv[0]} part {number} {n + 1}" for n in range(count)]
-    return "\n".join([f"Copy {number} has {count} part{'s' * (count > 1)}. To print it, run each line by itself:", *commands]), 0
+    return "\n".join([about, f"Copy {number} has {count} part{'s' * (count > 1)}. To print it, run each line by itself:", *commands]), 0
 
 
 def part(number, n):
     file = HERE.parent / f"copy-{number}"
-    parts = file.read_text().split("\n\n") if number.isdigit() and file.exists() else []
+    parts = file.read_text().rstrip("\n").split("\n\n") if number.isdigit() and file.exists() else []
     if not n.isdigit() or not 1 <= int(n) <= len(parts):
         return f"There's no such part. Copy {number} has {len(parts)}.", 2
     return parts[int(n) - 1], 0

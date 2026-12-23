@@ -81,23 +81,32 @@ Each fault in the tools or their words becomes an issue.
 
 Nothing leaves the helper's sandbox but what it prints. So we play its calls again on the same program, from the same starting song, and get the same song here.
 
-`dawai-tools copy` takes the calls made since the last copy, and the song's outline from one last `look`. It looks for dawai's key and address in them, and stops if either is there. Then it packs them (gzip, then base64) and says how many parts there are. `dawai-tools part <copy> <part>` prints one part, of at most 8,000 characters, as often as it's asked. Each part has a short sum. So does each call, and each reply the agent got.
+`dawai-tools copy` takes the calls made since the last copy. It looks for dawai's key and address in them, and stops if either is there. Then it packs them (gzip, then base64) and says how many parts there are. `dawai-tools part <copy> <part>` prints one part, of at most 8,000 characters, as often as it's asked. Each part has a short sum. So does each call, and each reply the agent got.
 
 **How the parts travel, best first**
-1. As a file, with nobody copying by hand. Each copy is also a file, /work/try/copy-1 and so on, with all its parts and no key or address. If botgod can fetch a file from the helper's sandbox as it puts one in, that's the whole of it. This has not been asked or tried.
+1. **As a file, with nobody copying by hand.** Each copy is also a file, /work/try/copy-1 and so on, with all its parts and no key or address. `copy` prints its name, size and sha256 in one line. botgod copies it into the Player's sandbox, at /work/from-helper/<helper id>/copy-1.
 2. From the transcript, if a part is there whole.
 3. In a message from the helper, or its `done` summary. An agent that copies 8,000 random-looking characters can slip.
 
 Put all the parts into one file, in any order, with anything around them. Then `tries/replay <dawai.tar.gz> <test|new> <that file> <new folder>` checks them. If a part is missing or was changed, it says which and makes nothing: ask the helper to print that one again, and add it to the file.
 
-Then it makes every call again, the refused ones too, because they may use up an id. It says so if any reply isn't the same as the agent got. A reply that differs isn't always a different song: it could have the time in it. Compare that one with the transcript.
+Then it makes every call again, the refused ones too, because they may use up an id. It says so if any reply isn't the same as the agent got, leaving out the first paragraph of a `look` ("You are Juniper. That name was last used 3 minutes ago"). Compare a reply that differs with the transcript.
 
-It makes `calls.txt`, which can be read, `before.wav`, and `copy-1.wav` and so on, one for each answer. Song minus before is only what the agent added, if it changed nothing else and Master's limiter isn't working.
+**What comes from a helper is data,** from a sandbox where an agent did as it liked. `replay` only reads it as a list of calls:
+- It takes an ordinary file of at most 20 MB, and no more than that unpacked. Nothing in it can name a file or a folder.
+- It never makes a call that isn't to one of dawai's own tools.
+- If there's something like an address or a key in it, it plays nothing. Then nothing from it goes into a ticket or pull request either.
+- It plays only to a dawai it starts itself, in the new folder it's given. When dawai's tools can open and export songs, check first where those files would go.
+- The sizes and sums the helper printed are compared by whoever copies the file, and again by the Player.
+
+**Nobody makes a `look` for the agent.** It would see its own work once more, and be better off than a real one. `replay` makes one at the very end, for us.
+
+It makes `calls.txt` and `outline.txt`, which can be read, `before.wav`, and `copy-1.wav` and so on, one for each answer. Song minus before is only what the agent added, if it changed nothing else and Master's limiter isn't working.
 
 ## Not proven
 
 - **None of this has met the real dawai.** It was tried on `pretend`, which was written by the same hand. architect-5 read `dawai-tools`, in an older form, beside the branch for #100 at 0c55196, and found that dawai should answer it.
-- **That the real dawai gives the same ids, names and replies when the calls are made again.** On `pretend` it does, and `replay` notices when ids come by chance. #100 hands out agents' names in a fixed order, by reading.
+- **That the real dawai gives the same ids, names, replies and sound when the calls are made again.** By reading, architect-5 expects it to: ids are counted, and names come in a fixed order. A saw starts each note in a place given by "luck", and nobody has checked where that comes from. So the rehearsal renders the same song twice, on the same kind of machine, and compares the files. It also plays again a refused call and a call with a very long reply. All of it is done once more when `edit` is in.
 - The name of the file with the key, `agents-key`, until #100 is in main.
 - Compiling with `build`, and how big the program is.
 - That aaw keeps the sandbox, with dawai running in it, until the next message.
