@@ -461,24 +461,21 @@ fn a_new_source_goes_where_all_that_is_left_goes() {
     assert_eq!(desk.goes("New"), ["Sum"]);
 }
 
-/// The macro is put in the song by hand: agents can't add one yet.
 #[test]
 fn a_macro_goes_with_its_connections_and_comes_back_with_them() {
     let mut desk = Desk::new();
     desk.does(bass());
-    let by = || Ask::person(By::new(&Who::new("p1"), 0, 1));
-    let energy = desk.song.make_steps(|song| song.new_id(Kind::Node));
-    let fields: [(&str, Value); 4] = [
-        ("in", Id::SONG.into()),
-        ("is", "macro".into()),
-        ("name", "Energy".into()),
-        ("on", true.into()),
-    ];
-    desk.song
-        .edit(vec![Step::make(energy, fields)], by())
-        .unwrap();
-    desk.call("Juniper", look, json!({})).unwrap();
-    desk.does(json!([{"connect": "energy", "to": "bass/filter.cutoff", "by": "+24 st"}]));
+    let says = desk.does(json!([{"add": "macro", "name": "Energy"}]));
+    let expected = "\
+Added the macro Energy
+Macros: Energy 0 %, moves nothing yet
+Energy moves nothing until you connect it";
+    assert_eq!(says, expected);
+    let energy = desk.id(Kind::Node, "Energy");
+    let says =
+        desk.does(json!([{"connect": "energy", "to": "bass/filter.cutoff", "by": "+24 st"}]));
+    let last = "Energy is at 0 %, so it moves nothing until it's turned up";
+    assert_eq!(says.lines().last(), Some(last));
     let before = desk.records().clone();
     let says = desk.does(json!([{"remove": "energy"}]));
     assert!(
@@ -494,6 +491,59 @@ fn a_macro_goes_with_its_connections_and_comes_back_with_them() {
     let (newest, me) = (newest.number, By::new(&Who::new("Juniper"), 0, 1));
     desk.song.undo(newest, Ask::person(me)).unwrap();
     assert!(before == *desk.records());
+}
+
+/// An envelope, an LFO and a macro add up on one setting.
+#[test]
+fn a_synth_with_one_knob_for_its_bite() {
+    let steps = |bite: &str| {
+        json!([
+            {"add": "track", "name": "Lead"},
+            {"add": "node", "is": "notes", "name": "Voice", "to": "lead", "set": {"release": "200 ms"}, "inside": [
+                {"is": "saw", "name": "Low"},
+                {"is": "saw", "name": "High", "set": {"tune": "0.1 st"}},
+                {"is": "filter", "set": {"cutoff": "500 Hz"}},
+                {"is": "envelope"},
+                {"is": "lfo", "name": "Wobble", "set": {"cycle": "0.5 beats"}}]},
+            {"connect": "lead/envelope", "to": "lead/filter.cutoff", "by": "+36 st"},
+            {"connect": "lead/wobble", "to": "lead/filter.cutoff", "by": "+5 st"},
+            {"add": "macro", "name": "Bite"},
+            {"connect": "bite", "to": "lead/filter.cutoff", "by": "+24 st"},
+            {"set": {"bite": bite}},
+            {"add": "clip", "to": "lead", "name": "Tune", "at": "1|1", "loop": "1 bar", "for": "16 bars",
+             "notes": "1|1 C4 1 v100\n1|2.5 Eb4 .5 v90\n1|3 G4 2 v96"}
+        ])
+    };
+    let mut desk = Desk::new();
+    let says = desk.does(steps("40 %"));
+    let expected = "\
+Lead now:
+  Sound: Voice → level
+  In Voice: Low → Filter → out
+  In Voice: High → Filter
+  Envelope moves Lead/Filter.cutoff +36 st
+  Wobble moves Lead/Filter.cutoff +5 st
+Macros: Bite 40 %, moves Lead/Filter.cutoff +24 st";
+    assert!(says.contains("\nAdded the macro Bite\n"), "{says}");
+    assert!(says.ends_with(expected), "{says}");
+    // The knob is heard.
+    let mut turned_down = Desk::new();
+    turned_down.does(steps("0 %"));
+    assert!(desk.hears() != turned_down.hears());
+}
+
+/// The track goes, and with it what the macro moved. The macro itself stays.
+#[test]
+fn a_macro_that_lost_all_it_moved_is_said_to_move_nothing() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    desk.does(json!([
+        {"add": "macro", "name": "Energy"},
+        {"connect": "energy", "to": "bass/filter.cutoff", "by": "+24 st"},
+        {"set": {"energy": "50 %"}}
+    ]));
+    let says = desk.does(json!([{"remove": "bass"}]));
+    assert_eq!(says.lines().last(), Some("Energy moves nothing now"));
 }
 
 /// `look` and the replies call it Bass/Echo, so that's what an agent may write.
@@ -659,7 +709,19 @@ fn what_is_refused_says_what_to_do() {
         ),
         (
             node(json!({"is": "macro"})),
-            "A macro is for the whole song, not a track.",
+            "A macro is for the whole song, not a track. Use {\"add\": \"macro\", \"name\": \"Bite\"}",
+        ),
+        (
+            json!({"add": "macro"}),
+            "A new macro needs a name. Use {\"add\": \"macro\", \"name\": \"Bite\"}",
+        ),
+        (
+            json!({"add": "macro", "name": "bass"}),
+            "There's already a track called Bass. Use another name",
+        ),
+        (
+            json!({"add": "macro", "name": "Bite", "to": "bass"}),
+            "An \"add\" step has no \"to\". It has add and name",
         ),
         (
             node(json!({"to": "bass/filter"})),
@@ -920,7 +982,8 @@ fn a_node_can_be_added_by_the_name_find_knows_it_by() {
     let listed = listed();
     assert!(!listed.is_empty());
     for node in stage::Found::every_node() {
-        if !listed.iter().any(|id| id == node.id) {
+        // A macro isn't added as a node.
+        if node.id == stage::MACRO || !listed.iter().any(|id| id == node.id) {
             continue;
         }
         let mut desk = Desk::new();
@@ -950,6 +1013,9 @@ fn find_lists_what_edit_can_add() {
     let all = all.strip_suffix(". Nothing was changed.").unwrap();
     let sorts = all.split(". ").map(|sort| sort.split_once(": ").unwrap().1);
     let mut can: Vec<&str> = sorts.flat_map(|sort| sort.split(", ")).collect();
+    // It's added to the song, and not as a node.
+    desk.does(json!([{"add": "macro", "name": "Bite"}]));
+    can.push("macro");
     listed.sort();
     can.sort();
     assert_eq!(listed, can);

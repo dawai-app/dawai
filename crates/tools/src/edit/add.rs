@@ -1,4 +1,4 @@
-//! Adds a track or a node. The song's own draft joins the sound up; here are the words around that.
+//! Adds a track, a node or a macro. The song's own draft joins the sound up; here are the words around that.
 use super::act::set_all;
 use super::step::{Fields, maybe, only, with_article};
 use super::{from_draft, lists, values};
@@ -10,6 +10,8 @@ use crate::places::plain;
 use serde_json::{Map, Value as Json};
 use song::{AddNode, AddTrack, Id, Kind, NodeInfo, Part, Place, Records, SongDraft};
 use stage::{Found, MACRO};
+
+const NEW_MACRO: &str = "Use {\"add\": \"macro\", \"name\": \"Bite\"}";
 
 pub fn track(draft: &mut SongDraft, fields: &Fields) -> Result<String, Refusal> {
     if is_given(fields, "sound") {
@@ -31,6 +33,26 @@ pub fn track(draft: &mut SongDraft, fields: &Fields) -> Result<String, Refusal> 
     let track = from_draft(draft, |draft| draft.add_track(add))?;
     let names = Reading::of(draft.records()).names;
     Ok(format!("Added the track {}", names.with_id(track)))
+}
+
+/// One knob for the whole song. It's a node, but on no track, and it moves nothing until it's connected.
+pub fn a_macro(draft: &mut SongDraft, fields: &Fields) -> Result<String, Refusal> {
+    only(fields, "add", &["add", "name"])?;
+    let Some(name) = maybe(fields, "name")? else {
+        return Err(Refusal::new("A new macro needs a name", NEW_MACRO));
+    };
+    let reading = Reading::of(draft.records());
+    reading.names.can_call(None, None, name)?;
+    let add = AddNode {
+        place: Place::In(Id::SONG),
+        is: MACRO.into(),
+        name: name.trim().into(),
+        box_name: String::new(),
+        set: vec![],
+    };
+    let added = from_draft(draft, |draft| draft.add_node(add))?;
+    let names = Reading::of(draft.records()).names;
+    Ok(format!("Added the macro {}", names.with_id(added.node)))
 }
 
 fn is_given(fields: &Fields, name: &str) -> bool {
@@ -97,10 +119,7 @@ fn kind_of<'a>(records: &'a Records, is: Option<&str>, on: &str) -> Result<&'a N
     };
     if info.id == MACRO {
         let wrong = "A macro is for the whole song, not a track";
-        return Err(Refusal::new(
-            wrong,
-            "dawai can't add one yet, so use an LFO or an envelope, or connect a macro that's in the song",
-        ));
+        return Err(Refusal::new(wrong, NEW_MACRO));
     }
     if info.only_sends_on {
         let wrong = format!("A {} is made by connecting", info.id);

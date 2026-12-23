@@ -13,7 +13,7 @@ use song::{Id, Kind, Record, SongDraft};
 use time::Ticks;
 
 /// What there is, for refusing what there isn't.
-pub const THERE_IS: &str = "An edit can set, write notes, connect, disconnect, and add or remove a track, a node or a clip";
+pub const THERE_IS: &str = "An edit can set, write notes, connect, disconnect, and add or remove a track, a node, a macro or a clip";
 /// The first of these in a step says what it is. An `add` or a `shape` can have a `set`, so that comes after them.
 const WORDS: [&str; 13] = [
     "add",
@@ -55,6 +55,7 @@ pub fn step(draft: &mut SongDraft, step: &Json) -> Result<Vec<Act>, Refusal> {
             }
             "track" => add::track(draft, fields).map(said),
             "node" => add::node(draft, fields).map(said),
+            "macro" => add::a_macro(draft, fields).map(said),
             other => Err(not_yet(&format!("add {}", with_article(other)))),
         },
         Some("connect") => connect::connect(draft, fields).map(said),
