@@ -20,8 +20,10 @@ const ANSWERS: usize = 100;
 /// How many windows that are gone are remembered, for when they come back.
 const GONE: usize = 20;
 
-/// What can be asked for.
+/// What can always be asked for.
 const TAKES: [&str; 6] = ["edit", "undo", "cancel", "play", "pause", "jump"];
+/// And this too, once an agent has something to come for.
+const ADDRESS: &str = "address";
 
 /// Where the song is heard, and what's true of that.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -31,7 +33,7 @@ pub struct Playback {
     pub turn: u64,
     pub at: Ticks,
     pub running: Ticks,
-    /// Something was changed that's only heard from the next Play.
+    /// Something was changed that can't be heard before the next Play.
     pub unheard: bool,
     /// It comes out of the speakers. An agent's Play alone doesn't.
     pub is_heard: bool,
@@ -135,7 +137,13 @@ impl Windows {
     }
 
     /// Says hello. Gives the window, and the last answer it had if it's one we know.
-    fn hello(&mut self, line: u64, to: &Line, hello: &Map<String, Json>) -> (usize, u64) {
+    fn hello(
+        &mut self,
+        line: u64,
+        to: &Line,
+        hello: &Map<String, Json>,
+        takes: &[&str],
+    ) -> (usize, u64) {
         let back = hello.get("back").filter(|back| back["run"] == *self.run);
         let known = back.and_then(|back| {
             let answered = back["answered"].as_u64()?;
@@ -164,13 +172,17 @@ impl Windows {
         let it = &mut self.windows[window];
         (it.line, it.to) = (line, Some(to.clone()));
         let until = known.map(|_| it.until);
-        let hello = messages::hello(&self.run, &it.name, self.you.id(), &TAKES, until);
+        let hello = messages::hello(&self.run, &it.name, self.you.id(), takes, until);
         to.begin(Text::new(hello.into()));
         (window, answered)
     }
 
     fn came(&mut self, line: u64, to: Line, hello: &Map<String, Json>, dawai: &impl Dawai) {
-        let (window, answered) = self.hello(line, &to, hello);
+        let mut takes = TAKES.to_vec();
+        if dawai.agents_can_edit() {
+            takes.push(ADDRESS);
+        }
+        let (window, answered) = self.hello(line, &to, hello, &takes);
         to.begin(Text::new(self.nodes.clone()));
         self.say_whole(window, answered + 1, dawai);
     }
@@ -375,6 +387,10 @@ impl Windows {
                 Some(at) => plain(dawai.jump(Ticks::from_quarters(at))),
                 None => Answer::cannot(number, "it doesn't say where to"),
             },
+            (ADDRESS, _) => match dawai.address() {
+                Ok(address) => Answer::address(number, address),
+                Err(why) => Answer::cannot(number, why),
+            },
             (what, _) => {
                 let why = format!("this dawai doesn't know how to do \"{what}\"");
                 Answer::cannot(number, &why)
@@ -401,7 +417,7 @@ impl Windows {
     pub fn heard_after_fault(&mut self, heard: Heard, wrong: &str, fix: &str) {
         match heard {
             Heard::Came { line, to, hello } => {
-                self.hello(line, &to, &hello);
+                self.hello(line, &to, &hello, &TAKES);
                 to.begin(Text::new(messages::fault(wrong, fix).into()));
             }
             Heard::Asked { line, ask } => {

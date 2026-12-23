@@ -10,8 +10,9 @@ use tungstenite::protocol::frame::coding::{Control, Data, OpCode};
 /// How much can wait behind a whole song. A window that's further behind than this gets the whole song again.
 const MOST: usize = 8 << 20;
 
-/// One message. Most of it is the same for every window, and is only made once.
-#[derive(Clone, Debug)]
+/// One message. Most of it is the same for every window, and is only made once. It doesn't print itself, because the
+/// address for agents can be in it.
+#[derive(Clone)]
 pub struct Text {
     shared: Arc<Vec<u8>>,
     own: Vec<u8>,

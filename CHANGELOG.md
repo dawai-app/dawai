@@ -4,6 +4,10 @@ What's new in dawai, newest first.
 
 ## 2026-12-23
 
+- The window has a "Connect an agent" button that shows how to connect Claude Code or another app to dawai. It has not yet been tried with a real Claude Code. Sound cables also stay inside a narrow window. ([#438](https://github.com/dawai-app/dawai/pull/438))
+- A change to the song is heard while it plays, not only after pausing and pressing Play. Some changes to the tempo still cut what is ringing, and that is not fixed yet. ([#393](https://github.com/dawai-app/dawai/pull/393))
+- Agents can now read the song, change it, and take their own changes back. A change someone else made since the agent last looked is refused, not overwritten. Nobody hears a change made from an agent yet. ([#446](https://github.com/dawai-app/dawai/pull/446))
+- An agent's app can now connect to dawai, gets a name of its own, and is the same agent when it comes back, even after dawai restarts. Nothing has tried it with a real agent yet. ([#408](https://github.com/dawai-app/dawai/pull/408))
 - dawai now starts with a song of its own, two minutes long, with seven tracks, three macros and three rows in Clips. It is made again each time dawai starts, and nothing saves it yet. Nobody has heard it yet. ([#432](https://github.com/dawai-app/dawai/pull/432))
 - The Sound view shows what is inside a Notes box, and what dawai cannot do yet looks dim. Neither has been seen in the real program yet. ([#426](https://github.com/dawai-app/dawai/pull/426))
 - The first sound heard on a device starts quieter and rises over one second, because nobody knows how loud the Mac was left. ([#421](https://github.com/dawai-app/dawai/pull/421))
