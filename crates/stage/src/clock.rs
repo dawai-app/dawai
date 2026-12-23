@@ -1,5 +1,8 @@
 //! The running clock: how much has been played, and where in the song that is.
 use song::{Id, Kind, Records, Value};
+#[cfg(test)]
+mod tests;
+
 use time::{Line, SignatureChange, TempoChange, Ticks, TimeMap};
 
 /// One exact place while playing.

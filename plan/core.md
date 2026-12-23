@@ -39,7 +39,9 @@ Each is a crate in `crates/`. A check fails if one uses something that isn't in 
 - Both what was asked and the moment it works out to are kept. The moment is worked out again after a jump, when playback starts, and when tempo or a signature changes, and whoever asked is told.
 - `bar 33` means the first time the song is at or past bar 33. The others keep their number of bars to go.
 - Asking for a bar that has already gone by is refused, and the reply offers the next one.
-- An edit that touches nothing sounding, or is made while playback is paused, lands at once.
+- An edit that touches nothing sounding, or is made while playback is paused, lands at once. **"Nothing sounding" means nothing it touches is heard between now and its moment,** as things stand when it's asked for: names, colours, orders, and clips that don't play before then, with their notes and curves. If one part of an edit can be heard, all of it waits. So does what isn't certain: nodes, cables, tempo, the arrangement's curves, and a clip that a waiting cue is about.
+- **After a jump,** `beat` is the next beat. `bar` and `4 bars` keep the number of bar lines still to go, and landing right on a line counts as the first. `loop` is that clip's next loop end if it still plays there, and otherwise keeps its bar lines to go.
+- **While the song goes round a stretch that never reaches it,** `bar 33` has no moment, and the list says so. If there's no bar line in the stretch at all, going back counts as one.
 - **Cues while paused:** a person's launch starts the music, from a bar line. An agent's launch, and any ramp, waits for Play. Stopping, giving back and moving the position happen at once.
 - **Launching a clip whose recordings are still loading** waits for them, and says so. In a row, only that track waits.
 
@@ -55,8 +57,15 @@ Each is a crate in `crates/`. A check fails if one uses something that isn't in 
 4. What's due lands one change at a time where it can. **What's left lands together, checked once at the end.** Two changes can each need the other gone first, and would otherwise wait for ever.
 5. If that still isn't valid, they need something that isn't due yet, so they wait for it. The list says for what. For example, adding B→A waits if removing A→B hasn't landed.
 6. A change that uses a new sample waits until it's loaded, and says so. This one can hold up a person too: there's nothing to hear yet.
+   - **Loaded late:** an agent's change then lands on the next line of the kind it asked for, never partway through a bar. `now` means once it's loaded, and a bar that has gone by becomes the next bar. A person's lands once it's loaded. Whoever asked is told the new moment.
+   - A person's change that needs an agent's, whose sample isn't loaded, waits too if nothing else makes room. The list names the sample.
+
+**Undo can bring an agent's change forward too.** An agent's value for a knob is waiting, a person turns the same knob, and then undoes that. Undo gives back what the song had, which is the agent's value, so it's heard before its moment. Both are told, with the number of the agent's change.
 
 **Cancelling a waiting edit is undoing it,** recorded as done by whoever cancelled. It takes back that one edit, even if it's in a group, so nothing already heard changes. If a later waiting edit needs it, cancelling is refused, and says which. Cancelling a cue just removes it.
+
+- The edit and its undo both leave the queue, and neither ever lands. So the copy that's sounding is still the right one for later changes: remove a note, cancel that, and the note can be moved.
+- If the same thing was changed again in between, and that was undone, the two land together at the edit's own moment instead.
 
 **Launching a clip that a waiting change is still making** brings that whole change forward to the launch.
 
