@@ -30,13 +30,13 @@ ok 7 a_disk_that_fails_loses_nothing 37217 crashes, finished in 279.19s
 ok 15 a_disk_that_fails_loses_nothing 136410 crashes, finished in 1084.42s
 ok 8 a_crash_anywhere_leaves_the_song_whole 22101 crashes, finished in 33.43s
 ok 16 a_crash_anywhere_leaves_the_song_whole 25106 crashes, finished in 42.99s
-ok 8 a_disk_that_fails_loses_nothing 22101 crashes, finished in 33.67s
+void (no step failed) 8 a_disk_that_fails_loses_nothing 22101 crashes, finished in 33.67s
 ok 16 a_disk_that_fails_loses_nothing 25106 crashes, finished in 43.32s
 ok 9 a_crash_anywhere_leaves_the_song_whole 19849 crashes, finished in 33.04s
 # stopped for the Docker restart 09:34:18
 # on again after the Docker restart 09:42:49
 # on 09:42:52
-ok 9 a_disk_that_fails_loses_nothing 19849 crashes, finished in 32.90s
+void (no step failed) 9 a_disk_that_fails_loses_nothing 19849 crashes, finished in 32.90s
 # frozen 09:48:57
 # stopped by aaw's upgrade at about 09:52, frozen since 09:48:57
 # on 09:55:21
@@ -50,13 +50,28 @@ ok 10 a_disk_that_fails_loses_nothing 82984 crashes, finished in 696.93s
 ok 11 a_crash_anywhere_leaves_the_song_whole 42964 crashes, finished in 304.57s
 # on 10:12:08
 ok 12 a_crash_anywhere_leaves_the_song_whole 22318 crashes, finished in 45.46s
-ok 12 a_disk_that_fails_loses_nothing 22318 crashes, finished in 42.25s
+void (no step failed) 12 a_disk_that_fails_loses_nothing 22318 crashes, finished in 42.25s
 # three processors 10:14:10
 ok 13 a_crash_anywhere_leaves_the_song_whole 23832 crashes, finished in 73.02s
 # frozen 10:14:50
-ok 11 a_disk_that_fails_loses_nothing 42964 crashes, finished in 760.57s
+void (no step failed) 11 a_disk_that_fails_loses_nothing 42964 crashes, finished in 760.57s
 # on 10:19:38
-ok 13 a_disk_that_fails_loses_nothing 23832 crashes, finished in 358.61s
+void (no step failed) 13 a_disk_that_fails_loses_nothing 23832 crashes, finished in 358.61s
 # one processor: session8 and session9 frozen 10:20:16
 # frozen 10:23:08
 # ended for the Mac's swap 10:30:32
+# on 18:58:34
+# frozen 19:13:51
+# on 19:17:33
+# frozen 19:25:54
+# on 19:28:33
+# frozen 19:34:51
+# on 19:37:55
+# frozen 19:40:32
+# on 19:41:18
+# frozen 19:41:46
+# on 19:44:33
+# from here on the mended test program (failing-disk.patch): a failure in every opening, or the test fails 19:44:48
+# frozen 19:44:56
+# on 19:45:56
+# frozen 19:46:00

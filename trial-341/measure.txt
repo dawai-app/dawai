@@ -1,0 +1,51 @@
+running 1 test
+test zz_measure ... song 1 old@3/20:2 old@3/20:2 new@3/20:2 new@3/20:2
+song 2 old@6/16:3 old@6/28:3 new@6/16:3 new@6/28:3
+song 3 old@9/24:4 old@9/28:4 new@9/24:4 new@9/28:4
+song 4 old@12/28:5 old@12/12:0 new@12/28:5 new@0/12:5
+song 5 old@15/12:0 old@15/36:1 new@3/12:1 new@15/36:1
+song 6 old@18/28:2 old@18/18:0 new@18/28:2 new@0/18:2
+song 7 old@21/16:0 old@21/32:3 new@5/16:3 new@21/32:3
+song 8 old@24/22:0 old@24/14:0 new@2/22:4 new@10/14:4
+song 9 old@27/16:0 old@27/20:0 new@11/16:5 new@7/20:5
+song 10 old@30/16:0 old@30/32:1 new@14/16:1 new@30/32:1
+song 11 old@33/22:0 old@33/12:0 new@11/22:2 new@9/12:2
+song 12 old@36/6:0 old@36/28:0 new@0/6:3 new@8/28:3
+song 13 old@39/24:0 old@39/16:0 new@15/24:4 new@7/16:4
+song 14 old@2/16:5 old@2/24:5 new@10/16:5 new@18/24:5
+song 15 old@5/24:1 old@5/20:1 new@21/24:1 new@5/20:1
+song 16 old@8/12:2 old@8/16:2 new@0/12:2 new@0/16:2
+song 17 old@11/20:3 old@11/14:3 new@11/20:3 new@9/14:3
+song 18 old@14/22:4 old@14/20:4 new@10/22:4 new@14/20:4
+song 19 old@17/20:5 old@17/14:0 new@17/20:5 new@1/14:5
+song 20 old@20/10:0 old@20/10:0 new@0/10:1 new@0/10:1
+song 21 old@23/20:0 old@23/12:0 new@3/20:2 new@3/12:2
+song 22 old@26/20:0 old@26/32:3 new@6/20:3 new@2/32:3
+song 23 old@29/18:0 old@29/22:0 new@15/18:4 new@3/22:4
+song 24 old@32/30:0 old@32/18:0 new@12/30:5 new@0/18:5
+song 25 old@35/20:0 old@35/32:0 new@15/20:1 new@11/32:1
+song 26 old@38/24:0 old@38/18:0 new@6/24:2 new@6/18:2
+song 27 old@1/22:3 old@1/24:3 new@15/22:3 new@9/24:3
+song 28 old@4/32:4 old@4/14:4 new@20/32:4 new@0/14:4
+song 29 old@7/22:5 old@7/20:5 new@21/22:5 new@7/20:5
+song 30 old@10/10:0 old@10/16:1 new@0/10:1 new@10/16:1
+song 31 old@13/18:2 old@13/36:2 new@3/18:2 new@21/36:2
+song 32 old@16/10:0 old@16/36:3 new@6/10:3 new@24/36:3
+song 33 old@19/22:4 old@19/32:4 new@11/22:4 new@3/32:4
+song 34 old@22/18:0 old@22/22:0 new@12/18:5 new@14/22:5
+song 35 old@25/12:0 old@25/16:0 new@9/12:1 new@9/16:1
+song 36 old@28/24:0 old@28/20:0 new@12/24:2 new@8/20:2
+song 37 old@31/20:0 old@31/12:0 new@11/20:3 new@3/12:3
+song 38 old@34/18:0 old@34/12:0 new@6/18:4 new@6/12:4
+song 39 old@37/14:0 old@37/22:0 new@5/14:5 new@7/22:5
+song 40 old@0/12:1 old@0/20:1 new@0/12:1 new@0/20:1
+song 41 old@3/18:2 old@3/18:2 new@15/18:2 new@15/18:2
+song 42 old@6/20:3 old@6/34:3 new@6/20:3 new@24/34:3
+song 43 old@9/20:4 old@9/22:4 new@9/20:4 new@19/22:4
+song 44 old@12/24:5 old@12/12:0 new@12/24:5 new@0/12:5
+song 45 old@15/16:1 old@15/22:1 new@7/16:1 new@3/22:1
+song 46 old@18/18:0 old@18/14:0 new@12/18:2 new@12/14:2
+song 47 old@21/16:0 old@21/20:0 new@13/16:3 new@1/20:3
+song 48 old@24/20:0 old@24/16:0 new@4/20:4 new@0/16:4
+ok
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 29 filtered out; finished in 0.13s
