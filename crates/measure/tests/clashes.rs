@@ -340,13 +340,14 @@ fn neighbouring_bands_are_one_clash_and_others_arent() {
 fn the_last_moment_counts_like_any_other() {
     // The same clash just before the end, and with a silent beat after it.
     let song = Loop::new(48_000, 122.0, 4);
-    let mut sound = held(&song, 1_020.0, 0.0, 3.75, 5.0);
+    let loud = held(&song, 3_200.0, 0.0, 1.0, 2.0);
+    let mut sound = held(&song, 1_020.0, -6.0, 3.75, 5.0);
     sound.truncate(song.sample(4.0) as usize);
     let cut = Loop::new(48_000, 122.0, 3);
-    let last = cut.clashes(&[&sound, &sound]).worst;
+    let last = cut.clashes(&[&loud, &sound, &sound]).worst;
     assert_eq!(last.len(), 1);
     sound.resize(song.end() as usize, [0.0; 2]);
-    assert_eq!(song.clashes(&[&sound, &sound]).worst, last);
+    assert_eq!(song.clashes(&[&loud, &sound, &sound]).worst, last);
 }
 
 #[test]
