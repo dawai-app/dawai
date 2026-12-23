@@ -193,14 +193,17 @@ A node that takes sound is an effect. One that doesn't, such as a saw, a sampler
 | `render` | Where the sound is taken | |
 |---|---|---|
 | A track, or a list of them | What arrives at Master, before anything on it | The others play too, unheard, by the same rule as solo. Groups, and their share of a shared reverb, are in it |
-| `main` | As it leaves Master | The whole song, finished. Played in the song it goes through Master again, and the reply says so |
+| `main` | As it leaves Master | The whole song, finished. Played in the song it goes through Master again. The reply says so while something on Master is switched on besides its own mute and level |
 
 - **This is the one difference from `hear`,** which measures everything together as it leaves Master. A recording goes back into the song, so it would pass Master's limiter twice.
-- **It hears the song as it was before the edit,** with what's still waiting to land. So its step comes first in the edit, and later steps can use the recording.
+- `bars` always has to be given. In `hear` it can be left out.
+- **It hears the song as it was before the edit,** with what's still waiting to land. So in the first version its step has to come first in the edit, and later steps can use the recording. Anywhere else it's refused, and so is a second recording in the same edit.
+- **Nothing is rounded or cut off.** Tracks by themselves can go over 0 dB before Master's limiter, so the recording is kept as 32-bit float, and it's exactly what was playing.
+- **Refused in `render`:** `main` together with other names, and naming only tracks that go nowhere, because nothing of them reaches Master. If only some of them go nowhere, the reply says which.
 - Whether someone else changed the same thing is looked at again when the recording is ready. If the edit is refused then, nothing is left behind.
 - **Silence is refused,** with the reason. Something very faint is recorded, and the reply says how faint. If only some of the named tracks give nothing, the reply says which.
 - `tail` is `cut`, `keep` to let it ring on, or `wrap` to fold it onto the start, for a loop. Without it, `cut`.
-- **The first version** records tracks and `main`, with `cut` only. Clips, rows and nodes come later, as in `hear`.
+- **The first version** records tracks and `main`, with `cut` only. Clips, rows and nodes come later, as in `hear`. So does recording in a private try, which then hears the try and not the song. Until then `render` with `try` is refused.
 
 ### Private tries
 
