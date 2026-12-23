@@ -87,6 +87,15 @@ test("several Notes boxes: in Sound each is one box, with a name of its own", ()
   assert.deepEqual(track.controls.map((k) => k.moves), [{ node: 5, setting: 1 }], "from outside the box");
 });
 
+test("a setting says that something moves it, a macro or an LFO, and only then", () => {
+  const w = new Writing(), kit = w.track("Drums", 1), box = plain(w, kit.track, "notes"), lfo = plain(w, kit.track, "lfo"), drive = w.node("song", "macro", { name: "Drive" });
+  w.cable(box, kit.mute); w.cable(drive, box, "decay", { amount: 1 }); const wobble = w.cable(lfo, box, "release", { amount: 1 });
+  const { now, did } = shown(w.song), moved = () => now().tracks[0]!.nodes[0]!.settings.filter((s) => s.moved).map((s) => [s.name, s.movedBy]);
+  assert.deepEqual(moved(), [["Decay", "Drive"], ["Release", undefined]]);
+  did({ set: wobble, field: "into", was: "release", now: "attack" });
+  assert.deepEqual(moved(), [["Attack", undefined], ["Decay", "Drive"]]);
+});
+
 test("two that play side by side in a Notes box are apart, and what they both go into isn't", () => {
   const w = new Writing(), bass = w.track("Bass", 1), notes = plain(w, bass.track, "notes"), one = plain(w, notes, "sampler"), two = plain(w, notes, "sampler"), filter = plain(w, notes, "filter"), drive = plain(w, bass.track, "compressor");
   w.cable(one, filter); const joined = w.cable(two, filter); w.cable(filter, notes, "out"); w.cable(notes, drive); w.cable(drive, bass.mute);

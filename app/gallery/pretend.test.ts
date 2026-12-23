@@ -430,20 +430,22 @@ test("a knob that's held in the Sound tab stays the same one when an agent takes
   assert.deepEqual(faults, []);
 });
 
-test("a Notes box has only its name in the Sound tab, and all its settings in its panel", async () => {
+test("a Notes box shows only the knobs that something moves in the Sound tab, and all of them in its panel", async () => {
   const { page, faults } = await gallery.open("view=Sound&pretend=boxes"), patch = page.locator(".patch"), panel = page.locator(".box-panel");
-  for (const [track, box] of [["Bass", "Notes box"], ["Drums", "Hats"]] as const) {
+  const steps = () => pretend(page, (p) => p.heard.flatMap((m) => (m.is === "edit" ? m.steps.map((s) => ("set" in s ? [(p.song.get(s.set as never) as unknown as { name: string }).name, s.field] : [])) : [])));
+  for (const [track, box, says, shown] of [["Bass", "Notes box", "11 settings", []], ["Drums", "Hats", "10 more", ["Decay"]], ["Drums", "Clap", "11 settings", []]] as const) {
     const row = page.getByRole("group", { name: `${track}: sound` });
     await row.getByRole("button", { name: new RegExp(`^${box}`) }).click();
-    assert.equal(await patch.getByRole("slider", { name: "Voices" }).count(), 0);
-    assert.equal(await row.getByRole("button", { name: /more settings/ }).count(), 0, "not in Sound's rows");
-    await patch.getByRole("button", { name: `11 more settings of ${box}`, exact: true }).click();
+    const node = patch.locator(".node", { has: page.getByRole("button", { name: box, exact: true }) }), more = node.getByRole("button", { name: `${says.replace("more", "more settings")} of ${box}`, exact: true });
+    assert.deepEqual([await node.getByRole("slider").evaluateAll((all) => all.map((e) => e.getAttribute("aria-label"))), await more.innerText()], [shown, says]);
+    assert.equal(await row.getByRole("button", { name: /settings/ }).count(), 0, "not in Sound's rows");
+    if (shown.length) await node.getByRole("slider", { name: "Decay" }).press("ArrowUp");
+    await more.click();
     assert.deepEqual([await panel.getAttribute("aria-label"), await panel.getByRole("slider").count()], [box, 11]);
-    await panel.getByRole("slider", { name: "Voices" }).press("ArrowUp");
     await page.keyboard.press("Escape");
     assert.equal(await patch.getByRole("button", { name: box, exact: true }).getAttribute("aria-pressed"), "true");
   }
-  const turned = await pretend(page, (p) => p.heard.flatMap((m) => (m.is === "edit" ? m.steps.map((s) => ("field" in s ? s.field : "")) : [])));
-  assert.deepEqual(turned, ["set.voices", "set.voices"]);
+  await page.waitForFunction(() => (window as unknown as Its).pretend.heard.some((m) => m.is === "edit"));
+  assert.deepEqual(await steps(), [["Hats", "set.decay"]], "it turns its own setting, not the first");
   assert.deepEqual(faults, []);
 });

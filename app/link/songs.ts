@@ -82,7 +82,7 @@ export function boxed() {
   for (const [i, name] of ["Kick", "Hats", "Clap"].entries()) {
     const box = plain(drums.track, "notes", { name }), sampler = plain(box, "sampler"), filter = plain(box, "filter", { set: { cutoff: 4000 }, ...(i === 2 && { on: false }) });
     w.cable(sampler, filter); w.cable(filter, box, "out"); w.cable(box, bus);
-    if (i === 1) { w.cable(energy, filter, "cutoff", { amount: 24 }); w.cable(energy, sampler, "tune", { amount: 2 }); }
+    if (i === 1) { w.cable(energy, filter, "cutoff", { amount: 24 }); w.cable(energy, sampler, "tune", { amount: 2 }); w.cable(energy, box, "decay", { amount: 1 }); }
   }
   w.cable(bus, drums.mute); main(drums.track);
   const notes = plain(bass.track, "notes"), saw = plain(notes, "sampler"), filter = plain(notes, "filter", { set: { cutoff: 420 } }), lfo = plain(notes, "lfo", { set: { depth: 40 } }), duck = plain(bass.track, "compressor");

@@ -7,7 +7,8 @@ export interface Clip { id?: string; name: string; beats: number; notes: Note[];
 /** A clip on the timeline, in beats. `into`: how far into its loop it starts, less than one loop. `waiting`: it isn't there
  *  yet, because someone's change that adds it hasn't landed. */
 export interface Placed { clip: Clip; from: number; beats: number; into?: number; waiting?: boolean }
-export interface Setting { name: string; value: number; live?: number; text: string; movedBy?: string }
+/** `movedBy`: a macro. `moved`: anything moves it, such as an LFO. */
+export interface Setting { name: string; value: number; live?: number; text: string; movedBy?: string; moved?: boolean }
 /** `holds`: it's a Notes box, and what's inside comes right after it. `inside`: the Notes box it's in, by its id.
  *  `apart`: no sound comes to it from the one before, such as a second saw beside the first. */
 export interface Node { id: string; name: string; settings: Setting[]; state?: string; progress?: number; holds?: boolean; inside?: string; apart?: boolean }

@@ -37,7 +37,8 @@ function BoxPanel({ track, node, act, take, onClose }: { track: Track; node: Nod
   );
 }
 
-/** The patch: sound goes left to right, and what controls it sits underneath. A Notes box has its knobs only in its panel: it has too many. `back`: from a box's panel, so the keyboard goes back to the box.
+/** The patch: sound goes left to right, and what controls it sits underneath. A Notes box has only the knobs that something moves, as
+ *  it has so many. The rest are in its panel. `back`: from a box's panel, so the keyboard goes back to the box.
  *  `shows`: another number each time the box was chosen from outside, so it may be out of sight. */
 function Patch({ song, track, act, box: chosen, back, shows, onBox }: { song: Song; track: Track; act: Act; box?: string; back: boolean; shows: number; onBox: (box: string, panel?: boolean) => void }) {
   const box = useRef<HTMLDivElement>(null), [cables, setCables] = useState<{ kind: "sound" | "control" | "trigger"; from: Point; to: Point; track?: number }[]>([]);
@@ -72,20 +73,21 @@ function Patch({ song, track, act, box: chosen, back, shows, onBox }: { song: So
     if (left < 0) lane.scrollLeft += left;
     else if (right > 0) lane.scrollLeft += Math.min(left, right);
   }, [shows]);
-  const knobs = (n: number, control: boolean) => (control ? track.controls : track.nodes)[n]!.settings.map((s, i) => (
-    <Knob key={s.name} size="small" name={s.name} value={s.value} live={s.live} text={s.text} onTurn={(v) => act.setting(track.id, n, i, v, control)} />));
+  // `i` is its place among all of the box's settings, also when some aren't here.
+  const knobs = (n: number, control: boolean) => { const { settings, holds } = (control ? track.controls : track.nodes)[n]!; return settings.flatMap((s, i) => (holds && !s.moved ? [] : [
+    <Knob key={s.name} size="small" name={s.name} value={s.value} live={s.live} text={s.text} onTurn={(v) => act.setting(track.id, n, i, v, control)} />])); };
   return (
     <div className="lane patch">
       <div className="inner" ref={box}>
         <svg className="cables" aria-hidden>{cables.map((k, i) => <Cable key={i} {...k} />)}</svg>
         <div className="chain">
-          {track.nodes.map((n, i) => (
+          {track.nodes.map((n, i) => { const here = knobs(i, false); return (
             <div key={n.id} className={"stack" + (n.holds && i ? " beside" : "")}>
-              <div data-part="chain"><Box name={n.name} selected={chosen === n.id} onPress={() => onBox(n.id)} onOpen={() => onBox(n.id, true)} track={track.colour} state={n.state} progress={n.progress} more={n.holds ? n.settings.length : undefined}>{!n.holds && n.settings.length > 0 && knobs(i, false)}</Box></div>
+              <div data-part="chain"><Box name={n.name} selected={chosen === n.id} onPress={() => onBox(n.id)} track={track.colour} state={n.state} progress={n.progress} more={n.settings.length - here.length} onOpen={() => onBox(n.id, true)}>{here.length > 0 && here}</Box></div>
               {track.controls.map((k, c) => k.moves.node === i && <div key={k.id} data-part="control"><Box name={k.name}>{knobs(c, true)}</Box></div>)}
               {trigger && i === listener && <div data-part="trigger"><Box name={`Listens to ${trigger.name}`} /></div>}
             </div>
-          ))}
+          ); })}
           <div data-part="chain"><Box name="Mixer" /></div>
         </div>
       </div>

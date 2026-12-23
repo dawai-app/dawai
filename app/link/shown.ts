@@ -204,7 +204,8 @@ export class Shown {
     const info = n && this.#nodes.get(n.is);
     if (!info) return [];
     const moved = new Map(this.#held.naming(n.id, "cable").flatMap((w) => { const by = w.to === n.id && this.#held.is(w.from, "node"); return by && by.is === "macro" && w.into ? [[w.into, by.name]] : []; }));
-    return info.settings.map((s) => ({ id: s.id, name: s.name, ...this.#reads(s, n.set), ...(moved.has(s.id) && { movedBy: moved.get(s.id) }) }));
+    const controlled = new Set(this.#held.naming(n.id, "cable").filter((w) => { const by = w.to === n.id && this.#held.is(w.from, "node"); return by && this.#nodes.get(by.is)?.gives === "control"; }).map((w) => w.into));
+    return info.settings.map((s) => ({ id: s.id, name: s.name, ...this.#reads(s, n.set), ...(moved.has(s.id) && { movedBy: moved.get(s.id) }), ...(controlled.has(s.id) && { moved: true }) }));
   }
 
   #reads(s: SettingInfo, set: Settings = {}) {
