@@ -11,16 +11,24 @@ Read [plan/README.md](plan/README.md) first. The plan files are the decisions: w
 
 **Before merging,** ask the coordinator for the merging turn, once the review is done, the yes is there, and only these steps are left. Merges go one at a time, so give the turn back when it's merged or can't be. The changelog worker doesn't need it.
 1. Bring the branch up to date with main.
-2. Run `./check full` on it. If that fails, it doesn't merge: give the turn back at once, and the builder fixes it outside the turn.
+2. Run `./check full` on it, here or [on GitHub](#the-full-check-on-github). If that fails, it doesn't merge: give the turn back at once, and the builder fixes it outside the turn.
 3. Check it has the yes it needs.
-4. `git fetch`, and look whether main moved during the check. If it did, start again from 1: GitHub won't refuse the merge for that.
+4. If the check ran on GitHub, see that it passed on exactly the commit you merge. Then `git fetch`, and look whether main moved during the check. If it did, start again from 1: GitHub won't refuse the merge for that.
 5. `gh pr merge <number> --squash --match-head-commit <the commit you checked>`.
 
 The pull request's title and description become the commit message, so keep them true to what's merging.
 
+### The full check on GitHub
+It leaves the Mac free, and takes about 13 minutes. A reviewer starts it, once, when the branch is pushed and joined with main. The tester starts the long runs the same way, with `deep` for `full`. Nothing starts by itself.
+- **Start:** `gh api -X POST repos/dawai-app/dawai/actions/workflows/checks.yml/dispatches -f ref=<branch> -f 'inputs[level]=full'`
+- **Result,** looked up by the commit's full number and never by the branch: `gh api "repos/dawai-app/dawai/actions/runs?head_sha=<commit>" -q '.workflow_runs[] | [.id, .name, .status, .conclusion] | @tsv'`. Only `completed success` is a pass. `gh run watch` and `gh pr checks` don't work with our key.
+- **What it said:** `gh api repos/dawai-app/dawai/actions/runs/<id>/jobs` gives the job's id, and `gh api --allow-escape-sequences repos/dawai-app/dawai/actions/jobs/<job>/logs` its output.
+- **Stop:** `gh api -X POST repos/dawai-app/dawai/actions/runs/<id>/cancel`. A newer run for the same branch stops the older one by itself.
+- **When GitHub is down, or the month's free minutes (about 2,000) are used up,** run `./check full` on the Mac. Nobody switches on paying for more.
+
 **A yes** is a comment on the pull request, `Yes: chief-architect <commit>`. It lasts until the files it was for change again.
 - **The owner:** plan/product.md, plan/architecture.md, plan/agents.md and plan/design/.
-- **The chief architect:** the core, plan/core.md, plan/song-format.md, plan/tools.md, plan/node-files.md, `check`, `checks/parts.json`, the limits, `.aaw/` and every AGENTS.md, except those about the app's look.
+- **The chief architect:** the core, plan/core.md, plan/song-format.md, plan/tools.md, plan/node-files.md, `check`, `checks/parts.json`, the limits, `.aaw/`, `.github/` and every AGENTS.md, except those about the app's look.
 - **A designer:** the app's screens. The chief designer for anything shared, and any AGENTS.md about the app's look.
 - **The Tester:** Mac sound and the window.
 
