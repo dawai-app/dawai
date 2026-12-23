@@ -164,5 +164,7 @@ test("the address for agents: asked for only when it's wanted, and only if dawai
   pretend.refusal = { wrong: "Something else is using dawai's address", fix: "Close it" };
   assert.deepEqual(await act.connect!(), { wrong: "Something else is using dawai’s address. Close it." });
   assert.deepEqual(said, [], "its panel says so");
+  pretend.key = "";
+  assert.equal(await act.connect!(), undefined, "without the key nobody could tell what to hide in it");
   assert.equal((await start(["edit", "play"])).act.connect, undefined);
 });
