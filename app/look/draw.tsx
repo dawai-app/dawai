@@ -19,7 +19,7 @@ const sizes = new ResizeObserver((all) => all.forEach(({ target }) => measure(ta
 
 const same = (a: readonly unknown[] | undefined, b: readonly unknown[]) => a?.length === b.length && b.every((v, i) => Object.is(v, a[i]));
 
-/** A canvas that fits its box. It looks on every frame whether to draw again, and says so with two lists:
+/** A canvas that fits its box. On every frame it looks whether to draw again. Two lists tell it when:
  *  - `moves`: only what's read while drawing that React doesn't know about. The playhead and the timeline's view are, and so
  *    is all that's kept in a ref or an object: a drag under way, where the pointer is. Leave out what comes from a render,
  *    because a new `draw` or `over` counts as well. (One that's the same function each time doesn't: list what it reads.)

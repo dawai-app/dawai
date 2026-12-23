@@ -75,7 +75,7 @@ export interface Over extends Listed {
   /** `line.view` and `line.bars()` can go in the list as they are. The size is in it already. */
   still?: { when: (p: LanePart) => readonly unknown[]; draw: (c: CanvasRenderingContext2D, w: number, h: number, p: LanePart) => void };
   moving?: (c: CanvasRenderingContext2D, w: number, h: number, p: LanePart) => void;
-  /** Whatever else `moving` reads that changes by itself: `now.meter`, or something of your own outside React. Without it that
+  /** Whatever else `moving` reads that changes by itself: `now.meter(track.id)()`, or something of your own outside React. Without it that
    *  stands still while paused. */
   moves?: (p: LanePart) => readonly unknown[];
 }

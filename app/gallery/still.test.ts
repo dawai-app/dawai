@@ -29,10 +29,16 @@ const inOneSecond = (page: Page) => page.evaluate(async () => {
 
 test("a paused window where nothing changes draws nothing for a second", { concurrency: true }, async (t) => {
   await Promise.all(["view=Song", "view=Clips&state=live", "view=Sound", "view=Song&state=full&open=t0"].map((ask) => t.test(ask, async () => {
-    const { page } = await gallery.own(ask);
+    const { page } = await gallery.own(ask), seek = async (beat: number) => { await page.evaluate((beat) => (window as unknown as { seek: (beat: number) => void }).seek(beat), beat); await frames(page); };
+    /** The furthest a meter's peak is above it. */
+    const above = () => page.locator(".level .slot").evaluateAll((all) => Math.max(...all.map((e) => { const s = (e as HTMLElement).style; return Number(s.getPropertyValue("--peak")) - Number(s.getPropertyValue("--now")); })));
+    await seek(80.02); // on a loud note, and then after it, so the peaks have something to fall from
+    await seek(80.9);
+    assert.ok(await above() > 0.2);
     await page.keyboard.press("Space");
     await page.getByRole("button", { name: "Play", exact: true }).waitFor();
     assert.deepEqual(await inOneSecond(page), {});
+    assert.equal(await above(), 0, "the peaks have come down");
     await gallery.done(page);
   })));
 });
