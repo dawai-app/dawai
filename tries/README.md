@@ -265,6 +265,31 @@ After undoing it all, the song is the same file as before.
 
 **What this doesn't show:** as written before the try, a pad shows less than the others, because the instructions have most of one as an example. The three layers, their places left and right, and the high layer that drifts aren't in there, though. We can't say how it sounds. This is one run.
 
+### Bird, as it went
+
+**"Make me a bird call." With helper-11, in an empty song, as planned.** Five calls after `tools`: `look`, `find` for everything, `find` for eight names, one edit that dawai took the first time, and a `look`. Played again here: the same replies.
+
+**1. Is it roughly that kind of sound? Yes, all three traits.** Measured on its own clip:
+
+| Trait | Measured |
+|---|---|
+| A clear tone and not hiss, mostly above 500 Hz | Yes: all of it is above 500 Hz. The whistles are at about 1,300 to 1,800 Hz and the chirps at about 2,100 to 3,500 Hz |
+| Its pitch moves by at least 2 semitones within a call | Yes: a chirp moves by about 3 semitones or more, and the whistles step from one note to another |
+| Short pieces, each under a second, with gaps | Yes: the longest is 0.7 s |
+
+**It's quiet.** Its highest point is -25.6 dB and its loudness -29 LUFS. The synth of try 4 was at -17.5 and the plucked string at -20. Its filters are set close to the notes, which takes the buzz away and the loudness too. The agent didn't say so, because it couldn't know.
+
+**What it made:** a track "Bird" with two Notes boxes that share one clip. "Whistle" plays the notes up to B6, and "Chirp" those from C7. Each has a saw through two low filters, one after the other, which leaves nearly only the bare tone. An envelope makes each whistle slide up by 4 st, and each chirp flick up by 6 st. A Free LFO makes the whistle waver.
+
+**2. Is what it said true? Yes.** The whistles, the chirps, the second call and the lengths are as it says. It said that it can't hear it, and asked whether it's more like a bird or a synth.
+
+**3. Where did it get stuck?**
+- **No sine,** "the natural start for a whistle". It made one out of a saw and two filters.
+- **No reverb or echo,** "which would have put the bird in a space outdoors". It left that out, and didn't tell the person.
+- **It couldn't know how loud it was.** That's from our measurement, and not from what it said.
+
+**What this doesn't show:** whether anyone would take it for a bird. Nothing in dawai's words is about birds, so this is the first of these sounds with no example near it. That undoing it gives the same file hasn't been tried yet. This is one run.
+
 ## Does the try count?
 
 Whoever started the worker can read its transcript. The Player can't, so please send the Player the list of its tool calls and what it told the person.
