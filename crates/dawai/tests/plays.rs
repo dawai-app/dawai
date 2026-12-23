@@ -284,6 +284,23 @@ fn a_new_signature_while_it_plays_moves_the_bars() {
     assert_eq!(place(&open), (2, 1.0));
 }
 
+#[test]
+fn new_bars_are_not_heard() {
+    let mut open = open(1);
+    let records = open.stage().song().records();
+    let signature = records.of(Kind::Signature).next().unwrap().0;
+    open.play().unwrap();
+    let mut other = a_new_one_with(open.stage().song());
+    other.play().unwrap();
+    assert!(played(&mut open, 10_000) == played(&mut other, 10_000));
+    // What rings goes on ringing, so it's still the same player.
+    let step = Step::set(signature, "top", 3);
+    open.edit(vec![step], person()).unwrap();
+    assert!(played(&mut open, 60_000) == played(&mut other, 60_000));
+    let apart = open.sounding().at.0 - open.stage().now().song.0;
+    assert!(apart.abs() <= 1, "{apart} ticks");
+}
+
 /// In samples, for the first test song at 91 beats a minute.
 fn beats(count: f64) -> usize {
     (count * 60.0 / 91.0 * f64::from(RATE)) as usize

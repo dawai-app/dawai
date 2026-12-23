@@ -112,7 +112,7 @@ struct Heard {
     away: VecDeque<(u64, Vec<(Id, Ticks, Ticks)>)>,
     /// Why what landed last can't be played.
     refused: Option<String>,
-    /// The song has other bars or another tempo than this, so it needs another player.
+    /// The song has another tempo than this, so for now it needs another player.
     starts_over: bool,
 }
 
@@ -306,14 +306,18 @@ impl OpenSong {
             return news;
         };
         let told = plan.and_then(|plan| {
-            if plan.time != heard.time {
-                // The stage has changed its bars and tempo already, and only a new player is in step with that.
+            if !plan.time.has_the_tempo_of(&heard.time) {
+                // The stage has changed its tempo already, and only a new player is in step with that.
                 heard.starts_over = true;
                 return Ok(None);
             }
             // In the player's own count. What the nodes delay isn't in it, and the engine allows for that.
             let at = (from - heard.since) * i64::from(heard.rate) / i64::from(RATE);
-            heard.remote.change(plan, When::At(at), &[]).map(Some)
+            // It can have other bars. Those don't sound, so they count at once.
+            let time = plan.time.clone();
+            let number = heard.remote.change(plan, When::At(at), &[])?;
+            heard.time = time;
+            Ok(Some(number))
         });
         match told {
             Ok(None) => {}
@@ -327,8 +331,11 @@ impl OpenSong {
         true
     }
 
-    /// Another player from the same place, if the song has got other bars or another tempo. The one
-    /// before plays on while this one is made, some 20 ms, so that bit is heard twice.
+    /// Another player from the same place, if the song has got another tempo. The one before plays on while this one is
+    /// made, some 20 ms, so that bit is heard twice. And its echoes and ringing notes are cut.
+    ///
+    /// **A stopgap that #97 takes out** once the stage runs ahead of the sound. Then the same player goes on at the new
+    /// tempo. Build nothing on it.
     fn start_over(&mut self) -> bool {
         let Some(heard) = &mut self.heard else {
             return false;

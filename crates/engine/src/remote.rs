@@ -205,7 +205,7 @@ impl Remote {
                 When::Now => None,
                 When::At(at) => Some(at),
             },
-            tempo: time != self.time,
+            tempo: !time.has_the_tempo_of(&self.time),
             afresh: afresh.to_vec(),
             places: ready.latenesses.iter().map(room).collect(),
             spare: Spare::new(ready.most),
