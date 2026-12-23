@@ -18,18 +18,18 @@ mod common;
 /// What happened, to be sure the sessions really did everything.
 type Counts = BTreeMap<&'static str, u64>;
 
-/// How many sessions `./check quick` has. Together they try everything.
-const QUICK: u64 = 40;
+/// Enough to have tried everything, whichever seed they start from. With fewer, that's luck, so it isn't asked.
+const FULL: u64 = 200;
 
 #[test]
 fn every_song_can_be_played_and_nothing_old_is_left_in_it() {
-    sessions(QUICK);
+    sessions(40);
 }
 
 #[test]
 #[ignore = "checks/full/tests-in-full runs it"]
 fn every_song_can_be_played_and_nothing_old_is_left_in_it_in_full() {
-    sessions(200);
+    sessions(FULL);
 }
 
 fn sessions(usual: u64) {
@@ -67,7 +67,7 @@ fn sessions(usual: u64) {
     for (what, n) in &total {
         println!("{n:10}  {what}");
     }
-    if first == 1 && end > QUICK {
+    if end - first >= FULL {
         for what in [
             "undone",
             "something came back",

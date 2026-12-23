@@ -33,8 +33,9 @@ fn matters(landed: &Landed) -> bool {
 /// How often each way of landing something had notes or points in it.
 type Counts = BTreeMap<&'static str, u64>;
 
+/// Enough to have tried everything, whichever seed they start from. With fewer, that's luck, so it isn't asked.
 /// `checks/deep/song-open-random-sessions` runs many more.
-const QUICK: u64 = 2;
+const FULL: u64 = 10;
 
 fn session(seed: u64, counts: &mut Counts) {
     let mut dice = Dice::new(seed.wrapping_mul(0xd1342543de82ef95));
@@ -114,14 +115,13 @@ fn session(seed: u64, counts: &mut Counts) {
 
 #[test]
 fn whatever_makes_something_land_the_translator_is_told() {
-    // Together these two try everything, and notice when any of it isn't told.
-    sessions(6, QUICK);
+    sessions(6, 2);
 }
 
 #[test]
 #[ignore = "checks/full/tests-in-full runs it"]
 fn whatever_makes_something_land_the_translator_is_told_in_full() {
-    sessions(1, 10);
+    sessions(1, FULL);
 }
 
 fn sessions(from: u64, usual: u64) {
@@ -137,7 +137,7 @@ fn sessions(from: u64, usual: u64) {
         session(seed, &mut counts);
     }
     println!("{counts:?}");
-    if first == from && sessions >= QUICK {
+    if sessions >= FULL {
         for way in [
             "an edit",
             "an undo",

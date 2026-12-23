@@ -15,6 +15,12 @@ mod common;
 /// What happened, to be sure the sessions really did everything.
 type Counts = BTreeMap<String, u64>;
 
+/// Enough to have tried everything, whichever seed they start from. With fewer, that's luck, so it isn't asked.
+const FULL: u64 = 500;
+
+/// How many ways there are to be refused.
+const WAYS: usize = 32;
+
 #[test]
 fn undo_returns_exactly_what_was_there() {
     sessions(100);
@@ -23,7 +29,7 @@ fn undo_returns_exactly_what_was_there() {
 #[test]
 #[ignore = "checks/full/tests-in-full runs it"]
 fn undo_returns_exactly_what_was_there_in_full() {
-    sessions(500);
+    sessions(FULL);
 }
 
 fn sessions(usual: u64) {
@@ -61,13 +67,14 @@ fn sessions(usual: u64) {
     for (what, n) in &total {
         println!("{n:10}  {what}");
     }
-    if end - first >= 100 {
+    let ways = total.keys().filter(|k| k.starts_with("refused: ")).count();
+    assert!(ways <= WAYS, "there's a new way to be wrong: change WAYS");
+    if end - first >= FULL {
         let seen = |what: &str| total.keys().any(|k| k.starts_with(what));
         for kind in KINDS {
             assert!(seen(&format!("made a {}", kind.name)) || kind.kind == Kind::Song);
         }
-        let ways = total.keys().filter(|k| k.starts_with("refused: ")).count();
-        assert_eq!(ways, 32, "every way to be wrong was tried");
+        assert_eq!(ways, WAYS, "every way to be wrong was tried");
         for what in [
             "undone",
             "cleared up a send",
@@ -83,7 +90,7 @@ fn sessions(usual: u64) {
         ] {
             assert!(total.contains_key(what), "no session had: {what}");
         }
-        // Too rare to ask of a few hundred.
+        // Too rare to ask of so few.
         let rare = "undo refused: it wouldn't be valid";
         assert!(end - first < 10_000 || total.contains_key(rare), "{rare}");
     }
