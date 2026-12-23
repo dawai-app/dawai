@@ -29,6 +29,23 @@ pub enum Moves {
     Steps,
 }
 
+/// How loud it's been, in dB, where 0 is the most a device can play. `None` is silent.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Loudness {
+    /// What the song is turned down by.
+    pub level: f32,
+    pub is_muted: bool,
+    /// The song at its loudest, before anything is done to it. Over 0 it's held to 0 first.
+    pub song: Option<f32>,
+    /// The loudest the device was given, or would have been if it weren't muted. What nobody pressed Play for in the window
+    /// isn't in it.
+    pub would_be: Option<f32>,
+    /// The loudest the device was given.
+    pub given: Option<f32>,
+    /// As `would_be`, since it last began to play, jumped or had another rate: in each tenth of the first two seconds.
+    pub after_play: Vec<Option<f32>>,
+}
+
 impl Moves {
     /// Why nothing would be heard now if a person pressed Play, for whoever starts dawai to read. Nothing if it would be.
     /// Tests that move the clock themselves expect no sound.
@@ -133,10 +150,7 @@ pub struct Health {
     pub longest_wait: Option<f64>,
     /// How often memory was reserved on the audio thread.
     pub memory_reserved: Option<u64>,
-    /// How far below the song's own level the device gets it, in dB. `Some(None)` is muted.
-    pub level: Option<Option<f32>>,
-    /// The loudest the song was so far, in dB, before that. Over 0 it's held to 0 first.
-    pub loudest: Option<f32>,
+    pub sound: Option<Loudness>,
 }
 
 impl OpenSong {
@@ -533,8 +547,22 @@ impl OpenSong {
             overloads: numbers.and_then(|n| Some(n.overloads?.saturating_sub(n.early_overloads?))),
             longest_wait: numbers.and_then(|n| n.longest).map(part),
             memory_reserved: numbers.and_then(|n| n.memory),
-            level: speakers.map(Speakers::level),
-            loudest: numbers.map(|n| 20.0 * n.song.log10()),
+            sound: speakers.map(Loudness::of),
+        }
+    }
+}
+
+impl Loudness {
+    fn of(speakers: &Speakers) -> Loudness {
+        let numbers = speakers.numbers();
+        let db = |x: f32| (x > 0.0).then(|| 20.0 * x.log10());
+        Loudness {
+            level: speakers.level(),
+            is_muted: speakers.is_muted(),
+            song: db(numbers.song),
+            would_be: db(numbers.would),
+            given: db(numbers.out),
+            after_play: numbers.after_play.map(db).to_vec(),
         }
     }
 }
