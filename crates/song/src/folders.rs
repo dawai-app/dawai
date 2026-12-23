@@ -51,6 +51,12 @@ pub fn take(file: &Path) -> Result<File, NotTaken> {
     if file.is_symlink() {
         return Err(NotTaken::IsALink);
     }
+    // Opening a pipe would wait for ever.
+    if fs::symlink_metadata(file).is_ok_and(|there| !there.is_file()) {
+        let name = file.file_name().unwrap_or_default().to_string_lossy();
+        let why = format!("{name} isn't a file");
+        return Err(NotTaken::Failed(io::Error::other(why)));
+    }
     let open = File::options()
         .create(true)
         .truncate(false) // someone else may be using it
