@@ -13,10 +13,11 @@ struct Opened {
     keeper: Song,
 }
 
-const LOUD: Out = Out::Aloud {
+const LOUD: Out = Out {
     db: 0.0,
     rises: Duration::ZERO,
     eases: Duration::ZERO,
+    muted: false,
 };
 const A: Device = Device {
     id: 1,
@@ -236,7 +237,7 @@ fn stopping_while_it_settles_is_silent_at_once() {
 
 #[test]
 fn waiting_reserves_no_memory() {
-    let it = opened(Out::Muted, 48_000);
+    let it = opened(Out::MUTED, 48_000);
     for _ in 0..200 {
         it.device.ask(128, 2);
     }

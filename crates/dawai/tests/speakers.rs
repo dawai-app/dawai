@@ -15,10 +15,11 @@ const RATE: u32 = 48_000;
 const TICKS_A_SECOND: i64 = 1_456;
 /// The stage says where the next tick is, so it can be this many samples ahead.
 const TICK: i64 = 33;
-const LOUD: Out = Out::Aloud {
+const LOUD: Out = Out {
     db: 0.0,
     rises: Duration::ZERO,
     eases: Duration::ZERO,
+    muted: false,
 };
 
 /// By the real clock, so it only asks for what comes sooner or later on a busy computer too.
@@ -129,7 +130,7 @@ fn an_agents_play_is_never_heard_by_itself() {
 
 #[test]
 fn started_muted_even_a_persons_play_is_silent_and_it_says_so() {
-    let (device, mut open) = open(Out::Muted);
+    let (device, mut open) = open(Out::MUTED);
     open.play_aloud().unwrap();
     assert!(!open.sounding().is_heard);
     assert!(silent(&ask(&device, 20_000)));
@@ -261,9 +262,12 @@ fn how_it_goes_can_be_read_while_it_plays() {
     assert_eq!(health.overloads, None, "this device doesn't tell");
     assert!(health.longest_wait.is_some_and(|part| part > 0.0));
     assert_eq!(health.memory_reserved, Some(0));
-    assert_eq!(health.level, Some(Some(0.0)));
-    let loudest = health.loudest.unwrap();
-    assert!(loudest.is_finite() && loudest < 0.0, "{loudest} dB");
+    let sound = health.sound.unwrap();
+    assert_eq!((sound.level, sound.is_muted), (0.0, false));
+    assert!(sound.song.is_some_and(|db| db < 0.0));
+    // An agent played it.
+    assert_eq!((sound.would_be, sound.given), (None, None));
+    assert_eq!(sound.after_play, [None; 20]);
     assert!(matches!(
         health.device,
         Some(State::Playing(_) | State::Starting(_))
@@ -310,7 +314,7 @@ fn a_minute_after_a_pause_the_device_is_closed_and_play_opens_it_again() {
 fn whoever_starts_it_is_told_if_nothing_can_be_heard() {
     let device = Pretend::with(1, RATE);
     assert_eq!(speakers(&device, LOUD).silent_because(), None);
-    let muted = speakers(&device, Out::Muted).silent_because().unwrap();
+    let muted = speakers(&device, Out::MUTED).silent_because().unwrap();
     assert!(muted.contains("--muted"), "{muted}");
     device.world().refuses = Some("It's in use");
     let refused = speakers(&device, LOUD).silent_because().unwrap();
@@ -365,15 +369,20 @@ fn usual() -> Out {
 #[test]
 fn started_without_a_word_about_it_the_song_is_heard_24_db_quieter() {
     let (device, mut open) = open(usual());
-    assert_eq!(open.how_are_you().level, Some(Some(-24.0)));
+    assert_eq!(open.how_are_you().sound.unwrap().level, -24.0);
     let song = rendered(&mut open);
     open.play_aloud().unwrap();
-    let heard = ask(&device, 60_000);
-    assert!(!silent(&heard));
+    // The first second is quieter still, and a silent moment in it doesn't count.
+    let heard = ask(&device, 150_000);
+    assert!(!silent(&heard[..5_000]) && !silent(&heard[100_000..]));
     for (i, (heard, song)) in heard.iter().zip(&song).enumerate() {
         for (heard, song) in heard.iter().zip(song) {
-            let off = heard - song * 0.063_096;
-            assert!(off.abs() < 0.000_01, "{heard} for {song} at {i}");
+            let whole = song * 0.063_096;
+            assert!(heard.abs() <= whole.abs() + 0.000_01, "{heard} at {i}");
+            assert!(
+                i < 100_000 || (heard - whole).abs() < 0.000_01,
+                "{heard} at {i}"
+            );
         }
     }
 }
@@ -392,11 +401,38 @@ fn not_even_a_node_thats_60_db_too_loud_gets_over_that() {
         let start = engine::Start::at(Ticks(0));
         let (player, _remote) = engine::Player::new(ready, start).unwrap();
         speakers.play(player, RATE, true).unwrap();
-        let heard = ask(&device, 2_000);
+        let heard = ask(&device, 50_000);
         let loudest = heard
             .as_flattened()
             .iter()
             .fold(0f32, |most, x| most.max(x.abs()));
         assert!((0.063..=0.063_096).contains(&loudest), "{loudest}");
     }
+}
+
+#[test]
+fn a_pause_in_the_first_second_goes_on_from_there_and_later_plays_are_whole() {
+    let (device, mut open) = open(Out {
+        muted: true,
+        ..usual()
+    });
+    // The loudest of the first tenth, which is always the same note.
+    let mut plays = |open: &mut OpenSong, samples: usize| {
+        open.jump(Ticks(0)).unwrap();
+        open.play_aloud().unwrap();
+        assert!(silent(&ask(&device, samples)));
+        let loudest = open.how_are_you().sound.unwrap().after_play[0].unwrap();
+        open.pause().unwrap();
+        ask(&device, 10 * RATE as usize); // what still rings
+        loudest
+    };
+    let first = plays(&mut open, 9_600);
+    let second = plays(&mut open, 96_000);
+    let third = plays(&mut open, 9_600);
+    let fourth = plays(&mut open, 9_600);
+    assert!(
+        first + 3.0 < second && second < third + 0.01,
+        "{first}, {second}, {third}"
+    );
+    assert!((third - fourth).abs() < 0.01, "{third}, {fourth}");
 }

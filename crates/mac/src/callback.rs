@@ -19,52 +19,46 @@ const EVEN: Duration = Duration::from_millis(250);
 /// A device that never runs evenly gets the song anyway, after this much silence.
 const LONGEST: Duration = Duration::from_secs(2);
 
-/// What the device is given.
+/// What the device is given: the song, for everyone in the room to hear, if it was handed over to be heard.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Out {
-    /// Silence. The song plays and is measured all the same.
-    Muted,
-    /// The song, for everyone in the room to hear, if it was handed over to be heard. 0 dB is the level it was made at, and
-    /// below that is quieter. It's never made louder, and whatever is over what a device can play is held there first.
-    ///
-    /// It takes `rises` to get there, each time a device is opened, and at least 5 ms. A song that hasn't begun yet waits
-    /// for the device in silence, and it gets louder during that. So with a short `rises` the song begins whole.
-    ///
+pub struct Out {
+    /// How far from the song's own level, which is 0. Below that is quieter. It's never made louder, and whatever is over
+    /// what a device can play is held there first.
+    pub db: f32,
+    /// It takes this long to get there, each time a device is opened, and at least 5 ms. A song that hasn't begun yet waits
+    /// for the device in silence, and it gets louder during that. So if this is short, the song begins whole.
+    pub rises: Duration,
     /// Nobody knows how loud a device is turned up before they hear it. So the first sound that's heard on one begins 20 dB
-    /// below that, and takes `eases` to get up to it. Only what can be heard counts, and only another device does it again.
-    /// With no time at all, it doesn't.
-    Aloud {
-        db: f32,
-        rises: Duration,
-        eases: Duration,
-    },
+    /// below that, and takes this long to get up to it. Only what can be heard counts, and only another device does it
+    /// again. With no time at all, it doesn't.
+    pub eases: Duration,
+    /// The device gets silence. That's the very last step: up to there everything is as if it were heard, and is measured.
+    pub muted: bool,
 }
 
 impl Out {
-    /// What the song is multiplied by.
-    fn level(self) -> f32 {
-        match self {
-            Out::Aloud { db, .. } if db <= 0.0 => 10_f32.powf(db / 20.0),
-            Out::Aloud { db, .. } if db > 0.0 => 1.0,
-            _ => 0.0, // muted, or not a number
-        }
-    }
+    /// Silence, at the song's own level before that.
+    pub const MUTED: Out = Out {
+        db: 0.0,
+        rises: Duration::ZERO,
+        eases: Duration::ZERO,
+        muted: true,
+    };
 
-    fn rises(self) -> Duration {
-        match self {
-            Out::Aloud { rises, .. } => rises.max(RISES),
-            Out::Muted => RISES,
+    /// What the song is multiplied by. Nothing, if it isn't a number.
+    fn level(self) -> f32 {
+        match self.db {
+            db if db.is_nan() => 0.0,
+            db => 10_f32.powf(db.min(0.0) / 20.0),
         }
     }
 
     /// Which part of the way up each heard sample is.
     fn eases(self, rate: u32) -> f64 {
-        match self {
-            Out::Aloud { eases, .. } if !eases.is_zero() => {
-                1.0 / (eases.as_secs_f64() * rate as f64)
-            }
-            _ => 1.0,
+        if self.eases.is_zero() {
+            return 1.0;
         }
+        1.0 / (self.eases.as_secs_f64() * rate as f64)
     }
 }
 
@@ -197,7 +191,7 @@ impl Callback {
             home,
             out,
             level: 0.0,
-            rises: each(out.rises()),
+            rises: each(out.rises.max(RISES)),
             falls: each(FALLS),
             eases: out.eases(rate),
             device: id,
@@ -260,26 +254,34 @@ impl Callback {
             }
         }
         self.counts.plays(song_plays);
-        let mut song = 0.0;
+        let (mut song, mut would) = (0.0, 0.0);
         for piece in to.chunks_mut(PIECE * channels).filter(|_| song_plays) {
             let sound = &mut self.sound[..piece.len() / channels];
             let heard = &mut self.heard[..sound.len()];
+            let begun = voice.begun();
             voice.fill(self.rate, sound, heard, &mut self.spare[..]);
             song = loudest(sound.as_flattened(), song);
-            if self.out != Out::Muted {
-                for (to, sides) in piece.chunks_exact_mut(channels).zip(&*heard) {
-                    self.level = match hush {
-                        true => (self.level - self.falls).max(0.0),
-                        false => (self.level + self.rises).min(most),
-                    };
-                    let sides = sides.map(held);
-                    let level = self.level * voice.ease.next(self.device, self.eases, sides);
-                    let [left, right] = sides.map(|x| x * level);
-                    match to {
-                        [one] => *one = (left + right) / 2.0,
-                        [l, r, ..] => (*l, *r) = (left, right),
-                        [] => {}
-                    }
+            for (n, sides) in heard.iter_mut().enumerate() {
+                self.level = match hush {
+                    true => (self.level - self.falls).max(0.0),
+                    false => (self.level + self.rises).min(most),
+                };
+                let whole = sides.map(held);
+                let level = self.level * voice.ease.next(self.device, self.eases, whole);
+                *sides = whole.map(|x| x * level);
+                self.counts.after_play(begun + n as i64, self.rate, *sides);
+            }
+            would = loudest(heard.as_flattened(), would);
+            // The very last step, so whatever is measured above is what would be heard.
+            if self.out.muted {
+                continue;
+            }
+            for (to, sides) in piece.chunks_exact_mut(channels).zip(&*heard) {
+                let [left, right] = *sides;
+                match to {
+                    [one] => *one = (left + right) / 2.0,
+                    [l, r, ..] => (*l, *r) = (left, right),
+                    [] => {}
                 }
             }
         }
@@ -292,6 +294,7 @@ impl Callback {
             dropout: dropout == Some(true),
             early,
             song,
+            would,
             // Read from the device's own memory, so it's what goes out.
             out: loudest(to, 0.0),
             memory: kit::CountMemory::uses() - memory,
@@ -316,7 +319,7 @@ fn loudest(sound: &[f32], so_far: f32) -> f32 {
 
 #[cfg(test)]
 mod tests {
-    use super::held;
+    use super::{Ease, held};
 
     /// The engine stops what isn't a number or is endless, so no song can bring one here. This is for when it doesn't.
     #[test]
@@ -333,5 +336,46 @@ mod tests {
         ] {
             assert_eq!(held(gives), heard);
         }
+    }
+
+    const HALF: f64 = 0.5;
+    const QUIET: [f32; 2] = [0.0, 0.000_005];
+    const SOUND: [f32; 2] = [0.0, -0.1];
+
+    #[track_caller]
+    fn near(x: f32, wanted: f32) {
+        assert!((x - wanted).abs() < 0.000_1, "{x}, not {wanted}");
+    }
+
+    #[test]
+    fn it_rises_evenly_from_20_db_below_once_somebody_hears_something() {
+        let mut ease = Ease::default();
+        for _ in 0..10 {
+            ease.next(1, HALF, QUIET);
+        }
+        near(ease.next(1, HALF, SOUND), 0.1);
+        for _ in 0..10 {
+            ease.next(1, HALF, QUIET);
+        }
+        near(ease.next(1, HALF, SOUND), 0.316_23);
+        for _ in 0..3 {
+            assert_eq!(ease.next(1, HALF, SOUND), 1.0);
+        }
+    }
+
+    #[test]
+    fn only_a_device_that_was_heard_last_is_known() {
+        let mut ease = Ease::default();
+        (0..3).for_each(|_| drop(ease.next(1, HALF, SOUND)));
+        // Nothing was heard on the second one, so the first is still known.
+        ease.next(2, HALF, QUIET);
+        assert_eq!(ease.next(1, HALF, SOUND), 1.0);
+        near(ease.next(2, HALF, SOUND), 0.1);
+        near(ease.next(1, HALF, SOUND), 0.1);
+    }
+
+    #[test]
+    fn without_any_time_it_never_rises() {
+        assert_eq!(Ease::default().next(1, 1.0, SOUND), 1.0);
     }
 }

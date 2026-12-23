@@ -32,10 +32,11 @@ fn open(out: Out) -> Open {
     }
 }
 
-const LOUD: Out = Out::Aloud {
+const LOUD: Out = Out {
     db: 0.0,
     rises: std::time::Duration::ZERO,
     eases: std::time::Duration::ZERO,
+    muted: false,
 };
 
 fn at(beat: i64) -> Start {
@@ -157,7 +158,7 @@ fn after_one_that_was_heard_a_muted_one_is_silent() {
 
 #[test]
 fn a_muted_device_never_gives_anything_however_its_played() {
-    let mut it = open(Out::Muted);
+    let mut it = open(Out::MUTED);
     it.play(0, true);
     assert!(it.ask(5_000).iter().all(|x| *x == [0.0; 2]));
     assert_eq!(it.counts.numbers().out, 0.0);
@@ -336,5 +337,116 @@ fn jumps_right_after_each_other_never_cut_anything_off() {
             heard[new - 500..] == song[all - 500..],
             "it ends with the last"
         );
+    }
+}
+
+/// As dawai starts, but at the song's own level.
+const EASES: Out = Out {
+    eases: std::time::Duration::from_secs(1),
+    ..LOUD
+};
+
+/// The right side of the song is steady, so it shows the level alone.
+#[track_caller]
+fn level_is(sound: [f32; 2], part: f64) {
+    let (level, wanted) = (sound[1] / RIGHT, 10_f64.powf(part - 1.0) as f32);
+    assert!((level - wanted).abs() < 0.001, "{level}, not {wanted}");
+}
+
+#[test]
+fn the_first_play_begins_20_db_lower_and_is_at_its_level_after_a_second() {
+    let mut it = open(EASES);
+    it.play(3, true);
+    let heard = it.ask(60_000);
+    for i in [0, 12_000, 24_000, 36_000, 47_000] {
+        level_is(heard[i], i as f64 / 48_000.0);
+    }
+    let steps = heard[..48_000].windows(2).map(|x| x[1][1] / x[0][1]);
+    assert!(steps.fold(0.0, f32::max) < 1.000_1, "it's even");
+    let song = rendered(3, 60_000);
+    assert!(heard[48_002..] == song[48_002..]);
+    // The next one is whole.
+    it.play(5, true);
+    it.ask(300);
+    let song = rendered(5, 3_000);
+    assert!(it.ask(1_000) == song[300..1_300]);
+    // And the first on the same device once that was closed.
+    let mut silent = common::song(0.0);
+    silent.tracks[0].nodes[0].on = false;
+    let (player, _remote) = Player::new(Ready::new(silent, RATE).unwrap(), at(0)).unwrap();
+    it.song.hands.play(player, RATE, true).unwrap();
+    it.ask(1_000);
+    it.song.hands.rest();
+    it.song.look_after();
+    it.ask(61 * RATE as usize);
+    it.song.look_after();
+    assert!(!it.device.is_playing());
+    it.play(6, true);
+    it.song.look_after();
+    it.ask(12_000);
+    let song = rendered(6, 1_000);
+    assert!(it.ask(1_000) == song[..]);
+}
+
+#[test]
+fn a_jump_in_the_middle_of_that_second_goes_on_from_there() {
+    let mut it = open(EASES);
+    it.play(0, true);
+    it.ask(24_000);
+    it.play(3, true);
+    level_is(it.ask(300)[299], 24_299.0 / 48_000.0);
+    it.ask(23_800);
+    assert!(it.ask(100).iter().all(|x| x[1] == RIGHT));
+}
+
+#[test]
+fn what_nobody_hears_uses_nothing_of_that_second_up() {
+    let mut it = open(EASES);
+    it.play(0, false);
+    assert!(it.ask(96_000).iter().all(|x| *x == [0.0; 2]));
+    it.song.now.as_ref().unwrap().heard.let_it_be_heard();
+    let heard = it.ask(48_500);
+    level_is(heard[300], 300.0 / 48_000.0);
+    assert!(heard[48_300..].iter().all(|x| x[1] == RIGHT));
+}
+
+#[test]
+fn another_device_rises_again_and_another_rate_doesnt() {
+    let mut it = open(EASES);
+    it.play(0, true);
+    it.ask(50_000);
+    for (id, rate, part) in [(1, 44_100, 1.0), (2, 44_100, 0.0), (2, 48_000, 1.0)] {
+        it.device.switch(id, rate);
+        it.song.look();
+        assert!(it.ask(rate as usize / 4).iter().all(|x| *x == [0.0; 2]));
+        let heard = it.ask(300);
+        // It fades in for 5 ms if it goes on.
+        level_is(heard[299], if part == 1.0 { 1.0 } else { 299.0 / 44_100.0 });
+        it.ask(50_000);
+    }
+}
+
+#[test]
+fn muted_is_the_very_last_step_so_what_would_be_heard_is_measured() {
+    let level = 0.063_096 * 0.25;
+    for aloud in [true, false] {
+        let mut it = open(Out {
+            db: -24.0,
+            muted: true,
+            ..EASES
+        });
+        for first in [true, false] {
+            it.play(0, aloud);
+            assert!(it.ask(100_000).iter().all(|x| *x == [0.0; 2]));
+            let n = it.counts.numbers();
+            assert_eq!(n.out, 0.0);
+            for (i, tenth) in n.after_play.into_iter().enumerate() {
+                let part = if first { (i as f32 + 1.0) / 10.0 } else { 1.0 };
+                let wanted = 10_f32.powf(part.min(1.0) - 1.0) * level;
+                let wanted = if aloud { wanted } else { 0.0 };
+                assert!((tenth - wanted).abs() < 0.02 * level, "{tenth} in {i}");
+            }
+            assert!((n.would - if aloud { level } else { 0.0 }).abs() < 0.000_1);
+        }
     }
 }

@@ -48,10 +48,11 @@ mod place {
 
 /// It takes a second to get this loud.
 pub const fn aloud(db: f32) -> Out {
-    Out::Aloud {
+    Out {
         db,
         rises: Duration::from_secs(1),
         eases: Duration::ZERO,
+        muted: false,
     }
 }
 /// As loud as the song is.

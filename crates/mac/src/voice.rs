@@ -235,6 +235,11 @@ impl Voice {
         self.now.as_ref().is_some_and(|now| now.has_begun())
     }
 
+    /// How many samples of what plays now the device has been given.
+    pub fn begun(&self) -> i64 {
+        self.now.as_ref().map_or(0, |now| now.heard.load(Relaxed))
+    }
+
     /// The next part of it, if it [`plays`](Voice::plays): its own sound, and in `heard` what may be heard of it, with the end of the one before. Both are
     /// as long as each other, and `spare` at least that long.
     pub fn fill(

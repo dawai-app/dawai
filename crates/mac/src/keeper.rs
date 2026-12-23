@@ -189,7 +189,7 @@ impl<D: Devices> Keeper<D> {
     /// From then on nothing is heard, and `look` isn't needed any more.
     pub fn hush(&mut self) -> bool {
         self.hush.asked.store(true, Relaxed);
-        let heard = self.out != Out::Muted && self.open.is_some();
+        let heard = !self.out.muted && self.open.is_some();
         !heard || self.hush.done.load(Relaxed)
     }
 

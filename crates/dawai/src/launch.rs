@@ -37,13 +37,11 @@ impl Launch {
     /// What the sound device is given. It gets this loud during the silence before the
     /// first beat, so that's whole. Only the first second that's heard on a device is quieter.
     pub fn out(&self) -> Out {
-        match self.muted {
-            true => Out::Muted,
-            false => Out::Aloud {
-                db: self.db,
-                rises: Duration::ZERO,
-                eases: Duration::from_secs(1),
-            },
+        Out {
+            db: self.db,
+            rises: Duration::ZERO,
+            eases: Duration::from_secs(1),
+            muted: self.muted,
         }
     }
 
@@ -229,14 +227,31 @@ mod tests {
         ] {
             let launch = read(&words).expect("it's right");
             let (rises, eases) = (Duration::ZERO, Duration::from_secs(1));
-            assert_eq!(launch.out(), Out::Aloud { db, rises, eases });
+            assert_eq!(
+                launch.out(),
+                Out {
+                    db,
+                    rises,
+                    eases,
+                    muted: false
+                }
+            );
             let quieter = launch.quieter();
             assert_eq!(quieter.is_some(), says.is_some(), "{quieter:?}");
             let said = quieter.unwrap_or_default();
             assert!(said.ends_with(&says.map_or(String::new(), |word| format!("{word}."))));
         }
         let muted = read(&format!("{rest} --muted")).expect("it's right");
-        assert_eq!((muted.out(), muted.quieter()), (Out::Muted, None));
+        assert_eq!(muted.quieter(), None);
+        // Up to the last step it's the same as what the owner hears.
+        let usual = read(rest).expect("it's right").out();
+        assert_eq!(
+            muted.out(),
+            Out {
+                muted: true,
+                ..usual
+            }
+        );
     }
 
     #[test]
