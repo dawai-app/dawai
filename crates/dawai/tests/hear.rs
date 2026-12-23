@@ -233,16 +233,26 @@ fn a_filter_that_opens_more_slowly_is_told_apart_by_one_note() {
         {"connect": "synth/envelope", "to": "synth/filter.cutoff", "by": "+36 st"}
     ]});
     desk.with_call(steps, edit).unwrap();
+    // When it's brightest, in milliseconds. It's 0 for one that's brightest as it starts, or stays the same.
     let brightest = |desk: &mut Desk| {
         let said = desk.hears(json!({"what": ["synth"], "note": "C3 4 v100"}));
-        assert!(said.contains("\nIts pitch is C3"), "{said}");
-        let line = said
+        let pitch = said.lines().find(|line| line.starts_with("Its pitch is "));
+        assert!(pitch.is_some_and(|line| line.contains("C3")), "{said}");
+        println!("{}", line(&said, "Synth"));
+        let moves = said
             .lines()
-            .find(|line| line.starts_with("Its brightness: "));
-        let line = line.unwrap_or_else(|| panic!("{said}"));
-        let at = line.split("brightest, ").nth(1).unwrap();
-        let (at, _) = at.split_once(" in, and ").unwrap();
-        let (number, unit) = at.split_once(' ').unwrap();
+            .find(|line| line.starts_with("Its brightness "));
+        let moves = moves.unwrap_or_else(|| panic!("{said}"));
+        println!("{moves}");
+        let Some((_, at)) = moves.split_once(" at its brightest, ") else {
+            return 0.0;
+        };
+        let (number, unit) = at
+            .split_once(" in, and ")
+            .unwrap()
+            .0
+            .split_once(' ')
+            .unwrap();
         let number: f64 = number.parse().unwrap();
         if unit == "s" {
             number * 1_000.0
@@ -250,11 +260,16 @@ fn a_filter_that_opens_more_slowly_is_told_apart_by_one_note() {
             number
         }
     };
-    let fast = brightest(&mut desk);
-    desk.sets("synth/envelope.attack", json!("600 ms"));
-    let slow = brightest(&mut desk);
-    assert!(fast < 100.0, "{fast} ms");
-    assert!((500.0..700.0).contains(&slow), "{slow} ms");
+    // Closing again, and then open for as long as the note is held.
+    for sustain in ["20 %", "100 %"] {
+        desk.sets("synth/envelope.sustain", json!(sustain));
+        desk.sets("synth/envelope.attack", json!("10 ms"));
+        let fast = brightest(&mut desk);
+        assert!(fast < 100.0, "{fast} ms, {sustain}");
+        desk.sets("synth/envelope.attack", json!("600 ms"));
+        let slow = brightest(&mut desk);
+        assert!((400.0..700.0).contains(&slow), "{slow} ms, {sustain}");
+    }
 }
 
 /// It's told which notes have one, and that automation isn't in what's heard.

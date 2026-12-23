@@ -249,6 +249,26 @@ fn the_time_of_the_top_counts_from_the_first_sample() {
 }
 
 #[test]
+fn a_filter_that_stays_open_is_at_its_top_once_its_open() {
+    // A tone stands in for it: up from 500 Hz to 2,000 Hz in 0.5 s. Then it wavers by 1 %, and is highest near the end.
+    let mut phase = 0.0;
+    let rising: Vec<[f32; 2]> = (0..96_000)
+        .map(|i| {
+            let t = i as f64 / 48_000.0;
+            let hz = match t < 0.5 {
+                true => 500.0 + 3_000.0 * t,
+                false => 2_000.0 + 10.0 * (t - 0.5) + 5.0 * sine(3.0 * t),
+            };
+            phase += hz / 48_000.0;
+            [(0.4 * sine(phase)) as f32; 2]
+        })
+        .collect();
+    let moves = measured(48_000, &rising).brightness.unwrap();
+    assert!((moves.top_at - 0.5).abs() < 0.04, "{moves:?}");
+    assert!((moves.top - 2_018.0).abs() < 15.0, "{moves:?}");
+}
+
+#[test]
 fn a_quiet_tail_doesnt_count_as_the_brightest() {
     // A low note, then hiss 60 dB under it.
     let mut next = hiss();

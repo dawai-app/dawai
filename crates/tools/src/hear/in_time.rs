@@ -1,7 +1,7 @@
 //! Measures a sound while it's rendered: everything that's listened to at once, a short piece of each at a time.
 use super::Sound;
 use crate::names::Names;
-use measure::{ClashMeter, Clashes, Meter, Note, NoteMeter, Numbers};
+use measure::{ClashMeter, Clashes, Meter, Note, NoteMeter, Numbers, UnusableRate};
 use song::{Id, Kind, Records};
 use std::time::{Duration, Instant};
 use time::{TICKS_PER_QUARTER, Ticks, TimeMap};
@@ -106,11 +106,12 @@ pub struct Shape {
     pub all: f64,
 }
 
-/// Measures all of it. `called` is when an agent asked, and `most` how long that may take.
+/// Measures all of it. `held` is how many seconds a note is held, if this is one by itself. `called` is when an agent asked, and `most` how long that may take.
 pub fn all(
     sound: &mut dyn Sound,
     cut: Cut,
     among: Option<&Among>,
+    held: Option<f64>,
     called: Instant,
     most: Duration,
 ) -> Result<Heard, Stopped> {
@@ -346,7 +347,7 @@ mod tests {
             start: !is_start,
             end: true,
         };
-        let heard = all(&mut sound, cut, None, Instant::now(), most).unwrap();
+        let heard = all(&mut sound, cut, None, None, Instant::now(), most).unwrap();
         assert_eq!(heard.pitches, [[36]]);
         heard.numbers
     }
@@ -368,6 +369,7 @@ mod tests {
             &mut sound,
             WHOLE,
             None,
+            None,
             Instant::now(),
             Duration::from_secs(45),
         )
@@ -383,7 +385,7 @@ mod tests {
             let high = (at as f32 * 0.013 * 9.0).sin() * 0.5;
             *sample = sample.map(|x| x * 0.5 + high);
         }
-        let heard = |cut| {
+        let heard = |held| {
             let mut sound = Pretend {
                 sound: sound.clone(),
                 size: 512,
@@ -392,21 +394,21 @@ mod tests {
             };
             all(
                 &mut sound,
-                cut,
+                WHOLE,
                 None,
+                held,
                 Instant::now(),
                 Duration::from_secs(45),
             )
             .unwrap()
         };
-        let moves = heard(WHOLE).note.unwrap().brightness.unwrap();
+        let moves = heard(Some(1.0)).note.unwrap().brightness.unwrap();
         assert!((0.55..0.7).contains(&moves.top_at), "{moves:?}");
         assert!(moves.top > moves.start * 2.0, "{moves:?}");
-        let cut = Cut {
-            start: true,
-            end: true,
-        };
-        assert_eq!(heard(cut).note, None);
+        // Let go before that, it settles where it began.
+        let moves = heard(Some(0.5)).note.unwrap().brightness.unwrap();
+        assert!(moves.settled < moves.start * 1.1, "{moves:?}");
+        assert_eq!(heard(None).note, None);
     }
 
     #[test]
@@ -533,7 +535,14 @@ mod tests {
             pieces: vec![vec![]; 2],
         };
         let long_ago = Instant::now() - Duration::from_millis(5);
-        let went = all(&mut sound, WHOLE, None, long_ago, Duration::from_millis(1));
+        let went = all(
+            &mut sound,
+            WHOLE,
+            None,
+            None,
+            long_ago,
+            Duration::from_millis(1),
+        );
         assert_eq!(went.unwrap_err(), Stopped::Busy);
         assert_eq!(sound.done, 0);
     }

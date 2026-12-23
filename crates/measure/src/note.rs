@@ -28,6 +28,10 @@ const QUIET: f64 = 0.0001;
 /// The first moment that's this near the loudest counts as it, so that a steady note is loudest from its start: 0.1 dB.
 const AS_LOUD: f64 = 0.977;
 
+/// As bright as this part of the brightest moment is as good as there. A filter that stays open
+/// still wavers a little.
+const OPEN: f64 = 0.98;
+
 /// What was measured about the sound of one note.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Note {
@@ -70,7 +74,8 @@ pub struct Moves {
     pub start: f64,
     /// At its brightest.
     pub top: f64,
-    /// When that is, in seconds from the first sample added.
+    /// When it first gets there, or within 2 % of it, in seconds from the first sample added. So for
+    /// a filter that opens and stays open, it's when it's open.
     pub top_at: f64,
     /// Once it settles: what's usual over the last third of the time it's held. If that isn't known, or
     /// is too short, it's the last third of all of it, up to where it's 40 dB below its loudest. If it's still moving there, that's the middle of what it moves through.
@@ -272,15 +277,13 @@ impl NoteMeter {
             .map(|(i, at)| (i, at.1))
             .collect();
         let &(first, hz) = counts.first()?;
-        // The earliest, if several are as bright.
-        let (top_at, top) =
-            (counts.iter()).fold((first, hz), |top, &at| if at.1 > top.1 { at } else { top });
+        let top = counts.iter().fold(hz, |top, at| top.max(at.1));
+        let there = counts.iter().find(|at| at.1 >= top * OPEN);
+        let top_at = there.map_or(first, |at| at.0);
         let in_time = self.in_time(start).unwrap_or(0);
         let held = counts.iter().filter(|(i, _)| *i < in_time).count();
         let to = if held >= 3 { held } else { counts.len() };
-        let mut last: Vec<f64> = (counts[to * 2 / 3..to].iter())
-            .map(|at| at.1)
-            .collect();
+        let mut last: Vec<f64> = (counts[to * 2 / 3..to].iter()).map(|at| at.1).collect();
         last.sort_by(f64::total_cmp);
         Some(Moves {
             start: hz,
