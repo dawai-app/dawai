@@ -17,7 +17,7 @@ def reached(changed):
         return None
     packages = json.loads(read.stdout)["packages"]
     folders = {os.path.relpath(Path(p["manifest_path"]).parent): p["name"] for p in packages}
-    # What a crate reads outside its own folder. checks/full/rust-reads finds any that aren't said there.
+    # What a crate reads outside its own folder. checks/quick/rust-reads finds any that aren't said there.
     readers = {}
     for name, rule in json.loads(Path("checks/parts.json").read_text())["crates"].items():
         for file in rule.get("reads", []):
