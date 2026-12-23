@@ -34,7 +34,7 @@ struct Knobs {
     pump: Id,
 }
 
-/// Puts it in a new song. It's 64 bars, which is two minutes.
+/// Puts it in a new song. It's 16 bars, which is half a minute.
 pub fn first_song(song: &mut Song, name: &str) -> Result<(), String> {
     let mut to = Making { song };
     let tempo = to.song.records().of(Kind::Tempo).map(|(id, _)| id).next();
@@ -43,13 +43,7 @@ pub fn first_song(song: &mut Song, name: &str) -> Result<(), String> {
         Step::set(tempo, "bpm", BPM),
         Step::set(Id::SONG, "name", name),
     ])?;
-    for (name, bar) in [
-        ("Start", 1),
-        ("Main", 17),
-        ("Quiet", 33),
-        ("Back", 41),
-        ("End", 57),
-    ] {
+    for (name, bar) in [("Start", 1), ("Main", 9)] {
         to.make(
             Kind::Section,
             &[("name", name.into()), ("at", bar_line(bar))],
@@ -64,23 +58,13 @@ pub fn first_song(song: &mut Song, name: &str) -> Result<(), String> {
 
     let kick = kick(&mut to)?;
     // Each track, with the bars it plays in: from the start of one to the start of another.
-    let tracks: [(Id, Plays, &[(i32, i32)]); 7] = [
-        (kick, four_to_the_floor(), &[(1, 33), (41, 61)]),
-        (
-            drums(&mut to, &knobs)?,
-            hats_and_claps(),
-            &[(3, 33), (41, 61)],
-        ),
-        (bass(&mut to, &knobs, kick)?, answer(), &[(1, 33), (37, 59)]),
-        (chord(&mut to, &knobs, kick)?, off_the_beat(), &[(9, 65)]),
-        (echo(&mut to, &knobs, kick)?, repeats(), &[(9, 65)]),
-        (metal(&mut to)?, struck(), &[(17, 33), (41, 61)]),
-        // Between short chords there would be nothing at all while neither the kick nor the bass plays.
-        (
-            held(&mut to, &knobs, kick)?,
-            one_chord_a_bar(),
-            &[(33, 41), (57, 65)],
-        ),
+    let tracks: [(Id, Plays, &[(i32, i32)]); 6] = [
+        (kick, four_to_the_floor(), &[(1, 17)]),
+        (drums(&mut to, &knobs)?, hats_and_claps(), &[(3, 17)]),
+        (bass(&mut to, &knobs, kick)?, answer(), &[(1, 17)]),
+        (chord(&mut to, &knobs, kick)?, off_the_beat(), &[(5, 17)]),
+        (echo(&mut to, &knobs, kick)?, repeats(), &[(5, 17)]),
+        (metal(&mut to)?, struck(), &[(9, 17)]),
     ];
     for (track, plays, places) in &tracks {
         for (from, until) in *places {
@@ -90,11 +74,8 @@ pub fn first_song(song: &mut Song, name: &str) -> Result<(), String> {
         }
     }
     // Clips can't be launched yet, but there's something to see there.
-    let rows: [(f64, &str, &[usize]); 3] = [
-        (1.0, "Start", &[0, 2]),
-        (2.0, "Main", &[0, 1, 2, 3, 4, 5]),
-        (3.0, "Quiet", &[3, 4, 6]),
-    ];
+    let rows: [(f64, &str, &[usize]); 2] =
+        [(1.0, "Start", &[0, 2]), (2.0, "Main", &[0, 1, 2, 3, 4, 5])];
     for (order, name, play) in rows {
         let row = to.make(Kind::Row, &[("name", name.into()), ("order", order.into())])?;
         for (track, plays, _) in play.iter().filter_map(|n| tracks.get(*n)) {
@@ -174,17 +155,6 @@ fn repeats() -> Plays {
         name: "Repeats",
         round: 16.0,
         notes: hits.concat(),
-    }
-}
-
-/// The same chords as the short ones, one after the other with nothing between.
-fn one_chord_a_bar() -> Plays {
-    let bars = [(0.0, 57), (4.0, 57), (8.0, 57), (12.0, 55)];
-    let bars = bars.map(|(at, root)| minor(at, 4.0, root, 80));
-    Plays {
-        name: "Held",
-        round: 16.0,
-        notes: bars.concat(),
     }
 }
 
@@ -350,24 +320,6 @@ fn saws(to: &mut Making, voices: Id, filter: Id, apart: f64, wide: f64) -> Resul
         to.sound(place, filter, "sound")?;
     }
     Ok(())
-}
-
-/// Soft and quiet, behind the others.
-fn held(to: &mut Making, knobs: &Knobs, kick: Id) -> Result<Id, String> {
-    let track = to.track("Held chord", 9, &[("level", (-12.0).into())])?;
-    let slow = [
-        ("attack", 300.0.into()),
-        ("sustain", 100.0.into()),
-        ("release", 800.0.into()),
-        ("voices", 8i64.into()),
-    ];
-    let voices = to.node(track, "notes", "Held synth", &slow)?;
-    let soft = to.node(voices, "filter", "Soft", &[("cutoff", 400.0.into())])?;
-    to.sound(soft, voices, "out")?;
-    saws(to, voices, soft, 0.06, 80.0)?;
-    to.moves(knobs.energy, soft, "cutoff", 30.0)?;
-    to.ducked(voices, track, kick, knobs)?;
-    Ok(track)
 }
 
 /// A struck bar is a few tones that don't fit together. The kick node gives plain ones when it doesn't fall, but always at

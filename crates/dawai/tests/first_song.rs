@@ -15,9 +15,8 @@ use window::Window;
 const RATE: f64 = 48_000.0;
 /// At its tempo of 126.
 const BAR: usize = (4.0 * 60.0 / 126.0 * RATE) as usize;
-/// Bar 25, where every track plays but the held chord. That one is there from bar 33, where the kick isn't.
-const ALL_PLAY: i32 = 25;
-const QUIET: i32 = 33;
+/// Every track plays from this bar on.
+const ALL_PLAY: i32 = 9;
 
 fn new() -> Song {
     let mut song = Song::new(translator::nodes());
@@ -102,7 +101,7 @@ fn it_holds_what_a_first_song_needs_and_nothing_that_cant_be_heard_yet() {
     for not in [Kind::Curve, Kind::Sample, Kind::Player] {
         assert_eq!(records.of(not).count(), 0, "{not}");
     }
-    assert!(named(&song, Kind::Section).len() >= 4);
+    assert!(named(&song, Kind::Section).len() >= 2);
     assert!(named(&song, Kind::Row).len() >= 2);
     assert_eq!(macros(&song).len(), 3);
     for kind in [Kind::Track, Kind::Clip, Kind::Node] {
@@ -151,17 +150,6 @@ fn never_empty(what: &str, sound: &[[f32; 2]]) {
     }
 }
 
-/// Where neither the kick nor the bass plays, something quiet goes on between the short chords, and to the very end.
-#[test]
-fn its_quiet_parts_are_never_empty() {
-    let song = new();
-    let bars = [QUIET + 1, 61];
-    let sounds = each(&bars, |bar| some(&song, vec![], *bar, 2));
-    for (bar, sound) in bars.iter().zip(&sounds) {
-        never_empty(&format!("from bar {bar}"), sound);
-    }
-}
-
 /// Nothing gets too loud, wherever the knobs are, and nothing is empty before the end.
 #[test]
 #[ignore = "checks/deep/first-song runs it"]
@@ -176,8 +164,8 @@ fn it_never_gets_too_loud_and_is_never_empty_all_of_it() {
     for ((what, _), sound) in ways.iter().zip(&sounds) {
         let most = loudest(sound);
         assert!((0.1..=1.0).contains(&most), "{what}: {most}");
-        assert!(sound.len() >= 64 * BAR, "{what}: it's shorter than 64 bars");
-        never_empty(what, &sound[..64 * BAR]);
+        assert!(sound.len() >= 16 * BAR, "{what}: it's shorter than 16 bars");
+        never_empty(what, &sound[..16 * BAR]);
     }
 }
 
@@ -219,12 +207,8 @@ fn every_knob_and_every_track_makes_a_difference_all_of_it() {
             ways.push((format!("without {name}"), Step::set(mute, "set.mute", true)));
         }
     }
-    let (quiet, all): (Vec<_>, _) = ways
-        .into_iter()
-        .partition(|(what, _)| what.contains("Held"));
-    assert_eq!((all.len(), quiet.len()), (12, 1));
-    are_heard(&song, &all, ALL_PLAY, 4);
-    are_heard(&song, &quiet, QUIET, 4);
+    assert_eq!(ways.len(), 12);
+    are_heard(&song, &ways, ALL_PLAY, 4);
 }
 
 #[test]
@@ -238,7 +222,7 @@ fn the_program_makes_a_file_of_it_all_of_it() {
     let said: Json = serde_json::from_slice(&went.stdout).expect("one line");
     assert_eq!(said["switched_off"], json!([]));
     let long = said["seconds"].as_f64().expect("a number");
-    assert!(long > 120.0, "{said}");
+    assert!(long > 32.0, "{said}");
 }
 
 /// A window hears its name, and that nobody saves it.
