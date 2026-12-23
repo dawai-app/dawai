@@ -22,7 +22,7 @@ for (const [name, [first, last]] of Object.entries(pictures)) {
 }
 // The three views, as a window of an ordinary size.
 await page.setViewportSize({ width: 1440, height: 900 });
-for (const [name, ask] of Object.entries({ song: "view=Song", clips: "view=Clips&state=clips", sound: "view=Sound&tab=Sound", "track-open": "view=Song&open=bass" })) {
+for (const [name, ask] of Object.entries({ song: "view=Song", clips: "view=Clips&state=clips", sound: "view=Sound&tab=Sound", "track-open": "view=Song&open=bass", "sound-stopped": "view=Sound&state=stopped" })) {
   await page.goto(`${gallery.url}?still&${ask}`);
   await page.waitForTimeout(400);
   await page.screenshot({ path: `${folder}${name}.png` });
