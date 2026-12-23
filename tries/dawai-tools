@@ -15,12 +15,15 @@ PART = 8000  # characters
 class NoAnswer(Exception): pass
 
 
-def start(*song):
+def start(song="test"):
+    songs = {"test": ["--test-song", "1"], "new": [], "first": ["--first-song"]}
+    if song not in songs:
+        raise NoAnswer(f"There's no such song. There's {', '.join(songs)}.")
     (HERE / "data").mkdir(parents=True)
     os.mkfifo(HERE / "asks")
     asks = os.open(HERE / "asks", os.O_RDWR)  # for writing too, so that dawai's input never closes
     how = [PROGRAM, "--data", HERE / "data", "--agents-port", "0", "--window-port", "0", "--stepped"]
-    how += [] if song else ["--test-song", "1"]
+    how += songs[song]
     subprocess.Popen(how, stdin=asks, stdout=SAYS.open("w"), stderr=(HERE / "wrong").open("w"), start_new_session=True)
     for _ in range(100):
         time.sleep(0.1)

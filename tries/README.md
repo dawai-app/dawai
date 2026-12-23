@@ -21,13 +21,13 @@ For the tries in #391 and #394. Not part of dawai, and never merged. **A fresh w
 6. **After each answer** the helper runs `dawai-tools copy`, and then the commands that prints, one for each part. The coordinator gets the parts to the Player whole, with the tool calls and what the agent told the person. See "Getting the song out".
 7. **The Player plays the calls again** with `replay` and the same file, and gives the sound to the Tester.
 
-**The song.** The small test song, with a bass and a tune, until First song (#380) can be opened. Then `start` changes in one line. The test song is only 2 bars, played twice. `new` gives an empty song.
+**The song.** The small test song, with a bass and a tune, 2 bars played twice, for tries 1, 2 and 4. `start new` gives an empty song, for try 3, and `start first` gives First song, for try 5.
 
 **The song stands still,** as if the person hasn't pressed Play, so edits are heard "at once" and nothing lands on a bar. What happens while music plays is for the Tester, in the real app.
 
 ## The message
 
-`tries/brief <1|2|3|4>` prints it. The words are in that file, and are the same for every try apart from the person's. dawai's instructions are taken from main as they are that day. **Tries 1 and 4 need the instructions from #396.** The ones before it tell the agent it can't add tracks. Try 4 also needs macros, which come just after nodes. Its noise can be done: the Noise node is in main.
+`tries/brief <1|2|3|4|5|5-half>` prints it. The words are in that file, and are the same for every try apart from the person's. dawai's instructions are taken from main as they are that day. **Tries 1 and 4 need the instructions from #396.** The ones before it tell the agent it can't add tracks. Try 4 also needs macros, which come just after nodes. Its noise can be done: the Noise node is in main.
 
 | Try | Song | The person's first words | Then, one at a time, each sent as a message |
 |---|---|---|---|
@@ -35,6 +35,11 @@ For the tries in #391 and #394. Not part of dawai, and never merged. **A fresh w
 | 2: #391 whole | test | I want a subby kick with a long release? Then I want to resample a slice of the track and chop it and mix with the kick | undo that · chop it finer |
 | 3: #391 whole, on its own beat | empty | Make me a simple beat | the sentence of try 2 · undo that · chop it finer |
 | 4: #394 | test | Build me a synth from scratch on an empty track, from basic parts only: two oscillators and some noise through a filter, with an envelope and an LFO on the cutoff, and a macro or two on top. | |
+| 5: #391 whole, in First song | First song (`first`) | The sentence of try 2. If only its first half can be done by then: `5-half`, the words of try 1, and later the whole with another new helper | undo that · chop it finer (not after `5-half`) |
+
+**Why tries 1, 2 and 4 don't start in First song.** It already has a kick, made with the Kick node in a Notes box that plays to The end. One `look` would show the agent the very thing we want to see it find by itself. The test song has a bass and a tune, and no kick.
+
+**Why try 5 does.** First song is what the owner will have in front of them. There, changing the kick that's there and adding a new one are both right, as long as the agent says which it did. **Before writing it up, list what it could copy from in that song,** and say what it did copy.
 
 Each try has a new helper. Try 3's first words are mine: #391 only says "a beat the agent wrote itself". Send the later words only after the helper has answered, as `The person says: "undo that"`.
 
@@ -89,7 +94,7 @@ Nothing leaves the helper's sandbox but what it prints. So we play its calls aga
 2. From the transcript, if a part is there whole.
 3. In a message from the helper, or its `done` summary. An agent that copies 8,000 random-looking characters can slip.
 
-Put all the parts into one file, in any order, with anything around them. Then `tries/replay <dawai.tar.gz> <test|new> <that file> <new folder>` checks them. If a part is missing or was changed, it says which and makes nothing: ask the helper to print that one again, and add it to the file.
+Put all the parts into one file, in any order, with anything around them. Then `tries/replay <dawai.tar.gz> <test|new|first> <that file> <new folder>` checks them. If a part is missing or was changed, it says which and makes nothing: ask the helper to print that one again, and add it to the file.
 
 Then it makes every call again, the refused ones too, because they may use up an id. It says so if any reply isn't the same as the agent got, leaving out the first paragraph of a `look` ("You are Juniper. That name was last used 3 minutes ago"). Compare a reply that differs with the transcript.
 
