@@ -22,7 +22,12 @@ async function readable(page: Page) {
     // An open panel is on top of the page, which axe doesn't know. So each is judged by itself, with the rest unseen.
     const panels = [...document.querySelectorAll<HTMLElement>(":popover-open")];
     const only = async <T>(layer: HTMLElement | null, look: () => Promise<T>) => {
-      const set = [...panels.map((e) => [e, e === layer ? "visible" : "hidden"] as const), ...(layer ? [[document.body, "hidden"] as const] : [])].map(([e, to]) => [e, to, e.style.visibility] as const);
+      // What the panel scrolls with has to be seen too, or axe fails. What else is in there doesn't.
+      const around: HTMLElement[] = [];
+      for (let x = layer?.parentElement; x && x !== document.body; x = x.parentElement) if (getComputedStyle(x).overflow !== "visible") around.unshift(x);
+      const set = ([...panels.map((e) => [e, "hidden"]), ...(layer ? [[document.body, "hidden"]] : []),
+        ...around.flatMap((x) => [[x, "visible"], ...[...x.children].map((e) => [e, "hidden"])]), ...(layer ? [[layer, "visible"]] : [])] as [HTMLElement, string][])
+        .map(([e, to]) => [e, to, e.style.visibility] as const);
       set.forEach(([e, to]) => (e.style.visibility = to));
       const found = await look();
       set.forEach(([e, , was]) => (e.style.visibility = was));

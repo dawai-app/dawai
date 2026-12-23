@@ -49,6 +49,20 @@ test("an open panel is judged by itself, and so is what it covers", async () => 
   assert.match((await problems(page)).join(), /contrast.*Under it/i);
 });
 
+test("an open panel inside something that scrolls is judged too, and what's beside it isn't in its way", async () => {
+  const panel = (colour: string) => `<div tabindex="0" style="height: 200px; overflow: auto; position: relative"><p style="height: 400px">Under it</p>
+    <div tabindex="0" style="height: 90px; overflow: auto"><p style="height: 200px">In the inner one</p><div popover id="p" style="position: absolute; inset: 0 auto auto 0; margin: 0; width: 400px; height: 150px; background: #223"><h2 style="color: ${colour}">Swing</h2></div></div>
+    <div style="position: absolute; z-index: 5; inset: 0; background: #223">${" "}</div></div>`;
+  const opened = async (colour: string) => {
+    await says(panel(colour));
+    await page.locator("#p").evaluate((e: HTMLElement) => e.showPopover());
+    return problems(page);
+  };
+  assert.deepEqual((await opened("#fff")).filter((s) => s.includes("Swing")), []);
+  assert.match((await opened("#334")).join("\n"), /contrast.*Swing/);
+  assert.equal(await page.locator("[style*=visibility]").count(), 0, "everything is put back");
+});
+
 test("a part that's switched off needn't be reached, but has to be readable", async () => {
   const off = (colour: string) => `<button>On</button><div inert style="color: ${colour}"><button style="color: inherit; background: #fff">Off</button> Some words to read</div>`;
   assert.equal(await says(off("#555")), "");
