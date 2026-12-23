@@ -66,6 +66,9 @@ impl Folder {
 
     /// Files are opened by their path, and the folder there can have become another one since. That one isn't locked by
     /// this, and its song would be written over.
+    ///
+    /// It's told by the number the disk gives `in-use`. Nothing may ever be written in that file: on exFAT an empty file
+    /// gets another number once something is. Nor is the number kept for the next opening.
     fn may_write(&self) -> io::Result<()> {
         let Some(in_use) = &self.in_use else {
             return Err(io::Error::new(
