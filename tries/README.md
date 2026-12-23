@@ -519,6 +519,10 @@ We also write down whether each agent used `hear`, and whether it changed anythi
 
 **What's there now and wasn't in the first round:** Tone (sine, triangle, square), Multiply, Room and Drive, macros, curves along the song, swapping a sound for another, `hear` for bars and for one note, and new instructions. **Still not there:** a short tuned delay with feedback or any other echo, a chorus, and something random that can move a setting.
 
+**Not in it: the full search (#549),** and we don't wait for it. So `find` still knows only the names of nodes. "square" and "pan" will still not be found, though they're settings of `tone` and `level`. A refusal like that says nothing new.
+
+**After the round,** one summary on #6 beside the first round's: what got better, what didn't, how many first edits were refused, and what's still missing.
+
 **What dawai gives away now,** from searching the instructions, the tools and the nodes' help at that commit, before the round:
 - **All eight:** the instructions have four questions for taking a sound apart: what makes it, how it begins and ends, what changes while it sounds, and what happens to it after that. That's help with the method and not with any one of these sounds. "A sound is wide when left and right differ. Sources that are only tuned apart both stay in the middle." is close to the pad's third trait.
 - **String, pad, bird, radio, reese, bell:** none of these words is there. The pad's example and the one of two saws are gone.
