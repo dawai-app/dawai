@@ -157,17 +157,19 @@ impl Drop for Folder {
 
 impl Disk for Folder {
     fn read(&mut self, name: &str) -> io::Result<Option<Vec<u8>>> {
-        match fs::read(self.path.join(name)) {
-            Ok(all) => Ok(Some(all)),
+        let path = self.path.join(name);
+        // In a song from someone else it could also be a pipe that never answers, or a link to something without an end.
+        match fs::metadata(&path) {
+            Ok(there) if !there.is_file() => Err(io::Error::other("it isn't a file")),
             Err(e) if e.kind() == ErrorKind::NotFound => Ok(None),
-            Err(e) => Err(e),
+            _ => fs::read(path).map(Some),
         }
     }
 
     fn write(&mut self, name: &str, all: &[u8]) -> io::Result<()> {
         let path = self.to_write(name)?;
-        // A link would take it somewhere else.
-        if path.is_symlink() {
+        // A link would take it somewhere else, and a pipe would wait for ever.
+        if fs::symlink_metadata(&path).is_ok_and(|there| !there.is_file()) {
             fs::remove_file(&path)?;
         }
         let mut file = File::create(path)?;

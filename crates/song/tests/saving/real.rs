@@ -8,6 +8,7 @@ use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
 
 /// Only a fault takes this long.
@@ -509,4 +510,56 @@ fn a_link_isnt_a_folder_for_recordings() {
     let why = added.unwrap_err().to_string();
     assert!(why.contains("is a link"), "{why}");
     assert_eq!(names(&elsewhere), Vec::<String>::new());
+}
+
+fn make_pipe(at: &Path) {
+    let _ = fs::remove_file(at);
+    assert!(Command::new("mkfifo").arg(at).status().unwrap().success());
+}
+
+/// In a song from someone else, any of its files can be something that never answers. Then it's refused, and nothing waits.
+#[test]
+fn a_song_with_a_pipe_for_a_file_is_refused() {
+    for (name, says) in [
+        ("song.jsonl", "there's no song.jsonl in it"),
+        (
+            "numbers.json",
+            "numbers.json couldn't be read: it isn't a file",
+        ),
+        (
+            "history.jsonl",
+            "history.jsonl couldn't be read: it isn't a file",
+        ),
+        ("in-use", "in-use isn't a file"),
+    ] {
+        let place = Place::new();
+        let folder = place.song();
+        drop(make(&folder, all_nodes()).unwrap());
+        make_pipe(&folder.join(name));
+        // On a thread of its own, so that this test ends if it waits for ever.
+        let (tell, told) = channel();
+        std::thread::spawn(move || tell.send(open(&folder, all_nodes()).map(drop)));
+        let why = told.recv_timeout(Duration::from_secs(20));
+        let why = why.unwrap_or_else(|_| panic!("{name}: no answer"));
+        let why = why.unwrap_err();
+        assert!(why.ends_with(says), "{why}");
+    }
+}
+
+#[test]
+fn a_pipe_in_the_way_of_saving_is_taken_away() {
+    let place = Place::new();
+    let folder = place.song();
+    let Opened {
+        mut song, saver, ..
+    } = make(&folder, all_nodes()).unwrap();
+    make_pipe(&folder.join("song.jsonl.new"));
+    rename(&mut song, "One");
+    let (tell, told) = channel();
+    let closes = song.clone();
+    std::thread::spawn(move || tell.send(saver.close(&closes)));
+    let closed = told.recv_timeout(Duration::from_secs(20));
+    closed.expect("it waits for ever").unwrap();
+    let opened = open(&folder, all_nodes()).unwrap();
+    super::is_same(&song, &opened.song);
 }
