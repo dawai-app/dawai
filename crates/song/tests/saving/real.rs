@@ -155,7 +155,7 @@ fn the_other_apps_folders_are_refused() {
                 }
             }
         }
-        assert_eq!(names(&theirs).len(), 1);
+        assert_eq!(names(&theirs), ["Morning.dawai"]);
         fs::remove_file(place.0.join("link")).unwrap();
         fs::rename(theirs.join("Morning.dawai"), place.song()).unwrap();
     }
