@@ -503,7 +503,7 @@ fn an_agent_reads_what_an_edit_can_do_when_it_asks_for_more() {
     };
     let steps = json!([{"add": "sample", "name": "Break"}]);
     let (text, is_error) = edit(json!({"me": "Juniper", "steps": steps}));
-    let says = "dawai can't add a sample yet. An edit can set, write notes, draw a curve, connect, disconnect, and add or remove a \
+    let says = "dawai can't add a sample yet. An edit can set, write notes, draw a curve, connect, disconnect, swap, and add or remove a \
                 track, a node, a macro or a clip. Nothing was changed.";
     assert!(is_error && text.ends_with(says), "{text}");
     let steps = json!([{"set": {"song.tempo": 124}}]);

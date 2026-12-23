@@ -134,7 +134,7 @@ The first version has `steps`, `say` and `when`, and these steps: `set`, `notes`
 | `copy`, `move` | `to`, `at` or `row`, `for`, `name`, `over` | A clip. A copied timeline clip keeps its length unless you say `for` |
 | `copy` | `name` | A track, with everything in it, what moves its settings, its triggers and its own sends. What other tracks send to it or take from it stays with the first one. Players aren't copied, and the reply says so. Without `name` it gets the next free number, such as `Bass 2` |
 | `copy`, `move` | `to`, `after`, `name` | A node. Moving keeps everything connected to it, and stays on its track. A copy takes its settings, not its connections or curves |
-| `swap` | `is` | Puts another node in a node's place and keeps what still fits. For a track, puts another sound's instrument in place of its own and keeps the track's effects. The reply says what didn't fit or wasn't brought, and which other tracks lost a trigger |
+| `swap` | `is`, `name`, `set`, `inside` | Puts another node in a node's place and keeps what still fits. For a track, puts another sound's instrument in place of its own and keeps the track's effects. The reply says what didn't fit or wasn't brought, and which other tracks lost a trigger |
 | `remove` | | Anything with a name. Taking out a node joins up the sound on either side of it. Taking out a send's `feed` ends the send |
 | `shape` | `with`, `amount`, `bars` | A note tool |
 | `keep` | `at` | `"last 8 bars"` or `"bars 17-24"` of what was heard. See [keep](#keep) |

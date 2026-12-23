@@ -32,6 +32,7 @@ mod now;
 mod remove;
 mod send;
 mod step;
+mod swap;
 #[cfg(test)]
 mod tests;
 mod unseen;

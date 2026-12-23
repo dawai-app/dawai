@@ -936,14 +936,6 @@ fn what_is_refused_says_what_to_do() {
             "dawai can't remove a song yet. An edit can",
         ),
         (
-            json!({"swap": "bass/filter", "is": "gate"}),
-            "dawai can't swap yet. Add the new one with \"after\": \"filter\", then remove Bass/Filter",
-        ),
-        (
-            json!({"swap": "bass/saw", "is": "kick"}),
-            "dawai can't swap yet. Remove Bass/Saw, then add",
-        ),
-        (
             json!({"move": "bass/line", "at": "9|1"}),
             "dawai can't move yet. Set where it starts: {\"set\": {\"bass/Line.at\": \"25|1\"}}",
         ),
@@ -1315,4 +1307,145 @@ fn a_persons_point_isnt_replaced_without_a_word() {
         says.contains("3 points → 2, with 1 taken out and 1 changed"),
         "{says}"
     );
+}
+
+#[test]
+fn a_node_that_is_swapped_keeps_what_fits_and_says_what_doesnt() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    desk.does(kick());
+    desk.does(json!([{"curve": "bass/compressor.ratio", "are": "1|1 2:1"}]));
+    let compressor = desk.id(Kind::Node, "Compressor");
+    let says = desk.does(json!([{"swap": "bass/compressor", "is": "gate", "name": "Chop"}]));
+    let first = says.lines().next().unwrap();
+    assert!(
+        first.starts_with("Bass/Compressor is a gate now, called Bass/Chop"),
+        "{says}"
+    );
+    assert!(first.contains("It couldn't keep "), "{says}");
+    assert!(first.contains("the curve of ratio in the song"), "{says}");
+    assert!(!says.contains("has no trigger now"), "{says}");
+    assert_eq!(desk.id(Kind::Node, "Chop"), compressor);
+    let records = desk.records();
+    assert_eq!(records.of(Kind::Curve).count(), 0);
+    let into_it = records.naming_of(compressor, Kind::Cable);
+    let triggers = into_it.filter(|id| records.value(*id, "into") == Some("trigger".into()));
+    assert_eq!(triggers.count(), 1);
+    // One that has no trigger can't follow the kick any more, and that's said once.
+    let says =
+        desk.does(json!([{"swap": "bass/chop", "is": "filter", "set": {"cutoff": "900 Hz"}}]));
+    assert!(says.contains("the trigger from Drums/Kick"), "{says}");
+    assert_eq!(says.matches("trigger").count(), 1, "{says}");
+    assert!(rms(&desk.hears()) > 0.01);
+    let before = desk.records().clone();
+    desk.does(json!([{"swap": "bass/saw", "is": "noise"}]));
+    desk.undoes(None);
+    assert!(before == *desk.records());
+}
+
+#[test]
+fn a_track_gets_another_instrument_and_keeps_its_effects() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    desk.does(json!([{"add": "node", "is": "filter", "name": "Tone", "to": "bass"}]));
+    let says = desk.does(json!([
+        {"swap": "bass", "is": "notes", "name": "Lead", "set": {"release": "90 ms"}, "inside": [{"is": "saw"}, {"is": "envelope"}]},
+        {"set": {"bass/tone.cutoff": "2000 Hz"}}
+    ]));
+    let line = "Bass has another instrument: Bass/Lead, a Notes box with Saw and Envelope in it. Gone with the old one: Bass/Voice";
+    assert_eq!(says.lines().next(), Some(line));
+    assert!(
+        says.contains("\nBass now:\n  Sound: Lead → Tone → level\n"),
+        "{says}"
+    );
+    assert!(rms(&desk.hears()) > 0.01);
+    let says = desk.does(json!([{"swap": "bass", "is": "kick"}]));
+    assert!(
+        says.starts_with(
+            "Bass has another instrument: Bass/Kick, in a new Notes box, Bass/Notes box. Gone"
+        ),
+        "{says}"
+    );
+}
+
+#[test]
+fn a_swap_that_cant_be_says_what_to_do_instead() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    desk.does(json!([
+        {"add": "macro", "name": "Bite"},
+        {"add": "node", "is": "filter", "name": "Tone", "to": "bass"}
+    ]));
+    for (step, says) in [
+        (
+            json!({"swap": "bass/line", "is": "saw"}),
+            "Bass/Line isn't a node or a track",
+        ),
+        (
+            json!({"swap": "bass.level", "is": "saw"}),
+            "Bass.level isn't a node or a track",
+        ),
+        (
+            json!({"swap": "bite", "is": "lfo"}),
+            "Bite is a macro, and nothing else can take its place",
+        ),
+        (
+            json!({"swap": "bass/filter"}),
+            "A new node needs \"is\". You can add sources",
+        ),
+        (
+            json!({"swap": "bass/filter", "is": "saw"}),
+            "Bass/Filter is an effect, and a saw is a source. Use one of the same sort: compressor, filter, gate",
+        ),
+        (
+            json!({"swap": "bass/voice", "is": "kick"}),
+            "Bass/Voice is a Notes box, so a kick can't take its place. Swap the track's whole instrument: {\"swap\": \"bass\", \"is\": \"kick\"}",
+        ),
+        (
+            json!({"swap": "bass/saw", "is": "notes"}),
+            "Bass/Saw isn't a Notes box, so a Notes box can't take its place",
+        ),
+        (
+            json!({"swap": "bass/filter", "is": "limiter"}),
+            "A limiter works on the whole sound, so it can't go in a Notes box. Remove Bass/Filter, and add the new one to \"bass\"",
+        ),
+        (
+            json!({"swap": "bass/filter", "is": "gate", "name": "Tone"}),
+            "Bass already has a node called Tone",
+        ),
+        (
+            json!({"swap": "bass/filter", "is": "gate", "inside": []}),
+            "\"inside\" is for swapping a track's whole instrument",
+        ),
+        (
+            json!({"swap": "bass", "is": "gate"}),
+            "A gate makes no sound by itself, so it can't be the instrument of Bass",
+        ),
+        (
+            json!({"swap": "bass", "is": "notes"}),
+            "An empty Notes box makes no sound. Say what goes in it",
+        ),
+        (
+            json!({"swap": "main", "is": "saw"}),
+            "Master has no instrument",
+        ),
+    ] {
+        let no = desk.refuses(json!([step]));
+        assert!(no.starts_with(says), "{no}");
+    }
+}
+
+/// What a person changed on it would go without a word.
+#[test]
+fn a_swap_that_takes_away_what_someone_else_did_is_refused_once() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    desk.call("Robin", look, json!({})).unwrap();
+    let theirs = json!({"steps": [{"set": {"bass/filter.resonance": "60 %"}}]});
+    desk.call("Robin", edit, theirs).unwrap();
+    let mine = json!([{"swap": "bass/filter", "is": "stutter"}]);
+    let no = desk.refuses(mine.clone());
+    assert!(no.starts_with("Someone else changed this"), "{no}");
+    let says = desk.does(mine);
+    assert!(says.contains("resonance 60 %"), "{says}");
 }
