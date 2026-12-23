@@ -12,11 +12,16 @@
 //!
 //! Each answer has `ok`. If that's false, `why` says why, and nothing has changed. There are no edits here: those come
 //! from agents and the window.
-use crate::{Health, Off, OpenSong, Owner, folder};
+use crate::{Health, Loudness, Off, OpenSong, Owner};
 use engine::Why;
+use mac::State;
 use serde_json::{Map, Value, json};
 use std::io::BufRead;
 use std::path::{Path, PathBuf};
+
+/// What whoever plays without being heard is told.
+pub const MUTED: &str =
+    "It's playing with the sound off. It's heard once a person presses Play in dawai's window";
 
 #[derive(Debug, PartialEq)]
 enum Request {
@@ -91,7 +96,11 @@ fn carry_out(song: &mut OpenSong, request: Request) -> Result<Value, String> {
     Ok(match request {
         Request::Play => {
             song.play()?;
-            json!({})
+            // Said here, so nobody thinks that dawai is broken.
+            match song.moves_by_itself() {
+                true => json!({ "heard": false, "say": MUTED }),
+                false => json!({}),
+            }
         }
         Request::Pause => {
             song.pause()?;
@@ -112,6 +121,7 @@ fn carry_out(song: &mut OpenSong, request: Request) -> Result<Value, String> {
             let clips: Vec<_> = now.clips.iter().map(|id| about(song, *id)).collect();
             json!({
                 "playing": now.is_playing,
+                "heard": now.is_heard,
                 "bar": now.place.bar,
                 "beat": now.place.beat,
                 "clips": clips,
@@ -122,18 +132,46 @@ fn carry_out(song: &mut OpenSong, request: Request) -> Result<Value, String> {
             let Health {
                 is_saved,
                 off,
+                device,
                 dropouts,
+                overloads,
                 longest_wait,
                 memory_reserved,
+                sound,
             } = song.how_are_you();
             json!({
                 "saved": is_saved,
                 "switched_off": switched_off(song, &off),
+                "device": match device {
+                    None => "none is used".into(),
+                    Some(State::Starting(_)) => "starting".into(),
+                    Some(State::Playing(device)) => format!("running at {} Hz", device.rate),
+                    Some(State::Resting(_)) => "closed until the next Play".into(),
+                    Some(State::NoDevice) => "the Mac has none".into(),
+                    Some(State::Failed(why)) => why,
+                },
                 "dropouts": or_not_known(dropouts),
+                "overloads": or_not_known(overloads),
                 "longest_wait": or_not_known(longest_wait),
                 "memory_reserved": or_not_known(memory_reserved),
+                "sound": or_not_known(sound.map(loudness)),
             })
         }
+    })
+}
+
+fn loudness(sound: Loudness) -> Value {
+    let db = |x: Option<f32>| match x {
+        Some(db) => json!((f64::from(db) * 100.0).round() / 100.0),
+        None => "silent".into(),
+    };
+    json!({
+        "level_db": sound.level,
+        "muted": sound.is_muted,
+        "loudest_db": db(sound.song),
+        "would_be_loudest_db": db(sound.would_be),
+        "given_db": db(sound.given),
+        "after_play_db": sound.after_play.into_iter().map(db).collect::<Vec<_>>(),
     })
 }
 
@@ -145,7 +183,7 @@ fn or_not_known(count: Option<impl Into<Value>>) -> Value {
 /// Makes the file, unless it would be in one of the other app's folders or there's something there already. Says how it
 /// went, for whoever reads the answer or the command's output.
 pub fn render(song: &mut OpenSong, to: &Path) -> Result<Value, String> {
-    let to = folder::ours(to)?;
+    let to = song::folders::ours(to)?;
     let rendered = song.to_render()?.write(&to)?;
     Ok(json!({
         "rendered": to.to_string_lossy(),
@@ -198,7 +236,10 @@ mod tests {
     #[test]
     fn after_a_fault_it_still_answers_every_line() {
         let song = test_song(1).unwrap();
-        let owner = Owner::start(|| OpenSong::new(song, Moves::Steps)).unwrap();
+        let owner = Owner::start(crate::windows(String::new()), || {
+            OpenSong::new(song, Moves::Steps)
+        })
+        .unwrap();
         let fault = owner.ask(|_| -> () { panic!("a fault, for a test") });
         assert!(fault.is_err());
         let said = RefCell::new(vec![]);
@@ -206,7 +247,7 @@ mod tests {
         answer_all(lines.as_bytes(), &owner, |line| {
             said.borrow_mut().push(line.to_string());
         });
-        let gone = refused("the song has stopped because of a fault in dawai");
+        let gone = refused("the song can't be changed any more, because of a fault in dawai");
         assert_eq!(said.into_inner(), vec![gone; 3]);
     }
 

@@ -74,11 +74,21 @@ fn faster() -> TimeMap {
 
 #[test]
 fn a_recording_goes_on_where_it_would_be() {
+    goes_on(&[60]);
+}
+
+#[test]
+#[ignore = "checks/full/tests-in-full runs it"]
+fn a_recording_goes_on_where_it_would_be_in_full() {
+    goes_on(&[57, 60, 45]);
+}
+
+fn goes_on(keys: &[u8]) {
     for (which, map) in [tempo(120.0), tempo(93.7), faster()]
         .into_iter()
         .enumerate()
     {
-        for key in [57, 60, 45] {
+        for &key in keys {
             let play = |start| {
                 let mut w = Write::default();
                 let notes = sampler(&mut w, true);

@@ -1,6 +1,6 @@
 // The note editor's rows: which there are, how high, and the boxes a drum hit goes in. No drawing here.
 import type { BarStart, Note } from "../look/index.ts";
-import type { Track } from "./model.ts";
+import { onRows, type Track } from "./model.ts";
 
 /** Pixels. `key`: one row of a piano roll. */
 export const HIGH = { key: 12, least: 30, most: 48 };
@@ -12,9 +12,8 @@ export const OTHER = "Other notes";
 
 export function rowsOf(rows: Track["rows"], notes: Note[]): Rows {
   if (!rows) return { notes, low: 0, high: 127 };
-  const high = rows.length - 1, on = (n: Note) => n.pitch >= 0 && n.pitch <= high;
-  if (notes.every(on)) return { notes, low: 0, high, names: rows };
-  return { notes: notes.map((n) => (on(n) ? n : { ...n, pitch: -1 })), low: -1, high, names: [...rows, OTHER] };
+  const high = rows.length - 1, names = rows.map((r) => r.name), on = onRows({ rows }, notes), all = on.every((n) => n.pitch >= 0);
+  return { notes: on, low: all ? 0 : -1, high, names: all ? names : [...names, OTHER] };
 }
 
 export const many = ({ low, high }: Rows) => high - low + 1;

@@ -12,15 +12,15 @@ struct Playing {
     device: Pretend,
     counts: Arc<Counts>,
     /// Kept, because it's what holds the device open.
-    keeper: Keeper<Pretend, Make>,
+    keeper: Song,
 }
 
 fn play(out: Out, rate: u32, fault: f32) -> Playing {
     let device = Pretend::with(1, rate);
     let counts = Arc::new(Counts::default());
-    let make: Make = Box::new(move |rate| Ready::new(song(fault), rate));
+    let make = move |rate| Ready::new(song(fault), rate);
     let start = Start::at(Ticks(960));
-    let mut keeper = Keeper::new(device.clone(), make, start, out, counts.clone());
+    let mut keeper = Song::new(device.clone(), make, start, out, counts.clone());
     keeper.look();
     Playing {
         device,
@@ -34,7 +34,7 @@ const ODD: [usize; 9] = [1, 100, 129, 31, 512, 513, 2_000, 1_024, 7];
 
 #[test]
 fn muted_plays_the_song_and_gives_silence() {
-    let it = play(Out::Muted, 48_000, 0.0);
+    let it = play(Out::MUTED, 48_000, 0.0);
     for channels in [1, 2, 5] {
         for samples in ODD {
             let sound = it.device.ask(samples, channels);
@@ -103,7 +103,12 @@ fn it_begins_silent_and_takes_a_second_to_get_as_loud_as_asked() {
 #[test]
 fn a_song_that_starts_at_once_still_doesnt_click() {
     for rises in [Duration::ZERO, Duration::from_millis(5)] {
-        let heard = hear(Out::Aloud { db: 0.0, rises });
+        let heard = hear(Out {
+            db: 0.0,
+            rises,
+            eases: Duration::ZERO,
+            muted: false,
+        });
         // 5 ms is 240 samples. It may round up to one more.
         assert!((heard[119][1] / RIGHT - 0.5).abs() < 0.005);
         assert!(heard[241..].iter().all(|x| x[1] == RIGHT));
@@ -134,13 +139,13 @@ fn a_node_thats_far_too_loud_cant_get_past_the_level() {
             assert_eq!(numbers.song, 1_000.0);
         }
     }
-    let muted = play(Out::Muted, 48_000, TOO_LOUD);
+    let muted = play(Out::MUTED, 48_000, TOO_LOUD);
     assert!(muted.device.ask(50_000, 2).iter().all(|x| *x == 0.0));
 }
 
 #[test]
 fn a_node_that_gives_no_numbers_is_silent_at_every_level() {
-    for out in [Out::Muted, aloud(-24.0), aloud(-12.0), ALOUD] {
+    for out in [Out::MUTED, aloud(-24.0), aloud(-12.0), ALOUD] {
         let mut it = play(out, 48_000, NOT_A_NUMBER);
         assert!(it.device.ask(50_000, 2).iter().all(|x| *x == 0.0));
         it.keeper.look();
@@ -170,7 +175,7 @@ fn it_fades_out_before_it_stops() {
 
 #[test]
 fn it_doesnt_wait_for_silence_when_nothing_is_heard() {
-    let mut muted = play(Out::Muted, 48_000, 0.0);
+    let mut muted = play(Out::MUTED, 48_000, 0.0);
     muted.device.ask(128, 2);
     assert!(muted.keeper.hush());
     let mut gone = play(ALOUD, 48_000, 0.0);
@@ -189,7 +194,7 @@ fn a_silent_song_is_told_apart_from_a_muted_one() {
         Ready::new(plan, rate)
     };
     let start = Start::at(Ticks(0));
-    let mut keeper = Keeper::new(device.clone(), silent, start, Out::Muted, counts.clone());
+    let mut keeper = Song::new(device.clone(), silent, start, Out::MUTED, counts.clone());
     keeper.look();
     device.ask(4_800, 2);
     assert_eq!(counts.numbers().song, 0.0);
@@ -197,7 +202,7 @@ fn a_silent_song_is_told_apart_from_a_muted_one() {
 
 #[test]
 fn it_counts_what_it_was_asked_for() {
-    let it = play(Out::Muted, 96_000, 0.0);
+    let it = play(Out::MUTED, 96_000, 0.0);
     for _ in 0..1_500 {
         it.device.ask(128, 2);
     }
@@ -212,7 +217,7 @@ fn it_counts_what_it_was_asked_for() {
 
 #[test]
 fn a_device_that_went_on_without_us_is_a_dropout() {
-    let it = play(Out::Muted, 48_000, 0.0);
+    let it = play(Out::MUTED, 48_000, 0.0);
     let dropouts = || it.counts.numbers().dropouts;
     // Its clock may start anywhere, and isn't quite a whole number.
     it.device.skip(1e9);
@@ -233,7 +238,7 @@ fn a_device_that_went_on_without_us_is_a_dropout() {
 
 #[test]
 fn overloads_are_only_known_from_a_device_that_tells() {
-    let it = play(Out::Muted, 48_000, 0.0);
+    let it = play(Out::MUTED, 48_000, 0.0);
     assert_eq!(it.counts.numbers().overloads, None);
     it.counts.tells_of_overloads(true);
     assert_eq!(it.counts.numbers().overloads, Some(0));
@@ -243,23 +248,22 @@ fn overloads_are_only_known_from_a_device_that_tells() {
 
 #[test]
 fn a_callback_reserves_no_memory_and_would_be_caught() {
-    for out in [Out::Muted, ALOUD] {
+    for out in [Out::MUTED, ALOUD] {
         let it = play(out, 48_000, 0.0);
         for samples in ODD {
             it.device.ask(samples, 2);
         }
         assert_eq!(it.counts.numbers().memory, Some(0));
     }
-    let it = play(Out::Muted, 48_000, RESERVES);
+    let it = play(Out::MUTED, 48_000, RESERVES);
     it.device.ask(320, 2);
-    // Once and back again, for each block.
-    assert_eq!(it.counts.numbers().memory, Some(20));
+    // Once and back again, for each block but the first: that one is played before it's handed over.
+    assert_eq!(it.counts.numbers().memory, Some(18));
 }
 
 #[test]
 fn a_node_that_fails_is_reported() {
-    let mut it = play(Out::Muted, 48_000, STOPS);
-    assert_eq!(it.keeper.failed(), []);
+    let mut it = play(Out::MUTED, 48_000, STOPS);
     it.device.ask(128, 2);
     it.keeper.look();
     let failed = Failed {
@@ -276,7 +280,7 @@ fn a_moment_of_sound_in_a_long_callback_is_measured() {
     let start = Start::at(Ticks(1_024 * 960 - 10));
     let device = Pretend::with(1, 48_000);
     let counts = Arc::new(Counts::default());
-    let mut keeper = Keeper::new(device.clone(), make, start, ALOUD, counts.clone());
+    let mut keeper = Song::new(device.clone(), make, start, ALOUD, counts.clone());
     keeper.look();
     let sound = device.ask(2_000, 2);
     assert!(beat(&sound[..2]) > 1_023.0 && beat(&sound[2 * 600..][..2]) < 1.0);
@@ -285,7 +289,7 @@ fn a_moment_of_sound_in_a_long_callback_is_measured() {
 
 #[test]
 fn a_node_that_fails_in_the_last_callback_is_reported_too() {
-    let mut it = play(Out::Muted, 48_000, STOPS);
+    let mut it = play(Out::MUTED, 48_000, STOPS);
     it.device.world().asks_as_it_stops = true;
     it.device.world().device = None;
     it.keeper.look();

@@ -10,7 +10,6 @@
 .widest > * { grid-area: 1 / 1; }
 .widest > i { visibility: hidden; font-style: normal; }
 .people .button.quiet { padding: 0 8px; }
-.people .button.quiet:has(.who) { color: var(--ink); }
 .name-list { display: grid; min-width: 150px; margin: -8px -10px; }
 .name-list .button.quiet { width: 100%; justify-content: flex-start; background: none; }
 .name-list .button.quiet:hover, .name-list .button.quiet:focus-visible { background: var(--lifted); }
@@ -39,6 +38,7 @@
 .launch.unheard { box-shadow: inset 0 -3px var(--track); }
 .launch.waiting { outline: 1.5px dashed var(--ink); outline-offset: -1.5px; }
 .launch.playing.waiting { outline-color: var(--dark); }
+.launch[data-cannot] { background: none; color: var(--dim); cursor: default; }
 .launch:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
 .waiting-label { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 24px; padding: 0 8px 0 7px; background: var(--tint, var(--raised)); outline: 1.5px dashed var(--track, var(--ink)); outline-offset: -1.5px; font-size: var(--text-small); font-weight: var(--weight-strong); }

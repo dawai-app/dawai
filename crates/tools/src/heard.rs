@@ -1,0 +1,128 @@
+//! When a change is heard, for every tool that makes one: what an agent asks for, and the first line it reads back.
+use crate::names::unheard_clip;
+use crate::{Call, Dawai, Refusal};
+use song::{By, Fact, Id, Record, Records};
+use stage::{Ask, Asked, When};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+#[cfg(test)]
+mod tests;
+
+/// Whether what lands is heard while the song plays. It isn't until a new plan can be taken over (#97): until then a
+/// change is heard the next time Play is pressed. When that's in, this becomes `true`, and `when` goes into tools.json
+/// for `edit` and `undo`: a field that isn't there is refused before a tool sees it.
+pub const WHILE_PLAYING: bool = false;
+
+const LONGEST_TITLE: usize = 200;
+
+/// `#417 lands at bar 13, in 1.42 s.`
+pub fn first_line(dawai: &dyn Dawai, asked: &Asked) -> String {
+    line(dawai, asked, WHILE_PLAYING)
+}
+
+fn line(dawai: &dyn Dawai, asked: &Asked, while_playing: bool) -> String {
+    let number = asked.number;
+    if !dawai.playback().is_playing {
+        // What's paused lands at once, unless it needs something else first.
+        return format!("{} Nothing is playing.", landing(dawai, asked));
+    }
+    if while_playing {
+        return landing(dawai, asked);
+    }
+    let song = dawai.stage().song();
+    let facts = song.change(number).map(|change| change.facts.as_slice());
+    if is_unheard(song.records(), facts.unwrap_or_default()) {
+        return format!("#{number} is in the song.");
+    }
+    format!("#{number} is in the song. It's heard the next time Play is pressed.")
+}
+
+/// Whether all of it is in clips that nobody can hear, so that the next Play makes no difference.
+fn is_unheard(records: &Records, facts: &[Fact]) -> bool {
+    let gone = |id: Id| -> Option<&Record> {
+        facts.iter().find_map(|fact| match fact {
+            Fact::Gone(gone, record) if *gone == id => Some(record),
+            _ => None,
+        })
+    };
+    let record = |id: Id| records.get(id).or_else(|| gone(id));
+    // One that was put there from the timeline isn't heard where it was.
+    let moved = |fact: &Fact| matches!(fact, Fact::Set { field, .. } if field.to_string() == "row");
+    let mut facts = facts.iter().peekable();
+    facts.peek().is_some()
+        && facts.all(|fact| !moved(fact) && unheard_clip(record, fact.id()).is_some())
+}
+
+fn landing(dawai: &dyn Dawai, asked: &Asked) -> String {
+    let number = asked.number;
+    let Some(waiting) = &asked.waiting else {
+        return format!("#{number} is in the song now.");
+    };
+    if let Some(place) = waiting.lands {
+        let stage = dawai.stage();
+        let at = stage.time_map().bar_beat(place.song);
+        let at = match at.beat {
+            1.0 => format!("bar {}", at.bar),
+            beat => format!("{}|{}", at.bar, (beat * 1000.0).round() / 1000.0),
+        };
+        let seconds = stage.seconds_until(place).max(0.0);
+        let seconds = (seconds * 100.0).round() / 100.0;
+        return format!("#{number} lands at {at}, in {seconds} s.");
+    }
+    if !waiting.held {
+        let asked = waiting.asked;
+        return format!(
+            "#{number} lands at {asked}, but the song is going round and never gets there."
+        );
+    }
+    let changes = waiting.needs.iter().map(|number| format!("#{number}"));
+    let files = waiting.loading.iter();
+    let files = files.map(|file| format!("the recording {file} to load"));
+    let all: Vec<String> = changes.chain(files).collect();
+    format!("#{number} waits for {}.", all.join(" and "))
+}
+
+/// What the stage is asked, for the agent that calls. `title` is what it says it did, if it said.
+pub fn ask(call: &Call, title: Option<&str>) -> Result<Ask, Refusal> {
+    let when = call.fields.get("when").and_then(|when| when.as_str());
+    let when = moment(when)?;
+    let now = SystemTime::now().duration_since(UNIX_EPOCH);
+    let date = now.map_or(0, |now| now.as_millis() as i64);
+    let at = call.dawai.playback().at;
+    let bar = call.dawai.stage().time_map().bar_beat(at).bar;
+    let by = By {
+        title: title.map(titled).transpose()?.flatten(),
+        ..By::new(call.by, date, bar)
+    };
+    let ask = Ask::agent(by);
+    Ok(match when {
+        Some(when) => ask.at(when),
+        None => ask,
+    })
+}
+
+/// What an agent says it did, as others can read it: on one line, or it could pass for several, and as long as dawai's own
+/// titles are at most. Without a word in it dawai's own is better.
+fn titled(said: &str) -> Result<Option<String>, Refusal> {
+    let is_space = |c: char| c.is_whitespace() || c.is_control();
+    let words = said.split(is_space).filter(|word| !word.is_empty());
+    let line = words.collect::<Vec<_>>().join(" ");
+    let length = line.chars().count();
+    if length > LONGEST_TITLE {
+        let wrong = format!("`say` has {length} characters");
+        let fix = format!("Say it in a few words, {LONGEST_TITLE} characters at most");
+        return Err(Refusal::new(wrong, fix));
+    }
+    Ok(Some(line).filter(|line| !line.is_empty()))
+}
+
+fn moment(when: Option<&str>) -> Result<Option<When>, Refusal> {
+    let Some(when) = when else {
+        return Ok(None);
+    };
+    let read = when.parse();
+    read.map(Some).map_err(|_| {
+        let fix = "Use now, beat, bar, 4 bars, loop or bar 33";
+        Refusal::new(format!("\"{when}\" isn't a moment"), fix)
+    })
+}

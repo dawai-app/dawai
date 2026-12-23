@@ -1,5 +1,6 @@
+use crate::lookup::{setting, settled};
 use crate::places::{Places, place, placed_by};
-use crate::sentence::{Before, Sides};
+use crate::sentence::{Before, Sides, full_name};
 use crate::value::{Field, rounded};
 use crate::{Hold, Id, Kind, Nodes, Part, Refusal, Value, Why, lookup, rules};
 use std::borrow::Cow;
@@ -161,12 +162,7 @@ impl Records {
     /// Only for a new song. One that's opened is made from its own records, and only has to have what
     /// [`Records::check`] asks for: someone may have taken the rest out.
     pub fn new(nodes: Arc<Nodes>) -> Records {
-        let mut records = Records {
-            nodes,
-            all: BTreeMap::new(),
-            named_by: HashMap::new(),
-            places: Places::default(),
-        };
+        let mut records = Records::empty(nodes);
         let zero = || Value::Time(Ticks(0));
         let mut steps = vec![
             Step::make(Id::SONG, [("name", "Untitled".into())]),
@@ -199,6 +195,69 @@ impl Records {
         records.edit(steps).expect("a new song is valid");
         records.fill_the_final_mix();
         records
+    }
+
+    fn empty(nodes: Arc<Nodes>) -> Records {
+        Records {
+            nodes,
+            all: BTreeMap::new(),
+            named_by: HashMap::new(),
+            places: Places::default(),
+        }
+    }
+
+    /// An opened song: exactly these records, if they're valid together. Nothing is added.
+    pub(crate) fn from_saved(
+        nodes: Arc<Nodes>,
+        saved: Vec<(Id, Record)>,
+    ) -> Result<Records, Refusal> {
+        let mut records = Records::empty(nodes);
+        for (id, record) in saved {
+            if records.get(id).is_some() {
+                return Err(Refusal::new("it's there twice", "Take one out").on(id));
+            }
+            records.insert(id, record);
+        }
+        records.take_whole_numbers();
+        records.check()?;
+        Ok(records)
+    }
+
+    /// Some programs write `800` for a number of 800. Where only a number fits, it is one. What a setting holds
+    /// is only known once every record is there.
+    fn take_whole_numbers(&mut self) {
+        let mut numbers = vec![];
+        for (id, record) in &self.all {
+            for (field, value) in &record.fields {
+                let Value::Whole(n) = value else { continue };
+                let hold = if field.setting {
+                    lookup::setting(self, id.kind(), record, field.name).map(|s| s.holds)
+                } else {
+                    match id.kind().info().field(field.name).map(|info| info.holds) {
+                        Some(hold @ (Hold::ValueOf(_) | Hold::AmountFor { .. })) => {
+                            lookup::settled(self, record, hold)
+                        }
+                        _ => None,
+                    }
+                };
+                if let Some(Hold::Number { .. }) = hold {
+                    numbers.push((*id, *field, *n as f64));
+                }
+            }
+        }
+        // None of these says what place something has, or names anything.
+        for (id, field, x) in numbers {
+            let record = self.all.get_mut(&id).expect("it was just there");
+            record.put(field, Some(Value::Number(x)));
+        }
+    }
+
+    /// Goes back to before these facts, without asking whether what's there then is valid: it was once.
+    /// Refused if the song isn't as they left it.
+    pub(crate) fn go_back(&mut self, facts: &[Fact]) -> Result<(), Refusal> {
+        let mut back = facts.iter().rev().map(|fact| fact.clone().reversed());
+        let work = |draft: &mut Draft| back.try_for_each(|fact| draft.put(fact));
+        self.change_if(work, |_, _| Ok(())).map(drop)
     }
 
     /// Puts what a new song's final mix starts with between its level and its way out. The cable that
@@ -437,6 +496,13 @@ impl Records {
         self.edit_if(steps, rules::check)
     }
 
+    /// These, once such steps are done. The rules aren't looked at, so it's only for working out what comes next in an
+    /// edit that isn't whole yet: its later steps can be about what the first ones make.
+    pub fn with(mut self, steps: Vec<Step>) -> Result<Records, Refusal> {
+        self.edit_if(steps, |_, _| Ok(()))?;
+        Ok(self)
+    }
+
     pub(crate) fn edit_if(&mut self, steps: Vec<Step>, fits: Fits) -> Result<Vec<Fact>, Refusal> {
         let work = |draft: &mut Draft| {
             let mut made = HashSet::new();
@@ -477,10 +543,43 @@ impl Records {
         let facts = draft.facts;
         match result.and_then(|()| fits(self, &facts)) {
             Ok(()) => Ok(facts),
-            Err(refusal) => {
-                self.put_back(facts);
+            Err(mut refusal) => {
+                // Named only once all is put back: until then nobody has looked at what's in there, and working out a
+                // name from it could go wrong in ways of its own.
+                self.put_back(facts.clone());
+                refusal.name = refusal.id.and_then(|id| {
+                    let there = full_name(self, &[], id, refusal.field.as_deref());
+                    there.or_else(|| self.name_it_would_have(id, &facts))
+                });
                 Err(refusal)
             }
+        }
+    }
+
+    /// What something would have been called that these facts made, and that's gone again. Only from names, because nothing
+    /// else in the facts can be relied on.
+    fn name_it_would_have(&self, id: Id, facts: &[Fact]) -> Option<String> {
+        let made = |id| {
+            facts.iter().find_map(|fact| match fact {
+                Fact::Made(new, record) if *new == id => Some(record),
+                _ => None,
+            })
+        };
+        let get = |id| self.get(id).or_else(|| made(id));
+        let record = made(id)?;
+        let name = record.get("name")?.text()?;
+        // New boxes can be in each other, so it isn't followed for ever.
+        let up = std::iter::successors(record.owner(), |id| get(*id)?.owner());
+        let mut up = up.take(facts.len() + self.all.len() + 1);
+        let on = up.find(|id| [Kind::Track, Kind::Song].contains(&id.kind()));
+        let track = on.filter(|id| id.kind() == Kind::Track);
+        let track = track.and_then(|track| get(track)?.get("name")?.text());
+        match (id.kind(), track) {
+            (Kind::Clip, Some(track)) => Some(format!("\"{name}\" on {track}")),
+            (Kind::Node, Some(track)) => Some(format!("{track} {name}")),
+            (Kind::Node, None) if on.is_none() => None,
+            (Kind::Node | Kind::Track, None) => Some(name.into()),
+            _ => None,
         }
     }
 
@@ -541,15 +640,7 @@ impl Records {
                     self.named_by.entry(new).or_default().insert(*id);
                 }
             }
-            Fact::Made(id, record) => {
-                for named in record.named() {
-                    self.named_by.entry(named).or_default().insert(*id);
-                }
-                if let Some(place) = place(&self.nodes, *id, record) {
-                    self.places.add(*id, place);
-                }
-                self.all.insert(*id, record.clone());
-            }
+            Fact::Made(id, record) => self.insert(*id, record.clone()),
             Fact::Gone(id, record) => {
                 self.all.remove(id);
                 if let Some(place) = place(&self.nodes, *id, record) {
@@ -560,6 +651,16 @@ impl Records {
                 }
             }
         }
+    }
+
+    fn insert(&mut self, id: Id, record: Record) {
+        for named in record.named() {
+            self.named_by.entry(named).or_default().insert(id);
+        }
+        if let Some(place) = place(&self.nodes, id, &record) {
+            self.places.add(id, place);
+        }
+        self.all.insert(id, record);
     }
 
     fn unname(&mut self, named: Id, by: Id) {
@@ -633,6 +734,14 @@ impl Draft<'_> {
             let value = self.tidy(id, field, value);
             record.put(field, Some(value));
         }
+        // Only now is it all there: what a point's value may be hangs on its curve.
+        let whole = record.fields().filter_map(|(field, value)| {
+            let number = self.as_number(id, &record, field, value)?;
+            Some((field, self.tidy(id, field, number)))
+        });
+        for (field, number) in whole.collect::<Vec<_>>() {
+            record.put(field, Some(number));
+        }
         self.put(Fact::Made(id, record))
     }
 
@@ -646,7 +755,10 @@ impl Draft<'_> {
             None => rules::field(self.records, id, record, name)?,
         };
         let was = record.at(field).cloned();
-        let now = to.map(|value| self.tidy(id, field, value));
+        let now = to.map(|value| {
+            let number = self.as_number(id, record, field, &value);
+            self.tidy(id, field, number.unwrap_or(value))
+        });
         if was == now {
             return Ok(());
         }
@@ -714,6 +826,21 @@ impl Draft<'_> {
                 .why(Why::NotThere)
         };
         self.records.get(id).ok_or_else(missing)
+    }
+
+    /// A whole number, where a number goes, is that number. Many programs write 800.0 as 800.
+    fn as_number(&self, id: Id, record: &Record, field: Field, value: &Value) -> Option<Value> {
+        let Value::Whole(n) = value else { return None };
+        let kind = id.kind();
+        let hold = match field.setting {
+            true => setting(self.records, kind, record, field.name)?.holds,
+            false => kind.info().field(field.name)?.holds,
+        };
+        let takes = matches!(
+            settled(self.records, record, hold)?,
+            Hold::Number { .. } | Hold::Order
+        );
+        takes.then_some(Value::Number(*n as f64))
     }
 
     /// Rounds what the format says is rounded. An order isn't.
