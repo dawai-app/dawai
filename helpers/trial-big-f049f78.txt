@@ -1,0 +1,9 @@
+big
+    500 notes: refused after 0.00 s: '"N500" looks like an id. Use another name. Nothing was changed.'; the next look 0.00 s
+    2000 notes: refused after 0.00 s: '"N2000" looks like an id. Use another name. Nothing was changed.'; the next look 0.00 s
+    8000 notes: refused after 0.00 s: "That's 8000 lines of notes in one edit. Send 5000 at most, and the rest in another edit. Nothing was changed."; the next look 0.00 s
+    30000 notes: refused after 0.01 s: "That's 30000 lines of notes in one edit. Send 5000 at most, and the rest in another edit. Nothing was changed."; the next look 0.00 s
+    120000 notes: refused after 0.03 s: "That's 120000 lines of notes in one edit. Send 5000 at most, and the rest in another edit. Nothing was changed."; the next look 0.00 s
+    50 steps 0.002 s, True
+  0.1 s
+FAULTS: 0
