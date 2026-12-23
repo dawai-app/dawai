@@ -1560,3 +1560,28 @@ fn a_setting_is_called_the_same_wherever_it_changed() {
     let last = desk.song.stage().song().since(0).next_back().unwrap();
     assert_eq!(last.lines, ["Bass Cutoff: 900\u{a0}Hz → 700\u{a0}Hz"]);
 }
+
+/// With the first of them gone, the second line could be taken for either.
+#[test]
+fn two_that_changed_alike_keep_the_songs_words_once_one_is_gone() {
+    let mut desk = Desk::new();
+    desk.does(json!([
+        {"add": "track", "name": "Bass"},
+        {"add": "node", "is": "notes", "name": "Voice", "to": "bass", "inside": [
+            {"is": "saw"},
+            {"is": "filter", "name": "One", "set": {"cutoff": "300 Hz"}},
+            {"is": "filter", "name": "Two", "set": {"cutoff": "300 Hz"}}]}
+    ]));
+    desk.call("Robin", look, json!({})).unwrap();
+    desk.call("Marlow", look, json!({})).unwrap();
+    let both = json!({"say": "open", "steps": [{"set": {"bass/one.cutoff": "500 Hz", "bass/two.cutoff": "500 Hz"}}]});
+    desk.call("Robin", edit, both).unwrap();
+    let says = desk.call("Marlow", look, json!({})).unwrap();
+    let line = "open. Bass/One.cutoff: 300 Hz → 500 Hz; Bass/Two.cutoff: 300 Hz → 500 Hz";
+    assert!(says.contains(line), "{says}");
+    let gone = json!({"steps": [{"remove": "bass/one"}]});
+    desk.call("Robin", edit, gone).unwrap();
+    let says = desk.call("Juniper", look, json!({})).unwrap();
+    let line = "open. One Cutoff: 300 Hz → 500 Hz; Two Cutoff: 300 Hz → 500 Hz";
+    assert!(says.contains(line), "{says}");
+}

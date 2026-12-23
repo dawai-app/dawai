@@ -77,24 +77,27 @@ pub fn dawais_title(song: &Song, change: &Change) -> String {
 /// gone.
 pub fn in_names_edit_takes(names: &Names, change: &Change, lines: Vec<String>) -> Vec<String> {
     let all = song::from_to_lines(names.records, change);
-    let mut left = &all[..];
-    let lines = lines.into_iter().map(|line| {
-        // They come in the same order.
-        let ends = |one: &FromTo| line.ends_with(&format!(": {}", one.values));
-        let Some(at) = left.iter().position(ends) else {
-            return line;
-        };
-        let one = &left[at];
-        left = &left[at + 1..];
+    let ends_in = |line: &str, values: &str| line.ends_with(&format!(": {values}"));
+    let renamed = lines.iter().enumerate().map(|(n, line)| {
+        let values = &all.iter().find(|one| ends_in(line, &one.values))?.values;
+        // Several can have the same values. They come in the same order, but only if none is missing is it clear which is which.
+        let same: Vec<&FromTo> = all.iter().filter(|one| one.values == *values).collect();
+        let is_same = |line: &&String| ends_in(line, values);
+        if lines.iter().filter(is_same).count() != same.len() {
+            return None;
+        }
+        let one = same[lines[..n].iter().filter(is_same).count()];
         let part = match one.name {
-            _ if one.id.kind() == Kind::Cable => return line,
+            _ if one.id.kind() == Kind::Cable => return None,
             name if one.is_setting => Of::Setting(name),
             "top" | "bottom" => Of::Signature,
             name => Of::Field(name),
         };
-        format!("{}: {}", names.part_of(one.id, part), one.values)
+        Some(format!("{}: {values}", names.part_of(one.id, part)))
     });
-    lines.collect()
+    let renamed: Vec<Option<String>> = renamed.collect();
+    let both = renamed.into_iter().zip(lines);
+    both.map(|(new, old)| new.unwrap_or(old)).collect()
 }
 
 /// dawai's own words keep a value and its unit on one line with a special space. An agent gets an ordinary one, as it
