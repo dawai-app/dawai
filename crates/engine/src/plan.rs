@@ -57,6 +57,7 @@ pub struct NodeId(pub u64);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct CableId(pub u64);
 
+#[derive(Clone)]
 pub struct Node {
     pub id: NodeId,
     pub is: &'static Def,
@@ -135,6 +136,7 @@ pub enum Then {
     Line,
 }
 
+#[derive(Clone)]
 pub struct Entry {
     /// Stays the same while other entries come and go.
     pub id: u32,
@@ -142,6 +144,7 @@ pub struct Entry {
     pub values: Vec<EntryValue>,
 }
 
+#[derive(Clone)]
 pub enum EntryValue {
     /// In its own unit, a switch as 0 or 1, or which choice.
     Number(f32),

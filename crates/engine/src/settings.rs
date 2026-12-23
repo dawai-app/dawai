@@ -225,16 +225,7 @@ impl Moving {
 
     /// The most it can ever be.
     pub fn most(&self) -> f32 {
-        match &self.set {
-            _ if !self.movers.is_empty() => self.of.highest,
-            Set::Still(x) => *x,
-            Set::Curve(curve) => {
-                let patterns = curve.patterns.iter().flat_map(|round| round.points.iter());
-                let all = curve.points.iter().chain(patterns);
-                all.fold(self.of.lowest, |most, p| most.max(p.value))
-            }
-            Set::Sample(_) => 0.0,
-        }
+        most(self.of, &self.set, !self.movers.is_empty())
     }
 
     /// Works it out for the next block. `places` has that block, and then those after it, as far as a slide is long.
@@ -482,6 +473,20 @@ fn step_in(
         });
     }
     all
+}
+
+/// The most a setting can ever be when this sets it. `moved`: a cable moves it too.
+pub(crate) fn most(of: &Setting, set: &Set, moved: bool) -> f32 {
+    match set {
+        _ if moved => of.highest,
+        Set::Still(x) => *x,
+        Set::Curve(curve) => {
+            let patterns = curve.patterns.iter().flat_map(|round| round.points.iter());
+            let all = curve.points.iter().chain(patterns);
+            all.fold(of.lowest, |most, p| most.max(p.value))
+        }
+        Set::Sample(_) => 0.0,
+    }
 }
 
 fn first_tick(place: &Place) -> Ticks {

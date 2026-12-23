@@ -44,6 +44,7 @@
 mod curve;
 mod gate;
 mod kept;
+mod known;
 mod loudness;
 mod newest;
 mod notes_box;
