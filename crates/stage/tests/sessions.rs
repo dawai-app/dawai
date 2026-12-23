@@ -117,6 +117,35 @@ fn run(seeds: impl Iterator<Item = u64> + Send) -> Counts {
     total
 }
 
+/// What's different once all of these are done, field by field. A change and its undo can both be among them.
+fn comes_to(facts: &[Fact]) -> BTreeMap<(Id, String), [Option<Value>; 2]> {
+    let mut all: BTreeMap<(Id, String), [Option<Value>; 2]> = BTreeMap::new();
+    let mut set = |id, field: String, was: Option<&Value>, now: Option<&Value>| {
+        let first = [was.cloned(), None];
+        all.entry((id, field)).or_insert(first)[1] = now.cloned();
+    };
+    for fact in facts {
+        match fact {
+            Fact::Set {
+                id,
+                field,
+                was,
+                now,
+            } => set(*id, field.to_string(), was.as_ref(), now.as_ref()),
+            Fact::Made(id, record) => {
+                let fields = record.fields();
+                fields.for_each(|(field, value)| set(*id, field.to_string(), None, Some(value)));
+            }
+            Fact::Gone(id, record) => {
+                let fields = record.fields();
+                fields.for_each(|(field, value)| set(*id, field.to_string(), Some(value), None));
+            }
+        }
+    }
+    all.retain(|_, [was, now]| was != now);
+    all
+}
+
 struct Known {
     changes: usize,
     gone: usize,
@@ -989,7 +1018,12 @@ impl Session {
             assert!(turns < 500, "it goes on for ever");
             for landed in ahead.play_to(last + 32) {
                 if !landed.edits.is_empty() && landed.edits.iter().all(|n| hidden.contains(n)) {
-                    assert_eq!(landed.facts, [], "{:?} should be in the list", landed.edits);
+                    let differs = comes_to(&landed.facts);
+                    let edits = &landed.edits;
+                    assert!(
+                        differs.is_empty(),
+                        "{edits:?} should be in the list: {differs:?}"
+                    );
                     *counts.entry("hidden, and not heard".into()).or_default() += 1;
                 }
             }

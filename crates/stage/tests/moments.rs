@@ -1077,6 +1077,48 @@ fn a_clip_moved_and_undone_twice_is_listed_until_the_second_undo_lands() {
     assert_eq!(hears(&t), left);
 }
 
+/// A new signature lands first, and then bar 5 comes before the undo that's for four bars from now.
+#[test]
+fn an_edit_is_listed_while_a_new_signature_can_move_its_bar() {
+    let mut t = tried();
+    t.stage.play_to(100);
+    let edit = t.turn(-3.0, agent(When::AtBar(6))).number;
+    let undo = t.stage.undo(edit, agent(When::FourBars)).unwrap().number;
+    assert_eq!(hears(&t), [(edit, true, true), (undo, false, true)]);
+    let longer = Step::set(Id::new(Kind::Signature, 2), "top", 5i64);
+    t.agents(vec![longer], agent(When::Bar));
+    let listed = hears(&t);
+    assert_eq!(listed[0], (edit, false, false));
+    assert_eq!(listed[1], (undo, false, false));
+}
+
+/// The clip's loop gets shorter. That moves nothing yet, but a new tempo does: then the loop ends before the undo's bar.
+#[test]
+fn an_edit_is_listed_while_a_new_tempo_can_move_the_end_of_its_loop() {
+    let mut t = tried();
+    t.stage.play_to(2 * SAMPLES + 1_000);
+    let note = t.notes[0];
+    let louder = vec![Step::set(note, "vel", 120i64)];
+    let edit = t.agents(louder, agent(When::Loop));
+    let undo = t.stage.undo(edit, agent(When::Bar)).unwrap().number;
+    let clip = t.line();
+    let shorter = vec![Step::set(clip, "loop", time(960))];
+    let shorter = t.stage.edit(shorter, person()).unwrap().unwrap();
+    assert!(shorter.landed.is_some());
+    assert_eq!(hears(&t), [(edit, true, true), (undo, false, true)]);
+    let slower = Step::set(Id::new(Kind::Tempo, 1), "bpm", 60.0);
+    let slower = t.agents(vec![slower], agent(When::Beat));
+    let listed = hears(&t);
+    assert_eq!(listed[0], (edit, false, false));
+    assert_eq!(listed[1], (undo, false, false));
+    // It's heard: from the next beat until the bar.
+    let was = t.stage.sound().value(note, "vel");
+    let landed = t.stage.play_to(2 * SAMPLES + 24_001);
+    let numbers: Vec<_> = landed.iter().flat_map(|one| one.edits.clone()).collect();
+    assert_eq!(numbers, [slower, edit]);
+    assert_ne!(t.stage.sound().value(note, "vel"), was);
+}
+
 /// Part of the group has landed, and another clip has taken the place it left, until bar 9.
 #[test]
 fn the_rest_of_a_group_is_heard_if_its_undo_has_to_wait_for_room() {

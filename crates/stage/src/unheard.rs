@@ -1,6 +1,7 @@
 //! Which lines of the list nobody has to wait for, because nothing will be heard of them.
 use crate::Stage;
 use crate::landing::ByRecord;
+use crate::moments::moves_moments;
 use song::{Fact, Field, Id};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use time::Ticks;
@@ -38,8 +39,8 @@ impl Unheard {
 struct Lands {
     /// Not before this.
     from: Ticks,
-    /// At the latest. `None` if that isn't known, such as for one that waits for a recording, or an undo that a rule could
-    /// refuse.
+    /// At the latest. `None` if that isn't known, such as for one that waits for a recording, for an undo that a rule
+    /// could refuse, or while the moments can move.
     to: Option<Ticks>,
 }
 
@@ -103,11 +104,14 @@ impl Stage {
             }
         }
         let (all, files) = (self.landing.by_record(), self.landing.files_to_come());
+        // Then what's undone can come before its undo.
+        let moments_can_move = all.keys().any(|id| moves_moments(*id));
         // Each only counts on older ones.
         for number in self.queue.keys() {
             let after = self.landing.comes_after(*number, &all);
             let waits = files.get(number).is_some_and(|files| !files.is_empty());
-            let lands = self.when_it_lands(*number, &after, waits, &all, &coming.lands);
+            let lands =
+                self.when_it_lands(*number, &after, waits || moments_can_move, &all, &coming.lands);
             let mut needs = after.clone();
             for older in after {
                 needs.extend(coming.needs.get(&older).into_iter().flatten());
@@ -142,7 +146,7 @@ impl Stage {
         &self,
         number: u64,
         after: &BTreeSet<u64>,
-        waits_for_a_recording: bool,
+        can_be_late: bool,
         all: &ByRecord,
         lands: &BTreeMap<u64, Option<Lands>>,
     ) -> Option<Lands> {
@@ -171,7 +175,7 @@ impl Stage {
             let behind = self.everything_behind(number);
             is_undo && self.landing.could_be_refused(number, &behind, all)
         };
-        let is_unknown = waits_for_a_recording
+        let is_unknown = can_be_late
             || !item.lacks.files.is_empty()
             || item.due && needs.is_empty()
             || could_be_refused();

@@ -73,6 +73,7 @@ Each is a crate in `crates/`. A check fails if one uses something that isn't in 
   - An edit that waits for a recording stays, because it may be heard before its undo.
   - A change can't land before what it builds on is there: a node it sets, a node it runs a cable to, or the removal of what it puts back. So it counts as landing with the last of those.
   - If a rule could still refuse an undo, such as a clip going back to where another is now, or if an older waiting change is still to move the same clip, nobody knows yet when it lands. So what it undoes stays in the list.
+  - While a new signature or tempo waits, nobody knows when any undo lands: once it's there, every moment is worked out again, and what was undone can come before its undo. So what they undo stays in the list.
 - **What has nothing left to do isn't in the list either,** although it still lands at its moment. Its values were heard early, such as after a person's Redo, or someone has changed the same things since. If any part is still to come, it's listed.
 
 **Launching a clip that a waiting change is still making** brings that whole change forward to the launch.
