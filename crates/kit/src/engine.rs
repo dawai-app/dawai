@@ -42,8 +42,8 @@ pub struct Given<'a, const V: usize> {
     /// Where it is at the end of this one.
     pub to: Wide<V>,
     /// For a switch or a choice: the sample it changes on. Always 0 inside a Notes box, so it changes there at the
-    /// start of the block the step falls in, for every voice. That's up to 0.7 ms early for a note already sounding,
-    /// but it never depends on which other notes share the eight, and a note that starts right on the step has the new
+    /// start of the block the step falls in, for every voice. That's up to 0.7 ms early or late for a note already
+    /// sounding, but it never depends on which other notes share the eight, and a note that starts right on the step has the new
     /// value from its first sample.
     pub step: usize,
     /// For a switch: its fade from 0 to 1, at the end of the last block and of this one. A [`Slide`] works that out too.
