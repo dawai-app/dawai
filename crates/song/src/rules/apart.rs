@@ -1,5 +1,6 @@
 //! What can't be at the same place: two clips on a track's timeline, two clips of a track in a row, two
-//! notes with one start and pitch, two points or slices or tempos at one time, two curves for one setting.
+//! notes with one start and pitch, two points or slices or tempos at one time, two curves for one setting, two cables
+//! from one place into another.
 use crate::places::{place, placed_by};
 use crate::{Fact, Id, Kind, Record, Records, Refusal, Value, Why};
 use time::Ticks;
@@ -56,6 +57,18 @@ pub(super) fn has_its_place(records: &Records, id: Id) -> Result<(), Refusal> {
             let (setting, node, place) = (value("setting"), named("node"), named("in"));
             let wrong = format!("{other} is already the curve for {setting} of {node} in {place}");
             ("setting", wrong, "Add its points to that one".into())
+        }
+        Kind::Cable => {
+            let into = match record.get("into").and_then(Value::text) {
+                Some(into) => format!("{into} of {}", named("to")),
+                None => named("to"),
+            };
+            let wrong = format!("{other} already goes from {} to {into}", named("from"));
+            let fix = match record.get("amount") {
+                Some(_) => format!("Change the amount of {other} instead"),
+                None => format!("Use {other} instead, or remove it first"),
+            };
+            ("to", wrong, fix)
         }
         Kind::Entry => {
             let wrong = format!("{other} is already the slice at {}", value("set.at"));
