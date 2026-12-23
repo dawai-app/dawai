@@ -119,6 +119,20 @@ test("drums: each row by its note, in its order", () => {
   assert.equal(after.placed, kit.placed);
 });
 
+test("drums: every Notes box's rows, in the order Sound has the boxes, and each note once", () => {
+  const w = new Writing(), { track, mute } = w.track("Hats and claps", 1), clap = plain(w, track, "notes"), hat = plain(w, track, "notes"), bus = plain(w, track, "compressor");
+  const row = (box: Id, name: string, note: number, order: number) => w.add("entry", "i", { in: box, list: "rows", order, set: { name, note } });
+  row(hat, "Open hat", 46, 2); row(hat, "Hat", 42, 1); const named = row(clap, "Clap", 39, 1); row(hat, "Also clap", 39, 3);
+  w.cable(clap, bus); w.cable(hat, bus); w.cable(bus, mute);
+  w.clip(track, "Beat", { at: 0, for: 16 }, [[0, 39], [1, 42], [2, 46]]);
+  const { now, did } = shown(w.song), kit = now().tracks[0]!, { notes } = kit.placed[0]!.clip;
+  assert.deepEqual(kit.nodes.filter((n) => n.holds).map((n) => n.id), [clap, hat]);
+  assert.deepEqual(kit.rows, [{ name: "Clap", note: 39 }, { name: "Hat", note: 42 }, { name: "Open hat", note: 46 }]);
+  assert.deepEqual(onRows(kit, notes).map((n) => n.pitch), [2, 1, 0], "every note is on a row of its own");
+  assert.equal(did({ set: bus, field: "set.threshold", was: -18, now: -20 }).tracks[0]!.rows, kit.rows, "the same list while no row changes");
+  assert.deepEqual(did({ set: named, field: "set.name", was: "Clap", now: "Snap" }).tracks[0]!.rows!.map((r) => r.name), ["Snap", "Hat", "Open hat"]);
+});
+
 test("the grid's rows, clips in the song, bars, sections and other signatures", () => {
   const w = new Writing(), { track } = w.track("Bass", 1), rows = [3, 1, 2].map((order) => w.add("row", "r", { name: `Row ${order}`, order }));
   w.clip(track, "Third", { row: rows[0] }); w.clip(track, "First", { row: rows[1], top: 7, bottom: 8 });
