@@ -22,7 +22,7 @@ Core lead: when a song is opened, its recordings are read, so a sampler makes so
 
 **Two parts, because of saving (#475)**
 1. **Now:** the reader and the count, each in a file of its own, with their tests. Also the shared piece in `crates/translator/src/recordings.rs`, beside `add` as it is. Nothing in `open_song.rs`, `owner.rs`, `outside.rs`, `launch.rs` or `main.rs`: saving changes all of them.
-2. **Once #475 is in main:** bring main in and join it up there. It's one pull request, opened after this part.
+2. **Once #475 is in main:** bring main in and join it up there. Both parts are one pull request, opened when this second part is done.
 
 builder-34 makes the function that finds a file, in `song::saving`, as part of #60. Whichever of the two merges second joins them, which should be one line where a song is opened. Until then the real program gives a function that finds nothing, so every recording is missing, and it says so.
 
