@@ -2,12 +2,15 @@
 //!
 //! `SAVING_SESSIONS=300 SAVING_EVERY=1` for more songs, and a crash at every byte. `SAVING_SEED=12` to start from one that
 //! failed. `SAVING_MADE=1` to have them all begin with a song that was made before it was saved, not only every second one.
+//! `SAVING_EVERY=97 SAVING_ENDS=1` for the same songs as at every byte, much sooner: at every byte near where a line or a
+//! file begins or ends, and one in 97 between.
 use common::disk::{Failed, Left, Pretend, Says};
 use common::{all_nodes, by, make, nodes_with_a_final_mix, set};
 use song::random::{Dice, allowed};
 use song::saving::Disk;
 use song::saving::testing::{Steps, made_before};
 use song::*;
+use std::collections::BTreeSet;
 use std::ops::Range;
 use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
@@ -308,27 +311,62 @@ fn killed_and_then_a_crash(work: &Work, disk: Pretend) -> usize {
     count
 }
 
+/// Which bytes a crash stops at, of so many that weren't synced. One in so many, from this one on, and always none, all
+/// but one, and all of them. And all that are within 8 of one of these ends.
+fn stops(unsure: usize, every: usize, from: usize, ends: &BTreeSet<usize>) -> BTreeSet<usize> {
+    let mut stops: BTreeSet<usize> = (from..unsure).step_by(every).collect();
+    stops.extend([0, unsure.saturating_sub(1), unsure]);
+    for end in ends {
+        stops.extend(end.saturating_sub(8)..=(end + 8).min(unsure));
+    }
+    stops
+}
+
+fn near_ends() -> bool {
+    asked("SAVING_ENDS", 0) == 1
+}
+
+/// How many places in what's written a crash stops at in a round, when they're far apart.
+const MOST: usize = 100;
+
 /// Every place a crash could stop this disk at, or one byte in so many.
-fn crash_everywhere(work: &Work, disk: &mut Pretend, every: usize) -> usize {
-    let mut count = 0;
-    for (n, moment) in disk.moments.take().unwrap().into_iter().enumerate() {
+fn crash_everywhere(work: &Work, disk: &mut Pretend, every: usize) -> Count {
+    let mut count = Count::default();
+    let moments = disk.moments.take().unwrap();
+    let all: usize = moments.iter().map(|moment| moment.unsure()).sum();
+    // A song with a very long text isn't stopped at more places than another, unless many are asked for.
+    let every = match every {
+        0..500 => every,
+        _ => every.max(all / MOST),
+    };
+    for (n, moment) in moments.into_iter().enumerate() {
         if n % (every / 300 + 1) == 0 {
-            count += killed_and_then_a_crash(work, moment.killed());
+            count.crashes += killed_and_then_a_crash(work, moment.killed());
         }
         let unsure = moment.unsure();
-        // From another byte each time, and always none, all but one, and all of them.
-        let bytes = (count % every..unsure).step_by(every);
-        let bytes = bytes.chain([0, unsure.saturating_sub(1), unsure]);
-        let mut left: Vec<_> = bytes.map(|bytes| (Left::Part(bytes), false)).collect();
+        let ends = match near_ends() {
+            true => moment.ends(),
+            false => BTreeSet::new(),
+        };
+        // From another byte each time.
+        let mut bytes = stops(unsure, every, count.crashes % every, &ends);
+        if every == 1 {
+            // Inside a long row of equal ones it's the same wherever a crash comes, and there can be a million. Another
+            // file may have the end of a line there.
+            let some = stops(unsure, 97, 0, &moment.ends());
+            for row in moment.equal() {
+                bytes.retain(|n| !row.contains(n) || some.contains(n));
+            }
+        }
+        count.left_out += (unsure + 1 - bytes.len()) * moment.ways();
+        let mut left: Vec<_> = bytes.iter().map(|n| (Left::Part(*n), false)).collect();
         if unsure > 0 {
             left.extend([(Left::Empty, true), (Left::SecondHalf, true)]);
-        } else {
-            left.truncate(1);
         }
         for (left, torn) in left {
             for way in 0..moment.ways() {
                 opens(work, moment.says, moment.crash(way, left), torn);
-                count += 1;
+                count.crashes += 1;
             }
         }
     }
@@ -339,12 +377,15 @@ fn crash_everywhere(work: &Work, disk: &mut Pretend, every: usize) -> usize {
 #[derive(Default)]
 struct Count {
     crashes: usize,
+    /// At the bytes that were passed over. With the crashes, as many as at every byte.
+    left_out: usize,
     failed: Failed,
 }
 
 impl Count {
     fn add(&mut self, more: Count) {
         self.crashes += more.crashes;
+        self.left_out += more.left_out;
         for (what, times) in more.failed {
             *self.failed.entry(what).or_default() += times;
         }
@@ -360,7 +401,7 @@ fn session(seed: u64, every: usize, fails: impl Fn(usize) -> Range<usize>) -> Co
     let made = seed % 4 > 1 || asked("SAVING_MADE", 0) == 1;
     let mut work = match made {
         // Longer ones take too long for the quick level.
-        true => Work::on_a_made_song(seed, if every == 1 { 200 } else { 20 }),
+        true => Work::on_a_made_song(seed, if every == 1 || near_ends() { 200 } else { 20 }),
         false => Work::new(seed),
     };
     let mut disk = on_a_disk(&work);
@@ -424,8 +465,8 @@ fn round(
     };
     *disk = steps.close(&work.song).unwrap();
     Count {
-        crashes: crash_everywhere(work, disk, every),
         failed,
+        ..crash_everywhere(work, disk, every)
     }
 }
 
@@ -449,7 +490,10 @@ fn sessions(every: usize, usual: Range<u64>, fails: fn(u64, usize) -> Range<usiz
             count.add(more);
         }
     });
-    println!("{} crashes, and failed: {:?}", count.crashes, count.failed);
+    println!(
+        "{} crashes, {} left out, and failed: {:?}",
+        count.crashes, count.left_out, count.failed
+    );
 }
 
 /// Has this done on a few threads.
@@ -463,6 +507,32 @@ fn at_once(work: impl Fn() -> Count + Sync) -> Count {
         }
     });
     count
+}
+
+/// Two files at once: a new one with lines of 20 and 30 bytes, and one that had a line of 10 and gets one of 40.
+#[test]
+fn a_crash_stops_near_every_end_of_a_line() {
+    let line = |long: usize| [&vec![b'a'; long - 1][..], b"\n"].concat();
+    let mut disk = Pretend::default();
+    disk.write("old", &line(10)).unwrap();
+    disk.sync("old").unwrap();
+    disk.sync_names().unwrap();
+    let mut disk = disk.recording();
+    disk.write("new", &[line(20), line(30)].concat()).unwrap();
+    disk.add("old", 10, &line(40)).unwrap();
+    let moment = disk.moments.as_mut().unwrap().pop().unwrap();
+    assert_eq!(moment.unsure(), 50);
+    assert_eq!(moment.ends(), BTreeSet::from([0, 20, 40, 50]));
+    let near: BTreeSet<_> = (0..=8).chain(12..=28).chain(32..=50).collect();
+    assert_eq!(stops(50, 97, 60, &moment.ends()), near);
+    assert!(moment.equal().is_empty());
+    // Further apart, there's one in so many between.
+    let far: BTreeSet<_> = (0..=8).chain([102, 199]).chain(292..=300).collect();
+    assert_eq!(stops(300, 97, 5, &BTreeSet::from([0, 300])), far);
+    // All but the first and the last 100 of 499 equal ones.
+    disk.write("new", &line(500)).unwrap();
+    let moment = disk.moments.unwrap().pop().unwrap();
+    assert_eq!(moment.equal(), [101..399]);
 }
 
 #[test]
