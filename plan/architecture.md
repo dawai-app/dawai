@@ -29,7 +29,7 @@ Each part knows as little as possible about the others. The engine has never hea
 
 **3. Every setting is an input, and every control is a node.** Automation, LFOs, envelopes and macros all connect in the same way.
 - **Setting** a value replaces it. A person's hand comes first, then a ramp, then a player, then the playing clip's automation, then the arrangement's.
-- **Once a hand, a ramp or a player has moved a setting, its written automation is off,** the clip's and the arrangement's. It stays off when that hand, ramp or player is done, and the setting stays where it is. It never snaps back by itself: the automation comes back when someone asks for it, such as with "Back to the song".
+- **Once a hand, a ramp or a player has moved a setting, its written automation is off,** the clip's and the arrangement's. It stays off when that hand, ramp or player is done, and the setting stays where it is. It never comes back by itself: someone turns it back on, or launches a clip that has automation for that setting, as in Ableton. Agents can do both too.
 - **Adding** pushes it up or down, in musical amounts such as "+7 semitones". Any number of things can add at once.
 - Turning a knob is an edit that can be undone. If automation is moving that knob, the hand takes over without changing the automation, unless recording is on.
 

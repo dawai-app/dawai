@@ -75,7 +75,7 @@ Each is a crate in `crates/`. A check fails if one uses something that isn't in 
 This is beside the song, never saved in it, undone or exported:
 
 - what's launched or stopped on each track, and what's soloed, with who did it
-- settings held by a hand or a ramp
+- settings that a hand, a ramp or a player is moving, or has left where they are
 - which players are running, stopped, late or failed
 - nodes that failed and were switched off
 
@@ -85,26 +85,39 @@ Each says who did it. If a player did, it also says who started that player, so 
 
 **What a setting is set to,** first that applies: a hand, a ramp, a running player, what a player left there, the playing clip's curve, the arrangement's curve, the stored value. Then everything that adds to it is added, and the result is kept in range.
 
-**For each setting that's moved or held, the list says** what did it (a hand, a ramp or a player), who, if it's still moving, and what giving it back would go to: a curve or the stored value. For each running player it says which settings have been taken back from it, and which it gives a value for that a hand or a ramp holds, with whose that is.
+**For each setting that's moved or held, the list says** what did it (a hand, a ramp or a player), who, if it's still moving, and what it would go back to: a curve or the stored value. For each running player it says which settings have been taken back from it, and which it gives a value for that a hand or a ramp holds, with whose that is.
 
-**Nothing goes back by itself.** Once a hand, a ramp or a player has moved a setting, its curves are off, the clip's and the arrangement's, and stay off when that hand, ramp or player is done. The value stays where it was, also where there's no curve. It goes back to the curve, or the stored value, when someone gives it back, presses "Back to the song" or undoes the hand's edit.
+**Nothing goes back by itself.** Once a hand, a ramp or a player has moved a setting, its curves are off, the clip's and the arrangement's, and stay off when that hand, ramp or player is done. The value stays where it was, also where there's no curve. There are two ways back: someone gives the setting back, or launches a clip that has a curve for it.
 
-- Turning a knob is an edit to the stored value. The hand also holds the setting if it has a curve anywhere, in a clip or the arrangement, even one that isn't playing now, or if a ramp or a player is moving it or has left it where it is. It holds it until someone gives it back or presses "Back to the song". Undoing the edit ends the hand's hold, if it still has one. A ramp that has taken over since carries on.
+- Turning a knob is an edit to the stored value. The hand also holds the setting if it has a curve anywhere, in a clip or the arrangement, even one that isn't playing now, or if a ramp or a player is moving it or has left it where it is. It holds it until the setting goes back in one of those ways. Undoing the edit ends the hand's hold, if it still has one, and the setting goes to a player that's still running and moves it, or else to its curve or the stored value. A ramp that has taken over since carries on.
 - What sets a value can be a line from one moment to another, not only a number. It follows the unit's scale, as automation does. So ramps and players need nothing of their own in the engine.
 - Grabbing a ramp ends it there, with no jump. A finished or stopped ramp holds its value, and taking a knob ends that too, and what a player had left there.
-- **A player has moved a setting from the first value of it that's heard.** From then on, when it's late, leaves the setting out, or is stopped, failed or taken out, by undo too, the value stays where it was. If an older player that's still running gives one, that's heard, and the change slides so it doesn't click.
-- **Giving a setting back always returns it to its curve or the stored value.** A ramp on it ends, also one still running. Every running player leaves that setting alone until it's started again, and goes on with the rest. A setting's own player has nothing else to do, so it stops. "Back to the song" does the same for every setting. Players' notes play on, because only settings are taken back.
-- **Starting a player that's running starts it again:** it has all its settings back, `n` is 1 again, and it's the newest. To hand a knob back to a player that's running, undo the hand's edit, or start the player again.
+- **A player has moved a setting from the first value of it that's heard.** From then on, when it leaves the setting out, is stopped, failed or taken out, by undo too, or its clip stops, the value stays where it was. If an older player that's still running gives one, that's heard, and the change slides so it doesn't click. When it's only late, the value stays and no other steps in. It leaves a value only where it was the one being heard: if a hand had the setting when the player stopped, there's nothing of the player's to go back to.
+- **Giving a setting back returns it to its curve, and that's called turning its automation back on.** It's done for one setting, for a track's, or for everything that's off. A setting that has no curve goes back to its stored value. That's only done one at a time, because there's no automation to turn on.
+  - A ramp on it ends, also one still running. Every running player leaves that setting alone until it's started again, and goes on with the rest. A setting's own player has nothing else to do, so it stops. Players' notes play on.
+  - **"Back to the song" is only about clips:** it gives tracks back, and leaves every setting where it is. The reply says which settings' automation is off.
+- **Starting a player that's running starts it again:** it has all its settings back, `n` is 1 again, and it's the newest. To hand a knob back to a player that's running, undo the hand's edit, or give the setting back and start the player again, in the same `cue`.
 - **Starting a player doesn't take a setting that a hand or a ramp holds,** also one that's done. The reply says what's held and by whom. Giving the setting back first, in the same `cue`, lets the player have it.
-- **Launching a clip gives nothing back.** Its own curve for a setting that's held stays off. If nobody has moved the setting, a launched clip's curve plays and the arrangement's returns when the clip stops, as before.
+- **Launching a clip gives back the settings it has a curve for, and no others,** as in Ableton, whoever launches it. It's the same as turning those settings' automation on, so ramps on them end and running players leave them alone. In a row, each clip does that for its own.
+  - It happens when the clip starts, not when it's asked for, and also when a clip that's already playing is launched again.
+  - What starts at the same moment comes after it. So a launch and a ramp on the same setting, in one `cue`, is a ramp. The clip's own player counts as starting with it, so it keeps its settings.
+  - Nothing else counts as a launch: not a clip on the timeline beginning, a loop going round, or a jump.
+  - When the clip stops, the arrangement's curve plays, unless something has moved the setting since.
 - **Taking a knob ends every ramp already asked for on that setting,** waiting ones too, and whoever asked is told. So a ramp never pulls a knob away from someone who took it later. A ramp asked for after the hand has let go takes over. One asked for while the hand is still on the knob is refused. A ramp always starts from where the setting is at that moment, so one that's waiting still comes if the setting is given back first.
-- Taking a knob also takes that setting out of any "give back" that's still waiting.
-- While a hand is on a knob, only that person can give it back. Someone else naming it is refused. Giving everything back leaves it out, and says so.
-- An agent's edit to a setting a curve is moving changes the stored value and doesn't take over. The reply says the curve is hiding it.
+- Taking a knob also takes that setting out of anything still waiting that would give it back, a launch too. So the knob stays where it was put.
+- While a hand is on a knob, only that person can give it back. Someone else naming it is refused. Turning everything on, or launching a clip, leaves it out and says so.
+- An agent's edit to a setting that a curve moves, or that a hand, a ramp or a player is moving or has left where it is, changes the stored value and doesn't take over. The reply says what's hiding it.
 - While dragging, values are heard at once and the edit is made on release. If the window dies, the last value becomes the edit.
-- **Recording writes what's heard, from the moment a knob is taken.** Let go, the setting stays where it is, and that's written too. It ends when recording is turned off, playing comes round to what this turn of the knob has written, someone jumps, the clip it's written into stops, or something else takes the setting or gives it back.
-- **It's written into the curve that moves that setting, or would if it weren't off.** If there's none, it's the launched clip's, for a setting on its track, and otherwise the arrangement's. A new curve keeps the old value before the first point and the last recorded one after it. An old curve carries on after what was recorded. One pass, from record on to off, is one group.
-- **Recording into a curve is asking for it back,** also if it was off before. It plays again when playing comes to what was recorded, or at the next jump or Play. Until then the setting stays where it is, so nothing snaps when recording is turned off. A knob nobody takes while recording stays as it was, off or on.
+- **Recording writes what a knob is set to, from the moment it's taken,** never what LFOs and macros add, or that would count twice. A recorded turn changes only the curve, not the stored value.
+  - **While it's held, writing goes on,** round a loop and through a jump. Only turning recording off ends it, or the clip it's written into stopping.
+  - **Let go, the setting stays where it is, and that's written too,** until playing comes to a place where that knob was taken during this recording, in this turn or an earlier one. So letting go never snaps, and a sweep isn't wiped on the next time round. It also ends when someone jumps, or something else takes the setting or gives it back.
+  - After a turn longer than the loop, what's between letting go and that place is written over with the last value.
+- **It's written into the curve that moves that setting, or would if it weren't off.** If there's none, it's the launched clip's, for a setting on its track, and otherwise the arrangement's. A new curve keeps the old value before the first point and the last recorded one after it. An old curve carries on after what was recorded. One pass, from record on to off, is one group, and undoing it ends the hand's hold too.
+- **Recording into a curve turns it on again,** also if it was off before. Once the knob is let go, the curve plays when playing comes to a place where it was taken during that recording, or at the next jump or Play. Until then the setting stays where it is, so nothing snaps when recording is turned off.
+  - Players that were already running then leave the setting alone, as when it's given back.
+  - If a hand, a ramp or a newly started player has taken the setting since, the curve stays off, as always.
+  - A knob nobody takes while recording stays as it was, off or on.
+- **Keep doesn't turn anything on.** Settings it writes automation for stay where they are until they're given back. That goes for one that had no curve too, if a hand, a ramp or a player set it last: it's held from then on. Undoing the keep takes away the automation and that hold.
 
 **Stop agents** ends everything agents have waiting or running, including what their players started, and leaves a person's things alone. It cancels the newest first, so none is refused for a later one of the agents' own. One that a person's edit needs stays, and the message says so. What's launched, stopped or soloed stays as it is, and what a stopped ramp or player had moved stays where it is, so the music carries on.
 
