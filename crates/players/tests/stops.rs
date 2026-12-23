@@ -186,7 +186,13 @@ fn a_failure_says_which_line() {
         &runner,
         "const all = []; while (true) all.push(new Array(1000).fill(1))",
     ));
-    // It depends on the system whether there's memory left for the engine to say it with.
+    // When there's no memory left to make an error with, the engine throws null.
+    assert!(
+        why(went(&runner, "throw null"))
+            .0
+            .ends_with("needed more than 16 MB of memory.")
+    );
+    // Whether there is depends on the system.
     assert!(
         all_the_memory
             .0

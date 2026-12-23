@@ -484,22 +484,37 @@ fn a_big_song_never_stops_a_small_player() {
             3
         );
     }
-    // It can still take as much memory as beside a small song. How much that is depends on the system.
-    let mut takes = |song: usize| {
-        ask.to = To::Setting;
-        ask.tracks[0].1.truncate(song);
-        ask.code = "function loop() { const all = []; let n = 0; try { while (true) { all.push(new ArrayBuffer(65536)); n++ } } \
-                    catch { all.length = 0 } return n }"
-            .into();
-        match run(&runner, ask.clone()).expect("it runs").value {
-            Some(Moves::To(Setting::Number(buffers))) => buffers,
-            other => panic!("not a number: {other:?}"),
+    // It can still take as much memory as beside a small song. How much that is depends on the system, so it's looked for.
+    let fits = |song: &Ask, blocks: usize| {
+        let fill = format!("while (all.length < {blocks}) all.push(new ArrayBuffer(65536))");
+        let code = format!("function loop() {{ const all = []; {fill}; return {{}} }}");
+        match run(
+            &runner,
+            Ask {
+                code,
+                ..song.clone()
+            },
+        ) {
+            Ok(_) => true,
+            Err(Stopped::Failed { message, .. }) if message.contains("16 MB of memory") => false,
+            other => panic!("{blocks} blocks: {other:?}"),
         }
     };
-    let (big, small) = (takes(20_000), takes(1));
+    let small = song("");
+    let (mut most, mut too_many) = (0, 300);
+    while too_many - most > 1 {
+        let blocks = (most + too_many) / 2;
+        if fits(&small, blocks) {
+            most = blocks
+        } else {
+            too_many = blocks
+        }
+    }
+    // 20,000 notes take the room of about 50 blocks, so 10 fewer than fit still tells.
+    assert!(most > 100, "only {most} fit beside a small song");
     assert!(
-        small > 100.0 && big > small * 0.95,
-        "{big} beside a big song, {small} beside a small one"
+        fits(&ask, most - 10),
+        "{most} fit beside a small song, and 10 fewer don't beside a big one"
     );
 }
 
