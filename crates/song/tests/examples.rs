@@ -91,7 +91,7 @@ fn a_refusal_says_where_what_and_how_to_fix_it() {
         ),
         (
             set("n6", "is", "nonsense"),
-            "n6.is: there's no node called \"nonsense\". It can be one of: plain, wobbler, sender, crate, tape.",
+            "n6.is: there's no node called \"nonsense\". It can be one of: plain, wobbler, knob, sender, crate, tape.",
         ),
         (
             set("n6", "is", "plain"),
@@ -172,10 +172,9 @@ fn removing_a_track_takes_everything_and_undo_brings_it_back() {
         .map(|(id, _)| id.to_string())
         .collect();
     assert_eq!(left, ["song", "b1", "g2", "main", "t7", "n8"]);
-    let did = &song.change(removed).unwrap().did;
     assert_eq!(
-        did,
-        "removed Bass, with 1 clip, 1 note, 1 node, 1 cable, 1 curve, 1 point"
+        song.change(removed).unwrap().lines,
+        ["deleted the track Bass, with 1 clip, 1 note, 1 node, 1 cable, 1 curve, 1 point"]
     );
 
     song.undo(removed, by("anna")).unwrap();
@@ -330,8 +329,8 @@ fn undoing_again_and_again_walks_back_and_then_forward() {
         assert!(
             song.change(redo)
                 .unwrap()
-                .did
-                .starts_with("brought back change")
+                .title
+                .starts_with("brought back #")
         );
     }
 }
@@ -537,8 +536,11 @@ fn a_removal_says_which_tracks_now_go_nowhere() {
     let change = song.change(change).unwrap();
     assert_eq!(song.records().left_going_nowhere(&change.facts), [pads]);
     assert_eq!(
-        change.did,
-        "removed Hall, with 1 node, 2 cables, 1 curve; Pads now goes nowhere"
+        change.lines,
+        [
+            "deleted the track Hall, with 1 node, 2 cables, 1 curve",
+            "Pads now goes nowhere"
+        ]
     );
 }
 

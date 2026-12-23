@@ -246,8 +246,28 @@ impl Session {
 
     fn note_state(&mut self) {
         self.states.push(self.song.records().clone());
-        let newest = self.song.since(0).next_back().unwrap().number;
-        assert_eq!(newest, self.newest(), "numbers go up by one");
+        let newest = self.song.since(0).next_back().unwrap();
+        assert_eq!(newest.number, self.newest(), "numbers go up by one");
+        self.is_short(&newest.title, &newest.lines);
+        // And so are the words for it and the one before it together. One in four is still thousands.
+        if self.newest().is_multiple_of(4) {
+            let last: Vec<_> = self.song.since(self.newest().saturating_sub(2)).collect();
+            let facts: Vec<_> = last.iter().flat_map(|c| c.facts.clone()).collect();
+            let words = what_changed(self.song.records(), &facts);
+            self.is_short(&words.title, &words.lines);
+        }
+    }
+
+    /// Every change has words, and never too many.
+    fn is_short(&self, title: &str, lines: &[String]) {
+        assert!((1..=11).contains(&lines.len()), "{title}\n{lines:#?}");
+        let more = |line: &String| line.starts_with("and ") && line.ends_with(" more");
+        assert!(lines.len() < 11 || more(&lines[10]), "{lines:#?}");
+        for text in lines.iter().map(String::as_str).chain([title]) {
+            let length = text.chars().count();
+            assert!((1..=200).contains(&length), "{length}: {text}");
+            assert!(!text.contains(char::is_control), "{text:?}");
+        }
     }
 
     fn nothing_changed(&self) {
@@ -261,6 +281,9 @@ impl Session {
         let undo = self.song.cancel(number, by.clone()).unwrap();
         self.note_state();
         assert!(self.states[undo as usize] == self.states[number as usize - 1]);
+        let facts = [number, undo].map(|n| self.song.change(n).unwrap().facts.clone());
+        let words = what_changed(self.song.records(), &facts.concat());
+        assert_eq!(words.title, "changed nothing in the end");
         let redo = self.song.undo(undo, by).unwrap();
         self.note_state();
         assert!(self.states[redo as usize] == self.states[number as usize]);

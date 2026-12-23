@@ -1,0 +1,102 @@
+//! A plan with a mistake in it is refused, in words that say where.
+mod common;
+use common::*;
+use engine::*;
+
+fn refused(write: impl FnOnce(&mut Write) -> NodeId) -> String {
+    let mut w = Write::default();
+    let heard = write(&mut w);
+    let ready = Ready::new(w.plan(tempo(120.0), heard), RATE);
+    ready.err().expect("it was allowed")
+}
+
+#[test]
+fn a_loop_says_which_way_it_goes() {
+    let said = refused(|w| {
+        let nodes = ["test_tone", "level", "test_follow", "macro"];
+        let [a, b, c, d] = nodes.map(|is| w.node(is, &[]));
+        w.chain(&[a, b, c]);
+        w.cable(c, d, Goes::Setting("value", 10.0));
+        w.cable(d, b, Goes::Setting("level", 1.0));
+        b
+    });
+    let round = "Level (node 2) > Follow (node 3) > Macro (node 4) > Level (node 2)";
+    assert_eq!(said, format!("the cables go round in a loop: {round}"));
+}
+
+#[test]
+fn cables_only_go_where_they_fit() {
+    let by = Goes::Setting;
+    for (from, to, into, words) in [
+        ("test_tone", "test_tone", Goes::Sound, "takes no Sound"),
+        ("test_tone", "level", Goes::Trigger, "takes no Trigger"),
+        ("lfo", "level", Goes::Sound, "gives no sound"),
+        ("lfo", "level", by("volume", 1.0), "no setting \"volume\""),
+        ("lfo", "lfo", by("shape", 1.0), "can't be moved by 1"),
+        ("lfo", "lfo", by("cycle", 0.0), "can't be moved by 0"),
+        (
+            "test_tone",
+            "level",
+            by("pan", 9.0),
+            "a sound can't move pan",
+        ),
+    ] {
+        let said = refused(|w| {
+            let (from, to) = (w.node(from, &[]), w.node(to, &[]));
+            w.cable(from, to, into);
+            from
+        });
+        assert!(said.contains(words), "{said}");
+    }
+    let missing = refused(|w| {
+        let a = w.node("level", &[]);
+        w.cable(a, NodeId(99), Goes::Sound);
+        a
+    });
+    assert_eq!(missing, "cable 1 is on node 99, which isn't there");
+}
+
+#[test]
+fn settings_and_lists_are_checked() {
+    let line = |points: &[_]| curve(points, Then::Line);
+    for (id, set, words) in [
+        ("cycle", Set::Still(99.0), "cycle goes from"),
+        ("cycle", line(&[(0, 1.0), (9, 99.0)]), "cycle goes from"),
+        ("cycle", line(&[(9, 1.0), (9, 2.0)]), "aren't in order"),
+        ("cycle", line(&[]), "empty curve"),
+        ("cycle", Set::Sample(None), "isn't a recording"),
+        ("speed", Set::Still(1.0), "no setting \"speed\""),
+    ] {
+        let said = refused(|w| {
+            w.node("lfo", &[(id, set)]);
+            w.node("in", &[])
+        });
+        assert!(said.contains(words), "{said}");
+    }
+    let said = refused(|w| {
+        let list = w.node("test_list", &[]);
+        let values = vec![EntryValue::Number(1.0)];
+        w.find(list).list.push(Entry { id: 4, values });
+        list
+    });
+    assert_eq!(said, "List (node 1), entry 4: it has 1 values, not 3");
+}
+
+#[test]
+fn what_is_heard_has_to_give_sound() {
+    assert!(refused(|w| w.node("lfo", &[])).contains("gives no sound to hear"));
+    assert_eq!(refused(|_| NodeId(5)), "there's no node 5 to hear");
+    let twice = refused(|w| {
+        let [a, b] = [w.node("lfo", &[]), w.node("in", &[])];
+        w.find(b).id = a;
+        a
+    });
+    assert_eq!(twice, "two nodes have the id 1");
+}
+
+#[test]
+fn a_rate_no_device_has_is_refused() {
+    let mut w = Write::default();
+    let tone = w.node("test_tone", &[]);
+    assert!(Ready::new(w.plan(tempo(120.0), tone), 0).is_err());
+}
