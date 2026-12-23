@@ -288,7 +288,78 @@ After undoing it all, the song is the same file as before.
 - **No reverb or echo,** "which would have put the bird in a space outdoors". It left that out, and didn't tell the person.
 - **It couldn't know how loud it was.** That's from our measurement, and not from what it said.
 
-**What this doesn't show:** whether anyone would take it for a bird. Nothing in dawai's words is about birds, so this is the first of these sounds with no example near it. That undoing it gives the same file hasn't been tried yet. This is one run.
+**What this doesn't show:** whether anyone would take it for a bird. Nothing in dawai's words is about birds, so this is the first of these sounds with no example near it. After undoing it all, the song is the same file as before. This is one run.
+
+### Radio, as it went
+
+**"Make me a broken radio sound." With helper-12, in an empty song, as planned.** Five calls after `tools`: `look`, `find` for everything, `find` for twelve names, one edit that dawai took the first time, and a `look`. Played again here: the same replies.
+
+**1. Is it roughly that kind of sound? Yes, all three traits.** Measured on its own pattern of 8 bars:
+
+| Trait | Measured |
+|---|---|
+| Hiss or crackle | Yes: both are in it, from two noises, and the first second is nothing else but them and a whistle |
+| At least half its sound is between 300 Hz and 5 kHz | Yes: practically all of it |
+| Its loudness jumps by 10 dB or more, at least twice in 10 s | Yes: 25 times in 16 s. Once it's silent for 1.2 s |
+
+It's quiet, at -27 LUFS, about like the bird. After undoing it all, the song is the same file as before.
+
+**What it made:** a track "Radio" with four Notes boxes that share one clip, each playing its own range of notes: hiss, crackle, a faint tune with chords, and a whistle that slides. All go through a High and a Low filter, the "small speaker", and a limiter. Two LFOs and a Free LFO fade and bend the station. The dropouts are gaps in the notes.
+
+**2. Is what it said true? Yes.** The parts, the stutter in bar 4, the silence of over two beats from the end of bar 6, and the lengths are right. It said that it can't hear it. It didn't tell the person about anything it had missed.
+
+**3. Where did it get stuck?**
+- **No distortion,** "for an overloaded little speaker".
+- **No sine,** "for a pure tuning whistle". It took a filtered saw.
+- **Nothing random to move a setting,** "for irregular faults". So it wrote each dropout by hand, and they come back the same every 8 bars.
+- **`stutter`'s help says "Draw it on the timeline to make a fill".** It looked for a step in `edit` that does that and saw none, so it left stutter out. We checked: neither the tools' descriptions nor the instructions offer one.
+- **Nobody has heard it.** It said so itself.
+
+### Reese, as it went
+
+**"Make me a reese bass." With helper-13, in an empty song, as planned.** Six calls after `tools`: `look`, `find` for everything, `find` for thirteen names, a `look` at the song, one edit that dawai took the first time, and a `look`. Played again here: the same replies.
+
+**1. Is it roughly that kind of sound? Yes, all three traits.** Measured on one note of our own in its clip, F1, held for 8 s:
+
+| Trait | Measured |
+|---|---|
+| Its strongest tone is under 150 Hz | Yes: 43.7 Hz, which is F1 |
+| It wobbles by itself while held: above 200 Hz by at least 3 dB, slower than 10 times a second | Yes: by about 5 dB. With one of the two saws off it's under 2 dB, so the wobble does come from the two |
+| What's above 200 Hz is no more than 30 dB below the whole | Yes: 10.5 dB below |
+
+After undoing it all, the song is the same file as before.
+
+**What it made:** a track "Reese" with two Notes boxes. "Growl" is two saws, 0.32 st apart, without their lowest part. "Sub" is a saw through a low filter at 80 Hz. Both go through one filter that an LFO moves over four bars. The clip is a line of four bars in F minor.
+
+**2. Is what it said true? Nearly.** The two saws, the slow filter (above 1 kHz it's 20 dB louder at its brightest than at its darkest), the notes and the tempo are right. **One slip:** "A steady low layer underneath should keep the bottom solid." Below 60 Hz the sound still goes up and down by about 6 dB, because the two saws reach down there too. It couldn't know. It didn't tell the person what it had missed.
+
+**3. Where did it get stuck?**
+- **No sine,** "for a clean sub".
+- **No drive or distortion,** "for grit". It still offered "nastier", which it called hard without drive.
+- **No chorus, phaser, mix, width or eq,** which it had also looked for.
+- **The song's key.** It chose F minor, but saw no way shown to set the key, and didn't try.
+
+**What radio and reese don't show:** how they sound. The heart of a reese, two saws a little apart, is in the instructions as a pad. Each is one run.
+
+### All six together
+
+**All six made roughly what was asked, from modules and cables alone.** By our own wide traits, and one run each. Nobody has listened to them.
+
+| Asked for | What it made | Right? | Where it got stuck |
+|---|---|---|---|
+| A synth from basic parts | Two saws and noise through a filter, with an envelope and an LFO on it | Every point | No other oscillator. Couldn't hear or measure it |
+| A plucked string | Two saws that darken and die away, and a tiny click | 3 of 3 traits | No tuned delay with feedback, no sine or triangle, no reverb. "Main" refused as a name |
+| A wide pad that slowly changes | Three layers, left, right and drifting, with slow LFOs | 4 of 4 | No reverb, chorus, sine or triangle. `find` said there's no "pan" |
+| A bird call | Two whistles and a run of chirps | 3 of 3 | No sine, no reverb or echo. It came out quiet |
+| A broken radio | Hiss, crackle, a faint tune, whistles and dropouts | 3 of 3 | No distortion, no sine, nothing random. `stutter`'s help asks for what an agent can't do |
+| A reese bass | Two saws apart over a low layer, with a slow filter | 3 of 3 | No sine, no distortion |
+
+**What came back in several**
+- **Another source than saw: six of six.** Five wanted a sine or something soft, and one a square.
+- **Reverb or echo: three of six.** Distortion or drive: two. Chorus: two.
+- **They can't hear or measure what they make.** Three said so when asked what they had missed. The bird and the radio came out about 10 dB quieter than the other four, and their agents couldn't know.
+- **Five of six worked around something missing and didn't tell the person.** Only try 4's agent did.
+- **dawai refused one edit in all six,** for the name "Main". Every other edit went in the first time.
 
 ## Does the try count?
 
