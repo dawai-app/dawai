@@ -394,6 +394,26 @@ fn hits_closer_than_30_ms_are_one() {
     assert!(hits[0].frame.abs_diff(14_400) <= 48, "a clap: {hits:?}");
 }
 
+/// Two short, dry hats, wherever they fall against the windows the search looks through.
+#[test]
+fn two_hats_closer_than_30_ms_are_one_wherever_they_are() {
+    let hat = hiss(6_000.0, 15_000.0, 5);
+    for (apart, wanted) in [(0.022, 1), (0.025, 1), (0.028, 1), (0.034, 2), (0.04, 2)] {
+        for shift in 0..10 {
+            let start = 0.3 + f64::from(shift) * 0.0005;
+            let mut made = Made::new(48_000, 0.6);
+            for (at, level) in [(start, 0.3), (start + apart, 0.6)] {
+                made.add(at, 0.02, [1.0, 1.0], |t| level * hat(t) * fall(t, 0.005));
+            }
+            let hits = made.hits();
+            let name = format!("{apart} s apart from {start} s");
+            assert_eq!(hits.len(), wanted, "{name}: {hits:?}");
+            let first = (start * 48_000.0) as usize;
+            assert!(hits[0].frame.abs_diff(first) <= 48, "{name}: {hits:?}");
+        }
+    }
+}
+
 #[test]
 fn each_side_counts_alone() {
     let both = drums(48_000, 122.0, 0.1);
