@@ -1,7 +1,7 @@
 //! Whether someone else changed what an edit changes, and the agent doesn't know. Then the edit is refused, with who did
 //! what and the thing as it is now, so that the agent can fit its edit to that without asking anything more.
 use super::with_reading;
-use crate::about::counted;
+use crate::about::{counted, title_of};
 use crate::look::full::full;
 use crate::look::page::fit_in;
 use crate::{Call, Refusal, Seen, Shown};
@@ -49,7 +49,7 @@ fn check_with(call: &Call, steps: &[Step], seen: &mut Seen) -> Result<(), Refusa
     let mut lines: Vec<String> = listed
         .clone()
         .map(|change| {
-            let title = change.shown_title();
+            let title = title_of(change);
             let title: String = title.chars().take(ONE_CHANGE).collect();
             let who = call.name_of(&change.by.who);
             format!("  #{} {who}: {title}", change.number)
