@@ -74,7 +74,7 @@ Each says who did it. If a player did, it also says who started that player, so 
 
 **What a setting is set to,** first that applies: a hand, a ramp, a player, the playing clip's curve, the arrangement's curve, the stored value. Then everything that adds to it is added, and the result is kept in range.
 
-- Turning a knob is an edit to the stored value. If a curve or ramp is moving that setting, the hand also holds it, until someone gives it back or presses "Back to the song". Undoing the edit gives it back too.
+- Turning a knob is an edit to the stored value. If a curve, a ramp or a player is moving that setting, the hand also holds it, until someone gives it back or presses "Back to the song". Undoing the edit gives it back too.
 - Grabbing a ramp ends it there, with no jump. A finished or stopped ramp holds its value.
 - **Taking a knob ends every ramp already asked for on that setting,** waiting ones too, and whoever asked is told. So a ramp never pulls a knob away from someone who took it later. A ramp asked for after the hand has let go starts from where the hand left it, and takes over. One asked for while the hand is still on the knob is refused.
 - While a hand is on a knob, only that person can give it back.

@@ -217,7 +217,7 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 - **Edits that are still waiting to land are in it,** and the first line says which. So an agent can edit and then hear what it did.
 - The kick is any row, box or track with `kick` or `BD` in its name. With none, that line is left out.
 - What's held, ramped, launched and soloed counts when it's what's playing now. With `bars` it's the song alone.
-- The first version needs nothing from `measure`. A new measurement is a new line, never a new field. The words agents are told describe the finished tool: until then, `hear`'s description names only what it has.
+- In the first version only the peak comes from `measure`. A new measurement is a new line, never a new field. The words agents are told describe the finished tool: until then, `hear`'s description names only what it has.
 - **Silence says why:** nothing on the timeline in those bars, muted, no recording for that note, or no Notes box.
 
 ## `undo`
