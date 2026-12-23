@@ -15,7 +15,7 @@ function Position({ song, now }: { song: Song; now: Now }) {
   return <span ref={ref} className="position" aria-label="Position" role="timer" />;
 }
 
-export function TopBar({ song, now, view, act, trouble, saved, unheard, changing, onView, onChanging }: { song: Song; now: Now; view: View; act: Act; trouble?: Trouble; saved: Saved; unheard: boolean; changing: boolean; onView: (view: View) => void; onChanging: (on: boolean) => void }) {
+export function TopBar({ song, now, view, act, trouble, saved, quit, unheard, changing, onView, onChanging }: { song: Song; now: Now; view: View; act: Act; trouble?: Trouble; saved: Saved; quit?: string; unheard: boolean; changing: boolean; onView: (view: View) => void; onChanging: (on: boolean) => void }) {
   const keep = useRef<HTMLSpanElement>(null);
   const solo = song.tracks.filter((t) => t.soloed), away = song.tracks.some((t) => t.launched !== undefined);
   const off = !!trouble, none = noSong(trouble);
@@ -27,7 +27,7 @@ export function TopBar({ song, now, view, act, trouble, saved, unheard, changing
       {!none && <Popover kind="quiet" button={<span className="facts"><span>{song.tempo} bpm</span><span>{song.metre}</span><span>{song.key}</span></span>} hint={`Tempo, signature and key: ${song.tempo} bpm ${song.metre} ${song.key}`} label="Tempo, signature and key">
         <dl className="facts-panel"><dt>Tempo</dt><dd>{song.tempo} bpm</dd><dt>Signature</dt><dd>{song.metre}</dd><dt>Key</dt><dd>{song.key}</dd></dl>
       </Popover>}
-      {saved !== "yes" && <NotSaved saved={saved} />}
+      {saved !== "yes" && <NotSaved saved={saved} quit={quit} />}
       <Choices tabs label="View" options={["Song", "Clips", "Sound"] as const} keys={["1", "2", "3"]} value={view} onChoose={onView} />
       {away && !off && <Button onPress={act.backToSong}>Back to the song</Button>}
       {solo.length > 0 && !off && <span className="solo-note"><b title={heard}>{heard}</b><Button onPress={act.clearSolo}>Clear solo</Button></span>}
@@ -46,8 +46,8 @@ export function TopBar({ song, now, view, act, trouble, saved, unheard, changing
 const NOT_SAVED = "dawai can’t save yet. When dawai stops, everything you and agents did here is gone. Closing this window doesn’t stop it.";
 
 /** It stays whatever else goes, also when the sound has stopped. */
-const NotSaved = ({ saved }: { saved: Exclude<Saved, "yes"> }) => (
-  <Popover kind="quiet" button={<span className="not-saved">Not saved</span>} label="Not saved"><p className="says">{saved === "never" ? NOT_SAVED : saved.failing}</p></Popover>
+const NotSaved = ({ saved, quit }: { saved: Exclude<Saved, "yes">; quit?: string }) => (
+  <Popover kind="quiet" button={<span className="not-saved">Not saved</span>} label="Not saved"><p className="says">{saved === "never" ? NOT_SAVED : saved.failing} {quit}</p></Popover>
 );
 
 /** Until changes are heard while the song plays. The notice after the first one has said it aloud. */
@@ -181,7 +181,7 @@ export function AgentsPanel({ song, act }: { song: Song; act: Act }) {
 }
 
 /** Instead of the next 8 bars, which mean nothing while nothing plays. */
-export function SoundTrouble({ trouble, act, saved, fault }: { trouble: Trouble; act: Act; saved: Saved; fault?: string }) {
+export function SoundTrouble({ trouble, act, saved, fault, quit }: { trouble: Trouble; act: Act; saved: Saved; fault?: string; quit?: string }) {
   const safe = saved === "yes", cannot = notYet(act, "startSound"), again = cannot ? undefined : { name: "Start it again", main: true, onPress: act.startSound };
   return (
     <div className="road">
@@ -195,9 +195,9 @@ export function SoundTrouble({ trouble, act, saved, fault }: { trouble: Trouble;
       {trouble === "stopped" && <Blank wide aloud failed title={safe ? "The sound has stopped" : "dawai has stopped"} action={again}>
         {safe ? "Something went wrong in the part of dawai that plays. Your song is saved, up to the last second." : "Something went wrong. This song wasn’t saved, so everything you and agents did is gone."}{cannot && " Open dawai again to start it."}
       </Blank>}
-      {trouble === "fault" && <Blank wide aloud failed title="Something went wrong in dawai">{fault} {safe ? "Your song is saved." : "This song wasn’t saved, so everything you and agents did is gone."}</Blank>}
+      {trouble === "fault" && <Blank wide aloud failed title="Something went wrong in dawai">{fault} {safe ? "Your song is saved, up to the last second." : "This song wasn’t saved, so everything you and agents did is gone."} {quit}</Blank>}
       {trouble === "other" && <Blank wide aloud title="dawai was updated while it was running">
-        This window can’t show your song until you quit dawai and open it again. Any music goes on until then. {safe ? "Your song is saved." : "The song isn’t saved, so quitting loses it."}
+        This window can’t show your song until you quit dawai and open it again. Any music goes on until then. {safe ? "Your song is saved." : "The song isn’t saved, so quitting loses it."} {quit}
       </Blank>}
     </div>
   );

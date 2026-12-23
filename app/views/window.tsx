@@ -16,11 +16,12 @@ import "./views.css";
 
 const NOTHING = () => {};
 
-export function Window({ trouble, fault, saved = "yes", unheard = false, said = [], onSaid = NOTHING, onDrop, slots = ours, first = {}, ...live }: {
+export function Window({ trouble, fault, quit, saved = "yes", unheard = false, said = [], onSaid = NOTHING, onDrop, slots = ours, first = {}, ...live }: {
   song: Song;
   now: Now;
   act: Act;
   trouble?: Trouble; // the song stays, to look at, as if at rest
+  quit?: string; // how to quit dawai, in a sentence. Closing this window doesn't
   fault?: string; // what dawai says about it, with that trouble
   saved?: Saved; // the song, when dawai stops
   unheard?: boolean; // something was changed that's only heard from the next Play
@@ -160,9 +161,9 @@ export function Window({ trouble, fault, saved = "yes", unheard = false, said = 
   const shared = { part, keeping, selected, onSelect: select, opened }, editor = { tabs: slots.tabs, tab, onTab: setTab, tall: { tall, onTall: setTall } };
   return (
     <Tools value={slots.tools}><Frame
-      top={<TopBar song={song} now={now} view={view} act={act} trouble={trouble} saved={saved} unheard={unheard} onView={setView} changing={changing} onChanging={change} />}
+      top={<TopBar song={song} now={now} view={view} act={act} trouble={trouble} saved={saved} quit={quit} unheard={unheard} onView={setView} changing={changing} onChanging={change} />}
       macros={!none && <Macros song={song} act={act} knobs={(id, e) => macros.current.set(id, e)} />}
-      road={trouble ? <SoundTrouble trouble={trouble} act={act} saved={saved} fault={fault} /> : <Road song={song} now={now} onOpen={(change) => { setPanel("Agents"); want({ change }); }} />}
+      road={trouble ? <SoundTrouble trouble={trouble} act={act} saved={saved} fault={fault} quit={quit} /> : <Road song={song} now={now} onOpen={(change) => { setPanel("Agents"); want({ change }); }} />}
       side={!none && <AgentsPanel song={song} act={act} />}
       notices={<Notices onGone={onSaid} messages={said.map((m) => ({ ...m, actions: [...(m.actions ?? []), ...(m.kept && !trouble ? [{ name: "Change", label: "Change how much was kept", onPress: () => { onSaid(m.id); change(true); } }] : [])] }))} />}
       panel={panel}

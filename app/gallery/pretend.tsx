@@ -13,7 +13,7 @@ const cutoff = (now: number): Step => ({ set: filter, field: "set.cutoff", now }
 
 const FAST: Clock = { now: () => performance.now() * 20, later: (run, after) => { const t = setTimeout(run, after / 20); return () => clearTimeout(t); } };
 
-const FAULT: Fault = { is: "fault", wrong: "The song can't be changed any more, because of a fault in dawai", fix: "Quit dawai and open it again. Any music goes on until then" }; // as in crates/link/messages
+const FAULT: Fault = { is: "fault", wrong: "The song can't be changed any more, because of a fault in dawai", fix: "Any music goes on until you quit dawai. Then open it again" }; // as in crates/link/messages
 /** What's different in each, once the window is connected. */
 const SCENES: Record<string, (p: Pretend) => void> = {
   later: (p) => { p.playback = { ...p.playback, playing: true }; p.whole(); setTimeout(() => { p.playback.unheard = true; p.say({ is: "playback", playback: p.playback }); p.by("a2", cutoff(900)); }, 100); }, // an agent's change while it plays
@@ -38,5 +38,5 @@ export function Pretending() {
     Object.assign(window, { pretend: p, dawai: d }); // for the tests
     return d;
   });
-  return <Live dawai={dawai} first={{ view: (ask.get("view") as View) ?? "Song", selected: ask.get("selected") ?? bass, open: ask.get("open") === "bass" ? bass : undefined }} />;
+  return <Live dawai={dawai} quit={ask.has("quit") ? "To quit dawai, press Control C in the Terminal window you started it from." : undefined} first={{ view: (ask.get("view") as View) ?? "Song", selected: ask.get("selected") ?? bass, open: ask.get("open") === "bass" ? bass : undefined }} />;
 }

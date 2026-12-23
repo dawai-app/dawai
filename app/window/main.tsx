@@ -4,6 +4,9 @@ import { Dawai } from "../link/dawai.ts";
 import { Live } from "../link/live.tsx";
 import { connectTo, read } from "../link/socket.ts";
 
+// Cmd Q only closes the browser it's in.
+const QUIT = "To quit dawai, press Control C in the Terminal window you started it from.";
+
 const dawai = new Dawai(connectTo(async () => read(await fetch("/where", { cache: "no-store" }))));
 addEventListener("pagehide", () => dawai.close()); // the music goes on
-createRoot(document.getElementById("root")!).render(<Live dawai={dawai} />);
+createRoot(document.getElementById("root")!).render(<Live dawai={dawai} quit={QUIT} />);

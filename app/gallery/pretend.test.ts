@@ -236,7 +236,7 @@ test("dawai is away for long: it says only what it knows, and takes it back when
 });
 
 test("what the window says about dawai is read aloud, and fits in the smallest window", async () => {
-  for (const ask of ["pretend=lost", "pretend=away", "pretend=stopped", "pretend=fault", "pretend=other", "state=starting&unsaved", "state=stopped&unsaved"]) {
+  for (const ask of ["pretend=lost", "pretend=away", "pretend=stopped", "pretend=fault", "pretend=fault&quit", "pretend=other", "pretend=other&quit", "state=starting&unsaved", "state=stopped&unsaved"]) {
     const { page } = await gallery.open(`view=Song&${ask}`), says = page.locator(".road").getByRole("alert");
     await page.setViewportSize({ width: 1080, height: 900 });
     await says.waitFor();
@@ -247,12 +247,23 @@ test("what the window says about dawai is read aloud, and fits in the smallest w
 });
 
 test("another version, or a fault in dawai: no song, and nothing that says there isn't one", async () => {
-  for (const [scene, says] of [["other", "dawai was updated while it was running"], ["fault", "The song can't be changed any more, because of a fault in dawai. Quit dawai and open it again. Any music goes on until then. This song wasn’t saved, so everything you and agents did is gone."]] as const) {
+  for (const [scene, says] of [["other", "dawai was updated while it was running"], ["fault", "The song can't be changed any more, because of a fault in dawai. Any music goes on until you quit dawai. Then open it again. This song wasn’t saved, so everything you and agents did is gone."]] as const) {
     const { page } = await open(scene);
     await page.getByText(says).waitFor();
     for (const gone of [page.getByText("No tracks yet"), page.getByText("No players yet."), page.getByRole("timer"), page.locator(".people .name")]) assert.equal(await gone.count(), 0);
     await page.keyboard.press("2");
     assert.equal(await page.getByText("No tracks yet").count(), 0);
+    await gallery.done(page);
+  }
+});
+
+test("how to quit is said wherever that's what to do, once this window has been told how", async () => {
+  const how = "To quit dawai, press Control C in the Terminal window you started it from.";
+  for (const scene of ["fault", "other"]) {
+    const { page } = await open(scene, "&quit");
+    await page.locator(".road").getByRole("alert").getByText(how).waitFor();
+    await page.getByRole("button", { name: "Not saved" }).click();
+    await page.getByRole("dialog", { name: "Not saved" }).getByText(how).waitFor();
     await gallery.done(page);
   }
 });
@@ -265,6 +276,10 @@ test("Cmd S says whether the song is saved, and the browser doesn't save the pag
   assert.equal(await press(), true);
   await says(page, "Your song is saved. dawai saves it as you go.");
   assert.equal(await page.locator(".notice").count(), 1);
+  await pretend(page, (p) => p.say({ is: "saving", saving: { saving: "failing", why: "The disk is full." } }));
+  assert.equal(await press(), true);
+  await says(page, "The disk is full.");
+  await page.locator(".notice", { hasText: "The disk is full." }).getByRole("button", { name: "Close" }).waitFor(); // it stays until then
   const stopped = (await open("stopped")).page;
   await stopped.getByText("dawai has stopped").waitFor();
   assert.equal(await press(stopped), true);
