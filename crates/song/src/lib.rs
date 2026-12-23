@@ -16,14 +16,16 @@ pub mod random;
 mod records;
 mod refusal;
 mod rules;
+mod sentence;
 mod song;
 mod value;
 mod words;
 
 pub use id::Id;
 pub use kinds::{FieldInfo, Hold, If, KINDS, Kind, KindInfo, LONGEST, Needed, SAMPLE_LISTS};
-pub use nodes::{List, NodeInfo, Nodes, Setting};
+pub use nodes::{List, NodeInfo, Nodes, Setting, Written};
 pub use records::{Fact, Record, Records, Step};
 pub use refusal::{Cause, Refusal, Why};
+pub use sentence::{Words, what_changed};
 pub use song::{By, Change, Group, Song, Who};
 pub use value::{Field, Value};
