@@ -95,6 +95,8 @@ fn other_ways_to_write_each() {
         (&ATTACK, "1.5 seconds", 1500.0),
         (&ATTACK, "1/4 s", 250.0),
         (&CYCLE, "1/3 beats", 0.333333),
+        (&CYCLE, "1/16 beats", 0.0625),
+        (&CYCLE, "0.25", 0.25),
         (&RATIO, "4", 4.0),
         (&KEY, "60", 60.0),
         (&KEY, "Db4", 61.0),
@@ -125,6 +127,9 @@ fn what_cannot_be_read_is_not_guessed() {
         (&CUTOFF, "off"),
         (&THRESHOLD, "off"),
         (&CYCLE, "2 bars"),
+        // To a musician that's a note, and a beat has four of them.
+        (&CYCLE, "1/16"),
+        (&CYCLE, "1/3"),
         (&RATIO, "4:2"),
         (&VOICES, "3 voices"),
         (&KEY, "H2"),
@@ -253,9 +258,18 @@ fn an_amount_that_cannot_be_read_is_not_guessed() {
         (&ATTACK, "+20 ms"),
         (&LEVEL, "off"),
         (&KEY, "+7"),
+        // In Hz, or in semitones?
+        (&CUTOFF, "100"),
+        (&CUTOFF, "+100"),
+        // Longer, or half as long?
+        (&ATTACK, "+0.5"),
+        (&CYCLE, "+2"),
+        (&RATIO, "x+2"),
         (&HOLD, "on"),
     ] {
         assert_eq!(setting.read_amount(words), None, "{words}");
     }
     assert_eq!(ATTACK.read_amount("X\u{a0}1.5"), Some(1.5));
+    assert_eq!(ATTACK.read_amount("2"), Some(2.0));
+    assert_eq!(TUNE.read_amount("+7"), Some(7.0));
 }

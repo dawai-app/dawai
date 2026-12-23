@@ -1,6 +1,6 @@
 //! Lets agents in, and does for the tools what they need of the song.
 use crate::folder::Folder;
-use crate::{OpenSong, Owner};
+use crate::{OpenSong, Owner, YOU};
 use song::{Id, Kind, Step, Who};
 use stage::{Ask, Asked, Refused, Stage};
 use std::io;
@@ -12,7 +12,8 @@ pub const KEY: &str = "agents-key";
 /// Every agent that ever connected, by its id and names.
 pub const AGENTS: &str = "agents.json";
 
-/// Starts letting agents in. Gives what had to be put right first, to tell whoever started dawai.
+/// Starts letting agents in. Gives what had to be put right first, to tell whoever started dawai. An error is the reason
+/// why there are no agents now.
 pub fn open(folder: &Folder, listener: TcpListener, owner: Owner) -> Result<Vec<String>, String> {
     let couldnt = |what: &str, e: io::Error| format!("it couldn't {what}: {e}");
     let mut said = vec![];
@@ -21,10 +22,12 @@ pub fn open(folder: &Folder, listener: TcpListener, owner: Owner) -> Result<Vec<
     let saved = kept
         .read()
         .map_err(|e| couldnt("read the key for agents", e))?;
-    let key = match saved.as_deref().map(Key::saved) {
-        Some(Some(key)) => key,
-        was => {
-            if was.is_some() {
+    let is_there = saved.is_some();
+    let text = saved.and_then(|saved| String::from_utf8(saved).ok());
+    let key = match text.as_deref().and_then(Key::saved) {
+        Some(key) => key,
+        None => {
+            if is_there {
                 said.push(
                     "the key for agents was damaged, so there's a new one. Connect them again."
                         .into(),
@@ -42,11 +45,16 @@ pub fn open(folder: &Folder, listener: TcpListener, owner: Owner) -> Result<Vec<
         .read()
         .map_err(|e| couldnt("read which agents there are", e))?;
     // It's looked at before it's handed over, because `kept` goes with it.
-    let is_right = Agents::new(read.as_deref(), |_| Ok(()));
-    let read = match is_right {
-        Ok(_) => read,
+    let right = read.map(|read| {
+        let text = String::from_utf8(read).map_err(|_| "it isn't text")?;
+        Agents::new(Some(&text), |_| Ok(()))?;
+        Ok(text)
+    });
+    let read = match right.transpose() {
+        Ok(read) => read,
         // Their ids are in the songs they worked on too, so there they come back as who they were.
         Err(why) => {
+            let why: String = why;
             kept.set_aside()
                 .map_err(|e| couldnt("set the damaged list of agents aside", e))?;
             said.push(format!(
@@ -80,19 +88,30 @@ impl tools::Dawai for OpenSong {
         }
     }
 
-    /// Until people are kept with the song (#60), there's one: whoever is at this Mac. An agent reads this name, so it
-    /// can't be "You", as in the window.
+    /// Whoever is at this Mac is "the person" here. An agent reads this name, so it can't be "You", as in the window.
     fn people(&self) -> Vec<Someone> {
-        vec![Someone {
-            who: Who::new("p1"),
-            name: "the person".into(),
+        let people = link::Dawai::people(self).iter();
+        let named = |one: &link::Someone| match one.id.as_str() {
+            YOU => "the person".into(),
+            _ => one.name.clone(),
+        };
+        let people = people.map(|one| Someone {
+            who: Who::new(&one.id),
+            name: named(one),
             before: vec![],
-            is_person: true,
-        }]
+            is_person: one.is_person,
+        });
+        people.collect()
     }
 
-    /// Nobody has to know yet. The window does, once it's connected (#303).
-    fn joins(&mut self, _: &Who, _: &str) {}
+    /// The windows hear of it like of anything else that's new, once this is done.
+    fn joins(&mut self, who: &Who, name: &str) {
+        self.joins(link::Someone {
+            id: who.id().into(),
+            name: name.into(),
+            is_person: false,
+        });
+    }
 
     fn new_id(&mut self, kind: Kind) -> Id {
         self.make_steps(|song| song.new_id(kind))

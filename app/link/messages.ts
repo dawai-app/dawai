@@ -101,14 +101,16 @@ export interface Waiting {
   held: boolean; // its moment has come, and it lands as soon as what it needs is there
   needs: number[]; // what has to land first
   loading: string[]; // the recordings it waits for
+  worked_out?: false; // it isn't known yet what it waits for, so `needs` and `loading` don't say. The list comes again soon
   makes?: Id[]; // what will be new once it has landed. The notes of a new clip aren't in it
 }
 
 /** In quarter notes. `at` is where in the song. `running` is how much has been played in all, which never goes back. */
 export interface Place { at: number; running: number }
 
-/** `turn` goes up with every play, pause and jump. `unheard`: something was changed that's only heard from the next Play. */
-export interface Playback { playing: boolean; turn: number; place: Place; unheard: boolean }
+/** `turn` goes up with every play, pause and jump. `unheard`: something was changed that's only heard from the next Play.
+ *  `heard`: it comes out of the speakers. It's false while only an agent pressed Play. */
+export interface Playback { playing: boolean; turn: number; place: Place; unheard: boolean; heard?: boolean }
 /** `never`: this dawai can't save, so all is gone when it stops. `failing`: it can't right now, and `why` is for a person. */
 export type Saving = { saving: "never" } | { saving: "yes" } | { saving: "failing"; why: string };
 
@@ -135,10 +137,14 @@ export type Why = "not_allowed" | "not_there" | "in_the_way" | "loop" | "in_use"
 export interface Refused { is: "refused"; ask: number; wrong: string; fix?: string; why?: Why; id?: Ref; name?: string; field?: string; causes?: Cause[]; causes_in_all?: number }
 export interface Cause { id?: Ref; name?: string; field?: string; number?: number; who?: string }
 
+/** The song has stopped for good because of a fault in dawai. The sound may go on. It answers all that was still open: nobody
+ *  knows any more what became of it. A window that connects later hears this after `hello`, instead of `nodes` and `whole`.
+ *  `wrong` and `fix` are as in `refused`. */
+export interface Fault { is: "fault"; wrong: string; fix: string }
 /** dawai is about to stop, on purpose. */
 export interface Stopping { is: "stopping" }
 
-export type FromDawai = Hello | No | NodeList | Whole | Changed | PeopleNow | WaitingNow | PlaybackNow | SavingNow | NextNow | Answer | Refused | Stopping;
+export type FromDawai = Hello | No | NodeList | Whole | Changed | PeopleNow | WaitingNow | PlaybackNow | SavingNow | NextNow | Answer | Refused | Fault | Stopping;
 export type FromWindow = WindowHello | Ask;
 
 // The second connection. The window says `hello` there too, with the `window` it was given, and dawai says nothing back.

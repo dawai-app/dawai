@@ -4,7 +4,7 @@ import {
   Blank, Button, Choices, Drawing, Field, Heading, Knob, LiveList, Menu, Names, PanelUnder, PastLine, Popover, Row, WaitingLabel, Who, off as switchedOff, colours, letters, useArrows, useFrame, type Person,
 } from "../look/index.ts";
 import { barAt, position, through } from "./bars.ts";
-import { closes, notYet, type Act, type Now, type Saved, type Song, type Trouble, type View } from "./model.ts";
+import { closes, notYet, type Act, type Fault, type Now, type Saved, type Song, type Trouble, type View } from "./model.ts";
 
 function Position({ song, now }: { song: Song; now: Now }) {
   const ref = useRef<HTMLSpanElement>(null);
@@ -15,10 +15,10 @@ function Position({ song, now }: { song: Song; now: Now }) {
   return <span ref={ref} className="position" aria-label="Position" role="timer" />;
 }
 
-export function TopBar({ song, now, view, act, trouble, saved, unheard, changing, onView, onChanging }: { song: Song; now: Now; view: View; act: Act; trouble?: Trouble; saved: Saved; unheard: boolean; changing: boolean; onView: (view: View) => void; onChanging: (on: boolean) => void }) {
+export function TopBar({ song, now, view, act, trouble, none, saved, quit, unheard, changing, onView, onChanging }: { song: Song; now: Now; view: View; act: Act; trouble?: Trouble; none: boolean; saved: Saved; quit?: string; unheard: boolean; changing: boolean; onView: (view: View) => void; onChanging: (on: boolean) => void }) {
   const keep = useRef<HTMLSpanElement>(null);
   const solo = song.tracks.filter((t) => t.soloed), away = song.tracks.some((t) => t.launched !== undefined);
-  const off = !!trouble, none = trouble === "other"; // no song
+  const off = !!trouble;
   const heard = `Only ${solo.length > 2 ? `${solo.length} tracks` : solo.map((t) => t.name).join(" and ")} ${solo.length > 1 ? "are" : "is"} heard`;
   return (
     <header className="topbar">
@@ -27,7 +27,7 @@ export function TopBar({ song, now, view, act, trouble, saved, unheard, changing
       {!none && <Popover kind="quiet" button={<span className="facts"><span>{song.tempo} bpm</span><span>{song.metre}</span><span>{song.key}</span></span>} hint={`Tempo, signature and key: ${song.tempo} bpm ${song.metre} ${song.key}`} label="Tempo, signature and key">
         <dl className="facts-panel"><dt>Tempo</dt><dd>{song.tempo} bpm</dd><dt>Signature</dt><dd>{song.metre}</dd><dt>Key</dt><dd>{song.key}</dd></dl>
       </Popover>}
-      {saved !== "yes" && <NotSaved saved={saved} />}
+      {saved !== "yes" && <NotSaved saved={saved} quit={quit} />}
       <Choices tabs label="View" options={["Song", "Clips", "Sound"] as const} keys={["1", "2", "3"]} value={view} onChoose={onView} />
       {away && !off && <Button onPress={act.backToSong}>Back to the song</Button>}
       {solo.length > 0 && !off && <span className="solo-note"><b title={heard}>{heard}</b><Button onPress={act.clearSolo}>Clear solo</Button></span>}
@@ -46,8 +46,8 @@ export function TopBar({ song, now, view, act, trouble, saved, unheard, changing
 const NOT_SAVED = "dawai can’t save yet. When dawai stops, everything you and agents did here is gone. Closing this window doesn’t stop it.";
 
 /** It stays whatever else goes, also when the sound has stopped. */
-const NotSaved = ({ saved }: { saved: Exclude<Saved, "yes"> }) => (
-  <Popover kind="quiet" button={<span className="not-saved">Not saved</span>} label="Not saved"><p className="says">{saved === "never" ? NOT_SAVED : saved.failing}</p></Popover>
+const NotSaved = ({ saved, quit }: { saved: Exclude<Saved, "yes">; quit?: string }) => (
+  <Popover kind="quiet" button={<span className="not-saved">Not saved</span>} label="Not saved"><p className="says">{saved === "never" ? NOT_SAVED : saved.failing} {quit}</p></Popover>
 );
 
 /** Until changes are heard while the song plays. The notice after the first one has said it aloud. */
@@ -181,10 +181,10 @@ export function AgentsPanel({ song, act }: { song: Song; act: Act }) {
 }
 
 /** Instead of the next 8 bars, which mean nothing while nothing plays. */
-export function SoundTrouble({ trouble, act, saved }: { trouble: Trouble; act: Act; saved: Saved }) {
+export function SoundTrouble({ trouble, none, act, saved, fault, quit }: { trouble: Trouble; none: boolean; act: Act; saved: Saved; fault?: Fault; quit?: string }) {
   const safe = saved === "yes", cannot = notYet(act, "startSound"), again = cannot ? undefined : { name: "Start it again", main: true, onPress: act.startSound };
   return (
-    <div className="road">
+    <div className={"road" + (none ? " grows" : "")}>
       {trouble === "lost" && <Blank wide aloud title="Reconnecting to the sound…">The music may still be playing. Until it’s back you can look around, but not change anything.</Blank>}
       {trouble === "away" && <Blank wide aloud title="Can’t reach dawai">This window keeps trying. If you still hear music, leave dawai open. {safe ? "Your song is saved." : "If it has stopped, everything you and agents did is gone, because this song wasn’t saved."}</Blank>}
       {trouble === "ended" && <Blank wide aloud title="dawai has stopped" action={again}>
@@ -195,8 +195,9 @@ export function SoundTrouble({ trouble, act, saved }: { trouble: Trouble; act: A
       {trouble === "stopped" && <Blank wide aloud failed title={safe ? "The sound has stopped" : "dawai has stopped"} action={again}>
         {safe ? "Something went wrong in the part of dawai that plays. Your song is saved, up to the last second." : "Something went wrong. This song wasn’t saved, so everything you and agents did is gone."}{cannot && " Open dawai again to start it."}
       </Blank>}
+      {trouble === "fault" && <Blank wide aloud failed title={fault?.title ?? "Something went wrong in dawai"}>{fault?.text} {quit} {safe ? "Your song is saved, up to the last second." : "This song wasn’t saved, so everything you and agents did is gone."}</Blank>}
       {trouble === "other" && <Blank wide aloud title="dawai was updated while it was running">
-        This window can’t show your song until you quit dawai and open it again. Any music goes on until then. {safe ? "Your song is saved." : "The song isn’t saved, so quitting loses it."}
+        This window can’t show your song until you quit dawai and open it again. Any music goes on until then. {safe ? "Your song is saved." : "The song isn’t saved, so quitting loses it."} {quit}
       </Blank>}
     </div>
   );
@@ -215,7 +216,7 @@ export function Frame({ top, macros, road, side, notices, panel, onPanel, off, c
       <main className="view" {...switchedOff(off)}>{children}</main>
       <aside className="side" aria-label={panel}>
         <Choices tabs label="Panel" options={PANELS} value={panel} onChoose={onPanel} />
-        <div className="scrolls" {...switchedOff(off)}>{panel === "Agents" ? side : <p className="none">{panel} comes with its epic.</p>}</div>
+        <div className="scrolls" {...switchedOff(off)}>{panel === "Agents" ? side : <p className="none">{panel === "Sounds" ? "The sound browser isn’t built yet." : "Mastering isn’t built yet."}</p>}</div>
       </aside>
       {notices}
     </div>

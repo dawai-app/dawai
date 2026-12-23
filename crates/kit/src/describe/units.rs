@@ -116,6 +116,8 @@ impl Unit {
         let end = text.find(|c: char| c.is_ascii_alphabetic() || c == '%' || c == ':');
         let (number, unit) = text.split_at(end.unwrap_or(text.len()));
         let times = match (self, unit) {
+            // To a musician "1/16" is a note, which is a quarter of a beat. So it isn't guessed.
+            (Unit::Beats, "") if number.contains('/') => return None,
             (_, "") => 1.0,
             (Unit::Hz, "hz") => 1.0,
             (Unit::Hz, "khz" | "k") => 1000.0,
@@ -296,7 +298,11 @@ impl Setting {
     pub fn read_amount(&self, text: &str) -> Option<f64> {
         match self.unit.moves() {
             Moves::Never => None,
+            // Whoever writes only a number may mean Hz, which is what the setting itself is in.
+            Moves::BySemitones if !text.contains(char::is_alphabetic) => None,
             Moves::BySemitones => Unit::Semitones.read(text),
+            // "+0.5" would be half as long, when it asks for more.
+            Moves::ByTimes if text.contains('+') => None,
             Moves::ByTimes => {
                 let text = tidy(text);
                 read_number(text.strip_prefix(['x', '×']).unwrap_or(&text)).map(digits)

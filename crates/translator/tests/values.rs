@@ -303,7 +303,12 @@ fn every_value_reads_back_from_its_words() {
                 same(false.into(), "off");
                 same(true.into(), "on");
             }
-            Hold::Text { .. } => same("Kick, 2".into(), "Kick, 2"),
+            // A name is kept just as it's written.
+            Hold::Text { .. } => {
+                for name in ["Kick, 2", "Kick,\u{a0}2"] {
+                    assert_eq!(setting.read(name), Ok(name.into()));
+                }
+            }
             _ => assert!(setting.read("C4").is_err()),
         }
     }
@@ -355,6 +360,8 @@ fn a_value_out_of_range_is_refused_in_its_own_unit() {
         refused("notes", "play", "duet"),
         "It can be one of: Poly, Mono, Legato"
     );
+    let lowest = refused("notes", "lowest", "H2");
+    assert_eq!(lowest, "It can be from C-1 to G9");
     assert_eq!(refused("mute", "mute", "maybe"), "It can be on or off");
     let cutoff = about(nodes.get("filter").unwrap(), "cutoff");
     let by = cutoff.read_amount("+200 st").unwrap_err();

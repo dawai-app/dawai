@@ -1,5 +1,6 @@
+use crate::lookup::{setting, settled};
 use crate::places::{Places, place, placed_by};
-use crate::sentence::{Before, Sides};
+use crate::sentence::{Before, Sides, full_name};
 use crate::value::{Field, rounded};
 use crate::{Hold, Id, Kind, Nodes, Part, Refusal, Value, Why, lookup, rules};
 use std::borrow::Cow;
@@ -542,10 +543,43 @@ impl Records {
         let facts = draft.facts;
         match result.and_then(|()| fits(self, &facts)) {
             Ok(()) => Ok(facts),
-            Err(refusal) => {
-                self.put_back(facts);
+            Err(mut refusal) => {
+                // Named only once all is put back: until then nobody has looked at what's in there, and working out a
+                // name from it could go wrong in ways of its own.
+                self.put_back(facts.clone());
+                refusal.name = refusal.id.and_then(|id| {
+                    let there = full_name(self, &[], id, refusal.field.as_deref());
+                    there.or_else(|| self.name_it_would_have(id, &facts))
+                });
                 Err(refusal)
             }
+        }
+    }
+
+    /// What something would have been called that these facts made, and that's gone again. Only from names, because nothing
+    /// else in the facts can be relied on.
+    fn name_it_would_have(&self, id: Id, facts: &[Fact]) -> Option<String> {
+        let made = |id| {
+            facts.iter().find_map(|fact| match fact {
+                Fact::Made(new, record) if *new == id => Some(record),
+                _ => None,
+            })
+        };
+        let get = |id| self.get(id).or_else(|| made(id));
+        let record = made(id)?;
+        let name = record.get("name")?.text()?;
+        // New boxes can be in each other, so it isn't followed for ever.
+        let up = std::iter::successors(record.owner(), |id| get(*id)?.owner());
+        let mut up = up.take(facts.len() + self.all.len() + 1);
+        let on = up.find(|id| [Kind::Track, Kind::Song].contains(&id.kind()));
+        let track = on.filter(|id| id.kind() == Kind::Track);
+        let track = track.and_then(|track| get(track)?.get("name")?.text());
+        match (id.kind(), track) {
+            (Kind::Clip, Some(track)) => Some(format!("\"{name}\" on {track}")),
+            (Kind::Node, Some(track)) => Some(format!("{track} {name}")),
+            (Kind::Node, None) if on.is_none() => None,
+            (Kind::Node | Kind::Track, None) => Some(name.into()),
+            _ => None,
         }
     }
 
@@ -700,6 +734,14 @@ impl Draft<'_> {
             let value = self.tidy(id, field, value);
             record.put(field, Some(value));
         }
+        // Only now is it all there: what a point's value may be hangs on its curve.
+        let whole = record.fields().filter_map(|(field, value)| {
+            let number = self.as_number(id, &record, field, value)?;
+            Some((field, self.tidy(id, field, number)))
+        });
+        for (field, number) in whole.collect::<Vec<_>>() {
+            record.put(field, Some(number));
+        }
         self.put(Fact::Made(id, record))
     }
 
@@ -713,7 +755,10 @@ impl Draft<'_> {
             None => rules::field(self.records, id, record, name)?,
         };
         let was = record.at(field).cloned();
-        let now = to.map(|value| self.tidy(id, field, value));
+        let now = to.map(|value| {
+            let number = self.as_number(id, record, field, &value);
+            self.tidy(id, field, number.unwrap_or(value))
+        });
         if was == now {
             return Ok(());
         }
@@ -781,6 +826,21 @@ impl Draft<'_> {
                 .why(Why::NotThere)
         };
         self.records.get(id).ok_or_else(missing)
+    }
+
+    /// A whole number, where a number goes, is that number. Many programs write 800.0 as 800.
+    fn as_number(&self, id: Id, record: &Record, field: Field, value: &Value) -> Option<Value> {
+        let Value::Whole(n) = value else { return None };
+        let kind = id.kind();
+        let hold = match field.setting {
+            true => setting(self.records, kind, record, field.name)?.holds,
+            false => kind.info().field(field.name)?.holds,
+        };
+        let takes = matches!(
+            settled(self.records, record, hold)?,
+            Hold::Number { .. } | Hold::Order
+        );
+        takes.then_some(Value::Number(*n as f64))
     }
 
     /// Rounds what the format says is rounded. An order isn't.

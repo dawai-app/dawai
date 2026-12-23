@@ -1,6 +1,7 @@
 //! The program. Starts everything and joins it up.
 //!
-//! `dawai --data <folder> --agents-port <port> --window-port <port>` starts it with no window and no sound device. Once
+//! `dawai --data <folder> --agents-port <port> --window-port <port>` starts it with no window. On a Mac it opens the sound
+//! device, on silence: nothing is heard until a person presses Play in the window. Anywhere else it can't play. Once
 //! everything is open it says so in one line on standard output, with the ports it got:
 //!
 //! `{"agents_port":40123,"ready":true,"window_port":40124}`
@@ -8,13 +9,18 @@
 //! If another program has the port for agents, dawai starts without them. `agents_port` is then `null`, and `no_agents`
 //! says why and what to do.
 //!
-//! With `--stepped` the song's clock only moves when it's told to, on standard input: see [`outside`]. With
+//! If nothing could be heard, because it's muted or there's no sound device, a sentence on the error stream says so
+//! before that. And so does one if it plays quieter than the song, which it does unless `--louder` or `--full-level` is
+//! given.
+//!
+//! With `--stepped` there's no sound device, and the song's clock only moves when it's told to, on standard input: see
+//! [`outside`]. With `--muted` the device gets silence whoever presses Play, and it takes the same requests. With
 //! `--test-song <number>` it starts with one of the small songs for tests, and not with a new song.
 //!
 //! `dawai render --test-song <number> --to <file.wav>` makes a sound file and stops. It opens no folder or port.
 //!
-//! The ready line is also in the folder's [`folder::RUNNING`], for a window that's opened later. If it can't start, the reason
-//! is on the error stream and it ends with [`REFUSED`].
+//! The ready line is also in the folder's [`folder::RUNNING`], for a window that's opened later, there with the window's
+//! secret, `window_secret`. If it can't start, the reason is on the error stream and it ends with [`REFUSED`].
 //!
 //! It runs until the system asks it to stop, whether or not whoever started it is still there: the window can crash
 //! without stopping the music. So nothing here uses `println!` or `eprintln!`, which end the program when nobody can
@@ -24,6 +30,8 @@ use std::io::Write;
 use std::process::ExitCode;
 
 use dawai::{Moves, OpenSong, Owner, agents, folder, launch, outside, ports, test_song};
+use link::Door;
+use mac::Out;
 use serde_json::{Value, json};
 use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 use signal_hook::iterator::Signals;
@@ -37,6 +45,10 @@ const RENDER: &str = "render";
 
 /// What the program ends with when it couldn't start, or couldn't make the file.
 const REFUSED: u8 = 2;
+
+/// So that what's reserved on the audio thread is counted.
+#[global_allocator]
+static MEMORY: kit::CountMemory = kit::CountMemory;
 
 fn main() -> ExitCode {
     // Before anything else, so that a helper never opens a song, a port or a sound device.
@@ -77,11 +89,9 @@ fn run() -> Result<(), String> {
     // The folder first: if dawai is started twice, "already using this folder" says more than "that port is taken".
     let folder = folder::open(&asked.data)?;
     // Without agents there's still music. Without a window nobody could see why there isn't.
-    ports::allowed(asked.agents_port)?;
     let agents_at = ports::open(asked.agents_port);
-    let window = ports::open(asked.window_port).map_err(|why| {
-        format!("{why}. Stop that one, or give another port, or 0 for any free one.")
-    })?;
+    let window = ports::open(asked.window_port)
+        .map_err(|why| format!("{why}, or give another port, or 0 for any free one."))?;
 
     // The song is made here, and whoever keeps it is only ever handed one. An opened one joins here (#60).
     let song = match asked.test_song {
@@ -91,34 +101,84 @@ fn run() -> Result<(), String> {
     let moves = if asked.stepped {
         Moves::Steps
     } else {
-        Moves::Nothing
+        speakers(asked.out())
     };
-    let owner = Owner::start(move || OpenSong::new(song, moves))?;
+    let quieter = || {
+        asked
+            .quieter()
+            .filter(|_| matches!(moves, Moves::Speakers(_)))
+    };
+    if let Some(said) = moves.silent_because().or_else(quieter) {
+        say(std::io::stderr(), &said);
+    }
+    let windows = dawai::windows(new_secret(6)?);
+    let owner = Owner::start(windows, move || OpenSong::new(song, moves))?;
 
     let mut ready = json!({"ready": true, "window_port": ports::number(&window)?});
-    match agents_at {
-        Ok(listener) => {
-            ready["agents_port"] = ports::number(&listener)?.into();
-            // The key for agents is only in the folder. It's never said, because that can end up in a log.
-            for line in agents::open(&folder, listener, owner.clone())? {
+    let let_in = agents_at.and_then(|listener| {
+        let port = ports::number(&listener)?;
+        let said = agents::open(&folder, listener, owner.clone());
+        Ok((port, said.map_err(|why| format!("{why}. Put that right"))?))
+    });
+    match let_in {
+        Ok((port, said)) => {
+            ready["agents_port"] = port.into();
+            // Never the key: that's only in the folder, because what's said can end up in a log.
+            for line in said {
                 say(std::io::stderr(), &format!("dawai: {line}"));
             }
         }
         Err(why) => {
             ready["agents_port"] = Value::Null;
-            ready["no_agents"] = format!("{why}. Stop that one, then open dawai again.").into();
+            ready["no_agents"] = format!("{why}, then open dawai again.").into();
         }
     }
-    let ready = ready.to_string();
-    // In the folder first, so it's there for whoever has read the line.
-    folder.says(&ready)?;
-    say(std::io::stdout(), &ready);
-    if asked.stepped {
+    let door = Door {
+        secret: new_secret(32)?,
+        pages: asked.window_pages,
+    };
+    let mut in_folder = ready.clone();
+    in_folder["window_secret"] = door.secret.as_str().into();
+    let windows = owner.clone();
+    link::open(window, door, move |heard| windows.window(heard))
+        .map_err(|e| format!("it couldn't let windows in: {e}"))?;
+    // In the folder first, so it's there for whoever has read the line. Only there is the window's secret, because what's
+    // printed can end up in a log.
+    folder.says(&in_folder.to_string())?;
+    say(std::io::stdout(), &ready.to_string());
+    if asked.stepped || asked.muted {
         listen(owner.clone())?;
     }
     // The terminal it was started from has closed. That's whoever started it going away, so the music plays on.
     stop.forever().find(|signal| *signal != SIGHUP);
+    owner.stop();
     Ok(())
+}
+
+/// The Mac's sound device, open on silence. If that doesn't work, dawai runs without one, and says why on the error stream.
+#[cfg(target_os = "macos")]
+fn speakers(out: Out) -> Moves {
+    let speakers = mac::CoreAudio::new().and_then(|devices| mac::Speakers::open(devices, out));
+    match speakers {
+        Ok(speakers) => Moves::Speakers(speakers),
+        Err(why) => {
+            say(
+                std::io::stderr(),
+                &format!("{why}. dawai runs without sound."),
+            );
+            Moves::Nothing
+        }
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn speakers(_: Out) -> Moves {
+    Moves::Nothing
+}
+
+/// So many random bytes from the system, as text.
+fn new_secret(bytes: usize) -> Result<String, String> {
+    tools::random(bytes).map_err(|e| format!("it couldn't make a secret: {e}"))
 }
 
 /// Answers what's asked on standard input. When that closes, dawai runs on.

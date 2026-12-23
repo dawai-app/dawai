@@ -2,13 +2,17 @@
 
 mod common;
 
-use common::{Dawai, Place};
+use common::{Dawai, Place, both, until};
 use serde_json::{Value, json};
 use std::fs;
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, TcpStream};
 use std::os::unix::fs::PermissionsExt;
 use std::time::Duration;
+
+#[path = "../../link/tests/common/window.rs"]
+mod window;
+use window::Window;
 
 const KEY: &str = "agents-key";
 const LIST: &str = "agents.json";
@@ -80,6 +84,25 @@ fn an_agent_is_the_same_one_after_dawai_started_again() {
 }
 
 #[test]
+fn the_window_hears_of_an_agent_that_joins() {
+    let place = Place::new();
+    let dawai = Dawai::stepped(&place, "data", 1);
+    let running = fs::read_to_string(place.at("data").join("running.json")).expect("it's there");
+    let running: Value = serde_json::from_str(&running).expect("one line");
+    let secret = running["window_secret"].as_str().expect("a secret");
+    let mut window = Window::at(dawai.window, None).expect("it's let in");
+    let (_, whole) = window.greet(secret, None);
+    let you = json!({"id": "p1", "name": "You", "person": true});
+    assert_eq!(whole["people"], json!([you]));
+
+    // The window asks for nothing, so what it hears next is because of the agent.
+    look(dawai.agents, &key(&place), json!({}));
+    let id = &list(&place)["agents"][0]["id"];
+    let juniper = json!({"id": id, "name": "Juniper", "person": false});
+    assert_eq!(window.hears("people")["people"], json!([you, juniper]));
+}
+
+#[test]
 fn only_this_user_can_read_the_key_and_dawai_never_says_it() {
     let place = Place::new();
     let mut dawai = Dawai::stepped(&place, "data", 1);
@@ -106,19 +129,86 @@ fn only_this_user_can_read_the_key_and_dawai_never_says_it() {
     assert!(!dawai.rest().contains(&key));
 }
 
+/// Runs until it's told to stop, and gives all it said, also on its error stream.
+fn all_it_says(place: &Place, during: impl Fn(u16, &str)) -> String {
+    let files = ["out", "err"].map(|name| place.at(name));
+    let [out, err] = files
+        .each_ref()
+        .map(|path| fs::File::create(path).expect("a file"));
+    let mut command = place.command(&both(&place.at("data"), (0, 0)));
+    let mut dawai = Dawai::of(command.stdout(out).stderr(err).spawn().expect("it starts"));
+    let read = |path| fs::read_to_string(path).expect("it's text");
+    until("it's ready", || read(&files[0]).ends_with('\n'));
+    assert!(dawai.hears(&read(&files[0])));
+    during(dawai.agents, &key(place));
+    dawai.stops("TERM");
+    read(&files[0]) + &read(&files[1])
+}
+
 #[test]
-fn damaged_files_dont_keep_it_from_starting() {
+fn neither_stream_ever_has_the_key() {
     let place = Place::new();
-    let data = place.at("data");
-    fs::create_dir_all(&data).expect("a folder");
-    fs::write(data.join(KEY), "half a k").expect("it's ours");
-    fs::write(data.join(LIST), "{\"agents\": [{\"id\"").expect("it's ours");
-    // Left from a crash.
-    fs::write(data.join(format!("{KEY}.new")), "").expect("it's ours");
-    let dawai = Dawai::start(&place, "data", (0, 0));
-    let text = look(dawai.agents, &key(&place), json!({"me": "Moss"}));
-    assert!(text.starts_with("You are Moss. "), "{text}");
-    assert!(data.join(format!("{LIST}.damaged")).exists());
+    let use_it = |port, key: &str| {
+        look(port, key, json!({}));
+        post(port, &key[1..], "", &json!({}));
+        post(port, key, "", &json!({}));
+    };
+    let said = all_it_says(&place, use_it);
+    let first = key(&place);
+    assert!(!said.contains(&first), "it said the key");
+    // One that's damaged may still be most of a key.
+    let damaged = &first[1..];
+    fs::write(place.at("data").join(KEY), damaged).expect("it's ours");
+    let said = all_it_says(&place, use_it);
+    assert!(said.contains("the key for agents was damaged"));
+    let second = key(&place);
+    assert!(second != first, "it's the same key");
+    assert!(
+        !said.contains(damaged) && !said.contains(&second),
+        "it said a key"
+    );
+}
+
+#[test]
+fn damaged_files_dont_keep_agents_out() {
+    // The second isn't text at all.
+    let damaged: [[&[u8]; 2]; 2] = [
+        [b"half a k", b"{\"agents\": [{\"id\""],
+        [b"\xff\xfe", b"{\"agents\": []}\xff"],
+    ];
+    for [damaged_key, damaged_list] in damaged {
+        let place = Place::new();
+        let data = place.at("data");
+        fs::create_dir_all(&data).expect("a folder");
+        fs::write(data.join(KEY), damaged_key).expect("it's ours");
+        fs::write(data.join(LIST), damaged_list).expect("it's ours");
+        // Left from a crash.
+        fs::write(data.join(format!("{KEY}.new")), "").expect("it's ours");
+        let dawai = Dawai::start(&place, "data", (0, 0));
+        let text = look(dawai.agents, &key(&place), json!({"me": "Moss"}));
+        assert!(text.starts_with("You are Moss. "), "{text}");
+        let aside = fs::read(data.join(format!("{LIST}.damaged"))).expect("it's there");
+        assert_eq!(aside, damaged_list);
+    }
+}
+
+/// A folder can't be read as a file, whoever tries.
+#[test]
+fn if_its_files_cant_be_read_it_starts_without_agents() {
+    for file in [KEY, LIST] {
+        let place = Place::new();
+        fs::create_dir_all(place.at("data").join(file)).expect("a folder");
+        let mut dawai = Dawai::start(&place, "data", (0, 0));
+        let said: Value = serde_json::from_str(&dawai.said).expect("JSON");
+        assert!(said["agents_port"].is_null());
+        let why = said["no_agents"].as_str().expect("why");
+        assert!(why.starts_with("it couldn't read "), "{why}");
+        assert!(
+            why.ends_with(". Put that right, then open dawai again."),
+            "{why}"
+        );
+        dawai.stops("TERM");
+    }
 }
 
 #[test]

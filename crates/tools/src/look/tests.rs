@@ -168,7 +168,7 @@ fn an_empty_song_and_an_empty_track() {
 }
 
 #[test]
-fn a_clip_in_full() {
+fn all_of_a_clip() {
     let mut desk = desk();
     let full = no_ids(&desk.look(&["bass/answer"]));
     let says = "\
@@ -185,7 +185,7 @@ Bass/Answer, a clip on Bass at 1|1, for 8 bars. It goes round every 4 bars. It c
 }
 
 #[test]
-fn a_node_and_a_setting_in_full() {
+fn all_of_a_node_and_a_setting() {
     let mut desk = desk();
     let node = no_ids(&desk.look(&["bass/filter"]));
     let says = "Bass/Filter, a filter in Voice: kind Low, cutoff 1000 Hz [Energy moves it, +12 st at full]";
@@ -201,7 +201,7 @@ fn a_node_and_a_setting_in_full() {
 }
 
 #[test]
-fn a_track_in_full_has_its_nodes_and_its_clips() {
+fn all_of_a_track_has_its_nodes_and_its_clips() {
     let mut desk = desk();
     let full = desk.look(&["bass"]);
     for part in [
@@ -526,8 +526,18 @@ fn what_look_cannot_do_yet_is_said_plainly() {
 /// Everything there is can be looked at, whatever a song has in it, and the notes of each clip read back the same.
 #[test]
 fn anything_in_a_random_song_can_be_read() {
+    random_songs_are_read(2);
+}
+
+#[test]
+#[ignore = "checks/full/tests-in-full runs it"]
+fn anything_in_random_songs_can_be_read_in_full() {
+    random_songs_are_read(60);
+}
+
+fn random_songs_are_read(times: usize) {
     let mut dice = song::random::Dice::new(11);
-    for _ in 0..20 {
+    for _ in 0..times {
         let mut made = Made::new();
         for _ in 0..60 {
             let steps = made
@@ -598,4 +608,40 @@ fn a_trigger_reads_as_one_and_not_as_a_setting() {
         compressor.contains("It's triggered by Bass/Kick"),
         "{compressor}"
     );
+}
+
+/// Each source has a line, and every line says where its sound goes on.
+#[test]
+fn sources_side_by_side_all_go_on_to_the_level() {
+    let mut desk = desk();
+    let (bass, pads) = (desk.song.bass, desk.song.made.track("Keys", 9.0));
+    let made = &mut desk.song.made;
+    made.bass(pads);
+    let low = made.node(pads, "notes", "Low");
+    let mute = made.own(pads, song::Part::Mute);
+    made.joined(low, mute, "sound");
+    // And another track's sound comes in there too.
+    let ends = [
+        ("from", Value::Id(bass)),
+        ("tap", "after".into()),
+        ("to", pads.into()),
+    ];
+    made.make(Kind::Cable, ends);
+    let keys = no_ids(&desk.look(&["keys"]));
+    for line in ["Voice → level", "Low → level", "in → level"] {
+        let line = format!("\n  Sound: {line}\n");
+        assert_eq!(keys.matches(&line).count(), 1, "{line} in {keys}");
+    }
+}
+
+#[test]
+fn what_is_asked_for_twice_is_shown_once() {
+    let mut desk = desk();
+    let track = desk.look(&["bass"]);
+    let again = desk.look(&["bass", "Bass", "bass/filter", "bass/answer", "bass"]);
+    assert_eq!(again, track);
+    // The other way round it's only the order that differs.
+    let first = desk.look(&["bass/answer", "bass"]);
+    assert_eq!(first.matches("Bass/Answer (").count(), 1, "{first}");
+    assert!(first.starts_with("Bass/Answer ("), "{first}");
 }
