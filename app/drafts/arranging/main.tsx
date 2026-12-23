@@ -51,7 +51,7 @@ function Page() {
     coming: [...(jump ? [{ id: "jump", who: you, text: `jump to bar ${jump.number}`, bar: 1 }] : []), ...agents], happened: [], players: [], people: [{ ...you, is: "working" }, { ...moss, is: "working" }, { ...pico, is: "here" }],
   };
   return (
-    <><Frame top={<TopBar none={false} song={song} now={now} view="Song" act={act} onView={() => {}} saved="yes" unheard={false} changing={false} onChanging={() => {}} />} macros={<Macros song={song} act={act} knobs={() => {}} />} road={<Road song={song} now={now} onOpen={() => {}} />} side={<AgentsPanel song={song} act={act} />} panel="Agents" onPanel={() => {}}>
+    <><Frame top={<TopBar none={false} saveAsked={0} song={song} now={now} view="Song" act={act} onView={() => {}} saved="yes" unheard={false} changing={false} onChanging={() => {}} />} macros={<Macros song={song} act={act} knobs={() => {}} />} road={<Road song={song} now={now} onOpen={() => {}} />} side={<AgentsPanel song={song} act={act} />} panel="Agents" onPanel={() => {}}>
       {ask.get("view") === "Clips" ? <Below all={all} beat={beat} song={song} now={now} act={act} /> : <Timeline time={time} beat={beat} playing={playing} seek={seek} waitingJump={jump} onSeek={setJump} onMark={setAbout} />}
     </Frame><Times beat={beat} playing={playing} bars={all} about={about} onAbout={setAbout} /></>
   );

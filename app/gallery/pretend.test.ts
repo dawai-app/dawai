@@ -358,7 +358,7 @@ test("the connection breaks after Cmd S: the window can't tell, until dawai answ
   const { page } = await open("saves"), unsure = page.getByText("dawai didn’t answer, so this window can’t tell whether your song was saved.");
   await pretend(page, (p) => { p.holding = true; });
   await cmdS(page);
-  await pretend(page, (p) => { p.answer(); p.cut(true); }); // the answer never gets here
+  await pretend(page, (p) => { p.cut(true); p.answer(); }); // the answer never gets here
   await unsure.waitFor();
   await pretend(page, (p) => { p.holding = false; p.down = false; });
   await says(page, "Saved. dawai also saves by itself as you go.");
