@@ -28,9 +28,11 @@ B=[
 ('First song is not asked for','window/main.tsx','void fetch("/first-song", { method: "POST" }).catch(() => {});','','window'),
 ('why it stopped is not shown later','window/main.tsx','if (JSON.stringify(now) !== JSON.stringify(stuck)) show(now);','if (stuck && !now) show(now);','window'),
 ('stuck for good','window/main.tsx','if (JSON.stringify(now) !== JSON.stringify(stuck)) show(now);','if (now) show(now);','window'),
+('the message stays beside the panel','views/frame.tsx','=== "open") onOpen?.()','=== "open") return','pretend'),
+('the keyboard is lost with it','views/frame.tsx','if (document.activeElement?.closest(".notice")) button.focus();','','pretend'),
 ('the level is above its cable','views/views.css','.out { display: grid;','.out {','pretend'),
 ]
-P=["asks once","asks once","asks once","fails by itself","fails by itself","fails by itself","fails by itself","is refused before","breaks after Cmd S","breaks after Cmd S","while saving failed","while saving failed","couldn't start","couldn't start","last song can't","then can't start","then can't start","in line with"]
+P=["asks once","asks once","asks once","fails by itself","fails by itself","fails by itself","fails by itself","is refused before","breaks after Cmd S","breaks after Cmd S","while saving failed","while saving failed","couldn't start","couldn't start","last song can't","then can't start","then can't start","panel opens","panel opens","in line with"]
 def copy(root,f,x,y,t=None):
     app=root+'/app'; os.makedirs(app)
     subprocess.run(f'cd {A} && cp -r $(ls -A | grep -v -e node_modules -e dist) {app}/ && ln -s {A}/node_modules {app}/node_modules && mkdir -p {root}/crates/kit {root}/crates/time && cp -r ../crates/link {root}/crates/ && cp ../crates/kit/units.json {root}/crates/kit/ && cp ../crates/time/examples.json {root}/crates/time/ && cp -r ../plan {root}/',shell=True,check=True)
