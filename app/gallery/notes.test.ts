@@ -1,0 +1,83 @@
+// The note editor: where notes are, scrolling through the pitches, and what it says when there are none.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Page } from "playwright";
+import type { Song } from "../views/model.ts";
+import { settled, theGallery } from "./open.ts";
+
+const gallery = theGallery();
+const top = (page: Page) => page.locator(".notes .rows").evaluate((e) => e.scrollTop);
+const agent = (page: Page, what: string) => page.evaluate((what) => (window as unknown as { agent: (f: (s: Song) => Partial<Song>) => void }).agent((s) => ({ tracks: s.tracks.map((t) => (t.id !== "bass" ? t : what === "adds a high note" ? { ...t, clips: t.clips.map((c) => c && { ...c, notes: [...c.notes, { at: 0, long: 1, pitch: 110, loud: 1 }] }), placed: t.placed.map((p) => ({ ...p, clip: { ...p.clip, notes: [...p.clip.notes, { at: 0, long: 1, pitch: 110, loud: 1 }] } })) } : t)) })), what);
+
+test("in an open track, notes are exactly under the lane above", async () => {
+  const { page, faults } = await gallery.open("view=Song&open=bass"), lane = page.locator(".song-track.open .timeline canvas"), roll = page.locator(".notes .area canvas");
+  const [a, b] = [(await lane.boundingBox())!, (await roll.boundingBox())!];
+  assert.deepEqual([b.x, b.width], [a.x, a.width]);
+  // "Answer" from bar 21, four bars wide. Just before a note a column is empty, and in its middle it isn't.
+  const starts = [2.75, 4.5, 7.25, 10.75, 12.5], where = starts.flatMap((at) => [at - 0.15, at - 0.1, at + 0.2].map((x) => Math.round((x / 16) * a.width)));
+  for (const canvas of [lane, roll]) {
+    const seen = await canvas.evaluate((e: HTMLCanvasElement, where) => {
+      const column = (x: number) => e.getContext("2d")!.getImageData(x, 24, 1, e.height - 32).data;
+      return where.map((x, i) => { const a = column(x), b = column(where[i - (i % 3)]!); return a.some((v, k) => Math.abs(v - b[k]!) > 40); });
+    }, where);
+    assert.deepEqual(seen, starts.flatMap(() => [false, false, true]));
+  }
+  assert.deepEqual(faults, []);
+});
+
+test("up and down goes through the pitches and then the page, each clip keeps its place, and an agent never moves it", async () => {
+  const { page, faults } = await gallery.open("view=Song&open=bass"), rows = page.locator(".notes .rows"), song = page.locator(".song"), down = () => song.evaluate((e) => e.scrollTop);
+  const box = (await rows.boundingBox())!, first = await top(page), wheel = async (x: number, y: number) => { await page.mouse.move(box.x + 300, box.y + 60); await page.mouse.wheel(x, y); };
+  await wheel(0, 60);
+  await page.waitForFunction((to) => document.querySelector(".notes .rows")!.scrollTop === to, first + 60);
+  assert.equal(await down(), 0);
+  await agent(page, "adds a high note");
+  await settled(page);
+  assert.equal(await top(page), first + 60, "an agent's change");
+  // Back below Clips it's at the same place. Another clip has its own.
+  await page.keyboard.press("2");
+  await page.locator(".editor .notes").waitFor();
+  assert.equal(await top(page), first + 60);
+  const tile = (name: string) => page.getByRole("button", { name: new RegExp(`^${name}, Bass`) });
+  await tile("Rolling").click({ modifiers: ["Alt"] });
+  await page.getByRole("group", { name: "Rolling, notes" }).waitFor();
+  assert.notEqual(await top(page), first + 60);
+  await tile("Answer").click({ modifiers: ["Alt"] });
+  await page.getByRole("group", { name: "Answer, notes" }).waitFor();
+  assert.equal(await top(page), first + 60);
+  // At the last pitch the page takes over.
+  await page.keyboard.press("1");
+  await rows.waitFor();
+  await rows.evaluate((e) => { e.scrollTop = e.scrollHeight; });
+  await settled(page);
+  await wheel(0, 40);
+  await page.waitForFunction(() => document.querySelector(".song")!.scrollTop > 0);
+  assert.deepEqual(faults, []);
+});
+
+test("drum boxes stay sixteenths while the Grid follows the zoom, and follow it otherwise", async () => {
+  const { page, faults } = await gallery.open("view=Song&open=kick"), roll = page.locator(".notes .area canvas"), look = async () => { await settled(page); return roll.evaluate((e: HTMLCanvasElement) => e.toDataURL()); };
+  const choose = async (name: string) => { await page.locator(".corner-tools").getByRole("button", { name: /^Grid/ }).click(); await page.getByRole("menuitemcheckbox", { name, exact: true }).click(); };
+  await page.keyboard.press("-"); // the zoom now says 1/8
+  await page.getByRole("button", { name: "Grid: 1/8", exact: true }).waitFor();
+  const zoom = await look();
+  await choose("1/8");
+  const eighths = await look();
+  await choose("1/16");
+  assert.equal(await look(), zoom);
+  assert.notEqual(eighths, zoom);
+  await choose("Off");
+  assert.notEqual(await look(), zoom);
+  assert.deepEqual(faults, []);
+});
+
+test("what it says: rows by name, no notes to play, no clip", async () => {
+  const { page, faults } = await gallery.open("view=Song&state=notes&open=perc");
+  assert.match(await page.locator(".notes .strip-rows").innerText(), /Clap\s+Tom\s+Shaker\s+Other\s+notes/);
+  const says = async (track: string, words: string) => { await page.getByRole("button", { name: track, exact: true }).click(); await page.locator(".song-track.open").getByText(words, { exact: true }).waitFor(); };
+  await says("Voice", "This track has nothing that plays notes. Add a sound from Sounds.");
+  await says("Lead", "No clip here.");
+  await page.keyboard.press("2");
+  await page.locator(".editor").getByText("No clip yet", { exact: true }).waitFor();
+  assert.deepEqual(faults, []);
+});

@@ -40,12 +40,14 @@ export function long(): Track[] {
   return Array.from({ length: TRACKS }, (_, i) => track(i, Array.from({ length: 8 }, (_, k) => clip(`Take ${k + 1}`, 256, 2000, roll, i % 4 ? undefined : 4)), [], { launched: 0 }));
 }
 
-/** Moves Song's view, once a frame: `zoom` goes in and out, `scroll` goes along at one size, and `part` stays between two beats. */
+/** Moves Song's view, once a frame: `zoom` goes in and out, `scroll` goes along at one size, `part` stays
+ *  between two beats, and `pitches` moves the note editor up and down. */
 export function mover(move: string | null): ((line: Timeline) => void) | undefined {
   const all = BARS * 4;
   let step = 0;
   if (move === "zoom") return (line) => { const wide = all * (0.55 + 0.45 * Math.cos(++step / 20)), from = (all - wide) * 0.4; line.show(from, from + wide); };
   if (move === "scroll") return (line) => { const from = all * 0.25 * (1 + Math.sin(++step / 40)); line.show(from, from + all / 2); };
+  if (move === "pitches") return () => { const e = document.querySelector(".notes .rows"); if (e) e.scrollTop = 700 + 300 * Math.sin(++step / 20); };
   if (move === "part") return (line) => line.show(130.3, 371.9);
   return undefined;
 }

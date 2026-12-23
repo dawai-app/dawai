@@ -21,6 +21,7 @@ const n = (name: string, ...settings: Node["settings"]): Node => ({ id: name.toL
 
 /** `song`: which clip plays when, as [clip, bar, bars]. */
 function track(id: string, name: string, colour: number, clips: Clip[], song: [number, number, number][], nodes: Node[], more: Partial<Track> = {}): Track {
+  if (!more.rows) clips = clips.map((c) => ({ ...c, notes: c.notes.map((k) => ({ ...k, pitch: k.pitch + 33 })) })); // the tunes count from the A below the bass stave
   return { id, name, colour, clips, placed: song.map(([c, bar, bars]) => ({ clip: clips[c]!, from: (bar - 1) * 4, beats: bars * 4 })), level: 0.7, levelText: "−4.8 dB", nodes, controls: [], fills: [], ...more };
 }
 
@@ -125,6 +126,19 @@ function make(): Song {
       happened: Array.from({ length: 40 }, (_, i) => ({ id: "e" + i, who: [you, moss, pico][i % 3]!, text: `changed ${names[i % 30]}, and moved its second half later`, when: `bar ${60 - i}`, edit: i % 5 !== 0 })),
       people: [...base.people, ...["Fern", "Otter", "Juniper"].map((name, i) => ({ name, shape: i + 3, is: "here" as const }))] };
   }
+  if (state === "notes") {
+    // What the note editor can meet: a note past its loop's end and one before it, many rows with long names, hits on no row, and nothing at all.
+    const names = ["Crash", "Ride", "Open hat", "Closed hat", "Clap", "Snare, brushed", "Rim", "Low tom", "Kick"], loop = clip("Two bars", 8, tune("0,35,1.5 2,38,1 3.5,42,.5 5,30,1 7,35,4"));
+    const kit = clip("Whole kit", 4, drums("x...............", "..o...o...o...o.", "......x.......x.", "x.x.x.x.x.x.x.x.", "....x.......x...", "....x.......x..x", "..o.......o.....", ".............o..", "x...x...x...x..."));
+    return { ...base, coming: [], tracks: [
+      { ...usual[3]!, clips: [loop], placed: [{ clip: loop, from: 66, beats: 26, into: 3 }], fills: [] },
+      { ...usual[0]!, rows: names, clips: [kit], placed: [{ clip: kit, from: 64, beats: 32 }] },
+      { ...usual[2]!, clips: [clip("Strays", 4, [...usual[2]!.clips[0]!.notes, { at: 1, long: 0.25, pitch: 7, loud: 1 }, { at: 2.5, long: 0.25, pitch: 40, loud: 0.6 }])], placed: [] },
+      { ...usual[4]!, clips: [clip("Empty", 16, [])], placed: [] },
+      { ...usual[5]!, clips: [], placed: [] },
+      { ...usual[7]!, noNotes: true },
+    ] };
+  }
   if (state === "big") return { ...base, ...big() };
   if (state === "long") return { ...base, tracks: long(), macros: [], coming: [] };
   return base;
@@ -213,5 +227,5 @@ export function Views() {
   act.startSound = () => { setTrouble("starting"); if (!still) setTimeout(() => setTrouble(undefined), 1500); };
   if (state === "opening") return <Opening name="Rain song" done={0.6} text="12 of 20" />;
   if (state === "newer") return <CouldNotOpen name="Rain song" why="It was made with a newer dawai than this one. Update dawai to open it. The song hasn’t been changed." actions={[{ name: "Open another song", onPress() {} }, { name: "Show it in Finder", onPress() {} }]} />;
-  return <Window slots={ask.has("examples") ? withExamples : undefined} onDrop={(e) => say({ id: "dropped", text: `Dropped on the window: ${[...e.dataTransfer!.files].map((f) => f.name).join(", ")}` })} trouble={trouble} said={said} onSaid={unsay} song={song} now={now} act={act} first={{ view: (ask.get("view") as View) ?? "Song", selected: song.tracks.some((t) => t.id === "bass") ? "bass" : song.tracks[8]?.id, open: ask.get("open") ?? undefined, line, tab: ask.get("tab")?.toLowerCase() }} />;
+  return <Window slots={ask.has("examples") ? withExamples : undefined} onDrop={(e) => say({ id: "dropped", text: `Dropped on the window: ${[...e.dataTransfer!.files].map((f) => f.name).join(", ")}` })} trouble={trouble} said={said} onSaid={unsay} song={song} now={now} act={act} first={{ view: (ask.get("view") as View) ?? "Song", selected: ask.get("selected") ?? (song.tracks.some((t) => t.id === "bass") ? "bass" : song.tracks[8]?.id), open: ask.get("open") ?? undefined, line, tab: ask.get("tab")?.toLowerCase() }} />;
 }

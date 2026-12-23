@@ -1,6 +1,5 @@
 // The note editor's rows: which there are, how high, and the boxes a drum hit goes in. No drawing here.
 import type { BarStart, Note } from "../look/index.ts";
-import { stepOf, type Grid } from "./grid.tsx";
 import type { Track } from "./model.ts";
 
 /** Pixels. `key`: one row of a piano roll. */
@@ -34,15 +33,6 @@ export function firstTop({ notes, high, names }: Rows, tall: number) {
   const middle = notes.length ? (lowest + highest) / 2 : 60;
   return Math.max(0, Math.min((high + 1) * HIGH.key - tall, Math.round((high - middle + 0.5) * HIGH.key - tall / 2)));
 }
-
-const NARROW = 7; // pixels: a box narrower than this isn't drawn
-
-/** How long a drum track's boxes are, in beats, "bar", or 0 for none. They follow the Grid, but while that follows the zoom
- *  they stay sixteenths, or triplets of those. */
-export const boxLong = (grid: Grid, beat: number) => {
-  const long = stepOf(grid.by === "zoom" ? { ...grid, by: 0.25 } : grid, beat);
-  return typeof long === "number" && long * beat < NARROW ? 0 : long;
-};
 
 /** The boxes between `from` and `until`. Each bar starts afresh, and its end cuts the last one. `strong`: it's on a beat. */
 export function boxes(bars: readonly BarStart[], long: number | "bar", from: number, until: number) {
