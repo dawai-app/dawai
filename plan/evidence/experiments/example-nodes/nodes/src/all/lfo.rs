@@ -11,36 +11,38 @@ node! {
         shape: Choice(Shape) = Shape::Sine, "The shape of each cycle.";
         cycle: Beats(0.0625..64.0) = 4.0, "How long one cycle lasts.";
         start: Percent(0.0..100.0) = 0.0, "How far into the cycle it begins.";
+        depth: Percent(0.0..100.0) = 100.0, "How much of the movement comes through.";
     }
 }
 
 /// What it remembers between blocks.
-struct State<const V: usize> {
-    phase: Wide<V>,
+pub struct State<const V: usize> {
+    turning: Turning<V>,
 }
 
 impl<const V: usize> Node<V> for State<V> {
-    type Settings = Settings<V>;
+    type Settings<'a> = Settings<'a, V>;
 
     fn new(_: SampleRate) -> Self {
-        State { phase: Wide::ZERO }
+        State { turning: Turning::new() }
     }
 
     fn run(&mut self, set: &Settings<V>, io: &mut Io<V>) {
-        // Normally carry on from where it was, so changing `cycle` never makes it jump.
-        // After a start or a jump, work it out from the beat, so it lines up with the music.
-        let cycle = set.cycle.end();
-        let carry_on = self.phase + io.beats / cycle;
-        let line_up = io.age / cycle;
-        self.phase = io.started.pick(line_up, carry_on).fract();
-
-        let x = (self.phase + set.start.end() / 100.0).fract();
-        io.control = match set.shape {
+        // Worked out from the beat, so it never drifts. Changing `cycle` doesn't make it jump.
+        let turn = self.turning.turn(io, set.cycle.end());
+        let x = (turn + set.start.end() / 100.0).fract();
+        let shape = match set.shape.end() {
             Shape::Sine => (x * TAU).sin(),
             Shape::Triangle => 1.0 - ((x + 0.25).fract() - 0.5).abs() * 4.0,
             Shape::Saw => x * 2.0 - 1.0,
             Shape::Square => x.below(0.5).pick(Wide::ONE, -Wide::ONE),
         };
+        io.control = shape * set.depth.end() / 100.0;
+    }
+
+    /// A new note begins on a voice that played another one.
+    fn clear(&mut self, which: Which<V>) {
+        self.turning.clear(which);
     }
 }
 
@@ -49,5 +51,14 @@ fn lines_up_with_the_beat() {
     let lfo = Try::node("lfo").set("cycle", 4.0);
     assert_near(lfo.control_at_beat(1.0), 1.0); // a quarter of the way: the top
     assert_near(lfo.control_at_beat(3.0), -1.0); // three quarters: the bottom
-    assert_near(lfo.jump_to(101.0).control_at_beat(101.0), 1.0); // the same after a jump
+    assert_near(lfo.jump_to(1_000_001.0).control_at_beat(1_000_003.0), -1.0); // as exact after days of music
+}
+
+#[test]
+fn never_drifts_or_jumps() {
+    let lfo = Try::node("lfo").set("cycle", 4.0);
+    let long = lfo.play(1200.0).control; // ten minutes, played all the way through
+    assert_near(*long.last().unwrap(), 0.0); // where it's steepest, so 3 ms out would show
+    let changed = lfo.then(5.0, "cycle", 1.5).play(12.0).control;
+    assert!(changed.windows(2).all(|w| (w[1] - w[0]).abs() < 0.02));
 }

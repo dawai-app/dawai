@@ -1,0 +1,159 @@
+import { useRef, useState, type CSSProperties, type RefObject } from "react";
+import { useFrame } from "../clock.ts";
+import { useDial, type Setting } from "../dial.ts";
+import { Mark, type Person } from "../who.tsx";
+import { Button } from "./basic.tsx";
+
+/** What a meter reads now, 0 to 1. Read on every frame, so it never goes through React. */
+export type Meter = () => number;
+
+// A knob turns from 7 o'clock to 5 o'clock.
+const FIRST = -135, SWEEP = 270;
+const point = (r: number, turn: number) => {
+  const a = ((FIRST + SWEEP * turn) * Math.PI) / 180;
+  return `${(50 + r * Math.sin(a)).toFixed(2)} ${(50 - r * Math.cos(a)).toFixed(2)}`;
+};
+const arc = (r: number, a: number, b: number) => {
+  const [x, y] = a < b ? [a, b] : [b, a];
+  return y - x < 0.002 ? "" : `M${point(r, x)}A${r} ${r} 0 ${(y - x) * SWEEP > 180 ? 1 : 0} 1 ${point(r, y)}`;
+};
+
+export interface KnobProps extends Setting {
+  size?: "small" | "normal" | "large"; // on a node, on its own, a macro
+  centre?: boolean; // zero is in the middle
+  ramp?: { to: number; text: string }; // "to 90 %, 3 bars left"
+  held?: { text: string; back: string; onBack: () => void }; // a hand keeps it from "Back to automation", or "the song"
+  waiting?: { who: Person; text: string }; // "1.2 kHz at bar 25"
+  changedBy?: Person; // for a moment, after someone else moved it
+  pick?: "can" | "cannot"; // while choosing what to connect
+}
+
+/** Solid arc: where it was left. Thin arc: how far other things have moved it. The hand points at what's heard. */
+export function Knob(p: KnobProps) {
+  const { size = "normal", value, live = value } = p;
+  const dial = useDial(p, { along: "up", reach: 160 });
+  const note = p.held ? null : p.ramp?.text ?? p.waiting?.text ?? (p.movedBy && `moved by ${p.movedBy}`);
+  return (
+    <div className={`knob ${size}${dial.turning ? " turning" : ""}`} data-pick={p.pick} data-disabled={p.disabled || undefined}>
+      <div className="face" {...dial.props}>
+        <svg viewBox="0 0 100 100" aria-hidden>
+          <path className="track" d={arc(44, 0, 1)} />
+          <path className="value" d={arc(44, p.centre ? 0.5 : 0, value)} />
+          {p.ramp && <path className="ramp" d={arc(44, value, p.ramp.to)} />}
+          <circle className="cap" cx="50" cy="50" r="33" />
+          {Math.abs(live - value) > 0.004 && <path className="moved" d={arc(37, value, live)} />}
+          <path className="hand" d={`M${point(12, live)}L${point(29, live)}`} />
+          {p.ramp && <path className="target" d={`M${point(38, p.ramp.to)}L${point(50, p.ramp.to)}`} />}
+        </svg>
+        {(p.changedBy || p.waiting) && <span className={"by" + (p.waiting ? " waiting" : "")}><Mark who={(p.waiting?.who ?? p.changedBy)!} /></span>}
+      </div>
+      <span className="name" aria-hidden>{p.name}</span>
+      {dial.typing ? <Type setting={p} close={dial.stopTyping} /> : <span className="reads" aria-hidden>{p.text}</span>}
+      {note && <span className="note">{note}</span>}
+      {p.held && <><span className="note">{p.held.text}</span><Button small kind="quiet" label={`${p.held.back}: ${p.name}`} onPress={p.held.onBack}>{p.held.back}</Button></>}
+    </div>
+  );
+}
+
+function Type({ setting, close }: { setting: Setting; close: () => void }) {
+  const [text, setText] = useState(setting.text);
+  const [problem, setProblem] = useState<string>();
+  const box = useRef<HTMLInputElement>(null);
+  const leave = () => {
+    const dial = box.current?.closest(".knob, .level, .amount")?.querySelector<HTMLElement>("[role=slider]");
+    close();
+    dial?.focus();
+  };
+  return (
+    <span className="typing">
+      <input ref={box} autoFocus aria-label={`${setting.name}, type a value`} aria-invalid={problem ? true : undefined} value={text}
+        onFocus={(e) => e.target.select()} onChange={(e) => setText(e.target.value)} onBlur={close}
+        onKeyDown={(e) => {
+          e.stopPropagation();
+          if (e.key === "Escape") leave();
+          if (e.key !== "Enter") return;
+          const wrong = setting.onType?.(text);
+          if (wrong) setProblem(wrong);
+          else leave();
+        }} />
+      {problem && <span className="problem" role="alert">{problem}</span>}
+    </span>
+  );
+}
+
+/** Moves a bar and its peak without React. `ref` goes on the element holding `.fill` and `.peak`. */
+function useMeter(ref: RefObject<HTMLElement | null>, meter: Meter | undefined) {
+  const peak = useRef({ at: 0, until: 0 });
+  useFrame(() => {
+    if (!meter || !ref.current) return;
+    const v = Math.max(0, Math.min(1, meter())), now = performance.now(), p = peak.current;
+    if (v >= p.at) peak.current = { at: v, until: now + 900 };
+    else if (now > p.until) p.at = Math.max(v, p.at - 0.012);
+    ref.current.style.setProperty("--now", v.toFixed(4));
+    ref.current.style.setProperty("--peak", peak.current.at.toFixed(4));
+  });
+}
+
+/** A track's level and what's sounding, in one. The colour is the sound, the pale handle is the level. */
+export function Level({ along = "up", meter, muted, clipped, onSeen, ...s }: Setting & {
+  along?: "up" | "right";
+  meter?: Meter;
+  muted?: boolean;
+  clipped?: boolean; // stays until it's pressed
+  onSeen?: () => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const dial = useDial(s, { along, reach: "itself" });
+  useMeter(ref, muted ? undefined : meter);
+  return (
+    <div className={`level ${along}${muted ? " muted" : ""}${dial.turning ? " turning" : ""}`}>
+      <div ref={ref} className="slot" style={{ "--at": s.value, "--live": s.live ?? s.value } as CSSProperties} {...dial.props}>
+        <span className="well">{!muted && <><i className="fill" /><i className="peak" /></>}</span>
+        {s.live !== undefined && Math.abs(s.live - s.value) > 0.004 && <i className="moved" />}
+        <i className="handle" />
+        <span className="bubble" aria-hidden>{s.text}</span>
+      </div>
+      {clipped && <button type="button" className="clipped" onClick={onSeen} aria-label={`${s.name} clipped. Clear the mark`}>Clip</button>}
+      {dial.typing && <Type setting={s} close={dial.stopTyping} />}
+    </div>
+  );
+}
+
+/** A signed amount with zero in the middle: pan, or how far one thing moves another. `text` such as "+7 semitones". */
+export function Amount({ ends, showText = true, ...s }: Setting & { ends?: [string, string]; showText?: boolean }) {
+  const dial = useDial({ start: 0.5, ...s }, { along: "right", reach: "itself" });
+  return (
+    <div className={"amount" + (dial.turning ? " turning" : "")}>
+      <div className="slot" style={{ "--at": s.value, "--low": Math.min(0.5, s.value), "--high": Math.max(0.5, s.value) } as CSSProperties} {...dial.props}>
+        <span className="well"><i className="fill" /><i className="zero" /></span>
+        <i className="handle" />
+        {!showText && <span className="bubble" aria-hidden>{s.text}</span>}
+      </div>
+      {ends && <span className="ends" aria-hidden><span>{ends[0]}</span><span>{ends[1]}</span></span>}
+      {dial.typing ? <Type setting={s} close={dial.stopTyping} /> : showText && <span className="reads" aria-hidden>{s.text}</span>}
+    </div>
+  );
+}
+
+/** Something to read, not to move: how far a limiter turns down, a node's own reading, loudness against its aim. */
+export function Reading({ name, text, meter, value, was, from = "left" }: {
+  name: string;
+  text?: string;
+  meter?: Meter; // moves by itself
+  value?: number; // or stands still
+  was?: { at: number; text: string }; // the earlier value, as a mark
+  from?: "left" | "right";
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useMeter(ref, meter);
+  return (
+    <div className="reading">
+      <span className="words"><span>{name}</span>{text && <b>{text}</b>}{was && <span className="dim">was {was.text}</span>}</span>
+      <div ref={ref} className={"well " + from} style={{ "--now": value ?? 0, "--was": was?.at } as CSSProperties} aria-hidden>
+        <i className="fill" />
+        {meter && <i className="peak" />}
+        {was && <i className="was" />}
+      </div>
+    </div>
+  );
+}

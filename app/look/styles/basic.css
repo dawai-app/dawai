@@ -1,0 +1,76 @@
+* { box-sizing: border-box; margin: 0; }
+html, body, #root { height: 100%; }
+body { background: var(--ground); color: var(--ink); font: var(--weight-normal) var(--text-body)/1.4 var(--font); -webkit-font-smoothing: antialiased; user-select: none; }
+button, input, select { font: inherit; color: inherit; border: 0; border-radius: var(--size-radius); }
+button, select { cursor: pointer; }
+b, h1, h2, h3 { font-weight: var(--weight-strong); }
+canvas { display: block; width: 100%; height: 100%; }
+ul { list-style: none; padding: 0; }
+kbd { font: inherit; font-size: var(--text-small); color: var(--dim); margin-left: 6px; }
+.dim { color: var(--dim); }
+.problem { color: var(--alarm); font-size: var(--text-small); }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+::selection { background: var(--ink); color: var(--dark); }
+[data-pick="can"] { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: var(--size-radius); }
+[data-pick="cannot"] { opacity: 0.35; }
+
+.button { min-height: var(--size-control); padding: 0 11px; background: var(--raised); white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; }
+.button:hover { background: var(--lifted); }
+.button:active { background: var(--line); }
+.button.small { min-height: var(--size-small); padding: 0 8px; font-size: var(--text-small); }
+.button.quiet { background: none; color: var(--dim); }
+.button.quiet:hover { background: var(--lifted); color: var(--ink); }
+.button.main { min-height: 36px; padding: 0 18px; font-size: var(--text-name); font-weight: var(--weight-strong); }
+.button.main, .button[aria-pressed="true"] { background: var(--ink); color: var(--dark); }
+.button.main kbd, .button[aria-pressed="true"] kbd { color: inherit; }
+.button.mute, .button.solo { min-width: 40px; padding: 0 5px; }
+.button.mute[aria-pressed="true"] { background: none; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.button .dot { width: 9px; height: 9px; border-radius: 9px; margin-right: 7px; background: var(--alarm); }
+.button.alarm[aria-pressed="true"] { background: var(--alarm); }
+.button.alarm[aria-pressed="true"] .dot { background: var(--dark); }
+.button:disabled { background: none; color: var(--dim); box-shadow: inset 0 0 0 1px var(--line); cursor: default; }
+.buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.choices { display: inline-flex; padding: 2px; background: var(--well); border-radius: 5px; }
+.choices button { flex: 1; min-height: var(--size-small); padding: 0 12px; background: none; color: var(--dim); font-weight: 560; white-space: nowrap; }
+.choices button:hover { color: var(--ink); }
+.choices button[data-chosen="true"] { background: var(--lifted); color: var(--ink); }
+
+.menu { display: inline-grid; align-items: center; }
+.menu > *, .menu::after { grid-area: 1/1; }
+.menu select { appearance: none; min-height: var(--size-control); padding: 0 26px 0 10px; background: var(--raised); text-overflow: ellipsis; }
+.menu select:hover { background: var(--lifted); }
+.menu option { background: var(--raised); color: var(--ink); }
+.menu::after { content: ""; justify-self: end; margin-right: 10px; width: 6px; height: 6px; border: solid var(--dim); border-width: 0 1.5px 1.5px 0; transform: translateY(-2px) rotate(45deg); pointer-events: none; }
+
+.field { display: grid; gap: 4px; }
+.field label { font-size: var(--text-small); color: var(--dim); }
+.field .box { display: inline-flex; align-items: center; padding-right: 8px; background: var(--well); border-radius: var(--size-radius); box-shadow: inset 0 0 0 1px var(--edge); }
+.field .box:has(input:focus-visible) { outline: 2px solid var(--ink); outline-offset: 2px; }
+.field .box:has([aria-invalid]) { box-shadow: inset 0 0 0 1.5px var(--alarm); }
+.field input { flex: 1; min-width: 0; min-height: var(--size-control); padding: 0 8px; background: none; outline: none; user-select: text; }
+.field .number { width: 84px; }
+input::placeholder { color: var(--dim); opacity: 1; }
+input[type="search"]::-webkit-search-cancel-button { filter: invert(1); }
+.rename { width: 100%; min-height: 24px; padding: 0 5px; margin-left: -5px; background: var(--well); color: var(--ink); font-size: inherit; user-select: text; }
+
+.copybox { display: grid; gap: 6px; justify-items: start; }
+.copybox code { width: 100%; padding: 8px 10px; background: var(--well); border-radius: var(--size-radius); font: 12px/1.5 ui-monospace, "SF Mono", Menlo, monospace; overflow-wrap: anywhere; user-select: text; }
+.heading { display: flex; align-items: center; justify-content: space-between; min-height: var(--size-control); }
+.heading h2 { font-size: var(--text-body); color: var(--dim); }
+.heading .count { margin-left: 7px; font-weight: var(--weight-normal); }
+
+.popover { position: absolute; inset: auto; position-area: block-end span-inline-end; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline; margin: 6px 0; width: max-content; max-width: 300px; padding: 14px 16px; border: 0; border-radius: 6px; background: var(--raised); color: var(--ink); box-shadow: 0 0 0 1px var(--line), 0 12px 32px #000a; }
+.popover .button:not([aria-pressed="true"], .main) { background: var(--lifted); }
+.popover.actions { padding: 5px; min-width: 190px; }
+.popover.at-pointer { position: fixed; position-area: none; margin: 0; }
+.actions .group { display: block; font-weight: var(--weight-strong); padding: 6px 9px 2px; font-size: var(--text-small); color: var(--dim); }
+.actions button { display: grid; grid-template-columns: 16px 1fr auto; align-items: center; width: 100%; min-height: 26px; padding: 0 9px 0 5px; background: none; text-align: left; }
+.actions button:hover, .actions button:focus-visible { background: var(--lifted); outline-offset: -2px; }
+.actions button:disabled { color: var(--dim); background: none; cursor: default; }
+.actions kbd { margin-left: 18px; }
+
+/* A part of the window that can be read but not used, with `off` from controls/basic.tsx: buttons are only words, handles are grey. */
+[data-off] .button, [data-off] .menu select { background: none; color: var(--dim); }
+[data-off] .slot .handle { background: var(--dim); }
+[data-off] .knob .face .hand, [data-off] .knob .face .value { stroke: var(--dim); }

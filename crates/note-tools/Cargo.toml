@@ -1,0 +1,3 @@
+[package]
+name = "note-tools"
+edition.workspace = true

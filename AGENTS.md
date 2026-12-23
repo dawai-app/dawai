@@ -15,7 +15,7 @@ The pull request's title and description become the commit message, so keep them
 
 **A yes** is a comment on the pull request, `Yes: chief-architect <commit>`. It lasts until the files it was for change again.
 - **The owner:** plan/product.md, plan/architecture.md, plan/agents.md and plan/design/.
-- **The chief architect:** the core, plan/node-files.md, `check`, the limits, `.aaw/` and every AGENTS.md, except those about the app's look.
+- **The chief architect:** the core, plan/core.md, plan/song-format.md, plan/tools.md, plan/node-files.md, `check`, `checks/parts.json`, the limits, `.aaw/` and every AGENTS.md, except those about the app's look.
 - **A designer:** the app's screens. The chief designer for anything shared, and any AGENTS.md about the app's look.
 - **The Tester:** Mac sound and the window.
 
