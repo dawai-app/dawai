@@ -29,6 +29,9 @@ pub(crate) struct Landing {
     pub loaded: HashSet<Arc<str>>,
 }
 
+/// How many ways a search for what can land together looks at before it gives up.
+const TRIES: usize = 100;
+
 /// Why some changes can't land together now.
 #[derive(Clone, Debug)]
 enum Stop {
@@ -440,7 +443,8 @@ impl Landing {
             found = pairs.into_iter().next();
         }
         if found.is_none() {
-            found = self.without_what_cannot(number, pool, unloaded_too);
+            let all = pool.iter().chain([&number]).copied().collect();
+            found = self.without_what_cannot(number, all, unloaded_too, &mut HashSet::new());
         }
         if found.is_none() && !unloaded_too {
             let set = self.needed(number, pool, true)?;
@@ -478,36 +482,48 @@ impl Landing {
     }
 
     /// Everything there is, less what can't come. It's how a recording that a later change takes away again stops
-    /// mattering, whatever else is waiting for its own reasons.
+    /// mattering, whatever else is waiting for its own reasons. If leaving one thing out leads nowhere, it goes back
+    /// and leaves out another, up to `TRIES` in all: looking at every way could take for ever.
     fn without_what_cannot(
         &mut self,
         number: u64,
-        pool: &BTreeSet<u64>,
+        set: BTreeSet<u64>,
         unloaded_too: bool,
+        tried: &mut HashSet<BTreeSet<u64>>,
     ) -> Option<BTreeSet<u64>> {
-        let mut set: BTreeSet<u64> = pool.iter().chain([&number]).copied().collect();
-        while let Err(stop) = self.would(&set, unloaded_too) {
-            let others = || set.iter().rev().copied().filter(|n| *n != number);
-            let newest_of = |ids: &HashSet<Id>| others().find(|n| self.touches(*n, ids));
-            let leave: Vec<u64> = match &stop {
-                Stop::Needs { by, .. } => others().filter(|n| n == by).collect(),
-                // What brings the recording in goes before what only uses it, which may be fine with the one before.
-                Stop::Loading { users, samples } => {
-                    let bring: Vec<u64> = others().filter(|n| self.brings(*n, samples)).collect();
-                    let uses = || newest_of(users).into_iter().collect();
-                    if bring.is_empty() { uses() } else { bring }
-                }
-                Stop::Refused(refusal) => {
-                    let ids = refusal.id.into_iter().collect();
-                    newest_of(&ids).into_iter().collect()
-                }
-            };
-            if leave.is_empty() {
-                return None;
-            }
-            set.retain(|n| !leave.contains(n));
+        if tried.len() == TRIES || !tried.insert(set.clone()) {
+            return None;
         }
-        Some(set)
+        let Err(stop) = self.would(&set, unloaded_too) else {
+            return Some(set);
+        };
+        let others = || set.iter().rev().copied().filter(|n| *n != number);
+        let each_of = |ids: &HashSet<Id>| -> Vec<Vec<u64>> {
+            let touching = others().filter(|n| self.touches(*n, ids));
+            touching.map(|n| vec![n]).collect()
+        };
+        let choices = match &stop {
+            Stop::Needs { by, .. } => others().filter(|n| n == by).map(|n| vec![n]).collect(),
+            // What brings the recording in goes before what only uses it, which may be fine with the one before.
+            Stop::Loading { users, samples } => {
+                let bring: Vec<u64> = others().filter(|n| self.brings(*n, samples)).collect();
+                let bring = (!bring.is_empty()).then_some(bring);
+                bring.into_iter().chain(each_of(users)).collect()
+            }
+            Stop::Refused(refusal) => {
+                let mut choices = each_of(&refusal.id.into_iter().collect());
+                let causes = refusal.causes.iter().filter_map(|c| c.id).collect();
+                choices.extend(each_of(&causes));
+                choices
+            }
+        };
+        choices.into_iter().find_map(|leave| {
+            let less = { set.iter() }
+                .filter(|n| !leave.contains(n))
+                .copied()
+                .collect();
+            self.without_what_cannot(number, less, unloaded_too, tried)
+        })
     }
 
     fn could_help(&self, stop: &Stop, set: &BTreeSet<u64>, pool: &BTreeSet<u64>) -> Vec<u64> {

@@ -59,6 +59,7 @@ Each is a crate in `crates/`. A check fails if one uses something that isn't in 
 6. A change that uses a new sample waits until it's loaded, and says so. This one can hold up a person too: there's nothing to hear yet.
    - **Loaded late:** an agent's change then lands on the next line of the kind it asked for, never partway through a bar. `now` means once it's loaded, and a bar that has gone by becomes the next bar. A person's lands once it's loaded. Whoever asked is told the new moment.
    - A person's change that needs an agent's, whose sample isn't loaded, waits too if nothing else makes room. The list names the sample.
+   - What else makes room is looked for among everything that's waiting, but only so many ways (100), as trying all of them could take for ever. In a rare tangle a person's change then waits for its sample, as the list says, although a few others could have let it land.
 
 **Undo can bring an agent's change forward too.** An agent's value for a knob is waiting, a person turns the same knob, and then undoes that. Undo gives back what the song had, which is the agent's value, so it's heard before its moment. Both are told, with the number of the agent's change.
 
