@@ -291,6 +291,11 @@ fn times<'a>(ready: &'a Ready, before: &'a Option<Before>) -> Both<&'a TimeMap> 
 
 pub(crate) fn add_up(sound: &mut Sound<1>, from: &[Comes], outs: &[Out], gates: Gates) {
     for comes in from {
+        // Most cables have nothing that can shut them.
+        if comes.gate.is_none() && comes.fade.is_none() {
+            outs[comes.from].add_to(sound, comes.wait);
+            continue;
+        }
         let fade = comes.fade.map(|fade| &gates.fades[fade]);
         let gate = comes.gate.map(|gate| &gates.cables[gate].1);
         let ways = [gate, fade.map(|fade| &fade.gate)];
