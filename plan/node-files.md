@@ -168,6 +168,8 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 | `shows` | Numbers it sends to its panel. They can be dropped, and never go in the song |
 | `test_with` | What to set so that the shared tests hear it work, such as `hold` for a stutter |
 
+**Once a node is in main, its settings' starting values never change,** nor do its ids. A song stores only what was set, so an old song would sound different. To start new songs elsewhere, change the sound that uses the node.
+
 **Numbers are always in the real unit.** 4 beats is 4 in the file, in the song, on the panel and to an agent. Nothing is secretly 0 to 1.
 
 **The unit says everything about how a setting behaves,** so there's one table to follow and no rule per setting:
