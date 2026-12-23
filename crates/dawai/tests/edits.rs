@@ -756,21 +756,37 @@ fn a_source_without_notes_is_said_to_sound_all_the_time() {
     assert!(!says.contains("plays no notes"), "{says}");
 }
 
+/// What `find` lists, by id.
+fn listed() -> Vec<String> {
+    let list = find(json!({"for": []}).as_object().unwrap()).unwrap();
+    let lines = list.lines().filter_map(|line| line.strip_prefix("  "));
+    let ids = lines.filter_map(|line| Some(line.split_once(':')?.0.into()));
+    ids.collect()
+}
+
+/// By its name as well as its id, because `find` takes both. Without a name of its own, that's what it's called.
 #[test]
-fn a_node_can_be_added_by_the_name_it_shows() {
-    let mut desk = Desk::new();
-    desk.does(json!([
-        {"add": "track", "name": "Bass"},
-        {"add": "node", "is": "Notes box", "to": "bass", "inside": [{"is": "Saw"}]},
-        {"add": "node", "is": "Free LFO", "to": "bass"}
-    ]));
-    for (name, is) in [
-        ("Notes box", "notes"),
-        ("Saw", "saw"),
-        ("Free LFO", "free_lfo"),
-    ] {
-        let node = desk.id(Kind::Node, name);
-        assert_eq!(desk.records().value(node, "is"), Some(is.into()));
+fn a_node_can_be_added_by_the_name_find_knows_it_by() {
+    let listed = listed();
+    assert!(!listed.is_empty());
+    for node in stage::Found::every_node() {
+        if !listed.iter().any(|id| id == node.id) {
+            continue;
+        }
+        let mut desk = Desk::new();
+        desk.does(json!([
+            {"add": "track", "name": "Bass"},
+            {"add": "node", "is": "notes", "name": "Voice", "to": "bass", "inside": [{"is": "saw", "name": "Tone"}]}
+        ]));
+        // What follows notes goes in the box.
+        let is_inside = node.takes_notes && !node.holds_nodes;
+        let to = if is_inside { "bass/voice" } else { "bass" };
+        desk.does(json!([{"add": "node", "is": node.name, "to": to}]));
+        let made = match node.id {
+            "level" => continue, // a track has one of its own with that name
+            _ => desk.id(Kind::Node, node.name),
+        };
+        assert_eq!(desk.records().value(made, "is"), Some(node.id.into()));
     }
 }
 
@@ -778,11 +794,7 @@ fn a_node_can_be_added_by_the_name_it_shows() {
 #[test]
 fn find_lists_what_edit_can_add() {
     let mut desk = Desk::new();
-    let list = find(json!({"for": []}).as_object().unwrap()).unwrap();
-    let lines = list.lines().filter_map(|line| line.strip_prefix("  "));
-    let mut listed: Vec<&str> = lines
-        .filter_map(|line| Some(line.split_once(':')?.0))
-        .collect();
+    let mut listed = listed();
     let no = desk.refuses(json!([{"add": "node", "is": "nothing", "to": "master"}]));
     let (_, all) = no.split_once("You can add ").unwrap();
     let all = all.strip_suffix(". Nothing was changed.").unwrap();
