@@ -14,7 +14,7 @@ use crate::{Call, Dawai, Later, Refusal};
 use asked::{Asked, written};
 use in_time::{Among, Cut, Heard, Stopped};
 use silence::Why;
-use song::{Hold, Id, Kind, Records, Song, Value, note_name};
+use song::{Hold, Id, Kind, NoteNames, Records, Song, Value};
 use stage::Stage;
 use std::collections::HashSet;
 use std::sync::mpsc::{RecvTimeoutError, channel};
@@ -82,6 +82,8 @@ struct Track {
     /// Why it's silent, if it is.
     why: Why,
     goes_nowhere: bool,
+    /// How the song's key spells its notes.
+    spelled: NoteNames,
 }
 
 pub fn hear(call: &mut Call) -> Result<Later, Refusal> {
@@ -114,6 +116,7 @@ fn some_bars(dawai: &mut dyn Dawai, asked: asked::Bars, called: Instant) -> Resu
             name: names.name(track),
             why: Why::new(&names, track, (from, to)),
             goes_nowhere: records.goes_nowhere(track),
+            spelled: names.notes,
         })
         .collect();
     let heard: Vec<String> = match only_these {
@@ -259,7 +262,8 @@ fn one_note(dawai: &mut dyn Dawai, asked: asked::Note, called: Instant) -> Resul
         one if one == "1" => "1 beat".into(),
         more => format!("{more} beats"),
     };
-    let pitch = note_name(note.pitch);
+    let spelled = names.notes;
+    let pitch = names.notes.write(note.pitch);
     let velocity = note.velocity;
     let mut first = format!("{pitch} for {beats} at v{velocity}, through {name} alone");
     if let Some(newest) = newest(stage.song()) {
@@ -300,6 +304,7 @@ fn one_note(dawai: &mut dyn Dawai, asked: asked::Note, called: Instant) -> Resul
             numbers: *alone,
             why_silent: broken_on(&heard, track).unwrap_or(why_silent),
             notes: None,
+            spelled,
             goes_nowhere,
         };
         let shape = say::shape(&heard.last, ends);
@@ -492,6 +497,7 @@ fn reply(
                 why_silent: broken_on(heard, track.id).unwrap_or_else(|| track.why.says(pitches)),
                 notes: range.map(|(low, high)| (pitches.len(), *low, *high)),
                 goes_nowhere: track.goes_nowhere,
+                spelled: track.spelled,
             }
         })
         .collect();
