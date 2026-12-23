@@ -162,7 +162,7 @@ mod random {
         }
         fn run(&mut self, _: &Settings<V>, io: &mut Io<V>) {
             for i in 0..BLOCK {
-                io.sound[i] = Stereo::both(io.random());
+                io.sound[i] = Stereo::both(io.noise());
             }
         }
     }
