@@ -15,9 +15,11 @@
 //!
 //! With `--stepped` there's no sound device, and the song's clock only moves when it's told to, on standard input: see
 //! [`outside`]. With `--muted` the device gets silence whoever presses Play, and it takes the same requests. With
-//! `--test-song <number>` it starts with one of the small songs for tests, and not with a new song.
+//! `--first-song` it starts with our own first song and not with a new one, and with `--test-song <number>` with one of the
+//! small songs for tests. Nobody saves any of them yet (#326).
 //!
-//! `dawai render --test-song <number> --to <file.wav>` makes a sound file and stops. It opens no folder or port.
+//! `dawai render --first-song --to <file.wav>` makes a sound file of that song and stops, or of another with
+//! `--test-song <number>`. It opens no folder or port.
 //!
 //! The ready line is also in the folder's [`folder::RUNNING`], for a window that's opened later, there with the window's
 //! secret, `window_secret`. If it can't start, the reason is on the error stream and it ends with [`REFUSED`].
@@ -29,7 +31,10 @@
 use std::io::Write;
 use std::process::ExitCode;
 
-use dawai::{Moves, OpenSong, Owner, agents, folder, launch, outside, ports, test_song};
+use dawai::launch::Starts;
+use dawai::{
+    FIRST, Moves, OpenSong, Owner, agents, first_song, folder, launch, outside, ports, test_song,
+};
 use link::Door;
 use mac::Out;
 use serde_json::{Value, json};
@@ -73,10 +78,20 @@ fn main() -> ExitCode {
 
 fn render() -> Result<(), String> {
     let asked = launch::read_render(std::env::args_os().skip(2))?;
-    let mut song = OpenSong::new(test_song(asked.test_song)?, Moves::Nothing);
+    let song = match asked.test_song {
+        Some(number) => test_song(number)?,
+        None => our_first()?,
+    };
+    let mut song = OpenSong::new(song, Moves::Nothing);
     let went = outside::render(&mut song, &asked.to)?;
     say(std::io::stdout(), &went.to_string());
     Ok(())
+}
+
+fn our_first() -> Result<Song, String> {
+    let mut song = Song::new(translator::nodes());
+    first_song(&mut song, FIRST)?;
+    Ok(song)
 }
 
 /// From starting to being asked to stop. What it opened is closed again when this ends, however it ends.
@@ -94,9 +109,10 @@ fn run() -> Result<(), String> {
         .map_err(|why| format!("{why}, or give another port, or 0 for any free one."))?;
 
     // The song is made here, and whoever keeps it is only ever handed one. An opened one joins here (#60).
-    let song = match asked.test_song {
-        Some(number) => test_song(number)?,
-        None => Song::new(translator::nodes()),
+    let song = match asked.starts {
+        Starts::New => Song::new(translator::nodes()),
+        Starts::First => our_first()?,
+        Starts::Test(number) => test_song(number)?,
     };
     let moves = if asked.stepped {
         Moves::Steps
