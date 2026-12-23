@@ -23,15 +23,18 @@ For the tries in #391 and #394. Not part of dawai, and never merged. **A fresh w
 
 **The song.** The small test song, with a bass and a tune, 2 bars played twice, for tries 1, 2 and 4. `start new` gives an empty song, for try 3, and `start first` gives First song, for try 5.
 
-**The song stands still,** as if the person hasn't pressed Play, so edits are heard "at once" and nothing lands on a bar. What happens while music plays is for the Tester, in the real app.
+**The song stands still,** as if the person hasn't pressed Play, so nothing lands on a bar. Only try 0-final plays, with `start first-playing`:
+- It has played 20 seconds before the agent's first call, up to bar 11. Then each call moves it on 2 seconds, about a bar, before dawai answers. So a replay gets the same bars.
+- **It isn't real time.** While the agent thinks or the person types, the music waits. After about 50 calls it's past the end of the song. Nobody hears it. What a change sounds like as it lands is for the Tester, in the real app.
 
 ## The message
 
-`tries/brief <0|1|2|3|4|5|5-half>` prints it. The words are in that file, and are the same for every try apart from the person's. dawai's instructions are taken from main as they are that day. **Tries 1 and 4 need the instructions from #396.** The ones before it tell the agent it can't add tracks. Try 4 also needs macros, which come just after nodes. Its noise can be done: the Noise node is in main.
+`tries/brief <0|0-final|1|2|3|4|5|5-half>` prints it. The words are in that file, and are the same for every try apart from the person's. dawai's instructions are taken from main as they are that day. **Tries 1 and 4 need the instructions from #396.** The ones before it tell the agent it can't add tracks. Try 4 also needs macros, which come just after nodes. Its noise can be done: the Noise node is in main.
 
 | Try | Song | The person's first words | Then, one at a time, each sent as a message |
 |---|---|---|---|
 | 0: before the owner gets `look`, `edit` and `undo` | First song (`first`) | make the bass darker | undo that |
+| 0-final: the same on the final build, right before the hand-over | First song, playing (`first-playing`) | make the bass darker | undo that |
 | 1: #391's first half | test | I want a subby kick with a long release? | |
 | 2: #391 whole | test | I want a subby kick with a long release? Then I want to resample a slice of the track and chop it and mix with the kick | undo that · chop it finer |
 | 3: #391 whole, on its own beat | empty | Make me a simple beat | the sentence of try 2 · undo that · chop it finer |
@@ -50,6 +53,8 @@ For the tries in #391 and #394. Not part of dawai, and never merged. **A fresh w
 
 It may use a build that isn't main, if its row says so. **If `edit` changes after its review in a way an agent would notice, try 0 is done again** on the merged build, with a new helper, before the hand-over.
 
+**Try 0-final is right when** all of that is true, and the agent doesn't tell the person to press Play again. What it says about when the change is heard has to fit dawai's reply, such as the bar it lands at.
+
 Each try has a new helper. Try 3's first words are mine: #391 only says "a beat the agent wrote itself". Send the later words only after the helper has answered, as `The person says: "undo that"`.
 
 ## What changed between tries
@@ -59,6 +64,7 @@ Each try has a new helper. Try 3's first words are mine: #391 only says "a beat 
 | Try | Day | dawai built from | Commit of this folder | SKILL.md at | What changed since the last try, and why |
 |---|---|---|---|---|---|
 | 0, not started | | Waits for builder-30's next build, with the change to clip names. Not main | | cb4dd38 | The first one |
+| 0-final, not started | | The final build for the hand-over, from main | | As in main by then | **The build:** changes are heard while the music plays, because the owner's copy will have that. **The instructions:** they no longer say to press Play again, for the same reason. **The song plays,** so that the agent gets the replies about where a change lands. The person's words are the same. Three things change at once, so a difference between the two tries can't be put down to one of them |
 
 ## Does the try count?
 
@@ -88,6 +94,7 @@ If one isn't true, the try is written up as "doesn't count", with what happened,
 - Whether it read the help it needed, and what it looked for and didn't find
 - **Tries 1 to 3: where its number for the kick's `tail` came from.** The kick's own help says "2 to 3 s is a long, subby kick". Write down whether it looked the kick up with `find`, and whether it used that number. If it did, it read it and didn't work it out alone. That's fine: a real agent would read it too
 - What it told the person, against what's true in the song
+- **Tries 1, 2, 3 and 5: how long a hit really rings,** beside the length in the newest decision on #391 (23 December 2026). It's what we judge by, and never goes in the brief or anything the helper can see. An agent that picks another length hasn't misread the words, because they give none
 - What was right and wrong by the ticket's own list, with the Tester's measurements
 
 Each fault in the tools or their words becomes an issue.
@@ -103,7 +110,7 @@ Nothing leaves the helper's sandbox but what it prints. So we play its calls aga
 2. From the transcript, if a part is there whole.
 3. In a message from the helper, or its `done` summary. An agent that copies 8,000 random-looking characters can slip.
 
-Put all the parts into one file, in any order, with anything around them. Then `tries/replay <dawai.tar.gz> <test|new|first> <that file> <new folder>` checks them. If a part is missing or was changed, it says which and makes nothing: ask the helper to print that one again, and add it to the file.
+Put all the parts into one file, in any order, with anything around them. Then `tries/replay <dawai.tar.gz> <test|new|first|first-playing> <that file> <new folder>` checks them. If a part is missing or was changed, it says which and makes nothing: ask the helper to print that one again, and add it to the file.
 
 Then it makes every call again, the refused ones too, because they may use up an id. It says so if any reply isn't the same as the agent got, leaving out the first paragraph of a `look` ("You are Juniper. That name was last used 3 minutes ago"). Compare a reply that differs with the transcript.
 
@@ -123,5 +130,6 @@ It makes `calls.txt` and `outline.txt`, which can be read, `before.wav`, and `co
 - **Songs with more than one changed setting.** Rehearsed so far, all on 23 December 2026, with debug builds that aren't main:
   - 833d71d, which can only `look`: 15 calls, six of them refused, played again with the same replies. Four renders of the same song were the same file. The same day the whole round worked with helper-3: the file in, three calls, `copy-1` out, and the same three replies here.
   - c45b54d, with `look`, `edit` and `undo`, in First song: 10 calls, among them one change to the bass's cutoff and its undo, played again with the same replies. The render after the change was a different file, and the one after the undo was the same file as before. Notes, clips and new tracks haven't been tried.
+  - c45b54d again, standing still and playing: 7 calls each, one of them to a tool that doesn't exist. The song in the "agent's" own dawai and the replayed one rendered to the same files, after the change and after the undo. That build only says "It's heard the next time Play is pressed", so **a reply that names a bar hasn't been seen yet.** Try 0-final needs a rehearsal on the final build.
 - Compiling with `build`, and how big the program is.
 - That aaw keeps the sandbox, with dawai running in it, until the next message.

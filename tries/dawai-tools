@@ -10,13 +10,15 @@ PROGRAM = Path(__file__).resolve().with_name("dawai")
 HERE = PROGRAM.with_name(".state")
 LOG, KEY, SAYS, DONE = HERE / "log", HERE / "data/agents-key", HERE / "says", HERE / "copied"
 PART = 8000  # characters
+PLAYS = HERE / "plays"  # there if the song plays. Then each call moves it on by the same amount, so that a replay gets the same bars
+BEGINS, STEP = 960_000, 96_000  # samples: 20 seconds, and 2
 
 
 class NoAnswer(Exception): pass
 
 
 def start(song="test"):
-    songs = {"test": ["--test-song", "1"], "new": [], "first": ["--first-song"]}
+    songs = {"test": ["--test-song", "1"], "new": [], "first": ["--first-song"], "first-playing": ["--first-song"]}
     if song not in songs:
         raise NoAnswer(f"There's no such song. There's {', '.join(songs)}.")
     (HERE / "data").mkdir(parents=True)
@@ -31,8 +33,29 @@ def start(song="test"):
             if why := json.loads(SAYS.read_text().splitlines()[0]).get("no_agents"):
                 raise NoAnswer(f"dawai has no place for agents: {why}")
             connect()
+            if song.endswith("-playing"):
+                goes_on(BEGINS, {"do": "play"})
+                PLAYS.touch()
             return "Ready.", 0
     raise NoAnswer("dawai didn't start. " + (HERE / "wrong").read_text()[:500])
+
+
+def ask(what):
+    """Asks dawai something on its standard input, as its own tests do, and gives the line it answers with."""
+    had = len(SAYS.read_text().splitlines())
+    (HERE / "asks").write_text(json.dumps(what) + "\n")
+    for _ in range(6000):
+        time.sleep(0.05)
+        text = SAYS.read_text()
+        if text.endswith("\n") and len(text.splitlines()) > had:
+            return text.splitlines()[had]
+    raise NoAnswer("dawai didn't answer in 5 minutes.")
+
+
+def goes_on(samples, *first):
+    for what in (*first, {"do": "go on", "samples": samples}):
+        if not json.loads(ask(what)).get("ok"):
+            raise NoAnswer("dawai's song didn't play on.")
 
 
 def send(method, params, version=None, id=1):
@@ -74,6 +97,8 @@ def call(tool, text):
     except (ValueError, TypeError) as e:
         return f"That isn't a JSON object, so nothing was sent: {e}", 2
     try:
+        if PLAYS.exists():
+            goes_on(STEP)
         answer = send("tools/call", {"name": tool, "arguments": fields}, connect()["protocolVersion"])
         result = answer.get("result") or {"content": [{"text": answer["error"]["message"]}], "isError": True}
         said, code = "\n".join(part["text"] for part in result["content"]), int(result.get("isError", False))
