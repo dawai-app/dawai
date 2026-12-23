@@ -206,6 +206,24 @@ fn asked_while_it_plays_it_says_where_in_the_song_it_begins_and_when() {
     );
 }
 
+/// The second jump comes while the device still fades out what was before the first. So the file begins with the player of the
+/// first jump, though a newer one is there already.
+#[test]
+fn asked_between_two_jumps_it_says_where_the_one_it_begins_with_is() {
+    let place = Place::new("jumps");
+    let mut muted = Copy::new(true);
+    muted.open.play_aloud().unwrap();
+    muted.ask(48_000);
+    muted.open.jump(Ticks(2 * 960)).unwrap();
+    muted.ask(128);
+    assert_eq!(muted.keep(1, &place.file())["ok"], true);
+    muted.open.jump(Ticks(0)).unwrap();
+    muted.ask(128);
+    let kept = muted.until("going on");
+    let beat = kept["beat"].as_f64().unwrap();
+    assert!((3.0..3.1).contains(&beat), "{kept}");
+}
+
 #[test]
 fn asked_in_a_pause_it_begins_with_the_next_play_and_not_with_what_still_rings() {
     let place = Place::new("pause");
