@@ -450,3 +450,72 @@ fn muted_is_the_very_last_step_so_what_would_be_heard_is_measured() {
         }
     }
 }
+
+/// Everything that can happen, and what the device got in the meantime.
+fn session(it: &mut Open, channels: usize) -> Vec<f32> {
+    let mut given = vec![];
+    let mut ask = |it: &mut Open, samples: usize| given.extend(it.device.ask(samples, channels));
+    it.play(0, false); // an agent
+    ask(it, 5_000);
+    it.song.now.as_ref().unwrap().heard.let_it_be_heard(); // a person joins in
+    ask(it, 20_000);
+    it.play(3, true);
+    ask(it, 100);
+    it.play(5, true);
+    ask(it, 5_000);
+    it.device.switch(2, RATE);
+    it.song.look_after();
+    ask(it, 12_000);
+    ask(it, 60_000);
+    it.play(7, true);
+    ask(it, 100_000);
+    for _ in 0..3 {
+        it.song.hush();
+        ask(it, 1_500);
+    }
+    given
+}
+
+#[test]
+fn what_is_measured_is_what_an_unmuted_device_is_given() {
+    let mut aloud = open(Out { db: -24.0, ..EASES });
+    let given = session(&mut aloud, 2);
+    let loudest = |sound: &[f32]| sound.iter().fold(0f32, |most, x| most.max(x.abs()));
+    let n = aloud.counts.numbers();
+    assert_eq!(n.would, loudest(&given));
+    // The last player's first two seconds, before it was stopped.
+    let from = given.len() - 2 * (100_000 + 3 * 1_500);
+    for (i, tenth) in given[from..].chunks(9_600).take(20).enumerate() {
+        assert_eq!(n.after_play[i], loudest(tenth), "tenth {i}");
+    }
+
+    let mut muted = open(Out {
+        db: -24.0,
+        muted: true,
+        ..EASES
+    });
+    session(&mut muted, 2);
+    let m = muted.counts.numbers();
+    assert_eq!(
+        (m.would, m.after_play, m.song),
+        (n.would, n.after_play, n.song)
+    );
+}
+
+#[test]
+fn a_muted_device_gets_nothing_but_0_whatever_happens() {
+    for channels in [1, 2, 4] {
+        let mut it = open(Out {
+            muted: true,
+            ..EASES
+        });
+        it.song.make = Box::new(|rate| Ready::new(song(TOO_LOUD), rate));
+        let given = session(&mut it, channels);
+        assert!(
+            given.iter().all(|x| x.to_bits() == 0),
+            "{channels} channels"
+        );
+        let n = it.counts.numbers();
+        assert_eq!((n.out, n.would), (0.0, 1.0));
+    }
+}

@@ -160,7 +160,6 @@ fn carry_out(song: &mut OpenSong, request: Request) -> Result<Value, String> {
     })
 }
 
-/// Never 0 for what nobody could count.
 fn loudness(sound: Loudness) -> Value {
     let db = |x: Option<f32>| match x {
         Some(db) => json!((f64::from(db) * 100.0).round() / 100.0),
@@ -176,6 +175,7 @@ fn loudness(sound: Loudness) -> Value {
     })
 }
 
+/// Never 0 for what nobody could count.
 fn or_not_known(count: Option<impl Into<Value>>) -> Value {
     count.map_or("not known".into(), Into::into)
 }

@@ -104,7 +104,7 @@ pub fn make(rate: u32) -> Result<Ready, String> {
 pub struct Song {
     keeper: Keeper<Pretend>,
     pub hands: Hands,
-    make: Make,
+    pub make: Make,
     /// Where it goes on from.
     start: Start,
     pub now: Option<Now>,

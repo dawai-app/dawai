@@ -272,7 +272,8 @@ impl Callback {
                 self.counts.after_play(begun + n as i64, self.rate, *sides);
             }
             would = loudest(heard.as_flattened(), would);
-            // The very last step, so whatever is measured above is what would be heard.
+            // The very last step, so whatever is measured above is what would be heard. The sound is worked out beside the
+            // device's own memory and never in it, so when it's muted there's nothing in there to wipe.
             if self.out.muted {
                 continue;
             }
