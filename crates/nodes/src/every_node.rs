@@ -1,9 +1,11 @@
 //! Holds every node to the shared rules, in `rules/mod.rs`. A new node is checked without anything here changing.
-//! To check only one: `NODE=lfo cargo test -p nodes --test every_node`.
+//! To check only one, with its own tests: `NODE=lfo cargo test -p nodes --lib -- lfo:: every_node::`.
+//!
+//! It's in the same program as the nodes' own tests, so that changing a node builds one program and not two.
+#[path = "../tests/rules/mod.rs"]
 mod rules;
 use kit::CountMemory;
 use kit::describe::{find, nodes};
-use nodes as _;
 use rules::{RULES, broken};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -71,6 +73,7 @@ rules! {
     its_description_is_right
     every_setting_matters
     everything_in_its_list_matters
+    every_entry_in_its_list_matters
     what_can_be_moved_moves
     every_input_matters
     what_it_shows_changes
@@ -80,4 +83,5 @@ rules! {
     one_note_never_changes_another
     one_voice_sounds_like_one_of_eight
     a_control_that_moves_by_itself_has_a_depth
+    it_sounds_the_same_at_another_rate
 }

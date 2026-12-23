@@ -230,7 +230,8 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 - **`io.jumped` says the song's place jumped** just before this block: it started, someone moved it, or a loop over part of the song went round. A clip looping isn't a jump. Inside a Notes box it's never set, because the note's own age goes on. Most nodes don't need it.
 - **A voice ends by itself:** the Notes box fades it once the note is let go. A node with nothing left to play sets `io.finished`.
 - **Place.** `io.age.turn(cycle)` is how far through a cycle it is since the note began, or in the song outside a box. `io.song` is always the song. A cycle that may change length keeps a `Turning`, as the LFO does. **Never add up beats yourself:** that LFO was 109 ms out after an hour.
-- `io.random()` gives a number for each voice, and `io.random_for(v)` for one. They're the same every time for the same node, note and place, and one note never changes another's. Nothing else may be random.
+- `io.random()` gives a number for each voice, and `io.random_for(v)` for one. They're the same every time for the same node, note and place, and one note never changes another's. Nothing else may be random. **Use it for choices and movement,** such as scatter or drift.
+- **`io.noise()` is for noise that's heard,** such as a hi-hat's: ask at least once for every sample, and again for each side if they should differ. Made with `io.random()`, noise is 3 dB quieter at 96,000 samples a second, because it's spread over twice as many pitches.
 - `io.trigger` is empty when nothing is connected. The node decides what to do then.
 - **Not in the kit yet:** `Line` and reading a recording smoothly, which come with the first nodes that need them (#70). `Line` will be a stretch of past sound, for echoes. `ago` is the same whole number of samples for every voice. `between` has a distance for each voice, smooth between samples, for a chorus or a plucked string.
 - `io.show` sends a number to the panel. Inside a Notes box, the panel gets the newest note's.
@@ -242,21 +243,25 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 
 ## Tests
 
-`crates/nodes/tests/every_node.rs` never names a node, and checks every one:
+`crates/nodes/src/every_node.rs` never names a node, and checks every one:
 - each setting, choice, list value and input changes something, and so does everything that can be moved
 - levels stay sane, and the numbers it shows change
 - the same input gives the same output, and it's as late as it says
 - a note sounds, shows and ends the same whatever its voice played before, and whether it's alone or one of eight
 - one note never changes how another sounds, what it shows or when it ends
 - a `fast` setting is used at every sample
-- a control that moves by itself has a `depth`.
+- a control that moves by itself has a `depth`
+- with three entries in its list, each one matters
+- it has the same pitch, length and level at 96,000 samples a second as at 48,000.
 
-**Add one or two tests for what makes this node itself,** using `Try`: `.set`, `.note`, `.sound`, `.wave`, `.trigger`, `.trigger_wave`, `.moves`, `.then` (a step at a beat), `.entry`, `.no_sample`, `.jump_to`, `.bpm`. The shared tests can't know which way round things go: a compressor with its attack and release swapped passed them all. Break the node once to see your tests fail.
+**What the last one can't notice:** a time shorter than about 3 ms or longer than the 1 s test, a small difference in pitch or level (under 3 dB around any pitch), anything only above about 6 kHz, and most of what a node's own random numbers hide. It plays no more than one setting away from the starting values. So test a time or a pitch that matters at another rate yourself, with `.rate(96_000.0)`.
+
+**Add one or two tests for what makes this node itself,** using `Try`: `.set`, `.note`, `.sound`, `.wave`, `.trigger`, `.trigger_wave`, `.moves`, `.then` (a step at a beat), `.entry`, `.no_sample`, `.jump_to`, `.bpm`, `.rate`. The shared tests can't know which way round things go: a compressor with its attack and release swapped passed them all. Break the node once to see your tests fail.
 
 To check one node:
 
 ```
-cargo test -p nodes --lib lfo:: && NODE=lfo cargo test -p nodes --test every_node
+NODE=lfo cargo test -p nodes --lib -- lfo:: every_node::
 ```
 
 ## Nodes that are part of the core
