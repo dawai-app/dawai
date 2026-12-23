@@ -14,9 +14,6 @@ node! {
     shows: {
         shut: Percent(0.0..100.0), "How far it's shut now.";
     }
-    // The shared tests' music only drops to peaks of -32 dB, and their lateness check comes in at -34 dB. These let
-    // them hear the gate open and shut in that gap.
-    test_with: { threshold: -34.5, hold: 1.0, release: 5.0 }
 }
 
 pub struct State<const V: usize> {
@@ -65,7 +62,7 @@ impl<const V: usize> Node<V> for State<V> {
 
 #[test]
 fn opens_from_its_trigger_or_else_its_own_sound() {
-    let gate = Try::node("gate").set("threshold", -30.0);
+    let gate = Try::node("gate");
     let (loud, quiet) = (gate.sound(0.5), gate.sound(0.02)); // 0.02 is -34 dB
     assert_near(loud.level(), 0.5);
     assert_near(loud.play(1.0).shown[0], 0.0);
@@ -80,7 +77,6 @@ fn opens_from_its_trigger_or_else_its_own_sound() {
 fn stays_open_for_hold_then_shuts_over_release() {
     // Loud for half a second, then below the threshold.
     let heard = Try::node("gate")
-        .set("threshold", -30.0)
         .set("hold", 100.0)
         .set("release", 200.0)
         .wave(|t| if t < 0.5 { 0.5 } else { 0.02 })
@@ -103,4 +99,20 @@ fn attack_is_how_long_it_takes_to_open() {
         .sound;
     assert_near(heard[48 * 25] / 0.5, 0.25);
     assert_near(heard[48 * 101] / 0.5, 1.0);
+}
+
+#[test]
+fn follows_the_rhythm_of_its_trigger() {
+    // A hit on the trigger at the start of each beat, a tenth of a second long, against a sound that never changes.
+    let heard = Try::node("gate")
+        .sound(0.5)
+        .trigger_wave(|t| if t % 0.5 < 0.1 { 0.5 } else { 0.0 })
+        .play(6.0)
+        .sound;
+    for beat in 0..6 {
+        let at = |ms: usize| heard[24_000 * beat + 48 * ms];
+        assert_near(at(50), 0.5); // the hit
+        assert_near(at(140), 0.5); // held
+        assert_near(at(350), 0.0); // shut until the next one
+    }
 }
