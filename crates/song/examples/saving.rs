@@ -1,7 +1,8 @@
 //! How long it takes to save and open a big song: `cargo run --release -p song --example saving -- <a new folder>`
-//! It has about 70,000 records and 20,000 changes. The folder is made, and left for you to look at.
-use song::saving::{Opened, make, open};
+//! It has about 70,000 records and 20,000 changes. The folder is made, and left for you to look at. It takes about 520 MB.
+use song::saving::{Ending, Opened, make, open};
 use song::*;
+use std::io::Read;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
@@ -21,9 +22,12 @@ fn main() {
     let by = || By::new(&Who::new("p1"), 0, 1);
     let Opened {
         mut song,
+        mut people,
+        samples,
         mut saver,
         ..
     } = make(folder, nodes()).unwrap();
+    people.person(&by().who, "Anna").unwrap();
     let mut steps = vec![];
     let mut notes = vec![];
     for n in 0..30 {
@@ -56,21 +60,30 @@ fn main() {
     }
     song.edit(steps, by()).unwrap();
     println!("{} records", song.records().len());
-    timed("hand over the change that made them", || saver.save(&song));
+    timed("hand over the change that made them", || {
+        saver.save(&song, &people)
+    });
     timed("get it on disk", || saver.wait());
     for n in 0..20_000 {
         let note = notes[n * 7919 % notes.len()];
         let step = Step::set(note, "vel", Value::Whole(1 + n as i64 % 95));
         song.edit(vec![step], by()).unwrap();
     }
-    timed("hand over 20,000 changes", || saver.save(&song));
+    timed("hand over 20,000 changes", || saver.save(&song, &people));
     timed("get them on disk", || saver.wait());
+    let long = std::io::repeat(7).take(500_000_000);
+    let file = timed("put a recording of 500 MB in", || {
+        samples.add(long, Ending::Wav).unwrap()
+    });
+    timed("find it, and see that it's whole", || {
+        samples.find(&file).unwrap()
+    });
     let step = Step::set(notes[0], "vel", 127i64);
     song.edit(vec![step], by()).unwrap();
-    timed("hand over one change", || saver.save(&song));
+    timed("hand over one change", || saver.save(&song, &people));
     timed("get it on disk", || saver.wait());
     timed("write the song, and close it", || {
-        saver.close(&song).unwrap()
+        saver.close(&song, &people).unwrap()
     });
     let opened = timed("open it", || open(folder, nodes()).unwrap());
     assert!(opened.song.records() == song.records());

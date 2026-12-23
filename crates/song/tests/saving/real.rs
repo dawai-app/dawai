@@ -1,6 +1,6 @@
 //! Songs in real folders, saved by the thread that does it in the program. Each test has a folder of its own.
 use crate::common::{all_nodes, by};
-use song::saving::{Opened, Saver, State, make, open};
+use song::saving::{Ending, Found, Opened, Saver, State, make, open};
 use song::*;
 use std::fs::{self, Permissions};
 use std::io::{BufRead, BufReader};
@@ -8,7 +8,7 @@ use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 /// Only a fault takes this long.
 const LONG: Duration = Duration::from_secs(60);
@@ -274,6 +274,106 @@ fn another_song_in_its_place_is_left_alone() {
         .unwrap_err();
     assert!(read() == before);
     super::is_same(&other.song, &open(&folder, all_nodes()).unwrap().song);
+}
+
+/// The first look of a new agent is only answered once it's on disk.
+#[test]
+fn people_are_saved_with_the_song() {
+    let place = Place::new();
+    let folder = place.song();
+    let mut opened = make(&folder, all_nodes()).unwrap();
+    let one = Who::new("agent 1");
+    let on_disk = || fs::read_to_string(folder.join("people.json")).unwrap();
+    assert!(!on_disk().contains("Juniper"));
+    opened.people.agent(&one, "Juniper", 1).unwrap();
+    opened.saver.save(&opened.song, &opened.people);
+    let handed = opened.saver.handed();
+    // Anyone can wait for it. A disk may take more than the second that waits.
+    std::thread::spawn(move || while !handed.wait() {})
+        .join()
+        .unwrap();
+    assert!(on_disk().contains("Juniper"));
+    rename(&mut opened.song, "One");
+    opened.people.has_seen(&one, 2);
+    let (song, people) = (opened.song, opened.people);
+    opened.saver.close(&song, &people).unwrap();
+    let again = open(&folder, all_nodes()).unwrap();
+    assert_eq!(again.people.get(&one).unwrap().not_seen, 2);
+    // Whoever worked on it without being put in is there too.
+    assert!(again.people.get(&Who::new("person")).is_some());
+}
+
+#[test]
+fn recordings_are_kept_in_the_folder() {
+    let place = Place::new();
+    let folder = place.song();
+    let opened = make(&folder, all_nodes()).unwrap();
+    let samples = opened.samples.clone();
+    let add = move || samples.add(&b"a take"[..], Ending::Flac).unwrap();
+    let file = std::thread::spawn(add).join().unwrap();
+    let path = folder.join("samples").join(&file);
+    let samples = opened.samples;
+    assert_eq!(samples.find(&file).unwrap(), Found::At(path.clone()));
+    assert_eq!(fs::read(&path).unwrap(), b"a take");
+    // Under any ending: it's the same recording.
+    let other = file.replace(".flac", ".wav");
+    assert_eq!(samples.find(&other).unwrap(), Found::At(path.clone()));
+    // A song can't ask for a file that isn't one of these.
+    for not in ["../song.jsonl", "song.jsonl", "", "x.wav"] {
+        assert_eq!(samples.find(not).unwrap(), Found::Missing);
+    }
+    fs::write(&path, "another").unwrap();
+    assert_eq!(samples.find(&file).unwrap(), Found::Changed);
+    fs::remove_file(&path).unwrap();
+    assert_eq!(samples.find(&file).unwrap(), Found::Missing);
+    assert!(!samples.put_back(&file, &b"another"[..]).unwrap());
+    assert!(samples.put_back(&file, &b"a take"[..]).unwrap());
+    assert_eq!(samples.find(&file).unwrap(), Found::At(path));
+    // Once the song is closed someone else may have it open.
+    drop(opened.saver);
+    let why = samples.add(&b"late"[..], Ending::Wav).unwrap_err();
+    assert!(why.to_string().contains("closed"), "{why}");
+}
+
+/// By the file's own date. macOS puts files beside ours on some disks, which go with them or stay.
+#[test]
+fn an_unused_recording_stays_for_a_week() {
+    let place = Place::new();
+    let folder = place.song();
+    let opened = make(&folder, all_nodes()).unwrap();
+    let add = |what: &[u8]| opened.samples.add(what, Ending::Wav).unwrap();
+    let [new, old] = [&b"new"[..], b"old"].map(add);
+    let inside = folder.join("samples");
+    let beside = inside.join(format!("._{new}"));
+    fs::write(&beside, "").unwrap();
+    let days = |n: u64| SystemTime::now() - Duration::from_secs(n * 24 * 60 * 60);
+    for (path, age) in [
+        (inside.join(&new), 6),
+        (inside.join(&old), 8),
+        (beside.clone(), 99),
+    ] {
+        let file = fs::File::options().write(true).open(path).unwrap();
+        file.set_modified(days(age)).unwrap();
+    }
+    drop(opened.saver);
+    drop(open(&folder, all_nodes()).unwrap());
+    assert_eq!(names(&inside), [new]);
+    assert!(beside.exists());
+}
+
+/// Otherwise a recording would go somewhere outside the song.
+#[test]
+fn a_link_isnt_a_folder_for_recordings() {
+    let place = Place::new();
+    let folder = place.song();
+    let opened = make(&folder, all_nodes()).unwrap();
+    let elsewhere = place.0.join("elsewhere");
+    fs::create_dir(&elsewhere).unwrap();
+    symlink(&elsewhere, folder.join("samples")).unwrap();
+    let added = opened.samples.add(&b"a take"[..], Ending::Wav);
+    let why = added.unwrap_err().to_string();
+    assert!(why.contains("is a link"), "{why}");
+    assert_eq!(names(&elsewhere), Vec::<String>::new());
 }
 
 /// More numbers than are set aside at once. There was some trouble before, but not any more.

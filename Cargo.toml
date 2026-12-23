@@ -26,6 +26,10 @@ opt-level = 1
 [profile.dev.package.stage]
 opt-level = 1
 
+# The fingerprint of a recording takes over ten times as long without this.
+[profile.dev.package.sha2]
+opt-level = 3
+
 # The tests measure minutes of sound, which takes over 30 s when this isn't optimised.
 [profile.dev.package.ebur128]
 opt-level = 3

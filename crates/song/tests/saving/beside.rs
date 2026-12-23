@@ -174,7 +174,7 @@ fn samples(disk: &Pretend) -> Vec<String> {
 
 /// Longer than one piece, and not the same all over.
 fn long_take() -> Vec<u8> {
-    let bytes = 0..(5u32 << 19) + 3;
+    let bytes = 0..(1u32 << 20) + 3;
     bytes
         .map(|n| (n.wrapping_mul(2_654_435_761) >> 24) as u8)
         .collect()
@@ -297,8 +297,7 @@ fn a_recording_only_goes_when_nothing_uses_it() {
     for name in theirs.iter().chain([&half]) {
         disk.write(&format!("samples/{name}"), b"?").unwrap();
     }
-    // Whether the last changes are in the song's own file or only in the history.
-    steps.write_song().unwrap();
+    // Whether the last changes are only in the history, or in the song's own file too.
     for mut disk in [disk.clone(), days_later(disk, 0)] {
         assert_eq!(samples(&disk).len(), 7);
         disk = days_later(disk, 400);
