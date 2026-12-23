@@ -97,8 +97,8 @@ fn nothing_else_in_the_song_is_in_it() {
     // Something written on both tracks, and the filter closed by automation.
     let clips = open.stage().song().records().of(Kind::Clip);
     let mut steps: Vec<Step> = clips.map(|(id, _)| Step::Remove(id)).skip(1).collect();
-    let id = |kind, n: u64| Id::new(kind, 900_000 + n);
-    let (curve, point) = (id(Kind::Curve, 0), id(Kind::Point, 1));
+    let (curve, point) =
+        open.make_steps(|song| (song.new_id(Kind::Curve), song.new_id(Kind::Point)));
     let fields: [(&str, Value); 2] = [
         ("node", node(&open, "filter").into()),
         ("setting", "cutoff".into()),
