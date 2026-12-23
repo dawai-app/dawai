@@ -5,7 +5,7 @@ use song::{Song, Step, Who};
 use stage::{Ask, Asked, Refused, Stage};
 use std::io;
 use std::net::TcpListener;
-use tools::{Agents, Door, Key, Playback, Seen, Someone};
+use tools::{Agents, Door, Key, Playback, Seen, Someone, Within};
 
 /// The key in the address. It stays the same, so that an agent's app has to be told only once.
 pub const KEY: &str = "agents-key";
@@ -70,6 +70,7 @@ pub fn open(folder: &Folder, listener: TcpListener, owner: Owner) -> Result<Vec<
         key,
         agents,
         ask: Box::new(ask),
+        within: Within::default(),
     };
     tools::open(listener, door).map_err(|e| couldnt("let agents in", e))?;
     Ok(said)
