@@ -417,12 +417,13 @@ fn try_all(seed: u64, calls: usize) -> (usize, usize) {
     (went, refused)
 }
 
-/// checks/deep/agents-random-songs asks for more. What fails says its seed, for trying that song alone.
+/// checks/deep/agents-random-songs asks for more. The last "this song" line of a failure says how to try that song alone.
 fn try_songs(usual: u64, calls: usize) {
     let (mut went, mut refused) = (0, 0);
     let first = from_outside("AGENTS_SEED", 0);
     let songs = from_outside("AGENTS_SONGS", usual);
     for seed in first..first + songs {
+        println!("this song: AGENTS_SEED={seed} AGENTS_SONGS=1");
         let (some, others) = try_all(seed, calls);
         went += some;
         refused += others;
