@@ -67,7 +67,7 @@ This is beside the song, never saved in it, undone or exported:
 - which players are running, stopped, late or failed
 - nodes that failed and were switched off
 
-**What a setting is set to,** first that applies: a hand, a ramp, the playing clip's curve, the arrangement's curve, the stored value. Then everything that adds to it is added, and the result is kept in range.
+**What a setting is set to,** first that applies: a hand, a ramp, a player, the playing clip's curve, the arrangement's curve, the stored value. Then everything that adds to it is added, and the result is kept in range.
 
 - Turning a knob is an edit to the stored value. If a curve or ramp is moving that setting, the hand also holds it, until someone gives it back or presses "Back to the song". Undoing the edit gives it back too.
 - Grabbing a ramp ends it there, with no jump. A finished or stopped ramp holds its value.
