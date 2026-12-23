@@ -255,3 +255,17 @@ fn the_two_sides_are_their_own_and_every_render_is_the_same() {
         assert!(noise.random(1).play(2.0).sound != heard.sound);
     }
 }
+
+/// The shared rule about a used voice only ever plays white, which remembers nothing.
+#[test]
+fn a_used_voice_forgets_pink_and_crackle() {
+    for kind in [Kind::Pink, Kind::Crackle] {
+        let note = Try::node("noise").set("kind", kind).note(60.0, 1.0);
+        let new = note.play(1.0).sound;
+        // The note before is cut off just after its first click, which falls where this one's does: a click lasts longer
+        // than the rest of its block, so there's some left. A beat is 24,000 samples.
+        let first = new.iter().position(|x| x.abs() > 0.01).unwrap();
+        let used = note.reused((first + 1) as f64 / 24_000.0).play(1.0).sound;
+        assert!(used == new, "it remembers the note before");
+    }
+}
