@@ -4,6 +4,11 @@ What's new in dawai, newest first.
 
 ## 2026-12-23
 
+- For building dawai: sine, triangle and square waves are in place for oscillators, and the saw and filter now share their maths. Nobody has listened to them yet. ([#476](https://github.com/dawai-app/dawai/pull/476))
+- For building dawai: the quick check runs its Rust tests three at a time, and counts every test, so it is faster and still complete. ([#471](https://github.com/dawai-app/dawai/pull/471))
+- The plan now has a "Turn automation back on" button and a "Volume" control for this Mac in the design. Only the plan changed, so nothing in dawai does this yet. ([#464](https://github.com/dawai-app/dawai/pull/464))
+- dawai can find where each hit in a sound begins, so a recording can be cut into pieces. Nothing uses it yet. ([#465](https://github.com/dawai-app/dawai/pull/465))
+- The plan now says what wins when several things move the same knob, how a knob's automation comes back, and what agents need first. Only the plan changed, so nothing in dawai does this yet. ([#366](https://github.com/dawai-app/dawai/pull/366))
 - The history reads better: a drag says where it started and ended, muting says "muted" or "unmuted", and two identical cables into the same place are refused. ([#425](https://github.com/dawai-app/dawai/pull/425))
 - There is a new Free LFO sound part, which moves at its own speed in seconds, for vibrato, tremolo and slow drifts. Nobody has listened to it yet. ([#456](https://github.com/dawai-app/dawai/pull/456))
 - The window has a "Connect an agent" button that shows how to connect Claude Code or another app to dawai. It has not yet been tried with a real Claude Code. Sound cables also stay inside a narrow window. ([#438](https://github.com/dawai-app/dawai/pull/438))

@@ -191,7 +191,8 @@ Bass/Answer, a clip on Bass at 1|1, for 8 bars. It goes round every 4 bars. It c
 fn all_of_a_node_and_a_setting() {
     let mut desk = desk();
     let node = no_ids(&desk.look(&["bass/filter"]));
-    let says = "Bass/Filter, a filter in Voice: kind Low, cutoff 1000 Hz [Energy moves it, +12 st at full]";
+    let says =
+        "Bass/Filter, Filter in Voice: kind Low, cutoff 1000 Hz [Energy moves it, +12 st at full]";
     assert_eq!(node, says);
     let setting = desk.look(&["bass/filter.cutoff"]);
     let says = "Bass/Filter.cutoff is 1000 Hz before anything moves it. Energy moves it, +12 st at full. \
@@ -361,6 +362,71 @@ fn waits_for_bar_3(desk: &mut Desk) -> u64 {
     let step = Step::set(level, "set.level", -9.0);
     let ask = Ask::agent(by("me")).at(When::AtBar(3));
     stage.edit(vec![step], ask).unwrap().unwrap().number
+}
+
+/// An agent that saw it in the list would think it's still coming, and undo it again.
+#[test]
+fn what_is_undone_before_it_lands_is_not_waiting() {
+    let mut desk = desk();
+    let number = waits_for_bar_3(&mut desk);
+    let undo = |desk: &mut Desk, number, bar| {
+        let ask = Ask::agent(by("me")).at(When::AtBar(bar));
+        let undone = desk.song.made.stage.undo(number, ask);
+        undone.unwrap().number
+    };
+    let is_waiting = |desk: &mut Desk, number| {
+        let text = desk.look(&["waiting"]);
+        text.lines()
+            .any(|line| line.starts_with(&format!("#{number} ")))
+    };
+    // Undone later than it lands, it's heard until then.
+    let late = undo(&mut desk, number, 5);
+    assert!(is_waiting(&mut desk, number) && is_waiting(&mut desk, late));
+    // Brought back, and undone in time: only the undo is still to come, and then nothing.
+    undo(&mut desk, late, 2);
+    assert!(is_waiting(&mut desk, number));
+    let early = undo(&mut desk, number, 2);
+    assert!(!is_waiting(&mut desk, number));
+    assert!(is_waiting(&mut desk, early));
+    desk.song.made.stage.play_to(2 * 48_000 + 32);
+    assert_eq!(desk.look(&["waiting"]), "Nothing is waiting to land.");
+}
+
+/// Its recording can be there long before the undo lands, and then it's heard until that.
+#[test]
+fn what_waits_for_a_recording_is_listed_though_it_is_undone_for_later() {
+    let mut desk = desk();
+    let made = &mut desk.song.made;
+    let hit = made.node(desk.song.bass, "sampler", "Hit");
+    made.stage.play();
+    made.stage.play_to(100);
+    desk.playing = true;
+    let sample = made.stage.make_steps(|song| song.new_id(Kind::Sample));
+    let fields = [
+        ("name", "break".into()),
+        ("file", "b.wav".into()),
+        ("rate", 44_100i64.into()),
+        ("frames", 66_150i64.into()),
+        ("channels", 2i64.into()),
+    ];
+    let steps = vec![
+        Step::make(sample, fields),
+        Step::set(hit, "set.recording", sample),
+    ];
+    let edit = made
+        .stage
+        .edit(steps, Ask::agent(by("me")).at(When::AtBar(2)));
+    let edit = edit.unwrap().unwrap().number;
+    made.stage.play_to(2 * 48_000 + 100);
+    let undo = Ask::agent(by("me")).at(When::AtBar(33));
+    made.stage.undo(edit, undo).unwrap();
+    // As the program does when it has nothing else to do.
+    while made.stage.work_on_the_list() {}
+    let text = desk.look(&["waiting"]);
+    let is_held = |line: &str| {
+        line.starts_with(&format!("#{edit} ")) && line.ends_with("waiting for b.wav to load")
+    };
+    assert!(text.lines().any(is_held), "{text}");
 }
 
 #[test]

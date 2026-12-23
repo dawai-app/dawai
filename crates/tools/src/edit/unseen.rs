@@ -63,7 +63,7 @@ fn check_with(call: &Call, steps: &[Step], seen: &mut Seen) -> Result<(), Refusa
         lines.push(format!("  and {more}"));
     }
 
-    let (things, shown) = with_reading(call, None, |reading| {
+    let (things, shown) = with_reading(call, |reading| {
         let mut things: Vec<Thing> = vec![];
         for ((id, field), _) in &all {
             let thing = what_to_show(reading, *id, field);
@@ -123,6 +123,11 @@ fn what_to_show(reading: &Reading, id: Id, field: &str) -> Option<Thing> {
             Some(Thing { id, part })
         }
         (Kind::Note | Kind::Point | Kind::Entry, _, Some(owner)) => whole(owner),
+        // A cable has no name. What it starts at shows where it goes.
+        (Kind::Cable, ..) => {
+            let from = reading.song.value(id, "from").and_then(|from| from.id());
+            whole(from.unwrap_or(id))
+        }
         _ => whole(id),
     }
 }
