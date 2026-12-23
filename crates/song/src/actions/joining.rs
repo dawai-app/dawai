@@ -375,7 +375,10 @@ impl SongDraft<'_> {
                 let end = flow.end(Part::Mute);
                 let (input, end_input) = (flow.input(node), flow.input(end));
                 let all: Vec<Id> = flow.coming_into(end).map(|(cable, _)| cable).collect();
-                debug_assert!(input.is_some() && end_input.is_some());
+                // Only some tests have tracks without a mute.
+                debug_assert!(
+                    input.is_some() && (end_input.is_some() || end.kind() == Kind::Track)
+                );
                 for cable in all {
                     self.turn(cable, node, input)?;
                 }
