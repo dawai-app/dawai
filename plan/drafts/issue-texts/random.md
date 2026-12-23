@@ -45,29 +45,23 @@ Changing `when` while it plays takes nothing by itself. Keep all four counts goi
 `test_with: { every: 0.315 }`. The shared rules check that a `fast` setting is used at every sample. `value` is used only now and then, so the beat has to fall in both halves of a block of 32. At 120 beats a minute, 0.315 beats are 7,560 samples, and it does.
 
 **Its own tests**
-- **Beat:** with `random` at 0 and `value` moved by a slow ramp, it stays the same from beat to beat, and is what `value` was at the beat's own sample. At 90 beats a minute and at 96,000 samples a second too.
-- **Pace:** at 10 Hz and `uneven` 0, a new value every 100 ms, to the sample. At `uneven` 100, between 8 and 12 a second over a minute, with the shortest gap under 20 ms and the longest over 250. At 96,000 the same.
+- **Beat:** with `random` at 0 and `value` moved by a slow ramp, it stays the same from beat to beat, and is what `value` was at the beat's own sample. At 90 beats a minute and 96,000 samples a second.
+- **Started somewhere else:** with `when` at Beat, starting from another beat, in the middle of a block of 32, gives the values that belong to those beats.
+- **Pace:** at 10 Hz and `uneven` 0, a new value every 100 ms, to the sample. At 50 Hz and `uneven` 100, between 40 and 60 a second over ten seconds, with the shortest gap under 4 ms and the longest over 50.
 - **Hit:** one long tone at 60 Hz on its trigger is one hit. Two short ones 100 ms apart are two, each at the sample where it passes `threshold`.
 - **Note:** a note keeps one value for as long as it lasts, and two notes have different ones.
-- **Random:** over 1,000 values, the average is within 0.06 of 0, some are over 0.9 and some under -0.9, and no two that follow each other are the same.
-- Playing it twice gives the same. With `when` at Beat, starting the song from another beat gives the values that belong to those beats. Start it in the middle of a block of 32 too.
 - `slide` at 100 ms: halfway after 50, and exactly there after 100.
-- Turning `every` from 4 to 0.5 while it plays takes no more than one new value before the next beat that's due.
-- After a minute it still falls on the beat's own sample.
-
-The long ones, a minute or 1,000 values, go in longer twins as checks/AGENTS.md says.
 
 **Must stay true**
 - One new file in `crates/nodes/src/all/`. Nothing else is edited but one line of a test, which lists everything that can be added: the answer to `reverb` in `crates/dawai/tests/edits.rs`. Put the new id there under Controls, in the order of the alphabet. The node uses only the kit.
 - `run` reserves no memory, waits for nothing and adds up no beats of its own. `left` counts seconds, as free_lfo.rs does, and never beats.
-- **A moving tempo doesn't make it slip:** with Beat it goes by the beat it's told, never by counting samples. It never looks back in time, so it doesn't need #430.
+- **A moving tempo doesn't make it slip:** with Beat it goes by the beat it's told, never by counting samples. It never looks back in time, so it doesn't need #430's counting.
 - Nothing random but `io.random_at` and `io.random_for`, or the same song would sound different each time.
 - Starting values and ids are chosen with care: once dawai can save songs (#326), they can never change, and nor can the names of the choices or their order. List them all in the pull request, as #264 did.
 
 **Checks that prove it**
 - `NODE=random cargo test -p nodes --lib -- random:: every_node::`, then `./check quick`. The reviewer runs the full check, in its merging turn.
-- Break the node and see its tests fail: leave out the 20 ms, put the same gap everywhere at `uneven` 100, and count the beat from the block's start only. Say in the pull request what you broke.
-- What it costs to run: `cargo run --release -p nodes --example hear -- random`.
+- No planted faults.
 - **Once in dawai itself, through an agent's tools: irregular dropouts.** A track with a sound, a Level after it, and a Random that moves its `level` by +120 dB, with `when` at Pace, `pace` 4, `uneven` 100, `value` 70 and `slide` 2. Then it drops out about once in seven values. Say what the replies were, and what you'd change in the help after using it.
 
 **Something to listen to:** one WAV, with a list in the pull request of what begins at which second. `Try` plays one node at a time, so give what one makes to the next, as `git show origin/sounds/noise:crates/nodes/examples/noise_recording.rs` does:

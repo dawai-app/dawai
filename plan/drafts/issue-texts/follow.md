@@ -28,10 +28,9 @@ It's one of the basic parts on [the page](https://github.com/dawai-app/dawai/iss
 `clear` puts `now` back to 0.
 
 **Its own tests**
-- A steady trigger at 0.5 gives 0.5. With `gain` at 6.0206 it gives 1, and with 48 it's still 1.
-- A trigger that starts at once: after `attack` ms it's 63 % of the way, and after `release` ms of silence 37 % is left. At 96,000 samples a second too: the shared rule for that plays this node without a trigger, so it can't see it.
+- A steady trigger at 0.5 gives 0.5, and with `gain` at 48 it gives 1 and no more.
+- A trigger that starts at once: after `attack` ms it's 63 % of the way, and after `release` ms of silence 37 % is left. At 96,000 samples a second too, because the shared rule for that plays this node without a trigger.
 - With silence it ends at exactly 0. A quiet sound with `attack` at 500 still gets where it should.
-- `depth` at 50 gives half.
 
 **Must stay true**
 - One new file in `crates/nodes/src/all/`. Nothing else is edited but one line of a test, which lists everything that can be added: the answer to `reverb` in `crates/dawai/tests/edits.rs`. Put the new id there under Controls, in the order of the alphabet. The node uses only the kit.
@@ -40,9 +39,7 @@ It's one of the basic parts on [the page](https://github.com/dawai-app/dawai/iss
 
 **Checks that prove it**
 - `NODE=follow cargo test -p nodes --lib -- follow:: every_node::`, then `./check quick`. The reviewer runs the full check, in its merging turn.
-- Break the node and see its tests fail: swap `attack` and `release`, and leave out the 1 at the top. Say in the pull request what you broke.
-- What it costs to run: `cargo run --release -p nodes --example hear -- follow`.
-- **Once in dawai itself, through an agent's tools:** a track with a saw, a filter and a Follow, with the drums on its trigger, and the Follow moving the filter's cutoff. `connect` takes a trigger today: `{"connect": "drums", "to": "bass/follow.trigger"}`. Say what the replies were.
+- No planted faults, and no try in dawai itself.
 
 **Something to listen to:** one WAV, with a list in the pull request of what begins at which second. `Try` plays one node at a time, so give what one makes to the next, as `git show origin/sounds/noise:crates/nodes/examples/noise_recording.rs` does:
 1. A held chord of saws through the filter, opened by a drum loop: `cutoff` at 300, moved by 48 semitones.

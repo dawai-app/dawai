@@ -52,36 +52,31 @@ Core lead: a sound may go round through a loop of cables, if the loop goes throu
 
 # Tests
 
+Few, and most of them for what can suddenly be loud, or be wrong without anyone noticing. No long random runs: tester-1 does those at night.
+
 **It never breaks**
 - A loop that gets twice as loud each time round runs for a minute, at 1 ms and at 500 ms, with a Filter at full resonance and a Level at its top in it. No node is switched off, and no number stops being one. Turned down, it dies away, and what plays then is the same as before it ran away. The same after undo.
 - What goes to the device is never over full level while it howls, with and without Master's limiter.
 - A loop never sticks at one fixed value.
 
 **It's the same each time**
-- The same song played twice, rendered, saved and opened again, with its cables added in another order, and with another track added: the same samples from the same start.
-- Two Delays in one loop, added in either order.
+- The same song played twice, rendered, with its cables added in another order, and with another track added: the same samples from the same start. With two Delays on the way round.
 - Two notes in a Notes box, one after the other in the same voice: the second has nothing of the first.
 
 **It's as long as it says**
-- A click in a loop of 5, 20 and 300 ms comes back exactly then, at 44,100, 48,000 and 96,000. The same with a Limiter in it. At 1 ms with a Limiter, the reply says how long it is.
-- In a Notes box with `follow` on, C8 is as long as the loop allows, and nothing that went round is missing or comes twice. Opened again, it goes back to its own length.
-- In a Notes box with `follow` on, a loop through a Filter that's wide open is in tune as far as the Filter allows. Give the figures.
+- A click in a loop of 5 and of 300 ms comes back exactly then, at 44,100 and 96,000. The same with a Limiter in it.
+- In a Notes box with `follow` on, C8 is as long as the loop allows, and nothing that went round is missing or comes twice.
 
 **Changing it while it plays**
-- A loop is closed while C8 sounds with `follow` on, and another while `time` is at 1 ms with a Limiter on the way: no click.
-- A loop is closed and opened while a tone plays, with the way back turned down to silence. It's as if nothing had been done, apart from the very lows.
-- The engine's random edits (`random_changes.rs`) get loops, with the checks they have: tracks that weren't edited are the same to the sample, and nothing clicks.
+- A loop is closed and opened while a tone plays: no click. Also while C8 sounds with `follow` on, and at 1 ms with a Limiter on the way.
+- An edit on another track leaves a ringing loop as it was, to the sample.
+- A Delay in a loop is switched off and on while it rings, with a plain cable beside it. No click, nothing rings on by itself, and off sounds as if the way back weren't there. The same once with one that's made to fail.
 
-**A Delay that's off**
-- It's switched off and on again while the loop rings, with a plain cable beside it. No click, nothing rings on by itself, and off sounds as if the way back weren't there, to the sample.
-- The same with one that's made to fail, but for its 32 samples.
-- Two Delays in one loop, with either of them off.
+**What's refused:** without a Delay, only through a Delay's `time`, across the edge of a Notes box, and a Delay taken out of a loop or swapped for another node (#61).
 
-**What's refused**
-- Without a Delay. Only through a Delay's `time`. Across the edge of a Notes box. A Delay taken out of a loop, or swapped for another node (#61): the edit is refused, and names the loop.
-- The song's random edits (`crates/song/src/random`) make loops that are allowed and loops that aren't.
+The random edits of the song and the engine make loops too, for as long as those tests run today.
 
-Break it in each way these guard against, see them fail, and say in the pull request what you broke.
+**Plant at most five faults,** where one would be silent or loud: leave out the bend on what comes round, leave out the low cut, let one Delay be chosen by the order in which things were added, hand the last block over twice, and leave a loop closed when its Delay is off.
 
 # Must stay true
 

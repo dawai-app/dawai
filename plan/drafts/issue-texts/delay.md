@@ -23,7 +23,6 @@ It's one of the basic parts on [the page](https://github.com/dawai-app/dawai/iss
 - The shares come from a table with 128 places between two samples, and a straight line between those. `Reader` and this share the code that makes the table, not the table.
 - On a whole sample it's exactly that sample. The nearest it can read is 6 samples back.
 - **A test holds it:** at every one of the 128 places and halfway between them, for every pitch up to half the sample rate, it's never more than 0.0002 dB louder than what came in. Otherwise a later change to the table would let feedback swell by itself, and nobody would know why. The comment beside the test says so.
-- Another test holds the table above, for one pair of neighbours: E4 and F4 at 48,000.
 
 **A mark: `late_on_purpose: true`** in `node!`, after `delays`. It's a promise: whatever its numbers are set to, nothing that comes into the sound input leaves again before 1 ms. **Only following the note, in a Notes box, may make it shorter,** as `follow` does here with high notes, down to 7 samples. (The name is yours to better.)
 - For a node with it, `it_is_as_late_as_it_says` asks that instead, with every number at its lowest and at its highest. It tries that outside a Notes box, where no note makes it shorter. `rules_notice.rs` gets a node that has the mark and lets some sound straight through, to see it noticed.
@@ -75,18 +74,15 @@ On paper that's within 1 hundredth of a semitone up to C8, at 44,100, 48,000 and
 
 **So that a loop can go through it later without changing any song:** the lowest `time` stays 1 ms, in every later version. The engine works in blocks of 32 samples. In a loop, the sound of the block before is added to the line 32 samples back, before the first read, and with this way of reading that needs 38 samples. 1 ms is 44 at the lowest rate. Write that beside the range.
 
-**Its own tests**
-- With `feedback` at 50, a click comes out exactly at `time`, at 10 ms, and again at each `time` after that, half as loud each time but for a very little. At 96,000 too.
-- With `feedback` at 0, sound comes through exactly: at 60 dB over full level, and at 100 under it.
-- **In tune:** `follow` on, `feedback` 99.9, `tone` 8,000, one click in. For A1, A2, A3, A4, A5, C7 and C8, find the strongest pitch near the note: the sound times a sine and times a cosine, each added up, then squared and added, for every hundredth of a semitone from 20 below to 20 above. Within 2. The same for A2 and A4 with `tone` at 1,000, with `time` at 7.64452 (an octave lower), and with `feedback` at -99.9 (an octave lower).
-- **Turning `time` never clicks:** a loud 100 Hz tone, `feedback` 0, and `time` from 10 to 500, back, and moved by its whole range three times a second. No step from one sample to the next is over 1.6 times the tone's own largest.
+**Its own tests.** The two about a howl matter most: it's the one thing here that can suddenly be loud.
 - **A howl, and back:** `feedback` at 120 and noise for a second, `time` at 1, at 20 and at 500. For ten seconds it stays under 9 and doesn't go silent. Then `feedback` goes to 50 and the noise stops. Five seconds later (30 at 500 ms) it's under a thousandth, and after that a click sounds as it does in a new Delay, within a thousandth.
 - **It can't stick:** a steady 1 comes in for a second with `feedback` at 120, and then nothing, with `feedback` at 90. Two seconds later it's under a thousandth.
-- Both ends from above: it stays at 500 ms, and at 7 samples.
-- The correction goes by 20 Hz at the lowest: with `follow` on, `time` at 200 and the note C5, a click comes out about 102 ms later, within half a ms. Going by the 10 Hz that really ring, it would be about 107.
-- A note begins with an empty line and at its own distance, also when its voice played another note.
+- **In tune:** `follow` on, `feedback` 99.9, `tone` 8,000, one click in. For A1, A4 and C8, and for A4 with `tone` at 1,000 and with `feedback` at -99.9 (an octave lower), find the strongest pitch near the note: the sound times a sine and times a cosine, each added up, then squared and added, for every hundredth of a semitone from 20 below to 20 above. Within 2.
+- **At its time:** with `feedback` at 50, a click comes out exactly at `time`, at 10 ms, and again each `time` after that, half as loud but for a very little. At 96,000 too. With `feedback` at 0 a loud sound comes through exactly.
+- **Turning `time` never clicks:** a loud 100 Hz tone, `feedback` 0, and `time` from 10 to 500 and back. No step from one sample to the next is over 1.6 times the tone's own largest.
+- **The ends:** it stops at 500 ms and at 7 samples. With `follow` on, `time` at 200 and the note C5, a click comes out about 102 ms later, within half a ms, because the correction goes by 20 Hz at the lowest.
 
-A test that takes half a second or more goes in a longer twin, as checks/AGENTS.md says.
+What takes half a second or more goes in a longer twin, as checks/AGENTS.md says.
 
 **Memory:** 500 ms, reserved in `new`. At 48,000 samples a second that's 1.5 MB for each eight voices: 4.6 MB for a box of 16, with its spare ones, and 14 MB for 64. Say in the pull request what it is. The range can grow later, never shrink. A new note never empties the line: `clear` forgets it without that.
 
@@ -113,8 +109,8 @@ Nobody has heard a howl from dawai yet, so 7 matters most. Turn the whole record
 
 **Checks that prove it**
 - `NODE=delay cargo test -p nodes --lib -- delay:: every_node::`, then `./check quick`. The reviewer runs the full check, in its merging turn.
-- Break the node and see its tests fail: leave out the correction, the limit, the low cut, and the half sample. Say in the pull request what you broke.
-- **What it costs to run:** a sample for each of eight voices, from `cargo run --release -p nodes --example hear -- delay`. And a box with 64 voices held and a Delay in it, its `time` moved by a sound, from a copy of `voices` in `crates/engine/examples/speed.rs` that you don't commit. If the Delay alone takes more than 5 % of a core there, on the Mac, that goes to the chief architect.
+- Plant two faults and see the tests notice: leave out the limit, and the low cut.
+- **What it costs to run,** from `cargo run --release -p nodes --example hear -- delay`. If it's more than 130 ns a sample for eight voices, tell the chief architect: with 64 voices that's about 5 % of a core.
 
 **If a number here turns out wrong,** trust what you measure, say so in the pull request, and tell me if it changes a setting. If the kit is missing something else, don't work around it. Tell me, and I take it to the core.
 
