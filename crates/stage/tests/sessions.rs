@@ -205,10 +205,10 @@ impl Session {
             self.stage.song().records().clone(),
             self.stage.sound().clone(),
         );
-        let result = self.stage.edit(steps, ask.clone());
+        let result = self.stage.edit(steps.clone(), ask.clone());
         match result {
             Ok(Some(asked)) => {
-                let about = clips(&self.change(asked.number).facts, &song);
+                let about = clips(&steps, &self.change(asked.number).facts, &song);
                 self.lands_when_it_should(&asked, &ask, &course, &sound, &about);
                 self.clips.insert(asked.number, about);
                 self.check_asked(&asked, &ask, counts);
@@ -248,7 +248,9 @@ impl Session {
         let cued = self.cued.values().copied().collect();
         let facts = &self.change(asked.number).facts;
         let due = !self.stage.is_playing() || {
-            let at = moment.expect("it should have been refused");
+            let at = moment.unwrap_or_else(|()| {
+                panic!("{when} should have been refused, about {about:?}: {facts:?}")
+            });
             let before = (course, at);
             let silent = is_silent(
                 facts,
@@ -572,7 +574,11 @@ impl Session {
             self.gone.extend([waiting.number, undo]);
             self.when.push((self.played, undo));
             self.when.push((self.played, waiting.number));
-            assert!(*self.stage.sound() == before, "nothing heard changes");
+            assert!(
+                *self.stage.sound() == before,
+                "nothing heard changes: {:?}",
+                cancelled.landed
+            );
             count("cancelled, and neither landed");
         }
         self.landed_now(cancelled.landed.as_ref(), counts);
@@ -827,8 +833,9 @@ impl Session {
             edits.for_each(|n| assert!(self.landed.insert(*n), "it lands once"));
             let cues = now.cues.iter();
             cues.for_each(|n| assert!(self.cues.remove(n), "it lands once"));
-            now.cues.iter().for_each(|n| drop(self.cued.remove(n)));
+            self.cued.retain(|cue, _| !now.cues.contains(cue));
         }
+        self.stage.take_news();
         self.sounds_right();
     }
 

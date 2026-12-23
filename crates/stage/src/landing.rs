@@ -36,7 +36,8 @@ enum Stop {
     Needs(u64),
     /// The sounding copy wouldn't be valid.
     Refused(Refusal),
-    Loading,
+    /// These use recordings that can't be heard yet.
+    Loading(HashSet<Id>),
 }
 
 /// What landed, so that it can be taken back.
@@ -344,8 +345,10 @@ impl Landing {
     fn try_land(&mut self, set: &BTreeSet<u64>, unloaded_too: bool) -> Result<Done, Stop> {
         let together = self.together(set)?;
         let facts = together.facts();
-        if !unloaded_too && !together.not_loaded(&facts).is_empty() {
-            return Err(Stop::Loading);
+        let uses = |fact: &&Fact| !together.not_loaded(std::slice::from_ref(*fact)).is_empty();
+        if !unloaded_too && facts.iter().any(|fact| uses(&fact)) {
+            let ids = facts.iter().filter(uses).map(Fact::id).collect();
+            return Err(Stop::Loading(ids));
         }
         let marks = together.marks;
         if !facts.is_empty() {
@@ -448,16 +451,21 @@ impl Landing {
         let others = pool.iter().filter(|number| !set.contains(number));
         match stop {
             Stop::Needs(number) => others.filter(|n| *n == number).copied().collect(),
-            Stop::Loading => vec![],
+            // Later ones can have put another recording there, or nothing.
+            Stop::Loading(ids) => others.filter(|n| self.touches(**n, ids)).copied().collect(),
             Stop::Refused(refusal) => {
-                let causes: HashSet<Id> = refusal.causes.iter().filter_map(|c| c.id).collect();
-                let touches = |number: &&u64| {
-                    let facts = &self.pending[number].facts;
-                    facts.iter().any(|fact| causes.contains(&fact.id()))
-                };
-                others.filter(touches).copied().collect()
+                let causes = refusal.causes.iter().filter_map(|c| c.id).collect();
+                others
+                    .filter(|n| self.touches(**n, &causes))
+                    .copied()
+                    .collect()
             }
         }
+    }
+
+    fn touches(&self, number: u64, ids: &HashSet<Id>) -> bool {
+        let facts = &self.pending[&number].facts;
+        facts.iter().any(|fact| ids.contains(&fact.id()))
     }
 
     /// Takes out big pieces first, so a long list doesn't take long.

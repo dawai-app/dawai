@@ -1,6 +1,6 @@
 //! When something should land and whether it can be heard before then, worked out a second time: by walking through the
 //! song from one beat line to the next, as "When changes land" in plan/core.md says.
-use song::{Fact, Id, Kind, Record, Records, Song, Value};
+use song::{Fact, Id, Kind, Record, Records, Song, Step, Value};
 use stage::{Stage, When};
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
@@ -183,15 +183,22 @@ fn clip_of(id: Id, look: &dyn Fn(Id) -> Vec<Record>) -> BTreeSet<Id> {
     }
 }
 
-/// The clips a change is about, as the song was before it.
-pub fn clips(facts: &[Fact], before: &Records) -> Vec<Id> {
+/// The clips an edit is about, as the song was before it. A step can turn out to change nothing, and still count.
+pub fn clips(steps: &[Step], facts: &[Fact], before: &Records) -> Vec<Id> {
     let look = |id| -> Vec<Record> { before.get(id).cloned().into_iter().collect() };
-    let into = facts.iter().filter_map(|fact| match fact {
-        Fact::Set { field, now, .. } if field.to_string() == "in" => now.as_ref()?.id(),
-        Fact::Made(_, record) => record.owner(),
-        _ => None,
+    let asked = steps.iter().flat_map(|step| match step {
+        Step::Make { fields, .. } => {
+            let mut holder = fields.iter().filter(|(name, _)| name == "in");
+            vec![holder.find_map(|(_, value)| value.id())]
+        }
+        Step::Set { id, field, to } => {
+            let into = to.as_ref().filter(|_| field == "in");
+            vec![Some(*id), into.and_then(Value::id)]
+        }
+        Step::Remove(_) => vec![],
     });
-    let all = facts.iter().map(Fact::id).chain(into);
+    let gone = facts.iter().filter(|fact| matches!(fact, Fact::Gone(..)));
+    let all = asked.flatten().chain(gone.map(Fact::id));
     let all = all.flat_map(|id| clip_of(id, &look));
     let there = all.filter(|id| before.get(*id).is_some());
     there.collect::<BTreeSet<_>>().into_iter().collect()
