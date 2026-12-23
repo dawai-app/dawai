@@ -7,7 +7,12 @@ import { settled, theGallery } from "./open.ts";
 
 const gallery = theGallery();
 const top = (page: Page) => page.locator(".notes .rows").evaluate((e) => e.scrollTop);
-const agent = (page: Page, what: string) => page.evaluate((what) => (window as unknown as { agent: (f: (s: Song) => Partial<Song>) => void }).agent((s) => ({ tracks: s.tracks.map((t) => (t.id !== "bass" ? t : what === "adds a high note" ? { ...t, clips: t.clips.map((c) => c && { ...c, notes: [...c.notes, { at: 0, long: 1, pitch: 110, loud: 1 }] }), placed: t.placed.map((p) => ({ ...p, clip: { ...p.clip, notes: [...p.clip.notes, { at: 0, long: 1, pitch: 110, loud: 1 }] } })) } : t)) })), what);
+/** An agent adds a high note to every clip of the bass. A clip in the grid and in the song stays one and the same. */
+const addHigh = (page: Page) => page.evaluate(() => (window as unknown as { agent: (f: (s: Song) => Partial<Song>) => void }).agent((s) => ({ tracks: s.tracks.map((t) => {
+  if (t.id !== "bass") return t;
+  const now = new Map([...t.clips, ...t.placed.map((p) => p.clip)].map((c) => [c, c && { ...c, notes: [...c.notes, { at: 0, long: 1, pitch: 110, loud: 1 }] }]));
+  return { ...t, clips: t.clips.map((c) => now.get(c)), placed: t.placed.map((p) => ({ ...p, clip: now.get(p.clip)! })) };
+}) })));
 
 test("in an open track, notes are exactly under the lane above", async () => {
   const { page, faults } = await gallery.open("view=Song&open=bass"), lane = page.locator(".song-track.open .timeline canvas"), roll = page.locator(".notes .area canvas");
@@ -31,7 +36,9 @@ test("up and down goes through the pitches and then the page, each clip keeps it
   await wheel(0, 60);
   await page.waitForFunction((to) => document.querySelector(".notes .rows")!.scrollTop === to, first + 60);
   assert.equal(await down(), 0);
-  await agent(page, "adds a high note");
+  const picture = page.locator(".notes .area canvas"), was = Number((await picture.getAttribute("aria-label"))!.match(/(\d+) notes/)![1]);
+  await addHigh(page);
+  await page.getByRole("img", { name: `Answer: ${was + 1} notes` }).waitFor();
   await settled(page);
   assert.equal(await top(page), first + 60, "an agent's change");
   // Back below Clips it's at the same place. Another clip has its own.
