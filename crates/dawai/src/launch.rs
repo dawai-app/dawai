@@ -5,11 +5,11 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 use std::time::Duration;
 
-use crate::ports;
+use crate::{ports, songs};
 use link::Door;
 use mac::Out;
 
-const HOW: &str = "Start it with: dawai --data <folder> --agents-port <port> --window-port <port>. Port 0 means any free one. A web page may only connect as the window if its address is given with --window-page <address>. It plays 24 dB quieter than the song. --louder makes that 12 dB, and --full-level plays it at its own level. It starts with a new song, or with our own first one after --first-song. Neither is saved yet. For tests there's also --stepped, --muted and --test-song <number>.";
+const HOW: &str = "Start it with: dawai --data <folder> --agents-port <port> --window-port <port> --songs <folder>. Port 0 means any free one. It opens the song that was open last, or with --first-song our own first one. To open or make a certain song, give --song <its folder> and not --songs. A web page may only connect as the window if its address is given with --window-page <address>. It plays 24 dB quieter than the song. --louder makes that 12 dB, and --full-level plays it at its own level. For tests there's also --stepped, --muted, and --test-song <number> and not --songs.";
 const HOW_TO_RENDER: &str = "Write: dawai render --first-song --to <file.wav>. For a small song for tests, put --test-song <number> in place of --first-song.";
 const NOT_BOTH: &str = "--first-song and --test-song don't go together";
 
@@ -33,16 +33,15 @@ pub struct Launch {
     pub muted: bool,
     /// How loud a person's Play is, in dB from the song's own level.
     pub db: f32,
-    pub starts: Starts,
+    pub opens: Opens,
 }
 
-/// The song it starts with. Nobody saves any of them yet (#326).
+/// The song it starts with. There's always one of these given.
 #[derive(Debug, PartialEq, Eq)]
-pub enum Starts {
-    New,
-    /// Our own first song.
-    First,
-    /// One of the built-in songs for tests.
+pub enum Opens {
+    /// One that's kept in a folder, and saved there.
+    Kept(songs::Asked),
+    /// One of the built-in songs for tests. Nobody saves it.
     Test(u32),
 }
 
@@ -81,7 +80,8 @@ pub struct Render {
 }
 
 pub fn read(words: impl IntoIterator<Item = OsString>) -> Result<Launch, String> {
-    let (mut data, mut agents, mut window, mut song) = (None, None, None, None);
+    let (mut data, mut agents, mut window, mut test_song) = (None, None, None, None);
+    let (mut songs, mut song) = (None, None);
     let (mut stepped, mut muted, mut first, mut pages) = (false, false, false, vec![]);
     let mut louder = None;
     let mut words = words.into_iter();
@@ -91,7 +91,9 @@ pub fn read(words: impl IntoIterator<Item = OsString>) -> Result<Launch, String>
             "--data" => &mut data,
             "--agents-port" => &mut agents,
             "--window-port" => &mut window,
-            "--test-song" => &mut song,
+            "--songs" => &mut songs,
+            "--song" => &mut song,
+            "--test-song" => &mut test_song,
             "--window-page" => {
                 let mut page = None;
                 take(&mut page, &name, words.next(), HOW)?;
@@ -145,12 +147,6 @@ pub fn read(words: impl IntoIterator<Item = OsString>) -> Result<Launch, String>
         let why = "nothing is heard with --stepped or --muted, so it can't be louder";
         return Err(format!("{why}. {HOW}"));
     }
-    let starts = match (first, song) {
-        (false, None) => Starts::New,
-        (true, None) => Starts::First,
-        (false, Some(song)) => Starts::Test(number(song, HOW)?),
-        (true, Some(_)) => return Err(format!("{NOT_BOTH}. {HOW}")),
-    };
     Ok(Launch {
         data,
         agents_port,
@@ -159,8 +155,32 @@ pub fn read(words: impl IntoIterator<Item = OsString>) -> Result<Launch, String>
         stepped,
         muted,
         db: louder.unwrap_or(QUIET),
-        starts,
+        opens: opens(songs, song, test_song, first)?,
     })
+}
+
+/// Exactly one of them, so that nobody works on a song that isn't saved without having asked for that.
+fn opens(
+    songs: Option<OsString>,
+    song: Option<OsString>,
+    test_song: Option<OsString>,
+    first: bool,
+) -> Result<Opens, String> {
+    use songs::Asked;
+    if first && songs.is_none() {
+        let why = "--first-song needs --songs, the folder it goes in";
+        return Err(format!("{why}. {HOW}"));
+    }
+    match (songs, song, test_song) {
+        (Some(songs), None, None) if first => Ok(Opens::Kept(Asked::First(songs.into()))),
+        (Some(songs), None, None) => Ok(Opens::Kept(Asked::Last(songs.into()))),
+        (None, Some(song), None) => Ok(Opens::Kept(Asked::This(song.into()))),
+        (None, None, Some(test)) => Ok(Opens::Test(number(test, HOW)?)),
+        (None, None, None) => Err(format!("--songs is missing. {HOW}")),
+        _ => Err(format!(
+            "--songs, --song and --test-song don't go together. {HOW}"
+        )),
+    }
 }
 
 /// What comes after `dawai render`.
@@ -241,7 +261,8 @@ mod tests {
 
     #[test]
     fn it_reads_the_folder_and_both_ports_in_any_order() {
-        let launch = read("--window-port 0 --data /a/b --agents-port 5001").expect("it's right");
+        let launch = read("--window-port 0 --songs /c --data /a/b --agents-port 5001");
+        let launch = launch.expect("it's right");
         assert_eq!(launch.data, PathBuf::from("/a/b"));
         assert_eq!((launch.agents_port, launch.window_port), (5001, 0));
     }
@@ -249,25 +270,40 @@ mod tests {
     #[test]
     fn what_is_for_tests_is_only_there_when_its_asked_for() {
         let rest = "--data /a --agents-port 0 --window-port 0";
-        let usual = read(rest).expect("it's right");
-        assert_eq!((usual.stepped, usual.starts), (false, Starts::New));
+        let usual = read(&format!("{rest} --songs /b")).expect("it's right");
+        let last = Opens::Kept(songs::Asked::Last("/b".into()));
+        assert_eq!((usual.stepped, usual.opens), (false, last));
         let words = format!("--stepped --test-song 7 {rest}");
         let tests = read(&words).expect("it's right");
-        assert_eq!((tests.stepped, tests.starts), (true, Starts::Test(7)));
+        assert_eq!((tests.stepped, tests.opens), (true, Opens::Test(7)));
         assert!(!usual.muted && !tests.muted);
-        let words = format!("{rest} --muted");
+        let words = format!("{rest} --muted --test-song 1");
         assert!(read(&words).expect("it's right").muted);
         assert_eq!(tests.data, PathBuf::from("/a"));
     }
 
     #[test]
-    fn it_starts_with_our_first_song_when_its_asked_for() {
+    fn it_has_to_be_told_which_song_and_only_one() {
+        use songs::Asked;
         let rest = "--data /a --agents-port 0 --window-port 0";
-        let launch = read(&format!("{rest} --first-song")).expect("it's right");
-        assert_eq!(launch.starts, Starts::First);
+        for (words, asked) in [
+            ("--songs /b", Asked::Last("/b".into())),
+            ("--first-song --songs /b", Asked::First("/b".into())),
+            ("--song /b/c", Asked::This("/b/c".into())),
+        ] {
+            let launch = read(&format!("{rest} {words}")).expect(words);
+            assert_eq!(launch.opens, Opens::Kept(asked), "{words}");
+        }
+        assert!(refused(rest).starts_with("--songs is missing"));
         for (words, says) in [
-            ("--first-song --test-song 1", "don't go together"),
-            ("--first-song --first-song", "is there twice"),
+            ("--songs /b --song /b/c", "don't go together"),
+            ("--songs /b --test-song 1", "don't go together"),
+            ("--song /b/c --test-song 1", "don't go together"),
+            ("--first-song", "--first-song needs --songs"),
+            ("--first-song --song /b/c", "--first-song needs --songs"),
+            ("--songs /b --first-song --first-song", "is there twice"),
+            ("--songs /b --songs /c", "is there twice"),
+            ("--song", "--song has nothing after it"),
         ] {
             let why = refused(&format!("{rest} {words}"));
             assert!(why.contains(says), "{words}: {why}");
@@ -276,7 +312,7 @@ mod tests {
 
     #[test]
     fn its_quiet_unless_its_asked_to_be_louder() {
-        let rest = "--data /a --agents-port 0 --window-port 0";
+        let rest = "--data /a --agents-port 0 --window-port 0 --songs /b";
         for (words, db, says) in [
             (rest.to_string(), -24.0, Some("--louder")),
             (format!("{rest} --louder"), -12.0, Some("--full-level")),

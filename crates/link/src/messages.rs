@@ -1,8 +1,8 @@
 //! What dawai says, one function for each message. Records and changes are written by the song, which has the one writer
 //! for them.
 use crate::steps::{MadeUp, Wrong};
-use crate::{Address, Playback, VERSION};
-use kit::describe::{self, Def, Gives, Input, Moves, Unit};
+use crate::{Address, Playback, Saving, VERSION};
+use kit::describe::{self, Def, Gives, Input, Moves};
 use serde_json::{Value as Json, json};
 use song::saving::text::{put_change, put_record};
 use song::{Change, Hold, Id, Nodes, Refusal, Song, Value, Why, name_of_setting};
@@ -176,9 +176,12 @@ pub fn playback(now: &Playback) -> Json {
     })
 }
 
-/// Nothing saves the song yet (#60).
-pub fn saving() -> Json {
-    json!({"saving": "never"})
+pub fn saving(now: &Saving) -> Json {
+    match now {
+        Saving::Never => json!({"saving": "never"}),
+        Saving::Yes => json!({"saving": "yes"}),
+        Saving::Failing(why) => json!({"saving": "failing", "why": why}),
+    }
 }
 
 pub fn next((undo, redo): (Option<u64>, Option<u64>)) -> Json {
@@ -380,7 +383,7 @@ fn settings(all: &[song::Setting], defs: &[describe::Setting], automate: bool) -
             "id": setting.id,
             "name": name_of_setting(setting.id),
             "help": def.help,
-            "unit": unit(def.unit),
+            "unit": def.unit.word(),
             "moves": moves(def.unit.moves()),
             "fast": setting.fast,
             "automates": automate && setting.can_be_automated(),
@@ -418,25 +421,6 @@ fn moves(moves: Moves) -> &'static str {
         Moves::ByTimes => "times",
         Moves::Evenly => "evenly",
         Moves::Never => "never",
-    }
-}
-
-fn unit(unit: Unit) -> &'static str {
-    match unit {
-        Unit::Hz => "hz",
-        Unit::Semitones => "semitones",
-        Unit::Db => "db",
-        Unit::Level => "level",
-        Unit::Percent => "percent",
-        Unit::Ms => "ms",
-        Unit::Beats => "beats",
-        Unit::Ratio => "ratio",
-        Unit::Count => "count",
-        Unit::Pitch => "pitch",
-        Unit::Choice => "choice",
-        Unit::Switch => "switch",
-        Unit::Sample => "sample",
-        Unit::Text => "text",
     }
 }
 
@@ -492,6 +476,7 @@ mod tests {
             id,
             holds,
             start,
+            unit: "",
             fast: false,
             amount: None,
             written: Written::default(),
@@ -643,6 +628,15 @@ mod tests {
                 }),
             ),
             (
+                "dawai-saving",
+                now(Now {
+                    saving: saving(&Saving::Failing(
+                        "The disk is full. Make room, and dawai saves again by itself.".into(),
+                    )),
+                    ..Now::default()
+                }),
+            ),
+            (
                 "dawai-playback",
                 now(Now {
                     playback: playback(&place),
@@ -784,7 +778,7 @@ mod tests {
     fn every_example_is_looked_at() {
         let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/messages");
         let source = include_str!("messages.rs");
-        let elsewhere = ["dawai-nodes", "dawai-saving"];
+        let elsewhere = ["dawai-nodes"];
         for file in std::fs::read_dir(folder).unwrap() {
             let name = file.unwrap().file_name().into_string().unwrap();
             let name = name.trim_end_matches(".json");

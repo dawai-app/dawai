@@ -6,7 +6,7 @@
 //! `STAGE_SEED=123` to start from one that failed.
 use common::both::Both;
 use common::moments::{Course, clips, is_silent, time_map};
-use common::{Plain, check, files_for, made_on, plain, replay};
+use common::{On, Plain, check, files_for, made_on, plain, replay};
 use song::random::{Dice, allowed, proposed};
 use song::*;
 use stage::*;
@@ -69,6 +69,7 @@ fn many_sessions_go_right_and_try_everything() {
         "ten minutes went by",
         "refused: gone by",
         "landed with the list unfinished",
+        "hidden, and not heard",
     ] {
         assert!(
             total.get(what).is_some_and(|n| *n > 0),
@@ -116,11 +117,40 @@ fn run(seeds: impl Iterator<Item = u64> + Send) -> Counts {
     total
 }
 
+/// What's different once all of these are done, field by field. A change and its undo can both be among them.
+fn comes_to(facts: &[Fact]) -> BTreeMap<(Id, String), [Option<Value>; 2]> {
+    let mut all: BTreeMap<(Id, String), [Option<Value>; 2]> = BTreeMap::new();
+    let mut set = |id, field: String, was: Option<&Value>, now: Option<&Value>| {
+        let first = [was.cloned(), None];
+        all.entry((id, field)).or_insert(first)[1] = now.cloned();
+    };
+    for fact in facts {
+        match fact {
+            Fact::Set {
+                id,
+                field,
+                was,
+                now,
+            } => set(*id, field.to_string(), was.as_ref(), now.as_ref()),
+            Fact::Made(id, record) => {
+                let fields = record.fields();
+                fields.for_each(|(field, value)| set(*id, field.to_string(), None, Some(value)));
+            }
+            Fact::Gone(id, record) => {
+                let fields = record.fields();
+                fields.for_each(|(field, value)| set(*id, field.to_string(), Some(value), None));
+            }
+        }
+    }
+    all.retain(|_, [was, now]| was != now);
+    all
+}
+
 struct Known {
     changes: usize,
     gone: usize,
     landed: BTreeSet<u64>,
-    made_on: BTreeMap<u64, Vec<u64>>,
+    made_on: BTreeMap<u64, Vec<On>>,
     sounding: Result<Plain, String>,
 }
 
@@ -204,6 +234,9 @@ impl Session {
             }
             let person = |w: &Waiting| w.held && w.who == self.people[0];
             let persons = self.dice.one_in(3) && self.stage.waiting().iter().any(person);
+            if turn % 10 == 5 {
+                self.nothing_is_heard_of_what_is_hidden(counts);
+            }
             if turn % 10 == 0 || persons {
                 self.nothing_waits_for_nothing(counts);
             }
@@ -536,7 +569,7 @@ impl Session {
                     let mut since = since.flatten().filter(|f| f.id() == fact.id());
                     since.any(|f| !matches!(f, Fact::Set { .. }))
                 };
-                there && !all.contains(on) && !settled()
+                there && !all.contains(&on.copy) && !settled()
             });
             if twice {
                 return None;
@@ -965,6 +998,38 @@ impl Session {
         }
     }
 
+    /// With nothing more asked, whatever lands by itself and wasn't in a person's list changes nothing.
+    fn nothing_is_heard_of_what_is_hidden(&self, counts: &mut Counts) {
+        let unheard = self.stage.unheard();
+        let hidden = self.stage.waiting().into_iter().map(|w| w.number);
+        let hidden = hidden.filter(|n| unheard.comes_to_nothing(*n));
+        let hidden: BTreeSet<u64> = hidden.collect();
+        if hidden.is_empty() || !self.stage.is_playing() {
+            return;
+        }
+        let mut ahead = Stage::clone(&self.stage);
+        let ends = |ahead: &Stage| {
+            let lands = ahead.waiting().into_iter().filter_map(|w| w.lands);
+            lands.map(|at| at.sample).max()
+        };
+        let mut turns = 0;
+        while let Some(last) = ends(&ahead) {
+            turns += 1;
+            assert!(turns < 500, "it goes on for ever");
+            for landed in ahead.play_to(last + 32) {
+                if !landed.edits.is_empty() && landed.edits.iter().all(|n| hidden.contains(n)) {
+                    let differs = comes_to(&landed.facts);
+                    let edits = &landed.edits;
+                    assert!(
+                        differs.is_empty(),
+                        "{edits:?} should be in the list: {differs:?}"
+                    );
+                    *counts.entry("hidden, and not heard".into()).or_default() += 1;
+                }
+            }
+        }
+    }
+
     fn all_landed(&mut self, landed: &[Landed], counts: &mut Counts) {
         let to = self.played;
         if let [one] = landed {
@@ -1049,6 +1114,25 @@ impl Session {
                     let group = some.chain([line.number]).collect();
                     self.missed_some |= self.is_ready(&self.landed, &group);
                 }
+            }
+            let sets = |number: u64, what: &str| {
+                let facts = self.change(number).facts.iter();
+                let of = facts.filter_map(|fact| match fact {
+                    Fact::Set { id, field, .. } if id.kind() == Kind::Node => {
+                        field.to_string().starts_with(what).then_some(*id)
+                    }
+                    _ => None,
+                });
+                of.collect::<BTreeSet<Id>>()
+            };
+            let set = sets(line.number, "set.");
+            let mut swaps = line
+                .needs
+                .iter()
+                .filter(|n| !sets(**n, "is").is_disjoint(&set));
+            if swaps.next().is_some() {
+                let what = "a setting waited for a swap";
+                *counts.entry(what.into()).or_default() += 1;
             }
             if line.loading.is_empty() {
                 held.push(line.number);

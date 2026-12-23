@@ -1,0 +1,170 @@
+//! Why a track is silent. **A reason is only given when it's true all through what was played:** a wrong one sends an
+//! agent looking in the wrong place.
+use super::recordings::Recordings;
+use crate::about::{info, time_in, timeline, track_of};
+use crate::names::Names;
+use song::{Hold, Id, Kind, Part, Record, Value};
+use time::Ticks;
+
+/// What to say of a track, once it's known which notes it played.
+pub struct Why {
+    /// With no notes in those bars, and with some.
+    each: [String; 2],
+    /// Which of its notes have a recording, if that's all it plays and nothing else keeps it silent.
+    recordings: Option<Recordings>,
+}
+
+impl Why {
+    pub fn new(names: &Names, track: Id, stretch: (Ticks, Ticks)) -> Why {
+        let each = [0, 1].map(|notes| why(names, track, stretch, notes));
+        let is_known = each[1] != unclear(names, track);
+        let recordings = (!is_known).then(|| Recordings::of(names, track)).flatten();
+        Why { each, recordings }
+    }
+
+    pub fn says(&self, pitches: &[i64]) -> String {
+        let [without, with] = &self.each;
+        if pitches.is_empty() {
+            return without.clone();
+        }
+        let none = self
+            .recordings
+            .as_ref()
+            .and_then(|all| all.has_none_for(pitches));
+        none.unwrap_or_else(|| with.clone())
+    }
+}
+
+/// `silent. It's muted`, without a full stop. `notes` is how many the track plays in those bars.
+fn why(names: &Names, track: Id, (from, to): (Ticks, Ticks), notes: usize) -> String {
+    let records = names.records;
+    if is_still(names, track, Part::Mute, "mute", |_, value| {
+        *value == Value::Switch(true)
+    }) {
+        return "silent. It's muted".into();
+    }
+    if is_still(names, track, Part::Level, "level", |holds, value| {
+        let lowest = match holds {
+            Hold::Number { low, .. } => *low,
+            _ => return false,
+        };
+        value.number().is_some_and(|level| level <= lowest)
+    }) {
+        return "silent. Its level is off".into();
+    }
+    let has_box = records.of(Kind::Node).any(|(id, _)| {
+        let is_box = info(records, id).is_some_and(|info| info.holds_nodes);
+        is_box && track_of(records, id) == Some(track)
+    });
+    if notes > 0 && !has_box {
+        return "silent. It has no Notes box to play its notes".into();
+    }
+    // What has no notes of its own, such as a reverb, is silent because of what's sent to it.
+    if has_box && notes == 0 {
+        let plays = |clip: &Id| {
+            let time = |field| time_in(records, *clip, field);
+            let (at, long) = (
+                time("at").unwrap_or_default(),
+                time("for").unwrap_or_default(),
+            );
+            at < to && at.0 + long.0 > from.0
+        };
+        return match timeline(records, track).iter().any(plays) {
+            true => "silent. Its clips have no notes in these bars".into(),
+            false => "silent. It has no clip in these bars".into(),
+        };
+    }
+    unclear(names, track)
+}
+
+fn unclear(names: &Names, track: Id) -> String {
+    let name = names.name(track);
+    format!("silent, and it isn't clear why. look {{\"at\": [\"{name}\"]}} shows all of it")
+}
+
+/// Whether one of the track's own settings is like this, and nothing moves it.
+fn is_still(
+    names: &Names,
+    track: Id,
+    part: Part,
+    setting: &str,
+    like: impl Fn(&Hold, &Value) -> bool,
+) -> bool {
+    let records = names.records;
+    let Some(node) = records.own_node(track, part) else {
+        return false;
+    };
+    let holds = info(records, node).and_then(|info| info.setting(setting));
+    let value = records.value(node, &format!("set.{setting}"));
+    let is = holds
+        .zip(value)
+        .is_some_and(|(it, value)| like(&it.holds, &value));
+    let text = |id: Id, field| {
+        records
+            .get(id)
+            .and_then(|record: &Record| record.get(field)?.text())
+    };
+    let mut cables = records.naming_of(node, Kind::Cable);
+    let moved = cables.any(|cable| {
+        let to = records.get(cable).and_then(|cable| cable.get("to")?.id());
+        to == Some(node) && text(cable, "into") == Some(setting)
+    });
+    let mut curves = records.naming_of(node, Kind::Curve);
+    let automated = curves.any(|curve| text(curve, "setting") == Some(setting));
+    is && !moved && !automated
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::test_song::{Small, small};
+
+    fn reason(small: &Small, track: Id, bars: (i64, i64), notes: usize) -> String {
+        let bar = |n: i64| Ticks::from_quarters(4.0 * (n - 1) as f64);
+        let names = Names::new(small.made.song().records());
+        why(&names, track, (bar(bars.0), bar(bars.1 + 1)), notes)
+    }
+
+    #[test]
+    fn nothing_there_to_play() {
+        let mut small = small();
+        let bass = small.bass;
+        assert_eq!(
+            reason(&small, bass, (9, 12), 0),
+            "silent. It has no clip in these bars"
+        );
+        let none = "silent. Its clips have no notes in these bars";
+        assert_eq!(reason(&small, bass, (8, 9), 0), none);
+        let bare = small.made.track("Bare", 4.0);
+        let no_box = "silent. It has no Notes box to play its notes";
+        assert_eq!(reason(&small, bare, (1, 1), 3), no_box);
+        // It could be a reverb, and then its having no clips says nothing.
+        let unclear = "silent, and it isn't clear why. look {\"at\": [\"Bare\"]} shows all of it";
+        assert_eq!(reason(&small, bare, (1, 1), 0), unclear);
+    }
+
+    #[test]
+    fn muted_or_turned_off_only_if_nothing_moves_that() {
+        let mut small = small();
+        let bass = small.bass;
+        let unclear = "silent, and it isn't clear why. look {\"at\": [\"Bass\"]} shows all of it";
+        assert_eq!(reason(&small, bass, (1, 1), 3), unclear);
+        let level = small.made.own(bass, Part::Level);
+        small.made.set(level, "set.level", -60.0, "Robin");
+        assert_eq!(reason(&small, bass, (1, 1), 3), "silent. Its level is off");
+        // Nothing moves its place between left and right into this.
+        small.made.moved(small.energy, level, "pan", 10.0);
+        assert_eq!(reason(&small, bass, (1, 1), 3), "silent. Its level is off");
+        small.made.moved(small.energy, level, "level", 10.0);
+        assert_eq!(reason(&small, bass, (1, 1), 3), unclear);
+        let mute = small.made.own(bass, Part::Mute);
+        small.made.set(mute, "set.mute", true, "Robin");
+        assert_eq!(reason(&small, bass, (1, 1), 3), "silent. It's muted");
+        // Being muted goes before having no clip there.
+        assert_eq!(reason(&small, bass, (9, 9), 0), "silent. It's muted");
+        // Automation can take the mute off in some of these bars.
+        let curve = [("node", mute.into()), ("setting", "mute".into())];
+        small.made.make(Kind::Curve, curve);
+        assert_eq!(reason(&small, bass, (1, 1), 3), unclear);
+    }
+}

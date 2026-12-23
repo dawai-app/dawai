@@ -1,0 +1,396 @@
+//! `hear` with real sound, as an agent's calls from the outside.
+use dawai::{Moves, OpenSong, test_song};
+use serde_json::{Value as Json, json};
+use song::{By, Id, Kind, Part, Step, Value, Who};
+use stage::Ask;
+use time::Ticks;
+use tools::{Call, Refusal, edit, look};
+
+struct Desk {
+    song: OpenSong,
+}
+
+impl Desk {
+    fn new() -> Desk {
+        let song = OpenSong::new(test_song(1).unwrap(), Moves::Steps);
+        let mut desk = Desk { song };
+        desk.with_call(json!({}), look).unwrap();
+        desk
+    }
+
+    fn with_call<T>(
+        &mut self,
+        fields: Json,
+        tool: impl FnOnce(&mut Call) -> Result<T, Refusal>,
+    ) -> Result<T, String> {
+        let mut call = Call {
+            by: &Who::new("Juniper"),
+            name: "Juniper",
+            is_new: true,
+            fields: fields.as_object().unwrap(),
+            here: &[],
+            dawai: &mut self.song,
+        };
+        tool(&mut call).map_err(|no| no.to_string())
+    }
+
+    #[track_caller]
+    fn hears(&mut self, fields: Json) -> String {
+        let answer = self.with_call(fields, tools::hear).unwrap();
+        answer().unwrap_or_else(|no| panic!("{no}"))
+    }
+
+    #[track_caller]
+    fn sets(&mut self, to: &str, set: Json) {
+        let steps = json!({"steps": [{"set": {to: set}}]});
+        self.with_call(steps, edit).unwrap();
+    }
+}
+
+/// The line that begins with this name.
+#[track_caller]
+fn line<'a>(said: &'a str, name: &str) -> &'a str {
+    let begins = format!("{name}: ");
+    let mut lines = said.lines();
+    // The mix's line is `Together, as it leaves Master: …`. A clash's also begins with a track's name.
+    let mix = |line: &str| name == "Together" && line.starts_with(name);
+    let line = lines.find(|line| line.starts_with(&begins) || mix(line));
+    line.unwrap_or_else(|| panic!("no {name} in {said}"))
+}
+
+/// The number after this word.
+#[track_caller]
+fn number(line: &str, word: &str) -> f64 {
+    let (_, rest) = line
+        .split_once(word)
+        .unwrap_or_else(|| panic!("no {word} in {line}"));
+    let first = rest.split_whitespace().next().unwrap();
+    first.parse().unwrap_or_else(|_| panic!("{line}"))
+}
+
+#[test]
+fn turning_a_track_down_is_heard_by_as_much() {
+    let mut desk = Desk::new();
+    let bars = json!({"bars": "1-2"});
+    let before = desk.hears(bars.clone());
+    let [mix, bass] = ["Together", "Bass"].map(|name| line(&before, name).to_string());
+    assert!(line(&before, "Tune").contains(" notes "), "{before}");
+    let records = desk.song.stage().song().records();
+    let mut tracks = records.of(Kind::Track).map(|(id, _)| id);
+    let track = tracks.find(|id| records.name(*id) == Some("Bass"));
+    let level = records.own_node(track.unwrap(), Part::Level).unwrap();
+    drop(tracks);
+    desk.sets(&format!("{level}.level"), json!("-12 dB"));
+
+    let after = desk.hears(bars);
+    let quieter = line(&after, "Bass");
+    for word in ["loudness ", "peak "] {
+        let less = number(&bass, word) - number(quieter, word);
+        assert!((less - 12.0).abs() < 0.11, "{bass} and then {quieter}");
+    }
+    // Its sound is the same, only quieter. So is everything else.
+    let rest = |line: &str| line.split_once(", brightness ").unwrap().1.to_string();
+    assert_eq!(rest(&bass), rest(quieter));
+    assert_eq!(line(&before, "Tune"), line(&after, "Tune"));
+    assert_ne!(mix, line(&after, "Together"));
+}
+
+#[test]
+fn a_track_by_itself_is_all_there_is_together() {
+    let mut desk = Desk::new();
+    let said = desk.hears(json!({"bars": "1", "what": ["bass"]}));
+    assert!(said.contains(" of Bass after #"), "{said}");
+    let numbers = |line: &str| {
+        let all = line.split_once(": ").unwrap().1;
+        all.split(", ").take(5).collect::<Vec<_>>().join(", ")
+    };
+    // Master has only a limiter, and a bass by itself is far below that.
+    assert_eq!(
+        numbers(line(&said, "Together")),
+        numbers(line(&said, "Bass"))
+    );
+    let all = desk.hears(json!({"bars": "1"}));
+    assert_eq!(line(&all, "Bass"), line(&said, "Bass"));
+    assert_ne!(line(&all, "Together"), line(&said, "Together"));
+}
+
+#[test]
+fn silence_says_why() {
+    let mut desk = Desk::new();
+    let said = desk.hears(json!({"bars": "9"}));
+    assert_eq!(
+        line(&said, "Together"),
+        "Together, as it leaves Master: silent"
+    );
+    assert_eq!(
+        line(&said, "Bass"),
+        "Bass: silent. It has no clip in these bars"
+    );
+    let records = desk.song.stage().song().records();
+    let tracks = records.of(Kind::Track).map(|(id, _)| id);
+    let tracks: Vec<Id> = tracks.filter(|id| *id != Id::MAIN).collect();
+    let own = |track, part| records.own_node(track, part).unwrap();
+    let mute = own(tracks[0], Part::Mute);
+    let level = own(tracks[1], Part::Level);
+    let names = [0, 1].map(|n| records.name(tracks[n]).unwrap().to_string());
+    desk.sets(&format!("{mute}.mute"), json!("on"));
+    desk.sets(&format!("{level}.level"), json!("off"));
+    let said = desk.hears(json!({"bars": "1"}));
+    assert_eq!(
+        line(&said, &names[0]),
+        format!("{}: silent. It's muted", names[0])
+    );
+    let off = format!("{}: silent. Its level is off", names[1]);
+    assert_eq!(line(&said, &names[1]), off);
+}
+
+/// An edit that waits is in the numbers. What plays goes on as if nobody had listened.
+#[test]
+fn what_plays_is_the_same_whether_or_not_somebody_hears_the_song() {
+    let mut desks = [Desk::new(), Desk::new()];
+    let mut heard = desks.iter_mut().enumerate().map(|(n, desk)| {
+        let mut sound = vec![];
+        desk.song.play().unwrap();
+        let mut go_on = |desk: &mut Desk| {
+            let take = |piece: &[[f32; 2]]| sound.extend_from_slice(piece);
+            desk.song.go_on(30_000, take).unwrap();
+        };
+        go_on(desk);
+        let before = desk.hears(json!({"bars": "2"}));
+        desk.sets("bass/filter.cutoff", json!("200 Hz"));
+        if n == 0 {
+            let after = desk.hears(json!({"bars": "2"}));
+            assert!(
+                after
+                    .lines()
+                    .next()
+                    .unwrap()
+                    .ends_with(" hasn't landed yet, and is in it.")
+            );
+            assert_ne!(line(&after, "Bass"), line(&before, "Bass"));
+        }
+        go_on(desk);
+        sound
+    });
+    let [one, other] = [heard.next().unwrap(), heard.next().unwrap()];
+    assert!(one == other);
+    assert!(one[30_000..].iter().any(|x| x[0] != 0.0));
+}
+
+#[test]
+fn two_who_ask_at_once_both_get_an_answer() {
+    let mut desk = Desk::new();
+    let first = desk.with_call(json!({"bars": "1-2"}), tools::hear).unwrap();
+    let second = desk.with_call(json!({"bars": "1"}), tools::hear).unwrap();
+    let second = std::thread::spawn(move || second().unwrap());
+    let first = first().unwrap();
+    assert!(first.starts_with("Bars 1-2 of the song"));
+    assert!(second.join().unwrap().starts_with("Bar 1 of the song"));
+}
+
+#[test]
+fn one_note_through_a_track_is_heard_as_its_played() {
+    let mut desk = Desk::new();
+    let note = |velocity| json!({"what": ["bass"], "note": format!("C2 1 v{velocity}")});
+    let loud = desk.hears(note(127));
+    assert!(loud.starts_with("C2 for 1 beat at v127, through Bass alone, after #"));
+    assert!(loud.contains("\nIt's loudest "), "{loud}");
+    // Alone it's the same after the limiter as before it.
+    let numbers = |line: &str| line.split_once(": loudness ").unwrap().1.to_string();
+    assert_eq!(
+        numbers(line(&loud, "Bass")),
+        numbers(line(&loud, "Together"))
+    );
+    let soft = desk.hears(note(40));
+    let peak = |said: &str| number(line(said, "Bass"), "peak ");
+    assert!(peak(&loud) > peak(&soft) + 6.0, "{loud} and {soft}");
+
+    // A second longer once it's let go.
+    let records = desk.song.stage().song().records();
+    let mut nodes = records.of(Kind::Node).map(|(id, _)| id);
+    let first = nodes.find(|id| records.value(*id, "is") == Some("notes".into()));
+    let name = format!("{}.release", first.unwrap());
+    drop(nodes);
+    desk.sets(&name, json!("2 s"));
+    let rings = desk.hears(note(127));
+    let line = rings
+        .lines()
+        .find(|line| line.starts_with("It's loudest"))
+        .unwrap();
+    assert!(line.contains(" s after the note ends."), "{line}");
+}
+
+/// It's told which notes have one, and that automation isn't in what's heard.
+#[test]
+fn a_note_without_a_recording_says_so() {
+    let mut desk = Desk::new();
+    let kit = json!({"steps": [
+        {"add": "track", "name": "Kit"},
+        {"add": "node", "is": "notes", "name": "Hits", "to": "kit", "inside": [{"is": "sampler", "name": "Pads"}]}
+    ]});
+    desk.with_call(kit, edit).unwrap();
+    let e2 = json!({"what": ["kit"], "note": "E2 1"});
+    let said = desk.hears(e2.clone());
+    let none = "Kit: silent. Kit/Pads has no recordings at all";
+    assert_eq!(line(&said, "Kit"), none);
+    assert!(!said.contains("automation"));
+
+    let records = desk.song.stage().song().records();
+    let mut nodes = records.of(Kind::Node).map(|(id, _)| id);
+    let pads = nodes.find(|id| records.name(*id) == Some("Pads")).unwrap();
+    drop(nodes);
+    let mut steps = vec![];
+    desk.song.make_steps(|song| {
+        let sample = song.new_id(Kind::Sample);
+        let fields: [(&str, Value); 5] = [
+            ("name", "break".into()),
+            ("file", "break.wav".into()),
+            ("rate", 48_000i64.into()),
+            ("frames", 1_000i64.into()),
+            ("channels", 2i64.into()),
+        ];
+        steps.push(Step::make(sample, fields));
+        for (order, [low, high]) in [[36i64, 36], [50, 52]].into_iter().enumerate() {
+            let line = song.new_id(Kind::Entry);
+            let fields: [(&str, Value); 6] = [
+                ("in", pads.into()),
+                ("list", "samples".into()),
+                ("order", (order as f64).into()),
+                ("set.sample", sample.into()),
+                ("set.lowest", low.into()),
+                ("set.highest", high.into()),
+            ];
+            steps.push(Step::make(line, fields));
+        }
+        let level = song
+            .records()
+            .own_node(song.records().track_of(pads).unwrap(), Part::Level);
+        let curve = song.new_id(Kind::Curve);
+        let fields: [(&str, Value); 2] =
+            [("node", level.unwrap().into()), ("setting", "pan".into())];
+        steps.push(Step::make(curve, fields));
+        let fields: [(&str, Value); 4] = [
+            ("in", curve.into()),
+            ("at", time::Ticks(0).into()),
+            ("value", 50.0.into()),
+            ("then", "hold".into()),
+        ];
+        steps.push(Step::make(song.new_id(Kind::Point), fields));
+    });
+    let by = By::new(&Who::new("p1"), 0, 1);
+    desk.song.edit(steps, stage::Ask::person(by)).unwrap();
+    let said = desk.hears(e2);
+    let some = "Kit: silent. Kit/Pads has no recording for E2. It has some for C2 and D3 to E3";
+    assert_eq!(line(&said, "Kit"), some);
+    let left_out = "\n\nKit has automation, and it's left out here: each setting is as it's set. To hear it with that, use `bars`.\n\n";
+    assert!(said.contains(left_out), "{said}");
+    // It has one for this note, so that isn't why.
+    let said = desk.hears(json!({"what": ["kit"], "note": "C2 1"}));
+    assert!(line(&said, "Kit").starts_with("Kit: silent, and it isn't clear why."));
+    assert!(said.contains("\n\nThe recording \"break\" isn't loaded, so it's silent here.\n\n"));
+}
+
+impl Desk {
+    /// Only these notes: the bass plays C2 on every quarter note, and the tune the same on the third. Both go round every
+    /// four of them, for eight.
+    fn with_one_clash() -> Desk {
+        let mut desk = Desk::new();
+        let records = desk.song.stage().song().records();
+        let old = records.of(Kind::Note).map(|(id, _)| Step::Remove(id));
+        let mut steps: Vec<Step> = old.collect();
+        let clips = ["Bass", "Tune"].map(|name| {
+            let mut tracks = records.of(Kind::Track).map(|(id, _)| id);
+            let track = tracks.find(|id| records.name(*id) == Some(name)).unwrap();
+            records.naming_of(track, Kind::Clip).next().unwrap()
+        });
+        for (clip, quarters) in clips.into_iter().zip([&[0, 1, 2, 3][..], &[2]]) {
+            for &quarter in quarters {
+                let id = desk.song.make_steps(|song| song.new_id(Kind::Note));
+                let fields: [(&str, Value); 5] = [
+                    ("in", clip.into()),
+                    ("at", Ticks(quarter * 960).into()),
+                    ("len", Ticks(768).into()),
+                    ("pitch", 36i64.into()),
+                    ("vel", 100i64.into()),
+                ];
+                steps.push(Step::make(id, fields));
+            }
+        }
+        desk.does(steps);
+        desk
+    }
+
+    /// As a person would, so it lands at once.
+    #[track_caller]
+    fn does(&mut self, steps: Vec<Step>) {
+        let by = By::new(&Who::new("p1"), 0, 1);
+        self.song.edit(steps, Ask::person(by)).unwrap();
+    }
+}
+
+#[test]
+fn a_clash_is_told_at_its_bars_and_beats_and_is_gone_when_one_is_muted() {
+    let mut desk = Desk::with_one_clash();
+    let said = desk.hears(json!({"bars": "1-2"}));
+    let clash = line(&said, "Bass and Tune");
+    assert!(clash.contains(" at 1|3 to "), "{said}");
+    assert!(clash.contains(", 2|3 to "), "{said}");
+
+    let records = desk.song.stage().song().records();
+    let mut tracks = records.of(Kind::Track).map(|(id, _)| id);
+    let tune = tracks.find(|id| records.name(*id) == Some("Tune")).unwrap();
+    let mute = records.own_node(tune, Part::Mute).unwrap();
+    drop(tracks);
+    desk.sets(&format!("{mute}.mute"), json!("on"));
+    let said = desk.hears(json!({"bars": "1-2"}));
+    assert!(!said.contains("lash"), "{said}");
+}
+
+#[test]
+fn clashes_are_counted_in_the_songs_signature() {
+    let mut desk = Desk::with_one_clash();
+    let signature = Id::new(Kind::Signature, 2);
+    desk.does(vec![
+        Step::set(signature, "top", 7i64),
+        Step::set(signature, "bottom", 8i64),
+    ]);
+    // Three bars of 7/8 are ten quarter notes and a half.
+    let said = desk.hears(json!({"bars": "1-3"}));
+    let clash = line(&said, "Bass and Tune");
+    assert!(clash.contains(" at 1|5 to "), "{said}");
+    assert!(clash.contains(", 2|6 to "), "{said}");
+}
+
+#[test]
+fn clashes_are_placed_by_a_tempo_that_glides() {
+    let mut desk = Desk::with_one_clash();
+    let faster = desk.song.make_steps(|song| song.new_id(Kind::Tempo));
+    let fields: [(&str, Value); 3] = [
+        ("at", Ticks(8 * 960).into()),
+        ("bpm", 200.0.into()),
+        ("then", "hold".into()),
+    ];
+    desk.does(vec![
+        Step::set(Id::new(Kind::Tempo, 1), "then", "line"),
+        Step::make(faster, fields),
+    ]);
+    let said = desk.hears(json!({"bars": "1-2"}));
+    let clash = line(&said, "Bass and Tune");
+    assert!(clash.contains(" at 1|3 to "), "{said}");
+    assert!(clash.contains(", 2|3 to "), "{said}");
+}
+
+#[test]
+fn clashes_are_placed_by_a_tempo_that_still_waits_to_land() {
+    let mut desk = Desk::with_one_clash();
+    desk.song.play().unwrap();
+    desk.song.go_on(1_000, |_| {}).unwrap();
+    let faster = Step::set(Id::new(Kind::Tempo, 1), "bpm", 200.0);
+    let by = By::new(&Who::new("agent"), 0, 1);
+    let asked = desk.song.edit(vec![faster], Ask::agent(by)).unwrap();
+    assert!(asked.unwrap().landed.is_none(), "it waits for the next bar");
+    let said = desk.hears(json!({"bars": "1-2"}));
+    let clash = line(&said, "Bass and Tune");
+    assert!(clash.contains(" at 1|3 to "), "{said}");
+    assert!(clash.contains(", 2|3 to "), "{said}");
+}

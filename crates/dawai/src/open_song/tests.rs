@@ -33,7 +33,9 @@ fn matters(landed: &Landed) -> bool {
 /// How often each way of landing something had notes or points in it.
 type Counts = BTreeMap<&'static str, u64>;
 
-/// Enough to have tried everything, whichever seed they start from. With fewer, that's luck, so it isn't asked.
+/// From this many on, every way of landing something has to have been tried. Each session ends with a recording that a note waits
+/// for, because by luck alone that's in one of six. Now it lands a note in nine of ten, and an undo does in two of three. With
+/// fewer sessions it isn't asked.
 /// `checks/deep/song-open-random-sessions` runs many more.
 const FULL: u64 = 10;
 
@@ -115,6 +117,9 @@ fn session(seed: u64, counts: &mut Counts) {
             *counts.entry(way).or_default() += 1;
         }
     }
+    if waits_for_a_recording(&mut open).is_some_and(|landed| matters(&landed)) {
+        *counts.entry("a recording that's loaded").or_default() += 1;
+    }
     // And the player has all of it soon after the last.
     for _ in 0..20 {
         open.go_on(2_000, |_| {}).unwrap();
@@ -170,6 +175,32 @@ fn sessions(from: u64, usual: u64) {
             assert!(counts.contains_key(way), "nothing landed by {way}");
         }
     }
+}
+
+/// Changes a note together with a new recording, so that it only lands once that's loaded. Nothing if there's no note.
+fn waits_for_a_recording(open: &mut OpenSong) -> Option<Landed> {
+    let (note, vel) = {
+        let mut notes = open.stage.song().records().of(Kind::Note);
+        let (id, note) = notes.next()?;
+        (id, note.get("vel")?.whole()?)
+    };
+    let sample = open.make_steps(|song| song.new_id(Kind::Sample));
+    let fields: [(&str, Value); 5] = [
+        ("name", "Last".into()),
+        ("file", "last.wav".into()),
+        ("rate", 48_000i64.into()),
+        ("frames", 100i64.into()),
+        ("channels", 1i64.into()),
+    ];
+    let other = if vel == 3 { 4 } else { 3 };
+    let steps = vec![Step::make(sample, fields), Step::set(note, "vel", other)];
+    let asked = open.edit(steps, Ask::person(by())).unwrap()?;
+    assert_eq!(asked.landed, None, "it isn't loaded");
+    nothing_was_missed(open, "an edit that waits");
+    let landed = open.loaded(vec![("last.wav", RATE, vec![[0.1; 2]; 100])]);
+    nothing_was_missed(open, "a recording that's loaded");
+    everything_waits_its_turn(open);
+    landed
 }
 
 /// The first note and the last, which are in clips of their own: the translator keeps the notes of each clip.
@@ -340,7 +371,7 @@ fn quick_edits_never_queue_up_and_the_last_one_is_heard() {
     open.go_on(20_000, |piece| heard.extend_from_slice(piece))
         .unwrap();
     let mut whole = vec![];
-    let render = open.to_render().unwrap();
+    let render = open.to_render();
     render.run(|piece| whole.extend_from_slice(piece)).unwrap();
     // 100 pieces of 100 samples, and then 2,000.
     let pairs = heard.iter().zip(&whole[12_000..]).skip(10_000);

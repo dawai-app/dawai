@@ -1,18 +1,18 @@
 //! Takes something away, and says what went with it.
 use super::act::Act;
 use super::ends::goes_to;
-use super::from_draft;
 use super::step::{Fields, needed, only, with_article};
+use super::{Making, from_draft};
 use crate::Refusal;
 use crate::about::{counted, few, info, listed};
 use crate::look::values::Reading;
-use song::{Id, Kind, SongDraft, Step};
+use song::{Id, Kind, Step};
 
-pub fn remove(draft: &mut SongDraft, fields: &Fields) -> Result<Act, Refusal> {
+pub fn remove(draft: &mut Making, fields: &Fields) -> Result<Act, Refusal> {
     only(fields, "remove", &["remove"])?;
     let example = "Use {\"remove\": \"bass/filter\"}";
     let (id, says) = {
-        let reading = Reading::of(draft.records());
+        let reading = draft.reading();
         let names = &reading.names;
         let id = names.find(needed(fields, "remove", example)?)?.id;
         can_go(&reading, id)?;
@@ -88,13 +88,13 @@ fn with(reading: &Reading, id: Id) -> Vec<String> {
                 .map(|n| counted(n, noun)),
         );
     }
-    let curves = count(Kind::Curve);
-    if curves > 0 {
-        with.push(format!("the automation of {}", counted(curves, "setting")));
-    }
-    let players = count(Kind::Player);
-    if players > 0 {
-        with.push(counted(players, "player"));
-    }
+    with.extend(what_moved_it(count(Kind::Curve), count(Kind::Player)));
     with
+}
+
+/// `the automation of 2 settings`, `1 player`: what goes with a node because it only moves something there.
+pub fn what_moved_it(curves: usize, players: usize) -> Vec<String> {
+    let curves = (curves > 0).then(|| format!("the automation of {}", counted(curves, "setting")));
+    let players = (players > 0).then(|| counted(players, "player"));
+    curves.into_iter().chain(players).collect()
 }

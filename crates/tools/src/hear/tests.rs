@@ -1,0 +1,388 @@
+use super::*;
+use crate::test_song::{Small, small, who};
+use crate::{Dawai, Playback, Seen, Someone};
+use serde_json::{Value as Json, json};
+use song::{Kind, Part, Step, Who};
+use stage::{Ask, Asked, Refused, Stage};
+
+/// Plays the same tone everywhere, at once and without any other thread.
+struct Pretend {
+    song: Small,
+    was_asked: Option<ToHear>,
+    /// The pitches each track plays, or why nothing can be played.
+    plays: Result<Vec<Vec<i64>>, String>,
+    /// The first of these places is the final mix. They're silent.
+    silent: Vec<usize>,
+    /// It forgets to answer, as after a fault.
+    is_broken: bool,
+    is_loaded: bool,
+    /// These go wrong while it plays.
+    broken: Vec<Id>,
+}
+
+struct Tone {
+    left: usize,
+    pitches: Vec<Vec<i64>>,
+    silent: Vec<usize>,
+    pieces: Vec<Vec<[f32; 2]>>,
+    broken: Vec<Id>,
+    song: Records,
+}
+
+const LONG: usize = 24_000;
+
+impl Sound for Tone {
+    fn rate(&self) -> u32 {
+        48_000
+    }
+    fn samples(&self) -> usize {
+        LONG
+    }
+    fn piece(&mut self) -> Option<&[Vec<[f32; 2]>]> {
+        if self.left == 0 {
+            return None;
+        }
+        let from = LONG - self.left;
+        let tone = |i: usize| [((from + i) as f32 * 0.13).sin() * 0.5; 2];
+        let places = 0..=self.pitches.len();
+        self.pieces = places
+            .map(|place| match self.silent.contains(&place) {
+                true => vec![[0.0; 2]; 500],
+                false => (0..500).map(tone).collect(),
+            })
+            .collect();
+        self.left -= 500;
+        Some(&self.pieces)
+    }
+    fn still_sounding(&self) -> bool {
+        false
+    }
+    fn broken(&mut self) -> Vec<Id> {
+        self.broken.clone()
+    }
+    fn song(&self) -> &Records {
+        &self.song
+    }
+    fn pitches(&self) -> Vec<Vec<i64>> {
+        self.pitches.clone()
+    }
+}
+
+impl Dawai for Pretend {
+    fn stage(&self) -> &Stage {
+        &self.song.made.stage
+    }
+    fn playback(&self) -> Playback {
+        Playback {
+            is_playing: self.stage().is_playing(),
+            at: self.stage().now().song,
+        }
+    }
+    fn people(&self) -> Vec<Someone> {
+        vec![]
+    }
+    fn joins(&mut self, _: &Who, _: &str) {}
+    fn draft(&mut self, make: &mut dyn FnMut(&mut Song)) {
+        self.song.made.stage.make_steps(make)
+    }
+    fn edit(&mut self, steps: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused> {
+        self.song.made.stage.edit(steps, ask)
+    }
+    fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
+        self.song.made.stage.undo(number, ask)
+    }
+    fn is_loaded(&self, _: Id) -> bool {
+        self.is_loaded
+    }
+    fn render(&mut self, what: ToHear, listens: Listens) -> Result<(), String> {
+        self.was_asked = Some(what);
+        if self.is_broken {
+            return Ok(());
+        }
+        match self.plays.clone() {
+            Ok(pitches) => listens(Ok(&mut Tone {
+                left: LONG,
+                pitches,
+                silent: self.silent.clone(),
+                pieces: vec![],
+                broken: self.broken.clone(),
+                song: self.stage().song().records().clone(),
+            })),
+            Err(why) => listens(Err(why)),
+        }
+        Ok(())
+    }
+    fn take_seen(&mut self, _: &Who) -> Option<Seen> {
+        None
+    }
+    fn keep_seen(&mut self, _: &Who, _: Seen) {}
+}
+
+fn pretend() -> Pretend {
+    Pretend {
+        song: small(),
+        was_asked: None,
+        plays: Ok(vec![vec![36, 48, 43], vec![], vec![60]]),
+        silent: vec![],
+        is_broken: false,
+        is_loaded: true,
+        broken: vec![],
+    }
+}
+
+fn hears(dawai: &mut Pretend, fields: Json) -> Result<String, String> {
+    let mut call = Call {
+        by: &who("Juniper"),
+        name: "Juniper",
+        is_new: true,
+        fields: fields.as_object().unwrap(),
+        here: &[],
+        dawai,
+    };
+    let answer = hear(&mut call).map_err(|no| no.to_string())?;
+    answer().map_err(|no| no.to_string())
+}
+
+fn last(dawai: &Pretend) -> u64 {
+    let last = dawai.stage().song().since(0).next_back();
+    last.unwrap().number
+}
+
+#[test]
+fn the_whole_mix_and_every_track() {
+    let mut dawai = pretend();
+    dawai.silent = vec![2];
+    let said = hears(&mut dawai, json!({"bars": "2-3"})).unwrap();
+    let lines: Vec<&str> = said.lines().collect();
+    let first = format!("Bars 2-3 of the song after #{}.", last(&dawai));
+    assert_eq!(lines[0], first);
+    let numbers = "peak -6 dB, brightness 993 Hz, width 0 %, balance ";
+    assert!(
+        lines[1].starts_with("Together, as it leaves Master: loudness -"),
+        "{said}"
+    );
+    assert!(lines[1].contains(numbers), "{said}");
+    assert_eq!(lines[2..4], ["", "Each track by itself, after its level:"]);
+    assert!(lines[4].starts_with("Bass: loudness ") && lines[4].ends_with(", 3 notes C2 to C3"));
+    assert_eq!(lines[5], "Pads: silent. It has no clip in these bars");
+    assert!(lines[6].starts_with("Reverb: loudness ") && lines[6].ends_with(", 1 note C4"));
+    assert_eq!(lines[7..], ["", say::MEANS]);
+
+    let bar = |n: i64| Ticks::from_quarters(4.0 * (n - 1) as f64);
+    let Some(ToHear::Bars {
+        from,
+        to,
+        tracks,
+        only_these,
+    }) = dawai.was_asked
+    else {
+        panic!("it's bars");
+    };
+    assert_eq!((from, to), (bar(2), bar(4)));
+    assert_eq!((tracks.len(), only_these), (3, false));
+}
+
+#[test]
+fn a_reverb_doesnt_clash_with_what_goes_into_it() {
+    let mut dawai = pretend();
+    let said = hears(&mut dawai, json!({"bars": "2-3"})).unwrap();
+    let clashes: Vec<&str> = said.lines().skip(2).take(2).collect();
+    assert_eq!(clashes[0], "Clashes, the worst first:");
+    // The same tone everywhere. The sound is only as long as the first beat.
+    assert!(clashes[1].starts_with("Bass and Pads: "), "{said}");
+    assert!(clashes[1].contains(" dB, at 2|1 to 2|2"), "{said}");
+    assert!(!said.contains("and Reverb: "), "{said}");
+
+    // Pads and what they go into is one sound to compare.
+    let fields = json!({"bars": "2", "what": ["pads", "reverb"]});
+    dawai.plays = Ok(vec![vec![], vec![]]);
+    let said = hears(&mut dawai, fields).unwrap();
+    assert!(!said.contains("lash"), "{said}");
+}
+
+#[test]
+fn millions_of_bars_are_refused_before_anything_is_played() {
+    let mut dawai = pretend();
+    let said = hears(&mut dawai, json!({"bars": "1-9999999"})).unwrap_err();
+    assert_eq!(
+        said,
+        "That's more than hear can do at once. Ask for fewer bars, such as \"1-8\". If that's still too much, the answer says how many fit."
+    );
+    assert_eq!(dawai.was_asked, None);
+}
+
+#[test]
+fn some_tracks_are_heard_by_themselves() {
+    let mut dawai = pretend();
+    dawai.plays = Ok(vec![vec![], vec![]]);
+    let said = hears(&mut dawai, json!({"bars": "1", "what": ["pads", "bass"]})).unwrap();
+    let first = format!(
+        "Bar 1 of Pads and Bass after #{}. The other tracks played too, unheard.\n",
+        last(&dawai)
+    );
+    assert!(said.starts_with(&first), "{said}");
+    assert!(said.find("\nPads: ") < said.find("\nBass: ") && !said.contains("Reverb: "));
+    let Some(ToHear::Bars {
+        tracks, only_these, ..
+    }) = dawai.was_asked
+    else {
+        panic!("it's bars");
+    };
+    assert!(only_these);
+    assert_eq!(tracks[1], dawai.song.bass);
+}
+
+#[test]
+fn one_note_alone_through_a_track() {
+    let mut dawai = pretend();
+    dawai.plays = Ok(vec![vec![36]]);
+    let fields = json!({"what": ["bass"], "note": "C2 .5 v90"});
+    let said = hears(&mut dawai, fields.clone()).unwrap();
+    let lines: Vec<&str> = said.lines().collect();
+    let after = last(&dawai);
+    let first = format!("C2 for 0.5 beats at v90, through Bass alone, after #{after}.");
+    assert_eq!(lines[0], first);
+    assert!(lines[1].starts_with("Bass: loudness ") && lines[1].contains(", peak -6 dB, "));
+    assert!(lines[2].starts_with("Together, as it leaves Master: loudness "));
+    // Half a second of sound, and the note takes a quarter of one.
+    assert!(
+        lines[3].starts_with("It's loudest ") && lines[3].ends_with(" after the note ends."),
+        "{said}"
+    );
+    assert_eq!(lines[4..], ["", say::MEANS]);
+    let note = ToHear::Note {
+        track: dawai.song.bass,
+        pitch: 36,
+        velocity: 90,
+        long: Ticks::from_quarters(0.5),
+    };
+    assert_eq!(dawai.was_asked, Some(note));
+
+    dawai.silent = vec![0, 1];
+    let said = hears(&mut dawai, fields).unwrap();
+    let lines: Vec<&str> = said.lines().collect();
+    assert!(lines[1].starts_with("Bass: silent, and it isn't clear why."));
+    assert_eq!(lines[2], "Together, as it leaves Master: silent");
+    assert_eq!(lines[3..], ["", say::MEANS]);
+}
+
+#[test]
+fn what_waits_to_land_is_named() {
+    let mut dawai = pretend();
+    dawai.song.made.stage.play();
+    dawai.song.made.stage.play_to(36_000);
+    let level = dawai.song.made.own(dawai.song.bass, Part::Level);
+    let mut numbers = vec![];
+    for to in [-3.0, -6.0] {
+        let ask = Ask::agent(crate::test_song::by("Juniper"));
+        let steps = vec![Step::set(level, "set.level", to)];
+        numbers.push(dawai.edit(steps, ask).unwrap().unwrap().number);
+        let said = hears(&mut dawai, json!({"bars": "2"})).unwrap();
+        let first = said.lines().next().unwrap();
+        let waits = match numbers[..] {
+            [one] => format!("#{one} hasn't landed yet, and is in it."),
+            [one, two] => format!("#{one} and #{two} haven't landed yet, and are in it."),
+            _ => unreachable!(),
+        };
+        assert!(first.ends_with(&waits), "{first}");
+    }
+}
+
+#[test]
+fn a_recording_that_isnt_loaded_is_named() {
+    let mut dawai = pretend();
+    let made = &mut dawai.song.made;
+    let sampler = made.node(dawai.song.voice, "sampler", "Sampler");
+    let fields = [
+        ("name", "break".into()),
+        ("file", "break.wav".into()),
+        ("rate", 48_000i64.into()),
+        ("frames", 1_000i64.into()),
+        ("channels", 2i64.into()),
+    ];
+    let sample = made.make(Kind::Sample, fields);
+    made.set(sampler, "set.recording", sample, "Robin");
+    let said = |dawai: &mut Pretend| hears(dawai, json!({"bars": "1"})).unwrap();
+    assert!(!said(&mut dawai).contains("loaded"));
+    dawai.is_loaded = false;
+    let one = "\n\nThe recording \"break\" isn't loaded, so it's silent here.\n\n";
+    assert!(said(&mut dawai).contains(one));
+    // It isn't on the pads.
+    dawai.plays = Ok(vec![vec![]]);
+    let pads = hears(&mut dawai, json!({"bars": "1", "what": ["pads"]}));
+    assert!(!pads.unwrap().contains("loaded"));
+}
+
+#[test]
+fn whatever_goes_wrong_is_said() {
+    let mut dawai = pretend();
+    dawai.plays = Err("a node is missing".into());
+    let says = "dawai couldn't play that: a node is missing. Try other bars, or ask the person to look at dawai.";
+    assert_eq!(hears(&mut dawai, json!({"bars": "1"})), Err(says.into()));
+    dawai.is_broken = true;
+    let says = "dawai couldn't play that: there was a fault in dawai. Try other bars, or ask the person to look at dawai.";
+    assert_eq!(hears(&mut dawai, json!({"bars": "1"})), Err(says.into()));
+}
+
+#[test]
+fn too_long_says_how_many_bars_would_do() {
+    let ends: Vec<f64> = (1..=128).map(|bar| f64::from(bar) * 2.0).collect();
+    let says = |bars, fits| too_long(bars, &ends, fits).to_string();
+    assert_eq!(
+        says((1, 128), 81.0),
+        "Bars 1-128 would take too long. hear can do about 40 bars of this song at once. Use \"bars\": \"1-40\"."
+    );
+    assert_eq!(
+        says((17, 18), 0.5),
+        "Bars 17-18 would take too long. hear can do about 1 bar of this song at once. Use \"bars\": \"17\"."
+    );
+    // Never all that was asked for, whatever it's worked out from.
+    assert!(says((1, 4), 500.0).ends_with("\"1-3\"."));
+}
+
+#[test]
+fn a_node_that_breaks_on_the_way_is_named() {
+    let mut dawai = pretend();
+    dawai.broken = vec![dawai.song.voice];
+    dawai.silent = vec![1];
+    let name = {
+        let records = dawai.stage().song().records();
+        Names::new(records).name(dawai.song.voice)
+    };
+    for fields in [
+        json!({"bars": "1"}),
+        json!({"what": ["bass"], "note": "C2 1"}),
+    ] {
+        if fields.get("note").is_some() {
+            dawai.plays = Ok(vec![vec![36]]);
+        }
+        let said = hears(&mut dawai, fields).unwrap();
+        let silent = format!("\nBass: silent. {name} broke while this played\n");
+        assert!(said.contains(&silent), "{said}");
+        let once = format!("\n\n{name} broke while this played and was switched off");
+        assert_eq!(said.matches(&once).count(), 1, "{said}");
+    }
+}
+
+/// What's rendered has every edit in it, so the note is as long as it will be then.
+#[test]
+fn a_note_ends_by_the_tempo_that_waits_to_land() {
+    let mut dawai = pretend();
+    dawai.plays = Ok(vec![vec![36]]);
+    let records = dawai.stage().song().records();
+    let tempo = records.of(Kind::Tempo).next().unwrap().0;
+    let bpm = records.value(tempo, "bpm").unwrap().number().unwrap();
+    dawai.song.made.stage.play();
+    dawai.song.made.stage.play_to(36_000);
+    let ask = Ask::agent(crate::test_song::by("Juniper"));
+    let asked = dawai.edit(vec![Step::set(tempo, "bpm", bpm / 2.0)], ask);
+    assert_eq!(asked.unwrap().unwrap().landed, None);
+    // The pretend sound lasts half a second.
+    let beats = 0.25 / 60.0 * (bpm / 2.0);
+    let fields = json!({"what": ["bass"], "note": format!("C2 {beats}")});
+    let said = hears(&mut dawai, fields).unwrap();
+    assert!(
+        said.contains(" in, and rings for 250 ms after the note ends."),
+        "{said}"
+    );
+}

@@ -4,27 +4,42 @@ Read [plan/README.md](plan/README.md) first. The plan files are the decisions: w
 
 **Checks.** Going over a time limit is a failure.
 - **The builder** runs `./check quick` until it passes, uses the change once for real, and then opens the pull request.
-- **The reviewer** runs `./check full`, once, before merging.
+- **The reviewer** runs `./check full` before merging, by the steps below.
 - **The builder runs the full check first only if** the change touches `check` itself, or something that only the full check tries, such as a step in `checks/full`.
+
+**Enough is enough.** dawai is half built, so most faults can be mended after a merge.
+- **A change waits for one review, its yes and one full check,** and for nothing else. No long random runs or trials: the Tester runs those on main when there's room at night, and what they find becomes a ticket.
+- **Planted faults:** five at most, and only where a fault would go unnoticed or be hard to undo. None for screens, words or simple modules.
+- **A review** is one round, for what's really broken. The rest becomes a ticket, or the reviewer mends it. They build no model or trial of their own unless reading leaves a real doubt.
+- **Small finished changes go in together,** on one branch with one full check. If it fails, the one that broke it comes out.
+- **As careful as ever** with what could suddenly be loud, the song's file format, and other people's files.
 
 **Getting in.** Every change goes through a pull request. Its reviewer merges it, never its builder, and nobody pushes to main.
 
 **Before merging,** ask the coordinator for the merging turn, once the review is done, the yes is there, and only these steps are left. Merges go one at a time, so give the turn back when it's merged or can't be. The changelog worker doesn't need it.
 1. Bring the branch up to date with main.
-2. Run `./check full` on it. If that fails, it doesn't merge: give the turn back at once, and the builder fixes it outside the turn.
+2. Run `./check full` on it, here or [on GitHub](#the-full-check-on-github). If that fails, it doesn't merge: give the turn back at once, and the builder fixes it outside the turn.
 3. Check it has the yes it needs.
-4. `git fetch`, and look whether main moved during the check. If it did, start again from 1: GitHub won't refuse the merge for that.
+4. If the check ran on GitHub, see that it passed on exactly the commit you merge. Then `git fetch`, and look whether main moved during the check. A changelog line alone doesn't count. If main moved, start again from 1: GitHub won't refuse the merge for that.
 5. `gh pr merge <number> --squash --match-head-commit <the commit you checked>`.
 
 The pull request's title and description become the commit message, so keep them true to what's merging.
 
+### The full check on GitHub
+It's for when the Mac is busy: when it's free, run the check there, which takes about 2 minutes, and about 13 on GitHub. A reviewer starts it, once, when the branch is pushed and joined with main. The tester starts the long runs the same way, with `deep` for `full`. Nothing starts by itself.
+- **Start:** `gh api -X POST repos/dawai-app/dawai/actions/workflows/checks.yml/dispatches -f ref=<branch> -f 'inputs[level]=full'`
+- **Result,** looked up by the commit's full number and never by the branch: `gh api "repos/dawai-app/dawai/actions/runs?head_sha=<commit>" -q '.workflow_runs[] | [.id, .name, .status, .conclusion] | @tsv'`. Only `completed success` is a pass. `gh run watch` and `gh pr checks` don't work with our key.
+- **What it said:** `gh api repos/dawai-app/dawai/actions/runs/<id>/jobs` gives the job's id, and `gh api --allow-escape-sequences repos/dawai-app/dawai/actions/jobs/<job>/logs` its output.
+- **Stop:** `gh api -X POST repos/dawai-app/dawai/actions/runs/<id>/cancel`. A newer run for the same branch stops the older one by itself.
+- **When GitHub is down, or the month's free minutes (about 2,000) are used up,** run `./check full` on the Mac. Nobody switches on paying for more.
+
 **A yes** is a comment on the pull request, `Yes: chief-architect <commit>`. It lasts until the files it was for change again.
 - **The owner:** plan/product.md, plan/architecture.md, plan/agents.md and plan/design/.
-- **The chief architect:** the core, plan/core.md, plan/song-format.md, plan/tools.md, plan/node-files.md, `check`, `checks/parts.json`, the limits, `.aaw/` and every AGENTS.md, except those about the app's look.
+- **The chief architect:** the core, plan/core.md, plan/song-format.md, plan/tools.md, plan/node-files.md, `check`, `checks/parts.json`, the limits, `.aaw/`, `.github/` and every AGENTS.md, except those about the app's look.
 - **A designer:** the app's screens. The chief designer for anything shared, and any AGENTS.md about the app's look.
 - **The Tester:** Mac sound and the window.
 
-**CHANGELOG.md** is only edited by the changelog worker. Changing that alone needs no tests, review or yes, and doesn't count as main moving.
+**CHANGELOG.md** is only edited by the changelog worker. Changing that alone needs no tests, review or yes.
 
 **Tickets** are GitHub issues in this repository, and [the board](https://github.com/orgs/dawai-app/projects/1) shows them all.
 - Each epic is an issue labelled `epic`, owned by its lead. Its tickets are its sub-issues, which puts them on the board by themselves. Add a ticket with no epic by hand: `gh project item-add 1 --owner dawai-app --url <the ticket>`.

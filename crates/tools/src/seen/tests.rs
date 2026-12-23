@@ -173,3 +173,69 @@ fn an_undo_by_someone_else_is_news_too() {
         .edit(vec![Step::set(filter, CUTOFF, 90.0)], "me");
     assert_eq!(told.unseen(filter, CUTOFF), None);
 }
+
+/// A node stays when the slice it plays goes, but its setting is emptied.
+#[test]
+fn whoever_removes_a_slice_is_told_what_plays_it() {
+    let mut told = told();
+    let made = &mut told.song.made;
+    let sample = [
+        ("name", "break".into()),
+        ("file", "a.wav".into()),
+        ("rate", 48_000i64.into()),
+        ("frames", 1_000i64.into()),
+        ("channels", 2i64.into()),
+    ];
+    let sample = made.make(Kind::Sample, sample);
+    let slice = [
+        ("in", sample.into()),
+        ("list", "slices".into()),
+        ("set.at", 500i64.into()),
+    ];
+    let slice = made.make(Kind::Entry, slice);
+    let sampler = made.node(told.song.bass, "sampler", "Hit");
+    told.seen.has_listed_all(told.song.made.song());
+    let plays = told.song.made.set(sampler, "set.recording", slice, "Robin");
+    let song = told.song.made.song();
+    let unseen = told.seen.unseen_in(song, &who("me"), slice);
+    assert_eq!(unseen.map(|change| change.number), Some(plays));
+}
+
+#[test]
+fn what_was_forgotten_counts_as_seen_only_once_its_shown() {
+    let mut told = told();
+    let (filter, answer) = (told.song.filter, told.song.answer);
+    told.song.made.set(filter, "set.kind", "High", "me");
+    let old = told.song.made.set(filter, CUTOFF, 400.0, "Robin");
+    let name = told.song.made.set(answer, "name", "Hook", "Robin");
+    told.seen = Seen::forgotten(told.song.made.song());
+    // Nobody knows what of it would be news, and its own is its own.
+    assert!(told.news().is_empty());
+    assert_eq!(told.unseen(filter, "set.kind"), None);
+    let both = |told: &Told| (told.unseen(filter, CUTOFF), told.unseen(answer, "name"));
+    assert_eq!(both(&told), (Some(old), Some(name)));
+
+    // What's listed from now on says nothing about what was before.
+    let new = told.song.made.set(told.song.bass, "name", "Low", "Robin");
+    assert_eq!(told.news(), [new]);
+    told.seen.has_listed_all(told.song.made.song());
+    assert_eq!(told.unseen(told.song.bass, "name"), None);
+    assert_eq!(both(&told), (Some(old), Some(name)));
+
+    // One is shown whole, and the other only named. Neither says anything about the other one.
+    let shown = Shown {
+        records: vec![filter],
+        ..Shown::default()
+    };
+    told.seen.has_shown(told.song.made.song(), shown);
+    assert_eq!(both(&told), (None, Some(name)));
+    let song = told.song.made.song();
+    told.seen.has_named(song, answer, Some("name"), name);
+    assert_eq!(both(&told), (None, None));
+
+    // That stays so when more is listed, and a newer change is still a change.
+    let newer = told.song.made.set(answer, "name", "Riff", "Robin");
+    assert_eq!(both(&told), (None, Some(newer)));
+    told.seen.has_listed_all(told.song.made.song());
+    assert_eq!(both(&told), (None, None));
+}

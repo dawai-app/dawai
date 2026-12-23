@@ -41,6 +41,14 @@ impl Dawai for Pretend {
         self.song.made.stage.undo(number, ask)
     }
 
+    fn is_loaded(&self, _: song::Id) -> bool {
+        true
+    }
+
+    fn render(&mut self, _: crate::ToHear, _: crate::Listens) -> Result<(), String> {
+        Err("nothing is rendered here".into())
+    }
+
     fn take_seen(&mut self, _: &Who) -> Option<Seen> {
         None
     }
@@ -138,6 +146,7 @@ fn a_change_says_who_made_it_and_at_which_bar() {
     let call = Call {
         by: &me,
         name: "Juniper",
+        is_new: true,
         fields: &fields,
         here: &[],
         dawai: &mut dawai,

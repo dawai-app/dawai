@@ -4,7 +4,10 @@ use dawai::{Moves, OpenSong};
 use serde_json::{Value as Json, json};
 use song::{By, Id, Kind, Records, Song, Step, Value, Who};
 use stage::Ask;
-use tools::{Call, edit, find, look};
+use tools::{Call, edit, find, look, undo};
+
+#[path = "edits/slices.rs"]
+mod slices;
 
 struct Desk {
     song: OpenSong,
@@ -15,7 +18,9 @@ impl Desk {
         let song = OpenSong::new(Song::new(translator::nodes()), Moves::Steps);
         let mut desk = Desk { song };
         // Everything from before its first look counts as seen.
-        desk.call("Juniper", look, json!({})).unwrap();
+        for who in ["Juniper", "Robin"] {
+            desk.call(who, look, json!({})).unwrap();
+        }
         desk
     }
 
@@ -28,6 +33,7 @@ impl Desk {
         let mut call = Call {
             by: &Who::new(who),
             name: who,
+            is_new: true,
             fields: fields.as_object().unwrap(),
             here: &[],
             dawai: &mut self.song,
@@ -41,6 +47,28 @@ impl Desk {
         let reply = self.call("Juniper", edit, json!({"steps": steps}));
         let reply = reply.unwrap_or_else(|no| panic!("{no}"));
         no_ids(reply.split_once('\n').map_or("", |(_, rest)| rest))
+    }
+
+    /// What an undo of the last edit says, or of this one. Without its first line and the ids.
+    #[track_caller]
+    fn undoes(&mut self, change: Option<u64>) -> String {
+        let fields = change.map_or(json!({}), |number| json!({"change": number}));
+        let reply = self.call("Juniper", undo, fields);
+        let reply = no_ids(&reply.unwrap_or_else(|no| panic!("{no}")));
+        // Words for what's between nodes, which nobody has seen as places.
+        for place in ["Mute", "In", "Sound"] {
+            let is_one = |line: &str| {
+                let words = line.trim_start().split([' ', ',', ':', '.']);
+                line.contains(&format!(" {place} to ")) || words.last() == Some(place)
+            };
+            assert!(!reply.lines().any(is_one), "{reply}");
+        }
+        reply.split_once('\n').map_or("", |(_, rest)| rest).into()
+    }
+
+    fn newest(&self) -> u64 {
+        let song = self.song.stage().song();
+        song.since(0).next_back().unwrap().number
     }
 
     #[track_caller]
@@ -83,7 +111,7 @@ impl Desk {
 
     fn hears(&mut self) -> Vec<f32> {
         let mut sound = vec![];
-        let render = self.song.to_render().unwrap();
+        let render = self.song.to_render();
         let rendered = render.run(|piece| sound.extend(piece.iter().map(|[left, _]| *left)));
         assert_eq!(rendered.unwrap().off, []);
         sound
@@ -461,24 +489,20 @@ fn a_new_source_goes_where_all_that_is_left_goes() {
     assert_eq!(desk.goes("New"), ["Sum"]);
 }
 
-/// The macro is put in the song by hand: agents can't add one yet.
 #[test]
 fn a_macro_goes_with_its_connections_and_comes_back_with_them() {
     let mut desk = Desk::new();
     desk.does(bass());
-    let by = || Ask::person(By::new(&Who::new("p1"), 0, 1));
-    let energy = desk.song.make_steps(|song| song.new_id(Kind::Node));
-    let fields: [(&str, Value); 4] = [
-        ("in", Id::SONG.into()),
-        ("is", "macro".into()),
-        ("name", "Energy".into()),
-        ("on", true.into()),
-    ];
-    desk.song
-        .edit(vec![Step::make(energy, fields)], by())
-        .unwrap();
-    desk.call("Juniper", look, json!({})).unwrap();
-    desk.does(json!([{"connect": "energy", "to": "bass/filter.cutoff", "by": "+24 st"}]));
+    let says = desk.does(json!([{"add": "macro", "name": "Energy"}]));
+    let expected = "\
+Added the macro Energy
+Macros: Energy 0 %, moves nothing yet";
+    assert_eq!(says, expected);
+    let energy = desk.id(Kind::Node, "Energy");
+    let says =
+        desk.does(json!([{"connect": "energy", "to": "bass/filter.cutoff", "by": "+24 st"}]));
+    let last = "Energy is at 0 %, so it moves nothing until it's turned up";
+    assert_eq!(says.lines().last(), Some(last));
     let before = desk.records().clone();
     let says = desk.does(json!([{"remove": "energy"}]));
     assert!(
@@ -494,6 +518,59 @@ fn a_macro_goes_with_its_connections_and_comes_back_with_them() {
     let (newest, me) = (newest.number, By::new(&Who::new("Juniper"), 0, 1));
     desk.song.undo(newest, Ask::person(me)).unwrap();
     assert!(before == *desk.records());
+}
+
+/// An envelope, an LFO and a macro add up on one setting.
+#[test]
+fn a_synth_with_one_knob_for_its_bite() {
+    let steps = |bite: &str| {
+        json!([
+            {"add": "track", "name": "Lead"},
+            {"add": "node", "is": "notes", "name": "Voice", "to": "lead", "set": {"release": "200 ms"}, "inside": [
+                {"is": "saw", "name": "Low"},
+                {"is": "saw", "name": "High", "set": {"tune": "0.1 st"}},
+                {"is": "filter", "set": {"cutoff": "500 Hz"}},
+                {"is": "envelope"},
+                {"is": "lfo", "name": "Wobble", "set": {"cycle": "0.5 beats"}}]},
+            {"connect": "lead/envelope", "to": "lead/filter.cutoff", "by": "+36 st"},
+            {"connect": "lead/wobble", "to": "lead/filter.cutoff", "by": "+5 st"},
+            {"add": "macro", "name": "Bite"},
+            {"connect": "bite", "to": "lead/filter.cutoff", "by": "+24 st"},
+            {"set": {"bite": bite}},
+            {"add": "clip", "to": "lead", "name": "Tune", "at": "1|1", "loop": "1 bar", "for": "16 bars",
+             "notes": "1|1 C4 1 v100\n1|2.5 Eb4 .5 v90\n1|3 G4 2 v96"}
+        ])
+    };
+    let mut desk = Desk::new();
+    let says = desk.does(steps("40 %"));
+    let expected = "\
+Lead now:
+  Sound: Voice → level
+  In Voice: Low → Filter → out
+  In Voice: High → Filter
+  Envelope moves Lead/Filter.cutoff +36 st
+  Wobble moves Lead/Filter.cutoff +5 st
+Macros: Bite 40 %, moves Lead/Filter.cutoff +24 st";
+    assert!(says.contains("\nAdded the macro Bite\n"), "{says}");
+    assert!(says.ends_with(expected), "{says}");
+    // The knob is heard.
+    let mut turned_down = Desk::new();
+    turned_down.does(steps("0 %"));
+    assert!(desk.hears() != turned_down.hears());
+}
+
+/// The track goes, and with it what the macro moved. The macro itself stays.
+#[test]
+fn a_macro_that_lost_all_it_moved_is_said_to_move_nothing() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    desk.does(json!([
+        {"add": "macro", "name": "Energy"},
+        {"connect": "energy", "to": "bass/filter.cutoff", "by": "+24 st"},
+        {"set": {"energy": "50 %"}}
+    ]));
+    let says = desk.does(json!([{"remove": "bass"}]));
+    assert_eq!(says.lines().last(), Some("Energy moves nothing now"));
 }
 
 /// `look` and the replies call it Bass/Echo, so that's what an agent may write.
@@ -590,11 +667,6 @@ fn lists_are_set_whole() {
         let no = desk.refuses(json!([{"set": {"kit/sampler.samples": list}}]));
         assert!(no.starts_with(says), "{no}");
     }
-    let no = desk.refuses(json!([{"set": {"break.slices": "8 equal"}}]));
-    assert!(
-        no.starts_with("dawai can't cut a sample into slices yet. Use it whole"),
-        "{no}"
-    );
     let no = desk.refuses(json!([{"connect": "kit/low", "to": "kit/hits.release", "by": "x2"}]));
     assert!(no.starts_with("\"low\" is a row in Kit/Hits"), "{no}");
 }
@@ -643,7 +715,7 @@ fn what_is_refused_says_what_to_do() {
         ),
         (
             node(json!({"is": "reverb"})),
-            "There's no node called \"reverb\". You can add sources: grains, kick, noise, notes, sampler, saw. Effects: compressor, filter, gate, level, limiter, stutter. Controls: envelope, free_lfo, lfo",
+            "There's no node called \"reverb\". You can add sources: ",
         ),
         (
             node(json!({"is": "mute"})),
@@ -659,7 +731,19 @@ fn what_is_refused_says_what_to_do() {
         ),
         (
             node(json!({"is": "macro"})),
-            "A macro is for the whole song, not a track.",
+            "A macro is for the whole song, not a track. Use {\"add\": \"macro\", \"name\": \"Bite\"}",
+        ),
+        (
+            json!({"add": "macro"}),
+            "A new macro needs a name. Use {\"add\": \"macro\", \"name\": \"Bite\"}",
+        ),
+        (
+            json!({"add": "macro", "name": "bass"}),
+            "There's already a track called Bass. Use another name",
+        ),
+        (
+            json!({"add": "macro", "name": "Energy", "to": "bass"}),
+            "A macro is for the whole song, so it has no \"to\". Connect it in a later step: {\"connect\": \"energy\", \"to\": \"bass/filter.cutoff\", \"by\": \"+24 st\"}",
         ),
         (
             node(json!({"to": "bass/filter"})),
@@ -676,6 +760,18 @@ fn what_is_refused_says_what_to_do() {
         (
             node(json!({"name": "filter"})),
             "Bass already has a node called Filter. Use another name, or leave it out",
+        ),
+        (
+            node(json!({"name": "Out"})),
+            "\"Out\" already means where a track's sound leaves in dawai. Use another name, or leave it out and dawai picks one",
+        ),
+        (
+            node(json!({"name": "C4"})),
+            "\"C4\" looks like one of dawai's own ids, a letter and a number. Use another name, or leave it out and dawai picks one",
+        ),
+        (
+            json!({"add": "macro", "name": "Main"}),
+            "\"Main\" already means the final mix in dawai. Use another name. Nothing",
         ),
         (
             node(json!({"set": {"freq": 3}})),
@@ -746,8 +842,8 @@ fn what_is_refused_says_what_to_do() {
             "Bass/Slow is a control, so it moves a setting. Use \"to\": \"bass/filter.cutoff\"",
         ),
         (
-            connect("bass/saw", "bass/filter.resonance", json!("+5 %")),
-            "Bass/Saw is a sound, and can't move Bass/Filter.resonance. Use an LFO or an envelope. It can move cutoff",
+            connect("bass/saw", "drums/body.punch", json!("+5 st")),
+            "Bass/Saw is a sound, and can't move Drums/Body.punch. Use an LFO or an envelope. It can move tune and level",
         ),
         (
             connect("bass/envelope", "bass/voice.release", json!("x2")),
@@ -838,14 +934,6 @@ fn what_is_refused_says_what_to_do() {
             "dawai can't remove a song yet. An edit can",
         ),
         (
-            json!({"swap": "bass/filter", "is": "gate"}),
-            "dawai can't swap yet. Add the new one with \"after\": \"filter\", then remove Bass/Filter",
-        ),
-        (
-            json!({"swap": "bass/saw", "is": "kick"}),
-            "dawai can't swap yet. Remove Bass/Saw, then add",
-        ),
-        (
             json!({"move": "bass/line", "at": "9|1"}),
             "dawai can't move yet. Set where it starts: {\"set\": {\"bass/Line.at\": \"25|1\"}}",
         ),
@@ -920,13 +1008,14 @@ fn a_node_can_be_added_by_the_name_find_knows_it_by() {
     let listed = listed();
     assert!(!listed.is_empty());
     for node in stage::Found::every_node() {
-        if !listed.iter().any(|id| id == node.id) {
+        // A macro isn't added as a node.
+        if node.id == stage::MACRO || !listed.iter().any(|id| id == node.id) {
             continue;
         }
         let mut desk = Desk::new();
         desk.does(json!([
             {"add": "track", "name": "Bass"},
-            {"add": "node", "is": "notes", "name": "Voice", "to": "bass", "inside": [{"is": "saw", "name": "Tone"}]}
+            {"add": "node", "is": "notes", "name": "Voice", "to": "bass", "inside": [{"is": "saw", "name": "Buzz"}]}
         ]));
         // What follows notes goes in the box.
         let is_inside = node.takes_notes && !node.holds_nodes;
@@ -950,7 +1039,488 @@ fn find_lists_what_edit_can_add() {
     let all = all.strip_suffix(". Nothing was changed.").unwrap();
     let sorts = all.split(". ").map(|sort| sort.split_once(": ").unwrap().1);
     let mut can: Vec<&str> = sorts.flat_map(|sort| sort.split(", ")).collect();
+    // It's added to the song, and not as a node.
+    desk.does(json!([{"add": "macro", "name": "Bite"}]));
+    can.push("macro");
     listed.sort();
     can.sort();
     assert_eq!(listed, can);
+}
+
+/// On a track it's always written with its track, so it's an ordinary name there.
+#[test]
+fn a_node_and_a_clip_can_be_called_main() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    let says = desk.does(json!([
+        {"add": "node", "is": "saw", "name": "Main", "to": "bass/voice", "set": {"tune": "0.1 st"}},
+        {"set": {"bass/main.tune": "0.2 st"}},
+        {"add": "node", "is": "lfo", "name": "Wobble", "to": "bass/voice"},
+        {"connect": "bass/wobble", "to": "bass/main.tune", "by": "+1 st"},
+        {"add": "node", "is": "filter", "name": "Tone", "to": "bass/voice", "after": "main"}
+    ]));
+    assert!(says.contains("Bass/Main"), "{says}");
+    assert_eq!(desk.goes("Main"), ["Tone"]);
+    desk.does(json!([{"set": {"bass/line.name": "Main song"}}]));
+    let says = desk.does(json!([
+        {"set": {"bass/main.name": "Low"}},
+        {"set": {"bass/main song.name": "Main"}},
+        {"set": {"main.level": "-1 dB"}}
+    ]));
+    assert!(
+        says.contains("Main song is called Main now") && says.contains("Master.level"),
+        "{says}"
+    );
+    assert_eq!(desk.id(Kind::Clip, "Main").kind(), Kind::Clip);
+    desk.refuses(json!([{"set": {"bass.name": "Main"}}]));
+}
+
+/// An undo that changed where sound goes shows it as an edit does, and says nothing of each cable.
+#[test]
+fn an_undo_shows_where_everything_goes_now() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    desk.does(json!([{"add": "node", "is": "compressor", "to": "bass"}]));
+    let added = desk.newest();
+    let says = desk.undoes(None);
+    assert!(says.starts_with(&format!("undid #{added}: ")), "{says}");
+    assert!(
+        says.contains("\nBass now:\n  Sound: Voice → level\n"),
+        "{says}"
+    );
+    assert!(!says.contains("onnected"), "{says}");
+    // The same when it's brought back.
+    let says = desk.undoes(Some(desk.newest()));
+    assert!(
+        says.starts_with(&format!("brought back #{added}: ")),
+        "{says}"
+    );
+    assert!(
+        says.contains("\nBass now:\n  Sound: Voice → Compressor → level\n"),
+        "{says}"
+    );
+}
+
+/// A send is a node of its own, so that's told too, but nothing of each cable.
+#[test]
+fn an_undone_send_and_an_undone_connection_of_a_macro_are_gone_from_what_is_shown() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    desk.does(json!([
+        {"add": "track", "name": "Echo"},
+        {"add": "node", "is": "filter", "to": "echo"},
+        {"connect": "bass", "to": "echo", "by": "-12 dB"}
+    ]));
+    desk.does(json!([{"connect": "bass", "to": "echo", "by": "-6 dB", "tap": "before"}]));
+    desk.does(json!([{"disconnect": "bass", "from": "echo"}]));
+    let says = desk.undoes(None);
+    assert!(!says.contains("onnected"), "{says}");
+    let mut lines = says.lines().skip_while(|line| *line != "Bass now:");
+    assert_eq!(lines.next(), Some("Bass now:"), "{says}");
+    assert!(lines.any(|line| line.contains("Echo")), "{says}");
+    let says = desk.undoes(Some(desk.newest()));
+    assert!(!says.contains("onnected"), "{says}");
+    let mut lines = says.lines().skip_while(|line| *line != "Bass now:");
+    assert_eq!(lines.next(), Some("Bass now:"), "{says}");
+    assert!(!lines.any(|line| line.contains("Echo")), "{says}");
+
+    desk.does(json!([{"add": "macro", "name": "Energy"}]));
+    desk.does(json!([{"connect": "energy", "to": "bass/filter.cutoff", "by": "+24 st"}]));
+    let says = desk.undoes(None);
+    assert!(says.contains("\nBass now:\n"), "{says}");
+    assert!(
+        says.contains("\nMacros: Energy 0 %, moves nothing"),
+        "{says}"
+    );
+    assert!(!says.contains("+24 st"), "{says}");
+}
+
+/// What nobody would see from the tracks is said too, and an undo of values or notes ends where it did.
+#[test]
+fn an_undo_says_whats_worth_knowing_only_if_it_changed_what_goes_where() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    desk.does(kick());
+    // Its trigger is taken away, and what's undone is that it came back.
+    desk.does(json!([{"disconnect": "drums/kick", "from": "bass/compressor.trigger"}]));
+    desk.does(json!([{"connect": "drums/kick", "to": "bass/compressor.trigger"}]));
+    desk.does(json!([{"set": {"bass/filter.cutoff": "500 Hz"}}]));
+    let says = desk.undoes(None);
+    assert!(
+        says.ends_with("500 Hz → 300 Hz") && !says.contains("now:"),
+        "{says}"
+    );
+    let says = desk.undoes(None);
+    let line = "Bass/Compressor has no trigger now, so it follows its own sound";
+    assert!(says.lines().any(|one| one == line), "{says}");
+}
+
+/// How loud each bar is, at 120 bpm.
+fn bars(sound: &[f32]) -> Vec<f32> {
+    sound.chunks(48_000 * 2).map(rms).collect()
+}
+
+#[test]
+fn a_level_thats_drawn_is_heard_and_read_back_as_it_was_written() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    let points = "1|1 -48 dB line\n3|1 0 dB hold\n4|1 -48 dB line";
+    let says = desk.does(json!([{"curve": "bass.level", "are": points}]));
+    let line = "Bass.level in the song: 0 points → 3, with 3 added. It stays at -48 dB from 4|1 on";
+    assert_eq!(says, line);
+    let loud = bars(&desk.hears());
+    assert!(
+        loud[0] < loud[2] / 5.0 && loud[3] < loud[2] / 50.0,
+        "{loud:?}"
+    );
+    // What look shows is what edit takes.
+    let shown = desk.call("Juniper", look, json!({"at": ["bass.level"]}));
+    let shown = shown.unwrap().replace('\u{a0}', " ");
+    for point in points.lines() {
+        assert!(shown.contains(point), "{shown}");
+    }
+    let before = desk.records().clone();
+    let says = desk.does(json!([{"curve": "bass.level", "are": points}]));
+    assert!(says.starts_with("Bass.level had just those points in the song already"));
+    assert!(before == *desk.records());
+    // A point at the same time is the same point.
+    let id =
+        |desk: &Desk| -> Vec<Id> { desk.records().of(Kind::Point).map(|(id, _)| id).collect() };
+    let ids = id(&desk);
+    let says = desk.does(json!([
+        {"curve": "bass.level", "are": "1|1 -48 dB\n3|1 -6 dB hold\n4|1 -48 dB"}
+    ]));
+    assert!(says.contains(": 3 points → 3, with 1 changed."), "{says}");
+    assert_eq!(id(&desk), ids);
+    let says = desk.does(json!([{"curve": "bass.level", "are": "2|1 -6 dB"}]));
+    let says_set = desk.does(json!([{"set": {"bass.level": "-3 dB"}}]));
+    let end = "It's automated in the song, and those points are heard there instead. To change those, use `curve`";
+    assert!(says_set.ends_with(end), "{says_set}");
+    let line = "Bass.level in the song: 3 points → 1, with 1 added and 3 taken out. It's -6 dB all the way";
+    assert_eq!(says, line);
+    let says = desk.does(json!([{"curve": "bass.level", "are": ""}]));
+    assert!(
+        says.starts_with("Bass.level has no curve in the song any more. It's "),
+        "{says}"
+    );
+    assert_eq!(desk.records().of(Kind::Curve).count() + id(&desk).len(), 0);
+    let says = desk.does(json!([{"curve": "bass.level", "are": ""}]));
+    assert!(
+        says.starts_with("Bass.level had no curve in the song already. It's "),
+        "{says}"
+    );
+    // The lowest there is has a name of its own, and that's taken too.
+    desk.does(json!([{"curve": "bass.level", "are": "1|1 off\n3|1 0 dB"}]));
+    let shown = desk.call("Juniper", look, json!({"at": ["bass.level"]}));
+    assert!(shown.unwrap().contains("1|1 off"));
+}
+
+#[test]
+fn a_clip_has_a_curve_of_its_own_in_its_own_bars() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    desk.does(json!([{"add": "macro", "name": "Energy"}, {"curve": "energy", "are": "1|1 20 %"}]));
+    desk.does(json!([{"curve": "bass/filter.cutoff", "are": "1|1 400 Hz"}]));
+    let says = desk.does(json!([
+        {"curve": "bass/filter.cutoff", "in": "bass/line", "are": "1|1 200 Hz\n2|1 2 kHz\n3|1 200 Hz"}
+    ]));
+    let line = "Bass/Filter.cutoff in Bass/Line: 0 points → 3, with 3 added. It stays at 200 Hz from 3|1 on. 1 of them is after its loop ends. While Bass/Line plays, this is heard instead of the curve in the song";
+    assert_eq!(says, line);
+    let says = desk.does(json!([{"curve": "bass/filter.cutoff", "in": "bass/line", "are": ""}]));
+    let line = "Bass/Filter.cutoff has no curve in Bass/Line any more. While that plays, it follows its curve in the song";
+    assert_eq!(says, line);
+    // Nothing is between two choices, so without a word it holds.
+    desk.does(json!([{"curve": "bass/filter.kind", "are": "1|1 High\n2|1 Low"}]));
+    let points = desk.records().of(Kind::Point);
+    let holds = points.filter(|(_, point)| point.get("then").and_then(Value::text) == Some("hold"));
+    assert_eq!(holds.count(), 2);
+}
+
+#[test]
+fn a_curve_that_cant_be_drawn_says_why() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    desk.does(kick());
+    let curve = |are: &str| json!({"curve": "bass/filter.cutoff", "are": are});
+    for (step, says) in [
+        (
+            json!({"curve": "bass/filter.cutoff", "bars": "1-2", "are": "1|1 400 Hz"}),
+            "dawai can't replace only some bars of a curve yet. Leave \"bars\" out, and write all its points",
+        ),
+        (
+            json!({"curve": "bass/filter.cutoff"}),
+            "This doesn't say which points. Use {\"curve\": ",
+        ),
+        (curve("1|1"), "\"1|1\" has no value. Write one point a line"),
+        (
+            curve("1|1 line"),
+            "\"1|1 line\" has no value. Write one point a line",
+        ),
+        (curve("x 400 Hz"), "\"x\" isn't a place. Write bar|beat"),
+        (
+            curve("1|1 30 khz"),
+            "\"30 khz\" can't be Bass/Filter.cutoff. It can be from 20 Hz to 20",
+        ),
+        (
+            curve("1|1 400 Hz\n1 500 Hz"),
+            "\"1 500 Hz\": there's already a point there. Write one point for each time",
+        ),
+        (
+            json!({"curve": "bass/filter.kind", "are": "1|1 Low line"}),
+            "\"1|1 Low line\": Bass/Filter.kind has nothing in between, so it can't be a line",
+        ),
+        (
+            json!({"curve": "bass/filter", "are": ""}),
+            "Bass/Filter can't have a curve. These can: Bass/Filter.kind, Bass/Filter.cutoff and Bass/Filter.resonance",
+        ),
+        (
+            json!({"curve": "song.tempo", "are": "1|1 90"}),
+            "song.tempo can't have a curve. Only a setting of a node",
+        ),
+        (
+            json!({"curve": "bass/filter.cutoff", "in": "drums/four", "are": "1|1 400 Hz"}),
+            "Drums/Four is on Drums, and a clip's curve only moves what's on its own track, so not Bass/Filter.cutoff",
+        ),
+        (
+            json!({"curve": "bass/filter.cutoff", "in": "drums", "are": "1|1 400 Hz"}),
+            "Drums is a track. Use the name of a clip",
+        ),
+    ] {
+        let no = desk.refuses(json!([step]));
+        assert!(no.starts_with(says), "{no}");
+    }
+}
+
+/// A person's point is taken away only by an agent that knows about it.
+#[test]
+fn a_persons_point_isnt_replaced_without_a_word() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    desk.does(json!([{"curve": "bass.level", "are": "1|1 -6 dB\n3|1 0 dB"}]));
+    desk.call("Robin", look, json!({})).unwrap();
+    desk.call("Robin", look, json!({"at": ["bass.level"]}))
+        .unwrap();
+    let theirs =
+        json!({"steps": [{"curve": "bass.level", "are": "1|1 -6 dB\n2|1 -20 dB\n3|1 0 dB"}]});
+    desk.call("Robin", edit, theirs).unwrap();
+    let mine = json!([{"curve": "bass.level", "are": "1|1 -9 dB\n3|1 0 dB"}]);
+    let no = desk.refuses(mine.clone());
+    assert!(
+        no.starts_with("Someone else changed this") && no.contains("2|1 -20 dB"),
+        "{no}"
+    );
+    let says = desk.does(mine);
+    assert!(
+        says.contains("3 points → 2, with 1 taken out and 1 changed"),
+        "{says}"
+    );
+}
+
+#[test]
+fn a_node_that_is_swapped_keeps_what_fits_and_says_what_doesnt() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    desk.does(kick());
+    desk.does(json!([{"curve": "bass/compressor.ratio", "are": "1|1 2:1"}]));
+    let compressor = desk.id(Kind::Node, "Compressor");
+    let says = desk.does(json!([{"swap": "bass/compressor", "is": "gate", "name": "Chop"}]));
+    let first = says.lines().next().unwrap();
+    assert!(
+        first.starts_with("Bass/Compressor is a gate now, called Bass/Chop"),
+        "{says}"
+    );
+    assert!(first.contains("It couldn't keep "), "{says}");
+    assert!(first.contains("the curve of ratio in the song"), "{says}");
+    assert!(!says.contains("has no trigger now"), "{says}");
+    assert_eq!(desk.id(Kind::Node, "Chop"), compressor);
+    let records = desk.records();
+    assert_eq!(records.of(Kind::Curve).count(), 0);
+    let into_it = records.naming_of(compressor, Kind::Cable);
+    let triggers = into_it.filter(|id| records.value(*id, "into") == Some("trigger".into()));
+    assert_eq!(triggers.count(), 1);
+    // One that has no trigger can't follow the kick any more, and that's said once.
+    let says =
+        desk.does(json!([{"swap": "bass/chop", "is": "filter", "set": {"cutoff": "900 Hz"}}]));
+    assert!(says.contains("the trigger from Drums/Kick"), "{says}");
+    assert_eq!(says.matches("trigger").count(), 1, "{says}");
+    assert!(rms(&desk.hears()) > 0.01);
+    let before = desk.records().clone();
+    desk.does(json!([{"swap": "bass/saw", "is": "noise"}]));
+    desk.undoes(None);
+    assert!(before == *desk.records());
+}
+
+#[test]
+fn a_track_gets_another_instrument_and_keeps_its_effects() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    desk.does(json!([{"add": "node", "is": "filter", "name": "Tone", "to": "bass"}]));
+    let says = desk.does(json!([
+        {"swap": "bass", "is": "notes", "name": "Lead", "set": {"release": "90 ms"}, "inside": [{"is": "saw"}, {"is": "envelope"}]},
+        {"set": {"bass/tone.cutoff": "2000 Hz"}}
+    ]));
+    let line = "Bass has another instrument: Bass/Lead, a Notes box with Saw and Envelope in it. Gone with the old one: Bass/Voice";
+    assert_eq!(says.lines().next(), Some(line));
+    assert!(
+        says.contains("\nBass now:\n  Sound: Lead → Tone → level\n"),
+        "{says}"
+    );
+    assert!(rms(&desk.hears()) > 0.01);
+    let says = desk.does(json!([{"swap": "bass", "is": "kick"}]));
+    assert!(
+        says.starts_with(
+            "Bass has another instrument: Bass/Kick, in a new Notes box, Bass/Notes box. Gone"
+        ),
+        "{says}"
+    );
+}
+
+/// The new instrument has none of it, and nobody would hear why.
+#[test]
+fn another_instrument_says_what_the_old_one_moved_and_what_moved_it() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    desk.does(json!([
+        {"add": "node", "is": "filter", "name": "Tone", "to": "bass"},
+        {"add": "node", "is": "envelope", "name": "Shape", "to": "bass/voice"},
+        {"connect": "bass/shape", "to": "bass/tone.cutoff", "by": "+12 st"},
+        {"curve": "bass/saw.level", "are": "1|1 -12 dB\n5|1 -6 dB"},
+        {"curve": "bass/saw.tune", "are": "1|1 0 st\n2|1 1 st", "in": "bass/line"},
+        {"curve": "bass/tone.cutoff", "are": "1|1 400 Hz\n5|1 2 kHz"}
+    ]));
+    let says = desk
+        .does(json!([{"swap": "bass", "is": "notes", "name": "Lead", "inside": [{"is": "saw"}]}]));
+    let first = says.lines().next().unwrap();
+    assert!(
+        first.contains(
+            "Gone with the old one: Bass/Voice, and with it the automation of 2 settings. "
+        ),
+        "{says}"
+    );
+    assert!(
+        first.contains("Bass/Shape no longer moves Bass/Tone.cutoff"),
+        "{says}"
+    );
+    // The one on what stays is still there.
+    assert_eq!(desk.records().of(Kind::Curve).count(), 1);
+}
+
+#[test]
+fn a_swap_that_cant_be_says_what_to_do_instead() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    desk.does(json!([
+        {"add": "macro", "name": "Bite"},
+        {"add": "node", "is": "filter", "name": "Tone", "to": "bass"}
+    ]));
+    for (step, says) in [
+        (
+            json!({"swap": "bass/line", "is": "saw"}),
+            "Bass/Line isn't a node or a track",
+        ),
+        (
+            json!({"swap": "bass.level", "is": "saw"}),
+            "Bass.level isn't a node or a track",
+        ),
+        (
+            json!({"swap": "bite", "is": "lfo"}),
+            "Bite is a macro, and nothing else can take its place",
+        ),
+        (
+            json!({"swap": "bass/filter"}),
+            "A new node needs \"is\". You can add sources",
+        ),
+        (
+            json!({"swap": "bass/filter", "is": "saw"}),
+            "Bass/Filter is an effect, and a saw is a source. Use one of the same sort: compressor, drive, filter, gate",
+        ),
+        (
+            json!({"swap": "bass/voice", "is": "kick"}),
+            "Bass/Voice is a Notes box, so a kick can't take its place. Swap the track's whole instrument: {\"swap\": \"bass\", \"is\": \"kick\"}",
+        ),
+        (
+            json!({"swap": "bass/saw", "is": "notes"}),
+            "Bass/Saw isn't a Notes box, so a Notes box can't take its place",
+        ),
+        (
+            json!({"swap": "bass/filter", "is": "limiter"}),
+            "A limiter works on the whole sound, so it can't go in a Notes box. Remove Bass/Filter, and add the new one to \"bass\"",
+        ),
+        (
+            json!({"swap": "bass/filter", "is": "gate", "name": "Tone"}),
+            "Bass already has a node called Tone",
+        ),
+        (
+            json!({"swap": "bass/filter", "is": "gate", "inside": []}),
+            "\"inside\" is for swapping a track's whole instrument",
+        ),
+        (
+            json!({"swap": "bass", "is": "gate"}),
+            "A gate makes no sound by itself, so it can't be the instrument of Bass",
+        ),
+        (
+            json!({"swap": "bass", "is": "notes"}),
+            "An empty Notes box makes no sound. Say what goes in it",
+        ),
+        (
+            json!({"swap": "main", "is": "saw"}),
+            "Master has no instrument",
+        ),
+    ] {
+        let no = desk.refuses(json!([step]));
+        assert!(no.starts_with(says), "{no}");
+    }
+}
+
+/// What a person changed on it would go without a word.
+#[test]
+fn a_swap_that_takes_away_what_someone_else_did_is_refused_once() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    desk.call("Robin", look, json!({})).unwrap();
+    let theirs = json!({"steps": [{"set": {"bass/filter.resonance": "60 %"}}]});
+    desk.call("Robin", edit, theirs).unwrap();
+    let mine = json!([{"swap": "bass/filter", "is": "gate"}]);
+    let no = desk.refuses(mine.clone());
+    assert!(no.starts_with("Someone else changed this"), "{no}");
+    let says = desk.does(mine);
+    assert!(says.contains("resonance 60 %"), "{says}");
+}
+
+/// What dawai called it by its kind is called by its new kind. A name that someone chose stays.
+#[test]
+fn a_swapped_node_gets_a_name_that_fits_it() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    desk.does(json!([
+        {"add": "node", "is": "filter", "to": "bass"},
+        {"add": "node", "is": "filter", "name": "Filter sweep", "to": "bass"},
+        {"add": "node", "is": "gate", "to": "bass"}
+    ]));
+    let says = desk.does(json!([
+        {"swap": "bass/filter 2", "is": "gate"},
+        {"swap": "bass/filter sweep", "is": "gate"}
+    ]));
+    let begins = "Bass/Filter 2 is a gate now, called Bass/Gate 2";
+    assert!(says.starts_with(begins), "{says}");
+    assert!(says.contains("\nBass/Filter sweep is a gate now"), "{says}");
+    assert!(!says.contains("called Bass/Gate 3"), "{says}");
+}
+
+/// Something elsewhere hung on the old instrument. A trigger or a macro that goes with it would go without a word.
+#[test]
+fn another_instrument_says_what_lost_its_trigger_and_what_a_macro_no_longer_moves() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    desk.does(kick());
+    desk.does(json!([
+        {"add": "macro", "name": "Bite"},
+        {"connect": "bite", "to": "drums/body.tail", "by": "x2"},
+        {"connect": "bite", "to": "bass/filter.cutoff", "by": "+12 st"}
+    ]));
+    let says = desk.does(json!([{"swap": "drums", "is": "noise"}]));
+    let lost = ". Bite no longer moves Drums/Body.tail";
+    assert!(says.lines().next().unwrap().ends_with(lost), "{says}");
+    let line = "Bass/Compressor has no trigger now, so it follows its own sound";
+    assert!(says.lines().any(|one| one == line), "{says}");
 }

@@ -27,8 +27,12 @@ pub fn song_id(node: NodeId) -> Id {
     Id::new(kind, node.0 & Id::LAST_NUMBER)
 }
 
-/// What the engine calls the node that has everything that goes into a track's mute, for a cable that leaves from there. And
-/// what a copied cable to it is called, from the cable's own id.
+/// What the engine calls the node that has everything that goes into a track's mute, for a cable that leaves from there.
 pub(crate) fn beside_mute(of: Id) -> NodeId {
     NodeId(ADDED | of.number())
+}
+
+/// What the engine calls the copy of a cable that goes to such a node.
+pub(crate) fn copy_id(of: Id) -> CableId {
+    CableId(ADDED | of.number())
 }

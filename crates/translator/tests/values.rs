@@ -164,39 +164,130 @@ fn a_recording_is_played_as_the_song_says() {
     assert_eq!((short.sound.len(), short.loops), (5, None));
 }
 
+/// 1 ms of a recording at 48,000 samples a second.
+const MS: usize = 48;
+
+impl Break {
+    /// A longer recording, cut at these places, and the slices in that order.
+    fn cut<const N: usize>(places: [i64; N]) -> (Break, [song::Id; N]) {
+        let mut b = Break::new();
+        let more = [("root", 57.0.into()), ("beats", 4.0.into())];
+        b.sample = b.desk.sample("long.wav", counting(1000), &more);
+        let slices = b.cut_again(places);
+        (b, slices)
+    }
+
+    fn cut_again<const N: usize>(&mut self, places: [i64; N]) -> [song::Id; N] {
+        let cuts = self.desk.song.cut(self.sample, &places);
+        self.desk.edit(cuts);
+        let records = self.desk.song.records();
+        let slices: Vec<_> = records.naming_of(self.sample, Kind::Entry).collect();
+        places.map(|at| {
+            let here = |id: &&song::Id| records.value(**id, "set.at") == Some(at.into());
+            *slices.iter().find(here).unwrap()
+        })
+    }
+
+    fn slice(&mut self, slice: song::Id) -> Arc<Audio> {
+        if self.desk.song.records().value(self.line, "set.sample") != Some(slice.into()) {
+            self.desk.set(self.line, "set.sample", slice);
+        }
+        self.sound().unwrap()
+    }
+}
+
+/// It has this part of the recording, and its last `fades` samples go down to nothing in a straight line.
+#[track_caller]
+fn is_part(sound: &Audio, part: std::ops::Range<usize>, fades: usize) {
+    let whole = &counting(1000)[part];
+    assert_eq!(sound.sound.len(), whole.len());
+    let full = whole.len() - fades;
+    assert_eq!(sound.sound[..full], whole[..full]);
+    for i in 0..fades {
+        let left = 1.0 - (i + 1) as f32 / fades as f32;
+        for side in 0..2 {
+            let (is, wants) = (sound.sound[full + i][side], whole[full + i][side] * left);
+            assert!(
+                (is - wants).abs() < 1e-3,
+                "at {}: {is}, not {wants}",
+                full + i
+            );
+        }
+    }
+    assert_eq!(sound.sound.last(), Some(&[0.0; 2]));
+}
+
 #[test]
-fn a_slice_lasts_until_the_next_one() {
-    let mut b = Break::new();
+fn a_slice_lasts_until_the_next_one_and_fades_out_past_it() {
     // Not in the order they come in.
-    let cuts = b.desk.song.cut(b.sample, &[75, 25, 0]);
-    b.desk.edit(cuts);
-    let records = b.desk.song.records();
-    let slices: Vec<_> = records.naming_of(b.sample, Kind::Entry).collect();
-    let [first, middle, last] = [0, 25, 75].map(|at| {
-        let here = |id: &&song::Id| records.value(**id, "set.at") == Some(at.into());
-        *slices.iter().find(here).unwrap()
-    });
-    for (slice, part, long) in [
-        (first, 0..25, 1.0),
-        (middle, 25..75, 2.0),
-        (last, 75..100, 1.0),
+    let (mut b, [last, middle, first]) = Break::cut([750, 250, 0]);
+    // The last has nothing after it to run on into.
+    for (slice, part, beats) in [
+        (first, 0..250 + MS, 1.0),
+        (middle, 250..750 + MS, 2.0),
+        (last, 750..1000, 1.0),
     ] {
-        b.desk.set(b.line, "set.sample", slice);
-        let sound = b.sound().unwrap();
+        let sound = b.slice(slice);
+        // What it says about itself stays from cut to cut.
         assert_eq!(
             (sound.root, sound.beats, sound.loops),
-            (57.0, Some(long), None)
+            (57.0, Some(beats), None)
         );
-        assert_eq!(sound.sound[..], counting(100)[part]);
+        is_part(&sound, part, MS);
         assert!(Arc::ptr_eq(&sound, &b.sound().unwrap()), "it's kept");
     }
-    // Moving the next one makes this one longer.
-    b.desk.set(b.line, "set.sample", middle);
-    b.desk.set(last, "set.at", 80i64);
-    assert_eq!(b.sound().unwrap().sound.len(), 55);
-    // A file that's shorter than the song says plays as far as it goes.
-    b.desk.recordings.add("break.wav", RATE, counting(40));
-    assert_eq!(b.sound().unwrap().sound.len(), 15);
+}
+
+#[test]
+fn a_slice_is_made_again_only_when_its_end_moves() {
+    let (mut b, [first, middle, last]) = Break::cut([0, 250, 750]);
+    // Another node plays the first one all the time, so both are in every plan.
+    let holder = b.desk.track("Pad");
+    let grains = b.desk.node(holder, "grains", &[("sample", first.into())]);
+    let both = |b: &mut Break| {
+        let sound = b.slice(middle);
+        let plan = b.desk.plan();
+        let Some(Set::Sample(Some(other))) = setting(&plan, grains, "sample") else {
+            panic!("it's loaded");
+        };
+        (other.clone(), sound)
+    };
+    let (kept, was) = both(&mut b);
+    b.desk.set(last, "set.at", 800i64);
+    let (same, longer) = both(&mut b);
+    assert!(Arc::ptr_eq(&kept, &same));
+    assert!(!Arc::ptr_eq(&was, &longer));
+    is_part(&longer, 250..800 + MS, MS);
+    // With the last cut taken away, the middle one is the last.
+    b.cut_again([0, 250]);
+    let (same, longest) = both(&mut b);
+    assert!(Arc::ptr_eq(&kept, &same));
+    is_part(&longest, 250..1000, MS);
+}
+
+#[test]
+fn slices_shorter_than_their_fade_are_fine() {
+    // 0.2 ms apart, and the last is as short.
+    let (mut b, [first, short, long, last]) = Break::cut([0, 100, 110, 990]);
+    is_part(&b.slice(first), 0..100 + MS, MS);
+    is_part(&b.slice(short), 100..110 + MS, MS);
+    is_part(&b.slice(long), 110..1000, MS);
+    is_part(&b.slice(last), 990..1000, 10);
+}
+
+#[test]
+fn a_file_shorter_than_the_song_says_plays_as_far_as_it_goes() {
+    let (mut b, [_, middle, last]) = Break::cut([0, 250, 750]);
+    b.desk.recordings.add("long.wav", RATE, counting(400));
+    is_part(&b.slice(middle), 250..400, MS);
+    assert!(b.slice(last).sound.is_empty());
+}
+
+#[test]
+fn the_fade_is_1_ms_at_the_recordings_own_rate() {
+    let (mut b, [first, _]) = Break::cut([0, 500]);
+    b.desk.recordings.add("long.wav", 96_000, counting(1000));
+    is_part(&b.slice(first), 0..500 + 96, 96);
 }
 
 #[test]
@@ -243,7 +334,7 @@ fn the_song_is_told_about_every_node() {
 
     let cutoff = about(get("filter"), "cutoff");
     assert_eq!(cutoff.start, Some(1000.0.into()));
-    assert!(cutoff.fast && !about(get("filter"), "resonance").fast);
+    assert!(cutoff.fast && !about(get("compressor"), "ratio").fast);
     assert_eq!(cutoff.written.write(400.0), "400 Hz");
     assert_eq!(cutoff.amount_written.write(7.0), "+7 st");
     assert_eq!(about(get("sampler"), "tune").written.write(-3.0), "-3 st");

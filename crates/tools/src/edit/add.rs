@@ -1,17 +1,19 @@
-//! Adds a track or a node. The song's own draft joins the sound up; here are the words around that.
+//! Adds a track, a node or a macro. The song's own draft joins the sound up; here are the words around that.
 use super::act::set_all;
 use super::step::{Fields, maybe, only, with_article};
-use super::{from_draft, lists, values};
+use super::{Making, from_draft, lists, values};
 use crate::Refusal;
 use crate::about::{capital, few, info, inside, kind_name, shown_name, track_of};
 use crate::look::values::Reading;
 use crate::names::{Of, Thing};
 use crate::places::plain;
 use serde_json::{Map, Value as Json};
-use song::{AddNode, AddTrack, Id, Kind, NodeInfo, Part, Place, Records, SongDraft};
+use song::{AddNode, AddTrack, Id, Kind, NodeInfo, Part, Place, Records};
 use stage::{Found, MACRO};
 
-pub fn track(draft: &mut SongDraft, fields: &Fields) -> Result<String, Refusal> {
+const NEW_MACRO: &str = "Use {\"add\": \"macro\", \"name\": \"Bite\"}";
+
+pub fn track(draft: &mut Making, fields: &Fields) -> Result<String, Refusal> {
     if is_given(fields, "sound") {
         let wrong = "dawai has no ready-made sounds yet";
         let fix = "Leave \"sound\" out, and add a Notes box with a source in it";
@@ -22,15 +24,43 @@ pub fn track(draft: &mut SongDraft, fields: &Fields) -> Result<String, Refusal> 
         let fix = "Use {\"add\": \"track\", \"name\": \"Bass\"}";
         return Err(Refusal::new("A new track needs a name", fix));
     };
-    let reading = Reading::of(draft.records());
+    let reading = draft.reading();
     reading.names.can_call(None, None, name)?;
     let add = AddTrack {
         name: name.trim().into(),
         ..AddTrack::default()
     };
     let track = from_draft(draft, |draft| draft.add_track(add))?;
-    let names = Reading::of(draft.records()).names;
+    let names = draft.reading().names;
     Ok(format!("Added the track {}", names.with_id(track)))
+}
+
+/// One knob for the whole song. It's a node, but on no track, and it moves nothing until it's connected.
+pub fn a_macro(draft: &mut Making, fields: &Fields) -> Result<String, Refusal> {
+    if is_given(fields, "to") {
+        let name = maybe(fields, "name")?.map_or("bite".into(), plain);
+        let wrong = "A macro is for the whole song, so it has no \"to\"";
+        let fix = format!(
+            "Connect it in a later step: {{\"connect\": \"{name}\", \"to\": \"bass/filter.cutoff\", \"by\": \"+24 st\"}}"
+        );
+        return Err(Refusal::new(wrong, fix));
+    }
+    only(fields, "add", &["add", "name"])?;
+    let Some(name) = maybe(fields, "name")? else {
+        return Err(Refusal::new("A new macro needs a name", NEW_MACRO));
+    };
+    let reading = draft.reading();
+    reading.names.can_call(None, None, name)?;
+    let add = AddNode {
+        place: Place::In(Id::SONG),
+        is: MACRO.into(),
+        name: name.trim().into(),
+        box_name: String::new(),
+        set: vec![],
+    };
+    let added = from_draft(draft, |draft| draft.add_node(add))?;
+    let names = draft.reading().names;
+    Ok(format!("Added the macro {}", names.with_id(added.node)))
 }
 
 fn is_given(fields: &Fields, name: &str) -> bool {
@@ -53,8 +83,8 @@ pub fn role(info: &NodeInfo) -> Role {
     }
 }
 
-/// `sources: grains, kick and saw. Effects: …`: everything an agent can put on a track.
-fn can_add(records: &Records) -> String {
+/// `grains, kick, saw`: everything of one sort that an agent can put on a track.
+pub fn all_that_are(records: &Records, wanted: Role) -> String {
     let nodes = records.nodes();
     let own = |info: &NodeInfo| {
         let part = nodes.part(info.id);
@@ -64,20 +94,25 @@ fn can_add(records: &Records) -> String {
     let all = all.filter(|info| !own(info) && !info.only_sends_on && info.id != MACRO);
     let mut all: Vec<&NodeInfo> = all.collect();
     all.sort_by_key(|info| info.id);
-    let of = |wanted| {
-        let some = all.iter().filter(|info| role(info) == wanted);
-        some.map(|info| info.id).collect::<Vec<_>>().join(", ")
-    };
+    let some = all.iter().filter(|info| role(info) == wanted);
+    some.map(|info| info.id).collect::<Vec<_>>().join(", ")
+}
+
+fn can_add(records: &Records) -> String {
     format!(
         "You can add sources: {}. Effects: {}. Controls: {}",
-        of(Role::Source),
-        of(Role::Effect),
-        of(Role::Control)
+        all_that_are(records, Role::Source),
+        all_that_are(records, Role::Effect),
+        all_that_are(records, Role::Control)
     )
 }
 
 /// The node that `is` means, if an agent can add it.
-fn kind_of<'a>(records: &'a Records, is: Option<&str>, on: &str) -> Result<&'a NodeInfo, Refusal> {
+pub fn kind_of<'a>(
+    records: &'a Records,
+    is: Option<&str>,
+    on: &str,
+) -> Result<&'a NodeInfo, Refusal> {
     let Some(is) = is else {
         return Err(Refusal::new("A new node needs \"is\"", can_add(records)));
     };
@@ -97,10 +132,7 @@ fn kind_of<'a>(records: &'a Records, is: Option<&str>, on: &str) -> Result<&'a N
     };
     if info.id == MACRO {
         let wrong = "A macro is for the whole song, not a track";
-        return Err(Refusal::new(
-            wrong,
-            "dawai can't add one yet, so use an LFO or an envelope, or connect a macro that's in the song",
-        ));
+        return Err(Refusal::new(wrong, NEW_MACRO));
     }
     if info.only_sends_on {
         let wrong = format!("A {} is made by connecting", info.id);
@@ -172,7 +204,9 @@ fn node_after(reading: &Reading, holder: Id, after: &str) -> Result<Id, Refusal>
     if let Some(node) = own.and_then(|part| song.own_node(track, part)) {
         return Ok(node);
     }
+    // `main` and `song` are words as well as ids, and neither is a node, so here they can only be names.
     let id = plain(after).parse::<Id>().ok();
+    let id = id.filter(|id| id.kind() != Kind::Song && *id != Id::MAIN);
     let is_whole = after.contains('/') || id.is_some_and(|id| song.get(id).is_some());
     let found = match is_whole {
         true => reading.names.find(after)?.id,
@@ -281,14 +315,9 @@ struct New {
     around: Option<Id>,
 }
 
-fn one(
-    draft: &mut SongDraft,
-    fields: &Fields,
-    into: Id,
-    after: Option<&str>,
-) -> Result<New, Refusal> {
+fn one(draft: &mut Making, fields: &Fields, into: Id, after: Option<&str>) -> Result<New, Refusal> {
     let add = {
-        let reading = Reading::of(draft.records());
+        let reading = draft.reading();
         let names = &reading.names;
         let track = track_of(reading.song, into).unwrap_or(into);
         let kind = kind_of(reading.song, maybe(fields, "is")?, &names.name(track))?;
@@ -319,7 +348,7 @@ fn one(
 }
 
 /// The `set` of a new node: its settings and lists, by their names alone.
-fn settings(draft: &mut SongDraft, node: Id, set: &Json) -> Result<(), Refusal> {
+pub fn settings(draft: &mut Making, node: Id, set: &Json) -> Result<(), Refusal> {
     let Some(all) = set.as_object() else {
         let fix = "Use {\"cutoff\": \"400 Hz\"}";
         return Err(Refusal::new("\"set\" takes names and values", fix));
@@ -357,43 +386,30 @@ fn settings(draft: &mut SongDraft, node: Id, set: &Json) -> Result<(), Refusal> 
             lists::set(draft, node, list, to)?;
             continue;
         }
-        let fields = values::read(&Reading::of(draft.records()), thing, to)?;
+        let fields = values::read(&draft.reading(), thing, to)?;
         from_draft(draft, |draft| set_all(draft, node, &fields))?;
     }
     Ok(())
 }
 
-pub fn node(draft: &mut SongDraft, fields: &Fields) -> Result<String, Refusal> {
-    only(
-        fields,
-        "add",
-        &["add", "is", "to", "name", "after", "set", "inside"],
-    )?;
-    let (to, holds) = {
-        let reading = Reading::of(draft.records());
-        let to = maybe(fields, "to")?;
-        // What it is goes first: some never go on a track, so asking for one would mislead.
-        let kind = kind_of(reading.song, maybe(fields, "is")?, to.unwrap_or("bass"))?;
-        let Some(to) = to else {
-            let wrong = "A new node needs \"to\", a track or a Notes box";
-            return Err(Refusal::new(wrong, reading.names.the_tracks()));
-        };
-        (holder(&reading, to)?, kind.holds_nodes)
-    };
-    let none = vec![];
-    let within = match fields.get("inside") {
-        None | Some(Json::Null) => &none,
+/// What's to go in a new Notes box. Nothing else can have it.
+pub fn within(fields: &Fields, holds: bool) -> Result<Vec<Json>, Refusal> {
+    match fields.get("inside") {
+        None | Some(Json::Null) => Ok(vec![]),
         Some(_) if !holds => {
             let fix = "Use \"is\": \"notes\"";
-            return Err(Refusal::new("Only a Notes box can have \"inside\"", fix));
+            Err(Refusal::new("Only a Notes box can have \"inside\"", fix))
         }
-        Some(Json::Array(all)) => all,
+        Some(Json::Array(all)) => Ok(all.clone()),
         Some(_) => {
             let fix = "Use \"inside\": [{\"is\": \"saw\"}, {\"is\": \"filter\"}]";
-            return Err(Refusal::new("\"inside\" takes a list of nodes", fix));
+            Err(Refusal::new("\"inside\" takes a list of nodes", fix))
         }
-    };
-    let new = one(draft, fields, to, maybe(fields, "after")?)?;
+    }
+}
+
+/// Puts these in a box, one after the other.
+pub fn fill(draft: &mut Making, holder: Id, within: &[Json]) -> Result<Vec<Id>, Refusal> {
     let mut inside = vec![];
     for each in within {
         let none = Map::new();
@@ -405,9 +421,32 @@ pub fn node(draft: &mut SongDraft, fields: &Fields) -> Result<String, Refusal> {
             let wrong = format!("A node in \"inside\" has no \"{odd}\"");
             return Err(Refusal::new(wrong, "It has is, name and set"));
         }
-        inside.push(one(draft, each, new.node, None)?.node);
+        inside.push(one(draft, each, holder, None)?.node);
     }
-    let reading = Reading::of(draft.records());
+    Ok(inside)
+}
+
+pub fn node(draft: &mut Making, fields: &Fields) -> Result<String, Refusal> {
+    only(
+        fields,
+        "add",
+        &["add", "is", "to", "name", "after", "set", "inside"],
+    )?;
+    let (to, holds) = {
+        let reading = draft.reading();
+        let to = maybe(fields, "to")?;
+        // What it is goes first: some never go on a track, so asking for one would mislead.
+        let kind = kind_of(reading.song, maybe(fields, "is")?, to.unwrap_or("bass"))?;
+        let Some(to) = to else {
+            let wrong = "A new node needs \"to\", a track or a Notes box";
+            return Err(Refusal::new(wrong, reading.names.the_tracks()));
+        };
+        (holder(&reading, to)?, kind.holds_nodes)
+    };
+    let within = within(fields, holds)?;
+    let new = one(draft, fields, to, maybe(fields, "after")?)?;
+    let inside = fill(draft, new.node, &within)?;
+    let reading = draft.reading();
     let name = reading.names.with_id(new.node);
     Ok(match (new.around, holds, inside.is_empty()) {
         (Some(around), ..) => format!(

@@ -1,45 +1,170 @@
-//! Playing a song from start to end, as fast as it goes. [`OpenSong::to_render`](crate::OpenSong::to_render) makes one of
-//! these, and that's quick. The rest takes a while and can be done on any thread, so that whoever has the song can go on
-//! answering.
+//! Playing some of the song as fast as it goes, without a sound device. **It's the one render there is:** `dawai render`,
+//! what agents hear and what's turned into a recording all go through it.
+//!
+//! [`OpenSong`](crate::OpenSong) hands over a [`Render`], and that's quick, because it's only a copy of what's written. All
+//! the work is done elsewhere, usually by [`Renders`], so whoever has the song can go on answering.
 use crate::{Off, RATE};
-use engine::{Plan, Ready, Start};
+use ends::Ends;
+use engine::{Note, Ready, Start};
+use song::{Id, Kind, Part, Records, Step, Value};
 use sound_files::NewWav;
 use std::path::Path;
-use time::Ticks;
+use std::sync::mpsc::{Sender, channel};
+use std::thread;
+use time::{BarBeat, Seconds, Ticks, TimeMap};
+use translator::{Playing, Recordings, Translator, node_id, shut_all_but};
 
-/// How long it goes on after the last clip on the timeline, for what still rings.
-const TAIL: i64 = 2 * RATE as i64;
+mod ends;
+
+/// Some bars are played from the last bar line that's at least this long before them, and that part is thrown away. So
+/// echoes and held notes from before are in them.
+const RUN_IN: f64 = 4.0; // seconds
+
+/// How long what never goes quiet is listened to after the last clip of a song, and after a note.
+const SONG_RINGS: usize = 30 * RATE as usize;
+const NOTE_RINGS: usize = 10 * RATE as usize;
 
 /// A render that hasn't begun. It has all it needs, so what's done to the song from now on isn't in it.
 pub struct Render {
-    plan: Plan,
-    samples: usize,
+    pub(crate) song: Records,
+    pub(crate) recordings: Recordings,
+    pub(crate) what: What,
+}
+
+/// What's played, and what's listened to beside the final mix.
+#[derive(Clone, Debug, PartialEq)]
+pub enum What {
+    /// All of the timeline from its start, and on until what rings has died away: 2 to 30 seconds after the last clip.
+    Song,
+    /// From one place on the timeline to before another, as when a person presses Play a little before it. That's what a
+    /// render of the whole song has there too, except for what depends on where playing began: how far a Free LFO is in its
+    /// round, which noise there is outside a Notes box, and an echo from longer ago than the run-in.
+    Bars {
+        from: Ticks,
+        to: Ticks,
+        /// Each of these is handed over by itself too, after its level.
+        tracks: Vec<Id>,
+        /// Only these are in the final mix. The others play too, so that a bass still ducks, but nobody hears them. It's
+        /// refused if there are none.
+        only_these: bool,
+    },
+    /// One note by itself through one track and the final mix, from the start of the note until it has rung out: 2 to 10
+    /// seconds after it ends. Every setting is as it's set, because no automation belongs to it. The track is handed over by
+    /// itself too, after its level.
+    Note {
+        track: Id,
+        pitch: i64,
+        velocity: i64,
+        long: Ticks,
+    },
+}
+
+/// A render that's going on. It's asked for each next piece, so it can wait between two, or be dropped.
+pub struct Rendering {
+    song: Records,
+    engine: engine::Render,
+    notes: Vec<Vec<Note>>,
+    ends: Ends,
+    done: usize,
+    off: Vec<Off>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Rendered {
     pub samples: usize,
+    /// The song never went quiet after its last clip, so it was faded out after 30 seconds.
+    pub still_sounding: bool,
     pub off: Vec<Off>,
 }
 
 impl Render {
-    /// `end` is where the last clip ends.
-    pub(crate) fn new(plan: Plan, end: Ticks) -> Render {
-        let end = plan.time.seconds(end).nearest_sample(RATE.into());
-        Render {
-            plan,
-            samples: (end + TAIL) as usize,
+    /// Works out all that's needed to play it. This takes a while: do it away from the song.
+    pub fn begin(mut self) -> Result<Rendering, String> {
+        if let What::Note {
+            track,
+            pitch,
+            velocity,
+            long,
+        } = self.what
+        {
+            self.song = with_only(self.song, track, [pitch, velocity], long)?;
         }
+        let plan = Translator::default().plan(&self.song, &Playing::new(), &self.recordings)?;
+        let time = plan.time.clone();
+        let sample = |at: Ticks| time.seconds(at).nearest_sample(RATE.into());
+        let (begins, from, ends, tracks, only) = match self.what {
+            What::Song => {
+                let clips = sample(end(&self.song)) as usize;
+                (
+                    Ticks(0),
+                    Ticks(0),
+                    Ends::once_quiet(clips, SONG_RINGS),
+                    vec![],
+                    &[][..],
+                )
+            }
+            What::Bars {
+                from,
+                to,
+                ref tracks,
+                only_these,
+            } => {
+                if only_these && tracks.is_empty() {
+                    return Err("it isn't said which tracks to hear".into());
+                }
+                if from < Ticks(0) || to <= from {
+                    return Err("there's nothing between those two places".into());
+                }
+                let ends = Ends::At((sample(to) - sample(from)) as usize);
+                let places = tracks.iter().map(|&track| place(&self.song, track));
+                let places: Vec<_> = places.collect::<Result<_, _>>()?;
+                let only = if only_these { &tracks[..] } else { &[] };
+                (run_in(from, &time), from, ends, places, only)
+            }
+            What::Note {
+                ref track, long, ..
+            } => {
+                let ends = Ends::once_quiet(sample(long) as usize, NOTE_RINGS);
+                let places = vec![place(&self.song, *track)?];
+                (
+                    Ticks(0),
+                    Ticks(0),
+                    ends,
+                    places,
+                    std::slice::from_ref(track),
+                )
+            }
+        };
+        let to = match self.what {
+            What::Song | What::Note { .. } => Ticks(i64::MAX),
+            What::Bars { to, .. } => to,
+        };
+        let shut = shut_all_but(&self.song, only);
+        let ready = Ready::new(plan, RATE)?;
+        let notes = tracks
+            .iter()
+            .map(|(track, _)| ready.notes(*track, from, to));
+        let notes = notes.collect();
+        let places: Vec<_> = tracks.iter().map(|(_, out)| node_id(*out)).collect();
+        let mut engine = engine::Render::new(ready, Start::at(begins), &places, &shut)?;
+        engine.skip((sample(from) - sample(begins)) as usize);
+        Ok(Rendering {
+            song: self.song,
+            engine,
+            notes,
+            ends,
+            done: 0,
+            off: vec![],
+        })
     }
 
-    /// Plays all of it and hands over the sound in pieces.
-    pub fn run(self, take: impl FnMut(&[[f32; 2]])) -> Result<Rendered, String> {
-        let ready = Ready::new(self.plan, RATE)?;
-        let failed = engine::render(ready, Start::at(Ticks(0)), self.samples, take)?;
-        Ok(Rendered {
-            samples: self.samples,
-            off: failed.into_iter().map(Off::from).collect(),
-        })
+    /// Plays all of it and hands over the final mix in pieces.
+    pub fn run(self, mut take: impl FnMut(&[[f32; 2]])) -> Result<Rendered, String> {
+        let mut rendering = self.begin()?;
+        while let Some(pieces) = rendering.next() {
+            pieces.first().into_iter().for_each(|mix| take(mix));
+        }
+        Ok(rendering.finish())
     }
 
     /// The same, as a WAV. It refuses a file that's already there. `to` must be known to be ours: see
@@ -55,5 +180,155 @@ impl Render {
         })?;
         added.and_then(|()| wav.finish()).map_err(couldnt)?;
         Ok(rendered)
+    }
+}
+
+impl Rendering {
+    /// The next piece: the final mix, and then each track that was asked for, in that order. They're all from the same
+    /// moment and equally long. Nothing once it's over. It fades nothing, except the last
+    /// moment of what's [`still_sounding`](Rendered::still_sounding): whoever measures a piece cut out of a song does that.
+    #[allow(clippy::should_implement_trait)] // what it gives is lent
+    pub fn next(&mut self) -> Option<&[Vec<[f32; 2]>]> {
+        let left = self.ends.at() - self.done;
+        if left == 0 {
+            return None;
+        }
+        let pieces = self.engine.next(left);
+        self.ends.hears(self.done, pieces);
+        self.done += pieces.first().map_or(0, Vec::len);
+        Some(pieces)
+    }
+
+    /// How many samples it has given, and how many there are. That can become more while the whole song rings out.
+    pub fn how_far(&self) -> (usize, usize) {
+        (self.done, self.ends.at())
+    }
+
+    /// Whether something was still heard within the last 2 seconds, and it's stopped all the same.
+    pub fn still_sounding(&self) -> bool {
+        self.ends.is_cut()
+    }
+
+    /// The notes that each of those tracks plays in there. One that's held from before begins right at the start.
+    pub fn notes(&self) -> &[Vec<Note>] {
+        &self.notes
+    }
+
+    /// The song as it's played here.
+    pub fn song(&self) -> &Records {
+        &self.song
+    }
+
+    /// The nodes that were switched off on the way, because they went wrong.
+    pub fn off(&mut self) -> &[Off] {
+        let new = std::iter::from_fn(|| self.engine.failed());
+        self.off.extend(new.map(Off::from));
+        &self.off
+    }
+
+    /// How it went, up to where it is.
+    pub fn finish(mut self) -> Rendered {
+        Rendered {
+            off: self.off().to_vec(),
+            samples: self.done,
+            still_sounding: self.still_sounding(),
+        }
+    }
+}
+
+/// The song with nothing to play but this note, at its very start. Its automation goes too: at bar 1 it could hold a setting
+/// where nobody who asks for a note expects it.
+fn with_only(
+    song: Records,
+    track: Id,
+    [pitch, velocity]: [i64; 2],
+    long: Ticks,
+) -> Result<Records, String> {
+    let of = |kind| song.of(kind);
+    let clips = of(Kind::Clip).map(|(id, _)| id);
+    // What's automated in a clip goes with the clip.
+    let curves = of(Kind::Curve).filter(|(_, curve)| curve.get("in").is_none());
+    let gone = clips.chain(curves.map(|(id, _)| id));
+    let mut steps: Vec<Step> = gone.map(Step::Remove).collect();
+    let newest = song.iter().map(|(id, _)| id.number()).max();
+    let newest = newest.unwrap_or_default();
+    let clip = Id::new(Kind::Clip, newest + 1);
+    let fields: [(&str, Value); 6] = [
+        ("in", track.into()),
+        ("name", "Note".into()),
+        ("at", Ticks(0).into()),
+        ("for", long.into()),
+        ("loop", long.into()),
+        ("from", Ticks(0).into()),
+    ];
+    steps.push(Step::make(clip, fields));
+    let note: [(&str, Value); 5] = [
+        ("in", clip.into()),
+        ("at", Ticks(0).into()),
+        ("len", long.into()),
+        ("pitch", pitch.into()),
+        ("vel", velocity.into()),
+    ];
+    steps.push(Step::make(Id::new(Kind::Note, newest + 2), note));
+    let song = song.with(steps).map_err(|no| no.to_string())?;
+    song.check().map_err(|no| no.to_string())?;
+    Ok(song)
+}
+
+/// Where the last clip on the timeline ends.
+fn end(song: &Records) -> Ticks {
+    let ends = song.of(Kind::Clip).filter_map(|(_, clip)| {
+        let time = |field| clip.get(field).and_then(song::Value::time);
+        Some(Ticks(time("at")?.0 + time("for")?.0))
+    });
+    ends.max().unwrap_or_default()
+}
+
+/// Which of the plan's tracks this is, and the node where its sound leaves it.
+fn place(song: &Records, track: Id) -> Result<(usize, Id), String> {
+    let gone = || format!("{track} isn't a track in this song");
+    let mut tracks = song.of(Kind::Track).map(|(id, _)| id);
+    // The first is what's in the song itself.
+    let at = 1 + tracks.position(|id| id == track).ok_or_else(gone)?;
+    Ok((at, song.own_node(track, Part::Out).ok_or_else(gone)?))
+}
+
+/// The last bar line that's early enough, or the start of the song.
+fn run_in(from: Ticks, time: &TimeMap) -> Ticks {
+    let early = Seconds(time.seconds(from).0 - RUN_IN);
+    let early = Ticks(time.ticks_at_seconds(early).0.floor() as i64);
+    if early <= Ticks(0) {
+        return Ticks(0);
+    }
+    let bar = time.bar_beat(early).bar;
+    let line = time.ticks_at_bar_beat(BarBeat { bar, beat: 1.0 });
+    line.unwrap_or_default()
+}
+
+type Job = Box<dyn FnOnce() + Send>;
+
+/// The one thread that renders, one at a time and in the order they were asked for. It gives way to the sound. A clone asks
+/// the same one.
+#[derive(Clone)]
+pub struct Renders(Sender<Job>);
+
+impl Renders {
+    pub fn start() -> Result<Renders, String> {
+        let (ask, asked) = channel::<Job>();
+        let work = move || {
+            let _ = mac::gives_way(); // if it's refused it only gives way less
+            for job in asked {
+                // A fault in one is told to whoever asked for it, by nothing coming, and the next one goes on.
+                let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job));
+            }
+        };
+        let started = thread::Builder::new().name("renders".into()).spawn(work);
+        started.map_err(|e| format!("it couldn't start the thread that renders: {e}"))?;
+        Ok(Renders(ask))
+    }
+
+    /// Does this once everything asked before is done. It doesn't wait for it.
+    pub fn ask(&self, job: impl FnOnce() + Send + 'static) {
+        let _ = self.0.send(Box::new(job)); // it only ends with the last of these
     }
 }
