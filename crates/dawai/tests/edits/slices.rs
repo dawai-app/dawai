@@ -206,7 +206,13 @@ fn new_slices_are_there_from_the_next_step_on() {
     let id = desk.slices()[1].1.to_string();
     for (name, to, slice) in [
         ("kit/grains.recording", json!("break/1"), "Break/1"),
-        ("kit/grains.recording", json!("BREAK / 7"), "Break/7"),
+        // This name comes before the sample's own in the alphabet, and the others after it.
+        ("KIT/grains.recording", json!("BREAK / 7"), "Break/7"),
+        (
+            "KIT/sampler.samples",
+            json!([line("break/1", "C2")]),
+            "Break/1",
+        ),
         ("kit/grains.recording", json!(id), id.as_str()),
         (
             "kit/sampler.samples",

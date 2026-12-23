@@ -247,8 +247,8 @@ fn plays_on(reading: &Reading, node: Id, list: &str, line: Id) -> Option<String>
     })
 }
 
-/// Refuses a name of one of these samples' slices beside the cut itself. A step reads all its names first, so it would mean
-/// a slice from before the cut.
+/// Refuses a name of one of these samples' slices beside the cut itself: nobody could tell whether it's one from before the
+/// cut or after it.
 pub fn not_used_too(reading: &Reading, cut: &[Id], thing: Thing, to: &Json) -> Result<(), Refusal> {
     let Some(info) = info(reading.song, thing.id).filter(|_| !cut.is_empty()) else {
         return Ok(());
