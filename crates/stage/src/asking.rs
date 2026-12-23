@@ -79,6 +79,10 @@ impl Stage {
             if self.landing.forget(number, made, self.song.since(number)) {
                 self.queue.remove(&number);
                 self.note_landed([number, made]);
+                self.never_landed.extend([number, made]);
+                let oldest = self.queue.keys().next().copied();
+                let is_newer = |n: &u64| oldest.is_some_and(|oldest| *n > oldest);
+                self.never_landed.retain(is_newer);
             } else {
                 // The same thing was changed again in between, so they land together when it would have.
                 let undo = Item {
@@ -131,11 +135,7 @@ impl Stage {
     fn add_edit(&mut self, number: u64, ask: &Ask, clips: Vec<Id>, moment: Option<Ticks>) -> Asked {
         let now = self.now().running;
         let change = self.song.change(number).expect("it was just made");
-        let about = About {
-            song: self.song.records(),
-            sound: self.landing.sound(),
-            facts: &change.facts,
-        };
+        let about = About::new(self.song.records(), self.landing.sound(), &change.facts);
         let launched = |clip| {
             let mut cues = self.queue.values().filter(|item| item.cue.is_some());
             let mut playing = self.launched.values();

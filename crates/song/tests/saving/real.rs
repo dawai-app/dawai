@@ -1,6 +1,6 @@
 //! Songs in real folders, saved by the thread that does it in the program. Each test has a folder of its own.
 use crate::common::{all_nodes, by};
-use song::saving::{Opened, Saver, State, make, open};
+use song::saving::{Ending, Found, Opened, Saver, State, make, make_from, open};
 use song::*;
 use std::fs::{self, Permissions};
 use std::io::{BufRead, BufReader};
@@ -8,6 +8,7 @@ use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
 
 /// Only a fault takes this long.
@@ -74,6 +75,7 @@ fn a_song_is_saved_and_opened_again() {
         mut song,
         mut saver,
         notes,
+        ..
     } = make(&folder, all_nodes()).unwrap();
     assert_eq!(notes, Vec::<String>::new());
     let before = fs::read(folder.join("song.jsonl")).unwrap();
@@ -81,7 +83,7 @@ fn a_song_is_saved_and_opened_again() {
     saver.save(&song);
     let saved = State {
         saved: first,
-        trouble: None,
+        ..State::default()
     };
     assert_eq!(saver.wait(), saved);
     // It's in the history at once, and in the song's own file when it's closed.
@@ -96,6 +98,7 @@ fn a_song_is_saved_and_opened_again() {
         song: opened,
         saver,
         notes,
+        ..
     } = open(&folder, all_nodes()).unwrap();
     assert_eq!(notes, Vec::<String>::new());
     super::is_same(&song, &opened);
@@ -107,6 +110,57 @@ fn a_song_is_saved_and_opened_again() {
     drop(saver);
     let again = open(&folder, all_nodes()).unwrap();
     super::is_same(&song, &again.song);
+}
+
+/// It's all from before its history, in the folder too.
+#[test]
+fn a_song_made_before_its_saved_has_an_empty_history() {
+    let place = Place::new();
+    let mut made = Song::new(all_nodes());
+    let gone = made.new_id(Kind::Node);
+    let hand = || vec![super::make(gone, "in=main is=hand name=H on=yes")];
+    let first = made.edit(hand(), by("person")).unwrap().unwrap();
+    made.edit(vec![Step::Remove(gone)], by("person")).unwrap();
+    let last = rename(&mut made, "Made");
+    let next_id = made.clone().new_id(Kind::Note);
+
+    let is_as_made = |song: &Song| {
+        assert!(song.records().iter().eq(made.records().iter()));
+        assert_eq!(song.since(0).count(), 0);
+        assert_eq!(song.next_undo(&Who::new("person")), (None, None));
+        let mut song = song.clone();
+        for number in [first, last] {
+            let refusal = song.undo(number, by("person")).unwrap_err();
+            assert!(refusal.wrong.contains("too old"), "{refusal}");
+        }
+        let refusal = song.edit(hand(), by("person")).unwrap_err();
+        assert!(refusal.wrong.contains("used before"), "{refusal}");
+    };
+    let Opened {
+        mut song, saver, ..
+    } = make_from(&place.song(), made.clone()).unwrap();
+    is_as_made(&song);
+    assert_eq!(saver.state().saved, last);
+    assert_eq!(song.new_id(Kind::Note), next_id);
+    saver.close(&song).unwrap();
+
+    let Opened {
+        mut song,
+        saver,
+        notes,
+        ..
+    } = open(&place.song(), all_nodes()).unwrap();
+    assert_eq!(notes, Vec::<String>::new());
+    is_as_made(&song);
+    assert!(song.new_id(Kind::Note).number() > next_id.number());
+    // From here on it's like any other.
+    let theirs = rename(&mut song, "Theirs");
+    assert_eq!(theirs, last + 1);
+    saver.close(&song).unwrap();
+    let mut again = open(&place.song(), all_nodes()).unwrap().song;
+    super::is_same(&song, &again);
+    again.undo(theirs, by("person")).unwrap();
+    assert_eq!(again.records().name(Id::SONG), Some("Made"));
 }
 
 #[test]
@@ -199,18 +253,22 @@ fn a_folder_that_cant_be_written_to_still_opens() {
     drop(make(&folder, all_nodes()).unwrap());
     allow(&folder, 0o400, 0o500);
     if fs::write(folder.join("try"), "").is_ok() {
-        return; // it's run by someone who may write anywhere
+        println!("SKIPPED: whoever runs this may write anywhere, such as root");
+        return;
     }
     let mut opened = open(&folder, all_nodes()).unwrap();
     let trouble = opened.saver.state().trouble.expect("it says so");
-    assert!(trouble.contains("can't be saved"), "{trouble}");
+    assert!(trouble.contains("isn't allowed"), "{trouble}");
     // Nobody has to wait for that.
     for _ in 0..200_000 {
         opened.song.new_id(Kind::Note);
     }
     rename(&mut opened.song, "One");
     let why = opened.saver.close(&opened.song).unwrap_err();
-    assert!(why.contains("isn't saved"), "{why}");
+    assert!(
+        why.contains("isn't allowed") && !why.contains("open it again"),
+        "{why}"
+    );
     allow(&folder, 0o600, 0o700);
     assert_eq!(open(&folder, all_nodes()).unwrap().song.since(0).count(), 0);
 }
@@ -230,7 +288,10 @@ fn trouble_is_told_and_goes_away_by_itself() {
     rename(&mut song, "One");
     saver.save(&song);
     let trouble = saver.wait().trouble.expect("it says so");
-    assert!(trouble.contains("can't be saved"), "{trouble}");
+    assert!(
+        trouble.contains("isn't at") && trouble.contains("Put it back"),
+        "{trouble}"
+    );
     let last = rename(&mut song, "Two");
     saver.save(&song);
     fs::rename(&elsewhere, &folder).unwrap();
@@ -238,11 +299,30 @@ fn trouble_is_told_and_goes_away_by_itself() {
         state
             == State {
                 saved: last,
-                trouble: None,
+                ..State::default()
             }
     });
     drop(saver);
     super::is_same(&song, &open(&folder, all_nodes()).unwrap().song);
+}
+
+/// Only its history is taken away. The person has to know which file to put back.
+#[test]
+fn a_file_thats_gone_is_named() {
+    let place = Place::new();
+    let folder = place.song();
+    let mut made = make(&folder, all_nodes()).unwrap();
+    let [there, away] = [folder.join("history.jsonl"), place.0.join("away")];
+    fs::rename(&there, &away).unwrap();
+    let last = rename(&mut made.song, "One");
+    made.saver.save(&made.song);
+    let trouble = made.saver.wait().trouble.expect("it says so");
+    let said = "The file history.jsonl is gone from the song's folder. Put it back there, and dawai saves again by itself.";
+    assert_eq!(trouble, said);
+    fs::rename(&away, &there).unwrap();
+    until(&made.saver, "it's saved", |state| state.saved == last);
+    made.saver.close(&made.song).unwrap();
+    super::is_same(&made.song, &open(&folder, all_nodes()).unwrap().song);
 }
 
 /// Another song is put where ours was. It isn't ours to write in, and may be open somewhere else.
@@ -383,4 +463,103 @@ fn killing_it_loses_nothing_that_was_saved() {
         assert!(song.new_id(Kind::Note).number() > last[2], "{last:?}");
         song.records().check().unwrap();
     }
+}
+
+#[test]
+fn recordings_are_kept_in_the_folder() {
+    let place = Place::new();
+    let folder = place.song();
+    let opened = make(&folder, all_nodes()).unwrap();
+    let samples = opened.samples.clone();
+    let add = move || samples.add(&b"a take"[..], Ending::Flac).unwrap();
+    let file = std::thread::spawn(add).join().unwrap();
+    let path = folder.join("samples").join(&file);
+    let samples = opened.samples;
+    assert_eq!(samples.find(&file).unwrap(), Found::At(path.clone()));
+    assert_eq!(fs::read(&path).unwrap(), b"a take");
+    // Under any ending: it's the same recording.
+    let other = file.replace(".flac", ".wav");
+    assert_eq!(samples.find(&other).unwrap(), Found::At(path.clone()));
+    // A song can't ask for a file that isn't one of these.
+    for not in ["../song.jsonl", "song.jsonl", "", "x.wav"] {
+        assert_eq!(samples.find(not).unwrap(), Found::Missing);
+    }
+    fs::write(&path, "another").unwrap();
+    assert_eq!(samples.find(&file).unwrap(), Found::Changed);
+    fs::remove_file(&path).unwrap();
+    assert_eq!(samples.find(&file).unwrap(), Found::Missing);
+    assert!(!samples.put_back(&file, &b"another"[..]).unwrap());
+    assert!(samples.put_back(&file, &b"a take"[..]).unwrap());
+    assert_eq!(samples.find(&file).unwrap(), Found::At(path));
+    // Once the song is closed someone else may have it open.
+    drop(opened.saver);
+    let why = samples.add(&b"late"[..], Ending::Wav).unwrap_err();
+    assert!(why.to_string().contains("closed"), "{why}");
+}
+
+/// Otherwise a recording would go somewhere outside the song.
+#[test]
+fn a_link_isnt_a_folder_for_recordings() {
+    let place = Place::new();
+    let folder = place.song();
+    let opened = make(&folder, all_nodes()).unwrap();
+    let elsewhere = place.0.join("elsewhere");
+    fs::create_dir(&elsewhere).unwrap();
+    symlink(&elsewhere, folder.join("samples")).unwrap();
+    let added = opened.samples.add(&b"a take"[..], Ending::Wav);
+    let why = added.unwrap_err().to_string();
+    assert!(why.contains("is a link"), "{why}");
+    assert_eq!(names(&elsewhere), Vec::<String>::new());
+}
+
+fn make_pipe(at: &Path) {
+    let _ = fs::remove_file(at);
+    assert!(Command::new("mkfifo").arg(at).status().unwrap().success());
+}
+
+/// In a song from someone else, any of its files can be something that never answers. Then it's refused, and nothing waits.
+#[test]
+fn a_song_with_a_pipe_for_a_file_is_refused() {
+    for (name, says) in [
+        ("song.jsonl", "there's no song.jsonl in it"),
+        (
+            "numbers.json",
+            "numbers.json couldn't be read: it isn't a file",
+        ),
+        (
+            "history.jsonl",
+            "history.jsonl couldn't be read: it isn't a file",
+        ),
+        ("in-use", "in-use isn't a file"),
+    ] {
+        let place = Place::new();
+        let folder = place.song();
+        drop(make(&folder, all_nodes()).unwrap());
+        make_pipe(&folder.join(name));
+        // On a thread of its own, so that this test ends if it waits for ever.
+        let (tell, told) = channel();
+        std::thread::spawn(move || tell.send(open(&folder, all_nodes()).map(drop)));
+        let why = told.recv_timeout(Duration::from_secs(20));
+        let why = why.unwrap_or_else(|_| panic!("{name}: no answer"));
+        let why = why.unwrap_err();
+        assert!(why.ends_with(says), "{why}");
+    }
+}
+
+#[test]
+fn a_pipe_in_the_way_of_saving_is_taken_away() {
+    let place = Place::new();
+    let folder = place.song();
+    let Opened {
+        mut song, saver, ..
+    } = make(&folder, all_nodes()).unwrap();
+    make_pipe(&folder.join("song.jsonl.new"));
+    rename(&mut song, "One");
+    let (tell, told) = channel();
+    let closes = song.clone();
+    std::thread::spawn(move || tell.send(saver.close(&closes)));
+    let closed = told.recv_timeout(Duration::from_secs(20));
+    closed.expect("it waits for ever").unwrap();
+    let opened = open(&folder, all_nodes()).unwrap();
+    super::is_same(&song, &opened.song);
 }

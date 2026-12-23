@@ -47,8 +47,8 @@ The song is called All of it
   row Row 1 (r71)
 
 break (a11), a sample: a.wav, 1.500 s, 44100 Hz, 2 channels
-  slice 1 (i13) starts at frame 0
-  slice 2 (i12) starts at frame 44100
+  slice 1 (i13) starts at 0 seconds
+  slice 2 (i12) starts at 1 second
 
 Drums (t14): level -3 dB, pan 10 %, colour 5
   Sound: Kit (n50) → level
@@ -57,22 +57,22 @@ Drums (t14): level -3 dB, pan 10 %, colour 5
   Its sound triggers Bass/Squash
   Its notes have names: Kick C2, Snare D2
 
-Drums/Kit (n50), a notes: release 20 ms
+Drums/Kit (n50), Notes box: release 20 ms
   rows 1 (i55): name "Kick", note 36
   rows 2 (i54): name "Snare", note 38
 
-Drums/Hit (n51), a sampler in Kit: recording nothing now, break/2 once it lands (#15)
+Drums/Hit (n51), Sampler in Kit: recording nothing now, break/2 once it lands (#15)
 Bass (t23): level -3 dB, pan 10 %, goes to Group, colour 5
   Sound: Voice (n56) → Filter (n59) → Squash (n60, switched off) → level
   In Voice: Saw (n57) → out
   Sends to Hall at 0 dB: Bass/Hall.level, from before its level
   Connected to nothing: Spare (n64)
-Bass/Voice (n56), a notes: release 20 ms
-Bass/Filter (n59), a filter: kind Low, cutoff 700 Hz [automated in Bass/Line]
-Bass/Squash (n60), a compressor, switched off: amount 50 %. It's triggered by Drums
-Bass/Spare (n64), a saw: tune 0 st
-Bass/Hall (n65), a feed: level 0 dB
-Bass/Saw (n57), a saw in Voice: tune 0 st [Drums moves it, -7 st at full]
+Bass/Voice (n56), Notes box: release 20 ms
+Bass/Filter (n59), Filter: kind Low, cutoff 700 Hz [automated in Bass/Line]
+Bass/Squash (n60), Compressor, switched off: amount 50 %. It's triggered by Drums
+Bass/Spare (n64), Saw: tune 0 st
+Bass/Hall (n65), Feed: level 0 dB
+Bass/Saw (n57), Saw in Voice: tune 0 st [Drums moves it, -7 st at full]
 Bass/Long (c70), a clip on Bass at 5|1, for 7 bars. It goes round every 4 bars. It counts in 4/4. It has no notes
 
 Bass/Line (c72), a clip on Bass in Row 1, where clips can't be launched yet. It goes round every 4 bars. It counts in 7/8. 1 note starts after its loop ends, so nobody hears it. 5 notes:

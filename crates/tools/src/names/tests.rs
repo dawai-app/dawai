@@ -284,9 +284,13 @@ fn names_find_their_things(times: usize) {
     for _ in 0..times {
         let mut made = Made::new();
         let some = ["a", "A", "b", "t9", "x/y", "Level"];
+        let words = DAWAIS_WORDS.map(|(word, _)| word);
         let row = made.make(Kind::Row, [("name", "a".into()), ("order", 1.0.into())]);
         for n in 0..4 {
-            let mut name = || dice.pick(some).unwrap();
+            let mut name = || match dice.pick([true, false]) {
+                Some(true) => dice.pick(some).unwrap(),
+                _ => dice.pick(words).unwrap(),
+            };
             let track = made.track(name(), f64::from(n));
             for _ in 0..3 {
                 made.node(track, "filter", name());
@@ -361,4 +365,54 @@ fn main_is_the_final_mix_until_something_else_is_called_that() {
     assert!(refused(made, "master/main").starts_with("There's no \"main\" on Master"));
     let node = made.node(Id::MAIN, "filter", "Main");
     assert_eq!(found(made, "master/main"), node);
+}
+
+/// It's always written with its track, so it makes nothing unclear.
+#[test]
+fn whats_on_a_track_can_be_called_by_dawais_words() {
+    let mut song = small();
+    let made = &mut song.made;
+    let track = made.track("Strings", 4.0);
+    for (word, _) in DAWAIS_WORDS {
+        let node = made.node(track, "filter", word);
+        let names = Names::new(made.song().records());
+        let is_on_every_track = ["in", "out"].contains(&word);
+        let can = |on, is| names.can_call(is, on, word).is_ok();
+        // Not a second time on this track, but it can keep it.
+        assert!(!can(Some(track), None) && !can(None, None), "{word}");
+        assert_eq!(can(Some(track), Some(node)), !is_on_every_track, "{word}");
+        assert_eq!(can(Some(song.bass), None), !is_on_every_track, "{word}");
+        if !is_on_every_track {
+            assert_eq!(names.name(node), format!("Strings/{word}"));
+            assert_eq!(found(made, &format!("strings/{word}")), node);
+        }
+    }
+    assert_eq!(found(made, "main"), Id::MAIN);
+    assert_eq!(found(made, "song"), Id::SONG);
+}
+
+/// `song` finds free names too, for whoever puts an edit together there. Both have to give the same one.
+#[test]
+fn a_free_name_is_the_same_wherever_its_asked_for() {
+    let song = small();
+    let records = song.made.song().records();
+    let names = Names::new(records);
+    let mut taken = 0;
+    for (id, _) in records.of(Kind::Track) {
+        for (_, record) in records.iter() {
+            let Some(name) = record.get("name").and_then(|name| name.text()) else {
+                continue;
+            };
+            for name in [name.to_string(), name.to_uppercase(), format!(" {name}")] {
+                let free = names.free(id, &name);
+                taken += usize::from(free != name);
+                assert_eq!(records.free_name(id, &name), free, "{name} on {id}");
+            }
+        }
+        assert_eq!(
+            records.free_name(id, "Quite new"),
+            names.free(id, "Quite new")
+        );
+    }
+    assert!(taken > 10, "{taken}");
 }

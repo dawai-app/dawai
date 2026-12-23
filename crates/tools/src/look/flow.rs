@@ -15,6 +15,18 @@ pub struct Send {
 impl Reading<'_> {
     /// `Voices (n8) → Filter (n12) → level`. Sources that stand side by side are one line each, up to where they meet.
     pub fn flow(&self, holder: Id) -> Vec<String> {
+        self.flow_with(holder, true)
+    }
+
+    /// The same without ids, for a refusal: `The sound goes Voices → Filter → level`.
+    pub fn sound_goes(&self, holder: Id) -> String {
+        match &self.flow_with(holder, false)[..] {
+            [] => "No sound goes through it yet".into(),
+            lines => format!("The sound goes {}", lines.join(", and ")),
+        }
+    }
+
+    fn flow_with(&self, holder: Id, ids: bool) -> Vec<String> {
         let nodes: HashSet<Id> = inside(self.song, holder, Kind::Node).collect();
         let own = |part| self.song.own_node(holder, part);
         let arrives = self.arrives(holder);
@@ -67,7 +79,10 @@ impl Reading<'_> {
                 if own(Part::Level) == Some(id) {
                     return Some("level".into());
                 }
-                Some(self.node_in_flow(id))
+                Some(match ids {
+                    true => self.node_in_flow(id),
+                    false => shown_name(self.song, id),
+                })
             });
             let shown: Vec<String> = shown.chain(meets).collect();
             chains.push(shown.join(" → "));
@@ -121,13 +136,52 @@ impl Reading<'_> {
     }
 
     /// Whether another track's sound comes into this one.
-    fn arrives(&self, track: Id) -> bool {
+    pub fn arrives(&self, track: Id) -> bool {
         let mut cables = self.song.naming_of(track, Kind::Cable);
         track.kind() == Kind::Track
             && cables.any(|cable| {
                 let cable = self.song.get(cable);
                 cable.and_then(|cable| cable.get("to")?.id()) == Some(track)
             })
+    }
+
+    /// Where a node's own sound goes on to on its track. Not what it moves or triggers.
+    pub fn next(&self, from: Id) -> Vec<Id> {
+        let cables = self.song.naming_of(from, Kind::Cable);
+        let next = cables.filter_map(|id| {
+            let cable = self.song.get(id)?;
+            let to = cable.get("to")?.id()?;
+            let into = cable.get("into")?.text()?;
+            let is_from = cable.get("from")?.id()? == from;
+            (is_from && into != "trigger" && !self.is_setting(to, into)).then_some(to)
+        });
+        next.collect()
+    }
+
+    /// Whether anything on a track or in a box makes a sound that gets to the end of it. An empty box makes none.
+    pub fn has_sound(&self, holder: Id) -> bool {
+        let end = self.song.own_node(holder, Part::Mute).unwrap_or(holder);
+        let sources = inside(self.song, holder, Kind::Node).filter(|id| {
+            let info = info(self.song, *id);
+            info.is_some_and(|info| {
+                let is_source = info.gives_sound && !info.takes_sound();
+                is_source && (!info.holds_nodes || self.has_sound(*id))
+            })
+        });
+        let mut all: Vec<Id> = sources.collect();
+        let mut next = 0;
+        while let Some(at) = all.get(next).copied() {
+            next += 1;
+            for to in self.next(at) {
+                if to == end {
+                    return true;
+                }
+                if !all.contains(&to) {
+                    all.push(to);
+                }
+            }
+        }
+        self.arrives(holder)
     }
 
     /// The tracks that this one's whole sound goes to.

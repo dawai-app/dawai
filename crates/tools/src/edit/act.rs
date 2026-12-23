@@ -1,13 +1,15 @@
 //! What a step does, once it's read: the plain steps it's made of, and what the reply says about it.
+use super::curve;
 use super::from_song;
 use super::notes::Diff;
+use super::slices::Cut;
 use super::values::{self, Fields};
 use crate::Refusal;
 use crate::about::{counted, few, info, time_in};
 use crate::look::values::Reading;
 use crate::names::{Of, Thing, unheard_clip};
 use crate::places::{Bars, Note};
-use song::{Id, Kind, Step, Value, Why};
+use song::{Id, Kind, SongDraft, Step, Value, Why};
 use std::collections::HashSet;
 use time::Ticks;
 
@@ -18,13 +20,11 @@ pub enum Act {
         diff: Diff,
     },
     Add(NewClip),
-    Remove {
-        id: Id,
-        name: String,
-        notes: usize,
-        curves: usize,
-        players: usize,
-    },
+    Curve(curve::Diff),
+    /// A sample, into slices.
+    Cut(Cut),
+    /// Something whose words were clear at once.
+    Said(String),
 }
 
 /// One value.
@@ -47,7 +47,7 @@ pub struct NewClip {
     pub notes: Vec<Note>,
 }
 
-fn new_note(id: Id, clip: Id, note: &Note) -> Step {
+fn new_note(draft: &mut SongDraft, clip: Id, note: &Note) -> Result<(), song::Refusal> {
     let fields: [(&str, Value); 5] = [
         ("in", clip.into()),
         ("at", note.at.into()),
@@ -55,43 +55,48 @@ fn new_note(id: Id, clip: Id, note: &Note) -> Step {
         ("len", note.length.into()),
         ("vel", note.velocity.into()),
     ];
-    Step::make(id, fields)
+    let id = draft.new_id(Kind::Note);
+    draft.step(Step::make(id, fields))
+}
+
+/// Sets each of a thing's fields, or empties it.
+pub fn set_all(draft: &mut SongDraft, id: Id, fields: &Fields) -> Result<(), song::Refusal> {
+    fields.iter().cloned().try_for_each(|(field, to)| {
+        draft.step(match to {
+            Some(to) => Step::set(id, field, to),
+            None => Step::clear(id, field),
+        })
+    })
 }
 
 impl Act {
-    /// The plain steps, with ids for what's new.
-    pub fn steps(self, new_id: &mut dyn FnMut(Kind) -> Id) -> (Act, Vec<Step>) {
-        let mut steps = vec![];
-        let act = match self {
+    /// Does it to the song that's being put together.
+    pub fn put(self, draft: &mut SongDraft) -> Result<Act, song::Refusal> {
+        match &self {
             Act::Set(changes) => {
                 for change in changes.iter().filter(|change| !change.same) {
-                    let id = change.thing.id;
-                    let fields = change.fields.iter().cloned();
-                    steps.extend(fields.map(|(field, to)| match to {
-                        Some(to) => Step::set(id, field, to),
-                        None => Step::clear(id, field),
-                    }));
+                    set_all(draft, change.thing.id, &change.fields)?;
                 }
-                Act::Set(changes)
             }
             Act::Notes { clip, diff } => {
-                steps.extend(diff.gone.iter().map(|id| Step::Remove(*id)));
+                for id in &diff.gone {
+                    draft.step(Step::Remove(*id))?;
+                }
                 // Only what's different: someone else may have changed the rest.
                 for (id, was, note) in &diff.changed {
                     if note.length != was.length {
-                        steps.push(Step::set(*id, "len", note.length));
+                        draft.step(Step::set(*id, "len", note.length))?;
                     }
                     if note.velocity != was.velocity {
-                        steps.push(Step::set(*id, "vel", note.velocity));
+                        draft.step(Step::set(*id, "vel", note.velocity))?;
                     }
                 }
                 for note in &diff.new {
-                    steps.push(new_note(new_id(Kind::Note), clip, note));
+                    new_note(draft, *clip, note)?;
                 }
-                Act::Notes { clip, diff }
             }
             Act::Add(clip) => {
-                let id = new_id(Kind::Clip);
+                let id = draft.new_id(Kind::Clip);
                 let fields: [(&str, Value); 6] = [
                     ("in", clip.track.into()),
                     ("name", clip.name.as_str().into()),
@@ -100,19 +105,22 @@ impl Act {
                     ("loop", clip.round.into()),
                     ("from", Ticks(0).into()),
                 ];
-                steps.push(Step::make(id, fields));
+                draft.step(Step::make(id, fields))?;
                 for note in &clip.notes {
-                    steps.push(new_note(new_id(Kind::Note), id, note));
+                    new_note(draft, id, note)?;
                 }
-                let id = Some(id);
-                Act::Add(NewClip { id, ..clip })
+                let Act::Add(clip) = self else {
+                    unreachable!("it was one just now")
+                };
+                return Ok(Act::Add(NewClip {
+                    id: Some(id),
+                    ..clip
+                }));
             }
-            Act::Remove { id, .. } => {
-                steps.push(Step::Remove(id));
-                self
-            }
-        };
-        (act, steps)
+            Act::Curve(diff) => diff.put(draft)?,
+            Act::Cut(_) | Act::Said(_) => {}
+        }
+        Ok(self)
     }
 
     /// What it did, in the song as it is after the whole edit. `told` are the clips that were already said not to be heard.
@@ -154,25 +162,14 @@ impl Act {
                 let there = clip.id.filter(|id| song.get(*id).is_some());
                 there.map(|id| added(reading, id)).into_iter().collect()
             }
-            Act::Remove {
-                name,
-                notes,
-                curves,
-                players,
-                ..
-            } => {
-                let with = [
-                    (*notes, "note"),
-                    (*curves, "automated setting"),
-                    (*players, "player"),
-                ];
-                let with = with.iter().filter(|(n, _)| *n > 0);
-                let with: Vec<String> = with.map(|(n, what)| counted(*n, what)).collect();
-                vec![match with.is_empty() {
-                    true => format!("Removed {name}"),
-                    false => format!("Removed {name}, and with it {}", few(&with)),
-                }]
+            Act::Curve(diff) => {
+                let line = diff.line(reading);
+                let line =
+                    line.map(|line| line + &diff.changed_clip().map_or(String::new(), silent));
+                line.into_iter().collect()
             }
+            Act::Cut(cut) => cut.lines(reading),
+            Act::Said(says) => vec![says.clone()],
         }
     }
 }
@@ -231,7 +228,7 @@ fn set_line(reading: &Reading, change: &Change) -> String {
         if !automated.is_empty() {
             let places = few(&automated);
             line.push_str(&format!(
-                ". It's automated in {places}, and those points are heard there instead"
+                ". It's automated in {places}, and those points are heard there instead. To change those, use `curve`"
             ));
         }
     }
@@ -249,6 +246,13 @@ fn set_line(reading: &Reading, change: &Change) -> String {
 
 /// Why the song refused an edit, in the terms an agent knows.
 pub fn why(reading: &Reading, no: &song::Refusal) -> Refusal {
+    if no.why == Why::Loop
+        && let Some(way) = round(reading, no)
+    {
+        let wrong = format!("That goes round in a circle: {}", way.join(" > "));
+        let fix = "Leave this step out, or disconnect one of the others";
+        return Refusal::new(wrong, fix);
+    }
     let causes: Vec<Id> = no.causes.iter().filter_map(|cause| cause.id).collect();
     let is_clip = |id: &Id| id.kind() == Kind::Clip && reading.song.get(*id).is_some();
     if no.why != Why::InTheWay || causes.is_empty() || !causes.iter().all(is_clip) {
@@ -261,4 +265,34 @@ pub fn why(reading: &Reading, no: &song::Refusal) -> Refusal {
     let clips: Vec<String> = clips.collect();
     let wrong = format!("There's no room, because of {}", few(&clips));
     Refusal::new(wrong, "Choose another place or a shorter \"for\"")
+}
+
+/// `Bass`, `Reverb`, `Bass`: what a loop goes through. A track's own nodes and its sends only show as the track.
+fn round(reading: &Reading, no: &song::Refusal) -> Option<Vec<String>> {
+    let song = reading.song;
+    let cables = no
+        .id
+        .into_iter()
+        .chain(no.causes.iter().filter_map(|cause| cause.id));
+    let cables: Vec<Id> = cables.filter(|id| id.kind() == Kind::Cable).collect();
+    let end = |cable: &Id, field| song.value(*cable, field)?.id();
+    let first = end(cables.first()?, "from")?;
+    let through = cables.iter().filter_map(|cable| end(cable, "to"));
+    let mut way: Vec<String> = vec![];
+    for id in std::iter::once(first).chain(through) {
+        let is_own = song.get(id).is_some_and(|node| node.get("own").is_some());
+        let is_send = info(song, id).is_some_and(|info| info.only_sends_on);
+        let shown = match is_own || is_send {
+            true => crate::about::track_of(song, id).unwrap_or(id),
+            false => id,
+        };
+        let name = reading.names.name(shown);
+        if way.last() != Some(&name) {
+            way.push(name);
+        }
+    }
+    if way.len() > 1 && way.first() != way.last() {
+        way.push(way[0].clone());
+    }
+    Some(way)
 }

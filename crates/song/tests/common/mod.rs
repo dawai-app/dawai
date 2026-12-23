@@ -4,10 +4,11 @@ use song::*;
 use std::sync::Arc;
 use time::Ticks;
 
+pub mod desk;
 pub mod disk;
 pub mod fits;
 
-fn setting(
+pub fn setting(
     id: &'static str,
     holds: Hold,
     start: impl Into<Value>,
@@ -17,6 +18,7 @@ fn setting(
         id,
         holds,
         start: Some(start.into()),
+        unit: "",
         fast: false,
         amount,
         written: Written::default(),
@@ -25,8 +27,9 @@ fn setting(
 }
 
 /// A setting with a unit, which the song only knows from what it's handed.
-fn in_unit(unit: &'static str, amount: &'static str, setting: Setting) -> Setting {
+pub fn in_unit(unit: &'static str, amount: &'static str, setting: Setting) -> Setting {
     Setting {
+        unit,
         written: Written::new(move |x| format!("{x} {unit}")),
         amount_written: Written::new(move |x| format!("{x:+} {amount}")),
         ..setting
@@ -38,6 +41,7 @@ fn recording(id: &'static str) -> Setting {
         id,
         holds: Hold::Recording,
         start: None,
+        unit: "recording",
         fast: false,
         amount: None,
         written: Written::default(),
@@ -169,7 +173,7 @@ pub fn nodes_with_a_final_mix() -> Arc<Nodes> {
     Arc::new(with_tracks(vec![squash]).with_final_mix("squash", "Squash"))
 }
 
-fn with_tracks(more: Vec<NodeInfo>) -> Nodes {
+pub fn with_tracks(more: Vec<NodeInfo>) -> Nodes {
     let number = |low, high| Hold::Number { low, high };
     let steps = Some(number(-120.0, 120.0));
     let sound = |id, runs_once| NodeInfo {
@@ -206,6 +210,7 @@ fn with_tracks(more: Vec<NodeInfo>) -> Nodes {
         NodeInfo {
             id: "case",
             runs_once: true,
+            plays_notes: true,
             holds_nodes: true,
             gives_sound: true,
             inputs: vec!["out"],

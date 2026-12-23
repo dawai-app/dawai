@@ -1,6 +1,5 @@
 //! Made-up nodes from the song's own tests, and a simple way to work out what should be sounding.
 #![allow(dead_code)] // each test file uses some of it
-use song::random::edit_seen_whole;
 use song::{Change, Fact, Id, Kind, Records, Song, Step, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -25,7 +24,7 @@ pub fn plain(records: &Records) -> Plain {
 pub fn replay<'a>(
     start: &Records,
     landed: impl Iterator<Item = &'a Change>,
-    made_on: &BTreeMap<u64, Vec<u64>>,
+    made_on: &BTreeMap<u64, Vec<On>>,
 ) -> Result<Plain, String> {
     let mut of = BTreeMap::<Id, Vec<_>>::new();
     for change in landed {
@@ -37,7 +36,7 @@ pub fn replay<'a>(
     }
     let mut song = plain(start);
     for (id, facts) in of {
-        let decides = |f: &(u64, &Fact, u64)| !matches!(f.1, Fact::Set { .. });
+        let decides = |f: &(u64, &Fact, On)| !matches!(f.1, Fact::Set { .. });
         let newest = facts.iter().rposition(decides);
         let mut copy = 0;
         if let Some(newest) = newest {
@@ -49,11 +48,22 @@ pub fn replay<'a>(
                 song.insert(id, fields.collect());
             }
         }
-        for (number, fact, on) in &facts[newest.map_or(0, |n| n + 1)..] {
+        let since = &facts[newest.map_or(0, |n| n + 1)..];
+        // Even a newer one will do: that has cleared whatever it has no place for.
+        let types = since.iter().filter(|(_, fact, _)| {
+            matches!(fact, Fact::Set { id, field, .. } if id.kind() == Kind::Node && field.to_string() == "is")
+        });
+        let newest_type = types.map(|(number, ..)| *number).max().unwrap_or(0);
+        for (number, fact, on) in since {
             let Fact::Set { field, now, .. } = fact else {
                 unreachable!()
             };
-            let record = song.get_mut(&id).filter(|_| copy == *on);
+            if newest_type < on.of_type {
+                return Err(format!(
+                    "#{number}: {id} isn't what that setting is for yet"
+                ));
+            }
+            let record = song.get_mut(&id).filter(|_| copy == on.copy);
             let record = record.ok_or(format!("#{number}: not this copy of {id}"))?;
             match now {
                 Some(now) => record.insert(field.to_string(), now.clone()),
@@ -92,7 +102,16 @@ pub fn check(song: &Plain, start: &Records) -> Result<(), String> {
     // Such as the first tempo, once another is at the start.
     let gone = there.keys().filter(|id| !song.contains_key(id));
     steps.extend(gone.map(|id| Step::Remove(*id)));
-    edit_seen_whole(start, steps).map_err(|refusal| refusal.to_string())
+    let made = start.clone().with(steps).map_err(|r| r.to_string())?;
+    // A step turns a whole number into the number that's meant there. What sounds is taken as it is, so a point's value that was
+    // right for another setting is wrong here.
+    let differs = plain(&made)
+        .into_iter()
+        .find(|(id, fields)| song.get(id) != Some(fields));
+    if let Some((id, fields)) = differs {
+        return Err(format!("{id} would have to be {fields:?}"));
+    }
+    made.check().map_err(|refusal| refusal.to_string())
 }
 
 /// The files that have to be loaded to go from one to the other: of each sample that's new or different, and of each
@@ -119,18 +138,40 @@ pub fn files_for(before: &Plain, after: &Plain) -> BTreeSet<String> {
     used.into_iter().filter_map(file).collect()
 }
 
-/// For each fact of each change, which copy of the record it was made on: the last change before it to make or remove
-/// that. What was cancelled never was, so `gone` is left out.
-pub fn made_on(song: &Song, gone: &BTreeSet<u64>) -> BTreeMap<u64, Vec<u64>> {
+/// What a fact was made on.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct On {
+    /// The last change before it to make or remove that record.
+    pub copy: u64,
+    /// For a setting: the last change before it to make that copy of the node another type. 0 if none did.
+    pub of_type: u64,
+}
+
+/// For each fact of each change, what it was made on. What was cancelled never was, so `gone` is left out.
+pub fn made_on(song: &Song, gone: &BTreeSet<u64>) -> BTreeMap<u64, Vec<On>> {
     let mut copies: BTreeMap<Id, u64> = BTreeMap::new();
+    let mut types: BTreeMap<Id, u64> = BTreeMap::new();
     let changes = song.since(0).filter(|c| !gone.contains(&c.number));
     let each = changes.map(|change| {
         let on = change.facts.iter().map(|fact| {
-            let on = copies.get(&fact.id()).copied().unwrap_or(0);
-            if !matches!(fact, Fact::Set { .. }) {
-                copies.insert(fact.id(), change.number);
+            let last = |of: &BTreeMap<Id, u64>| of.get(&fact.id()).copied().unwrap_or(0);
+            let copy = last(&copies);
+            let mut of_type = 0;
+            match fact {
+                Fact::Set { id, field, .. } if id.kind() == Kind::Node => {
+                    match field.to_string().as_str() {
+                        "is" => drop(types.insert(*id, change.number)),
+                        field if field.starts_with("set.") => of_type = last(&types),
+                        _ => {}
+                    }
+                }
+                Fact::Set { .. } => {}
+                Fact::Made(id, _) | Fact::Gone(id, _) => {
+                    copies.insert(*id, change.number);
+                    types.remove(id);
+                }
             }
-            on
+            On { copy, of_type }
         });
         (change.number, on.collect())
     });

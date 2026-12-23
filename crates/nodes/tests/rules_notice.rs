@@ -156,6 +156,7 @@ faulty! {
 }
 
 kit::choices!(Kind: One, Two);
+kit::choices!(Side: Low, High);
 
 test_node!(misnamed: {
     id: "another_name", name: "Name", about: "Its file has another name.", takes: [], gives: Sound, settings: {}
@@ -697,6 +698,200 @@ fn other_ways_to_break_a_rule_are_noticed_too() {
         assert!(said.contains(words), "{id}: {said}");
     }
 }
+
+/// The rules that try a node in use, when something does nothing without.
+const IN_USE: [&str; 3] = [
+    "every_setting_matters",
+    "what_can_be_moved_moves",
+    "every_input_matters",
+];
+
+#[test]
+fn what_only_counts_in_use_is_left_alone() {
+    for id in ["with_two", "listens", "smooths", "by_its_note"] {
+        for (name, rule) in RULES.iter().filter(|rule| IN_USE.contains(&rule.0)) {
+            assert_eq!(broken(*rule, find(id).unwrap()), None, "{id}, {name}");
+        }
+    }
+}
+
+#[test]
+fn what_does_nothing_in_use_either_is_noticed() {
+    let [settings, moved, inputs] = IN_USE;
+    for (rule, id, words) in [
+        (settings, "idle", "far does nothing"),
+        (settings, "idle_switch", "half: off and on sound the same"),
+        (
+            settings,
+            "with_two_unsaid",
+            "many only does something with Two, and its help doesn't say so",
+        ),
+        (
+            moved,
+            "with_two_unsaid",
+            "many only does something with Two, and its help doesn't say so",
+        ),
+        (
+            settings,
+            "by_its_note_unsaid",
+            "follow only does something in a Notes box, and its help doesn't say so",
+        ),
+        (
+            moved,
+            "with_two_slowly",
+            "many is `fast`, but isn't used at every sample",
+        ),
+        (
+            moved,
+            "with_one_slowly",
+            "many is `fast`, but isn't used at every sample",
+        ),
+        (
+            settings,
+            "with_two_of_three",
+            "many only does something with Two, and its help doesn't say so",
+        ),
+        (
+            inputs,
+            "deaf_to_its_trigger",
+            "it takes Trigger, and that does nothing",
+        ),
+    ] {
+        let rule = RULES.iter().find(|known| known.0 == rule).unwrap().1;
+        let said = broken(rule, find(id).unwrap()).unwrap_or_default();
+        assert!(said.contains(words), "{id}: {said}");
+    }
+}
+
+/// The same node twice: one whose help says when its setting counts, and one whose help doesn't.
+macro_rules! said_and_unsaid {
+    ($said:ident $said_id:literal $help:literal, $unsaid:ident $unsaid_id:literal $no_help:literal: $takes:tt $setting:ident: [$($unit:tt)*] $kinds:tt |$me:ident, $set:ident, $io:ident| $run:block) => {
+        said_and_unsaid!(@ $said $said_id $help: $takes $setting: [$($unit)*] $kinds |$me, $set, $io| $run);
+        said_and_unsaid!(@ $unsaid $unsaid_id $no_help: $takes $setting: [$($unit)*] $kinds |$me, $set, $io| $run);
+    };
+    (@ $module:ident $id:literal $help:literal: $takes:tt $setting:ident: [$($unit:tt)*] { $($kinds:tt)* } |$me:ident, $set:ident, $io:ident| $run:block) => {
+        test_node!($module: {
+            id: $id, name: "In use", about: "Has a setting that only counts in use.", takes: $takes, gives: Sound,
+            settings: { $($kinds)* $setting: $($unit)*, $help; }
+        } |$me, $set, $io| $run);
+    };
+}
+
+said_and_unsaid!(
+    with_two "with_two" "With Two: how loud it is.",
+    with_two_unsaid "with_two_unsaid" "How loud it is, from one to two times.":
+    [] many: [Percent(0.0..100.0) = 50.0] { kind: Choice(Kind) = Kind::One, "Which."; } |me, set, io| {
+        for i in 0..BLOCK {
+            io.sound[i] = Stereo::both(match set.kind.at(i) {
+                Kind::One => Wide::all(0.2),
+                Kind::Two => set.many.at(i) / 100.0,
+            });
+        }
+    }
+);
+
+said_and_unsaid!(
+    by_its_note "by_its_note" "In a Notes box, high notes are louder.",
+    by_its_note_unsaid "by_its_note_unsaid" "High notes are louder.":
+    [sound] follow: [Switch = false] {} |me, set, io| {
+        for i in 0..BLOCK {
+            if set.follow.at(i) {
+                io.sound[i] = io.sound[i] * (io.note.number / 60.0);
+            }
+        }
+    }
+);
+
+test_node!(listens: {
+    id: "listens", name: "Listens", about: "Gives how loud its trigger is.", takes: [trigger], gives: Control(fast),
+    settings: { gain: Percent(0.0..100.0) = 50.0, "How much of it."; }
+} |me, set, io| {
+    for i in 0..BLOCK {
+        io.controls[i] = io.trigger.map_or(Wide::ZERO, |t| t[i].loudest() * set.gain.at(i) / 100.0);
+    }
+});
+
+// `lag` only counts while `level` moves.
+test_node!(smooths: {
+    id: "smooths", name: "Smooths", about: "Is as loud as its level, or was.", takes: [], gives: Sound,
+    settings: {
+        level: Percent(0.0..100.0) fast = 50.0, "How loud it is.";
+        lag:   Percent(0.0..100.0) = 0.0, "How much it lags behind.";
+    }
+} |me, set, io| {
+    if me.at == 0 {
+        (me.at, me.kept) = (1, set.level.at(0));
+    }
+    let share = me.rate.glide(Wide::all(100.0));
+    for i in 0..BLOCK {
+        let level = set.level.at(i);
+        me.kept = me.kept + (level - me.kept) * share;
+        io.sound[i] = Stereo::both(level + (me.kept - level) * set.lag.at(i) / 100.0) * 0.01;
+    }
+});
+
+test_node!(idle: {
+    id: "idle", name: "Idle", about: "Never looks at one of its settings.", takes: [], gives: Sound,
+    settings: {
+        kind: Choice(Kind) = Kind::One, "Which.";
+        far:  Percent(0.0..100.0) = 0.0, "With One or Two: nothing.";
+    }
+} |me, set, io| {
+    let _ = set.far.end();
+    io.sound = [Stereo::both(Wide::all(if set.kind.end() == Kind::One { 0.2 } else { 0.4 })); BLOCK];
+});
+
+test_node!(idle_switch: {
+    id: "idle_switch", name: "Idle", about: "Never looks at its switch.", takes: [sound], gives: Sound,
+    settings: { half: Switch = false, "In a Notes box, nothing."; }
+} |me, set, io| { let _ = set.half.end(); });
+
+// It works out what it is once in each block, which only its second choice lets anyone hear.
+test_node!(with_two_slowly: {
+    id: "with_two_slowly", name: "Slowly", about: "Looks at its setting once a block.", takes: [], gives: Sound,
+    settings: {
+        kind: Choice(Kind) = Kind::One, "Which.";
+        many: Percent(0.0..100.0) fast = 50.0, "With Two: how loud it is.";
+    }
+} |me, set, io| {
+    let many = if set.kind.end() == Kind::One { Wide::all(0.2) } else { set.many.at(0) / 100.0 };
+    io.sound = [Stereo::both(many); BLOCK];
+});
+
+// Its first choice looks at it once a block, and the second at every sample.
+test_node!(with_one_slowly: {
+    id: "with_one_slowly", name: "Slowly", about: "Looks at its setting once a block, with one choice.", takes: [], gives: Sound,
+    settings: {
+        kind: Choice(Kind) = Kind::One, "Which.";
+        many: Percent(0.0..100.0) fast = 50.0, "With Two: how loud it is.";
+    }
+} |me, set, io| {
+    for i in 0..BLOCK {
+        let at = if set.kind.at(i) == Kind::One { 0 } else { i };
+        io.sound[i] = Stereo::both(set.many.at(at) / 100.0);
+    }
+});
+
+// It has another choice, that has nothing to do with it. That one's name in the help is no use.
+test_node!(with_two_of_three: {
+    id: "with_two_of_three", name: "Two choices", about: "Has two settings that are a choice.", takes: [], gives: Sound,
+    settings: {
+        side: Choice(Side) = Side::Low, "Another.";
+        kind: Choice(Kind) = Kind::One, "Which.";
+        many: Percent(0.0..100.0) = 50.0, "How loud it is, Low or High.";
+    }
+} |me, set, io| {
+    let side = if set.side.end() == Side::Low { 0.5 } else { 1.0 };
+    let many = if set.kind.end() == Kind::One { Wide::all(0.2) } else { set.many.end() / 100.0 };
+    io.sound = [Stereo::both(many * side); BLOCK];
+});
+
+test_node!(deaf_to_its_trigger: {
+    id: "deaf_to_its_trigger", name: "Deaf", about: "Takes a trigger and ignores it.", takes: [trigger], gives: Sound,
+    settings: { kind: Choice(Kind) = Kind::One, "Which."; }
+} |me, set, io| {
+    io.sound = [Stereo::both(Wide::all(if set.kind.end() == Kind::One { 0.2 } else { 0.4 })); BLOCK];
+});
 
 // What `Try` itself stops, whichever rule is being tried.
 test_node!(hoarder: {

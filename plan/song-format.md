@@ -66,7 +66,7 @@ Each record is one thing, such as a track or a note. It has an id, a kind and so
 The same rules check edits, undo, opened files and the copy that's sounding:
 
 - **A slice is a place in a sample:** `at`, in whole frames from 0 to less than the sample's length, and no two at one place. It lasts until the next one, or the end.
-- **Where a recording is chosen, a slice can be too,** by its id. It's then a shorter recording: from that slice to the next, with no loop points. Taking a cut away takes the entries that play that slice with it. A node that has the slice in a plain setting, such as grains, stays: the setting is emptied in the same change, and the node is silent until something else is chosen. A whole recording still can't be removed while anything uses it or a slice of it, a plain setting included.
+- **Where a recording is chosen, a slice can be too,** by its id. It's then a shorter recording: from that slice to the next, with no loop points. So that it doesn't click, it runs on for 1 ms past its end, fading out in a straight line. The last one has nothing after it, and fades within its own last 1 ms. Its beats are still counted from cut to cut. Taking a cut away takes the entries that play that slice with it. A node that has the slice in a plain setting, such as grains, stays: the setting is emptied in the same change, and the node is silent until something else is chosen. A whole recording still can't be removed while anything uses it or a slice of it, a plain setting included.
 - **Setting all of a sample's slices again** keeps the id of each one that's still at the same place, so what plays it stays. The others are cuts taken away.
 - **When a sample gets a different recording,** its slices and loop points keep their time, even at another sample rate. Slices past the new end are cuts taken away, and loop points that no longer fit go. Whoever asked is told which.
 - A point on a switch or a choice can only `hold`.
@@ -94,6 +94,37 @@ A change is a list of small facts: this field was X and is now Y, this record wa
 - the group it belongs to and its place in it, if any, and the change it undoes, if it's an undo
 
 **Larger actions are built from these in `song`,** so the window and agents share them: put a node between two others, take one out and join the ends, swap one and keep what still fits, put a clip here and trim what's in the way, replace a stretch of notes or of a curve, copy things with everything in them, move a drum row to another note with its hits in every clip, swap a track's instrument and keep its effects.
+
+**An edit that uses them is put together in a draft:** plain steps and actions, done in turn, each on the song as the ones before left it. What comes out is one list of plain steps, so it's one change and one undo, and landing and saving know nothing of actions. Whether the song is valid is looked at once, at the end, so on the way a draft may be what no song can be. It's put back when it's done or given up, and nothing has changed until the steps are carried out. Ids it gave out are used up.
+
+- **`song` only knows ids.** Names for new things come from whoever asks. `song` finds a free one: the name itself, or with the next free number among everything on that track.
+- **What the edit did comes back as data,** the song before all of it against the song after: what's new and what's gone, which box was put round which node, new tracks that nothing comes out of, nodes whose sound goes nowhere, tracks that go nowhere now, nodes that lost their trigger, and controls that move nothing now.
+- **There so far:** add a track, send a track to another, add a node, take one out and join its ends, swap a node, swap a track's instrument, copy a track or a node, and move a node, a track or a row. [tools.md](tools.md#how-nodes-are-joined) says where a new node goes. Taking one out joins whatever came into it to wherever it went, and never makes a cable that's there already.
+- A new track gets the first colour no other track has. When there's no number left between two tracks for another one, they all get new ones in the same change.
+
+**Swapping a node** changes what it `is`, and nothing else: it keeps its id, its name, its place and its history. The old one fades out and the new one starts from silence.
+
+- **A setting stays** if the new node has one of the same name, in the same unit, that may be that value. Otherwise it's cleared. A value is never squeezed into range. For this `song` is told each setting's unit, as one plain word that it only compares.
+- **Its curves, players, list entries and the cables that move it stay** by the same rule. A curve with one point that doesn't fit goes whole. Sound goes into the new one's sound input, and a trigger into its trigger, if it has one.
+- **Whatever didn't fit is told,** each thing.
+- **Only like for like:** a source for a source, an effect for an effect, a control for a control. A box can't take the place of what isn't one, or the other way round. A track's own nodes and a `feed` can't be swapped. In a Notes box, only one that may be in a box can come.
+- A source that plays notes, put where there's no Notes box, gets one round it. What it was connected to is then connected to the box.
+
+**Swapping a track's instrument** takes away every source on the track, with what's in it, and puts one new source there. It goes into whatever got sound from the old ones, so the track's effects stay, and a sound that went two ways still does.
+
+- **An effect that only some of the sources went through goes with them,** unless sound from another track comes through it too. It was part of that sound. With one source, all effects stay.
+- A control on the track that moved only things that went goes too.
+- The clips stay. The answer names each source, effect and control that went, and which other tracks lost a trigger.
+
+**Copying a track** makes everything on it again with new ids: its nodes with what's in them, clips, notes and curves. What named one of them names the copy. The copy comes right after the first, with a name and a colour of its own.
+
+- **It goes where the first goes,** with its own sends. What triggers and moves its nodes from other tracks does the same to the copy. What other tracks send to the first isn't sent to the copy.
+- **What stays with the first is told:** its players, and cables by which its controls or its sound move or trigger something on another track, such as a kick that ducks the bass. That would only happen twice.
+- The final mix can't be copied.
+
+**Copying a node** takes its settings, its lists, and what's in it if it's a box. Its connections, curves and players stay with the first. The copy is joined to what's there as a new node is, on any track.
+
+**Moving a node** puts it after another one on the same track or in the same box, or last there. The ends are joined where it was. What moves and triggers it stays. A control has no place in the order of the sound, so it isn't moved. A track or a row goes first, last, or after another.
 
 **Replacing a stretch of a curve changes nothing outside it.** A curve keeps its first and last values for ever, so a point goes in one tick before the stretch and one at its end, with the value that was there. A line that's cut follows the unit's scale. That's so even if there was no curve before.
 
@@ -132,13 +163,13 @@ A song is a folder, `Name.dawai`:
 | `song.jsonl` | The song, one record a line. Its first line gives the format's version, the last edit it includes and how many records follow, so a file that lost its end is noticed |
 | `numbers.json` | How far the counts are taken, for changes and for ids |
 | `in-use` | Nothing. Whoever holds the system's lock on it has the song open. The other files are swapped for new ones, so a lock on those would protect nothing |
-| `samples/` | Audio, named by a fingerprint of its contents, so the same sound is stored once |
+| `samples/` | Audio, named by a fingerprint of its contents, so the same sound is stored once. The ending says what's in the file, such as `.wav` or `.flac`, so other programs can open it |
 
 - Each edit is on disk within a second. `song.jsonl` is written beside the old one, then swapped in. That's once a minute at most, and when the song is closed: the history keeps the edits safe, and `song.jsonl` only makes opening quick.
 - **Saving has a thread and a copy of the song of its own,** so editing never waits for it. If the disk is full or can't be written to, the person is told for as long as that lasts. It's tried again every second, and nothing is lost while the song stays open. If only `song.jsonl` doesn't fit, its half-written copy goes, so that the history has the room, and it's tried again after a minute. A folder that can't be written to still opens. If the folder is moved while the song is open, nothing is written to what's there instead.
 - **One dawai has a song open at a time.** A second one is refused. On a disk that can't lock, it opens and says that it isn't protected.
 - **The other app's folders are refused** before anything is made or written, however they're spelled or linked to. It's one check, in `song`, for songs and for dawai's own files.
-- **A new song is made under another name,** and gets its own once it's all there.
+- **A new song is made under another name,** and gets its own once it's all there. One that's already made, such as First song, starts with an empty history, so nobody can undo a part of it. Its counts go on from what making it used.
 - Opening reads the song, then any later edits. A half-written last line is cut off the file, so the next one doesn't run on from it. So a crash loses at most the last second, and never leaves the two out of step.
 - **The history is tidied now and then, never while adding to it.** A group's edits become one entry, and only the newest 20,000 entries are kept. **`song.jsonl` is saved first,** up to the last edit, so nothing that's dropped is needed to open the song. The new history is written beside the old one, then swapped in, so a crash leaves one or the other whole.
 - **The one entry goes where the group's last edit was,** keeps its number, and lists the numbers it stands for, so undoing any of them still finds it. It counts as one of the 20,000.
@@ -154,8 +185,10 @@ A song is a folder, `Name.dawai`:
 - **An undo's line says which group it ended,** because cancelling a group's only edit doesn't end it.
 - A song from a newer dawai is refused with a message, never half-opened. So is one with a node, a kind or a setting that this dawai doesn't know, also if that's only in edits that `song.jsonl` hasn't got yet.
 - **A missing recording that turns up again** goes back by itself if its contents are the same, with no edit. A different one in its place is an edit, after asking.
+- **A recording's ending comes from what's in it, never from the name it had.** So the same recording always has one name. One is looked up by the fingerprint alone, and read through to see that it's the same as ever.
+- **A recording is on disk before the edit that uses it.**
 - A sample's file goes only when neither the song nor its history uses it.
-- A new setting on an old node has to start at a value that keeps old songs sounding the same. This starts with the first dawai given to the owner that can save a song. Until then nodes may still change, as [node-files.md](node-files.md) says.
+- A new setting on an old node has to start at a value that keeps old songs sounding the same. [node-files.md](node-files.md) has the rule.
 
 **A name is the same agent in every song.** Its permanent id is looked up in the song's own people first, then in dawai's list. The person's name starts as the Mac account's, and they can change it. It's one name for all of dawai, kept with dawai's own files and written into each song as it's opened.
 

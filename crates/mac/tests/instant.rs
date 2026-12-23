@@ -8,6 +8,9 @@ use time::*;
 
 const RATE: u32 = 48_000;
 
+/// Closing after a minute of a song would be a minute's work, so most tests close after this.
+const SOON: std::time::Duration = std::time::Duration::from_secs(2);
+
 struct Open {
     device: Pretend,
     counts: Arc<Counts>,
@@ -221,16 +224,18 @@ fn the_device_is_closed_a_minute_after_the_last_sound_and_opened_for_play() {
     assert!(it.ask(12_000).iter().all(|x| *x == [0.0; 2]));
     assert!(it.ask(500) == rendered(1, 500));
     // While a song is on it stays open, however long.
-    assert!(seconds(&mut it, 100));
+    it.song.keeper.rests = SOON;
+    assert!(seconds(&mut it, 5));
     // This one goes on sounding after it's paused, so it's never closed.
     it.song.hands.rest();
-    assert!(seconds(&mut it, 100));
+    assert!(seconds(&mut it, 5));
 }
 
 /// Such as a song with a long rest in it.
 #[test]
-fn a_silent_song_keeps_it_open_until_a_minute_after_its_paused() {
+fn a_silent_song_keeps_it_open_until_a_while_after_its_paused() {
     let mut it = open(LOUD);
+    it.song.keeper.rests = SOON;
     let silent = |rate| {
         let mut plan = song(0.0);
         plan.tracks[0].nodes[0].on = false;
@@ -238,18 +243,16 @@ fn a_silent_song_keeps_it_open_until_a_minute_after_its_paused() {
     };
     let (player, _remote) = Player::new(silent(RATE).unwrap(), at(0)).unwrap();
     it.song.hands.play(player, RATE, true).unwrap();
-    for second in 0..200 {
+    for second in 0..5 {
         it.ask(RATE as usize);
         it.song.look_after();
         assert!(it.device.is_playing(), "after {second} s");
     }
     it.song.hands.rest();
     it.song.look_after();
-    for second in 0..59 {
-        it.ask(RATE as usize);
-        it.song.look_after();
-        assert!(it.device.is_playing(), "{second} s after pausing");
-    }
+    it.ask(RATE as usize);
+    it.song.look_after();
+    assert!(it.device.is_playing(), "a second after pausing");
     it.ask(RATE as usize);
     it.song.look_after();
     assert!(!it.device.is_playing());
@@ -378,7 +381,8 @@ fn the_first_play_begins_20_db_lower_and_is_at_its_level_after_a_second() {
     it.ask(1_000);
     it.song.hands.rest();
     it.song.look_after();
-    it.ask(61 * RATE as usize);
+    it.song.keeper.rests = SOON;
+    it.ask(3 * RATE as usize);
     it.song.look_after();
     assert!(!it.device.is_playing());
     it.play(6, true);
@@ -534,4 +538,24 @@ fn the_first_two_seconds_are_measured_anew_for_each_player() {
     it.ask(1_000);
     let after = it.counts.numbers().after_play;
     assert!(after[1..].iter().all(|x| *x == 0.0), "{after:?}");
+}
+
+/// Nobody takes what's kept, as if the disk hung.
+#[test]
+fn a_line_that_fills_up_ends_what_is_kept_and_nothing_else() {
+    let mut it = open(LOUD);
+    let mut kept = it.song.hands.keep(60, RATE, false).unwrap();
+    it.play(0, true);
+    let sound = it.ask(11 * RATE as usize);
+    assert!(sound == rendered(0, sound.len()));
+    assert_eq!(it.counts.numbers().memory, Some(0));
+    let mut all = vec![];
+    let went = kept.take(|piece| {
+        all.extend_from_slice(piece);
+        Ok::<(), ()>(())
+    });
+    assert!(went.unwrap().unwrap_err().contains("too slow"));
+    assert!(all.len() <= 10 * RATE as usize && all[..] == sound[..all.len()]);
+    // The next one can begin at once.
+    let _next = it.song.hands.keep(1, RATE, false).unwrap();
 }

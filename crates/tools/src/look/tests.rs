@@ -72,6 +72,7 @@ fn read_with(
         at: at.iter().map(|name| name.to_string()).collect(),
         bars: bars.map(str::to_string),
         is_first: false,
+        with_news: false,
     };
     let reply = read(&room, &who("me"), seen, &asked)?;
     assert!(
@@ -191,7 +192,8 @@ Bass/Answer, a clip on Bass at 1|1, for 8 bars. It goes round every 4 bars. It c
 fn all_of_a_node_and_a_setting() {
     let mut desk = desk();
     let node = no_ids(&desk.look(&["bass/filter"]));
-    let says = "Bass/Filter, a filter in Voice: kind Low, cutoff 1000 Hz [Energy moves it, +12 st at full]";
+    let says =
+        "Bass/Filter, Filter in Voice: kind Low, cutoff 1000 Hz [Energy moves it, +12 st at full]";
     assert_eq!(node, says);
     let setting = desk.look(&["bass/filter.cutoff"]);
     let says = "Bass/Filter.cutoff is 1000 Hz before anything moves it. Energy moves it, +12 st at full. \
@@ -304,6 +306,73 @@ fn what_others_changed_is_told_once() {
     assert!(!desk.look(&[]).contains("Changed by others"));
 }
 
+/// Or an agent that waits while it reads one thing would hear that something changed, and not what.
+#[test]
+fn what_others_changed_comes_before_a_thing_too_after_a_wait() {
+    let mut desk = desk();
+    let (filter, made) = (desk.song.filter, &mut desk.song.made);
+    made.set(filter, "set.cutoff", 400.0, "Robin");
+    let after_a_wait = |desk: &mut Desk| {
+        let room = Room {
+            stage: &desk.song.made.stage,
+            is_playing: false,
+            while_playing: true,
+            at: desk.song.made.stage.now().song,
+            here: &[],
+            name_of: &name_of,
+        };
+        let asked = Asked {
+            at: vec!["samples".into()],
+            with_news: true,
+            ..Asked::default()
+        };
+        read(&room, &who("me"), &mut desk.seen, &asked).unwrap()
+    };
+    let text = after_a_wait(&mut desk);
+    let begins = "Changed by others since you last looked:\n#";
+    let ends = " Robin: changed Bass Cutoff from 1000 Hz to 400 Hz\n\nThe song has no samples.";
+    assert!(text.starts_with(begins) && text.ends_with(ends), "{text}");
+    assert_eq!(after_a_wait(&mut desk), "The song has no samples.");
+    assert!(!desk.look(&[]).contains("Changed by others"));
+}
+
+/// However much both are, it's one reply, and what didn't fit is still to be told.
+#[test]
+fn many_changes_and_a_long_thing_fit_in_one_reply() {
+    let mut desk = desk();
+    let (filter, made) = (desk.song.filter, &mut desk.song.made);
+    for n in 0..500 {
+        made.set(filter, "set.cutoff", 100.0 + f64::from(n), "Robin");
+    }
+    for n in 0..40 {
+        made.track(&format!("{n} {}", "long ".repeat(38)), 10.0 + f64::from(n));
+    }
+    let at: Vec<String> = made
+        .song()
+        .records()
+        .of(Kind::Track)
+        .map(|(id, _)| id.to_string())
+        .collect();
+    let room = Room {
+        stage: &made.stage,
+        is_playing: false,
+        while_playing: true,
+        at: made.stage.now().song,
+        here: &[],
+        name_of: &name_of,
+    };
+    let asked = Asked {
+        at,
+        with_news: true,
+        ..Asked::default()
+    };
+    let text = read(&room, &who("me"), &mut desk.seen, &asked).unwrap();
+    assert!(text.chars().count() <= LONGEST, "{}", text.chars().count());
+    assert!(text.contains("which your next look goes on with"), "{text}");
+    assert!(text.contains("Cut here"), "{text}");
+    assert!(desk.look(&[]).contains("Changed by others"));
+}
+
 #[test]
 fn five_hundred_changes_are_all_told_in_the_end() {
     let mut desk = desk();
@@ -361,6 +430,83 @@ fn waits_for_bar_3(desk: &mut Desk) -> u64 {
     let step = Step::set(level, "set.level", -9.0);
     let ask = Ask::agent(by("me")).at(When::AtBar(3));
     stage.edit(vec![step], ask).unwrap().unwrap().number
+}
+
+/// An agent that saw it in the list would think it's still coming, and undo it again.
+#[test]
+fn what_is_undone_before_it_lands_is_not_waiting() {
+    let mut desk = desk();
+    let number = waits_for_bar_3(&mut desk);
+    let undo = |desk: &mut Desk, number, bar| {
+        let ask = Ask::agent(by("me")).at(When::AtBar(bar));
+        let undone = desk.song.made.stage.undo(number, ask);
+        undone.unwrap().number
+    };
+    let is_waiting = |desk: &mut Desk, number| {
+        let text = desk.look(&["waiting"]);
+        text.lines()
+            .any(|line| line.starts_with(&format!("#{number} ")))
+    };
+    // Undone later than it lands, it's heard until then.
+    let late = undo(&mut desk, number, 5);
+    assert!(is_waiting(&mut desk, number) && is_waiting(&mut desk, late));
+    // Brought back, and undone in time: only the undo is still to come, and then nothing.
+    undo(&mut desk, late, 2);
+    assert!(is_waiting(&mut desk, number));
+    let early = undo(&mut desk, number, 2);
+    assert!(!is_waiting(&mut desk, number));
+    assert!(is_waiting(&mut desk, early));
+    desk.song.made.stage.play_to(2 * 48_000 + 32);
+    assert_eq!(desk.look(&["waiting"]), "Nothing is waiting to land.");
+}
+
+/// Its recording can be there long before the undo lands, and then it's heard until that.
+#[test]
+fn what_waits_for_a_recording_is_listed_though_it_is_undone_for_later() {
+    let mut desk = desk();
+    let made = &mut desk.song.made;
+    let hit = made.node(desk.song.bass, "sampler", "Hit");
+    made.stage.play();
+    made.stage.play_to(100);
+    desk.playing = true;
+    let sample = made.stage.make_steps(|song| song.new_id(Kind::Sample));
+    let fields = [
+        ("name", "break".into()),
+        ("file", "b.wav".into()),
+        ("rate", 44_100i64.into()),
+        ("frames", 66_150i64.into()),
+        ("channels", 2i64.into()),
+    ];
+    let steps = vec![
+        Step::make(sample, fields),
+        Step::set(hit, "set.recording", sample),
+    ];
+    let edit = made
+        .stage
+        .edit(steps, Ask::agent(by("me")).at(When::AtBar(2)));
+    let edit = edit.unwrap().unwrap().number;
+    made.stage.play_to(2 * 48_000 + 100);
+    let undo = Ask::agent(by("me")).at(When::AtBar(33));
+    made.stage.undo(edit, undo).unwrap();
+    // As the program does when it has nothing else to do.
+    while made.stage.work_on_the_list() {}
+    let text = desk.look(&["waiting"]);
+    let is_held = |line: &str| {
+        line.starts_with(&format!("#{edit} ")) && line.ends_with("waiting for b.wav to load")
+    };
+    assert!(text.lines().any(is_held), "{text}");
+}
+
+#[test]
+fn what_is_heard_already_is_not_waiting() {
+    let mut desk = desk();
+    let number = waits_for_bar_3(&mut desk);
+    let stage = &mut desk.song.made.stage;
+    let undo = stage.undo(number, Ask::agent(by("me"))).unwrap().number;
+    // A person brings it back, and hears it at once.
+    stage.undo(undo, Ask::person(by("person"))).unwrap();
+    assert_eq!(stage.waiting().len(), 2);
+    assert_eq!(desk.look(&["waiting"]), "Nothing is waiting to land.");
 }
 
 #[test]

@@ -77,6 +77,23 @@ test("play and pause, the ruler, cancel and undo", async () => {
   assert.deepEqual(asked().at(-1), { is: "undo", number: 601 }, "and undoing it again undoes that");
 });
 
+test("Play pressed again before dawai answers goes by what was last asked, and by dawai's answer once it's refused", async () => {
+  const { act, asked, pretend, dawai } = await start(), plays = () => asked().map((a) => a.is);
+  pretend.holding = true;
+  act.play(); act.play(); act.play();
+  assert.deepEqual(plays(), ["play", "pause", "play"]);
+  pretend.answer(); await settled();
+  assert.equal(dawai.known().playback.playing, true);
+  act.play();
+  assert.equal(plays().at(-1), "pause");
+  pretend.answer(); await settled();
+  pretend.refusal = { wrong: "There's no sound" };
+  act.play();
+  pretend.answer(); await settled();
+  act.play();
+  assert.deepEqual(plays().slice(-2), ["play", "play"]);
+});
+
 test("a refused edit says what didn't happen and why, and stays", async () => {
   const { act, pretend, said, ids } = await start();
   pretend.refusal = { wrong: "Filter is being changed by an agent", fix: "Wait for it" };
@@ -90,7 +107,7 @@ test("a refused edit says what didn't happen and why, and stays", async () => {
   pretend.refusal = { wrong: "There's no sound" };
   act.play();
   await settled();
-  assert.equal(said.at(-1)!.text, "It didn’t play. There's no sound.");
+  assert.equal(said.at(-1)!.text, "It didn’t play. There’s no sound.");
 });
 
 test("a refused row says so under it, until it's tried again or closed", async () => {
@@ -108,12 +125,12 @@ test("a refused name: in its field, or a notice when the person has gone on", as
   assert.equal(await act.renameBox(ids.track, ids.filter, "Dirt"), undefined);
   assert.equal(track().nodes[1]!.name, "Dirt");
   pretend.refusal = { wrong: "It's too long" };
-  assert.equal(await act.renameBox(ids.track, ids.filter, long), "It's too long.");
+  assert.equal(await act.renameBox(ids.track, ids.filter, long), "It’s too long.");
   assert.deepEqual([said, track().nodes[1]!.name], [[], "Dirt"]);
   here.elsewhere = true;
   pretend.refusal = { wrong: "It's too long" };
   assert.equal(await act.renameMacro(ids.macro, long), undefined);
-  assert.equal(said[0]!.text, "“Energy” wasn’t renamed. It's too long.");
+  assert.equal(said[0]!.text, "“Energy” wasn’t renamed. It’s too long.");
 });
 
 test("what dawai doesn't take is off, and so is what nobody can do yet", async () => {
@@ -140,7 +157,7 @@ test("later changes to something that's refused are in the same notice", async (
   tell({ is: "refused", along: 3, why }, { name: "Answer", done: "added", doing: "adding" });
   tell({ is: "refused", along: 1, why }, { name: "Reply", done: "added", doing: "adding" });
   tell({ is: "went along" }, { name: "x", done: "", doing: "" });
-  assert.deepEqual(said.map((m) => m.text), ["“Answer” wasn’t added, nor the 3 changes you made to it. There's a clip there.", "“Reply” wasn’t added, nor the change you made to it. There's a clip there."]);
+  assert.deepEqual(said.map((m) => m.text), ["“Answer” wasn’t added, nor the 3 changes you made to it. There’s a clip there.", "“Reply” wasn’t added, nor the change you made to it. There’s a clip there."]);
 });
 
 test("who's here, what's waiting and what has happened, for the views", async () => {

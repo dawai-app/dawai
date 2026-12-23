@@ -1,7 +1,7 @@
 //! Places, lengths and notes as text, written and read. What's written here reads back as exactly the same.
 use crate::Refusal;
 use crate::about::{entries, inside};
-use song::{Id, Kind, Record, Records, Value, note_name, read_note_name};
+use song::{Id, Kind, NoteNames, Record, Records, Value, read_note_name};
 use std::collections::HashMap;
 use time::{BarBeat, SignatureChange, TICKS_PER_QUARTER, TempoChange, Ticks, TimeMap};
 
@@ -12,7 +12,7 @@ mod tests;
 pub const VELOCITY: i64 = 96;
 
 /// How bars and beats are counted: along the timeline, or from the start of a clip.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Bars {
     map: TimeMap,
     top: i64,
@@ -75,6 +75,11 @@ impl Bars {
     /// The number of the bar this is in.
     pub fn bar(&self, at: Ticks) -> i64 {
         self.map.bar_beat(at).bar
+    }
+
+    /// Where the bar with this number begins. Nothing if there can't be one.
+    pub fn start_of(&self, bar: i64) -> Option<Ticks> {
+        self.map.ticks_at_bar_beat(BarBeat { bar, beat: 1.0 }).ok()
     }
 
     /// `17|3.5`.
@@ -243,10 +248,10 @@ impl Note {
         })
     }
 
-    /// `2|3.5 G#1 .5 v96`, with the row's name instead of the pitch if there is one.
+    /// `2|3.5 Ab1 .5 v96` as the song's key spells it, with the row's name instead of the pitch if there is one.
     pub fn written(&self, bars: &Bars, rows: &Rows) -> String {
         let pitch = rows.name(self.pitch).map(str::to_string);
-        let pitch = pitch.unwrap_or_else(|| note_name(self.pitch));
+        let pitch = pitch.unwrap_or_else(|| rows.notes.write(self.pitch));
         let length = bars.beats(self.length);
         let length = match length.strip_prefix("0.") {
             Some(part) => format!(".{part}"),
@@ -306,6 +311,8 @@ impl Note {
 #[derive(Clone, Debug, Default)]
 pub struct Rows {
     all: Vec<(String, i64)>,
+    /// For the notes that have no name of their own.
+    notes: NoteNames,
 }
 
 impl Rows {
@@ -331,7 +338,10 @@ impl Rows {
         found.retain(|(name, _)| {
             times[&plain(name)] == 1 && !name.is_empty() && read_note_name(name).is_none()
         });
-        Rows { all: found }
+        Rows {
+            all: found,
+            notes: records.note_names(),
+        }
     }
 
     pub fn is_empty(&self) -> bool {
@@ -345,7 +355,7 @@ impl Rows {
     /// `kick C2`, one for each.
     pub fn written(&self) -> Vec<String> {
         let all = self.all.iter();
-        all.map(|(name, note)| format!("{name} {}", note_name(*note)))
+        all.map(|(name, note)| format!("{name} {}", self.notes.write(*note)))
             .collect()
     }
 

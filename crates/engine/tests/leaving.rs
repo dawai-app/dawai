@@ -164,6 +164,35 @@ fn a_node_comes_and_goes_without_a_tick() {
     }
 }
 
+/// A node that's swapped keeps its id. Only what it is changes.
+#[test]
+fn another_node_with_the_same_id_starts_from_silence_and_nothing_clicks() {
+    let build = |is: &str| {
+        let mut w = Write::default();
+        let pitch = [("pitch", still(50.0))];
+        let set = if is == "test_tone" { &pitch[..] } else { &[] };
+        let tone = w.node(is, set);
+        let out = w.node("out", &[]);
+        w.chain(&[tone, out]);
+        w.plan(tempo(120.0), out)
+    };
+    let [old, new] = ["test_tone", "test_octave"].map(build);
+    let alone = play_on(new.clone(), START, &[], 14_000);
+    // At the start of a block, while the first is loud.
+    let at = 10_240;
+    let asks = [change(at, new, When::Now)];
+    let heard = play_on(old.clone(), START, &asks, 24_000);
+    assert!(heard[..at] == play_on(old, START, &[], at)[..]);
+    // The new one is as if it had been started there, from its first sample on.
+    for (now, first) in heard[at + FADED..].iter().zip(&alone[FADED..]) {
+        near(now[0], first[0], 1e-5);
+    }
+    // Alone they go 0.0066 and 0.0131 a sample at most, and the old one fades over 224.
+    let jumps = heard.windows(2).map(|w| (w[1][0] - w[0][0]).abs());
+    let most = jumps.fold(0.0, f32::max);
+    assert!(most < 0.025, "it jumped by {most}");
+}
+
 #[test]
 fn an_edit_right_after_an_edit_still_fades() {
     // Each comes while the cables of the one before are still fading.

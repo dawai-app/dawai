@@ -6,7 +6,15 @@ import json, subprocess, sys
 old = subprocess.run(["git", "show", "origin/main:checks/limits.json"], capture_output=True, text=True)
 if old.returncode:
     sys.exit(0)
-old, new = json.loads(old.stdout), json.load(open("checks/limits.json"))
+
+
+def flat(limits):
+    """Those for GitHub too, each under a name of its own."""
+    there = limits.pop("on GitHub", {})
+    return limits | {f"{name} on GitHub": limit for name, limit in there.items()}
+
+
+old, new = flat(json.loads(old.stdout)), flat(json.load(open("checks/limits.json")))
 bad = [k for k in old if k not in new or (new[k]["seconds"] > old[k]["seconds"] and new[k]["reason"] in ("", old[k]["reason"]))]
 if bad:
     sys.exit(f"checks/limits.json raises or drops {', '.join(bad)} without a new reason beside it.")

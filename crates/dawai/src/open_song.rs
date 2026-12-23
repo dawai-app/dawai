@@ -1,13 +1,21 @@
 //! The song that's open: the stage has it, the translator puts what's sounding in the engine's words, and a player plays
 //! that. They're here together, in one struct with a method for each thing that can be asked, and nothing else changes
 //! any of them.
-use crate::Render;
+use crate::keeping::{Keeping, Player as Started, WhatsKept};
+use crate::recordings::{self, Arrived, Reader};
+use crate::{MOST, Render, Renders, What};
 use engine::{Player, Ready, Remote, Start, When, Why};
-use link::Someone;
+use link::{Saving, Someone};
 use mac::{Speakers, State};
+use song::saving::{Opened, Saver};
 use song::{By, Fact, Id, Kind, Song, Step, Value, Who};
+use sound_files::NewWav;
 use stage::{Ask, Asked, Cancelled, Landed, Refused, Stage};
 use std::collections::{HashMap, VecDeque};
+use std::path::Path;
+use std::sync::Arc;
+use std::thread::sleep;
+use std::time::{Duration, Instant};
 use time::{BarBeat, Ticks, TimeMap};
 use translator::{Playing, Recordings, Translator, song_id};
 
@@ -23,6 +31,9 @@ pub const RATE: u32 = 48_000;
 /// How many plans can be on their way to the player. The player takes them one after another, and each only once the one
 /// before is heard everywhere.
 const AWAY: usize = 2;
+
+/// How long whoever asks waits for the disk. Everything else that's asked waits too, so it can't be long.
+const DISK: Duration = Duration::from_secs(1);
 
 /// What makes the song's clock go on.
 pub enum Moves {
@@ -79,12 +90,23 @@ pub struct OpenSong {
     /// For the copy that's sounding, so it follows `stage.sound()` and is told everything that lands.
     translator: Translator,
     recordings: Recordings,
+    /// Nothing until something is rendered.
+    renders: Option<Renders>,
+    /// Reads the recordings it needs. Without one, only those come in that it's given with [`loaded`](Self::loaded).
+    reader: Option<Reader>,
+    /// The song's newest change when it was last seen which recordings it needs.
+    looked: Option<u64>,
+    /// What the reader is done with and isn't handed over yet, and how many pieces of the list were worked on since.
+    arrived: Vec<Result<Arrived, String>>,
+    pieces: usize,
     moves: Moves,
     /// How many samples the stage's clock has gone on. It stands still while paused.
     played: i64,
     /// Goes up with every play, pause and jump.
     turn: u64,
     heard: Option<Heard>,
+    /// See [`keep_what_plays`](Self::keep_what_plays).
+    keeping: Option<Keeping>,
     /// What each agent has seen of the song.
     pub(crate) seen: HashMap<Who, tools::Seen>,
     /// A person pressed Play in the window. It only counts while the song plays, so not after a pause.
@@ -92,6 +114,12 @@ pub struct OpenSong {
     /// The sound device's rate, if the engine couldn't play at it.
     cant_play: Option<u32>,
     people: Vec<Someone>,
+    /// Only a song that's in a folder has one.
+    saver: Option<Saver>,
+    /// How the last save went, once it's closed.
+    closed: Option<Saving>,
+    /// What was wrong with it when it was opened, for a person.
+    notes: Vec<String>,
     /// Where agents connect, or why they can't.
     agents: Result<link::Address, String>,
 }
@@ -151,10 +179,16 @@ pub struct Sounding {
 /// What can be known of how it goes. What's `None` isn't known, because only a sound device can tell.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Health {
-    /// Whether the song is on the disk. Nothing saves it yet (#60), so it's gone when dawai stops.
+    /// Whether everything that's been done is on the disk now.
     pub is_saved: bool,
+    /// Whether it's being saved, and if that fails, why.
+    pub saving: Saving,
+    /// What was wrong with the song when it was opened, and what's wrong with its disk now although everything is saved.
+    pub notes: Vec<String>,
     /// Nodes that are switched off since it last started playing, because they went wrong.
     pub off: Vec<Off>,
+    /// How far it is with the recording of each sample.
+    pub recordings: Vec<(Id, recordings::State)>,
     /// Why what landed last isn't heard, if the engine refused it. What plays goes on as it was.
     pub refused: Option<String>,
     /// The sound device: whether there is one, and whether it runs.
@@ -168,20 +202,27 @@ pub struct Health {
     /// How often memory was reserved on the audio thread.
     pub memory_reserved: Option<u64>,
     pub sound: Option<Loudness>,
+    /// The last one that was asked for.
+    pub kept: Option<WhatsKept>,
 }
 
 impl OpenSong {
-    /// The song comes from whoever starts it: a new one, one for a test, and later one that's opened. No recording is
-    /// loaded yet.
+    /// A song that nobody saves, such as one for a test: it's gone when dawai stops. No recording is loaded yet.
     pub fn new(song: Song, moves: Moves) -> OpenSong {
         OpenSong {
             stage: Stage::new(song, RATE.into()),
             translator: Translator::default(),
             recordings: Recordings::default(),
+            renders: None,
+            reader: None,
+            looked: None,
+            arrived: vec![],
+            pieces: 0,
             moves,
             played: 0,
             turn: 1,
             heard: None,
+            keeping: None,
             seen: HashMap::new(),
             aloud: false,
             cant_play: None,
@@ -192,6 +233,26 @@ impl OpenSong {
                 is_person: true,
             }],
             agents: Err("dawai is still starting. Try again in a moment.".into()),
+            saver: None,
+            closed: None,
+            notes: vec![],
+        }
+    }
+
+    /// A song from its folder. From here on everything that's done to it is saved there.
+    pub fn opened(opened: Opened, moves: Moves) -> OpenSong {
+        OpenSong {
+            saver: Some(opened.saver),
+            notes: opened.notes,
+            ..OpenSong::new(opened.song, moves)
+        }
+    }
+
+    /// From here on this reads the recordings that the song needs, now and after every change.
+    pub fn read_by(self, reader: Reader) -> OpenSong {
+        OpenSong {
+            reader: Some(reader),
+            ..self
         }
     }
 
@@ -251,19 +312,123 @@ impl OpenSong {
     /// whoever reads recordings hands over all that have arrived at once, and asks for this after
     /// [`work_on_the_list`](Self::work_on_the_list) says there's no more. But it doesn't wait for ever: after twice as many
     /// pieces as there are held edits, it asks anyway.
-    pub fn loaded(&mut self, new: Vec<(&str, u32, Vec<[f32; 2]>)>) -> Option<Landed> {
-        let files: Vec<&str> = new.iter().map(|(file, ..)| *file).collect();
+    pub fn loaded<S: Into<Arc<[[f32; 2]]>>>(&mut self, new: Vec<(&str, u32, S)>) -> Option<Landed> {
+        self.arrive(new, &[])
+    }
+
+    /// These are loaded, and those can't come. The stage is told of both at once: after something has landed, telling it
+    /// again can take some hundred milliseconds.
+    fn arrive<S: Into<Arc<[[f32; 2]]>>>(
+        &mut self,
+        new: Vec<(&str, u32, S)>,
+        cant: &[&str],
+    ) -> Option<Landed> {
+        let is_new = !new.is_empty();
+        let mut files: Vec<&str> = new.iter().map(|(file, ..)| *file).collect();
+        files.extend(cant);
         for (file, rate, sound) in new {
+            // It may have come from elsewhere, and then it needn't be read.
+            if let Some(reader) = &mut self.reader {
+                reader.is_here(file);
+            }
             self.recordings.add(file, rate, sound);
         }
         let landed = self.stage.loaded(&files);
         self.has_landed(landed.as_ref());
         // Nothing lands if no edit waited for them, such as those that were in the song from the start. But now they sound.
-        if !files.is_empty() {
+        if is_new {
             self.sounds_different(self.stage.now().sample);
         }
         self.hand_over_what_landed();
         landed
+    }
+
+    /// These recordings can't come: they're missing, can't be read or don't fit. So what waits for them lands without them,
+    /// by the same rules as for one that's loaded, and it's silent. If one turns up later, [`loaded`](Self::loaded) makes it
+    /// heard. Call it only once that's certain.
+    pub fn cant_come(&mut self, files: &[&str]) -> Option<Landed> {
+        self.arrive(Vec::<(&str, u32, Vec<[f32; 2]>)>::new(), files)
+    }
+
+    /// Has the recordings read that the song needs and that nobody has asked for yet. It doesn't wait, and only looks if the
+    /// song has changed. Like saving, it comes after everything that's done, in one place.
+    pub fn read_soon(&mut self) {
+        let newest = Some(self.newest());
+        if let Some(reader) = &mut self.reader
+            && self.looked != newest
+        {
+            self.looked = newest;
+            reader.needs(self.stage.song().records());
+        }
+    }
+
+    /// Whether a recording is being read, or is on its way from there, so it's worth looking often.
+    pub fn is_reading(&self) -> bool {
+        !self.arrived.is_empty() || self.reader.as_ref().is_some_and(Reader::is_reading)
+    }
+
+    /// Makes heard what has been read, once that's quick: see [`loaded`](Self::loaded). Call it after each
+    /// [`work_on_the_list`](Self::work_on_the_list), with what that said. Says whether anything came of it.
+    pub fn take_what_was_read(&mut self, more: bool) -> bool {
+        let Some(reader) = &mut self.reader else {
+            return false;
+        };
+        self.arrived.extend(reader.arrived());
+        if self.arrived.is_empty() {
+            return false;
+        }
+        self.pieces += 1;
+        if more {
+            let waiting = self.stage.waiting();
+            let held = waiting.iter().filter(|line| line.held).count();
+            if self.pieces <= 2 * held {
+                return false;
+            }
+        }
+        self.pieces = 0;
+        let (mut new, mut cant) = (vec![], vec![]);
+        for one in std::mem::take(&mut self.arrived) {
+            match one {
+                Ok(one) => new.push(one),
+                Err(file) => cant.push(file),
+            }
+        }
+        let new = new.iter();
+        let new = new.map(|one| (&*one.file, one.rate, one.sound.clone()));
+        let cant: Vec<&str> = cant.iter().map(String::as_str).collect();
+        self.arrive(new.collect(), &cant);
+        true
+    }
+
+    /// How far it is with each sample's recording: of the song with everything in it, also what hasn't landed.
+    pub fn recordings(&self) -> Vec<(Id, recordings::State)> {
+        self.recordings_of(self.stage.song().records())
+    }
+
+    /// The samples that a render has to do without if it's made now, and why.
+    pub fn without(&self) -> Vec<(Id, recordings::State)> {
+        let mut all = self.recordings_of(self.stage.sound());
+        all.retain(|(_, state)| *state != recordings::State::Loaded);
+        all
+    }
+
+    fn recordings_of(&self, song: &song::Records) -> Vec<(Id, recordings::State)> {
+        use recordings::State;
+        let states = self.reader.as_ref().map(Reader::states);
+        let each = song.of(Kind::Sample).filter_map(|(id, sample)| {
+            let file = sample.get("file")?.text()?;
+            let is_on_its_way = || self.arrived.iter().flatten().any(|one| one.file == file);
+            let state = match states.and_then(|states| states.get(file)) {
+                _ if self.recordings.has(file) => State::Loaded,
+                Some(State::Loaded) if is_on_its_way() => State::Loading,
+                Some(state) => state.clone(),
+                // It has only just come into the song.
+                None if self.reader.is_some() => State::Loading,
+                None => State::Missing,
+            };
+            Some((id, state))
+        });
+        each.collect()
     }
 
     /// One piece of working out what everything that's held waits for, as [`Stage::work_on_the_list`]. Nothing lands by it.
@@ -280,6 +445,75 @@ impl OpenSong {
         if landed.facts.iter().any(can_be_heard) {
             self.sounds_different(landed.at.sample);
         }
+    }
+
+    // What saves it.
+
+    /// Hands over what's new in the song, and doesn't wait. It comes after everything that's done, in one place: see
+    /// [`Owner`](crate::Owner).
+    pub fn save_soon(&mut self) {
+        if let Some(saver) = &mut self.saver {
+            saver.save(self.stage.song());
+        }
+    }
+
+    pub fn saving(&self) -> Saving {
+        match self.saver.as_ref().map(|saver| saver.state().trouble) {
+            None => self.closed.clone().unwrap_or(Saving::Never),
+            Some(None) => Saving::Yes,
+            Some(Some(why)) => Saving::Failing(why),
+        }
+    }
+
+    /// The number of the song's newest change.
+    fn newest(&self) -> u64 {
+        let newest = self.stage.song().since(0).next_back();
+        newest.map_or(0, |change| change.number)
+    }
+
+    fn is_saved(&self) -> bool {
+        let newest = self.newest();
+        (self.saver.as_ref()).is_some_and(|saver| saver.state().saved >= newest)
+    }
+
+    /// Comes back once everything that's done is on the disk, or says why it isn't.
+    pub fn save(&mut self) -> Result<(), String> {
+        self.save_soon();
+        let since = Instant::now();
+        loop {
+            match self.saving() {
+                Saving::Never => {
+                    return Err(
+                        "this song isn't kept in a folder, so it's gone when dawai stops".into(),
+                    );
+                }
+                Saving::Failing(why) => return Err(why),
+                Saving::Yes if self.is_saved() => return Ok(()),
+                Saving::Yes if since.elapsed() > DISK => {
+                    return Err("the disk is slow, so the last changes aren't on it yet. dawai is still saving them".into());
+                }
+                Saving::Yes => sleep(Duration::from_millis(1)),
+            }
+        }
+    }
+
+    /// For when what's here may be wrong. Only what was handed over before is still written, and the folder is let go of.
+    pub fn save_no_more(&mut self) {
+        self.saver = None;
+    }
+
+    /// Saves everything and lets go of the folder. The song isn't saved any more after this, and
+    /// [`saving`](Self::saving) goes on saying how this went.
+    pub fn close(&mut self) -> Result<(), String> {
+        // It stops in the middle of a file.
+        (self.reader, self.arrived) = (None, vec![]);
+        let Some(saver) = self.saver.take() else {
+            return Ok(());
+        };
+        let went = saver.close(self.stage.song());
+        let said = went.clone().err().map_or(Saving::Yes, Saving::Failing);
+        self.closed = Some(said);
+        went
     }
 
     /// From this sample of the stage's on, what plays isn't the copy that's sounding.
@@ -592,14 +826,61 @@ impl OpenSong {
             refused: None,
             starts_over: false,
         });
+        let started = self.started();
+        if let (Some(keeping), Some(started)) = (&mut self.keeping, started) {
+            keeping.starts(started);
+        }
         Ok(())
+    }
+
+    /// The player the device has, for whoever has to know where in the song its samples are.
+    fn started(&self) -> Option<Started> {
+        let heard = self.heard.as_ref()?;
+        let PlayedBy::Device(device) = &heard.by else {
+            return None;
+        };
+        Some(Started {
+            number: device.number(),
+            since: heard.since,
+            start: heard.start,
+            time: heard.time.clone(),
+        })
     }
 
     /// All of it from the start, to be played or written to a file by whoever asks, on any thread. It touches nothing
     /// that's playing. It's the copy that's sounding: what's still waiting to land isn't in it.
-    pub fn to_render(&mut self) -> Result<Render, String> {
-        let last = self.timeline().into_iter().map(|(_, _, end)| end).max();
-        Ok(Render::new(self.plan()?, last.unwrap_or_default()))
+    pub fn to_render(&self) -> Render {
+        Render {
+            song: self.stage.sound().clone(),
+            recordings: self.recordings.clone(),
+            what: What::Song,
+        }
+    }
+
+    /// The same for some of it, with every edit in it, also those that are still waiting to land.
+    pub fn to_hear(&self, what: What) -> Render {
+        Render {
+            song: self.stage.song().records().clone(),
+            recordings: self.recordings.clone(),
+            what,
+        }
+    }
+
+    /// Where renders are done, one at a time. It's started for the first one.
+    pub(crate) fn renders(&mut self) -> Result<Renders, String> {
+        if let Some(renders) = &self.renders {
+            return Ok(renders.clone());
+        }
+        let renders = Renders::start()?;
+        self.renders = Some(renders.clone());
+        Ok(renders)
+    }
+
+    /// Whether the sound of this sample is there. If not it's silent, in what plays and in every render.
+    pub(crate) fn has_loaded(&self, sample: Id) -> bool {
+        let sample = self.stage.song().records().get(sample);
+        let file = sample.and_then(|sample| sample.get("file")?.text());
+        file.is_some_and(|file| self.recordings.has(file))
     }
 
     fn plan(&mut self) -> Result<engine::Plan, String> {
@@ -622,6 +903,40 @@ impl OpenSong {
     /// Lets go of the sound device, for when dawai stops. What plays fades out first, so this takes up to half a second.
     pub fn close_speakers(&mut self) {
         self.moves = Moves::Nothing;
+        // Nothing more comes now, so it ends at once, and removes a file that isn't whole.
+        if let Some(keeping) = &mut self.keeping {
+            keeping.wait();
+        }
+    }
+
+    /// Writes so many seconds of what the device would be given if it weren't muted, from the next sample the song plays. If
+    /// it's paused, that's the first one after the next Play. It has the level in it and how that rises, and what nobody
+    /// pressed Play for in the window is silent. [`how_are_you`](Self::how_are_you) says how it goes. Only for tests, so only while dawai is muted.
+    pub fn keep_what_plays(&mut self, seconds: u32, to: &Path) -> Result<(), String> {
+        let (rate, plays) = (self.rate(), self.stage.is_playing());
+        let started = self.started().filter(|_| plays);
+        let Moves::Speakers(speakers) = &mut self.moves else {
+            return Err("there's no sound device here to keep the sound of. \"render\" makes a file of the song".into());
+        };
+        if !speakers.is_muted() {
+            return Err("only a dawai that was started with --muted keeps what plays".into());
+        }
+        if seconds == 0 || seconds > MOST {
+            return Err(format!("it keeps from 1 to {MOST} seconds"));
+        }
+        if self.keeping.as_mut().is_some_and(|one| !one.has_ended()) {
+            return Err("it's still keeping what was asked for before".into());
+        }
+        let to = song::folders::ours(to)?;
+        if to.symlink_metadata().is_ok() {
+            return Err(format!("there's already something at {}", to.display()));
+        }
+        // The file first: if it can't be made, the device has been asked for nothing.
+        let no = |e| format!("{} can't be made: {e}", to.display());
+        let wav = NewWav::create(&to, rate).map_err(no)?;
+        let kept = speakers.keep(seconds, rate, plays)?;
+        self.keeping = Some(Keeping::new(&to, wav, kept, started)?);
+        Ok(())
     }
 
     // What can be asked.
@@ -669,8 +984,14 @@ impl OpenSong {
         let part =
             |longest: mac::Longest| longest.took.as_secs_f64() / longest.allowed.as_secs_f64();
         Health {
-            is_saved: false,
+            is_saved: self.is_saved(),
+            saving: self.saving(),
+            notes: {
+                let warning = self.saver.as_ref().and_then(|s| s.state().warning);
+                self.notes.iter().cloned().chain(warning).collect()
+            },
             off: off.unwrap_or_default(),
+            recordings: self.recordings(),
             refused: self.heard.as_ref().and_then(|heard| heard.refused.clone()),
             device: speakers.and_then(Speakers::state),
             dropouts: numbers.map(|n| n.dropouts.saturating_sub(n.early_dropouts)),
@@ -678,6 +999,7 @@ impl OpenSong {
             longest_wait: numbers.and_then(|n| n.longest).map(part),
             memory_reserved: numbers.and_then(|n| n.memory),
             sound: speakers.map(Loudness::of),
+            kept: self.keeping.as_mut().map(Keeping::how_is_it),
         }
     }
 }
@@ -767,6 +1089,14 @@ impl link::Dawai for OpenSong {
             unheard: self.cant_be_heard(),
             is_heard: now.is_heard,
         }
+    }
+
+    fn saving(&self) -> Saving {
+        self.saving()
+    }
+
+    fn save(&mut self) -> Result<(), String> {
+        self.save()
     }
 
     fn people(&self) -> &[Someone] {

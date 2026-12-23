@@ -126,6 +126,28 @@ mod tone {
     }
 }
 
+/// Another tone that never stops, an octave above 50 Hz. It starts from silence, and shares nothing with the first.
+mod octave {
+    use kit::*;
+    node! {
+        id: "test_octave", name: "Octave", about: "A sine at 100 Hz.", takes: [], gives: Sound, settings: {}
+    }
+    pub struct State<const V: usize>(f64, f64);
+    impl<const V: usize> Node<V> for State<V> {
+        type Settings<'a> = Settings<'a, V>;
+        fn new(rate: SampleRate) -> Self {
+            State(0.0, 100.0 / rate.0 as f64)
+        }
+        fn run(&mut self, _: &Settings<V>, io: &mut Io<V>) {
+            for i in 0..BLOCK {
+                io.sound[i] =
+                    Stereo::both(Wide::all((self.0 * std::f64::consts::TAU).sin() as f32));
+                self.0 += self.1;
+            }
+        }
+    }
+}
+
 /// Its setting on the left, and the sound that came in on the right. So what it was set to can be read off the sound.
 mod probes {
     macro_rules! probe {

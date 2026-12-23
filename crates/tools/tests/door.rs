@@ -1,14 +1,14 @@
 //! Who's let in, and what's said to the rest. It's asked as a browser, a broken program or somebody else would.
 
 use serde_json::{Value, json};
-use song::{Id, Kind, Nodes, Song, Step, Who};
+use song::{Nodes, Song, Step, Who};
 use stage::{Ask, Asked, Refused, Stage};
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use time::Ticks;
-use tools::{Agents, Dawai, Door, Job, Key, Playback, Seen, Someone, Within};
+use tools::{Agents, Bell, Dawai, Door, Job, Key, Playback, Seen, Someone, Within};
 
 struct Stand(Stage);
 
@@ -34,12 +34,20 @@ impl Dawai for Stand {
         unreachable!("nothing is undone here")
     }
 
-    fn new_id(&mut self, kind: Kind) -> Id {
-        self.0.make_steps(|song| song.new_id(kind))
+    fn draft(&mut self, make: &mut dyn FnMut(&mut Song)) {
+        self.0.make_steps(make)
     }
 
     fn edit(&mut self, steps: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused> {
         self.0.edit(steps, ask)
+    }
+
+    fn is_loaded(&self, _: song::Id) -> bool {
+        true
+    }
+
+    fn render(&mut self, _: tools::ToHear, _: tools::Listens) -> Result<(), String> {
+        Err("nothing is rendered here".into())
     }
 
     fn take_seen(&mut self, _: &Who) -> Option<Seen> {
@@ -74,6 +82,7 @@ fn waits(within: Within) -> There {
         key: key.clone(),
         agents: Agents::new(None, |_| Ok(())).unwrap(),
         ask: Box::new(ask),
+        bell: Bell::default(),
         within,
     };
     tools::open(listener, door).unwrap();

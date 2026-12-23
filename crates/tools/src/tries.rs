@@ -5,7 +5,7 @@ use crate::test_song::{Small, by, small, who};
 use crate::{Call, Dawai, Playback, Refusal, Seen, Someone, edit, look, undo, words};
 use serde_json::{Map, Value, json};
 use song::random::Dice;
-use song::{Id, Kind, Records, Step, Who};
+use song::{Id, Kind, Records, Song, Step, Who};
 use stage::{Ask, Asked, Refused, Stage};
 use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -35,8 +35,8 @@ impl Dawai for Pretend {
 
     fn joins(&mut self, _: &Who, _: &str) {}
 
-    fn new_id(&mut self, kind: Kind) -> Id {
-        self.song.made.stage.make_steps(|song| song.new_id(kind))
+    fn draft(&mut self, make: &mut dyn FnMut(&mut Song)) {
+        self.song.made.stage.make_steps(make)
     }
 
     fn edit(&mut self, steps: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused> {
@@ -45,6 +45,14 @@ impl Dawai for Pretend {
 
     fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
         self.song.made.stage.undo(number, ask)
+    }
+
+    fn is_loaded(&self, _: song::Id) -> bool {
+        true
+    }
+
+    fn render(&mut self, _: crate::ToHear, _: crate::Listens) -> Result<(), String> {
+        Err("nothing is rendered here".into())
     }
 
     fn take_seen(&mut self, who: &Who) -> Option<Seen> {
@@ -78,6 +86,7 @@ impl Pretend {
         let mut call = Call {
             by: &who(name),
             name,
+            is_new: true,
             fields: &fields,
             here: &[],
             dawai: self,
@@ -303,7 +312,47 @@ fn setting(hand: &mut Hand, records: &Records) -> (String, Value) {
     }
 }
 
+/// Cuts a sample, or plays one of its slices.
+fn slicing(hand: &mut Hand, records: &Records) -> Value {
+    let sample = thing(hand, records, &[Kind::Sample]);
+    let samplers = records.of(Kind::Node).filter(|(_, node)| {
+        let is = node.get("is").and_then(|is| is.text());
+        is == Some("sampler")
+    });
+    let sampler = hand.dice.pick(samplers.map(|(id, _)| id));
+    if let Some(sampler) = sampler.filter(|_| hand.dice.one_in(2)) {
+        let slice = format!("{sample}/{}", hand.dice.whole(1, 9));
+        return json!({"set": {format!("{sampler}.recording"): slice}});
+    }
+    let right = [
+        json!("4 equal"),
+        json!("8 equal"),
+        json!([0, 0.25, 0.5]),
+        json!([0.333]),
+        json!([]),
+    ];
+    let wrong = [
+        json!("0 equal"),
+        json!("-1 equal"),
+        json!("99999999999999999999 equal"),
+        json!("equal"),
+        json!([1e308]),
+        json!([-0.0, 1e-300]),
+        json!([null]),
+        json!({}),
+    ];
+    let is_wrong = !hand.is_careful && hand.dice.one_in(3);
+    let to = match is_wrong {
+        true => hand.dice.pick(wrong),
+        false => hand.dice.pick(right),
+    };
+    json!({"set": {sample + ".slices": to.unwrap()}})
+}
+
 fn step(hand: &mut Hand, records: &Records) -> Value {
+    if hand.dice.one_in(10) {
+        return slicing(hand, records);
+    }
     let all = [Kind::Clip, Kind::Track, Kind::Node, Kind::Note];
     let one = hand.dice.whole(1, if hand.is_careful { 8 } else { 12 });
     match one {
@@ -350,13 +399,236 @@ fn step(hand: &mut Hand, records: &Records) -> Value {
     }
 }
 
+/// New tracks and nodes, how they're connected, and taking them away. A new track and what sounds on it are one edit.
+fn building(hand: &mut Hand, records: &Records) -> Vec<Value> {
+    use Kind::{Node, Track};
+    let nodes = |kind: &str| -> Vec<Id> {
+        let all = records.of(Node);
+        let all = all.filter(|(_, node)| node.get("is").and_then(song::Value::text) == Some(kind));
+        all.map(|(id, _)| id).collect()
+    };
+    let number = hand.dice.whole(1, 400);
+    if hand.dice.one_in(8) {
+        let clip = records.of(Kind::Clip).map(|(id, _)| id);
+        let clip = hand.dice.pick(clip);
+        // Mostly something that can have one, and then often on the clip's own track.
+        let own = nodes("level")
+            .into_iter()
+            .chain(nodes("macro"))
+            .chain(nodes("filter"));
+        let node = hand.dice.pick(own).map_or("n1".into(), |id| id.to_string());
+        let info = node
+            .parse()
+            .ok()
+            .and_then(|id| crate::about::info(records, id));
+        let can = info
+            .into_iter()
+            .flat_map(|info| &info.settings)
+            .map(|setting| setting.id);
+        let part = hand.dice.pick(can).unwrap_or("kind");
+        let points = (0..hand.dice.whole(0, 5)).map(|_| {
+            let (at, value) = (
+                place(hand),
+                hand.dice
+                    .pick(["30 %", "0", "200 Hz", "-6 dB", "on"])
+                    .unwrap(),
+            );
+            let then = text(hand, &["", "line", "hold"], &["on", "hold hold"]);
+            format!("{at} {value} {then}")
+        });
+        let points: Vec<String> = points.collect();
+        let mut step = json!({"curve": format!("{node}.{part}"), "are": points.join("\n")});
+        if let Some(clip) = clip.filter(|_| hand.dice.one_in(2)) {
+            step["in"] = clip.to_string().into();
+        }
+        return vec![step];
+    }
+    if hand.dice.one_in(8) {
+        let kinds: &[Kind] = if hand.dice.one_in(3) {
+            &[Track]
+        } else {
+            &[Node]
+        };
+        let is = text(
+            hand,
+            &[
+                "filter",
+                "compressor",
+                "saw",
+                "sampler",
+                "envelope",
+                "notes",
+            ],
+            &["", "level", "macro", "feed"],
+        );
+        let mut step = json!({"swap": thing(hand, records, kinds), "is": is});
+        if step["is"] == "notes" {
+            step["inside"] = json!([{"is": "saw"}]);
+        }
+        return vec![step];
+    }
+    if hand.dice.one_in(12) {
+        let name = text(hand, &["Bite", "Energy"], &["", "main", "Bass", "a.b"]);
+        let mut steps = vec![json!({"add": "macro", "name": format!("{name} {number}")})];
+        if let Some(filter) = hand.dice.pick(nodes("filter")) {
+            let knob = format!("{name} {number}");
+            steps.push(json!({"connect": knob, "to": format!("{filter}.cutoff"), "by": "+9 st"}));
+            steps.push(json!({"set": {knob: "40 %"}}));
+        }
+        return steps;
+    }
+    match hand.dice.whole(1, 10) {
+        1 => {
+            let name = text(
+                hand,
+                &["Lead", "Kit", "Dub"],
+                &["", "main", "a/b", "Bass", "é"],
+            );
+            let name = format!("{name} {number}");
+            let mut steps = vec![
+                json!({"add": "track", "name": name}),
+                json!({"add": "node", "is": "notes", "to": name.to_lowercase(), "inside": [{"is": "saw"}, {"is": "filter"}]}),
+            ];
+            if hand.dice.one_in(3) {
+                steps.push(json!({"connect": thing(hand, records, &[Track]), "to": name.to_lowercase(), "by": "-9 dB"}));
+            }
+            if !hand.is_careful && hand.dice.one_in(3) {
+                // Then nothing may come out of it.
+                steps.remove(1);
+            }
+            steps
+        }
+        2..=5 => {
+            let is = text(
+                hand,
+                &["filter", "compressor", "saw", "notes", "sampler"],
+                &[
+                    "feed", "macro", "in", "out", "level", "mute", "", "piano", "track",
+                ],
+            );
+            let to = match hand.dice.pick(nodes("notes")) {
+                Some(voice) if hand.dice.one_in(3) => voice.to_string(),
+                _ => thing(hand, records, &[Track]),
+            };
+            let mut step = json!({"add": "node", "is": is, "to": to});
+            if hand.dice.one_in(2) {
+                step["name"] = format!("Part {number}").into();
+            }
+            if hand.dice.one_in(3) {
+                step["after"] = match hand.dice.pick(["in", "level", ""]).unwrap() {
+                    "" => thing(hand, records, &[Node]),
+                    own => own.into(),
+                }
+                .into();
+            }
+            if hand.dice.one_in(3) {
+                let setting = hand
+                    .dice
+                    .pick(["cutoff", "tune", "amount", "release", "on"])
+                    .unwrap();
+                step["set"] = json!({setting: 30});
+            }
+            if is == "notes" || hand.dice.one_in(8) {
+                step["inside"] = hand
+                    .dice
+                    .pick([
+                        json!([{"is": "saw"}]),
+                        json!([{"is": "saw"}, {"is": "saw", "name": "Low"}, {"is": "filter"}]),
+                        json!([{"is": "filter"}, {"is": "sampler"}]),
+                        json!([{"is": "notes"}]),
+                        json!([]),
+                        json!({}),
+                    ])
+                    .unwrap();
+            }
+            vec![step]
+        }
+        6 | 7 => {
+            let macros = nodes("macro");
+            let filters = nodes("filter");
+            let compressors = nodes("compressor");
+            let (from, to, by) = match hand.dice.whole(1, 5) {
+                1 | 2 => {
+                    let track = |hand: &mut Hand| thing(hand, records, &[Track]);
+                    (track(hand), track(hand), "-12 dB")
+                }
+                3 if !macros.is_empty() && !filters.is_empty() => {
+                    let from = hand.dice.pick(macros).unwrap().to_string();
+                    let to = hand.dice.pick(filters).unwrap();
+                    (from, format!("{to}.cutoff"), "+9 st")
+                }
+                4 if !compressors.is_empty() => {
+                    let to = hand.dice.pick(compressors).unwrap();
+                    (
+                        thing(hand, records, &[Track, Node]),
+                        format!("{to}.trigger"),
+                        "",
+                    )
+                }
+                _ => {
+                    let node = |hand: &mut Hand| thing(hand, records, &[Node]);
+                    (node(hand), node(hand), "")
+                }
+            };
+            let mut step = json!({"connect": from, "to": to});
+            if !by.is_empty() && !hand.dice.one_in(4) {
+                step["by"] = text(hand, &[by], &["", "loud", "1e999", "x2", "+20 %", "-0"]).into();
+            }
+            if hand.dice.one_in(5) {
+                step["tap"] = text(hand, &["before", "after"], &["raw", "", "in"]).into();
+            }
+            vec![step]
+        }
+        8 | 9 => {
+            // Mostly two that are connected, or it would nearly always be refused.
+            let cable = hand
+                .dice
+                .pick(records.of(Kind::Cable))
+                .map(|(_, cable)| cable);
+            let end = |field| cable?.get(field)?.id();
+            let (from, to) = match (end("from"), end("to")) {
+                (Some(from), Some(to)) if !hand.dice.one_in(4) => {
+                    (from.to_string(), to.to_string())
+                }
+                _ => (
+                    thing(hand, records, &[Track, Node]),
+                    thing(hand, records, &[Track, Node]),
+                ),
+            };
+            vec![json!({"disconnect": from, "from": to})]
+        }
+        _ => {
+            let kinds: &[Kind] = if hand.dice.one_in(4) {
+                &[Track]
+            } else {
+                &[Node]
+            };
+            vec![json!({"remove": thing(hand, records, kinds)})]
+        }
+    }
+}
+
 /// How many edits of several steps went in, and how many were refused.
 fn try_all(seed: u64, calls: usize) -> (usize, usize) {
+    let newest = |dawai: &Pretend| {
+        let song = dawai.stage().song();
+        song.since(0).next_back().map(|change| change.number)
+    };
     let mut dice = Dice::new(seed);
     let mut dawai = Pretend {
         song: small(),
         seen: HashMap::new(),
     };
+    let sample = [
+        ("name", "break".into()),
+        ("file", "a.wav".into()),
+        ("rate", 48_000i64.into()),
+        ("frames", 48_001i64.into()),
+        ("channels", 2i64.into()),
+    ];
+    dawai.song.made.make(Kind::Sample, sample);
+    let bass = dawai.song.bass;
+    dawai.song.made.node(bass, "sampler", "Hit");
     for name in AGENTS {
         dawai.call(name, "look", &json!({})).unwrap();
     }
@@ -368,7 +640,15 @@ fn try_all(seed: u64, calls: usize) -> (usize, usize) {
         let before = dawai.stage().song().records().clone();
         let name = dice.pick(AGENTS).unwrap();
         let (tool, fields) = match dice.whole(1, 8) {
-            1 => ("look", json!({})),
+            1 if dice.one_in(2) => ("look", json!({})),
+            1 => {
+                // Whatever shape the edits have left it in.
+                let all = before.iter().map(|(id, _)| id);
+                let all =
+                    all.filter(|id| [Kind::Track, Kind::Node, Kind::Clip].contains(&id.kind()));
+                let id = dice.pick(all).unwrap_or(Id::SONG);
+                ("look", json!({"at": [id.to_string()]}))
+            }
             2 => ("undo", json!({})),
             3 => ("undo", json!({"change": dice.whole(-1, 60 + 2 * n as i64)})),
             _ => {
@@ -380,12 +660,19 @@ fn try_all(seed: u64, calls: usize) -> (usize, usize) {
                 }
                 let mut hand = Hand { dice, is_careful };
                 // Each is made for the song as it is now, so a later one can be wrong because of an earlier one.
-                let steps: Vec<Value> = (0..count).map(|_| step(&mut hand, &before)).collect();
+                let mut steps: Vec<Value> = vec![];
+                for _ in 0..count {
+                    match hand.dice.one_in(3) {
+                        true => steps.extend(building(&mut hand, &before)),
+                        false => steps.push(step(&mut hand, &before)),
+                    }
+                }
                 dice = hand.dice;
                 ("edit", json!({"steps": steps}))
             }
         };
         let which = format!("seed {seed}, call {n}: {name}: {tool} {fields}");
+        let was = newest(&dawai);
         // A fault here would take the song away from everyone.
         let said = catch_unwind(AssertUnwindSafe(|| dawai.call(name, tool, &fields)));
         let said = said.unwrap_or_else(|_| panic!("{which}"));
@@ -398,6 +685,12 @@ fn try_all(seed: u64, calls: usize) -> (usize, usize) {
                 refused += usize::from(is_several);
                 assert!(before == *dawai.stage().song().records(), "{which}");
             }
+        }
+        if tool == "edit" && said.is_ok() && newest(&dawai) != was && dice.one_in(4) {
+            // However many steps it had, one undo takes back all of it.
+            let undone = dawai.call(name, "undo", &json!({"change": newest(&dawai)}));
+            assert!(undone.is_ok(), "{which}: {undone:?}");
+            assert!(before == *dawai.stage().song().records(), "{which}");
         }
         let text = said.unwrap_or_else(|no| no);
         assert!(
