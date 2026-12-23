@@ -10,7 +10,7 @@ A quick step can say which files it is about, in a comment in its first 10 lines
   # affects: crates/**, Cargo.lock
 The limits are in checks/limits.json.
 """
-import argparse, fnmatch, json, os, resource, signal, subprocess, sys, time
+import argparse, fnmatch, json, os, re, resource, signal, subprocess, sys, time
 from pathlib import Path
 
 LEVELS = ["quick", "full", "deep"]
@@ -66,6 +66,23 @@ def run(step, seconds):
     return result, output, time.monotonic() - clock, processor_time() - processor
 
 
+def worth_showing(step, output):
+    """The end of what a failed step said, and before it which tests failed. All of it goes in a file."""
+    lines = output.splitlines()
+    start, end = lines[:-40], lines[-40:]
+    if not start:
+        return end
+    file = Path("target/failed", *step.parts[1:-1], step.name + ".txt")
+    file.parent.mkdir(parents=True, exist_ok=True)
+    file.write_text(output)
+    # Node 22 writes "not ok", Node 25 "✖" and each one twice, Rust "FAILED", and Python "FAIL" or "ERROR".
+    failure = re.compile(r"\s*(not ok|✖) |.* (\.\.\.|---) FAILED$|(FAIL|ERROR): ")
+    named = list(dict.fromkeys(line.strip() for line in start if failure.match(line)))
+    if len(named) > 40:
+        named[40:] = [f"and {len(named) - 40} more"]
+    return [f"All {len(lines)} lines are in {file}. Copy it if you need it: the next failure writes over it.", *named, "...", *end]
+
+
 args = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
 args.add_argument("level", choices=LEVELS)
 args = args.parse_args()
@@ -89,7 +106,7 @@ for step in steps(args.level):
     print(f"{result:8} took {clock:6.1f} s, counts {seconds:6.1f} s  {step}", flush=True)
     if result != "passed":
         failed.append(str(step))
-        print("\n".join("    " + line for line in output.splitlines()[-40:]), flush=True)
+        print("\n".join("    " + line for line in worth_showing(step, output)), flush=True)
     if result == "too slow" or used > limit:
         break
 

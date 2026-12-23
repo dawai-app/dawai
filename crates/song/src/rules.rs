@@ -1,0 +1,414 @@
+//! What makes a song valid, in one place. Edits, undo, opened files and the sounding copy all come
+//! through here. A change is checked by looking only at what it could have broken.
+use crate::lookup::*;
+use crate::value::Field;
+use crate::words::{may_be, one_of};
+use crate::{Cause, Why};
+use crate::{Fact, Hold, Id, If, KINDS, Kind, LONGEST, Needed, Record, Records, Refusal, Value};
+use std::collections::HashSet;
+use time::Ticks;
+
+/// Checks what these facts touched, now that they've all been done.
+pub(crate) fn check(records: &Records, facts: &[Fact]) -> Result<(), Refusal> {
+    if let [fact @ Fact::Set { id, field, .. }] = facts
+        && !decides(*id, *field)
+    {
+        touched(records, *id)?;
+        return starts(records, fact);
+    }
+    let mut ids = Vec::with_capacity(facts.len());
+    for fact in facts {
+        let id = fact.id();
+        ids.push(id);
+        let others_depend_on_it = match fact {
+            Fact::Set { field, .. } => decides(id, *field),
+            // It may have come back as something else.
+            Fact::Gone(..) => records.get(id).is_some(),
+            Fact::Made(..) => false,
+        };
+        if others_depend_on_it {
+            ids.extend(records.hanging_from(id));
+        }
+    }
+    // In the order of the table, so what's wrong is found before what only depends on it.
+    ids.sort();
+    ids.dedup();
+    ids.into_iter().try_for_each(|id| touched(records, id))?;
+    // The newest first: with two at one time, that's the one that shouldn't have come.
+    facts
+        .iter()
+        .rev()
+        .try_for_each(|fact| starts(records, fact))
+}
+
+pub(crate) fn check_all(records: &Records) -> Result<(), Refusal> {
+    for id in [Id::SONG, Id::MAIN] {
+        touched(records, id)?;
+    }
+    for (id, _) in records.iter() {
+        touched(records, id)?;
+        no_other_at_its_time(records, id)?;
+    }
+    for info in KINDS {
+        one_at_the_start(records, info.kind)?;
+    }
+    Ok(())
+}
+
+fn decides(id: Id, field: Field) -> bool {
+    let info = id.kind().info().field(field.name);
+    !field.setting && info.is_some_and(|f| f.decides)
+}
+
+fn touched(records: &Records, id: Id) -> Result<(), Refusal> {
+    match records.get(id) {
+        Some(record) => check_record(records, id, record),
+        None => check_gone(records, id),
+    }
+}
+
+/// Nothing may name what isn't there.
+fn check_gone(records: &Records, id: Id) -> Result<(), Refusal> {
+    let always = match id {
+        Id::SONG => Some("the song itself"),
+        Id::MAIN => Some("the final mix"),
+        _ => None,
+    };
+    if let Some(what) = always {
+        let wrong = format!("{what} can't be removed");
+        return Err(Refusal::new(wrong, "Change its fields instead").on(id));
+    }
+    let causes: Vec<_> = records
+        .naming(id)
+        .map(|user| cause(records, user))
+        .collect();
+    if causes.is_empty() {
+        return Ok(());
+    }
+    let more = if causes.len() > 3 { " and others" } else { "" };
+    let users: Vec<_> = records.naming(id).take(3).map(|u| u.to_string()).collect();
+    let users = users.join(", ");
+    let wrong = format!("it can't go while it's used by {users}{more}");
+    let fix = "Remove or change those too, in the same edit if you like";
+    let refusal = Refusal::new(wrong, fix).on(id).why(Why::InUse);
+    Err(refusal.caused_by(causes))
+}
+
+/// Who and when is filled in by the song, which has the history.
+fn cause(records: &Records, id: Id) -> Cause {
+    Cause {
+        id: Some(id),
+        name: records.name(id).map(str::to_string),
+        change: None,
+        who: None,
+    }
+}
+
+fn check_record(records: &Records, id: Id, record: &Record) -> Result<(), Refusal> {
+    for info in id.kind().info().fields {
+        if let Hold::Settings | Hold::ListValues = info.holds {
+            for (field, value) in record.fields().filter(|(field, _)| field.setting) {
+                let Some(setting) = setting(records, id.kind(), record, field.name) else {
+                    return Err(unknown_setting(records, id, record, &field.to_string()));
+                };
+                check_value(records, id, record, field, setting.holds, value)?;
+            }
+            continue;
+        }
+        let field = Field::own(info.name);
+        let value = record.at(field);
+        check_needed(records, id, record, field, info.needed, value.is_some())?;
+        if let Some(value) = value {
+            check_value(records, id, record, field, info.holds, value)?;
+        }
+    }
+    Ok(())
+}
+
+fn check_needed(
+    records: &Records,
+    id: Id,
+    record: &Record,
+    field: Field,
+    needed: Needed,
+    there: bool,
+) -> Result<(), Refusal> {
+    let kind = id.kind();
+    let refuse = |wrong: String, fix: &str| Err(Refusal::new(wrong, fix).at(id, field));
+    match needed {
+        Needed::Must if !there => refuse(format!("a {kind} needs '{field}'"), "Give it a value"),
+        Needed::Must | Needed::May => Ok(()),
+        Needed::Place(number) => {
+            // Said once, for the first of these fields.
+            if places(kind).next() == Some((number, field.name)) {
+                return check_place(id, record);
+            }
+            Ok(())
+        }
+        Needed::Together { all, beside } if there => {
+            let missing = |name: &&&str| record.get(name).is_none();
+            if let Some(beside) = beside.iter().find(missing) {
+                let wrong = format!("'{field}' only goes with '{beside}'");
+                return refuse(wrong, "Leave it out, or give both");
+            }
+            match all.iter().find(missing) {
+                Some(other) => refuse(
+                    format!("'{field}' needs '{other}' too"),
+                    "Give both, or neither",
+                ),
+                None => Ok(()),
+            }
+        }
+        Needed::Together { .. } => Ok(()),
+        Needed::OnlyIf(so) => {
+            let holds = is_so(records, record, so);
+            let when = match so {
+                If::Names(other, kind) => format!("when '{other}' is a {kind}"),
+                If::Moves { input, .. } => format!("when '{input}' is a setting, not an input"),
+            };
+            if there && !holds {
+                let wrong = format!("a {kind} only has '{field}' {when}");
+                refuse(wrong, "Leave it out")
+            } else if !there && holds {
+                let wrong = format!("a {kind} needs '{field}' {when}");
+                refuse(wrong, "Give it a value")
+            } else {
+                Ok(())
+            }
+        }
+    }
+}
+
+/// It's in exactly one place, such as a row or the timeline, with all that place's fields.
+fn check_place(id: Id, record: &Record) -> Result<(), Refusal> {
+    let kind = id.kind();
+    let there = |name| record.get(name).is_some();
+    let count = places(kind).map(|p| p.0 + 1).max().unwrap_or(0);
+    let only = |n| places(kind).all(|(place, name)| there(name) == (place == n));
+    if (0..count).any(only) {
+        return Ok(());
+    }
+    let each = (0..count).map(|n| {
+        let own = places(kind).filter(|p| p.0 == n).map(|p| p.1);
+        own.collect::<Vec<_>>().join(" and ")
+    });
+    let each: Vec<_> = each.collect();
+    let wrong = format!("a {kind} has to be in exactly one place");
+    let fix = format!("Give it only {}", each.join(", or only "));
+    Err(Refusal::new(wrong, fix).on(id))
+}
+
+/// Finds a field by the name someone gave it.
+pub(crate) fn field(
+    records: &Records,
+    id: Id,
+    record: &Record,
+    name: &str,
+) -> Result<Field, Refusal> {
+    let kind = id.kind();
+    if let Some(short) = name.strip_prefix("set.")
+        && kind.info().field("set").is_some()
+    {
+        return match setting(records, kind, record, short) {
+            Some(setting) => Ok(Field::setting(setting.id)),
+            None => Err(unknown_setting(records, id, record, name)),
+        };
+    }
+    match kind.info().field(name) {
+        Some(info) if matches!(info.holds, Hold::Settings | Hold::ListValues) => {
+            let wrong = "that's all of its settings at once";
+            Err(Refusal::new(wrong, "Name one, such as set.level").at(id, name))
+        }
+        Some(info) => Ok(Field::own(info.name)),
+        None => {
+            let names = kind.info().fields.iter().map(|f| f.name);
+            let wrong = format!("a {kind} has no '{name}'");
+            Err(Refusal::new(wrong, one_of(names)).at(id, name))
+        }
+    }
+}
+
+fn unknown_setting(records: &Records, id: Id, record: &Record, name: &str) -> Refusal {
+    // What it is may be what's wrong.
+    for info in id.kind().info().fields {
+        let own = Field::own(info.name);
+        if let (true, Some(value)) = (info.name != "set", record.at(own))
+            && let Err(refusal) = check_value(records, id, record, own, info.holds, value)
+        {
+            return refusal;
+        }
+    }
+    let what = match record.get("is").or(record.get("list")) {
+        Some(is) => is.to_string(),
+        None => format!("a {}", id.kind()),
+    };
+    let names = settings(records, id.kind(), record).iter().map(|s| s.id);
+    let wrong = format!("{what} has no such setting");
+    Refusal::new(wrong, one_of(names)).at(id, name)
+}
+
+fn check_value(
+    records: &Records,
+    id: Id,
+    record: &Record,
+    field: Field,
+    hold: Hold,
+    value: &Value,
+) -> Result<(), Refusal> {
+    let refuse = |wrong: String, fix: String| Err(Refusal::new(wrong, fix).at(id, field));
+    let Some(hold) = settled(records, record, hold) else {
+        let wrong = format!("what '{field}' may be depends on something that isn't there");
+        return refuse(wrong, "Check the records it names".into());
+    };
+    let fits = match (hold, value) {
+        (Hold::Time { from }, Value::Time(Ticks(t))) => (from..=LONGEST).contains(t),
+        (Hold::Whole { low, high }, Value::Whole(n)) => (low..=high).contains(n),
+        (Hold::OneOf(all), Value::Whole(n)) => all.contains(n),
+        (Hold::Number { low, high }, Value::Number(x)) => (low..=high).contains(x),
+        (Hold::Order, Value::Number(x)) => x.is_finite(),
+        (Hold::Text { longest, lines }, Value::Text(text)) => {
+            let odd = |c: char| c.is_control() && !(lines && matches!(c, '\n' | '\t' | '\r'));
+            text.chars().count() <= longest && !text.contains(odd)
+        }
+        (Hold::File, Value::Text(text)) => {
+            let plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.');
+            (1..=200).contains(&text.len()) && !text.starts_with('.') && text.chars().all(plain)
+        }
+        (Hold::Choice(all), Value::Text(text)) => all.contains(&&**text),
+        (Hold::Switch, Value::Switch(_)) => true,
+        (Hold::Names(kinds) | Hold::NamesHolder(kinds), Value::Id(named)) => {
+            if !kinds.contains(&named.kind()) {
+                let wrong = format!("it can't be {named}, a {}", named.kind());
+                return refuse(wrong, may_be(hold));
+            }
+            if records.get(*named).is_none() {
+                let fix = "Name one that's there, or make it in the same edit";
+                return refuse(format!("there's no {named}"), fix.into())
+                    .map_err(|refusal| refusal.why(Why::NotThere));
+            }
+            return match hold {
+                Hold::NamesHolder(_) => check_holder(records, id, field, *named),
+                _ => Ok(()),
+            };
+        }
+        (Hold::NodeId, Value::Text(text)) => {
+            if records.nodes().get(text).is_none() {
+                let names = records.nodes().all().iter().map(|n| n.id);
+                return refuse(format!("there's no node called {value}"), one_of(names));
+            }
+            true
+        }
+        (Hold::ListOf(of), Value::Text(text)) => {
+            let owner = record.get(of).and_then(Value::id);
+            let lists = owner.map_or(&[][..], |owner| lists(records, owner));
+            if !lists.iter().any(|l| *l.id == **text) {
+                let wrong = format!("there's no list called {value} there");
+                return refuse(wrong, one_of(lists.iter().map(|l| l.id)));
+            }
+            true
+        }
+        (Hold::InputOf(of), Value::Text(text)) => {
+            let node = node_in(records, record, of);
+            let names = || node.into_iter().flat_map(cable_inputs);
+            if !names().any(|name| *name == **text) {
+                let wrong = format!("no cable can go into {value} there");
+                return refuse(wrong, one_of(names()));
+            }
+            true
+        }
+        (Hold::SettingOf(of), Value::Text(text)) => {
+            let node = node_in(records, record, of);
+            let names = || node.into_iter().flat_map(automated);
+            if !names().any(|name| *name == **text) {
+                let wrong = format!("there's no {value} there that can be automated");
+                return refuse(wrong, one_of(names()));
+            }
+            true
+        }
+        _ => false,
+    };
+    if fits {
+        return Ok(());
+    }
+    refuse(format!("it can't be {value}"), may_be(hold))
+}
+
+/// A node can only be in one that holds nodes, and never end up inside itself.
+fn check_holder(records: &Records, id: Id, field: Field, holder: Id) -> Result<(), Refusal> {
+    if holder.kind() != Kind::Node {
+        return Ok(());
+    }
+    let Some(info) = node(records, holder) else {
+        return touched(records, holder); // that one says what's wrong with it
+    };
+    if !info.holds_nodes {
+        let wrong = format!("{holder} isn't a node that holds other nodes");
+        let fix = "Put it in the song, a track, or a node that holds others";
+        return Err(Refusal::new(wrong, fix).at(id, field));
+    }
+    // Go up from there. If something above goes round in a circle without this, that's for the
+    // check on one of those: whatever closed the circle is being checked too.
+    let (mut above, mut seen) = (holder, HashSet::new());
+    while above.kind() == Kind::Node && seen.insert(above) {
+        if above == id {
+            let wrong = format!("{id} would end up inside itself");
+            let fix = "Put it in something that isn't in it";
+            return Err(Refusal::new(wrong, fix).at(id, field));
+        }
+        match records.get(above).and_then(Record::owner) {
+            Some(next) => above = next,
+            None => break,
+        }
+    }
+    Ok(())
+}
+
+/// Some kinds always have one at the start of the song, and never two at one time.
+fn starts(records: &Records, fact: &Fact) -> Result<(), Refusal> {
+    let id = fact.id();
+    if !id.kind().info().one_at_the_start {
+        return Ok(());
+    }
+    let (moved, was) = match fact {
+        Fact::Set { field, was, .. } => (field.is("at"), was.as_ref()),
+        Fact::Made(..) => (true, None),
+        Fact::Gone(_, record) => (true, record.get("at")),
+    };
+    if moved {
+        no_other_at_its_time(records, id)?;
+        if was == Some(&START) {
+            one_at_the_start(records, id.kind()).map_err(|refusal| refusal.on(id))?;
+        }
+    }
+    Ok(())
+}
+
+const START: Value = Value::Time(Ticks(0));
+
+fn no_other_at_its_time(records: &Records, id: Id) -> Result<(), Refusal> {
+    let kind = id.kind();
+    let at = records.get(id).and_then(|r| r.get("at"));
+    let (true, Some(at)) = (kind.info().one_at_the_start, at) else {
+        return Ok(());
+    };
+    let mut others = records.of(kind).filter(|(other, _)| *other != id);
+    match others.find(|(_, record)| record.get("at") == Some(at)) {
+        Some((other, _)) => {
+            let wrong = format!("{other} is already the {kind} at {at}");
+            let fix = format!("Change {other}, or choose another time");
+            let refusal = Refusal::new(wrong, fix).at(id, "at").why(Why::InTheWay);
+            Err(refusal.caused_by(vec![cause(records, other)]))
+        }
+        None => Ok(()),
+    }
+}
+
+fn one_at_the_start(records: &Records, kind: Kind) -> Result<(), Refusal> {
+    let mut all = records.of(kind);
+    if !kind.info().one_at_the_start || all.any(|(_, r)| r.get("at") == Some(&START)) {
+        return Ok(());
+    }
+    let wrong = format!("a song always has a {kind} at the start");
+    let fix = "Change that one's other fields instead of moving or removing it";
+    Err(Refusal::new(wrong, fix))
+}

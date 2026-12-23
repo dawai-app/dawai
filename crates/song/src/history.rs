@@ -1,0 +1,452 @@
+//! Who changed what, and whether a change can still be undone.
+use crate::records::Draft;
+use crate::value::Field;
+use crate::{Cause, Change, Fact, Id, Records, Refusal, Value, Why};
+use std::collections::HashMap;
+
+/// Every change, and for each record and field, the newest one to touch it.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct History {
+    changes: Vec<Logged>,
+    traces: HashMap<Id, Trace>,
+    /// The change that undid each one, for as long as it's undone.
+    undone_by: HashMap<u64, u64>,
+    /// The changes in each group, by the number of its first.
+    groups: HashMap<u64, Vec<u64>>,
+}
+
+#[derive(Clone, Debug)]
+struct Logged {
+    change: Change,
+    /// One for each of its facts.
+    links: Vec<Link>,
+}
+
+/// One fact in the history. Change 0 is before the history: the song as it was then.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+struct Place {
+    change: u64,
+    fact: usize,
+}
+
+/// How a fact hangs together with others about the same thing.
+#[derive(Clone, Copy, Debug)]
+struct Link {
+    /// The one that touched it before.
+    before: Place,
+    /// The one this turned round, if it's part of an undo.
+    undid: Option<Place>,
+}
+
+/// The newest fact about each thing. "The same thing" is one field, or whether the record is there.
+#[derive(Clone, Debug, Default)]
+struct Trace {
+    there: Place,
+    /// Only fields changed since the record was made. The others come from what made it.
+    fields: Vec<(Field, Place)>,
+}
+
+impl History {
+    pub fn change(&self, number: u64) -> Option<&Change> {
+        self.logged(number).map(|l| &l.change)
+    }
+
+    fn logged(&self, number: u64) -> Option<&Logged> {
+        let found = self
+            .changes
+            .binary_search_by_key(&number, |l| l.change.number);
+        found.ok().map(|n| &self.changes[n])
+    }
+
+    /// Every change after this number, oldest first.
+    pub fn since(&self, number: u64) -> impl DoubleEndedIterator<Item = &Change> {
+        let from = self.changes.partition_point(|l| l.change.number <= number);
+        self.changes[from..].iter().map(|l| &l.change)
+    }
+
+    pub fn was_ever_there(&self, id: Id) -> bool {
+        self.traces.contains_key(&id)
+    }
+
+    pub fn last_there(&self, id: Id) -> u64 {
+        self.traces.get(&id).map_or(0, |t| t.there.change)
+    }
+
+    pub fn last_changed(&self, id: Id, field: Field) -> u64 {
+        let Some(trace) = self.traces.get(&id) else {
+            return 0;
+        };
+        match trace.field(field) {
+            Some(place) => place.change,
+            None => self.first_made(trace.there).change,
+        }
+    }
+
+    /// What really made a record, if this only brought it back.
+    fn first_made(&self, mut place: Place) -> Place {
+        while let Some(undid) = self.link(place).and_then(|l| l.undid) {
+            place = self.link(undid).map_or(Place::default(), |l| l.before);
+        }
+        place
+    }
+
+    fn link(&self, place: Place) -> Option<Link> {
+        Some(self.logged(place.change)?.links[place.fact])
+    }
+
+    pub fn undone_by(&self, number: u64) -> Option<u64> {
+        self.undone_by.get(&number).copied()
+    }
+
+    /// Adds a change that has just been done.
+    pub fn add(&mut self, change: Change) {
+        let number = change.number;
+        // An undo's facts are those of what it undoes, turned round, from the last to the first.
+        let mut undone = Vec::new();
+        for undoes in &change.undoes {
+            let facts = self.change(*undoes).map_or(0, |c| c.facts.len());
+            let places = (0..facts).rev().map(|fact| Place {
+                change: *undoes,
+                fact,
+            });
+            undone.extend(places);
+            self.undone_by.insert(*undoes, number);
+        }
+        let mut links = Vec::with_capacity(change.facts.len());
+        for (n, fact) in change.facts.iter().enumerate() {
+            let trace = self.traces.entry(fact.id()).or_default();
+            let newest = match fact {
+                Fact::Set { field, .. } => trace.field_mut(*field),
+                Fact::Made(..) | Fact::Gone(..) => &mut trace.there,
+            };
+            links.push(Link {
+                before: *newest,
+                undid: undone.get(n).copied(),
+            });
+            *newest = Place {
+                change: number,
+                fact: n,
+            };
+        }
+        for undoes in &change.undoes {
+            self.no_longer_counts(*undoes);
+        }
+        if let Some(group) = &change.group {
+            self.groups.entry(group.first).or_default().push(number);
+        }
+        self.changes.push(Logged { change, links });
+    }
+
+    /// When an undo is undone, what it undid counts again. If that was an undo too, what that one
+    /// undid is undone again, and so on.
+    fn no_longer_counts(&mut self, undo: u64) {
+        let mut next = vec![(undo, false)];
+        while let Some((number, counts)) = next.pop() {
+            for undone in self.change(number).map_or(vec![], |c| c.undoes.clone()) {
+                if counts {
+                    self.undone_by.insert(undone, number);
+                } else {
+                    self.undone_by.remove(&undone);
+                }
+                next.push((undone, !counts));
+            }
+        }
+    }
+
+    /// What undoing this change undoes: itself, or everything in its group.
+    pub fn with_its_group(&self, number: u64) -> &[u64] {
+        let group = self.change(number).and_then(|c| c.group.as_ref());
+        match group {
+            Some(group) => &self.groups[&group.first],
+            None => &[],
+        }
+    }
+
+    /// Undoes these changes, except any that are undone already. Refuses if someone has changed the
+    /// same thing since. Returns the ones it undid, newest first.
+    pub fn undo(&self, draft: &mut Draft, targets: &[u64]) -> Result<Vec<u64>, Refusal> {
+        let mut undoing = Undoing {
+            history: self,
+            newest: HashMap::new(),
+            there: HashMap::new(),
+        };
+        let (mut undoes, mut facts, mut clashes) = (vec![], vec![], vec![]);
+        for number in targets.iter().rev() {
+            let logged = self.logged(*number).ok_or_else(|| missing(*number))?;
+            if self.undone_by.contains_key(number) {
+                continue;
+            }
+            for (n, fact) in logged.change.facts.iter().enumerate().rev() {
+                let place = Place {
+                    change: *number,
+                    fact: n,
+                };
+                clashes.extend(undoing.clash(draft.records, place, fact));
+                undoing.step_back(fact, logged.links[n].before);
+                facts.push((place, fact));
+            }
+            undoes.push(*number);
+        }
+        if undoes.is_empty() {
+            let number = targets.last().copied().unwrap_or(0);
+            let by = self.undone_by(number).unwrap_or(0);
+            let wrong = format!("change {number} is already undone, by change {by}");
+            let fix = format!("To bring it back, undo change {by}");
+            let cause = self.cause(draft.records, None, by);
+            let refusal = Refusal::new(wrong, fix).why(Why::AlreadyUndone);
+            return Err(refusal.caused_by(vec![cause]));
+        }
+        self.refuse(draft.records, clashes)?;
+        for (_, fact) in &facts {
+            draft.put((*fact).clone().reversed())?;
+        }
+        self.refuse(draft.records, undoing.left_behind(draft))?;
+        self.refuse(draft.records, undoing.needs(draft.records, &facts))?;
+        Ok(undoes)
+    }
+
+    /// Refuses if there are any clashes. The words are about the first, and the data about all.
+    fn refuse(&self, records: &Records, clashes: Vec<Clash>) -> Result<(), Refusal> {
+        let Some(first) = clashes.first() else {
+            return Ok(());
+        };
+        let change = first.change;
+        let did = match first.why {
+            Why::GoneSince if first.cause != first.id => {
+                let (id, kind) = (first.cause, first.cause.kind());
+                match self.cause(records, Some(id), change).name {
+                    Some(name) if !name.is_empty() => format!("removed the {kind} {name:?} ({id})"),
+                    _ => format!("removed the {kind} {id}"),
+                }
+            }
+            Why::GoneSince => "removed it".into(),
+            Why::AddedToSince => format!("made {} use it", first.cause),
+            _ => "changed it".to_string(),
+        };
+        let wrong = format!("change {change} has {did} since");
+        let fix = format!("Undo change {change} first");
+        let refusal = Refusal::new(wrong, fix).why(first.why);
+        let refusal = match first.field {
+            Some(field) => refusal.at(first.id, field),
+            None => refusal.on(first.id),
+        };
+        let mut causes: Vec<Cause> = vec![];
+        for clash in clashes {
+            let cause = self.cause(records, Some(clash.cause), clash.change);
+            if !causes.contains(&cause) {
+                causes.push(cause);
+            }
+        }
+        Err(refusal.caused_by(causes))
+    }
+
+    /// A change that's behind a refusal, and the thing it did that to.
+    fn cause(&self, records: &Records, id: Option<Id>, change: u64) -> Cause {
+        let done = self.change(change);
+        // What it was called, if it isn't there any more.
+        let gone = |id| {
+            done?.facts.iter().find_map(|fact| match fact {
+                Fact::Gone(gone, record) if *gone == id => record.get("name")?.text(),
+                _ => None,
+            })
+        };
+        let name = id.and_then(|id| records.name(id).or_else(|| gone(id)));
+        Cause {
+            id,
+            name: name.map(str::to_string),
+            change: done.map(|c| c.number),
+            who: done.map(|c| c.by.who.clone()),
+        }
+    }
+}
+
+/// Something done since that stops an undo.
+struct Clash {
+    why: Why,
+    /// What the undo would have changed.
+    id: Id,
+    field: Option<Field>,
+    /// What was changed since, what has come to use it, or what it needs that's gone.
+    cause: Id,
+    change: u64,
+}
+
+fn missing(number: u64) -> Refusal {
+    Refusal::new(
+        format!("{number} isn't a change to the song"),
+        "Look at the history for the changes there are",
+    )
+    .why(Why::NotThere)
+}
+
+impl Trace {
+    fn field(&self, field: Field) -> Option<Place> {
+        let own = self.fields.iter().find(|(f, _)| *f == field);
+        own.map(|(_, place)| *place)
+    }
+
+    fn field_mut(&mut self, field: Field) -> &mut Place {
+        let found = self.fields.iter().position(|(f, _)| *f == field);
+        let n = found.unwrap_or_else(|| {
+            self.fields.push((field, Place::default()));
+            self.fields.len() - 1
+        });
+        &mut self.fields[n].1
+    }
+}
+
+/// An undo partway through.
+struct Undoing<'a> {
+    history: &'a History,
+    /// For what's undone so far, the newest fact about it that's left. By field, or without one,
+    /// for whether the record is there.
+    newest: HashMap<(Id, Option<Field>), Place>,
+    /// The records it has made or removed so far.
+    there: HashMap<Id, bool>,
+}
+
+impl Undoing<'_> {
+    fn newest(&self, id: Id, field: Option<Field>) -> Place {
+        let known = self.newest.get(&(id, field)).copied();
+        known.unwrap_or_else(|| {
+            let trace = self.history.traces.get(&id);
+            let newest = trace.and_then(|t| match field {
+                Some(field) => t.field(field),
+                None => Some(t.there),
+            });
+            newest.unwrap_or_default()
+        })
+    }
+
+    /// The newest fact about something that isn't from after `since` and undone since. A later
+    /// change that was undone doesn't count, and nor does its undo.
+    fn counts(&self, id: Id, field: Option<Field>, since: Place) -> Place {
+        let mut place = self.newest(id, field);
+        while place.change > since.change {
+            let undid = self.history.link(place).and_then(|l| l.undid);
+            let Some(undid) = undid.filter(|u| u.change > since.change) else {
+                break; // it's a change of its own, or it undid something older
+            };
+            place = self
+                .history
+                .link(undid)
+                .map_or(Place::default(), |l| l.before);
+        }
+        place
+    }
+
+    /// Whether someone has touched what this fact did since.
+    fn clash(&self, records: &Records, place: Place, fact: &Fact) -> Option<Clash> {
+        let id = fact.id();
+        let there = self.there.get(&id).copied();
+        let there = there.unwrap_or_else(|| records.get(id).is_some());
+        let clash = |why, field, newest: Place| {
+            Some(Clash {
+                why,
+                id,
+                field,
+                cause: id,
+                change: newest.change,
+            })
+        };
+        if let Fact::Set { field, .. } = fact {
+            let newest = self.counts(id, Some(*field), place);
+            if !there {
+                return clash(Why::GoneSince, None, self.counts(id, None, place));
+            }
+            if newest != place {
+                return clash(Why::ChangedSince, Some(*field), newest);
+            }
+            return None;
+        }
+        let newest = self.counts(id, None, place);
+        if newest != place {
+            let gone = matches!(fact, Fact::Made(..));
+            let why = if gone {
+                Why::GoneSince
+            } else {
+                Why::ChangedSince
+            };
+            return clash(why, None, newest);
+        }
+        if let Fact::Made(..) = fact {
+            for (field, _) in &self.history.traces[&id].fields {
+                let newest = self.counts(id, Some(*field), place);
+                if newest.change > place.change {
+                    return clash(Why::ChangedSince, Some(*field), newest);
+                }
+            }
+        }
+        None
+    }
+
+    /// Goes on as if this fact had been undone.
+    fn step_back(&mut self, fact: &Fact, before: Place) {
+        let field = match fact {
+            Fact::Set { field, .. } => Some(*field),
+            Fact::Made(id, _) | Fact::Gone(id, _) => {
+                self.there.insert(*id, matches!(fact, Fact::Gone(..)));
+                None
+            }
+        };
+        self.newest.insert((fact.id(), field), before);
+    }
+
+    /// What this would bring back can name something that was there then and has been removed since,
+    /// such as the track a clip was in.
+    fn needs(&self, records: &Records, undone: &[(Place, &Fact)]) -> Vec<Clash> {
+        let mut all = vec![];
+        for (place, fact) in undone {
+            let id = fact.id();
+            let back: Vec<(Field, &Value)> = match fact {
+                Fact::Set { field, was, .. } => was.iter().map(|was| (*field, was)).collect(),
+                Fact::Gone(_, record) => record.fields().collect(),
+                Fact::Made(..) => continue,
+            };
+            for (field, value) in back {
+                let gone = value.id().filter(|named| records.get(*named).is_none());
+                // An older change in the same group may have put something else there.
+                let stays = records.get(id).and_then(|r| r.at(field)) == Some(value);
+                if let Some(cause) = gone.filter(|_| stays) {
+                    all.push(Clash {
+                        why: Why::GoneSince,
+                        id,
+                        field: Some(field),
+                        cause,
+                        change: self.counts(cause, None, *place).change,
+                    });
+                }
+            }
+        }
+        all
+    }
+
+    /// Undoing "made a track" takes only the track. Anything put in it or cabled to it since would
+    /// be left with nothing to name.
+    fn left_behind(&self, draft: &Draft) -> Vec<Clash> {
+        let mut all = vec![];
+        for fact in &draft.facts {
+            let id = fact.id();
+            if draft.records.get(id).is_some() {
+                continue;
+            }
+            for user in draft.records.naming(id) {
+                let record = draft.records.get(user);
+                let fields = record.into_iter().flat_map(|r| r.fields());
+                let names = fields.filter(|(_, value)| **value == Value::Id(id));
+                // The changes that still stand, whatever was undone and brought back after them.
+                let stands = |field| self.counts(user, field, Place::default()).change;
+                let named = names.map(|(field, _)| stands(Some(field)));
+                let there = stands(None);
+                all.push(Clash {
+                    why: Why::AddedToSince,
+                    id,
+                    field: None,
+                    cause: user,
+                    change: named.max().unwrap_or(0).max(there),
+                });
+            }
+        }
+        all
+    }
+}
