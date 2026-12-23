@@ -116,8 +116,6 @@ mod count {
 /// When it starts, how long it is, its key and how hard it's played.
 pub fn note(at: i64, long: i64, key: u8, velocity: u8) -> Note {
     Note {
-        // By what it is, so that it stays the same with others around it.
-        id: NoteId((at as u64) << 8 | key as u64),
         at: Ticks(at),
         long: Ticks(long),
         key,

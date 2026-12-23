@@ -1,0 +1,3 @@
+#!/bin/sh
+# Runs a test program if it's of one of the crates in $ONLY. checks/quick/rust-test hands this to cargo.
+case " $ONLY " in *" $CARGO_PKG_NAME "*) echo "$CARGO_PKG_NAME" >> "$RAN"; exec "$@" ;; esac

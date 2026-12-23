@@ -37,10 +37,10 @@ pub struct Pattern {
     pub notes: Arc<[Note]>,
 }
 
+/// It's known by its track, its key and where in the song it's written to begin. Its luck comes from the last two and its
+/// box.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Note {
-    /// The same note has the same id in every plan. Its luck comes from it.
-    pub id: NoteId,
     /// Counted from the start of the round. One that's past its end is never played.
     pub at: Ticks,
     pub long: Ticks,
@@ -49,9 +49,6 @@ pub struct Note {
     /// How hard it's played, from 1 to 127.
     pub velocity: u8,
 }
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct NoteId(pub u64);
 
 /// The same node has the same id in every plan. Its random numbers come from it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
