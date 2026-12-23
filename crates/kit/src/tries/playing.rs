@@ -302,7 +302,10 @@ impl<'t> Playing<'t> {
         self.of.def.settings.iter().enumerate().map(place).collect()
     }
 
-    fn given<'m, const V: usize>(&self, place: usize, moved: &'m Moved<V>) -> Given<'m, V> {
+    fn given<'m, const V: usize>(&self, place: usize, moved: &'m Moved<V>) -> Given<'m, V>
+    where
+        't: 'm,
+    {
         let Moved {
             from,
             to,
@@ -319,7 +322,7 @@ impl<'t> Playing<'t> {
         }
     }
 
-    fn cells(&self, entry: &[f32]) -> Vec<Cell<'static>> {
+    fn cells(&self, entry: &[f32]) -> Vec<Cell<'t>> {
         let each = self.of.def.list.as_ref().map_or(&[][..], |list| list.each);
         let cell = |(s, x): (&Setting, &f32)| match s.unit {
             Unit::Sample => Cell::Sample(self.recording(s)),
@@ -329,10 +332,11 @@ impl<'t> Playing<'t> {
         each.iter().zip(entry).map(cell).collect()
     }
 
-    fn recording(&self, setting: &Setting) -> Option<&'static Audio> {
+    fn recording(&self, setting: &Setting) -> Option<&'t Audio> {
         let there =
             setting.unit == Unit::Sample && !self.of.without.iter().any(|id| id == setting.id);
-        there.then(|| test_recording(self.of.rate))
+        let of: &'t Try = self.of;
+        there.then(|| (of.recording.as_deref()).unwrap_or_else(|| test_recording(of.rate)))
     }
 
     /// Once they've started, the others are quieter, and each is somewhere else in the sound. With the same rhythm, none
@@ -385,10 +389,16 @@ impl<'t> Playing<'t> {
                 io.age.beat = age;
             }
             let number = self.split(block.first, key, |v| key + 7.0 - v as f32);
+            // How far the pitch still is from the key, at this block's start and at its end.
+            let left = |blocks: i64| {
+                let gone = (block.first + blocks * BLOCK as i64) as f64 / self.of.rate / 0.1;
+                let from = self.of.glides_from.unwrap_or(key) - key;
+                number + from * (1.0 - gone).clamp(0.0, 1.0) as f32
+            };
             io.started = block.starts;
             io.note = Note {
                 number,
-                pitch: Value::sliding(number, number),
+                pitch: Value::sliding(left(0), left(1)),
                 velocity: self.split(block.first, 0.8, |_| 0.4),
                 held: Which(age.map(|age| (0.0..long).contains(&age))),
                 luck: self.split(block.first, 0.5, |v| v as f32 / 9.0),
