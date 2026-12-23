@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """A pretend dawai, only to try the scripts beside it. It starts, renders and answers MCP as they expect dawai to, and has
-no song. PRETEND=stream makes it answer in a stream of events."""
+no song. PRETEND=stream makes it answer in a stream of events, and PRETEND=full gives agents no port."""
 import json, os, sys, threading, wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
@@ -54,7 +54,11 @@ class Agents(BaseHTTPRequestHandler):
 server = ThreadingHTTPServer(("127.0.0.1", 0), Agents)
 threading.Thread(target=server.serve_forever, daemon=True).start()
 port = server.server_address[1]
-print(json.dumps({"ready": True, "agents_port": port, "agents": f"http://127.0.0.1:{port}/mcp/{KEY}"}).replace(": true", ":true"), flush=True)
+full = os.environ.get("PRETEND") == "full"  # no room for agents
+if not full:
+    with open(os.path.join(sys.argv[sys.argv.index("--data") + 1], "agents-key"), "w") as file:
+        file.write(KEY + "\n")
+print(json.dumps({"ready": True, "agents_port": None if full else port, "window_port": 1}).replace(": true", ":true"), flush=True)
 for line in sys.stdin:
     with wave.open(json.loads(line)["to"], "wb") as out:
         out.setnchannels(2); out.setsampwidth(2); out.setframerate(48000); out.writeframes(bytes(4800))

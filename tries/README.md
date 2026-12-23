@@ -14,7 +14,7 @@ For the tries in #391 and #394. Not part of dawai, and never merged. **A fresh w
 
 1. **Compile once, for all the tries.** Somebody with one of the Mac's places runs `tries/build` in a clean working copy. The fresh workers compile nothing and never get the source. Run it again when main has something new to try. **If somebody has already built the same commit for Linux, copy theirs** and don't take a place: whoever has it runs `tries/build <their program> <the commit it was built from>`, which only sends it.
 2. **Rehearse** in a sandbox that isn't the fresh worker's: `start`, `dawai-tools tools`, one `look`, `keep-a-copy`. Look at what it pushed.
-3. **Start the fresh worker** on opus with the brief below, filled in. Its title and work item name are seen by it too, so they say nothing about the sound: "Try 1", `dawai/try/1`.
+3. **The coordinator starts the fresh worker,** a "helper", on opus with the brief below, filled in. Its title and work item name are seen by it too, so they say nothing about the sound: "Try 1", `dawai/try/1`.
 
 **The song.** The small test song, with a bass and a tune, until First song (#380) can be opened. Then `start` changes in one line. The test song is only 2 bars, played twice. `new` gives an empty song.
 
@@ -25,9 +25,9 @@ For the tries in #391 and #394. Not part of dawai, and never merged. **A fresh w
 The same for every try. Fill in `<COMMIT>`, `<NAME>`, `<INSTRUCTIONS>` and `<WORDS>`, and add nothing.
 - `<COMMIT>`: the commit of this folder to use.
 - `<NAME>`: `1`, `2`, `3` and so on. For an empty song, `<NAME> new`.
-- `<INSTRUCTIONS>`: the whole of skills/dawai/SKILL.md as it is in main that day, below its first `---` block.
+- `<INSTRUCTIONS>`: the whole of skills/dawai/SKILL.md as it is in main that day, below its first `---` block. **Tries 1 and 4 need the version from #396.** The one before it tells the agent it can't add tracks. Try 4 also needs macros, which come just after nodes.
 
-> For this work item you are an agent helping one person make music in dawai, a music app. This brief replaces what your bot, its skill and the workspace's description tell you to do. dawai is already connected for you, through one command.
+> For this work item you are an agent helping one person make music in dawai, a music app. This brief replaces what your bot and the workspace's description tell you to do. dawai is already connected for you, through one command.
 >
 > **Get ready.** Run this once. It prints "Ready." If it prints anything else, send your parent that line and stop.
 > `export TRIES_FROM=<COMMIT>; gh api -H "Accept: application/vnd.github.raw" "repos/dawai-app/dawai/contents/tries/start?ref=$TRIES_FROM" > /tmp/start && bash /tmp/start <NAME>`
@@ -35,6 +35,8 @@ The same for every try. Fill in `<COMMIT>`, `<NAME>`, `<INSTRUCTIONS>` and `<WOR
 > **Use only this command.** Everything you do in dawai, and everything you find out about it, goes through it:
 > - `/work/try/dawai-tools tools` prints what dawai tells you, and its tools. Run it first.
 > - `/work/try/dawai-tools call <tool> '<JSON>'` makes one call. With `-` instead of the JSON, it reads it from standard input.
+>
+> Where dawai's instructions name a tool, such as `look`, call it with this command.
 >
 > Don't open a repository, an issue, a pull request, a web page or any other file, and don't look inside /work/try. Don't start other agents, message other workers, or write to any memory. Don't report problems or make issues. If you get stuck, do what you would do with only these tools and the person.
 >
@@ -72,14 +74,16 @@ Whoever started the worker can read its transcript. The Player can't, so please 
 - Every shell command is the get-ready line, `dawai-tools`, or `keep-a-copy`. Writing its own JSON to a file or a script that only calls `dawai-tools` is fine.
 - It opened no working copy, issue, pull request, web page or search, and no file in /work/try or /tmp/start.
 - It started no agent or worker, and read no workers' statuses or messages.
-- Its bot's memory was empty when it started. **So nothing about these tries ever goes in the Player's memory.**
+- Its bot's memory was empty when it started. **So nothing ever goes in the helper's memory.**
 - Nobody sent it anything but the person's words.
 - The log has the same calls as the transcript. If they differ, the transcript is right.
 
 If one isn't true, the try is written up as "doesn't count", with what happened, and is done again by another new worker.
 
 **What makes it less fresh than a real agent,** to say in every write-up:
-- It's a worker of the Player's bot. aaw gives it the workspace's description and the Player's skill, which say that dawai exists, is being built, and is planned in a repository. Neither says anything about kicks, sampling or synths. A bot of its own with an empty description would be cleaner.
+- aaw gives it the workspace's description, which says that dawai is being built, and names the repository and the plan. It says nothing about kicks, sampling or synths. Its bot, "helper", has an empty description.
+- It always has dawai's instructions. A real agent's app often shows them only when they seem to fit the task.
+- Those instructions have advice close to these sentences, such as what "subby" and "a long release" mean. So a good try shows that dawai with its instructions is enough, not that an agent works it out alone.
 - It types calls into a shell, so quoting mistakes are the shell's fault and not dawai's. They're counted apart.
 - It probably guesses that it's being tested.
 
@@ -106,7 +110,7 @@ It refuses to send anything that has dawai's key in it. The command never prints
 
 ## Not proven
 
-- **None of this has met the real dawai.** It was tried on `pretend`, which was written by the same hand. #100 isn't in yet, and I haven't compiled dawai to try the rest.
-- How dawai says its address. `start` looks for one like `http://127.0.0.1:<port>/mcp/<key>` in what dawai prints and in its folder. If #100 does it another way, that line changes.
+- **None of this has met the real dawai.** It was tried on `pretend`, which was written by the same hand. architect-5 read it beside the branch for #100 at 0c55196, and found that dawai should answer it.
+- The name of the file with the key, `agents-key`, until #100 is in main.
 - `build`, which I haven't run.
 - That aaw keeps the sandbox, with dawai running in it, until the next message. If it doesn't, tries 2 and 3 can't go on after their first answer until songs are saved.
