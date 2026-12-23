@@ -62,6 +62,7 @@ function useGesture() {
     const down = (e: Event) => {
       if (e.type === "pointerdown") hand.pointer = true;
       if (hand.down) return;
+      hand.n++; // a double-click comes after its button is let go, and isn't part of the next press
       let go!: () => void;
       hand.down = { until: new Promise((r) => { go = r; }), go };
     };
