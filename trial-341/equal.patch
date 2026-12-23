@@ -1,0 +1,173 @@
+diff --git a/crates/song/tests/common/disk.rs b/crates/song/tests/common/disk.rs
+index 790910c..b81f3db 100644
+--- a/crates/song/tests/common/disk.rs
++++ b/crates/song/tests/common/disk.rs
+@@ -16,6 +16,8 @@ pub struct Pretend {
+     steps: usize,
+     /// These steps fail, counted from the first.
+     pub fails: Range<usize>,
++    /// How many steps did.
++    pub failed: usize,
+     /// How many bytes fit on it, with everything that has a name.
+     pub room: Option<usize>,
+     /// The disk after each step, if it's asked for, with what the test had to say then.
+@@ -79,7 +81,10 @@ impl Pretend {
+     fn step(&mut self) -> io::Result<()> {
+         self.steps += 1;
+         match self.fails.contains(&(self.steps - 1)) {
+-            true => Err(io::Error::other("the disk said no")),
++            true => {
++                self.failed += 1;
++                Err(io::Error::other("the disk said no"))
++            }
+             false => Ok(()),
+         }
+     }
+@@ -145,6 +150,23 @@ impl Moment {
+         files.map(|f| f.now.len() - f.same()).max().unwrap_or(0)
+     }
+ 
++    /// The parts of those bytes that are in the middle of more than 200 equal ones, but for the first and last 100.
++    pub fn equal(&self) -> Vec<Range<usize>> {
++        let files = self.disk.files.iter().filter(|f| f.now != f.on_disk);
++        let new = files
++            .map(|f| &f.now[f.same()..])
++            .max_by_key(|new| new.len());
++        let mut from = 0;
++        let mut found = vec![];
++        for run in new.unwrap_or_default().chunk_by(|a, b| a == b) {
++            if run.len() > 200 {
++                found.push(from + 101..from + run.len() - 100);
++            }
++            from += run.len();
++        }
++        found
++    }
++
+     /// How many ways the names can be left.
+     pub fn ways(&self) -> usize {
+         self.disk.names_since.len().max(1)
+diff --git a/crates/song/tests/saving.rs b/crates/song/tests/saving.rs
+index 0f062c1..12c4dec 100644
+--- a/crates/song/tests/saving.rs
++++ b/crates/song/tests/saving.rs
+@@ -64,6 +64,7 @@ fn undoes_the_same(ours: &Song, theirs: &Song) {
+ }
+ 
+ /// Someone at work on a song that's being saved.
++#[derive(Clone)]
+ struct Work {
+     dice: Dice,
+     song: Song,
+@@ -261,16 +262,34 @@ fn killed_and_then_a_crash(work: &Work, disk: Pretend) -> usize {
+     count
+ }
+ 
++/// The crashes in the middle of many equal bytes that weren't tried.
++static LEFT_OUT: AtomicU64 = AtomicU64::new(0);
++
+ /// Every place a crash could stop this disk at, or one byte in so many.
+ fn crash_everywhere(work: &Work, disk: &mut Pretend, every: usize) -> usize {
+     let mut count = 0;
+-    for (n, moment) in disk.moments.take().unwrap().into_iter().enumerate() {
++    let moments = disk.moments.take().unwrap();
++    assert!(
++        moments.iter().any(|m| m.unsure() > 0),
++        "no crash lost anything"
++    );
++    for (n, moment) in moments.into_iter().enumerate() {
+         if n % (every / 300 + 1) == 0 {
+             count += killed_and_then_a_crash(work, moment.killed());
+         }
+         let unsure = moment.unsure();
+         // From another byte each time, and always none, all but one, and all of them.
+         let bytes = (count % every..unsure).step_by(every);
++        // At every byte, a long row of equal ones would take hours, and it's the same wherever in it a crash comes.
++        let equal = if every == 1 { moment.equal() } else { vec![] };
++        let bytes = bytes.filter(|byte| {
++            let row = equal.iter().find(|row| row.contains(byte));
++            let stops = row.is_none_or(|row| (byte - row.start) % 97 == 0);
++            if !stops {
++                LEFT_OUT.fetch_add(moment.ways() as u64, Ordering::Relaxed);
++            }
++            stops
++        });
+         let bytes = bytes.chain([0, unsure.saturating_sub(1), unsure]);
+         let mut left: Vec<_> = bytes.map(|bytes| (Left::Part(bytes), false)).collect();
+         if unsure > 0 {
+@@ -288,7 +307,18 @@ fn crash_everywhere(work: &Work, disk: &mut Pretend, every: usize) -> usize {
+     count
+ }
+ 
+-/// Works on a song, saves it in between, closes it and opens it again, twice.
++/// Works on a song and saves it in between.
++fn works(work: &mut Work, steps: &mut Steps<Pretend>) {
++    for _ in 0..6 {
++        for _ in 0..work.dice.whole(1, 3) {
++            work.work();
++        }
++        work.save(steps);
++    }
++}
++
++/// Works on a song, saves it in between, closes it and opens it again, twice. What fails is asked with how many steps
++/// there are when nothing does.
+ fn session(seed: u64, every: usize, fails: impl Fn(usize) -> Range<usize>) -> usize {
+     let mut work = Work::new(seed);
+     let nodes = work.song.records().nodes().clone();
+@@ -310,14 +340,18 @@ fn session(seed: u64, every: usize, fails: impl Fn(usize) -> Range<usize>) -> us
+         undoes_the_same(&work.song, &song);
+         work.song = song;
+         let from = steps.disk().steps();
+-        steps.disk().fails = fails(from);
+-        for _ in 0..6 {
+-            for _ in 0..work.dice.whole(1, 3) {
+-                work.work();
+-            }
+-            work.save(&mut steps);
+-        }
++        // The same work on a copy first, to see how long it is.
++        let mut copy = work.clone();
++        let mut copied = Steps::open(steps.disk().clone(), nodes.clone()).unwrap().1;
++        let before = copied.disk().steps();
++        works(&mut copy, &mut copied);
++        let fails = fails(copied.disk().steps() - before);
++        steps.disk().fails = from + fails.start..from + fails.end;
++        steps.disk().failed = 0;
++        works(&mut work, &mut steps);
+         steps.disk().fails = 0..0;
++        let failed = steps.disk().failed;
++        assert_eq!(failed > 0, !fails.is_empty(), "{failed} steps failed");
+         // Nothing more is given out after this, so it can say exactly how far they got.
+         let mut next = work.song.clone();
+         steps.disk().says = Says {
+@@ -343,7 +377,7 @@ fn sessions(every: usize, usual: u64, fails: fn(u64, usize) -> Range<usize>) {
+             if seed >= end {
+                 break;
+             }
+-            let run = || session(seed, every, |step| fails(seed, step));
++            let run = || session(seed, every, |steps| fails(seed, steps));
+             let Ok(count) = std::panic::catch_unwind(run) else {
+                 next.store(end, Ordering::Relaxed); // the others can stop
+                 panic!("run it again with SAVING_SEED={seed} SAVING_SESSIONS=1");
+@@ -356,7 +390,8 @@ fn sessions(every: usize, usual: u64, fails: fn(u64, usize) -> Range<usize>) {
+             scope.spawn(work);
+         }
+     });
+-    println!("{} crashes", crashes.into_inner());
++    let left_out = LEFT_OUT.load(Ordering::Relaxed);
++    println!("{} crashes, {left_out} left out", crashes.into_inner());
+ }
+ 
+ #[test]
+@@ -367,8 +402,8 @@ fn a_crash_anywhere_leaves_the_song_whole() {
+ /// The disk says no to one step, or to a few in a row. It's tried again, and a crash is still no trouble.
+ #[test]
+ fn a_disk_that_fails_loses_nothing() {
+-    sessions(1_999, 3, |seed, step| {
+-        let from = step + seed as usize * 3 % 40;
++    sessions(1_999, 3, |seed, steps| {
++        let from = seed as usize * 3 % steps;
+         from..from + 1 + seed as usize % 5
+     });
+ }
