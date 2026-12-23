@@ -175,8 +175,15 @@ fn silence_and_no_time_give_no_number() {
         .find_push(limiter, -9.0, now, Instant::now());
     assert_eq!(late.unwrap(), Push::OutOfTime);
 
-    let level = open.stage().song().records().own_node(Id::MAIN, Part::Level);
-    edit(&mut open, vec![Step::set(level.unwrap(), "set.level", -60.0)]);
+    let level = open
+        .stage()
+        .song()
+        .records()
+        .own_node(Id::MAIN, Part::Level);
+    edit(
+        &mut open,
+        vec![Step::set(level.unwrap(), "set.level", -60.0)],
+    );
     let now = loudness(open.to_hear(short()));
     assert_eq!(now, None, "almost silent");
     let found = open
@@ -187,8 +194,7 @@ fn silence_and_no_time_give_no_number() {
 
 /// Puts a node on Master between this one and where its sound goes.
 fn after(open: &mut OpenSong, this: Id, is: &str, name: &str) -> Id {
-    let (node, cable) =
-        open.make_steps(|song| (song.new_id(Kind::Node), song.new_id(Kind::Cable)));
+    let (node, cable) = open.make_steps(|song| (song.new_id(Kind::Node), song.new_id(Kind::Cable)));
     let records = open.stage().song().records();
     let from_it = |id: &Id| records.value(*id, "from") == Some(this.into());
     let old = records.naming_of(this, Kind::Cable).find(from_it).unwrap();
@@ -214,14 +220,17 @@ fn made(node: Id, is: &str, name: &str) -> Step {
 }
 
 fn joined(cable: Id, from: Id, to: impl Into<Value>, into: &str) -> Step {
-    let fields: [(&str, Value); 3] = [("from", from.into()), ("to", to.into()), ("into", into.into())];
+    let fields: [(&str, Value); 3] = [
+        ("from", from.into()),
+        ("to", to.into()),
+        ("into", into.into()),
+    ];
     Step::make(cable, fields)
 }
 
 /// A new node on Master whose sound also goes into that.
 fn beside(open: &mut OpenSong, is: &str, to: Id, into: &str) -> Id {
-    let (node, cable) =
-        open.make_steps(|song| (song.new_id(Kind::Node), song.new_id(Kind::Cable)));
+    let (node, cable) = open.make_steps(|song| (song.new_id(Kind::Node), song.new_id(Kind::Cable)));
     let steps = vec![made(node, is, is), joined(cable, node, to, into)];
     edit(open, steps);
     node
