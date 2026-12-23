@@ -86,7 +86,7 @@ fn all_read(owner: &Owner) {
 
 /// The sound of all of it.
 fn render(owner: &Owner) -> Vec<[f32; 2]> {
-    let render = owner.ask(|song| song.to_render()).unwrap().unwrap();
+    let render = owner.ask(|song| song.to_render()).unwrap();
     let mut sound = vec![];
     render.run(|piece| sound.extend_from_slice(piece)).unwrap();
     sound

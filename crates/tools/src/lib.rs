@@ -6,12 +6,14 @@
 //! - `mcp` reads and writes the messages of the Model Context Protocol.
 //! - `words` has what agents are told, from tools.json, and refuses fields that aren't there.
 //! - [`Agents`] knows who's asking.
+//! - `bell` wakes a `look` that waits for something to change.
 //! - A tool then does it, on the thread that has the song. Each has a file of its own.
 //!
 //! **To add a tool:** its words and fields in tools.json, a function that takes a [`Call`], and a line in `TOOLS`.
 
 mod about;
 mod agents;
+mod bell;
 mod cuts;
 mod door;
 mod edit;
@@ -34,6 +36,7 @@ mod undo;
 mod words;
 
 pub use agents::{Agents, Someone};
+pub use bell::Bell;
 pub use door::{Door, Within, open};
 pub use edit::edit;
 pub use find::find;
@@ -43,6 +46,7 @@ pub use look::look;
 pub use random::random;
 pub use refusal::Refusal;
 pub use seen::{Seen, Shown};
+pub use undo::undo;
 
 use serde_json::{Map, Value};
 use song::{Id, Song, Step, Who};
