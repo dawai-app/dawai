@@ -7,6 +7,7 @@ use time::Ticks;
 
 const BEAT: Ticks = Ticks(960);
 
+/// So many beats a minute that a song is soon over.
 const FAST: f64 = 350.0;
 
 fn by() -> By {
@@ -25,7 +26,7 @@ fn open(number: u32) -> OpenSong {
     OpenSong::new(test_song(number).unwrap(), Moves::Steps)
 }
 
-/// The same, played so fast that it's soon over.
+/// The same, as fast as that.
 fn open_short(number: u32) -> OpenSong {
     let mut open = open(number);
     let tempo = open.stage().song().records().of(Kind::Tempo).next();

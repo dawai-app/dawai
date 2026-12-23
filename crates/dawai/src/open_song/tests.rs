@@ -33,7 +33,7 @@ fn matters(landed: &Landed) -> bool {
 /// How often each way of landing something had notes or points in it.
 type Counts = BTreeMap<&'static str, u64>;
 
-/// About a second's worth. `checks/deep/song-open-random-sessions` runs many more.
+/// `checks/deep/song-open-random-sessions` runs many more.
 const QUICK: u64 = 2;
 
 fn session(seed: u64, counts: &mut Counts) {
@@ -114,13 +114,14 @@ fn session(seed: u64, counts: &mut Counts) {
 
 #[test]
 fn whatever_makes_something_land_the_translator_is_told() {
-    sessions(9, QUICK); // together these two try everything
+    // Together these two try everything, and notice when any of it isn't told.
+    sessions(6, QUICK);
 }
 
 #[test]
 #[ignore = "checks/full/tests-in-full runs it"]
 fn whatever_makes_something_land_the_translator_is_told_in_full() {
-    sessions(1, 6);
+    sessions(1, 10);
 }
 
 fn sessions(from: u64, usual: u64) {
