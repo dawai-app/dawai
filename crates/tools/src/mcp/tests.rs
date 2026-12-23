@@ -378,7 +378,7 @@ fn a_song_that_has_stopped_is_a_refusal_too() {
     let (text, is_error) = look(&desk, json!({}));
     assert_eq!(
         text,
-        "the song has stopped. Ask the person to open dawai again."
+        "the song has stopped. Ask the person to quit dawai and open it again."
     );
     assert!(is_error);
 }

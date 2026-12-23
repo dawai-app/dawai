@@ -204,7 +204,7 @@ fn if_its_files_cant_be_read_it_starts_without_agents() {
         let why = said["no_agents"].as_str().expect("why");
         assert!(why.starts_with("it couldn't read "), "{why}");
         assert!(
-            why.ends_with(". Put that right, then open dawai again."),
+            why.ends_with(". Put that right, then quit dawai and open it again."),
             "{why}"
         );
         dawai.stops("TERM");

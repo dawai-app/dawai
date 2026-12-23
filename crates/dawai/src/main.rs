@@ -130,7 +130,7 @@ fn run() -> Result<(), String> {
         }
         Err(why) => {
             ready["agents_port"] = Value::Null;
-            ready["no_agents"] = format!("{why}, then open dawai again.").into();
+            ready["no_agents"] = format!("{why}, then quit dawai and open it again.").into();
         }
     }
     let door = Door {
