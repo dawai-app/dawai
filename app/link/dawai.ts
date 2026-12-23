@@ -23,8 +23,8 @@ export interface Address { address: string; key: string }
 /** What became of a request. `not made`: the connection broke before it got there. `unknown`: it broke, and nobody can say.
  *  `along`: how many later ones went with it, because they were about something new in it. */
 export type Outcome = { is: "done"; address?: Address } | { is: "nothing" } | { is: "refused"; why: Refused; along: number } | { is: "not made" } | { is: "unknown" } | { is: "went along" } | { is: "gone" };
-/** `redone`: the change that brought it back. To undo it again is to undo that one. */
-export interface Happened { change: Edit; undone?: { by: number; who: string }; redone?: number }
+/** `redone`: the change that brought it back. To undo it again is to undo that one. `together`: the words for its whole group. */
+export interface Happened { change: Edit; together?: string; undone?: { by: number; who: string }; redone?: number }
 
 /** All that's known, but for where the song is. It's another object whenever something in it changes, and only then. */
 export interface Known {
@@ -311,10 +311,10 @@ export class Dawai {
         return this.#tell({ nodes: m.nodes });
       case "whole": return this.#whole(m);
       case "change": {
-        const { change, answer } = m;
+        const { change, answer, together } = m;
         this.#held.change(change, answer && { ask: this.#keyOf(answer.ask), ids: answer.ids });
         if (answer) this.#settle(answer.ask, undefined, answer.ids);
-        this.#tell({ last: change, happened: listed(this.#known.happened, change) });
+        this.#tell({ last: change, happened: listed(this.#known.happened, change, together) });
         return this.#send();
       }
       case "people": return this.#tell({ people: m.people });
@@ -445,9 +445,10 @@ export class Dawai {
 const made = (steps: readonly Step[] = []) => steps.flatMap((s) => ("make" in s ? [s.make.id] : []));
 
 /** One line for each change, and one for a whole group. An undo isn't a line of its own: it marks what it undid. */
-function listed(all: readonly Happened[], change: Edit): Happened[] {
+function listed(all: readonly Happened[], change: Edit, together?: string): Happened[] {
   const undoes = new Set(change.undoes), here = (h: Happened) => undoes.has(h.redone ?? h.change.edit) || undoes.has(h.change.edit), again = (h: Happened) => !!h.undone && undoes.has(h.undone.by);
-  if (all.some((h) => here(h) || again(h))) return all.map((h) => (again(h) ? { change: h.change, redone: change.edit } : here(h) ? { change: h.change, undone: { by: change.edit, who: change.who } } : h));
+  const line = (h: Happened): Happened => ({ change: h.change, ...(h.together && { together: h.together }) });
+  if (all.some((h) => here(h) || again(h))) return all.map((h) => (again(h) ? { ...line(h), redone: change.edit } : here(h) ? { ...line(h), undone: { by: change.edit, who: change.who } } : h));
   const { group } = change;
-  return [{ change }, ...all.filter((h) => !group || h.change.group?.first !== group.first || h.change.who !== change.who)].slice(0, KEPT);
+  return [line({ change, together }), ...all.filter((h) => !group || h.change.group?.first !== group.first || h.change.who !== change.who)].slice(0, KEPT);
 }

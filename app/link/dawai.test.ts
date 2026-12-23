@@ -178,6 +178,24 @@ test("an undone change that was redone and is undone again stays one line", asyn
   assert.deepEqual([shown(), lines()], [[44], [[503, 504, undefined], [502, 507, undefined]]]);
 });
 
+test("a drag's line has the words for all of it, also once it's undone", async () => {
+  const { pretend, dawai } = await start(), said = () => dawai.known().happened.map((h) => [h.change.edit, h.together, !!h.undone]);
+  const step = (edit: number, together?: string) => pretend.say({ is: "change", change: { edit, after: edit - 1, who: "p1", date: 0, bar: 1, title: `step ${edit}`, lines: [], group: { first: 600, name: "drag 1", place: edit - 599 }, undoes: [], did: [] }, ...(together && { together }) });
+  step(600);
+  assert.deepEqual(said(), [[600, undefined, false]]);
+  step(601, "from 0 to 2");
+  step(602, "from 0 to 3");
+  assert.deepEqual(said(), [[602, "from 0 to 3", false]]);
+  const undo = (edit: number, undoes: number[]) => pretend.say({ is: "change", change: { edit, after: edit - 1, who: "p1", date: 0, bar: 1, title: "undid", lines: [], undoes, did: [] } });
+  undo(603, [602, 601, 600]);
+  assert.deepEqual(said(), [[602, "from 0 to 3", true]]);
+  undo(604, [603]);
+  assert.deepEqual(said(), [[602, "from 0 to 3", false]]);
+  // Back where it began, the last step has none, and then its own words are all there is.
+  step(605);
+  assert.deepEqual(said(), [[605, undefined, false]]);
+});
+
 test("a step of a drag is refused and a later one isn't: the drag was made", async () => {
   const { pretend, dawai, shown, turns } = await start({ holding: true }), first = dawai.edit(set(50), "drag 1"), last = dawai.edit(set(51), "drag 1");
   pretend.refusal = { wrong: "No" };

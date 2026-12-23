@@ -39,6 +39,26 @@ test("levels, mute, knobs and macros become edits, in real units", async () => {
   assert.deepEqual([asked().at(-1), track().nodes[1]!.state], [edit(ids.filter, "on", false), "Off"]);
 });
 
+test("a knob inside a Notes box turns that one, and goes by its proper name", async () => {
+  const w = new Writing(), bass = w.track("Bass", 1), name = (is: string) => ({ name: is }), drive = w.node(bass.track, "filter", name("filter")), notes = w.node(bass.track, "notes", name("notes")), saw = w.node(notes, "sampler", name("sampler")), filter = w.node(notes, "filter", name("filter")), lfo = w.node(notes, "lfo", name("lfo"));
+  w.cable(saw, filter); w.cable(filter, notes, "out"); w.cable(notes, drive); w.cable(drive, bass.mute); w.cable(lfo, filter, "cutoff");
+  const pretend = new Pretend(w.song, NODES), dawai = new Dawai(pretend.connect), said: Said[] = [];
+  await settled();
+  const act = acting(dawai, { say: (m) => said.push(m), refuse: () => {}, gesture: () => 1, letGo: () => undefined, elsewhere: () => false });
+  const set = () => pretend.heard.flatMap((m) => (m.is === "edit" ? m.steps : [])).map((s) => "set" in s && [s.set, s.field]), track = dawai.known().music!.tracks[0]!;
+  track.nodes.forEach((n, i) => n.settings.length && act.setting(track.id, i, n.settings.length - 1, 0.5));
+  act.setting(track.id, 0, 0, 0.5, true);
+  assert.deepEqual(set(), [[notes, "set.release"], [saw, "set.tune"], [filter, "set.cutoff"], [drive, "set.cutoff"], [lfo, "set.depth"]]);
+  await settled();
+  pretend.refusal = { wrong: "Moss is changing it" };
+  act.setting(track.id, 2, 1, 0.7);
+  await settled();
+  pretend.refusal = { wrong: "Moss is changing it" };
+  act.box(track.id, filter, "switch");
+  await settled();
+  assert.deepEqual(said.map((m) => m.text), ["“Filter Cutoff” wasn’t changed. Moss is changing it.", "“Filter” wasn’t switched off. Moss is changing it."]);
+});
+
 test("play and pause, the ruler, cancel and undo", async () => {
   const { act, asked, pretend, dawai } = await start();
   act.play(); act.play(); act.seek(12.34567);
@@ -131,7 +151,9 @@ test("who's here, what's waiting and what has happened, for the views", async ()
   const coming = comingOf([waiting, { ...waiting, number: 8, held: true, loading: ["a.wav"] }, { ...waiting, number: 9, lands: undefined, needs: [8], tracks: ["t1", "t2"] }], who, music!, 9, 101);
   assert.deepEqual(coming.map((c) => [c.id, c.track, c.bar, c.when]), [["7", "t100", 4, undefined], ["8", "t100", 0, "once its sound has loaded"], ["9", undefined, 0, "after what it needs"]]);
   const change = { edit: 5, after: 4, who: "a3", date: 0, bar: 12, title: "added a clip", called: "a reply for the bass", lines: [], undoes: [], did: [] };
-  assert.deepEqual(happenedOf([{ change, undone: { by: 6, who: "p1" } }], who, new Map([["undo 5", "No."], ["cancel 5", "Not this one."]])), [{ id: "5", who: who.get("a3"), text: "a reply for the bass", when: "bar 12", edit: true, undone: "You", refused: "No." }]);
+  assert.deepEqual(happenedOf([{ change, undone: { by: 6, who: "p1" } }], who, new Map([["undo 5", "No."], ["cancel 5", "Not this one."]])), [{ id: "5", who: who.get("a3"), text: "a reply for the bass", when: "bar 12", edit: true, undone: "you", refused: "No." }]);
+  const [whole, other] = happenedOf([{ change, together: "changed Level from 0 to -6 dB" }, { change, undone: { by: 6, who: "a2" } }], who, new Map());
+  assert.deepEqual([whole!.text, other!.undone], ["changed Level from 0 to -6 dB", "Moss"], "a drag in the words for all of it");
 });
 
 test("the address for agents: asked for only when it's wanted, and only if dawai can say it", async () => {

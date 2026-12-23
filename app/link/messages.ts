@@ -103,21 +103,24 @@ export interface Waiting {
   held: boolean; // its moment has come, and it lands as soon as what it needs is there
   needs: number[]; // what has to land first
   loading: string[]; // the recordings it waits for
+  worked_out?: false; // it isn't known yet what it waits for, so `needs` and `loading` don't say. The list comes again soon
   makes?: Id[]; // what will be new once it has landed. The notes of a new clip aren't in it
 }
 
 /** In quarter notes. `at` is where in the song. `running` is how much has been played in all, which never goes back. */
 export interface Place { at: number; running: number }
 
-/** `turn` goes up with every play, pause and jump. `unheard`: something was changed that's only heard from the next Play. */
-export interface Playback { playing: boolean; turn: number; place: Place; unheard: boolean }
+/** `turn` goes up with every play, pause and jump. `unheard`: something was changed that's only heard from the next Play.
+ *  `heard`: it comes out of the speakers. It's false while only an agent pressed Play. */
+export interface Playback { playing: boolean; turn: number; place: Place; unheard: boolean; heard?: boolean }
 /** `never`: this dawai can't save, so all is gone when it stops. `failing`: it can't right now, and `why` is for a person. */
 export type Saving = { saving: "never" } | { saving: "yes" } | { saving: "failing"; why: string };
 
 /** Everything, as it was after change `number`. `answers`: those this window hasn't had yet, refusals too. */
 export interface Whole { is: "whole"; number: number; song: Thing[]; people: Someone[]; waiting: Waiting[]; playback: Playback; saving: Saving; next: Next; answers: (Answer | Refused)[] }
-/** `answer`: only for the window that asked for it. `ids`: what its new things are called. */
-export interface Changed { is: "change"; change: Edit; answer?: { ask: number; ids?: Record<MadeUp, Id> } }
+/** `answer`: only for the window that asked for it. `ids`: what its new things are called. `together`: the words for the whole
+ *  group so far, if it was one move, such as a drag: from where it began to where it is now. Its own `title` is only its step. */
+export interface Changed { is: "change"; change: Edit; together?: string; answer?: { ask: number; ids?: Record<MadeUp, Id> } }
 /** What the person's own undo and redo would undo, by number. Neither if there's nothing. While a request is unanswered,
  *  the window waits with both: it may be about to change them. */
 export interface Next { undo?: number; redo?: number }

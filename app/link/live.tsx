@@ -33,7 +33,7 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
     clipAt: (t, c) => { const p = placedAt(t, dawai.beat()); return p?.clip === c ? ((dawai.beat() - p.from + (p.into ?? 0)) % c.beats) / c.beats : 0; }, // from Clips nothing is launched yet
   }), [dawai, playback.playing]);
 
-  useHeardLater(known, who, say);
+  useHeardLater(known, who, say, unsay);
   useArrivals(known, say);
   const { saveAsked, onWhyNotSaved } = useSaving(dawai, known, say, unsay);
 
@@ -104,8 +104,9 @@ function useComing(dawai: Dawai, { waiting, music }: Known, who: ReadonlyMap<str
 }
 
 /** The first change after each press of Play says that it's heard later. The rest only have the button in the top bar. */
-function useHeardLater({ playback, last }: Known, who: ReadonlyMap<string, Person>, say: (m: Said) => void) {
+function useHeardLater({ state, playback, last }: Known, who: ReadonlyMap<string, Person>, say: (m: Said) => void, unsay: (id: string) => void) {
   const { playing, unheard } = playback, owed = useRef(false), heard = useRef(last?.edit);
+  useEffect(() => { if (state !== "on") unsay("heard later"); }, [state]); // there's no Play to press then
   useEffect(() => { owed.current = playing; }, [playing]);
   useEffect(() => {
     if (!playing) heard.current = last?.edit;

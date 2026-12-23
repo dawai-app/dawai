@@ -4,7 +4,7 @@ import { test } from "node:test";
 import type { Page } from "playwright";
 import type { Pretend } from "../link/pretend.ts";
 import type { Dawai } from "../link/dawai.ts";
-import { theGallery } from "./open.ts";
+import { settled, theGallery } from "./open.ts";
 
 const gallery = theGallery();
 type Its = { pretend: Pretend; dawai: Dawai };
@@ -35,6 +35,10 @@ test("a drag is one group, each drag another, and Cmd Z takes back the last", as
   assert.notEqual(last, "35 %");
   await page.keyboard.press("Control+z"); await page.keyboard.press("Control+z"); await page.keyboard.press("Control+z");
   await reads("35 %"); // each drag whole
+  const lines = page.getByRole("list", { name: "What’s happened" }).getByRole("listitem");
+  await page.waitForFunction(() => [...document.querySelectorAll(".side .line.past")].filter((e) => e.textContent!.includes("undone by you")).length === 3);
+  assert.equal(await lines.count(), 3, "a drag is one line, and its undo isn't another");
+  assert.equal(await lines.getByRole("button", { name: /^Redo/ }).count(), 3);
   await page.keyboard.press("Control+Shift+z"); await page.keyboard.press("Control+Shift+z"); await page.keyboard.press("Control+Shift+z");
   await reads(last!);
   assert.deepEqual((await asked(page)).slice(-6).map((a) => a.is), Array(6).fill("undo"));
@@ -135,7 +139,7 @@ test("a refused cancel says so under its row", async () => {
 test("what dawai can't do yet is off, says so, and does nothing", async () => {
   for (const view of ["Song", "Clips"]) {
     const { page } = await gallery.open(`view=${view}&pretend`);
-    for (const name of ["Solo Bass", "Keep what I’m hearing", "Stop agents", "Start", "Swing", ...(view === "Clips" ? ["Stop Bass", "Stop all", "Launch row 1", "Put in the song"] : ["Launch Reply"])]) {
+    for (const name of ["Solo Bass", "Keep what I’m hearing", "Stop agents", "Swing", ...(view === "Clips" ? ["Stop Bass", "Stop all", "Launch row 1", "Put in the song"] : ["Launch Reply"])]) {
       if (name === "Swing" && view === "Song") continue; // no track is open
       const button = page.getByRole("button", { name, exact: true });
       assert.deepEqual([name, await button.getAttribute("aria-disabled"), await button.getAttribute("title")], [name, "true", "dawai can’t do this yet."]);
@@ -144,15 +148,72 @@ test("what dawai can't do yet is off, says so, and does nothing", async () => {
       await page.keyboard.press("Enter");
     }
     const dim = await page.evaluate(() => { const e = document.body.appendChild(document.createElement("i")); e.style.color = "var(--dim)"; const { color } = getComputedStyle(e); e.remove(); return color; });
-    for (const name of ["Stop agents", "Keep what I’m hearing", "Start", "Solo Bass"]) assert.equal(await page.getByRole("button", { name, exact: true }).evaluate((e) => getComputedStyle(e).color), dim, `${name} looks off`);
+    assert.ok(await page.locator("[data-cannot]:visible").count() > 5);
+    assert.deepEqual(await page.locator("[data-cannot]").evaluateAll((all) => [...new Set(all.map((e) => { const s = getComputedStyle(e); return [s.color, s.boxShadow, s.backgroundColor].join(" "); }))]), [`${dim} none rgba(0, 0, 0, 0)`], "only dim words");
+    // On the day it works nothing moves.
+    const moved = await page.locator("[data-cannot]").evaluateAll((all) => { const at = () => all.map((e) => JSON.stringify(e.getBoundingClientRect())).join(); const was = at(); all.forEach((e) => e.removeAttribute("data-cannot")); const now = at(); all.forEach((e) => e.setAttribute("data-cannot", "true")); return was !== now; });
+    assert.equal(moved, false);
+    for (const gone of [page.locator(".ramp-box"), page.getByRole("button", { name: "Record moves" })]) assert.equal(await gone.count(), 0);
     if (view === "Clips") assert.equal(await page.getByRole("button", { name: /^Reply, Bass/ }).getAttribute("title"), "dawai can’t launch clips yet. This opens it below.");
     if (view === "Clips") { // for a track without any clip
       await pretend(page, (p) => { const all = [...p.song.values()], chords = all.find((x) => x.kind === "track" && x.name === "Chords")!; p.by("a2", ...all.flatMap((x) => (x.kind === "clip" && x.in === chords.id ? [{ remove: x.id }] : []))); });
       await page.locator(".clips .names").getByRole("button", { name: "Chords" }).click();
       assert.equal(await page.getByRole("button", { name: "Add a clip" }).getAttribute("title"), "dawai can’t do this yet.");
     }
+    // Their keys name them, since nobody points at a button then. Twice is still one notice.
+    const notice = page.locator(".notice");
     await page.locator("body").press("s");
+    await page.keyboard.press("s");
+    await says(page, "dawai can’t solo tracks yet.");
+    await page.keyboard.press("Meta+.");
+    await page.keyboard.press("Meta+.");
+    await says(page, "dawai can’t stop agents yet.");
+    assert.deepEqual(await notice.allInnerTexts(), ["dawai can’t stop agents yet."]);
     assert.deepEqual(await asked(page), []);
+    await pretend(page, (p) => { p.playback = { ...p.playback, playing: true }; p.say({ is: "playback", playback: p.playback }); });
+    await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
+    await page.keyboard.press("Meta+.");
+    await says(page, "dawai can’t stop agents yet. To stop the sound, press Pause.");
+    await gallery.done(page);
+  }
+});
+
+test("Ramp in a knob's menu is off, and without macros the column says there are none", async () => {
+  const { page } = await open();
+  await knob(page).press("ControlOrMeta+Enter");
+  assert.equal(await page.getByRole("menuitem", { name: "Ramp…" }).getAttribute("title"), "dawai can’t do this yet.");
+  await page.keyboard.press("Escape");
+  await pretend(page, (p) => p.by("a2", ...[...p.song.values()].flatMap((x) => (x.kind === "node" && x.is === "macro" ? [{ remove: x.id }] : []))));
+  await page.locator(".macros").getByText("No macros yet.").waitFor();
+});
+
+test("the next 8 bars say what they're for until something has waited there", async () => {
+  const { page } = await open(), what = page.getByText("What’s about to change shows up here, in the bar where it lands."), waits = (lands: boolean) => page.evaluate((lands) => { const { pretend: p } = window as unknown as Its; p.say({ is: "waiting", waiting: [{ number: 450, who: "a2", title: "open the filter", tracks: [], cue: false, asked: "4 bars", ...(lands && { lands: { at: 56, running: 56 } }), held: !lands, needs: [], loading: lands ? [] : ["a.wav"] }] }); }, lands);
+  await what.waitFor();
+  const place = () => what.evaluate((e) => { const a = e.getBoundingClientRect(), b = e.parentElement!.getBoundingClientRect(); return { middle: a.left + a.width / 2 - b.left - b.width / 2, over: Math.max(b.left - a.left, a.right - b.right, a.bottom - b.bottom), below: a.top - b.top }; });
+  const { middle, over, below } = await place();
+  assert.ok(Math.abs(middle) < 1 && over <= 0 && below > 18, "in the middle, under the numbers");
+  await waits(false);
+  await page.getByText("once its sound has loaded").waitFor();
+  assert.equal(await what.count(), 1, "that one isn't on the strip");
+  await waits(true);
+  await what.waitFor({ state: "detached" });
+  await pretend(page, (p) => p.say({ is: "waiting", waiting: [] }));
+  await page.getByText("Nothing is waiting to land.").waitFor();
+  await pretend(page, (p) => p.cut(true)); // another message takes its place for a while
+  await page.getByText("Reconnecting to the sound…").waitFor();
+  await pretend(page, (p) => { p.down = false; });
+  await page.getByText("Reconnecting to the sound…").waitFor({ state: "detached" });
+  assert.equal(await what.count(), 0, "it has been seen by now");
+});
+
+test("when it's heard later isn't said any more once dawai has stopped, is lost or has a fault", async () => {
+  for (const how of ["stopping", "lost", "fault"] as const) {
+    const { page } = await open("later"), later = page.locator(".notice", { hasText: "You’ll hear Moss’s change" });
+    await later.waitFor();
+    await page.evaluate((how) => { const { pretend: p } = window as unknown as Its; if (how === "fault") return p.say({ is: "fault", wrong: "It can't go on", fix: "Quit dawai" }); if (how === "stopping") p.say({ is: "stopping" }); p.cut(true); }, how);
+    await page.locator(".road").getByRole("alert").waitFor();
+    await later.waitFor({ state: "detached" });
     await gallery.done(page);
   }
 });
@@ -571,4 +632,53 @@ test("paused, the connected window draws nothing at all", async () => {
     return n;
   });
   assert.equal(count, 0);
+});
+
+test("a knob that's held in the Sound tab stays the same one when an agent takes away what's before it", async () => {
+  const { page, faults } = await gallery.open("view=Sound&pretend=boxes"), patch = page.locator(".patch");
+  await page.getByRole("group", { name: "Drums: sound" }).getByRole("button", { name: /^Hats/ }).click();
+  type Records = [string, { kind: string; is?: string; name?: string; in?: string; set?: { cutoff?: number } }][];
+  const records = () => pretend(page, (p) => [...p.song].filter(([, x]) => x.kind === "node") as unknown as Records);
+  const before = await records(), named = (name: string) => before.find(([, x]) => x.name === name)![0], filterIn = (box: string) => before.find(([, x]) => x.in === box && x.is === "filter")![0];
+  const hats = filterIn(named("Hats")), clap = filterIn(named("Clap"));
+  const held = patch.locator(".stack", { has: page.getByRole("slider", { name: "Cutoff" }) }).nth(1).getByRole("slider", { name: "Cutoff" });
+  await settled(page);
+  const b = (await held.boundingBox())!, x = b.x + b.width / 2, y = b.y + b.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y - 5, { steps: 2 });
+  await pretend(page, (p) => {
+    const all = [...p.song.values()] as unknown as { id: string; name?: string; in?: string; from?: string; to?: string }[], kick = all.find((x) => x.name === "Kick")!.id;
+    const gone = new Set([kick, ...all.filter((x) => x.in === kick).map((x) => x.id)]);
+    p.by("Moss", ...all.filter((x) => gone.has(x.from!) || gone.has(x.to!)).concat(all.filter((x) => gone.has(x.id)).reverse()).map((x) => ({ remove: x.id }) as never));
+  });
+  await patch.getByRole("button", { name: "Kick", exact: true }).waitFor({ state: "detached" });
+  const turned = async () => { const now = new Map(await records()); return [hats, clap].map((id) => now.get(id)!.set!.cutoff !== new Map(before).get(id)!.set!.cutoff); };
+  const halfway = new Map(await records()).get(hats)!.set!.cutoff;
+  await page.mouse.move(x, y - 40, { steps: 5 });
+  await page.mouse.up();
+  await settled(page);
+  assert.deepEqual(await turned(), [true, false], "only Hats' filter");
+  assert.notEqual(new Map(await records()).get(hats)!.set!.cutoff, halfway, "and it went on turning");
+  assert.deepEqual(faults, []);
+});
+
+test("a Notes box shows only the knobs that something moves in the Sound tab, and all of them in its panel", async () => {
+  const { page, faults } = await gallery.open("view=Sound&pretend=boxes"), patch = page.locator(".patch"), panel = page.locator(".box-panel");
+  const steps = () => pretend(page, (p) => p.heard.flatMap((m) => (m.is === "edit" ? m.steps.map((s) => ("set" in s ? [(p.song.get(s.set as never) as unknown as { name: string }).name, s.field] : [])) : [])));
+  for (const [track, box, says, shown] of [["Bass", "Notes box", "11 settings", []], ["Drums", "Hats", "10 more", ["Decay"]], ["Drums", "Clap", "11 settings", []]] as const) {
+    const row = page.getByRole("group", { name: `${track}: sound` });
+    await row.getByRole("button", { name: new RegExp(`^${box}`) }).click();
+    const node = patch.locator(".node", { has: page.getByRole("button", { name: box, exact: true }) }), more = node.getByRole("button", { name: `${says.replace("more", "more settings")} of ${box}`, exact: true });
+    assert.deepEqual([await node.getByRole("slider").evaluateAll((all) => all.map((e) => e.getAttribute("aria-label"))), await more.innerText()], [shown, says]);
+    assert.equal(await row.getByRole("button", { name: /settings/ }).count(), 0, "not in Sound's rows");
+    if (shown.length) await node.getByRole("slider", { name: "Decay" }).press("ArrowUp");
+    await more.click();
+    assert.deepEqual([await panel.getAttribute("aria-label"), await panel.getByRole("slider").count()], [box, 11]);
+    await page.keyboard.press("Escape");
+    assert.equal(await patch.getByRole("button", { name: box, exact: true }).getAttribute("aria-pressed"), "true");
+  }
+  await page.waitForFunction(() => (window as unknown as Its).pretend.heard.some((m) => m.is === "edit"));
+  assert.deepEqual(await steps(), [["Hats", "set.decay"]], "it turns its own setting, not the first");
+  assert.deepEqual(faults, []);
 });
