@@ -156,6 +156,11 @@ impl Reader {
         Some(done)
     }
 
+    /// The count it takes its room from.
+    pub fn memory(&self) -> &Memory {
+        &self.memory
+    }
+
     /// Whether there's something to look for in [`arrived`](Self::arrived), now or soon.
     pub fn is_reading(&self) -> bool {
         self.states.values().any(|state| *state == State::Loading)

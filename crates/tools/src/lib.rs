@@ -74,6 +74,16 @@ pub trait Dawai {
         steps: Vec<Step>,
         ask: stage::Ask,
     ) -> Result<Option<stage::Asked>, stage::Refused>;
+    /// The same with recordings that were just made or read, which a step uses. They're heard at once, and are the song's
+    /// from then on. If the edit is refused nothing is left of them.
+    fn edit_with(
+        &mut self,
+        steps: Vec<Step>,
+        ask: stage::Ask,
+        _new: &[&BroughtIn],
+    ) -> Result<Option<stage::Asked>, stage::Refused> {
+        self.edit(steps, ask)
+    }
     /// Undoes a change, as the stage does. What it lands is heard like any other.
     fn undo(&mut self, number: u64, ask: stage::Ask) -> Result<stage::Asked, stage::Refused>;
     /// Whether a recording's sound is there, so that it can be heard.
@@ -86,6 +96,11 @@ pub trait Dawai {
     /// Plays some of the song where nobody hears it, and hands the sound over. That's done elsewhere, after whatever was
     /// asked for before, so this returns at once. An error says why it can't be done.
     fn render(&mut self, what: ToHear, listens: Listens) -> Result<(), String>;
+    /// What puts a recording in the song's folder. It's used where renders are listened to. An error says why it can't be
+    /// done.
+    fn recorder(&mut self) -> Result<Box<dyn Recorder>, String> {
+        Err("this song isn't saved in a folder".into())
+    }
     /// Hands over what an agent has seen of this song. `None` if it hasn't looked at it since dawai was started.
     fn take_seen(&mut self, who: &Who) -> Option<Seen>;
     /// And back, once a tool is done with it.
@@ -99,6 +114,29 @@ pub struct Recording {
     pub rate: u32,
     /// Left and right.
     pub sound: Arc<[[f32; 2]]>,
+}
+
+/// See [`Dawai::recorder`].
+pub trait Recorder: Send {
+    /// Whether that many samples fit in memory. An error says why not.
+    fn has_room(&self, samples: usize) -> Result<(), String>;
+    /// Puts it in the folder. It waits for the disk, so never on the thread that has the song.
+    fn keep(&self, recording: Recording) -> Result<BroughtIn, String>;
+}
+
+/// A recording that's in the song's folder, and that nothing in the song uses yet.
+pub struct BroughtIn {
+    /// What a sample has in `file`.
+    pub file: String,
+    pub recording: Recording,
+    /// Once this is gone and no edit has used it, so is the recording.
+    pub held: Arc<dyn Holds>,
+}
+
+/// An edit's hold on a recording.
+pub trait Holds: Send + Sync {
+    /// It's in the song now, so it's not given back.
+    fn stays(&self);
 }
 
 /// Why a recording's sound isn't there.

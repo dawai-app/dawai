@@ -1,13 +1,14 @@
 //! The song that's open: the stage has it, the translator puts what's sounding in the engine's words, and a player plays
 //! that. They're here together, in one struct with a method for each thing that can be asked, and nothing else changes
 //! any of them.
+use crate::fresh::Fresh;
 use crate::keeping::{Keeping, Player as Started, WhatsKept};
 use crate::recordings::{self, Arrived, Reader};
 use crate::{MOST, Render, Renders, What};
 use engine::{Player, Ready, Remote, Start, When, Why};
 use link::{Saving, Someone};
 use mac::{Speakers, State};
-use song::saving::{Opened, Saver};
+use song::saving::{Opened, Samples, Saver};
 use song::{By, Fact, Id, Kind, Song, Step, Value, Who};
 use sound_files::NewWav;
 use stage::{Ask, Asked, Cancelled, Landed, Refused, Stage};
@@ -17,6 +18,7 @@ use std::sync::Arc;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 use time::{BarBeat, Ticks, TimeMap};
+use tools::BroughtIn;
 use translator::{Playing, Recordings, Translator, song_id};
 
 #[cfg(test)]
@@ -94,6 +96,10 @@ pub struct OpenSong {
     renders: Option<Renders>,
     /// Does what edits wait for. Nothing until one does.
     works: Option<Renders>,
+    /// Where its recordings are, if it's in a folder.
+    samples: Option<Samples>,
+    /// Recordings that come in with an edit. Nothing until one does.
+    fresh: Option<Fresh>,
     /// Reads the recordings it needs. Without one, only those come in that it's given with [`loaded`](Self::loaded).
     reader: Option<Reader>,
     /// The song's newest change when it was last seen which recordings it needs.
@@ -217,6 +223,8 @@ impl OpenSong {
             recordings: Recordings::default(),
             renders: None,
             works: None,
+            samples: None,
+            fresh: None,
             reader: None,
             looked: None,
             arrived: vec![],
@@ -246,6 +254,7 @@ impl OpenSong {
     pub fn opened(opened: Opened, moves: Moves) -> OpenSong {
         OpenSong {
             saver: Some(opened.saver),
+            samples: Some(opened.samples),
             notes: opened.notes,
             ..OpenSong::new(opened.song, moves)
         }
@@ -291,6 +300,55 @@ impl OpenSong {
         self.has_landed(landed);
         self.hand_over_what_landed();
         Ok(asked)
+    }
+
+    /// The same with recordings that aren't in the song yet. They're loaded before the edit is done, so it doesn't wait for
+    /// them. If it's refused they're forgotten again.
+    pub fn edit_with(
+        &mut self,
+        steps: Vec<Step>,
+        ask: Ask,
+        new: &[&BroughtIn],
+    ) -> Result<Option<Asked>, Refused> {
+        let new = new.iter().filter(|one| !self.recordings.has(&one.file));
+        let new: Vec<&BroughtIn> = new.copied().collect();
+        for BroughtIn {
+            file, recording, ..
+        } in &new
+        {
+            self.recordings
+                .add(file, recording.rate, recording.sound.clone());
+        }
+        let files: Vec<&str> = new.iter().map(|one| &*one.file).collect();
+        if !files.is_empty() {
+            let landed = self.stage.loaded(&files);
+            self.has_landed(landed.as_ref());
+        }
+        let asked = self.edit(steps, ask);
+        for file in files {
+            match (&asked, &mut self.reader) {
+                (Ok(_), Some(reader)) => reader.is_here(file),
+                (Ok(_), None) => {}
+                (Err(_), _) => {
+                    self.recordings.remove(file);
+                    self.stage.not_loaded(file);
+                }
+            }
+        }
+        asked
+    }
+
+    /// For bringing recordings in, on another thread. Not for a song that's in no folder.
+    pub(crate) fn fresh(&mut self) -> Result<Fresh, String> {
+        if let Some(fresh) = &self.fresh {
+            return Ok(fresh.clone());
+        }
+        let samples = self.samples.clone();
+        let samples = samples.ok_or("this song isn't saved in a folder")?;
+        let memory = self.reader.as_ref().map(|reader| reader.memory().clone());
+        let fresh = Fresh::new(samples, memory, self.renders()?);
+        self.fresh = Some(fresh.clone());
+        Ok(fresh)
     }
 
     pub fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {

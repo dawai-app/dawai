@@ -7,6 +7,7 @@
 //! - `add`, `connect`, `send` and `remove` are the steps on tracks, nodes and what joins them. `ends` is what they connect.
 //! - `values` is one value of anything that has one, read and written. `lists` is a whole list, and `slices` is where a
 //!   sample is cut, with `hits` for finding where.
+//! - `record` turns some bars of the song into a new sample.
 //! - `notes` is the notes of a clip as text, and what has to change for them to be like that.
 //! - `act` is what's read of a step, and what the reply says about it.
 //! - `now` is what the reply says of the whole edit: the tracks as they are now, and what's worth knowing.
@@ -34,6 +35,7 @@ mod hits;
 mod lists;
 mod notes;
 mod now;
+mod record;
 mod remove;
 mod send;
 mod slices;
@@ -44,7 +46,26 @@ mod tests;
 mod unseen;
 mod values;
 
-pub(crate) use hits::Found;
+/// Something slow that was worked out for one of the steps.
+pub(crate) enum Found {
+    Hits(hits::Found),
+    Recorded(record::Recorded),
+}
+
+/// What a step needs before it can be done.
+pub(crate) enum Wanted {
+    Hits(hits::Wanted),
+    Recording(record::ToRecord),
+}
+
+impl Found {
+    fn recorded(&self) -> Option<&record::Recorded> {
+        match self {
+            Found::Recorded(one) => Some(one),
+            Found::Hits(_) => None,
+        }
+    }
+}
 
 /// More than this and a reply can't have a line for each.
 const MOST_STEPS: usize = 50;
@@ -72,21 +93,35 @@ pub fn edit(call: &mut Call) -> Result<String, Refusal> {
 /// Does it with what was found so far, or says what it has to wait for. Then the song is as it was, and so is what the agent
 /// has seen.
 pub(crate) fn in_turns(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
-    work(call, found).map_err(nothing_changed)
+    let has_recorded = has_recorded(&found);
+    work(call, found).map_err(|no| nothing_changed(no, has_recorded))
 }
 
-pub(crate) fn nothing_changed(no: Refusal) -> Refusal {
+/// For an edit that's refused with these found.
+pub(crate) fn not_done(no: Refusal, found: &[Found]) -> Refusal {
+    nothing_changed(no, has_recorded(found))
+}
+
+fn has_recorded(found: &[Found]) -> bool {
+    found.iter().any(|one| one.recorded().is_some())
+}
+
+fn nothing_changed(no: Refusal, has_recorded: bool) -> Refusal {
+    let mut fix = format!("{}. Nothing was changed", plain_spaces(&no.fix));
+    if has_recorded {
+        fix += ". The recording wasn't kept, because the edit wasn't made";
+    }
     Refusal {
         wrong: plain_spaces(&no.wrong),
-        fix: format!("{}. Nothing was changed", plain_spaces(&no.fix)),
+        fix,
     }
 }
 
 /// What came of putting it together.
 enum Put {
     Whole(Whole),
-    /// One of its steps first needs the hits of a sample.
-    Wants(hits::Wanted),
+    /// One of its steps first needs something slow.
+    Wants(Wanted),
 }
 
 /// An edit that's put together, before it's done.
@@ -115,16 +150,27 @@ fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
     let whole = match in_song(call, |song| put_together(song, &steps, &found))? {
         Put::Whole(whole) => whole,
         Put::Wants(wanted) => {
-            let waits = hits::look_for(call, found, wanted, steps.len(), &ask)?;
-            return Ok(Turn::Waits(waits));
+            let all = steps.len();
+            let waits = match wanted {
+                Wanted::Hits(wanted) => hits::look_for(call, found, wanted, all, &ask),
+                Wanted::Recording(asked) => record::record(call, found, asked, all, &ask),
+            };
+            return Ok(Turn::Waits(waits?));
         }
     };
     unseen::check(call, &whole.steps)?;
     let before = with_reading(call, |reading| now::Before::new(reading, &whole.steps));
-    if let Some(late) = gone_by(call, &ask).and_then(|bar| hits::too_late(&found, bar)) {
+    if let Some(late) = gone_by(call, &ask).and_then(|bar| too_late(&found, bar)) {
         return Err(late);
     }
-    let asked = call.dawai.edit(whole.steps.clone(), ask);
+    let new: Vec<_> = found.iter().filter_map(Found::recorded).collect();
+    let asked = match &new[..] {
+        [] => call.dawai.edit(whole.steps.clone(), ask),
+        new => {
+            let new: Vec<_> = new.iter().map(|one| &one.new).collect();
+            call.dawai.edit_with(whole.steps.clone(), ask, &new)
+        }
+    };
     let asked = asked.map_err(|no| match no {
         Refused::Stage { wrong, fix } => Refusal { wrong, fix },
         Refused::Song(no) => {
@@ -174,6 +220,17 @@ fn gone_by(call: &Call, ask: &Ask) -> Option<i64> {
         .ticks_at_bar_beat(BarBeat { bar, beat: 1.0 });
     let has_gone = start.is_ok_and(|start| stage.now().song > start);
     (stage.is_playing() && has_gone).then_some(bar)
+}
+
+/// For a bar that went by while something was being worked out.
+fn too_late(found: &[Found], bar: i64) -> Option<Refusal> {
+    let what = match found.last()? {
+        Found::Hits(one) => format!("the hits of {} were being found", one.name),
+        Found::Recorded(one) => format!("{} was being recorded", one.name),
+    };
+    let wrong = format!("Bar {bar} went by while {what}");
+    let fix = "Ask for a later bar, or leave `when` out";
+    Some(Refusal::new(wrong, fix))
 }
 
 fn in_step(n: usize, all: usize, no: Refusal) -> Refusal {

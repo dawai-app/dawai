@@ -77,7 +77,24 @@ impl Samples {
     /// before the edit that uses it.
     pub fn add(&self, contents: impl Read, ending: Ending) -> io::Result<String> {
         let mut disk = self.disk.lock().unwrap_or_else(PoisonError::into_inner);
+        Ok(add(&mut *disk, contents, ending)?.0)
+    }
+
+    /// The same, and whether it wasn't there before. Only then may whoever put it in take it out again.
+    pub fn add_new(&self, contents: impl Read, ending: Ending) -> io::Result<(String, bool)> {
+        let mut disk = self.disk.lock().unwrap_or_else(PoisonError::into_inner);
         add(&mut *disk, contents, ending)
+    }
+
+    /// Takes out a recording that nothing in the song ever used, such as one made for an edit that was refused. Never one
+    /// that has been in the song: its history still needs that.
+    pub fn take_out(&self, file: &str) -> io::Result<()> {
+        if fingerprint_in(file).is_none() {
+            return Ok(());
+        }
+        let mut disk = self.disk.lock().unwrap_or_else(PoisonError::into_inner);
+        disk.remove(&format!("{SAMPLES}/{file}"))?;
+        disk.sync_names(SAMPLES)
     }
 
     /// Looks for a sample's `file`, and reads through it to see that it's the same as ever. One that's put back in the
@@ -110,7 +127,12 @@ impl Samples {
     }
 }
 
-pub(super) fn add(disk: &mut impl Disk, contents: impl Read, ending: Ending) -> io::Result<String> {
+/// Gives its name, and whether it wasn't there before.
+pub(super) fn add(
+    disk: &mut impl Disk,
+    contents: impl Read,
+    ending: Ending,
+) -> io::Result<(String, bool)> {
     let done = bring_in(disk, contents, |its| Some(name(its, ending)));
     done.map(|name| name.expect("it's always wanted"))
 }
@@ -120,13 +142,13 @@ pub(super) fn put_back(disk: &mut impl Disk, file: &str, contents: impl Read) ->
     Ok(bring_in(disk, contents, wanted)?.is_some())
 }
 
-/// Copies a recording in, and gives its name. `call` says what to call the one with this fingerprint, or that it isn't
+/// Copies a recording in, and gives its name and whether it wasn't there before. `call` says what to call the one with this fingerprint, or that it isn't
 /// wanted. If it was there already it keeps the name it had.
 fn bring_in(
     disk: &mut impl Disk,
     contents: impl Read,
     call: impl Fn(&str) -> Option<String>,
-) -> io::Result<Option<String>> {
+) -> io::Result<Option<(String, bool)>> {
     disk.make_folder(SAMPLES)?;
     disk.sync_names("")?;
     let half = format!("{SAMPLES}/{HALF}");
@@ -138,11 +160,12 @@ fn bring_in(
         let old = there
             .filter(|name| fingerprint_in(name) == Some(&*its))
             .min();
+        let is_new = old.is_none();
         let name = old.unwrap_or(new);
         disk.sync(&half)?;
         // Also over one that's there: something may have changed what's in it.
         disk.rename(&half, &format!("{SAMPLES}/{name}"))?;
-        Ok(Some(name))
+        Ok(Some((name, is_new)))
     });
     if !matches!(done, Ok(Some(_))) {
         // It takes room, and the history may need that.

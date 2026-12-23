@@ -1,5 +1,5 @@
 //! Finds the hits in a sample, before it's cut there. That takes too long for the thread that has the song.
-use super::{Making, gone_by, in_step, slices};
+use super::{Found as AnyFound, Making, gone_by, in_step, slices, too_late};
 use crate::slow::{self, Waits};
 use crate::{Call, NotHere, Recording, Refusal};
 use measure::{CLEAR, cuts, hits};
@@ -19,7 +19,7 @@ pub(crate) struct Found {
     step: usize,
     file: String,
     /// What the sample was called, and which it was if it was in the song already.
-    name: String,
+    pub name: String,
     sample: Option<Id>,
     hits: Hits,
 }
@@ -131,7 +131,11 @@ impl Making<'_> {
     }
 
     fn found_now(&self) -> impl Iterator<Item = &Found> {
-        self.found.iter().filter(|one| one.step == self.step)
+        let hits = self.found.iter().filter_map(|one| match one {
+            AnyFound::Hits(one) => Some(one),
+            AnyFound::Recorded(_) => None,
+        });
+        hits.filter(|one| one.step == self.step)
     }
 
     /// Refuses the step if what was looked at for it has gone since. That comes before its names are read.
@@ -163,7 +167,7 @@ impl Making<'_> {
 /// Has them looked for, unless it's clear at once that they can't be found.
 pub(crate) fn look_for(
     call: &mut Call,
-    found: Vec<Found>,
+    found: Vec<AnyFound>,
     wanted: Wanted,
     steps: usize,
     ask: &Ask,
@@ -189,7 +193,13 @@ pub(crate) fn look_for(
         let fix = "Ask for a later bar, or leave `when` out";
         return Err(too_late(&found, bar).unwrap_or_else(|| Refusal::new(wrong, fix)));
     }
-    let recording = call.dawai.recording(&file);
+    // One that this edit brings in isn't known anywhere else yet.
+    let mut new = found.iter().filter_map(AnyFound::recorded);
+    let new = new.find(|one| one.new.file == file);
+    let recording = match new {
+        Some(one) => Ok(one.new.recording.clone()),
+        None => call.dawai.recording(&file),
+    };
     let recording = recording.map_err(|why| no(not_here(&name, why)))?;
     let busy = Refusal::new(
         format!("dawai was busy, and the hits of {name} weren't found within 50 seconds"),
@@ -205,23 +215,15 @@ pub(crate) fn look_for(
             let wrong = format!("There are no clear hits in {name}");
             no(Refusal::new(wrong, "Cut it in equal parts: \"8 equal\""))
         })?;
-        Ok(Found {
+        Ok(AnyFound::Hits(Found {
             step,
             file,
             name,
             sample: is_in_song.then_some(sample),
             hits,
-        })
+        }))
     };
     slow::work(call, found, busy, work)
-}
-
-/// For a bar that went by while these were being found.
-pub(crate) fn too_late(found: &[Found], bar: i64) -> Option<Refusal> {
-    let name = &found.last()?.name;
-    let wrong = format!("Bar {bar} went by while the hits of {name} were being found");
-    let fix = "Ask for a later bar, or leave `when` out";
-    Some(Refusal::new(wrong, fix))
 }
 
 /// Without its recording a sample is silent, so where equal parts wouldn't help for long they aren't offered.
