@@ -381,6 +381,16 @@ fn a_song_that_has_stopped_is_a_refusal_too() {
         "the song has stopped. Ask the person to quit dawai and open it again."
     );
     assert!(is_error);
+    // What needs no song still answers.
+    let fields = json!({"for": ["saw"], "me": "Fern"});
+    let params = json!({"name": "find", "arguments": fields});
+    let (_, body) = ask(&desk, &Head::default(), "tools/call", params);
+    let result = &body["result"];
+    let text = result["content"][0]["text"].as_str().unwrap();
+    assert!(
+        text.starts_with("saw, a source.") && result["isError"] == false,
+        "{text}"
+    );
 }
 
 /// All the way in, because what's checked first can keep a tool from ever saying its own words.

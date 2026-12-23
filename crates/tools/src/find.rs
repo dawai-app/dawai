@@ -60,19 +60,33 @@ fn in_full(node: &About, (holds, id): &(String, &str)) -> String {
     match node.added {
         Added::ByAnyone => {}
         Added::WithItsTrack => text += "Every track has one already.\n",
+        // Until there's `add: "macro"`. Then it's in the list too.
+        Added::ToTheSong => {
+            text += "It's for the whole song, not a track. dawai can't add one yet. \
+                     One that's in the song can be connected.\n"
+        }
         Added::WithASend => text += "It comes with a send.\n",
     }
     if node.takes_notes && !node.holds_nodes {
-        let _ = writeln!(text, "It plays notes, so it goes in a {holds} ({id}).");
+        let does = match node.sort {
+            Sort::Control => "follows",
+            Sort::Source | Sort::Effect => "plays",
+        };
+        let _ = writeln!(text, "It {does} notes, so it goes in a {holds} ({id}).");
     }
     if node.sort == Sort::Source && !node.takes_notes && !node.holds_nodes {
-        let _ = writeln!(
-            text,
-            "It sounds all the time. Inside a {holds}, it sounds with each note."
-        );
+        text += "It sounds all the time.";
+        if !node.runs_once {
+            let _ = write!(text, " Inside a {holds}, it sounds with each note.");
+        }
+        text.push('\n');
     }
-    if node.runs_once && node.sort == Sort::Effect && node.added == Added::ByAnyone {
-        let _ = writeln!(text, "It can't go in a {holds}.");
+    if (node.runs_once || node.holds_nodes) && node.added == Added::ByAnyone {
+        let another = if node.holds_nodes { "another" } else { "a" };
+        let _ = writeln!(text, "It can't go in {another} {holds}.");
+    }
+    if node.has_trigger {
+        text += "It has a trigger, which sound from any track can work: connect that to this node's .trigger.\n";
     }
     for setting in &node.settings {
         text += &line("  ", setting);
@@ -96,8 +110,11 @@ fn line(space: &str, setting: &AboutSetting) -> String {
         range,
         start,
         help,
+        fast,
     } = setting;
-    format!("{space}{id}: {range}. {start}. {help}\n")
+    // Anything that moves settings can move the others as well.
+    let fast = if *fast { " A sound can move it." } else { "" };
+    format!("{space}{id}: {range}. {start}. {help}{fast}\n")
 }
 
 /// Every node that can be added, in a line each.
@@ -121,7 +138,10 @@ fn list(not_found: &[String], all: &[About]) -> String {
     for (sort, title) in [
         (Sort::Source, "Sources:"),
         (Sort::Effect, "Effects:"),
-        (Sort::Control, "Controls:"),
+        (
+            Sort::Control,
+            "Controls. Each moves the settings it's connected to:",
+        ),
     ] {
         let mut some = all
             .iter()
@@ -152,12 +172,12 @@ mod tests {
     fn a_node_by_its_id_or_its_name() {
         let filter = "filter, an effect. Takes away the highs or the lows, and can ring at the edge.
   kind: Low, Band or High. Starts at Low. What it lets through.
-  cutoff: 20 Hz to 20 kHz. Starts at 1 kHz. Where it starts to act.
+  cutoff: 20 Hz to 20 kHz. Starts at 1 kHz. Where it starts to act. A sound can move it.
   resonance: 0 % to 100 %. Starts at 10 %. How much it rings at the cutoff. At 10 % there's no peak yet.";
         let saw = "saw, a source. A bright, buzzing tone at the pitch of the note.
 It plays notes, so it goes in a Notes box (notes).
-  tune: -48 st to +48 st. Starts at 0 st. Moves the pitch away from the note.
-  level: off to 6 dB. Starts at -6 dB. How loud it is.";
+  tune: -48 st to +48 st. Starts at 0 st. Moves the pitch away from the note. A sound can move it.
+  level: off to 6 dB. Starts at -6 dB. How loud it is. A sound can move it.";
         assert_eq!(said(&["filter", "saw"]), format!("{filter}\n\n{saw}"));
         assert_eq!(said(&["SAW", " Saw "]), saw);
         assert_eq!(said(&["Notes box"]), said(&["NOTES"]));
@@ -188,6 +208,27 @@ It plays notes, so it goes in a Notes box (notes).
             let listed = list.contains(&format!("\n  {}: ", node.id));
             assert_eq!(listed, node.added == Added::ByAnyone, "{}", node.id);
         }
+    }
+
+    #[test]
+    fn what_nobody_adds_to_a_track_says_why() {
+        let list = said(&[]);
+        for (id, why) in [
+            ("in", "Every track has one already.\n"),
+            ("mute", "Every track has one already.\n"),
+            ("out", "Every track has one already.\n"),
+            (
+                "macro",
+                "It's for the whole song, not a track. dawai can't add one yet. One that's in the song can be connected.\n",
+            ),
+        ] {
+            assert!(!list.contains(&format!("\n  {id}: ")), "{list}");
+            let text = said(&[id]);
+            // Right after what it is.
+            let after = text.split_once('\n').map(|(_, after)| format!("{after}\n"));
+            assert!(after.is_some_and(|after| after.starts_with(why)), "{text}");
+        }
+        assert!(list.contains("\n  level: "), "{list}");
     }
 
     #[test]
@@ -225,7 +266,36 @@ It plays notes, so it goes in a Notes box (notes).
         }
     }
 
-    /// No node in main sounds without notes yet.
+    #[test]
+    fn where_a_node_goes_and_what_works_it() {
+        let in_a_box = "Inside a Notes box, it sounds with each note.";
+        for (id, says) in [
+            ("noise", format!("\nIt sounds all the time. {in_a_box}\n")),
+            (
+                "envelope",
+                "\nIt follows notes, so it goes in a Notes box (notes).\n".into(),
+            ),
+            ("limiter", "\nIt can't go in a Notes box.\n".into()),
+            ("notes", "\nIt can't go in another Notes box.\n".into()),
+            (
+                "compressor",
+                "\nIt has a trigger, which sound from any track can work: connect that to this node's .trigger.\n"
+                    .into(),
+            ),
+        ] {
+            let text = said(&[id]);
+            assert!(text.contains(&says), "{text}");
+        }
+        for id in ["filter", "lfo", "saw"] {
+            let text = said(&[id]);
+            assert!(
+                !text.contains("trigger, which") && !text.contains("can't go in"),
+                "{text}"
+            );
+        }
+    }
+
+    /// With made-up ones, because not every sort is there yet.
     #[test]
     fn a_source_without_notes_and_a_control_say_so() {
         let mut node = Found::every_node()
@@ -240,10 +310,20 @@ It plays notes, so it goes in a Notes box (notes).
             text.contains(says) && !text.contains("It plays notes"),
             "{text}"
         );
+        // One that never goes in a box doesn't sound with its notes.
+        node.runs_once = true;
+        let text = in_full(&node, &holds);
+        assert!(
+            text.contains("\nIt sounds all the time.\nIt can't go in a Notes box.\n"),
+            "{text}"
+        );
+        node.runs_once = false;
         node.sort = Sort::Control;
         let text = in_full(&node, &holds);
         assert!(
-            text.starts_with("saw, a control. ") && !text.contains("all the time"),
+            text.starts_with("saw, a control. ")
+                && !text.contains("all the time")
+                && !text.contains("notes, so"),
             "{text}"
         );
     }

@@ -9,9 +9,7 @@ use crate::names::{Of, Thing};
 use crate::places::plain;
 use serde_json::{Map, Value as Json};
 use song::{AddNode, AddTrack, Id, Kind, NodeInfo, Part, Place, Records, SongDraft};
-
-/// The node that a macro is.
-const MACRO: &str = "macro";
+use stage::MACRO;
 
 pub fn track(draft: &mut SongDraft, fields: &Fields) -> Result<String, Refusal> {
     if is_given(fields, "sound") {

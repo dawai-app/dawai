@@ -25,5 +25,5 @@ pub use clock::{Place, time_map, try_time_map};
 pub use find::{Found, find};
 pub use said::{Ask, Asked, Cancelled, Landed, News, Told, Waiting};
 pub use stage::Stage;
-pub use translator::{About, AboutSetting, Added, Sort};
+pub use translator::{About, AboutSetting, Added, MACRO, Sort};
 pub use when::{Refused, When};

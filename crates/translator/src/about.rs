@@ -1,6 +1,6 @@
 //! What every node says about itself, in words, for whoever may not use the kit. It's all made from the nodes'
-//! descriptions, and never names one, so a new node turns up by itself.
-use crate::nodes::TRACK;
+//! descriptions, so a new node turns up by itself. Only those that nobody adds to a track are told by their names.
+use crate::nodes::{MACRO, TRACK};
 use kit::describe::{self, Def, Gives, Input, Runs, Setting, Unit};
 
 /// One node, in words.
@@ -16,6 +16,8 @@ pub struct About {
     pub holds_nodes: bool,
     /// It can't go in a node that holds nodes.
     pub runs_once: bool,
+    /// Sound from anywhere can be connected to it, to say when it acts.
+    pub has_trigger: bool,
     pub added: Added,
     pub settings: Vec<AboutSetting>,
     pub list: Option<AboutList>,
@@ -37,6 +39,8 @@ pub enum Added {
     ByAnyone,
     /// Every track has one from the start, and never another.
     WithItsTrack,
+    /// A macro: it's for the whole song, and on no track.
+    ToTheSong,
     /// It only sends sound on, so it comes and goes with where that goes.
     WithASend,
 }
@@ -49,6 +53,8 @@ pub struct AboutSetting {
     /// What it is until it's set: `Starts at 1 kHz`.
     pub start: String,
     pub help: &'static str,
+    /// A sound can move it, and not only a control.
+    pub fast: bool,
 }
 
 /// A setting that's a list, and what each entry has.
@@ -70,8 +76,11 @@ fn about(def: &'static Def) -> About {
         Gives::Sound if def.takes(Input::Sound) => Sort::Effect,
         Gives::Sound => Sort::Source,
     };
-    let added = if [TRACK.arrives, TRACK.leaves].contains(&def.id) {
+    // A track can have more than one level, but not more of these.
+    let added = if [TRACK.arrives, TRACK.mute, TRACK.leaves].contains(&def.id) {
         Added::WithItsTrack
+    } else if def.id == MACRO {
+        Added::ToTheSong
     } else if def.only_sends {
         Added::WithASend
     } else {
@@ -85,6 +94,7 @@ fn about(def: &'static Def) -> About {
         takes_notes: def.takes(Input::Notes),
         holds_nodes: def.holds_nodes,
         runs_once: def.runs == Runs::Once,
+        has_trigger: def.takes(Input::Trigger),
         added,
         settings: def.settings.iter().map(setting).collect(),
         list: def.list.as_ref().map(|list| AboutList {
@@ -119,6 +129,7 @@ fn setting(s: &'static Setting) -> AboutSetting {
         range,
         start,
         help: s.help,
+        fast: s.fast,
     }
 }
 

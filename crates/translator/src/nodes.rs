@@ -8,6 +8,9 @@ pub(crate) const VOICES_LEAVE: &str = "out";
 pub(crate) const SOUND: &str = "sound";
 pub(crate) const TRIGGER: &str = "trigger";
 
+/// The one node that's for the whole song and never on a track.
+pub const MACRO: &str = "macro";
+
 /// What every track has.
 pub(crate) const TRACK: TrackNodes = TrackNodes {
     arrives: "in",

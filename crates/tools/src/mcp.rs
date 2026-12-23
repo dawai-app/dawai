@@ -181,9 +181,11 @@ impl Desk {
         let run = match is.expect("it's there").1 {
             Tool::WithSong(run) => run,
             Tool::ForAnyone(run) => {
-                // It counts as here all the same. If the name isn't known, that's for another tool to say.
-                if let Some(me) = me {
-                    let people = self.on_the_song(|dawai| dawai.people())?;
+                // It counts as here all the same. If the name isn't known or the song has stopped, that's for another
+                // tool to say.
+                if let Some(me) = me
+                    && let Ok(people) = self.on_the_song(|dawai| dawai.people())
+                {
                     let _ = self.agents.known(me, &people, Instant::now());
                 }
                 return run(&fields);

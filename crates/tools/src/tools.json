@@ -85,7 +85,7 @@
     },
     {
       "name": "find",
-      "description": "Look up nodes, the parts that make or shape sound. A node's name gives its settings, with ranges and starting values. Several at once are fine. An empty list gives all of them.",
+      "description": "Look up nodes, the parts that make, shape or move sound. A node's name gives its settings, with ranges and starting values. Several at once are fine. An empty list gives all of them.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
