@@ -46,7 +46,7 @@ Instruments lead: an agent chops a recording with one setting. It's step 3 of th
 | Refused: a place outside the recording | `Break is 8 beats long, so no slice can start at 9.5. Use places from 0 to just under 8 beats.` With several, it names the first |
 | Refused: not a plain number from 0 up | `"1\|3" isn't a place in Break. Use beats from its start, as plain numbers, such as [0, 0.75, 1.5].` Or `Use seconds ...` |
 | Refused: more than 64 places | `That's 80 places, and a sample can have 64 slices at most. Use fewer.` |
-| Refused, only for hits: over ten minutes | `Break is 12 minutes long, and dawai can find hits in 10 minutes at most. Use equal parts such as "8 equal", or a list of places such as [0, 0.75, 1.5].` **Waits for architect-5's yes** |
+| Refused, only for hits: over ten minutes | `Break is 12 minutes long, and dawai can find hits in 10 minutes at most. Use equal parts such as "8 equal", or a list of places such as [0, 0.75, 1.5].` The length is rounded up, so 10 minutes and 5 seconds says 11 |
 | Refused, only for hits: not loaded | `Break isn't loaded yet, so its hits can't be found. Try again in a moment, or use "8 equal".` |
 | Refused, only for hits: file missing | `The file of Break is missing, so its hits can't be found. Use "8 equal", or ask the person where it is.` |
 | Refused: changed meanwhile | `Break was changed while its hits were being found. Try again.` |
@@ -83,7 +83,7 @@ Work the places out before the edit reaches the song, then check that the sample
 
 **Yes needed:** the chief architect. The line in `look` is builder-37's code: tell them who changes it. architect-5 has agreed the words: ask them if one changes.
 
-**Needs:** #102's second step in main, which brings `SongDraft` and lists. Hits also need #395 (finding them) and #189 (recordings reach the engine). Equal parts and places by hand need only #102, so they go first. A way to get a sample into the song, #390 or importing, is needed to try it for real.
+**Needs:** #102's second step in main, which brings `SongDraft` and lists. Hits also need #395 (finding them, in main now) and #189 (recordings reach the engine). Equal parts and places by hand need only #102, so they go first. A way to get a sample into the song, #390 or importing, is needed to try it for real.
 
 Checked against main at 647d6ab.
 
