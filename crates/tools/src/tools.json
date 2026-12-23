@@ -14,6 +14,30 @@
           }
         }
       }
+    },
+    {
+      "name": "find",
+      "description": "Look up nodes, the parts that make, shape or move sound. A node's name gives its settings, with ranges and starting values. Several at once are fine. An empty list gives all of them.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "for"
+        ],
+        "properties": {
+          "for": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Names, such as [\"filter\", \"saw\"]. An empty list gives every node"
+          },
+          "me": {
+            "type": "string",
+            "description": "Your name. It works without"
+          }
+        }
+      }
     }
   ]
 }

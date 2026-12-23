@@ -12,6 +12,7 @@
 
 mod agents;
 mod door;
+mod find;
 mod key;
 mod look;
 mod mcp;
@@ -60,11 +61,23 @@ pub struct Call<'a> {
     pub dawai: &'a mut dyn Dawai,
 }
 
-/// What a tool does. An `Ok` is what the agent reads, under 8,000 characters.
-type Tool = fn(&mut Call) -> Result<String, Refusal>;
+/// What a tool does. An `Ok` is what the agent reads, under [`MOST`] characters.
+#[derive(Clone, Copy)]
+enum Tool {
+    /// Needs to know who's asking, and has the song.
+    WithSong(fn(&mut Call) -> Result<String, Refusal>),
+    /// Is the same for everyone, whatever the song is. It's handed the fields, without `me`.
+    ForAnyone(fn(&Map<String, Value>) -> Result<String, Refusal>),
+}
+
+/// The most characters in a reply.
+const MOST: usize = 8_000;
 
 /// Each is in tools.json too, in the same order.
-const TOOLS: [(&str, Tool); 1] = [("look", look::look)];
+const TOOLS: [(&str, Tool); 2] = [
+    ("look", Tool::WithSong(look::look)),
+    ("find", Tool::ForAnyone(find::find)),
+];
 
 /// Something to do on the thread that has the song.
 pub type Job = Box<dyn FnOnce(&mut dyn Dawai) + Send>;
