@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-23
 
+- The measuring code can now say where two tracks are loud in the same narrow band at once, and on which beats. Nothing shows this yet, and it has not been compared with what people hear. ([#325](https://github.com/dawai-app/dawai/pull/325))
 - In the Song view, a missing sample shows in red, the Grid button stays put, and there is a way back to the playhead when it is out of view. ([#335](https://github.com/dawai-app/dawai/pull/335))
 - A real song now makes sound in the engine: tracks, clips, curves, sends and macros play as they are written. Nobody has listened to it yet. ([#340](https://github.com/dawai-app/dawai/pull/340))
 - For building dawai: the engine can now play a setting's curve as a loop that goes round with the clip, with nothing for a person to hear yet. ([#332](https://github.com/dawai-app/dawai/pull/332))
