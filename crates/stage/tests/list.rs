@@ -417,3 +417,16 @@ fn whoever_cancels_is_told_what_the_undo_waits_for() {
     };
     assert!(held.stage.take_news().contains(&waits));
 }
+
+#[test]
+fn a_recording_that_has_to_load_again_is_in_the_list_again() {
+    let mut t = held();
+    finish(&mut t.stage);
+    // The first still needs others, so it stays held.
+    t.stage.loaded(&[&file(0)]);
+    finish(&mut t.stage);
+    assert_eq!(t.line(0).loading.len(), MANY - 1);
+    t.stage.not_loaded(&file(0));
+    finish(&mut t.stage);
+    assert!(t.is_whole(), "{:?}", t.stage.waiting());
+}
