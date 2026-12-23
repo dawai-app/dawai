@@ -246,8 +246,10 @@ fn two_tracks_and_their_reverb_sound_the_same_from_the_recording() {
 fn it_is_what_was_playing_and_stays_with_the_song() {
     let mut desk = Desk::new();
     // Far over 0 dB before Master's limiter, and nothing of it is cut off.
-    desk.does(json!([{"set": {"bass.level": "12 dB", "chords.level": "12 dB"}}]));
+    desk.does(json!([{"set": {"bass.level": "6 dB", "chords.level": "6 dB"}}]));
     let (arriving, mix) = (desk.arriving(), desk.mix());
+    let peak = differ(&arriving, &vec![[0.0; 2]; arriving.len()]);
+    assert!(peak > 1.2, "it should be over 0 dB: {peak}");
     desk.does(json!([chop()]));
     assert!(arriving == desk.in_the_file("Chop"));
     let sample = desk.id(Kind::Sample, "Chop");
