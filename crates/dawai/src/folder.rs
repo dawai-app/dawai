@@ -38,6 +38,8 @@ impl Drop for Folder {
     fn drop(&mut self) {
         // Nothing depends on it, but there's no need to leave words that aren't true.
         let _ = self.running.set_len(0);
+        // Closing it isn't enough: a program that's being started right now has it open for a moment too.
+        let _ = self.running.unlock();
     }
 }
 

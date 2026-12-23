@@ -1,8 +1,8 @@
 //! Actions, seen by what the sound goes through afterwards. "How nodes are joined" in plan/tools.md has the rules.
 use common::{by, with_tracks};
-use song::random::Dice;
+use song::random::{Dice, allowed};
 use song::*;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 mod common;
@@ -37,6 +37,59 @@ fn node(place: Place, is: &str, name: &str) -> AddNode {
     }
 }
 
+/// What an outcome says of what's lost, by looking at all of the song before and after.
+fn lost(before: &Records, after: &Records) -> [Vec<Id>; 3] {
+    let tracks = |records: &Records| {
+        let all = records.of(Kind::Track).map(|(id, _)| id);
+        all.filter(|id| records.goes_nowhere(*id))
+            .collect::<BTreeSet<_>>()
+    };
+    // The nodes with a cable of this kind: at which end they are, and whether it's one that counts.
+    let nodes = |records: &Records, end: &str, counts: &dyn Fn(&NodeInfo, &Record) -> bool| {
+        let all = records.of(Kind::Cable).filter_map(|(_, cable)| {
+            let id = cable.get(end)?.id()?;
+            let is = records.get(id)?.get("is")?.text()?;
+            counts(records.nodes().get(is)?, cable).then_some(id)
+        });
+        all.filter(|id| id.kind() == Kind::Node)
+            .collect::<BTreeSet<_>>()
+    };
+    let triggered = |records: &Records| {
+        nodes(records, "to", &|info, cable| {
+            let into = cable.get("into").and_then(Value::text);
+            into.is_some() && into == info.inputs.get(1).copied()
+        })
+    };
+    let moving = |records: &Records| nodes(records, "from", &|info, _| !info.gives_sound);
+    let there = |id: &Id| before.get(*id).is_some() && after.get(*id).is_some();
+    let gone = |was: BTreeSet<Id>, is: BTreeSet<Id>| {
+        let gone = was.difference(&is).copied();
+        gone.filter(there).collect()
+    };
+    [
+        gone(tracks(after), tracks(before)),
+        gone(triggered(before), triggered(after)),
+        gone(moving(before), moving(after)),
+    ]
+}
+
+/// The outcome is worked out from what the edit touched. This compares it with looking at everything.
+#[track_caller]
+fn is_the_whole_outcome(outcome: &Outcome, before: &Records, after: &Records) {
+    let new = |of: &Records, than: &Records| {
+        let ids = of.iter().map(|(id, _)| id);
+        ids.filter(|id| than.get(*id).is_none()).collect::<Vec<_>>()
+    };
+    assert_eq!(outcome.made, new(after, before));
+    assert_eq!(outcome.gone, new(before, after));
+    let says = [
+        &outcome.go_nowhere,
+        &outcome.lost_trigger,
+        &outcome.move_nothing,
+    ];
+    assert_eq!(says.map(Vec::clone), lost(before, after));
+}
+
 /// An edit that's put together step by step, and then done.
 struct Desk {
     song: Song,
@@ -66,6 +119,7 @@ impl Desk {
             expected == *self.song.records(),
             "the steps do what the draft showed"
         );
+        is_the_whole_outcome(&outcome, &before, self.song.records());
         // It's one undo.
         let mut other = self.song.clone();
         other
@@ -827,4 +881,132 @@ fn a_draft_that_is_given_up_leaves_nothing() {
     assert!(before != *draft.records());
     drop(draft);
     assert!(before == *desk.song.records() && desk.song.records().lookups_are_right());
+}
+
+/// A sample of 1,000 frames, made and cut in one edit, and a node that plays a slice of it in a setting and one in a list.
+#[test]
+fn a_sample_made_in_the_same_edit_can_be_cut_and_a_cut_takes_what_plays_the_slice() {
+    let mut desk = Desk::new();
+    let track = desk.track("Kit");
+    let tape = desk.adds(Place::In(track), "tape", "Tape");
+    let slices = |draft: &SongDraft, sample| {
+        let records = draft.records();
+        let at = |id| records.value(id, "set.at")?.whole();
+        let all = records.naming_of(sample, Kind::Entry);
+        let mut all: Vec<(i64, Id)> = all.filter_map(|id| Some((at(id)?, id))).collect();
+        all.sort();
+        all
+    };
+    let ((sample, cut, lines), _) = desk.does(|draft| {
+        let sample = draft.new_id(Kind::Sample);
+        let fields = [
+            ("name", Value::from("Break")),
+            ("file", "ab12.wav".into()),
+            ("rate", 1000i64.into()),
+            ("frames", 1000i64.into()),
+            ("channels", 1i64.into()),
+        ];
+        draft.step(Step::make(sample, fields))?;
+        draft.cut(sample, &[0, 400, 900])?;
+        let cut = slices(draft, sample);
+        draft.step(Step::set(tape, "set.reel", cut[1].1))?;
+        let mut lines = vec![];
+        for (order, (_, slice)) in [(1.0, cut[1]), (2.0, cut[2])] {
+            let line = draft.new_id(Kind::Entry);
+            let fields = [
+                ("in", Value::from(tape)),
+                ("list", "reels".into()),
+                ("order", order.into()),
+                ("set.reel", slice.into()),
+            ];
+            draft.step(Step::make(line, fields))?;
+            lines.push(line);
+        }
+        Ok((sample, cut, lines))
+    });
+    let (now, outcome) = desk.does(|draft| {
+        draft.cut(sample, &[900, 0, 250])?;
+        Ok(slices(draft, sample))
+    });
+    assert_eq!((now[0], now[2]), (cut[0], cut[2]));
+    assert_eq!((now[1].0, now.len()), (250, 3));
+    let mut gone = outcome.gone;
+    gone.sort();
+    let mut expected = vec![cut[1].1, lines[0]];
+    expected.sort();
+    assert_eq!(gone, expected);
+    let records = desk.song.records();
+    assert!(records.get(lines[1]).is_some());
+    assert_eq!(records.value(tape, "set.reel"), None);
+}
+
+#[test]
+fn a_cut_of_a_sample_that_is_not_there_is_refused_with_its_edit() {
+    let mut desk = Desk::new();
+    let before = desk.song.records().clone();
+    let mut draft = desk.song.draft();
+    // A draft looks at each step by itself. What a slice is in is looked at once the edit is whole.
+    draft.cut("a999".parse().unwrap(), &[0]).unwrap();
+    let (steps, _) = draft.done();
+    assert!(desk.song.edit(steps, by("anna")).is_err());
+    assert!(before == *desk.song.records());
+}
+
+#[test]
+fn an_outcome_misses_nothing_the_edit_did_further_on() {
+    outcomes(40);
+}
+
+#[test]
+#[ignore = "checks/full/tests-in-full runs it"]
+fn an_outcome_misses_nothing_the_edit_did_further_on_in_full() {
+    outcomes(1_000);
+}
+
+fn outcomes(songs: u64) {
+    let mut found = [0; 3];
+    for seed in 0..songs {
+        let mut dice = Dice::new(seed);
+        let mut song = Song::new(nodes());
+        for n in 0..60 {
+            let mut ahead = song.clone();
+            let mut steps = vec![];
+            for _ in 0..dice.whole(1, 3) {
+                let more = allowed(&mut ahead, &mut dice);
+                ahead.edit(more.clone(), by("anna")).unwrap();
+                steps.extend(more);
+            }
+            let before = song.records().clone();
+            let mut draft = song.draft();
+            for step in &steps {
+                draft.step(step.clone()).unwrap();
+            }
+            let (steps, outcome) = draft.done();
+            // Each was allowed by itself. One change can't always do all of it, and then the next goes on from the first.
+            if song.edit(steps, by("anna")).is_err() {
+                song = ahead;
+                continue;
+            }
+            let which = format!("seed {seed}, edit {n}");
+            let all = lost(&before, song.records());
+            for (found, some) in found.iter_mut().zip(&all) {
+                *found += usize::from(!some.is_empty());
+            }
+            let says = [
+                &outcome.go_nowhere,
+                &outcome.lost_trigger,
+                &outcome.move_nothing,
+            ];
+            assert_eq!(says.map(Vec::clone), all, "{which}");
+            is_the_whole_outcome(&outcome, &before, song.records());
+        }
+    }
+    // Or it would have compared next to nothing. A lost trigger comes about once in a hundred songs, and has a plain example
+    // above.
+    let [nowhere, trigger, nothing] = found;
+    let is_long = songs >= 1_000;
+    assert!(
+        nowhere > 0 && nothing > 0 && (trigger > 0 || !is_long),
+        "{found:?}"
+    );
 }

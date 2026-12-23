@@ -1,6 +1,6 @@
 //! Songs in real folders, saved by the thread that does it in the program. Each test has a folder of its own.
 use crate::common::{all_nodes, by};
-use song::saving::{Opened, Saver, State, make, open};
+use song::saving::{Opened, Saver, State, make, make_from, open};
 use song::*;
 use std::fs::{self, Permissions};
 use std::io::{BufRead, BufReader};
@@ -81,7 +81,7 @@ fn a_song_is_saved_and_opened_again() {
     saver.save(&song);
     let saved = State {
         saved: first,
-        trouble: None,
+        ..State::default()
     };
     assert_eq!(saver.wait(), saved);
     // It's in the history at once, and in the song's own file when it's closed.
@@ -107,6 +107,56 @@ fn a_song_is_saved_and_opened_again() {
     drop(saver);
     let again = open(&folder, all_nodes()).unwrap();
     super::is_same(&song, &again.song);
+}
+
+/// It's all from before its history, in the folder too.
+#[test]
+fn a_song_made_before_its_saved_has_an_empty_history() {
+    let place = Place::new();
+    let mut made = Song::new(all_nodes());
+    let gone = made.new_id(Kind::Node);
+    let hand = || vec![super::make(gone, "in=main is=hand name=H on=yes")];
+    let first = made.edit(hand(), by("person")).unwrap().unwrap();
+    made.edit(vec![Step::Remove(gone)], by("person")).unwrap();
+    let last = rename(&mut made, "Made");
+    let next_id = made.clone().new_id(Kind::Note);
+
+    let is_as_made = |song: &Song| {
+        assert!(song.records().iter().eq(made.records().iter()));
+        assert_eq!(song.since(0).count(), 0);
+        assert_eq!(song.next_undo(&Who::new("person")), (None, None));
+        let mut song = song.clone();
+        for number in [first, last] {
+            let refusal = song.undo(number, by("person")).unwrap_err();
+            assert!(refusal.wrong.contains("too old"), "{refusal}");
+        }
+        let refusal = song.edit(hand(), by("person")).unwrap_err();
+        assert!(refusal.wrong.contains("used before"), "{refusal}");
+    };
+    let Opened {
+        mut song, saver, ..
+    } = make_from(&place.song(), made.clone()).unwrap();
+    is_as_made(&song);
+    assert_eq!(saver.state().saved, last);
+    assert_eq!(song.new_id(Kind::Note), next_id);
+    saver.close(&song).unwrap();
+
+    let Opened {
+        mut song,
+        saver,
+        notes,
+    } = open(&place.song(), all_nodes()).unwrap();
+    assert_eq!(notes, Vec::<String>::new());
+    is_as_made(&song);
+    assert!(song.new_id(Kind::Note).number() > next_id.number());
+    // From here on it's like any other.
+    let theirs = rename(&mut song, "Theirs");
+    assert_eq!(theirs, last + 1);
+    saver.close(&song).unwrap();
+    let mut again = open(&place.song(), all_nodes()).unwrap().song;
+    super::is_same(&song, &again);
+    again.undo(theirs, by("person")).unwrap();
+    assert_eq!(again.records().name(Id::SONG), Some("Made"));
 }
 
 #[test]
@@ -199,18 +249,22 @@ fn a_folder_that_cant_be_written_to_still_opens() {
     drop(make(&folder, all_nodes()).unwrap());
     allow(&folder, 0o400, 0o500);
     if fs::write(folder.join("try"), "").is_ok() {
-        return; // it's run by someone who may write anywhere
+        println!("SKIPPED: whoever runs this may write anywhere, such as root");
+        return;
     }
     let mut opened = open(&folder, all_nodes()).unwrap();
     let trouble = opened.saver.state().trouble.expect("it says so");
-    assert!(trouble.contains("can't be saved"), "{trouble}");
+    assert!(trouble.contains("isn't allowed"), "{trouble}");
     // Nobody has to wait for that.
     for _ in 0..200_000 {
         opened.song.new_id(Kind::Note);
     }
     rename(&mut opened.song, "One");
     let why = opened.saver.close(&opened.song).unwrap_err();
-    assert!(why.contains("isn't saved"), "{why}");
+    assert!(
+        why.contains("isn't allowed") && !why.contains("open it again"),
+        "{why}"
+    );
     allow(&folder, 0o600, 0o700);
     assert_eq!(open(&folder, all_nodes()).unwrap().song.since(0).count(), 0);
 }
@@ -230,7 +284,10 @@ fn trouble_is_told_and_goes_away_by_itself() {
     rename(&mut song, "One");
     saver.save(&song);
     let trouble = saver.wait().trouble.expect("it says so");
-    assert!(trouble.contains("can't be saved"), "{trouble}");
+    assert!(
+        trouble.contains("isn't at") && trouble.contains("Put it back"),
+        "{trouble}"
+    );
     let last = rename(&mut song, "Two");
     saver.save(&song);
     fs::rename(&elsewhere, &folder).unwrap();
@@ -238,11 +295,30 @@ fn trouble_is_told_and_goes_away_by_itself() {
         state
             == State {
                 saved: last,
-                trouble: None,
+                ..State::default()
             }
     });
     drop(saver);
     super::is_same(&song, &open(&folder, all_nodes()).unwrap().song);
+}
+
+/// Only its history is taken away. The person has to know which file to put back.
+#[test]
+fn a_file_thats_gone_is_named() {
+    let place = Place::new();
+    let folder = place.song();
+    let mut made = make(&folder, all_nodes()).unwrap();
+    let [there, away] = [folder.join("history.jsonl"), place.0.join("away")];
+    fs::rename(&there, &away).unwrap();
+    let last = rename(&mut made.song, "One");
+    made.saver.save(&made.song);
+    let trouble = made.saver.wait().trouble.expect("it says so");
+    let said = "The file history.jsonl is gone from the song's folder. Put it back there, and dawai saves again by itself.";
+    assert_eq!(trouble, said);
+    fs::rename(&away, &there).unwrap();
+    until(&made.saver, "it's saved", |state| state.saved == last);
+    made.saver.close(&made.song).unwrap();
+    super::is_same(&made.song, &open(&folder, all_nodes()).unwrap().song);
 }
 
 /// Another song is put where ours was. It isn't ours to write in, and may be open somewhere else.

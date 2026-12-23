@@ -101,7 +101,7 @@ impl SongDraft<'_> {
     }
 
     /// Does all of it or none, however far it got.
-    fn whole<T>(
+    pub(crate) fn whole<T>(
         &mut self,
         act: impl FnOnce(&mut Self) -> Result<T, Refusal>,
     ) -> Result<T, Refusal> {
@@ -118,16 +118,17 @@ impl SongDraft<'_> {
     pub fn done(mut self) -> (Vec<Step>, Outcome) {
         let facts = std::mem::take(&mut self.facts);
         let facts = self.song.records_mut().end_draft(facts);
-        let after = outcome::See::new(self.records());
+        let touched = outcome::Touched::by(&facts, self.records());
         // Something later in the edit can have taken either away again, or the node out of its box.
         let mut boxes = std::mem::take(&mut self.boxes);
         boxes.retain(|(around, node)| {
             let there = self.records().get(*node);
             there.is_some_and(|node| node.owner() == Some(*around))
         });
-        self.song.records_mut().put_back(facts.clone());
-        let before = outcome::See::new(self.records());
-        let outcome = Outcome::between(&before, &after, &facts, boxes);
+        let after = outcome::Has::new(self.records(), &touched);
+        let mut outcome = Outcome::after(self.records(), &facts, &touched, boxes);
+        self.song.records_mut().put_back(facts);
+        outcome.lost(&outcome::Has::new(self.records(), &touched), &after);
         (std::mem::take(&mut self.steps), outcome)
     }
 

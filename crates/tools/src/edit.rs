@@ -5,7 +5,8 @@
 //!
 //! - `step` reads what an agent wrote and does it to the draft.
 //! - `add`, `connect`, `send` and `remove` are the steps on tracks, nodes and what joins them. `ends` is what they connect.
-//! - `values` is one value of anything that has one, read and written. `lists` is a whole list.
+//! - `values` is one value of anything that has one, read and written. `lists` is a whole list, and `slices` is where a
+//!   sample is cut.
 //! - `notes` is the notes of a clip as text, and what has to change for them to be like that.
 //! - `act` is what's read of a step, and what the reply says about it.
 //! - `now` is what the reply says of the whole edit: the tracks as they are now, and what's worth knowing.
@@ -13,10 +14,11 @@
 use crate::about::plain_spaces;
 use crate::look::Room;
 use crate::look::values::Reading;
+use crate::names::Known;
 use crate::{Call, Refusal, heard};
 use act::Act;
 use serde_json::Value as Json;
-use song::{Id, Outcome, Records, Song, SongDraft, Step};
+use song::{Fact, Id, Kind, Outcome, Records, Song, SongDraft, Step};
 use stage::Refused;
 use std::collections::HashSet;
 
@@ -29,6 +31,7 @@ mod notes;
 mod now;
 mod remove;
 mod send;
+mod slices;
 mod step;
 #[cfg(test)]
 mod tests;
@@ -38,7 +41,7 @@ mod values;
 /// More than this and a reply can't have a line for each.
 const MOST_STEPS: usize = 50;
 /// The most lines of notes in one edit, and the most values. Everybody's changes wait while one is worked out.
-const MOST_NOTES: usize = 5_000;
+const MOST_NOTES: usize = 2_500;
 const MOST_VALUES: usize = 500;
 /// The most characters of what was wrong in a step, and of what to do about it. Both can quote what was sent.
 const LONGEST_WRONG: usize = 500;
@@ -131,17 +134,18 @@ fn in_step(n: usize, all: usize, no: Refusal) -> Refusal {
 
 /// Every step after the other. The song is as it was afterwards.
 fn put_together(song: &mut Song, steps: &[Json]) -> Result<Whole, Refusal> {
-    let mut draft = song.draft();
+    let mut making = Making::new(song);
     let (mut acts, mut of) = (vec![], vec![]);
     let all = steps.len();
     // Each new track, what it's called and which step made it.
     let mut tracks: Vec<(Id, String, usize)> = vec![];
     for (n, step) in steps.iter().enumerate() {
-        let done = step::step(&mut draft, step);
+        let done = step::step(&mut making, step);
         acts.extend(done.map_err(|no| in_step(n, all, no))?);
+        let draft = &making.draft;
         for made in &draft.steps()[of.len()..] {
             if let Step::Make { id, .. } = made
-                && id.kind() == song::Kind::Track
+                && id.kind() == Kind::Track
             {
                 let name = draft.records().name(*id).unwrap_or_default();
                 tracks.push((*id, name.into(), n));
@@ -149,7 +153,7 @@ fn put_together(song: &mut Song, steps: &[Json]) -> Result<Whole, Refusal> {
         }
         of.resize(draft.steps().len(), n);
     }
-    let (steps, outcome) = draft.done();
+    let (steps, outcome) = making.draft.done();
     // Whoever makes a track wants to hear it, and only the whole edit shows whether they will.
     let mut silent = tracks.iter().filter(|(id, ..)| outcome.silent.contains(id));
     if let Some((_, name, n)) = silent.next() {
@@ -169,6 +173,11 @@ fn put_together(song: &mut Song, steps: &[Json]) -> Result<Whole, Refusal> {
     })
 }
 
+/// How a reply to an undo goes on, if it changed any nodes or cables: as one to an edit would.
+pub(crate) fn after_undoing(call: &Call, facts: &[Fact]) -> Option<Vec<String>> {
+    with_reading(call, |reading| now::after_undoing(reading, facts))
+}
+
 /// Work on the song itself, for as long as it leaves it as it was.
 fn in_song<T>(call: &mut Call, work: impl FnOnce(&mut Song) -> T) -> T {
     let (mut work, mut done) = (Some(work), None);
@@ -180,15 +189,57 @@ fn in_song<T>(call: &mut Call, work: impl FnOnce(&mut Song) -> T) -> T {
     done.expect("a draft is made at once")
 }
 
+/// A song that's being put together, and what's known of its names. Those take longest in a long song, and most steps change
+/// none of them.
+pub(crate) struct Making<'a> {
+    draft: SongDraft<'a>,
+    known: Known,
+}
+
+impl<'a> Making<'a> {
+    fn new(song: &'a mut Song) -> Making<'a> {
+        Making {
+            draft: song.draft(),
+            known: Known::default(),
+        }
+    }
+
+    fn records(&self) -> &Records {
+        self.draft.records()
+    }
+
+    /// The song as the steps so far leave it.
+    fn reading(&self) -> Reading<'_> {
+        let reading = Reading::knowing(self.records(), &self.known);
+        #[cfg(test)]
+        assert!(reading.names.are_right(), "{:?}", self.draft.steps());
+        reading
+    }
+}
+
+/// Whether a step leaves every name as it is, and where each bar is. Only for what's sure to: anything else has them worked out
+/// again, so what's missing here is slow and not wrong.
+fn keeps_names_and_bars(step: &Step) -> bool {
+    match step {
+        Step::Set { id, field, .. } if id.kind() == Kind::Node => field.starts_with("set."),
+        step => [Kind::Note, Kind::Point].contains(&about(step).kind()),
+    }
+}
+
 /// One action of the song's own, or several plain steps. The names of the song it leaves are there for saying why it's
 /// refused, unless the steps before that left one that can't be counted.
 fn from_draft<T>(
-    draft: &mut SongDraft,
+    making: &mut Making,
     act: impl FnOnce(&mut SongDraft) -> Result<T, song::Refusal>,
 ) -> Result<T, Refusal> {
-    let done = act(draft);
-    can_be_counted(draft.records())?;
-    done.map_err(|no| act::why(&Reading::of(draft.records()), &no))
+    let before = making.draft.steps().len();
+    let done = act(&mut making.draft);
+    let new = &making.draft.steps()[before..];
+    if done.is_err() || !new.iter().all(keeps_names_and_bars) {
+        making.known = Known::default();
+        can_be_counted(making.records())?;
+    }
+    done.map_err(|no| act::why(&making.reading(), &no))
 }
 
 /// Counted before anything is read, so that even a very large edit is refused at once.
@@ -282,7 +333,7 @@ fn from_song(no: &song::Refusal) -> Refusal {
 }
 
 /// As many lines as fit.
-fn short(mut text: String, lines: &[String]) -> String {
+pub(crate) fn short(mut text: String, lines: &[String]) -> String {
     let mut length = text.chars().count();
     for (n, line) in lines.iter().enumerate() {
         length += line.chars().count() + 1;

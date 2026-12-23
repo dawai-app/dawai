@@ -1,14 +1,20 @@
 //! Whatever is saved opens again as exactly the same song, wherever saving was stopped.
 //!
+//! For the two tests that go through whole songs in full, `-- --ignored in_full`:
 //! `SAVING_SESSIONS=300 SAVING_EVERY=1` for more songs, and a crash at every byte. `SAVING_SEED=12` to start from one that
-//! failed.
-use common::disk::{Left, Pretend, Says};
+//! failed. `SAVING_MADE=1` to have them all begin with a song that was made before it was saved, not only every second one.
+//! `SAVING_EVERY=97 SAVING_ENDS=1` for the same songs as at every byte, much sooner: at every byte near where a line or a
+//! file begins or ends, and one in 97 between. With `SAVING_EVERY=1`, `SAVING_PARTS=40 SAVING_PART=0` is only the first
+//! of 40 parts of the crashes, so that a run of hours can go on where it was stopped. The parts together are the whole.
+use common::disk::{Failed, Left, Pretend, Says};
 use common::{all_nodes, by, make, nodes_with_a_final_mix, set};
 use song::random::{Dice, allowed};
-use song::saving::testing::Steps;
+use song::saving::Disk;
+use song::saving::testing::{Steps, made_before};
 use song::*;
+use std::collections::BTreeSet;
 use std::ops::Range;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 mod common;
 #[path = "saving/real.rs"]
@@ -69,6 +75,8 @@ struct Work {
     song: Song,
     /// The song after each change, by its number, and before the first.
     states: Vec<(u64, Song)>,
+    /// What nobody can make again, although nothing says any more that it was there: given out before the history.
+    gone: Vec<Id>,
 }
 
 impl Work {
@@ -81,7 +89,42 @@ impl Work {
             dice: Dice::new(seed.wrapping_mul(0xd1342543de82ef95)),
             states: vec![(0, song.clone())],
             song,
+            gone: vec![],
         }
+    }
+
+    /// The same, with a song that was already made before anyone saved it, such as First song. Its history starts after
+    /// that.
+    fn on_a_made_song(seed: u64, most: i64) -> Work {
+        let mut work = Work::new(seed);
+        let [unused, removed] = [(); 2].map(|()| work.song.new_id(Kind::Section));
+        let steps = [make(removed, "name=Gone at=0q"), Step::Remove(removed)];
+        for step in steps {
+            let done = work.song.edit(vec![step], by("person")).unwrap();
+            work.states.push((done.unwrap(), work.song.clone()));
+        }
+        // Edits, groups, undos and cues.
+        for _ in 0..work.dice.whole(1, most) {
+            work.work();
+        }
+        let (song, last) = made_before(work.song);
+        // An undo can have brought it back.
+        let gone = [unused, removed]
+            .into_iter()
+            .filter(|id| song.records().get(*id).is_none());
+        let gone = gone.collect();
+        Work {
+            dice: work.dice,
+            states: vec![(last, song.clone())],
+            song,
+            gone,
+        }
+    }
+
+    /// The last change in this song, which can be the one its history starts after.
+    fn last(&self, song: &Song) -> u64 {
+        let last = song.since(0).next_back();
+        last.map_or(self.states[0].0, |change| change.number)
     }
 
     /// One edit, undo or cue.
@@ -201,12 +244,21 @@ fn opens(work: &Work, says: Says, disk: Pretend, torn: bool) {
     let nodes = work.song.records().nodes().clone();
     let recording = disk.recording();
     let (mut song, mut steps, notes) = Steps::open(recording, nodes.clone()).unwrap();
-    let last = song.since(0).next_back().map_or(0, |change| change.number);
+    let last = work.last(&song);
     let fits = (says.saved..=says.handed).contains(&last);
     assert!(fits, "it has {last}: {says:?}");
     is_same(work.after(last), &song);
     // Something that's written out of order leaves more than half a line, and that's told.
     assert!(notes.is_empty() || torn, "{notes:?}");
+    // Nothing from before its history can be undone, or made again.
+    for id in &work.gone {
+        let refusal = song.edit(vec![make(*id, "name=Gone at=0q")], by("person"));
+        let wrong = refusal.unwrap_err().wrong;
+        assert!(wrong.contains("used before"), "{wrong}");
+        let refusal = song.undo(work.states[0].0, by("person"));
+        let wrong = refusal.unwrap_err().wrong;
+        assert!(wrong.contains("too old"), "{wrong}");
+    }
     // No number is given out twice.
     let given = (song.new_number(), song.new_id(Kind::Note).number());
     assert!(given.0 > says.given.0 && given.1 > says.given.1, "{says:?}");
@@ -250,7 +302,7 @@ fn killed_and_then_a_crash(work: &Work, disk: Pretend) -> usize {
                 let (found, _, notes) =
                     Steps::open(moment.crash(way, left), nodes.clone()).unwrap();
                 assert!(notes.is_empty(), "{notes:?}");
-                let newest = found.since(0).next_back().map_or(0, |change| change.number);
+                let newest = work.last(&found);
                 assert!(newest >= moment.says.saved, "{newest}: {:?}", moment.says);
                 let same = [&before, &song].map(|s| s.records() == found.records());
                 assert!(newest < saved || same[0] || same[1]);
@@ -261,120 +313,305 @@ fn killed_and_then_a_crash(work: &Work, disk: Pretend) -> usize {
     count
 }
 
+/// Which bytes a crash stops at, of so many that weren't synced. One in so many, from this one on, and always none, all
+/// but one, and all of them. And all that are within 8 of one of these ends.
+fn stops(unsure: usize, every: usize, from: usize, ends: &BTreeSet<usize>) -> BTreeSet<usize> {
+    let mut stops: BTreeSet<usize> = (from..unsure).step_by(every).collect();
+    stops.extend([0, unsure.saturating_sub(1), unsure]);
+    for end in ends {
+        stops.extend(end.saturating_sub(8)..=(end + 8).min(unsure));
+    }
+    stops
+}
+
+fn near_ends() -> bool {
+    asked("SAVING_ENDS", 0) == 1
+}
+
 /// Every place a crash could stop this disk at, or one byte in so many.
-fn crash_everywhere(work: &Work, disk: &mut Pretend, every: usize) -> usize {
-    let mut count = 0;
+fn crash_everywhere(work: &Work, disk: &mut Pretend, every: usize) -> Count {
+    let mut count = Count::default();
+    let parts = asked("SAVING_PARTS", 1) as usize;
+    let part = asked("SAVING_PART", 0) as usize;
+    assert!(part < parts, "the first part is 0");
     for (n, moment) in disk.moments.take().unwrap().into_iter().enumerate() {
-        if n % (every / 300 + 1) == 0 {
-            count += killed_and_then_a_crash(work, moment.killed());
+        if n % (every / 300 + 1) == 0 && n % parts == part {
+            count.crashes += killed_and_then_a_crash(work, moment.killed());
         }
         let unsure = moment.unsure();
-        // From another byte each time, and always none, all but one, and all of them.
-        let bytes = (count % every..unsure).step_by(every);
-        let bytes = bytes.chain([0, unsure.saturating_sub(1), unsure]);
-        let mut left: Vec<_> = bytes.map(|bytes| (Left::Part(bytes), false)).collect();
-        if unsure > 0 {
+        let ends = match near_ends() {
+            true => moment.ends(),
+            false => BTreeSet::new(),
+        };
+        // From another byte each time.
+        let mut bytes = stops(unsure, every, count.crashes % every, &ends);
+        if every == 1 {
+            // Inside a long row of equal ones it's the same wherever a crash comes, and there can be a million. Another
+            // file may have the end of a line there.
+            let some = stops(unsure, 97, 0, &moment.ends());
+            for row in moment.equal() {
+                bytes.retain(|n| !row.contains(n) || some.contains(n));
+            }
+        }
+        count.left_out += (unsure + 1 - bytes.len()) * moment.ways();
+        bytes.retain(|byte| byte % parts == part);
+        let mut left: Vec<_> = bytes.iter().map(|n| (Left::Part(*n), false)).collect();
+        if unsure > 0 && part == 0 {
             left.extend([(Left::Empty, true), (Left::SecondHalf, true)]);
-        } else {
-            left.truncate(1);
         }
         for (left, torn) in left {
             for way in 0..moment.ways() {
                 opens(work, moment.says, moment.crash(way, left), torn);
-                count += 1;
+                count.crashes += 1;
             }
         }
     }
     count
 }
 
-/// Works on a song, saves it in between, closes it and opens it again, twice.
-fn session(seed: u64, every: usize, fails: impl Fn(usize) -> Range<usize>) -> usize {
-    let mut work = Work::new(seed);
-    let nodes = work.song.records().nodes().clone();
-    // A new song only gets its folder's name once it's all there, so a crash before that leaves no song.
-    let mut steps = Steps::make(Pretend::default(), &work.song).unwrap();
-    let mut disk = steps.disk().clone();
-    let mut count = 0;
-    for _ in 0..2 {
-        let newest = work.newest();
-        disk.moments = Some(vec![]);
-        disk.says = Says {
-            saved: newest,
-            handed: newest,
-            given: (newest, 0),
-        };
-        let (song, mut steps, notes) = Steps::open(disk, nodes.clone()).unwrap();
-        assert!(notes.is_empty(), "{notes:?}");
-        is_same(&work.song, &song);
-        undoes_the_same(&work.song, &song);
-        work.song = song;
-        let from = steps.disk().steps();
-        steps.disk().fails = fails(from);
-        for _ in 0..6 {
-            for _ in 0..work.dice.whole(1, 3) {
-                work.work();
-            }
-            work.save(&mut steps);
+/// What went on in some sessions.
+#[derive(Default)]
+struct Count {
+    crashes: usize,
+    /// At the bytes that were passed over. With the crashes, as many as at every byte.
+    left_out: usize,
+    failed: Failed,
+}
+
+impl Count {
+    fn add(&mut self, more: Count) {
+        self.crashes += more.crashes;
+        self.left_out += more.left_out;
+        for (what, times) in more.failed {
+            *self.failed.entry(what).or_default() += times;
         }
-        steps.disk().fails = 0..0;
-        // Nothing more is given out after this, so it can say exactly how far they got.
-        let mut next = work.song.clone();
-        steps.disk().says = Says {
-            saved: steps.saved(),
-            handed: work.newest(),
-            given: (next.new_number() - 1, next.new_id(Kind::Note).number() - 1),
-        };
-        disk = steps.close(&work.song).unwrap();
-        count += crash_everywhere(&work, &mut disk, every);
+    }
+}
+
+/// Works on a song, saves it in between, closes it and opens it again, twice.
+///
+/// `fails` is which steps of the disk fail, after the one it's given. The work goes on until the first of them has come,
+/// or a short song would never see it.
+fn session(seed: u64, every: usize, fails: impl Fn(usize) -> Range<usize>) -> Count {
+    // Every second one, with either set of nodes.
+    let made = seed % 4 > 1 || asked("SAVING_MADE", 0) == 1;
+    let mut work = match made {
+        // Longer ones take too long for the full check.
+        true => Work::on_a_made_song(seed, if every == 1 || near_ends() { 200 } else { 20 }),
+        false => Work::new(seed),
+    };
+    let mut disk = on_a_disk(&work);
+    let mut count = Count::default();
+    for _ in 0..2 {
+        let round = round(&mut work, &mut disk, every, &fails, 60);
+        let any = !fails(0).is_empty();
+        assert_eq!(!round.failed.is_empty(), any, "whether a step failed");
+        count.add(round);
     }
     count
+}
+
+/// A new song only gets its folder's name once it's all there, so a crash before that leaves no song.
+fn on_a_disk(work: &Work) -> Pretend {
+    let mut steps = Steps::make(Pretend::default(), &work.song).unwrap();
+    steps.disk().clone()
+}
+
+/// Opens it, saves it six times or until something has failed, but `most` times at most, and closes it.
+fn round(
+    work: &mut Work,
+    disk: &mut Pretend,
+    every: usize,
+    fails: impl Fn(usize) -> Range<usize>,
+    most: usize,
+) -> Count {
+    let newest = work.newest();
+    disk.moments = Some(vec![]);
+    disk.failed.clear();
+    disk.says = Says {
+        saved: newest,
+        handed: newest,
+        given: (newest, 0),
+    };
+    let nodes = work.song.records().nodes().clone();
+    let (song, mut steps, notes) = Steps::open(std::mem::take(disk), nodes).unwrap();
+    assert!(notes.is_empty(), "{notes:?}");
+    is_same(&work.song, &song);
+    undoes_the_same(&work.song, &song);
+    work.song = song;
+    let fails = fails(steps.disk().steps());
+    steps.disk().fails = fails.clone();
+    for saves in 0..most {
+        if saves >= 6 && (fails.is_empty() || steps.disk().steps() > fails.start) {
+            break;
+        }
+        for _ in 0..work.dice.whole(1, 3) {
+            work.work();
+        }
+        work.save(&mut steps);
+    }
+    steps.disk().fails = 0..0;
+    let failed = steps.disk().failed.clone();
+    // Nothing more is given out after this, so it can say exactly how far they got.
+    let mut next = work.song.clone();
+    steps.disk().says = Says {
+        saved: steps.saved(),
+        handed: work.newest(),
+        given: (next.new_number() - 1, next.new_id(Kind::Note).number() - 1),
+    };
+    *disk = steps.close(&work.song).unwrap();
+    Count {
+        failed,
+        ..crash_everywhere(work, disk, every)
+    }
 }
 
 fn sessions(every: usize, usual: Range<u64>, fails: fn(u64, usize) -> Range<usize>) {
     let every = asked("SAVING_EVERY", every as u64) as usize;
+    let whole = every == 1 || asked("SAVING_PARTS", 1) == 1;
+    assert!(whole, "further apart, the parts would leave some out");
     let first = asked("SAVING_SEED", usual.start);
     let end = first + asked("SAVING_SESSIONS", usual.end - usual.start);
-    let (next, crashes) = (AtomicU64::new(first), AtomicU64::new(0));
-    let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(4));
-    let work = || {
+    let next = AtomicU64::new(first);
+    let count = at_once(|| {
+        let mut count = Count::default();
         loop {
             let seed = next.fetch_add(1, Ordering::Relaxed);
             if seed >= end {
-                break;
+                return count;
             }
             let run = || session(seed, every, |step| fails(seed, step));
-            let Ok(count) = std::panic::catch_unwind(run) else {
+            let Ok(more) = std::panic::catch_unwind(run) else {
                 next.store(end, Ordering::Relaxed); // the others can stop
                 panic!("run it again with SAVING_SEED={seed} SAVING_SESSIONS=1");
             };
-            crashes.fetch_add(count as u64, Ordering::Relaxed);
-        }
-    };
-    std::thread::scope(|scope| {
-        for _ in 0..threads {
-            scope.spawn(work);
+            count.add(more);
         }
     });
-    println!("{} crashes", crashes.into_inner());
+    println!(
+        "{} crashes, {} left out, and failed: {:?}",
+        count.crashes, count.left_out, count.failed
+    );
+}
+
+/// Has this done on a few threads.
+fn at_once(work: impl Fn() -> Count + Sync) -> Count {
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(4));
+    let mut count = Count::default();
+    std::thread::scope(|scope| {
+        let all: Vec<_> = (0..threads).map(|_| scope.spawn(&work)).collect();
+        for one in all {
+            count.add(one.join().expect("it went well"));
+        }
+    });
+    count
+}
+
+/// Two files at once: a new one with lines of 20 and 30 bytes, and one that had a line of 10 and gets one of 40.
+#[test]
+fn a_crash_stops_near_every_end_of_a_line() {
+    let line = |long: usize| [&vec![b'a'; long - 1][..], b"\n"].concat();
+    let mut disk = Pretend::default();
+    disk.write("old", &line(10)).unwrap();
+    disk.sync("old").unwrap();
+    disk.sync_names().unwrap();
+    let mut disk = disk.recording();
+    disk.write("new", &[line(20), line(30)].concat()).unwrap();
+    disk.add("old", 10, &line(40)).unwrap();
+    let moment = disk.moments.as_mut().unwrap().pop().unwrap();
+    assert_eq!(moment.unsure(), 50);
+    assert_eq!(moment.ends(), BTreeSet::from([0, 20, 40, 50]));
+    let near: BTreeSet<_> = (0..=8).chain(12..=28).chain(32..=50).collect();
+    assert_eq!(stops(50, 97, 60, &moment.ends()), near);
+    assert!(moment.equal().is_empty());
+    // Further apart, there's one in so many between.
+    let far: BTreeSet<_> = (0..=8).chain([102, 199]).chain(292..=300).collect();
+    assert_eq!(stops(300, 97, 5, &BTreeSet::from([0, 300])), far);
+    // All but the first and the last 100 of 499 equal ones.
+    disk.write("new", &line(500)).unwrap();
+    let moment = disk.moments.unwrap().pop().unwrap();
+    assert_eq!(moment.equal(), [101..399]);
+}
+
+/// A short song that's worked on from the start. In full it's two longer ones.
+#[test]
+fn a_crash_anywhere_leaves_the_song_whole() {
+    let mut work = Work::new(SHORT);
+    let mut disk = on_a_disk(&work);
+    let count = round(&mut work, &mut disk, 20_000, |_| 0..0, 6);
+    println!("{} crashes", count.crashes);
 }
 
 #[test]
-fn a_crash_anywhere_leaves_the_song_whole() {
+#[ignore = "takes seconds: checks/full/tests-in-full runs it"]
+fn a_crash_anywhere_leaves_the_song_whole_in_full() {
     sessions(997, 1..3, |_, _| 0..0);
 }
 
-/// The disk says no to one step, or to a few in a row. It's tried again, and a crash is still no trouble.
-///
-/// It begins at song 8 because songs 3 and 6 are large and take long. `SAVING_SEED=6` still runs that one.
+/// The disk says no when a change is in the history and has to be made certain. It's tried again, and a crash is still no
+/// trouble. It's a short song that was made before it was saved. In full it's three longer ones, with other failures.
 #[test]
 fn a_disk_that_fails_loses_nothing() {
+    let mut work = Work::on_a_made_song(SHORT, 5);
+    let mut disk = on_a_disk(&work);
+    let count = round(&mut work, &mut disk, 20_000, |step| step + 7..step + 8, 60);
+    assert_eq!(count.failed, Failed::from([("sync", 1)]));
+    println!("{} crashes, and failed: {:?}", count.crashes, count.failed);
+}
+
+/// The disk says no to one step, or to a few in a row.
+///
+/// It begins at song 8 because songs 3 and 6 take long: each has a player with 100,000 letters of code, and opening them
+/// again reads it all. checks/deep/song-saving has every song from 1 on.
+#[test]
+#[ignore = "takes seconds: checks/full/tests-in-full runs it"]
+fn a_disk_that_fails_loses_nothing_in_full() {
     sessions(1_999, 8..11, |seed, step| {
-        // 12, 15 and 18 steps in, so that it fails before the song is over. Song 10 only gets that far in its second round.
+        // 12, 15 and 18 steps in, five times in a row, once and twice.
         let from = step + (seed as usize + 36) * 3 % 40;
         from..from + 1 + (seed as usize + 36) % 5
     });
 }
+
+/// Every step of a short song in turn, alone and with the two after it, so that none is left to luck.
+#[test]
+#[ignore = "checks/deep/song-saving runs it"]
+fn whichever_step_fails_nothing_is_lost_all_of_it() {
+    for is_made in [false, true] {
+        let mut count = Count::default();
+        for long in [1, 3] {
+            // The first step at which nothing fails any more, because the song has no more of them.
+            let (next, end) = (AtomicUsize::new(0), AtomicUsize::new(usize::MAX));
+            count.add(at_once(|| {
+                let mut count = Count::default();
+                loop {
+                    let at = next.fetch_add(1, Ordering::Relaxed);
+                    if at >= end.load(Ordering::Relaxed) {
+                        return count;
+                    }
+                    let mut work = match is_made {
+                        true => Work::on_a_made_song(SHORT, 5),
+                        false => Work::new(SHORT),
+                    };
+                    let mut disk = on_a_disk(&work);
+                    let fails = |step| step + at..step + at + long;
+                    let round = round(&mut work, &mut disk, 1_999, fails, 6);
+                    if round.failed.is_empty() {
+                        end.fetch_min(at, Ordering::Relaxed);
+                    }
+                    count.add(round);
+                }
+            }));
+        }
+        println!("{} crashes, and failed: {:?}", count.crashes, count.failed);
+        for what in ["write", "add", "sync", "rename", "remove", "sync_names"] {
+            assert!(count.failed.contains_key(what), "no {what} ever failed");
+        }
+    }
+}
+
+/// A short song in which everything is saved in every way there is, which the test above makes sure of.
+const SHORT: u64 = 2;
 
 /// A song with so many changes, closed.
 fn closed(changes: usize) -> (Work, Pretend) {
@@ -440,6 +677,31 @@ fn a_nearly_full_disk_still_takes_edits() {
     let (found, _, notes) = open(steps.disk().with_room()).unwrap();
     assert!(notes.is_empty(), "{notes:?}");
     is_same(&song, &found);
+}
+
+/// After a crash the history is written anew, because its last changes may not be on the disk yet. There's no room for that
+/// here, and still the song opens and can be changed.
+#[test]
+fn a_song_opens_after_a_crash_on_a_nearly_full_disk() {
+    let mut song = Song::new(all_nodes());
+    let mut steps = Steps::make(Pretend::default(), &song).unwrap();
+    for name in ["One", "Two", "Three", "Four"] {
+        rename(&mut song, name);
+    }
+    steps.add(&song).unwrap();
+    let mut disk = steps.disk().clone();
+    let before = disk.file("history.jsonl").clone();
+    disk.room = Some(disk.used() + before.len() - 1);
+    disk.clone().write("try", &before).unwrap_err();
+    let (mut found, mut steps, notes) = open(disk).unwrap();
+    assert!(notes.is_empty(), "{notes:?}");
+    is_same(&song, &found);
+    let last = rename(&mut found, "Five");
+    steps.add(&found).unwrap();
+    assert_eq!(steps.saved(), last);
+    let (again, _, notes) = open(steps.disk().with_room()).unwrap();
+    assert!(notes.is_empty(), "{notes:?}");
+    is_same(&found, &again);
 }
 
 #[test]
