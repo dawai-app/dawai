@@ -1,4 +1,4 @@
-cd /work/dawai; export CARGO_BUILD_JOBS=3 CARGO_INCREMENTAL=0
+cd /work/dawai; export CARGO_BUILD_JOBS=3
 r(){ s=$(date +%s); "$@" > /work/o 2>&1; c=$?; echo "$* exit $c, $(( $(date +%s)-s )) s"; [ $c = 0 ] || tail -20 /work/o; }
 date -u; r ./.aaw/setup.sh; for x in checks/build/quick/rust-test checks/build/full/nodes-are-found checks/build/full/the-nodes-rule checks/quick/rust-lint; do r $x; done
 r cargo test --locked -p kit --test waves; grep "test result" /work/o
