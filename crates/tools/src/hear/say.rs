@@ -2,7 +2,7 @@
 use super::in_time::{Broken, Shape};
 use crate::MOST;
 use crate::about::{counted, few};
-use measure::Numbers;
+use measure::{Clash, Numbers};
 use song::note_name;
 
 /// Under the numbers in every reply: an agent has no other place to learn what they mean.
@@ -21,12 +21,19 @@ pub struct Track {
 }
 
 /// All of it. If there are more tracks than fit, it's cut at a whole one, and says how to hear the rest.
-pub fn reply(first: &str, master: &str, numbers: &Numbers, all: &[Track], after: &str) -> String {
+pub fn reply(
+    first: &str,
+    master: &str,
+    numbers: &Numbers,
+    all: &[Track],
+    clashes: &str,
+    after: &str,
+) -> String {
     let together = together(master, numbers);
     let by_itself = "Each track by itself, after its level:";
     let whole = |shown: usize| {
         let (shown, rest) = all.split_at(shown);
-        let mut text = format!("{first}\n{together}");
+        let mut text = format!("{first}\n{together}{clashes}");
         if !shown.is_empty() {
             text += &format!("\n\n{by_itself}\n{}", tracks(shown));
         }
@@ -145,6 +152,47 @@ pub fn together(master: &str, numbers: &Numbers) -> String {
         line += &format!(", {} over 0 dB, so it clips", samples(numbers.over));
     }
     line
+}
+
+/// How many moments are told of each clash.
+const MOMENTS: usize = 3;
+
+/// The lines under `together` about where tracks clash. `names` are the tracks that were compared, and `place` writes a
+/// place counted in beats.
+pub fn clashes(
+    found: &[Clash],
+    names: &[&str],
+    place: &dyn Fn(f64) -> String,
+    only_two: bool,
+) -> String {
+    let closer = match only_two {
+        true => "",
+        false => " to look closer at two tracks, name just those two in `what`.",
+    };
+    if found.is_empty() {
+        let closer = closer.replacen(" to", " To", 1);
+        return format!("\nNo clashes among the loudest sounds.{closer}");
+    }
+    let mut lines = "\nClashes, the worst first:".to_string();
+    for clash in found {
+        let [one, other] = clash.tracks.map(|track| names[track]);
+        let (low, high) = (hertz(clash.hz.0), hertz(clash.hz.1));
+        let db = tenths(clash.db);
+        let moments = clash.beats.iter().take(MOMENTS);
+        let moments: Vec<String> = moments
+            .map(|&(from, to)| format!("{} to {}", place(from), place(to)))
+            .collect();
+        let moments = moments.join(", ");
+        lines += &format!("\n{one} and {other}: {low} to {high}, {db} dB, at {moments}");
+        if let more @ 1.. = clash.beats.len().saturating_sub(MOMENTS) {
+            lines += &format!(" and {more} more");
+        }
+    }
+    lines += "\nA clash is two tracks that are loud in the same range at the same moment. It's a place to look, not a fault: a kick and a snare on one beat can be one. -3 dB is the most there can be, -15 the least told here. The range is blurred, so it can reach past the notes.";
+    if !only_two {
+        lines += &format!(" Quieter clashes aren't told:{closer}");
+    }
+    lines
 }
 
 /// A line for each track, and once that they may go over 0 dB, if one does.
@@ -328,13 +376,20 @@ mod tests {
         };
         let first = "Bars 17-24 of the song after #417.";
         let some: Vec<Track> = (1..=30).map(track).collect();
-        let said = reply(first, "Master", &DRUMS, &some, "");
+        let said = reply(first, "Master", &DRUMS, &some, "", "");
         assert!(said.chars().count() < MOST, "{}", said.chars().count());
         assert!(said.starts_with(first) && said.ends_with(MEANS));
         assert!(said.contains("\nTrack number 30: ") && !said.contains("don't fit"));
 
         let many: Vec<Track> = (1..=120).map(track).collect();
-        let said = reply(first, "Master", &DRUMS, &many, &missing(&["break".into()]));
+        let said = reply(
+            first,
+            "Master",
+            &DRUMS,
+            &many,
+            "",
+            &missing(&["break".into()]),
+        );
         assert!(said.chars().count() < MOST && said.ends_with(MEANS));
         let shown = said.matches("\nTrack number ").count();
         assert!(shown >= 30);
@@ -348,9 +403,42 @@ mod tests {
             said.contains("\n\nThe recording \"break\" isn't loaded, so it's silent here.\n\n")
         );
         let two = ["break".into(), "my kick".into()];
-        let said = reply(first, "Master", &DRUMS, &some, &missing(&two));
+        let said = reply(first, "Master", &DRUMS, &some, "", &missing(&two));
         let says = "\n\nThe recordings \"break\" and \"my kick\" aren't loaded, so they're silent here.\n\n";
         assert!(said.contains(says), "{said}");
+    }
+
+    #[test]
+    fn a_clash_names_both_tracks_the_range_and_at_most_three_moments() {
+        let clash = |beats| Clash {
+            tracks: [0, 1],
+            hz: (45.0, 90.0),
+            beats,
+            db: -4.04,
+        };
+        let place = |beat: f64| format!("17|{beat}");
+        let names = ["Kick", "Bass"];
+        let five = [1.0, 3.0, 5.0, 7.0, 9.0].map(|at| (at, at + 0.5));
+        let said = clashes(&[clash(five.to_vec())], &names, &place, false);
+        let lines: Vec<&str> = said.lines().collect();
+        assert_eq!(lines[..2], ["", "Clashes, the worst first:"]);
+        assert_eq!(
+            lines[2],
+            "Kick and Bass: 45 Hz to 90 Hz, -4 dB, at 17|1 to 17|1.5, 17|3 to 17|3.5, 17|5 to 17|5.5 and 2 more"
+        );
+        assert!(lines[3].starts_with("A clash is two tracks ") && lines.len() == 4);
+        let closer = "look closer at two tracks, name just those two in `what`.";
+        assert!(lines[3].ends_with(&format!(" Quieter clashes aren't told: to {closer}")));
+        let two = clashes(&[clash(five[..2].to_vec())], &names, &place, true);
+        assert!(two.contains(", 17|3 to 17|3.5\nA clash is "), "{two}");
+        assert!(two.ends_with("so it can reach past the notes."), "{two}");
+
+        let none = "\nNo clashes among the loudest sounds.";
+        assert_eq!(clashes(&[], &names, &place, true), none);
+        assert_eq!(
+            clashes(&[], &names, &place, false),
+            format!("{none} To {closer}")
+        );
     }
 
     #[test]

@@ -183,6 +183,35 @@ fn the_whole_mix_and_every_track() {
 }
 
 #[test]
+fn a_reverb_doesnt_clash_with_what_goes_into_it() {
+    let mut dawai = pretend();
+    let said = hears(&mut dawai, json!({"bars": "2-3"})).unwrap();
+    let clashes: Vec<&str> = said.lines().skip(2).take(2).collect();
+    assert_eq!(clashes[0], "Clashes, the worst first:");
+    // The same tone everywhere. The sound is only as long as the first beat.
+    assert!(clashes[1].starts_with("Bass and Pads: "), "{said}");
+    assert!(clashes[1].contains(" dB, at 2|1 to 2|2"), "{said}");
+    assert!(!said.contains("and Reverb: "), "{said}");
+
+    // Pads and what they go into is one sound to compare.
+    let fields = json!({"bars": "2", "what": ["pads", "reverb"]});
+    dawai.plays = Ok(vec![vec![], vec![]]);
+    let said = hears(&mut dawai, fields).unwrap();
+    assert!(!said.contains("lash"), "{said}");
+}
+
+#[test]
+fn millions_of_bars_are_refused_before_anything_is_played() {
+    let mut dawai = pretend();
+    let said = hears(&mut dawai, json!({"bars": "1-9999999"})).unwrap_err();
+    assert_eq!(
+        said,
+        "That's more than hear can do at once. Ask for fewer bars, such as \"1-8\". If that's still too much, the answer says how many fit."
+    );
+    assert_eq!(dawai.was_asked, None);
+}
+
+#[test]
 fn some_tracks_are_heard_by_themselves() {
     let mut dawai = pretend();
     dawai.plays = Ok(vec![vec![], vec![]]);

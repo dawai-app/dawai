@@ -147,6 +147,23 @@ fn check_gone(records: &Records, facts: &[Fact], id: Id) -> Result<(), Refusal> 
     Err(refusal.about(records, users))
 }
 
+/// Whether this record is allowed as it is now, looking at nothing but itself and what it names.
+pub(crate) fn fits(records: &Records, id: Id) -> bool {
+    records
+        .get(id)
+        .is_some_and(|record| check_record(records, id, record).is_ok())
+}
+
+/// The same for one of its settings.
+pub(crate) fn setting_fits(records: &Records, id: Id, field: Field) -> bool {
+    let fits = || {
+        let record = records.get(id)?;
+        let holds = setting(records, id.kind(), record, field.name)?.holds;
+        Some(check_value(records, id, record, field, holds, record.at(field)?).is_ok())
+    };
+    fits() == Some(true)
+}
+
 fn check_record(records: &Records, id: Id, record: &Record) -> Result<(), Refusal> {
     for info in id.kind().info().fields {
         if let Hold::Settings | Hold::ListValues = info.holds {
