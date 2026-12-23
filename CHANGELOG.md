@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-23
 
+- When the window is paused and nothing changes, it no longer redraws the same picture 60 times a second, so it uses far less of the Mac's processor. ([#293](https://github.com/dawai-app/dawai/pull/293))
 - A song can now play through the Mac's speakers. It is muted unless you ask for sound, and then it is never louder than the song's own level. ([#321](https://github.com/dawai-app/dawai/pull/321))
 - For building dawai: dawai can now start and stop without a window or sound device, in its own folder and on given ports, so tests can run it. ([#317](https://github.com/dawai-app/dawai/pull/317))
 - The engine now plays notes through the sound parts, eight voices at a time, each note starting on its exact sample. Nobody has listened to it yet. ([#316](https://github.com/dawai-app/dawai/pull/316))
