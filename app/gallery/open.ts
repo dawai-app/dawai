@@ -52,8 +52,9 @@ export async function openGallery() {
   }
 
   /** Empties a page and keeps its window for the next: opening a new one takes three times the work. A page that's left
-   *  open goes on drawing 60 times a second, and slows down all that follow. */
+   *  open goes on drawing 60 times a second, and slows down all that follow. A window of its own is closed. */
   async function done(page: Page) {
+    if (own.has(page)) return page.context().close();
     await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
     await page.goto("about:blank");
     // As in a new window: no key or button held, the pointer nowhere on it, and its usual size and patience.
@@ -75,8 +76,8 @@ export async function openGallery() {
         page = await newWindow();
         // These stay in a window, so the next page would have them too.
         const no = () => { throw new Error("This changes the window for good. Open the page with `own`."); };
-        Object.assign(page, { addInitScript: no, emulateMedia: no });
-        Object.assign(page.clock, { install: no });
+        Object.assign(page, { addInitScript: no, emulateMedia: no, route: no, exposeFunction: no });
+        Object.assign(page.clock, { install: no, setFixedTime: no, setSystemTime: no, pauseAt: no, resume: no, runFor: no, fastForward: no });
       }
       return show(page, ask);
     },
@@ -92,7 +93,7 @@ export async function openGallery() {
     /** Gives back every page that's open. After a test that failed, `whole` closes their windows: who knows what it left. */
     donePages: async (whole = false) => {
       const open = [...windows.keys()].filter((p) => !free.includes(p));
-      await Promise.all(open.map((p) => (whole || own.has(p) ? p.context().close() : done(p))));
+      await Promise.all(open.map((p) => (whole ? p.context().close() : done(p))));
     },
     close: async () => {
       await browser.close();
@@ -105,12 +106,15 @@ export async function openGallery() {
 /** The gallery for one test file. When a test ends, passed or not, its pages are done with. Tests inside a test that run
  *  side by side call `done` themselves. */
 export function theGallery() {
-  let gallery: Awaited<ReturnType<typeof openGallery>>;
+  let gallery: Awaited<ReturnType<typeof openGallery>>, failed = false;
   before(async () => { gallery = await openGallery(); });
   // It also runs after each test inside a test, while others beside it may still be busy with their pages.
   afterEach(async (t) => {
     const { name, fullName, passed } = t as TestContext & { passed: boolean }; // Node's types don't have `passed` yet
-    if (fullName === name) await gallery.donePages(!passed);
+    failed ||= !passed; // when a test inside a test fails, the outer one can still have `passed`
+    if (fullName !== name) return;
+    await gallery.donePages(failed);
+    failed = false;
   });
   after(() => gallery.close());
   type Gallery = typeof gallery;
