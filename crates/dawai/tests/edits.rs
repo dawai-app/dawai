@@ -1193,6 +1193,9 @@ fn a_level_thats_drawn_is_heard_and_read_back_as_it_was_written() {
     assert!(says.contains(": 3 points → 3, with 1 changed."), "{says}");
     assert_eq!(id(&desk), ids);
     let says = desk.does(json!([{"curve": "bass.level", "are": "2|1 -6 dB"}]));
+    let says_set = desk.does(json!([{"set": {"bass.level": "-3 dB"}}]));
+    let end = "It's automated in the song, and those points are heard there instead. To change those, use `curve`";
+    assert!(says_set.ends_with(end), "{says_set}");
     let line = "Bass.level in the song: 3 points → 1, with 1 added and 3 taken out. It's -6 dB all the way";
     assert_eq!(says, line);
     let says = desk.does(json!([{"curve": "bass.level", "are": ""}]));
@@ -1217,10 +1220,10 @@ fn a_clip_has_a_curve_of_its_own_in_its_own_bars() {
     let says = desk.does(json!([
         {"curve": "bass/filter.cutoff", "in": "bass/line", "are": "1|1 200 Hz\n2|1 2 kHz\n3|1 200 Hz"}
     ]));
-    let line = "Bass/Filter.cutoff in Bass/Line: 0 points → 3, with 3 added. It stays at 200 Hz from 3|1 on. 1 of them is after its loop ends. There it's heard instead of the curve in the song";
+    let line = "Bass/Filter.cutoff in Bass/Line: 0 points → 3, with 3 added. It stays at 200 Hz from 3|1 on. 1 of them is after its loop ends. While Bass/Line plays, this is heard instead of the curve in the song";
     assert_eq!(says, line);
     let says = desk.does(json!([{"curve": "bass/filter.cutoff", "in": "bass/line", "are": ""}]));
-    let line = "Bass/Filter.cutoff has no curve in Bass/Line any more. It follows its curve in the song there";
+    let line = "Bass/Filter.cutoff has no curve in Bass/Line any more. While that plays, it follows its curve in the song";
     assert_eq!(says, line);
     // Nothing is between two choices, so without a word it holds.
     desk.does(json!([{"curve": "bass/filter.kind", "are": "1|1 High\n2|1 Low"}]));

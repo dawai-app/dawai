@@ -266,7 +266,7 @@ impl Diff {
                 Some(_) => format!("{name} has no curve in {here} any more"),
             };
             let now = match self.clip.is_some() && is_in_the_song {
-                true => "It follows its curve in the song there".into(),
+                true => "While that plays, it follows its curve in the song".into(),
                 false => format!("It's {}", reading.before(self.node, setting)),
             };
             return Some(format!("{did}. {now}"));
@@ -305,7 +305,9 @@ impl Diff {
                 line.push_str(&format!(". {late} of them {are} after its loop ends"));
             }
             if is_in_the_song {
-                line.push_str(". There it's heard instead of the curve in the song");
+                line.push_str(&format!(
+                    ". While {here} plays, this is heard instead of the curve in the song"
+                ));
             }
         }
         Some(line)
