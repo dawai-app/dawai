@@ -50,7 +50,7 @@ macro_rules! choices { ($t:ident: $($n:ident),* $(,)?) => {
 /// The type a node file sees for each setting.
 #[macro_export]
 macro_rules! seen { ($a:lifetime, $v:ident, Choice($t:ident)) => { $crate::Steps<$t> }; ($a:lifetime, $v:ident, Switch) => { $crate::Steps<bool> }; ($a:lifetime, $v:ident, Sample) => { Option<&$a $crate::Audio> };
-    ($a:lifetime, $v:ident, $u:ident($r:expr) fast) => { $crate::Fast<$v> }; ($a:lifetime, $v:ident, $u:ident($r:expr)) => { $crate::Value<$v> } }
+    ($a:lifetime, $v:ident, Count($r:expr) fast) => { compile_error!("A Count is whole and steps between blocks, so it can't be fast.") }; ($a:lifetime, $v:ident, $u:ident($r:expr) fast) => { $crate::Fast<$v> }; ($a:lifetime, $v:ident, $u:ident($r:expr)) => { $crate::Value<$v> } }
 #[macro_export]
 macro_rules! got { ($x:expr, Choice($t:ident)) => { $x.steps(|x| <$t as $crate::Pick>::from_index(x as usize)) }; ($x:expr, Switch) => { $x.steps(|x| x > 0.5) }; ($x:expr, Sample) => { $x.sample }; ($x:expr, Count($r:expr)) => { $x.whole() };
     ($x:expr, $u:ident($r:expr) fast) => { $x.fast() }; ($x:expr, $u:ident($r:expr)) => { $x.value() } }

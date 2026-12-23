@@ -187,7 +187,7 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 | `Choice`, `Switch`, `Sample`, and `Text` in a list | its name | can only be set | – |
 
 - **A range in `Hz`, `Ms`, `Beats` or `Ratio` can't start at 0,** because doubling 0 goes nowhere. The build stops and says so. For "none", start at something too short to notice, such as 0.1 ms.
-- The kit rounds a `Count` after everything that moves it, so a node only gets whole numbers.
+- The kit rounds a `Count` after everything that moves it, so a node only gets whole numbers. So a `Count` can't be `fast`, and the build says so.
 - A `Sample` can be a setting or be in a list. Either way it's `None` while nothing is chosen or it's still loading: be silent.
 - Knobs, ramps, straight lines in automation and cables all follow the scale. So a ramp from 100 Hz to 6,400 Hz passes 800 Hz halfway.
 - A setting whose range crosses zero has its centre there.
@@ -203,7 +203,7 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 - **Notes.** `io.note` has the `number` of the key that was played, the `pitch` in semitones with glides already in it, the `velocity` from 0 to 1, whether it's `held`, and `luck`, a random number that stays the same for the whole note. `io.started` marks voices whose note begins in this block. Outside a Notes box, all of this follows the newest note. Choose a recording by `number`, and play it at `pitch`.
 - **A note starts on the exact sample without the node doing anything.** The engine runs a voice from its own start and puts the result in the right place.
 - **Letting go is known at the next block,** at most 0.7 ms late, counted from the note's own start. So it's the same every time.
-- **A voice is used again for later notes, so a node must forget the last one.** Do that in `clear`. The engine calls it before every new note inside a Notes box, once the old note has faded. It isn't called when a legato note slides on, when the song jumps, or outside a Notes box, so echoes ring out. A node that remembers nothing leaves `clear` out.
+- **A voice is used again for later notes, so a node must forget the last one.** Do that in `clear`. The engine calls it before every new note inside a Notes box, once the old note has faded. It isn't called, and `io.started` isn't set, when a legato note slides on. It isn't called when the song jumps, or outside a Notes box, so echoes ring out. A node that remembers nothing leaves `clear` out.
 - **`io.jumped` says the song's place jumped** just before this block: it started, someone moved it, or a loop over part of the song went round. A clip looping isn't a jump. Most nodes don't need it.
 - **A voice ends by itself:** the Notes box fades it once the note is let go. A node with nothing left to play sets `io.finished`.
 - **Place.** `io.age.turn(cycle)` is how far through a cycle it is since the note began, or in the song outside a box. `io.song` is always the song. A cycle that may change length keeps a `Turning`, as the LFO does. **Never add up beats yourself:** that LFO was 109 ms out after an hour.
