@@ -1,5 +1,5 @@
 //! What a node is given while it runs.
-use crate::engine::{Row, SHOWS, Shown};
+use crate::engine::{Row, SHOWS, Shown, mix};
 use crate::{BLOCK, Clock, SampleRate, Sound, Stereo, Which, Wide};
 use std::array::from_fn;
 use std::marker::PhantomData;
@@ -193,6 +193,9 @@ pub struct Io<'a, const V: usize> {
     pub will_finish: Which<V>,
     #[doc(hidden)]
     pub shown: [Wide<V>; SHOWS],
+    /// The node's own, with the note's. It's the same wherever the song is.
+    own: [u32; V],
+    /// The same for this block alone.
     seed: [u32; V],
     drawn: [u32; V],
     /// What makes noise as strong at every pitch as it is at 48,000 samples a second.
@@ -216,7 +219,23 @@ impl<const V: usize> Io<'_, V> {
     /// `random` for one voice. It never changes what the others get.
     pub fn random_for(&mut self, v: usize) -> f32 {
         self.drawn[v] += 1;
-        crate::engine::mix(self.seed[v], self.drawn[v]) as f32 / u32::MAX as f32 * 2.0 - 1.0
+        either_way(mix(self.seed[v], self.drawn[v]))
+    }
+
+    /// A random number from -1 to 1 for one voice, that belongs to this count. The same node, note and count always
+    /// give the same one, wherever the song was started and at any sample rate. It's for whatever counts by the song or
+    /// the note, such as a new value on each beat. [`random_for`](Self::random_for) goes by the block, and is for
+    /// everything else. For a second number at the same count, use twice the count, and twice the count and one more.
+    ///
+    /// ```
+    /// # use kit::*;
+    /// # let io = Io::<1>::quiet();
+    /// let beat = io.age.beat[0].floor() as i64;
+    /// let value = io.random_at(0, beat);
+    /// ```
+    pub fn random_at(&self, v: usize, count: i64) -> f32 {
+        let (low, high) = (count as u32, (count >> 32) as u32);
+        either_way(mix(mix(self.own[v], low), high))
     }
 
     /// Sends a number to the panel. It may be dropped, and never goes in the song.
@@ -251,17 +270,23 @@ impl<const V: usize> Io<'_, V> {
             finished: Which::NONE,
             will_finish: Which::NONE,
             shown: [Wide::ZERO; SHOWS],
+            own: [0; V],
             seed: [0; V],
             drawn: [0; V],
             noise: 1.0,
         }
     }
 
-    /// For the engine, before every block: where this block's random numbers come from. Work it out with
-    /// [`mix`](crate::engine::mix) from the node, the note and the place, so a render is the same every time. The rate is
-    /// for `noise`.
-    pub fn seed(&mut self, seed: [u32; V], rate: SampleRate) {
-        (self.seed, self.drawn) = (seed, [0; V]);
+    /// For the engine, before every block: where this block's random numbers come from. Work them out with [`mix`], so
+    /// a render is the same every time: `own` from the node and the note, and `seed` from those and the place. The rate
+    /// is for `noise`.
+    pub fn seed(&mut self, own: [u32; V], seed: [u32; V], rate: SampleRate) {
+        (self.own, self.seed, self.drawn) = (own, seed, [0; V]);
         self.noise = (rate.0 / 48_000.0).sqrt();
     }
+}
+
+/// A number from -1 to 1, out of any there is.
+fn either_way(x: u32) -> f32 {
+    x as f32 / u32::MAX as f32 * 2.0 - 1.0
 }
