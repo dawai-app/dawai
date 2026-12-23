@@ -343,6 +343,8 @@ After undoing it all, the song is the same file as before.
 
 ### All six together
 
+**The recordings, one short one of each,** are on the branch sounds/six-tries, for us. Nobody asks the owner to judge them.
+
 **All six made roughly what was asked, from modules and cables alone.** By our own wide traits, and one run each. Nobody has listened to them.
 
 | Asked for | What it made | Right? | Where it got stuck |
@@ -357,7 +359,7 @@ After undoing it all, the song is the same file as before.
 **What came back in several**
 - **Another source than saw: six of six.** Five wanted a sine or something soft, and one a square.
 - **Reverb or echo: three of six.** Distortion or drive: two. Chorus: two.
-- **They can't hear or measure what they make.** Three said so when asked what they had missed. The bird and the radio came out about 10 dB quieter than the other four, and their agents couldn't know.
+- **They can't hear or measure what they make.** Three said so when asked what they had missed. The bird and the radio came out 7 to 12 dB quieter than the other four, and their agents couldn't know.
 - **Five of six worked around something missing and didn't tell the person.** Only try 4's agent did.
 - **dawai refused one edit in all six,** for the name "Main". Every other edit went in the first time.
 
@@ -432,7 +434,9 @@ Next come try 4 without macros, and then the five open requests: string, pad, bi
 
 Written on 23 December 2026, on epic-lead-6's word, before it. After the next modules are in, the same six requests go to new agents once more. **The people's words and the way of judging stay as they are.**
 
-**One thing will be different besides the modules:** the instructions get a general line on telling the person when a part was missing and the agent made it another way. In the first round five of the six worked around something missing and didn't tell the person. **So on that point the two rounds can't be compared.** On everything else they can. The instructions are part of what's sent, so the messages' lengths and sums will be new.
+**Two things will differ: the new modules and the instructions.** architect-5 has added to the instructions how to take a sound apart, what can move a setting, how to set the key, and telling the person what dawai was missing. That text isn't final and isn't in main yet. **So the second round measures dawai as a whole,** and a better result can't be put down to the modules alone. What the agents themselves say they missed still shows what the modules did. The coordinator agrees.
+
+**Not to be compared at all:** whether the agent tells the person what was missing. In the first round five of the six didn't, and the instructions now ask for it. The instructions are part of what's sent, so the messages' lengths and sums will be new. Before the second round, look again at what dawai gives away about each of the five sounds, because the new text may say more.
 
 **Try 4 starts in an empty song on purpose next time,** as epic-lead-6 decided, so that the two rounds can be compared. That's one word more in the message than in the first round's text: its start line ends in `start new` and not in `start`. The first round in fact ran that way too, because `new` was added by mistake when it was sent. **To do when the second round is prepared:** change try 4's song in `tries/brief` from test to new. It isn't changed yet, so that the first round's text can still be printed.
 
