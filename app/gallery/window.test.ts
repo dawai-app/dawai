@@ -96,22 +96,26 @@ test("the window's title is the song's name, as it is now", async () => {
   await title("dawai");
 });
 
-test("dawai isn't there: nothing at first, then that it's opening, then that it can't be reached. Once it's there, the song", async () => {
-  const { page, here, faults } = await open({ there: false });
-  await page.getByRole("alert").getByText("Opening your song…").waitFor();
-  await page.getByRole("alert").getByText("This window keeps trying. If it stays like this, stop dawai and start it again. To quit dawai, press Control C in the Terminal window you started it from.").waitFor({ timeout: 15_000 });
-  assert.equal(await page.title(), "dawai");
-  here.there = true;
-  await page.getByRole("button", { name: "Play", exact: true }).waitFor();
-  assert.deepEqual(faults, []);
-});
-
-test("dawai is there, but sends no song: it says that it's slow, and not that it's gone", async () => {
-  const { page, pretend } = await open({ there: true }, (p) => { p.whole = () => {}; });
-  await page.getByRole("alert").getByText("dawai is taking longer than usual").waitFor({ timeout: 15_000 });
-  assert.equal(await page.getByText("Can’t reach dawai").count(), 0);
-  delete (pretend as Partial<Pretend>).whole; // it's itself again
-  await page.getByRole("button", { name: "Play", exact: true }).waitFor();
+// Side by side, as both wait for about ten seconds.
+test("dawai isn't there, or is slow", { concurrency: 2 }, async (t) => {
+  await Promise.all([
+    t.test("dawai isn't there: nothing at first, then that it's opening, then that it can't be reached. Once it's there, the song", async () => {
+      const { page, here, faults } = await open({ there: false });
+      await page.getByRole("alert").getByText("Opening your song…").waitFor();
+      await page.getByRole("alert").getByText("This window keeps trying. If it stays like this, stop dawai and start it again. To quit dawai, press Control C in the Terminal window you started it from.").waitFor({ timeout: 15_000 });
+      assert.equal(await page.title(), "dawai");
+      here.there = true;
+      await page.getByRole("button", { name: "Play", exact: true }).waitFor();
+      assert.deepEqual(faults, []);
+    }),
+    t.test("dawai is there, but sends no song: it says that it's slow, and not that it's gone", async () => {
+      const { page, pretend } = await open({ there: true }, (p) => { p.whole = () => {}; });
+      await page.getByRole("alert").getByText("dawai is taking longer than usual").waitFor({ timeout: 15_000 });
+      assert.equal(await page.getByText("Can’t reach dawai").count(), 0);
+      delete (pretend as Partial<Pretend>).whole; // it's itself again
+      await page.getByRole("button", { name: "Play", exact: true }).waitFor();
+    }),
+  ]);
 });
 
 test("the last song can't be opened: it says why, and First song opens in this window", async () => {
