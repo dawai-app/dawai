@@ -226,6 +226,14 @@ impl tools::Dawai for Timed {
         self.open.undo(number, ask)
     }
 
+    fn is_loaded(&self, sample: Id) -> bool {
+        tools::Dawai::is_loaded(&self.open, sample)
+    }
+
+    fn render(&mut self, what: tools::ToHear, listens: tools::Listens) -> Result<(), String> {
+        tools::Dawai::render(&mut self.open, what, listens)
+    }
+
     fn take_seen(&mut self, who: &Who) -> Option<tools::Seen> {
         tools::Dawai::take_seen(&mut self.open, who)
     }
