@@ -89,7 +89,8 @@ fn the_ebus_reference_tones_at_48_khz() {
 }
 
 #[test]
-fn the_ebus_reference_tones_at_44_1_khz() {
+#[ignore = "checks/full/tests-in-full runs it"]
+fn the_ebus_reference_tones_at_44_1_khz_in_full() {
     reference_tones(44_100);
 }
 
