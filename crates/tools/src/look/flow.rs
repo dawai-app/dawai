@@ -16,6 +16,8 @@ impl Reading<'_> {
     /// `Voices (n8) → Filter (n12) → level`. Sources that stand side by side are one line each, up to where they meet.
     pub fn flow(&self, holder: Id) -> Vec<String> {
         let nodes: HashSet<Id> = inside(self.song, holder, Kind::Node).collect();
+        let own = |part| self.song.own_node(holder, part);
+        let arrives = self.arrives(holder);
         let mut left = vec![];
         for (_, cable) in self.song.of(Kind::Cable) {
             let id = |field| cable.get(field).and_then(Value::id);
@@ -24,14 +26,16 @@ impl Reading<'_> {
             };
             let into = cable.get("into").and_then(Value::text).unwrap_or_default();
             let sound = into != "trigger" && !self.is_setting(to, into);
+            // Every track has a way in. It's only worth a line if something comes in there.
+            if own(Part::In) == Some(from) && !arrives {
+                continue;
+            }
             let here = nodes.contains(&from) && (nodes.contains(&to) || to == holder);
             // A send branches off, and has a line of its own.
             if here && sound && !self.is_send(to) {
                 left.push((from, to));
             }
         }
-        let own = |part| self.song.own_node(holder, part);
-        let arrives = self.arrives(holder);
         let mut chains = vec![];
         // There are no loops, so there's always one that nothing left goes into.
         while let Some((start, _)) = left
@@ -43,10 +47,13 @@ impl Reading<'_> {
             while let Some(next) = left.iter().position(|(from, _)| Some(from) == chain.last()) {
                 chain.push(left.remove(next).1);
             }
-            // Every track has a way in. It's only worth a line if something comes in there.
-            if own(Part::In) == Some(start) && !arrives {
+            // Nothing comes into it.
+            if own(Part::Mute) == Some(start) {
                 continue;
             }
+            // Where it meets another line in the mute, the level is what comes next.
+            let meets = chain.last().copied() == own(Part::Mute);
+            let meets = meets.then(|| "level".to_string());
             let shown = chain.into_iter().filter_map(|id| {
                 if id == holder {
                     return Some("out".into());
@@ -62,7 +69,8 @@ impl Reading<'_> {
                 }
                 Some(self.node_in_flow(id))
             });
-            chains.push(shown.collect::<Vec<String>>().join(" → "));
+            let shown: Vec<String> = shown.chain(meets).collect();
+            chains.push(shown.join(" → "));
         }
         chains
     }

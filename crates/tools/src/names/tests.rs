@@ -134,8 +134,8 @@ fn clips_with_one_name() {
     let names = Names::new(made.song().records());
     assert_eq!(names.name(later), "Bass@9");
     // Once one is in the grid, that's the one.
-    let grid = made.grid_clip(song.bass, "Hook", song.row);
     made.edit(vec![Step::Remove(song.idea)], "Robin");
+    let grid = made.grid_clip(song.bass, "Hook", song.row);
     made.set(grid, "name", "Answer", "Robin");
     assert_eq!(found(made, "bass/answer"), grid);
     let names = Names::new(made.song().records());
@@ -254,8 +254,18 @@ fn a_name_dawai_uses_means_dawais() {
 /// Whatever is in the song, the name a reply gives for a thing finds that thing.
 #[test]
 fn every_name_finds_its_thing_again() {
+    names_find_their_things(3);
+}
+
+#[test]
+#[ignore = "checks/full/tests-in-full runs it"]
+fn every_name_finds_its_thing_again_in_full() {
+    names_find_their_things(100);
+}
+
+fn names_find_their_things(times: usize) {
     let mut dice = song::random::Dice::new(3);
-    for _ in 0..30 {
+    for _ in 0..times {
         let mut made = Made::new();
         let some = ["a", "A", "b", "t9", "x/y", "Level"];
         let row = made.make(Kind::Row, [("name", "a".into()), ("order", 1.0.into())]);

@@ -10,6 +10,10 @@ use std::net::{Ipv4Addr, TcpStream};
 use std::os::unix::fs::PermissionsExt;
 use std::time::Duration;
 
+#[path = "../../link/tests/common/window.rs"]
+mod window;
+use window::Window;
+
 const KEY: &str = "agents-key";
 const LIST: &str = "agents.json";
 
@@ -77,6 +81,25 @@ fn an_agent_is_the_same_one_after_dawai_started_again() {
     let now = list(&place);
     assert_eq!(now["agents"][0], was["agents"][0]);
     assert_eq!(now["agents"].as_array().map(Vec::len), Some(2));
+}
+
+#[test]
+fn the_window_hears_of_an_agent_that_joins() {
+    let place = Place::new();
+    let dawai = Dawai::stepped(&place, "data", 1);
+    let running = fs::read_to_string(place.at("data").join("running.json")).expect("it's there");
+    let running: Value = serde_json::from_str(&running).expect("one line");
+    let secret = running["window_secret"].as_str().expect("a secret");
+    let mut window = Window::at(dawai.window, None).expect("it's let in");
+    let (_, whole) = window.greet(secret, None);
+    let you = json!({"id": "p1", "name": "You", "person": true});
+    assert_eq!(whole["people"], json!([you]));
+
+    // The window asks for nothing, so what it hears next is because of the agent.
+    look(dawai.agents, &key(&place), json!({}));
+    let id = &list(&place)["agents"][0]["id"];
+    let juniper = json!({"id": id, "name": "Juniper", "person": false});
+    assert_eq!(window.hears("people")["people"], json!([you, juniper]));
 }
 
 #[test]

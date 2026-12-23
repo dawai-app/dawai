@@ -17,7 +17,7 @@ Exactly what each tool accepts and returns. The ideas are in [agents.md](agents.
 ### Who's asking
 
 - **`me` is the agent's name.** Its first `look`, without `me`, gives it a free one. Every call after that passes it. `find` works without it, and anything else is refused.
-- **Asking for a name with `look` gets it,** new or old. That's how an agent comes back after its memory is cleared, or takes a name the person gives it. If the name was last used between one and ten minutes ago, the reply says so, and how to get another. Under a minute it doesn't, because an agent at work passes its name every time. A person's name is refused.
+- **Asking for a name with `look` gets it,** new or old. That's how an agent comes back after its memory is cleared, or takes a name the person gives it. If the name was last used between one and ten minutes ago, the reply says so, and how to get another. Under a minute it doesn't, because an agent at work passes its name every time. A person's name is refused, and so is "You", which is what the window calls the person.
 - **Another name is another agent,** with its own edits to undo. If Juniper asks for "Bassist", Juniper's edits stay Juniper's, and passing `Juniper` still works.
 - If a person renames an agent, its old name goes on working. Nobody else can take it.
 - **Someone is here** if they're a person with the window open, or an agent that called a tool in the last ten minutes or has something waiting or running.
@@ -64,6 +64,8 @@ Without `when`, a change lands on the next bar. The moments are in [core.md](cor
 | `try` | One of your private tries, instead of the song |
 | `wait` | Up to 50 seconds, until someone else changes something, a ramp ends or a player fails. The reply says which, or that nobody changed anything |
 
+The first version has `at` and `bars`. `players`, `waiting`, `log`, `try` and `wait` come with what they're about, and are refused until then.
+
 **Without `at` it gives an outline,** in this order:
 
 1. Tempo, key, signature, whether it's playing and where, and who is here.
@@ -76,9 +78,10 @@ Without `when`, a change lands on the next bar. The moments are in [core.md](cor
 
 - A setting that several things move shows the total, and names them: `44 % now (moved by Energy; 20 % in the song)`.
 - One that's still to land says so: `-3 dB now, -9 dB from bar 33 (#415)`.
+- **With `at`, each thing is shown once,** also when it's asked for by itself and with its track.
 - **With `at`, a setting gives its value, what moves it, and the points of its curves,** in the arrangement and in clips. They're written as `edit` takes them. A node gives every setting and what moves it. A clip gives its notes. A track gives both. **A player gives its code, which loop it's in, and the notes it's playing in it.**
 
-**What an agent has seen** is kept for each change, not as one number. A change is seen when a reply listed it. A thing is seen as it is when a reply showed it in full. So looking at the bass never hides a change to the drums. A reply that was cut short counts only for what it showed. Everything from before an agent's first look at this song counts as seen. **When dawai has been restarted, one number is left of all this:** the oldest change the agent hadn't seen. Everything from there on counts as not seen, so it may be told something twice, but never misses anything.
+**What an agent has seen** is kept as one number, the newest change that was listed for it, with every older one listed too. Beside it, each thing that a reply showed in full has a number of its own. So looking at the bass never hides a change to the drums. A reply that was cut short counts only for what it showed. Everything from before an agent's first look at this song counts as seen. **When dawai has been restarted, one number is left of all this:** the oldest change the agent hadn't seen. Everything from there on counts as not seen, so it may be told something twice, but never misses anything.
 
 **Something an agent wasn't told in time** comes first in its next reply, from any tool: its change moved or came forward, a cue lost to someone else's, a ramp ended, or a person renamed it. It also ends a `wait`.
 

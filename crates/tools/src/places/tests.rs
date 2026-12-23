@@ -158,6 +158,16 @@ fn a_note_is_one_line() {
 
 #[test]
 fn random_notes_read_back() {
+    notes_read_back(500);
+}
+
+#[test]
+#[ignore = "checks/full/tests-in-full runs it"]
+fn random_notes_read_back_in_full() {
+    notes_read_back(50000);
+}
+
+fn notes_read_back(times: usize) {
     let mut dice = song::random::Dice::new(7);
     let rows = Rows {
         all: vec![
@@ -168,7 +178,7 @@ fn random_notes_read_back() {
     };
     for (top, bottom) in [(4, 4), (7, 8)] {
         let bars = Bars::counted(top, bottom);
-        for _ in 0..20_000 {
+        for _ in 0..times {
             let note = Note {
                 at: Ticks(dice.whole(0, 200_000)),
                 pitch: dice.whole(0, 127),

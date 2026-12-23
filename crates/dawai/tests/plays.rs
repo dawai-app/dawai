@@ -184,7 +184,10 @@ fn an_edit_is_heard_from_the_next_start_or_jump() {
     let at = open.sounding().at;
     open.play().unwrap();
     assert!(played(&mut open, 20_000) == from(at));
-    assert!(open.jump(Ticks(-1)).is_err());
+    for nowhere in [Ticks(-1), Ticks(song::LONGEST + 1), Ticks(i64::MAX)] {
+        assert!(open.jump(nowhere).is_err());
+        assert_eq!(open.sounding().at, open.stage().now().song);
+    }
 }
 
 #[test]
@@ -397,4 +400,19 @@ fn it_ends_two_seconds_after_the_last_clip() {
     open.edit(vec![later], person()).unwrap();
     let long = (12.0 * 60.0 / FAST + 2.0) * f64::from(RATE);
     assert_eq!(rendered(&mut open).len(), long.round() as usize);
+}
+
+#[test]
+fn whoever_joins_is_on_the_list_once() {
+    let mut open = open(1);
+    let agent = |name: &str| link::Someone {
+        id: "a1".into(),
+        name: name.into(),
+        is_person: false,
+    };
+    open.joins(agent("Moss"));
+    open.joins(agent("Pico"));
+    let all = link::Dawai::people(&open).to_vec();
+    assert_eq!((all.len(), all[0].is_person), (2, true));
+    assert_eq!(all[1], agent("Pico"));
 }

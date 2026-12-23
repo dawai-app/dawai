@@ -91,9 +91,14 @@ pub fn read(room: &Room, me: &Who, seen: &mut Seen, asked: &Asked) -> Result<Str
         let wrong = format!("That's {} things at once", asked.at.len());
         return Err(Refusal::new(wrong, format!("Ask for {MOST} at most")));
     }
-    let mut blocks = vec![];
+    let mut blocks: Vec<page::Block> = vec![];
     for at in &asked.at {
-        blocks.extend(full::full(&reading, at, bars)?);
+        // A track has its clips and nodes with it, and an agent may ask for those too. Each is shown once.
+        for block in full::full(&reading, at, bars)? {
+            if !blocks.contains(&block) {
+                blocks.push(block);
+            }
+        }
     }
     let (text, shown): (String, Shown) = page::fit(&blocks);
     seen.has_shown(song, shown);
