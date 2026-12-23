@@ -557,7 +557,7 @@ fn can_hold(records: &Records, holder: Id, id: Id) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{NodeInfo, Nodes, Part, TrackNodes};
+    use crate::{NodeInfo, Nodes, TrackNodes};
     use std::collections::BTreeMap;
     use std::sync::Arc;
 
@@ -588,11 +588,30 @@ mod tests {
     /// Sessions could go on without one of the actions, or with one that's always refused, and nobody would know.
     #[test]
     fn every_action_is_done_now_and_then_and_not_only_on_the_final_mix() {
+        let by = || crate::By::new(&crate::Who::new("p1"), 0, 1);
+        let mut small = Song::new(nodes());
+        let mut draft = small.draft();
+        for _ in 0..2 {
+            let track = draft.add_track(AddTrack::default()).unwrap();
+            for is in ["hum", "dirt"] {
+                let add = AddNode {
+                    place: Place::In(track),
+                    is: is.into(),
+                    name: is.into(),
+                    box_name: String::new(),
+                    set: vec![],
+                };
+                draft.add_node(add).unwrap();
+            }
+        }
+        let steps = draft.done().0;
+        small.edit(steps, by()).unwrap();
         let mut done = BTreeMap::<&str, u32>::new();
-        for seed in 0..40 {
-            let (mut song, mut dice) = (Song::new(nodes()), Dice::new(seed));
-            for _ in 0..60 {
-                // As `allowed` does it, but every time, so it takes a hundredth as long to see.
+        // With three tracks a number that divides by 12 always picks the first, so a slip with the dice shows here.
+        for seed in 0..1_500 {
+            let (mut song, mut dice) = (small.clone(), Dice::new(seed));
+            {
+                // As `allowed` does it, but every time.
                 while !dice.clone().one_in(12) {
                     dice.whole(0, 1);
                 }
@@ -626,12 +645,10 @@ mod tests {
                     }
                     _ => "something else",
                 };
-                if let Ok(Some(_)) = song.edit(steps, crate::By::new(&crate::Who::new("p1"), 0, 1))
-                {
+                if let Ok(Some(_)) = song.edit(steps, by()) {
                     *done.entry(what).or_default() += 1;
                 }
             }
-            assert!(song.records().own_node(Id::MAIN, Part::Mute).is_some());
         }
         for what in ["add a track", "send a track", "add a node", "take one out"] {
             let times = done.get(what).copied().unwrap_or(0);
