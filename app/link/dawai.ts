@@ -222,7 +222,6 @@ export class Dawai {
     this.#ready = false;
     this.#places?.close();
     this.#places = undefined;
-    if (state === "other") return;
     if (this.#stopping) { this.#stopping = false; this.#lostAt = now; this.#tell({ state: "stopped" }); }
     if (this.#lostAt === undefined) {
       this.#lostAt = now;

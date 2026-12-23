@@ -49,7 +49,7 @@ export class Pretend {
   };
   #line(to: Hears, hear: (m: unknown) => void, set: (to: Hears | undefined) => void): Line {
     queueMicrotask(() => { if (this.down) return to.closed(); set(to); to.opened(); });
-    return { send: (text) => { if (!this.down && !this.deaf) hear(JSON.parse(text)); }, close: () => set(undefined) };
+    return { send: (text) => { if (!this.down && !this.deaf) hear(JSON.parse(text)); }, close: () => { set(undefined); queueMicrotask(() => to.closed()); } }; // as in a browser, closing it says so too
   }
 
   say(...all: FromDawai[]) { for (const m of all) this.#all?.heard(JSON.stringify(m)); }

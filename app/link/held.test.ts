@@ -92,6 +92,14 @@ test("removing takes along what's in it and what names it, and a refusal brings 
   assert.equal(held.changes().size, 0);
 });
 
+test("what has moved somewhere else stays when the place it was in is removed", () => {
+  const { held } = start();
+  held.change({ did: [{ set: "x33", field: "in", was: "c31", now: "c60" }] });
+  assert.deepEqual([held.naming("c31", "note").some((n) => n.id === "x33"), held.naming("c60", "note").some((n) => n.id === "x33")], [false, true]);
+  held.ask(1, [{ remove: "c31" }]);
+  assert.deepEqual([held.get("c31"), held.is("x33", "note")?.in], [undefined, "c60"]);
+});
+
 test("the same number again takes the place of what it asked: a drag shows only its newest", () => {
   const { held } = start();
   held.ask(1, [set(50)]);
