@@ -68,7 +68,7 @@ For example, two bars of a clip written again:
 
 ## A new sound
 
-Sounds are built from nodes, the way a modular synth is. `find` with `{"for": []}` lists them all, and with `{"for": ["kick", "notes"]}` it gives the settings of those two. Look a node up before you use it for the first time.
+Sounds are built from nodes, the way a modular synth is. `find` without `for` lists them all. It takes any words, several searches at once: `{"for": ["kick", "movement"]}`. A node's exact name gives its settings. Look a node up before you use it for the first time. Before you say that dawai doesn't have something, search for what it does and not only for its name.
 
 **First take apart what's asked for,** whatever it is:
 
@@ -95,19 +95,19 @@ Add the track, something that makes sound, and its notes in one edit. A new trac
 - **A sound is wide when left and right differ.** Sources that are only tuned apart both stay in the middle.
 - The reply gives the order sound goes in. Read it: is that what you meant?
 - **Use the names the reply gives.** No two parts of a track share a name. So a second `noise` on it, also one in another box, is called `Noise 2`, and `drums/noise` still means the first. Names of your own, such as `Hat noise`, keep them apart.
-- If the wrong thing was built, `undo` it, or `remove` the part and add another.
+- If the wrong thing was built, `undo` it, or `swap` the part for another of the same sort: what fits is kept, and the reply says what isn't.
 - A sampler or grains needs a recording. Use one the song has, or build the sound from other nodes.
 
 ### Drums, and other short sounds
 
 - **Give each drum a Notes box of its own.** Then each has its own level, and can move other things.
 - **For a drum that ends by itself, such as a `kick` or a recording, set the box's `until` to `The end`.** Otherwise a short note cuts it off after about 20 ms, however long the drum itself is set to ring.
-- **`noise` never ends by itself, and nor does a `saw`,** so `The end` does nothing for them, or for anything in the same box. To make them short, give the box a short `decay` with `sustain` at 0, and write notes at least as long as that decay.
+- **`noise`, `saw` and `tone` never end by themselves,** so `The end` does nothing for them, or for anything in the same box. To make them short, give the box a short `decay` with `sustain` at 0, and write notes at least as long as that decay.
 - For a drum with noise on top of a tone, use two boxes on the same note, one for each.
 - Outside a Notes box, `noise` sounds all the time.
 - For a drum that rings for long, also set `play` to `Mono`, so that hits don't pile up. Mono is for the whole box, so two drums in one would cut each other off.
 - **Every box plays every note on its track.** With several drums on one track, set `lowest` and `highest` of each box to its own note, such as both `C2` for one and both `D2` for the next.
-- **Slices of a recording work the same way.** In the sampler's `samples`, give each slice its own note as `lowest` and `highest`, with `follow` off. Leave `until` at `The end`. `Mono` lets each new slice cut off the last, as in a chopped break, and `Poly` lets them overlap. If a slice clicks at its end, set `until` to `Let go` and make its note a little shorter than the slice.
+- **Slices of a recording work the same way.** In the sampler's `samples`, give each slice its own note as `lowest` and `highest`, with `follow` off. Leave `until` at `The end`. `Mono` lets each new slice cut off the last, as in a chopped break, and `Poly` lets them overlap.
 
 ## Movement
 
@@ -116,7 +116,7 @@ A sound that never changes gets tiring. A control moves a setting, and does noth
 - **Round and round:** an `lfo` goes round in time with the song. A `free_lfo` goes at a speed of its own, in Hz. Both move a setting as far down as up.
 - For anything slower than a few seconds, take `lfo`. A `free_lfo` begins again each time the song starts or loops, so a very slow one never gets far.
 - **Once with each note:** an `envelope`, inside the Notes box. On a `tune` it bends the pitch, on a `cutoff` it opens the sound and closes it again, and on a source's `level` it shapes that source alone: `{"connect": "idea/envelope", "to": "idea/saw.tune", "by": "+12 st"}`. A `by` below 0 goes the other way.
-- **As fast as a tone:** where `find` says "A sound can move it", another source can move that setting. A small `by` does little, and a large one makes a new tone, often a harsh one. On a `cutoff` or a `level` that stays in tune, if both sources play the same pitch. A `level` also gets louder that way, and a `cutoff` can get duller: then try a `by` below 0. On a `tune`, a large `by` also makes the note too high, so keep that for sounds without a clear pitch. The reply says how to stop hearing that source by itself.
+- **As fast as a tone:** where `find` says "A sound can move it", another source can move that setting. A small `by` does little, and a large one makes a new tone, often a harsh one. On a `cutoff`, a `level`, a `phase` or a multiply's `amount` that stays in tune, if the two sources play the same pitch or are whole octaves apart. Most other distances blur the pitch. A `level` also gets louder that way, and a `cutoff` can get duller: then try a `by` below 0. On a `tune`, a large `by` also makes the note too high, so keep that for sounds without a clear pitch. The reply says how to stop hearing that source by itself.
 - **Along the song:** a `curve` says what a setting is from bar to bar: `{"curve": "idea/filter.cutoff", "are": "17|1 500 Hz\n25|1 3 kHz\n33|1 500 Hz"}`. Before its first point and after its last, the setting stays at that point's value, so begin and end where it was. To change a curve that's there, `look` at the setting first, and write all its points again.
 - For a sound that's only heard at some bars, use a track of its own, with clips only there.
 - Several controls can move one setting. They add up, so an envelope can open a filter on each note while an LFO moves it slowly.
