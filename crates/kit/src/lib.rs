@@ -13,6 +13,7 @@ mod macros;
 mod memory;
 mod mistakes;
 pub mod notes;
+mod passed;
 mod place;
 mod run;
 mod slide;
@@ -21,6 +22,7 @@ mod tries;
 mod wide;
 
 pub use memory::CountMemory;
+pub use passed::{Ago, Passed};
 pub use place::{Clock, Turning};
 pub use run::{Audio, Entries, Fast, Io, Node, Note, Steps, Switch, Value};
 pub use sound::{Bands, Edge, Filter, Line, Peaks, Reader, Saw, Sine, Square, Triangle};
