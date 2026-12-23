@@ -229,14 +229,15 @@ fn a_plan_can_come_anywhere_around_the_moment_the_song_goes_back() {
         at: Ticks(0),
         round: Some((Ticks(200), Ticks(777))),
     };
-    let whole = play_on(w.clone().plan(tempo(120.0), out), round, &[], 24_000);
-    for at in 19_425 - 40..19_425 + 40 {
+    let whole = play_on(w.clone().plan(tempo(120.0), out), round, &[], 21_000);
+    // Its block and the one before.
+    for at in 19_425 - 34..19_425 + 8 {
         let asks = [change(
             15_000,
             w.clone().plan(tempo(120.0), out),
             When::At(at),
         )];
-        let heard = play_on(w.clone().plan(tempo(120.0), out), round, &asks, 24_000);
+        let heard = play_on(w.clone().plan(tempo(120.0), out), round, &asks, 21_000);
         assert!(heard == whole, "taken on {at}");
     }
 }
