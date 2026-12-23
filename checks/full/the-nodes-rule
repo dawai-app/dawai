@@ -293,15 +293,34 @@ def side_by_side(groups):
     return wrong
 
 
-def built(group):
-    """Whether this group's folder has what's built from outside, from the same versions."""
-    lock = WORK.parent / str(group) / "Cargo.lock"
-    return (lock.parent / "target").is_dir() and lock.is_file() and lock.read_bytes() == (REAL / "Cargo.lock").read_bytes()
+def comes_from():
+    """What a folder's outside packages are built from: the versions, how they're built, and which Rust."""
+    files = [REAL / "Cargo.toml", REAL / "Cargo.lock", *sorted(REAL.glob("crates/*/Cargo.toml"))]
+    rust = subprocess.run(["rustc", "-vV"], capture_output=True, text=True, check=True).stdout
+    return "\n".join([rust, *(f"{file.relative_to(REAL)}\n{file.read_text()}" for file in files)])
+
+
+def ready(group):
+    """Where a group's folder says what it was built from. It's written only once a build has passed."""
+    return WORK.parent / f"{group}.built-from"
+
+
+def build(count):
+    """Gets every folder that isn't ready built, by running a test there that builds both sides."""
+    now = comes_from()
+    todo = [n for n in range(count) if not ready(n).is_file() or ready(n).read_text() != now]
+    for n in todo:
+        ready(n).unlink(missing_ok=True)
+    if side_by_side([["test_what_may_change"] if n in todo else [] for n in range(count)]):
+        return True
+    for n in todo:
+        ready(n).write_text(now)
+    return False
 
 
 count = max(1, min(3, int(os.environ.get("CHECK_JOBS", 3))))
-if sys.argv[1:] == ["--build"]:  # for checks/build: a test that builds both sides, in each folder that isn't ready
-    sys.exit(side_by_side([[] if built(n) else ["test_what_may_change"] for n in range(count)]))
+if sys.argv[1:] == ["--build"]:  # for checks/build
+    sys.exit(build(count))
 if GROUP or len(sys.argv) > 1:
     unittest.main()
 every = unittest.TestLoader().getTestCaseNames(Nodes)
