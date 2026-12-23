@@ -5,9 +5,15 @@
 In `./check quick`, only the tests that the change can reach: those of the crates it changes, and of every crate that uses
 one of them, in its tests too. Everything is still built as for all tests, because asking cargo for some crates can give
 outside packages other features, and build them again.
+
+cargo runs one test program after another, and most of them wait for one slow test. So cargo only builds them here, and
+they run a few at a time. The examples in the crates' own words are left to cargo.
 """
-import fnmatch, json, os, subprocess, sys, tempfile
+import fnmatch, json, os, re, signal, subprocess, sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+
+AT_ONCE = 3  # each runs its own tests side by side as well
 
 
 def reached(changed):
@@ -42,21 +48,50 @@ def reached(changed):
         found |= more
 
 
-command = ["cargo", "test", "--quiet", "--locked", "--workspace", *sys.argv[1:]]
+command = ["cargo", "test", "--locked", "--workspace"]
+if sys.argv[1:]:  # checks/build has this built first
+    os.execvp(command[0], [*command, "--quiet", *sys.argv[1:]])
 known = os.environ.get("CHANGED_FILES")  # ./check quick says which, when it knows
-only = reached(known.split("\n")) if known and not sys.argv[1:] else None
-if only is None:
-    os.execvp(command[0], command)
+only = reached(known.split("\n")) if known else None
 
-with tempfile.TemporaryDirectory() as folder:
-    ran = Path(folder, "ran")
-    ran.touch()
-    here = Path("checks/only").absolute()
-    runner = f"target.'cfg(all())'.runner=[{json.dumps(str(here / 'run'))}]"
-    tests = subprocess.run([*command, "--config", runner], env={**os.environ, "ONLY": " ".join(sorted(only)), "RAN": str(ran), "RUSTDOC": str(here / "rustdoc")})
-    missed = only - set(ran.read_text().split())
-if tests.returncode:
-    sys.exit(tests.returncode)
-if missed:
-    sys.exit(f"The tests of {', '.join(sorted(missed))} didn't run.")
-print(f"Note: tested only {', '.join(sorted(only))}: the crates this change can reach. ./check full tests all.")
+built = subprocess.run([*command, "--no-run", "--message-format=json-render-diagnostics"], stdout=subprocess.PIPE, text=True)
+if built.returncode:
+    sys.exit(built.returncode)
+programs = []
+for made in map(json.loads, filter(None, built.stdout.splitlines())):
+    if made["reason"] == "compiler-artifact" and made["executable"] and made["profile"]["test"]:
+        folder = Path(made["manifest_path"]).parent
+        crate = re.search(r'^name *= *"(.+?)"', (folder / "Cargo.toml").read_text(), re.M)[1]
+        if only is None or crate in only:
+            programs.append((f"{crate}, {os.path.relpath(made['target']['src_path'], folder)}", crate, [made["executable"], "--quiet"], folder))
+missed = (only or set()) - {crate for _, crate, _, _ in programs}
+if missed or not programs:
+    sys.exit(f"The tests of {', '.join(sorted(missed)) or 'every crate'} didn't run.")
+words = [*command, "--doc", "--quiet"]
+env = dict(os.environ)
+if only is not None:
+    env |= {"ONLY": " ".join(sorted(only)), "RUSTDOC": str(Path("checks/only/rustdoc").absolute())}
+
+
+def run(program):
+    name, crate, start, folder = program
+    # cargo tells a test program which crate it's of, and starts it in that crate's folder.
+    its = env if crate is None else {**os.environ, "CARGO_MANIFEST_DIR": str(folder), "CARGO_PKG_NAME": crate}
+    went = subprocess.run(start, cwd=folder, env=its, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+    if went.returncode < 0:
+        return f"was stopped by {signal.Signals(-went.returncode).name}", went.stdout
+    if went.returncode:
+        return f"ended with {went.returncode}", went.stdout
+    # One that ends by itself halfway says nothing, and nobody would notice.
+    return None if crate is None or "test result: ok." in went.stdout else "ended before its tests were done", went.stdout
+
+
+with ThreadPoolExecutor(AT_ONCE) as side_by_side:
+    everything = [("the examples in the crates' words", None, words, Path.cwd()), *programs]
+    went = list(zip((name for name, *_ in everything), side_by_side.map(run, everything)))
+if failed := [(name, why, said) for name, (why, said) in went if why]:
+    print(*[f"{name}:\n{said}" for name, _, said in failed], sep="\n")
+    sys.exit("\n".join(f"{name} {why}." for name, why, _ in failed))
+ran = sum(int(n) for _, (_, said) in went for n in re.findall(r"^test result: ok\. (\d+) passed", said, re.M))
+which = f"only {', '.join(sorted(only))}: the crates this change can reach. ./check full tests all" if only else "every crate"
+print(f"Note: tested {which}. {ran} tests passed, in {len(programs)} programs and the crates' words.")
