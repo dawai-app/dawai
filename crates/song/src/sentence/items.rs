@@ -31,6 +31,16 @@ pub(super) enum Item {
     Small(Small),
 }
 
+impl Item {
+    pub fn is_a_cable(&self) -> bool {
+        match self {
+            Item::Made(id) | Item::Gone(id) | Item::Field(id, _) => id.kind() == Kind::Cable,
+            Item::Moved(id) | Item::Rewired(id) | Item::Swapped(id) => id.kind() == Kind::Cable,
+            Item::Small(_) => false,
+        }
+    }
+}
+
 /// Notes in a clip, points in a curve, or entries in a list. A curve is told with its points.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Small {

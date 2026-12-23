@@ -13,6 +13,8 @@ use stage::Waiting;
 use std::cmp::Reverse;
 use time::Ticks;
 
+const FORGOTTEN: &str = "dawai has been started again since you last looked, and can't say what others changed \
+                         before that. Look at what you'll change in full before you change it.";
 /// How much of a reply what others changed can take, so that the song is always in it too.
 const FOR_CHANGES: usize = 3_000;
 /// The most characters for one change.
@@ -40,6 +42,20 @@ pub struct News {
     text: String,
     pub up_to: Option<u64>,
     pub is_whole: bool,
+    /// There's more that can't be told: what it had seen before dawai was started again wasn't kept.
+    forgotten: bool,
+}
+
+impl News {
+    /// What there is to say of it, if there's anything.
+    pub fn said(&self) -> Option<String> {
+        let some = !self.text.is_empty();
+        let changed =
+            some.then(|| format!("Changed by others since you last looked:\n{}", self.text));
+        let forgotten = self.forgotten.then(|| FORGOTTEN.to_string());
+        let said: Vec<String> = forgotten.into_iter().chain(changed).collect();
+        (!said.is_empty()).then(|| said.join("\n\n"))
+    }
 }
 
 pub fn news(room: &Room, seen: &Seen, me: &Who) -> News {
@@ -66,6 +82,7 @@ pub fn news(room: &Room, seen: &Seen, me: &Who) -> News {
         text: lines.join("\n"),
         up_to,
         is_whole: left == 0,
+        forgotten: seen.has_to_say_forgotten(),
     }
 }
 
@@ -105,11 +122,8 @@ pub fn outline(
     let head = head(room, reading, me).into_iter();
     let head: Vec<String> = head.map(|line| shortened(&line, ONE_LINE)).collect();
     let mut start = vec![head.join("\n")];
-    if !news.text.is_empty() {
-        start.push(format!(
-            "Changed by others since you last looked:\n{}",
-            news.text
-        ));
+    if let Some(said) = news.said() {
+        start.push(said);
     } else if !is_first {
         start.push("Nobody else has changed anything since you last looked.".into());
     }

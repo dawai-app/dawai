@@ -1,4 +1,4 @@
-//! Small songs for tests, one for each number, until songs can be opened (#326).
+//! Small songs for tests, one for each number. Nobody saves them.
 use song::random::Dice;
 use song::{By, Id, Kind, Part, Song, Step, Value, Who};
 use time::Ticks;
