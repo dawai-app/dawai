@@ -1,7 +1,8 @@
 //! How much one core can play. `cargo run --release -p engine --example speed`
 use engine::*;
-use kit::describe::find;
+use kit::describe::{Unit, find};
 use nodes as _;
+use std::sync::Arc;
 use std::time::Instant;
 use time::*;
 
@@ -24,6 +25,20 @@ mod hum {
     }
 }
 
+fn time(bpm: f64) -> TimeMap {
+    let signature = SignatureChange {
+        at: Ticks(0),
+        top: 4,
+        bottom: 4,
+    };
+    let tempo = TempoChange {
+        at: Ticks(0),
+        bpm,
+        glides: false,
+    };
+    TimeMap::new(&[signature], &[tempo]).expect("it's a good map")
+}
+
 /// Tracks like a song's: a sound, in, a compressor that the first track triggers, mute, level and out. An LFO moves the
 /// compressor and a curve moves the level.
 fn plan(tracks: u64) -> Plan {
@@ -36,6 +51,7 @@ fn plan(tracks: u64) -> Plan {
     let node = |id, is| plan::Node::new(NodeId(id), find(is).expect("it's in the program"));
     let mut all = vec![Track {
         nodes: vec![node(1, "in"), node(2, "out")],
+        plays: vec![],
     }];
     cable(1, 2, Goes::Sound);
     for track in 1..=tracks {
@@ -47,9 +63,15 @@ fn plan(tracks: u64) -> Plan {
             value: -(beat as f32 % 7.0),
             then: Then::Line,
         });
-        let points = points.collect();
-        nodes[4].set = vec![("level", Set::Curve(Curve { points }))];
-        all.push(Track { nodes });
+        let curve = Curve {
+            points: points.collect(),
+            patterns: vec![],
+        };
+        nodes[4].set = vec![("level", Set::Curve(curve))];
+        all.push(Track {
+            nodes,
+            plays: vec![],
+        });
         for i in 0..5 {
             cable(first + i, first + i + 1, Goes::Sound);
         }
@@ -57,43 +79,194 @@ fn plan(tracks: u64) -> Plan {
         cable(first + 6, first + 2, Goes::Setting("threshold", 6.0));
         cable(first + 5, 1, Goes::Sound);
     }
-    let signature = SignatureChange {
-        at: Ticks(0),
-        top: 4,
-        bottom: 4,
-    };
-    let tempo = TempoChange {
-        at: Ticks(0),
-        bpm: 133.7,
-        glides: false,
-    };
     Plan {
-        time: TimeMap::new(&[signature], &[tempo]).expect("it's a good map"),
+        time: time(133.7),
         tracks: all,
         cables,
         heard: NodeId(2),
     }
 }
 
+/// A Notes box with a saw through a filter that an envelope opens, and this many notes held. `more` begins eight new ones
+/// every 5 ms, so that all of the spare voices are always fading.
+fn voices(count: usize, more: bool) -> Plan {
+    let node = |id, is| plan::Node::new(NodeId(id), find(is).expect("it's in the program"));
+    let mut notes = node(1, "notes");
+    let still = Set::Still;
+    notes.set = vec![("voices", still(count as f32)), ("sustain", still(100.0))];
+    notes.holds = vec![node(2, "saw"), node(3, "filter"), node(4, "envelope")];
+    let cable = |id, from, to, into| Cable {
+        id: CableId(id),
+        from: NodeId(from),
+        to: NodeId(to),
+        into,
+    };
+    let note = |i: usize, at: i64| Note {
+        at: Ticks(at),
+        long: Ticks(1 << 30),
+        key: 36 + (i % 60) as u8,
+        velocity: 100,
+    };
+    let mut all: Vec<_> = (0..count).map(|i| note(i, 0)).collect();
+    if more {
+        // At 120 beats a minute, 10 ticks are 5.2 ms.
+        all.extend((0..60_000).map(|i| note(count + i, (1 + i as i64 / 8) * 10)));
+    }
+    let plays = Pattern {
+        from: Ticks(0),
+        to: None,
+        round: Ticks(1 << 40),
+        into: Ticks(0),
+        notes: all.into(),
+    };
+    Plan {
+        time: time(120.0),
+        tracks: vec![Track {
+            nodes: vec![notes],
+            plays: vec![plays],
+        }],
+        cables: vec![
+            cable(1, 2, 3, Goes::Sound),
+            cable(2, 3, 1, Goes::Sound),
+            cable(3, 4, 3, Goes::Setting("cutoff", 30.0)),
+        ],
+        heard: NodeId(1),
+    }
+}
+
+/// Where the drum track goes round. It's a whole number of blocks at 120 beats a minute.
+const ROUND: (i64, i64) = (960, 960 + 768);
+
+/// A drum track: 16 samplers, each in a box of its own for one key, in four choke groups. 48 hits on 16 ticks are still
+/// held where the loop begins, so they all begin again in the block where it goes round.
+fn drums() -> Plan {
+    let node = |id, is| plan::Node::new(NodeId(id), find(is).expect("it's in the program"));
+    let mut cables = vec![];
+    let mut cable = |from, to| {
+        let id = CableId(cables.len() as u64);
+        let (from, to) = (NodeId(from), NodeId(to));
+        let into = Goes::Sound;
+        cables.push(Cable { id, from, to, into });
+    };
+    let audio = Arc::new(kit::Audio {
+        rate: 48_000.0,
+        root: 60.0,
+        beats: None,
+        loops: None,
+        sound: vec![[0.1; 2]; 96_000].into(),
+    });
+    let mut nodes = vec![node(1, "in")];
+    for drum in 0..16 {
+        let (notes, sampler) = (10 + drum * 2, 11 + drum * 2);
+        let key = 36.0 + drum as f32;
+        let mut plays = node(sampler, "sampler");
+        let each = plays.is.list.as_ref().expect("it has recordings").each;
+        let values = each.iter().map(|s| match s.unit {
+            Unit::Sample => EntryValue::Sample(Some(audio.clone())),
+            _ => EntryValue::Number(s.start),
+        });
+        let values = values.collect();
+        plays.list = vec![Entry { id: 1, values }];
+        let mut holds = node(notes, "notes");
+        holds.set = vec![("lowest", Set::Still(key)), ("highest", Set::Still(key))];
+        let group = EntryValue::Number((1 + drum / 4) as f32);
+        let values = vec![
+            EntryValue::Text("Drum".into()),
+            EntryValue::Number(key),
+            group,
+        ];
+        holds.list = vec![Entry { id: 1, values }];
+        holds.holds = vec![plays];
+        nodes.push(holds);
+        cable(sampler, notes);
+        cable(notes, 1);
+    }
+    let hits = (0..48).map(|i| Note {
+        at: Ticks(i / 3 * 60),
+        long: Ticks(4_000),
+        key: 36 + (i % 16) as u8,
+        velocity: 100,
+    });
+    Plan {
+        time: time(120.0),
+        tracks: vec![Track {
+            nodes,
+            plays: vec![Pattern {
+                from: Ticks(0),
+                to: None,
+                round: Ticks(1 << 40),
+                into: Ticks(0),
+                notes: hits.collect(),
+            }],
+        }],
+        cables,
+        heard: NodeId(1),
+    }
+}
+
+/// The slowest block of every time round, in milliseconds: the best of them, the middle one and the worst.
+fn slowest(plan: Plan, rounds: usize) -> Result<[f64; 3], String> {
+    let start = Start {
+        at: Ticks(ROUND.0),
+        round: Some((Ticks(ROUND.0), Ticks(ROUND.1))),
+    };
+    let (mut player, _remote) = Player::new(Ready::new(plan, 48_000)?, start)?;
+    // At 120 beats a minute a tick is 25 samples.
+    let blocks = (ROUND.1 - ROUND.0) * 25 / 32;
+    let mut sound = [[0.0; 2]; 32];
+    let each = (0..rounds).map(|_| {
+        let block = (0..blocks).map(|_| {
+            let began = Instant::now();
+            player.fill(&mut sound);
+            began.elapsed().as_secs_f64() * 1_000.0
+        });
+        block.fold(0.0, f64::max)
+    });
+    let mut each: Vec<_> = each.collect();
+    each.sort_by(f64::total_cmp);
+    Ok([each[0], each[rounds / 2], each[rounds - 1]])
+}
+
+/// How much of a core this takes, in the best of so many seconds: the one that other programs disturbed least.
+fn cost(plan: Plan, seconds: usize) -> Result<f64, String> {
+    let ready = Ready::new(plan, 48_000)?;
+    let mut best = f64::MAX;
+    let (mut player, _remote) = Player::new(ready, Start::at(Ticks(0)))?;
+    let mut second = vec![[0.0; 2]; 48_000];
+    for _ in 0..seconds {
+        let began = Instant::now();
+        player.fill(&mut second);
+        best = best.min(began.elapsed().as_secs_f64());
+    }
+    Ok(best)
+}
+
 fn main() -> Result<(), String> {
+    let [best, middle, worst] = slowest(drums(), 200)?;
+    println!(
+        "The block where a drum track goes round, 48 hits held: {best:.3} ms at best, {middle:.3} in the middle, {worst:.3} at \
+         worst. A block lasts 0.667 ms."
+    );
     let seconds = 20;
     for tracks in [1, 10, 30, 100] {
-        let ready = Ready::new(plan(tracks), 48_000)?;
-        let mut best = f64::MAX;
-        let (mut player, _remote) = Player::new(ready, Start::at(Ticks(0)))?;
-        let mut second = vec![[0.0; 2]; 48_000];
-        // The best second is the one that other programs disturbed least.
-        for _ in 0..seconds {
-            let began = Instant::now();
-            player.fill(&mut second);
-            best = best.min(began.elapsed().as_secs_f64());
-        }
+        let best = cost(plan(tracks), seconds)?;
         let nodes = (tracks * 7 + 2) as f64;
         println!(
             "{tracks} tracks: {:.2} % of a core, so one core plays {:.0}. {:.0} ns a block for each node",
             best * 100.0,
             tracks as f64 / best,
             best / 1_500.0 / nodes * 1e9,
+        );
+    }
+    for count in [1, 8, 64] {
+        let (held, more) = (
+            cost(voices(count, false), 5)?,
+            cost(voices(count, true), 5)?,
+        );
+        println!(
+            "{count} voices held: {:.2} % of a core. With all eight spare ones fading too: {:.2} %",
+            held * 100.0,
+            more * 100.0,
         );
     }
     Ok(())

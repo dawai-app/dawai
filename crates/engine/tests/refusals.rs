@@ -85,6 +85,28 @@ fn settings_and_lists_are_checked() {
         });
         assert!(said.contains(words), "{said}");
     }
+    let one: &[_] = &[(0, 1.0)];
+    let patterns: [(&[Around], &str); 6] = [
+        (&[(0, None, 9, 0, &[])], "empty curve"),
+        (&[(0, None, 9, 0, &[(0, 99.0)])], "cycle goes from"),
+        (
+            &[(9, Some(9), 9, 0, one)],
+            "from tick 9 on that ends before it begins",
+        ),
+        (&[(0, None, 0, 0, one)], "go round in 1 tick or more"),
+        (&[(0, None, 9, -1, one)], "can't begin before its start"),
+        (
+            &[(0, Some(9), 9, 0, one), (8, None, 9, 0, one)],
+            "goes on after the next one begins",
+        ),
+    ];
+    for (patterns, words) in patterns {
+        let said = refused(|w| {
+            w.node("lfo", &[("cycle", around(1.0, Then::Hold, patterns))]);
+            w.node("in", &[])
+        });
+        assert!(said.contains(words), "{said}");
+    }
     let said = refused(|w| {
         let list = w.node("test_list", &[]);
         let values = vec![EntryValue::Number(1.0)];
@@ -111,4 +133,54 @@ fn a_rate_no_device_has_is_refused() {
     let mut w = Write::default();
     let tone = w.node("test_tone", &[]);
     assert!(Ready::new(w.plan(tempo(120.0), tone), 0).is_err());
+}
+
+#[test]
+fn a_notes_box_says_what_cannot_go_in_it() {
+    let said = refused(|w| {
+        let notes = w.notes_box(&[]);
+        w.inside(notes, "limiter", &[]);
+        notes
+    });
+    assert_eq!(said, "Limiter (node 2) can't go inside a Notes box");
+    let said = refused(|w| {
+        let level = w.node("level", &[]);
+        w.inside(level, "saw", &[]);
+        level
+    });
+    assert_eq!(said, "Level (node 1) can't hold other nodes");
+    let said = refused(|w| {
+        let notes = w.notes_box(&[]);
+        let (saw, out) = (w.inside(notes, "saw", &[]), w.node("out", &[]));
+        w.chain(&[saw, out]);
+        out
+    });
+    assert!(said.contains("can only leave through that box"), "{said}");
+    let said = refused(|w| {
+        let notes = w.notes_box(&[]);
+        w.inside(notes, "saw", &[])
+    });
+    assert!(said.contains("hear the box instead"), "{said}");
+    // What leaves a box can't come back into it.
+    let said = refused(|w| {
+        let notes = w.notes_box(&[]);
+        let (saw, lfo) = (w.inside(notes, "saw", &[]), w.inside(notes, "lfo", &[]));
+        let knob = w.node("macro", &[]);
+        w.chain(&[saw, notes]);
+        w.cable(lfo, knob, Goes::Setting("value", 10.0));
+        w.cable(knob, saw, Goes::Setting("level", 1.0));
+        notes
+    });
+    let round = "Notes box (node 1) > Macro (node 4) > Notes box (node 1)";
+    assert!(said.ends_with(round), "{said}");
+    let said = refused(|w| {
+        let notes = w.notes_box(&[]);
+        let lfo = w.inside(notes, "lfo", &[]);
+        w.cable(lfo, notes, Goes::Setting("glide", 2.0));
+        notes
+    });
+    assert!(
+        said.ends_with("Notes box (node 1) > Notes box (node 1)"),
+        "{said}"
+    );
 }

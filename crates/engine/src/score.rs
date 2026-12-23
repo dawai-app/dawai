@@ -1,0 +1,264 @@
+//! Which notes begin in a block, and on which samples. Every note is found from where the song is, so none is lost
+//! between two blocks or played twice, however long a loop has gone round.
+use crate::place::{Place, Stretch};
+use crate::plan::{Note, Pattern};
+use kit::engine::mix;
+use time::{TICKS_PER_QUARTER, Ticks, TimeMap};
+
+#[cfg(test)]
+mod tests;
+
+/// The notes of one track.
+#[derive(Default)]
+pub(crate) struct Score {
+    patterns: Vec<Pattern>,
+    /// How long the longest note of each pattern is, so that one that's already sounding is found without going back to
+    /// the start.
+    longest: Vec<Ticks>,
+}
+
+/// What happens to notes in a block, in order.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Event {
+    /// The song goes back at this sample, or has stopped. Every note is let go.
+    Back(usize),
+    Begins(Begins),
+}
+
+/// A note that begins to sound.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Begins {
+    pub note: Note,
+    /// The sample of the block.
+    pub sample: usize,
+    /// The sample it's let go on, counted from the start of the block.
+    pub ends: i64,
+    /// The running tick it's written to begin on. With its key, that says which note it is.
+    pub written: Ticks,
+    /// How many beats of it have gone by already, when the song starts partway through it.
+    pub gone: f64,
+    /// The same in seconds.
+    pub since: f64,
+    /// Where its random numbers come from: its key, and where in the song it's written. So a clip that's cut in
+    /// two sounds as it did.
+    pub seed: u32,
+}
+
+impl Score {
+    pub fn new(patterns: Vec<Pattern>) -> Result<Score, String> {
+        for (i, pattern) in patterns.iter().enumerate() {
+            check(pattern, patterns.get(i + 1))?;
+        }
+        let longest = |pattern: &Pattern| {
+            pattern
+                .notes
+                .iter()
+                .map(|n| n.long)
+                .max()
+                .unwrap_or_default()
+        };
+        Ok(Score {
+            longest: patterns.iter().map(longest).collect(),
+            patterns,
+        })
+    }
+
+    /// Everything that happens in a block.
+    pub fn block(&self, place: &Place, time: &TimeMap, rate: f64, mut take: impl FnMut(Event)) {
+        if place.stands {
+            take(Event::Back(0));
+        }
+        for (i, s) in place.stretches().iter().enumerate() {
+            if s.jumped_from.is_some() {
+                take(Event::Back(s.first));
+            }
+            let mut begins = |played: Played| {
+                take(Event::Begins(played.in_block(s, time, rate)));
+            };
+            // Nothing before it is still sounding.
+            let afresh = s.jumped_from.is_some() || (i == 0 && place.starts.is_some());
+            if afresh {
+                self.sounding(s.ticks.0, &mut begins);
+            }
+            self.begin(s.ticks, afresh, &mut begins);
+        }
+    }
+
+    /// The notes that are held at this tick and began before it.
+    fn sounding(&self, at: Ticks, take: &mut impl FnMut(Played)) {
+        let i = self
+            .patterns
+            .partition_point(|pattern| pattern.to_or_never() <= at);
+        // One that begins right here is found with the notes that do.
+        if (self.patterns.get(i)).is_some_and(|pattern| pattern.from < at) {
+            self.held(i, at, take);
+        }
+    }
+
+    /// The notes of the pattern `i` that are held at this tick and began before it.
+    fn held(&self, i: usize, at: Ticks, take: &mut impl FnMut(Played)) {
+        self.on(i, at, &mut |played| {
+            if played.written < at {
+                take(self.goes_on(i, played));
+            }
+        });
+    }
+
+    /// A note that's held to the very end of its pattern goes on where the next one follows straight on and has the same
+    /// note. So nobody hears that a clip was cut in two.
+    fn goes_on(&self, mut i: usize, mut played: Played) -> Played {
+        while self.follows(i + 1) && self.patterns[i + 1].from == played.ends {
+            i += 1;
+            let Some(ends) = self.same(i, played.ends, &played) else {
+                break;
+            };
+            played.ends = ends;
+        }
+        played
+    }
+
+    /// Whether the pattern `i` begins right where the one before it ends.
+    fn follows(&self, i: usize) -> bool {
+        let before = i.checked_sub(1).and_then(|before| self.patterns[before].to);
+        before.is_some() && self.patterns.get(i).map(|pattern| pattern.from) == before
+    }
+
+    /// When this note ends in the pattern `i`, if it's on there at this tick.
+    fn same(&self, i: usize, at: Ticks, played: &Played) -> Option<Ticks> {
+        let pattern = &self.patterns[i];
+        let (round, _) = pattern.round_at(at);
+        // Straight to where it's written, because a clip can have thousands of notes and be cut in hundreds of pieces.
+        let written = Ticks(played.written.0 - pattern.began(round));
+        let first = pattern.notes.partition_point(|n| n.at < written);
+        let there = pattern.notes[first..]
+            .iter()
+            .take_while(|n| n.at == written);
+        let same = there.filter(|n| n.key == played.note.key);
+        let ends = same.map(|n| Played::new(pattern, round, *n, Some(at)).ends);
+        ends.filter(|ends| *ends > at).last()
+    }
+
+    /// The notes of the pattern `i` that are on at this tick, also those that begin on it. Each ends with its pattern.
+    fn on(&self, i: usize, at: Ticks, take: &mut impl FnMut(Played)) {
+        let (pattern, longest) = (&self.patterns[i], self.longest[i]);
+        let (round, into) = pattern.round_at(at);
+        let first = (pattern.notes).partition_point(|n| n.at.0 <= into - longest.0);
+        for note in pattern.notes[first..].iter().take_while(|n| n.at.0 <= into) {
+            let played = Played::new(pattern, round, *note, Some(at));
+            if played.ends > at {
+                take(played);
+            }
+        }
+    }
+
+    /// The notes that begin from one tick to before another. `afresh`: nothing from before the first is still held.
+    fn begin(&self, (start, end): (Ticks, Ticks), afresh: bool, take: &mut impl FnMut(Played)) {
+        let first = self.patterns.partition_point(|p| p.to_or_never() <= start);
+        for (i, pattern) in self.patterns.iter().enumerate().skip(first) {
+            if pattern.from >= end {
+                break;
+            }
+            if pattern.from >= start {
+                // One that the pattern before held right up to here is still sounding.
+                let goes_on = self.follows(i) && !(afresh && pattern.from == start);
+                let last = Ticks(pattern.from.0 - 1);
+                self.held(i, pattern.from, &mut |played| {
+                    if !goes_on || self.same(i - 1, last, &played).is_none() {
+                        take(played);
+                    }
+                });
+            }
+            let into = |tick: Ticks| tick.0 - pattern.from.0 + pattern.into.0;
+            let from = into(start.max(pattern.from));
+            let to = into(end.min(pattern.to_or_never()));
+            let mut round = from.div_euclid(pattern.round.0);
+            while round * pattern.round.0 < to {
+                let began = round * pattern.round.0;
+                let (from, to) = (from - began, (to - began).min(pattern.round.0));
+                let first = pattern.notes.partition_point(|n| n.at.0 < from);
+                for note in pattern.notes[first..].iter().take_while(|n| n.at.0 < to) {
+                    take(self.goes_on(i, Played::new(pattern, round, *note, None)));
+                }
+                round += 1;
+            }
+        }
+    }
+}
+
+/// A note in one time round, by the song's ticks.
+struct Played {
+    note: Note,
+    /// Where it's written, and where it starts to sound. They differ only when the song starts partway through it.
+    written: Ticks,
+    from: Ticks,
+    ends: Ticks,
+}
+
+impl Played {
+    fn new(pattern: &Pattern, round: i64, note: Note, from: Option<Ticks>) -> Self {
+        let began = pattern.began(round);
+        let written = Ticks(began + note.at.0);
+        let ends = (written.0.saturating_add(note.long.0)).min(began + pattern.round.0);
+        Played {
+            note,
+            written,
+            from: from.unwrap_or(written),
+            ends: Ticks(ends).min(pattern.to_or_never()),
+        }
+    }
+
+    fn in_block(&self, s: &Stretch, time: &TimeMap, rate: f64) -> Begins {
+        let at = self.written.0;
+        let seed = [self.note.key as u32, at as u32, (at >> 32) as u32];
+        Begins {
+            note: self.note,
+            sample: s.sample_of(self.from, time, rate),
+            ends: s.sample_past(self.ends, time, rate),
+            written: Ticks(self.written.0 + s.running),
+            gone: (self.from.0 - self.written.0) as f64 / TICKS_PER_QUARTER as f64,
+            since: time.seconds(self.from).0 - time.seconds(self.written).0,
+            seed: seed.into_iter().fold(0, mix),
+        }
+    }
+}
+
+impl Pattern {
+    fn to_or_never(&self) -> Ticks {
+        self.to.unwrap_or(Ticks(i64::MAX))
+    }
+
+    /// Which time round it is at this tick, and how many ticks into it.
+    fn round_at(&self, at: Ticks) -> (i64, i64) {
+        let into = at.0 - self.from.0 + self.into.0;
+        (into.div_euclid(self.round.0), into.rem_euclid(self.round.0))
+    }
+
+    /// The tick this time round begins on, by the song's ticks.
+    fn began(&self, round: i64) -> i64 {
+        self.from.0 - self.into.0 + round * self.round.0
+    }
+}
+
+fn check(pattern: &Pattern, next: Option<&Pattern>) -> Result<(), String> {
+    let from = pattern.from.0;
+    let wrong = |what: &str| Err(format!("the notes from tick {from} on {what}"));
+    if pattern.to.is_some_and(|to| to <= pattern.from) {
+        return wrong("end before they begin");
+    }
+    if next.is_some_and(|next| next.from < pattern.to_or_never()) {
+        return wrong("go on after the next ones begin");
+    }
+    if pattern.round.0 < 1 || pattern.into.0 < 0 {
+        return wrong("have to go round in 1 tick or more, and can't begin before their start");
+    }
+    if pattern.notes.windows(2).any(|n| n[0].at > n[1].at) {
+        return wrong("aren't in order");
+    }
+    for note in pattern.notes.iter() {
+        let fits = note.at.0 >= 0 && note.long.0 > 0;
+        if !fits || note.key > 127 || !(1..=127).contains(&note.velocity) {
+            return wrong(&format!("have one that can't be played: {note:?}"));
+        }
+    }
+    Ok(())
+}

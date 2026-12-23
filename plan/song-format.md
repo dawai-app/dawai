@@ -81,7 +81,7 @@ The same rules check edits, undo, opened files and the copy that's sounding:
 - A cable from inside a Notes box can move something outside: it follows the newest note. Sound leaves only through the box. Nodes marked "once" can't go inside.
 - A sample can't be removed while something uses it. The message says what.
 
-Some things are allowed but reported: notes beyond the end of a clip's loop, points beyond it on a clip's curve, and a track that goes nowhere.
+Some things are allowed but reported: notes beyond the end of a clip's loop, points beyond it on a clip's curve, and a track that goes nowhere. A line towards a point beyond the loop's end goes on towards it, and is cut off where the loop ends.
 
 ## One kind of change
 
