@@ -1,28 +1,33 @@
 // The whole window: the frame, one of the three views in it, and the keys that work everywhere.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useFrame } from "../look/index.ts";
+import { Notices, useFrame } from "../look/index.ts";
 import { position } from "./bars.ts";
 import { AgentsPanel, Frame, Macros, Road, SoundTrouble, TopBar, changeRow, type Panel } from "./frame.tsx";
-import type { Act, Now, Song, Tab, Trouble, View } from "./model.ts";
+import type { Act, Chosen, Now, Said, Song, Tab, Trouble, View } from "./model.ts";
 import { ClipsView, SongView, SoundView } from "./views.tsx";
 import "./views.css";
 
 const NOTHING = () => {};
 
-export function Window({ trouble, first = {}, ...live }: {
+export function Window({ trouble, said = [], onSaid = NOTHING, first = {}, ...live }: {
   song: Song;
   now: Now;
   act: Act;
   trouble?: Trouble; // the song stays, to look at, as if at rest
+  said?: Said[]; // the notices at the bottom, oldest first
+  onSaid?: (id: string) => void; // it's over: take that one away
   first?: { view?: View; selected?: string; tab?: Tab; open?: string; showing?: () => [number, number] }; // where it starts. `showing`: the beats Song shows, until it can be zoomed (#151)
 }) {
   const [view, setView] = useState<View>(first.view ?? "Song"), [tab, setTab] = useState<Tab>(first.tab ?? "Notes");
   const [selected, select] = useState(first.selected), [open, setOpen] = useState(first.open), [slot, setSlot] = useState(0);
+  const [box, setBox] = useState<Chosen>(), [tall, setTall] = useState<number>();
   const [panel, setPanel] = useState<Panel>("Agents"), [wanted, want] = useState<{ change: string }>();
   // Runs once the Agents panel is showing.
   useEffect(() => {
     if (wanted) document.getElementById(changeRow(wanted.change))?.focus({ focusVisible: true } as FocusOptions);
   }, [wanted]);
+  const [changing, change] = useState(false); // how much was kept
+  useEffect(() => { if (trouble) change(false); }, [trouble]); // its button is gone
   const macros = useRef(new Map<string, HTMLElement | null>());
   const macroAt = useCallback((id: string) => macros.current.get(id), []);
 
@@ -87,13 +92,14 @@ export function Window({ trouble, first = {}, ...live }: {
     };
   }, [act, selected, trouble]);
 
-  const shared = { song, now, act, selected, onSelect: select, tab, onTab: setTab };
+  const shared = { song, now, act, selected, onSelect: select, tab, onTab: setTab, box, onBox: setBox, tall: { tall, onTall: setTall } };
   return (
     <Frame
-      top={<TopBar song={song} now={now} view={view} act={act} off={!!trouble} onView={setView} />}
+      top={<TopBar song={song} now={now} view={view} act={act} off={!!trouble} onView={setView} changing={changing} onChanging={change} />}
       macros={<Macros song={song} act={act} knobs={(id, e) => macros.current.set(id, e)} />}
       road={trouble ? <SoundTrouble trouble={trouble} act={act} /> : <Road song={song} now={now} onOpen={(change) => { setPanel("Agents"); want({ change }); }} />}
       side={<AgentsPanel song={song} act={act} />}
+      notices={<Notices onGone={onSaid} messages={said.map((m) => ({ ...m, actions: [...(m.actions ?? []), ...(m.kept && !trouble ? [{ name: "Change", label: "Change how much was kept", onPress: () => { onSaid(m.id); change(true); } }] : [])] }))} />}
       panel={panel}
       onPanel={setPanel}
       off={!!trouble}

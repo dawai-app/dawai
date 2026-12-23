@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode, type KeyboardEvent, type MouseEvent } from "react";
 import { useArrows } from "./arrows.ts";
 
 /** Spread it on a part of the window that can be read but not used for now. Say why nearby. */
@@ -60,17 +60,18 @@ export function Choices<T extends string>({ label, options, value, keys, tabs, o
 }
 
 /** One of many. It's the Mac's own menu, so it works as every other one does. */
-export function Menu<T extends string>({ label, options, value, disabled, onChoose }: {
+export function Menu<T extends string>({ label, options, value, small, disabled, onChoose }: {
   label: string;
-  options: readonly T[];
+  options: readonly (T | { name: T; not: string })[]; // `not`: why it can't be chosen, such as "would make a loop"
   value: T;
+  small?: boolean; // in a heading. It gives way: a long choice ends in "…"
   disabled?: boolean;
   onChoose: (value: T) => void;
 }) {
   return (
-    <span className="menu">
+    <span className={"menu" + (small ? " small" : "")}>
       <select aria-label={label} value={value} disabled={disabled} onChange={(e) => onChoose(e.target.value as T)}>
-        {options.map((o) => <option key={o}>{o}</option>)}
+        {options.map((o) => (typeof o === "string" ? <option key={o}>{o}</option> : <option key={o.name} value={o.name} disabled>{`${o.name} (${o.not})`}</option>))}
       </select>
     </span>
   );
@@ -104,12 +105,12 @@ export function Field({ label, value, unit, placeholder, problem, search, hideLa
 }
 
 /** Text to copy into another app. */
-export function CopyBox({ label, text }: { label: string; text: string }) {
+export function CopyBox({ label, text, copies = text }: { label: string; text: string; copies?: string }) { // `copies`: when it isn't what's shown, such as a key shown as dots
   const [copied, setCopied] = useState(false);
   return (
     <div className="copybox">
       <code tabIndex={0} aria-label={label}>{text}</code>
-      <Button small onPress={() => void navigator.clipboard.writeText(text).then(() => setCopied(true))}>{copied ? "Copied" : "Copy"}</Button>
+      <Button small onPress={() => void navigator.clipboard.writeText(copies).then(() => setCopied(true))}>{copied ? "Copied" : "Copy"}</Button>
     </div>
   );
 }
@@ -144,6 +145,20 @@ export function Popover({ button, label, kind, small, item, hint, children }: {
       </div>
     </>
   );
+}
+
+/** The same panel under something that's already there, for when another thing opens it. Show it while it's wanted. */
+export function PanelUnder({ under, label, onClose, children }: { under: HTMLElement; label: string; onClose: () => void; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const panel = ref.current!;
+    (panel.showPopover as (o: { source: HTMLElement }) => void)({ source: under }); // so it's placed by it
+    panel.querySelector<HTMLElement>("input, select, button, [tabindex]")?.focus();
+    return () => {
+      if (document.activeElement === document.body) under.focus();
+    };
+  }, [under]);
+  return <div ref={ref} className="popover" popover="auto" role="dialog" aria-label={label} onToggle={(e) => e.newState === "closed" && e.target === e.currentTarget && onClose()}>{children}</div>;
 }
 
 export interface MenuItem { name: string; keys?: string; ticked?: boolean; disabled?: boolean; heading?: string; onPress: () => void }
@@ -203,16 +218,58 @@ export function ActionsAt({ at, label, items, onClose }: { at: { x: number; y: n
   );
 }
 
-/** A name being changed where it stands. Enter or a click elsewhere keeps it, Escape doesn't. */
-export function Rename({ label, name, onDone }: { label: string; name: string; onDone: (name: string | undefined) => void }) {
-  const [text, setText] = useState(name), left = useRef(false);
-  const leave = (keep: boolean) => {
+/** What was pressed, as a menu writes it: "⌘R", "⌥↩", "⌫". */
+export function keyName(e: { key: string; code: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean }) {
+  const key = { Enter: "↩", Backspace: "⌫", Delete: "⌫", ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→" }[e.key] ?? (e.altKey ? e.code.replace(/^(Key|Digit)/, "") : e.key.toUpperCase());
+  return (e.altKey ? "⌥" : "") + (e.shiftKey ? "⇧" : "") + (e.metaKey || e.ctrlKey ? "⌘" : "") + key;
+}
+
+/** Right-click or Cmd+Enter opens these. Spread `props` on the thing, and put `menu` beside it. While the thing has the
+ *  keyboard, the keys its menu shows work without opening it. */
+export function useMenu(label: string, items: MenuItem[] | undefined) {
+  const [at, open] = useState<{ x: number; y: number }>();
+  const props = items && {
+    onContextMenu: (e: MouseEvent) => {
+      e.preventDefault();
+      open({ x: e.clientX, y: e.clientY });
+    },
+    onKeyDownCapture: (e: KeyboardEvent<HTMLElement>) => {
+      const does = items.find((m) => m.keys === keyName(e) && !m.disabled), opens = keyName(e) === "⌘↩";
+      if (!does && !opens) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (does) return void (e.repeat || does.onPress());
+      const r = e.currentTarget.getBoundingClientRect();
+      open({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
+    },
+  };
+  return { props, menu: at && items && <ActionsAt at={at} label={label} items={items} onClose={() => open(undefined)} /> };
+}
+
+/** A name being changed where it stands. Enter or a click elsewhere keeps it, Escape doesn't. When `onDone` answers with
+ *  what's wrong, that's said under it and it stays open: a click elsewhere then leaves the old name. */
+export function Rename({ label, name, onDone }: { label: string; name: string; onDone: (name: string | undefined) => string | void }) {
+  const [text, setText] = useState(name), [problem, setProblem] = useState<string>(), left = useRef(false), box = useRef<HTMLSpanElement>(null), [from] = useState(() => document.activeElement);
+  const leave = (to?: string, byKey?: boolean) => {
     if (left.current) return;
     left.current = true;
-    onDone(keep && text.trim() ? text.trim() : undefined);
+    const wrong = onDone(to?.trim() || undefined);
+    left.current = !wrong;
+    setProblem(wrong || undefined);
+    if (wrong && !byKey) requestAnimationFrame(() => box.current?.querySelector("input")?.focus()); // to put it right, or to leave with one more click
+    if (wrong || !byKey) return;
+    const around = box.current?.parentElement; // the keyboard goes back to where it was, or to the name that stands here again
+    requestAnimationFrame(() => {
+      if (document.activeElement !== document.body) return;
+      const back = from?.isConnected && from !== document.body ? from : around?.querySelector("button, [role=slider]");
+      if (back instanceof HTMLElement) back.focus();
+    });
   };
   return (
-    <input className="rename" autoFocus aria-label={label} value={text} onFocus={(e) => e.target.select()} onChange={(e) => setText(e.target.value)} onBlur={() => leave(true)}
-      onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") leave(true); if (e.key === "Escape") leave(false); }} />
+    <span className="renaming" ref={box}>
+      <input className="rename" autoFocus aria-label={label} aria-invalid={problem ? true : undefined} value={text} onFocus={(e) => e.target.select()} onChange={(e) => setText(e.target.value)} onBlur={() => leave(problem ? undefined : text)}
+        onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") leave(text, true); if (e.key === "Escape") leave(undefined, true); }} />
+      {problem && <span className="problem" role="alert">{problem}</span>}
+    </span>
   );
 }
