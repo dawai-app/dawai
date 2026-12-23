@@ -101,13 +101,15 @@ def facts(left, right, ms=50, size=2048):
         elif start is not None and i - last >= 3:
             pieces.append((start / 100, (last + 1) / 100))
             start = None
-    # A jump: between one 50 ms and the next but one, at least 10 dB. A jump that goes on counts once.
+    # A jump: between one 50 ms and the next but one, at least 10 dB. One that goes on the same way counts once, however long.
     slow = [db(sum(10 ** (v / 10) for v in loud[i : i + 5]) / 5) for i in range(0, len(loud) - 4, 5)]
-    jumps, free = [], 0
+    jumps, way = [], 0
     for i in range(2, len(slow)):
-        if i >= free and max(slow[i], slow[i - 2]) > loud[top] - 40 and abs(slow[i] - slow[i - 2]) >= 10:
+        step = slow[i] - slow[i - 2]
+        now = (step > 0) - (step < 0) if abs(step) >= 10 and max(slow[i], slow[i - 2]) > loud[top] - 40 else 0
+        if now and now != way:
             jumps.append(i * 0.05)
-            free = i + 2
+        way = now
     rows, together = looks(left, right, ms, size)
     return {
         "loud": loud, "first": first / 100, "top": top / 100, "fallen": None if fallen is None else fallen / 100, "pieces": pieces,
@@ -146,6 +148,9 @@ def check():
     assert len(f["pieces"]) == 3 and all(abs(b - a - 0.2) < 0.02 for a, b in f["pieces"]), f["pieces"]
     assert f["above 500"] > 0.99 and f["mid"] > 0.99 and len(f["jumps"]) == 5, (f["mid"], f["jumps"])
 
+    fade = made(2, lambda t: tone(440)(t) * (1 if t < 1 else math.exp(-(t - 1) * 30)))
+    assert len(facts(fade, fade)["jumps"]) == 1, facts(fade, fade)["jumps"]
+
     low = made(1, lambda t: tone(55)(t) + tone(440)(t) * 0.1)
     f = facts(low, low, 100, 8192)
     assert abs(f["rows"][0][3] - 55) < 1 and abs(f["above 200"] + 20) < 0.5, (f["rows"][0], f["above 200"])
@@ -158,6 +163,9 @@ if __name__ == "__main__":
     elif len(sys.argv) in (4, 5, 6):
         start, end = (int(float(v) * RATE) for v in sys.argv[2:4])
         left, right = sides(sys.argv[1])
-        show(facts(left[start:end], right[start:end], *map(int, sys.argv[4:])))
+        left, right = left[start:end], right[start:end]
+        if max(map(abs, left + right), default=0) < 1e-5:
+            sys.exit("It's silent there.")
+        show(facts(left, right, *map(int, sys.argv[4:])))
     else:
         sys.exit(__doc__)
