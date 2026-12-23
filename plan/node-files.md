@@ -285,6 +285,10 @@ The rest is in `crates/kit/src/wide.rs`.
 | Written | What it is |
 |---|---|
 | `Saw::new(rate)`, then `saw.next(hz)` at every sample | A saw without harsh wrong notes high up. `saw.begin(which, turn)` starts these voices somewhere in the cycle. [saw.rs](../crates/nodes/src/all/saw.rs) uses it |
+| `Sine::new(rate)`, then `sine.next(hz, ahead)` | A sine. `ahead` pushes it that many turns on in its cycle at each sample, or back, and 0.0 leaves it alone. With another wave there, that one shapes it and it stays in tune. `begin` is as the saw's |
+| `Triangle::new(rate)`, then `triangle.next(hz, ahead)` | A triangle without harsh wrong notes, in step with the sine. Like the saw it's one sample late |
+| `Square::new(rate)`, then `square.next(hz, width, ahead)` | A square that's high for `width` of its cycle, which can move at every sample. Always 0 on average, so a narrow one reaches further up than down: `2 - 2 * width` and `-2 * width`. One sample late too |
+| `x.sin_turn()` | The sine of so many whole turns: 0.25 gives 1. Much quicker than `x.sin()`, and within 5 millionths |
 | `Edge::new(rate, hz, peak)` | Where a filter splits, and how high it peaks there: 0.707 is flat. Make it at every sample if it moves, or once if several filters share it |
 | `Line::new(samples)`, then `line.push(sound)` at every sample | The last stretch of a sound, for echoes. `line.ago(n)` is the same whole number of samples back for every voice. `line.between(n)` has a distance for each voice, smooth between samples, for a chorus or a plucked string. Clear it in `clear` |
 | `Peaks::new()`, then `peaks.next(&io.sound)` once a block | How loud the sound gets, its peaks between samples too. The answers are `LATE` samples late. [limiter.rs](../crates/nodes/src/all/limiter.rs) uses it |
