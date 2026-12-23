@@ -178,6 +178,13 @@ fn song() -> Result<Plan, String> {
     })
 }
 
+const QUIET: Out = Out {
+    db: -24.0,
+    rises: Duration::from_secs(1),
+    eases: Duration::from_secs(1),
+    muted: false,
+};
+
 /// How long to play, whether it may be heard, and whether it begins again and again. Anything it doesn't know is refused, so a slip never plays aloud.
 fn asked() -> Result<(Duration, Out, bool), String> {
     let (mut seconds, mut aloud, mut louder, mut presses) = (20, false, None, false);
@@ -199,13 +206,16 @@ fn asked() -> Result<(Duration, Out, bool), String> {
         }
     }
     let out = match (aloud, louder) {
-        (false, None) => Out::Muted,
+        (false, None) => Out {
+            muted: true,
+            ..QUIET
+        },
         (false, Some(_)) => {
             return Err("It's muted without --play-aloud, so it can't be louder.".into());
         }
-        (true, db) => Out::Aloud {
-            db: db.unwrap_or(-24.0),
-            rises: Duration::from_secs(1),
+        (true, db) => Out {
+            db: db.unwrap_or(QUIET.db),
+            ..QUIET
         },
     };
     Ok((Duration::from_secs(seconds), out, presses))
@@ -281,7 +291,11 @@ impl Song {
 
 fn main() -> Result<(), String> {
     let (long, out, presses) = asked()?;
-    println!("speakers: {out:?} for {} s, on {DEVICE}", long.as_secs());
+    let how = match out.muted {
+        true => "Muted".into(),
+        false => format!("Aloud at {} dB", out.db),
+    };
+    println!("speakers: {how} for {} s, on {DEVICE}", long.as_secs());
     stop_on_ctrl_c();
     let start = Start {
         at: Ticks(0),
@@ -366,6 +380,7 @@ fn main() -> Result<(), String> {
     println!("memory in callback: {}", known(n.memory));
     println!("nodes that failed:  {failed:?}");
     println!("song before mute:   {:.1} dB at its loudest", db(n.song));
+    println!("would be given:     {:.1} dB at its loudest", db(n.would));
     println!("given to device:    {:.1} dB at its loudest", db(n.out));
 
     match () {
@@ -374,7 +389,7 @@ fn main() -> Result<(), String> {
             Err("the song hadn't begun yet: the device wasn't running evenly".into())
         }
         _ if n.song == 0.0 => Err("the song itself was silent".into()),
-        _ if out == Out::Muted && n.out != 0.0 => Err("sound got out while it was muted".into()),
+        _ if out.muted && n.out != 0.0 => Err("sound got out while it was muted".into()),
         _ => Ok(()),
     }
 }

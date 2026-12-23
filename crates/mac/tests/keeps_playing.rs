@@ -212,7 +212,7 @@ fn a_rate_the_engine_cant_play_is_said_and_the_next_one_plays() {
 #[test]
 fn speakers_look_by_themselves_and_stop_when_dropped() {
     let device = Pretend::default();
-    let mut speakers = Speakers::open(device.clone(), Out::Muted).unwrap();
+    let mut speakers = Speakers::open(device.clone(), Out::MUTED).unwrap();
     let until = |state: State| {
         let began = Instant::now();
         while speakers.state().as_ref() != Some(&state) {
