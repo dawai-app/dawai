@@ -256,7 +256,7 @@ impl Windows {
             self.number = newest.map_or(self.number, |change| change.number);
         }
         for change in stage.song().since(self.number) {
-            let text = messages::change(self.number, change);
+            let text = messages::change(self.number, change, stage.song().group_in_words(change));
             all.push((Some(change.number), Text::new(text.into())));
             self.number = change.number;
         }
@@ -286,6 +286,22 @@ impl Windows {
         }
         for window in behind {
             self.start_again(window, dawai);
+        }
+    }
+
+    /// How often windows are told where the song is while it plays. They move it on by themselves in between.
+    pub const EVERY: Duration = Duration::from_millis(33);
+
+    /// Whether anyone wants to know where the song is.
+    pub fn want_places(&self) -> bool {
+        !self.places.is_empty()
+    }
+
+    /// Where it's heard now. It's only for while it plays: when that changes, [`Windows::look`] says exactly where.
+    pub fn tell_place(&self, dawai: &impl Dawai) {
+        let text = Text::new(messages::place_now(&dawai.playback()).into());
+        for (_, to) in &self.places {
+            to.newest(text.clone());
         }
     }
 

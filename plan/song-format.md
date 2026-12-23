@@ -73,6 +73,7 @@ The same rules check edits, undo, opened files and the copy that's sounding:
 - Every field is known and in range, and everything named exists. An unknown field is refused, never ignored.
 - Clips on one track's timeline don't overlap. A row has one clip for each track.
 - A clip has no two notes with the same start and pitch. A curve has no two points at one time. So a note or a point can be named by where it is.
+- **No two cables go from the same place into the same place:** the same `from`, `tap`, `to` and `into`. Two alike would double the sound. An `amount` makes no difference: to move a setting further, change the one that's there.
 - One curve for each setting in each clip, and one in the arrangement. A clip's curves only move settings on its own track.
 - No loops, through sound, triggers and controls together. The message gives the path: `Energy > Dirt > Energy`. A box giving its notes to what's inside doesn't count.
 - **In a loop, a Notes box counts as one thing.** Whatever comes from outside to the box, its settings or anything inside arrives at the box, and whatever leaves from inside leaves from the box. So a control inside can't move its own box's settings, or go out through a macro and back in. Cables between two nodes inside are followed as usual.

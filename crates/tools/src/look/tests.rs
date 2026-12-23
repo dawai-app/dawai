@@ -435,7 +435,8 @@ fn a_new_sound_cable_is_seen_with_its_track() {
     assert!(!unseen(&desk, filter) && !unseen(&desk, sound));
     // What moves a setting is in the node's own text.
     let made = &mut desk.song.made;
-    let moves = made.moved(desk.song.energy, filter, "cutoff", -5.0);
+    let air = made.node(Id::SONG, "macro", "Air");
+    let moves = made.moved(air, filter, "cutoff", -5.0);
     assert!(unseen(&desk, moves));
     desk.look(&["bass/filter"]);
     assert!(!unseen(&desk, filter) && !unseen(&desk, moves));
@@ -644,4 +645,36 @@ fn what_is_asked_for_twice_is_shown_once() {
     let first = desk.look(&["bass/answer", "bass"]);
     assert_eq!(first.matches("Bass/Answer (").count(), 1, "{first}");
     assert!(first.starts_with("Bass/Answer ("), "{first}");
+}
+
+/// People don't read numbers, so the song's own words for an undo have none. An agent needs them to bring something back.
+#[test]
+fn an_undo_has_the_numbers_of_what_it_undid() {
+    let mut desk = desk();
+    let bass = desk.song.bass;
+    let level = desk.song.made.own(bass, song::Part::Level);
+    let mut drag = |to: f64| {
+        let ask = Ask::person(by("Robin")).in_group("drag");
+        let steps = vec![Step::set(level, "set.level", to)];
+        let asked = desk.song.made.stage.edit(steps, ask).unwrap();
+        asked.unwrap().number
+    };
+    let [first, _, last] = [-3.0, -9.0, -6.0].map(&mut drag);
+    let stage = &mut desk.song.made.stage;
+    let robin = || Ask::person(by("Robin"));
+    let undo = stage.undo(last, robin()).unwrap().number;
+    let back = stage.undo(undo, robin()).unwrap().number;
+    let one = stage.edit(vec![Step::set(level, "set.level", 0.0)], robin());
+    let one = one.unwrap().unwrap().number;
+    let gone = stage.undo(one, robin()).unwrap().number;
+    let said = desk.look(&[]);
+    let all = format!("3 changes, the first #{first} and the last #{last}: ");
+    let words = "changed Bass Level from 0 dB to -6 dB";
+    for line in [
+        format!("\n#{undo} Robin: undid {all}{words}"),
+        format!("\n#{back} Robin: brought back {all}{words}"),
+        format!("\n#{gone} Robin: undid #{one}: changed Bass Level from -6 dB to 0 dB"),
+    ] {
+        assert!(said.contains(&line), "{line}\n\n{said}");
+    }
 }

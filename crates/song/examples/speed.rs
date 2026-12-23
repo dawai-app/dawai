@@ -176,12 +176,13 @@ fn main() {
         // As bad as it gets: everything comes after the first node, so it's all looked at.
         let nodes = song.records().of(Kind::Node);
         let line = nodes.filter(|(_, record)| record.get("is") == Some(&"made-up".into()));
-        let line: Vec<Id> = line.map(|(id, _)| id).take(2).collect();
-        let (first, second) = (line[0], line[1]);
+        let line: Vec<Id> = line.map(|(id, _)| id).take(3).collect();
+        // The first two are joined already.
+        let (first, third) = (line[0], line[2]);
         time("add a cable, and undo it", |_| {
             let fields = [
                 ("from", Value::Id(first)),
-                ("to", second.into()),
+                ("to", third.into()),
                 ("into", "sound".into()),
             ];
             let cable = song.new_id(Kind::Cable);
