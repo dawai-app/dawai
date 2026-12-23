@@ -6,18 +6,22 @@
 //
 // - Both start with the window's `hello`. On the first dawai answers with `hello`, `nodes` and `whole`, in that order.
 // - After `whole`, each `change` comes in order. `whole` can come again at any time, and then it's what's true.
-// - A `change` always comes before the answer that names it.
-// - When a connection breaks, nothing is sent again by itself. A new one starts from `hello`.
+// - The answer to what made a change comes inside that change, so what's new is never there twice. Whatever else a request
+//   caused comes before its answer: `playback` before the answer to `play`, `waiting` before the answer to `cancel`.
+// - When a connection breaks, nothing is sent again by itself. A new one starts from `hello`. Before dawai answers with
+//   `back`, it closes the window's old connection and takes nothing more from it.
 import type { Edit, Id, Kind, Thing, Value } from "./records.ts";
 
-/** Goes up when a message changes so that the other side would get it wrong. */
+/** Goes up when a message changes so that the other side would get it wrong. Most additions don't need that: a field that a
+ *  side doesn't know is left alone, and so is an `is` that the window doesn't know. A request that dawai doesn't know is
+ *  refused, never ignored. */
 export const VERSION = 1;
 
 // The window to dawai.
 
-/** `secret`: from the line in running.json. `back`: this window was connected before, as dawai called it, and the last
- *  answer it got then. */
-export interface WindowHello { is: "hello"; version: number; secret: string; back?: { window: string; answered: number } }
+/** `secret`: from the line in running.json. `back`: this window was connected before. It says to which `run` of
+ *  dawai, what it was called there, and the last answer it got. */
+export interface WindowHello { is: "hello"; version: number; secret: string; back?: { run: string; window: string; answered: number } }
 
 /** A new thing's name until it has an id. The window makes it up, and it's only good within one request. */
 export type MadeUp = `?${string}`;
@@ -45,7 +49,7 @@ export type Ask = { [A in AskName]: { is: A; ask: number } & Asks[A] }[AskName];
 /** `version` is always first looked at: if it's another one, dawai has to be opened again and nothing else here counts.
  *  `run` is new each time dawai starts. `window` is this window's name, to come back with. `you` is who its edits are by.
  *  `takes`: what can be asked for. The rest is off. `back`: it was connected before, and `until` is the last request that
- *  got here. Any later one was never made. Without it dawai doesn't know. The answers this window missed come after `whole`. */
+ *  got here. Any later one was never made. It's left out if this is another run, or if too many answers were missed. */
 export interface Hello { is: "hello"; version: number; run: string; window: string; you: string; takes: string[]; back?: { until: number } }
 
 /** Instead of `hello`, and then the connection closes. */
@@ -105,10 +109,12 @@ export interface Playback { playing: boolean; turn: number; place: Place; unhear
 /** `never`: this dawai can't save, so all is gone when it stops. `failing`: it can't right now, and `why` is for a person. */
 export type Saving = { saving: "never" } | { saving: "yes" } | { saving: "failing"; why: string };
 
-/** Everything, as it was after change `number`. */
-export interface Whole { is: "whole"; number: number; song: Thing[]; people: Someone[]; waiting: Waiting[]; playback: Playback; saving: Saving; next: Next }
-export interface Changed { is: "change"; change: Edit }
-/** What the person's own undo and redo would undo, by number. Neither if there's nothing. */
+/** Everything, as it was after change `number`. `answers`: those this window hasn't had yet, refusals too. */
+export interface Whole { is: "whole"; number: number; song: Thing[]; people: Someone[]; waiting: Waiting[]; playback: Playback; saving: Saving; next: Next; answers: (Answer | Refused)[] }
+/** `answer`: only for the window that asked for it. `ids`: what its new things are called. */
+export interface Changed { is: "change"; change: Edit; answer?: { ask: number; ids?: Record<MadeUp, Id> } }
+/** What the person's own undo and redo would undo, by number. Neither if there's nothing. While a request is unanswered,
+ *  the window waits with both: it may be about to change them. */
 export interface Next { undo?: number; redo?: number }
 
 /** Each of these is sent whole when anything in it changes. */
@@ -118,7 +124,8 @@ export interface PlaybackNow { is: "playback"; playback: Playback }
 export interface SavingNow { is: "saving"; saving: Saving }
 export interface NextNow { is: "next"; next: Next }
 
-/** A request that was done. `number`: the change it made, if it changed anything. `ids`: what the new things are called. */
+/** A request that was done. By itself, it changed nothing in the song. In `whole` it can also be one that did: `number` is
+ *  the change it made, and `ids` what its new things are called. */
 export interface Answer { is: "answer"; ask: number; number?: number; ids?: Record<MadeUp, Id> }
 export type Why = "not_allowed" | "not_there" | "in_the_way" | "loop" | "in_use" | "changed_since" | "gone_since" | "added_to_since" | "already_undone";
 /** A request that changed nothing. `wrong` and `fix` are one sentence each, for a person. A new thing goes by its made-up name. */

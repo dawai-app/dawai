@@ -15,5 +15,6 @@
       {"set": "x33", "field": "pitch", "was": 44, "now": 45},
       {"gone": {"id": "x34", "kind": "note", "in": "c32", "at": 0, "pitch": 41, "len": 4, "vel": 100}}
     ]
-  }
+  },
+  "answer": {"ask": 1, "ids": {"?clip": "c60", "?note": "x61"}}
 }

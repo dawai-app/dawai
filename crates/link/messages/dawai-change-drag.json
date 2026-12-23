@@ -11,5 +11,6 @@
     "group": {"first": 415, "name": "w1 drag 1", "place": 1},
     "undoes": [],
     "did": [{"set": "n21", "field": "set.cutoff", "was": 400, "now": 900}]
-  }
+  },
+  "answer": {"ask": 2}
 }
