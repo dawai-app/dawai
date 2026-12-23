@@ -302,8 +302,9 @@ fn a_node_that_plays_notes_gets_a_box_and_the_reply_says_how_it_ends() {
         says.contains("\nAdded Drums/Kick in a new Notes box, Drums/Notes box\n"),
         "{says}"
     );
-    let line = "Drums/Notes box plays a note until it's let go, then fades over 20 ms. \
-                {\"set\": {\"drums/notes box.until\": \"The end\"}} lets it ring out";
+    let line = "Drums/Notes box plays a note until it's let go, then fades over 20 ms. A longer release fades it more \
+                slowly. If the sound ends by itself, as a kick does, {\"set\": {\"drums/notes box.until\": \"The end\"}} \
+                lets it ring out";
     assert_eq!(says.lines().last(), Some(line));
     assert!(
         says.contains("\nDrums has no clip yet, so nothing plays on it\n"),
@@ -500,7 +501,7 @@ fn what_is_refused_says_what_to_do() {
         ),
         (
             node(json!({"is": "reverb"})),
-            "There's no node called \"reverb\". You can add sources: grains, kick, notes, sampler, saw. Effects: compressor, filter, gate, level, limiter, stutter. Controls: envelope, lfo",
+            "There's no node called \"reverb\". You can add sources: grains, kick, noise, notes, sampler, saw. Effects: compressor, filter, gate, level, limiter, stutter. Controls: envelope, lfo",
         ),
         (
             node(json!({"is": "mute"})),
@@ -737,4 +738,20 @@ fn a_circle_is_named() {
         no.contains("Bass > Echo") || no.contains("Echo > Bass"),
         "{no}"
     );
+}
+
+#[test]
+fn a_source_without_notes_is_said_to_sound_all_the_time() {
+    let mut desk = Desk::new();
+    let line = "Hats/Noise plays no notes, so it sounds all the time. In a Notes box it sounds with each note";
+    let says = desk.does(json!([
+        {"add": "track", "name": "Hats"},
+        {"add": "node", "is": "noise", "to": "hats"}
+    ]));
+    assert!(says.lines().any(|one| one == line), "{says}");
+    assert!(!says.contains("no clip"), "{says}");
+    let says = desk.does(json!([
+        {"add": "node", "is": "notes", "name": "Closed", "to": "hats", "inside": [{"is": "noise", "name": "Hiss"}]}
+    ]));
+    assert!(!says.contains("plays no notes"), "{says}");
 }

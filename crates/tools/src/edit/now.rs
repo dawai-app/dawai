@@ -132,10 +132,20 @@ fn worth_knowing(
             ));
         }
     }
+    for (id, _) in nodes.iter().filter(|(id, _)| made(*id)) {
+        if sounds_by_itself(reading, *id) {
+            let name = names.name(*id);
+            lines.push(format!(
+                "{name} plays no notes, so it sounds all the time. In a Notes box it sounds with each note"
+            ));
+        }
+    }
     for track in touched.iter().filter(|id| **id != Id::MAIN) {
         let name = names.name(*track);
         let no_clip = inside(song, *track, Kind::Clip).next().is_none();
-        if made(*track) && no_clip && !reading.arrives(*track) {
+        let mut on_it = inside(song, *track, Kind::Node);
+        let needs_none = reading.arrives(*track) || on_it.any(|id| sounds_by_itself(reading, id));
+        if made(*track) && no_clip && !needs_none {
             lines.push(format!("{name} has no clip yet, so nothing plays on it"));
         } else if before.has_sound.contains(track) && !reading.has_sound(*track) {
             lines.push(format!("Nothing on {name} makes a sound now"));
@@ -206,6 +216,16 @@ fn worth_knowing(
     lines
 }
 
+/// A source right on a track that plays no notes, such as noise.
+fn sounds_by_itself(reading: &Reading, node: Id) -> bool {
+    let holder = reading.song.get(node).and_then(|node| node.owner());
+    let on_track = holder.is_some_and(|holder| holder.kind() == Kind::Track);
+    on_track
+        && info(reading.song, node).is_some_and(|info| {
+            role(info) == Role::Source && !info.plays_notes && !info.holds_nodes
+        })
+}
+
 /// The setting or list of a source that needs a recording and has none.
 fn no_recording(reading: &Reading, node: Id, info: &NodeInfo) -> Option<&'static str> {
     let is_empty = |setting: &str| {
@@ -265,8 +285,8 @@ fn how_notes_end(reading: &Reading, around: Id) -> Option<String> {
     }
     let name = reading.names.name(around);
     Some(format!(
-        "{name} plays a note until it's let go, then fades over {}. {{\"set\": {{\"{}.until\": \"The end\"}}}} lets it \
-         ring out",
+        "{name} plays a note until it's let go, then fades over {}. A longer release fades it more slowly. If the \
+         sound ends by itself, as a kick does, {{\"set\": {{\"{}.until\": \"The end\"}}}} lets it ring out",
         is("release")?,
         plain(&name)
     ))
