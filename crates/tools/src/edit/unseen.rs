@@ -18,9 +18,13 @@ const FOR_THE_THINGS: usize = 5_500;
 const ONE_CHANGE: usize = 150;
 
 pub fn check(call: &mut Call, steps: &[Step]) -> Result<(), Refusal> {
-    let seen = call.dawai.take_seen(call.by);
-    // Everything from before its first look counts as seen.
-    let mut seen = seen.unwrap_or_else(|| Seen::from_now(call.dawai.stage().song()));
+    // An agent gets its name from a look. So one that hasn't looked was here before dawai was started again.
+    let mut seen = call.dawai.take_seen(call.by).ok_or_else(|| {
+        Refusal::new(
+            "dawai has been started again, and no longer knows what you have seen",
+            "Look at what you want to change, then send this again",
+        )
+    })?;
     let answer = check_with(call, steps, &mut seen);
     call.dawai.keep_seen(call.by, seen);
     answer

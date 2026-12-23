@@ -193,10 +193,10 @@ impl Desk {
         };
         let people = self.on_the_song(|dawai| dawai.people())?;
         let now = Instant::now();
-        let (asker, begins) = if tool == "look" {
+        let (asker, begins, is_new) = if tool == "look" {
             let (asker, came) = self.agents.come(me, &people, now)?;
             let begins = begins(&asker, &came);
-            (asker, begins)
+            (asker, begins, came == Came::New)
         } else {
             let me = me.ok_or_else(|| {
                 Refusal::new(
@@ -204,7 +204,7 @@ impl Desk {
                     "Pass the name `look` gave you. If you have none yet, call `look` first",
                 )
             })?;
-            (self.agents.known(me, &people, now)?, String::new())
+            (self.agents.known(me, &people, now)?, String::new(), false)
         };
         let here = self.agents.here(now);
         let said = self.on_the_song(move |dawai| {
@@ -221,6 +221,7 @@ impl Desk {
             run(&mut Call {
                 by: who,
                 name,
+                is_new,
                 fields: &fields,
                 here: &here,
                 dawai,

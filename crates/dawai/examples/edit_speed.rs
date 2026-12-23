@@ -113,6 +113,7 @@ fn asks(
     let mut call = Call {
         by: &Who::new("a1"),
         name: "Juniper",
+        is_new: true,
         fields: fields.as_object().ok_or("it's an object")?,
         here: &[],
         dawai: open,
