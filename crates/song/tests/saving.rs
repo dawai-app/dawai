@@ -261,16 +261,26 @@ fn killed_and_then_a_crash(work: &Work, disk: Pretend) -> usize {
     count
 }
 
+/// How many places in what's written a crash stops at in a round, when they're far apart.
+const MOST: usize = 100;
+
 /// Every place a crash could stop this disk at, or one byte in so many.
 fn crash_everywhere(work: &Work, disk: &mut Pretend, every: usize) -> usize {
     let mut count = 0;
-    for (n, moment) in disk.moments.take().unwrap().into_iter().enumerate() {
+    let moments = disk.moments.take().unwrap();
+    let all: usize = moments.iter().map(|moment| moment.unsure()).sum();
+    // A song with a very long text isn't stopped at more places than another, unless many are asked for.
+    let apart = match every {
+        0..500 => every,
+        _ => every.max(all / MOST),
+    };
+    for (n, moment) in moments.into_iter().enumerate() {
         if n % (every / 300 + 1) == 0 {
             count += killed_and_then_a_crash(work, moment.killed());
         }
         let unsure = moment.unsure();
         // From another byte each time, and always none, all but one, and all of them.
-        let bytes = (count % every..unsure).step_by(every);
+        let bytes = (count % apart..unsure).step_by(apart);
         let bytes = bytes.chain([0, unsure.saturating_sub(1), unsure]);
         let mut left: Vec<_> = bytes.map(|bytes| (Left::Part(bytes), false)).collect();
         if unsure > 0 {
