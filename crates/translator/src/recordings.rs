@@ -5,13 +5,13 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 /// The recordings that are loaded, by the name of their file. One that isn't here is silent in the plan until it is.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Recordings(HashMap<String, Arc<Loaded>>);
 
 struct Loaded {
     /// Samples a second.
     rate: f32,
-    sound: Box<[[f32; 2]]>,
+    sound: Arc<[[f32; 2]]>,
 }
 
 impl Recordings {
@@ -31,6 +31,7 @@ impl Recordings {
 }
 
 /// Which part of a recording is played, and how. The same one gives the same sound.
+#[derive(Clone)]
 struct Cut {
     of: Arc<Loaded>,
     from: usize,
@@ -52,13 +53,16 @@ impl Cut {
             root: self.root,
             beats: self.beats,
             loops: self.loops,
-            sound: self.of.sound[self.from..self.to].into(),
+            sound: match &self.of.sound {
+                all if (self.from, self.to) == (0, all.len()) => all.clone(),
+                all => all[self.from..self.to].into(),
+            },
         }
     }
 }
 
-/// What has been made for the samples and slices that are used. Making one copies its sound, so they're kept.
-#[derive(Default)]
+/// What has been made for the samples and slices that are used. Making a slice copies its sound, so they're kept.
+#[derive(Clone, Default)]
 pub(crate) struct Made {
     now: HashMap<Id, (Cut, Arc<Audio>)>,
     before: HashMap<Id, (Cut, Arc<Audio>)>,

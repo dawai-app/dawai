@@ -58,7 +58,10 @@ fn setting(s: &'static describe::Setting) -> Setting {
         Unit::Count | Unit::Pitch => (whole, Some(Value::Whole(s.start as i64))),
         Unit::Choice => {
             let start = s.choices.get(s.start as usize);
-            (Hold::Choice(s.choices), start.map(|name| Value::from(*name)))
+            (
+                Hold::Choice(s.choices),
+                start.map(|name| Value::from(*name)),
+            )
         }
         Unit::Switch => (Hold::Switch, Some(Value::Switch(s.start > 0.5))),
         Unit::Sample => (Hold::Recording, None),

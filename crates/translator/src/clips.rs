@@ -13,7 +13,10 @@ pub enum Plays {
     #[default]
     Timeline,
     /// One clip, round and round, from where in the song it began. One that isn't on this track any more is silent.
-    Clip { clip: Id, began: Ticks },
+    Clip {
+        clip: Id,
+        began: Ticks,
+    },
     Nothing,
 }
 
@@ -69,7 +72,10 @@ pub(crate) fn spans(records: &Records, track: Id, plays: Plays) -> Vec<Span> {
         Plays::Clip { clip, began } => {
             let here = clip.kind() == Kind::Clip
                 && records.get(clip).is_some_and(|r| r.owner() == Some(track));
-            span(clip, Some(began)).filter(|_| here).into_iter().collect()
+            span(clip, Some(began))
+                .filter(|_| here)
+                .into_iter()
+                .collect()
         }
         Plays::Timeline => {
             // A clip of the grid has no place on the timeline.

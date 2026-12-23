@@ -16,8 +16,8 @@ pub fn cable_id(cable: Id) -> CableId {
     CableId(cable.number())
 }
 
-/// What the song calls a node of the engine, such as one that failed. For the one node a track has that isn't in the
-/// song, it's the track.
+/// What the song calls a node of the engine, such as one that failed. For a node the translator added, it's the track it
+/// was added to.
 pub fn song_id(node: NodeId) -> Id {
     let kind = if node.0 & ADDED == 0 {
         Kind::Node
@@ -27,8 +27,8 @@ pub fn song_id(node: NodeId) -> Id {
     Id::new(kind, node.0 & Id::LAST_NUMBER)
 }
 
-/// Where everything that goes into a track's mute is added up, and the cable from there.
-pub(crate) fn before_mute(track: Id) -> (NodeId, CableId) {
-    let added = ADDED | track.number();
-    (NodeId(added), CableId(added))
+/// What the engine calls the node that has everything that goes into a track's mute, for a cable that leaves from there. And
+/// what a copied cable to it is called, from the cable's own id.
+pub(crate) fn beside_mute(of: Id) -> NodeId {
+    NodeId(ADDED | of.number())
 }
