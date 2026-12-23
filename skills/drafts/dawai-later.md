@@ -2,10 +2,6 @@
 
 For [dawai/SKILL.md](../dawai/SKILL.md), which is what ships. Each part goes in with the step of #102 that makes it true, in the same pull request, and is then deleted here. This page is never shipped.
 
-## When Noise is in (#295)
-
-Noise takes no notes: outside a Notes box it sounds all the time. "Drums" gets a line that says to put it inside one, with an envelope or a short `decay` on the box.
-
 ## With `add: "macro"`, right after the step with nodes (#102)
 
 **In "Movement":** "**A macro is one knob for the person to play with.** Connect it to a few settings that change the sound clearly together: `{"add": "macro", "name": "Bite"}`. At 0 it changes nothing."

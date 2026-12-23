@@ -100,7 +100,15 @@ Add the track, something that makes sound, and its notes in one edit. A new trac
 ### Drums
 
 - **Give each drum a Notes box of its own.** Then each has its own level, and can move other things.
-- **Set the box's `until` to `The end`.** Otherwise a short note cuts the drum off after about 20 ms, however long the drum itself is set to ring.
+- **For a drum that ends by itself, such as a `kick` or a recording, set the box's `until` to `The end`.** Otherwise a short note cuts it off after about 20 ms, however long the drum itself is set to ring.
+- **`noise` never ends by itself, and nor does a `saw`,** so `The end` does nothing for them, or for anything in the same box. For a hat, a clap or a snare, give the box a short `decay` with `sustain` at 0, and write notes at least as long as that decay:
+
+  ```json
+  {"add": "node", "is": "notes", "name": "Hat", "to": "drums", "set": {"lowest": "F#2", "highest": "F#2", "decay": "60 ms", "sustain": "0 %"},
+   "inside": [{"is": "noise"}, {"is": "filter", "set": {"kind": "High", "cutoff": "7 kHz"}}]}
+  ```
+- For a drum with noise on top of a tone, use two boxes on the same note, one for each.
+- Outside a Notes box, `noise` sounds all the time.
 - For a drum that rings for long, also set `play` to `Mono`, so that hits don't pile up. Mono is for the whole box, so two drums in one would cut each other off.
 - **Every box plays every note on its track.** With several drums on one track, set `lowest` and `highest` of each box to its own note, such as both `C2` for one and both `D2` for the next.
 - **Slices of a recording work the same way.** In the sampler's `samples`, give each slice its own note as `lowest` and `highest`, with `follow` off. With `follow` on, a slice on a low note plays much slower and deeper. Leave `until` at `The end`. `Mono` lets each new slice cut off the last, as in a chopped break, and `Poly` lets them overlap. If a slice clicks at its end, set `until` to `Let go` and make its note a little shorter than the slice.
