@@ -117,7 +117,9 @@ fn it_fades_out_before_it_stops() {
         let mut it = play(ALOUD, 48_000, 0.0);
         let last = it.device.ask(before, 2)[2 * before - 1];
         assert!(!it.keeper.hush());
-        let sound = it.device.ask(2_500, 2); // 52 ms
+        let mut sound = it.device.ask(128, 2);
+        assert!(!it.keeper.hush(), "it can still be heard");
+        sound.extend(it.device.ask(2_372, 2)); // 52 ms in all
         let right: Vec<_> = sound.chunks(2).map(|x| x[1]).collect();
         let steps =
             (right.iter()).scan(last, |was, x| Some((x - std::mem::replace(was, *x)).abs()));
