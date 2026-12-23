@@ -36,16 +36,16 @@ impl Dawai for Stand {
         });
     }
 
-    fn undo(&mut self, _: u64, _: stage::Ask) -> Result<stage::Asked, stage::Refused> {
-        unreachable!("nothing is undone here")
-    }
-
     fn new_id(&mut self, kind: Kind) -> Id {
         self.stage.make_steps(|song| song.new_id(kind))
     }
 
     fn edit(&mut self, steps: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused> {
         self.stage.edit(steps, ask)
+    }
+
+    fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
+        self.stage.undo(number, ask)
     }
 
     fn take_seen(&mut self, _: &Who) -> Option<Seen> {
@@ -449,4 +449,22 @@ fn an_agent_reads_what_an_edit_can_do_when_it_asks_for_more() {
         is_error && text.contains("`edit` has no field \"when\""),
         "{text}"
     );
+}
+
+#[test]
+fn an_agent_looks_edits_and_takes_it_back() {
+    let (desk, stand) = desk();
+    look(&desk, json!({}));
+    let was = stand.lock().unwrap().stage.song().records().clone();
+    let steps = json!([{"set": {"song.tempo": 124}}]);
+    let (text, is_error) = call(&desk, "edit", json!({"me": "Juniper", "steps": steps}));
+    assert!(!is_error, "{text}");
+    let (text, is_error) = call(&desk, "undo", json!({"me": "Juniper"}));
+    assert!(
+        !is_error && text.contains(" is in the song now. Nothing is playing.\nundid #"),
+        "{text}"
+    );
+    assert!(text.ends_with("124 bpm → 120 bpm"), "{text}");
+    let song = stand.lock().unwrap();
+    assert!(song.stage.song().records().iter().eq(was.iter()));
 }

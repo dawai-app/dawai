@@ -45,6 +45,10 @@ impl Dawai for Pretend {
         self.song.made.stage.edit(steps, ask)
     }
 
+    fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
+        self.song.made.stage.undo(number, ask)
+    }
+
     fn take_seen(&mut self, _: &Who) -> Option<Seen> {
         self.seen.take()
     }

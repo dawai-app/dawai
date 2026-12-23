@@ -35,6 +35,14 @@ impl Dawai for Pretend {
 
     fn joins(&mut self, _: &Who, _: &str) {}
 
+    fn new_id(&mut self, kind: Kind) -> Id {
+        self.song.made.stage.make_steps(|song| song.new_id(kind))
+    }
+
+    fn edit(&mut self, steps: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused> {
+        self.song.made.stage.edit(steps, ask)
+    }
+
     fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
         self.song.made.stage.undo(number, ask)
     }
