@@ -49,7 +49,7 @@ def main_nodes(base, files):
         source.mkdir(parents=True)
         unpack(base, source, folder / "source.tar")
         unpacked.write_text(base)
-    if not (source / PRINTER).exists():  # main from before this check
+    if git("cat-file", "-e", f"{base}:{PRINTER}").returncode:  # main from before this check: lend it ours, as it is now
         (source / PRINTER).parent.mkdir(exist_ok=True)
         shutil.copyfile(PRINTER, source / PRINTER)
     return described(source, files, "main's", folder / "target")
@@ -62,6 +62,14 @@ def unpack(base, source, archive):
     must(done, "main's nodes couldn't be unpacked")
 
 
+def side_by_side(where, was, now):
+    """Main's side, ready to compare. What main's copy of the printer doesn't print yet counts as unchanged. What it
+    prints and this branch's doesn't can't be compared, so that's a failure."""
+    if missing := was.keys() - now.keys():
+        sys.exit(f"{where}: main says its {', '.join(sorted(missing))}, and this branch doesn't, so nothing was compared. Print it again in {PRINTER}.")
+    return {**now, **was}
+
+
 def changes(old, new):
     """What's wrong, in words, given each node in main and here."""
     for id, was in old.items():
@@ -69,6 +77,14 @@ def changes(old, new):
             yield f"{id}: this node is in main, and it's gone here or has another id. Put it back. If you want a different one, add it beside this one."
             continue
         now = new[id]
+        was = side_by_side(id, was, now)
+        for input in was["takes"]:
+            if input not in now["takes"]:
+                yield f"{id}: it takes `{input}` in main, and it doesn't here. Put it back: a song may have a cable into it."
+        if now["gives"] != was["gives"]:
+            yield f"{id}: it gives {now['gives']} here, and {was['gives']} in main. Put it back. If you want one that gives {now['gives']}, add a new node."
+        if now["runs"] == "Once" != was["runs"]:
+            yield f"{id}: it has `runs: Once` here, and not in main. Take it out: a song may have this node inside a Notes box, where one that runs once can't go."
         yield from changed_settings(id, "setting", was["settings"], now["settings"])
         if not was["list"]:
             continue
@@ -76,6 +92,7 @@ def changes(old, new):
         if not now["list"] or now["list"]["id"] != name:
             yield f"{id}: its list `{name}` is in main, and it's gone here or has another id. Put it back."
             continue
+        side_by_side(f"{id}, in its list `{name}`", was["list"], now["list"])
         yield from changed_settings(f"{id}, in its list `{name}`", "value", was["list"]["settings"], now["list"]["settings"])
 
 
@@ -87,12 +104,18 @@ def changed_settings(where, kind, old, new):
         if not now:
             yield f"{where}: the {kind} `{id}` is in main, and it's gone here or has another id. Put it back. If you want a different one, add a new {kind} beside it."
             continue
+        was = side_by_side(f"{where}: `{id}`", was, now)
         if now["unit"] != was["unit"]:
             yield f"{where}: `{id}` is in {now['unit']} here, and in {was['unit']} in main. Put it back, and add a new {kind} for the new unit."
             continue
         names = was["choices"]
         if now["choices"][: len(names)] != names:
             yield f"{where}: the choices of `{id}` are {', '.join(now['choices'])} here, and {', '.join(names)} in main. Put those back, with the same names in the same order. New ones go at the end."
+        # The range of a choice is how many it has, and that's been said.
+        if not names and (now["lowest"] > was["lowest"] or now["highest"] < was["highest"]):
+            yield f"{where}: `{id}` goes from {now['range_in_words']} here, and from {was['range_in_words']} in main. Make it at least as wide as that: a song may have a value that's now outside it."
+        if was["fast"] and not now["fast"]:
+            yield f"{where}: `{id}` is `fast` in main, and it isn't here. Put it back: a song may have a sound moving it."
         # A choice by its name: its number also changes when the choices do, and that's been said.
         start = "start_in_words" if names else "start"
         if (now[start], now["silent"]) != (was[start], was["silent"]):
@@ -117,5 +140,5 @@ if not changed:
 old = main_nodes(base, in_main)
 wrong = list(changes(old, described(".", here, "This branch's")))
 if wrong:
-    sys.exit("\n".join(wrong) + "\n\nWhy: a song stores only what was set in it, by these ids. Changing one would quietly change songs that are already made. The rule is in plan/node-files.md.")
+    sys.exit("\n".join(wrong) + "\n\nWhy: a song stores only what was set in it, by these ids, and what's cabled to what. This would quietly change or break songs that are already made. The rule is in plan/node-files.md.")
 print(f"All {len(old)} nodes in main keep what songs rely on.")

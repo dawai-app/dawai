@@ -6,6 +6,7 @@ from pathlib import Path
 REAL = Path.cwd()
 CHECK = "checks/full/nodes-keep-old-songs"
 NODES = "crates/nodes/src/all"
+PRINTER = "crates/nodes/examples/what_songs_need.rs"
 # In a fixed place, so that what's built from outside is only built once.
 WORK = REAL / "target/the-nodes-rule"
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") and k != "CARGO_TARGET_DIR"}
@@ -23,10 +24,10 @@ impl<const V: usize> Node<V> for State<V> {
 TONE = """use kit::*;
 choices!(Shape: Sine, Saw, Square);
 node! {
-    id: "tone", name: "Tone", about: "A tone.", takes: [], gives: Sound,
+    id: "tone", name: "Tone", about: "A tone.", takes: [sound, trigger], gives: Sound,
     settings: {
         shape: Choice(Shape) = Shape::Sine, "Its shape.";
-        time: Ms(1.0..500.0) = 100.0, "How long.";
+        time: Ms(1.0..500.0) fast = 100.0, "How long.";
         level: Level(-60.0..6.0) = -60.0, "How loud.";
     }
 }
@@ -116,15 +117,16 @@ class Nodes(unittest.TestCase):
         self.write("extra", TONE.replace('"tone"', '"extra"'))
         self.change("tone",
             ("Saw, Square", "Saw, Square, Noise"),
-            ("Ms(1.0..500.0)", "Ms(0.5..900.0) fast"),
+            ("Ms(1.0..500.0)", "Ms(0.5..900.0)"),
+            ("Level(-60.0..6.0)", "Level(-60.0..12.0) fast"),
             ('"A tone."', '"Another line of help."'),
             ("        time:", '        colour: Percent(0.0..100.0) = 0.0, "New.";\n        time:'))
-        self.change("player", ("Forwards, Backwards", "Forwards, Backwards, Both"), ("        trim:", '        pan: Percent(-100.0..100.0) = 0.0, "New.";\n        trim:'))
+        self.change("player", ("Forwards, Backwards", "Forwards, Backwards, Both"), ("takes: [notes]", "takes: [sound, notes]"), ("        trim:", '        pan: Percent(-100.0..100.0) = 0.0, "New.";\n        trim:'))
         self.passes("All 2 nodes in main")
 
     def test_a_node_written_differently_but_saying_the_same(self):
         self.change("tone",
-            ("time: Ms(1.0..500.0) = 100.0,", "/* time: Ms(1.0..500.0) = 7.0, */ time\n:   Ms ( 1.0 .. 500.0 )=\n // = 9.0\n 50.0 * 2.0 ,"),
+            ("time: Ms(1.0..500.0) fast = 100.0,", "/* time: Ms(1.0..500.0) = 7.0, */ time\n:   Ms ( 1.0 .. 500.0 )fast=\n // = 9.0\n 50.0 * 2.0 ,"),
             ("choices!(Shape: Sine, Saw, Square);", "// choices!(Shape: Saw, Sine);\nchoices! ( Shape :\n Sine,Saw , Square, ) ;"))
         self.passes("All 2 nodes in main")
 
@@ -147,6 +149,44 @@ class Nodes(unittest.TestCase):
     def test_another_unit_another_start_and_a_choice_taken_away(self):
         self.change("tone", ("Ms(1.0", "Beats(1.0"), ("Shape::Sine", "Shape::Saw"), ("Saw, Square", "Saw"))
         self.fails("`time` is in Beats here, and in Ms in main", "`shape` starts at Saw here, and at Sine in main", "the choices of `shape` are Sine, Saw here", count=3)
+
+    def test_what_would_break_a_value_or_a_cable(self):
+        self.change("tone", ("[sound, trigger]", "[sound]"), ("gives: Sound,", "gives: Control,\n    runs: Once,"), ("Ms(1.0..500.0) fast", "Ms(1.0..400.0)"), ("Level(-60.0..6.0)", "Level(-60.0..3.0)"))
+        self.change("player", ("Db(-24.0..24.0)", "Db(-12.0..24.0)"))
+        self.fails(
+            "tone: it takes `trigger` in main, and it doesn't here.",
+            "tone: it gives Control here, and Sound in main.",
+            "tone: it has `runs: Once` here, and not in main.",
+            "tone: `time` goes from 1 ms to 400 ms here, and from 1 ms to 500 ms in main.",
+            "tone: `time` is `fast` in main, and it isn't here.",
+            "tone: `level` goes from -60 dB to 3 dB here, and from -60 dB to 6 dB in main.",
+            "player, in its list `samples`: `trim` goes from -12 dB to 24 dB here, and from -24 dB to 24 dB in main.",
+            count=7)
+
+    def test_a_node_that_may_go_in_a_notes_box_again(self):
+        self.change("tone", ("gives: Sound,", "gives: Sound,\n    runs: Once,"))
+        self.main_is(commit())
+        self.write("tone", TONE)
+        self.passes("All 2 nodes in main")
+
+    def test_something_printed_that_main_does_not_print_yet(self):
+        self.without_fast()
+        self.main_is(commit())
+        git("checkout", "-q", self.start, "--", PRINTER)
+        self.change("tone", (") fast", ")"))
+        self.passes("All 2 nodes in main")
+        self.change("tone", ("= 100.0", "= 200.0"))  # and the rest is still compared
+        self.fails("tone: `time` starts at 200 ms here", count=1)
+
+    def test_something_main_prints_that_is_printed_no_more(self):
+        self.without_fast()
+        self.fails("main says its fast, and this branch doesn't, so nothing was compared.")
+
+    def without_fast(self):
+        path = WORK / PRINTER
+        text, field = path.read_text(), ', \\"fast\\": {fast}'
+        self.assertIn(field, text)
+        path.write_text(text.replace(field, ""))
 
     def test_silence_that_stops_being_silent(self):
         self.change("tone", ("Level(-60.0..6.0)", "Level(-80.0..6.0)"))
