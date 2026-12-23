@@ -103,9 +103,12 @@ pub fn first_song(song: &mut Song, name: &str) -> Result<(), String> {
     }
     // Last, because what a noise sounds like goes by its node's number, and these would move the numbers of all after them.
     for (name, row, note) in [("Kick drum", "Kick", 36), ("Clap", "Clap", 39)] {
-        let nodes = to.song.records().of(Kind::Node).map(|(id, _)| id);
-        let mut boxes = nodes.filter(|id| to.song.records().name(*id) == Some(name));
-        let the_box = boxes.next().ok_or("its Notes box is there")?;
+        let records = to.song.records();
+        let found = records
+            .of(Kind::Node)
+            .map(|(id, _)| id)
+            .find(|id| records.name(*id) == Some(name));
+        let the_box = found.ok_or("its Notes box is there")?;
         to.row(the_box, row, note)?;
     }
     Ok(())
