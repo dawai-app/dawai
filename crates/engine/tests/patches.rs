@@ -222,3 +222,70 @@ fn a_plan_that_is_refused_changes_nothing() {
     let heard = play_on(build(&[], &notes, 0), START, &asks, 16_000);
     assert_eq!(heard[12_000], [12_001.0, 1.0]);
 }
+
+/// How many voices sound a while after a late plan was taken, with these notes before and after. It was meant for sample
+/// 9_990 and is taken on 10_016. Tick 400 is on sample 10_000.
+fn after_a_late_plan(before: &[Note], after: &[Note], more: usize, start: Start) -> Vec<[f32; 2]> {
+    let asks = [change(10_016, build(&[], after, more), When::At(9_990))];
+    play_on(build(&[], before, 0), start, &asks, 16_000)
+}
+
+#[test]
+fn a_note_on_the_bar_is_heard_when_its_plan_comes_a_little_late() {
+    let new = note(400, 200, 60, 100);
+    for more in [0, 1] {
+        let heard = after_a_late_plan(&[], &[new], more, START);
+        // It begins where the plan is taken, from its start, and is let go where it's written to be.
+        assert_eq!(heard[10_015], [0.0; 2]);
+        assert_eq!(heard[10_016], [1.0, 1.0], "{more}");
+        assert_eq!(heard[14_990], [4_975.0, 1.0], "{more}");
+        assert_eq!(heard[15_100], [0.0; 2], "{more}");
+        // One that was there already isn't struck again, also when its box gets another patch.
+        let heard = after_a_late_plan(&[new], &[new], more, START);
+        assert_eq!(heard[14_990], [4_991.0, 1.0], "{more}");
+        // And one that had begun before the plan was meant to come isn't heard.
+        let old = note(399, 200, 60, 100);
+        let heard = after_a_late_plan(&[], &[old], more, START);
+        assert!(heard[10_000..].iter().all(|x| *x == [0.0; 2]), "{more}");
+    }
+}
+
+#[test]
+fn a_hit_that_is_over_before_its_late_plan_comes_is_as_long_as_written() {
+    // 1,000 samples late, for a hit of 500.
+    let asks = |after: &[Note]| [change(11_008, build(&[], after, 0), When::At(9_990))];
+    let hit = note(400, 20, 60, 100);
+    let heard = play_on(build(&[], &[], 0), START, &asks(&[hit]), 13_000);
+    assert_eq!(heard[11_007], [0.0; 2]);
+    assert_eq!(heard[11_008 + 490], [491.0, 1.0]);
+    assert_eq!(heard[11_008 + 600], [0.0; 2]);
+}
+
+#[test]
+fn a_note_more_than_50_ms_late_is_left_out() {
+    // 50 ms are 2,400 samples. Tick 400 is on sample 10_000.
+    let notes = [note(400, 400, 60, 100)];
+    for (taken, voices) in [(12_384, 1.0), (12_416, 0.0)] {
+        let asks = [change(taken, build(&[], &notes, 0), When::At(9_000))];
+        let heard = play_on(build(&[], &[], 0), START, &asks, 14_000);
+        assert_eq!(heard[13_000][1], voices, "taken on {taken}");
+    }
+}
+
+#[test]
+fn a_late_plan_does_not_play_notes_from_before_the_loop_went_back() {
+    // It goes back on sample 10_000, between the moment the plan was meant for and the one it's taken on.
+    let start = Start {
+        at: Ticks(0),
+        round: Some((Ticks(0), Ticks(400))),
+    };
+    let last = note(398, 1, 60, 100);
+    let first = note(0, 200, 62, 100);
+    let asks = |after: &[Note]| [change(10_016, build(&[], after, 0), When::At(9_900))];
+    let empty = || build(&[], &[], 0);
+    let heard = play_on(empty(), start, &asks(&[first, last]), 14_000);
+    // Only the first, and once.
+    assert_eq!(heard[10_015], [0.0; 2]);
+    assert_eq!(heard[10_016], [1.0, 1.0]);
+    assert_eq!(heard[14_000 - 1], [3_984.0, 1.0]);
+}

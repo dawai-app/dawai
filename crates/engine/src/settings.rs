@@ -314,6 +314,7 @@ impl Moving {
             _ => Turns {
                 sample: 0,
                 tick: first_tick(place),
+                since: first_tick(place),
             },
         };
         if changed.set.is_some() {

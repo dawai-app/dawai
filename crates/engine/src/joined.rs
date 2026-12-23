@@ -73,6 +73,8 @@ pub(crate) struct Joined {
     pub was: Vec<Option<usize>>,
     /// The first that leaves.
     pub leaving: usize,
+    /// Which track of the plan before each track is, if any of its nodes was there already.
+    pub played: Vec<Option<usize>>,
 }
 
 impl Described {
@@ -138,6 +140,13 @@ impl Described {
             }
         }
         let place = |node: &Node| before.get(&node.id).copied();
+        let old: HashMap<_, _> = (0..self.each.len())
+            .filter(|&i| !self.each[i].leaves)
+            .map(|i| (self.nodes.all[i].id, self.nodes.tracks[i]))
+            .collect();
+        let played = (tracks.iter())
+            .map(|nodes| nodes.iter().find_map(|node| old.get(&node.id).copied()))
+            .collect();
         let mut tracks = tracks;
         for node in tracks.iter_mut().flatten().filter(|n| on.contains(&n.id)) {
             // A box that goes on has its nodes where they were.
@@ -192,6 +201,7 @@ impl Described {
             each,
             was,
             leaving,
+            played,
         }
     }
 

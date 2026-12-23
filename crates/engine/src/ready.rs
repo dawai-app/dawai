@@ -33,6 +33,8 @@ pub struct Ready {
     pub(crate) latenesses: Vec<usize>,
     /// The notes of every track, and after them none, for what leaves without a track.
     pub(crate) scores: Vec<Score>,
+    /// Which track of the plan before each track is, if it was there.
+    pub(crate) played: Vec<Option<usize>>,
     /// What goes to the speakers, and how late its sound is.
     pub(crate) heard: Vec<Comes>,
     pub(crate) late: usize,
@@ -192,7 +194,10 @@ impl Ready {
         });
         let sets = sets.collect();
         let Joined {
-            nodes, mut each, ..
+            nodes,
+            mut each,
+            played,
+            ..
         } = joined;
         let mut make = Make {
             nodes: nodes.all.iter().cloned().map(Some).collect(),
@@ -232,6 +237,7 @@ impl Ready {
             rate,
             late,
             scores,
+            played,
             heard: std::mem::take(&mut make.wiring.heard),
             nodes: made,
             outs: make.outs,

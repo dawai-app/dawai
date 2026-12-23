@@ -1,6 +1,6 @@
 //! Which notes begin in a block, and on which samples. Every note is found from where the song is, so none is lost
 //! between two blocks or played twice, however long a loop has gone round.
-use crate::place::{Both, Place, Stretch};
+use crate::place::{Both, Place, Stretch, Turns};
 use crate::plan::{Note, Pattern};
 use kit::engine::mix;
 use time::{TICKS_PER_QUARTER, Ticks, TimeMap};
@@ -40,6 +40,8 @@ pub(crate) struct Turned {
 pub(crate) struct Scores<'a> {
     pub was: Option<&'a Score>,
     pub now: &'a Score,
+    /// What the track played from before this plan. A node that's new to the track has this too, but no `was`.
+    pub before: Option<&'a Score>,
     /// The track begins afresh where the plan takes over, as with a launch. Its notes are let go there, and what's held
     /// plays the rest.
     pub afresh: bool,
@@ -74,6 +76,7 @@ impl Scores<'_> {
                         tick: turns.tick,
                         stretch: *s,
                     }));
+                    self.catch_up(&turns, s, (time.now, rate), &mut take);
                 }
             }
             let Some(score) = (if s.new { Some(self.now) } else { self.was }) else {
@@ -89,6 +92,34 @@ impl Scores<'_> {
             }
             score.begin(s.ticks, afresh, &mut begins);
         }
+    }
+
+    /// The plan came late. Notes it brought that have begun since the moment it was meant for begin now, whole.
+    fn catch_up(
+        &self,
+        turns: &Turns,
+        s: &Stretch,
+        (time, rate): (&TimeMap, f64),
+        take: &mut impl FnMut(Event),
+    ) {
+        if turns.since >= turns.tick {
+            return;
+        }
+        (self.now).begin((turns.since, turns.tick), false, &mut |played| {
+            let (key, right_after) = (played.note.key, Ticks(played.from.0 + 1));
+            let has = |score: &Score| score.ends(key, played.written, right_after).is_some();
+            if self.before.is_some_and(has) {
+                return;
+            }
+            let mut begins = played.in_block(s, time, rate);
+            begins.sample = turns.sample;
+            let now = turns.sample as i64;
+            if begins.ends <= now {
+                // It's over already. A short hit still counts, so it's as long as it's written.
+                begins.ends += now - s.sample_past(played.from, time, rate);
+            }
+            take(Event::Begins(begins));
+        });
     }
 }
 

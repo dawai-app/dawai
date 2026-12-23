@@ -77,6 +77,8 @@ pub(crate) struct Place {
 pub(crate) struct Turns {
     pub sample: usize,
     pub tick: Ticks,
+    /// The plan was meant for this tick, and came late if it's before `tick`. It's never from before a jump.
+    pub since: Ticks,
 }
 
 /// Two things of which the first belongs to the plan that played before, and the second to the one that plays now.
@@ -381,6 +383,8 @@ struct Turn {
     /// How many samples have been played by then, and the song's tick there.
     at: i64,
     tick: Ticks,
+    /// As in [`Turns`].
+    since: Ticks,
     /// The course from there on, if its tempo map is another one.
     then: Option<Course>,
 }
@@ -393,12 +397,14 @@ impl Way {
         }
     }
 
-    /// Another plan takes over once this many samples have been played. `tempo` is whether its tempo map is another one.
-    pub fn turn(&mut self, at: i64, tempo: bool, time: Both<&TimeMap>) {
+    /// Another plan takes over once this many samples have been played. It was `asked` for on this one. `tempo` is whether its tempo map is another one.
+    pub fn turn(&mut self, at: i64, asked: i64, tempo: bool, time: Both<&TimeMap>) {
+        let since = asked.max(self.now.pass(at).start).min(at);
         let then = tempo.then(|| self.now.go_on(at, time.was, time.now));
         self.turn = Some(Turn {
             at,
             tick: self.now.tick(at, time.was),
+            since: self.now.tick(since, time.was),
             // What goes round can be too short at the new tempo. Then it goes on without going round.
             then: then.map(|then| then.unwrap_or_else(|_| self.now.once(at, time))),
         });
@@ -431,6 +437,7 @@ impl Way {
             turns: Some(Turns {
                 sample,
                 tick: turn.tick,
+                since: turn.since,
             }),
             count: 0,
             jumped: false,

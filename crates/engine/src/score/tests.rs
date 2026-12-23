@@ -96,6 +96,7 @@ fn play(score: &Score, place: &Place, time: &TimeMap, take: impl FnMut(Event)) {
     let scores = Scores {
         was: None,
         now: score,
+        before: None,
         afresh: false,
     };
     let time = Both {

@@ -149,6 +149,7 @@ impl Player {
             rate,
             nodes,
             scores,
+            played,
             outs,
             gates,
             fades,
@@ -182,6 +183,10 @@ impl Player {
                 was: before.zip(node.was).map(|(swap, was)| {
                     let ready = &swap.ready;
                     &ready.scores[ready.nodes[was].track]
+                }),
+                before: before.and_then(|swap| {
+                    let track = played.get(node.track).copied().flatten()?;
+                    Some(&swap.ready.scores[track])
                 }),
                 now: &scores[node.track],
                 afresh: before.is_some_and(|swap| swap.afresh.contains(&node.track)),

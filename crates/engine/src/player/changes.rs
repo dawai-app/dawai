@@ -7,6 +7,9 @@ use crate::ready::{Does, Playing, Ready};
 use crate::remote::{Knob, Swap};
 use kit::{BLOCK, Stereo};
 
+/// A note that began before a late plan was taken is played after all if it's no more than this late.
+const LATE_MS: i64 = 50;
+
 impl Player {
     /// Someone turns a knob. That counts for the plan it's meant for, whether that one plays or waits.
     pub(super) fn turn(&mut self, knob: &Knob) {
@@ -38,6 +41,9 @@ impl Player {
     /// Another plan takes over somewhere in the block that comes next.
     pub(super) fn take_over(&mut self, mut swap: Box<Swap>) {
         let at = swap.at.map_or(self.played, |at| at.max(self.played));
+        // If it comes late, this is where notes that have gone by since then are still played from.
+        let longest = self.ready.rate as i64 * LATE_MS / 1_000;
+        let asked = swap.at.unwrap_or(at).max(at - longest);
         std::mem::swap(&mut self.ready, &mut swap.ready);
         std::mem::swap(&mut self.spare, &mut swap.spare);
         std::mem::swap(&mut self.eight, &mut swap.eight);
@@ -64,7 +70,7 @@ impl Player {
             was: &was.time,
             now: &now.time,
         };
-        self.way.turn(at, swap.tempo, time);
+        self.way.turn(at, asked, swap.tempo, time);
         for (late, places) in now.latenesses.iter().zip(&mut self.places) {
             // Where it stood still already, it goes on doing so.
             let same = was.latenesses.iter().position(|was| was == late);
