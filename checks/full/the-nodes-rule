@@ -277,11 +277,12 @@ class Nodes(unittest.TestCase):
 
 
 def side_by_side(groups):
-    """Every test, dealt out to this many copies of this file. Fails when any of them does, or when one goes missing."""
-    tests = unittest.TestLoader().getTestCaseNames(Nodes)
+    """Each group of tests in a copy of this file. Fails when any of them does, or when a test goes missing."""
     running = []
-    for n in range(groups):
-        mine = [f"Nodes.{name}" for name in tests[n::groups]]
+    for n, tests in enumerate(groups):
+        mine = [f"Nodes.{name}" for name in tests]
+        if not mine:
+            continue
         p = subprocess.Popen([sys.executable, __file__, *mine], env={**os.environ, "NODES_RULE_GROUP": str(n)}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
         running.append((p, len(mine)))
     wrong = False
@@ -292,6 +293,16 @@ def side_by_side(groups):
     return wrong
 
 
+def built(group):
+    """Whether this group's folder has what's built from outside, from the same versions."""
+    lock = WORK.parent / str(group) / "Cargo.lock"
+    return (lock.parent / "target").is_dir() and lock.is_file() and lock.read_bytes() == (REAL / "Cargo.lock").read_bytes()
+
+
+count = max(1, min(3, int(os.environ.get("CHECK_JOBS", 3))))
+if sys.argv[1:] == ["--build"]:  # for checks/build: a test that builds both sides, in each folder that isn't ready
+    sys.exit(side_by_side([[] if built(n) else ["test_what_may_change"] for n in range(count)]))
 if GROUP or len(sys.argv) > 1:
     unittest.main()
-sys.exit(side_by_side(max(1, min(3, int(os.environ.get("CHECK_JOBS", 3))))))
+every = unittest.TestLoader().getTestCaseNames(Nodes)
+sys.exit(side_by_side([every[n::count] for n in range(count)]))

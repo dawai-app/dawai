@@ -1,0 +1,3 @@
+#!/bin/sh
+# The same command as the step, so nothing is built twice.
+exec checks/quick/rust-test --no-run

@@ -1,4 +1,4 @@
 #!/bin/sh
 # affects: crates/**, Cargo.toml, Cargo.lock, checks/quick/rust-test
 # Every Rust test passes.
-exec cargo test --quiet --locked --workspace
+exec cargo test --quiet --locked --workspace "$@"

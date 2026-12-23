@@ -1,0 +1,3 @@
+#!/bin/sh
+# What its scratch folders need from outside.
+exec checks/full/the-nodes-rule --build
