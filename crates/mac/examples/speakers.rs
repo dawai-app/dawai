@@ -128,7 +128,12 @@ fn song() -> Result<Plan, String> {
         let lfo = node(&mut track, "lfo", vec![])?;
         let level = node(&mut track, "level", vec![("level", Set::Still(level))])?;
         let out = node(&mut track, "out", vec![])?;
-        for (from, to) in [(sound, filter), (filter, level), (level, out), (out, arrives)] {
+        for (from, to) in [
+            (sound, filter),
+            (filter, level),
+            (level, out),
+            (out, arrives),
+        ] {
             cable(from, to, Goes::Sound);
         }
         cable(lfo, filter, Goes::Setting("cutoff", 12.0));
@@ -184,7 +189,9 @@ fn main() -> Result<(), String> {
     while began.elapsed() < long {
         let now = speakers.state();
         if now != state {
-            println!("{:6.2} s: {now:?}", began.elapsed().as_secs_f64());
+            if let Some(now) = &now {
+                println!("{:6.2} s: {now:?}", began.elapsed().as_secs_f64());
+            }
             state = now;
         }
         std::thread::sleep(Duration::from_millis(20));
@@ -201,7 +208,10 @@ fn main() -> Result<(), String> {
     println!("callbacks:          {}", n.callbacks);
     println!("samples in the last {}", n.samples);
     println!("dropouts:           {}", n.dropouts);
-    println!("overloads:          {} (what the Mac itself counted)", known(n.overloads));
+    println!(
+        "overloads:          {} (what the Mac itself counted)",
+        known(n.overloads)
+    );
     println!("over time:          {}", n.over_time);
     if let Some(Longest { took, allowed }) = n.longest {
         let (took, allowed) = (ms(took), ms(allowed));

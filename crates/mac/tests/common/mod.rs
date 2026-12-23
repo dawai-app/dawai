@@ -10,7 +10,7 @@ use time::*;
 #[global_allocator]
 static MEMORY: kit::CountMemory = kit::CountMemory;
 
-/// How many beats into the song it is on the left, in 1024ths. A steady level on the right.
+/// How many beats into the song each sample ends on the left, in 1024ths. A steady level on the right.
 mod place {
     use kit::*;
     choices!(Fault: No, Stops, Reserves);
@@ -67,6 +67,9 @@ pub fn song(fault: f32) -> Plan {
     }
 }
 
+/// Gets a plan ready for a rate.
+pub type Make = Box<dyn FnMut(u32) -> Result<Ready, String>>;
+
 pub fn make(rate: u32) -> Result<Ready, String> {
     Ready::new(song(0.0), rate)
 }
@@ -86,6 +89,8 @@ pub struct World {
     pub device: Option<Device>,
     /// What it says instead of opening.
     pub refuses: Option<&'static str>,
+    /// It asks once more while it's being closed, as a real one may.
+    pub asks_as_it_stops: bool,
     /// Every device that was opened, or that refused.
     pub tried: Vec<Device>,
     /// The device that's playing, and how many samples it has played.
@@ -96,8 +101,11 @@ pub struct Playing(Pretend);
 
 impl Drop for Playing {
     fn drop(&mut self) {
-        let was = self.0.world().playing.take();
-        assert!(was.is_some(), "it was closed twice");
+        let mut world = self.0.world();
+        let (mut callback, clock) = world.playing.take().expect("it was closed twice");
+        if world.asks_as_it_stops {
+            callback.fill(&mut [0.0; 256], 2, Some(clock));
+        }
     }
 }
 

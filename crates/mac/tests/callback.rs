@@ -12,15 +12,15 @@ struct Playing {
     device: Pretend,
     counts: Arc<Counts>,
     /// Kept, because it's what holds the device open.
-    keeper: Keeper<Pretend, Box<dyn FnMut(u32) -> Result<Ready, String>>>,
+    keeper: Keeper<Pretend, Make>,
 }
 
 fn play(out: Out, rate: u32, fault: f32) -> Playing {
     let device = Pretend::with(1, rate);
     let counts = Arc::new(Counts::default());
-    let make = Box::new(move |rate| Ready::new(song(fault), rate));
+    let make: Make = Box::new(move |rate| Ready::new(song(fault), rate));
     let start = Start::at(Ticks(960));
-    let mut keeper = Keeper::new(device.clone(), make as Box<_>, start, out, counts.clone());
+    let mut keeper = Keeper::new(device.clone(), make, start, out, counts.clone());
     keeper.look();
     Playing {
         device,
@@ -163,4 +163,31 @@ fn a_node_that_fails_is_reported() {
     };
     assert_eq!(it.keeper.failed(), [failed]);
     assert_eq!(it.keeper.failed(), []);
+}
+
+#[test]
+fn a_moment_of_sound_in_a_long_callback_is_measured() {
+    // For 10 ticks it's as loud as can be, and then it starts from nothing again.
+    let start = Start::at(Ticks(1_024 * 960 - 10));
+    let device = Pretend::with(1, 48_000);
+    let counts = Arc::new(Counts::default());
+    let mut keeper = Keeper::new(device.clone(), make, start, Out::Aloud, counts.clone());
+    keeper.look();
+    let sound = device.ask(2_000, 2);
+    assert_eq!(
+        sound[2 * 600..]
+            .iter()
+            .fold(0.0, |a: f32, x| a.max(x.abs())),
+        0.25
+    );
+    assert!(counts.numbers().song > 0.99 && counts.numbers().out > 0.99);
+}
+
+#[test]
+fn a_node_that_fails_in_the_last_callback_is_reported_too() {
+    let mut it = play(Out::Muted, 48_000, STOPS);
+    it.device.world().asks_as_it_stops = true;
+    it.device.world().device = None;
+    it.keeper.look();
+    assert_eq!(it.keeper.failed().len(), 1);
 }

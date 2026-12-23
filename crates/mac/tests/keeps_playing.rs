@@ -8,13 +8,13 @@ use std::time::{Duration, Instant};
 use time::*;
 
 /// As if it were looked at by hand, ten times a second.
-fn keep(device: &Pretend) -> Keeper<Pretend, fn(u32) -> Result<Ready, String>> {
+fn keep(device: &Pretend) -> Keeper<Pretend, Make> {
     let start = Start {
         at: Ticks(0),
         round: Some((Ticks(0), Ticks(16 * 960))),
     };
     let counts = Arc::new(Counts::default());
-    Keeper::new(device.clone(), make, start, Out::Aloud, counts)
+    Keeper::new(device.clone(), Box::new(make), start, Out::Aloud, counts)
 }
 
 /// The beats that are heard while the device asks for this long, first and last.
@@ -42,7 +42,7 @@ fn it_plays_as_soon_as_the_device_asks() {
     let device = Pretend::with(1, 48_000);
     let mut keeper = keep(&device);
     assert_eq!(keeper.look(), State::Starting(A));
-    assert_eq!(hear(&device, 0.1).0, 0.0);
+    goes_on(0.0, hear(&device, 0.1).0);
     for _ in 0..100 {
         assert_eq!(keeper.look(), State::Playing(A));
         hear(&device, 0.1);
@@ -194,7 +194,7 @@ fn a_device_that_cant_be_opened_is_tried_again_and_says_why() {
     device.world().refuses = None;
     device.switch(1, 48_000);
     assert_eq!(keeper.look(), State::Starting(A));
-    assert_eq!(hear(&device, 0.1).0, 0.0);
+    goes_on(0.0, hear(&device, 0.1).0);
 }
 
 #[test]
@@ -231,4 +231,20 @@ fn speakers_look_by_themselves_and_stop_when_dropped() {
     assert_eq!(speakers.failed(), []);
     drop(speakers);
     assert!(!device.is_playing());
+}
+
+#[test]
+fn what_the_old_device_asks_for_last_isnt_taken_for_the_new_one() {
+    let device = Pretend::with(1, 48_000);
+    device.world().asks_as_it_stops = true;
+    let mut keeper = keep(&device);
+    keeper.look();
+    let last = hear(&device, 1.0).1;
+    device.switch(2, 48_000);
+    let new = Device { id: 2, ..A };
+    assert_eq!(keeper.look(), State::Starting(new));
+    assert_eq!(keeper.look(), State::Starting(new));
+    // It was given 128 samples more, so the song goes on after those.
+    goes_on(last + 128.0 / 24_000.0, hear(&device, 0.1).0);
+    assert_eq!(keeper.look(), State::Playing(new));
 }
