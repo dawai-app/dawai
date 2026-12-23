@@ -269,7 +269,7 @@ fn try_with(together: bool) {
     assert!(stage.waiting().is_empty() && stage.sound() == stage.song().records());
 }
 
-/// 1,000 edits in one group, undone by one undo, or 200 that each have an undo of their own. What a window's list costs
+/// 1,000 edits in one group, undone by one undo, or fewer that each have an undo of their own. What a window's list costs
 /// each time it's sent.
 fn undone(edits: usize, in_a_group: bool) {
     let (mut stage, _, notes) = playing();
@@ -332,5 +332,6 @@ fn main() {
     try_with(true);
     println!("\nUndone before they land:");
     undone(1_000, true);
-    undone(200, false);
+    undone(100, false);
+    undone(500, false);
 }
