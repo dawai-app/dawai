@@ -421,6 +421,18 @@ fn hits_closer_than_30_ms_are_one() {
     assert!(hits[0].frame.abs_diff(14_400) <= 48, "a clap: {hits:?}");
 }
 
+/// Low chords get louder and quieter with each of their waves. That mustn't be taken for a kick that
+/// hides: one goes on growing, and the other is hardly louder than just before.
+#[test]
+fn the_look_for_a_hidden_kick_finds_none_in_a_low_chord() {
+    for (low, rise, seed, wanted) in [(45.0, 0.2, 15, 0), (33.0, 0.005, 7, 1)] {
+        let mut made = Made::new(48_000, 1.2);
+        chord_from(low, &mut made, 0.1, 1.1, 0.06, rise, seed);
+        let hits = made.hits();
+        assert_eq!(hits.len(), wanted, "from {low} over {rise} s: {hits:?}");
+    }
+}
+
 /// As a person plays it, over a chord that's held.
 #[test]
 fn a_quiet_hat_just_before_a_kick_is_one_hit_with_it() {
