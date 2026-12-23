@@ -102,6 +102,7 @@ fn when_nothing_plays_the_line_says_so_either_way() {
     let mut dawai = paused();
     let asked = dawai.darker(When::Now);
     let says = format!("#{} is in the song now. Nothing is playing.", asked.number);
+    assert_eq!(first_line(&dawai, &asked), says);
     for while_playing in [true, false] {
         assert_eq!(line(&dawai, &asked, while_playing), says);
     }

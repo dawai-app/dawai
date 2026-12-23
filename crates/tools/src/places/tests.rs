@@ -92,7 +92,8 @@ fn a_clip_counts_in_the_signature_where_it_starts() {
     let late = made.clip(track, "Late", 14.0, 8.0, 8.0);
     let row = made.make(Kind::Row, [("name", "One".into()), ("order", 1.0.into())]);
     let grid = made.grid_clip(track, "Grid", row);
-    let own = made.grid_clip(made_row_track(&mut made), "Own", row);
+    let track = made_row_track(&mut made);
+    let own = made.grid_clip(track, "Own", row);
     made.edit(
         vec![
             song::Step::set(own, "top", 3i64),

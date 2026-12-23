@@ -19,6 +19,10 @@ mod key;
 mod look;
 mod mcp;
 mod names;
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "only `edit` reads notes and lengths")
+)]
 mod places;
 mod random;
 mod refusal;
