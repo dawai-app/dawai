@@ -85,6 +85,9 @@ impl Stage {
                     who: who.clone(),
                     // Taking back a person's doesn't let an agent bring anything forward.
                     person: item.person && item.who == who,
+                    // Whoever took it back is told what this waits for.
+                    held: false,
+                    lacks: Lacks::default(),
                     ..item.clone()
                 };
                 self.queue.insert(made, undo);

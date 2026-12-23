@@ -511,20 +511,28 @@ impl Landing {
         unloaded_too: bool,
     ) -> Option<BTreeSet<u64>> {
         let mut set = BTreeSet::from([number]);
-        while let Err(stop) = self.would(&set, unloaded_too) {
+        let mut would = self.would(&set, unloaded_too);
+        while let Err(stop) = would {
             let more = self.could_help(&stop, &set, pool);
             if more.is_empty() {
                 return None;
             }
             // Often one of them is enough, and then the others can wait.
+            let one_is_all = more.len() == 1;
+            let mut last = None;
             let one = more.iter().find(|one| {
                 let with = set.iter().chain([*one]).copied().collect();
-                self.would(&with, unloaded_too).is_ok()
+                last.insert(self.would(&with, unloaded_too)).is_ok()
             });
             match one {
                 Some(one) => drop(set.insert(*one)),
                 None => set.extend(more),
             }
+            // It's not tried twice: each try takes a while.
+            would = match last {
+                Some(last) if one_is_all || last.is_ok() => last,
+                _ => self.would(&set, unloaded_too),
+            };
         }
         Some(set)
     }
