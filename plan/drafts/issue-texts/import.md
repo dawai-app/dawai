@@ -22,6 +22,7 @@ A new file in `crates/dawai`. It's given an opened file and the name it had, and
 2. **Take room for it** with `Memory::take`. What doesn't fit, isn't sound or is damaged at the start is refused here, before anything is copied.
 3. **Copy it in** with `Samples::add`. The ending comes from what's in it, not from its name. `OpenSong::opened` throws `opened.samples` away today, so keep it.
 4. **Read the copy,** not the original. So what's heard now is what's heard after dawai is opened again.
+5. **A file with a value over 100 times full level (+40 dB) is refused as damaged.** A few wrong bytes in a float WAV can make any number, and nothing may be suddenly loud. Up to there it's kept as it is.
 
 What comes out: `file` (the fingerprint), rate, length, channels, loop points, note, beats, `source`, a name to use, and the sound in an `Arc`, ready to share.
 
@@ -29,7 +30,7 @@ What comes out: `file` (the fingerprint), rate, length, channels, loop points, n
 - **Room is asked for again here,** as two calls can have counted on the same room.
 - **If the edit is refused, all of it is taken back:** the sound in `Recordings`, what the reader and the stage know of it, and the room. But not for a recording that a sample in the song uses.
 - **Two calls can bring in the same file at once.** If one is refused, the other's room must stay taken. The simplest way: the count remembers how many hold each file.
-- The copied file stays in the song's folder. Removing unused ones is #60's, later.
+- **The copy goes from the song's folder again too,** by the same code as #390's: only if it wasn't there before, no other edit holds it, and neither the song nor its history ever had it. When in doubt it stays.
 - If this file was missing from the song, it's back and heard again. That comes by itself.
 
 **What dawai knows of it**
@@ -40,7 +41,7 @@ What comes out: `file` (the fingerprint), rate, length, channels, loop points, n
 
 **The note** goes in with this, as a commit of its own. It was half of #485, and it's a few lines where the loop points are read already (`reading/boxes.rs`):
 - WAV, `smpl`: the note is the 4 bytes at 12, and the part of a semitone above it the 4 bytes at 16, where 0x80000000 is half a semitone.
-- AIFF, `INST`: the note is the first byte. The second is a detune in cents. Look up which way it goes in AIFF's own description, or leave it out. `aiff` returns early today if there's no loop, and the note has to be read all the same.
+- AIFF, `INST`: the note is the first byte. The second is a detune in cents, and it's left out: programs don't agree on which way it goes. `aiff` returns early today if there's no loop, and the note has to be read all the same.
 - 0 or anything above 127 counts as not said, and never makes a file unreadable.
 
 What's left in #485 is `acid`, which isn't in any official description. It isn't needed here.
@@ -54,7 +55,7 @@ What's left in #485 is `acid`, which isn't in any official description. It isn't
 
 **What it takes from builder-35:** an edit runs, stops at what isn't there yet, waits on its own thread, and runs again from the start. `Turn`, `Waits`, `slow::work`, `Tool::InTurns` and the loop in `mcp.rs` stay as they are. Three things change:
 - **`Found` and `Wanted` are only about hits.** They get a second kind, for files. So do the words for "too late" and "too busy".
-- **All files of an edit are one piece of work.** A file needs nothing from the song, so the first step whose file isn't there asks for all of them. Otherwise 16 files would mean 17 runs. The name of each step is checked before its file is asked for.
+- **All files of an edit are one piece of work.** A file needs nothing from the song, so the first step whose file isn't there asks for all of them. Otherwise 16 files would mean 17 runs. The first such step's name is checked before anything is read. A later one's can depend on the steps between, so a name that's taken there is refused after the reading.
 - **The work is told whether anybody still waits,** and stops in the middle of a file if not. `SoundFile::read` can be stopped. Today that's only looked at before it begins.
 
 **`hits` on a file from the same edit:** `look_for` asks dawai for the sound, and there isn't any yet. So it looks first in what this edit has brought in.
