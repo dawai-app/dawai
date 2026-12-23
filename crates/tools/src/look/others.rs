@@ -3,6 +3,7 @@ use super::outline::{clip_in_short, knob, sections, time_change};
 use super::page::{Block, Line, Rest};
 use super::values::Reading;
 use crate::about::{counted, in_order, shown_name, slices, time_in};
+use crate::cuts::Measure;
 use crate::places::{Bars, Note, Rows};
 use song::{Id, Kind, Record};
 
@@ -130,10 +131,12 @@ fn sample(reading: &Reading, id: Id, lines: &mut Vec<Line>) -> String {
     let field = |field| reading.song.value(id, field);
     let shown = |name| field(name).map_or(String::new(), |v| reading.value(None, Some(&v)));
     let whole = |name| field(name).and_then(|value| value.whole()).unwrap_or(0);
+    let measure = Measure::of(reading.song, id);
     for (n, slice) in slices(reading.song, id).into_iter().enumerate() {
         let at = reading.song.value(slice, "set.at");
-        let at = at.map_or(String::new(), |at| at.to_string());
-        let text = format!("  slice {} ({slice}) starts at frame {at}", n + 1);
+        let at = at.and_then(|at| at.whole()).unwrap_or(0);
+        let at = measure.written(measure.shown(at));
+        let text = format!("  slice {} ({slice}) starts at {at}", n + 1);
         lines.push(named(text, slice, vec![slice]));
     }
     let seconds = whole("frames") as f64 / whole("rate").max(1) as f64;
