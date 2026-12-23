@@ -5,13 +5,18 @@ use crate::keeper::{Devices, Keeper, State};
 use engine::{Failed, Ready, Start};
 use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use std::thread::{Builder, JoinHandle};
-use std::time::Duration;
+use std::thread::{Builder, JoinHandle, sleep};
+use std::time::{Duration, Instant};
 
 /// How often it looks whether the device or its rate has changed, and whether it still plays.
 const LOOK: Duration = Duration::from_millis(100);
 
-/// A song that's playing. Dropping this stops it.
+/// Stopping waits this long at most for the sound to fade out. A device that has stopped asking never does.
+const FADES: Duration = Duration::from_millis(500);
+/// And then this long for the device to play what it was given last.
+const LAST: Duration = Duration::from_millis(50);
+
+/// A song that's playing. Dropping this stops it, with a short fade.
 pub struct Speakers {
     counts: Arc<Counts>,
     seen: Arc<Mutex<Seen>>,
@@ -50,6 +55,13 @@ impl Speakers {
                 if stopped.recv_timeout(LOOK) != Err(RecvTimeoutError::Timeout) {
                     break;
                 }
+            }
+            if !keeper.hush() {
+                let began = Instant::now();
+                while !keeper.hush() && began.elapsed() < FADES {
+                    sleep(Duration::from_millis(5));
+                }
+                sleep(LAST);
             }
         };
         let thread = Builder::new().name("speakers".into()).spawn(run);

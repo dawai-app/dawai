@@ -1,9 +1,10 @@
 //! Keeps the song playing whatever happens to the sound device.
-use crate::callback::{Callback, Out};
+use crate::callback::{Callback, Hush, Out};
 use crate::counts::Counts;
 use engine::{Failed, Player, Ready, Remote, Start};
 use std::iter::from_fn;
 use std::sync::Arc;
+use std::sync::atomic::Ordering::Relaxed;
 
 // These count looks, and `Speakers` looks ten times a second.
 
@@ -63,6 +64,7 @@ pub struct Keeper<D: Devices, M> {
     /// How many times in a row nothing came of opening this device.
     in_vain: u32,
     failed: Vec<Failed>,
+    hush: Arc<Hush>,
 }
 
 struct Open<P> {
@@ -88,6 +90,7 @@ impl<D: Devices, M: FnMut(u32) -> Result<Ready, String>> Keeper<D, M> {
             quiet: 0,
             in_vain: 0,
             failed: vec![],
+            hush: Arc::default(),
         }
     }
 
@@ -153,10 +156,19 @@ impl<D: Devices, M: FnMut(u32) -> Result<Ready, String>> Keeper<D, M> {
         std::mem::take(&mut self.failed)
     }
 
+    /// Asks for silence before the end, without a click. Keep calling this until it says there's nothing left to hear.
+    /// From then on nothing is heard, and `look` isn't needed any more.
+    pub fn hush(&mut self) -> bool {
+        self.hush.asked.store(true, Relaxed);
+        let heard = self.out != Out::Muted && self.open.is_some();
+        !heard || self.hush.done.load(Relaxed)
+    }
+
     fn open(&mut self, device: Device) -> Result<Open<D::Playing>, String> {
         let ready = (self.make)(device.rate)?;
         let (player, remote) = Player::new(ready, self.start)?;
-        let callback = Callback::new(player, self.out, device.rate, self.counts.clone());
+        let (counts, hush) = (self.counts.clone(), self.hush.clone());
+        let callback = Callback::new(player, self.out, device.rate, counts, hush);
         Ok(Open {
             device,
             remote,

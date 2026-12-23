@@ -2,8 +2,11 @@
 //!
 //!     cargo run --release -p mac --example speakers -- 20
 //!
-//! That's 20 seconds, **muted**: the device gets silence, and what's measured is the song before that. Only
-//! `--play-aloud` makes it heard. Anywhere but on a Mac it plays on a pretend device.
+//! That's 20 seconds, **muted**: the device gets silence, and what's measured is the song before that. Anywhere but on
+//! a Mac it plays on a pretend device. Ctrl-C stops it early.
+//!
+//! Only `--play-aloud` makes it heard. It's then quiet, 24 dB below the song's own level, and takes a second to get
+//! there. `--louder` after it is 12 dB below, and `--full-level` is the song's own level. Nothing goes above that.
 //!
 //! It fails if the device never asked for sound, the song was silent, or something got out while it was muted.
 #![allow(clippy::needless_range_loop)] // as nodes are written
@@ -11,6 +14,7 @@ use engine::*;
 use kit::describe::find;
 use mac::*;
 use nodes as _;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 use time::*;
 
@@ -160,10 +164,15 @@ fn song() -> Result<Plan, String> {
 
 /// How long to play, and whether it may be heard. Anything it doesn't know is refused, so a slip never plays aloud.
 fn asked() -> Result<(Duration, Out), String> {
-    let (mut seconds, mut out) = (20, Out::Muted);
+    let (mut seconds, mut aloud, mut louder) = (20, false, None);
     for word in std::env::args().skip(1) {
         match (word.as_str(), word.parse()) {
-            ("--play-aloud", _) => out = Out::Aloud,
+            ("--play-aloud", _) => aloud = true,
+            ("--louder", _) if louder.is_none() => louder = Some(-12.0),
+            ("--full-level", _) if louder.is_none() => louder = Some(0.0),
+            ("--louder" | "--full-level", _) => {
+                return Err("Give it --louder or --full-level, not both.".into());
+            }
             (_, Ok(number @ 1..=600)) => seconds = number,
             _ => {
                 return Err(format!(
@@ -172,12 +181,41 @@ fn asked() -> Result<(Duration, Out), String> {
             }
         }
     }
+    let out = match (aloud, louder) {
+        (false, None) => Out::Muted,
+        (false, Some(_)) => {
+            return Err("It's muted without --play-aloud, so it can't be louder.".into());
+        }
+        (true, db) => Out::Aloud {
+            db: db.unwrap_or(-24.0),
+        },
+    };
     Ok((Duration::from_secs(seconds), out))
+}
+
+static STOP: AtomicBool = AtomicBool::new(false);
+
+/// Ctrl-C ends it as if the time were up, so the sound fades out and the numbers are still printed. A second one ends it
+/// at once.
+fn stop_on_ctrl_c() {
+    const CTRL_C: i32 = 2;
+    const AS_USUAL: usize = 0;
+    unsafe extern "C" {
+        fn signal(number: i32, then: usize) -> usize;
+    }
+    extern "C" fn stop(_: i32) {
+        STOP.store(true, Relaxed);
+        // SAFETY: this may be called in here, and changes only what the next Ctrl-C does.
+        unsafe { signal(CTRL_C, AS_USUAL) };
+    }
+    // SAFETY: `stop` takes what a handler takes, and does only what one may.
+    unsafe { signal(CTRL_C, stop as extern "C" fn(i32) as usize) };
 }
 
 fn main() -> Result<(), String> {
     let (long, out) = asked()?;
     println!("speakers: {out:?} for {} s, on {DEVICE}", long.as_secs());
+    stop_on_ctrl_c();
     let start = Start {
         at: Ticks(0),
         round: Some((Ticks(0), Ticks(STEPS * STEP))),
@@ -187,7 +225,7 @@ fn main() -> Result<(), String> {
     let began = Instant::now();
     let mut state = None;
     let mut faults = (0, 0);
-    while began.elapsed() < long {
+    while began.elapsed() < long && !STOP.load(Relaxed) {
         // The callback only counts. When each one came is worked out here, so it's right to about 20 ms.
         let n = speakers.numbers();
         let now = (n.dropouts, n.overloads.unwrap_or(0));
@@ -207,7 +245,10 @@ fn main() -> Result<(), String> {
         std::thread::sleep(Duration::from_millis(20));
     }
     let (ran, n, failed) = (began.elapsed(), speakers.numbers(), speakers.failed());
-    drop(speakers);
+    drop(speakers); // it fades out first
+    if STOP.load(Relaxed) {
+        println!("Stopped by Ctrl-C.");
+    }
 
     let ms = |x: Duration| x.as_secs_f64() * 1e3;
     let db = |x: f32| 20.0 * x.log10();

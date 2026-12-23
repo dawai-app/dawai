@@ -14,15 +14,14 @@ fn keep(device: &Pretend) -> Keeper<Pretend, Make> {
         round: Some((Ticks(0), Ticks(16 * 960))),
     };
     let counts = Arc::new(Counts::default());
-    Keeper::new(device.clone(), Box::new(make), start, Out::Aloud, counts)
+    Keeper::new(device.clone(), Box::new(make), start, ALOUD, counts)
 }
 
 /// The beats that are heard while the device asks for this long, first and last.
 fn hear(device: &Pretend, seconds: f64) -> (f64, f64) {
     let rate = device.world().device.unwrap().rate;
     let sound = device.ask((seconds * rate as f64) as usize, 2);
-    assert_eq!(sound[1], RIGHT);
-    (beat(sound[0]), beat(sound[sound.len() - 2]))
+    (beat(&sound[..2]), beat(&sound[sound.len() - 2..]))
 }
 
 /// Two samples of the slowest rate, or a tick, in beats: a place is kept as a whole tick.
@@ -247,4 +246,28 @@ fn what_the_old_device_asks_for_last_isnt_taken_for_the_new_one() {
     // It was given 128 samples more, so the song goes on after those.
     goes_on(last + 128.0 / 24_000.0, hear(&device, 0.1).0);
     assert_eq!(keeper.look(), State::Playing(new));
+}
+
+#[test]
+fn another_device_begins_quietly_too() {
+    let device = Pretend::with(1, 48_000);
+    let mut keeper = keep(&device);
+    keeper.look();
+    hear(&device, 2.0);
+    device.switch(2, 48_000);
+    keeper.look();
+    assert!(device.ask(128, 2)[255].abs() < 0.001);
+}
+
+/// So that a device that has stopped asking can't keep a program from ending.
+#[test]
+fn stopping_doesnt_wait_for_ever_to_fade_out() {
+    let device = Pretend::with(1, 48_000);
+    let start = Start::at(Ticks(0));
+    let speakers = Speakers::play(device.clone(), make, start, ALOUD).unwrap();
+    while !device.is_playing() {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    drop(speakers);
+    assert!(!device.is_playing());
 }

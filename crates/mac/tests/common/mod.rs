@@ -38,6 +38,8 @@ mod place {
     }
 }
 
+/// As loud as the song is.
+pub const ALOUD: Out = Out::Aloud { db: 0.0 };
 pub const RIGHT: f32 = -0.25;
 pub const STOPS: f32 = 1.0;
 pub const RESERVES: f32 = 2.0;
@@ -74,9 +76,10 @@ pub fn make(rate: u32) -> Result<Ready, String> {
     Ready::new(song(0.0), rate)
 }
 
-/// The beat a sample of the song says it's on.
-pub fn beat(left: f32) -> f64 {
-    left as f64 * 1_024.0
+/// The beat a sample of the song says it's on, however quiet it was made.
+pub fn beat(sides: &[f32]) -> f64 {
+    assert!(sides[1] < 0.0, "that's silence");
+    (sides[0] as f64 / sides[1] as f64) * RIGHT as f64 * 1_024.0
 }
 
 /// The world of pretend devices. Every copy is the same one, so a test can change it while it's in use.

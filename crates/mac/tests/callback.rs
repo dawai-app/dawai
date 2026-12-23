@@ -47,16 +47,25 @@ fn muted_plays_the_song_and_gives_silence() {
     assert_eq!(numbers.callbacks, 27);
 }
 
+/// What's heard from the start on, both sides, for a little over a second.
+fn hear(out: Out) -> Vec<[f32; 2]> {
+    let sound = play(out, 48_000, 0.0).device.ask(50_000, 2);
+    sound.chunks(2).map(|x| [x[0], x[1]]).collect()
+}
+
 #[test]
 fn aloud_gives_exactly_the_song_however_much_is_asked_for() {
     let mut song = vec![];
     let ready = make(44_100).unwrap();
-    render(ready, Start::at(Ticks(960)), 5_000, |piece| {
+    render(ready, Start::at(Ticks(960)), 60_000, |piece| {
         song.extend_from_slice(piece)
     })
     .unwrap();
+    // By then it has got to its full level.
+    let song = &song[45_000..];
     for channels in [2, 3, 8] {
-        let it = play(Out::Aloud, 44_100, 0.0);
+        let it = play(ALOUD, 44_100, 0.0);
+        it.device.ask(45_000, channels);
         let mut heard = vec![];
         for samples in ODD {
             let sound = it.device.ask(samples, channels);
@@ -68,10 +77,66 @@ fn aloud_gives_exactly_the_song_however_much_is_asked_for() {
         assert!(heard[..] == song[..heard.len()]);
         assert_eq!(it.counts.numbers().out, 0.25);
     }
-    let it = play(Out::Aloud, 44_100, 0.0);
+    let it = play(ALOUD, 44_100, 0.0);
+    it.device.ask(45_000, 1);
     let heard = it.device.ask(5_000, 1);
     let both: Vec<_> = song.iter().map(|[l, r]| (l + r) / 2.0).collect();
-    assert!(heard == both);
+    assert!(heard == both[..5_000]);
+}
+
+#[test]
+fn it_begins_silent_and_takes_a_second_to_get_as_loud_as_asked() {
+    for (db, level) in [(-24.0, 0.0631), (-12.0, 0.2512), (0.0, 1.0)] {
+        let heard = hear(Out::Aloud { db });
+        // The right side is steady, so it shows the level alone.
+        let at = |i: usize| heard[i][1] / RIGHT;
+        assert!(at(0) < 0.0001);
+        for (i, part) in [(12_000, 0.25), (24_000, 0.5), (36_000, 0.75), (49_000, 1.0)] {
+            let off = at(i) - level * part;
+            assert!(off.abs() < 0.005 * level, "{} at {i}, {db} dB", at(i));
+        }
+        let steps = heard.windows(2).map(|x| (x[1][1] - x[0][1]).abs());
+        assert!(steps.fold(0.0, f32::max) < 0.00001);
+    }
+}
+
+#[test]
+fn nothing_makes_it_louder_than_the_song() {
+    for db in [0.1, 24.0, f32::INFINITY] {
+        assert!(hear(Out::Aloud { db }) == hear(ALOUD));
+    }
+    for db in [f32::NAN, f32::NEG_INFINITY] {
+        assert!(hear(Out::Aloud { db }).iter().all(|x| *x == [0.0; 2]));
+    }
+}
+
+#[test]
+fn it_fades_out_before_it_stops() {
+    // Once it's as loud as it gets, and while it's still getting there.
+    for before in [50_000, 10_000] {
+        let mut it = play(ALOUD, 48_000, 0.0);
+        let last = it.device.ask(before, 2)[2 * before - 1];
+        assert!(!it.keeper.hush());
+        let sound = it.device.ask(2_500, 2); // 52 ms
+        let right: Vec<_> = sound.chunks(2).map(|x| x[1]).collect();
+        let steps =
+            (right.iter()).scan(last, |was, x| Some((x - std::mem::replace(was, *x)).abs()));
+        assert!(steps.fold(0.0, f32::max) < 0.0002);
+        assert_eq!(right[2_499], 0.0);
+        assert!(it.keeper.hush());
+        assert!(it.device.ask(5_000, 2).iter().all(|x| *x == 0.0));
+    }
+}
+
+#[test]
+fn it_doesnt_wait_for_silence_when_nothing_is_heard() {
+    let mut muted = play(Out::Muted, 48_000, 0.0);
+    muted.device.ask(128, 2);
+    assert!(muted.keeper.hush());
+    let mut gone = play(ALOUD, 48_000, 0.0);
+    gone.device.world().device = None;
+    gone.keeper.look();
+    assert!(gone.keeper.hush());
 }
 
 #[test]
@@ -138,7 +203,7 @@ fn overloads_are_only_known_from_a_device_that_tells() {
 
 #[test]
 fn a_callback_reserves_no_memory_and_would_be_caught() {
-    for out in [Out::Muted, Out::Aloud] {
+    for out in [Out::Muted, ALOUD] {
         let it = play(out, 48_000, 0.0);
         for samples in ODD {
             it.device.ask(samples, 2);
@@ -171,16 +236,11 @@ fn a_moment_of_sound_in_a_long_callback_is_measured() {
     let start = Start::at(Ticks(1_024 * 960 - 10));
     let device = Pretend::with(1, 48_000);
     let counts = Arc::new(Counts::default());
-    let mut keeper = Keeper::new(device.clone(), make, start, Out::Aloud, counts.clone());
+    let mut keeper = Keeper::new(device.clone(), make, start, ALOUD, counts.clone());
     keeper.look();
     let sound = device.ask(2_000, 2);
-    assert_eq!(
-        sound[2 * 600..]
-            .iter()
-            .fold(0.0, |a: f32, x| a.max(x.abs())),
-        0.25
-    );
-    assert!(counts.numbers().song > 0.99 && counts.numbers().out > 0.99);
+    assert!(beat(&sound[..2]) > 1_023.0 && beat(&sound[2 * 600..][..2]) < 1.0);
+    assert!(counts.numbers().song > 0.99);
 }
 
 #[test]

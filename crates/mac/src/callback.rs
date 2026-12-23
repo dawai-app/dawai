@@ -2,24 +2,54 @@
 use crate::counts::{Counts, Done};
 use engine::Player;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
 use std::time::{Duration, Instant};
 
 /// How many samples are worked out at a time. The device may ask for any number.
 const PIECE: usize = 512;
+/// How long it takes to get as loud as it was asked to be, each time a device is opened.
+const RISES: f32 = 1.0;
+/// How long it takes to fall silent when it's stopped, so that nothing clicks.
+const FALLS: f32 = 0.05;
 
 /// What the device is given.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Out {
     /// Silence. The song plays and is measured all the same.
     Muted,
-    /// The song, for everyone in the room to hear.
-    Aloud,
+    /// The song, for everyone in the room to hear. 0 dB is the level it was made at, and below that is quieter. It's
+    /// never made louder.
+    Aloud { db: f32 },
+}
+
+impl Out {
+    /// What the song is multiplied by.
+    fn level(self) -> f32 {
+        match self {
+            Out::Aloud { db } if db <= 0.0 => 10_f32.powf(db / 20.0),
+            Out::Aloud { db } if db > 0.0 => 1.0,
+            _ => 0.0, // muted, or not a number
+        }
+    }
+}
+
+/// Asks a callback to fall silent before its device is closed.
+#[derive(Default)]
+pub(crate) struct Hush {
+    pub asked: AtomicBool,
+    /// The last callback gave nothing but silence, or ended in it.
+    pub done: AtomicBool,
 }
 
 /// Gives a device its sound, each time it asks.
 pub struct Callback {
     player: Player,
     out: Out,
+    /// What the song is multiplied by now, and by how much that changes with each sample.
+    level: f32,
+    rises: f32,
+    falls: f32,
+    hush: Arc<Hush>,
     rate: u32,
     counts: Arc<Counts>,
     sound: Box<[[f32; 2]; PIECE]>,
@@ -28,10 +58,21 @@ pub struct Callback {
 }
 
 impl Callback {
-    pub(crate) fn new(player: Player, out: Out, rate: u32, counts: Arc<Counts>) -> Self {
+    pub(crate) fn new(
+        player: Player,
+        out: Out,
+        rate: u32,
+        counts: Arc<Counts>,
+        hush: Arc<Hush>,
+    ) -> Self {
+        let whole = out.level() / rate as f32;
         Callback {
             player,
             out,
+            level: 0.0,
+            rises: whole / RISES,
+            falls: whole / FALLS,
+            hush,
             rate,
             counts,
             sound: Box::new([[0.0; 2]; PIECE]),
@@ -58,13 +99,20 @@ impl Callback {
         if samples == 0 {
             return;
         }
+        let hush = self.hush.asked.load(Relaxed);
+        let most = self.out.level();
         let mut song = 0.0;
         for piece in to.chunks_mut(PIECE * channels) {
             let sound = &mut self.sound[..piece.len() / channels];
             self.player.fill(sound);
             song = loudest(sound.as_flattened(), song);
-            if self.out == Out::Aloud {
-                for (to, &[left, right]) in piece.chunks_exact_mut(channels).zip(&*sound) {
+            if self.out != Out::Muted {
+                for (to, sides) in piece.chunks_exact_mut(channels).zip(&*sound) {
+                    self.level = match hush {
+                        true => (self.level - self.falls).max(0.0),
+                        false => (self.level + self.rises).min(most),
+                    };
+                    let [left, right] = sides.map(|x| x * self.level);
                     match to {
                         [one] => *one = (left + right) / 2.0,
                         [l, r, ..] => (*l, *r) = (left, right),
@@ -72,6 +120,9 @@ impl Callback {
                     }
                 }
             }
+        }
+        if hush && self.level == 0.0 {
+            self.hush.done.store(true, Relaxed);
         }
         let dropout = match (clock, self.due) {
             (Some(now), Some(due)) => (now - due).abs() >= 1.0,
