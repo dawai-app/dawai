@@ -52,6 +52,7 @@ const cutoff = <Row key="c" who={you} what="changed Bass Cutoff from 900 Hz to 
 const dust = <Row key="d" who={moss} what="built Dust from your rain recording" actions={undo("built Dust")} />;
 
 const ADDRESS = "http://127.0.0.1:7373/mcp/••••••••", ADD = `claude mcp add --scope user --transport http dawai ${ADDRESS}`;
+const SEEN = "Agents see this name, and it’s saved in your songs. In this window you’re always “You”.";
 const PRIVATE = "It has your private key in it, shown as dots. Don’t share it: whoever has it can change your songs from this Mac.";
 const Command = ({ again }: { again?: boolean }) => <CopyBox label="Command to connect Claude Code" text={again ? `claude mcp remove --scope user dawai; ${ADD}` : ADD} />;
 
@@ -63,8 +64,8 @@ function First() {
       <Command />
       <p className="dim">{PRIVATE}</p>
       <p>2. Start Claude Code and ask for something, such as “make a dark 4 bar groove in dawai”.</p>
-      <p className="dim">The agent shows up here the first time it uses dawai.</p>
-      <span className="buttons"><Button small>Other apps and the key</Button></span>
+      <p className="dim">The agent shows up here the first time it uses dawai. It will know you as Robin.</p>
+      <span className="buttons"><Button small>Change your name</Button><Button small>Other apps and the key</Button></span>
     </>
   );
 }
@@ -86,7 +87,9 @@ function Board() {
 
       <h2>Pressing a name</h2>
       <div className="states">
-        <State name="You"><Pop><Who who={{ ...you, is: "working" }} /><span className="buttons"><Button small>Show your changes</Button></span></Pop></State>
+        <State name="You" says="The name starts as the Mac account’s."><Pop><Who who={{ ...you, is: "working" }} /><p>Agents know you as Robin</p><p className="dim">{SEEN}</p><span className="buttons"><Button small>Show your changes</Button><Button small>Change name</Button></span></Pop></State>
+        <State name="Changing your name" says="Enter keeps it, Escape doesn’t. Agents see the new one from their next reply on."><Pop><Who who={{ ...you, is: "working" }} /><p>Your name, as agents see it</p><Rename label="Your name, as agents see it" name="Robin" onDone={nothing} /><p className="dim">{SEEN}</p></Pop></State>
+        <State name="Your name is taken" says="Your old name stays until you pick a free one. “You” and “Everyone” are refused too."><Pop><Who who={{ ...you, is: "working" }} /><Field label="Your name, as agents see it" value="Pico" problem="An agent is or was called Pico. You’re still Robin. Pick another name." onChange={nothing} /></Pop></State>
         <State name="“4 more”" says="Pressing one shows the same as pressing its name in the bar."><Pop><Heading>Also here</Heading><List label="Also here">{[["Otter", 4, "here"], ["Juniper", 5, "here"], ["Wren", 6, "here"], ["Sorrel", 7, "quiet"]].map(([name, shape, is]) => <li key={name} data-item tabIndex={-1}><Name who={{ name, shape, is } as Person} /></li>)}</List></Pop></State>
         <State name="Working now" says="One line for each of the seven tools. The rest are in the comment on #6."><Pop><Who who={{ ...moss, is: "working" }} /><p>Measuring the sound</p><p className="dim">1 change waiting. No players running.</p><span className="buttons"><Button small>Show its changes</Button><Button small>Rename</Button></span></Pop></State>
         <State name="Here, with a private try" says="Only that there is one, never what’s in it."><Pop><Who who={{ ...moss, is: "here" }} /><p>Last used dawai 1 minute ago</p><p className="dim">Trying something out that nobody else hears</p><span className="buttons"><Button small>Show its changes</Button><Button small>Rename</Button></span></Pop></State>
