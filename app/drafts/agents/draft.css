@@ -16,6 +16,8 @@ html, body, #root { height: auto; overflow: visible; }
 .steps { display: grid; gap: 8px; padding-bottom: 4px; }
 /* New: a heading for a day, between rows of one list. */
 .day { list-style: none; color: var(--dim); font-size: var(--text-small); padding: 10px 0 2px; }
-.held { display: grid; justify-items: center; padding: 2px 0 6px; }
 .notices { display: grid; gap: 10px; justify-items: start; }
 .pop-of .list { list-style: none; }
+.pop-of .list { width: 100%; }
+.pop-of .list .button { width: 100%; justify-content: start; text-align: left; background: none !important; }
+.heading .buttons { flex-wrap: nowrap; white-space: nowrap; }

@@ -29,10 +29,9 @@ function Opened({ children }: { children: ReactNode }) {
   return <div ref={ref}>{children}</div>;
 }
 
-const Log = ({ who = "Everyone", alone, before, empty, children }: { who?: string; alone?: boolean; before?: ReactNode; empty?: string; children?: ReactNode }) => (
+const Log = ({ who = "Everyone", alone, fresh, empty, children }: { who?: string; alone?: boolean; fresh?: number; empty?: string; children?: ReactNode }) => (
   <section>
-    <Heading action={!alone && <Menu label="Whose changes" options={["Everyone", "You", "Moss", "Pico"]} value={who} onChoose={nothing} />}>What’s happened</Heading>
-    {before}
+    <Heading action={<span className="buttons">{fresh && <Button small label={`Show ${fresh} new changes`}>{fresh} new</Button>}{!alone && <Menu label="Whose changes" options={["Everyone", "You", "Moss", "Pico"]} value={who} onChoose={nothing} />}</span>}>What’s happened</Heading>
     <List label="What’s happened" empty={empty}>{children}</List>
   </section>
 );
@@ -104,9 +103,9 @@ function Board() {
       <h2>What’s happened</h2>
       <div className="states">
         <State name="Everyday" says="Drawn already, except the menu, which shows only when more than one person is in the list. A script’s work is one line that grows, with one Undo."><Panel><Log><PastLine key="p" who={you}>launched row 1 at bar 18</PastLine>{answer}{offbeat}<Row who={moss} what="is rewriting every part: 6 parts, 14 times so far" actions={undo("rewriting every part")} />{cutoff}</Log></Panel></State>
-        <State name="Undone and cancelled" says="Each stays where it was. A cancelled edit can be redone, a cancelled launch can’t."><Panel><Log><Row past who={moss} what="made the bass answer the kick" when="undone by You" actions={undo("made the bass answer the kick", "Redo")} /><Row past who={moss} what="swapped Bass to “Rolling”" when="cancelled by You" actions={undo("swapped Bass to “Rolling”", "Redo")} /><PastLine who={you}>cancelled Pico’s launch of “Sparse”</PastLine>{cutoff}</Log></Panel></State>
+        <State name="Undone and cancelled" says="Each stays where it was. A cancelled edit can be redone, a cancelled launch can’t."><Panel><Log><Row past who={moss} what="made the bass answer the kick" when="undone by you" actions={undo("made the bass answer the kick", "Redo")} /><Row past who={moss} what="swapped Bass to “Rolling”" when="cancelled by you" actions={undo("swapped Bass to “Rolling”", "Redo")} /><PastLine who={you}>cancelled Pico’s launch of “Sparse”</PastLine>{cutoff}</Log></Panel></State>
         <State name="A line opened" says="Click or Enter. What changed is worked out by dawai, not taken from the agent’s words."><Panel><Opened><Log><Row who={moss} what="made the bass answer the kick" when="bars 17–32" actions={undo("made the bass answer the kick")} details={<><p>changed 28 notes in “Answer” on Bass: 12 removed, 16 added</p><p className="dim">Today at 12:41</p><span className="buttons"><Button small>Show in the song</Button></span></>} />{offbeat}{cutoff}</Log></Opened></Panel></State>
-        <State name="New lines while you’re in the list" says="Held back while the pointer or keyboard is in it, so Undo never moves under your hand."><Panel><Log before={<div className="held"><Button small>3 new changes</Button></div>}>{answer}{offbeat}{cutoff}</Log></Panel></State>
+        <State name="New lines while you’re in the list" says="Held back while the pointer or keyboard is in it, so Undo never moves under your hand. The button lets them in."><Panel><Log fresh={3}>{answer}{offbeat}{cutoff}</Log></Panel></State>
         <State name="Not undone: changed since" says="Nothing is undone. The button goes to the later line."><Panel><Log><Row who={pico} what="changed Bass Cutoff from 400 Hz to 420 Hz" actions={undo("changed Bass Cutoff")} />{answer}<Row who={you} what="changed Bass Cutoff from 900 Hz to 400 Hz" actions={undo("changed Bass Cutoff")} refusal={{ text: "Not undone. Pico changed Bass Cutoff after this, at 12:43.", actions: [{ name: "Show Pico’s change", onPress: nothing }], onClose: nothing }} /></Log></Panel></State>
         <State name="Not undone: several things" says="Lists three, then “and 4 more”."><Panel><Log>{answer}<Row who={moss} what="made the bass darker" actions={undo("made the bass darker")} refusal={{ text: "Not undone. These changed after it: Bass Cutoff (Pico, 12:43), Bass Drive (You, 12:44).", actions: [{ name: "Show the latest", onPress: nothing }], onClose: nothing }} /></Log></Panel></State>
         <State name="Not undone: it’s gone"><Panel><Log><Row who={you} what="deleted the track Dust" actions={undo("deleted the track Dust")} /><Row who={moss} what="built Dust from your rain recording" actions={undo("built Dust")} refusal={{ text: "Not undone. The track Dust was deleted after this, at 12:43.", actions: [{ name: "Show the deletion", onPress: nothing }], onClose: nothing }} /></Log></Panel></State>
