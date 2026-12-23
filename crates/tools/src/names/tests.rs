@@ -307,3 +307,51 @@ fn names_find_their_things(times: usize) {
         }
     }
 }
+
+#[test]
+fn main_is_the_final_mix_until_something_else_is_called_that() {
+    let mut song = small();
+    let made = &mut song.made;
+    let (section, row) = (
+        made.make(
+            Kind::Section,
+            [("name", "Main".into()), ("at", quarters(32.0))],
+        ),
+        made.make(Kind::Row, [("name", "MAIN".into()), ("order", 2.0.into())]),
+    );
+    for name in ["main", "Main", "main.level"] {
+        let no = refused(made, name);
+        let says = format!(
+            "could be 3 things. Use the id of one: the section Main ({section}), the row MAIN ({row}); for the final mix, write Master."
+        );
+        assert!(no.ends_with(&says), "{no}");
+    }
+    assert_eq!(found(made, "master"), Id::MAIN);
+    assert_eq!(Names::new(made.song().records()).name(Id::MAIN), "Master");
+
+    // Only a track can come before these.
+    let limiter = made.node(Id::MAIN, "filter", "Limiter");
+    assert_eq!(found(made, "main/limiter"), limiter);
+    assert!(refused(made, "main@1").contains("has no clip on the timeline"));
+    let track = made.track("Main", 4.0);
+    for name in ["main/limiter", "main@1"] {
+        let no = refused(made, name);
+        let says = format!("the track Main ({track}); for the final mix, write Master.");
+        assert!(
+            no.contains("could be two things") && no.ends_with(&says),
+            "{no}"
+        );
+    }
+
+    // Whatever it's called, that's what to write.
+    made.set(Id::MAIN, "name", "Loud", "Robin");
+    assert!(refused(made, "main").ends_with("write Loud."));
+    // If that isn't clear either, this has to do.
+    for name in ["Main", "Bass", "a/b", ""] {
+        made.set(Id::MAIN, "name", name, "Robin");
+        assert_eq!(found(made, "main"), Id::MAIN, "{name}");
+        assert_eq!(found(made, "main/limiter"), limiter, "{name}");
+        let names = Names::new(made.song().records());
+        assert_eq!(found(made, &names.name(Id::MAIN)), Id::MAIN, "{name}");
+    }
+}

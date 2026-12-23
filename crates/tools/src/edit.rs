@@ -5,6 +5,7 @@
 //! - `notes` is the notes of a clip as text, and what has to change for them to be like that.
 //! - `act` makes plain steps of an act, and says afterwards what it did.
 //! - `unseen` refuses what would undo someone's work without the agent knowing.
+use crate::about::plain_spaces;
 use crate::look::Room;
 use crate::look::values::Reading;
 use crate::{Call, Refusal, heard};
@@ -34,8 +35,8 @@ const LONGEST: usize = 7_800;
 
 pub fn edit(call: &mut Call) -> Result<String, Refusal> {
     work(call).map_err(|no| Refusal {
-        fix: format!("{}. Nothing was changed", no.fix),
-        ..no
+        wrong: plain_spaces(&no.wrong),
+        fix: format!("{}. Nothing was changed", plain_spaces(&no.fix)),
     })
 }
 
@@ -190,11 +191,7 @@ fn about(step: &Step) -> Id {
 
 /// The song's own reason, where there's nothing better to say.
 fn from_song(no: &song::Refusal) -> Refusal {
-    Refusal::new(plain_spaces(&no.wrong), plain_spaces(&no.fix))
-}
-
-fn plain_spaces(text: &str) -> String {
-    text.replace(['\u{a0}', '\u{202f}'], " ")
+    Refusal::new(&no.wrong, &no.fix)
 }
 
 /// As many lines as fit.

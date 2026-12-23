@@ -1,6 +1,6 @@
 //! `undo`: takes back an agent's own edits. The song decides what can be undone. This puts it in words an agent can act
 //! on, because "undo #418 first" is no use to one if #418 is somebody else's.
-use crate::about::title_of;
+use crate::about::{plain_spaces, title_of};
 use crate::{Call, Refusal, heard};
 use serde_json::Value;
 use song::{Cause, Change, Song, Who, Why};
@@ -33,8 +33,8 @@ pub fn undo(call: &mut Call) -> Result<String, Refusal> {
     let mut lines = vec![heard::first_line(call.dawai, &asked)];
     let made = call.dawai.stage().song().change(asked.number);
     if let Some(change) = made {
-        lines.push(plain(&title_of(change)));
-        lines.extend(change.lines.iter().map(|line| plain(line)));
+        lines.push(plain_spaces(&title_of(change)));
+        lines.extend(change.lines.iter().map(|line| plain_spaces(line)));
     }
     Ok(lines.join("\n"))
 }
@@ -87,7 +87,7 @@ fn why_not(call: &Call, number: u64, refusal: &song::Refusal) -> Refusal {
         return already_undone(call, number, undo);
     }
     if refusal.causes.is_empty() {
-        return Refusal::new(plain(&refusal.wrong), plain(&refusal.fix));
+        return Refusal::new(plain_spaces(&refusal.wrong), plain_spaces(&refusal.fix));
     }
     let mut lines: Vec<String> = vec![];
     for cause in &refusal.causes {
@@ -141,22 +141,21 @@ fn because(call: &Call, song: &Song, cause: &Cause) -> String {
         Some(change) => {
             let name = call.name_of(&change.by.who);
             // In dawai's own words, and not the agent's: they say what is in the way.
-            format!("  #{} {name}: {}", change.number, plain(&change.title))
+            format!(
+                "  #{} {name}: {}",
+                change.number,
+                plain_spaces(&change.title)
+            )
         }
         // From before the history.
         None => {
             let name = cause.name.as_deref().unwrap_or("something");
             let id = cause.id.map(|id| format!(" ({id})"));
-            format!("  {name}{}", id.unwrap_or_default())
+            format!("  {}{}", plain_spaces(name), id.unwrap_or_default())
         }
     }
 }
 
 fn whose(call: &Call, who: &Who) -> String {
     format!("{}'s", call.name_of(who))
-}
-
-/// The song keeps a value and its unit on one line with a special space. An agent gets an ordinary one, as it writes them.
-fn plain(text: &str) -> String {
-    text.replace(['\u{a0}', '\u{202f}'], " ")
 }

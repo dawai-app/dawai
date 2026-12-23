@@ -285,3 +285,38 @@ fn a_name_with_quotes_is_right_in_the_calls_of_an_outline() {
         read_song(&made, &mut seen, false, &[name], None).unwrap();
     }
 }
+
+#[test]
+fn a_cut_reply_never_asks_for_more_than_look_takes() {
+    let mut made = Made::new();
+    let track = made.track("Bass", 1.0);
+    // Without names they go by their ids, which are so short that very many fit in a call.
+    let steps = (0..400).map(|_| {
+        let id = made.stage.make_steps(|song| song.new_id(Kind::Node));
+        let fields = [
+            ("in", track.into()),
+            ("is", "filter".into()),
+            ("name", "".into()),
+            ("on", true.into()),
+        ];
+        Step::make(id, fields)
+    });
+    let steps = steps.collect();
+    made.edit(steps, "Robin");
+    let mut seen = Seen::from_now(made.song());
+    let reply = read_song(&made, &mut seen, false, &["bass"], None).unwrap();
+    let calls = calls(&reply);
+    let [(names, None)] = &calls[..] else {
+        panic!("{reply}");
+    };
+    assert_eq!(names.len(), 50, "{reply}");
+    let left = reply.split(" and then the ").nth(1);
+    let left = left.and_then(|left| left.split(' ').next()?.parse::<usize>().ok());
+    assert!(left.is_some_and(|left| left > 150), "{reply}");
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let next = read_song(&made, &mut seen, false, &names, None).unwrap();
+    assert!(
+        next.starts_with(names[0]) || next.contains(names[0]),
+        "{next}"
+    );
+}
