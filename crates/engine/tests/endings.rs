@@ -92,28 +92,34 @@ fn what_rings_on_after_the_end_fades_with_it() {
 
 #[test]
 fn a_note_that_would_never_end_is_let_go() {
-    let sound = |build: fn(&mut Write, NodeId)| {
+    let sound = |long, build: fn(&mut Write, NodeId)| {
         let mut w = Write::default();
         let notes = to_the_end(&mut w);
         build(&mut w, notes);
-        w.plays(once([note(0, 800, 60, 127)]));
+        w.plays(once([note(0, long, 60, 127)]));
         last(&w.hear(tempo(120.0), notes, START, 60_000))
     };
-    let looping = sound(|w, notes| {
+    let looping = sound(800, |w, notes| {
         let drum = sampler(w, notes, true);
         w.chain(&[drum, notes]);
     });
-    let beside = sound(|w, notes| {
+    let beside = sound(800, |w, notes| {
         let drum = sampler(w, notes, false);
         w.chain(&[drum, notes]);
         let saw = w.inside(notes, "saw", &[]);
         w.chain(&[saw, notes]);
     });
-    for last in [looping, beside] {
+    // One that only lets through what comes from outside has no end to play to.
+    let outside = sound(800, |w, notes| {
+        let on = w.node("test_count_up", &[("on", still(1.0))]);
+        let filter = w.inside(notes, "filter", &[]);
+        w.chain(&[on, filter, notes]);
+    });
+    for last in [looping, beside, outside] {
         assert!((20_000..20_200).contains(&last), "{last}");
     }
     // A saw that nobody hears doesn't count, nor does a node that's off.
-    let unheard = sound(|w, notes| {
+    let unheard = sound(10, |w, notes| {
         let drum = sampler(w, notes, false);
         w.chain(&[drum, notes]);
         w.inside(notes, "saw", &[]);
@@ -141,6 +147,53 @@ fn the_end_of_the_sound_is_for_each_voice() {
         (second + LONG, 30_000, 0.0),
     ] {
         assert!(heard[from..to].iter().all(|x| (x[0] - wants).abs() < 1e-5));
+    }
+}
+
+#[test]
+fn a_late_drum_plays_to_its_end_too() {
+    // Something late moves its level, by nothing. The second note is for a voice that has already played to its end.
+    let mut w = Write::default();
+    let notes = to_the_end(&mut w);
+    let click = w.inside(notes, "test_click", &[]);
+    let late = w.inside(notes, "test_late", &[]);
+    let follow = w.inside(notes, "test_follow", &[]);
+    let drum = sampler(&mut w, notes, false);
+    w.chain(&[click, late, follow]);
+    w.cable(follow, drum, Goes::Setting("level", 1.0));
+    w.chain(&[drum, notes]);
+    w.plays(once([note(0, 1, 60, 127), note(800, 1, 60, 127)]));
+    let heard = w.hear(tempo(120.0), notes, START, 40_000);
+    let whole: Vec<_> = (0..40_000).filter(|&i| heard[i][0] > 0.99).collect();
+    assert!(
+        (2 * LONG - 10..=2 * LONG).contains(&whole.len()),
+        "{}",
+        whole.len()
+    );
+    assert_eq!(whole[whole.len() - 1] - whole[0], 20_000 + LONG - 1);
+}
+
+#[test]
+fn it_ends_with_the_last_that_finishes() {
+    // Each says it only once, at another time.
+    for blocks in [[10.0, 40.0], [40.0, 10.0]] {
+        let mut w = Write::default();
+        let notes = to_the_end(&mut w);
+        for blocks in blocks {
+            let ends = w.inside(notes, "test_ends", &[("blocks", still(blocks))]);
+            w.chain(&[ends, notes]);
+        }
+        // Something to hear if the voice goes on for too long.
+        let filter = w.inside(notes, "filter", &[]);
+        let on = w.node("test_count_up", &[("on", still(1.0))]);
+        w.chain(&[on, filter, notes]);
+        w.plays(once([note(0, 1, 60, 127), note(200, 1, 60, 127)]));
+        let heard = w.hear(tempo(120.0), notes, START, 10_000);
+        for from in [0, 5_000] {
+            near(heard[from + 300][1], 3.0, 0.01);
+            near(heard[from + 40 * 32 - 1][1], 2.0, 0.01);
+            assert_eq!(heard[from + 40 * 32 + 240][1], 0.0);
+        }
     }
 }
 
@@ -324,11 +377,32 @@ fn what_does_not_choke() {
             w.find(closed).set = vec![("highest", up)];
         };
         assert!(!both(hats(&[open, closed], swapped, moves)));
+        let moves = |w: &mut Write, [closed, _]: [NodeId; 2]| {
+            let down = curve(&[(0, 43.0), (300, 42.0)], Then::Hold);
+            w.find(closed).set = vec![("lowest", down)];
+        };
+        assert!(!both(hats(&[open, closed], swapped, moves)));
     }
 }
 
 #[test]
 fn a_box_on_another_track_chokes_nothing() {
+    // The first one's rows have the second one's closed hat, but it isn't on that track.
+    let mut w = Write::default();
+    w.track();
+    let other = w.notes_box(&[]);
+    row(&mut w, other, 1, 42.0, 3.0);
+    w.track();
+    let notes = w.notes_box(&[]);
+    let on = w.inside(notes, "test_count_up", &[("on", still(1.0))]);
+    w.chain(&[on, notes]);
+    row(&mut w, notes, 1, 46.0, 3.0);
+    w.plays(once([note(0, 1_000, 46, 127), note(400, 1_000, 42, 127)]));
+    let mix = w.node("in", &[]);
+    w.chain(&[other, mix]);
+    w.chain(&[notes, mix]);
+    assert_eq!(w.hear(tempo(120.0), mix, START, 20_000)[15_000][1], 2.0);
+
     let mut w = Write::default();
     let mut boxes = vec![];
     for (at, key) in [(0, 46), (400, 42)] {

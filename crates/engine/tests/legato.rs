@@ -302,3 +302,54 @@ fn more_held_notes_than_it_remembers_are_still_played() {
         [27.0, 120.0, 120.0, 27.0]
     );
 }
+
+#[test]
+fn a_late_node_is_told_everything_as_late() {
+    let set = [
+        ("play", still(LEGATO)),
+        ("glide", still(20.0)),
+        ("velocity", still(100.0)),
+        ("release", still(1.0)),
+    ];
+    // Two that slide, and after a gap one more, for the same voice.
+    let notes = [
+        note(0, 400, 60, 127),
+        note(100, 100, 67, 40),
+        note(600, 300, 48, 90),
+    ];
+    let sound = |late: bool, notes: &[Note]| {
+        let nodes: &[(&str, &[_])] = match late {
+            true => &[("test_click", &[]), ("test_late", &[]), ("test_sums", &[])],
+            false => &[("test_click", &[]), ("test_sums", &[])],
+        };
+        play(&set, nodes, once(notes.iter().copied()), START, 24_000)
+    };
+    let (on_time, late) = (sound(false, &notes), sound(true, &notes));
+    let begins = |sound: &[[f32; 2]]| sound.iter().position(|x| x[0] != 0.0).unwrap();
+    let by = begins(&late) - begins(&on_time);
+    assert!(by >= 144, "{by}");
+    // The key, as loud as it is at that moment.
+    assert!((0..23_000).all(|i| (on_time[i][0] - late[i + by][0]).abs() < 1e-3));
+    let mut keys: Vec<_> = [2_000, 4_000, 6_000].map(|i| on_time[i][0]).into();
+    keys.dedup();
+    assert_eq!(keys.len(), 3);
+    // What the voice played before makes no difference, even to the blocks before the late one begins.
+    let fresh = sound(true, &notes[2..]);
+    assert!(fresh[15_000..] == late[15_000..]);
+}
+
+#[test]
+fn the_number_is_the_new_key_while_the_pitch_glides() {
+    for how in [0.0, MONO, LEGATO] {
+        let set = [
+            ("play", still(how)),
+            ("glide", still(500.0)),
+            ("release", still(1.0)),
+        ];
+        // Only in Legato do they overlap, because only there are both one sound.
+        let long = if how == LEGATO { 800 } else { 400 };
+        let two = [note(0, long, 60, 127), note(401, 800, 72, 127)];
+        let heard = play(&set, &[("test_sums", &[])], once(two), START, 20_000);
+        assert!((300..5_000).all(|i| heard[401 * 25 + i][0] == 72.0));
+    }
+}
