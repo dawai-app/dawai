@@ -89,9 +89,9 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
     const at = document.activeElement as HTMLElement | null;
     if (trouble) {
       if (at?.closest("[inert]")) wasAt.current = () => at;
-      else if (onButton && !onButton.isConnected) {
+      else if (onButton && (!onButton.isConnected || onButton.matches(":disabled"))) { // Play stays, and is disabled
         const words = onButton.textContent;
-        wasAt.current = () => [...document.querySelectorAll<HTMLElement>(".topbar button")].find((b) => b.textContent === words);
+        wasAt.current = () => (onButton.isConnected ? onButton : [...document.querySelectorAll<HTMLElement>(".topbar button")].find((b) => b.textContent === words));
       }
       return;
     }
