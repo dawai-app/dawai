@@ -257,7 +257,8 @@ fn a_name_dawai_uses_means_dawais() {
     ];
     let tracks: Vec<Id> = odd.iter().map(|name| made.track(name, 9.0)).collect();
     assert_eq!(found(made, "song"), Id::SONG);
-    assert_eq!(found(made, "main"), Id::MAIN);
+    // But for this one, because people do call things that.
+    assert!(refused(made, "main").contains(&format!("the track main ({})", tracks[1])));
     let names = Names::new(made.song().records());
     for (track, name) in tracks.iter().zip(odd) {
         let said = names.name(*track);
