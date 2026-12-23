@@ -1,7 +1,7 @@
 //! Cuts a sample into slices: into equal parts, or at places an agent gives. A slice that's still at the same place stays,
 //! with whatever plays it.
-use super::from_draft;
 use super::step::Fields;
+use super::{Making, from_draft};
 use crate::Refusal;
 use crate::about::{counted, few, info, slices};
 use crate::cuts::{Measure, rounded};
@@ -9,7 +9,7 @@ use crate::look::values::Reading;
 use crate::names::{Of, Thing};
 use crate::places::plain;
 use serde_json::Value as Json;
-use song::{Hold, Id, Kind, Record, SongDraft, Value};
+use song::{Hold, Id, Kind, Record, Value};
 use std::collections::BTreeSet;
 
 /// The most slices an edit can cut a sample into.
@@ -31,17 +31,17 @@ enum How {
     Places(Vec<i64>),
 }
 
-pub fn set(draft: &mut SongDraft, sample: Id, to: &Json) -> Result<Cut, Refusal> {
+pub fn set(draft: &mut Making, sample: Id, to: &Json) -> Result<Cut, Refusal> {
     let (how, before) = {
-        let reading = Reading::of(draft.records());
+        let reading = draft.reading();
         let how = read(&reading, sample, to)?;
         (how, slices(reading.song, sample))
     };
     let (How::Equal(places) | How::Places(places)) = &how;
-    let (mut says, emptied) = lost(&Reading::of(draft.records()), sample, places);
+    let (mut says, emptied) = lost(&draft.reading(), sample, places);
     from_draft(draft, |draft| draft.cut(sample, places))?;
 
-    let reading = Reading::of(draft.records());
+    let reading = draft.reading();
     let after = slices(reading.song, sample);
     says.splice(0..0, done(&reading, sample, &how, before.len()));
     let mut both = before.iter().zip(&after);

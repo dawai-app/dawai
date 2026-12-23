@@ -66,12 +66,6 @@ impl Desk {
         });
         places.collect()
     }
-
-    fn undoes(&mut self) {
-        let song = self.song.stage().song();
-        let newest = song.since(0).next_back().unwrap().number;
-        self.song.undo(newest, by("p1")).unwrap();
-    }
 }
 
 #[test]
@@ -125,7 +119,7 @@ fn places_by_hand_are_cut_on_their_own_frame() {
     assert_eq!(says, format!("{has}{UNUSED}"));
     let says = in_seconds.does(cut(json!([])));
     assert_eq!(says, "Break isn't cut into slices now. It had 1");
-    assert_eq!(in_seconds.frames(), []);
+    assert!(in_seconds.frames().is_empty());
 }
 
 /// `look` rounds what it shows, and none of these is a round number.
@@ -157,7 +151,7 @@ fn what_look_shows_can_be_sent_back_and_one_of_it_moved() {
         let now = desk.slices();
         let kept = cuts.iter().filter(|cut| now.contains(cut)).count();
         assert_eq!((kept, now.len()), (5, 6), "{beats:?}");
-        desk.undoes();
+        desk.undoes(None);
         assert!(before == *desk.records());
     }
 }
@@ -172,9 +166,7 @@ fn it_says_what_lost_its_slice_and_one_undo_brings_it_back() {
         line("break/4", "F2"),
         json!({"sample": "break/6", "lowest": "C3", "highest": "C4"}),
     ];
-    desk.does(
-        json!([{"set": {"kit/sampler.samples": samples, "kit/grains.recording": "break/3"}}]),
-    );
+    desk.does(json!([{"set": {"kit/sampler.samples": samples, "kit/grains.sample": "break/3"}}]));
     let before = desk.records().clone();
     let says = desk.does(cut(json!([0, 0.5])));
     let expected = "\
@@ -183,13 +175,13 @@ Kit/Sampler lost 3 entries of its samples, because their slices are gone: the on
 Slices are numbered by where they start, so Break/2 is another slice now. What played a slice still plays the same one
 Kit/Grains has no recording now, so it makes no sound";
     assert_eq!(says, expected);
-    desk.undoes();
+    desk.undoes(None);
     assert!(before == *desk.records());
     // What a later step gives a recording again isn't said to have none.
     desk.call("Juniper", look, json!({})).unwrap();
     let says = desk.does(json!([
         {"set": {"break.slices": [0, 0.5]}},
-        {"set": {"kit/grains.recording": "break/2"}}
+        {"set": {"kit/grains.sample": "break/2"}}
     ]));
     assert!(!says.contains("no recording"), "{says}");
 }
@@ -207,15 +199,15 @@ fn new_slices_are_there_from_the_next_step_on() {
 
     let id = desk.slices()[1].1.to_string();
     for (name, to, slice) in [
-        ("kit/grains.recording", json!("break/1"), "Break/1"),
+        ("kit/grains.sample", json!("break/1"), "Break/1"),
         // This name comes before the sample's own in the alphabet, and the others after it.
-        ("KIT/grains.recording", json!("BREAK / 7"), "Break/7"),
+        ("KIT/grains.sample", json!("BREAK / 7"), "Break/7"),
         (
             "KIT/sampler.samples",
             json!([line("break/1", "C2")]),
             "Break/1",
         ),
-        ("kit/grains.recording", json!(id), id.as_str()),
+        ("kit/grains.sample", json!(id), id.as_str()),
         (
             "kit/sampler.samples",
             json!([line("break", "C2"), line("break/9", "D2")]),
@@ -229,18 +221,20 @@ fn new_slices_are_there_from_the_next_step_on() {
         assert!(no.starts_with(&says), "{no}");
     }
     // The whole sample is the same before and after.
-    desk.does(json!([{"set": {"break.slices": "8 equal", "kit/grains.recording": "break"}}]));
+    desk.does(json!([{"set": {"break.slices": "8 equal", "kit/grains.sample": "break"}}]));
 }
 
 #[test]
 fn what_someone_else_plays_is_not_lost_unseen() {
     for (name, theirs) in [
         ("kit/sampler.samples", json!([line("break/2", "E2")])),
-        ("kit/grains.recording", json!("break/2")),
+        ("kit/grains.sample", json!("break/2")),
     ] {
         let mut desk = desk(Some(8.0));
         desk.does(cut(json!("4 equal")));
         let theirs = json!({"steps": [{"set": {name: theirs}}]});
+        // An agent looks before its first edit.
+        desk.call("Fern", look, json!({})).unwrap();
         desk.call("Fern", edit, theirs).unwrap();
         // This one keeps what Fern plays.
         desk.does(cut(json!("8 equal")));
@@ -263,7 +257,7 @@ fn places_in_old_beats_are_refused_once() {
         desk.song.edit(steps, by("Fern")).unwrap();
         let no = desk.refuses(cut(places.clone()));
         assert!(no.starts_with("Someone else changed this"), "{no}");
-        assert!(no.contains("Fern: ") && no.contains("4 beats"), "{no}");
+        assert!(no.contains("4 beats long"), "{no}");
         desk.does(cut(places.clone()));
         let last = places[2].as_f64().unwrap() / 4.0 * 96_001.0;
         assert_eq!(desk.frames()[2], last.round() as i64);

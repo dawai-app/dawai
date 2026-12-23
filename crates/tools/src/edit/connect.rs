@@ -4,12 +4,12 @@ use super::ends::{
     End, TRIGGER, cables, can_move, end, feed, goes_to, into_sound, is_control, owner, start,
 };
 use super::step::{Fields, maybe, only};
-use super::{from_draft, send};
+use super::{Making, from_draft, send};
 use crate::Refusal;
 use crate::about::{few, listed, shown_name, track_of};
 use crate::look::values::Reading;
 use crate::places::plain;
-use song::{Id, Kind, Setting, SongDraft, Step, Value};
+use song::{Id, Kind, Setting, Step, Value};
 
 /// What a `connect` comes down to.
 pub enum Work {
@@ -25,7 +25,7 @@ pub enum Make {
     Set(Id, &'static str, Value),
 }
 
-pub fn connect(draft: &mut SongDraft, fields: &Fields) -> Result<String, Refusal> {
+pub fn connect(draft: &mut Making, fields: &Fields) -> Result<String, Refusal> {
     only(fields, "connect", &["connect", "to", "by", "tap"])?;
     let example =
         "Use {\"connect\": \"bass/envelope\", \"to\": \"bass/filter.cutoff\", \"by\": \"+12 st\"}";
@@ -43,7 +43,7 @@ pub fn connect(draft: &mut SongDraft, fields: &Fields) -> Result<String, Refusal
     };
     let (by, tap) = (by.as_deref(), maybe(fields, "tap")?);
     let work = {
-        let reading = Reading::of(draft.records());
+        let reading = draft.reading();
         let from = start(&reading, from, "connect")?;
         match end(&reading, to)? {
             End::Setting(node, setting) => control(&reading, from, node, setting, by, tap)?,
@@ -71,7 +71,7 @@ pub fn connect(draft: &mut SongDraft, fields: &Fields) -> Result<String, Refusal
         Work::Send(send, was) => {
             let (from, to) = (send.from, send.to);
             from_draft(draft, |draft| draft.send(send))?;
-            Ok(send::sent(&Reading::of(draft.records()), from, to, was))
+            Ok(send::sent(&draft.reading(), from, to, was))
         }
     }
 }
@@ -368,7 +368,7 @@ fn sender(reading: &Reading, send: Id, to: Id) -> Option<Id> {
     (feed(reading, track, to) == Some(send)).then_some(track)
 }
 
-pub fn disconnect(draft: &mut SongDraft, fields: &Fields) -> Result<String, Refusal> {
+pub fn disconnect(draft: &mut Making, fields: &Fields) -> Result<String, Refusal> {
     only(fields, "disconnect", &["disconnect", "from"])?;
     let example = "Use {\"disconnect\": \"bass/slow\", \"from\": \"bass/filter.cutoff\"}";
     let Some(what) = maybe(fields, "disconnect")? else {
@@ -379,7 +379,7 @@ pub fn disconnect(draft: &mut SongDraft, fields: &Fields) -> Result<String, Refu
         return Err(Refusal::new(wrong, example));
     };
     let (gone, says) = {
-        let reading = Reading::of(draft.records());
+        let reading = draft.reading();
         let start = start(&reading, what, "disconnect")?;
         let end = end(&reading, from)?;
         // A send has a name of its own, and an agent may well use that.

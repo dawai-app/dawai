@@ -102,7 +102,7 @@ pub fn make(rate: u32) -> Result<Ready, String> {
 /// Does what dawai's song thread does: makes a player for the device's rate, hands it over, and makes another from the
 /// same place when the rate changes.
 pub struct Song {
-    keeper: Keeper<Pretend>,
+    pub keeper: Keeper<Pretend>,
     pub hands: Hands,
     pub make: Make,
     /// Where it goes on from.

@@ -408,6 +408,16 @@ fn building(hand: &mut Hand, records: &Records) -> Vec<Value> {
         all.map(|(id, _)| id).collect()
     };
     let number = hand.dice.whole(1, 400);
+    if hand.dice.one_in(12) {
+        let name = text(hand, &["Bite", "Energy"], &["", "main", "Bass", "a.b"]);
+        let mut steps = vec![json!({"add": "macro", "name": format!("{name} {number}")})];
+        if let Some(filter) = hand.dice.pick(nodes("filter")) {
+            let knob = format!("{name} {number}");
+            steps.push(json!({"connect": knob, "to": format!("{filter}.cutoff"), "by": "+9 st"}));
+            steps.push(json!({"set": {knob: "40 %"}}));
+        }
+        return steps;
+    }
     match hand.dice.whole(1, 10) {
         1 => {
             let name = text(
