@@ -178,3 +178,17 @@ fn peaks_between_samples_are_found() {
         assert!((most - 1.0).abs() < 0.02, "it found {most}");
     }
 }
+
+#[test]
+fn a_line_takes_any_distance() {
+    for longest in [0, 1, 50] {
+        let mut line = Line::<1>::new(longest);
+        for i in 0..200 {
+            line.push(Stereo::both(Wide([i as f32])));
+        }
+        let at = |samples| line.between(Wide([samples])).left.0[0];
+        assert_eq!(at(f32::NAN), 198.0); // as near as it can be
+        assert_eq!(at(-5.0), 198.0);
+        assert_eq!(at(f32::INFINITY), 199.0 - longest.max(1) as f32);
+    }
+}

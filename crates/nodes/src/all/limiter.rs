@@ -157,3 +157,31 @@ fn a_low_note_that_is_pushed_hard_keeps_its_shape() {
         assert!((heard[i] - wants).abs() < 1e-3);
     }
 }
+
+#[test]
+fn either_side_alone_can_turn_it_down_and_both_go_together() {
+    let tone = |t: f64| (t * 440.0 * TAU as f64).sin() as f32;
+    let limiter = Try::node("limiter").set("push", 0.0);
+    let loudest = |part: &[f32]| part.iter().fold(0f32, |most, x| most.max(x.abs()));
+    for sides in [[2.0, 0.2], [0.2, 2.0]] {
+        let heard = limiter
+            .stereo(move |t| sides.map(|side| side * tone(t)))
+            .play(2.0);
+        let [left, right] = [&heard.sound, &heard.right].map(|side| loudest(&side[24_000..]));
+        assert_near(left.max(right), 10f32.powf(-1.0 / 20.0));
+        assert_near(left.min(right) / left.max(right), 0.1); // so nothing moves to one side
+    }
+}
+
+#[test]
+fn release_is_how_quickly_it_lets_go() {
+    // Far too loud for a quarter of a second, and then a steady quiet level that shows how far it's still turned down.
+    let limiter = Try::node("limiter").set("push", 0.0);
+    let limiter = limiter.wave(|t| if t < 0.25 { 2.0 } else { 0.1 });
+    for ms in [50, 100] {
+        let heard = limiter.set("release", ms as f32).play(2.0).sound;
+        let cut = |sample: usize| 1.0 - heard[sample] / 0.1;
+        // About a third of it is left each time that `release` goes by.
+        assert_near(cut(13_500 + 48 * ms) / cut(13_500), 0.368);
+    }
+}

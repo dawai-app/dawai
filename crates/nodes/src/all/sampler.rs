@@ -228,3 +228,13 @@ fn start_is_how_far_in_a_note_begins() {
         [0.25, 0.251]
     );
 }
+
+#[test]
+fn a_loop_shorter_than_one_step_is_still_gone_round() {
+    // Four octaves up, each step is 16 samples, and the loop is 10. What's around the loop is twice as loud.
+    let part = |i: usize| if (40..50).contains(&i) { 0.5 } else { 1.0 };
+    let sampler = Try::node("sampler").recording(made(100, Some((40, 50)), part));
+    let heard = sampler.set("tune", 48.0).play(1.0);
+    assert!(heard.sound[4..].iter().all(|x| *x == 0.5));
+    assert_eq!(heard.finished, None);
+}

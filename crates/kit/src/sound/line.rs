@@ -16,8 +16,9 @@ pub struct Line<const V: usize> {
 }
 
 impl<const V: usize> Line<V> {
-    /// It can go back this many samples.
+    /// It can go back this many samples, or 1 if that's more.
     pub fn new(longest: usize) -> Self {
+        let longest = longest.max(1);
         Line {
             // `between` looks at two more.
             kept: vec![Stereo::SILENCE; longest + 3].into(),
@@ -49,11 +50,12 @@ impl<const V: usize> Line<V> {
         x * Which(self.since.map(|since| samples < since)).pick(1.0, 0.0)
     }
 
-    /// The same, but each voice has its own distance, and it's smooth between samples. 1 is the nearest it can be.
+    /// The same, but each voice has its own distance, and it's smooth between samples. 1 is the nearest it can be, and
+    /// what it takes for a distance that isn't a number.
     pub fn between(&self, samples: Wide<V>) -> Stereo<V> {
         let mut out = Stereo::SILENCE;
         for v in 0..V {
-            let samples = samples.0[v].clamp(1.0, self.longest as f32);
+            let samples = samples.0[v].max(1.0).min(self.longest as f32);
             let whole = samples as usize;
             let near: [_; 4] = from_fn(|k| {
                 let ago = whole + k - 1;
