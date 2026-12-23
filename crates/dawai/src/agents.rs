@@ -77,11 +77,13 @@ pub fn open(folder: &Folder, listener: TcpListener, owner: Owner) -> Result<Vec<
         is_new,
     };
     let song = owner.clone();
+    let bell = owner.bell();
     let ask = move |job: tools::Job| owner.ask(move |song| job(song));
     let door = Door {
         key,
         agents,
         ask: Box::new(ask),
+        bell,
         within: Within::default(),
     };
     tools::open(listener, door).map_err(|e| couldnt("let agents in", e))?;

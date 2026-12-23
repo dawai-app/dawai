@@ -8,6 +8,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError, channel};
 use std::thread;
 use std::time::{Duration, Instant};
+use tools::Bell;
 
 /// What everyone is told once a fault in dawai has stopped it. What plays can go on without it.
 const GONE: &str = "the song can't be changed any more, because of a fault in dawai";
@@ -60,6 +61,7 @@ fn next(asked: &Receiver<Work>, more: bool, moves: bool) -> Option<Option<Work>>
 #[derive(Clone)]
 pub struct Owner {
     ask: Sender<Work>,
+    bell: Bell,
     /// The song is kept in a folder, so there's something to lose.
     is_kept: Arc<AtomicBool>,
 }
@@ -71,15 +73,19 @@ impl Owner {
         make: impl FnOnce() -> OpenSong + Send + 'static,
     ) -> Result<Owner, String> {
         let (ask, asked) = channel::<Work>();
+        let bell = Bell::default();
+        let rings = bell.clone();
         let is_kept = Arc::new(AtomicBool::new(false));
         let kept = is_kept.clone();
         let own = move || {
             let mut song = make();
             kept.store(song.saving() != Saving::Never, Ordering::Release);
             let went = catch_unwind(AssertUnwindSafe(|| {
-                keep(&mut song, &mut windows, &asked);
+                keep(&mut song, &mut windows, &asked, &rings);
             }));
             if went.is_err() {
+                // Whoever waits for a change asks again, and is told.
+                rings.rings(u64::MAX);
                 // What's left of the song may be half changed, so only its speakers are used again, to
                 // close them. It's kept until dawai stops, because what plays belongs to it, and the music goes on.
                 windows.fault(GONE, FIX);
@@ -90,7 +96,7 @@ impl Owner {
         let thread = thread::Builder::new().name("song".into());
         let started = thread.spawn(own);
         started.map_err(|e| format!("it couldn't start the thread for the song: {e}"))?;
-        Ok(Owner { ask, is_kept })
+        Ok(Owner { ask, bell, is_kept })
     }
 
     /// Has something done to the song, once everything asked before is done, and waits for the answer.
@@ -106,6 +112,11 @@ impl Owner {
         Ok(told.recv().map_err(|_| GONE)?)
     }
 
+    /// It rings for each new change in the song.
+    pub fn bell(&self) -> Bell {
+        self.bell.clone()
+    }
+
     /// Passes on what a window says, and doesn't wait.
     pub fn window(&self, heard: Heard) {
         let _ = self.ask.send(Work::Window(heard)); // without the thread, dawai is stopping
@@ -114,6 +125,8 @@ impl Owner {
     /// After everything asked before, saves the song and lets go of it, fades out what plays, and tells the windows that
     /// dawai is stopping. If something couldn't be saved, this says what and why.
     pub fn stop(&self) -> Result<(), String> {
+        // Agents that wait go first, while the song still answers.
+        self.bell.closes();
         let (tell, told) = channel();
         if self.ask.send(Work::Stop(tell)).is_err() {
             return Ok(()); // it has stopped already
@@ -132,7 +145,7 @@ impl Owner {
     }
 }
 
-fn keep(song: &mut OpenSong, windows: &mut Windows, asked: &Receiver<Work>) {
+fn keep(song: &mut OpenSong, windows: &mut Windows, asked: &Receiver<Work>, bell: &Bell) {
     let mut more = true;
     let mut saving = song.saving();
     let mut told_where = Instant::now();
@@ -155,6 +168,8 @@ fn keep(song: &mut OpenSong, windows: &mut Windows, asked: &Receiver<Work>) {
         news |= saving != before;
         if news {
             windows.look(song);
+            let newest = song.stage().song().since(0).next_back();
+            bell.rings(newest.map_or(0, |change| change.number));
         }
         // A clock that's moved by hand only moves when it's asked to, so then every time counts.
         let is_time = !song.moves_by_itself() || told_where.elapsed() >= Windows::EVERY;

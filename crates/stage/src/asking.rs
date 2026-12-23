@@ -135,11 +135,7 @@ impl Stage {
     fn add_edit(&mut self, number: u64, ask: &Ask, clips: Vec<Id>, moment: Option<Ticks>) -> Asked {
         let now = self.now().running;
         let change = self.song.change(number).expect("it was just made");
-        let about = About {
-            song: self.song.records(),
-            sound: self.landing.sound(),
-            facts: &change.facts,
-        };
+        let about = About::new(self.song.records(), self.landing.sound(), &change.facts);
         let launched = |clip| {
             let mut cues = self.queue.values().filter(|item| item.cue.is_some());
             let mut playing = self.launched.values();

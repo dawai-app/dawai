@@ -37,6 +37,15 @@ impl Speakers {
     /// Having no sound device isn't a mistake: [`state`](Speakers::state) says so. If `out` is muted nothing is ever
     /// heard, whatever is played.
     pub fn open<D: Devices + Send + 'static>(devices: D, out: Out) -> Result<Speakers, String> {
+        Speakers::open_until(devices, out, None)
+    }
+
+    /// The same, and for a test it's closed this long after the last sound of a paused song, and not after a minute.
+    pub fn open_until<D: Devices + Send + 'static>(
+        devices: D,
+        out: Out,
+        rests: Option<Duration>,
+    ) -> Result<Speakers, String> {
         let counts = Arc::new(Counts::default());
         let state = Arc::new(Mutex::new(None));
         let (look, asked) = channel();
@@ -46,6 +55,7 @@ impl Speakers {
         let run = move || {
             // An open device can't move between threads, so what keeps it is made here.
             let (mut keeper, hands) = Keeper::new(devices, out, its_counts);
+            keeper.rests = rests.unwrap_or(keeper.rests);
             let _ = gives.send(hands);
             loop {
                 let now = keeper.look();

@@ -3,7 +3,7 @@
 //!
 //! It's as much of HTTP as that needs: one request after another on a connection, each with its length given.
 use crate::mcp::{Answer, Desk, Head};
-use crate::{Agents, Ask, Key};
+use crate::{Agents, Ask, Bell, Key};
 use std::io::{self, ErrorKind, Read, Write};
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::sync::Arc;
@@ -24,6 +24,8 @@ pub struct Door {
     pub agents: Agents,
     /// Has something done on the thread that has the song.
     pub ask: Ask,
+    /// Whoever has the song rings it for each new change.
+    pub bell: Bell,
     pub within: Within,
 }
 
@@ -51,6 +53,7 @@ pub fn open(listener: TcpListener, door: Door) -> io::Result<()> {
         desk: Desk {
             agents: door.agents,
             ask: door.ask,
+            bell: door.bell,
         },
         within: door.within,
     });
@@ -123,6 +126,8 @@ impl Room {
             if reads.read.is_empty() && !reads.more(Instant::now() + QUIET)? {
                 return Ok(());
             }
+            // Until its reply is out.
+            let busy = self.desk.bell.busy();
             let answer = self.next(&mut reads);
             let (reply, is_last) = match answer {
                 Ok((reply, is_last)) => (reply, is_last),
@@ -131,6 +136,7 @@ impl Room {
                 Err(Stopped::Gone) => return Ok(()),
             };
             write(&stream, &reply, is_last)?;
+            drop(busy);
             if is_last {
                 return finish(&stream);
             }
@@ -159,7 +165,7 @@ impl Room {
             method: header("mcp-method")?,
             name: header("mcp-name")?,
         };
-        let Answer { status, body } = self.desk.answer(&head, &body);
+        let Answer { status, body } = self.desk.answer(&head, &body, &|| is_there(reads.stream));
         let reply = Reply {
             status,
             is_json: body.is_some(),
@@ -201,6 +207,20 @@ impl Room {
         }
         Ok(())
     }
+}
+
+/// Whether the other end is still there, for a request that takes long. One that has closed never reads its reply.
+fn is_there(stream: &TcpStream) -> bool {
+    if stream.set_nonblocking(true).is_err() {
+        return false;
+    }
+    let next = stream.peek(&mut [0]);
+    let blocks = stream.set_nonblocking(false);
+    let is_open = match next {
+        Ok(many) => many > 0,
+        Err(e) => matches!(e.kind(), ErrorKind::WouldBlock | ErrorKind::Interrupted),
+    };
+    is_open && blocks.is_ok()
 }
 
 /// Why a request isn't answered by the tools.
