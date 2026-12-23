@@ -255,7 +255,7 @@ impl History {
         for (_, fact) in &facts {
             draft.put((*fact).clone().reversed())?;
         }
-        self.refuse(draft.records, undoing.left_behind(draft))?;
+        self.refuse(draft.records, undoing.left_behind(draft.records, &facts))?;
         self.refuse(draft.records, undoing.needs(draft.records, &facts))?;
         Ok(undoes)
     }
@@ -490,22 +490,22 @@ impl Undoing<'_> {
 
     /// Undoing "made a track" takes only the track. Anything put in it or cabled to it since would
     /// be left with nothing to name.
-    fn left_behind(&self, draft: &Draft) -> Vec<Clash> {
+    fn left_behind(&self, records: &Records, undone: &[(Place, &Fact)]) -> Vec<Clash> {
         let mut all = vec![];
-        for fact in &draft.facts {
+        for (place, fact) in undone {
             let id = fact.id();
-            if draft.records.get(id).is_some() {
+            if !matches!(fact, Fact::Made(..)) || records.get(id).is_some() {
                 continue;
             }
-            for user in draft.records.naming(id) {
-                let record = draft.records.get(user);
+            for user in records.naming(id) {
+                let record = records.get(user);
                 let fields = record.into_iter().flat_map(|r| r.fields());
                 let names = fields.filter(|(_, value)| **value == Value::Id(id));
-                // The changes that still stand, whatever was undone and brought back after them.
-                let stands = |field| self.counts(user, field, Place::default()).change;
-                let named = names.map(|(field, _)| (stands(Some(field)), Some(field)));
-                // If nobody has set it since, it's been so since this was made.
-                let there = (stands(None), None);
+                // An undo made since counts if what it undid is from before, so this is never older.
+                let since = |field| self.counts(user, field, *place).change;
+                let named = names.map(|(field, _)| (since(Some(field)), Some(field)));
+                // If nobody has set it since, it's been so since this was made or brought back.
+                let there = (since(None), None);
                 let (change, uses) = named.fold(there, |a, b| if b.0 > a.0 { b } else { a });
                 all.push(Clash {
                     why: Why::AddedToSince,

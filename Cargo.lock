@@ -399,6 +399,10 @@ dependencies = [
 [[package]]
 name = "stage"
 version = "0.0.0"
+dependencies = [
+ "song",
+ "time",
+]
 
 [[package]]
 name = "strength_reduce"

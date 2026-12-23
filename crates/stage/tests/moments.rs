@@ -1,0 +1,767 @@
+//! When things land, in examples: at 120 beats a minute in 4/4, a bar is 3,840 ticks, two seconds and 96,000 samples.
+use common::{all_nodes, by};
+use song::{Id, Kind, Part, Song, Step, Value};
+use stage::{Ask, Asked, News, Stage, Told, Waiting, When};
+use time::Ticks;
+
+mod common;
+
+const BAR: i64 = 3_840;
+const SAMPLES: i64 = 96_000;
+
+struct Tried {
+    stage: Stage,
+    level: Id,
+    /// In a clip on the timeline from bar 3 to the end of bar 6, which goes round every two bars.
+    notes: [Id; 2],
+    /// In the grid.
+    beat: Id,
+    track: Id,
+}
+
+fn time(ticks: i64) -> Value {
+    Value::Time(Ticks(ticks))
+}
+
+fn note(clip: Id, at: i64) -> [(&'static str, Value); 5] {
+    [
+        ("in", clip.into()),
+        ("at", time(at)),
+        ("pitch", 60i64.into()),
+        ("len", time(240)),
+        ("vel", 100i64.into()),
+    ]
+}
+
+fn tried() -> Tried {
+    let mut song = Song::new(all_nodes());
+    let level = song.records().own_node(Id::MAIN, Part::Level).unwrap();
+    let (track, mut steps) = song.new_track("Bass", 1, 1.0);
+    let [clip, beat] = [0, 1].map(|_| song.new_id(Kind::Clip));
+    let row = song.new_id(Kind::Row);
+    let notes = [0, 1].map(|_| song.new_id(Kind::Note));
+    let of = |name: &str| [("in", track.into()), ("name", name.into())];
+    let timeline = [
+        ("loop", time(2 * BAR)),
+        ("from", time(0)),
+        ("at", time(2 * BAR)),
+        ("for", time(4 * BAR)),
+    ];
+    let grid = [("loop", time(BAR)), ("from", time(0)), ("row", row.into())];
+    steps.extend([
+        Step::make(row, [("name", "One".into()), ("order", 1.0.into())]),
+        Step::make(clip, of("Line").into_iter().chain(timeline)),
+        Step::make(beat, of("Beat").into_iter().chain(grid)),
+        Step::make(notes[0], note(clip, 0)),
+        Step::make(notes[1], note(clip, 960)),
+    ]);
+    song.edit(steps, by("person")).unwrap();
+    let mut stage = Stage::new(song, 48_000.0);
+    stage.play();
+    Tried {
+        stage,
+        level,
+        notes,
+        beat,
+        track,
+    }
+}
+
+fn agent(when: When) -> Ask {
+    Ask::agent(by("agent")).at(when)
+}
+
+fn person() -> Ask {
+    Ask::person(by("person"))
+}
+
+impl Tried {
+    fn turn(&mut self, to: f64, ask: Ask) -> Asked {
+        let steps = vec![Step::set(self.level, "set.level", to)];
+        self.stage.edit(steps, ask).unwrap().unwrap()
+    }
+
+    fn sounding(&self) -> Option<Value> {
+        self.stage.sound().value(self.level, "set.level")
+    }
+
+    /// Where in the song one that's waiting lands, and on which sample.
+    fn lands(&self, asked: &Asked) -> Option<(i64, i64)> {
+        let waiting = self.waiting(asked);
+        waiting.lands.map(|at| (at.song.0, at.sample))
+    }
+
+    fn waiting(&self, asked: &Asked) -> Waiting {
+        let all = self.stage.waiting();
+        all.into_iter().find(|w| w.number == asked.number).unwrap()
+    }
+}
+
+#[test]
+fn each_moment_lands_on_its_exact_sample() {
+    let line = |when, bar: i64| (when, bar * BAR, bar * SAMPLES);
+    for (when, song, sample) in [
+        (When::Beat, 2 * BAR + 960, 2 * SAMPLES + 24_000),
+        line(When::Bar, 3),
+        line(When::FourBars, 4),
+        line(When::AtBar(6), 5),
+    ] {
+        let mut t = tried();
+        t.stage.play_to(2 * SAMPLES + 1_000);
+        let asked = t.turn(-3.0, agent(when));
+        assert_eq!(t.lands(&asked), Some((song, sample)), "{when}");
+        assert_eq!(t.stage.play_to(sample), []);
+        let coming = t.stage.coming(sample + 1);
+        assert_eq!(t.sounding(), Some(0.0.into()));
+        let landed = t.stage.play_to(sample + 1);
+        assert_eq!(landed, coming);
+        assert_eq!(
+            (landed[0].at.song, landed[0].at.sample),
+            (Ticks(song), sample)
+        );
+        assert_eq!(landed[0].edits, [asked.number]);
+        assert_eq!(t.sounding(), Some((-3.0).into()));
+    }
+    // The end of the clip's loop, which began at bar 3.
+    let mut t = tried();
+    t.stage.play_to(2 * SAMPLES + 1_000);
+    let louder = vec![Step::set(t.notes[0], "vel", 120i64)];
+    let asked = t.stage.edit(louder, agent(When::Loop)).unwrap().unwrap();
+    assert_eq!(t.lands(&asked), Some((4 * BAR, 4 * SAMPLES)));
+    // A clip of the grid has loops of its own, from when it was launched.
+    let began = Ticks(2 * BAR + 20);
+    t.stage.plays_from_grid(t.track, Some((t.beat, began)));
+    let cue = t.stage.cue("stop", &[t.beat], agent(When::Loop)).unwrap();
+    assert_eq!(t.waiting(&cue).lands.unwrap().running, Ticks(3 * BAR + 20));
+    // A knob is in no clip, so there's no loop to wait for.
+    let steps = vec![Step::set(t.level, "set.level", 1.0)];
+    let refused = t.stage.edit(steps, agent(When::Loop)).unwrap_err();
+    assert_eq!(
+        refused.to_string(),
+        "None of the clips this touches is playing. Ask for bar instead of loop."
+    );
+}
+
+#[test]
+fn a_moment_right_here_is_now_and_a_bar_gone_by_is_refused() {
+    let mut t = tried();
+    t.stage.play_to(4 * SAMPLES);
+    assert!(t.turn(-1.0, agent(When::Bar)).landed.is_some());
+    assert!(t.turn(-2.0, agent(When::AtBar(5))).landed.is_some());
+    t.stage.play_to(4 * SAMPLES + 100);
+    let before = t.stage.song().records().clone();
+    let steps = vec![Step::set(t.level, "set.level", -3.0)];
+    let refused = t.stage.edit(steps, agent(When::AtBar(5))).unwrap_err();
+    assert_eq!(
+        refused.to_string(),
+        "Bar 5 has already gone by. The next one is bar 6."
+    );
+    assert!(before == *t.stage.song().records());
+}
+
+#[test]
+fn while_paused_edits_land_and_cues_wait() {
+    let mut t = tried();
+    t.stage.play_to(SAMPLES + 100);
+    let waits = t.turn(-1.0, agent(When::Bar));
+    t.stage.pause();
+    let track = vec![Step::set(t.track, "name", "Sub")];
+    assert!(
+        t.stage
+            .edit(track, agent(When::FourBars))
+            .unwrap()
+            .unwrap()
+            .landed
+            .is_some()
+    );
+    let cue = t
+        .stage
+        .cue("launch Beat", &[t.beat], agent(When::Bar))
+        .unwrap();
+    assert_eq!(t.waiting(&cue).title, "launch Beat");
+    assert_eq!(t.waiting(&cue).tracks, [t.track]);
+    assert_eq!(t.stage.play_to(10 * SAMPLES), []);
+    t.stage.play();
+    // They're due together, so they land together.
+    let landed = t.stage.play_to(10 * SAMPLES);
+    assert_eq!(landed.len(), 1);
+    assert_eq!(landed[0].at.sample, 2 * SAMPLES);
+    assert_eq!(
+        (&landed[0].edits[..], &landed[0].cues[..]),
+        (&[waits.number][..], &[cue.number][..])
+    );
+}
+
+#[test]
+fn after_a_jump_the_bars_to_go_stay_the_same() {
+    let mut t = tried();
+    t.stage.play_to(SAMPLES + 100);
+    let beat = t.turn(-1.0, agent(When::Beat));
+    let bar = t.turn(-2.0, agent(When::Bar));
+    let four = t.turn(-3.0, agent(When::FourBars));
+    let eight = t.turn(-4.0, agent(When::AtBar(8)));
+    t.stage.take_news();
+    // Three bar lines to go to bar 5. It goes to the third beat of bar 21.
+    t.stage.jump(Ticks(20 * BAR + 1_920));
+    let from = SAMPLES + 100;
+    assert_eq!(t.lands(&beat), Some((20 * BAR + 1_920, from)));
+    assert_eq!(t.lands(&bar), Some((21 * BAR, from + SAMPLES / 2)));
+    assert_eq!(
+        t.lands(&four),
+        Some((23 * BAR, from + 2 * SAMPLES + SAMPLES / 2))
+    );
+    // Bar 8 is past, and that counts as reached.
+    assert_eq!(t.lands(&eight), Some((20 * BAR + 1_920, from)));
+    let news = t.stage.take_news();
+    assert_eq!(news.len(), 4);
+    assert!(news.iter().all(|n| n.to.id() == "agent"));
+    // Landing right on a line counts as the first.
+    t.stage.jump(Ticks(9 * BAR));
+    assert_eq!(t.lands(&bar), Some((9 * BAR, from)));
+    assert_eq!(t.lands(&four), Some((11 * BAR, from + 2 * SAMPLES)));
+    // And back again, there's a way to go to bar 8.
+    assert_eq!(t.lands(&eight), Some((9 * BAR, from)));
+    t.stage.jump(Ticks(6 * BAR));
+    assert_eq!(t.lands(&eight), Some((7 * BAR, from + SAMPLES)));
+}
+
+#[test]
+fn going_round_never_lands_twice_or_skips() {
+    let mut t = tried();
+    t.stage.go_round(Some((Ticks(BAR), Ticks(3 * BAR))));
+    t.stage.play_to(2 * SAMPLES + 100);
+    let four = t.turn(-1.0, agent(When::FourBars));
+    // Bars 2 and 3 go round. Neither is a line of every four, so going back is one.
+    assert_eq!(t.lands(&four), Some((BAR, 3 * SAMPLES)));
+    let far = t.turn(-2.0, agent(When::AtBar(9)));
+    let line = t.waiting(&far);
+    assert_eq!(
+        (line.lands, line.held),
+        (None, false),
+        "it never gets there"
+    );
+    assert_eq!(t.stage.play_to(9 * SAMPLES + 100).len(), 1);
+    // Once it stops going round it does: it's in bar 2 now, with seven to go.
+    t.stage.go_round(None);
+    let told = t.stage.take_news();
+    assert!(matches!(
+        told.last().unwrap().what,
+        Told::Moved {
+            from: None,
+            to: Some(_)
+        }
+    ));
+    assert_eq!(t.lands(&far).unwrap().0, 8 * BAR);
+    assert_eq!(t.stage.play_to(40 * SAMPLES).len(), 1);
+    assert!(t.stage.sound() == t.stage.song().records());
+}
+
+#[test]
+fn a_new_tempo_or_signature_moves_what_waits() {
+    let mut t = tried();
+    t.stage.play_to(100);
+    let four = t.turn(-1.0, agent(When::FourBars));
+    let ten = t.turn(-2.0, agent(When::AtBar(10)));
+    let half = vec![Step::set(Id::new(Kind::Tempo, 1), "bpm", 60.0)];
+    t.stage.edit(half, agent(When::Bar)).unwrap();
+    // From bar 2 on everything takes twice as long.
+    t.stage.take_news();
+    t.stage.play_to(SAMPLES + 32);
+    assert_eq!(t.lands(&four), Some((4 * BAR, 7 * SAMPLES)));
+    assert_eq!(t.stage.take_news().len(), 2);
+    // Then it's in 3/4. Three of its bar lines are still to go, and bar 10 comes sooner.
+    let three = vec![Step::set(Id::new(Kind::Signature, 2), "top", 3i64)];
+    t.stage.edit(three, person()).unwrap();
+    assert_eq!(t.lands(&ten).unwrap().0, 9 * 2_880);
+    let (at, _) = t.lands(&four).unwrap();
+    assert_eq!(at, 4 * 2_880);
+    assert_eq!(t.stage.play_to(100 * SAMPLES).len(), 2);
+}
+
+#[test]
+fn what_nobody_can_hear_lands_at_once() {
+    let mut t = tried();
+    t.stage.play_to(100);
+    let louder = |id| vec![Step::set(id, "vel", 120i64)];
+    let mut at_once = |steps, when| {
+        let asked = t.stage.edit(steps, agent(when)).unwrap().unwrap();
+        asked.landed.is_some()
+    };
+    // The clip begins at bar 3. Until then nobody hears its notes, and after that they do.
+    assert!(at_once(louder(t.notes[0]), When::Bar));
+    assert!(at_once(louder(t.notes[1]), When::AtBar(3)));
+    assert!(!at_once(
+        vec![Step::set(t.notes[0], "vel", 50i64)],
+        When::AtBar(4)
+    ));
+    assert!(at_once(
+        vec![Step::set(t.beat, "loop", time(960))],
+        When::Bar
+    ));
+    assert!(at_once(vec![Step::set(t.level, "name", "Loud")], When::Bar));
+    // If one part of it can be heard, all of it waits.
+    let both = vec![
+        Step::set(t.level, "name", "Louder"),
+        Step::set(t.level, "set.level", 1.0),
+    ];
+    assert!(!at_once(both, When::Bar));
+    // Nor does a clip that's about to be launched.
+    t.stage
+        .cue("launch Beat", &[t.beat], agent(When::Bar))
+        .unwrap();
+    let shorter = vec![Step::set(t.beat, "loop", time(480))];
+    let asked = t.stage.edit(shorter, agent(When::Bar)).unwrap().unwrap();
+    assert!(asked.waiting.is_some());
+}
+
+#[test]
+fn a_late_recording_moves_an_agents_edit_to_the_next_line() {
+    let mut t = tried();
+    t.stage.play_to(100);
+    let sample = |t: &mut Tried, file: &str| {
+        let id = t.stage.make_steps(|song| song.new_id(Kind::Sample));
+        let numbers = [("rate", 48_000), ("frames", 100), ("channels", 1)];
+        let numbers = numbers.map(|(name, n): (_, i64)| (name, n.into()));
+        let names = [("name", "Kick".into()), ("file", file.into())];
+        vec![Step::make(id, names.into_iter().chain(numbers))]
+    };
+    let ask = |t: &mut Tried, file, ask| {
+        let steps = sample(t, file);
+        t.stage.edit(steps, ask).unwrap().unwrap()
+    };
+    let agents = ask(&mut t, "a.wav", agent(When::Bar));
+    let gone_by = ask(&mut t, "a.wav", agent(When::AtBar(2)));
+    let now = ask(&mut t, "a.wav", agent(When::Now));
+    let persons = ask(&mut t, "b.wav", person());
+    for asked in [&agents, &gone_by, &now, &persons] {
+        let line = t.waiting(asked);
+        assert!(line.held && line.lands.is_none() && line.loading.len() == 1);
+    }
+    t.stage.play_to(6 * SAMPLES + 5_000);
+    t.stage.take_news();
+    let landed = t.stage.loaded("b.wav").unwrap();
+    assert_eq!(landed.edits, [persons.number]);
+    let landed = t.stage.loaded("a.wav").unwrap();
+    assert_eq!(landed.edits, [now.number]);
+    let told: Vec<News> = t.stage.take_news();
+    assert_eq!(told.len(), 2);
+    for asked in [&agents, &gone_by] {
+        assert_eq!(t.lands(asked), Some((7 * BAR, 7 * SAMPLES)));
+    }
+    // Wherever it goes now, the one whose bar has gone by stays with the next bar.
+    t.stage.jump(Ticks(9 * BAR + 100));
+    for asked in [&agents, &gone_by] {
+        assert_eq!(t.lands(asked).unwrap().0, 10 * BAR);
+    }
+}
+
+#[test]
+fn a_cancelled_removal_leaves_the_note_as_it_was() {
+    let mut t = tried();
+    t.stage.play_to(3 * SAMPLES + 100);
+    let remove = vec![Step::Remove(t.notes[0])];
+    let removed = t.stage.edit(remove, agent(When::Bar)).unwrap().unwrap();
+    assert!(removed.waiting.is_some());
+    let before = t.stage.sound().clone();
+    let cancelled = t.stage.cancel(removed.number, by("person")).unwrap();
+    assert_eq!((cancelled.landed, t.stage.waiting()), (None, vec![]));
+    assert!(before == *t.stage.sound());
+    let told = t.stage.take_news();
+    let what = Told::Cancelled {
+        by: by("person").who,
+    };
+    assert_eq!((told[0].to.id(), &told[0].what), ("agent", &what));
+    // The note that's sounding is the one a later move is for.
+    let moves = vec![Step::set(t.notes[0], "at", time(480))];
+    let moved = t.stage.edit(moves, agent(When::Bar)).unwrap().unwrap();
+    assert_eq!(t.stage.play_to(5 * SAMPLES)[0].edits, [moved.number]);
+    assert!(t.stage.sound() == t.stage.song().records());
+    let refused = t.stage.cancel(moved.number, by("agent")).unwrap_err();
+    let number = moved.number;
+    assert_eq!(
+        refused.to_string(),
+        format!("#{number} isn't waiting any more. Undo it instead.")
+    );
+}
+
+#[test]
+fn a_person_brings_forward_what_is_in_the_way_and_nothing_else() {
+    let mut t = tried();
+    t.stage.play_to(3 * SAMPLES + 100);
+    let moves = |id, at| vec![Step::set(id, "at", time(at))];
+    let clears = t
+        .stage
+        .edit(moves(t.notes[1], 1_920), agent(When::Bar))
+        .unwrap()
+        .unwrap();
+    let other = t.turn(-5.0, agent(When::Bar));
+    let landed = t
+        .stage
+        .edit(moves(t.notes[0], 960), person())
+        .unwrap()
+        .unwrap();
+    assert_eq!(landed.landed.unwrap().edits, [clears.number, landed.number]);
+    let because = landed.number;
+    let told = t.stage.take_news();
+    assert_eq!(told.len(), 2, "both are told");
+    assert!(
+        told.iter()
+            .all(|n| n.number == clears.number && n.what == Told::CameForward { because })
+    );
+    assert_eq!(t.lands(&other).unwrap().1, 4 * SAMPLES);
+}
+
+#[test]
+fn history_is_kept_for_ten_minutes_of_playing() {
+    let mut t = tried();
+    assert_eq!(t.stage.oldest_to_keep(), None, "just opened");
+    t.stage.play_to(1_000);
+    let asked = t.turn(-1.0, person());
+    t.stage.pause();
+    t.stage.play_to(2_000 * 48_000);
+    t.stage.play();
+    let ten = 1_000 + 600 * 48_000;
+    t.stage.play_to(ten);
+    assert_eq!(t.stage.oldest_to_keep(), Some(asked.number));
+    let waits = t.turn(-2.0, agent(When::AtBar(10_000)));
+    t.stage.play_to(ten + 1);
+    assert_eq!(t.stage.oldest_to_keep(), Some(waits.number));
+    t.stage.play_to(4 * ten);
+    assert_eq!(t.stage.oldest_to_keep(), Some(waits.number));
+}
+
+/// A sample in the song that isn't loaded, and the steps to make it.
+fn sample(t: &mut Tried, file: &str) -> (Id, Step) {
+    let id = t.stage.make_steps(|song| song.new_id(Kind::Sample));
+    let numbers = [("rate", 48_000), ("frames", 100), ("channels", 1)];
+    let numbers = numbers.map(|(name, n): (_, i64)| (name, n.into()));
+    let names = [("name", "Kick".into()), ("file", file.into())];
+    (id, Step::make(id, names.into_iter().chain(numbers)))
+}
+
+#[test]
+fn starting_to_use_a_recording_that_is_not_loaded_waits() {
+    let mut t = tried();
+    let (kick, make) = sample(&mut t, "kick.wav");
+    let tape = t.stage.make_steps(|song| song.new_id(Kind::Node));
+    let fields = [
+        ("in", t.track.into()),
+        ("is", "tape".into()),
+        ("name", "Tape".into()),
+        ("on", true.into()),
+    ];
+    t.stage.loaded("kick.wav");
+    let made = t.stage.edit(vec![make, Step::make(tape, fields)], person());
+    assert!(made.unwrap().unwrap().landed.is_some());
+    // It's in the song, but has to be loaded again.
+    t.stage.not_loaded("kick.wav");
+    let plays = vec![Step::set(tape, "set.reel", kick)];
+    let asked = t.stage.edit(plays, person()).unwrap().unwrap();
+    assert_eq!(asked.waiting.unwrap().loading, ["kick.wav".into()]);
+    assert_eq!(t.stage.loaded("kick.wav").unwrap().edits, [asked.number]);
+}
+
+#[test]
+fn a_persons_edit_that_waits_lands_as_soon_as_another_makes_room() {
+    let mut t = tried();
+    t.stage.play_to(3 * SAMPLES + 100);
+    let moves = |id, at| Step::set(id, "at", time(at));
+    // An agent clears the place, but its edit also brings a recording that isn't loaded.
+    let (_, make) = sample(&mut t, "kick.wav");
+    let clears = vec![moves(t.notes[1], 1_920), make];
+    let clears = t.stage.edit(clears, agent(When::Bar)).unwrap().unwrap();
+    let held = t
+        .stage
+        .edit(vec![moves(t.notes[0], 960)], person())
+        .unwrap()
+        .unwrap();
+    let line = held.waiting.unwrap();
+    assert_eq!(
+        (&line.needs[..], line.loading.len()),
+        (&[clears.number][..], 1)
+    );
+    // Another agent moves that note as well, for later, and nothing about it has to be loaded.
+    let again = vec![moves(t.notes[1], 2_880)];
+    let again = t.stage.edit(again, agent(When::FourBars)).unwrap().unwrap();
+    assert_eq!(again.landed.unwrap().edits, [held.number, again.number]);
+}
+
+#[test]
+fn the_loop_of_what_goes_with_a_removal_counts() {
+    let mut t = tried();
+    t.stage.play_to(2 * SAMPLES + 1_000);
+    let remove = vec![Step::Remove(t.track)];
+    let asked = t.stage.edit(remove, agent(When::Loop)).unwrap().unwrap();
+    assert_eq!(t.lands(&asked), Some((4 * BAR, 4 * SAMPLES)));
+}
+
+#[test]
+fn a_recording_swapped_for_another_is_only_waited_for_until_the_swap_lands() {
+    let mut t = tried();
+    let (kick, make_kick) = sample(&mut t, "kick.wav");
+    let (hat, make_hat) = sample(&mut t, "hat.wav");
+    let tape = t.stage.make_steps(|song| song.new_id(Kind::Node));
+    let fields = [
+        ("in", t.track.into()),
+        ("is", "tape".into()),
+        ("name", "Tape".into()),
+        ("on", true.into()),
+    ];
+    t.stage.loaded("kick.wav");
+    t.stage.loaded("hat.wav");
+    let made = vec![make_kick, make_hat, Step::make(tape, fields)];
+    let made = t.stage.edit(made, person()).unwrap().unwrap();
+    assert!(made.landed.is_some());
+    // Both have to be loaded again.
+    t.stage.not_loaded("kick.wav");
+    t.stage.not_loaded("hat.wav");
+    t.stage.play_to(3 * SAMPLES + 100);
+    let moves = |id, at| Step::set(id, "at", time(at));
+    let clears = vec![moves(t.notes[1], 1_920), Step::set(tape, "set.reel", kick)];
+    let clears = t.stage.edit(clears, agent(When::Bar)).unwrap().unwrap();
+    // It needs the place the agent's clears, and plays another recording than the agent's.
+    let mine = vec![moves(t.notes[0], 960), Step::set(tape, "set.reel", hat)];
+    let mine = t.stage.edit(mine, person()).unwrap().unwrap();
+    let held = t.waiting(&mine);
+    assert_eq!(
+        (&held.needs[..], &held.loading[..]),
+        (&[clears.number][..], &["hat.wav".into()][..])
+    );
+    // The agent's may still land before the person's, so it needs its own.
+    assert_eq!(t.waiting(&clears).loading, ["kick.wav".into()]);
+    let landed = t.stage.loaded("hat.wav").unwrap();
+    assert_eq!(landed.edits, [clears.number, mine.number]);
+}
+
+#[test]
+fn an_undo_that_lands_with_what_it_undoes_needs_no_recording() {
+    let mut t = tried();
+    t.stage.loaded("kick.wav");
+    let (kick, make) = sample(&mut t, "kick.wav");
+    t.stage.edit(vec![make], person()).unwrap();
+    t.stage.not_loaded("kick.wav");
+    t.stage.play_to(100);
+    // Nothing plays it, so give the removal a moment by moving a note as well.
+    let removal = vec![Step::Remove(kick), Step::set(t.notes[0], "at", time(480))];
+    let removal = t
+        .stage
+        .edit(removal, agent(When::FourBars))
+        .unwrap()
+        .unwrap();
+    let undo = t.stage.undo(removal.number, agent(When::Bar)).unwrap();
+    let landed = t.stage.play_to(5 * SAMPLES);
+    let edits: Vec<_> = landed.iter().flat_map(|l| l.edits.clone()).collect();
+    assert_eq!(edits, [removal.number, undo.number], "{undo:?}");
+    assert!(landed.iter().all(|l| l.facts.is_empty()), "{landed:?}");
+}
+
+#[test]
+fn a_recording_a_new_thing_no_longer_uses_when_it_lands_is_not_waited_for() {
+    let mut t = tried();
+    let (kick, make_kick) = sample(&mut t, "kick.wav");
+    let (hat, make_hat) = sample(&mut t, "hat.wav");
+    for file in ["kick.wav", "hat.wav"] {
+        t.stage.loaded(file);
+    }
+    t.stage.edit(vec![make_kick, make_hat], person()).unwrap();
+    t.stage.not_loaded("kick.wav");
+    let tape = t.stage.make_steps(|song| song.new_id(Kind::Node));
+    let fields = [
+        ("in", t.track.into()),
+        ("is", "tape".into()),
+        ("name", "Tape".into()),
+        ("on", true.into()),
+        ("set.reel", kick.into()),
+    ];
+    let make = vec![Step::make(tape, fields)];
+    let make = t.stage.edit(make, agent(When::FourBars)).unwrap().unwrap();
+    assert_eq!(t.waiting(&make).loading, ["kick.wav".into()]);
+    let mine = vec![Step::set(tape, "set.reel", hat)];
+    let mine = t.stage.edit(mine, person()).unwrap().unwrap();
+    assert_eq!(mine.landed.unwrap().edits, [make.number, mine.number]);
+}
+
+#[test]
+fn a_person_waits_for_no_recording_that_a_later_edit_takes_away_again() {
+    // As in session 4197, which `sessions.rs` keeps as well.
+    let mut t = tried();
+    t.stage.play_to(100);
+    let (kick, make) = sample(&mut t, "kick.wav");
+    let brings = t.stage.edit(vec![make], agent(When::FourBars));
+    let brings = brings.unwrap().unwrap();
+    // The person's is about that recording, so it has to wait for it.
+    let mine = vec![Step::set(kick, "root", 60.0)];
+    let mine = t.stage.edit(mine, person()).unwrap().unwrap();
+    assert_eq!(t.waiting(&mine).loading, ["kick.wav".into()]);
+    // Many others wait for a recording of their own, and have nothing to do with it.
+    let (hat, make) = sample(&mut t, "hat.wav");
+    t.stage.edit(vec![make], agent(When::FourBars)).unwrap();
+    for n in 0..120 {
+        let renames = vec![Step::set(hat, "name", format!("Hat {n}").as_str())];
+        let renames = t.stage.edit(renames, agent(When::Bar)).unwrap().unwrap();
+        assert!(renames.landed.is_none());
+    }
+    // Once the first recording is to go again, nothing the person's needs has to be loaded.
+    let removes = vec![Step::Remove(kick), Step::set(t.notes[0], "at", time(480))];
+    let removes = t.stage.edit(removes, agent(When::FourBars));
+    let removes = removes.unwrap().unwrap();
+    let together = [brings.number, mine.number, removes.number];
+    assert_eq!(removes.landed.unwrap().edits, together);
+}
+
+#[test]
+fn an_agent_that_cancels_a_persons_edit_brings_nothing_forward() {
+    // As in session 17631, which `sessions.rs` keeps as well.
+    let mut t = tried();
+    let tape = t.stage.make_steps(|song| song.new_id(Kind::Node));
+    let fields = [
+        ("in", t.track.into()),
+        ("is", "tape".into()),
+        ("name", "Tape".into()),
+        ("on", true.into()),
+    ];
+    let made = t.stage.edit(vec![Step::make(tape, fields)], person());
+    made.unwrap();
+    t.stage.play_to(100);
+    // The person's recording is to land in four bars, and an agent's edits already use it. One renames it, and that's undone.
+    let (kick, make) = sample(&mut t, "kick.wav");
+    t.stage.loaded("kick.wav");
+    let later = person().at(When::FourBars);
+    // Bringing in a recording is silent and would land at once, so a note moves with it.
+    let steps = vec![make, Step::set(t.notes[0], "at", time(480))];
+    let mine = t.stage.edit(steps, later).unwrap().unwrap();
+    let renames = vec![Step::set(kick, "name", "Kick again")];
+    let renames = t.stage.edit(renames, agent(When::Bar)).unwrap().unwrap();
+    let back = t.stage.undo(renames.number, agent(When::Bar)).unwrap();
+    let uses = vec![Step::set(tape, "set.reel", kick)];
+    let uses = t.stage.edit(uses, agent(When::Bar)).unwrap().unwrap();
+    // At bar 20 the agent stops using it. So in the song, the person's edit can be taken back.
+    let stops = vec![Step::clear(tape, "set.reel")];
+    let stops = t.stage.edit(stops, agent(When::AtBar(20)));
+    let stops = stops.unwrap().unwrap();
+    let cancelled = t.stage.cancel(mine.number, by("agent")).unwrap();
+    let undo = cancelled.undo.unwrap();
+    let landed = t.stage.play_to(5 * SAMPLES);
+    let numbers = [&mine, &renames, &back, &uses].map(|asked| asked.number);
+    assert_eq!(landed[0].edits, numbers);
+    let waiting = t.stage.waiting();
+    let line = waiting.iter().find(|w| w.number == undo).unwrap();
+    assert_eq!(line.needs, [stops.number]);
+}
+
+#[test]
+fn an_edit_waits_for_the_copy_it_was_made_on() {
+    let mut t = tried();
+    t.stage.play_to(100);
+    // A note is to go at bar 20 and come back. What's done to it next is for the note that came back.
+    let remove = vec![Step::Remove(t.notes[0])];
+    let gone = t.stage.edit(remove, agent(When::AtBar(20)));
+    let gone = gone.unwrap().unwrap();
+    let back = t.stage.undo(gone.number, agent(When::AtBar(20))).unwrap();
+    let louder = vec![Step::set(t.notes[0], "vel", 120)];
+    let louder = t.stage.edit(louder, agent(When::Bar)).unwrap().unwrap();
+    assert_eq!(t.stage.play_to(5 * SAMPLES), []);
+    assert_eq!(t.waiting(&louder).needs, [gone.number, back.number]);
+}
+
+#[test]
+fn a_late_edit_that_also_needs_a_persons_still_waits_for_its_next_line() {
+    let mut t = tried();
+    let tape = t.stage.make_steps(|song| song.new_id(Kind::Node));
+    let fields = [
+        ("in", t.track.into()),
+        ("is", "tape".into()),
+        ("name", "Tape".into()),
+        ("on", true.into()),
+    ];
+    let made = t.stage.edit(vec![Step::make(tape, fields)], person());
+    made.unwrap();
+    t.stage.play_to(100);
+    // The person brings in a recording that isn't loaded, and an agent plays it.
+    let (kick, make) = sample(&mut t, "kick.wav");
+    let brings = t.stage.edit(vec![make], person()).unwrap().unwrap();
+    let plays = vec![Step::set(tape, "set.reel", kick)];
+    let plays = t.stage.edit(plays, agent(When::Bar)).unwrap().unwrap();
+    t.stage.play_to(SAMPLES + 1_000);
+    let line = t.waiting(&plays);
+    assert_eq!((line.held, line.needs), (true, vec![brings.number]));
+    let landed = t.stage.loaded("kick.wav").unwrap();
+    assert_eq!(landed.edits, [brings.number]);
+    assert_eq!(t.lands(&plays), Some((2 * BAR, 2 * SAMPLES)));
+    assert_eq!(t.stage.play_to(3 * SAMPLES)[0].edits, [plays.number]);
+}
+
+#[test]
+fn many_held_edits_never_keep_a_person_from_what_can_land() {
+    let mut t = tried();
+    let mut steps = vec![];
+    let tape = |t: &mut Tried, reel: Option<Id>| {
+        let id = t.stage.make_steps(|song| song.new_id(Kind::Node));
+        let fields = [
+            ("in", t.track.into()),
+            ("is", "tape".into()),
+            ("name", "Tape".into()),
+            ("on", true.into()),
+        ];
+        let reel = reel.map(|reel| ("set.reel", reel.into()));
+        (id, Step::make(id, fields.into_iter().chain(reel)))
+    };
+    let mut tapes = vec![];
+    for _ in 0..150 {
+        let (id, make) = tape(&mut t, None);
+        tapes.push(id);
+        steps.push(make);
+    }
+    // Two clips that sound now, one after the other, and one that comes later.
+    let clips = [(0, 1), (1, 1), (6, 2)].map(|(bar, long)| {
+        let id = t.stage.make_steps(|song| song.new_id(Kind::Clip));
+        let fields = [
+            ("in", t.track.into()),
+            ("name", "Clip".into()),
+            ("loop", time(BAR)),
+            ("from", time(0)),
+            ("at", time(bar * BAR)),
+            ("for", time(long * BAR)),
+        ];
+        steps.push(Step::make(id, fields));
+        id
+    });
+    t.stage.edit(steps, person()).unwrap();
+    t.stage.play_to(100);
+
+    // A new sampler plays a recording that isn't loaded, and so do 150 others.
+    let asks = |t: &mut Tried, steps| {
+        let ask = agent(When::FourBars);
+        t.stage.edit(steps, ask).unwrap().unwrap().number
+    };
+    let (hat, make) = sample(&mut t, "hat.wav");
+    asks(&mut t, vec![make]);
+    let (new, make) = tape(&mut t, Some(hat));
+    asks(&mut t, vec![make]);
+    for tape in tapes {
+        asks(&mut t, vec![Step::set(tape, "set.reel", hat)]);
+    }
+    // Two edits move the first clips away. Another renames one of those and the new sampler.
+    let moves = |id, bar| vec![Step::set(id, "at", time(bar * BAR))];
+    let first = asks(&mut t, moves(clips[0], 20));
+    let second = asks(&mut t, moves(clips[1], 24));
+    let names = [clips[0], new].map(|id| Step::set(id, "name", "Verse"));
+    asks(&mut t, names.to_vec());
+    // The person needs only the two.
+    let mine = t.stage.edit(moves(clips[2], 0), person());
+    let mine = mine.unwrap().unwrap();
+    let together = [first, second, mine.number];
+    assert_eq!(mine.landed.unwrap().edits, together);
+}
+
+#[test]
+fn after_a_jump_loop_is_the_end_of_the_loop_there() {
+    let mut t = tried();
+    t.stage.play_to(2 * SAMPLES + 1_000);
+    // The line goes round every two bars, from bar 3 on.
+    let quieter = vec![Step::set(t.notes[0], "vel", 60)];
+    let asked = t.stage.edit(quieter, agent(When::Loop)).unwrap().unwrap();
+    assert_eq!(t.lands(&asked).unwrap().0, 4 * BAR);
+    t.stage.jump(Ticks(4 * BAR + 100));
+    assert_eq!(t.lands(&asked).unwrap().0, 6 * BAR);
+}

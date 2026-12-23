@@ -1,0 +1,131 @@
+//! What people and agents ask the stage, and what it says back.
+use crate::{Place, When};
+use song::{By, Fact, Id, Who};
+use std::sync::Arc;
+
+/// Who asks for something, and when it should land.
+#[derive(Clone, Debug)]
+pub struct Ask {
+    pub by: By,
+    /// A person's change never waits for anyone else's.
+    pub person: bool,
+    /// Without one, a person's lands now and an agent's on the next bar.
+    pub when: Option<When>,
+    /// The name of the group an edit is part of.
+    pub group: Option<String>,
+}
+
+impl Ask {
+    pub fn person(by: By) -> Ask {
+        Ask {
+            by,
+            person: true,
+            when: None,
+            group: None,
+        }
+    }
+
+    pub fn agent(by: By) -> Ask {
+        Ask {
+            person: false,
+            ..Ask::person(by)
+        }
+    }
+
+    pub fn at(self, when: When) -> Ask {
+        Ask {
+            when: Some(when),
+            ..self
+        }
+    }
+
+    pub fn in_group(self, name: &str) -> Ask {
+        Ask {
+            group: Some(name.into()),
+            ..self
+        }
+    }
+
+    pub(crate) fn moment(&self) -> When {
+        let usual = if self.person { When::Now } else { When::Bar };
+        self.when.unwrap_or(usual)
+    }
+}
+
+/// What landed at one moment, all on the same sample and before that moment's notes.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Landed {
+    pub at: Place,
+    /// In the order they were made, including those that came forward.
+    pub edits: Vec<u64>,
+    pub cues: Vec<u64>,
+    /// What this did to the sounding copy.
+    pub facts: Vec<Fact>,
+}
+
+/// What became of something that was asked for.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Asked {
+    pub number: u64,
+    /// What landed at once. That can be more than what was asked for, or not that at all, if it has to wait.
+    pub landed: Option<Landed>,
+    /// If it's waiting.
+    pub waiting: Option<Waiting>,
+}
+
+/// One line of the list of what's waiting.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Waiting {
+    pub number: u64,
+    pub who: Who,
+    pub title: String,
+    pub tracks: Vec<Id>,
+    pub is_cue: bool,
+    pub asked: When,
+    /// When it lands. Nothing if its moment has come and it needs something else first, or if the song is going round
+    /// a stretch that never gets there.
+    pub lands: Option<Place>,
+    /// Its moment has come, and it lands as soon as what it needs is there.
+    pub held: bool,
+    /// The changes that have to land first.
+    pub needs: Vec<u64>,
+    /// The recordings that have to be loaded first.
+    pub loading: Vec<Arc<str>>,
+}
+
+/// Something to tell someone about a change or a cue.
+#[derive(Clone, Debug, PartialEq)]
+pub struct News {
+    pub to: Who,
+    pub number: u64,
+    pub what: Told,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub enum Told {
+    /// Its moment was worked out again.
+    Moved {
+        from: Option<Place>,
+        to: Option<Place>,
+    },
+    /// It landed early, because this change of a person's needed it. Both are told.
+    CameForward { because: u64 },
+    /// It's still waiting, but this undo brought back the value it sets. Both are told.
+    HeardEarly { because: u64 },
+    /// Its moment came, and it has to wait for these changes and recordings.
+    Waits {
+        needs: Vec<u64>,
+        loading: Vec<Arc<str>>,
+    },
+    /// Someone else took it back before it landed.
+    Cancelled { by: Who },
+}
+
+/// What a cancelled edit or cue left behind.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Cancelled {
+    /// The change that undid it. A cue has none.
+    pub undo: Option<u64>,
+    /// What landed at once because of it.
+    pub landed: Option<Landed>,
+}

@@ -158,3 +158,87 @@ fn a_step_while_a_sound_moves_the_setting_is_as_smooth_as_the_sound_and_the_slid
         }
     }
 }
+
+/// A switch's fade on the left, and the switch itself on the right.
+mod fades {
+    use kit::*;
+    node! {
+        id: "fades", name: "Fades", about: "Gives its switch as sound.", takes: [], gives: Sound,
+        settings: { on: Switch = false, "What it gives."; }
+    }
+    pub struct State<const V: usize>;
+    impl<const V: usize> Node<V> for State<V> {
+        type Settings<'a> = Settings<'a, V>;
+        fn new(_: SampleRate) -> Self {
+            State
+        }
+        fn run(&mut self, set: &Settings<V>, io: &mut Io<V>) {
+            io.sound = std::array::from_fn(|i| Stereo {
+                left: set.on.fade(i),
+                right: Wide::all(set.on.at(i) as u8 as f32),
+            });
+        }
+    }
+}
+
+/// The beat this sample is on, in `Try`.
+fn beat(sample: usize) -> f64 {
+    sample as f64 / 24_000.0
+}
+
+#[test]
+fn a_switch_nobody_saw_coming_fades_from_its_block_on_for_5_ms() {
+    for (rate, long) in [(48_000.0, 240), (96_000.0, 480)] {
+        for (from, to) in [(false, true), (true, false)] {
+            for sample in 12_000..12_032 {
+                let at = beat(sample) * 48_000.0 / rate;
+                let node = Try::node("fades").rate(rate).set("on", from);
+                let heard = node.then(at, "on", to).play(1.0);
+                let (fade, on) = (heard.sound, heard.right);
+                let [from, to] = [from, to].map(|on| on as u8 as f32);
+                // The switch itself is exact.
+                assert!(on[..sample].iter().all(|x| *x == from));
+                assert!(on[sample..].iter().all(|x| *x == to));
+                let block = sample / 32 * 32;
+                assert!(fade[..block].iter().all(|x| *x == from));
+                assert!(fade[block] != from, "it hasn't begun");
+                assert!(fade[sample + long - 32] != to, "it's there too soon");
+                assert!(fade[sample + long + 31..].iter().all(|x| *x == to));
+                for w in fade.windows(2) {
+                    assert!((w[1] - w[0]).abs() < 1.01 / long as f32);
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn a_fade_turned_back_goes_on_from_where_it_is() {
+    let once = Try::node("fades").then(beat(12_000), "on", true);
+    let heard = once.then(beat(12_096), "on", false).play(1.0).sound;
+    near(heard[12_095], 0.4); // 96 of 240 samples
+    near(heard[12_127], 0.4 - 0.4 * 32.0 / 240.0);
+    assert!(heard[12_336 + 31..].iter().all(|x| *x == 0.0));
+    for w in heard.windows(2) {
+        assert!((w[1] - w[0]).abs() < 1.01 / 240.0);
+    }
+}
+
+#[test]
+fn a_note_that_starts_with_a_switch_does_not_fade_and_one_already_there_does() {
+    // Inside a box the switch changes with the block, so a note that starts in that block has it from its first sample.
+    let note = Try::node("fades").note(57.0, 1.0);
+    for note in [note.clone(), note.alone(), note.others_start(-0.5)] {
+        let new = note.then(beat(12), "on", true).play(0.5);
+        assert!(new.sound.iter().chain(&new.right).all(|x| *x == 1.0));
+    }
+    // Outside one it was off until then, so it fades.
+    let outside = Try::node("fades").then(beat(12), "on", true).play(0.5);
+    assert_eq!((outside.right[11], outside.right[12]), (0.0, 1.0));
+    assert!(outside.sound[0] < 0.01 && outside.sound[300] == 1.0);
+    // Seven more start right on the change, and the one that was there still fades.
+    let there = note.others_start(0.5).then(0.5, "on", true).play(1.0).sound;
+    assert_eq!(there[11_999], 0.0);
+    near(there[12_119], 0.5);
+    assert_eq!(there[12_239 + 32], 1.0);
+}

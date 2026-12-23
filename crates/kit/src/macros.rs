@@ -304,7 +304,7 @@ macro_rules! __gives {
 #[macro_export]
 macro_rules! __type {
     ($a:lifetime $v:ident Choice($choice:ident)) => { $crate::Steps<$choice> };
-    ($a:lifetime $v:ident Switch) => { $crate::Steps<bool> };
+    ($a:lifetime $v:ident Switch) => { $crate::Switch<$v> };
     ($a:lifetime $v:ident Sample) => { Option<&$a $crate::Audio> };
     ($a:lifetime $v:ident $unit:ident($($range:tt)*)) => { $crate::Value<$v> };
     ($a:lifetime $v:ident $unit:ident($($range:tt)*) fast) => { $crate::Fast<$v> };
@@ -318,7 +318,7 @@ macro_rules! __read {
         $given.steps(<$choice as $crate::describe::Choices>::at)
     };
     ($given:expr, Switch) => {
-        $given.steps(|x| x > 0.5)
+        $given.switch()
     };
     ($given:expr, Sample) => {
         $given.sample

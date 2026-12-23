@@ -9,7 +9,8 @@ const gallery = theGallery();
 
 const frames = (page: Page, n = 4) => page.evaluate(async (n) => { for (let i = 0; i < n; i++) await new Promise(requestAnimationFrame); }, n);
 
-/** What's drawn or changed on the page, by name, in the first second that's quiet. Or in the last there was time for. */
+/** What's drawn or changed on the page, by name, in a second. It lasts longer on a computer so busy that it has fewer than 30
+ *  frames: where nothing gets a turn, nothing being drawn says nothing. */
 const inOneSecond = (page: Page) => page.evaluate(async () => {
   const seen = new Map<string, number>(), count = (what: string) => seen.set(what, (seen.get(what) ?? 0) + 1);
   for (const what of ["clearRect", "fillRect", "drawImage", "fillText", "fill", "stroke"] as const) {
@@ -19,11 +20,8 @@ const inOneSecond = (page: Page) => page.evaluate(async () => {
   const set = CSSStyleDeclaration.prototype.setProperty;
   CSSStyleDeclaration.prototype.setProperty = function (...a) { count(`style ${a[0]}`); return set.apply(this, a); };
   new MutationObserver((all) => all.forEach((m) => count(`${m.type} ${m.attributeName ?? ""} of ${(m.target as Element).className ?? m.target.nodeName}`))).observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
-  for (let i = 0; i < 8; i++) { // the meters' peaks take about two and a half seconds to fall
-    seen.clear();
-    await new Promise((done) => setTimeout(done, 1000));
-    if (!seen.size) break;
-  }
+  const end = performance.now() + 1000;
+  for (let n = 0; n < 30 || performance.now() < end; n++) await new Promise(requestAnimationFrame);
   return Object.fromEntries(seen);
 });
 
@@ -37,8 +35,10 @@ test("a paused window where nothing changes draws nothing for a second", { concu
     assert.ok(await above() > 0.2);
     await page.keyboard.press("Space");
     await page.getByRole("button", { name: "Play", exact: true }).waitFor();
-    assert.deepEqual(await inOneSecond(page), {});
+    // They stay up for a moment and then come down, a little on each frame: about two and a half seconds, or more on a busy computer.
+    for (const end = Date.now() + 30_000; await above() && Date.now() < end;) await frames(page, 10);
     assert.equal(await above(), 0, "the peaks have come down");
+    assert.deepEqual(await inOneSecond(page), {});
     await gallery.done(page);
   })));
 });

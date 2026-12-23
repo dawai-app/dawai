@@ -352,33 +352,35 @@ fn what_a_cable_brings_is_quick_even_during_a_slide() {
 
 #[test]
 fn turning_a_loud_low_note_up_down_or_across_leaves_no_tick() {
-    let tick = |rate, id, from: f32, to: f32, at: i64| {
+    let tick = |rate, (is, id), from: f32, to: f32, at: i64| {
         let mut w = Write::default();
         let tone = w.node("test_tone", &[("pitch", Set::Still(50.0))]);
         let set = curve(&[(0, from), (at, to)], Then::Hold);
-        let level = w.node("level", &[(id, set)]);
-        w.chain(&[tone, level]);
-        let plan = w.plan(tempo(120.0), level);
+        let turns = w.node(is, &[(id, set)]);
+        w.chain(&[tone, turns]);
+        let plan = w.plan(tempo(120.0), turns);
         let sound = hear_at(rate, plan, Start::at(Ticks(0)), rate as usize);
         let side = |side: usize| loudest_above_2_khz(rate, sound.iter().map(|x| x[side]));
         side(0).max(side(1))
     };
     assert!(
-        tick(RATE, "level", 0.0, 0.0, 970) < -100.0,
+        tick(RATE, ("level", "level"), 0.0, 0.0, 970) < -100.0,
         "the measuring itself is wrong"
     );
-    for (id, from, to, most) in [
-        ("level", 0.0, -60.0, -45.0),
-        ("level", -60.0, 0.0, -45.0),
-        ("pan", 0.0, -100.0, -45.0),
-        ("pan", -100.0, 0.0, -45.0),
-        ("pan", 100.0, -100.0, -42.0), // the whole way across in the same time
+    for (is, id, from, to, most) in [
+        ("level", "level", 0.0, -60.0, -45.0),
+        ("level", "level", -60.0, 0.0, -45.0),
+        ("level", "pan", 0.0, -100.0, -45.0),
+        ("level", "pan", -100.0, 0.0, -45.0),
+        ("level", "pan", 100.0, -100.0, -42.0), // the whole way across in the same time
+        ("mute", "mute", 0.0, 1.0, -45.0),
+        ("mute", "mute", 1.0, 0.0, -45.0),
     ] {
         let mut worst = f64::MIN;
         for rate in [44_100, RATE, 96_000] {
             // At its top, where it crosses 0, and between.
             for at in (965..985).step_by(2) {
-                worst = worst.max(tick(rate, id, from, to, at));
+                worst = worst.max(tick(rate, (is, id), from, to, at));
             }
         }
         println!("{id} from {from} to {to}: {worst:.1} dB");

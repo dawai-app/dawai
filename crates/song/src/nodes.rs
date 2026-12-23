@@ -10,6 +10,8 @@ pub struct Nodes {
     all: Vec<NodeInfo>,
     place: HashMap<&'static str, usize>,
     track: Option<TrackNodes>,
+    /// What a new song's final mix has after its level: what a node record has in `is`, and its name.
+    final_mix: Option<(&'static str, &'static str)>,
 }
 
 /// What the song needs to know about one node.
@@ -155,6 +157,7 @@ impl Nodes {
             all,
             place,
             track: None,
+            final_mix: None,
         }
     }
 
@@ -168,6 +171,30 @@ impl Nodes {
             track: Some(track),
             ..self
         }
+    }
+
+    /// Says what a new song's final mix starts with between its level and its way out, such as a
+    /// limiter, and what that's called there. Only a new song is given it: the rules never ask for it,
+    /// so it can be taken out, and a song that never had it is valid. Without this, there's nothing
+    /// there. Call it after [`Nodes::with_track`]. Panics if tracks have no nodes of their own, or if
+    /// this can't go between them.
+    pub fn with_final_mix(self, is: &'static str, name: &'static str) -> Nodes {
+        assert!(self.track.is_some(), "say what every track has first");
+        let info = self.get(is);
+        let info = info.unwrap_or_else(|| panic!("there's no node called {is}"));
+        let passes_sound = info.gives_sound && !info.holds_nodes && !info.inputs.is_empty();
+        let own = self.part(is).is_some_and(Part::only_a_tracks_own);
+        assert!(passes_sound && !own, "{is} can't go on the final mix");
+        Nodes {
+            final_mix: Some((is, name)),
+            ..self
+        }
+    }
+
+    /// What a new song's final mix has after its level, and its name.
+    pub(crate) fn on_a_new_final_mix(&self) -> Option<(&NodeInfo, &'static str)> {
+        let (is, name) = self.final_mix?;
+        Some((self.get(is)?, name))
     }
 
     pub fn get(&self, id: &str) -> Option<&NodeInfo> {

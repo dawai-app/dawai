@@ -155,7 +155,11 @@ impl PartialEq for Records {
 pub(crate) type Fits = fn(&Records, &[Fact]) -> Result<(), Refusal>;
 
 impl Records {
-    /// What every song starts with: itself, the final mix, 120 beats a minute and 4/4.
+    /// A new song: itself, the final mix, 120 beats a minute and 4/4, and what a new final mix is given
+    /// besides its own nodes.
+    ///
+    /// Only for a new song. One that's opened is made from its own records, and only has to have what
+    /// [`Records::check`] asks for: someone may have taken the rest out.
     pub fn new(nodes: Arc<Nodes>) -> Records {
         let mut records = Records {
             nodes,
@@ -193,7 +197,44 @@ impl Records {
         ];
         steps.extend(records.nodes.own_nodes(Id::MAIN, 3));
         records.edit(steps).expect("a new song is valid");
+        records.fill_the_final_mix();
         records
+    }
+
+    /// Puts what a new song's final mix starts with between its level and its way out. The cable that
+    /// joined those now goes into it, and one more goes on from it.
+    fn fill_the_final_mix(&mut self) {
+        let Some((info, name)) = self.nodes.on_a_new_final_mix() else {
+            return;
+        };
+        let own = |part| self.own_node(Id::MAIN, part).expect("it was just made");
+        let (level, out) = (own(Part::Level), own(Part::Out));
+        let (cable, joined) = self.cables_from(level).next().expect("they're joined up");
+        let into = *info.inputs.first().expect("sound goes through it");
+        let highest = self.iter().map(|(id, _)| id.number()).max().unwrap_or(0);
+        let node = Id::new(Kind::Node, highest + 1);
+        let steps = vec![
+            Step::make(
+                node,
+                [
+                    ("in", Id::MAIN.into()),
+                    ("is", info.id.into()),
+                    ("name", name.into()),
+                    ("on", true.into()),
+                ],
+            ),
+            Step::set(cable, "to", node),
+            Step::set(cable, "into", into),
+            Step::make(
+                Id::new(Kind::Cable, highest + 2),
+                [
+                    ("from", node.into()),
+                    ("to", out.into()),
+                    ("into", joined.get("into").expect("it's to a node").clone()),
+                ],
+            ),
+        ];
+        self.edit(steps).expect("a new song is valid");
     }
 
     pub fn nodes(&self) -> &Arc<Nodes> {
