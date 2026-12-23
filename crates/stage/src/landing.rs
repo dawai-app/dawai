@@ -196,21 +196,24 @@ impl Together<'_> {
         record?.get(name).cloned()
     }
 
-    /// Rule 6: the recordings these facts bring in or start to use that can't be heard yet.
+    /// Rule 6: the recordings these facts bring in or start to use that can't be heard yet. What something else that
+    /// lands with them puts in its place doesn't count.
     fn not_loaded(&self, facts: &[Fact]) -> BTreeSet<Arc<str>> {
         let mut used = BTreeSet::new();
         for fact in facts {
-            match fact {
-                Fact::Set { id, now, .. } => {
-                    used.extend((id.kind() == Kind::Sample).then_some(*id));
-                    used.extend(now.as_ref().and_then(Value::id));
-                }
-                Fact::Made(id, record) => {
-                    used.insert(*id);
-                    used.extend(record.fields().filter_map(|(_, value)| value.id()));
-                }
-                Fact::Gone(..) => {}
-            }
+            let id = fact.id();
+            let names = match fact {
+                Fact::Set { field, now, .. } => vec![(*field, now.as_ref())],
+                Fact::Made(_, record) => record.fields().map(|(f, v)| (f, Some(v))).collect(),
+                Fact::Gone(..) => continue,
+            };
+            used.extend((id.kind() == Kind::Sample).then_some(id));
+            let named = names.into_iter().filter_map(|(name, value)| {
+                let named = value?.id()?;
+                let stays = self.value(id, &name.to_string()).as_ref() == value;
+                stays.then_some(named)
+            });
+            used.extend(named);
         }
         let files = used.into_iter().filter_map(|id| {
             let sample = match id.kind() {
