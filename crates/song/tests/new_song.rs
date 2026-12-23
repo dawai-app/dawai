@@ -53,7 +53,10 @@ fn a_new_songs_final_mix_has_it_between_its_level_and_its_way_out() {
     let fields = records.get(id).unwrap().fields();
     let fields: Vec<_> = fields.map(|(field, _)| field.to_string()).collect();
     // It isn't one of the track's own, and nothing is set, so its settings are where they start.
-    assert_eq!(BTreeSet::from_iter(fields), ["in", "is", "name", "on"].map(String::from).into());
+    assert_eq!(
+        BTreeSet::from_iter(fields),
+        ["in", "is", "name", "on"].map(String::from).into()
+    );
     assert_eq!(records.name(id), Some("Squash"));
     assert_eq!(records.value(id, "on"), Some(true.into()));
     assert_eq!(records.value(id, "set.push"), Some(0.0.into()));
