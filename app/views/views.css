@@ -54,13 +54,17 @@
 .lane canvas { position: absolute; inset: 0; }
 .lane .inside { padding: 14px; }
 .tools { display: flex; flex-wrap: wrap; gap: 6px; }
-.editor { flex: none; height: 344px; display: flex; flex-direction: column; gap: 8px; padding: 10px 0 12px; margin-top: 10px; border-top: 1px solid var(--line); }
+.editor { position: relative; flex: none; height: 344px; display: flex; flex-direction: column; gap: 8px; padding: 10px 0 12px; margin-top: 10px; border-top: 1px solid var(--line); }
 .editor .bar { display: flex; align-items: center; gap: 12px; min-height: 28px; }
 .editor .bar .track-name { color: var(--track); min-width: 60px; }
 .patch { overflow: auto; scrollbar-width: thin; scrollbar-color: var(--lifted) transparent; }
 .patch .inner { position: relative; width: max-content; min-width: 100%; min-height: 100%; padding: 16px 20px; }
 .patch .chain { display: flex; gap: 34px; align-items: start; }
 .patch .stack { display: grid; gap: 30px; justify-items: start; }
+.box-panel { overflow: auto; padding: 6px 14px 14px; }
+.box-panel > .back { margin-left: -8px; }
+.box-panel .all { display: flex; flex-wrap: wrap; gap: 10px 14px; padding-top: 8px; }
+.box-panel .bad { color: var(--alarm); }
 
 /* Song */
 .song { flex: 1; scroll-padding-top: 42px; margin-right: -8px; padding-right: 8px; }

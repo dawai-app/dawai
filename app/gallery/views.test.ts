@@ -389,6 +389,25 @@ test("a macro: its menu starts filling in a ramp, and a held one can be given ba
   assert.equal(await page.getByRole("slider", { name: "Energy" }).getAttribute("aria-valuetext"), "35 %");
 });
 
+test("a macro can be renamed from its menu or by Cmd R, and keeps the keyboard", async () => {
+  const { page } = await gallery.open("view=Song");
+  const macro = (name: string) => page.getByRole("slider", { name, exact: true }).first();
+  await macro("Energy").focus();
+  await page.keyboard.press("Meta+r");
+  const field = page.getByRole("textbox", { name: /name/i });
+  await field.fill("Heat");
+  await page.keyboard.press("Enter");
+  await settled(page);
+  assert.equal(await macro("Heat").evaluate((e) => e === document.activeElement), true);
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await page.getByRole("menuitem", { name: "Rename" }).press("Enter");
+  await field.fill("Cold");
+  await page.keyboard.press("Escape");
+  await settled(page);
+  assert.equal(await macro("Heat").evaluate((e) => e === document.activeElement), true, "Escape leaves the name, and the keyboard is back");
+  await page.close();
+});
+
 test("a list in use stays still while an agent changes it", async () => {
   const { page } = await open("view=Song"), list = page.getByRole("list", { name: "About to land" }), rows = () => list.getByRole("listitem").allInnerTexts();
   const change = () => page.evaluate(() => (window as unknown as Agent).agent((s) => ({ coming: [{ ...s.coming[0]!, id: "new" + s.coming.length, text: "Kick: half time", bar: 1 }, ...s.coming.slice(1)] })));
@@ -412,4 +431,38 @@ test("stopping a track says when, and a stopped one can't be stopped again", asy
   const done = page.getByRole("button", { name: "Stopped Voice" });
   await done.press("Enter");
   assert.equal(await done.getAttribute("aria-disabled"), "true");
+});
+
+test("a box in a track's sound: its menu, its keys, and its panel", async () => {
+  const { page } = await open("view=Sound");
+  const boxes = page.getByRole("group", { name: "Bass: sound" }), box = (name: string) => boxes.getByRole("button", { name: new RegExp(`^${name}`) }), names = () => boxes.locator(".node > button b").allInnerTexts();
+  const held = (at: Locator) => at.evaluate((e) => e === document.activeElement);
+  await box("Filter").click();
+  assert.equal(await box("Filter").getAttribute("aria-pressed"), "true");
+  assert.equal(await page.locator(".patch").getByRole("button", { name: "Filter" }).getAttribute("aria-pressed"), "true", "the patch shows which one");
+
+  await box("Filter").press("Enter");
+  const panel = page.getByRole("group", { name: "Filter", exact: true });
+  await panel.getByRole("slider", { name: "Cutoff" }).press("ArrowUp");
+  await page.keyboard.press("Escape");
+  assert.equal(await panel.count(), 0);
+  await settled(page);
+  assert.ok(await held(page.locator(".patch").getByRole("button", { name: "Filter" })), "the keyboard is on the box it was opened from");
+
+  await box("Filter").press("0");
+  assert.match((await box("Filter").getAttribute("aria-label"))!, /Off/);
+  await box("Filter").press("ControlOrMeta+Enter");
+  await page.getByRole("menuitem", { name: "Rename" }).press("Enter");
+  await page.getByRole("textbox", { name: "Name of Filter" }).fill("Wah");
+  await page.keyboard.press("Enter");
+  await settled(page);
+  assert.ok(await held(box("Wah")), "and stays after renaming");
+  const before = await names();
+  await box("Wah").press("Delete");
+  assert.deepEqual(await names(), before.filter((n) => n !== "Wah"));
+  await settled(page);
+  assert.ok(await page.evaluate(() => !!document.activeElement?.closest(".row-nodes")), "and after removing one");
+  await page.getByRole("button", { name: "Undo", exact: true }).last().click();
+  assert.deepEqual(await names(), before);
+  await page.context().close();
 });

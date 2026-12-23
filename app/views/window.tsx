@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Notices, useFrame } from "../look/index.ts";
 import { AgentsPanel, Frame, Macros, Road, SoundTrouble, TopBar, changeRow, type Panel } from "./frame.tsx";
-import type { Act, Now, Said, Song, Tab, Trouble, View } from "./model.ts";
+import type { Act, Chosen, Now, Said, Song, Tab, Trouble, View } from "./model.ts";
 import { ClipsView, SongView, SoundView } from "./views.tsx";
 import "./views.css";
 
@@ -19,6 +19,7 @@ export function Window({ trouble, said, onSaid = NOTHING, first = {}, ...live }:
 }) {
   const [view, setView] = useState<View>(first.view ?? "Song"), [tab, setTab] = useState<Tab>(first.tab ?? "Notes");
   const [selected, select] = useState(first.selected), [open, setOpen] = useState(first.open), [slot, setSlot] = useState(0);
+  const [box, setBox] = useState<Chosen>(), [tall, setTall] = useState<number>();
   const [panel, setPanel] = useState<Panel>("Agents"), [wanted, want] = useState<{ change: string }>();
   // Runs once the Agents panel is showing.
   useEffect(() => {
@@ -88,7 +89,7 @@ export function Window({ trouble, said, onSaid = NOTHING, first = {}, ...live }:
     };
   }, [act, selected, trouble]);
 
-  const shared = { song, now, act, selected, onSelect: select, tab, onTab: setTab };
+  const shared = { song, now, act, selected, onSelect: select, tab, onTab: setTab, box, onBox: setBox, tall: { tall, onTall: setTall } };
   return (
     <Frame
       top={<TopBar song={song} now={now} view={view} act={act} off={!!trouble} onView={setView} changing={changing} onChanging={change} />}

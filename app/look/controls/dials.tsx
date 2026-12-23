@@ -2,7 +2,7 @@ import { useRef, useState, type CSSProperties, type RefObject } from "react";
 import { useFrame } from "../clock.ts";
 import { useDial, type Setting } from "../dial.ts";
 import { Mark, type Person } from "../who.tsx";
-import { Button, useMenu, type MenuItem } from "./basic.tsx";
+import { Button, Rename, useMenu, type MenuItem } from "./basic.tsx";
 
 /** What a meter reads now, 0 to 1. Read on every frame, so it never goes through React. */
 export type Meter = () => number;
@@ -27,6 +27,7 @@ export interface KnobProps extends Setting {
   changedBy?: Person; // for a moment, after someone else moved it
   pick?: "can" | "cannot"; // while choosing what to connect
   menu?: MenuItem[]; // on Cmd+Enter or a right-click
+  onRename?: (name: string | undefined) => string | void; // while it's being renamed where it stands. Answer with what's wrong, if anything
 }
 
 /** Solid arc: where it was left. Thin arc: how far other things have moved it. The hand points at what's heard. */
@@ -49,7 +50,7 @@ export function Knob(p: KnobProps) {
         </svg>
         {(p.changedBy || p.waiting) && <span className={"by" + (p.waiting ? " waiting" : "")}><Mark who={(p.waiting?.who ?? p.changedBy)!} /></span>}
       </div>
-      <span className="name" aria-hidden>{p.name}</span>
+      {p.onRename ? <Rename label={`Name of ${p.name}`} name={p.name} onDone={p.onRename} /> : <span className="name" aria-hidden>{p.name}</span>}
       {dial.typing ? <Type setting={p} close={dial.stopTyping} /> : <span className="reads" aria-hidden>{p.text}</span>}
       {note && <span className="note">{note}</span>}
       {p.held && <><span className="note">{p.held.text}</span><Button small kind="quiet" label={`${p.held.back}: ${p.name}`} onPress={p.held.onBack}>{p.held.back}</Button></>}
@@ -58,14 +59,15 @@ export function Knob(p: KnobProps) {
   );
 }
 
-function Type({ setting, close }: { setting: Setting; close: () => void }) {
+/** `back`: puts the keyboard back, when it isn't a dial. */
+export function Type({ setting, close, back }: { setting: Setting; close: () => void; back?: () => void }) {
   const [text, setText] = useState(setting.text);
   const [problem, setProblem] = useState<string>();
   const box = useRef<HTMLInputElement>(null);
   const leave = () => {
     const dial = box.current?.closest(".knob, .level, .amount")?.querySelector<HTMLElement>("[role=slider]");
     close();
-    dial?.focus();
+    back ? back() : dial?.focus();
   };
   return (
     <span className="typing">
@@ -159,4 +161,10 @@ export function Reading({ name, text, meter, value, was, from = "left" }: {
       </div>
     </div>
   );
+}
+
+/** The top edge of a part of the window that can be made taller. Put it first in that part. */
+export function Edge(s: Omit<Setting, "live" | "movedBy" | "onType"> & { reach: number }) { // `reach`: pixels from the lowest to the tallest
+  const dial = useDial(s, { along: "up", reach: s.reach });
+  return <div className={"edge" + (dial.turning ? " turning" : "")} title="Drag to make it taller. Double-click puts it back" {...dial.props}><i /></div>;
 }

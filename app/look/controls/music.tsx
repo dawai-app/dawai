@@ -4,7 +4,8 @@ import { useDial } from "../dial.ts";
 import { Drawing, drawNotes, type Note } from "../draw.tsx";
 import { colours, trackPaint, trackVars } from "../tokens.ts";
 import { Mark, type Person } from "../who.tsx";
-import { useMenu, type MenuItem } from "./basic.tsx";
+import { Spots } from "./shape.tsx";
+import { Button, Rename, keyName, useMenu, type MenuItem } from "./basic.tsx";
 
 /** Something that will happen, and who asked for it. */
 export interface Waiting { who: Person; text: string } // "Next bar", "Stops next bar"
@@ -93,47 +94,72 @@ export function WaitingLabel({ who, text, track, lasts, onPress }: { who?: Perso
   );
 }
 
-/** A node. With `children` (its knobs) in a patch, without in the Sound view. */
-export function Box({ name, track, selected, state, progress, moved, waiting, pick, onPress, children }: {
+/** A node. With `children` (its knobs) in a patch, without in the Sound view. In a patch, `Board` draws them. */
+export interface BoxProps {
   name: string;
+  hint?: string; // on hover
   track?: number;
   selected?: boolean;
   state?: string; // in words: "Off", "Failed, switched off", "Sample missing"
   progress?: number; // loading, 0 to 1
   moved?: boolean; // a macro moves something in it
-  waiting?: Waiting;
+  waiting?: Waiting; // someone's change to it
+  coming?: Waiting; // someone will add it
+  going?: Waiting; // someone will remove it: "Goes at bar 25"
   pick?: "can" | "cannot";
+  menu?: MenuItem[]; // on Cmd+Enter or a right-click
+  more?: number; // settings that aren't shown here. Pressing "4 more" opens it
   onPress?: () => void;
+  onRename?: (name: string | undefined) => string | void; // while it's being renamed where it stands. Answer with what's wrong, if anything
+  onOpen?: () => void; // double-click, Enter or "4 more"
   children?: ReactNode;
-}) {
-  const failed = state && /fail|missing/i.test(state);
-  const loading = progress !== undefined;
-  return (
-    <div className={"node" + (selected ? " selected" : "") + (state ? " idle" : "") + (failed ? " failed" : "")} data-pick={pick}
+}
+
+export const failed = (state: string | undefined) => /fail|missing/i.test(state ?? "");
+
+export function Box({ name, hint, track, selected, state, progress, moved, waiting, coming, going, pick, menu: items, more, onPress, onRename, onOpen, children }: BoxProps) {
+  const { props: opens, menu } = useMenu(name, items);
+  const bad = failed(state), loading = progress !== undefined, wait = coming ?? going ?? waiting;
+  return (<>
+    <div className={"node" + (selected ? " selected" : "") + (state ? " idle" : "") + (bad ? " failed" : "") + (coming ? " coming" : "") + (going ? " going" : "")} data-pick={pick}
       style={track === undefined ? undefined : trackVars(track)}>
-      <button type="button" data-item aria-pressed={selected} disabled={pick === "cannot"} onClick={onPress}
-        aria-label={[name, state, loading && "loading", moved && "moved by a macro", waiting && `${waiting.who.name}: ${waiting.text}`].filter(Boolean).join(", ")}>
+      {onRename ? <Rename label={`Name of ${name}`} name={name} onDone={onRename} /> : <button type="button" data-item aria-pressed={selected} disabled={pick === "cannot"} title={hint} onClick={onPress} onDoubleClick={onOpen}
+        onKeyDown={onOpen && ((e) => { if (keyName(e) === "↩") { e.preventDefault(); onOpen(); } })} {...opens}
+        aria-label={[name, state, loading && "loading", moved && "moved by a macro", wait && `${wait.who.name}: ${wait.text}`].filter(Boolean).join(", ")}>
         {moved && <i className="moved" />}
         <b>{name}</b>
         {state && <span className="state">{state}</span>}
         {loading && <span className="state">Loading {Math.round(progress * 100)} %</span>}
-        {waiting && <span className="wait"><Mark who={waiting.who} />{waiting.text}</span>}
-      </button>
+        {wait && <span className={"wait" + (coming || going ? " plain" : "")}><Mark who={wait.who} />{wait.text}</span>}
+      </button>}
       {children && <div className="knobs">{children}</div>}
+      {!!more && <Button small kind="quiet" label={`${more} more settings of ${name}`} onPress={onOpen}>{more} more</Button>}
     </div>
-  );
+    {menu}
+  </>);
 }
 
 export interface Point { x: number; y: number }
 
 /** A cable's path. Sound goes sideways. Controls (`down`) leave and arrive upright, or leave sideways when they go far. */
 export function cablePath(a: Point, b: Point, down = false) {
-  const pull = Math.max(20, Math.abs(down ? b.y - a.y : b.x - a.x) * 0.5);
-  if (!down) return `M${a.x} ${a.y}C${a.x + pull} ${a.y} ${b.x - pull} ${b.y} ${b.x} ${b.y}`;
+  const s = turns(a, b, down), [c, d] = pulls(s, b, down);
+  return `M${a.x} ${a.y}${s === a ? "" : `L${s.x} ${s.y}`}C${c.x} ${c.y} ${d.x} ${d.y} ${b.x} ${b.y}`;
+}
+/** Somewhere along it to press: the middle of where it bends. */
+export function cableMiddle(from: Point, b: Point, down = false): Point {
+  const a = Math.abs(from.y - b.y) < 4 ? from : turns(from, b, down), [c, d] = pulls(a, b, down), half = (k: "x" | "y") => (a[k] + 3 * c[k] + 3 * d[k] + b[k]) / 8;
+  return { x: half("x"), y: half("y") };
+}
+/** Sound keeps to its own line until just before the box it goes to, so it doesn't pass behind what's in between. */
+const turns = (a: Point, b: Point, down: boolean) => (!down && b.x - a.x > 26 && Math.abs(b.y - a.y) > 1 ? { x: b.x - 26, y: a.y } : a);
+function pulls(a: Point, b: Point, down: boolean): [Point, Point] {
+  const pull = !down && b.x < a.x ? 40 : Math.max(20, Math.abs(down ? b.y - a.y : b.x - a.x) * 0.5); // back to the left, it only just goes round
+  if (!down) return [{ x: a.x + pull, y: a.y }, { x: b.x - pull, y: b.y }];
   const way = b.y > a.y ? pull : -pull;
   // From far to the left it leaves sideways. To something higher up it comes from below, behind the box.
-  if (b.x - a.x > 200) return `M${a.x} ${a.y}C${a.x + (b.x - a.x) * 0.6} ${a.y} ${b.x} ${b.y + (b.y > a.y ? -60 : 60)} ${b.x} ${b.y}`;
-  return `M${a.x} ${a.y}C${a.x} ${a.y + way} ${b.x} ${b.y - way} ${b.x} ${b.y}`;
+  if (b.x - a.x > 200) return [{ x: a.x + (b.x - a.x) * 0.6, y: a.y }, { x: b.x, y: b.y + (b.y > a.y ? -60 : 60) }];
+  return [{ x: a.x, y: a.y + way }, { x: b.x, y: b.y - way }];
 }
 
 /** Straight lines through these points, with round corners. For when a curve would go behind something. */
@@ -156,17 +182,19 @@ export function Cable({ kind, from, by, to, track, state }: {
   by?: Point[]; // corners to go round, on the way
   to: Point;
   track?: number;
-  state?: "high" | "faded" | "drawing" | "refused" | "silent";
+  state?: "high" | "faded" | "drawing" | "refused" | "silent" | "coming"; // `coming`: it's for a box that isn't there yet
 }) {
   return <path className={`cable ${kind} ${state ?? ""}`} style={track === undefined ? undefined : trackVars(track)} d={by ? cableRoute([from, ...by, to]) : cablePath(from, to, kind !== "sound")} />;
 }
 
-/** A sample, with handles for where it starts, ends and loops. `peaks`: 0 to 1, left to right. */
-export function Waveform({ name, peaks, track, handles, at, state, onMove, onDone }: {
+/** A sample, with handles for where it starts, ends and loops. `peaks`: 0 to 1, left to right. Its cuts are quiet lines that
+ *  drag, however many there are. */
+export function Waveform({ name, peaks, track, handles, cuts, at, state, onMove, onDone }: {
   name: string;
   peaks: number[];
   track: number;
   handles: { name: string; at: number; text: string }[]; // start, end, then any others
+  cuts?: { list: { id: string; at: number; text: string }[]; onMove: (id: string, at: number) => void; onDone?: (id: string) => void; onAdd: (at: number) => void; onRemove: (id: string) => void };
   at?: () => number | undefined; // where it's playing
   state?: { text: string; action?: ReactNode }; // instead of the wave: loading, missing, empty
   onMove: (handle: number, at: number) => void;
@@ -192,6 +220,7 @@ export function Waveform({ name, peaks, track, handles, at, state, onMove, onDon
           c.fillRect(x, (h - tall) / 2, 1.25, tall);
         }
       }} />
+      {cuts && <Spots label={`${name}: cuts`} near={8} spots={cuts.list.map((c, i) => ({ id: c.id, name: `Cut ${i + 1}`, text: c.text, x: c.at }))} onMove={(id, x) => cuts.onMove(id, x)} onDone={cuts.onDone} onAdd={cuts.onAdd} onRemove={cuts.onRemove} />}
       <i ref={head} className="playhead" />
       {handles.map((k, i) => <Handle key={k.name} {...{ k, i, name, onMove, onDone }} along={() => box.current!} />)}
     </div>

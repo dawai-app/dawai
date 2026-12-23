@@ -1,6 +1,8 @@
 import { createRoot } from "react-dom/client";
 import { Controls } from "./controls.tsx";
+import { Patch } from "./patch.tsx";
 import { Views } from "./views.tsx";
 
-// Without ?view it shows the shared controls.
-createRoot(document.getElementById("root")!).render(new URLSearchParams(location.search).has("view") ? <Views /> : <Controls />);
+// Without ?view or ?patch it shows the shared controls.
+const ask = new URLSearchParams(location.search);
+createRoot(document.getElementById("root")!).render(ask.has("view") ? <Views /> : ask.has("patch") ? <main className="patch-page"><Patch many={ask.get("patch") === "many"} /></main> : <Controls />);

@@ -62,7 +62,7 @@ export function Choices<T extends string>({ label, options, value, keys, tabs, o
 /** One of many. It's the Mac's own menu, so it works as every other one does. */
 export function Menu<T extends string>({ label, options, value, small, disabled, onChoose }: {
   label: string;
-  options: readonly T[];
+  options: readonly (T | { name: T; not: string })[]; // `not`: why it can't be chosen, such as "would make a loop"
   value: T;
   small?: boolean; // in a heading. It gives way: a long choice ends in "…"
   disabled?: boolean;
@@ -71,7 +71,7 @@ export function Menu<T extends string>({ label, options, value, small, disabled,
   return (
     <span className={"menu" + (small ? " small" : "")}>
       <select aria-label={label} value={value} disabled={disabled} onChange={(e) => onChoose(e.target.value as T)}>
-        {options.map((o) => <option key={o}>{o}</option>)}
+        {options.map((o) => (typeof o === "string" ? <option key={o}>{o}</option> : <option key={o.name} value={o.name} disabled>{`${o.name} (${o.not})`}</option>))}
       </select>
     </span>
   );
@@ -218,7 +218,14 @@ export function ActionsAt({ at, label, items, onClose }: { at: { x: number; y: n
   );
 }
 
-/** Right-click or Cmd+Enter opens these. Spread `props` on the thing, and put `menu` beside it. */
+/** What was pressed, as a menu writes it: "⌘R", "⌥↩", "⌫". */
+export function keyName(e: { key: string; code: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean }) {
+  const key = { Enter: "↩", Backspace: "⌫", Delete: "⌫", ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→" }[e.key] ?? (e.altKey ? e.code.replace(/^(Key|Digit)/, "") : e.key.toUpperCase());
+  return (e.altKey ? "⌥" : "") + (e.shiftKey ? "⇧" : "") + (e.metaKey || e.ctrlKey ? "⌘" : "") + key;
+}
+
+/** Right-click or Cmd+Enter opens these. Spread `props` on the thing, and put `menu` beside it. While the thing has the
+ *  keyboard, the keys its menu shows work without opening it. */
 export function useMenu(label: string, items: MenuItem[] | undefined) {
   const [at, open] = useState<{ x: number; y: number }>();
   const props = items && {
@@ -227,9 +234,11 @@ export function useMenu(label: string, items: MenuItem[] | undefined) {
       open({ x: e.clientX, y: e.clientY });
     },
     onKeyDownCapture: (e: KeyboardEvent<HTMLElement>) => {
-      if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey)) return;
+      const does = items.find((m) => m.keys === keyName(e) && !m.disabled), opens = keyName(e) === "⌘↩";
+      if (!does && !opens) return;
       e.preventDefault();
       e.stopPropagation();
+      if (does) return void (e.repeat || does.onPress());
       const r = e.currentTarget.getBoundingClientRect();
       open({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
     },
@@ -240,18 +249,25 @@ export function useMenu(label: string, items: MenuItem[] | undefined) {
 /** A name being changed where it stands. Enter or a click elsewhere keeps it, Escape doesn't. When `onDone` answers with
  *  what's wrong, that's said under it and it stays open: a click elsewhere then leaves the old name. */
 export function Rename({ label, name, onDone }: { label: string; name: string; onDone: (name: string | undefined) => string | void }) {
-  const [text, setText] = useState(name), [problem, setProblem] = useState<string>(), left = useRef(false);
-  const leave = (to?: string) => {
+  const [text, setText] = useState(name), [problem, setProblem] = useState<string>(), left = useRef(false), box = useRef<HTMLSpanElement>(null), [from] = useState(() => document.activeElement);
+  const leave = (to?: string, byKey?: boolean) => {
     if (left.current) return;
     left.current = true;
     const wrong = onDone(to?.trim() || undefined);
     left.current = !wrong;
     setProblem(wrong || undefined);
+    if (wrong || !byKey) return;
+    const around = box.current?.parentElement; // the keyboard goes back to where it was, or to the name that stands here again
+    requestAnimationFrame(() => {
+      if (document.activeElement !== document.body) return;
+      const back = from?.isConnected && from !== document.body ? from : around?.querySelector("button, [role=slider]");
+      if (back instanceof HTMLElement) back.focus();
+    });
   };
   return (
-    <span className="renaming">
+    <span className="renaming" ref={box}>
       <input className="rename" autoFocus aria-label={label} aria-invalid={problem ? true : undefined} value={text} onFocus={(e) => e.target.select()} onChange={(e) => setText(e.target.value)} onBlur={() => leave(problem ? undefined : text)}
-        onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") leave(text); if (e.key === "Escape") leave(); }} />
+        onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Enter") leave(text, true); if (e.key === "Escape") leave(undefined, true); }} />
       {problem && <span className="problem" role="alert">{problem}</span>}
     </span>
   );

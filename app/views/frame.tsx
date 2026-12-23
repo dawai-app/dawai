@@ -47,7 +47,7 @@ function About({ who }: { who: Person }) {
 }
 
 export function Macros({ song, act, knobs }: { song: Song; act: Act; knobs: (id: string, element: HTMLElement | null) => void }) {
-  const [ramp, set] = useState({ macro: song.macros[0]?.name ?? "", to: "90", over: "4" }), [recording, record] = useState(false);
+  const [ramp, set] = useState({ macro: song.macros[0]?.name ?? "", to: "90", over: "4" }), [recording, record] = useState(false), [renaming, rename] = useState<string>();
   const box = useRef<HTMLDivElement>(null), [asked, ask] = useState(0);
   useEffect(() => {
     if (asked) box.current!.querySelector<HTMLInputElement>("input")!.select(); // "to", after "Ramp…" in a knob's menu
@@ -58,7 +58,8 @@ export function Macros({ song, act, knobs }: { song: Song; act: Act; knobs: (id:
         <div key={m.id} ref={(e) => knobs(m.id, e)}>
           <Knob name={m.name} size="large" value={m.value} live={m.live} text={m.text} movedBy={m.movedBy} ramp={m.ramp} start={0} onTurn={(v) => act.macro(m.id, v)}
             held={m.held ? { text: "Held", back: `Back to ${m.held}`, onBack: () => act.giveBack(m.id) } : undefined}
-            menu={[{ name: "Ramp…", onPress: () => { set({ ...ramp, macro: m.name }); ask((n) => n + 1); } }]} />
+            onRename={renaming === m.id ? (name) => { const wrong = name && name !== m.name ? act.renameMacro(m.id, name) : undefined; if (!wrong) rename(undefined); return wrong; } : undefined}
+            menu={[{ name: "Rename", keys: "⌘R", onPress: () => rename(m.id) }, { name: "Ramp…", onPress: () => { set({ ...ramp, macro: m.name }); ask((n) => n + 1); } }]} />
         </div>
       ))}
       <div className="ramp-box" ref={box}>
