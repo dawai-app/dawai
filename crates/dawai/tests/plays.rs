@@ -2,7 +2,7 @@
 use dawai::{Moves, OpenSong, RATE, test_song};
 use song::random::Dice;
 use song::{By, Id, Kind, Part, Song, Step, Value, Who};
-use stage::{Ask, When};
+use stage::Ask;
 use time::Ticks;
 
 const BEAT: Ticks = Ticks(960);

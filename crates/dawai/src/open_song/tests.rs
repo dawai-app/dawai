@@ -139,25 +139,13 @@ fn whatever_makes_something_land_the_translator_is_told() {
 #[test]
 fn what_lands_because_something_was_cancelled_is_told_too() {
     let mut open = OpenSong::new(crate::test_song(1).unwrap(), Moves::Steps);
-    let records = open.stage.song().records();
-    let mut notes = records.of(Kind::Note).map(|(id, _)| id);
-    let [one, two] = [notes.next().unwrap(), notes.next().unwrap()];
-    drop(notes);
-    let pitch = |open: &OpenSong, note| {
-        open.stage
-            .sound()
-            .value(note, "pitch")
-            .unwrap()
-            .whole()
-            .unwrap()
-    };
-    let was = [one, two].map(|note| pitch(&open, note));
+    let louder = open.stage.song().records().of(Kind::Note).next().unwrap().0;
+    let kick = open.make_steps(|song| song.new_id(Kind::Sample));
     let agent = |when| Ask::agent(by()).at(when);
     open.play().unwrap();
     open.go_on(100, |_| {}).unwrap();
 
-    // It brings in a recording that isn't loaded, so it's held when its moment comes.
-    let sample = open.make_steps(|song| song.new_id(Kind::Sample));
+    // A person's recording isn't loaded, so it waits. So does what renames it, which makes a note louder as well.
     let fields: [(&str, Value); 5] = [
         ("name", "Kick".into()),
         ("file", "kick.wav".into()),
@@ -165,24 +153,22 @@ fn what_lands_because_something_was_cancelled_is_told_too() {
         ("frames", 100i64.into()),
         ("channels", 1i64.into()),
     ];
-    let steps = vec![
-        Step::make(sample, fields),
-        Step::set(one, "pitch", was[0] + 1),
+    let person = Ask {
+        person: true,
+        ..agent(When::Now)
+    };
+    let brings = open.edit(vec![Step::make(kick, fields)], person);
+    let brings = brings.unwrap().unwrap();
+    let renames = vec![
+        Step::set(kick, "name", "Kick again"),
+        Step::set(louder, "vel", 3),
     ];
-    let held = open.edit(steps, agent(When::Now)).unwrap().unwrap();
-    assert!(held.waiting.is_some_and(|waiting| waiting.held));
-    // This changes the same note and another, so it's held with it. Then the first note goes back.
-    let steps = vec![
-        Step::set(one, "pitch", was[0] + 2),
-        Step::set(two, "pitch", was[1] + 2),
-    ];
-    let both = open.edit(steps, agent(When::Now)).unwrap().unwrap();
-    let back = vec![Step::set(one, "pitch", was[0] + 1)];
-    let back = open.edit(back, agent(When::Now)).unwrap().unwrap();
-    println!("{both:?}\n{back:?}");
-    match open.cancel(held.number, by()) {
-        Ok(cancelled) => println!("{cancelled:?}"),
-        Err(why) => println!("{why}"),
-    }
+    let renames = open.edit(renames, agent(When::Now)).unwrap().unwrap();
+    assert_eq!((brings.landed, renames.landed), (None, None));
+    // That's undone at bar 20. So the recording can be taken back, and then there's nothing to load.
+    open.undo(renames.number, agent(When::AtBar(20))).unwrap();
+    let cancelled = open.cancel(brings.number, by()).unwrap();
+    let landed = cancelled.landed.expect("something lands");
+    assert!(matters(&landed), "{landed:?}");
     nothing_was_missed(&mut open, "cancelling");
 }
