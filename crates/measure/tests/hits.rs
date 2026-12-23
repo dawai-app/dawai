@@ -40,9 +40,9 @@ impl Made {
         let rate = self.rate as f64;
         let first = (start * rate).ceil() as usize;
         let last = (((start + long) * rate) as usize).min(self.sound.len());
-        for i in first..last {
+        for (i, both) in self.sound.iter_mut().enumerate().take(last).skip(first) {
             let value = voice(i as f64 / rate - start);
-            for (sample, side) in self.sound[i].iter_mut().zip(sides) {
+            for (sample, side) in both.iter_mut().zip(sides) {
                 *sample += (side * value) as f32;
             }
         }
