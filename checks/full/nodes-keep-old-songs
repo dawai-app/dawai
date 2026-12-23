@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
-"""Once a node is in main, what songs rely on never changes: plan/node-files.md says what that is.
+"""Once dawai can save a song, what songs rely on in a node in main never changes: plan/node-files.md says what that is.
 
 It builds the nodes twice, as they were in main where this branch began and as they are here, and compares what each
 says about itself. So there's no list to keep, and nothing is guessed from the text of a node file.
 """
 import json, os, shutil, subprocess, sys
 from pathlib import Path
+
+# Off until the first dawai that can save a song: until then changes are only shown. The pull request that lets dawai open
+# or save one turns this on (#326). Once it's on, never turn it off again: people's saved songs then rely on it.
+HELD = False
 
 NODES = "crates/nodes/src/all"
 PRINTER = "crates/nodes/examples/what_songs_need.rs"
@@ -145,8 +149,12 @@ if not changed:
 
 old = main_nodes(base, in_main)
 wrong = list(changes(old, described(".", here, "This branch's")))
-if wrong:
+if wrong and HELD:
     sys.exit("\n".join(wrong) + "\n\nWhy: a song stores only what was set in it, by these ids, and what's cabled to what. This would quietly change or break songs that are already made. The rule is in plan/node-files.md.")
-print(f"All {len(old)} nodes in main keep what songs rely on.")
+if wrong:
+    print("Note: these change what songs rely on in a node. That isn't refused yet, because dawai can't save a song. The pull request has to name each one, update what uses it, and have the chief architect's yes (plan/node-files.md). Once the rule is held, each is refused with these words:")
+    print("\n".join(f"Note: {line}" for line in wrong))
+else:
+    print(f"All {len(old)} nodes in main keep what songs rely on.")
 if not_yet:
     print(f"Not compared, because main doesn't print it yet: {', '.join(sorted(not_yet))}.")

@@ -4,6 +4,7 @@ use song::*;
 use std::sync::Arc;
 use time::Ticks;
 
+pub mod disk;
 pub mod fits;
 
 fn setting(
