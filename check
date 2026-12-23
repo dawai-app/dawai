@@ -8,9 +8,11 @@
 A step is any executable file in checks/quick, checks/full or checks/deep. It passes when it exits 0.
 A quick step can say which files it is about, in a comment in its first 10 lines:
   # affects: crates/**, Cargo.lock
+On a busy machine a step is told to do fewer things at once: how many is in CHECK_JOBS, and cargo and Rust's tests know
+it by their own names. On a quiet one it isn't set.
 The limits are in checks/limits.json.
 """
-import argparse, fnmatch, json, os, re, resource, signal, subprocess, sys, time
+import argparse, fnmatch, json, os, re, resource, signal, statistics, subprocess, sys, time
 from pathlib import Path
 
 LEVELS = ["quick", "full", "deep"]
@@ -50,12 +52,35 @@ def processor_time():
     return used.ru_utime + used.ru_stime
 
 
-def run(step, seconds):
+def share(processors, others):
+    """How many things to do at once, so that everyone gets a part. None for as many as there are processors."""
+    if others <= processors / 4:
+        return None
+    # With as many others at work as there are processors, half. It shrinks as they grow, but the step still gets on.
+    return min(processors, max(2, round(processors * processors / (processors + others))))
+
+
+def others_at_work():
+    """How many things are running on the machine right now, in every sandbox. 0 on a Mac, which doesn't say."""
+    # Not the usual load: that's over the last minute, so it would count our own last step.
+    try:
+        seen = []
+        for _ in range(5):
+            seen.append(int(Path("/proc/loadavg").read_text().split()[3].split("/")[0]) - 1)  # less this one
+            time.sleep(0.02)
+        return statistics.median(seen)
+    except (OSError, ValueError, IndexError):
+        return 0
+
+
+def run(step, seconds, jobs):
     """Runs one step. Returns its result, its output, and its time by the clock and by the processor."""
     if not os.access(step, os.X_OK):
         return "failed", "It isn't executable: chmod +x it.", 0.0, 0.0
+    names = ["CHECK_JOBS", "CARGO_BUILD_JOBS", "RUST_TEST_THREADS"] if jobs else []
+    env = {**dict.fromkeys(names, str(jobs)), **os.environ}
     clock, processor = time.monotonic(), processor_time()
-    p = subprocess.Popen([f"./{step}"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", start_new_session=True)
+    p = subprocess.Popen([f"./{step}"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace", start_new_session=True, env=env)
     try:
         output, _ = p.communicate(timeout=max(seconds, 0.1))
         result = "passed" if p.returncode == 0 else "failed"
@@ -96,14 +121,15 @@ for step in steps(args.level):
         continue
     # A step counts for its clock time or its processor time, whichever is less, so a busy Mac doesn't fail a good
     # change. Twice the limit by the clock is always too long, so waiting around doesn't pass either.
-    result, output, clock, processor = run(step, 2 * limit - (time.monotonic() - started))
+    jobs = share(os.cpu_count() or 1, others_at_work())
+    result, output, clock, processor = run(step, 2 * limit - (time.monotonic() - started), jobs)
     seconds = min(clock, processor)
     if result == "too slow":
         seconds = clock
     used += seconds
     times[str(step.relative_to("checks"))] = seconds
     took += clock
-    print(f"{result:8} took {clock:6.1f} s, counts {seconds:6.1f} s  {step}", flush=True)
+    print(f"{result:8} took {clock:6.1f} s, counts {seconds:6.1f} s  {step}{f', {jobs} at once: the machine is busy' if jobs else ''}", flush=True)
     if result != "passed":
         failed.append(str(step))
         print("\n".join("    " + line for line in worth_showing(step, output)), flush=True)

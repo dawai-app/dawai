@@ -3,4 +3,4 @@
 set -euo pipefail
 cd app
 [ -d node_modules ] || { echo "Run .aaw/setup.sh first: the app's packages aren't installed."; exit 1; }
-node --test 'gallery/*.test.ts'
+node --test ${CHECK_JOBS:+--test-concurrency="$CHECK_JOBS"} 'gallery/*.test.ts'

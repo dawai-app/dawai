@@ -10,7 +10,7 @@ class Check(unittest.TestCase):
     def setUp(self):
         self.work = Path(tempfile.mkdtemp())
         self.addCleanup(shutil.rmtree, self.work)
-        self.env = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE")}
+        self.env = {k: v for k, v in os.environ.items() if k not in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "CHECK_JOBS", "CARGO_BUILD_JOBS", "RUST_TEST_THREADS")}
         subprocess.run(["git", "init", "-q"], cwd=self.work, env=self.env, check=True)
         shutil.copy(REAL / "check", self.work / "check")
         self.step("full/fine", "#!/bin/sh\nexit 0\n")
@@ -78,6 +78,29 @@ class Check(unittest.TestCase):
         code, said = self.check()
         self.assertEqual(code, 1)
         self.assertIn("over its limit", said)
+
+    def test_a_busy_machine_is_shared(self):
+        self.step("full/fine", "#!/bin/sh\necho \"jobs: $CHECK_JOBS $CARGO_BUILD_JOBS $RUST_TEST_THREADS.\"\nexit 1\n")
+        check = self.work / "check"
+        real = check.read_text()
+        others = "def others_at_work():\n"
+        self.assertIn(others, real)
+        for busy, jobs in ((0, None), (2, None), (10, 5), (40, 2), (500, 2)):
+            check.write_text(real.replace(others, f"{others}    return {busy}\n").replace("os.cpu_count()", "10"))
+            _, said = self.check()
+            if jobs:
+                self.assertIn(f"jobs: {jobs} {jobs} {jobs}.", said)
+                self.assertIn(f"checks/full/fine, {jobs} at once: the machine is busy", said)
+            else:
+                self.assertIn("jobs:   .", said)
+                self.assertNotIn("busy", said)
+
+    def test_a_number_given_from_outside_is_kept(self):
+        self.step("full/fine", "#!/bin/sh\necho \"jobs: $CARGO_BUILD_JOBS.\"\nexit 1\n")
+        check = self.work / "check"
+        check.write_text(check.read_text().replace("def others_at_work():\n", "def others_at_work():\n    return 500\n"))
+        self.env["CARGO_BUILD_JOBS"] = "7"
+        self.assertIn("jobs: 7.", self.check()[1])
 
 
 unittest.main()
