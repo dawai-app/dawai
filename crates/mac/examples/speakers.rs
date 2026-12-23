@@ -6,7 +6,9 @@
 //! a Mac it plays on a pretend device. Ctrl-C stops it early.
 //!
 //! Only `--play-aloud` makes it heard. It's then quiet, 24 dB below the song's own level, and takes a second to get
-//! there. The song waits until the device has run evenly for a quarter of a second. `--louder` after it is 12 dB below, and `--full-level` is the song's own level. Nothing goes above that.
+//! there. `--louder` after it is 12 dB below, and `--full-level` is the song's own level. Nothing goes above that.
+//!
+//! Either way the song waits, in silence, until the device has run evenly for a quarter of a second.
 //!
 //! It fails if the device never asked for sound, the song was silent, or something got out while it was muted.
 #![allow(clippy::needless_range_loop)] // as nodes are written

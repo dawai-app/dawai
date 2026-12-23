@@ -12,9 +12,9 @@ const PIECE: usize = 512;
 const RISES: Duration = Duration::from_millis(5);
 /// How long it takes to fall silent when it's stopped.
 const FALLS: Duration = Duration::from_millis(50);
-/// On the Mac, a device that's just been opened can miss some sound in its first half second, as memory is touched for
-/// the first time on the audio thread, some of it the Mac's own (#318). So it gets silence,
-/// and the song waits, until it has run this long without a fault. The faults seen were up to 0.1 s apart.
+/// On the Mac, a device that's just been opened can miss some sound in its first half second (#318). The Mac blames
+/// memory that wasn't at hand on the audio thread, and some of that is probably the Mac's own. So the device gets
+/// silence, and the song waits, until it has run this long without a fault. The faults seen were up to 0.1 s apart.
 const EVEN: Duration = Duration::from_millis(250);
 /// A device that never runs evenly gets the song anyway, after this much silence.
 const LONGEST: Duration = Duration::from_secs(2);
