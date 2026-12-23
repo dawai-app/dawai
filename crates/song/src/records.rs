@@ -1,6 +1,6 @@
 use crate::lookup::{setting, settled};
 use crate::places::{Places, place, placed_by};
-use crate::sentence::{Before, Sides, full_name};
+use crate::sentence::{Before, Sides, full_name, short};
 use crate::value::{Field, rounded};
 use crate::{Hold, Id, Kind, Nodes, Part, Refusal, Value, Why, lookup, rules};
 use std::borrow::Cow;
@@ -567,26 +567,54 @@ impl Records {
         let on = up.find(|id| [Kind::Track, Kind::Song].contains(&id.kind()));
         let track = on.filter(|id| id.kind() == Kind::Track);
         let track = track.and_then(|track| get(track)?.get("name")?.text());
+        // Nobody has looked at how long they are.
+        let (name, track) = (short(name), track.map(short));
         match (id.kind(), track) {
             (Kind::Clip, Some(track)) => Some(format!("\"{name}\" on {track}")),
             (Kind::Node, Some(track)) => Some(format!("{track} {name}")),
             (Kind::Node, None) if on.is_none() => None,
-            (Kind::Node | Kind::Track, None) => Some(name.into()),
+            (Kind::Node | Kind::Track, None) => Some(name),
             _ => None,
         }
     }
 
-    /// Does this without looking whether the song is valid after it: for a draft, which is put back.
+    /// Does this without looking whether the song is valid after it: for a draft, which is put back. A refusal here names
+    /// nothing, because names can only be worked out from a song that's valid.
     pub(crate) fn in_a_draft(
         &mut self,
         work: impl FnOnce(&mut Draft) -> Result<(), Refusal>,
     ) -> Result<Vec<Fact>, Refusal> {
-        self.change_if(work, |_, _| Ok(()))
+        let mut draft = Draft {
+            records: self,
+            facts: vec![],
+        };
+        let done = work(&mut draft);
+        let facts = draft.facts;
+        match done {
+            Ok(()) => Ok(facts),
+            Err(refusal) => {
+                self.put_back(facts);
+                Err(refusal)
+            }
+        }
+    }
+
+    /// What an edit does last, after all of its steps: a node that only sends sound on, and has nowhere left to, goes too.
+    pub(crate) fn end_draft(&mut self, facts: Vec<Fact>) -> Vec<Fact> {
+        let mut draft = Draft {
+            records: self,
+            facts,
+        };
+        // It only removes what's there, so it has nothing to refuse.
+        let _ = draft.remove_what_sends_nowhere();
+        draft.facts
     }
 
     /// The track something is on, in a box or not.
     pub fn track_of(&self, id: Id) -> Option<Id> {
-        let mut up = std::iter::successors(Some(id), |id| self.get(*id)?.owner());
+        let up = std::iter::successors(Some(id), |id| self.get(*id)?.owner());
+        // In a draft, boxes can be in each other, so it isn't followed for ever.
+        let mut up = up.take(self.all.len() + 1);
         up.find(|id| id.kind() == Kind::Track)
     }
 

@@ -122,38 +122,34 @@ fn in_step(n: usize, all: usize, no: Refusal) -> Refusal {
 fn put_together(song: &mut Song, steps: &[Json]) -> Result<Whole, Refusal> {
     let mut draft = song.draft();
     let (mut acts, mut of) = (vec![], vec![]);
-    let mut tracks: Vec<(Id, usize)> = vec![];
+    let all = steps.len();
+    // Each new track, what it's called and which step made it.
+    let mut tracks: Vec<(Id, String, usize)> = vec![];
     for (n, step) in steps.iter().enumerate() {
         let done = step::step(&mut draft, step);
-        acts.extend(done.map_err(|no| in_step(n, steps.len(), no))?);
+        acts.extend(done.map_err(|no| in_step(n, all, no))?);
         for made in &draft.steps()[of.len()..] {
             if let Step::Make { id, .. } = made
                 && id.kind() == song::Kind::Track
             {
-                tracks.push((*id, n));
+                let name = draft.records().name(*id).unwrap_or_default();
+                tracks.push((*id, name.into(), n));
             }
         }
         of.resize(draft.steps().len(), n);
     }
-    // Whoever makes a track wants to hear it, and only the whole edit shows whether they will.
-    {
-        let reading = Reading::of(draft.records());
-        let there = tracks
-            .iter()
-            .filter(|(id, _)| reading.song.get(*id).is_some());
-        let mut silent = there.filter(|(id, _)| !reading.has_sound(*id));
-        if let Some((track, n)) = silent.next() {
-            let name = reading.names.name(*track);
-            let to = crate::places::plain(&name);
-            let fix = format!(
-                "In the same edit, add a source, such as {{\"add\": \"node\", \"is\": \"notes\", \"to\": \"{to}\", \
-                 \"inside\": [{{\"is\": \"saw\"}}]}}, or connect another track to it"
-            );
-            let no = Refusal::new(format!("Nothing would come out of {name}"), fix);
-            return Err(in_step(*n, steps.len(), no));
-        }
-    }
     let (steps, outcome) = draft.done();
+    // Whoever makes a track wants to hear it, and only the whole edit shows whether they will.
+    let mut silent = tracks.iter().filter(|(id, ..)| outcome.silent.contains(id));
+    if let Some((_, name, n)) = silent.next() {
+        let to = crate::places::plain(name);
+        let fix = format!(
+            "In the same edit, add a source, such as {{\"add\": \"node\", \"is\": \"notes\", \"to\": \"{to}\", \"inside\": \
+             [{{\"is\": \"saw\"}}]}}, or connect another track to it"
+        );
+        let no = Refusal::new(format!("Nothing would come out of {name}"), fix);
+        return Err(in_step(*n, all, no));
+    }
     Ok(Whole {
         acts,
         steps,

@@ -171,6 +171,52 @@ fn a_drag_is_undone_as_one_and_two_windows_can_call_theirs_the_same() {
     assert_eq!(undo["change"]["undoes"], json!([asked[2], asked[0]]));
 }
 
+#[test]
+fn each_step_of_a_drag_says_how_far_it_went_in_all() {
+    let desk = Desk::new();
+    let mut window = desk.window();
+    window.greet(SECRET, None);
+    let mut step = |bpm: i64| {
+        let steps = json!([{"set": "b1", "field": "bpm", "now": bpm}]);
+        let ask = window.asks(json!({"is": "edit", "steps": steps, "group": "drag 1"}));
+        let change = window.until(ask).pop().unwrap();
+        // A number and its unit have a space between them that doesn't break.
+        let together = change.get("together")?.as_str().unwrap();
+        Some(together.replace('\u{a0}', " "))
+    };
+    assert_eq!(step(130), None);
+    assert_eq!(
+        step(140),
+        Some("changed the tempo from 120 bpm to 140 bpm".into())
+    );
+    assert_eq!(
+        step(90),
+        Some("changed the tempo from 120 bpm to 90 bpm".into())
+    );
+    assert_eq!(step(120), None, "it's back where it began");
+}
+
+/// Several steps can be done before the window is told of any. None says a value it didn't reach.
+#[test]
+fn steps_that_are_told_in_one_go_dont_say_each_others_values() {
+    let desk = Desk::new();
+    let mut window = desk.window();
+    window.greet(SECRET, None);
+    desk.does(|dawai| {
+        for bpm in [130.0, 140.0, 150.0] {
+            let steps = vec![Step::set("b1".parse().unwrap(), "bpm", bpm)];
+            let ask = Ask::person(agent()).in_group("drag");
+            dawai.stage.edit(steps, ask).unwrap();
+        }
+    });
+    let together = [(); 3].map(|_| window.hears("change").get("together").cloned());
+    let [None, None, Some(last)] = &together else {
+        panic!("{together:?}");
+    };
+    let words = last.as_str().unwrap().replace('\u{a0}', " ");
+    assert_eq!(words, "changed the tempo from 120 bpm to 150 bpm");
+}
+
 /// Where it is goes over the other connection. This one only has what changed.
 #[test]
 fn while_it_plays_the_place_alone_is_no_news() {
@@ -201,26 +247,36 @@ fn one_that_falls_too_far_behind_gets_the_whole_song_again() {
     let mut slow = desk.window();
     slow.greet(SECRET, None);
     // It asks for something and reads nothing, while an agent writes about 25 MB. Nobody waits for it.
-    const ROUNDS: i64 = 80;
+    const ROUNDS: u64 = 120;
+    let player = desk.does(|dawai| {
+        let id = dawai.stage.make_steps(|song| song.new_id(Kind::Player));
+        let fields: [(&str, song::Value); 5] = [
+            ("name", "Long".into()),
+            ("on", song::Id::SONG.into()),
+            ("code", "".into()),
+            ("seed", 1i64.into()),
+            ("by", "Moss".into()),
+        ];
+        let steps = vec![Step::make(id, fields)];
+        dawai.stage.edit(steps, Ask::agent(agent())).unwrap();
+        id
+    });
     let mut asks = 0;
     for round in 0..ROUNDS {
-        if round == 20 {
+        if round == 30 {
             // By now far more waits than the system takes by itself, so the answer is thrown away with the rest.
             asks = slow.asks(adds(4));
-            while desk.does(|dawai| dawai.stage.song().since(0).count()) < 21 {}
+            while desk.does(|dawai| dawai.stage.song().since(0).count()) < 32 {}
         }
         desk.does(move |dawai| {
-            let steps = (0..1_000).map(|n| {
-                let id = dawai.stage.make_steps(|song| song.new_id(Kind::Section));
-                let at = time::Ticks(100_000 + round * 1_000 + n);
-                Step::make(id, [("name", "x".repeat(200).into()), ("at", at.into())])
-            });
-            let steps: Vec<Step> = steps.collect();
+            // What was there and what's there now: 200 KB for each change.
+            let code = format!("{round}").repeat(99_000 / format!("{round}").len());
+            let steps = vec![Step::set(player, "code", code)];
             dawai.stage.edit(steps, Ask::agent(agent())).unwrap();
         });
     }
     let (mut wholes, mut answered, mut number) = (0, 0, 0);
-    while number < 1 + ROUNDS as u64 {
+    while number < 2 + ROUNDS {
         let next = slow.hear().expect("it's still connected");
         match next["is"].as_str().unwrap() {
             "whole" => {

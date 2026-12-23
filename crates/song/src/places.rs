@@ -90,7 +90,7 @@ pub(crate) fn place(nodes: &Nodes, id: Id, record: &Record) -> Option<(Id, Key)>
             };
             let tap = TAPS
                 .iter()
-                .position(|tap| text("tap").as_deref() == Some(tap));
+                .position(|tap| text("tap").as_deref() == Some(*tap));
             let tap = tap.map_or(0, |tap| tap as i64 + 1);
             let from = i64::MIN + named("from")?.number() as i64;
             (named("to")?, (from, tap, text("into")))
