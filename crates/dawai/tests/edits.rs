@@ -1164,9 +1164,9 @@ fn bars(sound: &[f32]) -> Vec<f32> {
 fn a_level_thats_drawn_is_heard_and_read_back_as_it_was_written() {
     let mut desk = Desk::new();
     desk.does(bass());
-    let points = "1|1 -60 dB line\n3|1 0 dB hold\n4|1 -60 dB line";
+    let points = "1|1 -48 dB line\n3|1 0 dB hold\n4|1 -48 dB line";
     let says = desk.does(json!([{"curve": "bass.level", "are": points}]));
-    let line = "Bass.level in the song: 0 points → 3, with 3 added. It stays at -60 dB from 4|1 on";
+    let line = "Bass.level in the song: 0 points → 3, with 3 added. It stays at -48 dB from 4|1 on";
     assert_eq!(says, line);
     let loud = bars(&desk.hears());
     assert!(
@@ -1188,7 +1188,7 @@ fn a_level_thats_drawn_is_heard_and_read_back_as_it_was_written() {
         |desk: &Desk| -> Vec<Id> { desk.records().of(Kind::Point).map(|(id, _)| id).collect() };
     let ids = id(&desk);
     let says = desk.does(json!([
-        {"curve": "bass.level", "are": "1|1 -60 dB\n3|1 -6 dB hold\n4|1 -60 dB"}
+        {"curve": "bass.level", "are": "1|1 -48 dB\n3|1 -6 dB hold\n4|1 -48 dB"}
     ]));
     assert!(says.contains(": 3 points → 3, with 1 changed."), "{says}");
     assert_eq!(id(&desk), ids);
@@ -1209,6 +1209,10 @@ fn a_level_thats_drawn_is_heard_and_read_back_as_it_was_written() {
         says.starts_with("Bass.level had no curve in the song already. It's "),
         "{says}"
     );
+    // The lowest there is has a name of its own, and that's taken too.
+    desk.does(json!([{"curve": "bass.level", "are": "1|1 off\n3|1 0 dB"}]));
+    let shown = desk.call("Juniper", look, json!({"at": ["bass.level"]}));
+    assert!(shown.unwrap().contains("1|1 off"));
 }
 
 #[test]
@@ -1428,7 +1432,7 @@ fn a_swap_that_cant_be_says_what_to_do_instead() {
         ),
         (
             json!({"swap": "bass/filter", "is": "saw"}),
-            "Bass/Filter is an effect, and a saw is a source. Use one of the same sort: compressor, filter, gate",
+            "Bass/Filter is an effect, and a saw is a source. Use one of the same sort: compressor, drive, filter, gate",
         ),
         (
             json!({"swap": "bass/voice", "is": "kick"}),
@@ -1476,7 +1480,7 @@ fn a_swap_that_takes_away_what_someone_else_did_is_refused_once() {
     desk.call("Robin", look, json!({})).unwrap();
     let theirs = json!({"steps": [{"set": {"bass/filter.resonance": "60 %"}}]});
     desk.call("Robin", edit, theirs).unwrap();
-    let mine = json!([{"swap": "bass/filter", "is": "stutter"}]);
+    let mine = json!([{"swap": "bass/filter", "is": "gate"}]);
     let no = desk.refuses(mine.clone());
     assert!(no.starts_with("Someone else changed this"), "{no}");
     let says = desk.does(mine);
