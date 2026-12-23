@@ -501,12 +501,20 @@ impl Undoing<'_> {
                 let record = draft.records.get(user);
                 let fields = record.into_iter().flat_map(|r| r.fields());
                 let names = fields.filter(|(_, value)| **value == Value::Id(id));
+                let names: Vec<_> = names.map(|(field, _)| Some(field)).collect();
+                let latest = |change: &dyn Fn(Option<Field>) -> u64| {
+                    let named = names.iter().map(|field| (change(*field), *field));
+                    let there = (change(None), None);
+                    named.fold(there, |a, b| if b.0 > a.0 { b } else { a })
+                };
                 // The changes that still stand, whatever was undone and brought back after them.
-                let stands = |field| self.counts(user, field, Place::default()).change;
-                let named = names.map(|(field, _)| (stands(Some(field)), Some(field)));
                 // If nobody has set it since, it's been so since this was made.
-                let there = (stands(None), None);
-                let (change, uses) = named.fold(there, |a, b| if b.0 > a.0 { b } else { a });
+                let stands = latest(&|field| self.counts(user, field, Place::default()).change);
+                // It was so before the history, and then an undo made it so again.
+                let (change, uses) = match stands {
+                    (0, _) => latest(&|field| self.newest(user, field).change),
+                    stands => stands,
+                };
                 all.push(Clash {
                     why: Why::AddedToSince,
                     id,

@@ -149,3 +149,36 @@ fn tracks_need_nodes_of_their_own_for_it() {
     let nodes = Arc::into_inner(common::nodes()).unwrap();
     nodes.with_final_mix("wobbler", "Wobble");
 }
+
+/// Its cable goes away from it, it's taken out and brought back, and its cable comes back too. Taking it
+/// out again by undoing would leave the cable with nothing to name, and the one to name for that is
+/// whoever brought the cable back. Nobody made the cable: it's from before the history.
+#[test]
+fn who_brought_its_cable_back_is_told() {
+    for turned in [true, false] {
+        let mut song = song();
+        let records = song.records().clone();
+        let id = added(&records, Id::MAIN).unwrap();
+        let mut cables = records.naming_of(id, Kind::Cable);
+        let from_it = |c: &Id| records.get(*c).unwrap().get("from") == Some(&id.into());
+        let cable = cables.find(from_it).unwrap();
+        let step = match turned {
+            true => Step::set(cable, "from", main_has(&song, Part::Level)),
+            false => Step::Remove(cable),
+        };
+        let away = song.edit(vec![step], by("anna")).unwrap().unwrap();
+        let out = song.edit(vec![Step::Remove(id)], by("anna"));
+        let back = song.undo(out.unwrap().unwrap(), by("anna")).unwrap();
+        let cable_back = song.undo(away, by("ben")).unwrap();
+        let refusal = song.undo(back, by("anna")).unwrap_err();
+        assert_eq!(refusal.why, Why::AddedToSince, "{refusal}");
+        let cause = &refusal.causes[0];
+        assert_eq!((cause.id, cause.change), (Some(cable), Some(cable_back)));
+        assert_eq!(cause.who, Some(Who::new("ben")));
+        assert_eq!(refusal.fix, format!("Undo change {cable_back} first"));
+        // And that works.
+        song.undo(cable_back, by("ben")).unwrap();
+        song.undo(back, by("anna")).unwrap();
+        assert_eq!(added(song.records(), Id::MAIN), None);
+    }
+}
