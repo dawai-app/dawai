@@ -57,7 +57,7 @@ Each is a crate in `crates/`. A check fails if one uses something that isn't in 
 3. A change made on a record waits for that record, and for that copy of it if it was removed and brought back.
 4. What's due lands one change at a time where it can. **What's left lands together, checked once at the end.** Two changes can each need the other gone first, and would otherwise wait for ever.
 5. If that still isn't valid, they need something that isn't due yet, so they wait for it. The list says for what. For example, adding B→A waits if removing A→B hasn't landed.
-6. A change that uses a new sample waits until it's loaded, and says so. This one can hold up a person too: there's nothing to hear yet.
+6. A change that uses a new sample waits until it's loaded, and says so. This one can hold up a person too: there's nothing to hear yet. If its recording can't come, it lands without it, and says so.
    - **Loaded late:** an agent's change then lands on the next line of the kind it asked for, never partway through a bar. `now` means once it's loaded, and a bar that has gone by becomes the next bar. A person's lands once it's loaded. Whoever asked is told the new moment.
    - A person's change that needs an agent's, whose sample isn't loaded, waits too if nothing else makes room. The list names the sample.
    - What else makes room is looked for among everything that's waiting, but only so many ways (100), as trying all of them could take for ever. In a rare tangle a person's change then waits for its sample, as the list says, although a few others could have let it land.
@@ -189,7 +189,7 @@ One numbered stream of edits, performing and landings, which the window, `look` 
 - Notes end at the end of their clip or loop. Starting partway through a held note plays the rest of it. On stop or a jump, notes are let go and echoes ring out. Once stopped, the song stands still and the engine goes on running, so whatever still rings is heard.
 - **There's one offline render,** through the same code. It takes the song or a try, what plays, where to listen (many places in one pass), the sample rate, a run-in and what to do with the tail. It hands sound over in pieces, gives the notes each track played, reports progress and can be cancelled. Export, stems, `hear` and "turn into a sample" all use it.
 - A source that's switched off is silent. An effect that's switched off lets the sound through.
-- **Recordings are held in memory,** up to a quarter of the Mac's. One that won't fit is refused, and the message says how much is used. The processor only gets a warning: nothing is refused for it.
+- **Recordings are held in memory,** up to a quarter of the Mac's. Slices count too, because each is a copy. One that won't fit is refused, and the message says how much is used. The processor only gets a warning: nothing is refused for it.
 - **Recordings come from WAV, AIFF, FLAC, MP3 and M4A files,** whatever the file is called. A damaged or cut-off file is refused, with the reason. One channel goes to both sides, and of more than two only the first two are used. Once songs exist, how a file is read can't change where its sound starts or how long it is: slices and loop points are stored in frames, and would all move.
 - Anything random is worked out from the node, the note and the position, so a render is the same every time.
 
