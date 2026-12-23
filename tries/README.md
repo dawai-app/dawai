@@ -438,6 +438,10 @@ Written on 23 December 2026, on epic-lead-6's word, before it. After the next mo
 
 **Not to be compared at all:** whether the agent tells the person what was missing. In the first round five of the six didn't, and the instructions now ask for it. The instructions are part of what's sent, so the messages' lengths and sums will be new. Before the second round, look again at what dawai gives away about each of the five sounds, because the new text may say more.
 
+**The pad will show more than in the first round:** its example is gone from the new text.
+
+**To count: how many first edits were refused.** In the first round it was one in six, for the name "Main" (string). If it's more in the second, the plainer example in the new text may be why.
+
 **Try 4 starts in an empty song on purpose next time,** as epic-lead-6 decided, so that the two rounds can be compared. That's one word more in the message than in the first round's text: its start line ends in `start new` and not in `start`. The first round in fact ran that way too, because `new` was added by mistake when it was sent. **To do when the second round is prepared:** change try 4's song in `tries/brief` from test to new. It isn't changed yet, so that the first round's text can still be printed.
 
 ## How the open requests are judged
