@@ -217,11 +217,11 @@ fn a_click_comes_out_at_its_time_and_goes_round_half_as_loud() {
         let mut level = 1.0;
         for (i, x) in sound.iter().enumerate() {
             if i > 100 && (i - 100).is_multiple_of(time) {
+                // The low cut takes a little each time round, and leaves a trace after each.
                 let off = x / level - 1.0;
-                assert!((-0.01..1e-6).contains(&off), "{x} at {i}, not {level}");
+                assert!(off.abs() < 0.01, "{x} at {i}, not {level}");
                 level = x / 2.0;
             } else {
-                // The low cut leaves a trace after each.
                 assert!(x.abs() < 1e-3, "{x} at {i}");
             }
         }

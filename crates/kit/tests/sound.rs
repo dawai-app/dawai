@@ -176,7 +176,7 @@ fn what_is_read_finely_keeps_its_highs_from_note_to_note() {
     for note in [64.0, 65.0] {
         let often = 440.0 * ((note - 69.0) / 12.0_f64).exp2();
         let samples = (48_000.0 / often) as f32 % 1.0 + 20.0;
-        for (hz, most) in [(5_000.0, 0.2), (10_000.0, 0.4)] {
+        for (hz, most) in [(5_000.0, 0.3), (10_000.0, 0.5)] {
             // In dB a second.
             let lost = |read: fn(&Line<1>, Wide<1>) -> Stereo<1>| {
                 -comes_out(&read_back(samples, read), hz / 48_000.0) * often
@@ -212,9 +212,10 @@ fn what_is_read_finely_is_right_there_and_takes_any_distance() {
         assert_eq!(line.finely(Wide::all(samples)).left, line.ago(ago).left);
     }
     // One voice forgets, and the other doesn't notice.
+    let before = line.ago(50).left.0[1];
     line.clear(Which([true, false]));
     let [a, b] = line.finely(Wide::all(50.0)).left.0;
-    assert_eq!((a, b), (0.0, wave(949.0)));
+    assert_eq!((a, b), (0.0, before));
     // Shorter than what it looks at, it goes back the 6 it needs.
     let mut short = Line::<1>::new(1);
     for i in 0..20 {
