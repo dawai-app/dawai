@@ -35,6 +35,8 @@ Instruments lead: a slice that ends while it's still loud stops dead, and that c
 
 **Checks that prove it:** the tests above. Break each once and see it noticed. Give both numbers of the table for one real recording.
 
+**When it's in main,** tell architect-5. The agents' instructions say what to do when a slice clicks, and that line then goes.
+
 **Yes needed:** the chief architect. It comes after today's goal.
 
 **Needs:** nothing. #189 will load the recordings, and this works on what's loaded.

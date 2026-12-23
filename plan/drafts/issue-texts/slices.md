@@ -12,19 +12,23 @@ Instruments lead: an agent chops a recording with one setting. It's step 3 of th
 - **Hits:** a slice from the very start comes first, if anything is heard before the first hit. With more than 64 hits, the 64 strongest are used, and the reply says so.
 - With no clear hits, nothing changes, and it's refused.
 
-**What it says.** The words need architect-5's yes, and then go in plan/tools.md:
+**What it says.** architect-5 has said yes to these words. They go in plan/tools.md with this change. A refusal ends in `Nothing was changed.`, as for every `edit`.
 
 | When | Line |
 |---|---|
-| Cut at hits | `Break has 8 slices, one at each hit: Break/1 at 0 beats, /2 at 0.5, /3 at 1, ...` In seconds, if the song doesn't know how many beats the recording has |
-| Equal parts | `Break has 8 slices, 0.5 beats each: Break/1 to Break/8` |
-| Something lost its slice | `Kit/Sampler lost 2 of its samples, because their slices went: those on D2 and F2` |
-| A setting is empty now | `Pad/Grains has no recording now, so it makes no sound` |
-| Nothing plays them yet | `Nothing plays them yet. Put them in a sampler's samples` |
+| Cut at hits | `Break has 8 slices, one at each hit: Break/1 to Break/8. They start at 0, 0.5, 1, 1.5, 2, 2.5, 3 and 3.5 beats`. In seconds, if the song doesn't know how many beats the recording has: `They start at 0, 0.21 ... seconds` |
+| Equal parts | `Break has 8 slices, 0.5 beats each: Break/1 to Break/8`, or `0.21 seconds each` |
 | More than 64 hits | `There are 90 hits. The 64 strongest are used` |
-| No hits (refused) | `There are no clear hits in Pad. Cut it in equal parts: "8 equal".` |
-| Not that many parts (refused) | `"100 equal" can't be Break.slices. Use hits, or 2 to 64 equal parts: "8 equal".` |
-| The recording isn't loaded (refused, only for hits) | `Break isn't loaded yet, so its hits can't be found. Try again in a moment, or use "8 equal".` A missing file is named |
+| Something lost its slice | `Kit/Sampler lost 2 entries of its samples, because their slices are gone: the ones on D2 and F2` |
+| A setting is empty now | `Pad/Grains has no recording now, so it makes no sound` |
+| It had slices, and a number now means another one | `Slices are numbered by where they start, so Break/3 is another slice now. What played a slice still plays the same one` |
+| Nothing plays them yet | `Nothing plays them yet. In a sampler's samples, give each its own note: {"sample": "break/1", "lowest": "C2", "highest": "C2", "follow": "off"}` |
+| Refused: no hits | `There are no clear hits in Pad. Cut it in equal parts: "8 equal".` |
+| Refused: not that many parts | `"100 equal" can't be Break.slices. Use "hits", or 2 to 64 equal parts, such as "8 equal".` If a list of places works too, name it here |
+| Refused, only for hits: not loaded | `Break isn't loaded yet, so its hits can't be found. Try again in a moment, or use "8 equal".` |
+| Refused, only for hits: file missing | `The file of Break is missing, so its hits can't be found. Use "8 equal", or ask the person where it is.` |
+| Refused: changed meanwhile | `Break was changed while its hits were being found. Try again.` |
+| Refused: removed meanwhile | `Break was removed while its hits were being found. look shows what's there.` |
 
 **Its own tests**
 - Drums made in the test, with known hits: each place is right, and each slice plays its own drum through a sampler.
@@ -45,7 +49,7 @@ Instruments lead: an agent chops a recording with one setting. It's step 3 of th
 
 **Checks that prove it:** the tests above, and through real MCP: chop a recording at its hits, play the slices in a new order, chop finer, undo.
 
-**Yes needed:** the chief architect, and architect-5 for the words.
+**Yes needed:** the chief architect. architect-5 has agreed the words: ask them if one changes.
 
 **Needs:** #395 (finding hits), #189 (recordings reach the engine) and #102 with lists. Equal parts need only #102, so they can go first in a pull request of their own. A way to get a sample into the song, #390 or importing, is needed to try it for real.
 
