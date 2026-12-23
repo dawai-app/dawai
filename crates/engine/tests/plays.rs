@@ -65,6 +65,15 @@ fn a_loop_late_in_a_long_song_plays_every_beat_every_time() {
 }
 
 #[test]
+fn a_loop_from_the_very_start_plays_every_beat_every_time() {
+    let mut w = Write::default();
+    let click = w.node("test_click", &[("hit", changes([480, 1_440]))]);
+    let sound = w.hear(tempo(120.0), click, round(0, 1_920), 480_000);
+    let wanted: Vec<_> = (0..20).map(|i| 12_000 + i * 24_000).collect();
+    assert_eq!(clicks(&sound), wanted);
+}
+
+#[test]
 fn starting_partway_sounds_like_having_played_up_to_there() {
     let hear = |start, samples| {
         let mut w = Write::default();
@@ -156,21 +165,29 @@ fn nothing_is_reserved_or_freed_while_playing() {
         ];
         w.find(list).list.push(Entry { id, values });
     }
+    let breaks = w.node("test_breaks", &[("how", breaks_at(300, NOT_A_NUMBER))]);
+    w.track();
     let mix = w.node("in", &[]);
-    w.chain(&[bass, late, off, duck, fast, mix]);
+    let across = w.chain(&[bass, late, off, breaks, duck, fast, mix]);
     w.chain(&[list, mix]);
     w.cable(kick, duck, Goes::Trigger);
     w.cable(lfo, duck, Goes::Setting("threshold", 9.0));
     w.cable(bass, fast, Goes::Setting("x", 7.0));
     let ready = Ready::new(w.plan(tempo(133.7), mix), RATE).unwrap();
-    let mut player = Player::new(ready, round(100, 600)).unwrap();
+    let (mut player, mut remote) = Player::new(ready, round(100, 600)).unwrap();
+    let mut shut = false;
     let mut piece = [[0.0; 2]; 77]; // no whole number of blocks, as a sound device may ask
     let before = kit::CountMemory::uses();
     assert!(before > 0, "memory isn't being counted");
-    for _ in 0..3_000 {
+    for i in 0..3_000 {
+        if i % 50 == 0 {
+            shut = !shut;
+            remote.shut(across, shut).unwrap();
+        }
         player.fill(&mut piece);
     }
     assert_eq!(kit::CountMemory::uses(), before);
+    assert!(remote.failed().is_some());
     assert!(piece.iter().all(|x| x[0] != 0.0));
 }
 
@@ -190,7 +207,7 @@ fn asking_for_it_in_odd_pieces_changes_nothing() {
         let mut w = Write::default();
         let tone = w.node("test_tone", &[]);
         let ready = Ready::new(w.plan(tempo(120.0), tone), RATE).unwrap();
-        Player::new(ready, Start::at(Ticks(0))).unwrap()
+        Player::new(ready, Start::at(Ticks(0))).unwrap().0
     };
     let mut whole = vec![[0.0; 2]; 5_000];
     player().fill(&mut whole);

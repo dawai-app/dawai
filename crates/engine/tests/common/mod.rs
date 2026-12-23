@@ -241,6 +241,91 @@ mod list {
     }
 }
 
+/// Goes wrong in one of three ways, once it's told to. Until then it lets its sound through.
+mod breaks {
+    macro_rules! breaks {
+        ($module:ident $id:literal $ms:literal) => {
+            pub mod $module {
+                use kit::*;
+                choices!(How: No, NotANumber = "Not a number", Huge, Stops);
+                node! {
+                    id: $id, name: "Breaks", about: "Goes wrong.", takes: [sound], gives: Sound, delays: $ms ms,
+                    settings: { how: Choice(How) = How::No, "How it goes wrong."; }
+                }
+                pub struct State<const V: usize>(Vec<Stereo<V>>, usize);
+                impl<const V: usize> Node<V> for State<V> {
+                    type Settings<'a> = Settings<'a, V>;
+                    fn new(rate: SampleRate) -> Self {
+                        State(vec![Stereo::SILENCE; rate.samples($ms) + 1], 0)
+                    }
+                    fn run(&mut self, set: &Settings<V>, io: &mut Io<V>) {
+                        let long = self.0.len();
+                        for i in 0..BLOCK {
+                            self.0[self.1] = io.sound[i];
+                            self.1 = (self.1 + 1) % long;
+                            io.sound[i] = match set.how.at(i) {
+                                How::No => self.0[self.1],
+                                How::NotANumber => Stereo::both(Wide::all(f32::NAN)),
+                                How::Huge => Stereo::both(Wide::all(1e30)),
+                                How::Stops => self.0[long], // there's no such place
+                            };
+                        }
+                    }
+                }
+            }
+        };
+    }
+    breaks!(on_time "test_breaks" 0.0);
+    breaks!(late "test_breaks_late" 7.77);
+}
+
+/// A loud low tone of its own on the left, and the same as a control. From some moment on, neither is a number.
+mod breaks_own {
+    macro_rules! breaks_own {
+        ($module:ident $id:literal $gives:ident) => {
+            mod $module {
+                use super::super::breaks::on_time::How;
+                use kit::*;
+                node! {
+                    id: $id, name: "Breaks", about: "Goes wrong.", takes: [], gives: $gives,
+                    settings: { how: Choice(How) = How::No, "Whether it has gone wrong."; }
+                }
+                pub struct State<const V: usize>(u32, f32);
+                impl<const V: usize> Node<V> for State<V> {
+                    type Settings<'a> = Settings<'a, V>;
+                    fn new(rate: SampleRate) -> Self {
+                        State(0, rate.0)
+                    }
+                    fn run(&mut self, set: &Settings<V>, io: &mut Io<V>) {
+                        for i in 0..BLOCK {
+                            let well = set.how.at(i) == How::No;
+                            let turn = (self.0 as f32 * 50.0 / self.1).fract();
+                            let x = if well { (turn * TAU).sin() } else { f32::NAN };
+                            self.0 += 1;
+                            if stringify!($gives) == "Sound" {
+                                io.sound[i] = Stereo::both(Wide::all(x));
+                            } else {
+                                io.control = Wide::all(x);
+                            }
+                        }
+                    }
+                }
+            }
+        };
+    }
+    breaks_own!(sound "test_breaks_sound" Sound);
+    breaks_own!(control "test_breaks_control" Control);
+}
+
+pub const NOT_A_NUMBER: f32 = 1.0;
+pub const HUGE: f32 = 2.0;
+pub const STOPS: f32 = 3.0;
+
+/// Goes wrong in this way at this tick.
+pub fn breaks_at(tick: i64, how: f32) -> Set {
+    curve(&[(-1_000_000, 0.0), (tick, how)], Then::Hold)
+}
+
 /// A plan being written.
 #[derive(Default)]
 pub struct Write {
@@ -277,16 +362,17 @@ impl Write {
         nodes.find(|n| n.id == id).unwrap()
     }
 
-    pub fn cable(&mut self, from: NodeId, to: NodeId, into: Goes) {
+    pub fn cable(&mut self, from: NodeId, to: NodeId, into: Goes) -> CableId {
         let id = CableId(self.cables.len() as u64 + 1);
         self.cables.push(Cable { id, from, to, into });
+        id
     }
 
-    /// Sound through each of these in turn.
-    pub fn chain(&mut self, nodes: &[NodeId]) {
-        for pair in nodes.windows(2) {
-            self.cable(pair[0], pair[1], Goes::Sound);
-        }
+    /// Sound through each of these in turn. It gives the last cable.
+    pub fn chain(&mut self, nodes: &[NodeId]) -> CableId {
+        let cables = nodes.windows(2);
+        let last = cables.map(|pair| self.cable(pair[0], pair[1], Goes::Sound));
+        last.last().expect("a chain has at least two nodes")
     }
 
     pub fn plan(self, time: TimeMap, heard: NodeId) -> Plan {

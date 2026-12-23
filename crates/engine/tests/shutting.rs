@@ -1,0 +1,129 @@
+//! Sound cables between tracks are shut and opened while it plays.
+mod common;
+use common::*;
+use engine::*;
+use time::*;
+
+const MS: usize = 48;
+
+/// Plays, and shuts or opens a cable once this many samples have been played.
+fn play(plan: Plan, asks: &[(usize, CableId, bool)], samples: usize) -> Vec<[f32; 2]> {
+    let ready = Ready::new(plan, RATE).unwrap();
+    let (mut player, mut remote) = Player::new(ready, Start::at(Ticks(0))).unwrap();
+    let mut sound = vec![[0.0; 2]; samples];
+    let mut played = 0;
+    for &(at, cable, shut) in asks {
+        player.fill(&mut sound[played..at]);
+        remote.shut(cable, shut).unwrap();
+        played = at;
+    }
+    player.fill(&mut sound[played..]);
+    sound
+}
+
+/// A loud low tone on one track, going to the mix on another. The cable between them comes with it.
+fn tone_to_mix(late: bool) -> (Plan, CableId) {
+    let mut w = Write::default();
+    let tone = w.node("test_tone", &[("pitch", Set::Still(50.0))]);
+    let out = w.node(if late { "test_later" } else { "out" }, &[]);
+    w.chain(&[tone, out]);
+    w.track();
+    let mix = w.node("in", &[]);
+    let cable = w.chain(&[out, mix]);
+    (w.plan(tempo(120.0), mix), cable)
+}
+
+#[test]
+fn a_shut_cable_is_silent_within_10_ms_and_opens_again_without_a_click() {
+    for late in [false, true] {
+        let hear = |asks: &[(usize, bool)]| {
+            let (plan, cable) = tone_to_mix(late);
+            let asks: Vec<_> = asks.iter().map(|&(at, shut)| (at, cable, shut)).collect();
+            play(plan, &asks, 48_000)
+        };
+        let whole = hear(&[]);
+        let (shut, open) = (10_016, 30_016); // the start of a block
+        let heard = hear(&[(shut, true), (open, false)]);
+        assert!(heard[..shut] == whole[..shut]);
+        assert!(heard[shut + 5 * MS][0] != 0.0); // it fades
+        assert!(heard[shut + 10 * MS..open].iter().all(|x| *x == [0.0; 2]));
+        assert!(heard[open + 10 * MS..] == whole[open + 10 * MS..]);
+        // The tone alone never goes further than 0.0066 in a sample. The fade adds 1/480.
+        let jumps = heard.windows(2).map(|w| (w[1][0] - w[0][0]).abs());
+        let most = jumps.fold(0.0, f32::max);
+        assert!(most < 0.009, "it jumped by {most}");
+    }
+}
+
+#[test]
+fn turning_back_halfway_through_a_fade_does_not_click() {
+    let (plan, cable) = tone_to_mix(false);
+    let asks = [(9_600, cable, true), (9_600 + 160, cable, false)];
+    let heard = play(plan, &asks, 20_000);
+    let jumps = heard.windows(2).map(|w| (w[1][0] - w[0][0]).abs());
+    assert!(jumps.fold(0.0, f32::max) < 0.009);
+}
+
+#[test]
+fn shutting_a_kick_leaves_everything_it_does_not_reach_just_as_it_was() {
+    let hear = |shut_it: bool| {
+        let mut w = Write::default();
+        let kick = w.node("test_click", &[("hit", changes((1..20).map(|i| i * 480)))]);
+        w.track();
+        let bass = w.node("test_tone", &[("pitch", Set::Still(110.0))]);
+        let set = [("threshold", -40.0), ("ratio", 20.0), ("attack", 0.1)];
+        let duck = w.node("compressor", &set.map(|(id, x)| (id, Set::Still(x))));
+        w.chain(&[bass, duck]);
+        w.cable(kick, duck, Goes::Trigger);
+        w.track();
+        let mix = w.node("in", &[]);
+        let cable = w.chain(&[kick, mix]);
+        let asks = [(1_000, cable, true)];
+        // Heard at the bass, then at the mix, where the kick was all there was.
+        let heard = if shut_it { &asks[..] } else { &[] };
+        let bass_end = w.cable(duck, mix, Goes::Sound);
+        let mut all = heard.to_vec();
+        all.push((1_001, bass_end, false)); // already open
+        play(w.plan(tempo(120.0), mix), &all, 120_000)
+    };
+    let (both, bass) = (hear(false), hear(true));
+    // The kick is a click of 1 on one sample. Take it away, and the ducked bass is what's left, to the sample.
+    let mut kicks = 0;
+    for (both, bass) in both.iter().zip(&bass) {
+        if both != bass {
+            near(both[0] - bass[0], 1.0, 1e-6);
+            kicks += 1;
+        }
+    }
+    assert_eq!(kicks, 9); // one every quarter of a second in 2.5 s
+}
+
+#[test]
+fn only_sound_from_one_track_to_another_can_be_shut() {
+    let mut w = Write::default();
+    let tone = w.node("test_tone", &[]);
+    let level = w.node("level", &[]);
+    let inside = w.chain(&[tone, level]);
+    w.track();
+    let duck = w.node("compressor", &[]);
+    let across = w.chain(&[level, duck]);
+    let trigger = w.cable(tone, duck, Goes::Trigger);
+    let ready = Ready::new(w.plan(tempo(120.0), duck), RATE).unwrap();
+    let (_player, mut remote) = Player::new(ready, Start::at(Ticks(0))).unwrap();
+    assert!(remote.shut(across, true).is_ok());
+    for cable in [inside, trigger, CableId(99)] {
+        let said = remote.shut(cable, true).unwrap_err();
+        assert!(said.contains("can't be shut"), "{said}");
+    }
+}
+
+#[test]
+fn asking_too_much_is_refused_and_never_waits() {
+    let (plan, cable) = tone_to_mix(false);
+    let ready = Ready::new(plan, RATE).unwrap();
+    let (mut player, mut remote) = Player::new(ready, Start::at(Ticks(0))).unwrap();
+    let asked = (0..5_000).take_while(|i| remote.shut(cable, i % 2 == 0).is_ok());
+    assert_eq!(asked.count(), 1_024);
+    player.fill(&mut [[0.0; 2]; 32]);
+    assert!(remote.shut(cable, true).is_ok());
+}
