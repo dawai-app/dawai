@@ -91,7 +91,8 @@ fn one_proposed(records: &Records, number: u64, dice: &mut Dice) -> Vec<Step> {
     loop {
         let steps = match dice.whole(1, 12) {
             11 => cable_of_a_box(records, Id::new(Kind::Cable, number), dice),
-            12 if dice.one_in(2) => filled_box(records, number, dice),
+            12 if dice.one_in(3) => filled_box(records, number, dice),
+            12 if dice.one_in(2) => up_to_the_next(records, dice),
             12 => slice_in_use(records, Id::new(Kind::Entry, number), dice),
             1..=5 => {
                 let kind = dice.pick(KINDS).map(|k| k.kind);
@@ -174,6 +175,19 @@ fn filled_box(records: &Records, number: u64, dice: &mut Dice) -> Option<Vec<Ste
         dice,
     )?;
     Some(steps)
+}
+
+/// A clip that ends just where another starts.
+fn up_to_the_next(records: &Records, dice: &mut Dice) -> Option<Vec<Step>> {
+    let at = |record: &Record| record.get("at").and_then(Value::time);
+    let on_timeline = records.of(Kind::Clip).filter(|(_, r)| at(r).is_some());
+    let (id, record) = dice.pick(on_timeline)?;
+    let clips = records.naming_of(record.owner()?, Kind::Clip);
+    let starts = clips.filter_map(|other| at(records.get(other)?));
+    let next = starts
+        .filter(|start| *start > at(record).unwrap_or(*start))
+        .min()?;
+    Some(vec![Step::set(id, "for", Ticks(next.0 - at(record)?.0))])
 }
 
 /// A new slice, and something that plays it.
