@@ -270,7 +270,7 @@ fn is_never_heard(reading: &Reading, one: &Waiting) -> bool {
         None => true,
         Some(undo) => undo
             .lands
-            .is_some_and(|undo| one.lands.is_none_or(|own| undo.running <= own.running)),
+            .is_some_and(|undo| one.lands.is_some_and(|own| undo.running <= own.running)),
     }
 }
 
