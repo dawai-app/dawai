@@ -12,7 +12,7 @@ use std::path::PathBuf;
 use std::process::Stdio;
 use std::time::Duration;
 
-use common::{Dawai, Place, both, refused, until};
+use common::{Dawai, Place, both, refused, send, until};
 
 fn answers(port: u16) -> bool {
     TcpStream::connect((Ipv4Addr::LOCALHOST, port)).is_ok()
@@ -79,9 +79,22 @@ fn two_run_side_by_side_and_one_stops_and_starts_again() {
 #[test]
 fn it_stops_however_the_system_asks() {
     let place = Place::new();
-    for signal in ["TERM", "INT", "HUP"] {
+    for signal in ["TERM", "INT"] {
         Dawai::start(&place, "data", (0, 0)).stops(signal);
     }
+}
+
+/// The system sends HUP when the terminal closes.
+#[test]
+fn it_plays_on_when_the_terminal_its_started_from_closes() {
+    let place = Place::new();
+    let mut dawai = Dawai::start(&place, "data", (0, 0));
+    assert!(send("HUP", dawai.child.id()));
+    // Long enough for it to have stopped, if it was going to.
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(dawai.is_running());
+    assert!(answers(dawai.agents) && answers(dawai.window));
+    dawai.stops("TERM");
 }
 
 #[test]

@@ -68,7 +68,8 @@ fn run() -> Result<(), String> {
     // In the folder first, so it's there for whoever has read the line.
     folder.says(&ready)?;
     say(std::io::stdout(), &ready);
-    stop.forever().next();
+    // The terminal it was started from has closed. That's whoever started it going away, so the music plays on.
+    stop.forever().find(|signal| *signal != SIGHUP);
     Ok(())
 }
 
