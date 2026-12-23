@@ -95,18 +95,25 @@ fn wrong_notes(shape: Shape, hz: usize, rate: usize) -> f64 {
 
 #[test]
 fn high_notes_have_almost_nothing_where_nothing_should_be() {
-    for rate in [48_000, 96_000] {
-        for hz in [1047, 2093, 4186] {
-            let of = |shape| wrong_notes(shape, hz, rate);
-            let [sine, triangle, square, saw] = [Sine, Triangle, Square, Saw].map(of);
-            // `cargo test -p kit --test waves high_notes -- --nocapture` shows them all.
-            println!(
-                "{hz} Hz at {rate}: sine {sine:.1}, triangle {triangle:.1}, square {square:.1}, saw {saw:.1} dB"
-            );
-            assert!(sine < -95.0, "a sine at {hz} Hz has {sine:.1} dB");
-            assert!(triangle < -80.0, "a triangle at {hz} has {triangle:.1} dB");
-            assert!(square < -58.0, "a square at {hz} Hz has {square:.1} dB");
-        }
+    high_notes(48_000);
+}
+
+#[test]
+fn high_notes_are_as_clean_at_twice_the_rate() {
+    high_notes(96_000);
+}
+
+/// `cargo test -p kit --test waves high_notes -- --nocapture` shows all the numbers.
+fn high_notes(rate: usize) {
+    for hz in [1047, 2093, 4186] {
+        let of = |shape| wrong_notes(shape, hz, rate);
+        let [sine, triangle, square, saw] = [Sine, Triangle, Square, Saw].map(of);
+        println!(
+            "{hz} Hz at {rate}: sine {sine:.1}, triangle {triangle:.1}, square {square:.1}, saw {saw:.1} dB"
+        );
+        assert!(sine < -95.0, "a sine at {hz} Hz has {sine:.1} dB");
+        assert!(triangle < -80.0, "a triangle at {hz} has {triangle:.1} dB");
+        assert!(square < -58.0, "a square at {hz} Hz has {square:.1} dB");
     }
 }
 
@@ -414,7 +421,8 @@ fn what_is_too_high_or_has_no_width_is_silent() {
             "{shape:?}"
         );
     }
-    for width in [0.0, 1.0] {
+    // Below 0 is 0, and past 1 is 1.
+    for width in [0.0, 1.0, -0.5, 1.5] {
         let sound = second(Square, 440.0, 48_000, |_| [width, 0.0]);
         assert!(sound.iter().all(|x| x.abs() < 1e-5), "a width of {width}");
     }
