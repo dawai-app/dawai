@@ -140,6 +140,16 @@ fn the_rest_is_asked_for_with_the_same_bars() {
     // A track's bars are the song's, and its clips count their own.
     let reply = read_song(&made, &mut seen, false, &["track 0"], Some("1-24")).unwrap();
     assert!(!reply.contains("1-24"), "{reply}");
+    // So with both in one call, each goes on with its own.
+    let names = ["track 0", "track 0/part 2"];
+    let reply = read_song(&made, &mut seen, false, &names, Some("1-12")).unwrap();
+    let calls = self::calls(&reply);
+    let with = |bars: Option<&str>| {
+        let call = calls.iter().rfind(|(_, b)| b.as_deref() == bars);
+        call.map(|(names, _)| names.join(", ")).unwrap_or_default()
+    };
+    assert_eq!(with(Some("1-12")), "Track 0/Part 2", "{reply}");
+    assert_eq!(with(None), "Track 0/Part 1", "{reply}");
 }
 
 #[test]

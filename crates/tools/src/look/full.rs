@@ -229,14 +229,10 @@ fn clip(reading: &Reading, id: Id, bars: Option<&str>) -> Result<Vec<Block>, Ref
     let all = counted(notes.len(), "note");
     let late = notes.iter().filter(|(note, _)| note.at >= round).count();
     if late > 0 {
-        let start = if late == 1 {
-            "note starts"
-        } else {
-            "notes start"
-        };
-        about.push(format!(
-            "{late} {start} after its loop ends, so nobody hears them"
-        ));
+        about.push(match late {
+            1 => "1 note starts after its loop ends, so nobody hears it".into(),
+            _ => format!("{late} notes start after its loop ends, so nobody hears them"),
+        });
     }
     if let Some((from, to)) = stretch {
         notes.retain(|(note, _)| (from..to).contains(&note.at));
