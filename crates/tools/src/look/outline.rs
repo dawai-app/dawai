@@ -1,7 +1,7 @@
 //! The outline: the whole song in one reply, so that an agent that has nothing else knows what's here.
-use super::Room;
 use super::page::{LONGEST, quoted};
 use super::values::Reading;
+use super::{Earlier, Room};
 use crate::about::{
     MOST_LISTED, counted, few, in_order, info, inside, listed, shortened, shown_name, time_in,
     timeline, title_of,
@@ -13,6 +13,8 @@ use stage::Waiting;
 use std::cmp::Reverse;
 use time::Ticks;
 
+const FORGOTTEN: &str = "dawai has been started again since you last looked, and can't say what others changed \
+                         before that. Look at what you'll change in full before you change it.";
 /// How much of a reply what others changed can take, so that the song is always in it too.
 const FOR_CHANGES: usize = 3_000;
 /// The most characters for one change.
@@ -99,7 +101,7 @@ pub fn outline(
     reading: &Reading,
     me: &Who,
     news: &News,
-    is_first: bool,
+    earlier: Earlier,
     bars: Option<(Ticks, Ticks)>,
 ) -> String {
     let head = head(room, reading, me).into_iter();
@@ -110,8 +112,14 @@ pub fn outline(
             "Changed by others since you last looked:\n{}",
             news.text
         ));
-    } else if !is_first {
-        start.push("Nobody else has changed anything since you last looked.".into());
+    } else {
+        match earlier {
+            Earlier::Look => {
+                start.push("Nobody else has changed anything since you last looked.".into())
+            }
+            Earlier::Forgotten => start.push(FORGOTTEN.into()),
+            Earlier::New => {}
+        }
     }
     let waiting = waiting(reading);
     if !waiting.is_empty() {

@@ -542,7 +542,9 @@ fn an_agent_looks_edits_and_takes_it_back() {
 #[test]
 fn an_agent_from_before_a_restart_has_to_look_before_it_edits() {
     let (desk, stand) = desk();
-    look(&desk, json!({}));
+    // Someone new isn't told of any of this.
+    let (text, _) = look(&desk, json!({}));
+    assert!(!text.contains("since you last looked"), "{text}");
     stand.lock().unwrap().seen.clear();
     let steps = json!([{"set": {"song.tempo": 124}}]);
     let edit = || call(&desk, "edit", json!({"me": "Juniper", "steps": steps}));
@@ -552,9 +554,24 @@ fn an_agent_from_before_a_restart_has_to_look_before_it_edits() {
     for _ in 0..2 {
         assert_eq!(edit(), (says.into(), true));
     }
-    // There's no earlier look it could be compared with.
-    let text = look(&desk, json!({"me": "Juniper"}));
-    assert!(!text.contains("since you last looked"), "{text}");
+    // Only looking is. What `find` shows isn't in the song.
+    let (text, is_error) = call(&desk, "find", json!({"me": "Juniper", "for": ["saw"]}));
+    assert!(!is_error, "{text}");
+    assert_eq!(edit(), (says.into(), true));
+    // It can't be told what others changed, and is told that once.
+    let forgotten = "\n\ndawai has been started again since you last looked, and can't say what others changed before that. \
+                     Look at what you'll change in full before you change it.\n\n";
+    let (text, _) = look(&desk, json!({"me": "Juniper"}));
+    assert!(
+        text.contains(forgotten) && !text.contains("Nobody else"),
+        "{text}"
+    );
+    let (text, _) = look(&desk, json!({"me": "Juniper"}));
+    let nobody = "Nobody else has changed anything since you last looked.";
+    assert!(
+        text.contains(nobody) && !text.contains("started again"),
+        "{text}"
+    );
     let (text, is_error) = edit();
     assert!(!is_error, "{text}");
 }
