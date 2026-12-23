@@ -9,6 +9,7 @@ use crate::names::{Of, Thing};
 use crate::places::plain;
 use serde_json::{Map, Value as Json};
 use song::{AddNode, AddTrack, Id, Kind, NodeInfo, Part, Place, Records, SongDraft};
+use stage::Found;
 
 /// The node that a macro is.
 const MACRO: &str = "macro";
@@ -78,18 +79,14 @@ fn can_add(records: &Records) -> String {
     )
 }
 
-/// What to call one that got no name: `Filter`, `Free LFO` or `Notes box`.
+/// What to call one that got no name: what the node itself says, as `find` has it, such as `Free LFO` or `Notes box`.
 fn usual_name(info: &NodeInfo) -> String {
-    if info.holds_nodes {
-        return "Notes box".into();
-    }
-    // Without a vowel it's letters that stand for words.
-    let word = |word: &str| match word.contains(['a', 'e', 'i', 'o', 'u']) {
-        true => word.to_string(),
-        false => word.to_uppercase(),
-    };
-    let words: Vec<String> = info.id.split('_').map(word).collect();
-    capital(&words.join(" "))
+    let mut all = Found::every_node().into_iter();
+    let found = all.find(|node| node.id == info.id);
+    found.map_or_else(
+        || capital(&info.id.replace('_', " ")),
+        |node| node.name.to_string(),
+    )
 }
 
 /// The node that `is` means, if an agent can add it.
@@ -99,10 +96,13 @@ fn kind_of<'a>(records: &'a Records, is: Option<&str>, on: &str) -> Result<&'a N
     };
     let nodes = records.nodes();
     let word = plain(is).replace(' ', "_");
-    // Or by what a new one is called, as `find` takes it: a Notes box is `notes`.
-    let mut all = nodes.all().iter();
-    let named = |info: &&NodeInfo| plain(&usual_name(info)) == plain(is);
-    let Some(info) = nodes.get(&word).or_else(|| all.find(named)) else {
+    // Or by its name, as `find` takes it: a Notes box is `notes`.
+    let named = || {
+        let mut all = Found::every_node().into_iter();
+        let found = all.find(|node| plain(node.name) == plain(is))?;
+        nodes.get(found.id)
+    };
+    let Some(info) = nodes.get(&word).or_else(named) else {
         return Err(Refusal::new(
             format!("There's no node called \"{is}\""),
             can_add(records),
