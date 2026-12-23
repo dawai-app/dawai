@@ -5,13 +5,13 @@ const wide=(id,cut,res,w)=>({id,name:'Voices',is:'notes',set:{release:90,voices:
  {id:id+'0',name:'Saw left',is:'saw',set:{tune:-.07,level:-12}},{id:id+'1',name:'Saw right',is:'saw',set:{tune:.07,level:-12}},
  {id:id+'p0',name:'Left',is:'level',set:{pan:-w}},{id:id+'p1',name:'Right',is:'level',set:{pan:w}},{id:id+'f',name:'Filter',is:'filter',set:{cutoff:cut,resonance:res}}]});
 const wc=(id,o)=>[[id+'0',id+'p0','sound'],[id+'1',id+'p1','sound'],[id+'p0',id+'f','sound'],[id+'p1',id+'f','sound'],[id+'e',id+'f','cutoff',o],[id+'f',id,'out']];
-const hat=(id,note,dec,lv)=>({id,is:'notes',choke:1,set:{lowest:note,highest:note,velocity:60,attack:.1,decay:dec,sustain:0,release:20},inside:[{id:id+'n',is:'noise',set:{level:lv}},{id:id+'f',is:'filter',set:{kind:'High',cutoff:7000}}]});
+const hat=(id,note,dec,lv)=>({id,is:'notes',set:{lowest:note,highest:note,velocity:60,attack:.1,decay:dec,sustain:0,release:20},inside:[{id:id+'n',is:'noise',set:{level:lv}},{id:id+'f',is:'filter',set:{kind:'High',cutoff:7000}}]});
 const bar=(id,note,r)=>({id,is:'notes',set:{lowest:note,highest:note,until:'The end',velocity:60},inside:[[523,1100,-27],[1187,650,-28],[1733,450,-29]].map(([hz,tail,lv],i)=>({id:id+i,is:'kick',set:{tune:Math.round(hz*r),punch:0,tail,level:lv}}))});
 const hands=[['A',.1,53],['B',11,55],['C',22,57]];
 module.exports={bpm:126,beats:64,
 macros:[{id:'energy',is:'macro',set:{value:40}},{id:'air',is:'macro',set:{value:50}},{id:'pump',is:'macro',set:{value:60}}],
 tracks:[
-{name:'Kick',level:-1,nodes:[{id:'kick',is:'notes',set:{lowest:36,highest:36,until:'The end',velocity:60},inside:[{id:'kicks',is:'kick',set:{tune:47,punch:38,tail:370,level:-4}}]}]},
+{name:'Kick',level:-1,nodes:[{id:'kick',is:'notes',set:{lowest:36,highest:36,until:'The end',velocity:60},inside:[{id:'kicks',is:'kick',set:{tune:47,punch:38,tail:370,level:-4}},{id:'kick3',is:'kick',set:{tune:141,punch:38,tail:370,level:-21.6}}]}]},
 {name:'Drums',level:0,nodes:[hat('hat',42,33,-21.5),hat('open',46,180,-27.5),
  {id:'clap',is:'notes',set:{lowest:39,highest:39,velocity:60,attack:.1,decay:125,sustain:0,release:60},inside:[
   ...hands.map(([k,a])=>({id:'he'+k,is:'envelope',set:{attack:a,decay:60,sustain:0}})),...hands.map(([k])=>({id:'hn'+k,is:'noise',set:{level:-60}})),
@@ -20,7 +20,7 @@ tracks:[
 {name:'Chord',level:-3,nodes:[wide('ch',320,35,60),duck('cduck')]},
 {name:'Echo',level:-4.5,nodes:[wide('ec',320,35,90),duck('educk')]},
 {name:'Metal',level:0,pan:35,nodes:[bar('metal',60,1),bar('up',63,1.189207)]}],
-cables:[['kicks','kick','out'],['kick','Kick mute','sound'],
+cables:[['kicks','kick','out'],['kick3','kick','out'],['kick','Kick mute','sound'],
 ...['hat','open'].flatMap(h=>[[h+'n',h+'f','sound'],[h+'f',h,'out'],[h,'Drums mute','sound']]),
 ...hands.flatMap(([k,,a])=>[['he'+k,'hn'+k,'level',a],['hn'+k,'cf','sound']]),['room','cf','sound'],['cf','clap','out'],['clap','Drums mute','sound'],
 ['bass0','bassf','sound'],['basse','bassf','cutoff',26],['bassf','bass','out'],['bass','bduck','sound'],['Kick raw','bduck','trigger'],['bduck','Bass mute','sound'],
