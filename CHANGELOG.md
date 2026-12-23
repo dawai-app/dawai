@@ -4,6 +4,15 @@ What's new in dawai, newest first.
 
 ## 2026-12-23
 
+- A person's change is answered first, so it lands quickly even when many edits wait on each other. ([#377](https://github.com/dawai-app/dawai/pull/377))
+- The window you open is a page that finds dawai on its own, says when it is still opening, and keeps trying if the connection drops. ([#385](https://github.com/dawai-app/dawai/pull/385))
+- The window shows the real song dawai sends it, undoes a drag as one step, and says when the connection breaks. ([#358](https://github.com/dawai-app/dawai/pull/358))
+- For building dawai: the quick check runs shorter tests, and the full check runs their long forms. ([#384](https://github.com/dawai-app/dawai/pull/384))
+- dawai can now save a song and open it again exactly the same, even after a crash. The window does not use this yet. ([#341](https://github.com/dawai-app/dawai/pull/341))
+- There is a kick drum sound part, which also makes toms and rims. ([#334](https://github.com/dawai-app/dawai/pull/334))
+- For building dawai: each change gets one full check, run by the reviewer just before it merges. ([#373](https://github.com/dawai-app/dawai/pull/373))
+- For building dawai: sound part settings may still change until dawai can save a song. ([#351](https://github.com/dawai-app/dawai/pull/351))
+- dawai can play a song and render it to a sound file with no window, from the command line. ([#350](https://github.com/dawai-app/dawai/pull/350))
 - The Notes box can now play one note at a time, with slides, drums that play to their end, and hats that cut each other off. Nobody has listened to it yet. ([#344](https://github.com/dawai-app/dawai/pull/344))
 - The note editor shows a clip's notes exactly under their place in the lane above, with drum rows named for each drum. ([#345](https://github.com/dawai-app/dawai/pull/345))
 - A song waits for the Mac's sound device to run evenly before it starts, so sound that arrives late does not get into the song. Starting now takes at least a quarter of a second. ([#337](https://github.com/dawai-app/dawai/pull/337))

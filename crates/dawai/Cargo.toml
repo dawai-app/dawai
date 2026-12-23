@@ -5,6 +5,7 @@ edition.workspace = true
 [dependencies]
 engine = { path = "../engine" }
 kit = { path = "../kit" }
+mac = { path = "../mac" }
 nodes = { path = "../nodes" }
 players = { path = "../players" }
 serde_json = "1"
