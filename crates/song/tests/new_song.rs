@@ -150,35 +150,66 @@ fn tracks_need_nodes_of_their_own_for_it() {
     nodes.with_final_mix("wobbler", "Wobble");
 }
 
-/// Its cable goes away from it, it's taken out and brought back, and its cable comes back too. Taking it
-/// out again by undoing would leave the cable with nothing to name, and the one to name for that is
-/// whoever brought the cable back. Nobody made the cable: it's from before the history.
+/// The cable that goes on from it. If `made` it's a new one, made by zoe in place of the first.
+fn its_cable(song: &mut Song, id: Id, made: bool) -> Id {
+    let records = song.records();
+    let from_it = |c: &Id| records.get(*c).unwrap().get("from") == Some(&id.into());
+    let first = records.naming_of(id, Kind::Cable).find(from_it).unwrap();
+    if !made {
+        return first;
+    }
+    let out = main_has(song, Part::Out);
+    let cable = song.new_id(Kind::Cable);
+    let ends = [("from", id.into()), ("to", out.into())];
+    let fields = ends.into_iter().chain([("into", "sound".into())]);
+    let steps = vec![Step::Remove(first), Step::make(cable, fields)];
+    song.edit(steps, by("zoe")).unwrap();
+    cable
+}
+
+/// Anna takes its cable away, takes it out, and brings it back. Ben brings the cable back. Undoing what
+/// brought it back would now leave the cable with nothing to name. Ben's change is the one to name for
+/// that: not zoe's, who made the cable before any of this, and not dora's, who only undid what carl
+/// did to it since. If nobody made the cable, because a new song has it, it's still ben's.
 #[test]
 fn who_brought_its_cable_back_is_told() {
-    for turned in [true, false] {
-        let mut song = song();
-        let records = song.records().clone();
-        let id = added(&records, Id::MAIN).unwrap();
-        let mut cables = records.naming_of(id, Kind::Cable);
-        let from_it = |c: &Id| records.get(*c).unwrap().get("from") == Some(&id.into());
-        let cable = cables.find(from_it).unwrap();
-        let step = match turned {
-            true => Step::set(cable, "from", main_has(&song, Part::Level)),
-            false => Step::Remove(cable),
-        };
-        let away = song.edit(vec![step], by("anna")).unwrap().unwrap();
-        let out = song.edit(vec![Step::Remove(id)], by("anna"));
-        let back = song.undo(out.unwrap().unwrap(), by("anna")).unwrap();
-        let cable_back = song.undo(away, by("ben")).unwrap();
-        let refusal = song.undo(back, by("anna")).unwrap_err();
-        assert_eq!(refusal.why, Why::AddedToSince, "{refusal}");
-        let cause = &refusal.causes[0];
-        assert_eq!((cause.id, cause.change), (Some(cable), Some(cable_back)));
-        assert_eq!(cause.who, Some(Who::new("ben")));
-        assert_eq!(refusal.fix, format!("Undo change {cable_back} first"));
-        // And that works.
-        song.undo(cable_back, by("ben")).unwrap();
-        song.undo(back, by("anna")).unwrap();
-        assert_eq!(added(song.records(), Id::MAIN), None);
+    let ways = ["turned", "removed"];
+    for (made, annas) in [true, false].into_iter().flat_map(|m| ways.map(|w| (m, w))) {
+        for carls in [None, Some("turned"), Some("removed")] {
+            let mut song = song();
+            let id = added(song.records(), Id::MAIN).unwrap();
+            let cable = its_cable(&mut song, id, made);
+            let level = main_has(&song, Part::Level);
+            let does = |song: &mut Song, way, who| {
+                let step = match way {
+                    "turned" => Step::set(cable, "from", level),
+                    _ => Step::Remove(cable),
+                };
+                song.edit(vec![step], by(who)).unwrap().unwrap()
+            };
+            let away = does(&mut song, annas, "anna");
+            let out = song.edit(vec![Step::Remove(id)], by("anna"));
+            let back = song.undo(out.unwrap().unwrap(), by("anna")).unwrap();
+            let bens = song.undo(away, by("ben")).unwrap();
+            if let Some(way) = carls {
+                let carls = does(&mut song, way, "carl");
+                song.undo(carls, by("dora")).unwrap();
+            }
+            let case = format!("made: {made}, anna {annas} it, carl {carls:?} it");
+            let refusal = song.undo(back, by("anna")).unwrap_err();
+            assert_eq!(refusal.why, Why::AddedToSince, "{case}: {refusal}");
+            let cause = &refusal.causes[0];
+            assert_eq!(
+                (cause.id, cause.change),
+                (Some(cable), Some(bens)),
+                "{case}"
+            );
+            assert_eq!(cause.who, Some(Who::new("ben")), "{case}");
+            assert_eq!(refusal.fix, format!("Undo change {bens} first"), "{case}");
+            // And that works.
+            song.undo(bens, by("ben")).unwrap();
+            song.undo(back, by("anna")).unwrap();
+            assert_eq!(added(song.records(), Id::MAIN), None, "{case}");
+        }
     }
 }

@@ -495,6 +495,13 @@ impl Session {
                             assert!(in_the_way.contains_key(&change), "{refusal}\n{undone:?}");
                             let by = &self.song.change(change).unwrap().by;
                             assert_eq!(cause.who.as_ref(), Some(&by.who));
+                            // It did it since. An undo of something done since then only put back what
+                            // was there.
+                            let undid = &self.song.change(change).unwrap().undoes;
+                            let new = |old: &u64| {
+                                change > *old && (undid.is_empty() || undid.iter().any(|n| n < old))
+                            };
+                            assert!(undone.iter().any(new), "{change}: {refusal}\n{undone:?}");
                         }
                         match refusal.why {
                             Why::AddedToSince => "added to",
