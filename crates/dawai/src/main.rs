@@ -6,6 +6,9 @@
 //!
 //! `{"ready":true,"agents_port":40123,"window_port":40124}`
 //!
+//! If nothing could be heard, because it's muted or there's no sound device, a sentence on the error stream says so
+//! before that.
+//!
 //! With `--stepped` there's no sound device, and the song's clock only moves when it's told to, on standard input: see
 //! [`outside`]. With `--muted` the device gets silence whoever presses Play, and it takes the same requests. With
 //! `--test-song <number>` it starts with one of the small songs for tests, and not with a new song.
@@ -99,6 +102,9 @@ fn run() -> Result<(), String> {
     } else {
         speakers(if asked.muted { Out::Muted } else { ALOUD })
     };
+    if let Some(why) = moves.silent_because() {
+        say(std::io::stderr(), &why);
+    }
     let owner = Owner::start(move || OpenSong::new(song, moves))?;
 
     let ready = format!(
@@ -124,7 +130,10 @@ fn speakers(out: Out) -> Moves {
     match speakers {
         Ok(speakers) => Moves::Speakers(speakers),
         Err(why) => {
-            say(std::io::stderr(), &format!("dawai can't play: {why}"));
+            say(
+                std::io::stderr(),
+                &format!("{why}. dawai runs without sound."),
+            );
             Moves::Nothing
         }
     }

@@ -302,3 +302,19 @@ fn a_minute_after_a_pause_the_device_is_closed_and_play_opens_it_again() {
     assert!(silent(&ask(&device, 12_000)), "until it runs evenly");
     assert!(ask(&device, 5_000)[..] == song[..5_000]);
 }
+
+#[test]
+fn whoever_starts_it_is_told_if_nothing_can_be_heard() {
+    let device = Pretend::with(1, RATE);
+    assert_eq!(speakers(&device, LOUD).silent_because(), None);
+    let muted = speakers(&device, Out::Muted).silent_because().unwrap();
+    assert!(muted.contains("--muted"), "{muted}");
+    device.world().refuses = Some("It's in use");
+    let refused = speakers(&device, LOUD).silent_because().unwrap();
+    assert!(refused.starts_with("It's in use. "), "{refused}");
+    let none = speakers(&Pretend::default(), LOUD)
+        .silent_because()
+        .unwrap();
+    assert!(none.contains("no speakers"), "{none}");
+    assert_eq!(Moves::Steps.silent_because(), None);
+}

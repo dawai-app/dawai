@@ -25,6 +25,28 @@ pub enum Moves {
     Steps,
 }
 
+impl Moves {
+    /// Why nothing would be heard now if a person pressed Play, for whoever starts dawai to read. Nothing if it would be.
+    /// Tests that move the clock themselves expect no sound.
+    pub fn silent_because(&self) -> Option<String> {
+        let Moves::Speakers(speakers) = self else {
+            return None;
+        };
+        if speakers.is_muted() {
+            return Some(
+                "The sound is off, because dawai was started with --muted. Nothing is heard, whoever presses Play.".into(),
+            );
+        }
+        match speakers.state() {
+            Some(State::NoDevice) => Some(
+                "This Mac has no speakers or headphones that dawai can play on. It runs without sound until there are some.".into(),
+            ),
+            Some(State::Failed(why)) => Some(format!("{why}. dawai runs without sound, and keeps trying.")),
+            _ => None,
+        }
+    }
+}
+
 /// See the top of this file.
 pub struct OpenSong {
     stage: Stage,
