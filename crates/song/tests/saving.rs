@@ -395,15 +395,11 @@ impl Count {
 fn session(seed: u64, every: usize, fails: impl Fn(usize) -> Range<usize>) -> Count {
     // Every second one, with either set of nodes.
     let made = seed % 4 > 1 || asked("SAVING_MADE", 0) == 1;
-    let work = match made {
+    let mut work = match made {
         // Longer ones take too long for the full check.
         true => Work::on_a_made_song(seed, if every == 1 || near_ends() { 200 } else { 20 }),
         false => Work::new(seed),
     };
-    two_rounds(work, every, fails)
-}
-
-fn two_rounds(mut work: Work, every: usize, fails: impl Fn(usize) -> Range<usize>) -> Count {
     let mut disk = on_a_disk(&work);
     let mut count = Count::default();
     for _ in 0..2 {
@@ -540,7 +536,9 @@ fn a_crash_stops_near_every_end_of_a_line() {
 /// A short song that's worked on from the start. In full it's two longer ones.
 #[test]
 fn a_crash_anywhere_leaves_the_song_whole() {
-    let count = two_rounds(Work::new(SHORT), 997, |_| 0..0);
+    let mut work = Work::new(SHORT);
+    let mut disk = on_a_disk(&work);
+    let count = round(&mut work, &mut disk, 20_000, |_| 0..0, 6);
     println!("{} crashes", count.crashes);
 }
 
@@ -550,12 +548,14 @@ fn a_crash_anywhere_leaves_the_song_whole_in_full() {
     sessions(997, 1..3, |_, _| 0..0);
 }
 
-/// The disk says no to two steps in a row. They're tried again, and a crash is still no trouble. It's a short song that was
-/// made before it was saved. In full it's three longer ones, with other failures.
+/// The disk says no when a change is in the history and has to be made certain. It's tried again, and a crash is still no
+/// trouble. It's a short song that was made before it was saved. In full it's three longer ones, with other failures.
 #[test]
 fn a_disk_that_fails_loses_nothing() {
-    let work = Work::on_a_made_song(SHORT, 5);
-    let count = two_rounds(work, 1_999, |step| step + 12..step + 14);
+    let mut work = Work::on_a_made_song(SHORT, 5);
+    let mut disk = on_a_disk(&work);
+    let count = round(&mut work, &mut disk, 20_000, |step| step + 7..step + 8, 60);
+    assert_eq!(count.failed, Failed::from([("sync", 1)]));
     println!("{} crashes, and failed: {:?}", count.crashes, count.failed);
 }
 
