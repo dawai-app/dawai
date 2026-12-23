@@ -220,6 +220,43 @@ fn one_note_through_a_track_is_heard_as_its_played() {
     assert!(line.contains(" s after the note ends."), "{line}");
 }
 
+/// Over some bars both have nearly the same average, so an agent couldn't tell them apart.
+#[test]
+fn a_filter_that_opens_more_slowly_is_told_apart_by_one_note() {
+    let mut desk = Desk::new();
+    let steps = json!({"steps": [
+        {"add": "track", "name": "Synth"},
+        {"add": "node", "is": "notes", "name": "Voice", "to": "synth", "inside": [
+            {"is": "saw"},
+            {"is": "filter", "set": {"cutoff": "300 Hz"}},
+            {"is": "envelope", "set": {"attack": "10 ms", "decay": "300 ms", "sustain": "20 %"}}]},
+        {"connect": "synth/envelope", "to": "synth/filter.cutoff", "by": "+36 st"}
+    ]});
+    desk.with_call(steps, edit).unwrap();
+    let brightest = |desk: &mut Desk| {
+        let said = desk.hears(json!({"what": ["synth"], "note": "C3 4 v100"}));
+        assert!(said.contains("\nIts pitch is C3"), "{said}");
+        let line = said
+            .lines()
+            .find(|line| line.starts_with("Its brightness: "));
+        let line = line.unwrap_or_else(|| panic!("{said}"));
+        let at = line.split("brightest, ").nth(1).unwrap();
+        let (at, _) = at.split_once(" in, and ").unwrap();
+        let (number, unit) = at.split_once(' ').unwrap();
+        let number: f64 = number.parse().unwrap();
+        if unit == "s" {
+            number * 1_000.0
+        } else {
+            number
+        }
+    };
+    let fast = brightest(&mut desk);
+    desk.sets("synth/envelope.attack", json!("600 ms"));
+    let slow = brightest(&mut desk);
+    assert!(fast < 100.0, "{fast} ms");
+    assert!((500.0..700.0).contains(&slow), "{slow} ms");
+}
+
 /// It's told which notes have one, and that automation isn't in what's heard.
 #[test]
 fn a_note_without_a_recording_says_so() {

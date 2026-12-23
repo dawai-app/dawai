@@ -249,7 +249,10 @@ fn one_note_alone_through_a_track() {
         lines[3].starts_with("It's loudest ") && lines[3].ends_with(" after the note ends."),
         "{said}"
     );
-    assert_eq!(lines[4..], ["", say::MEANS]);
+    // The pretend sound is one steady tone.
+    assert!(lines[4].starts_with("Its pitch is "), "{said}");
+    assert!(lines[5].starts_with("Its brightness stays near "), "{said}");
+    assert_eq!(lines[6..], ["", say::MEANS]);
     let note = ToHear::Note {
         track: dawai.song.bass,
         pitch: 36,

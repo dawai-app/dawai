@@ -6,7 +6,7 @@ use measure::{Clash, Moves, Note, Numbers};
 use song::note_name;
 
 /// Under the numbers in every reply: an agent has no other place to learn what they mean.
-pub const MEANS: &str = "Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.";
+pub const MEANS: &str = "Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average: to hear how a sound moves, use `note`. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.";
 
 /// One track, as it was heard by itself.
 #[derive(Clone, Debug)]
