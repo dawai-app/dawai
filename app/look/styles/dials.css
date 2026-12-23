@@ -1,0 +1,83 @@
+/* knobs */
+.knob { display: inline-grid; justify-items: center; align-content: start; width: 64px; text-align: center; line-height: 1.3; --d: 44px; }
+.knob.small { --d: 36px; width: 62px; }
+.knob.large { --d: 68px; width: 108px; }
+.knob .face { position: relative; width: var(--d); height: var(--d); cursor: ns-resize; touch-action: none; border-radius: 50%; margin-bottom: 3px; }
+.knob .face > svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.knob .face > svg path { fill: none; stroke-width: 6; }
+.knob.small .face > svg path { stroke-width: 7.5; }
+.knob .face .track { stroke: var(--line); }
+.knob .face .value { stroke: var(--ink); }
+.knob .cap { fill: var(--raised); }
+.knob .face:hover .cap, .knob.turning .cap { fill: var(--lifted); }
+.knob .face .hand { stroke: var(--ink); stroke-width: 7; stroke-linecap: round; }
+.knob .face .moved { stroke: var(--dim); stroke-width: 5; }
+.knob .face .ramp { stroke: var(--dim); stroke-dasharray: 4 4; }
+.knob .face .target { stroke: var(--ink); }
+.knob .name { font-size: var(--text-small); }
+.knob.large .name { font-size: var(--text-name); font-weight: var(--weight-strong); }
+.knob .note { font-size: var(--text-small); font-stretch: var(--width-narrow); }
+.knob .by { position: absolute; right: -9px; top: -6px; display: grid; padding: 4px; background: var(--ground); border-radius: 10px; }
+.knob .by .mark { width: 10px; height: 10px; }
+.knob .by.waiting { outline: 1.5px dashed var(--ink); outline-offset: -1.5px; }
+.knob[data-disabled] .name { color: var(--dim); }
+.knob[data-disabled] .cap { fill: none; }
+.knob[data-disabled] .face { cursor: default; }
+.knob[data-disabled] .face .value, .knob[data-disabled] .face .hand { stroke: var(--edge); }
+.knob .button { height: auto; white-space: normal; line-height: 1.2; }
+.reads { font-size: var(--text-small); color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.turning .reads { color: var(--ink); }
+.typing { display: grid; justify-items: center; }
+.typing input { width: 68px; height: 24px; margin: -2px 0; text-align: center; font-size: var(--text-small); background: var(--well); outline: 1.5px solid var(--ink); user-select: text; }
+
+/* levels */
+.level { position: relative; display: inline-grid; justify-items: center; }
+.level.right { width: 100%; }
+.level .slot, .amount .slot { position: relative; touch-action: none; border-radius: var(--size-radius); }
+.level.up .slot { width: 24px; height: 88px; cursor: ns-resize; }
+.level.right .slot { width: 100%; height: 24px; cursor: ew-resize; }
+.level .well { position: absolute; background: var(--well); border-radius: 2px; overflow: hidden; }
+.level.up .well { inset: 0 5px; }
+.level.right .well { inset: 7px 0; }
+.level .fill { position: absolute; inset: 0; background: var(--track, var(--ink)); transform-origin: 0 100%; }
+.level.up .fill { transform: scaleY(var(--now, 0)); }
+.level.right .fill { transform: scaleX(var(--now, 0)); }
+.level .peak { position: absolute; background: var(--track, var(--ink)); }
+.level.up .peak { left: 0; right: 0; height: 2px; bottom: calc(var(--peak, 0) * 100% - 1px); }
+.level.right .peak { top: 0; bottom: 0; width: 2px; left: calc(var(--peak, 0) * 100% - 1px); }
+.level .handle, .level .moved { position: absolute; background: var(--ink); border-radius: 1px; box-shadow: 0 0 0 1.5px var(--ground); }
+.level.up .handle { left: 0; right: 0; height: 4px; bottom: calc(var(--at) * (100% - 4px)); }
+.level.right .handle { top: 2px; bottom: 2px; width: 4px; left: calc(var(--at) * (100% - 4px)); }
+.level .moved { background: var(--dim); }
+.level.up .moved { left: 5px; right: 5px; height: 2px; bottom: calc(var(--live) * (100% - 2px)); }
+.level.right .moved { top: 7px; bottom: 7px; width: 2px; left: calc(var(--live) * (100% - 2px)); }
+.level.muted .well { background: none; box-shadow: inset 0 0 0 1px var(--line); }
+.level.muted .handle { background: var(--dim); }
+.level .clipped { position: absolute; z-index: 1; top: -26px; min-height: 24px; padding: 0 5px; background: var(--alarm); color: var(--dark); font-size: var(--text-small); font-weight: var(--weight-strong); }
+.level.right .clipped { top: 0; right: 0; }
+.bubble { position: absolute; z-index: 5; padding: 2px 7px; border-radius: var(--size-radius); background: var(--ink); color: var(--dark); font-size: var(--text-small); font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; visibility: hidden; }
+.level.up .bubble { left: 100%; margin-left: 5px; bottom: calc(var(--at) * (100% - 20px)); }
+.level.right .bubble, .amount .bubble { bottom: 100%; left: calc(var(--at) * 100%); transform: translateX(-50%); }
+.slot:hover .bubble, .slot:focus-visible .bubble, .turning .bubble { visibility: visible; }
+
+/* signed amounts */
+.amount { display: inline-grid; width: 88px; }
+.amount .slot { height: 24px; cursor: ew-resize; }
+.amount .well { position: absolute; inset: 9px 0; background: var(--well); border-radius: 2px; }
+.amount .fill { position: absolute; top: 0; bottom: 0; left: calc(var(--low) * 100%); right: calc((1 - var(--high)) * 100%); background: var(--dim); }
+.amount .zero { position: absolute; left: 50%; width: 1px; top: -4px; bottom: -4px; background: var(--edge); }
+.amount .handle { position: absolute; top: 4px; bottom: 4px; width: 4px; border-radius: 1px; left: calc(var(--at) * (100% - 4px)); background: var(--ink); }
+.amount .ends { display: flex; justify-content: space-between; font-size: var(--text-small); color: var(--dim); }
+.amount .reads { text-align: center; }
+
+/* readings */
+.reading { display: grid; gap: 4px; min-width: 120px; }
+.reading .words { display: flex; gap: 8px; align-items: baseline; font-size: var(--text-small); }
+.reading .words > :first-child { flex: 1; }
+.reading b { font-variant-numeric: tabular-nums; }
+.reading .well { position: relative; height: 8px; background: var(--well); border-radius: 2px; overflow: hidden; }
+.reading .well i { position: absolute; top: 0; bottom: 0; }
+.reading .fill { left: 0; width: calc(var(--now) * 100%); background: var(--dim); }
+.reading .peak { width: 2px; left: calc(var(--peak, 0) * 100% - 2px); background: var(--ink); }
+.reading .right { transform: scaleX(-1); }
+.reading .was { width: 2px; left: calc(var(--was) * 100% - 1px); background: var(--ink); }

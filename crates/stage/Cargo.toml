@@ -1,0 +1,3 @@
+[package]
+name = "stage"
+edition.workspace = true
