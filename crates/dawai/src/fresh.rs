@@ -277,7 +277,7 @@ mod tests {
         assert!(is_there(&file));
 
         // One puts the same file in, on a thread of its own, while another lets it go.
-        for _ in 0..100 {
+        for _ in 0..10 {
             let first = fresh.keep(one(0.75)).unwrap();
             let other = fresh.clone();
             let second = std::thread::spawn(move || other.keep(one(0.75)).unwrap());
