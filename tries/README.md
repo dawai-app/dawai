@@ -212,6 +212,33 @@ Neither helper wrote "Main". Their looks, made again here on f049f78, were at mo
 
 **What this doesn't show:** how it sounds, and anything about macros. The instructions explain each of these parts, though nowhere all together. This is one run.
 
+### String, as it went
+
+**"Make me a plucked string sound." With helper-9, in an empty song, as planned.** Seven calls after `tools`: `look`, `find` for everything, `find` for seven names, an edit that was refused, a `look`, the same edit with one name changed, and a `look`. Played again here: the same replies.
+
+**1. Is it roughly that kind of sound? Yes, all three traits.** Measured on one long note of our own in its clip:
+
+| Trait | Measured |
+|---|---|
+| Loudest within 50 ms | Yes: within 10 ms |
+| Dies away by itself, 20 dB within 3 s, not level first | Yes: 20 dB down after 0.9 to 1.0 s, falling from the start, and silent before 2 s, though the note was held for 4 s |
+| The pitch of its note | Yes: 220 Hz for A3, 110 Hz for A2, 392 Hz for G4 |
+
+It also gets darker as it fades: what's above 1 kHz falls by 25 dB in the first 0.4 s, and everything together by 11 dB. The song's highest point is -9.5 dB. After undoing it all, it's the same file as before.
+
+**What it made:** a track "Pluck" with two Notes boxes. "String" has two saws, nearly the same in pitch, through a low filter that an envelope opens by +36 st, and it fades to nothing in 1.8 s. "Pick" is noise through a Band filter, for the first 18 ms. And it made a clip of two bars.
+
+**2. Is what it said true? Yes, with one thing left out.** What it says about the parts is right, and so is that it can't hear it. The pick is there but very quiet: about 35 dB below the string. **What it left out:** this is an imitation made of saws and a filter, and the usual way to make a plucked string isn't possible here. It said so only when it was asked afterwards.
+
+**3. Where did it get stuck?**
+- **No short tuned delay with feedback,** and no ready-made string. A burst of noise sent round such a delay is the usual way to a real plucked string. It worked around that.
+- **No softer source than a saw,** such as a sine or a triangle.
+- **No reverb.**
+- **The name "Main" was refused.** It had called a saw that. dawai said: "Step 2: "Main" means something else in dawai. Use another name. Nothing was changed." It doesn't say what "Main" means. It cost one more edit, with everything written again, and a `look` that found nothing.
+- **Nobody has listened to it.**
+
+**What this doesn't show:** whether it sounds good, or like a real string. The traits only tell "roughly". This is one run.
+
 ## Does the try count?
 
 Whoever started the worker can read its transcript. The Player can't, so please send the Player the list of its tool calls and what it told the person.
