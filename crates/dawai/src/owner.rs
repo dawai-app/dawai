@@ -17,7 +17,7 @@ const FIX: &str = "Any music goes on until you quit dawai. Then open it again";
 /// How long windows have to hear that dawai is stopping.
 const GOODBYE: Duration = Duration::from_millis(500);
 
-/// How often it looks how far the sound has got, while a song plays.
+/// How often it looks how far the sound has got, while a song plays. And what has been read, while recordings load.
 const WAKES: Duration = Duration::from_millis(10);
 
 /// How long stopping waits for the song's thread at most, if the song is kept nowhere.
@@ -149,7 +149,10 @@ fn keep(song: &mut OpenSong, windows: &mut Windows, asked: &Receiver<Work>, bell
     let mut more = true;
     let mut saving = song.saving();
     let mut told_where = Instant::now();
-    while let Some(work) = next(asked, more, song.moves_by_itself() || windows.may_ring()) {
+    let wakes = |song: &OpenSong, windows: &Windows| {
+        song.moves_by_itself() || song.is_reading() || windows.may_ring()
+    };
+    while let Some(work) = next(asked, more, wakes(song, windows)) {
         // Whatever is due on the song's clock goes first, here and before the piece below. Each of the two can take some
         // 20 ms.
         let mut news = song.wake() || work.is_some();
@@ -164,6 +167,7 @@ fn keep(song: &mut OpenSong, windows: &mut Windows, asked: &Receiver<Work>, bell
         // to have it saved or to have the windows told. Mostly it only woke up and nothing is new, and then it doesn't look
         // for the windows: with many edits waiting, that takes a while.
         song.save_soon();
+        song.read_soon();
         let before = std::mem::replace(&mut saving, song.saving());
         news |= saving != before;
         if news {
@@ -182,8 +186,9 @@ fn keep(song: &mut OpenSong, windows: &mut Windows, asked: &Receiver<Work>, bell
         // One piece after every request, even if the next is there already. Or while they never stop, there would never
         // be a whole list.
         let had_more = std::mem::replace(&mut more, song.work_on_the_list());
-        if had_more && !more {
-            windows.look(song); // the list is whole
+        // What has been read is taken after that, because it's quick once the list is whole.
+        if song.take_what_was_read(more) || had_more && !more {
+            windows.look(song);
         }
     }
 }

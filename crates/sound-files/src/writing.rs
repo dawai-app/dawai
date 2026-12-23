@@ -4,16 +4,43 @@ use std::fs::{self, File};
 use std::io::{self, BufWriter, ErrorKind};
 use std::path::{Path, PathBuf};
 
-const BITS: u16 = 24;
 /// The most that 24 bits can say, and one more.
-const FULL: f32 = (1 << (BITS - 1)) as f32;
-const BYTES_A_FRAME: u64 = 2 * BITS as u64 / 8;
+const FULL: f32 = (1 << 23) as f32;
 /// A WAV writes down how long it is in 32 bits. This leaves room for what comes before the sound.
-const MOST_FRAMES: u64 = (u32::MAX as u64 - 1024) / BYTES_A_FRAME;
+const MOST_BYTES: u64 = u32::MAX as u64 - 1024;
 
-/// A WAV being written: 24 bits, left and right. It takes the sound in pieces, so a long one never has to be in memory
-/// whole. Until it's finished it has another name, and if it never is, it's removed. Only when the program is stopped in
-/// the middle does that hidden `.part` file stay.
+/// How each value is written down.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Format {
+    /// Whole numbers, for a file that people listen to. What's over 0 dB is held there.
+    Int24,
+    /// Every value exactly as it is, also over 0 dB: for a sound that goes back into a song.
+    Float32,
+}
+
+impl Format {
+    fn spec(self, rate: u32) -> WavSpec {
+        let (bits, sample_format) = match self {
+            Format::Int24 => (24, SampleFormat::Int),
+            Format::Float32 => (32, SampleFormat::Float),
+        };
+        WavSpec {
+            channels: 2,
+            sample_rate: rate,
+            bits_per_sample: bits,
+            sample_format,
+        }
+    }
+
+    fn most_frames(self) -> u64 {
+        let bits = self.spec(0).bits_per_sample;
+        MOST_BYTES / (2 * u64::from(bits) / 8)
+    }
+}
+
+/// A WAV being written: left and right, in 24 bits unless another [`Format`] is asked for. It takes the sound in pieces,
+/// so a long one never has to be in memory whole. Until it's finished it has another name, and if it never is, it's
+/// removed. Only when the program is stopped in the middle does that hidden `.part` file stay.
 ///
 /// ```no_run
 /// use sound_files::NewWav;
@@ -22,7 +49,8 @@ const MOST_FRAMES: u64 = (u32::MAX as u64 - 1024) / BYTES_A_FRAME;
 /// let mut wav = NewWav::create(Path::new("song.wav"), 48_000)?;
 /// wav.add(&[[0.5, -0.5]; 512])?;
 /// wav.add(&[[0.0, 0.0]; 512])?;
-/// wav.finish()?;
+/// let over = wav.finish()?;
+/// assert_eq!(over, 0);
 /// # Ok::<(), std::io::Error>(())
 /// ```
 pub struct NewWav {
@@ -31,60 +59,82 @@ pub struct NewWav {
     part: PathBuf,
     /// Nothing once it's finished.
     wav: Option<WavWriter<BufWriter<File>>>,
+    format: Format,
     frames: u64,
+    /// How many of those were over 0 dB, on one side or both, and are held there.
+    over: u64,
 }
 
 impl NewWav {
-    /// Refuses a file that's already there.
+    /// In 24 bits. Refuses a file that's already there.
     pub fn create(to: &Path, rate: u32) -> io::Result<NewWav> {
+        NewWav::create_as(Format::Int24, to, rate)
+    }
+
+    /// The same in another format.
+    pub fn create_as(format: Format, to: &Path, rate: u32) -> io::Result<NewWav> {
         is_free(to)?;
         let (part, file) = part_of(to)?;
-        let spec = WavSpec {
-            channels: 2,
-            sample_rate: rate,
-            bits_per_sample: BITS,
-            sample_format: SampleFormat::Int,
-        };
         // From here on it's removed again if anything goes wrong.
         let mut new = NewWav {
             to: to.into(),
             part,
             wav: None,
+            format,
             frames: 0,
+            over: 0,
         };
-        let wav = WavWriter::new(BufWriter::new(file), spec);
+        let wav = WavWriter::new(BufWriter::new(file), format.spec(rate));
         new.wav = Some(wav.map_err(plain)?);
         Ok(new)
     }
 
-    /// The next piece, left and right. What's over full scale is held there, and what isn't a number is silent.
+    /// The next piece, left and right. What isn't a number is silent. In whole numbers what's over 0 dB is held there. In
+    /// 32-bit float nothing is held, but what's infinite is silent too, as it would be when it's read.
     pub fn add(&mut self, sound: &[[f32; 2]]) -> io::Result<()> {
         self.frames += sound.len() as u64;
-        if self.frames > MOST_FRAMES {
-            return Err(io::Error::other(
-                "a WAV can't hold more than 4 GB, which is about four hours",
-            ));
+        let most = self.format.most_frames();
+        if self.frames > most {
+            let hours = most / (48_000 * 60 * 60);
+            return Err(io::Error::other(format!(
+                "a WAV can't hold more than 4 GB, which is about {hours} hours at 48 kHz"
+            )));
         }
         let Some(wav) = &mut self.wav else {
             return Ok(());
         };
-        for x in sound.as_flattened() {
-            // As a file is read: 24 bits that are read and written again stay the same.
-            let x = (x * FULL).round().clamp(-FULL, FULL - 1.0);
-            wav.write_sample(x as i32).map_err(plain)?;
+        for frame in sound {
+            match self.format {
+                Format::Int24 => {
+                    self.over += u64::from(frame.iter().any(|x| x.abs() > 1.0));
+                    for x in frame {
+                        // As a file is read: 24 bits that are read and written again stay the same.
+                        let x = (x * FULL).round().clamp(-FULL, FULL - 1.0);
+                        wav.write_sample(x as i32).map_err(plain)?;
+                    }
+                }
+                Format::Float32 => {
+                    for x in frame {
+                        let x = if x.is_finite() { *x } else { 0.0 };
+                        wav.write_sample(x).map_err(plain)?;
+                    }
+                }
+            }
         }
         Ok(())
     }
 
-    /// It's all there, so it gets its name.
-    pub fn finish(mut self) -> io::Result<()> {
+    /// It's all there, so it gets its name. This gives how many samples were over 0 dB and are held there. A moment when
+    /// both sides were counts once, and exactly 0 dB isn't over. In 32-bit float it's 0, because nothing is held.
+    pub fn finish(mut self) -> io::Result<u64> {
         if let Some(wav) = self.wav.take() {
             wav.finalize().map_err(plain)?;
         }
         // On the disk before it has its name, so that's true after a power cut too.
         File::open(&self.part)?.sync_all()?;
         is_free(&self.to)?;
-        fs::rename(&self.part, &self.to)
+        fs::rename(&self.part, &self.to)?;
+        Ok(self.over)
     }
 }
 
@@ -140,14 +190,20 @@ fn plain(e: hound::Error) -> io::Error {
 mod tests {
     use super::*;
 
-    /// Four hours of sound would take too long to write here, so it's told that it has nearly all of it.
+    /// Hours of sound would take too long to write here, so it's told that it has nearly all of it.
     #[test]
     fn it_refuses_more_than_a_wav_can_say() {
-        let name = format!("sound-files-long-{}.wav", std::process::id());
-        let mut wav = NewWav::create(&std::env::temp_dir().join(name), 48_000).unwrap();
-        wav.frames = MOST_FRAMES - 1;
-        wav.add(&[[0.0; 2]]).unwrap();
-        let why = wav.add(&[[0.0; 2]]).unwrap_err().to_string();
-        assert!(why.contains("4 GB"), "{why}");
+        for (format, bytes, hours) in [(Format::Int24, 6, 4), (Format::Float32, 8, 3)] {
+            let name = format!("sound-files-long-{format:?}-{}.wav", std::process::id());
+            let to = std::env::temp_dir().join(name);
+            let mut wav = NewWav::create_as(format, &to, 48_000).unwrap();
+            wav.frames = (u64::from(u32::MAX) - 1024) / bytes - 1;
+            wav.add(&[[0.0; 2]]).unwrap();
+            let why = wav.add(&[[0.0; 2]]).unwrap_err().to_string();
+            assert!(
+                why.contains(&format!("4 GB, which is about {hours} hours")),
+                "{why}"
+            );
+        }
     }
 }
