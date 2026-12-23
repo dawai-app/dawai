@@ -57,6 +57,7 @@ test("names: at every width they settle at once, and nothing sticks out", async 
     }
     return found;
   });
+  await page.context().close();
   assert.deepEqual(wrong, []);
 });
 

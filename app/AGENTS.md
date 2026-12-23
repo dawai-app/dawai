@@ -9,7 +9,7 @@ TypeScript, React and Vite. It only draws the song and sends actions: nothing he
 - **No colours, letter sizes or fonts of your own.** Use the CSS variables, or `look/tokens.ts` on a canvas.
 - **Keys** are listed in `look/keys.ts`. Changes go through the chief designer.
 - **Things that move on every frame** (meters, playheads) use `useFrame`, never React state.
-- **Each screen has a test** that calls `problems(page)` from `look/check-screen.ts` in every state: empty, loading, very full, failed, and an agent changing it. Use `settled(page)` between doing something and looking, never a fixed wait.
+- **Each screen has a test** that calls `problems(page)` from `look/check-screen.ts` in every state: empty, loading, very full, failed, and an agent changing it. Use `settled(page)` between doing something and looking, never a fixed wait. Close its pages when it's done, or they go on drawing under the next one.
 - **Look at a screenshot** of what you made, and put it in the pull request.
 - **Mock-ups** go in `drafts/<epic>/`, made with the real controls. Delete each one when its screen is built.
 - **Changed how a shared control looks?** Run `npm run pictures` and include the new pictures.
