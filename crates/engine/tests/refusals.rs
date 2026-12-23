@@ -85,40 +85,24 @@ fn settings_and_lists_are_checked() {
         });
         assert!(said.contains(words), "{said}");
     }
-    // Curves that go round: from where, to where, how long, how far in, and their points.
-    type Rounds<'a> = &'a [(i64, i64, i64, i64, &'a [(i64, f32)])];
-    let patterns: [(Rounds, &str); 6] = [
-        (&[(0, 9, 9, 0, &[])], "empty curve"),
-        (&[(0, 9, 9, 0, &[(0, 99.0)])], "cycle goes from"),
-        (&[(9, 9, 9, 0, &[(0, 1.0)])], "from tick 9 on that ends before it begins"),
-        (&[(0, 9, 0, 0, &[(0, 1.0)])], "go round in 1 tick or more"),
-        (&[(0, 9, 9, -1, &[(0, 1.0)])], "can't begin before its start"),
+    let one: &[_] = &[(0, 1.0)];
+    let patterns: [(&[Around], &str); 6] = [
+        (&[(0, None, 9, 0, &[])], "empty curve"),
+        (&[(0, None, 9, 0, &[(0, 99.0)])], "cycle goes from"),
         (
-            &[(0, 9, 9, 0, &[(0, 1.0)]), (8, 20, 9, 0, &[(0, 1.0)])],
+            &[(9, Some(9), 9, 0, one)],
+            "from tick 9 on that ends before it begins",
+        ),
+        (&[(0, None, 0, 0, one)], "go round in 1 tick or more"),
+        (&[(0, None, 9, -1, one)], "can't begin before its start"),
+        (
+            &[(0, Some(9), 9, 0, one), (8, None, 9, 0, one)],
             "goes on after the next one begins",
         ),
     ];
     for (patterns, words) in patterns {
-        let points = |points: &[_]| match line(points) {
-            Set::Curve(curve) => curve.points,
-            _ => unreachable!(),
-        };
-        let round = |&(from, to, round, into, all): &(i64, i64, i64, i64, &[(i64, f32)])| {
-            let [from, to, round, into] = [from, to, round, into].map(time::Ticks);
-            CurvePattern {
-                from,
-                to: Some(to),
-                round,
-                into,
-                points: points(all),
-            }
-        };
-        let curve = Curve {
-            points: points(&[(0, 1.0)]),
-            patterns: patterns.iter().map(round).collect(),
-        };
         let said = refused(|w| {
-            w.node("lfo", &[("cycle", Set::Curve(curve))]);
+            w.node("lfo", &[("cycle", around(1.0, Then::Hold, patterns))]);
             w.node("in", &[])
         });
         assert!(said.contains(words), "{said}");

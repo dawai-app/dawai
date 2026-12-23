@@ -104,7 +104,12 @@ pub(crate) fn check(setting: &Setting, curve: &Curve) -> Result<(), String> {
     let id = setting.id;
     check_points(setting, &curve.points)?;
     for (i, round) in curve.patterns.iter().enumerate() {
-        let wrong = |what: &str| Err(format!("{id} has a curve from tick {} on that {what}", round.from.0));
+        let wrong = |what: &str| {
+            Err(format!(
+                "{id} has a curve from tick {} on that {what}",
+                round.from.0
+            ))
+        };
         if round.to.is_some_and(|to| to <= round.from) {
             return wrong("ends before it begins");
         }
