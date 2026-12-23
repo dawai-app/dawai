@@ -69,6 +69,13 @@ test("a part that's switched off needn't be reached, but has to be readable", as
   assert.match(await says(off("#ccc")), /contrast.*: <div style/);
 });
 
+test("only something that goes by itself may be pressed by mouse alone, and not what's in it", async () => {
+  const notice = (is: string, inside = "") => `<div role="status" ${is} onclick="1">Kept as bars 14 to 21 ${inside}</div>`;
+  assert.match(await says(notice("")), /^Only the mouse can press: <div/);
+  assert.equal(await says(notice("data-passing")), "");
+  assert.match(await says(notice("data-passing", `<i onclick="1">Undo</i>`)), /^Only the mouse can press: <i/);
+});
+
 test("things may be close together only where the nearest is taken", async () => {
   const two = (where: string) => `<div ${where} role="group" aria-label="Cuts" style="position: relative; height: 40px">${[0, 8].map((x) => `<button aria-label="Cut at ${x}" style="position: absolute; left: ${x}px; width: 24px; height: 30px; min-width: 0"></button>`).join("")}</div>`;
   assert.match(await says(two("")), /24px/);

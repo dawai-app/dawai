@@ -149,7 +149,7 @@ export interface NoticeProps { children: ReactNode; actions?: Action[]; onPress?
 /** A short message at the bottom of the window, with room for one or two buttons. */
 export function Notice({ children, actions = [], onPress }: NoticeProps) {
   return (
-    <div className="notice" role="status" onPointerDown={onPress && ((e) => { if (!(e.target as Element).closest("button")) onPress(); })}>
+    <div className="notice" role="status" data-passing={onPress && ""} onPointerDown={onPress && ((e) => { if (!(e.target as Element).closest("button")) onPress(); })}>
       <span>{children}</span>
       {actions.map((a) => <button key={a.name} type="button" aria-label={a.label} onClick={a.onPress}>{a.name}</button>)}
     </div>

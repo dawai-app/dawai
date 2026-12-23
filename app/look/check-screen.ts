@@ -81,7 +81,8 @@ async function readable(page: Page) {
   });
 }
 
-/** Everything that can be pressed is at least 24 px each way, and nothing is pressable by mouse alone. */
+/** Everything that can be pressed is at least 24 px each way, and nothing is pressable by mouse alone. Only what has
+ *  `data-passing` may be: it goes by itself, and pressing it does no more than that, sooner. By keyboard it's in nobody's way. */
 async function pressable(page: Page) {
   return page.evaluate((PRESSABLE) => {
     const found: string[] = [], shown = (e: Element) => e.checkVisibility({ visibilityProperty: true });
@@ -95,7 +96,7 @@ async function pressable(page: Page) {
       const props = (e as unknown as Record<string, Record<string, unknown>>)[Object.keys(e).find((k) => k.startsWith("__reactProps$")) ?? ""];
       const hand = getComputedStyle(e).cursor === "pointer" && getComputedStyle(e.parentElement!).cursor !== "pointer";
       const pressed = hand || e.onclick || props?.onClick || props?.onPointerDown || props?.onMouseDown;
-      if (pressed && shown(e) && !e.closest(PRESSABLE + ", label") && !e.querySelector(PRESSABLE)) found.push(`Only the mouse can press: ${e.outerHTML.slice(0, 140)}`);
+      if (pressed && shown(e) && !e.matches("[data-passing]") && !e.closest(PRESSABLE + ", label") && !e.querySelector(PRESSABLE)) found.push(`Only the mouse can press: ${e.outerHTML.slice(0, 140)}`);
     }
     return found;
   }, PRESSABLE);
