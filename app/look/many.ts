@@ -12,8 +12,8 @@ export interface Run { notes: Note[]; from: number; until: number; every: number
 /** Where the first time through starts, which can be before the run does. Its edges cut what comes too early. */
 const start = (r: Run) => r.from - (r.into ?? 0);
 
-/** What to draw. `tallest`: how high a note gets at most, in pixels, 12 without it. `edge`: pixels left empty at both ends of each run. Keep `runs` the same array until something in it
- *  changes: that's how it's known. */
+/** What to draw. `tallest`: how high a note gets at most, in pixels, 12 without it. `edge`: pixels left empty at both ends
+ *  of each run. Keep `runs` the same array until something in it changes: that's how it's known. */
 export interface Notes { runs: readonly Run[]; area: Area; view: readonly [number, number]; edge: number; tallest?: number; note: string; lit?: { run: number; note: string } }
 
 const FEW = 4000; // in one frame: up to here drawNotes is quick enough, and the GPU is never started

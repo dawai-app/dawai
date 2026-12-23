@@ -107,7 +107,7 @@ function drawKeys(c: CanvasRenderingContext2D, w: number, h: number, top: number
     const pitch = high - i, y = i * row - top;
     c.fillStyle = black(pitch) ? colours.ground : colours.raised;
     c.fillRect(0, y + 0.5, black(pitch) ? w - 12 : w, row - 1);
-    if (pitch % 12) continue;
+    if (pitch % 12 || y < 0 || y + row > h) continue; // a name shows whole or not at all
     c.fillStyle = colours.ink;
     c.fillText(`C${pitch / 12 - 1}`, 5, y + 10.5);
   }
