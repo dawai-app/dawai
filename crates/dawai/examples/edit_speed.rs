@@ -82,7 +82,7 @@ fn edit(song: &mut Song, steps: Vec<Step>) -> Result<(), String> {
 }
 
 /// Plays it and changes this field again and again. In milliseconds: the middle one and the worst.
-fn takes(song: &Song, id: Id, field: &str, values: [f64; 2]) -> Result<[f64; 2], String> {
+fn takes(song: &Song, id: Id, field: &'static str, values: [f64; 2]) -> Result<[f64; 2], String> {
     let mut open = OpenSong::new(song.clone(), Moves::Steps);
     open.play()?;
     let mut took = vec![];
