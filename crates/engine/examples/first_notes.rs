@@ -217,7 +217,7 @@ fn pattern(notes: Vec<Played>, long: Option<f64>) -> Vec<Pattern> {
     notes.sort_by_key(|n| n.at);
     vec![Pattern {
         from: Ticks(0),
-        to: None,
+        to: Some(Ticks(BARS * 16 * STEP)),
         round: Ticks(BARS * 16 * STEP),
         into: Ticks(0),
         notes: notes.into(),
