@@ -12,8 +12,10 @@ use sound_files::SoundFile;
 use std::fs;
 use std::ops::ControlFlow;
 use std::path::PathBuf;
+use std::sync::mpsc::channel;
+use std::time::Duration;
 use time::Ticks;
-use tools::{Call, edit, look, undo};
+use tools::{Call, Dawai, Listens, ToHear, edit, look, undo};
 
 const BAR: i64 = 4 * 960;
 
@@ -461,6 +463,28 @@ fn each_refusal_says_what_to_do_instead() {
 }
 
 /// A song that nobody saves has nowhere to put one.
+/// The song's thread asks for the render and goes on at once, however long it takes.
+#[test]
+fn recording_does_not_hold_up_the_song() {
+    let mut desk = Desk::new();
+    let ((go, waits), (tell, told)) = (channel(), channel());
+    let bars = ToHear::Arriving {
+        from: Ticks(0),
+        to: Ticks(BAR),
+        tracks: vec![desk.id(Kind::Track, "Bass")],
+    };
+    let listens: Listens = Box::new(move |sound| {
+        assert!(sound.is_ok());
+        let _ = waits.recv_timeout(Duration::from_secs(3)); // held up, but not for ever if this fails
+        tell.send(()).unwrap();
+    });
+    Dawai::render(&mut desk.song, bars, listens).unwrap();
+    desk.does(json!([{"set": {"bass.level": "-6 dB"}}]));
+    assert!(told.try_recv().is_err(), "it was waited for");
+    go.send(()).unwrap();
+    told.recv_timeout(Duration::from_secs(20)).unwrap();
+}
+
 #[test]
 fn without_a_folder_it_is_refused() {
     let song = song::Song::new(translator::nodes());
