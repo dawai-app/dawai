@@ -56,6 +56,13 @@ test("it shows the song that's in dawai, and what's done there gets to dawai", a
   assert.deepEqual(faults, []);
 });
 
+test("it's dark before anything has loaded", async () => {
+  const { page } = await open();
+  await page.getByRole("button", { name: "Play", exact: true }).waitFor();
+  const [html, body] = await page.evaluate(() => [document.documentElement, document.body].map((e) => getComputedStyle(e).backgroundColor));
+  assert.equal(html, body);
+});
+
 test("opened again, or loaded again: the same song, still playing", async () => {
   const { page, faults, pretend } = await open();
   await page.getByRole("button", { name: "Play", exact: true }).click();
@@ -91,7 +98,7 @@ test("the window's title is the song's name, as it is now", async () => {
 test("dawai isn't there: nothing at first, then that it's opening, then that it can't be reached. Once it's there, the song", async () => {
   const { page, here, faults } = await open({ there: false });
   await page.getByRole("alert").getByText("Opening your song…").waitFor();
-  await page.getByRole("alert").getByText("This window keeps trying. If it stays like this, close it and start dawai again.").waitFor({ timeout: 15_000 });
+  await page.getByRole("alert").getByText("This window keeps trying. If it stays like this, stop dawai and start it again. To quit dawai, press Control C in the Terminal window you started it from.").waitFor({ timeout: 15_000 });
   assert.equal(await page.title(), "dawai");
   here.there = true;
   await page.getByRole("button", { name: "Play", exact: true }).waitFor();

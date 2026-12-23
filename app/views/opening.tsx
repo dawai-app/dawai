@@ -8,12 +8,12 @@ export function Opening({ name, done, text }: { name: string; done?: number; tex
 }
 
 /** dawai hasn't sent a song yet. That takes less than a blink, so at first there's nothing to see. `slow`: dawai is there, and `away`: it
- *  isn't, so something is wrong. */
-export const Reaching = ({ now }: { now: "opening" | "slow" | "away" }) => (
+ *  isn't, so something is wrong. `quit`: how, in this window. */
+export const Reaching = ({ now, quit }: { now: "opening" | "slow" | "away"; quit?: string }) => (
   <main className="no-song">
     {now === "opening" && <Blank key={now} aloud title="Opening your song…" />}
     {now === "slow" && <Blank key={now} aloud title="dawai is taking longer than usual">This window keeps trying.</Blank>}
-    {now === "away" && <Blank key={now} aloud title="Can’t reach dawai">This window keeps trying. If it stays like this, close it and start dawai again.</Blank>}
+    {now === "away" && <Blank key={now} aloud title="Can’t reach dawai">This window keeps trying. If it stays like this, stop dawai and start it again. {quit}</Blank>}
   </main>
 );
 
