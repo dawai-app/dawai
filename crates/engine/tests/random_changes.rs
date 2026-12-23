@@ -80,7 +80,7 @@ fn build(notes: &[Note], x: f32, more: usize, idle: usize, later: bool) -> (Plan
         let late = w.node("test_later", &[]);
         let follow = w.node("test_follow", &[]);
         w.chain(&[probe, late, follow]);
-        w.cable(follow, holds, Goes::Setting("release", 0.0));
+        w.cable(follow, holds, Goes::Setting("release", 1.001));
     }
     (w.plan(tempo(120.0), mix), probe)
 }

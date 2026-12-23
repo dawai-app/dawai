@@ -374,3 +374,16 @@ fn a_box_that_is_switched_off_and_on_does_not_push_out_one_that_rings() {
     let heard = play_on(on.clone(), START, &asks, 20_000);
     assert_eq!(heard[19_000], [19_001.0, 1.0]);
 }
+
+#[test]
+fn a_patch_that_rings_plays_nothing_new_when_yet_another_plan_comes() {
+    // The first box rings from the first change on. A note begins in the block with the second one, right before it.
+    let notes = [note(0, 2_000, 60, 100), note(560, 1_000, 62, 100)];
+    let asks = [
+        change(9_000, build(&[], &notes, 1), When::At(10_000)),
+        change(13_000, build(&[], &notes, 2), When::At(14_007)),
+    ];
+    let heard = play_on(build(&[], &notes, 0), START, &asks, 16_000);
+    assert_eq!(heard[13_900][1], 1.0);
+    assert_eq!(heard[15_000][1], 2.0);
+}

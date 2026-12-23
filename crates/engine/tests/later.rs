@@ -14,13 +14,13 @@ const START: Start = Start {
 /// right before that.
 const LATE: usize = 144;
 
-/// A sound that comes late and moves a setting of the node by nothing. So all it does is make the node late.
-fn delays(w: &mut Write, to: NodeId, setting: &'static str) {
+/// A sound that comes late and moves a setting of the node by next to nothing. So all it does is make the node late.
+fn delays(w: &mut Write, to: NodeId, setting: &'static str, amount: f32) {
     let tone = w.node("test_tone", &[]);
     let late = w.node("test_late", &[]);
     let follow = w.node("test_follow", &[]);
     w.chain(&[tone, late, follow]);
-    w.cable(follow, to, Goes::Setting(setting, 0.0));
+    w.cable(follow, to, Goes::Setting(setting, amount));
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -43,8 +43,8 @@ fn in_a_box(notes: &[Note], moves: Moves) -> Plan {
     w.track();
     match moves {
         Moves::Nothing => {}
-        Moves::TheBox => delays(&mut w, holds, "release"),
-        Moves::WhatIsInIt => delays(&mut w, level, "level"),
+        Moves::TheBox => delays(&mut w, holds, "release", 1.001),
+        Moves::WhatIsInIt => delays(&mut w, level, "level", 0.0),
     }
     w.plan(tempo(120.0), out)
 }
@@ -87,10 +87,10 @@ fn outside(notes: &[Note], late: bool) -> Plan {
     w.plan(tempo(120.0), told)
 }
 
-/// On which samples a block starts in which a note begins.
+/// On which samples a block starts in which a note begins. At the start of the song it adds 4.
 fn begins(heard: &[[f32; 2]]) -> Vec<usize> {
     let blocks = (0..heard.len()).step_by(kit::BLOCK);
-    blocks.filter(|&i| heard[i][1] >= 2.0).collect()
+    blocks.filter(|&i| heard[i][1] % 4.0 >= 2.0).collect()
 }
 
 #[test]
@@ -117,13 +117,20 @@ fn a_node_outside_a_box_hears_each_note_once_when_it_gets_later_or_earlier() {
 
 #[test]
 fn a_step_that_was_seen_coming_comes_on_time_when_its_node_gets_later_or_earlier() {
-    // The step is on sample 10_275, a few blocks after the moment.
+    // The step is on sample 10_275, a few blocks after the moment. The same cable moves the setting all along, so nothing
+    // about the setting itself changes. Only what comes before the cable gets later.
     let build = |late: bool| {
         let mut w = Write::default();
         let step = curve(&[(0, 300.0), (411, 900.0)], Then::Hold);
         let probe = w.node("test_hz", &[("x", step)]);
+        let quiet = w.node("test_hz", &[("x", Set::Still(500.0))]);
+        let follow = w.node("test_follow", &[]);
+        w.cable(follow, probe, Goes::Setting("x", 0.0));
         if late {
-            delays(&mut w, probe, "x");
+            let slow = w.node("test_late", &[]);
+            w.chain(&[quiet, slow, follow]);
+        } else {
+            w.chain(&[quiet, follow]);
         }
         w.plan(tempo(120.0), probe)
     };

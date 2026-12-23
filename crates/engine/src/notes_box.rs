@@ -57,6 +57,8 @@ pub(crate) struct NotesBox {
     beside: Vec<usize>,
     /// It isn't in the plan any more, or has another patch there. New notes only end the ones it has.
     leaves: bool,
+    /// It had left already in the plan before.
+    left: bool,
     /// The ticks of the block's notes that choke others, in order, and which groups they choke.
     ticks: Vec<(Ticks, u32)>,
 }
@@ -161,6 +163,7 @@ impl NotesBox {
             keys: parts.keys,
             ticks: parts.ticks,
             leaves: parts.rings,
+            left: false,
             beside: parts.beside,
         })
     }
@@ -233,7 +236,7 @@ impl NotesBox {
     /// more. What sets its settings changes later, with [`NotesBox::turn`].
     pub fn go_on_as(&mut self, parts: &mut Parts, tempo: bool) {
         self.place = parts.place;
-        self.leaves = parts.rings;
+        self.left = std::mem::replace(&mut self.leaves, parts.rings);
         self.keys = parts.keys;
         std::mem::swap(&mut self.beside, &mut parts.beside);
         std::mem::swap(&mut self.ticks, &mut parts.ticks);
@@ -298,7 +301,7 @@ impl NotesBox {
         let mut rules = self.own.rules(settings, around.rate);
         // A knob can ask for more than there's room for, until the plan with more room comes.
         rules.voices = rules.voices.min(self.voices.all.len() - SPARE);
-        let leaves = self.leaves;
+        let (leaves, left) = (self.leaves, self.left);
         let (voices, song) = (&mut self.voices, (place.beat, place.each));
         let (keys, beside) = (&self.keys, &self.beside);
         let rate = around.rate.0 as f64;
@@ -336,7 +339,9 @@ impl NotesBox {
             }
             match &event {
                 // Another box plays it. In Mono and Legato it ends what sounds here.
-                Event::Begins(begins) if leaves && begins.new => voices.make_way(begins, &rules),
+                Event::Begins(begins) if left || leaves && begins.new => {
+                    voices.make_way(begins, &rules)
+                }
                 _ => voices.take(event, &rules, song),
             }
         });

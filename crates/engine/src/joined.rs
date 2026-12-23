@@ -166,8 +166,8 @@ impl Described {
             // A box that goes on has its nodes where they were.
             node.holds.sort_by_key(|node| place(node));
         }
-        let mut nodes = Nodes::new(tracks);
-        let mut was: Vec<_> = nodes.all.iter().map(place).collect();
+        let nodes = Nodes::new(tracks);
+        let was: Vec<_> = nodes.all.iter().map(place).collect();
         let mut each: Vec<Known> = Vec::with_capacity(nodes.all.len());
         for (i, was) in was.iter().enumerate() {
             let known = match (was, nodes.boxes[i]) {
