@@ -1,0 +1,14 @@
+Write, add or take out the notes of a clip
+also: melody chords pattern rhythm velocity pitch
+
+Notes that start together are a chord. This replaces what's in bar 1 and leaves the rest:
+
+{"notes": "bass/Answer", "bars": "1", "are": "1|1 C2 1.5 v100\n1|3 Eb2 .5 v80\n1|3 G2 .5 v80"}
+
+A note with a start and pitch that's there already only gets the new length and velocity:
+
+{"notes": "bass/Answer", "also": "1|1 C2 1 v90\n2|4.5 C3 .5 v70"}
+
+To take one out, its start and pitch are enough:
+
+{"notes": "bass/Answer", "without": "2|4.5 C3"}

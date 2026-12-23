@@ -1,0 +1,14 @@
+Draw how a setting changes along the song
+also: automate automation over time fade in out rise ramp slowly gradually build
+
+A track's level and pan can have one too, and so can a macro:
+
+{"curve": "bass.level", "are": "1|1 -40 dB\n5|1 -6 dB"}
+
+For a jump, put `hold` on the point before it:
+
+{"curve": "bass.level", "are": "1|1 -12 dB hold\n5|1 -6 dB"}
+
+While a setting has a curve, that decides what's heard, and not what you `set`. This takes the curve away:
+
+{"curve": "bass.level", "are": ""}
