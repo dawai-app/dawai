@@ -368,10 +368,16 @@ fn it_howls_within_limits_and_comes_back_in_full() {
 fn it_never_sticks_at_one_value() {
     let delay = Try::node("delay")
         .set("feedback", 120.0)
-        .then(2.0, "feedback", 90.0)
+        .then(4.0, "feedback", 90.0)
         .wave(|t| if t < 1.0 { 1.0 } else { 0.0 });
-    let sound = hear(&delay, 3.5);
-    let left = loudest(&sound[3 * RATE as usize..]);
+    let sound = hear(&delay, 4.5);
+    let second = RATE as usize;
+    // While it howls it goes as far down as up, so it can be heard.
+    let howl = &sound[second * 3 / 2..second * 2];
+    let middle = howl.iter().sum::<f32>() / howl.len() as f32;
+    let most = loudest(howl);
+    assert!(middle.abs() < 0.1 * most, "it's {most}, around {middle}");
+    let left = loudest(&sound[4 * second..]);
     assert!(left < 1e-3, "it stays at {left}");
 }
 
