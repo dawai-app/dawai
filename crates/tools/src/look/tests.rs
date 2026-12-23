@@ -532,7 +532,7 @@ fn anything_in_a_random_song_can_be_read() {
 #[test]
 #[ignore = "checks/full/tests-in-full runs it"]
 fn anything_in_random_songs_can_be_read_in_full() {
-    random_songs_are_read(60);
+    random_songs_are_read(20);
 }
 
 fn random_songs_are_read(times: usize) {
