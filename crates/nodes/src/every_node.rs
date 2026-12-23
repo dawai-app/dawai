@@ -73,6 +73,7 @@ rules! {
     its_description_is_right
     every_setting_matters
     everything_in_its_list_matters
+    every_entry_in_its_list_matters
     what_can_be_moved_moves
     every_input_matters
     what_it_shows_changes
@@ -82,4 +83,5 @@ rules! {
     one_note_never_changes_another
     one_voice_sounds_like_one_of_eight
     a_control_that_moves_by_itself_has_a_depth
+    it_sounds_the_same_at_another_rate
 }

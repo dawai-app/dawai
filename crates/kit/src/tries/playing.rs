@@ -6,18 +6,27 @@ use crate::{Audio, BLOCK, Clock, CountMemory, Io, Note, Sound, Stereo, TAU, Valu
 use std::array::from_fn;
 use std::sync::OnceLock;
 
-/// What every `Sample` is set to: one second of a 220 Hz tone that fades out, called an A3.
-fn test_recording() -> &'static Audio {
-    static MADE: OnceLock<Audio> = OnceLock::new();
-    MADE.get_or_init(|| {
-        let sample =
-            |i: usize| (i as f32 / 48_000.0 * 220.0 * TAU).sin() * (1.0 - i as f32 / 48_000.0);
+/// What every `Sample` is set to: one second of a 220 Hz tone that fades out, called an A3. It has 48,000 samples when
+/// the node runs at that rate, and 32,000 at any other, so that neither rate can be mistaken for the other.
+fn test_recording(rate: f64) -> &'static Audio {
+    static USUAL: OnceLock<Audio> = OnceLock::new();
+    static OTHER: OnceLock<Audio> = OnceLock::new();
+    let (made, samples) = if rate == RATE {
+        (&USUAL, 48_000)
+    } else {
+        (&OTHER, 32_000)
+    };
+    made.get_or_init(|| {
+        let sample = |i: usize| {
+            let t = i as f32 / samples as f32;
+            (t * 220.0 * TAU).sin() * (1.0 - t)
+        };
         Audio {
-            rate: 48_000.0,
+            rate: samples as f32,
             root: 57.0,
             beats: None,
             loops: None,
-            sound: (0..48_000).map(|i| [sample(i); 2]).collect(),
+            sound: (0..samples).map(|i| [sample(i); 2]).collect(),
         }
     })
 }
@@ -58,7 +67,7 @@ struct Moved<const V: usize> {
 
 impl<'t> Playing<'t> {
     pub fn new(of: &'t Try) -> Self {
-        let each = of.bpm / 60.0 / RATE;
+        let each = of.bpm / 60.0 / of.rate;
         Playing {
             of,
             each,
@@ -186,7 +195,7 @@ impl<'t> Playing<'t> {
         let setting = &self.of.def.settings[place];
         let moves = self.of.moves.iter().filter(|m| m.0 == place);
         let by = moves
-            .map(|(_, amount, f)| amount * f(sample as f64 / RATE))
+            .map(|(_, amount, f)| amount * f(sample as f64 / self.of.rate))
             .sum();
         let mine = setting.moved(set, Wide([by])).0[0];
         let far = if mine > setting.lowest {
@@ -267,14 +276,14 @@ impl<'t> Playing<'t> {
     fn recording(&self, setting: &Setting) -> Option<&'static Audio> {
         let there =
             setting.unit == Unit::Sample && !self.of.without.iter().any(|id| id == setting.id);
-        there.then(test_recording)
+        there.then(|| test_recording(self.of.rate))
     }
 
     /// The others are quieter, once they've started.
     fn sound<const V: usize>(&self, block: &Block<V>, wave: &Wave) -> Sound<V> {
         let loud = self.split(block.first, 1.0, |_| 0.3);
         from_fn(|i| {
-            let [left, right] = wave((block.first + i as i64) as f64 / RATE);
+            let [left, right] = wave((block.first + i as i64) as f64 / self.of.rate);
             Stereo {
                 left: loud * left,
                 right: loud * right,
@@ -296,7 +305,8 @@ impl<'t> Playing<'t> {
         io.jumped = block.first == 0 && !self.of.in_box();
         // By note, as the engine does, and not by which of the eight voices plays it.
         let note = self.split::<V>(block.first, 0.0, |v| v as f32 + 1.0).0;
-        io.seed(note.map(|note| mix(note as u32, (block.first / BLOCK as i64) as u32)));
+        let other = if self.of.other_random { 1000 } else { 0 };
+        io.seed(note.map(|note| mix(note as u32 + other, (block.first / BLOCK as i64) as u32)));
         if let Some((key, long)) = self.of.note {
             let age = self
                 .starts::<V>()

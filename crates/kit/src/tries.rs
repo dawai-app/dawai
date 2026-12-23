@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 mod playing;
 
-/// Samples in a second.
+/// Samples in a second, unless a test says otherwise.
 const RATE: f64 = 48_000.0;
 
 /// Left and right at a time in seconds.
@@ -44,6 +44,10 @@ pub struct Try {
     alone: bool,
     from: f64,
     bpm: f64,
+    /// Samples in a second.
+    rate: f64,
+    /// Whether its random numbers are others than usual.
+    other_random: bool,
 }
 
 /// What came out: one of each for every sample.
@@ -110,6 +114,8 @@ impl Try {
             alone: false,
             from: 0.0,
             bpm: 120.0,
+            rate: RATE,
+            other_random: false,
         };
         for (id, value) in def.test_with {
             new = new.set(id, value());
@@ -298,6 +304,23 @@ impl Try {
         }
     }
 
+    /// Runs it at this many samples a second. It's 48,000 otherwise. The test recording then has another rate too, so a
+    /// node can't take that one for granted either.
+    pub fn rate(&self, rate: f64) -> Self {
+        Try {
+            rate,
+            ..self.clone()
+        }
+    }
+
+    /// Gives it other random numbers, as another note would get, with all else the same.
+    pub fn other_random(&self) -> Self {
+        Try {
+            other_random: true,
+            ..self.clone()
+        }
+    }
+
     /// The voice has just played another note for this many beats, with other settings, and was cleared.
     pub fn reused(&self, beats: f64) -> Self {
         Try {
@@ -331,7 +354,7 @@ impl Try {
     /// Plays this many beats.
     #[track_caller]
     pub fn play(&self, beats: f64) -> Heard {
-        let rate = SampleRate(RATE as f32);
+        let rate = SampleRate(self.rate as f32);
         match self.def.eight {
             Some(eight) if !self.alone => self.play_on(&mut *eight(rate), beats),
             _ => self.play_on(&mut *(self.def.one)(rate), beats),

@@ -4,6 +4,8 @@ use kit::describe::{Def, Gives, Input, Moves, Runs, Unit, nodes};
 use kit::*;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
+mod rates;
+
 pub type Rule = fn(&Def);
 
 /// Every rule, with a name that says what it asks.
@@ -13,6 +15,10 @@ pub const RULES: &[(&str, Rule)] = &[
     (
         "everything_in_its_list_matters",
         everything_in_its_list_matters,
+    ),
+    (
+        "every_entry_in_its_list_matters",
+        every_entry_in_its_list_matters,
     ),
     ("what_can_be_moved_moves", what_can_be_moved_moves),
     ("every_input_matters", every_input_matters),
@@ -34,6 +40,10 @@ pub const RULES: &[(&str, Rule)] = &[
     (
         "a_control_that_moves_by_itself_has_a_depth",
         a_control_that_moves_by_itself_has_a_depth,
+    ),
+    (
+        "it_sounds_the_same_at_another_rate",
+        rates::it_sounds_the_same_at_another_rate,
     ),
 ];
 
@@ -221,6 +231,35 @@ fn everything_in_its_list_matters(def: &Def) {
         "{} does nothing",
         list.id
     );
+}
+
+/// Takes each of three entries away in turn, to hear whether it's missed. Which entries sound may depend on what's in
+/// them, as when each is for some of the notes. So the two that stay are as different from it as they can be, in one
+/// value at a time, until it's missed.
+fn every_entry_in_its_list_matters(def: &Def) {
+    let Some(list) = &def.list else { return };
+    let empty = base(def).no_entries().note(60.0, 1.0);
+    let mut others = vec![];
+    for s in list.each {
+        if !matches!(s.unit, Unit::Text | Unit::Sample) {
+            others.extend([[(s.id, s.lowest)], [(s.id, s.highest)]]);
+        }
+    }
+    for (place, name) in ["first", "second", "third"].into_iter().enumerate() {
+        let missed = |other: &[(&str, f32)]| {
+            let mut with = empty.clone();
+            for i in 0..3 {
+                with = with.entry(if i == place { &[] } else { other });
+            }
+            let without = empty.entry(other).entry(other);
+            differ(&play(&with, 2.0), &play(&without, 2.0))
+        };
+        assert!(
+            missed(&[]) || others.iter().any(|other| missed(other)),
+            "with three entries in {}, the {name} does nothing",
+            list.id
+        );
+    }
 }
 
 fn what_can_be_moved_moves(def: &Def) {

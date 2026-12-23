@@ -25,6 +25,7 @@ macro_rules! test_node {
                 rate: SampleRate,
                 kept: Wide<V>,
                 line: Vec<Stereo<V>>,
+                room: Vec<Stereo<V>>,
                 at: usize,
             }
 
@@ -32,7 +33,7 @@ macro_rules! test_node {
                 type Settings<'a> = Settings<'a, V>;
 
                 fn new(rate: SampleRate) -> Self {
-                    State { rate, kept: Wide::ZERO, line: vec![Stereo::SILENCE; rate.samples(1.0)], at: 0 }
+                    State { rate, kept: Wide::ZERO, line: vec![Stereo::SILENCE; rate.samples(1.0)], room: vec![Stereo::SILENCE; rate.samples(50.0) * 4], at: 0 }
                 }
 
                 #[allow(unused_variables)]
@@ -88,11 +89,11 @@ test_node!(everything: {
         let mut own = (me.kept * TAU * edge).sin() * set.times.at(i) + io.random() * set.rough.at(i) / 100.0;
         own = own * io.note.velocity * io.note.held.pick(1.0, 0.5) * io.note.number.above(set.key.at(i)).pick(2.0, 1.0);
         if let Some(tape) = set.tape {
-            own += tape.sound[i][0] * 4.0;
+            own += self::tape(io, i, tape, me.rate.0) * 4.0;
         }
         for drum in set.drums.iter().filter(|drum| !drum.muted && drum.name == "Test") {
             let bright = if drum.tone == Tone::Bright { 2.0 } else { 1.0 };
-            let loud = drum.sample.map_or(0.0, |a| a.sound[i][0]) * drum.level * (1.0 + drum.trim / 48.0) * bright;
+            let loud = drum.sample.map_or(Wide::ZERO, |sample| self::tape(io, i, sample, me.rate.0)) * drum.level * (1.0 + drum.trim / 48.0) * bright;
             own += io.note.number.above(drum.lowest).pick(loud, 0.0) * 4.0;
         }
         let came_in = io.sound[i] * io.trigger.map_or(Wide::ONE, |t| t[i].loudest() * 0.5);
@@ -150,6 +151,8 @@ faulty! {
     one_note_never_changes_another: "crowd" says "one note changes how another sounds";
     one_voice_sounds_like_one_of_eight: "lonely" says "one voice by itself";
     a_control_that_moves_by_itself_has_a_depth: "restless" says "needs a `depth`";
+    every_entry_in_its_list_matters: "first_only" says "with three entries in parts, the second does nothing";
+    it_sounds_the_same_at_another_rate: "filters_at_48k" says "it sounds different at another sample rate";
 }
 
 kit::choices!(Kind: One, Two);
@@ -217,6 +220,224 @@ test_node!(lonely: {
 test_node!(restless: {
     id: "restless", name: "Restless", about: "Moves with no depth.", takes: [], gives: Control, settings: {}
 } |me, set, io| { io.control = io.song.turn(Wide::ONE); });
+
+test_node!(first_only: {
+    id: "first_only", name: "First", about: "Looks only at the first entry.", takes: [], gives: Sound, settings: {},
+    list parts: "Its parts." { level: Percent(0.0..100.0) = 50.0, "How loud it is."; }
+} |me, set, io| { io.sound = [Stereo::both(Wide::all(set.parts.iter().next().map_or(0.0, |part| part.level / 100.0))); BLOCK]; });
+
+/// The same node twice: one that works everything out from the rate it's given, and one with 48,000 written into it.
+macro_rules! right_and_wrong {
+    ($right:ident $right_id:literal, $wrong:ident $wrong_id:literal: { $($rest:tt)* } |$me:ident, $set:ident, $io:ident, $rate:ident| $run:block) => {
+        test_node!($right: { id: $right_id, name: "Right", about: "Goes by the rate it's given.", $($rest)* } |$me, $set, $io| {
+            let $rate = $me.rate;
+            $run
+        });
+        test_node!($wrong: { id: $wrong_id, name: "Wrong", about: "Has a rate written into it.", $($rest)* } |$me, $set, $io| {
+            let $rate = SampleRate(48_000.0);
+            $run
+        });
+    };
+}
+
+right_and_wrong!(filters "filters", filters_at_48k "filters_at_48k": {
+    takes: [sound], gives: Sound,
+    settings: { cutoff: Hz(20.0..20000.0) = 1000.0, "What's higher than this is taken away."; }
+} |me, set, io, rate| {
+    for i in 0..BLOCK {
+        let g = (set.cutoff.at(i) / rate.0).min(0.49).map(|x| (x * PI).tan());
+        let [a, b] = [me.line[0], me.line[1]];
+        io.sound[i] = io.sound[i].each(|side, x| {
+            let [a, b] = [[a.left, a.right][side], [b.left, b.right][side]];
+            let high = (x - (g + 1.4) * a - b) * (1.0 / (g * (g + 1.4) + 1.0));
+            let band = g * high + a;
+            let low = g * band + b;
+            let keep = |line: &mut Stereo<V>, x| if side == 0 { line.left = x } else { line.right = x };
+            keep(&mut me.line[0], g * high + band);
+            keep(&mut me.line[1], g * band + low);
+            low
+        });
+    }
+});
+
+right_and_wrong!(counts_time "counts_time", counts_time_at_48k "counts_time_at_48k": {
+    takes: [sound], gives: Sound,
+    settings: { long: Ms(5.0..2000.0) = 100.0, "How long it lets the sound through."; }
+} |me, set, io, rate| {
+    for x in &mut io.sound {
+        me.kept += 1.0;
+        *x = *x * me.kept.below(set.long.end() * rate.0 / 1000.0).pick(1.0, 0.0);
+    }
+});
+
+right_and_wrong!(sings "sings", sings_at_48k "sings_at_48k": {
+    takes: [notes], gives: Sound, settings: {}
+} |me, set, io, rate| {
+    for i in 0..BLOCK {
+        me.kept = (me.kept + io.note.pitch.at(i).map(|key| 440.0 * ((key - 69.0) / 12.0).exp2()) / rate.0).fract();
+        io.sound[i] = Stereo::both((me.kept * 2.0 - 1.0) * io.note.held.pick(0.3, 0.0));
+    }
+});
+
+right_and_wrong!(hisses "hisses", hisses_at_48k "hisses_at_48k": {
+    takes: [notes], gives: Sound,
+    settings: { fall: Ms(5.0..2000.0) = 100.0, "How quickly the noise dies away."; }
+} |me, set, io, rate| {
+    let fall = rate.glide(set.fall.end());
+    me.kept = io.started.pick(1.0, me.kept);
+    for i in 0..BLOCK {
+        me.kept = me.kept - me.kept * fall;
+        io.sound[i] = Stereo::both(io.random() * me.kept);
+    }
+});
+
+right_and_wrong!(rises "rises", rises_at_48k "rises_at_48k": {
+    takes: [notes], gives: Control(fast),
+    settings: { rise: Ms(5.0..2000.0) = 100.0, "How long it takes to rise."; }
+} |me, set, io, rate| {
+    for x in &mut io.controls {
+        me.kept = (me.kept + 1000.0 / (set.rise.end() * rate.0)).min(1.0);
+        *x = me.kept;
+    }
+});
+
+right_and_wrong!(watches "watches", watches_at_48k "watches_at_48k": {
+    takes: [sound], gives: Sound, settings: {},
+    shows: { heard: Percent(0.0..100.0), "How loud it's been."; }
+} |me, set, io, rate| {
+    let speed = rate.glide(Wide::all(150.0));
+    for x in &io.sound {
+        me.kept = me.kept + (x.loudest() * 200.0 - me.kept) * speed;
+    }
+    io.show(Shows::heard, me.kept);
+});
+
+right_and_wrong!(gives_up "gives_up", gives_up_at_48k "gives_up_at_48k": {
+    takes: [notes], gives: Sound, settings: {}
+} |me, set, io, rate| {
+    me.kept += BLOCK as f32;
+    io.finished = me.kept.above(rate.0 * 0.3);
+});
+
+right_and_wrong!(rings "rings", rings_at_48k "rings_at_48k": {
+    takes: [sound], gives: Sound, settings: {}
+} |me, set, io, rate| {
+    // Four echoes that feed each other, as in a small room.
+    let long = [29.7, 37.1, 41.1, 43.7].map(|ms| rate.samples(ms));
+    for x in &mut io.sound {
+        let mut all = Stereo::SILENCE;
+        for (i, long) in long.into_iter().enumerate() {
+            let from = me.at * 4 + i;
+            let late = me.room[(from + me.room.len() - long * 4) % me.room.len()];
+            me.room[from] = *x * 0.25 + late * 0.8;
+            all = all + late;
+        }
+        me.at = (me.at + 1) % (me.room.len() / 4);
+        *x = *x * 0.5 + all * 0.25;
+    }
+});
+
+/// Plays the recording from the start of the note.
+fn tape<const V: usize>(io: &kit::Io<V>, i: usize, tape: &kit::Audio, rate: f32) -> kit::Wide<V> {
+    kit::Wide(io.age.beat.map(|beat| {
+        let sample = (beat / io.age.each).round() + i as f64;
+        let place = sample * (tape.rate / rate) as f64;
+        tape.sound.get(place as usize).map_or(0.0, |x| x[0])
+    }))
+}
+
+right_and_wrong!(plays "plays", plays_at_48k "plays_at_48k": {
+    takes: [notes], gives: Sound, settings: { sound: Sample = (), "What it plays."; }
+} |me, set, io, rate| {
+    let Some(sound) = set.sound else { return };
+    for i in 0..BLOCK {
+        io.sound[i] = Stereo::both(tape(io, i, sound, rate.0));
+    }
+});
+
+test_node!(plays_a_48k_recording: {
+    id: "plays_a_48k_recording", name: "Tape", about: "Takes every recording to be at 48,000.", takes: [notes], gives: Sound,
+    settings: { sound: Sample = (), "What it plays."; }
+} |me, set, io| {
+    let Some(sound) = set.sound else { return };
+    for i in 0..BLOCK {
+        io.sound[i] = Stereo::both(tape(io, i, sound, me.rate.0 * sound.rate / 48_000.0));
+    }
+});
+
+test_node!(fades_by_the_sample: {
+    id: "fades_by_the_sample", name: "Fade", about: "A little less at every sample, whatever the rate.", takes: [sound], gives: Sound,
+    settings: { shut: Switch = false, "Whether it's silent."; }
+} |me, set, io| {
+    for i in 0..BLOCK {
+        let to = if set.shut.at(i) { 1.0 } else { 0.0 };
+        me.kept = me.kept + (to - me.kept) * 0.004; // 5 ms at 48,000
+        io.sound[i] = io.sound[i] * (1.0 - me.kept);
+    }
+});
+
+// Plays the first entry whose lowest note is under the one that's played, as a sampler does.
+test_node!(picks: {
+    id: "picks", name: "Picks", about: "Plays one entry, chosen by the note.", takes: [notes], gives: Sound, settings: {},
+    list parts: "Its parts." {
+        lowest: Pitch(0.0..127.0) = 0.0, "The lowest note that plays it.";
+        level: Percent(0.0..100.0) = 50.0, "How loud it is.";
+    }
+} |me, set, io| {
+    let level = io.note.number.map(|note| set.parts.iter().find(|part| part.lowest <= note).map_or(0.0, |part| part.level));
+    io.sound = [Stereo::both(level / 100.0); BLOCK];
+});
+
+#[test]
+fn a_node_that_goes_by_its_rate_is_left_alone() {
+    let ids = [
+        "filters",
+        "counts_time",
+        "sings",
+        "hisses",
+        "rises",
+        "watches",
+        "gives_up",
+        "rings",
+        "plays",
+    ];
+    for (rule, id) in ids
+        .map(|id| ("it_sounds_the_same_at_another_rate", id))
+        .into_iter()
+        .chain([("every_entry_in_its_list_matters", "picks")])
+    {
+        let rule = RULES.iter().find(|known| known.0 == rule).unwrap().1;
+        assert_eq!(broken(rule, find(id).unwrap()), None, "{id}");
+    }
+}
+
+#[test]
+fn every_way_to_have_a_rate_written_in_is_noticed() {
+    let rule = RULES
+        .iter()
+        .find(|rule| rule.0 == "it_sounds_the_same_at_another_rate")
+        .unwrap()
+        .1;
+    for (id, words) in [
+        ("counts_time_at_48k", "quieter"),
+        ("sings_at_48k", "quieter around 125 Hz"),
+        ("hisses_at_48k", "quieter"),
+        ("rises_at_48k", "it gives"),
+        ("watches_at_48k", "heard is"),
+        ("gives_up_at_48k", "finished after 0.15 s, not after 0.30 s"),
+        ("rings_at_48k", "Hz"),
+        ("plays_at_48k", "Hz"),
+        ("plays_a_48k_recording", "Hz"),
+        ("fades_by_the_sample", "when shut goes from off to on"),
+    ] {
+        let said = broken(rule, find(id).unwrap()).unwrap_or_default();
+        assert!(
+            said.contains("it sounds different at another sample rate"),
+            "{id}: {said}"
+        );
+        assert!(said.contains(words), "{id}: {said}");
+    }
+}
 
 // More ways to break some of the same rules.
 test_node!(ends_all: {
