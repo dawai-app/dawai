@@ -327,7 +327,7 @@ fn a_node_that_breaks_on_the_way_is_named() {
             dawai.plays = Ok(vec![vec![36]]);
         }
         let said = hears(&mut dawai, fields).unwrap();
-        let silent = format!("\nBass: silent. {name} broke while it played\n");
+        let silent = format!("\nBass: silent. {name} broke while this played\n");
         assert!(said.contains(&silent), "{said}");
         let once = format!("\n\n{name} broke while this played and was switched off");
         assert_eq!(said.matches(&once).count(), 1, "{said}");

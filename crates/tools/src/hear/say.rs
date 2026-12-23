@@ -105,17 +105,22 @@ pub fn left_out(name: &str) -> String {
     )
 }
 
-/// The nodes that broke on the way, or nothing.
+/// The nodes that broke on the way, or nothing. Each broke by itself: the engine looks at every node before the next one gets
+/// its sound.
 pub fn broken(broken: &[Broken]) -> String {
-    let names: Vec<String> = broken.iter().map(|one| one.name.clone()).collect();
-    let [was, it, them] = match names[..] {
-        [] => return String::new(),
-        [_] => ["was", "it", "it"],
-        _ => ["were", "them", "them one at a time"],
+    let mut names: Vec<String> = broken.iter().map(|one| one.name.clone()).collect();
+    let [was, it] = match names.len() {
+        0 => return String::new(),
+        1 => ["was", "it"],
+        _ => ["were", "them"],
     };
+    if names.len() > 3 {
+        let more = names.split_off(3).len();
+        names.push(format!("{more} more"));
+    }
     let names = few(&names);
     format!(
-        "\n\n{names} broke while this played and {was} switched off, so the numbers are without {it} from there on. Undo your last change to {it}, or take {them} out."
+        "\n\n{names} broke while this played and {was} switched off, so the numbers are without {it} from there on. If you've just changed {it}, undo that. Otherwise remove {it}."
     )
 }
 
@@ -357,11 +362,12 @@ mod tests {
         assert_eq!(broken(&[]), "");
         assert_eq!(
             broken(&[one("Bass/Filter")]),
-            "\n\nBass/Filter broke while this played and was switched off, so the numbers are without it from there on. Undo your last change to it, or take it out."
+            "\n\nBass/Filter broke while this played and was switched off, so the numbers are without it from there on. If you've just changed it, undo that. Otherwise remove it."
         );
-        assert!(broken(&[one("Bass/Filter"), one("Pads/Room")]).starts_with(
-            "\n\nBass/Filter and Pads/Room broke while this played and were switched off, "
-        ));
+        assert_eq!(
+            broken(&["A", "B", "C", "D", "E"].map(one)),
+            "\n\nA, B, C and 2 more broke while this played and were switched off, so the numbers are without them from there on. If you've just changed them, undo that. Otherwise remove them."
+        );
     }
 
     #[test]

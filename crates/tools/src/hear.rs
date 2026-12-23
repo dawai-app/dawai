@@ -396,7 +396,7 @@ fn reply(
 fn broken_on(heard: &Heard, track: Id) -> Option<String> {
     let mut broken = heard.broken.iter();
     let one = broken.find(|one| one.track == Some(track))?;
-    Some(format!("silent. {} broke while it played", one.name))
+    Some(format!("silent. {} broke while this played", one.name))
 }
 
 #[cfg(test)]
