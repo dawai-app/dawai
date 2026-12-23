@@ -6,7 +6,8 @@ use std::path::PathBuf;
 
 use crate::ports;
 
-const HOW: &str = "Start it with: dawai --data <folder> --agents-port <port> --window-port <port>. Port 0 means any free one.";
+const HOW: &str = "Start it with: dawai --data <folder> --agents-port <port> --window-port <port>. Port 0 means any free one. For tests there's also --stepped and --test-song <number>.";
+const HOW_TO_RENDER: &str = "Write: dawai render --test-song <number> --to <file.wav>.";
 
 #[derive(Debug)]
 pub struct Launch {
@@ -15,10 +16,22 @@ pub struct Launch {
     pub agents_port: u16,
     /// Where the app's window connects.
     pub window_port: u16,
+    /// The song's clock only moves when it's told to, on standard input.
+    pub stepped: bool,
+    /// Which of the built-in songs for tests to start with, and not a new song.
+    pub test_song: Option<u32>,
+}
+
+/// What to put in a file, and where. It opens no folder or port.
+#[derive(Debug)]
+pub struct Render {
+    pub test_song: u32,
+    pub to: PathBuf,
 }
 
 pub fn read(words: impl IntoIterator<Item = OsString>) -> Result<Launch, String> {
-    let (mut data, mut agents, mut window) = (None, None, None);
+    let (mut data, mut agents, mut window, mut song) = (None, None, None, None);
+    let mut stepped = false;
     let mut words = words.into_iter();
     while let Some(word) = words.next() {
         let name = word.to_string_lossy().into_owned();
@@ -26,15 +39,15 @@ pub fn read(words: impl IntoIterator<Item = OsString>) -> Result<Launch, String>
             "--data" => &mut data,
             "--agents-port" => &mut agents,
             "--window-port" => &mut window,
+            "--test-song" => &mut song,
+            "--stepped" if !stepped => {
+                stepped = true;
+                continue;
+            }
+            "--stepped" => return Err(format!("--stepped is there twice. {HOW}")),
             _ => return Err(format!("it doesn't know \"{name}\". {HOW}")),
         };
-        let value = words
-            .next()
-            .filter(|value| !value.is_empty())
-            .ok_or_else(|| format!("{name} has nothing after it. {HOW}"))?;
-        if place.replace(value).is_some() {
-            return Err(format!("{name} is there twice. {HOW}"));
-        }
+        take(place, &name, words.next(), HOW)?;
     }
     let given = |value: Option<OsString>, name: &str| {
         value.ok_or_else(|| format!("{name} is missing. {HOW}"))
@@ -51,7 +64,53 @@ pub fn read(words: impl IntoIterator<Item = OsString>) -> Result<Launch, String>
         data,
         agents_port,
         window_port,
+        stepped,
+        test_song: song.map(|value| number(value, HOW)).transpose()?,
     })
+}
+
+/// What comes after `dawai render`.
+pub fn read_render(words: impl IntoIterator<Item = OsString>) -> Result<Render, String> {
+    let (mut song, mut to) = (None, None);
+    let mut words = words.into_iter();
+    while let Some(word) = words.next() {
+        let name = word.to_string_lossy().into_owned();
+        let place = match name.as_str() {
+            "--test-song" => &mut song,
+            "--to" => &mut to,
+            _ => return Err(format!("it doesn't know \"{name}\". {HOW_TO_RENDER}")),
+        };
+        take(place, &name, words.next(), HOW_TO_RENDER)?;
+    }
+    let given = |value: Option<OsString>, name: &str| {
+        value.ok_or_else(|| format!("{name} is missing. {HOW_TO_RENDER}"))
+    };
+    Ok(Render {
+        test_song: number(given(song, "--test-song")?, HOW_TO_RENDER)?,
+        to: given(to, "--to")?.into(),
+    })
+}
+
+/// Puts what comes after a name in its place.
+fn take(
+    place: &mut Option<OsString>,
+    name: &str,
+    value: Option<OsString>,
+    how: &str,
+) -> Result<(), String> {
+    let value = value
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| format!("{name} has nothing after it. {how}"))?;
+    match place.replace(value) {
+        Some(_) => Err(format!("{name} is there twice. {how}")),
+        None => Ok(()),
+    }
+}
+
+fn number(value: OsString, how: &str) -> Result<u32, String> {
+    let value = value.to_string_lossy();
+    let wrong = |_| format!("--test-song should be a whole number, not \"{value}\". {how}");
+    value.parse().map_err(wrong)
 }
 
 fn port(name: &str, value: OsString) -> Result<u16, String> {
@@ -80,6 +139,35 @@ mod tests {
         let launch = read("--window-port 0 --data /a/b --agents-port 5001").expect("it's right");
         assert_eq!(launch.data, PathBuf::from("/a/b"));
         assert_eq!((launch.agents_port, launch.window_port), (5001, 0));
+    }
+
+    #[test]
+    fn what_is_for_tests_is_only_there_when_its_asked_for() {
+        let rest = "--data /a --agents-port 0 --window-port 0";
+        let usual = read(rest).expect("it's right");
+        assert_eq!((usual.stepped, usual.test_song), (false, None));
+        let words = format!("--stepped --test-song 7 {rest}");
+        let tests = read(&words).expect("it's right");
+        assert_eq!((tests.stepped, tests.test_song), (true, Some(7)));
+        assert_eq!(tests.data, PathBuf::from("/a"));
+    }
+
+    #[test]
+    fn it_reads_what_to_render_and_where() {
+        let read = |words: &str| read_render(words.split(' ').map(OsString::from));
+        let render = read("--to /a/b.wav --test-song 3").expect("it's right");
+        assert_eq!((render.test_song, render.to), (3, "/a/b.wav".into()));
+        for (words, says) in [
+            ("--to /a.wav", "--test-song is missing"),
+            ("--test-song 1", "--to is missing"),
+            ("--test-song 1 --to", "--to has nothing after it"),
+            ("--test-song x --to /a.wav", "should be a whole number"),
+            ("--test-song 1 --test-song 2 --to /a", "is there twice"),
+            ("--data /a --test-song 1 --to /b", "doesn't know \"--data\""),
+        ] {
+            let why = read(words).expect_err(words);
+            assert!(why.contains(says), "{words}: {why}");
+        }
     }
 
     #[test]
@@ -125,6 +213,14 @@ mod tests {
             (
                 "--data /a --agents-port 5000 --window-port 5000".into(),
                 "can't both have port 5000",
+            ),
+            (
+                format!("--data /a {rest} --stepped --stepped"),
+                "--stepped is there twice",
+            ),
+            (
+                format!("--data /a {rest} --test-song -1"),
+                "--test-song should be a whole number",
             ),
         ] {
             let why = refused(&words);
