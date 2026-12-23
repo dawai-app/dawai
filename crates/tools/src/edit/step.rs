@@ -1,10 +1,10 @@
 //! Reads one step, as an agent wrote it. What a step is comes from one word in it.
 use super::act::{Act, Change, NewClip};
-use super::add::{self, Role, role};
+use super::add;
 use super::notes::{self, How};
 use super::{Making, connect, curve, from_draft, lists, remove, slices, swap, values};
 use crate::Refusal;
-use crate::about::{few, info, shown_name, time_in, timeline};
+use crate::about::{few, info, time_in, timeline};
 use crate::look::values::Reading;
 use crate::names::{Of, Thing};
 use crate::places::{Bars, Rows, plain};
@@ -14,11 +14,12 @@ use time::Ticks;
 
 /// What there is, for refusing what there isn't.
 pub const THERE_IS: &str = "An edit can set, write notes, draw a curve, connect, disconnect, swap, and add or remove a track, a node, a macro or a clip";
-/// The first of these in a step says what it is. An `add` or a `shape` can have a `set`, so that comes after them.
+/// The first of these in a step says what it is. An `add`, a `shape` or a `swap` can have a `set`, so that comes after them.
 const WORDS: [&str; 13] = [
     "add",
     "notes",
     "shape",
+    "swap",
     "set",
     "remove",
     "curve",
@@ -27,7 +28,6 @@ const WORDS: [&str; 13] = [
     "clear",
     "copy",
     "move",
-    "swap",
     "keep",
 ];
 const NOTES: &str = "Use {\"notes\": \"bass/Answer\", \"are\": \"1|1 C2 .5 v96\"}";

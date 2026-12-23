@@ -729,7 +729,7 @@ fn a_draft_that_is_given_up_leaves_nothing() {
 /// A sample of 1,000 frames, made and cut in one edit, and a node that plays a slice of it in a setting and one in a list.
 #[test]
 fn a_sample_made_in_the_same_edit_can_be_cut_and_a_cut_takes_what_plays_the_slice() {
-    let mut desk = Desk::new();
+    let mut desk = Desk::new(nodes());
     let track = desk.track("Kit");
     let tape = desk.adds(Place::In(track), "tape", "Tape");
     let slices = |draft: &SongDraft, sample| {
@@ -785,7 +785,7 @@ fn a_sample_made_in_the_same_edit_can_be_cut_and_a_cut_takes_what_plays_the_slic
 
 #[test]
 fn a_cut_of_a_sample_that_is_not_there_is_refused_with_its_edit() {
-    let mut desk = Desk::new();
+    let mut desk = Desk::new(nodes());
     let before = desk.song.records().clone();
     let mut draft = desk.song.draft();
     // A draft looks at each step by itself. What a slice is in is looked at once the edit is whole.
