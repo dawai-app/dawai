@@ -157,6 +157,24 @@ fn a_plan_that_sets_what_the_knob_is_at_already_hurries_nothing() {
     }
 }
 
+/// Also when it's still on its way to where the knob was, and the curve is at that same value.
+#[test]
+fn a_curve_that_takes_over_from_a_moving_knob_is_on_time_at_its_next_point() {
+    let mut w = Write::default();
+    let points = [(0, 3_000.0), (468, 500.0)];
+    let node = w.node("test_hz", &[("x", curve(&points, Then::Hold))]);
+    let asks = [
+        // 32 ms apart, so it slides for as long to the second.
+        set(In::Track, false, 9_600, 1_000.0),
+        set(In::Track, false, 11_136, 3_000.0),
+        change(11_200, w.plan(tempo(120.0), node), When::Now),
+    ];
+    let heard = play_on(probe(In::Track, "test_hz", 400.0).0, START, &asks, 14_400);
+    // The point is on sample 11,700, over 10 ms after the plan.
+    let late = heard[11_700..].iter().find(|x| (x[0] - 500.0).abs() > 0.01);
+    assert_eq!(late, None);
+}
+
 #[test]
 fn after_any_moves_it_is_exactly_where_the_last_one_left_it() {
     let mut luck = Luck::of(458);

@@ -347,6 +347,10 @@ impl Moving {
             }
             self.was.0 = set;
         }
+        if self.curve().is_some() {
+            // It has to be on time at the curve's next point, whatever it slid to before.
+            long = self.long;
+        }
         if changed.movers {
             self.was.1 = by;
         }
@@ -370,8 +374,8 @@ impl Moving {
         let before = std::mem::replace(&mut self.gap, at - self.set_at);
         self.set_at = at;
         let longest = self.longest as i64;
-        // A switch's fade is always as short, and a curve has to be on time at its next point.
-        if self.gap > longest || self.of.fades() || self.curve().is_some() {
+        // A switch's fade is always as short.
+        if self.gap > longest || self.of.fades() {
             return self.long;
         }
         let gap = if before > longest {
