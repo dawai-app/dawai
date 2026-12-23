@@ -17,7 +17,10 @@ const RATE: u32 = 48_000;
 
 fn find_in(folder: &Path) -> Find {
     let folder = folder.to_path_buf();
-    Box::new(move |file| Some(folder.join(file)).filter(|path| path.exists()))
+    Box::new(move |file| match file {
+        "other.wav" => Err("This isn't the recording the song had.".into()),
+        file => Ok(Some(folder.join(file)).filter(|path| path.exists())),
+    })
 }
 
 impl Desk {
@@ -97,9 +100,10 @@ fn a_recording_arrives_and_what_cannot_be_had_says_why() {
     desk.sample("kick.wav", 1000);
     desk.sample("gone.wav", 1000);
     desk.sample("notes.wav", 1000);
+    desk.sample("other.wav", 1000);
     // The same file is read once, and an edit about something else asks for nothing.
     desk.sample("kick.wav", 1000);
-    let arrived = desk.arrive(3);
+    let arrived = desk.arrive(4);
     let [kick] = &arrived[..] else {
         panic!("{} arrived", arrived.len());
     };
@@ -112,6 +116,8 @@ fn a_recording_arrives_and_what_cannot_be_had_says_why() {
         why.starts_with("can't be read: This isn't a sound file"),
         "{why}"
     );
+    let why = desk.state("other.wav").to_string();
+    assert_eq!(why, "can't be read: This isn't the recording the song had.");
     assert_eq!(desk.reader.used(), 8000);
     assert!(desk.woken.try_recv().is_err(), "one was read twice");
 }
@@ -174,7 +180,7 @@ fn slices_take_memory_too() {
         assert_eq!(*desk.state("break.wav"), State::Missing);
         let steps = desk.song.cut(sample, &[500, 750]);
         desk.edit(steps);
-        desk.edit(vec![Step::set(sample, "file", "other.wav")]);
+        desk.edit(vec![Step::set(sample, "file", "gone.wav")]);
         desk.arrive(1);
         // Now it's there. It's asked for again because it wasn't wanted for a while.
         desk.file("break.wav", 1000);

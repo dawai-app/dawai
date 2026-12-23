@@ -17,9 +17,10 @@ use std::thread;
 /// Left and right, 4 bytes each.
 const BYTES_A_FRAME: u64 = 8;
 
-/// From what a sample has in `file` to where that file is, or nothing if there's none. It's asked on the reader's thread, so
-/// it can look at the disk.
-pub type Find = Box<dyn Fn(&str) -> Option<PathBuf> + Send>;
+/// From what a sample has in `file` to where that file is, or nothing if it isn't there. An error is a sentence on why the one
+/// that's there can't be used, such as that it isn't the recording the song had. It's asked on the reader's thread, so it can
+/// look at the disk and take its time.
+pub type Find = Box<dyn Fn(&str) -> Result<Option<PathBuf>, String> + Send>;
 
 /// How far it is with a recording.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -237,7 +238,8 @@ fn read_one(
     memory: &Mutex<Memory>,
     stops: &AtomicBool,
 ) -> Result<Arrived, State> {
-    let path = find(file).ok_or(State::Missing)?;
+    let path = find(file).map_err(State::CantBeRead)?;
+    let path = path.ok_or(State::Missing)?;
     let found = SoundFile::open(&path).map_err(|why| cant(&why))?;
     let rate = found.rate;
     lock(memory).take(file, found.frames)?;
