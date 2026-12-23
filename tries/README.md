@@ -434,6 +434,8 @@ Next come try 4 without macros, and then the five open requests: string, pad, bi
 
 Written on 23 December 2026, on epic-lead-6's word, before it. After the next modules are in, the same six requests go to new agents once more, with two new ones beside them. **The people's words and the way of judging stay as they are.**
 
+**How much we check beforehand,** from the coordinator through epic-lead-6 on 23 December 2026: one rehearsal per try, and none if only words changed. A run is repeated only when its result is unclear. The judging is still written down first, and we still say what a try doesn't show. Anything that could get suddenly loud goes to epic-lead-1 at once.
+
 **Two things will differ: the new modules and the instructions.** architect-5 has added to the instructions how to take a sound apart, what can move a setting, how to set the key, and telling the person what dawai was missing. That text isn't final and isn't in main yet. **So the second round measures dawai as a whole,** and a better result can't be put down to the modules alone. What the agents themselves say they missed still shows what the modules did. The coordinator agrees.
 
 **Not to be compared at all:** whether the agent tells the person what was missing. In the first round five of the six didn't, and the instructions now ask for it. The instructions are part of what's sent, so the messages' lengths and sums will be new. Before the second round, look again at what dawai gives away about each of the five sounds, because the new text may say more.
