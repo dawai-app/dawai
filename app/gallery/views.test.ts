@@ -4,7 +4,7 @@ import { after, before, test } from "node:test";
 import type { Locator, Page } from "playwright";
 import { problems } from "../look/check-screen.ts";
 import type { Song } from "../views/model.ts";
-import { openGallery } from "./open.ts";
+import { openGallery, settled } from "./open.ts";
 
 let gallery: Awaited<ReturnType<typeof openGallery>>;
 before(async () => { gallery = await openGallery(); });
@@ -55,9 +55,11 @@ test("a waiting change on the strip shows its own row, whichever panel is open",
   const { page } = await open("view=Song");
   await page.getByRole("tab", { name: "Master" }).click();
   await page.getByRole("button", { name: /Hats: open the filter/ }).click();
+  await settled(page);
   assert.deepEqual([(await focused(page)).id, (await focused(page)).ring], ["change-c2", "solid"]);
   const full = (await open("view=Song&state=full")).page;
   await full.getByRole("button", { name: "5 more" }).click();
+  await settled(full);
   assert.match((await focused(full)).id, /^change-c\d/);
   assert.ok(!(await full.getByRole("group", { name: "The next 8 bars" }).textContent())!.includes((await full.locator(":focus .what").textContent())!), "one that isn't on the strip");
 });
@@ -77,11 +79,11 @@ test("cables stay on their knobs when the macros or the window scroll", async ()
   const { page } = await open("view=Sound");
   await page.setViewportSize({ width: 900, height: 620 });
   // How far each control cable's start is from the nearest knob's middle, the worst of them.
-  const off = () => page.evaluate(() => new Promise<number>((done) => requestAnimationFrame(() => requestAnimationFrame(() => {
+  const off = async () => { await settled(page); return page.evaluate(() => {
     const knobs = [...document.querySelectorAll(".macros .face")].map((k) => k.getBoundingClientRect());
     const starts = [...document.querySelectorAll<SVGPathElement>(".cable.control")].filter((c) => c.closest(".sound-rows")).map((c) => c.getPointAtLength(0));
-    done(starts.length ? Math.max(...starts.map((s) => Math.min(...knobs.map((k) => Math.hypot(k.right + 2 - s.x, k.top + k.height / 2 - s.y))))) : NaN);
-  }))));
+    return starts.length ? Math.max(...starts.map((s) => Math.min(...knobs.map((k) => Math.hypot(k.right + 2 - s.x, k.top + k.height / 2 - s.y))))) : NaN;
+  }); };
   assert.ok(Number.isFinite(await off()), "there are cables to measure");
   assert.ok((await off()) < 1);
   await page.locator(".macros").evaluate((e) => e.scrollTo(0, 40));
@@ -103,27 +105,27 @@ test("a macro shows what it moves, also through another macro, when it's pointed
       return `${box?.closest("[data-track]")?.getAttribute("data-track")} ${box?.textContent}`;
     }).sort().join(", ");
   });
-  const become = async (want: (now: string) => boolean) => { for (let i = 0; i < 40; i++) { if (want(await bright())) return bright(); await page.waitForTimeout(25); } return bright(); };
+  const after = async () => { await settled(page); return bright(); };
   await page.locator(".sound-rows .cable").first().waitFor();
   const usual = await bright();
   await page.locator(".macros [aria-label=Energy]").hover();
-  const energy = await become((b) => b !== usual);
+  const energy = await after();
   assert.equal(energy.split(", ").length, 4, energy); // two of its own, two through Dirt
   assert.ok(await page.locator(".sound-rows .cable.faded").count() > 0);
   await page.mouse.move(700, 850);
-  assert.equal(await become((b) => b === usual), usual);
+  assert.equal(await after(), usual);
   await page.locator(".macros [aria-label=Dirt]").focus();
   await page.keyboard.press("Shift+Tab");
   assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Energy");
-  assert.equal(await become((b) => b === energy), energy);
+  assert.equal(await after(), energy);
   // The mouse passes over something else, or over another macro and out of the window: the keyboard is still on Energy.
   await page.mouse.move(720, 840);
-  assert.equal(await become((b) => b !== energy), energy);
+  assert.equal(await after(), energy);
   const space = page.locator(".macros [aria-label=Space]");
   await space.hover();
-  assert.notEqual(await become((b) => b !== energy), energy);
+  assert.notEqual(await after(), energy);
   await space.dispatchEvent("pointerout", { bubbles: true });
-  assert.equal(await become((b) => b === energy), energy);
+  assert.equal(await after(), energy);
 });
 
 test("turning a macro turns the macro it moves", async () => {
@@ -142,6 +144,7 @@ test("a name opens a panel about that person, also from “more”, by keyboard"
   await page.getByRole("dialog", { name: "Moss" }).getByText("Working now").waitFor();
   assert.deepEqual(await problems(page), []);
   await page.keyboard.press("Escape");
+  await settled(page);
   assert.equal(await page.getByRole("dialog").count(), 0);
   await page.locator(".people").getByRole("button", { name: "Moss" }).focus(); // the check went elsewhere
   await page.keyboard.press("End");
@@ -150,6 +153,7 @@ test("a name opens a panel about that person, also from “more”, by keyboard"
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
   await page.getByRole("dialog", { name: "Juniper" }).getByText("Here, but not doing").waitFor();
+  await settled(page);
   assert.match((await focused(page)).name, /Juniper/, "the keyboard stays where it was");
   await page.keyboard.press("Escape");
   await page.getByRole("dialog", { name: "Also here" }).waitFor();
@@ -177,6 +181,7 @@ test("an open name panel stays open and in sight while people come, go and start
   await working("Juniper"); // who then belongs before Fern
   await page.setViewportSize({ width: 1080, height: 900 }); // and there's no room for Fern's name
   await names.getByRole("button", { name: /here$|more$/ }).waitFor();
+  await settled(page);
   assert.ok(await seen(fern));
   await page.keyboard.press("Escape");
   await fern.waitFor({ state: "hidden" });
@@ -185,9 +190,17 @@ test("an open name panel stays open and in sight while people come, go and start
   await page.getByRole("dialog", { name: "Also here" }).getByRole("button", { name: "Otter" }).click();
   await working("Otter");
   await page.setViewportSize({ width: 1440, height: 900 }); // now Otter would fit
-  await page.waitForTimeout(100);
+  await settled(page);
   assert.ok(await seen(page.getByRole("dialog", { name: "Otter" })));
   assert.deepEqual(await problems(page), []);
+});
+
+test("when the person whose name panel is open leaves, the names are in order again", async () => {
+  const { page } = await open("view=Clips&state=full"), names = page.getByRole("group", { name: "Who’s here" });
+  await names.getByRole("button", { name: "Pico" }).click();
+  await page.getByRole("dialog", { name: "Pico" }).waitFor();
+  await page.evaluate(() => (window as unknown as { agent: (f: (s: Song) => Partial<Song>) => void }).agent((s) => ({ people: s.people.filter((p) => p.name !== "Pico").map((p) => ({ ...p, is: p.shape === 0 || p.name === "Juniper" ? "working" as const : "here" as const })) })));
+  await names.getByRole("button", { name: "Juniper" }).waitFor();
 });
 
 test("Cmd . stops the agents, also while typing", async () => {
@@ -258,12 +271,14 @@ test("the sound is lost partway: launched clips go dark, a drag stops counting, 
   await page.mouse.move(box.x + 30, box.y + 30);
   await page.mouse.down();
   await page.mouse.move(box.x + 30, box.y + 20);
+  await settled(page);
   const before = await reached();
   assert.ok(before > 0);
   await cut(page, "lost");
   await page.getByText("Reconnecting to the sound").waitFor();
   await page.mouse.move(box.x + 30, box.y - 20, { steps: 5 });
   await page.mouse.up();
+  await settled(page);
   assert.equal(await reached(), before);
   assert.equal(await lit.count(), 0);
   assert.equal(await page.getByRole("button", { name: /playing/, includeHidden: true }).count(), 0);
@@ -271,13 +286,16 @@ test("the sound is lost partway: launched clips go dark, a drag stops counting, 
   assert.equal(await page.locator(".launch.playing").count(), 0, "in Song too");
   await cut(page);
   await page.locator(".landing").first().waitFor();
+  await settled(page);
   assert.equal(await page.locator(".launch.playing").count(), 5);
   assert.equal((await focused(page)).name, "Energy");
   // Once more, but the keyboard moves on meanwhile: it isn't pulled back.
   await cut(page, "stopped");
+  await settled(page);
   await page.getByRole("tab", { name: "Master" }).focus();
   await cut(page);
   await page.locator(".landing").first().waitFor();
+  await settled(page);
   assert.equal((await focused(page)).name, "Master");
   assert.deepEqual(faults, []);
 });
