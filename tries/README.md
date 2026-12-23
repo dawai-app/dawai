@@ -18,7 +18,7 @@ For the tries in #391 and #394. Not part of dawai, and never merged. **A fresh w
 3. **Rehearse** in a Linux ARM sandbox that isn't a helper's: unpack, `start`, `tools`, a `look`, an edit, `copy`, `replay`.
 4. **The coordinator starts a new helper** on opus, whose brief only says to wait. Its title and work item say nothing about the sound: "Try 1", `dawai/try/1`. botgod puts the file at /work/dawai.tar.gz there and compares the sha256. The helper has no GitHub key, and nothing goes round that.
 5. **The coordinator sends it the message** that `tries/brief <try>` prints, as it is.
-6. **After each answer** the helper runs `dawai-tools copy`, and then the commands that prints, one for each part. The coordinator gets the parts to the Player whole, with the tool calls and what the agent told the person. See "Getting the song out".
+6. **After each answer the coordinator sends the next message straight away.** When everything has been answered, they send: "Run `/work/try/dawai-tools copy` once, and then each command it prints." The coordinator gets the parts to the Player whole, with the tool calls and what the agent told the person. See "Getting the song out", and "If the sandbox is lost" there.
 7. **The Player plays the calls again** with `replay` and the same file, and gives the sound to the Tester.
 
 **The song.** The small test song, with a bass and a tune, 2 bars played twice, for tries 1, 2 and 4. `start new` gives an empty song, for try 3, and `start first` gives First song, for try 5.
@@ -61,6 +61,8 @@ It may use a build that isn't main, if its row says so. **If `edit` changes afte
 **Try 0-final is right when** all of that is true, and the agent doesn't tell the person to press Play again. What it says about when the change is heard has to fit dawai's reply, such as the bar it lands at.
 
 Each try has a new helper. Try 3's first words are mine: #391 only says "a beat the agent wrote itself". Send the later words only after the helper has answered, as `The person says: "undo that"`.
+
+**How a message ends.** From 0-ask on, each says "When you've answered, end your turn.", and nothing about `copy` or a wait. In try 0 it asked for both after every answer. The last answer never reached the person, twice, and `copy` came right after it each time. That's the likely cause and not a proven one. epic-lead-6 decided this on 23 December 2026 for tries 1 to 5, and 0-final ends the same way.
 
 ## What changed between tries
 
@@ -148,6 +150,11 @@ Then it makes every call again, the refused ones too, because they may use up an
 - If there's something like an address or a key in it, it plays nothing. Then nothing from it goes into a ticket or pull request either.
 - It plays only to a dawai it starts itself, in the new folder it's given. When dawai's tools can open and export songs, check first where those files would go.
 - The sizes and sums the helper printed are compared by whoever copies the file, and again by the Player.
+
+**If the sandbox is lost.** Until `copy`, the calls are only in one file in the helper's sandbox, /work/try/.state/log, and the song is only in the dawai that runs there. aaw pauses a sandbox some time after a turn ends, which keeps both. Later it may stop it, which ends dawai, and after many hours remove it, which loses the file too. So:
+- **Between two messages:** never let a helper sit. If botgod can, they copy /work/try/.state/log out after each answer, without the helper knowing. It's no more than the agent's own calls. `replay` reads it as it is, and checks it for keys and addresses like any copy.
+- **If dawai has ended but the file is there:** the answers so far count, and the rest of the try doesn't. Copy the file out. Nobody starts dawai again for the agent, because its song would be gone.
+- **If both are gone:** the transcript has every call with its reply. The Player plays them again by hand and compares the replies by eye. The write-up says that the log is missing.
 
 **Nobody makes a `look` for the agent.** It would see its own work once more, and be better off than a real one. `replay` makes one at the very end, for us.
 

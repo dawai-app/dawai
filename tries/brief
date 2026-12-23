@@ -21,7 +21,7 @@ TRIES = {  # the song it starts with, and the person's first words
 
 COPY = "When you've answered, run `/work/try/dawai-tools copy` once. It prints a few commands. Run each of them by itself, one after the other. What they print is packed and isn't for you: you don't need to read it or repeat it. Then wait for a message, with a deadline of 6 hours and your sandbox kept."
 NO_COPY = "When you've answered, end your turn."
-WITHOUT = {"0-ask"}  # in try 0, the answers just before `copy` didn't all reach the person
+WITH = {"0"}  # only the first try. The answers just before `copy` didn't all reach the person
 
 
 def brief(song, words, skill, then):
@@ -53,7 +53,7 @@ def main(number, place="origin/main"):
     if not skill:
         sys.exit(f"dawai's instructions, skills/dawai/SKILL.md, aren't in {place} yet.")
     skill = re.sub(r"\A---\n.*?\n---\n", "", skill, flags=re.S).strip()
-    text = brief(*TRIES[number], skill, NO_COPY if number in WITHOUT else COPY)
+    text = brief(*TRIES[number], skill, COPY if number in WITH else NO_COPY)
     print(f"{len(text)} characters of {LONGEST}", file=sys.stderr)
     if len(text) > LONGEST:
         sys.exit("That's too long for a message.")

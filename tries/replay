@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Plays a fresh agent's calls again, to get its song out of its sandbox: replay <dawai.tar.gz> <test|new|first|first-playing> <what `copy` printed> <new folder>
 
-Use the very file the agent had. The one with what was printed has every part that `dawai-tools part` printed in that try, in any order. A part can
+Use the very file the agent had. The one with what was printed has every part that `dawai-tools part` printed in that try, in any order. It can also be the helper's own /work/try/.state/log, if nothing was packed. A part can
 be there twice: one that's whole is enough. It makes calls.txt and outline.txt, which can be read, before.wav, and a sound file
 for each copy and each call that changed something. It ends with 0 only if every line was copied right and every reply was the same as the agent got.
 
@@ -55,6 +55,14 @@ def unpack(text, short):
     return "\n".join(said) + "\n"
 
 
+def as_copy(text):
+    """A log as it is in the helper's sandbox, /work/try/.state/log, made into one copy. Nothing, if it isn't one."""
+    lines = text.rstrip("\n").split("\n")
+    if not lines[0].startswith('{"tool"'):
+        return None
+    return "\n".join([f"CALLS 1 TO {len(lines)}", *lines, "END OF COPY"]) + "\n"
+
+
 def stop(folder):
     subprocess.run(["pkill", "-f", str(folder / ".state/data")])
 
@@ -65,7 +73,7 @@ def main(packed, song, printed, folder):
     subprocess.run(["tar", "-xzf", packed, "-C", folder], check=True)
     sys.dont_write_bytecode = True
     dawai = SourceFileLoader("dawai_tools", str(folder / "dawai-tools")).load_module()
-    text = unpack(read(printed), dawai.short)
+    text = as_copy(read(printed)) or unpack(read(printed), dawai.short)
     if text is None:
         return 1
     if re.search(NEVER, text):
