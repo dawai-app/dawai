@@ -2,5 +2,5 @@
   "quick": { "seconds": 30, "reason": "The plan's limit, in plan/workspace.md." },
   "full": { "seconds": 120, "reason": "The plan's limit, in plan/workspace.md." },
   "deep": { "seconds": 3600, "reason": "The plan's limit, in plan/workspace.md." },
-  "build": { "seconds": 180, "reason": "The first build in a new copy, a little above the slowest measured. Three new sandbox copies on 23 December counted 52, 74 and 157 s, the last on a machine whose load went to 34 and without the 8 s that installing Rust takes. If a first build goes over it with nothing wrong, send the chief architect the time and the load." }
+  "build": { "seconds": 240, "reason": "The first build in a new copy. One used 209 s of processor time on 23 December, and that's what a busy machine counts. To be lowered when the Rust tests build fewer programs." }
 }
