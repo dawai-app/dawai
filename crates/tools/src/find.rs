@@ -58,13 +58,10 @@ fn in_full(node: &About, (holds, id): &(String, &str)) -> String {
     };
     let mut text = format!("{}, {sort}. {}\n", node.id, node.about);
     match node.added {
-        Added::ByAnyone => {}
+        // Until `edit` can add nodes (#102).
+        Added::ByAnyone => text += "You can't add one yet.\n",
         Added::WithItsTrack => text += "Every track has one already.\n",
         Added::WithASend => text += "It comes with a send.\n",
-    }
-    if node.sort == Sort::Control {
-        // Until `connect` is there (#102).
-        text += "You can't add one yet.\n";
     }
     if node.takes_notes && !node.holds_nodes {
         let _ = writeln!(text, "It plays notes, so it goes in a {holds} ({id}).");
@@ -152,10 +149,12 @@ mod tests {
     #[test]
     fn a_node_by_its_id_or_its_name() {
         let filter = "filter, an effect. Takes away the highs or the lows, and can ring at the edge.
+You can't add one yet.
   kind: Low, Band or High. Starts at Low. What it lets through.
   cutoff: 20 Hz to 20 kHz. Starts at 1 kHz. Where it starts to act.
   resonance: 0 % to 100 %. Starts at 10 %. How much it rings at the cutoff. At 10 % there's no peak yet.";
         let saw = "saw, a source. A bright, buzzing tone at the pitch of the note.
+You can't add one yet.
 It plays notes, so it goes in a Notes box (notes).
   tune: -48 st to +48 st. Starts at 0 st. Moves the pitch away from the note.
   level: off to 6 dB. Starts at -6 dB. How loud it is.";
@@ -211,6 +210,10 @@ It plays notes, so it goes in a Notes box (notes).
             assert!(!text.contains("Cut here") && text.chars().count() < MOST);
         }
         assert!(said(&["in"]).contains("Every track has one already."));
+        for node in &all {
+            let says = said(&[node.id]).contains("\nYou can't add one yet.\n");
+            assert_eq!(says, node.added == Added::ByAnyone, "{}", node.id);
+        }
         let everything = said(&ids);
         assert!(everything.chars().count() < MOST);
         // Whatever isn't in it is named.
