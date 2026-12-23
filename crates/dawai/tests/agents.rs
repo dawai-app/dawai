@@ -177,8 +177,7 @@ fn the_address_the_window_gets_lets_an_agent_in_also_after_a_restart() {
     );
     look(port, &secret, json!({}));
     dawai.stops("TERM");
-    // It's in the file that keeps it, and in nothing else dawai wrote.
-    assert!(!dawai.said.contains(&secret) && !dawai.rest().contains(&secret));
+    // It's in the file that keeps it, and in no other. What it says has a test of its own: `neither_stream_ever_has_the_key`.
     let has_it = files(&place.at("data")).into_iter().filter(|file| {
         let holds = fs::read(file).expect("it's ours");
         String::from_utf8_lossy(&holds).contains(&secret)
