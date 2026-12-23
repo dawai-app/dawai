@@ -41,6 +41,7 @@ export interface Asks {
   play: object;
   pause: object;
   jump: { at: number };
+  save: object; // dawai saves by itself. This is answered once everything is really on the disk
 }
 export type AskName = keyof Asks;
 /** `ask`: a number of the window's own, one higher each time. */
