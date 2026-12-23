@@ -1,0 +1,47 @@
+//! What the tests hand to a runner. dawai hands over its own program instead.
+//!
+//! `player-helper` is a helper. `player-helper ask <file>` is a small dawai with a helper of its own, which first writes
+//! its process id in that file.
+
+use std::time::Duration;
+
+use players::{Ask, Helper, Runner, To, help};
+
+const LONG: Duration = Duration::from_secs(60);
+
+fn main() {
+    let words: Vec<_> = std::env::args_os().collect();
+    if words.len() < 3 {
+        help();
+    }
+    let this = std::env::current_exe().expect("this program has a path");
+    let script = "echo $$ > \"$1\"; exec \"$2\"";
+    let words = vec![
+        "-c".into(),
+        script.into(),
+        "sh".into(),
+        words[2].clone(),
+        this.into(),
+    ];
+    let runner = Runner::new(
+        Helper {
+            program: "/bin/sh".into(),
+            words,
+        },
+        LONG,
+    );
+    let code = "function loop() { return 1 }".into();
+    runner.play(
+        1,
+        Ask {
+            to: To::Setting,
+            code,
+            seed: 1,
+            n: 1,
+            beats: 4.0,
+            key: "C".into(),
+            tracks: vec![],
+        },
+    );
+    std::thread::sleep(LONG);
+}

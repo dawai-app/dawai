@@ -4,6 +4,8 @@ What's new in dawai, newest first.
 
 ## 2026-12-23
 
+- For building dawai: players' code now runs in a separate helper process that can always be stopped, so a stuck player cannot freeze dawai. Nothing uses it yet. ([#273](https://github.com/dawai-app/dawai/pull/273))
+- In the Song view you can zoom and scroll the timeline, and it follows the playing part of the song. ([#274](https://github.com/dawai-app/dawai/pull/274))
 - The sampler and limiter sound parts are in place, and nobody has listened to them yet. ([#270](https://github.com/dawai-app/dawai/pull/270))
 - For building dawai: the first check in a new copy has more time before it counts as too slow. ([#271](https://github.com/dawai-app/dawai/pull/271))
 - In the patch, you can connect two boxes by dragging from one box's edge to the other, and it says why when a connection is not allowed. ([#259](https://github.com/dawai-app/dawai/pull/259))

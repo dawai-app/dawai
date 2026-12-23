@@ -133,32 +133,123 @@ fn a_line_goes_back_as_far_as_it_says_with_its_own_distance_for_each_voice() {
     near(b, 1000.0 - 50.0);
 }
 
-#[test]
-fn a_recording_is_read_smoothly_and_is_silent_outside_itself() {
-    let wave = |i: f64| (i * 0.05).sin() as f32;
-    let recording = Audio {
-        rate: 48_000.0,
+/// A recording of this tone, made at this rate.
+fn recorded(hz: f64, rate: f64) -> Audio {
+    let tone = |i: usize| (i as f64 * hz / rate * TAU).sin() as f32;
+    Audio {
+        rate: rate as f32,
         root: 60.0,
         beats: None,
         loops: None,
-        sound: (0..1000).map(|i| [wave(i as f64), 1.0]).collect(),
-    };
-    assert_eq!(recording.read(123.0), [wave(123.0), 1.0]);
-    assert!((recording.read(123.4)[0] - wave(123.4)).abs() < 1e-4);
-    for outside in [-3.0, 1001.0, -1e12, 1e12] {
-        assert_eq!(recording.read(outside), [0.0; 2]);
+        sound: (0..60_000).map(|i| [tone(i), -tone(i)]).collect(),
     }
-    // Round a loop, the last sample leads to the first of it.
-    let halfway = recording.read_round(199.5, (100, 200))[0];
-    let [a, b] = [199.0, 100.0].map(wave);
-    assert!(
-        (halfway - (a + b) / 2.0).abs() < 0.1,
-        "{halfway} isn't between {a} and {b}"
-    );
-    assert_eq!(
-        recording.read_round(250.0, (100, 200)),
-        recording.read(150.0)
-    );
+}
+
+/// One second of it, read from somewhere inside. `speed` is how many of its samples each one goes on by.
+fn read(audio: &Audio, speed: f64, count: usize) -> Vec<f32> {
+    let reader = Reader::new();
+    let one = |i: usize| reader.read(audio, 100.0 + i as f64 * speed, speed as f32)[0];
+    (0..count).map(one).collect()
+}
+
+/// The strength of one tone in it, and of all the rest together, in dB. `turns` is how much of a cycle each sample is.
+fn tone_and_rest(sound: &[f32], turns: f64) -> [f64; 2] {
+    let long = sound.len() as f64;
+    let (mut a, mut b) = (0.0, 0.0);
+    for (i, x) in sound.iter().enumerate() {
+        // It comes in and goes out gently, so that the ends don't count as something else.
+        let fade = 1.0 - (TAU * (i as f64 + 0.5) / long).cos();
+        let (sin, cos) = (i as f64 * turns * TAU).sin_cos();
+        let x = *x as f64 * 2.0 / long * fade;
+        (a, b) = (a + x * sin, b + x * cos);
+    }
+    let rest = sound.iter().enumerate().map(|(i, x)| {
+        let (sin, cos) = (i as f64 * turns * TAU).sin_cos();
+        (*x as f64 - a * sin - b * cos).powi(2)
+    });
+    let rest = (rest.sum::<f64>() / long * 2.0).sqrt();
+    [db(a.hypot(b)), db(rest)]
+}
+
+#[test]
+fn a_recording_at_another_rate_keeps_its_highs_and_gets_no_wrong_notes() {
+    let speed = 44_100.0 / 48_000.0;
+    for hz in [100.0, 1000.0, 10_000.0, 15_000.0] {
+        let sound = read(&recorded(hz, 44_100.0), speed, 20_000);
+        let [tone, rest] = tone_and_rest(&sound, hz / 48_000.0);
+        assert!(tone.abs() < 0.1, "{hz} Hz comes out {tone:.2} dB louder");
+        assert!(
+            rest < -75.0,
+            "with {hz} Hz there's something else, at {rest:.1} dB"
+        );
+    }
+}
+
+#[test]
+fn what_is_too_high_to_play_is_taken_out() {
+    // An octave up, 15,000 Hz would be 30,000, and would come back as 18,000.
+    let high = recorded(15_000.0, 48_000.0);
+    let back = read(&high, 2.0, 20_000);
+    let loud = back.iter().map(|x| (*x as f64).powi(2)).sum::<f64>() / back.len() as f64;
+    assert!(db((loud * 2.0).sqrt()) < -25.0);
+    // Backwards is no different.
+    let reader = Reader::new();
+    for i in 0..100 {
+        let at = 500.0 + i as f64 * 0.7;
+        for speed in [1.3, 2.0, 7.0] {
+            assert_eq!(
+                reader.read(&high, at, -speed),
+                reader.read(&high, at, speed)
+            );
+        }
+    }
+    // What isn't too high stays, at any speed up to four octaves.
+    for speed in [1.5, 2.0, 5.0, 16.0] {
+        let sound = read(&recorded(500.0, 48_000.0), speed, 3_500);
+        let [tone, _] = tone_and_rest(&sound, 500.0 * speed / 48_000.0);
+        assert!(
+            tone.abs() < 0.3,
+            "at a speed of {speed} it's {tone:.2} dB louder"
+        );
+    }
+}
+
+#[test]
+fn a_recording_is_exact_on_its_own_samples_and_silent_outside_itself() {
+    let mut audio = recorded(3100.0, 48_000.0);
+    audio.sound = audio.sound[..1000].into();
+    let reader = Reader::new();
+    for i in 0..1000 {
+        assert_eq!(reader.read(&audio, i as f64, 1.0), audio.sound[i]);
+    }
+    for outside in [-1.0, -40.5, 1000.0, 1040.5, -1e12, 1e12, 1e300, f64::NAN] {
+        assert_eq!(reader.read(&audio, outside, 1.0), [0.0; 2]);
+    }
+    // Round a loop of ten whole cycles it's one tone, however often it has been round, and just as exact.
+    let tone = |at: f64| (at * 0.1 * TAU).sin() as f32;
+    audio.sound = (0..1000)
+        .map(|i| {
+            [if (300..400).contains(&i) {
+                tone(i as f64)
+            } else {
+                9.0
+            }; 2]
+        })
+        .collect();
+    for i in 0..5000 {
+        let at = 312.0 + i as f64 / 10.0;
+        let [left, right] = reader.read_round(&audio, at, 1.0, (300, 400));
+        assert!(
+            (left - tone(at)).abs() < 1e-3 && left == right,
+            "at {at} it's {left}"
+        );
+    }
+    // Even one that's shorter than what's read from.
+    for i in 0..500 {
+        let at = 322.0 + i as f64 / 5.0;
+        let left = reader.read_round(&audio, at, 1.0, (310, 320))[0];
+        assert!((left - tone(at)).abs() < 1e-3, "at {at} it's {left}");
+    }
 }
 
 #[test]
@@ -208,5 +299,32 @@ fn a_line_takes_any_distance() {
         assert_eq!(at(f32::NAN), 198.0); // as near as it can be
         assert_eq!(at(-5.0), 198.0);
         assert_eq!(at(f32::INFINITY), 199.0 - longest.max(1) as f32);
+    }
+}
+
+#[test]
+fn nothing_ticks_when_the_speed_slides() {
+    // What's cut changes with the speed, and it may never change at once: that was heard as a tick 18 dB under a high tone.
+    let noise = |i: u32| kit::engine::mix(5, i) as f32 / u32::MAX as f32 * 2.0 - 1.0;
+    let audio = Audio {
+        rate: 48_000.0,
+        root: 60.0,
+        beats: None,
+        loops: None,
+        sound: (0..200).map(|i| [noise(i); 2]).collect(),
+    };
+    let reader = Reader::new();
+    let mut speed = 0.9;
+    while speed < 20.0 {
+        let faster = speed * 1.0001;
+        for i in 0..20 {
+            let at = 60.0 + i as f64 * 3.37;
+            let [a, b] = [speed, faster].map(|speed| reader.read(&audio, at, speed)[0]);
+            assert!(
+                (a - b).abs() < 1e-3,
+                "from a speed of {speed} to {faster} it goes from {a} to {b}"
+            );
+        }
+        speed = faster;
     }
 }
