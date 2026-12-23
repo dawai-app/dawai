@@ -653,7 +653,7 @@ mod tests {
         ] {
             assert_eq!(said, want);
         }
-        assert_eq!(shape(&Shape::default(), 1.0), None);
+        assert_eq!(shape(&Shape::default(), 1.0, &Note::default()), None);
     }
 
     #[test]
