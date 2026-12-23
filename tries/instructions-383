@@ -20,6 +20,16 @@ place = Path(tempfile.mkdtemp(prefix="dawai-383-"))
 wrong, count, dawai, address = [], 0, None, given and urlsplit(given)
 
 
+# What the text showed until it was made shorter. The rest of this script works on what these make.
+BEFORE = [json.loads(one) for one in (
+    r'''{"me": "your name", "say": "an answer to the tune, from bar 17", "steps": [{"add": "clip", "to": "tune", "name": "Answer", "at": "17|1", "loop": "2 bars", "for": "16 bars", "notes": "1|3 C5 .5\n1|3.5 Eb5 .5\n1|4 F5 1\n2|3 C5 1.5 v80"}]}''',
+    r'''{"me": "your name", "say": "darker and further back", "when": "4 bars", "steps": [{"set": {"tune/filter.cutoff": "900 Hz", "tune.level": "-9 dB"}}]}''',
+    r'''{"me": "your name", "say": "a soft pad under the chorus", "steps": [{"add": "track", "name": "Pad"}, {"add": "node", "is": "notes", "name": "Voice", "to": "pad", "set": {"attack": "400 ms", "release": "900 ms"}, "inside": [{"is": "saw", "name": "Low", "set": {"tune": "-0.08 st", "level": "-18 dB"}}, {"is": "saw", "name": "High", "set": {"tune": "0.08 st", "level": "-18 dB"}}, {"is": "filter", "set": {"cutoff": "700 Hz"}}]}, {"add": "clip", "to": "pad", "name": "Chorus", "at": "17|1", "loop": "2 bars", "for": "8 bars", "notes": "1|1 F3 8 v80\n1|1 Ab3 8 v80\n1|1 C4 8 v80"}]}''',
+    r'''{"add": "node", "is": "notes", "name": "Hat", "to": "drums", "set": {"lowest": "F#2", "highest": "F#2", "decay": "60 ms", "sustain": "0 %"}, "inside": [{"is": "noise"}, {"is": "filter", "set": {"kind": "High", "cutoff": "7 kHz"}}]}''',
+    r'''{"me": "your name", "say": "the pad slowly opens and closes", "steps": [{"add": "node", "is": "lfo", "name": "Slow", "to": "pad", "set": {"cycle": "32 beats"}}, {"connect": "pad/slow", "to": "pad/filter.cutoff", "by": "+9 st"}]}''',
+)]
+
+
 def print(*said):
     said = " ".join(map(str, said))
     if address:
@@ -137,6 +147,8 @@ try:
     blocks = [json.loads(block) for block in re.findall(r"```json\n(.*?)```", text, re.S)]
     if not blocks:
         wrong.append("the instructions have no examples")
+    shown = {block.get("say") or block.get("name") for block in blocks}
+    blocks += [block for block in BEFORE if (block.get("say") or block.get("name")) not in shown]
     # First song has a track called Pad already, so there the new one gets another name.
     pad = "soft pad" if track == "metal" else "pad"
     for block in blocks:
