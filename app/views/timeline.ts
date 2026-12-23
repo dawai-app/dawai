@@ -39,6 +39,8 @@ export class Stretch {
   beatAt(x: number) { return this.#view[0] + x / (this.beat || 1); }
   shows(beat: number) { return beat >= this.#view[0] && beat < this.#view[1]; }
   bars() { return (this.#bars ??= this.#between(this.#view)); }
+  /** All that can change where things are drawn along it, for a `Drawing`'s `moves`. */
+  moves(): readonly unknown[] { return [this.#view, this.bars(), this.#wide]; }
 
   show(from: number, to: number) {
     if (from === this.#view[0] && to === this.#view[1]) return;
