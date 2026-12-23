@@ -10,7 +10,7 @@ use link::Door;
 use mac::Out;
 
 const HOW: &str = "Start it with: dawai --data <folder> --agents-port <port> --window-port <port>. Port 0 means any free one. A web page may only connect as the window if its address is given with --window-page <address>. It plays 24 dB quieter than the song. --louder makes that 12 dB, and --full-level plays it at its own level. It starts with a new song, or with our own first one after --first-song. Neither is saved yet. For tests there's also --stepped, --muted and --test-song <number>.";
-const HOW_TO_RENDER: &str = "Write: dawai render --first-song --to <file.wav>, or --test-song <number> and not --first-song.";
+const HOW_TO_RENDER: &str = "Write: dawai render --first-song --to <file.wav>. For a small song for tests, put --test-song <number> in place of --first-song.";
 const NOT_BOTH: &str = "--first-song and --test-song don't go together";
 
 /// Nobody knows how loud the Mac is turned up when someone presses Play for the first time. So a forgotten word can make it
@@ -187,7 +187,8 @@ pub fn read_render(words: impl IntoIterator<Item = OsString>) -> Result<Render, 
     let test_song = match (first, song) {
         (true, None) => None,
         (true, Some(_)) => return Err(format!("{NOT_BOTH}. {HOW_TO_RENDER}")),
-        (false, song) => Some(number(given(song, "--test-song")?, HOW_TO_RENDER)?),
+        (false, Some(song)) => Some(number(song, HOW_TO_RENDER)?),
+        (false, None) => return Err(format!("no song is named. {HOW_TO_RENDER}")),
     };
     Ok(Render {
         test_song,
@@ -318,7 +319,10 @@ mod tests {
         let render = read("--first-song --to /a/b.wav").expect("it's right");
         assert_eq!((render.test_song, render.to), (None, "/a/b.wav".into()));
         for (words, says) in [
-            ("--to /a.wav", "--test-song is missing"),
+            (
+                "--to /a.wav",
+                "no song is named. Write: dawai render --first-song",
+            ),
             ("--test-song 1", "--to is missing"),
             ("--test-song 1 --to", "--to has nothing after it"),
             ("--test-song x --to /a.wav", "should be a whole number"),

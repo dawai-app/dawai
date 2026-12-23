@@ -112,6 +112,28 @@ fn it_holds_what_a_first_song_needs_and_nothing_that_cant_be_heard_yet() {
     }
 }
 
+/// Whatever a node makes has to go somewhere, or a track or a knob would do nothing.
+#[test]
+fn every_node_we_add_has_a_cable_going_out() {
+    let song = new();
+    let records = song.records();
+    let cables = records.of(Kind::Cable);
+    let from: Vec<_> = cables
+        .filter_map(|(_, cable)| cable.get("from")?.id())
+        .collect();
+    let mut looked = 0;
+    for (id, name) in named(&song, Kind::Node) {
+        let node = records.get(id).unwrap();
+        // A track's own nodes are wired by the song itself, and the final mix is the end of it all.
+        let own = node.get("own").and_then(Value::switch) == Some(true);
+        if !own && node.get("in").and_then(Value::id) != Some(Id::MAIN) {
+            assert!(from.contains(&id), "{name} goes nowhere");
+            looked += 1;
+        }
+    }
+    assert!(looked > 40, "only {looked}");
+}
+
 /// It's made again for each new person, and is the same song each time.
 #[test]
 fn its_the_same_every_time() {
