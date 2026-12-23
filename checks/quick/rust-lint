@@ -1,0 +1,4 @@
+#!/bin/sh
+# affects: crates/**, Cargo.toml, Cargo.lock, clippy.toml, checks/quick/rust-lint
+# Unused code is an error everywhere. In engine, mac and nodes so are unwrap and expect: see the top of their lib.rs.
+exec cargo clippy --quiet --locked --workspace --all-targets -- -D unused

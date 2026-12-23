@@ -1,0 +1,4 @@
+#!/bin/sh
+# affects: crates/**, Cargo.toml, rustfmt.toml, checks/quick/rust-format
+# The Rust code is formatted. To fix it: cargo fmt --all
+exec cargo fmt --all --check

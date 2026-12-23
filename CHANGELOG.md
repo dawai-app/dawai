@@ -2,8 +2,25 @@
 
 What's new in dawai, newest first.
 
+## 2026-12-23
+
+- For building dawai: the seven tools that connected agents use are settled on paper, and tried by fresh agents with a pretend dawai. ([#78](https://github.com/dawai-app/dawai/pull/78))
+- The window now has designs for a song that is opening, a song that can't be opened, and the sound having stopped. Only drawn so far, not yet connected to the sound. ([#82](https://github.com/dawai-app/dawai/pull/82))
+- For building dawai: the look check now stops at once, with the reason, when its browser can't open. ([#84](https://github.com/dawai-app/dawai/pull/84))
+- For building dawai: ./check shows how long each step really took, as well as how much counts against the limit. ([#19](https://github.com/dawai-app/dawai/pull/19))
+- The Song, Clips and Sound views have the new look, showing made-up songs until the core is ready. ([#74](https://github.com/dawai-app/dawai/pull/74))
+- For building dawai: how a sound-making piece is written is settled, with nine example pieces to test it against. ([#67](https://github.com/dawai-app/dawai/pull/67))
+
 ## 2026-12-22
 
+- For building dawai: musical time is worked out for any time signature and tempo changes, with tests against counting it out by hand. ([#72](https://github.com/dawai-app/dawai/pull/72))
+- For building dawai: the app's look and shared controls are in place, with a gallery to see them all. ([#64](https://github.com/dawai-app/dawai/pull/64))
+- The clickable design shows Undo only on edits to the song, not on launches or stops. ([#65](https://github.com/dawai-app/dawai/pull/65))
+- For building dawai: the song format and how changes are saved and played back are settled on paper, with a throwaway test of the core idea. ([#57](https://github.com/dawai-app/dawai/pull/57))
+- For building dawai: the Rust project is set up, with checks that stop one part of dawai from using another part it shouldn't. ([#55](https://github.com/dawai-app/dawai/pull/55))
+- The core is built first, and the other parts of dawai wait for it. ([#53](https://github.com/dawai-app/dawai/pull/53))
+- Building has started, and nothing runs on a schedule for now. ([#22](https://github.com/dawai-app/dawai/pull/22))
+- Ten fixed music briefs are written down, from easy to hard, to judge the music dawai makes later. ([#18](https://github.com/dawai-app/dawai/pull/18))
 - The assistant now settles what the team can't, so the owner needs to be asked less. ([#14](https://github.com/dawai-app/dawai/pull/14))
 - For building dawai: AGENTS.md is shorter, and folders with their own rules get their own AGENTS.md. ([#12](https://github.com/dawai-app/dawai/pull/12))
 - Work is tracked on a GitHub project board, each epic has its own lead, and a rule that slows the team down can be fixed. ([#10](https://github.com/dawai-app/dawai/pull/10))
