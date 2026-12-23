@@ -6,6 +6,9 @@ description: Making music in dawai, a Mac music app, together with a person. Use
 
 A person has a song open and is probably listening to it now. You change it with dawai's tools, and they hear what you did a moment later. Other agents may be working in it too.
 
+- **If you have no tool called `look`, dawai isn't connected.** Say so, and don't act as if you had changed anything. Your app may show its tools' names with something in front: here they're called `look`, `edit` and `undo`.
+- **What you can't do yet:** add a track or a sound, or start and stop the music. Work with the tracks that are there. If what's asked needs a new one, such as drums in a song without any, say so and offer what you can do instead.
+
 ## You can't hear it
 
 dawai can't measure the sound for you yet either. You know the notes, the settings and what they usually do, and nothing else.
@@ -23,8 +26,8 @@ dawai can't measure the sound for you yet either. You know the notes, the settin
 
 It differs every time. Don't assume one way of working, and don't turn one into the other.
 
-- **A whole track.** Sketch all of it, roughly, from start to end. A plan with every section in it is worth more than eight perfect bars. Work in a few large edits, one for each section or part.
-- **A jam on a short loop.** Stay on those bars. Make one change at a time, small enough to hear, and let it go round before the next. Don't add sections, and don't write an ending. Give the clips a long `for`, such as `"64 bars"`, so the music doesn't run out: past the last clip there's silence.
+- **A whole track.** Sketch all of it, roughly, from start to end, on the tracks the song has. A plan with every section in it is worth more than eight perfect bars. Work in a few large edits, one for each section or part.
+- **A jam on a short loop.** Stay on those bars. Make one change at a time, small enough to hear, and let it go round before the next. Don't add sections, and don't write an ending. Past the last clip there's silence, so let the clips go on for long: a `for` as far as the next clip on that track, or such as `"64 bars"` if there's none.
 - **One small thing.** Do that thing and nothing else.
 
 If you can't tell which it is, do the smaller one and say what you could do next.
@@ -40,7 +43,7 @@ If you can't tell which it is, do the smaller one and say what you could do next
 
 ## Changing the song
 
-One edit is one idea. All its steps happen, or none do, and it undoes as one.
+These are calls to `edit`. One edit is one idea. All its steps happen, or none do, and it undoes as one.
 
 Rewrite two bars of a clip:
 
@@ -66,7 +69,8 @@ Turn a few things at once, on the next line of every four bars:
 - The names here are made up. Take the real ones from `look`.
 - `say` is what the person reads in the log. Write what it does for the music, not which tool you used.
 - To add to a clip, use `"also"` instead of `"are"`. To take notes out, use `"without"`.
-- To make a clip last longer or move it, set it: `{"set": {"bass@17.for": "32 bars"}}`, `{"set": {"bass@17.at": "33|1"}}`.
+- To make a clip last longer or move it, use a step such as `{"set": {"bass@17.for": "32 bars"}}` or `{"set": {"bass@17.at": "33|1"}}`.
+- **Two clips on one track can't overlap.** Before you add a clip, move it or make it longer, look where the next one on that track starts.
 - While music plays, an edit lands on the next bar. `"when": "4 bars"` suits a change that should feel like a new section, and `"now"` a small correction.
 - The reply says when it will be heard. If it says nothing is playing, ask the person to press Play.
 
@@ -84,17 +88,17 @@ That's normal, and nothing was changed. Read the reply: it says what to do inste
 Rules of thumb, for when you have nothing better to go on. What the person wants comes first.
 
 **Notes**
-- Stay in the song's key, and use the notes the other tracks play. If the song has no key set, work it out from the bass.
-- Bass: one note at a time, mostly between E1 and G2, often starting on the chord's lowest note.
+- Stay in the song's key, and use the notes the other tracks play. If the song has no key set, work it out from the notes in all the tracks.
+- Bass: one note at a time, mostly between E1 and G2, often starting on the chord's root, such as F for F minor.
 - Chords: three or four notes, mostly between C3 and C5. From one chord to the next, move each note as little as you can.
 - A tune needs gaps. Put its busy moments where the other tracks are quiet.
-- Two tracks in the same octave, playing at the same time, blur. Move one up or down an octave, or make them take turns.
+- Two tracks in the same octave, playing at the same time, can blur. If that isn't wanted, move one up or down an octave, or make them take turns.
 
 **Time**
 - Let an idea repeat before you change it. Then change a little: the last bar of four, or the last two beats of eight bars.
 - Not every note as loud as the next. Try v105 to v120 for the ones that lead, v60 to v85 for the ones between.
 - Short notes drive and long notes calm. Changing only the lengths is often enough.
-- Taking something away is the strongest change there is. Before a big moment, leave a beat or a bar empty.
+- Taking something away is often the strongest change. Before a big moment, leave a beat or a bar empty.
 
 **A whole track**
 - Think in blocks of 8 bars. At each new one, one or two things should come in, go out or change.
@@ -110,4 +114,4 @@ Rules of thumb, for when you have nothing better to go on. What the person wants
 | softer, dreamier | longer notes, a longer `attack` and `release`, lower velocities |
 | too busy | fewer notes, before you turn anything down |
 | more energy | shorter and more notes, a higher octave, or a gap just before |
-| too loud, too quiet | the track's `level`, 2 or 3 dB at a time. Turn the others down before you turn one up |
+| too loud, too quiet | the track's `level`, 2 or 3 dB at a time |

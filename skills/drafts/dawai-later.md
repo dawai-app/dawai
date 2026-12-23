@@ -4,6 +4,10 @@ For [dawai/SKILL.md](../dawai/SKILL.md), which is what ships. Each part goes in 
 
 ## With step 2: `add: "track"`, `add: "node"` and `find`
 
+**Near the top, "What you can't do yet"** becomes: "start and stop the music, or add a recording. The person does the first." The sentences about working with the tracks that are there go.
+
+**In "Follow what's asked",** "on the tracks the song has" goes from "A whole track", and this joins the end of it: "Four to six tracks are plenty for a sketch."
+
 **New section, after "Changing the song":**
 
 > ## A new sound
@@ -24,8 +28,6 @@ For [dawai/SKILL.md](../dawai/SKILL.md), which is what ships. Each part goes in 
 > - What makes sound from notes goes inside a Notes box, and so does what should happen to each note by itself. Effects for the whole track go after the box.
 > - Start a new sound quiet, at a level of -18 to -12 dB. Several at once add up, and so do the notes of a chord.
 > - The sampler and the grains need a recording, and you can't add one yet. Without one they're silent.
-
-**In "Follow what's asked", at the end of "A whole track":** "Four to six tracks are plenty for a sketch."
 
 **When Kick and Noise are in main (#334, #295),** the section gets a small drum kit: a Notes box for each drum, so that a later `connect` can take the kick by itself. Their settings have to be read from the code then.
 
@@ -52,5 +54,5 @@ For [dawai/SKILL.md](../dawai/SKILL.md), which is what ships. Each part goes in 
 ## Later still
 
 - **`hear`:** replaces most of "You can't hear it".
-- **`cue`, once #366 is in:** launching a clip can bring back automation that a person had turned off by moving the knob. Say so before launching.
+- **`cue`, once #366 is in:** launching a clip can bring back automation that a person had turned off by moving the knob. Say so before launching. `automation_on` turns it on again without launching anything.
 - **Looping some bars while they're edited (#365, #374):** the jam no longer needs a long `for`.
