@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-23
 
+- The Sound view shows what is inside a Notes box, and what dawai cannot do yet looks dim. Neither has been seen in the real program yet. ([#426](https://github.com/dawai-app/dawai/pull/426))
 - The first sound heard on a device starts quieter and rises over one second, because nobody knows how loud the Mac was left. ([#421](https://github.com/dawai-app/dawai/pull/421))
 - There is a noise sound part, for claps, snares, hats, wind and the crackle of an old record. Nobody has listened to it yet. ([#422](https://github.com/dawai-app/dawai/pull/422))
 - For building dawai: the long Rust tests in the full check run side by side, so the full check takes less time. ([#427](https://github.com/dawai-app/dawai/pull/427))
