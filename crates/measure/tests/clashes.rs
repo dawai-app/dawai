@@ -205,3 +205,252 @@ fn what_fuller_loops_give() {
         }
     }
 }
+
+/// A kick and a bass on the same beats of a bar, or the bass that many beats later.
+fn kick_and_bass(song: &Loop, later: f64) -> [Sound; 2] {
+    let on = [1.0, 2.5, 4.0];
+    [
+        song.play(&on.map(|beat| (beat, 0.75, 50.0)), kick(0.12)),
+        song.play(&on.map(|beat| (beat + later, 0.25, 55.0)), bass),
+    ]
+}
+
+/// The beats a clash starts on.
+fn starts(clash: &Clash) -> Vec<f64> {
+    clash.beats.iter().map(|beat| beat.0).collect()
+}
+
+#[test]
+fn a_bass_on_the_kick_clashes_and_one_beside_it_doesnt() {
+    for bpm in [90.0, 122.0, 174.0] {
+        let song = Loop::new(48_000, bpm, 5);
+        let [kick, bass] = kick_and_bass(&song, 0.0);
+        let found = song.clashes(&[&kick, &bass]);
+        assert_eq!(found.worst.len(), 1, "{found:?}");
+        let clash = &found.worst[0];
+        assert_eq!(clash.tracks, [0, 1]);
+        assert_eq!(clash.hz, (45.0, 90.0), "{bpm} bpm");
+        assert_eq!(starts(clash), [1.0, 2.5, 4.0], "{bpm} bpm");
+        assert!((-10.0..-3.0).contains(&clash.db), "{clash:?}");
+
+        for later in [0.25, 0.5] {
+            let [kick, bass] = kick_and_bass(&song, later);
+            let found = song.clashes(&[&kick, &bass]);
+            assert_eq!(found.worst, [], "{later} beats later at {bpm} bpm");
+        }
+    }
+}
+
+#[test]
+fn every_sample_rate_gives_the_same() {
+    let at = |rate| {
+        let song = Loop::new(rate, 122.0, 5);
+        let [kick, bass] = kick_and_bass(&song, 0.0);
+        song.clashes(&[&kick, &bass]).worst
+    };
+    let wanted = at(48_000);
+    assert_eq!(wanted.len(), 1);
+    for rate in [44_100, 88_200, 96_000] {
+        let got = at(rate);
+        println!("{rate} Hz: {got:?}");
+        assert_eq!(got.len(), 1);
+        assert_eq!(got[0].hz, wanted[0].hz);
+        assert_eq!(got[0].beats, wanted[0].beats);
+        assert!((got[0].db - wanted[0].db).abs() < 0.5);
+    }
+}
+
+#[test]
+fn two_pads_a_band_apart_dont_clash() {
+    let song = Loop::new(48_000, 122.0, 4);
+    let pad = |hz| song.play(&[(1.0, 4.0, hz)], |t, _, hz| 0.3 * sine(hz * t));
+    // The middles of 454–571, 571–720 and 720–907 Hz.
+    let [low, next, high] = [509.0, 641.0, 808.0].map(pad);
+    assert_eq!(song.clashes(&[&low, &next, &high]).worst, []);
+    let same = &song.clashes(&[&low, &low]).worst[0];
+    assert_eq!(same.beats, [(1.0, 5.0)]);
+    assert!((same.db + 3.01).abs() < 0.01, "{same:?}");
+}
+
+#[test]
+fn a_much_quieter_track_doesnt_clash() {
+    let song = Loop::new(48_000, 122.0, 5);
+    let [kick, bass] = kick_and_bass(&song, 0.0);
+    let quiet: Sound = bass.iter().map(|s| s.map(|v| v / 10.0)).collect();
+    assert_eq!(song.clashes(&[&kick, &quiet]).worst, []);
+}
+
+#[test]
+fn beats_can_change_length_partway() {
+    // Three beats at 90 bpm and then five at 174.
+    let mut song = Loop::new(48_000, 90.0, 3);
+    song.beats.extend([60.0 / 174.0; 5]);
+    let on = [1.0, 2.5, 4.5, 6.0, 7.75];
+    let kick = song.play(&on.map(|beat| (beat, 0.75, 50.0)), kick(0.12));
+    let bass = song.play(&on.map(|beat| (beat, 0.25, 55.0)), bass);
+    let found = song.clashes(&[&kick, &bass]);
+    assert_eq!(found.worst.len(), 1);
+    assert_eq!(starts(&found.worst[0]), on);
+}
+
+/// Six tracks with more than three clashes among them.
+fn crowd(song: &Loop) -> Vec<Sound> {
+    let long = |hz: f64, level: f64, from: f64| {
+        song.play(&[(from, 1.0, hz)], move |t, _, hz| level * sine(hz * t))
+    };
+    vec![
+        long(1_000.0, 0.30, 1.0),
+        long(1_010.0, 0.25, 1.0),
+        long(2_000.0, 0.28, 2.0),
+        long(2_030.0, 0.22, 2.0),
+        long(330.0, 0.20, 3.0),
+        long(333.0, 0.20, 3.0),
+        long(505.0, 0.18, 4.0),
+        long(510.0, 0.15, 4.0),
+    ]
+}
+
+#[test]
+fn the_worst_three_come_worst_first() {
+    let song = Loop::new(48_000, 122.0, 4);
+    let sounds = crowd(&song);
+    let found = song.clashes(&sounds.iter().collect::<Vec<_>>());
+    let tracks: Vec<_> = found.worst.iter().map(|clash| clash.tracks).collect();
+    assert_eq!(tracks, [[0, 1], [2, 3], [4, 5]]);
+    assert!(found.worst.is_sorted_by(|a, b| a.db > b.db), "{found:?}");
+}
+
+#[test]
+fn neither_order_nor_pieces_nor_turning_it_all_up_changes_anything() {
+    let song = Loop::new(48_000, 122.0, 4);
+    let sounds = crowd(&song);
+    let wanted = song.clashes(&sounds.iter().collect::<Vec<_>>());
+
+    // Turned round, handed over in small pieces, each track in turn.
+    for size in [1, 37, 5_000] {
+        let mut meter = song.meter(sounds.len());
+        for from in (0..sounds[0].len()).step_by(size) {
+            for (i, sound) in sounds.iter().rev().enumerate() {
+                meter.add(i, &sound[from..sound.len().min(from + size)]);
+            }
+        }
+        let mut got = meter.finish();
+        for clash in &mut got.worst {
+            let [a, b] = clash.tracks.map(|i| sounds.len() - 1 - i);
+            clash.tracks = [b, a];
+        }
+        assert_eq!(got, wanted);
+    }
+
+    for times in [0.01, 30.0] {
+        let turned: Vec<Sound> = (sounds.iter())
+            .map(|sound| sound.iter().map(|s| s.map(|v| v * times)).collect())
+            .collect();
+        let got = song.clashes(&turned.iter().collect::<Vec<_>>());
+        for (got, wanted) in got.worst.iter().zip(&wanted.worst) {
+            assert_eq!((got.tracks, got.hz), (wanted.tracks, wanted.hz));
+            assert_eq!(got.beats, wanted.beats);
+            assert!((got.db - wanted.db).abs() < 0.001);
+        }
+    }
+}
+
+#[test]
+fn a_tie_goes_to_the_earliest_then_the_lowest_then_the_first_given() {
+    // A beat of exactly 48 windows' steps, so every beat is looked at in the same way.
+    let beats = [0, 24_576, 49_152];
+    let tone = |hz: f64, beat: usize| -> Sound {
+        let mut sound = vec![[0.0; 2]; 73_728];
+        for (i, sample) in sound[beats[beat] as usize..][..24_576].iter_mut().enumerate() {
+            *sample = [(0.3 * sine(hz * i as f64 / 48_000.0)) as f32; 2];
+        }
+        sound
+    };
+    let [low, high, late] = [tone(750.0, 0), tone(3_000.0, 0), tone(750.0, 1)];
+    let found = |sounds: &[&Sound]| -> Vec<[usize; 2]> {
+        let mut meter = ClashMeter::new(48_000, sounds.len(), &beats, 73_728).unwrap();
+        for (i, sound) in sounds.iter().enumerate() {
+            meter.add(i, sound);
+        }
+        let worst = meter.finish().worst;
+        assert!(worst.iter().all(|c| (c.db - worst[0].db).abs() < 0.005));
+        worst.iter().map(|clash| clash.tracks).collect()
+    };
+    assert_eq!(found(&[&late, &late, &high, &high, &low, &low]), [[4, 5], [2, 3], [0, 1]]);
+    assert_eq!(found(&[&low, &low, &low, &low]), [[0, 1], [0, 2], [0, 3]]);
+}
+
+#[test]
+fn whats_before_the_first_beat_or_after_the_end_isnt_looked_at() {
+    let song = Loop::new(48_000, 122.0, 5);
+    let [kick, bass] = kick_and_bass(&song, 0.0);
+    let wanted = song.clashes(&[&kick, &bass]);
+    // The same, with something much louder on both sides of it.
+    let loud: Sound = (0..30_011).map(|i| [(i as f32 * 0.007).sin() * 9.0; 2]).collect();
+    let around = |sound: &Sound| [&loud[..], sound, &loud].concat();
+    let beats: Vec<u64> = (1..=5).map(|beat| song.sample(beat as f64) + 30_011).collect();
+    let mut meter = ClashMeter::new(48_000, 2, &beats, song.end() + 30_011).unwrap();
+    meter.add(0, &around(&kick));
+    for piece in around(&bass).chunks(1_000) {
+        meter.add(1, piece);
+    }
+    assert_eq!(meter.finish(), wanted);
+}
+
+#[test]
+fn no_clash_is_an_ordinary_answer() {
+    let song = Loop::new(48_000, 122.0, 5);
+    let [kick, _] = kick_and_bass(&song, 0.0);
+    let silence = vec![[0.0; 2]; kick.len()];
+    // Below −60 dB is silent, as it is for `Meter`.
+    let faint: Sound = kick.iter().map(|s| s.map(|v| v / 1_000.0)).collect();
+    let nothing = Clashes::default();
+    assert_eq!(song.clashes(&[]), nothing);
+    assert_eq!(song.clashes(&[&kick]), nothing);
+    assert_eq!(song.clashes(&[&kick, &silence]), nothing);
+    assert_eq!(song.clashes(&[&silence, &silence]), nothing);
+    assert_eq!(song.clashes(&[&faint, &faint]), nothing);
+    assert_eq!(song.meter(3).finish(), nothing);
+}
+
+#[test]
+fn a_track_that_stops_early_is_silent_after_that() {
+    let song = Loop::new(48_000, 122.0, 5);
+    let [kick, mut bass] = kick_and_bass(&song, 0.0);
+    let cut = song.sample(3.0) as usize;
+    let short = song.clashes(&[&kick, &bass[..cut].to_vec()]);
+    assert_eq!(starts(&short.worst[0]), [1.0, 2.5]);
+    bass[cut..].fill([0.0; 2]);
+    assert_eq!(short, song.clashes(&[&kick, &bass]));
+}
+
+#[test]
+fn a_value_that_isnt_a_number_is_told_and_measured_as_0() {
+    let song = Loop::new(48_000, 122.0, 5);
+    let [kick, mut bass] = kick_and_bass(&song, 0.0);
+    bass[700][1] = 0.0;
+    let without = song.clashes(&[&kick, &bass]);
+    for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+        bass[700][1] = bad;
+        let with = song.clashes(&[&kick, &bass]);
+        assert!(with.not_a_number && !without.not_a_number);
+        assert_eq!(with.worst, without.worst);
+    }
+    let huge: Sound = kick.iter().map(|s| s.map(|v| v.signum() * f32::MAX)).collect();
+    let found = song.clashes(&[&huge, &huge]);
+    assert!(found.worst[0].db.is_finite() && !found.not_a_number);
+}
+
+#[test]
+fn beats_and_rates_it_cant_use_are_refused() {
+    let refused = |rate, beats: &[u64], end| ClashMeter::new(rate, 2, beats, end).err();
+    for rate in [0, 7_999, 384_001] {
+        assert_eq!(refused(rate, &[0], 9), Some(Unusable::Rate(UnusableRate(rate))));
+    }
+    for rate in [8_000, 384_000] {
+        assert_eq!(refused(rate, &[0], 9), None);
+    }
+    for (beats, end) in [(&[][..], 9), (&[5], 5), (&[5, 5], 9), (&[5, 3], 9), (&[0, 9], 8)] {
+        assert_eq!(refused(48_000, beats, end), Some(Unusable::Beats));
+    }
+}
