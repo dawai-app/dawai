@@ -37,6 +37,9 @@ pub struct Stage {
     pub(crate) landing: Landing,
     pub(crate) clock: Clock,
     pub(crate) queue: BTreeMap<u64, Item>,
+    /// Edits that were cancelled and what cancelled them: they left the queue, and neither ever landed. Kept while
+    /// anything older is waiting.
+    pub(crate) never_landed: BTreeSet<u64>,
     /// The clip each track plays from the grid, and the running tick it began on.
     pub(crate) launched: BTreeMap<Id, (Id, Ticks)>,
     /// What landed in the last ten minutes of playing, with how many samples had been played.
@@ -82,6 +85,7 @@ impl Stage {
             clock: Clock::new(song.records(), samples_a_second),
             song,
             queue: BTreeMap::new(),
+            never_landed: BTreeSet::new(),
             launched: BTreeMap::new(),
             recent: VecDeque::new(),
             news: vec![],

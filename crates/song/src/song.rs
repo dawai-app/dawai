@@ -202,6 +202,12 @@ impl Song {
         song
     }
 
+    /// The same song, as if all of it is from before its history. No id or number it has used is given out again.
+    pub(crate) fn without_history(self) -> Song {
+        let given = self.given();
+        Song::opened(self.records, given.changes, vec![], given)
+    }
+
     /// From here on, numbers are only given out once they've been set aside.
     pub(crate) fn set_aside(&mut self, aside: Aside) {
         self.aside = Some(aside);
@@ -225,6 +231,11 @@ impl Song {
 
     pub fn records(&self) -> &Records {
         &self.records
+    }
+
+    /// For a draft, which leaves everything as it was.
+    pub(crate) fn records_mut(&mut self) -> &mut Records {
+        &mut self.records
     }
 
     /// An id for something about to be made. It's never given out again, even if it isn't used.

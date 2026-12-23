@@ -126,8 +126,8 @@ mod tests {
 
     /// Four letters to a token.
     const MOST: usize = 3_000 * 4;
-    /// Claude Code cuts off the rest.
-    const INTRODUCTION: usize = 4_096;
+    /// Claude Code cuts off the rest of an introduction or of a tool's description.
+    const LOADED: usize = 4_096;
 
     #[test]
     fn every_tool_has_words_and_they_stay_short() {
@@ -138,11 +138,13 @@ mod tests {
             .map(|tool| tool["name"].as_str().unwrap())
             .collect();
         assert_eq!(names, TOOLS.map(|(name, _)| name));
-        assert!(introduction().chars().count() < INTRODUCTION);
+        assert!(introduction().chars().count() < LOADED);
         assert!(tools().to_string().chars().count() + introduction().chars().count() < MOST);
         for tool in tools().as_array().unwrap() {
             let fields = &tool["inputSchema"];
             assert_eq!(fields["additionalProperties"], false, "{tool}");
+            let long = tool["description"].as_str().unwrap().chars().count();
+            assert!(long < LOADED, "{}: {long}", tool["name"]);
             assert_eq!(fields["properties"]["me"]["type"], "string", "{tool}");
         }
     }

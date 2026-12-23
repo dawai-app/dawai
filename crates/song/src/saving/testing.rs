@@ -1,11 +1,18 @@
 //! Saving one step at a time, on any disk, so a test can stop it wherever it likes. The program uses
 //! [`Saver`](super::Saver), which does the same on a thread.
+use super::samples::{add, put_back};
 use super::write::Writer;
-use super::{Begun, Disk, begin};
+use super::{Begun, Disk, Ending, begin};
 use crate::aside::{LOT, Numbers};
 use crate::{Nodes, Song};
 use std::io;
 use std::sync::Arc;
+
+/// The song as [`make_from`](super::make_from) begins with it, and the last number that was given out before.
+pub fn made_before(song: Song) -> (Song, u64) {
+    let last = song.given().changes;
+    (song.without_history(), last)
+}
 
 pub struct Steps<D> {
     writer: Writer<D>,
@@ -13,10 +20,11 @@ pub struct Steps<D> {
 }
 
 impl<D: Disk> Steps<D> {
-    /// The files of a new song.
+    /// The files of a new song, or of one from [`made_before`].
     pub fn make(disk: D, song: &Song) -> io::Result<Steps<D>> {
-        let aside = song.given().plus(LOT);
-        let writer = Writer::make(disk, song.records().clone(), aside)?;
+        let given = song.given();
+        let aside = given.plus(LOT);
+        let writer = Writer::make(disk, song.records().clone(), given.changes, aside)?;
         Ok(Steps { writer, aside })
     }
 
@@ -49,6 +57,15 @@ impl<D: Disk> Steps<D> {
     pub fn add(&mut self, song: &Song) -> io::Result<()> {
         let new: Vec<_> = song.shared_since(self.writer.last()).cloned().collect();
         self.writer.add(&new)
+    }
+
+    /// Puts a recording in, and gives its file's name.
+    pub fn add_sample(&mut self, contents: &[u8], ending: Ending) -> io::Result<String> {
+        add(&mut self.writer.disk, contents, ending)
+    }
+
+    pub fn put_back(&mut self, file: &str, contents: &[u8]) -> io::Result<bool> {
+        put_back(&mut self.writer.disk, file, contents)
     }
 
     pub fn write_song(&mut self) -> io::Result<()> {

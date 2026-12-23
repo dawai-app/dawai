@@ -98,6 +98,18 @@ fn while_it_plays_a_window_is_told_where() {
     let ask = window.asks(json!({"is": "pause"}));
     let paused = window.until(ask).remove(0);
     assert_eq!(paused["playback"]["place"], moved["place"]);
+    let still = &paused["playback"]["turn"];
+    for _ in 0..10 {
+        let ask = window.asks(json!({"is": "pause"}));
+        window.until(ask); // so there's time for one to come
+    }
+    let ask = window.asks(json!({"is": "play"}));
+    let again = window.until(ask)[0]["playback"]["turn"].clone();
+    assert_ne!(&again, still);
+    let told: Vec<_> = std::iter::repeat_with(|| places.hears("place")["turn"].clone())
+        .take_while(|turn| *turn != again)
+        .collect();
+    assert!(!told.contains(still), "{told:?}");
 
     // A window nobody knows is told nothing.
     let mut nobody = Window::at(dawai.window, None).expect("it's let in");

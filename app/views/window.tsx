@@ -16,7 +16,7 @@ import "./views.css";
 
 const NOTHING = () => {};
 
-export function Window({ trouble, none = false, fault, quit, saved = "yes", unheard = false, said = [], onSaid = NOTHING, onDrop, slots = ours, first = {}, ...live }: {
+export function Window({ trouble, none = false, fault, quit, saved = "yes", saveAsked = 0, onWhyNotSaved, unheard = false, said = [], onSaid = NOTHING, onDrop, slots = ours, first = {}, ...live }: {
   song: Song;
   now: Now;
   act: Act;
@@ -25,6 +25,8 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", unhe
   quit?: string; // how to quit dawai, in a sentence. Closing this window doesn't
   fault?: Fault; // what dawai says about it, with that trouble
   saved?: Saved; // the song, when dawai stops
+  saveAsked?: number; // one more each time "Not saved" is to say why
+  onWhyNotSaved?: () => void; // it has said so
   unheard?: boolean; // something was changed that's only heard from the next Play
   said?: Said[]; // the notices at the bottom, oldest first
   onSaid?: (id: string) => void; // it's over: take that one away
@@ -78,16 +80,23 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", unhe
   // Nothing reaches the song meanwhile, not even from a drag that was already under way.
   const act = useMemo<Act>(() => (trouble ? { ...(Object.fromEntries(Object.keys(live.act).map((k) => [k, NOTHING])) as unknown as Act), startSound: live.act.startSound, cannot: live.act.cannot } : live.act), [live.act, trouble]);
 
-  // Switching a part off takes the keyboard out of it. It goes back when the part does, unless it's been used elsewhere.
-  const wasAt = useRef<HTMLElement | null>(null);
+  // Switching a part off takes the keyboard out of it, and so does a button of the top bar going away. It goes back when the
+  // part or the button does, unless it's been used elsewhere. A button comes back as a new one, so it's found by its words.
+  const wasAt = useRef<() => HTMLElement | null | undefined>(undefined);
+  // Read while drawing: by the time the page has changed, a button that went has lost the keyboard.
+  const onButton = useMemo(() => (trouble ? document.activeElement?.closest<HTMLElement>(".topbar button") : null), [!!trouble]);
   useLayoutEffect(() => {
     const at = document.activeElement as HTMLElement | null;
     if (trouble) {
-      if (at?.closest("[inert]")) wasAt.current = at;
+      if (at?.closest("[inert]")) wasAt.current = () => at;
+      else if (onButton && (!onButton.isConnected || onButton.matches(":disabled"))) { // Play stays, and is disabled
+        const words = onButton.textContent;
+        wasAt.current = () => (onButton.isConnected ? onButton : [...document.querySelectorAll<HTMLElement>(".topbar button")].find((b) => b.textContent === words));
+      }
       return;
     }
-    const back = wasAt.current;
-    wasAt.current = null;
+    const back = wasAt.current?.();
+    wasAt.current = undefined;
     if (back?.isConnected && at === document.body) back.focus({ focusVisible: true } as FocusOptions);
   }, [trouble]);
 
@@ -166,7 +175,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", unhe
   const shared = { part, keeping, selected, onSelect: select, opened }, editor = { tabs: slots.tabs, tab, onTab: setTab, tall: { tall, onTall: setTall } };
   return (
     <Tools value={slots.tools}><Frame
-      top={<TopBar song={song} now={now} view={view} act={act} trouble={trouble} none={none} saved={saved} quit={quit} unheard={unheard} onView={setView} changing={changing} onChanging={change} agents={agents} connecting={connecting} onConnecting={connect} />}
+      top={<TopBar song={song} now={now} view={view} act={act} trouble={trouble} none={none} saved={saved} quit={quit} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} unheard={unheard} onView={setView} changing={changing} onChanging={change} agents={agents} connecting={connecting} onConnecting={connect} />}
       macros={!none && <Macros song={song} act={act} knobs={(id, e) => macros.current.set(id, e)} />}
       road={trouble ? <SoundTrouble trouble={trouble} none={none} act={act} saved={saved} fault={fault} quit={quit} /> : <Road song={song} now={now} unused={!waited} onOpen={(change) => { setPanel("Agents"); want({ change }); }} />}
       side={!none && <AgentsPanel song={song} act={act} agents={agents} onConnect={() => connect(true)} />}

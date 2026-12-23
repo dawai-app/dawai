@@ -7,8 +7,8 @@ use crate::look::page::fit_in;
 use crate::look::values::Reading;
 use crate::names::{Of, Thing};
 use crate::{Call, Refusal, Seen, Shown};
-use song::{Change, Id, Kind, Step};
-use std::collections::BTreeMap;
+use song::{Change, Id, Kind, Song, Step};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The most changes a refusal lists.
 const MOST_CHANGES: usize = 10;
@@ -18,9 +18,13 @@ const FOR_THE_THINGS: usize = 5_500;
 const ONE_CHANGE: usize = 150;
 
 pub fn check(call: &mut Call, steps: &[Step]) -> Result<(), Refusal> {
-    let seen = call.dawai.take_seen(call.by);
-    // Everything from before its first look counts as seen.
-    let mut seen = seen.unwrap_or_else(|| Seen::from_now(call.dawai.stage().song()));
+    // An agent gets its name from a look. So one that hasn't looked was here before dawai was started again.
+    let mut seen = call.dawai.take_seen(call.by).ok_or_else(|| {
+        Refusal::new(
+            "dawai has been started again, and no longer knows what you have seen",
+            "Look at what you want to change, then send this again",
+        )
+    })?;
     let answer = check_with(call, steps, &mut seen);
     call.dawai.keep_seen(call.by, seen);
     answer
@@ -37,6 +41,13 @@ fn check_with(call: &Call, steps: &[Step], seen: &mut Seen) -> Result<(), Refusa
                 all.extend(change.map(|change| ((*id, field.to_string()), change)));
             }
             Step::Remove(id) => all.extend(seen.all_unseen_in(song, call.by, *id)),
+        }
+    }
+    // Where a place in a sample is hangs on these. In old beats a cut would land somewhere else, and nobody would know.
+    for sample in samples_cut(song, steps) {
+        for field in ["beats", "rate", "frames"] {
+            let change = seen.unseen(song, call.by, sample, field);
+            all.extend(change.map(|change| ((sample, field.to_string()), change)));
         }
     }
     if all.is_empty() {
@@ -63,7 +74,7 @@ fn check_with(call: &Call, steps: &[Step], seen: &mut Seen) -> Result<(), Refusa
         lines.push(format!("  and {more}"));
     }
 
-    let (things, shown) = with_reading(call, None, |reading| {
+    let (things, shown) = with_reading(call, |reading| {
         let mut things: Vec<Thing> = vec![];
         for ((id, field), _) in &all {
             let thing = what_to_show(reading, *id, field);
@@ -109,6 +120,19 @@ fn check_with(call: &Call, steps: &[Step], seen: &mut Seen) -> Result<(), Refusa
     ))
 }
 
+/// The samples that lose or get slices.
+fn samples_cut(song: &Song, steps: &[Step]) -> BTreeSet<Id> {
+    let samples = steps.iter().filter_map(|step| match step {
+        Step::Make { id, fields } if id.kind() == Kind::Entry => {
+            let of = fields.iter().find(|(name, _)| name == "in");
+            of.and_then(|(_, of)| of.id())
+        }
+        Step::Remove(id) if song.records().is_slice(*id) => song.records().get(*id)?.owner(),
+        _ => None,
+    });
+    samples.filter(|of| of.kind() == Kind::Sample).collect()
+}
+
 /// The smallest thing that shows this field, if it's still there. A note says little without the rest of its clip.
 fn what_to_show(reading: &Reading, id: Id, field: &str) -> Option<Thing> {
     let owner = reading.song.get(id)?.owner();
@@ -123,6 +147,11 @@ fn what_to_show(reading: &Reading, id: Id, field: &str) -> Option<Thing> {
             Some(Thing { id, part })
         }
         (Kind::Note | Kind::Point | Kind::Entry, _, Some(owner)) => whole(owner),
+        // A cable has no name. What it starts at shows where it goes.
+        (Kind::Cable, ..) => {
+            let from = reading.song.value(id, "from").and_then(|from| from.id());
+            whole(from.unwrap_or(id))
+        }
         _ => whole(id),
     }
 }

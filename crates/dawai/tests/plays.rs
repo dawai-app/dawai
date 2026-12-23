@@ -37,7 +37,7 @@ fn open_short(number: u32) -> OpenSong {
 
 fn rendered(open: &mut OpenSong) -> Vec<[f32; 2]> {
     let mut sound = vec![];
-    let render = open.to_render().unwrap();
+    let render = open.to_render();
     let went = render.run(|piece| sound.extend_from_slice(piece));
     let went = went.unwrap();
     assert_eq!((went.samples, went.off), (sound.len(), vec![]));
@@ -155,7 +155,7 @@ fn what_is_done_while_it_plays_is_in_the_next_render() {
 fn a_render_goes_on_elsewhere_while_the_song_is_changed() {
     let mut open = open_short(1);
     let before = rendered(&mut open);
-    let render = open.to_render().unwrap();
+    let render = open.to_render();
     let level = own(&open, "Bass", Part::Level);
     let quieter = Step::set(level, "set.level", -30.0);
     open.edit(vec![quieter], person()).unwrap();
@@ -619,7 +619,7 @@ fn it_says_how_it_goes_and_what_it_cannot_know() {
         let off = open.how_are_you().off;
         assert_eq!(off.iter().map(|off| off.node).collect::<Vec<_>>(), [broken]);
     }
-    let went = open.to_render().unwrap().run(|_| {}).unwrap();
+    let went = open.to_render().run(|_| {}).unwrap();
     assert_eq!(went.off, open.how_are_you().off);
 }
 
@@ -658,17 +658,24 @@ fn every_test_song_is_its_own_and_can_be_heard() {
     }
 }
 
+/// Its last notes ring for a moment after the clip.
 #[test]
-fn it_ends_two_seconds_after_the_last_clip() {
-    let long = (8.0 * 60.0 / FAST + 2.0) * f64::from(RATE);
+fn it_ends_two_seconds_after_the_last_sound_that_is_heard() {
+    let ends_right = |open: &mut OpenSong, beats: f64| {
+        let clip = (beats * 60.0 / FAST * f64::from(RATE)).round() as usize;
+        let sound = rendered(open);
+        let is_heard = |sample: &[f32; 2]| sample.iter().any(|x| x.abs() > 0.001);
+        let last = 1 + sound.iter().rposition(is_heard).unwrap();
+        assert_eq!(sound.len(), last.max(clip) + 2 * RATE as usize);
+        assert!(last < clip + 480, "it rings for {} samples", last - clip);
+    };
     let mut open = open_short(1);
-    assert_eq!(rendered(&mut open).len(), long.round() as usize);
+    ends_right(&mut open, 8.0);
     // The other one goes on for four beats more.
     let clip = open.stage().song().records().of(Kind::Clip).last();
     let later = Step::set(clip.unwrap().0, "at", Ticks(4 * 960));
     open.edit(vec![later], person()).unwrap();
-    let long = (12.0 * 60.0 / FAST + 2.0) * f64::from(RATE);
-    assert_eq!(rendered(&mut open).len(), long.round() as usize);
+    ends_right(&mut open, 12.0);
 }
 
 #[test]

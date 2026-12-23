@@ -1,13 +1,12 @@
 //! The song as a plan.
 use crate::clips::{Playing, Span, notes, spans};
-use crate::ids::{beside_mute, cable_id, node_id};
+use crate::ids::{beside_mute, cable_id, copy_id, node_id};
 use crate::nodes::{SOUND, TRIGGER, VOICES_LEAVE};
 use crate::recordings::{Made, Recordings};
 use crate::values::{at, number, points};
 use engine::plan::Node;
 use engine::{
-    Cable, CableId, Curve, CurvePattern, Entry, EntryValue, Goes, Note, Plan, Point, Set, Then,
-    Track,
+    Cable, Curve, CurvePattern, Entry, EntryValue, Goes, Note, Plan, Point, Set, Then, Track,
 };
 use kit::describe::{Def, Setting, Unit, find};
 use song::{Fact, Id, Kind, Part, Record, Records, Value};
@@ -295,7 +294,7 @@ fn set_along<'a>(curves: impl Iterator<Item = &'a Along>, stored: f32) -> Option
 }
 
 /// The tracks that something leaves from before their mute.
-fn left_from_raw(records: &Records) -> HashSet<Id> {
+pub(crate) fn left_from_raw(records: &Records) -> HashSet<Id> {
     let cables = records.of(Kind::Cable).map(|(_, cable)| cable);
     let raw = cables.filter(|cable| cable.get("tap").and_then(Value::text) == Some("raw"));
     raw.filter_map(|cable| cable.get("from")?.id()).collect()
@@ -326,17 +325,13 @@ fn cables(
         let name = cable.get("into").and_then(Value::text).ok_or_else(wrong)?;
         (to, goes(records, to, name, cable).ok_or_else(wrong)?)
     };
-    let track = records.get(to).and_then(Record::owner);
-    let track = track.filter(|track| raw.contains(track) && into == Goes::Sound);
-    let copied = match track {
-        Some(track) if own(records, track, Part::Mute)? == to => Some(Cable {
-            id: CableId(beside_mute(id).0),
-            from,
-            to: beside_mute(track),
-            into,
-        }),
-        _ => None,
-    };
+    let track = copied_to(records, raw, to).filter(|_| into == Goes::Sound);
+    let copied = track.map(|track| Cable {
+        id: copy_id(id),
+        from,
+        to: beside_mute(track),
+        into,
+    });
     let cable = Cable {
         id: cable_id(id),
         from,
@@ -344,6 +339,13 @@ fn cables(
         into,
     };
     Ok([Some(cable), copied].into_iter().flatten())
+}
+
+/// The track whose mute this is, if something leaves that track from before it. Each cable with sound into it then has a copy.
+pub(crate) fn copied_to(records: &Records, raw: &HashSet<Id>, to: Id) -> Option<Id> {
+    let track = records.get(to).and_then(Record::owner)?;
+    let is_mute = records.own_node(track, Part::Mute) == Some(to);
+    (is_mute && raw.contains(&track)).then_some(track)
 }
 
 fn goes(records: &Records, to: Id, name: &str, cable: &Record) -> Option<Goes> {

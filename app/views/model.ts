@@ -7,8 +7,9 @@ export interface Clip { id?: string; name: string; beats: number; notes: Note[];
 /** A clip on the timeline, in beats. `into`: how far into its loop it starts, less than one loop. `waiting`: it isn't there
  *  yet, because someone's change that adds it hasn't landed. */
 export interface Placed { clip: Clip; from: number; beats: number; into?: number; waiting?: boolean }
-/** `movedBy`: a macro. `moved`: anything moves it, such as an LFO. */
-export interface Setting { name: string; value: number; live?: number; text: string; movedBy?: string; moved?: boolean }
+/** `movedBy`: a macro. `moved`: anything moves it, such as an LFO. `words`: it holds a recording or some text, so there's nothing
+ *  to turn: only `text` says what's in it. */
+export interface Setting { name: string; value: number; live?: number; text: string; movedBy?: string; moved?: boolean; words?: boolean }
 /** `holds`: it's a Notes box, and what's inside comes right after it. `inside`: the Notes box it's in, by its id.
  *  `apart`: no sound comes to it from the one before, such as a second saw beside the first. `after`: what goes into it isn't
  *  the one right before it but this one of the `nodes`. `off`: switched off by hand. `loose`: it isn't joined up, so it can't be heard:
@@ -132,8 +133,15 @@ export type Trouble = "lost" | "away" | "starting" | "ended" | "stopped" | "othe
 /** What dawai says is wrong, and what to do. */
 export interface Fault { title: string; text: string }
 
-/** Whether the song is kept when dawai stops. `failing`: not right now, and why. */
-export type Saved = "yes" | "never" | { failing: string };
+/** Whether the song is kept when dawai stops. `failing`: not right now, and why. `unsaid`: dawai
+ *  hasn't told this window, so it says nothing about it. */
+export type Saved = "yes" | "never" | "unsaid" | { failing: string };
+/** One of three words for it, or none. */
+export const kept = (saved: Saved, yes: string, never: string, failing: string) => (saved === "yes" ? yes : saved === "never" ? never : saved === "unsaid" ? "" : failing);
+/** What's left of the song once dawai has stopped. */
+export const LOST = "This song wasn’t saved, so everything you and agents did is gone.", LAST_LOST = "Your last changes couldn’t be saved, and are gone.";
+/** Saving worked when the window last heard of it, but nobody said how it ended. */
+export const MAYBE = "Your song is saved, except perhaps your last changes.";
 
 /** A track's sound on one line, as Sound shows it: every box that's joined up, in order. With several Notes boxes, only they and
  *  the track's effects are there, and what's in each one is its `inside`. `at`: its place in `nodes`. */

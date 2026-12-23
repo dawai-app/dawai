@@ -237,9 +237,9 @@ impl Session {
             self.recordings.remove(&file);
         } else {
             let long = self.dice.whole(1, 3_000);
-            let sound = (0..long).map(|i| [(i as f32 / 20.0).sin(); 2]);
+            let sound: Vec<_> = (0..long).map(|i| [(i as f32 / 20.0).sin(); 2]).collect();
             let rate = self.dice.pick([22_050, 44_100, 48_000, 96_000]);
-            self.recordings.add(&file, rate.unwrap(), sound.collect());
+            self.recordings.add(&file, rate.unwrap(), sound);
         }
     }
 

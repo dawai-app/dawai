@@ -1,13 +1,14 @@
 //! One setting as text: what it is now, what it is in the song if that's different, and what moves it.
 use super::Room;
 use crate::about::{few, info, shown_name, time_in};
-use crate::names::Names;
+use crate::names::{Known, Names};
 use song::{Hold, Id, Kind, Record, Records, Setting, Value};
 use stage::Waiting;
 
 /// The song and everything around it, for one reply.
 pub struct Reading<'a> {
-    pub room: &'a Room<'a>,
+    /// Nothing around a song that's still being put together. What's heard and who did what is only known of the real one.
+    pub room: Option<&'a Room<'a>>,
     pub song: &'a Records,
     pub sound: &'a Records,
     pub names: Names<'a>,
@@ -16,26 +17,41 @@ pub struct Reading<'a> {
 
 impl<'a> Reading<'a> {
     pub fn new(room: &'a Room<'a>) -> Reading<'a> {
-        Reading::of(room, room.stage.song().records())
-    }
-
-    /// Of a song that isn't there yet, such as halfway through an edit.
-    pub fn of(room: &'a Room<'a>, song: &'a Records) -> Reading<'a> {
         Reading {
-            room,
-            song,
+            room: Some(room),
             sound: room.stage.sound(),
-            names: Names::new(song),
             waiting: match room.while_playing {
                 true => room.stage.waiting(),
                 false => vec![],
             },
+            ..Reading::of(room.stage.song().records())
         }
+    }
+
+    /// Of a song that isn't there yet, such as halfway through an edit.
+    pub fn of(song: &'a Records) -> Reading<'a> {
+        Reading::knowing(song, &Known::default())
+    }
+
+    /// The same, with what's known of its names already.
+    pub fn knowing(song: &'a Records, known: &Known) -> Reading<'a> {
+        Reading {
+            room: None,
+            song,
+            sound: song,
+            names: Names::knowing(song, known),
+            waiting: vec![],
+        }
+    }
+
+    /// Whether what's heard can be another than what's in the song.
+    pub fn while_playing(&self) -> bool {
+        self.room.is_some_and(|room| room.while_playing)
     }
 
     /// Without its name: `400 Hz`, `off`, or `nothing` for a recording that isn't chosen.
     pub fn value(&self, setting: Option<&Setting>, value: Option<&Value>) -> String {
-        let write = |x: f64| setting.map_or(x.to_string(), |s| s.written.write(x));
+        let write = |x: f64| setting.map_or(x.to_string(), |s| s.write(x, self.names.notes));
         let Some(value) = value else {
             return "nothing".into();
         };
@@ -71,10 +87,11 @@ impl<'a> Reading<'a> {
         };
         let is = read(self.song);
         // Something new isn't heard at all yet, and whoever lists it says so.
-        if !self.room.while_playing || self.sound.get(id).is_none() || read(self.sound) == is {
+        if !self.while_playing() || self.sound.get(id).is_none() || read(self.sound) == is {
             return is;
         }
-        let change = self.room.stage.song().last_changed(id, &field);
+        let song = self.room.map(|room| room.stage.song());
+        let change = song.and_then(|song| song.last_changed(id, &field));
         let when = change.map_or(String::new(), |change| {
             format!(" {} (#{})", self.from_when(change.number), change.number)
         });
@@ -86,13 +103,13 @@ impl<'a> Reading<'a> {
         let waiting = self.waiting.iter().find(|w| w.number == number);
         let place = waiting.and_then(|waiting| waiting.lands);
         place.map_or("once it lands".into(), |place| {
-            format!("from {}", self.names.bars.place(place.song))
+            format!("from {}", self.names.bars().place(place.song))
         })
     }
 
     /// Whether all of it is still waiting to land.
     pub fn is_new(&self, id: Id) -> bool {
-        self.room.while_playing && self.sound.get(id).is_none()
+        self.while_playing() && self.sound.get(id).is_none()
     }
 
     /// `cutoff 1 kHz [Energy moves it, +12 st at full]`.
@@ -199,7 +216,7 @@ impl<'a> Reading<'a> {
     /// Where a clip or a section starts: `17|1`.
     pub fn starts(&self, id: Id) -> String {
         let at = time_in(self.song, id, "at");
-        at.map_or(String::new(), |at| self.names.bars.place(at))
+        at.map_or(String::new(), |at| self.names.bars().place(at))
     }
 
     /// `Filter (n12)`: without its track, where that's already said.

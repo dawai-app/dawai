@@ -11,8 +11,9 @@ mod names;
 use items::{Did, Item, Items, Small};
 pub(crate) use names::Side::{self, After, Before};
 pub(crate) use names::Sides;
+pub(crate) use names::capital;
 pub(crate) use names::short;
-use names::{capital, cut_at, in_words};
+use names::{cut_at, in_words};
 
 const LONGEST: usize = 200;
 const MOST_LINES: usize = 10;
@@ -45,6 +46,17 @@ pub fn what_changed(records: &Records, facts: &[Fact]) -> Words {
 /// even if there's another just like it.
 pub(crate) fn what_an_undo_changed(records: &Records, facts: &[Fact]) -> Vec<String> {
     Items::new(records, facts, true).lines(facts)
+}
+
+/// The same without what it did to cables, for whoever is shown where everything goes now. That can be nothing at all.
+pub fn what_an_undo_changed_but_cables(records: &Records, facts: &[Fact]) -> Vec<String> {
+    let mut items = Items::new(records, facts, true);
+    items.all.retain(|item| !item.is_a_cable());
+    match items.all.is_empty() {
+        true => vec![],
+        // Which tracks go nowhere now is shown there as well.
+        false => items.lines(&[]),
+    }
 }
 
 /// What a person calls something that's behind a refusal: `Bass Cutoff`, or `"Answer" on Bass`. If it's

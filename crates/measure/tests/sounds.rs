@@ -317,6 +317,59 @@ fn a_tone_in_the_middle_of_a_band_is_all_in_it() {
     }
 }
 
+/// The edges as agents are told them, and not read from [`BANDS`]: moving one must fail here.
+#[test]
+fn a_tone_just_beside_an_edge_is_on_its_own_side_of_it() {
+    for rate in [44_100, 48_000, 96_000, 192_000] {
+        for (below, edge) in [60.0, 250.0, 500.0, 2_000.0, 6_000.0]
+            .into_iter()
+            .enumerate()
+        {
+            // The windows blur a tone by about 12 Hz.
+            for (hz, band) in [(edge - 15.0, below), (edge + 15.0, below + 1)] {
+                let got = measured(rate, &tones(rate, 2.0, &[(hz, -12.0)]));
+                let db = got.balance[band].unwrap();
+                assert!(db > -0.1, "{hz} Hz at {rate}, band {band}: {db}");
+            }
+        }
+    }
+}
+
+#[test]
+fn a_tone_counts_from_20_hz_up() {
+    for rate in [44_100, 48_000, 96_000, 192_000] {
+        // Beside an equally loud tone: 10 Hz is left out, and 28 Hz is half of the sound.
+        for (hz, share) in [(10.0, 0.5), (28.0, 1.0)] {
+            let got = measured(rate, &tones(rate, 3.0, &[(hz, -12.0), (1_000.0, -12.0)]));
+            let bands = share_in_the_bands(&got);
+            assert!((bands - share).abs() < 0.03, "{hz} Hz at {rate}: {bands}");
+        }
+    }
+}
+
+#[test]
+fn a_hit_counts_the_same_wherever_it_falls() {
+    // Two equal hits of 20 ms, one low and one high. The second moves through more than a window.
+    let balance = |at: usize| {
+        let mut sound = vec![[0.0; 2]; 40_000];
+        for (from, hz) in [(4_000, 1_000.0), (at, 4_000.0)] {
+            for (i, sample) in sound[from..from + 960].iter_mut().enumerate() {
+                let t = i as f64 / 48_000.0;
+                let fade = (TAU * t / 0.04).sin();
+                *sample = [(0.5 * fade * (TAU * hz * t).sin()) as f32; 2];
+            }
+        }
+        measured(48_000, &sound).balance
+    };
+    for at in (20_000..30_000).step_by(700) {
+        let got = balance(at);
+        for band in [3, 4] {
+            let db = got[band].unwrap();
+            assert!((db + 3.01).abs() < 0.1, "at {at}, band {band}: {db}");
+        }
+    }
+}
+
 #[test]
 fn two_equal_tones_are_half_each() {
     let got = measured(

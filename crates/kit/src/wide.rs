@@ -83,6 +83,24 @@ impl<const V: usize> Wide<V> {
         self.map(f32::sin)
     }
 
+    /// The sine of this many whole turns, so 0.25 gives 1. Forwards or back, and quick for eight voices
+    /// at once. Within 5 millionths up to a few turns, and less exact further on, where a number has fewer digits left for the
+    /// part that counts: about 25 millionths at 100 turns. So keep a place in a cycle within one turn.
+    pub fn sin_turn(self) -> Self {
+        // It's the same on either side of its top, so how far it is from there says it all.
+        let from_top = ((self + 0.25).fract() - 0.5).abs();
+        ((0.25 - from_top) * std::f32::consts::TAU).sin_quarter()
+    }
+
+    /// The sine of a number up to a quarter turn from 0, either way, within 4 millionths. Quick for eight voices at once.
+    pub(crate) fn sin_quarter(self) -> Self {
+        let xx = self * self;
+        let part = xx * (1.0 / 362_880.0) - 1.0 / 5040.0;
+        let part = xx * part + 1.0 / 120.0;
+        let part = xx * part - 1.0 / 6.0;
+        self + self * (xx * part)
+    }
+
     pub fn abs(self) -> Self {
         self.map(f32::abs)
     }

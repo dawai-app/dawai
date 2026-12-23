@@ -16,6 +16,9 @@ use std::collections::VecDeque;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
 mod changes;
+mod render;
+
+pub use render::{Render, render};
 
 /// Plays a plan from one place, and others after it.
 pub struct Player {
@@ -309,33 +312,7 @@ fn io<'a>(place: &Place, seed: u32, rate: SampleRate) -> Io<'a, 1> {
     };
     io.age = io.song;
     let sample = place.sample as u64;
-    let seed = mix(mix(seed, sample as u32), (sample >> 32) as u32);
-    io.seed([seed], rate);
+    let here = mix(mix(seed, sample as u32), (sample >> 32) as u32);
+    io.seed([seed], [here], rate);
     io
-}
-
-/// Plays it from the start without waiting for a sound device, and hands over the sound in pieces. What nodes delay is
-/// left off, so the first sample is where the song starts. It says which nodes failed on the way.
-pub fn render(
-    ready: Ready,
-    start: Start,
-    samples: usize,
-    mut take: impl FnMut(&[[f32; 2]]),
-) -> Result<Vec<Failed>, String> {
-    let (mut player, mut remote) = Player::new(ready, start)?;
-    let mut piece = [[0.0; 2]; 512];
-    let mut early = player.late();
-    while early > 0 {
-        let much = early.min(piece.len());
-        player.fill(&mut piece[..much]);
-        early -= much;
-    }
-    let mut left = samples;
-    while left > 0 {
-        let much = left.min(piece.len());
-        player.fill(&mut piece[..much]);
-        take(&piece[..much]);
-        left -= much;
-    }
-    Ok(std::iter::from_fn(|| remote.failed()).collect())
 }
