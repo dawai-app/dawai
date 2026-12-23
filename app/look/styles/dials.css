@@ -15,6 +15,9 @@
 .knob .face .ramp { stroke: var(--dim); stroke-dasharray: 4 4; }
 .knob .face .target { stroke: var(--ink); }
 .knob .name { font-size: var(--text-small); }
+/* No knob to turn, so its words stand where those of the knobs beside it do, and are wider. */
+.knob.holds { align-self: end; align-content: end; width: auto; min-width: 62px; max-width: 124px; color: var(--dim); overflow-wrap: anywhere; }
+.knob.holds .reads { white-space: normal; }
 .knob .rename { margin: 0; text-align: center; }
 .knob.large .name { font-size: var(--text-name); font-weight: var(--weight-strong); }
 .knob .note { font-size: var(--text-small); font-stretch: var(--width-narrow); }
