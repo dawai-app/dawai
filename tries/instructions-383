@@ -163,6 +163,13 @@ try:
         edit("noise outside a Notes box sounds all the time, and the reply says so", {"add": "node", "is": "noise", "to": "kit"}, has=("all the time", "Added Kit/Noise 2"))
         edit("remove takes the wrong part out again", {"remove": "kit/noise 2"}, has=("Removed Kit/Noise 2",))
         call("The kit, as it is now: the hat still has its noise", "look", {"me": one, "at": ["kit"]}, has=("In Hat: Noise",), hasnt=("Noise 2",))
+        if "A macro is one knob" in text:
+            edit("A macro on two things, starting at 0", {"add": "macro", "name": "Bite"}, {"connect": "bite", "to": f"{pad}/filter.cutoff", "by": "+24 st"}, {"connect": "bite", "to": f"{pad}/voice.release", "by": "x2"}, has=("Added the macro Bite", "Bite is at 0 %"))
+            edit("Its name alone is its value", {"set": {"bite": "40 %"}}, has=("Bite is 40 %",))
+            call("The macros, as they are now", "look", {"me": one, "at": ["macros"]}, has=("Bite", "40 %"))
+            edit("REFUSAL: a macro as a node", {"add": "node", "is": "macro", "to": pad}, refused=True, has=('"add": "macro"',))
+            edit("Taking it away takes its connections too", {"remove": "bite"}, has=("Removed",))
+            call("The pad is as it was before it", "look", {"me": one, "at": [pad]}, hasnt=("Bite",))
         if "find" in tools:
             call("find lists every node", "find", {"for": []}, has=("kick", "lfo", "noise"))
             call("find with kick says how to let it ring", "find", {"for": ["kick"]}, has=("The end",))
