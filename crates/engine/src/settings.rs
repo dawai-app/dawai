@@ -20,7 +20,7 @@ pub(crate) struct Mover {
 }
 
 /// How many samples a slide to a step takes, in whole blocks. A third of a millisecond or more of it goes to starting and
-/// ending gently, half of it at each end. Without that, a pan from side to side is heard to tick at 96,000.
+/// ending gently, half of it at each end. Without that, a pan from side to side leaves too much of a tick at 96,000.
 fn with_soft_ends(rate: SampleRate) -> usize {
     (Slide::<1>::long(rate) + rate.samples(1.0 / 3.0)).next_multiple_of(BLOCK)
 }
