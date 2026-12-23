@@ -40,22 +40,27 @@ export function Live({ dawai, first }: { dawai: Dawai; first?: Parameters<typeof
       if (e.key.toLowerCase() !== "s" || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
       e.preventDefault(); // or the browser saves this page
       const { saving } = dawai.known(), text = { never: "dawai can’t save yet. When dawai stops, everything you and agents did here is gone.", yes: "Your song is saved. dawai saves it as you go.", failing: saving.saving === "failing" ? saving.why : "" }[saving.saving];
-      if (!e.repeat && dawai.known().state !== "opening") say({ id: "save", text });
+      if (!e.repeat && ["on", "lost", "away"].includes(dawai.known().state)) say({ id: "save", text });
     };
     addEventListener("keydown", save);
     return () => removeEventListener("keydown", save);
   }, [dawai, say]);
 
+  // Nothing else in the window says the song's name.
+  const name = known.state === "opening" ? "" : music?.name;
+  useEffect(() => { document.title = name || "dawai"; }, [name]);
+
   const fault = useMemo(() => known.fault && reason(known.fault), [known.fault]);
-  if (known.state === "opening") return <NotYet />;
+  if (known.state === "opening") return <NotYet there={!!known.you} />;
   return <Window fault={fault} song={song} now={now} act={act} trouble={troubleOf(known)} saved={savedAs(known.saving)} unheard={playback.unheard} said={said} onSaid={unsay} first={first} />;
 }
 
-/** Before the first song: nothing for a blink, then that it's opening, and after ten seconds that something is wrong. */
-function NotYet() {
+/** Before the first song: nothing for a blink, then that it's opening, and after ten seconds that something is wrong.
+ *  `there`: dawai has answered, so it's only the song that takes long. */
+function NotYet({ there }: { there: boolean }) {
   const [at, set] = useState(0);
   useEffect(() => { const all = [500, 10_000].map((ms, i) => setTimeout(() => set(i + 1), ms)); return () => all.forEach(clearTimeout); }, []);
-  return at ? <Reaching long={at > 1} /> : null;
+  return at ? <Reaching now={at < 2 ? "opening" : there ? "slow" : "away"} /> : null;
 }
 
 /** Another number after each press or key is let go, and when what's down now will be. */

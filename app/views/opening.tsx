@@ -7,9 +7,14 @@ export function Opening({ name, done, text }: { name: string; done?: number; tex
   return <main className="no-song"><Blank title={`Opening ${name}`}><Progress name="Loading samples" done={done} text={text} /></Blank></main>;
 }
 
-/** dawai hasn't sent a song yet. That takes less than a blink, so at first there's nothing to see. `long`: it should have by now. */
-export const Reaching = ({ long }: { long: boolean }) => (
-  <main className="no-song">{long ? <Blank aloud title="Can’t reach dawai">This window keeps trying. If it stays like this, close it and start dawai again.</Blank> : <Blank title="Opening dawai…" />}</main>
+/** dawai hasn't sent a song yet. That takes less than a blink, so at first there's nothing to see. `slow`: dawai is there, and `away`: it
+ *  isn't, so something is wrong. */
+export const Reaching = ({ now }: { now: "opening" | "slow" | "away" }) => (
+  <main className="no-song">
+    {now === "opening" && <Blank key={now} aloud title="Opening your song…" />}
+    {now === "slow" && <Blank key={now} aloud title="dawai is taking longer than usual">This window keeps trying.</Blank>}
+    {now === "away" && <Blank key={now} aloud title="Can’t reach dawai">This window keeps trying. If it stays like this, close it and start dawai again.</Blank>}
+  </main>
 );
 
 /** `why`: what's wrong, in words, and that the song itself hasn't been touched. */

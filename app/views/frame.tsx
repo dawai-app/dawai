@@ -216,7 +216,7 @@ export function Frame({ top, macros, road, side, notices, panel, onPanel, off, c
       <main className="view" {...switchedOff(off)}>{children}</main>
       <aside className="side" aria-label={panel}>
         <Choices tabs label="Panel" options={PANELS} value={panel} onChoose={onPanel} />
-        <div className="scrolls" {...switchedOff(off)}>{panel === "Agents" ? side : <p className="none">{panel} comes with its epic.</p>}</div>
+        <div className="scrolls" {...switchedOff(off)}>{panel === "Agents" ? side : <p className="none">{panel === "Sounds" ? "The sound browser isn’t built yet." : "Mastering isn’t built yet."}</p>}</div>
       </aside>
       {notices}
     </div>

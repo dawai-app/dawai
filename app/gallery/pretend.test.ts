@@ -247,7 +247,7 @@ test("what the window says about dawai is read aloud, and fits in the smallest w
 });
 
 test("another version, or a fault in dawai: no song, and nothing that says there isn't one", async () => {
-  for (const [scene, says] of [["other", "dawai was updated while it was running"], ["fault", "The song has stopped because of a fault in dawai. Open dawai again. Any music goes on until then. This song wasn’t saved, so everything you and agents did is gone."]] as const) {
+  for (const [scene, says] of [["other", "dawai was updated while it was running"], ["fault", "The song can't be changed any more, because of a fault in dawai. Quit dawai and open it again. Any music goes on until then. This song wasn’t saved, so everything you and agents did is gone."]] as const) {
     const { page } = await open(scene);
     await page.getByText(says).waitFor();
     for (const gone of [page.getByText("No tracks yet"), page.getByText("No players yet."), page.getByRole("timer"), page.locator(".people .name")]) assert.equal(await gone.count(), 0);
@@ -258,14 +258,23 @@ test("another version, or a fault in dawai: no song, and nothing that says there
 });
 
 test("Cmd S says whether the song is saved, and the browser doesn't save the page", async () => {
-  const { page } = await open(), press = () => page.evaluate(() => { const e = new KeyboardEvent("keydown", { key: "s", metaKey: true, bubbles: true, cancelable: true }); document.body.dispatchEvent(e); return e.defaultPrevented; });
+  const { page } = await open(), press = (on = page) => on.evaluate(() => { const e = new KeyboardEvent("keydown", { key: "s", metaKey: true, bubbles: true, cancelable: true }); document.body.dispatchEvent(e); return e.defaultPrevented; });
   assert.equal(await press(), true);
   await says(page, "dawai can’t save yet. When dawai stops, everything you and agents did here is gone.");
   await pretend(page, (p) => p.say({ is: "saving", saving: { saving: "yes" } }));
   assert.equal(await press(), true);
   await says(page, "Your song is saved. dawai saves it as you go.");
   assert.equal(await page.locator(".notice").count(), 1);
-  assert.equal(await page.evaluate(() => { const e = new KeyboardEvent("keydown", { key: "s", bubbles: true, cancelable: true }); document.body.dispatchEvent(e); return document.querySelectorAll(".notice").length; }), 1, "S alone is Solo");
+  const stopped = (await open("stopped")).page;
+  await stopped.getByText("dawai has stopped").waitFor();
+  assert.equal(await press(stopped), true);
+  await frames(stopped);
+  assert.equal(await stopped.locator(".notice").count(), 0, "the message there says it already");
+});
+
+test("S alone is still Solo", async () => {
+  const { page } = await open();
+  assert.equal(await page.evaluate(() => { const e = new KeyboardEvent("keydown", { key: "s", bubbles: true, cancelable: true }); document.body.dispatchEvent(e); return document.querySelectorAll(".notice").length; }), 0);
 });
 
 test("dawai doesn't say yet how loud a track is, so its level never looks silent", async () => {

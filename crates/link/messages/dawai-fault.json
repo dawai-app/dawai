@@ -1,5 +1,5 @@
 {
   "is": "fault",
-  "wrong": "The song has stopped because of a fault in dawai",
-  "fix": "Open dawai again. Any music goes on until then"
+  "wrong": "The song can't be changed any more, because of a fault in dawai",
+  "fix": "Quit dawai and open it again. Any music goes on until then"
 }

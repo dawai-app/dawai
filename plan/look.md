@@ -83,9 +83,10 @@ Made with those controls in [app/views](../app/views/window.tsx), with made-up s
 - **The window has lost touch with the sound:** the same, but it says the music may still be playing, and comes back by itself. It shows only after half a second.
 - **The connection broke during a change:** if nobody can tell whether it was made, a notice says what to check. If it wasn't made, it says that. A change is never made later by itself.
 - **dawai's song has stopped because of a fault in dawai:** a red message in the same place, with dawai's own words for what's wrong and what to do. There's no song to show, so the rest is blank.
-- **Before there's a song:** nothing for half a second, then "Opening dawai…", and after ten seconds "Can't reach dawai", which is read aloud.
-- **While dawai can't say how loud a track is,** its level is a thin line with the handle on it. An empty meter would say it's silent.
-- **Cmd S** says in a notice whether the song is saved. There's nothing else to do: dawai saves by itself, once it can.
+- **Before there's a song:** nothing for half a second, then "Opening your song…". After ten seconds, "dawai is taking longer than usual" if it answers, and otherwise "Can't reach dawai". All are read aloud.
+- **While dawai can't say how loud a track is,** its level is a thin line with the handle on it. A dark box means silent.
+- **Cmd S** says in a notice whether the song is saved. dawai saves by itself, once it can.
+- **The window's title** is the song's name, and "dawai" while there's no song.
 - **The window and dawai are different versions,** because dawai was updated while it ran: a message in the same place says to quit and open it again. It isn't red, since nothing has failed. There's no song to show, so the rest is blank.
 - **A song is opening:** its name, and how many samples are loaded. Most songs open too fast to see it.
 - **A song can't be opened:** why, that it hasn't been changed, and a way to another song.

@@ -26,8 +26,9 @@ after(async () => {
 });
 
 /** `there`: whether anyone says where dawai is. `port`: where it is, which is another one each time it starts. */
-async function open(set: { there: boolean } = { there: true }) {
+async function open(set: { there: boolean } = { there: true }, first?: (p: Pretend) => void) {
   const page = await (await browser.newContext()).newPage(), faults: string[] = [], pretend = new Pretend(small().song, NODES), here = { ...set, port: 5001, asked: 0 };
+  first?.(pretend);
   page.on("pageerror", (e) => faults.push(e.message));
   page.on("console", (m) => { if (m.type() === "error" && !/\b503\b/.test(m.text())) faults.push(m.text()); }); // the browser says that itself
   await page.route("**/where", (r) => { here.asked++; return here.there ? r.fulfill({ json: { port: here.port, secret: pretend.secret } }) : r.fulfill({ status: 503 }); });
@@ -47,7 +48,7 @@ async function open(set: { there: boolean } = { there: true }) {
 test("it shows the song that's in dawai, and what's done there gets to dawai", async () => {
   const { page, faults, pretend } = await open(), track = small().song.find((x) => x.kind === "track" && x.id !== "main") as { name: string };
   await page.getByRole("button", { name: track.name, exact: true }).waitFor();
-  assert.equal(await page.title(), "dawai");
+  assert.equal(await page.title(), "Rain song");
   await page.getByRole("button", { name: "Play", exact: true }).click();
   await page.getByRole("button", { name: "Pause", exact: true }).waitFor();
   assert.deepEqual(pretend.heard.map((m) => m.is), ["hello", "play"]);
@@ -78,12 +79,29 @@ test("dawai starts again somewhere else, with another secret: the window finds i
   assert.equal(await page.getByText("Reconnecting to the sound…").count(), 0);
 });
 
+test("the window's title is the song's name, as it is now", async () => {
+  const { page, pretend } = await open(), title = (is: string) => page.waitForFunction((is) => document.title === is, is);
+  await title("Rain song");
+  pretend.by("a2", { set: "song", field: "name", now: "Snow song" });
+  await title("Snow song");
+  pretend.say({ is: "fault", wrong: "A fault", fix: "Quit" });
+  await title("dawai");
+});
+
 test("dawai isn't there: nothing at first, then that it's opening, then that it can't be reached. Once it's there, the song", async () => {
   const { page, here, faults } = await open({ there: false });
-  await page.getByText("Opening dawai…").waitFor();
-  assert.equal(await page.getByRole("alert").count(), 0);
+  await page.getByRole("alert").getByText("Opening your song…").waitFor();
   await page.getByRole("alert").getByText("This window keeps trying. If it stays like this, close it and start dawai again.").waitFor({ timeout: 15_000 });
+  assert.equal(await page.title(), "dawai");
   here.there = true;
   await page.getByRole("button", { name: "Play", exact: true }).waitFor();
   assert.deepEqual(faults, []);
+});
+
+test("dawai is there, but sends no song: it says that it's slow, and not that it's gone", async () => {
+  const { page, pretend } = await open({ there: true }, (p) => { p.whole = () => {}; });
+  await page.getByRole("alert").getByText("dawai is taking longer than usual").waitFor({ timeout: 15_000 });
+  assert.equal(await page.getByText("Can’t reach dawai").count(), 0);
+  delete (pretend as Partial<Pretend>).whole; // it's itself again
+  await page.getByRole("button", { name: "Play", exact: true }).waitFor();
 });
