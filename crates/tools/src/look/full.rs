@@ -41,20 +41,23 @@ pub fn full(reading: &Reading, asked: &str, bars: Option<&str>) -> Result<Vec<Bl
             let fix = format!("It can show a track, clip, node or setting, and {also}");
             return Err(Refusal::new(wrong, fix));
         }
-        _ => {
-            let Thing { id, part } = reading.names.find(asked)?;
-            let in_song = song.get(id).and_then(Record::owner) == Some(Id::SONG);
-            match (id.kind(), part) {
-                (Kind::Node, Some(Of::Setting(name))) => vec![setting(reading, id, name, bars)?],
-                (Kind::Node, _) if in_song => vec![a_macro(reading, id)],
-                (Kind::Node, _) => vec![node(reading, id)],
-                (Kind::Track, _) => track(reading, id, bars)?,
-                (Kind::Clip, _) => clip(reading, id, bars)?,
-                (Kind::Curve, _) => vec![curve(reading, id, bars)?],
-                (Kind::Song, _) => vec![whole_song(reading)],
-                _ => vec![other(reading, id)],
-            }
-        }
+        _ => in_full(reading, reading.names.find(asked)?, bars)?,
+    })
+}
+
+/// The same for something that's found already.
+pub fn in_full(reading: &Reading, thing: Thing, bars: Option<&str>) -> Result<Vec<Block>, Refusal> {
+    let Thing { id, part } = thing;
+    let owner = reading.song.get(id).and_then(Record::owner);
+    Ok(match (id.kind(), part) {
+        (Kind::Node, Some(Of::Setting(name))) => vec![setting(reading, id, name, bars)?],
+        (Kind::Node, _) if owner == Some(Id::SONG) => vec![a_macro(reading, id)],
+        (Kind::Node, _) => vec![node(reading, id)],
+        (Kind::Track, _) => track(reading, id, bars)?,
+        (Kind::Clip, _) => clip(reading, id, bars)?,
+        (Kind::Curve, _) => vec![curve(reading, id, bars)?],
+        (Kind::Song, _) => vec![whole_song(reading)],
+        _ => vec![other(reading, id)],
     })
 }
 

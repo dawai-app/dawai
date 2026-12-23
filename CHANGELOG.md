@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-23
 
+- An agent's app can now connect to dawai, gets a name of its own, and is the same agent when it comes back, even after dawai restarts. Nothing has tried it with a real agent yet. ([#408](https://github.com/dawai-app/dawai/pull/408))
 - dawai now starts with a song of its own, two minutes long, with seven tracks, three macros and three rows in Clips. It is made again each time dawai starts, and nothing saves it yet. Nobody has heard it yet. ([#432](https://github.com/dawai-app/dawai/pull/432))
 - The Sound view shows what is inside a Notes box, and what dawai cannot do yet looks dim. Neither has been seen in the real program yet. ([#426](https://github.com/dawai-app/dawai/pull/426))
 - The first sound heard on a device starts quieter and rises over one second, because nobody knows how loud the Mac was left. ([#421](https://github.com/dawai-app/dawai/pull/421))

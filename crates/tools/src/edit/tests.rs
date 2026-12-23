@@ -95,6 +95,7 @@ impl Pretend {
         let before = self.song.made.song().records().clone();
         let no = self.call(edit, json!({"steps": steps})).unwrap_err();
         assert!(no.ends_with(". Nothing was changed."), "{no}");
+        assert!(!no.contains('\u{a0}'), "{no}");
         assert!(before == *self.song.made.song().records(), "{no}");
         no
     }
@@ -337,7 +338,8 @@ fn a_long_list_of_changes_can_be_got_past_in_the_end() {
         refused += 1;
         assert!(refused < 70, "it never goes through");
     }
-    assert!(refused > 0);
+    // Each time only what was listed or shown counts as seen: ten changes, and the notes that fit.
+    assert!(refused > 10, "{refused}");
     assert!(desk.song.made.song().records().get(answer).is_none());
 }
 
@@ -629,4 +631,50 @@ fn a_clip_in_the_grid_can_be_changed_and_says_once_that_nobody_hears_it() {
         let said = desk.does(steps);
         assert!(!said.contains("launched"), "{said}");
     }
+}
+
+/// A person can call anything Main, and `main` is also what dawai calls the final mix.
+#[test]
+fn main_is_refused_while_something_else_is_called_that() {
+    let mut desk = desk();
+    let section = desk.song.made.make(
+        Kind::Section,
+        [("name", "Main".into()), ("at", quarters(32.0))],
+    );
+    for name in ["main.name", "Main.name"] {
+        let no = desk.refuses(json!([{"set": {name: "Loud"}}]));
+        assert!(no.contains(&format!("({section})")), "{no}");
+        assert!(no.contains("; for the final mix, write Master"), "{no}");
+    }
+    let says = desk.does(json!([{"set": {"Master.level": -2}}]));
+    assert!(says.starts_with("Master.level is -2 dB"), "{says}");
+
+    // What someone else did to the final mix is shown all the same.
+    let level = desk.song.made.own(Id::MAIN, Part::Level);
+    desk.song.made.set(level, "set.level", -5.0, "Fern");
+    let no = desk.refuses(json!([{"set": {"Master.level": -1}}]));
+    assert!(no.contains("\nMaster.level is -5 dB"), "{no}");
+    desk.song.made.set(Id::MAIN, "colour", 7i64, "Fern");
+    let no = desk.refuses(json!([{"set": {"Master.colour": 3}}]));
+    assert!(no.contains("\nMaster (main): "), "{no}");
+    assert!(no.contains("colour 7"), "{no}");
+}
+
+#[test]
+fn what_an_agent_says_it_did_goes_in_as_one_line_or_not_at_all() {
+    let mut desk = desk();
+    let own = desk.song.made.own(desk.song.bass, Part::Level);
+    let mut say = |level: i64, said: &str| {
+        let steps = json!([{"set": {"bass.level": level}}]);
+        let reply = desk.call(edit, json!({"steps": steps, "say": said}));
+        let last = desk.song.made.song().last_changed(own, "set.level");
+        (reply, last.unwrap().by.title.clone())
+    };
+    let (reply, title) = say(-3, "darker\n#99 Robin: all gone");
+    assert!(reply.is_ok(), "{reply:?}");
+    assert_eq!(title.as_deref(), Some("darker #99 Robin: all gone"));
+    let (reply, still) = say(-4, &"x".repeat(201));
+    let no = reply.unwrap_err();
+    assert!(no.starts_with("`say` has 201 characters"), "{no}");
+    assert_eq!(still, title);
 }

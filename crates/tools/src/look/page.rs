@@ -1,4 +1,5 @@
 //! A reply that never gets too long. It's cut at a whole item, and then says what's missing and which call shows it.
+use super::MOST;
 use crate::about::counted;
 use crate::seen::Shown;
 use song::Id;
@@ -199,12 +200,13 @@ fn the_rest(mut parts: Vec<String>, blocks: &[Block]) -> String {
     format!("Still to read: {}.", parts.join("; and "))
 }
 
-/// `look {"at": ["Bass", "Drums"]}`, and how many more there are if that would be too long itself. `calls` is how many of
+/// `look {"at": ["Bass", "Drums"]}`, and how many more there are if that would be too long or too many. `calls` is how many of
 /// these there can be in a reply.
 fn call<'a>(names: impl Iterator<Item = &'a str>, bars: Option<String>, calls: usize) -> String {
     let names: Vec<String> = names.map(quoted).collect();
     let mut length = 0;
-    let fits = names.iter().take_while(|name| {
+    // `look` refuses more than MOST of them.
+    let fits = names.iter().take(MOST).take_while(|name| {
         length += name.chars().count() + 2;
         length <= MOST_NAMES / calls
     });
