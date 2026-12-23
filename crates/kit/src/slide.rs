@@ -15,7 +15,7 @@ const SLIDE_MS: f32 = 5.0;
 ///   sees it says how far it has gone. It's there by the block the step falls in, so a drum that starts right on it is
 ///   whole.
 ///
-/// Switches, choices, `Count` and `Pitch` change at once.
+/// A switch changes at once, and what slides is its fade, from 0 to 1. Choices, `Count` and `Pitch` only change at once.
 #[derive(Clone, Debug)]
 pub struct Slide<const V: usize> {
     setting: &'static Setting,
@@ -58,7 +58,7 @@ impl<const V: usize> Slide<V> {
     /// What sets it goes from one value to another at once, at this sample of the block that comes next. Both with
     /// everything that moves it in. A second one during a slide goes on from where that has got to.
     pub fn step(&mut self, sample: usize, from: Wide<V>, to: Wide<V>) {
-        if !self.setting.slides() {
+        if !self.setting.slides() && !self.setting.fades() {
             return;
         }
         let jump = self.setting.gets(from) - self.setting.gets(to);
@@ -114,6 +114,11 @@ impl Setting {
     /// Whether a step in it slides. What's only ever whole, or can only be set, changes at once.
     pub fn slides(&self) -> bool {
         self.unit.moves() != Moves::Never && self.unit != Unit::Count
+    }
+
+    /// Whether a step in it has a fade beside it: a switch, which itself changes at once.
+    pub fn fades(&self) -> bool {
+        self.unit == Unit::Switch
     }
 
     /// The number a node gets for a value: a `Level` as what to multiply by, and anything else as it is.
