@@ -19,6 +19,7 @@ Instruments lead: an agent chops a recording with one setting. It's step 3 of th
 - **Equal:** slice number i begins at frame `length × i / parts`, to the nearest one. That needs only the length, not the sound.
 - **Hits:** a slice from the very start comes first, if anything is heard before the first hit. With more than 64 hits, the 64 strongest are used, and the reply says so.
 - With no clear hits, nothing changes, and it's refused.
+- In a recording longer than ten minutes, `hits` is refused before anything is worked out, until someone needs more. Equal parts and places by hand work at any length.
 - **By hand:** plain numbers from the start of the recording, in beats if the song knows how many it has, otherwise in seconds. 1 to 64 of them, in any order, and the same number twice counts once. The cut is exactly there, as for equal parts. Only `hits` cuts 2 ms early.
 - **What's shown goes back in unchanged.** To move one cut, an agent reads the places, changes one number and sends the whole list back. Places are shown with three decimals at most, so they're rounded. So a number that's the same as shown keeps that cut exactly where it is, to the frame, with its slice and its id. If two cuts show the same number, it keeps both. Otherwise every cut would move a little each time, and lose what plays it.
 - A beat is the same length all through the recording here. One made while the tempo moved can be a little off its beats.
@@ -45,6 +46,7 @@ Instruments lead: an agent chops a recording with one setting. It's step 3 of th
 | Refused: a place outside the recording | `Break is 8 beats long, so no slice can start at 9.5. Use places from 0 to just under 8 beats.` With several, it names the first |
 | Refused: not a plain number from 0 up | `"1\|3" isn't a place in Break. Use beats from its start, as plain numbers, such as [0, 0.75, 1.5].` Or `Use seconds ...` |
 | Refused: more than 64 places | `That's 80 places, and a sample can have 64 slices at most. Use fewer.` |
+| Refused, only for hits: over ten minutes | `Break is 12 minutes long, and dawai can find hits in 10 minutes at most. Use equal parts such as "8 equal", or a list of places such as [0, 0.75, 1.5].` **Waits for architect-5's yes** |
 | Refused, only for hits: not loaded | `Break isn't loaded yet, so its hits can't be found. Try again in a moment, or use "8 equal".` |
 | Refused, only for hits: file missing | `The file of Break is missing, so its hits can't be found. Use "8 equal", or ask the person where it is.` |
 | Refused: changed meanwhile | `Break was changed while its hits were being found. Try again.` |
@@ -65,7 +67,8 @@ Instruments lead: an agent chops a recording with one setting. It's step 3 of th
 
 **Must stay true**
 - Every place comes from one function that turns frames into the number shown, and one that turns it back. `look`, the replies and the list all use those.
-- Finding the hits never holds up the song's thread: music and other edits go on.
+- **Finding the hits never runs in the thread that has the song.** A minute of sound takes 0.12 s or more. It's worked out beside it, and the edit goes in when it's ready. Music and other edits go on.
+- **The reply always says how many hits there are, and where.** That's how an agent notices false ones, and can ask for equal parts or give the places instead.
 - It's an ordinary edit. All its steps happen or none, and what others changed is safe, as for any `set`.
 
 **Rough approach:** `Song::cut` in crates/song/src/slices.rs already does the cutting, keeps what stays, and its facts say what went. This gives it the places. An edit is put together in a `SongDraft`, though, so that gets a `cut(sample, places)` of its own beside `take_out`, sharing the working out with `Song::cut`. Then it also sees a sample made earlier in the same edit. Ask builder-33 first, who made the draft. In `tools`, `values_of` in edit/step.rs keeps a sample's `slices` apart, as it does a node's lists, and `no_slices` in edit/values.rs goes. The cutting is a file of its own, edit/slices.rs.

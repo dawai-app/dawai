@@ -56,7 +56,7 @@ The look for a hidden kick stays as it is. **The numbers were chosen on the same
 
 **Yes needed:** the chief architect, since this is `crates/measure`.
 
-**Needs:** #465 in main. opus.
+**Needs:** nothing more: #465 is in main (62e9476). opus.
 
 **When:** after #403 (Slices) and before #182 (timing). Until then somebody who chops a bass line sees in the reply how many hits were found, and can ask for equal parts instead.
 
