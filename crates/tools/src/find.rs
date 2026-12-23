@@ -226,10 +226,12 @@ fn in_full(song: &Records, node: &About, (holds, id): &(String, &str)) -> String
         }
         Added::ByAnyone => {}
         Added::WithItsTrack => text += "Every track has one already.\n",
-        // Until there's `add: "macro"`. Then it's in the list too.
         Added::ToTheSong => {
-            text += "It's for the whole song, not a track. dawai can't add one yet. \
-                     One that's in the song can be connected.\n"
+            let _ = writeln!(
+                text,
+                "It's for the whole song, not a track. Add it with {{\"add\": \"{}\", \"name\": \"Energy\"}}.",
+                node.id
+            );
         }
         Added::WithASend => text += "It comes with a send.\n",
     }
@@ -339,6 +341,10 @@ mod tests {
     use serde_json::json;
     use song::Kind;
 
+    fn can_be_added(node: &About) -> bool {
+        matches!(node.added, Added::ByAnyone | Added::ToTheSong)
+    }
+
     /// In a song with no samples.
     fn said(names: &[&str]) -> String {
         in_song(Made::new().song(), json!({"for": names}))
@@ -410,7 +416,7 @@ It plays notes, so it goes in a Notes box (notes).
         assert_eq!(said(&["saw", "reverb"]).matches("Sources:").count(), 1);
         for node in Found::every_node() {
             let listed = list.contains(&format!("\n  {}: ", node.id));
-            assert_eq!(listed, node.added == Added::ByAnyone, "{}", node.id);
+            assert_eq!(listed, can_be_added(&node), "{}", node.id);
         }
     }
 
@@ -421,10 +427,6 @@ It plays notes, so it goes in a Notes box (notes).
             ("in", "Every track has one already.\n"),
             ("mute", "Every track has one already.\n"),
             ("out", "Every track has one already.\n"),
-            (
-                "macro",
-                "It's for the whole song, not a track. dawai can't add one yet. One that's in the song can be connected.\n",
-            ),
         ] {
             assert!(!list.contains(&format!("\n  {id}: ")), "{list}");
             let text = said(&[id]);
@@ -433,6 +435,9 @@ It plays notes, so it goes in a Notes box (notes).
             assert!(after.is_some_and(|after| after.starts_with(why)), "{text}");
         }
         assert!(list.contains("\n  level: "), "{list}");
+        // A macro isn't added to a track either, but an agent can add one.
+        let says = "It's for the whole song, not a track. Add it with {\"add\": \"macro\", \"name\": \"Energy\"}.\n";
+        assert!(said(&["macro"]).contains(says));
     }
 
     #[test]
@@ -622,7 +627,7 @@ It plays notes, so it goes in a Notes box (notes).
                 assert!(found.is_exact && found.items.len() == 1, "{name}");
                 assert_eq!(found.items[0].id, node.id);
             }
-            if node.added != Added::ByAnyone {
+            if !can_be_added(&node) {
                 continue;
             }
             let mut words = node.about.split_whitespace();

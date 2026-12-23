@@ -175,7 +175,7 @@ impl Item {
         });
         let has = settings.chain(list);
         Item {
-            is_hidden: node.added != Added::ByAnyone,
+            is_hidden: !matches!(node.added, Added::ByAnyone | Added::ToTheSong),
             ..Item::new(Is::Node(node.sort), node.id, node.name, node.about, has)
         }
     }

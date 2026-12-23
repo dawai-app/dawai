@@ -77,11 +77,13 @@ pub fn open(folder: &Folder, listener: TcpListener, owner: Owner) -> Result<Vec<
         is_new,
     };
     let song = owner.clone();
+    let bell = owner.bell();
     let ask = move |job: tools::Job| owner.ask(move |song| job(song));
     let door = Door {
         key,
         agents,
         ask: Box::new(ask),
+        bell,
         within: Within::default(),
     };
     tools::open(listener, door).map_err(|e| couldnt("let agents in", e))?;
@@ -139,7 +141,8 @@ impl tools::Dawai for OpenSong {
         self.edit(steps, ask)
     }
 
-    /// Once songs are opened (#326), an agent the song knows starts from the number that's kept with it.
+    /// Once people are kept with the song (#60), an agent it knows starts from the number that's kept there. Until then one
+    /// that comes back after dawai has started again has to look before it can edit.
     fn take_seen(&mut self, who: &Who) -> Option<Seen> {
         self.seen.remove(who)
     }

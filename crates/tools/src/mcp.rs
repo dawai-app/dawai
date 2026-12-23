@@ -4,7 +4,9 @@
 //!
 //! Neither needs a session here: who's asking is in each call. So nothing is kept between requests.
 use crate::agents::{Asker, Came};
-use crate::{Agents, Ask, Call, Refusal, TOOLS, Tool, words};
+use crate::bell::Woken;
+use crate::look::{self, News};
+use crate::{Agents, Ask, Bell, Call, Refusal, TOOLS, Tool, words};
 use serde_json::{Map, Value, json};
 use song::Who;
 use std::sync::mpsc::channel;
@@ -29,6 +31,11 @@ const NOT_THIS_VERSION: i64 = -32022;
 /// How long an app may keep the list of tools, in milliseconds. A newer dawai can have more.
 const KEEP_FOR: u64 = 60_000;
 
+/// How long a `look` can wait for a change, in seconds.
+const LONGEST_WAIT: f64 = 50.0;
+/// How often one that waits looks whether its agent is still there.
+const LOOKS: Duration = Duration::from_secs(5);
+
 /// What the head of a request says about the message in it.
 #[derive(Default)]
 pub struct Head {
@@ -48,7 +55,11 @@ pub struct Answer {
 pub struct Desk {
     pub agents: Agents,
     pub ask: Ask,
+    pub bell: Bell,
 }
+
+/// Whether whoever asked is still there to read the reply.
+type IsThere<'a> = &'a dyn Fn() -> bool;
 
 /// Something wrong with the message itself, and not with what an agent asked for.
 struct Wrong {
@@ -70,7 +81,7 @@ impl Wrong {
 }
 
 impl Desk {
-    pub fn answer(&self, head: &Head, body: &[u8]) -> Answer {
+    pub fn answer(&self, head: &Head, body: &[u8], is_there: IsThere) -> Answer {
         let message: Value = match serde_json::from_slice(body) {
             Ok(message) => message,
             Err(_) => {
@@ -98,7 +109,7 @@ impl Desk {
         };
         let none = Map::new();
         let params = message["params"].as_object().unwrap_or(&none);
-        match self.result(head, method, params) {
+        match self.result(head, method, params, is_there) {
             Ok(result) => Answer {
                 status: 200,
                 body: Some(json!({"jsonrpc": "2.0", "id": id, "result": result})),
@@ -112,6 +123,7 @@ impl Desk {
         head: &Head,
         method: &str,
         params: &Map<String, Value>,
+        is_there: IsThere,
     ) -> Result<Value, Wrong> {
         let is_new = is_new(head, method, params)?;
         let mut result = match method {
@@ -123,7 +135,7 @@ impl Desk {
                 "instructions": words::introduction(),
             }),
             "tools/list" => json!({"tools": words::tools()}),
-            "tools/call" => self.call(params)?,
+            "tools/call" => self.call(params, is_there)?,
             _ => {
                 let status = if is_new { 404 } else { 200 };
                 return Err(Wrong::new(
@@ -145,7 +157,7 @@ impl Desk {
     }
 
     /// Whatever a tool refuses is a result too, because the agent has to read it.
-    fn call(&self, params: &Map<String, Value>) -> Result<Value, Wrong> {
+    fn call(&self, params: &Map<String, Value>, is_there: IsThere) -> Result<Value, Wrong> {
         let name = params
             .get("name")
             .and_then(Value::as_str)
@@ -166,14 +178,19 @@ impl Desk {
                 ));
             }
         };
-        let (text, is_error) = match self.tool(name, fields) {
+        let (text, is_error) = match self.tool(name, fields, is_there) {
             Ok(text) => (text, false),
             Err(refusal) => (refusal.to_string(), true),
         };
         Ok(json!({"content": [{"type": "text", "text": text}], "isError": is_error}))
     }
 
-    fn tool(&self, tool: &'static str, mut fields: Map<String, Value>) -> Result<String, Refusal> {
+    fn tool(
+        &self,
+        tool: &'static str,
+        mut fields: Map<String, Value>,
+        is_there: IsThere,
+    ) -> Result<String, Refusal> {
         words::check(tool, &mut fields)?;
         let me = fields.remove("me");
         let me = me.as_ref().and_then(Value::as_str);
@@ -191,12 +208,21 @@ impl Desk {
                     .on_the_song(move |dawai| run(dawai.stage().song().records(), &fields))?;
             }
         };
+        // Before it gets a name: one that's refused here hasn't looked yet, and still counts as new the next time.
+        let wait = fields.get("wait").and_then(Value::as_f64);
+        if let Some(seconds) = wait {
+            if !(0.0..=LONGEST_WAIT).contains(&seconds) {
+                let wrong = format!("`wait` can't be {seconds} seconds");
+                let fix = format!("Use up to {LONGEST_WAIT}. To wait longer, call `look` again");
+                return Err(Refusal::new(wrong, fix));
+            }
+        }
         let people = self.on_the_song(|dawai| dawai.people())?;
         let now = Instant::now();
-        let (asker, begins) = if tool == "look" {
+        let (asker, begins, is_new) = if tool == "look" {
             let (asker, came) = self.agents.come(me, &people, now)?;
             let begins = begins(&asker, &came);
-            (asker, begins)
+            (asker, begins, came == Came::New)
         } else {
             let me = me.ok_or_else(|| {
                 Refusal::new(
@@ -204,10 +230,77 @@ impl Desk {
                     "Pass the name `look` gave you. If you have none yet, call `look` first",
                 )
             })?;
-            (self.agents.known(me, &people, now)?, String::new())
+            (self.agents.known(me, &people, now)?, String::new(), false)
         };
-        let here = self.agents.here(now);
-        let said = self.on_the_song(move |dawai| {
+        // The whole song is news to one that's new.
+        let waited = match wait.filter(|_| !is_new) {
+            Some(seconds) => self.waits(&asker, &fields, seconds, is_there)?,
+            None => String::new(),
+        };
+        let said = self.calls(&asker, is_new, &fields, run)??;
+        Ok(begins + &waited + &said)
+    }
+
+    /// Waits until someone else has changed something, for so many seconds at most, and says how that went. What an agent
+    /// asked for is looked at first, so that a wrong name is refused at once.
+    fn waits(
+        &self,
+        asker: &Asker,
+        fields: &Map<String, Value>,
+        seconds: f64,
+        is_there: IsThere,
+    ) -> Result<String, Refusal> {
+        let began = Instant::now();
+        let until = began + Duration::from_secs_f64(seconds);
+        let waited = || (began.elapsed().as_secs_f64() * 10.0).round() / 10.0;
+        // Before looking at the song: what changes after that rings.
+        let mut newest = self.bell.newest();
+        let mut news = self.calls(asker, false, fields, look::before_waiting)??;
+        match news {
+            News::First => return Ok(String::new()),
+            News::Some => return Ok("Didn't wait: something had changed already.\n\n".into()),
+            News::None => {}
+        }
+        while news == News::None {
+            let woken = self.bell.wait(newest, until.min(Instant::now() + LOOKS));
+            if woken == Woken::Closing {
+                let fix = "Ask the person to open it again, and then call `look` with your name";
+                return Err(Refusal::new("dawai is closing", fix));
+            }
+            // Nothing may count as told to an agent that has stopped listening.
+            if !is_there() {
+                return Err(Refusal::new(
+                    "Nobody is there any more",
+                    "Call `look` again",
+                ));
+            }
+            if woken == Woken::Changed {
+                newest = self.bell.newest();
+                news = self.calls(asker, false, fields, look::news)?;
+            } else if Instant::now() >= until {
+                return Ok(format!(
+                    "Waited {} s. Nobody else changed anything.\n\n",
+                    waited()
+                ));
+            }
+        }
+        Ok(format!(
+            "Waited {} s, until someone changed something.\n\n",
+            waited()
+        ))
+    }
+
+    /// Does something for this agent on the thread that has the song.
+    fn calls<T: Send + 'static>(
+        &self,
+        asker: &Asker,
+        is_new: bool,
+        fields: &Map<String, Value>,
+        run: impl FnOnce(&mut Call) -> T + Send + 'static,
+    ) -> Result<T, Refusal> {
+        let here = self.agents.here(Instant::now());
+        let (asker, fields) = (asker.clone(), fields.clone());
+        self.on_the_song(move |dawai| {
             // Asked again, because others may have come, or got another name, since.
             let people = dawai.people();
             let in_song = |who: &Who| people.iter().find(|one| one.who == *who);
@@ -221,12 +314,12 @@ impl Desk {
             run(&mut Call {
                 by: who,
                 name,
+                is_new,
                 fields: &fields,
                 here: &here,
                 dawai,
             })
-        })??;
-        Ok(begins + &said)
+        })
     }
 
     /// Does something on the thread that has the song, and waits for it.

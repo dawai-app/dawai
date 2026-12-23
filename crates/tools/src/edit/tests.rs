@@ -72,6 +72,7 @@ impl Pretend {
         let mut call = Call {
             by: &who("me"),
             name: "Juniper",
+            is_new: true,
             fields: &fields,
             here: &[],
             dawai: self,
@@ -278,6 +279,26 @@ fn what_someone_else_changed_is_refused_until_it_has_been_seen() {
     assert!(says.contains("is 2000 Hz. It was 400 Hz"), "{says}");
 }
 
+/// Names and bars are kept from step to step for as long as they stay the same.
+#[test]
+fn a_step_finds_names_and_bars_as_the_step_before_it_left_them() {
+    let mut desk = desk();
+    let says = desk.does(json!([
+        {"set": {"bass/filter.cutoff": "500 Hz"}},
+        {"set": {"bass.name": "Low"}},
+        {"set": {"low/filter.cutoff": "600 Hz"}},
+        {"add": "clip", "to": "low", "name": "First", "at": "101|1", "for": "1 bar"},
+        {"set": {"low/first.name": "Second", "song.signature": "3/4"}},
+        {"set": {"low/second.at": "201|1"}}
+    ]));
+    assert!(says.contains("Low/Filter.cutoff is 600 Hz"), "{says}");
+    let records = desk.song.made.song().records();
+    let mut clips = records.of(Kind::Clip);
+    let second = clips.find(|(id, _)| records.name(*id) == Some("Second"));
+    // 200 bars of three beats.
+    assert_eq!(second.unwrap().1.get("at"), Some(&quarters(600.0)));
+}
+
 #[test]
 fn two_agents_on_different_things_are_not_in_each_others_way() {
     let mut desk = desk();
@@ -346,7 +367,7 @@ fn a_long_list_of_changes_can_be_got_past_in_the_end() {
 #[test]
 fn a_refusal_says_what_to_do_instead() {
     let mut desk = desk();
-    let there_is = "An edit can set, write notes, connect, disconnect, and add or remove a track, a node or a clip. Nothing was changed.";
+    let there_is = "An edit can set, write notes, connect, disconnect, and add or remove a track, a node, a macro or a clip. Nothing was changed.";
     for (step, says) in [
         (json!({"add": "sample", "name": "Lead"}), format!("dawai can't add a sample yet. {there_is}")),
         (json!({"remove": "section@5"}), format!("dawai can't remove a section yet. {there_is}")),
@@ -458,6 +479,7 @@ fn with_id(desk: &mut Pretend, step: &Json) -> Vec<Step> {
     let mut call = Call {
         by: &me,
         name: "Juniper",
+        is_new: true,
         fields: &fields,
         here: &[],
         dawai: desk,
