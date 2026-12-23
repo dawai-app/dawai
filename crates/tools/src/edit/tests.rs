@@ -80,6 +80,7 @@ impl Pretend {
         let mut call = Call {
             by: &who("me"),
             name: "Juniper",
+            is_new: true,
             fields: &fields,
             here: &[],
             dawai: self,
@@ -466,6 +467,7 @@ fn with_id(desk: &mut Pretend, step: &Json) -> Vec<Step> {
     let mut call = Call {
         by: &me,
         name: "Juniper",
+        is_new: true,
         fields: &fields,
         here: &[],
         dawai: desk,

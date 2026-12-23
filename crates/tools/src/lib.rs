@@ -73,7 +73,7 @@ pub trait Dawai {
     /// Plays some of the song where nobody hears it, and hands the sound over. That's done elsewhere, after whatever was
     /// asked for before, so this returns at once. An error says why it can't be done.
     fn render(&mut self, what: ToHear, listens: Listens) -> Result<(), String>;
-    /// Hands over what an agent has seen of this song. `None` if it never looked at it before.
+    /// Hands over what an agent has seen of this song. `None` if it hasn't looked at it since dawai was started.
     fn take_seen(&mut self, who: &Who) -> Option<Seen>;
     /// And back, once a tool is done with it.
     fn keep_seen(&mut self, who: &Who, seen: Seen);
@@ -92,6 +92,8 @@ pub struct Call<'a> {
     /// The agent that's asking. Its changes are by this.
     pub by: &'a Who,
     pub name: &'a str,
+    /// Whether it has only just got its name, so there's nothing it could have seen before.
+    pub is_new: bool,
     /// What it passed, without `me`. The fields are ones tools.json has, and of the right type.
     pub fields: &'a Map<String, Value>,
     /// Every agent that called in the last ten minutes, by name.

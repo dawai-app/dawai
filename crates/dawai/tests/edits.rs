@@ -15,7 +15,9 @@ impl Desk {
         let song = OpenSong::new(Song::new(translator::nodes()), Moves::Steps);
         let mut desk = Desk { song };
         // Everything from before its first look counts as seen.
-        desk.call("Juniper", look, json!({})).unwrap();
+        for who in ["Juniper", "Robin"] {
+            desk.call(who, look, json!({})).unwrap();
+        }
         desk
     }
 
@@ -28,6 +30,7 @@ impl Desk {
         let mut call = Call {
             by: &Who::new(who),
             name: who,
+            is_new: true,
             fields: fields.as_object().unwrap(),
             here: &[],
             dawai: &mut self.song,
