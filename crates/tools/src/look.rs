@@ -1,0 +1,99 @@
+//! `look`: reads the song. Without `at` it gives the outline, and with it the things in full.
+//!
+//! - `outline` is the whole song in one reply, and what others changed.
+//! - `full` and `others` are one thing with everything it has.
+//! - `page` cuts a reply that's too long, and says what's missing.
+use crate::{Call, Refusal, Seen, Shown};
+use song::Who;
+use stage::Stage;
+use time::Ticks;
+
+mod flow;
+mod full;
+mod others;
+mod outline;
+mod page;
+#[cfg(test)]
+mod tests;
+mod values;
+
+use values::Reading;
+
+/// The most things one call can ask for.
+const MOST: usize = 50;
+
+/// The song, and what's around it.
+pub struct Room<'a> {
+    pub stage: &'a Stage,
+    pub is_playing: bool,
+    pub at: Ticks,
+    /// The names of the agents that are here.
+    pub here: &'a [String],
+    pub name_of: &'a dyn Fn(&Who) -> String,
+}
+
+/// What's asked for.
+#[derive(Clone, Debug, Default)]
+pub struct Asked {
+    pub at: Vec<String>,
+    pub bars: Option<String>,
+}
+
+pub fn look(call: &mut Call) -> Result<String, Refusal> {
+    let text = |name| call.fields.get(name).and_then(|field| field.as_str());
+    let at = call.fields.get("at").and_then(|at| at.as_array());
+    let at = at.into_iter().flatten().filter_map(|name| name.as_str());
+    let asked = Asked {
+        at: at.map(str::to_string).collect(),
+        bars: text("bars").map(str::to_string),
+    };
+    let seen = call.dawai.take_seen(call.by);
+    // Everything from before its first look counts as seen.
+    let mut seen = seen.unwrap_or_else(|| Seen::from_now(call.dawai.stage().song()));
+    let playback = call.dawai.playback();
+    let room = Room {
+        stage: call.dawai.stage(),
+        is_playing: playback.is_playing,
+        at: playback.at,
+        here: call.here,
+        name_of: &|who| call.name_of(who),
+    };
+    let reply = read(&room, call.by, &mut seen, &asked);
+    call.dawai.keep_seen(call.by, seen);
+    reply
+}
+
+/// The same, with nothing of the connection in it.
+pub fn read(room: &Room, me: &Who, seen: &mut Seen, asked: &Asked) -> Result<String, Refusal> {
+    let reading = Reading::new(room);
+    let song = room.stage.song();
+    let bars = asked.bars.as_deref();
+    if asked.at.is_empty() {
+        let stretch = bars.map(|bars| reading.names.bars.read_stretch(bars));
+        let stretch = stretch.transpose()?;
+        let news = outline::news(&reading, seen, me);
+        let text = outline::outline(&reading, &news, stretch);
+        match news.up_to {
+            _ if news.is_whole => seen.has_listed_all(song),
+            Some(number) => seen.has_listed(number),
+            None => {}
+        }
+        return Ok(plain_spaces(&text));
+    }
+    if asked.at.len() > MOST {
+        let wrong = format!("That's {} things at once", asked.at.len());
+        return Err(Refusal::new(wrong, format!("Ask for {MOST} at most")));
+    }
+    let mut blocks = vec![];
+    for at in &asked.at {
+        blocks.extend(full::full(&reading, at, bars)?);
+    }
+    let (text, shown): (String, Shown) = page::fit(&blocks);
+    seen.has_shown(song, shown);
+    Ok(plain_spaces(&text))
+}
+
+/// dawai's own words for a change have spaces that never break. An agent is better off with ordinary ones.
+fn plain_spaces(text: &str) -> String {
+    text.replace('\u{a0}', " ")
+}

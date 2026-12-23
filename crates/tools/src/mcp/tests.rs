@@ -1,0 +1,330 @@
+use super::*;
+use crate::{Dawai, Job, Playback, Someone};
+use song::{Nodes, Song, Who};
+use stage::Stage;
+use std::sync::{Arc, Mutex};
+use time::Ticks;
+
+/// A program with an empty song.
+struct Stand {
+    stage: Stage,
+    people: Vec<Someone>,
+}
+
+impl Dawai for Stand {
+    fn stage(&self) -> &Stage {
+        &self.stage
+    }
+
+    fn playback(&self) -> Playback {
+        Playback {
+            is_playing: false,
+            at: Ticks(0),
+        }
+    }
+
+    fn people(&self) -> Vec<Someone> {
+        self.people.clone()
+    }
+
+    fn joins(&mut self, who: &Who, name: &str) {
+        self.people.push(Someone {
+            who: who.clone(),
+            name: name.into(),
+            before: vec![],
+            is_person: false,
+        });
+    }
+}
+
+fn desk() -> (Desk, Arc<Mutex<Stand>>) {
+    let stand = Arc::new(Mutex::new(Stand {
+        stage: Stage::new(Song::new(Arc::new(Nodes::default())), 48_000.0),
+        people: vec![],
+    }));
+    let song = stand.clone();
+    let ask = move |job: Job| {
+        job(&mut *song.lock().unwrap());
+        Ok(())
+    };
+    let desk = Desk {
+        agents: Agents::new(None, |_| Ok(())).unwrap(),
+        ask: Box::new(ask),
+    };
+    (desk, stand)
+}
+
+fn ask(desk: &Desk, head: &Head, method: &str, params: Value) -> (u16, Value) {
+    let message = json!({"jsonrpc": "2.0", "id": 7, "method": method, "params": params});
+    let answer = desk.answer(head, message.to_string().as_bytes());
+    let body = answer.body.expect("an answer");
+    assert_eq!((&body["jsonrpc"], &body["id"]), (&json!("2.0"), &json!(7)));
+    (answer.status, body)
+}
+
+fn new_head(method: &str, name: Option<&str>) -> Head {
+    Head {
+        version: Some(NEWEST.into()),
+        method: Some(method.into()),
+        name: name.map(String::from),
+    }
+}
+
+fn new_params(mut params: Value) -> Value {
+    params["_meta"] = json!({VERSION_KEY: NEWEST});
+    params
+}
+
+/// What an agent reads, and whether it's a refusal.
+fn look(desk: &Desk, fields: Value) -> (String, bool) {
+    let params = json!({"name": "look", "arguments": fields});
+    let (status, body) = ask(desk, &Head::default(), "tools/call", params);
+    let result = &body["result"];
+    assert_eq!(
+        (status, &result["content"][0]["type"]),
+        (200, &json!("text"))
+    );
+    let text = result["content"][0]["text"].as_str().unwrap();
+    (text.into(), result["isError"].as_bool().unwrap())
+}
+
+#[test]
+fn an_app_with_the_newest_version_needs_no_hello() {
+    let (desk, _) = desk();
+    let (status, body) = ask(
+        &desk,
+        &new_head("server/discover", None),
+        "server/discover",
+        new_params(json!({})),
+    );
+    let result = &body["result"];
+    assert_eq!((status, &result["resultType"]), (200, &json!("complete")));
+    assert_eq!(result["supportedVersions"][0], NEWEST);
+    assert_eq!(result["instructions"], words::introduction());
+    assert!(result["ttlMs"].is_u64() && result["cacheScope"].is_string());
+
+    let (_, body) = ask(
+        &desk,
+        &new_head("tools/list", None),
+        "tools/list",
+        new_params(json!({})),
+    );
+    assert_eq!(body["result"]["tools"][0]["name"], "look");
+    let call = || new_params(json!({"name": "look", "arguments": {}}));
+    // The name can also come in base64.
+    for name in ["look", "=?base64?bG9vaw==?="] {
+        let (status, body) = ask(
+            &desk,
+            &new_head("tools/call", Some(name)),
+            "tools/call",
+            call(),
+        );
+        let result = &body["result"];
+        assert_eq!(
+            (status, &result["resultType"], &result["isError"]),
+            (200, &json!("complete"), &json!(false))
+        );
+    }
+}
+
+#[test]
+fn an_older_app_says_hello_first() {
+    let (desk, _) = desk();
+    for (asked, given) in [
+        ("2025-11-25", "2025-11-25"),
+        ("2025-03-26", "2025-03-26"),
+        ("1900-01-01", "2025-11-25"),
+        // One this new has no hello.
+        (NEWEST, "2025-11-25"),
+    ] {
+        let (status, body) = ask(
+            &desk,
+            &Head::default(),
+            "initialize",
+            json!({"protocolVersion": asked}),
+        );
+        assert_eq!(
+            (status, &body["result"]["protocolVersion"]),
+            (200, &json!(given))
+        );
+        assert_eq!(body["result"]["instructions"], words::introduction());
+    }
+    let head = Head {
+        version: Some("2025-11-25".into()),
+        ..Head::default()
+    };
+    let (_, body) = ask(&desk, &head, "tools/list", json!({}));
+    assert_eq!(body["result"], json!({"tools": words::tools()}));
+    assert_eq!(ask(&desk, &head, "ping", json!({})).1["result"], json!({}));
+    assert_eq!(
+        ask(&desk, &head, "server/discover", json!({})).1["error"]["code"],
+        NO_METHOD
+    );
+    let told = json!({"jsonrpc": "2.0", "method": "notifications/initialized"});
+    let answer = desk.answer(&head, told.to_string().as_bytes());
+    assert_eq!((answer.status, answer.body), (202, None));
+}
+
+#[test]
+fn a_message_that_isnt_right_is_refused_with_the_protocols_numbers() {
+    let (desk, _) = desk();
+    let call = || new_params(json!({"name": "look"}));
+    let right = || new_head("tools/call", Some("look"));
+    let with = |change: fn(&mut Head)| {
+        let mut head = right();
+        change(&mut head);
+        head
+    };
+    let old = json!({"name": "look", "_meta": {VERSION_KEY: "1900-01-01"}});
+    for (head, params, status, code) in [
+        (
+            with(|head| head.version = None),
+            call(),
+            400,
+            HEADERS_DIFFER,
+        ),
+        (
+            with(|head| head.version = Some("2025-11-25".into())),
+            call(),
+            400,
+            HEADERS_DIFFER,
+        ),
+        (with(|head| head.method = None), call(), 400, HEADERS_DIFFER),
+        (
+            with(|head| head.method = Some("tools/list".into())),
+            call(),
+            400,
+            HEADERS_DIFFER,
+        ),
+        (with(|head| head.name = None), call(), 400, HEADERS_DIFFER),
+        (
+            with(|head| head.name = Some("edit".into())),
+            call(),
+            400,
+            HEADERS_DIFFER,
+        ),
+        (
+            with(|head| head.name = Some("=?base64?!?=".into())),
+            call(),
+            400,
+            HEADERS_DIFFER,
+        ),
+        // The head says the newest, and the message says nothing.
+        (right(), json!({"name": "look"}), 400, HEADERS_DIFFER),
+        (
+            with(|head| head.version = Some("1900-01-01".into())),
+            old,
+            400,
+            NOT_THIS_VERSION,
+        ),
+        (
+            with(|head| head.version = Some("1900-01-01".into())),
+            json!({}),
+            400,
+            NOT_THIS_VERSION,
+        ),
+        (right(), call(), 200, 0),
+    ] {
+        let (got, body) = ask(&desk, &head, "tools/call", params);
+        assert_eq!(
+            (got, body["error"]["code"].as_i64().unwrap_or(0)),
+            (status, code),
+            "{body}"
+        );
+        if code == NOT_THIS_VERSION {
+            assert_eq!(
+                body["error"]["data"],
+                json!({"supported": versions(), "requested": "1900-01-01"})
+            );
+        }
+    }
+    let (status, body) = ask(
+        &desk,
+        &new_head("ping", None),
+        "ping",
+        new_params(json!({})),
+    );
+    assert_eq!((status, &body["error"]["code"]), (404, &json!(NO_METHOD)));
+    let (_, body) = ask(
+        &desk,
+        &Head::default(),
+        "tools/call",
+        json!({"name": "sing"}),
+    );
+    assert_eq!(body["error"]["code"], WRONG_PARAMS);
+    let (_, body) = ask(
+        &desk,
+        &Head::default(),
+        "tools/call",
+        json!({"name": "look", "arguments": [1]}),
+    );
+    assert_eq!(body["error"]["code"], WRONG_PARAMS);
+    for (body, code) in [
+        ("{", NOT_JSON),
+        ("[]", NOT_A_REQUEST),
+        ("1", NOT_A_REQUEST),
+        ("{}", NOT_A_REQUEST),
+        (
+            r#"{"jsonrpc": "2.0", "id": null, "method": "ping"}"#,
+            NOT_A_REQUEST,
+        ),
+        (r#"{"id": 1, "method": "ping"}"#, NOT_A_REQUEST),
+    ] {
+        let answer = desk.answer(&Head::default(), body.as_bytes());
+        let error = &answer.body.unwrap()["error"];
+        assert_eq!(
+            (answer.status, error["code"].as_i64()),
+            (400, Some(code)),
+            "{body}"
+        );
+    }
+}
+
+#[test]
+fn a_look_gives_a_name_and_the_song_hears_of_it_once() {
+    let (desk, stand) = desk();
+    let (text, is_error) = look(&desk, json!({}));
+    let begins = "You are Juniper. Pass that as `me` in every call.\n\nThe song has no tracks yet.";
+    assert!(text.starts_with(begins) && !is_error, "{text}");
+    let (text, _) = look(&desk, json!({"me": "Juniper"}));
+    let begins =
+        "You are Juniper. That name was last used less than a minute ago. If that wasn't you, ";
+    assert!(text.starts_with(begins), "{text}");
+    let people = &stand.lock().unwrap().people;
+    assert_eq!(people.len(), 1);
+    assert!(people[0].who.id().starts_with('a') && people[0].name == "Juniper");
+}
+
+#[test]
+fn it_only_says_when_a_name_was_used_after_a_minute() {
+    let asker = Asker {
+        who: Who::new("a1"),
+        name: "Moss".into(),
+    };
+    let begins = |seconds| begins(&asker, &Came::Back(Some(Duration::from_secs(seconds))));
+    assert_eq!(begins(59), "You are Moss, as before.\n\n");
+    assert!(begins(60).starts_with("You are Moss. That name was last used 1 minute ago. If you"));
+    assert!(begins(599).contains("last used 9 minutes ago"));
+}
+
+#[test]
+fn a_wrong_field_is_refused_before_anyone_gets_a_name() {
+    let (desk, _) = desk();
+    let (text, is_error) = look(&desk, json!({"mee": "Juniper"}));
+    assert_eq!(text, "`look` has no field \"mee\". `look` takes `me`.");
+    assert!(is_error && !desk.agents.any());
+}
+
+#[test]
+fn a_song_that_has_stopped_is_a_refusal_too() {
+    let desk = Desk {
+        ask: Box::new(|_| Err("the song has stopped".into())),
+        ..desk().0
+    };
+    let (text, is_error) = look(&desk, json!({}));
+    assert_eq!(
+        text,
+        "the song has stopped. Ask the person to open dawai again."
+    );
+    assert!(is_error);
+}

@@ -105,18 +105,39 @@ fn only_this_computer_can_reach_it() {
 }
 
 #[test]
-fn a_port_thats_taken_is_refused_and_the_folder_is_free_again() {
+fn without_the_windows_port_it_doesnt_start_and_the_folder_is_free_again() {
     let place = Place::new();
     for whose in [Ipv4Addr::LOCALHOST, Ipv4Addr::UNSPECIFIED] {
         let held = TcpListener::bind((whose, 0)).expect("a port");
         let taken = held.local_addr().expect("its number").port();
-        for ports in [(taken, 0), (0, taken)] {
-            let why = refused(&place, &both(&place.at("data"), ports));
-            let says = format!("port {taken} is taken by another program");
-            assert!(why.contains(&says), "{why}");
-        }
+        let why = refused(&place, &both(&place.at("data"), (0, taken)));
+        let says = format!("port {taken} is taken by another program");
+        assert!(why.contains(&says), "{why}");
     }
     Dawai::start(&place, "data", (0, 0)).stops("TERM");
+}
+
+/// The music matters more than agents do.
+#[test]
+fn without_the_agents_port_it_starts_and_says_why_they_cant_connect() {
+    let place = Place::new();
+    for whose in [Ipv4Addr::LOCALHOST, Ipv4Addr::UNSPECIFIED] {
+        let held = TcpListener::bind((whose, 0)).expect("a port");
+        let taken = held.local_addr().expect("its number").port();
+        let mut dawai = Dawai::start(&place, "data", (taken, 0));
+        let says = format!(
+            "port {taken} is taken by another program. Stop that one, then open dawai again."
+        );
+        // For whoever started it, and for a window that's opened later.
+        let running = fs::read_to_string(place.at("data/running.json")).expect("it's there");
+        for said in [&dawai.said, &running] {
+            let said: serde_json::Value = serde_json::from_str(said).expect("JSON");
+            assert!(said["agents_port"].is_null());
+            assert_eq!(said["no_agents"], says.as_str());
+        }
+        assert!(answers(dawai.window));
+        dawai.stops("TERM");
+    }
 }
 
 #[test]

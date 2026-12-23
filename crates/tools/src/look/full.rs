@@ -162,7 +162,7 @@ fn node(reading: &Reading, id: Id) -> Block {
         head: text,
         shows: song.naming_of(id, Kind::Cable).chain([id]).collect(),
         lines,
-        last_bar: 0,
+        ..Block::default()
     }
 }
 
@@ -227,6 +227,7 @@ fn clip(reading: &Reading, id: Id, bars: Option<&str>) -> Result<Vec<Block>, Ref
         head: about.join(". "),
         shows: vec![id],
         lines: lines.collect(),
+        shows_field: None,
         last_bar: notes.last().map_or(1, |(note, _)| count.bar(note.at)),
     }];
     for curve in song.naming_of(id, Kind::Curve) {
@@ -272,6 +273,7 @@ fn curve(reading: &Reading, id: Id, bars: Option<&str>) -> Result<Block, Refusal
         head: format!("{full_name} has automation in {place} ({id}):"),
         shows: vec![id],
         lines: lines.collect(),
+        shows_field: None,
         last_bar: points.last().map_or(1, |(at, _)| count.bar(*at)),
     })
 }
@@ -321,6 +323,7 @@ fn setting(
     Ok(Block {
         name: full_name,
         head,
+        shows_field: Some((node, format!("set.{name}"))),
         ..block
     })
 }

@@ -1,5 +1,6 @@
 //! A reply that never gets too long. It's cut at a whole item, and then says what's missing and which call shows it.
 use crate::about::counted;
+use crate::seen::Shown;
 use song::Id;
 
 /// The most characters in a reply.
@@ -17,6 +18,8 @@ pub struct Block {
     pub head: String,
     /// The records its first line shows in full.
     pub shows: Vec<Id>,
+    /// Or only this field of a record.
+    pub shows_field: Option<(Id, String)>,
     pub lines: Vec<Line>,
     /// The number of its last bar, for asking for the rest of it.
     pub last_bar: i64,
@@ -40,8 +43,8 @@ pub enum Rest {
     Lost,
 }
 
-/// What fits, and the records it shows in full.
-pub fn fit(blocks: &[Block]) -> (String, Vec<Id>) {
+/// What fits, and what that shows.
+pub fn fit(blocks: &[Block]) -> (String, Shown) {
     let whole = write(blocks, LONGEST);
     if whole.missing.is_empty() {
         return (whole.text, whole.shows);
@@ -55,14 +58,14 @@ pub fn fit(blocks: &[Block]) -> (String, Vec<Id>) {
 
 struct Written {
     text: String,
-    shows: Vec<Id>,
+    shows: Shown,
     /// Nothing if all of it fits.
     missing: String,
 }
 
 fn write(blocks: &[Block], most: usize) -> Written {
     let mut text = String::new();
-    let mut shows = vec![];
+    let mut shows = Shown::default();
     let mut length = 0;
     let mut add = |line: &str, ids: &[Id], between: &str| {
         let more = between.chars().count() + line.chars().count();
@@ -71,11 +74,12 @@ fn write(blocks: &[Block], most: usize) -> Written {
             length += more;
             text.push_str(between);
             text.push_str(line);
-            shows.extend(ids);
+            shows.records.extend(ids);
         }
         fits
     };
     let mut missing = String::new();
+    let mut fields = vec![];
     for (n, block) in blocks.iter().enumerate() {
         let between = match n {
             0 => "",
@@ -87,6 +91,7 @@ fn write(blocks: &[Block], most: usize) -> Written {
             missing = the_rest(None, &blocks[n..]);
             break;
         }
+        fields.extend(block.shows_field.clone());
         let lines = &block.lines;
         let left = lines.iter().position(|line| !add(&line.text, &line.shows, "\n"));
         if let Some(left) = left {
@@ -94,6 +99,7 @@ fn write(blocks: &[Block], most: usize) -> Written {
             break;
         }
     }
+    shows.fields = fields;
     Written {
         text,
         shows,

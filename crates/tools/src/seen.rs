@@ -10,6 +10,16 @@ pub struct Seen {
     listed: u64,
     /// For each record a reply showed in full, the number of the newest change at that moment.
     shown: HashMap<Id, u64>,
+    /// The same for a single field of one.
+    fields: HashMap<(Id, String), u64>,
+}
+
+/// What a reply showed, as it is in the song.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Shown {
+    pub records: Vec<Id>,
+    /// Called as in [`song::Record`], such as `set.cutoff`.
+    pub fields: Vec<(Id, String)>,
 }
 
 impl Seen {
@@ -22,7 +32,7 @@ impl Seen {
     pub fn up_to(listed: u64) -> Seen {
         Seen {
             listed,
-            shown: HashMap::new(),
+            ..Seen::default()
         }
     }
 
@@ -41,6 +51,7 @@ impl Seen {
         self.listed = self.listed.max(number);
         let listed = self.listed;
         self.shown.retain(|_, shown| *shown > listed);
+        self.fields.retain(|_, shown| *shown > listed);
     }
 
     /// A reply listed everything others did.
@@ -48,12 +59,14 @@ impl Seen {
         self.has_listed(newest(song));
     }
 
-    /// A reply showed these records in full, as they are in the song now.
-    pub fn has_shown(&mut self, song: &Song, records: impl IntoIterator<Item = Id>) {
+    /// A reply showed these, as they are in the song now.
+    pub fn has_shown(&mut self, song: &Song, shown: Shown) {
         let now = newest(song);
         if now > self.listed {
-            let shown = records.into_iter().map(|id| (id, now));
-            self.shown.extend(shown);
+            let records = shown.records.into_iter().map(|id| (id, now));
+            self.shown.extend(records);
+            let fields = shown.fields.into_iter().map(|field| (field, now));
+            self.fields.extend(fields);
         }
     }
 
@@ -61,7 +74,7 @@ impl Seen {
     /// [`song::Record`], such as `set.cutoff`.
     pub fn unseen<'a>(&self, song: &'a Song, me: &Who, id: Id, field: &str) -> Option<&'a Change> {
         let change = song.last_changed(id, field);
-        change.filter(|change| self.is_unseen(me, id, change))
+        change.filter(|change| self.is_unseen(me, id, field, change))
     }
 
     /// The newest change by someone else to something, or to anything that would go with it, that this agent hasn't seen.
@@ -71,17 +84,25 @@ impl Seen {
         for id in song.records().taken_with(id) {
             let record = song.records().get(id).into_iter();
             let fields = record.flat_map(|record| record.fields());
-            let changes = fields.filter_map(|(field, _)| song.last_changed(id, &field.to_string()));
-            let changes = changes.chain(song.made_by(id));
-            let unseen = changes.filter(|change| self.is_unseen(me, id, change));
+            let fields = fields.map(|(field, _)| field.to_string());
+            let changes = fields.filter_map(|field| {
+                let change = song.last_changed(id, &field)?;
+                Some((field, change))
+            });
+            let made = song.made_by(id).map(|change| (String::new(), change));
+            let changes = changes.chain(made);
+            let unseen = changes.filter(|(field, change)| self.is_unseen(me, id, field, change));
+            let unseen = unseen.map(|(_, change)| change);
             newest = newest.into_iter().chain(unseen).max_by_key(|c| c.number);
         }
         newest
     }
 
-    fn is_unseen(&self, me: &Who, id: Id, change: &Change) -> bool {
-        let shown = self.shown.get(&id).copied().unwrap_or(0);
-        change.by.who != *me && change.number > self.listed.max(shown)
+    fn is_unseen(&self, me: &Who, id: Id, field: &str, change: &Change) -> bool {
+        let whole = self.shown.get(&id).copied().unwrap_or(0);
+        let one = self.fields.get(&(id, field.to_string()));
+        let seen = self.listed.max(whole).max(one.copied().unwrap_or(0));
+        change.by.who != *me && change.number > seen
     }
 }
 

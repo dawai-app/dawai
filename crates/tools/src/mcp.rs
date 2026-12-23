@@ -1,0 +1,357 @@
+//! The messages of the Model Context Protocol, over HTTP. It has two ways of talking, and agents' apps use either:
+//! - From 2026-07-28 on, every request says its version, and stands on its own.
+//! - Before that, an app first says `initialize`.
+//!
+//! Neither needs a session here: who's asking is in each call. So nothing is kept between requests.
+use crate::agents::{Asker, Came};
+use crate::{Agents, Ask, Call, Refusal, TOOLS, words};
+use serde_json::{Map, Value, json};
+use std::sync::mpsc::channel;
+use std::time::{Duration, Instant};
+
+const NEWEST: &str = "2026-07-28";
+/// Those with `initialize`, newest first.
+const OLDER: [&str; 3] = ["2025-11-25", "2025-06-18", "2025-03-26"];
+
+const VERSION_KEY: &str = "io.modelcontextprotocol/protocolVersion";
+const SERVER_KEY: &str = "io.modelcontextprotocol/serverInfo";
+
+// The protocol's numbers for what can be wrong.
+const NOT_JSON: i64 = -32700;
+const NOT_A_REQUEST: i64 = -32600;
+const NO_METHOD: i64 = -32601;
+const WRONG_PARAMS: i64 = -32602;
+const HEADERS_DIFFER: i64 = -32020;
+const NOT_THIS_VERSION: i64 = -32022;
+
+/// How long an app may keep the list of tools, in milliseconds. A newer dawai can have more.
+const KEEP_FOR: u64 = 60_000;
+
+/// What the head of a request says about the message in it.
+#[derive(Default)]
+pub struct Head {
+    pub version: Option<String>,
+    pub method: Option<String>,
+    pub name: Option<String>,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct Answer {
+    pub status: u16,
+    /// Nothing for a message that isn't a question.
+    pub body: Option<Value>,
+}
+
+/// What's needed to answer.
+pub struct Desk {
+    pub agents: Agents,
+    pub ask: Ask,
+}
+
+/// Something wrong with the message itself, and not with what an agent asked for.
+struct Wrong {
+    status: u16,
+    code: i64,
+    message: String,
+    data: Option<Value>,
+}
+
+impl Wrong {
+    fn new(status: u16, code: i64, message: impl Into<String>) -> Wrong {
+        Wrong {
+            status,
+            code,
+            message: message.into(),
+            data: None,
+        }
+    }
+}
+
+impl Desk {
+    pub fn answer(&self, head: &Head, body: &[u8]) -> Answer {
+        let message: Value = match serde_json::from_slice(body) {
+            Ok(message) => message,
+            Err(_) => {
+                return refuse(
+                    Value::Null,
+                    Wrong::new(400, NOT_JSON, "The message isn't JSON."),
+                );
+            }
+        };
+        let id = message.get("id").cloned();
+        let method = message["method"].as_str();
+        let right = message["jsonrpc"] == "2.0"
+            && id
+                .as_ref()
+                .is_none_or(|id| id.is_string() || id.is_number())
+            && (method.is_some() || id.is_some());
+        if !right {
+            let wrong =
+                "The message isn't one JSON-RPC 2.0 request. Send one at a time, not a list.";
+            return refuse(Value::Null, Wrong::new(400, NOT_A_REQUEST, wrong));
+        }
+        // Something to know, or an answer to a question that was never asked.
+        let (Some(id), Some(method)) = (id, method) else {
+            return Answer {
+                status: 202,
+                body: None,
+            };
+        };
+        let none = Map::new();
+        let params = message["params"].as_object().unwrap_or(&none);
+        match self.result(head, method, params) {
+            Ok(result) => Answer {
+                status: 200,
+                body: Some(json!({"jsonrpc": "2.0", "id": id, "result": result})),
+            },
+            Err(wrong) => refuse(id, wrong),
+        }
+    }
+
+    fn result(
+        &self,
+        head: &Head,
+        method: &str,
+        params: &Map<String, Value>,
+    ) -> Result<Value, Wrong> {
+        let is_new = is_new(head, method, params)?;
+        let mut result = match method {
+            "initialize" if !is_new => return Ok(initialize(params)),
+            "ping" if !is_new => return Ok(json!({})),
+            "server/discover" if is_new => json!({
+                "supportedVersions": versions(),
+                "capabilities": {"tools": {}},
+                "instructions": words::introduction(),
+                "_meta": {SERVER_KEY: server()},
+            }),
+            "tools/list" => json!({"tools": words::tools()}),
+            "tools/call" => self.call(params)?,
+            _ => {
+                let status = if is_new { 404 } else { 200 };
+                return Err(Wrong::new(
+                    status,
+                    NO_METHOD,
+                    "dawai doesn't have this method.",
+                ));
+            }
+        };
+        if is_new {
+            result["resultType"] = "complete".into();
+            if method != "tools/call" {
+                result["ttlMs"] = KEEP_FOR.into();
+                result["cacheScope"] = "private".into();
+            }
+        }
+        Ok(result)
+    }
+
+    /// Whatever a tool refuses is a result too, because the agent has to read it.
+    fn call(&self, params: &Map<String, Value>) -> Result<Value, Wrong> {
+        let name = params
+            .get("name")
+            .and_then(Value::as_str)
+            .unwrap_or_default();
+        let Some((name, _)) = TOOLS.iter().find(|(tool, _)| *tool == name) else {
+            let all = TOOLS.map(|(name, _)| name).join(", ");
+            let wrong = format!("dawai has no tool with this name. It has: {all}.");
+            return Err(Wrong::new(200, WRONG_PARAMS, wrong));
+        };
+        let fields = match params.get("arguments") {
+            None | Some(Value::Null) => Map::new(),
+            Some(Value::Object(fields)) => fields.clone(),
+            Some(_) => {
+                return Err(Wrong::new(
+                    200,
+                    WRONG_PARAMS,
+                    "`arguments` isn't an object.",
+                ));
+            }
+        };
+        let (text, is_error) = match self.tool(name, fields) {
+            Ok(text) => (text, false),
+            Err(refusal) => (refusal.to_string(), true),
+        };
+        Ok(json!({"content": [{"type": "text", "text": text}], "isError": is_error}))
+    }
+
+    fn tool(&self, tool: &'static str, mut fields: Map<String, Value>) -> Result<String, Refusal> {
+        words::check(tool, &mut fields)?;
+        let me = fields.remove("me");
+        let me = me.as_ref().and_then(Value::as_str);
+        let people = self.on_the_song(|dawai| dawai.people())?;
+        let now = Instant::now();
+        let (asker, begins) = if tool == "look" {
+            let (asker, came) = self.agents.come(me, &people, now)?;
+            let begins = begins(&asker, &came);
+            (asker, begins)
+        } else {
+            let me = me.ok_or_else(|| {
+                Refusal::new(
+                    format!("`{tool}` needs `me`, your name"),
+                    "Pass the name `look` gave you. If you have none yet, call `look` first",
+                )
+            })?;
+            (self.agents.known(me, &people, now)?, String::new())
+        };
+        let here = self.agents.here(now);
+        let run = TOOLS
+            .iter()
+            .find(|(name, _)| *name == tool)
+            .expect("it's there")
+            .1;
+        let said = self.on_the_song(move |dawai| {
+            let Asker { who, name } = &asker;
+            if !people
+                .iter()
+                .any(|one| one.who == *who && one.name == *name)
+            {
+                dawai.joins(who, name);
+            }
+            run(&mut Call {
+                by: who,
+                name,
+                fields: &fields,
+                here: &here,
+                dawai,
+            })
+        })??;
+        Ok(begins + &said)
+    }
+
+    /// Does something on the thread that has the song, and waits for it.
+    fn on_the_song<T: Send + 'static>(
+        &self,
+        job: impl FnOnce(&mut dyn crate::Dawai) -> T + Send + 'static,
+    ) -> Result<T, Refusal> {
+        let (tell, told) = channel();
+        let fix = "Ask the person to open dawai again";
+        let asked = (self.ask)(Box::new(move |dawai| {
+            let _ = tell.send(job(dawai)); // whoever asked can be gone
+        }));
+        asked.map_err(|why| Refusal::new(why, fix))?;
+        told.recv()
+            .map_err(|_| Refusal::new("The song didn't answer", fix))
+    }
+}
+
+/// What a `look` says before anything else. An agent at work passes its name each time, so under a minute says nothing.
+fn begins(asker: &Asker, came: &Came) -> String {
+    let name = &asker.name;
+    let minutes = |ago: &Duration| ago.as_secs() / 60;
+    match came {
+        Came::New => format!("You are {name}. Pass that as `me` in every call.\n\n"),
+        Came::Back(Some(ago)) if minutes(ago) > 0 => {
+            let ago = match minutes(ago) {
+                1 => "1 minute".into(),
+                many => format!("{many} minutes"),
+            };
+            format!(
+                "You are {name}. That name was last used {ago} ago. If you haven't used dawai in this conversation, and the person didn't give you this name, it may be another agent's: call `look` without `me` to get a name of your own.\n\n"
+            )
+        }
+        Came::Back(_) => format!("You are {name}, as before.\n\n"),
+    }
+}
+
+/// Which way of talking this is. Refused if it's a version that isn't known, or if the head of the request and the
+/// message in it don't say the same.
+fn is_new(head: &Head, method: &str, params: &Map<String, Value>) -> Result<bool, Wrong> {
+    let inside = params.get("_meta").and_then(|meta| meta.get(VERSION_KEY));
+    let inside = inside.map(|version| version.as_str().unwrap_or_default());
+    let outside = head.version.as_deref();
+    let known = |version: &str| version == NEWEST || OLDER.contains(&version);
+    if inside.is_none() {
+        // The oldest apps don't say a version at all, and `initialize` has it elsewhere.
+        if method == "initialize" || outside.is_none_or(|version| OLDER.contains(&version)) {
+            return Ok(false);
+        }
+    }
+    let differs = |what: &str| {
+        let message =
+            format!("Header mismatch: {what} is missing, or isn't what the message says.");
+        Err(Wrong::new(400, HEADERS_DIFFER, message))
+    };
+    let asked = inside.or(outside).unwrap_or_default();
+    if inside == outside && !known(asked) || inside.is_none() && !known(asked) {
+        let data = json!({"supported": versions(), "requested": asked});
+        return Err(Wrong {
+            data: Some(data),
+            ..Wrong::new(400, NOT_THIS_VERSION, "Unsupported protocol version")
+        });
+    }
+    if inside != outside {
+        return differs("MCP-Protocol-Version");
+    }
+    if asked != NEWEST {
+        return Ok(false);
+    }
+    if head.method.as_deref() != Some(method) {
+        return differs("Mcp-Method");
+    }
+    if method == "tools/call" {
+        let name = head.name.as_deref().and_then(decoded);
+        if name.is_none() || name.as_deref() != params.get("name").and_then(Value::as_str) {
+            return differs("Mcp-Name");
+        }
+    }
+    Ok(true)
+}
+
+fn initialize(params: &Map<String, Value>) -> Value {
+    let asked = params.get("protocolVersion").and_then(Value::as_str);
+    let version = OLDER.into_iter().find(|version| Some(*version) == asked);
+    json!({
+        "protocolVersion": version.unwrap_or(OLDER[0]),
+        "capabilities": {"tools": {}},
+        "serverInfo": server(),
+        "instructions": words::introduction(),
+    })
+}
+
+fn server() -> Value {
+    json!({"name": "dawai", "version": env!("CARGO_PKG_VERSION")})
+}
+
+fn versions() -> Vec<&'static str> {
+    [NEWEST].into_iter().chain(OLDER).collect()
+}
+
+fn refuse(id: Value, wrong: Wrong) -> Answer {
+    let mut error = json!({"code": wrong.code, "message": wrong.message});
+    if let Some(data) = wrong.data {
+        error["data"] = data;
+    }
+    Answer {
+        status: wrong.status,
+        body: Some(json!({"jsonrpc": "2.0", "id": id, "error": error})),
+    }
+}
+
+/// A name in a header can be written in base64, as `=?base64?...?=`. Nothing if that's not right.
+fn decoded(header: &str) -> Option<String> {
+    let Some(inside) = header.strip_prefix("=?base64?") else {
+        return Some(header.into());
+    };
+    let text = inside.strip_suffix("?=")?.trim_end_matches('=');
+    let (mut bytes, mut bits, mut many) = (vec![], 0u32, 0);
+    for c in text.bytes() {
+        let six = match c {
+            b'A'..=b'Z' => c - b'A',
+            b'a'..=b'z' => c - b'a' + 26,
+            b'0'..=b'9' => c - b'0' + 52,
+            b'+' => 62,
+            b'/' => 63,
+            _ => return None,
+        };
+        bits = (bits << 6 | u32::from(six)) & 0xffff;
+        many += 6;
+        if many >= 8 {
+            many -= 8;
+            bytes.push((bits >> many) as u8);
+        }
+    }
+    String::from_utf8(bytes).ok()
+}
+
+#[cfg(test)]
+mod tests;

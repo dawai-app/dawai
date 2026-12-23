@@ -1,9 +1,11 @@
 use std::fmt;
 
-/// Why a tool did nothing: what was wrong, and what to do instead. Neither ends in a full stop.
+/// Why something wasn't done. Every one has both parts, because an agent can only go on if it knows what to do instead.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Refusal {
+    /// What was wrong. Neither part ends in a full stop.
     pub wrong: String,
+    /// What to do instead, with the right names listed.
     pub fix: String,
 }
 
@@ -21,5 +23,3 @@ impl fmt::Display for Refusal {
         write!(f, "{}. {}.", self.wrong, self.fix)
     }
 }
-
-impl std::error::Error for Refusal {}

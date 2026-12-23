@@ -3,7 +3,10 @@
 //! `dawai --data <folder> --agents-port <port> --window-port <port>` starts it with no window and no sound device. Once
 //! everything is open it says so in one line on standard output, with the ports it got:
 //!
-//! `{"ready":true,"agents_port":40123,"window_port":40124}`
+//! `{"agents_port":40123,"ready":true,"window_port":40124}`
+//!
+//! If another program has the port for agents, dawai starts without them. `agents_port` is then `null`, and `no_agents`
+//! says why and what to do.
 //!
 //! With `--stepped` the song's clock only moves when it's told to, on standard input: see [`outside`]. With
 //! `--test-song <number>` it starts with one of the small songs for tests, and not with a new song.
@@ -20,7 +23,8 @@
 use std::io::Write;
 use std::process::ExitCode;
 
-use dawai::{Moves, OpenSong, Owner, folder, launch, outside, ports, test_song};
+use dawai::{Moves, OpenSong, Owner, agents, folder, launch, outside, ports, test_song};
+use serde_json::{Value, json};
 use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 use signal_hook::iterator::Signals;
 use song::Song;
@@ -72,8 +76,12 @@ fn run() -> Result<(), String> {
 
     // The folder first: if dawai is started twice, "already using this folder" says more than "that port is taken".
     let folder = folder::open(&asked.data)?;
-    let agents = ports::open(asked.agents_port)?;
-    let window = ports::open(asked.window_port)?;
+    // Without agents there's still music. Without a window nobody could see why there isn't.
+    ports::allowed(asked.agents_port)?;
+    let agents_at = ports::open(asked.agents_port);
+    let window = ports::open(asked.window_port).map_err(|why| {
+        format!("{why}. Stop that one, or give another port, or 0 for any free one.")
+    })?;
 
     // The song is made here, and whoever keeps it is only ever handed one. An opened one joins here (#60).
     let song = match asked.test_song {
@@ -87,11 +95,21 @@ fn run() -> Result<(), String> {
     };
     let owner = Owner::start(move || OpenSong::new(song, moves))?;
 
-    let ready = format!(
-        r#"{{"ready":true,"agents_port":{},"window_port":{}}}"#,
-        ports::number(&agents)?,
-        ports::number(&window)?
-    );
+    let mut ready = json!({"ready": true, "window_port": ports::number(&window)?});
+    match agents_at {
+        Ok(listener) => {
+            ready["agents_port"] = ports::number(&listener)?.into();
+            // The key for agents is only in the folder. It's never said, because that can end up in a log.
+            for line in agents::open(&folder, listener, owner.clone())? {
+                say(std::io::stderr(), &format!("dawai: {line}"));
+            }
+        }
+        Err(why) => {
+            ready["agents_port"] = Value::Null;
+            ready["no_agents"] = format!("{why}. Stop that one, then open dawai again.").into();
+        }
+    }
+    let ready = ready.to_string();
     // In the folder first, so it's there for whoever has read the line.
     folder.says(&ready)?;
     say(std::io::stdout(), &ready);

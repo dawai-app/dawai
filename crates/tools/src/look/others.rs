@@ -48,7 +48,7 @@ pub fn whole_song(reading: &Reading) -> Block {
         head,
         shows: vec![Id::SONG],
         lines,
-        last_bar: 0,
+        ..Block::default()
     }
 }
 
@@ -114,7 +114,7 @@ pub fn other(reading: &Reading, id: Id) -> Block {
         head,
         shows,
         lines,
-        last_bar: 0,
+        ..Block::default()
     }
 }
 

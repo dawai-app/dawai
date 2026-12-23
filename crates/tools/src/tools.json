@@ -1,0 +1,30 @@
+{
+  "instructions": "dawai is a music app. A person and several agents work on the same song together, live. Start with `look`: it gives you a name. Pass it as `me` in every call after that.\n\nThis is an early version, and `look` is the only tool there is. You can read the song, but not change it yet, or start or stop the music.",
+  "tools": [
+    {
+      "name": "look",
+      "description": "Read the song. With nothing but `me`: an outline of the tracks and clips, whether it's playing, what's waiting to land, and what others changed since you last looked. Your first look, without `me`, gives you a name. To take up a name you had before, or one the person gives you, pass it.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "me": {
+            "type": "string",
+            "description": "Your name, from your first look"
+          },
+          "at": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Read these in full: a track, node, clip or setting"
+          },
+          "bars": {
+            "type": "string",
+            "description": "Only these bars, such as \"17-24\". For a clip, the clip's own bars"
+          }
+        }
+      }
+    }
+  ]
+}
