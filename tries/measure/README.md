@@ -6,6 +6,14 @@
 
 The hit has to be alone from <from> to <to>. If the agent's hits overlap, first make a copy of its song with one of them.
 
+## One thing changed at a time
+
+`./variants <dawai.tar.gz> <song> <log> <changes.json> <new folder>` makes the agent's calls again, then each of our changes by itself, with a render of each, and at the end undoes everything the agent did.
+
+## How bright, over time
+
+`python3 -I bright.py <after.wav> <before.wav> <from> <to> [ms in a row]` gives loudness and brightness for each moment. Tried on a tone that rises from 200 Hz to 3.2 kHz, alone and on top of another sound: right to within 2 Hz.
+
 ## First song
 
 Only for First song (#380), at 126 beats a minute, and not part of dawai. `gcc -O2 -o parts parts.c -lm`, then `./parts <file.wav>`, and the same for `details.c`.

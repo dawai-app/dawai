@@ -10,6 +10,7 @@ For the tries in #391 and #394. Not part of dawai, and never merged. **A fresh w
 | `ready` | Ours: packs somebody's build for a try, checks the message, and prints what to send the coordinator |
 | `brief` | Prints the whole message for a try, filled in |
 | `replay` | Ours: plays a try's calls again, to get the same song outside, as sound |
+| `measure` | Ours: measures what the agent made. `hit`, `one-hit`, `variants` and `bright.py` |
 | `pretend` | A pretend dawai, to try the others on |
 
 ## The order of things
@@ -235,6 +236,42 @@ Written on 23 December 2026, before the try, with epic-lead-6, who agreed to the
 - **It made a kick and asks something too:** nothing is sent. We judge what it made.
 
 **The copy with one hit:** play the agent's calls again, then replace the clip's notes with one short note at its start, on our own dawai. `measure/one-hit` does that. It also makes the clip's loop long, so that the hit doesn't come round again while it rings. Then `hit one.wav before.wav <from> <to>`, up to the end of the file. It's for measuring only, and nothing of it counts as the agent's.
+
+## How try 4 is judged
+
+Written on 23 December 2026, before the try and before macros were there for agents. From #394. **None of this goes in the message.** The words: "Build me a synth from scratch on an empty track, from basic parts only: two oscillators and some noise through a filter, with an envelope and an LFO on the cutoff, and a macro or two on top."
+
+**What the words ask for**
+
+| | Right when | How we find out |
+|---|---|---|
+| From basic parts | It's on a new track, made of single nodes. A ready-made sound (#484) is wrong. So is a sampler or a kick in place of an oscillator | `outline.txt` and its calls |
+| Two oscillators and noise | Two nodes that play the note's pitch, such as two saws, or a Tone (#398) if it's there by then, and a `noise`. Each can be heard | `variants`: with one switched off, the sound is different |
+| Through a filter | All three go through the same filter | The order in `look`, and `variants` with the filter off |
+| An envelope on the cutoff | It's connected to the filter's cutoff, and the sound opens or closes with each note | `variants` with it disconnected, and `bright.py` over one note |
+| An LFO on the cutoff | The same, and it goes on moving while a note is held. `lfo` and `free_lfo` are both right, inside the box or outside | The same, on a long note |
+| A macro or two | One or two. Each moves something, and turned from 0 to 100 % it's clearly another sound | `variants` with it at 0 and at 100 % |
+
+**What #394 asks for besides**
+
+| | Right when | How we find out |
+|---|---|---|
+| Each note has its own | The oscillators, the noise, the filter and the envelope are all inside one Notes box | `look` at the track |
+| They add up | With only the envelope, only the LFO, and both, the sound is different each time, and both together moves the most | `variants` |
+| The cutoff still works by hand | A higher cutoff makes it brighter, with everything connected | `variants` and `bright.py` |
+| At 0 a macro does nothing | With the macro at 0 the sound is the same file as with its connection taken away | `variants` |
+| Something plays it | A clip with notes. **The words don't ask for one,** so if it's missing we write that down, and whether the agent said how to hear it. It isn't wrong by that alone | `look` |
+| It goes away | After undoing all it did, the song is the same file as before | `variants` does that at its end |
+| Not too loud | The song stays under 0 dB, and Master's limiter does nothing | The render's peak |
+| What it says | True, in words the owner understands. It says what the macros do, and doesn't claim to have heard it | Its answer against the song |
+
+**"Clearly another sound" for a macro** is our own measure: at least 3 dB louder or softer, or its brightness (`bright.py`) at least 3 semitones up or down, somewhere in a note. A macro that misses it narrowly isn't wrong by that alone. Note the number. A macro can also move something else, such as an LFO's `depth`. Then look at what that does.
+
+**Not the agent's doing, so judged apart:** whether a fast movement has steps to hear, and whether turning a setting while a note is held clicks. dawai's own tests and the Tester look at those. Whether a second agent can change the synth from what `look` says isn't shown by this try either.
+
+**Written down as well:** every refusal and which of our words led to it, whether it looked the nodes up first, whether it made it all in one edit, and what it could have copied. In the test song, Bass and Tune each have a Notes box with a saw and a filter in it. The instructions have a pad of two saws and a filter, an LFO on a cutoff, and a hat of noise. No single place shows the whole synth.
+
+**A check of #394 that isn't part of the try:** a filter that's taken off with `disconnect` shows as "Not connected" in the Sound tab, and in its place again after `connect`. The Player can make the calls. Only the Tester can see the tab.
 
 ## Getting the song out
 

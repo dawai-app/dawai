@@ -1,0 +1,78 @@
+#!/usr/bin/env python3
+"""Renders an agent's song again with one thing changed at a time: variants <dawai.tar.gz> <test|new|first> <log or copies> <changes.json> <new folder>
+
+changes.json is ours: a list of [name, steps], where steps are those of an edit. It makes the agent's calls again on a dawai of its own,
+with the song standing still. It renders before.wav and as-made.wav. For each change it makes the edit, renders <name>.wav and undoes
+it. At the end it undoes everything the agent did and renders undone.wav, which has to be the same file as before.wav."""
+import hashlib, json, re, subprocess, sys
+from importlib.machinery import SourceFileLoader
+from pathlib import Path
+
+if len(sys.argv) != 6:
+    sys.exit(__doc__)
+packed, song, printed, changes, folder = sys.argv[1:]
+if song.endswith("-playing"):
+    sys.exit("The song has to stand still for this.")
+changes = json.loads(Path(changes).read_text())
+if not all(re.fullmatch(r"[a-z0-9-]+", name) and name not in ("before", "as-made", "undone") for name, _ in changes):
+    sys.exit("A name has to be small letters, digits and hyphens, and not one of ours.")
+sys.dont_write_bytecode = True
+source = Path(__file__).resolve().parent.parent.joinpath("replay").read_text().rsplit("\n\nif len(sys.argv)", 1)[0]
+replay = {"__name__": "replay"}
+exec(compile(source, "replay", "exec"), replay)  # its checks of what comes from a helper
+folder = Path(folder).resolve()
+folder.mkdir()
+subprocess.run(["tar", "-xzf", packed, "-C", folder], check=True)
+dawai = SourceFileLoader("dawai_tools", str(folder / "dawai-tools")).load_module()
+text = replay["as_copy"](replay["read"](printed)) or replay["unpack"](replay["read"](printed), dawai.short)
+if not text or re.search(replay["NEVER"], text):
+    sys.exit("Stopped: a part is missing, or there's something like an address or a key in it.")
+sums, wrong, me = {}, 0, None
+
+
+def sound(name):
+    answer = json.loads(dawai.ask({"do": "render", "to": str(folder / f"{name}.wav")}))
+    if not answer.get("ok"):
+        sys.exit(f"{name}: no sound. {answer}")
+    sums[name] = hashlib.sha256((folder / f"{name}.wav").read_bytes()).hexdigest()
+    same = [other for other in sums if other != name and sums[other] == sums[name]]
+    print(f"{name}.wav{': the same file as ' + ', '.join(same) if same else ''}")
+
+
+def call(tool, fields):
+    global wrong
+    said, code = dawai.call(tool, json.dumps(fields))
+    if code:
+        wrong += 1
+        print(f"REFUSED, {tool}: {said}")
+    return code == 0
+
+
+try:
+    dawai.start(song)
+    tools = {tool["name"] for tool in dawai.send("tools/list", {}, dawai.connect()["protocolVersion"])["result"]["tools"]}
+    sound("before")
+    for line in text.split("\n"):
+        if line.startswith("{"):
+            was = json.loads(line)
+            if was["tool"] in tools:
+                me = was["fields"].get("me", me)
+                dawai.call(was["tool"], json.dumps(was["fields"]))
+    sound("as-made")
+    for name, steps in changes:
+        if call("edit", {"me": me, "say": f"to measure: {name}", "steps": steps}):
+            sound(name)
+            call("undo", {"me": me})
+    # `undo` goes back one more each time, until there are none left.
+    for _ in range(200):
+        said, code = dawai.call("undo", json.dumps({"me": me}))
+        if code:
+            print("The last undo said:", said.split("\n")[0])
+            break
+    sound("undone")
+    if sums["undone"] != sums["before"]:
+        wrong += 1
+        print("NOT THE SAME after undoing everything.")
+finally:
+    replay["stop"](folder)
+sys.exit(int(wrong > 0))
