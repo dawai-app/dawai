@@ -1,11 +1,14 @@
 //! Random edits made from the table and the list of nodes alone: ones that are allowed, and ones that
 //! must be refused. For tests here and in the crates above. The same seed gives the same edits.
 use crate::lookup::{
-    automated, cable_inputs, is_so, lists, node, node_in, places, settings, settled,
+    automated, cable_inputs, is_own, is_so, lists, node, node_in, places, settings, settled,
 };
+use crate::records::{Draft, Fits};
 use crate::value::Field;
-use crate::{FieldInfo, Hold, Id, If, KINDS, Kind, LONGEST, Needed, Record, Records};
-use crate::{Song, Step, Value};
+use crate::{Fact, Refusal, Song, Step, Value};
+use crate::{
+    FieldInfo, Hold, Id, If, KINDS, Kind, LONGEST, MODES, Needed, NodeInfo, Record, Records,
+};
 use time::Ticks;
 
 mod wrong;
@@ -47,18 +50,50 @@ impl Dice {
 /// An edit that has to be accepted. Mostly one step, sometimes several that build on each other.
 pub fn allowed(song: &mut Song, dice: &mut Dice) -> Vec<Step> {
     let count = if dice.one_in(3) { dice.whole(2, 5) } else { 1 };
-    let mut ahead = (count > 1).then(|| song.records().clone());
+    let mut ahead = song.records().clone();
     let mut all = vec![];
     for _ in 0..count {
-        let number = song.new_id(Kind::Note).number();
-        let records = ahead.as_ref().unwrap_or(song.records());
-        let steps = one_allowed(records, number, dice);
-        if let Some(ahead) = &mut ahead {
-            do_all(ahead, &steps);
-        }
-        all.extend(steps);
+        let number = numbers(song);
+        all.extend(loop {
+            let steps = one_proposed(&ahead, number, dice);
+            if ahead.edit(steps.clone()).is_ok() {
+                break steps;
+            }
+        });
     }
     all
+}
+
+/// An edit in which each thing is right by itself, but that may not fit with the rest of the song: a
+/// clip that overlaps another, or a loop. For checking the rules on that against another way to work
+/// them out.
+pub fn proposed(song: &mut Song, dice: &mut Dice) -> Vec<Step> {
+    let number = numbers(song);
+    one_proposed(song.records(), number, dice)
+}
+
+/// What looking at the whole song says about these steps, instead of only at what they touch. It says
+/// yes or no as an edit does, though maybe for another reason.
+pub fn edit_seen_whole(records: &Records, steps: Vec<Step>) -> Result<(), Refusal> {
+    let whole: Fits = |records, _| records.check();
+    records.clone().edit_if(steps, whole).map(drop)
+}
+
+/// The same for facts.
+pub fn apply_seen_whole(records: &Records, facts: Vec<Fact>) -> Result<(), Refusal> {
+    let put = |draft: &mut Draft| facts.into_iter().try_for_each(|fact| draft.put(fact));
+    let whole: Fits = |records, _| records.check();
+    records.clone().change_if(put, whole).map(drop)
+}
+
+/// Enough new ids for a track with its own nodes. This is the first of them.
+fn numbers(song: &mut Song) -> u64 {
+    let first = song.new_id(Kind::Note).number();
+    let more = song.records().nodes().numbers_for_a_track() + 1;
+    for _ in 0..more {
+        song.new_id(Kind::Note);
+    }
+    first
 }
 
 fn do_all(records: &mut Records, steps: &[Step]) {
@@ -67,15 +102,24 @@ fn do_all(records: &mut Records, steps: &[Step]) {
     }
 }
 
-fn one_allowed(records: &Records, number: u64, dice: &mut Dice) -> Vec<Step> {
+fn one_proposed(records: &Records, number: u64, dice: &mut Dice) -> Vec<Step> {
     loop {
-        let steps = match dice.whole(1, 10) {
+        let steps = match dice.whole(1, 12) {
+            11 => cable_of_a_box(records, Id::new(Kind::Cable, number), dice),
+            12 if dice.one_in(3) => filled_box(records, number, dice),
+            12 if dice.one_in(2) => up_to_the_next(records, dice),
+            12 => slice_in_use(records, Id::new(Kind::Entry, number), dice),
             1..=5 => {
                 let kind = dice.pick(KINDS).map(|k| k.kind);
                 let kind = kind.filter(|k| *k != Kind::Song);
                 kind.and_then(|kind| {
                     let id = Id::new(kind, number);
-                    content(records, id, dice).map(|record| vec![make(id, &record)])
+                    let record = content(records, id, dice)?;
+                    let mut steps = vec![make(id, &record)];
+                    if kind == Kind::Track {
+                        steps.extend(whole_track(records, id, dice));
+                    }
+                    Some(steps)
                 })
             }
             6..=9 => change(records, dice),
@@ -85,6 +129,111 @@ fn one_allowed(records: &Records, number: u64, dice: &mut Dice) -> Vec<Step> {
             return steps;
         }
     }
+}
+
+/// A cable from something in a box to that box, or to what's joined to something in there already.
+/// Others seldom come up by chance.
+fn cable_of_a_box(records: &Records, id: Id, dice: &mut Dice) -> Option<Vec<Step>> {
+    let owner = |id| records.get(id).and_then(Record::owner);
+    let boxed = records.of(Kind::Node).filter_map(|(id, record)| {
+        let holder = record.owner().filter(|of| of.kind() == Kind::Node)?;
+        Some((id, holder))
+    });
+    let (from, holder) = dice.pick(boxed)?;
+    let cables = records.of(Kind::Cable);
+    let into_it = cables.filter_map(|(_, cable)| {
+        let end = |field| cable.get(field).and_then(Value::id);
+        (owner(end("to")?) == Some(holder)).then(|| end("from"))?
+    });
+    let outside = dice.pick(into_it.filter(|id| owner(*id) != Some(holder)));
+    let to = outside.filter(|_| dice.one_in(2)).unwrap_or(holder);
+    let ends = [("from", from.into()), ("to", to.into())];
+    let cable = content_with(records, id, &ends, dice)?;
+    Some(vec![make(id, &cable)])
+}
+
+/// A new box with a control in it that something outside moves.
+fn filled_box(records: &Records, number: u64, dice: &mut Dice) -> Option<Vec<Step>> {
+    let kind_of = |fits: fn(&NodeInfo) -> bool, dice: &mut Dice| {
+        let all = records.nodes().all().iter().filter(|n| fits(n));
+        dice.pick(all.map(|n| n.id))
+    };
+    let moved = |n: &NodeInfo| n.settings.iter().any(|s| s.amount.is_some());
+    let controls = records.of(Kind::Node).map(|(id, _)| id);
+    let controls =
+        controls.filter(|id| node(records, *id).is_some_and(|n| !n.gives_sound && moved(n)));
+    let outside = dice.pick(controls)?;
+    let track = dice.pick(records.of(Kind::Track))?.0;
+    let mut ahead = records.clone();
+    let mut steps = vec![];
+    let mut add = |id, given: &[(&str, Value)], dice: &mut Dice| {
+        let step = make(id, &content_with(&ahead, id, given, dice)?);
+        ahead.edit(vec![step.clone()]).ok()?;
+        steps.push(step);
+        Some(())
+    };
+    let holder = Id::new(Kind::Node, number);
+    let is = kind_of(|n| n.holds_nodes, dice)?;
+    add(holder, &[("in", track.into()), ("is", is.into())], dice)?;
+    let control = |n: &NodeInfo| {
+        !n.gives_sound && !n.runs_once && n.settings.iter().any(|s| s.amount.is_some())
+    };
+    let is = kind_of(control, dice)?;
+    let inside = [1, 2].map(|n| Id::new(Kind::Node, number + n));
+    for id in inside {
+        add(id, &[("in", holder.into()), ("is", is.into())], dice)?;
+    }
+    let cable = Id::new(Kind::Cable, number + 3);
+    add(
+        cable,
+        &[("from", outside.into()), ("to", inside[0].into())],
+        dice,
+    )?;
+    Some(steps)
+}
+
+/// A clip that ends just where another starts.
+fn up_to_the_next(records: &Records, dice: &mut Dice) -> Option<Vec<Step>> {
+    let at = |record: &Record| record.get("at").and_then(Value::time);
+    let on_timeline = records.of(Kind::Clip).filter(|(_, r)| at(r).is_some());
+    let (id, record) = dice.pick(on_timeline)?;
+    let clips = records.naming_of(record.owner()?, Kind::Clip);
+    let starts = clips.filter_map(|other| at(records.get(other)?));
+    let next = starts
+        .filter(|start| *start > at(record).unwrap_or(*start))
+        .min()?;
+    Some(vec![Step::set(id, "for", Ticks(next.0 - at(record)?.0))])
+}
+
+/// A new slice, and something that plays it.
+fn slice_in_use(records: &Records, id: Id, dice: &mut Dice) -> Option<Vec<Step>> {
+    let sample = dice.pick(records.of(Kind::Sample))?.0;
+    let slice = content_with(records, id, &[("in", sample.into())], dice)?;
+    let players = [Kind::Node, Kind::Entry].into_iter();
+    let players = players
+        .flat_map(|kind| records.of(kind))
+        .flat_map(|(id, record)| {
+            let all = settings(records, id.kind(), record).into_iter();
+            let all = all.filter(|s| s.holds == Hold::Recording);
+            all.map(move |s| (id, format!("set.{}", s.id)))
+        });
+    let (player, setting) = dice.pick(players)?;
+    Some(vec![make(id, &slice), Step::set(player, setting, id)])
+}
+
+/// What a new track needs besides itself. Mostly it goes to the final mix.
+fn whole_track(records: &Records, track: Id, dice: &mut Dice) -> Vec<Step> {
+    let mut steps = records.nodes().own_nodes(track, track.number() + 1);
+    if !dice.one_in(4) {
+        let last = track.number() + 1 + records.nodes().numbers_for_a_track();
+        let fields = [
+            ("from", Value::Id(track)),
+            ("tap", "after".into()),
+            ("to", Id::MAIN.into()),
+        ];
+        steps.push(Step::make(Id::new(Kind::Cable, last), fields));
+    }
+    steps
 }
 
 fn make(id: Id, record: &Record) -> Step {
@@ -101,7 +250,12 @@ fn any(records: &Records, dice: &mut Dice) -> Option<(Id, Record)> {
 
 fn change(records: &Records, dice: &mut Dice) -> Option<Vec<Step>> {
     let (id, record) = any(records, dice)?;
-    let info = dice.pick(id.kind().info().fields)?;
+    let fields = id.kind().info().fields;
+    let mut info = dice.pick(fields)?;
+    // Moving something can upset everything that comes with it.
+    if matches!(id.kind(), Kind::Clip | Kind::Node) && dice.one_in(3) {
+        info = fields.iter().find(|f| f.name == "in")?;
+    }
     if let Hold::Settings | Hold::ListValues = info.holds {
         let setting = dice.pick(settings(records, id.kind(), &record))?;
         let name = format!("set.{}", setting.id);
@@ -114,8 +268,16 @@ fn change(records: &Records, dice: &mut Dice) -> Option<Vec<Step>> {
     if info.name == "at" && always_there(records, id) {
         return None;
     }
+    if is_own(records, id) && !matches!(info.name, "name" | "x" | "y") {
+        return None;
+    }
     let free = matches!(info.needed, Needed::Must | Needed::May);
-    if free && !info.decides && !others_depend_on(id.kind(), info.name) {
+    // A clip or a node can move with everything in it, though that may not fit where it goes.
+    let moves = info.name == "in" && matches!(id.kind(), Kind::Clip | Kind::Node);
+    if free && (moves || !info.decides) && !others_depend_on(id.kind(), info.name) {
+        if matches!(info.holds, Hold::Own) {
+            return None;
+        }
         if info.needed == Needed::May && dice.one_in(3) {
             return Some(vec![Step::clear(id, info.name)]);
         }
@@ -143,22 +305,32 @@ fn change(records: &Records, dice: &mut Dice) -> Option<Vec<Step>> {
 }
 
 fn remove(records: &Records, dice: &mut Dice) -> Option<Vec<Step>> {
-    let (id, _) = any(records, dice)?;
+    let (mut id, _) = any(records, dice)?;
+    // A slice that's in use takes more with it than most things do.
+    if dice.one_in(6) {
+        let slices = records.of(Kind::Entry).map(|(id, _)| id);
+        let slices =
+            slices.filter(|id| records.is_slice(*id) && records.naming(*id).next().is_some());
+        id = dice.pick(slices).unwrap_or(id);
+    }
     let stays = always_there(records, id) || used(records, id);
     (!stays).then(|| vec![Step::Remove(id)])
 }
 
-/// The song, the final mix, and the first tempo and signature.
+/// The song, the final mix, the first tempo and signature, and a track's own nodes.
 fn always_there(records: &Records, id: Id) -> bool {
     let at = records.get(id).and_then(|r| r.get("at"));
     let starts = id.kind().info().one_at_the_start && at == Some(&Value::Time(Ticks(0)));
-    id == Id::SONG || id == Id::MAIN || starts
+    id == Id::SONG || id == Id::MAIN || starts || is_own(records, id)
 }
 
-/// Whether it's kept because something else uses it.
+/// Whether it's kept because something else uses it, or a slice of it.
 fn used(records: &Records, id: Id) -> bool {
-    let mut users = records.naming(id).filter_map(|user| records.get(user));
-    id.kind().info().kept_while_used && users.any(|user| user.owner() != Some(id))
+    let mut users = records.naming(id).filter(|user| {
+        let owner = records.get(*user).and_then(Record::owner);
+        owner != Some(id) || records.naming(*user).next().is_some()
+    });
+    id.kind().info().kept_while_used && users.next().is_some()
 }
 
 fn others_depend_on(kind: Kind, name: &str) -> bool {
@@ -177,13 +349,23 @@ fn others_depend_on(kind: Kind, name: &str) -> bool {
 
 /// Everything a record of this kind needs, and some of what it may have.
 fn content(records: &Records, id: Id, dice: &mut Dice) -> Option<Record> {
+    content_with(records, id, &[], dice)
+}
+
+/// The same, with some of it given.
+fn content_with(
+    records: &Records,
+    id: Id,
+    given: &[(&str, Value)],
+    dice: &mut Dice,
+) -> Option<Record> {
     let kind = id.kind();
     let place = dice.whole(0, places(kind).map(|p| p.0).max().unwrap_or(0).into());
     let mut record = Record::default();
     for info in kind.info().fields {
         let wanted = match info.needed {
             Needed::Must => true,
-            Needed::May => dice.one_in(2),
+            Needed::May => dice.one_in(2) && info.holds != Hold::Own,
             Needed::Place(n) => i64::from(n) == place,
             // The first of them decides for all.
             Needed::Together { all, .. } if all[0] != info.name => record.get(all[0]).is_some(),
@@ -205,7 +387,10 @@ fn content(records: &Records, id: Id, dice: &mut Dice) -> Option<Record> {
             }
             continue;
         }
-        let value = field_value(records, id, &record, info, dice)?;
+        let value = match given.iter().find(|(name, _)| *name == info.name) {
+            Some((_, value)) => value.clone(),
+            None => field_value(records, id, &record, info, dice)?,
+        };
         record.put(Field::own(info.name), Some(value));
     }
     Some(record)
@@ -265,9 +450,31 @@ fn value(records: &Records, id: Id, record: &Record, hold: Hold, dice: &mut Dice
             let ids = kinds.iter().flat_map(|k| records.of(*k)).map(|(id, _)| id);
             let holder = matches!(hold, Hold::NamesHolder(_));
             let ids = ids.filter(|other| !holder || can_hold(records, *other, id));
+            let mut ids: Vec<Id> = ids.collect();
+            // Few nodes hold others, so half of the time only those.
+            if holder && dice.one_in(2) && ids.iter().any(|id| id.kind() == Kind::Node) {
+                ids.retain(|id| id.kind() == Kind::Node);
+            }
             dice.pick(ids).map(Value::Id)
         }
-        Hold::NodeId => text(dice.pick(records.nodes().all().iter().map(|n| n.id))),
+        Hold::Recording => {
+            let slices = records.of(Kind::Entry).map(|(id, _)| id);
+            // Changing a slice into a line of a list can't make it play itself.
+            let slice = dice.pick(slices.filter(|s| *s != id && records.is_slice(*s)));
+            let samples = records.of(Kind::Sample).map(|(id, _)| id);
+            let slice = slice.filter(|_| dice.one_in(2));
+            slice.or_else(|| dice.pick(samples)).map(Value::Id)
+        }
+        Hold::Key => {
+            let note = dice.pick(["C", "F#", "Bb", "Cb", "A", "G"])?;
+            Some(format!("{note} {}", dice.pick(MODES)?).into())
+        }
+        Hold::NodeId => {
+            let part = |is| records.nodes().part(is);
+            let all = records.nodes().all().iter().map(|n| n.id);
+            let all = all.filter(|is| !part(is).is_some_and(|p| p.only_a_tracks_own()));
+            text(dice.pick(all))
+        }
         Hold::ListOf(of) => {
             let lists = lists(records, record.get(of)?.id()?);
             text(dice.pick(lists.iter().map(|l| l.id)))

@@ -1,5 +1,7 @@
+use crate::places::{Places, place, placed_by};
+use crate::sentence::{Before, Sides};
 use crate::value::{Field, rounded};
-use crate::{Hold, Id, Kind, Nodes, Refusal, Value, Why, lookup, rules};
+use crate::{Hold, Id, Kind, Nodes, Part, Refusal, Value, Why, lookup, rules};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
@@ -139,6 +141,7 @@ pub struct Records {
     nodes: Arc<Nodes>,
     all: BTreeMap<Id, Record>,
     named_by: HashMap<Id, BTreeSet<Id>>,
+    pub(crate) places: Places,
 }
 
 /// Whether they hold exactly the same.
@@ -148,6 +151,9 @@ impl PartialEq for Records {
     }
 }
 
+/// Whether what some facts did leaves the song valid.
+pub(crate) type Fits = fn(&Records, &[Fact]) -> Result<(), Refusal>;
+
 impl Records {
     /// What every song starts with: itself, the final mix, 120 beats a minute and 4/4.
     pub fn new(nodes: Arc<Nodes>) -> Records {
@@ -155,9 +161,10 @@ impl Records {
             nodes,
             all: BTreeMap::new(),
             named_by: HashMap::new(),
+            places: Places::default(),
         };
         let zero = || Value::Time(Ticks(0));
-        let steps = vec![
+        let mut steps = vec![
             Step::make(Id::SONG, [("name", "Untitled".into())]),
             Step::make(
                 Id::MAIN,
@@ -184,6 +191,7 @@ impl Records {
                 ],
             ),
         ];
+        steps.extend(records.nodes.own_nodes(Id::MAIN, 3));
         records.edit(steps).expect("a new song is valid");
         records
     }
@@ -243,9 +251,10 @@ impl Records {
     }
 
     /// What removing this would take, itself first: what's in it, what names it, and so on, and then
-    /// any node that only sends sound on and is left with nowhere to send it.
+    /// any node that only sends sound on and is left with nowhere to send it. A node with a removed
+    /// slice in one of its settings isn't here: it stays, and the setting is emptied.
     pub fn taken_with(&self, id: Id) -> Vec<Id> {
-        let mut all = self.hanging_from(id);
+        let mut all = self.removed_with(id);
         let (mut seen, mut next) = (all.iter().copied().collect::<HashSet<_>>(), 0);
         while let Some(id) = all.get(next) {
             next += 1;
@@ -253,27 +262,54 @@ impl Records {
             if let Some(sender) = sender.filter(|s| !seen.contains(s))
                 && self.has_nowhere_to_send(sender, &seen)
             {
-                let more = self.hanging_from(sender).into_iter();
+                let more = self.removed_with(sender).into_iter();
                 all.extend(more.filter(|id| seen.insert(*id)));
             }
         }
         all
     }
 
-    /// Itself first, then what's in it, what names it, and so on.
+    /// Itself first, then what goes with it when it's removed.
+    fn removed_with(&self, asked: Id) -> Vec<Id> {
+        self.follow(asked, |id, by| {
+            if id.kind().info().kept_while_used {
+                // It takes only what's in it. Anything else that uses it keeps it here.
+                self.all[&by].owner() == Some(id)
+            } else if self.is_slice(id) {
+                // The lines of a list that play it. But a sample doesn't go while a slice of it is used.
+                asked == id && by.kind() == Kind::Entry
+            } else {
+                true
+            }
+        })
+    }
+
+    /// Itself first, then everything that names it, what names that, and so on.
     pub(crate) fn hanging_from(&self, id: Id) -> Vec<Id> {
+        self.follow(id, |_, _| true)
+    }
+
+    fn follow(&self, id: Id, wanted: impl Fn(Id, Id) -> bool) -> Vec<Id> {
         let (mut all, mut seen, mut next) = (vec![id], HashSet::from([id]), 0);
         while let Some(&id) = all.get(next) {
             next += 1;
-            for by in self.naming(id) {
-                // Something that's kept while it's used takes only what's in it.
-                let goes = !id.kind().info().kept_while_used || self.all[&by].owner() == Some(id);
-                if goes && seen.insert(by) {
-                    all.push(by);
-                }
-            }
+            all.extend(
+                self.naming(id)
+                    .filter(|by| wanted(id, *by) && seen.insert(*by)),
+            );
         }
         all
+    }
+
+    /// Whether it's a slice of a sample, and not a line of a node's list.
+    pub fn is_slice(&self, id: Id) -> bool {
+        let owner = || self.get(id)?.owner();
+        id.kind() == Kind::Entry && owner().is_some_and(|of| of.kind() == Kind::Sample)
+    }
+
+    /// One of the nodes a track always has.
+    pub fn own_node(&self, track: Id, part: Part) -> Option<Id> {
+        self.places.own(track, part).next()
     }
 
     fn cables_from(&self, id: Id) -> impl Iterator<Item = (Id, &Record)> {
@@ -306,40 +342,62 @@ impl Records {
         track != Id::MAIN && track.kind() == Kind::Track && self.get(track).is_some()
     }
 
-    /// The tracks that go nowhere because of what these facts removed.
+    /// The tracks that went somewhere, and don't any more because of these facts.
     pub fn left_going_nowhere(&self, facts: &[Fact]) -> Vec<Id> {
-        let gone: HashMap<Id, &Record> = facts
-            .iter()
-            .filter_map(|fact| match fact {
-                Fact::Gone(id, record) => Some((*id, record)),
-                _ => None,
-            })
-            .collect();
-        let mut tracks = vec![];
-        for cable in gone.values() {
-            // The track it came from, even if it left from a node that's gone as well.
-            let mut from = cable_from(cable);
-            while let Some(id) = from.filter(|id| id.kind() == Kind::Node) {
-                let record = self.get(id).or(gone.get(&id).copied());
-                from = record.and_then(Record::owner);
-            }
-            tracks.extend(from.filter(|track| self.goes_nowhere(*track)));
+        // A cable that's gone or turned, or a node that went to another track with its cables.
+        let could = facts.iter().filter(|fact| match fact {
+            Fact::Gone(id, _) => id.kind() == Kind::Cable,
+            Fact::Set { id, field, .. } => match id.kind() {
+                Kind::Cable => field.is("from") || field.is("to"),
+                Kind::Node => field.is("in"),
+                _ => false,
+            },
+            Fact::Made(..) => false,
+        });
+        let mut could = could.map(Fact::id).peekable();
+        if could.peek().is_none() {
+            return vec![];
         }
+        let sides = Sides::new(self, facts);
+        let from = could.filter_map(|id| match id.kind() {
+            Kind::Cable => sides.named(Before, id, "from"),
+            _ => Some(id),
+        });
+        let mut tracks: Vec<Id> = from.filter_map(|id| sides.track(Before, id)).collect();
         tracks.sort();
         tracks.dedup();
+        tracks.retain(|track| self.goes_nowhere(*track) && sides.went_somewhere(*track));
         tracks
     }
 
     /// Does what a change did, all or nothing. For the sounding copy: the song itself changes
     /// through [`Song::edit`](crate::Song::edit). Each fact has to start from what's there now.
     pub fn apply(&mut self, facts: Vec<Fact>) -> Result<(), Refusal> {
-        self.change(|draft| facts.into_iter().try_for_each(|fact| draft.put(fact)))?;
+        self.land(facts)?;
+        Ok(())
+    }
+
+    fn land(&mut self, facts: Vec<Fact>) -> Result<Vec<Fact>, Refusal> {
+        let done = self.change(|draft| facts.into_iter().try_for_each(|fact| draft.put(fact)));
+        done.map_err(|refusal| refusal.or_what_decides(self))
+    }
+
+    /// Whether [`Records::apply`] would work, and if not, why not and what's in the way. Everything is
+    /// left as it was. The causes are what to look for in the changes that are still waiting: something
+    /// that has the place, that's still used, that isn't there yet, or that decides what's allowed.
+    pub fn would_apply(&mut self, facts: &[Fact]) -> Result<(), Refusal> {
+        let done = self.land(facts.to_vec())?;
+        self.put_back(done);
         Ok(())
     }
 
     /// Does every step or none, and says what it did.
     pub(crate) fn edit(&mut self, steps: Vec<Step>) -> Result<Vec<Fact>, Refusal> {
-        self.change(|draft| {
+        self.edit_if(steps, rules::check)
+    }
+
+    pub(crate) fn edit_if(&mut self, steps: Vec<Step>, fits: Fits) -> Result<Vec<Fact>, Refusal> {
+        let work = |draft: &mut Draft| {
             let mut made = HashSet::new();
             steps.into_iter().try_for_each(|step| match step {
                 Step::Make { id, .. } if !made.insert(id) => Err(Refusal::new(
@@ -352,7 +410,8 @@ impl Records {
                 Step::Remove(id) => draft.remove(id),
             })?;
             draft.remove_what_sends_nowhere()
-        })
+        };
+        self.change_if(work, fits)
     }
 
     /// The only way records change: `work` does something, then the rules look at all of it once.
@@ -361,20 +420,32 @@ impl Records {
         &mut self,
         work: impl FnOnce(&mut Draft) -> Result<(), Refusal>,
     ) -> Result<Vec<Fact>, Refusal> {
+        self.change_if(work, rules::check)
+    }
+
+    pub(crate) fn change_if(
+        &mut self,
+        work: impl FnOnce(&mut Draft) -> Result<(), Refusal>,
+        fits: Fits,
+    ) -> Result<Vec<Fact>, Refusal> {
         let mut draft = Draft {
             records: self,
             facts: Vec::new(),
         };
         let result = work(&mut draft);
         let facts = draft.facts;
-        match result.and_then(|()| rules::check(self, &facts)) {
+        match result.and_then(|()| fits(self, &facts)) {
             Ok(()) => Ok(facts),
             Err(refusal) => {
-                for fact in facts.into_iter().rev() {
-                    self.put(&fact.reversed());
-                }
+                self.put_back(facts);
                 Err(refusal)
             }
+        }
+    }
+
+    fn put_back(&mut self, facts: Vec<Fact>) {
+        for fact in facts.into_iter().rev() {
+            self.put(&fact.reversed());
         }
     }
 
@@ -383,16 +454,23 @@ impl Records {
         rules::check_all(self)
     }
 
-    /// Whether what's kept about who names whom is the same as working it out again.
+    /// Whether what's kept about who names whom, and which places are taken, is the same as working it
+    /// out again.
     #[doc(hidden)]
-    pub fn names_are_right(&self) -> bool {
+    pub fn lookups_are_right(&self) -> bool {
+        let mut places = Places::default();
+        for (id, record) in &self.all {
+            if let Some(place) = place(&self.nodes, *id, record) {
+                places.add(*id, place);
+            }
+        }
         let mut named_by: HashMap<Id, BTreeSet<Id>> = HashMap::new();
         for (id, record) in &self.all {
             for named in record.named() {
                 named_by.entry(named).or_default().insert(*id);
             }
         }
-        named_by == self.named_by
+        named_by == self.named_by && places == self.places
     }
 
     fn put(&mut self, fact: &Fact) {
@@ -404,7 +482,14 @@ impl Records {
                 now,
             } => {
                 let record = self.all.get_mut(id).expect("it was looked up");
+                let moves = placed_by(id.kind()).contains(field);
+                if let Some(old) = moves.then(|| place(&self.nodes, *id, record)).flatten() {
+                    self.places.remove(*id, old);
+                }
                 record.put(*field, now.clone());
+                if let Some(new) = moves.then(|| place(&self.nodes, *id, record)).flatten() {
+                    self.places.add(*id, new);
+                }
                 // It may still name the same record in another field.
                 if let Some(old) = was.as_ref().and_then(Value::id)
                     && record.named().all(|named| named != old)
@@ -419,10 +504,16 @@ impl Records {
                 for named in record.named() {
                     self.named_by.entry(named).or_default().insert(*id);
                 }
+                if let Some(place) = place(&self.nodes, *id, record) {
+                    self.places.add(*id, place);
+                }
                 self.all.insert(*id, record.clone());
             }
             Fact::Gone(id, record) => {
                 self.all.remove(id);
+                if let Some(place) = place(&self.nodes, *id, record) {
+                    self.places.remove(*id, place);
+                }
                 for named in record.named() {
                     self.unname(named, *id);
                 }
@@ -461,7 +552,23 @@ impl Draft<'_> {
         };
         if !fits {
             let fix = "Make the change again from what's there now";
-            return Err(Refusal::new("it isn't as this change expects", fix).on(fact.id()));
+            let refusal = Refusal::new("it isn't as this change expects", fix);
+            let (id, field) = match &fact {
+                Fact::Set { id, field, .. } => (*id, Some(*field)),
+                fact => (fact.id(), None),
+            };
+            let why = match (&fact, there) {
+                (_, None) => Why::NotThere,
+                (Fact::Made(..), _) => Why::InTheWay,
+                _ => Why::ChangedSince,
+            };
+            let refusal = refusal
+                .why(why)
+                .about(self.records, vec![(id, field.into_iter().collect())]);
+            return Err(match field {
+                Some(field) => refusal.at(id, field),
+                None => refusal.on(id),
+            });
         }
         self.records.put(&fact);
         self.facts.push(fact);
@@ -510,12 +617,33 @@ impl Draft<'_> {
         })
     }
 
-    fn remove(&mut self, id: Id) -> Result<(), Refusal> {
-        self.there(id)?;
+    fn remove(&mut self, asked: Id) -> Result<(), Refusal> {
+        self.there(asked)?;
         // The other way round, so that bringing it back makes each thing before what's in it.
-        for id in self.records.hanging_from(id).into_iter().rev() {
+        for id in self.records.removed_with(asked).into_iter().rev() {
+            if id == asked && self.records.is_slice(id) {
+                self.empty_what_plays(id)?;
+            }
             let record = self.records.all[&id].clone();
             self.put(Fact::Gone(id, record))?;
+        }
+        Ok(())
+    }
+
+    /// A node with this slice in a setting stays, with nothing chosen there.
+    fn empty_what_plays(&mut self, slice: Id) -> Result<(), Refusal> {
+        let nodes: Vec<Id> = self.records.naming_of(slice, Kind::Node).collect();
+        for id in nodes {
+            let settings = self.records.all[&id].fields();
+            let plays = settings.filter(|(_, value)| **value == Value::Id(slice));
+            for field in plays.map(|(field, _)| field).collect::<Vec<_>>() {
+                self.put(Fact::Set {
+                    id,
+                    field,
+                    was: Some(slice.into()),
+                    now: None,
+                })?;
+            }
         }
         Ok(())
     }
