@@ -138,7 +138,7 @@ fn each<T: Sync, S: Send>(all: &[T], does: impl Fn(&T) -> S + Sync) -> Vec<S> {
             done.collect::<Vec<_>>()
         })
     };
-    all.chunks(4).flat_map(few).collect()
+    all.chunks(3).flat_map(few).collect()
 }
 
 /// Whoever listens would take half a second of nothing for a fault.
@@ -167,18 +167,22 @@ fn its_quiet_parts_are_never_empty() {
 #[ignore = "checks/deep/first-song runs it"]
 fn it_never_gets_too_loud_and_is_never_empty_all_of_it() {
     let song = new();
-    let ways = [
-        ("as it is", vec![]),
-        ("every knob up", all_turned(&song, 100.0)),
-        ("every knob down", all_turned(&song, 0.0)),
+    let mut ways = vec![
+        ("as it is".to_string(), vec![]),
+        ("every knob up".into(), all_turned(&song, 100.0)),
+        ("every knob down".into(), all_turned(&song, 0.0)),
     ];
-    let sounds = each(&ways, |(_, steps)| rendered(&song, steps.clone()));
-    for ((what, _), sound) in ways.iter().zip(&sounds) {
-        let most = loudest(sound);
+    let one = knobs_at(&song, &[0.0, 100.0]);
+    ways.extend(one.into_iter().map(|(what, step)| (what, vec![step])));
+    assert_eq!(ways.len(), 9);
+    each(&ways, |(what, steps)| {
+        let sound = rendered(&song, steps.clone());
+        let most = loudest(&sound);
+        println!("{what}: {:.2} dB at most", 20.0 * most.log10());
         assert!((0.1..=1.0).contains(&most), "{what}: {most}");
         assert!(sound.len() >= 64 * BAR, "{what}: it's shorter than 64 bars");
         never_empty(what, &sound[..64 * BAR]);
-    }
+    });
 }
 
 /// Each of these is heard at once, and doesn't get too loud.
