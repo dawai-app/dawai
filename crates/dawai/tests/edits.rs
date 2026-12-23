@@ -18,7 +18,9 @@ impl Desk {
         let song = OpenSong::new(Song::new(translator::nodes()), Moves::Steps);
         let mut desk = Desk { song };
         // Everything from before its first look counts as seen.
-        desk.call("Juniper", look, json!({})).unwrap();
+        for who in ["Juniper", "Robin"] {
+            desk.call(who, look, json!({})).unwrap();
+        }
         desk
     }
 
@@ -31,6 +33,7 @@ impl Desk {
         let mut call = Call {
             by: &Who::new(who),
             name: who,
+            is_new: true,
             fields: fields.as_object().unwrap(),
             here: &[],
             dawai: &mut self.song,
@@ -86,7 +89,7 @@ impl Desk {
 
     fn hears(&mut self) -> Vec<f32> {
         let mut sound = vec![];
-        let render = self.song.to_render().unwrap();
+        let render = self.song.to_render();
         let rendered = render.run(|piece| sound.extend(piece.iter().map(|[left, _]| *left)));
         assert_eq!(rendered.unwrap().off, []);
         sound
@@ -744,8 +747,8 @@ fn what_is_refused_says_what_to_do() {
             "Bass/Slow is a control, so it moves a setting. Use \"to\": \"bass/filter.cutoff\"",
         ),
         (
-            connect("bass/saw", "bass/filter.resonance", json!("+5 %")),
-            "Bass/Saw is a sound, and can't move Bass/Filter.resonance. Use an LFO or an envelope. It can move cutoff",
+            connect("bass/saw", "drums/body.punch", json!("+5 st")),
+            "Bass/Saw is a sound, and can't move Drums/Body.punch. Use an LFO or an envelope. It can move tune and level",
         ),
         (
             connect("bass/envelope", "bass/voice.release", json!("x2")),
@@ -924,7 +927,7 @@ fn a_node_can_be_added_by_the_name_find_knows_it_by() {
         let mut desk = Desk::new();
         desk.does(json!([
             {"add": "track", "name": "Bass"},
-            {"add": "node", "is": "notes", "name": "Voice", "to": "bass", "inside": [{"is": "saw", "name": "Tone"}]}
+            {"add": "node", "is": "notes", "name": "Voice", "to": "bass", "inside": [{"is": "saw", "name": "Buzz"}]}
         ]));
         // What follows notes goes in the box.
         let is_inside = node.takes_notes && !node.holds_nodes;

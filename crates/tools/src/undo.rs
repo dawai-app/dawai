@@ -139,7 +139,7 @@ fn why_not(call: &Call, number: u64, refusal: &song::Refusal) -> Refusal {
 
 /// What a refusal lists counts as seen: the agent now knows who changed what. Nothing else does.
 fn has_shown(call: &mut Call, refusal: &song::Refusal) {
-    // An agent that never looked has everything to see still.
+    // One that hasn't looked since dawai was started has to do that before it can edit anyway.
     let Some(mut seen) = call.dawai.take_seen(call.by) else {
         return;
     };

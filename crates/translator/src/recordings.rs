@@ -24,6 +24,10 @@ impl Recordings {
         self.0.insert(file.to_string(), Arc::new(loaded));
     }
 
+    pub fn has(&self, file: &str) -> bool {
+        self.0.contains_key(file)
+    }
+
     /// Plans that already have it keep it.
     pub fn remove(&mut self, file: &str) {
         self.0.remove(file);

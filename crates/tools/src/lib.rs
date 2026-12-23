@@ -16,6 +16,7 @@ mod cuts;
 mod door;
 mod edit;
 mod find;
+mod hear;
 mod heard;
 mod key;
 mod look;
@@ -36,6 +37,7 @@ pub use agents::{Agents, Someone};
 pub use door::{Door, Within, open};
 pub use edit::edit;
 pub use find::find;
+pub use hear::{Listens, Sound, ToHear, hear};
 pub use key::Key;
 pub use look::look;
 pub use random::random;
@@ -43,7 +45,7 @@ pub use refusal::Refusal;
 pub use seen::{Seen, Shown};
 
 use serde_json::{Map, Value};
-use song::{Song, Step, Who};
+use song::{Id, Song, Step, Who};
 use stage::Stage;
 use time::Ticks;
 
@@ -67,7 +69,12 @@ pub trait Dawai {
     ) -> Result<Option<stage::Asked>, stage::Refused>;
     /// Undoes a change, as the stage does. What it lands is heard like any other.
     fn undo(&mut self, number: u64, ask: stage::Ask) -> Result<stage::Asked, stage::Refused>;
-    /// Hands over what an agent has seen of this song. `None` if it never looked at it before.
+    /// Whether a recording's sound is there, so that it can be heard.
+    fn is_loaded(&self, sample: Id) -> bool;
+    /// Plays some of the song where nobody hears it, and hands the sound over. That's done elsewhere, after whatever was
+    /// asked for before, so this returns at once. An error says why it can't be done.
+    fn render(&mut self, what: ToHear, listens: Listens) -> Result<(), String>;
+    /// Hands over what an agent has seen of this song. `None` if it hasn't looked at it since dawai was started.
     fn take_seen(&mut self, who: &Who) -> Option<Seen>;
     /// And back, once a tool is done with it.
     fn keep_seen(&mut self, who: &Who, seen: Seen);
@@ -86,6 +93,8 @@ pub struct Call<'a> {
     /// The agent that's asking. Its changes are by this.
     pub by: &'a Who,
     pub name: &'a str,
+    /// Whether it has only just got its name, so there's nothing it could have seen before.
+    pub is_new: bool,
     /// What it passed, without `me`. The fields are ones tools.json has, and of the right type.
     pub fields: &'a Map<String, Value>,
     /// Every agent that called in the last ten minutes, by name.
@@ -110,19 +119,25 @@ impl Call<'_> {
 enum Tool {
     /// Needs to know who's asking, and has the song.
     WithSong(fn(&mut Call) -> Result<String, Refusal>),
+    /// The same, but it only has the song to begin with. Its answer takes a while.
+    TakesLong(fn(&mut Call) -> Result<Later, Refusal>),
     /// Is the same for everyone, whatever the song is. It's handed the fields, without `me`.
     ForAnyone(fn(&Map<String, Value>) -> Result<String, Refusal>),
 }
+
+/// Waits for what an agent reads. It's called on that agent's own thread, without the song.
+pub type Later = Box<dyn FnOnce() -> Result<String, Refusal> + Send>;
 
 /// The most characters in a reply.
 const MOST: usize = 8_000;
 
 /// Each is in tools.json too, in the same order.
-const TOOLS: [(&str, Tool); 4] = [
+const TOOLS: [(&str, Tool); 5] = [
     ("look", Tool::WithSong(look::look)),
     ("edit", Tool::WithSong(edit::edit)),
     ("undo", Tool::WithSong(undo::undo)),
     ("find", Tool::ForAnyone(find::find)),
+    ("hear", Tool::TakesLong(hear::hear)),
 ];
 
 /// Whether agents have this tool.

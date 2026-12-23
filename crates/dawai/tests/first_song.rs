@@ -36,7 +36,7 @@ fn open(song: &Song, steps: Vec<Step>) -> OpenSong {
 
 /// All of it.
 fn rendered(song: &Song, steps: Vec<Step>) -> Vec<[f32; 2]> {
-    let render = open(song, steps).to_render().unwrap();
+    let render = open(song, steps).to_render();
     let mut sound = vec![];
     let went = render.run(|piece| sound.extend_from_slice(piece));
     assert_eq!(went.unwrap().off, vec![]);
