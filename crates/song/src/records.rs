@@ -411,7 +411,7 @@ impl Records {
         self.places.own(track, part).next()
     }
 
-    fn cables_from(&self, id: Id) -> impl Iterator<Item = (Id, &Record)> {
+    pub(crate) fn cables_from(&self, id: Id) -> impl Iterator<Item = (Id, &Record)> {
         let cables = self.naming_of(id, Kind::Cable).map(|c| (c, &self.all[&c]));
         cables.filter(move |(_, cable)| cable_from(cable) == Some(id))
     }
@@ -542,7 +542,21 @@ impl Records {
         }
     }
 
-    fn put_back(&mut self, facts: Vec<Fact>) {
+    /// Does this without looking whether the song is valid after it: for a draft, which is put back.
+    pub(crate) fn in_a_draft(
+        &mut self,
+        work: impl FnOnce(&mut Draft) -> Result<(), Refusal>,
+    ) -> Result<Vec<Fact>, Refusal> {
+        self.change_if(work, |_, _| Ok(()))
+    }
+
+    /// The track something is on, in a box or not.
+    pub fn track_of(&self, id: Id) -> Option<Id> {
+        let mut up = std::iter::successors(Some(id), |id| self.get(*id)?.owner());
+        up.find(|id| id.kind() == Kind::Track)
+    }
+
+    pub(crate) fn put_back(&mut self, facts: Vec<Fact>) {
         for fact in facts.into_iter().rev() {
             self.put(&fact.reversed());
         }
