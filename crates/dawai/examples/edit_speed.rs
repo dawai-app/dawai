@@ -311,17 +311,13 @@ fn bass() -> Json {
 
 /// A clip with as many notes as one can be given at once, called Long. Its lines are those of the largest edit.
 fn with_a_long_clip(song: &Song) -> Result<(Song, String), String> {
-    let mut song = song.clone();
     let mut tracks = song
         .records()
         .of(Kind::Track)
         .filter(|(id, _)| *id != Id::MAIN);
     let track = tracks.next().ok_or("it has a track")?.0;
-    let name = song
-        .records()
-        .name(track)
-        .ok_or("it has a name")?
-        .to_string();
+    let name = song.records().name(track).ok_or("it has a name")?;
+    let mut song = song.clone();
     let clip = song.new_id(Kind::Clip);
     let beats = Ticks::from_quarters;
     let fields = [
