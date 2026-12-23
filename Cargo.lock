@@ -355,6 +355,7 @@ dependencies = [
  "coreaudio-rs",
  "engine",
  "kit",
+ "libc",
  "nodes",
  "objc2-core-audio",
  "rtrb",

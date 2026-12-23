@@ -23,7 +23,8 @@ pub struct Fresh {
     samples: Samples,
     /// Without a count nothing is counted.
     memory: Option<Memory>,
-    renders: Renders,
+    /// Where files are taken out.
+    lets_go: Renders,
 }
 
 /// For a moment only: the song's thread waits for this one.
@@ -54,13 +55,13 @@ struct Hold {
 }
 
 impl Fresh {
-    pub fn new(samples: Samples, memory: Option<Memory>, renders: Renders) -> Fresh {
+    pub fn new(samples: Samples, memory: Option<Memory>, lets_go: Renders) -> Fresh {
         Fresh {
             all: Arc::default(),
             folder: Arc::default(),
             samples,
             memory,
-            renders,
+            lets_go,
         }
     }
 
@@ -107,6 +108,11 @@ impl Fresh {
     /// Where a file is that someone holds. It reads through all of it.
     pub fn find(&self, file: &str) -> io::Result<Found> {
         self.samples.find(file)
+    }
+
+    /// How many bytes the disk with the song on it can still take, if that can be found out.
+    pub fn free_on_disk(&self) -> Option<u64> {
+        mac::free_on_disk(self.samples.song_folder())
     }
 
     /// Whether there's room for so many samples now.
@@ -170,7 +176,7 @@ impl Drop for Hold {
             held.stays |= *self.stays.get_mut();
         }
         let (fresh, file) = (self.fresh.clone(), std::mem::take(&mut self.file));
-        self.fresh.renders.ask(move || fresh.lets_go(&file));
+        self.fresh.lets_go.ask(move || fresh.lets_go(&file));
     }
 }
 

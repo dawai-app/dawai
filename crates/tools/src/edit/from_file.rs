@@ -111,6 +111,10 @@ pub fn refused(file: &str, name: Option<&str>, why: NotImported) -> Refusal {
         NotImported::Damaged(why) => {
             Refusal::new(says(&why), "Use another copy of it, or another file")
         }
+        NotImported::MostlyOther => Refusal::new(
+            says("There's much more in this file than its sound"),
+            "Use a file with only the sound in it",
+        ),
         NotImported::DoesntFit { needs, room, limit } => {
             const MB: u64 = 1_000_000;
             let name = name.map_or_else(|| name_from(&source), str::to_string);

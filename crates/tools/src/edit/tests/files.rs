@@ -158,6 +158,12 @@ fn what_cant_come_in_says_what_to_do() {
             format!("{on_one}: There's no sound in this file. {another}"),
         ),
         (
+            NotImported::MostlyOther,
+            format!(
+                "{on_one}: There's much more in this file than its sound. Use a file with only the sound in it"
+            ),
+        ),
+        (
             NotImported::NotCopied("No space left on device".into()),
             format!(
                 "{on_one} couldn't be copied into the song: No space left on device. Ask the person to look at the disk"

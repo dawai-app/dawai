@@ -19,6 +19,14 @@ use tools::{BroughtIn, Imported, NotImported, Recording};
 /// 40 dB over full level. No recording is that loud, and a damaged one can be: a few wrong bytes make any number at all.
 const TOO_LOUD: f32 = 100.0;
 
+/// The most bytes one sample takes in any file.
+const BIGGEST: u64 = 8;
+/// What a file may have in it besides its sound, such as a cover and tags. All of it is copied into the song.
+const BESIDES: u64 = 50_000_000;
+
+/// How much stays free on the disk. The song itself has to be saved too, and so does everything else on the Mac.
+const STAYS_FREE: u64 = 1_000_000_000;
+
 /// Where a file that an agent names may come from.
 #[derive(Clone)]
 pub struct Places {
@@ -85,9 +93,17 @@ pub fn bring_in(
         .try_clone()
         .map_err(|e| NotImported::NoAccess(reason(&e)))?;
     let looked = SoundFile::of(same).map_err(unreadable)?;
-    let (kind, frames) = (looked.kind, looked.frames);
+    let (kind, frames, bytes) = (looked.kind, looked.frames, looked.bytes);
+    let of_sound = frames.saturating_mul(looked.channels as u64 * BIGGEST);
+    if looked.is_film || bytes > of_sound.saturating_add(BESIDES) {
+        return Err(NotImported::MostlyOther);
+    }
     drop(looked);
     fresh.room_for(frames).map_err(full)?;
+    if fills_the_disk(bytes, fresh.free_on_disk()) {
+        let why = "the disk would be almost full";
+        return Err(NotImported::NotCopied(why.into()));
+    }
 
     let not_copied = |e: io::Error| match is_wanted() {
         true => NotImported::NotCopied(reason(&e)),
@@ -144,6 +160,11 @@ pub fn bring_in(
         note: note.map(|note| note.min(127.0)),
         loops: loops.and_then(|(from, to)| whole(from).zip(whole(to))),
     })
+}
+
+/// If nobody knows how much is free, the disk itself says when it's full.
+fn fills_the_disk(bytes: u64, free: Option<u64>) -> bool {
+    free.is_some_and(|free| free < bytes.saturating_add(STAYS_FREE))
 }
 
 /// Reads a file for as long as someone wants it.

@@ -300,6 +300,22 @@ fn one_thats_stopped_leaves_nothing_wherever_it_was() {
     }
 }
 
+/// All of a file goes into the song's folder, also what isn't sound.
+#[test]
+fn a_file_thats_mostly_something_else_isnt_copied() {
+    let mut desk = Desk::new();
+    let path = desk.wav("much.wav", &hits());
+    let file = File::options().write(true).open(path).unwrap();
+    // It takes no room on the disk.
+    let sound = file.metadata().unwrap().len();
+    file.set_len(sound + 60_000_000).unwrap();
+    let says = desk.refuses(json!([add("much.wav")]));
+    let much = "much.wav: There's much more in this file than its sound. ";
+    assert!(says.starts_with(much), "{says}");
+    file.set_len(sound + 40_000).unwrap();
+    desk.does(json!([add("much.wav")]));
+}
+
 /// What's wrong is only clear once it's read, or it would be suddenly loud.
 #[test]
 fn a_damaged_file_is_refused() {
@@ -397,6 +413,15 @@ fn only_what_may_come_in_does() {
         "{says}"
     );
     assert_eq!(says, no(&mut desk, "~/nowhere/secret.wav"));
+}
+
+#[test]
+fn some_of_the_disk_stays_free() {
+    let gb = 1_000_000_000;
+    assert!(!fills_the_disk(2 * gb, Some(3 * gb)));
+    assert!(fills_the_disk(2 * gb + 1, Some(3 * gb)));
+    assert!(fills_the_disk(u64::MAX, Some(3 * gb)));
+    assert!(!fills_the_disk(2 * gb, None));
 }
 
 #[test]

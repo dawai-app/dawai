@@ -5,6 +5,7 @@ edition.workspace = true
 [dependencies]
 engine = { path = "../engine" }
 kit = { path = "../kit" }
+libc = "0.2"
 rtrb = "0.3"
 
 [target.'cfg(target_os = "macos")'.dependencies]

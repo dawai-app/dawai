@@ -171,6 +171,8 @@ pub enum NotImported {
     NotSound,
     Unsupported(String),
     Damaged(String),
+    /// It's a film, or has much more in it than its sound. All of it would go into the song.
+    MostlyOther,
     /// In bytes.
     DoesntFit {
         needs: u64,

@@ -546,11 +546,33 @@ fn the_note_comes_from_wavs_and_aiffs() {
     assert_eq!(instrument(0), None);
 }
 
+#[test]
+fn a_film_is_one_and_a_cover_isnt() {
+    let of = |bytes: &[u8]| SoundFile::open(&Scratch::new(bytes).0).unwrap();
+    let mut bytes = std::fs::read(made("aac.m4a")).unwrap();
+    let sound = of(&bytes);
+    assert!(!sound.is_film);
+    assert_eq!(sound.bytes, bytes.len() as u64);
+    // What's about the whole file comes last, so another track goes behind it.
+    let movie = bytes.windows(4).position(|four| four == b"moov").unwrap() - 4;
+    let kind = [&[0; 8][..], b"vide", &[0; 13]].concat();
+    bytes.extend(boxed(b"trak", &boxed(b"mdia", &boxed(b"hdlr", &kind))));
+    let whole = (bytes.len() - movie) as u32;
+    bytes[movie..movie + 4].copy_from_slice(&whole.to_be_bytes());
+    assert!(of(&bytes).is_film);
+}
+
 /// Every kind, because each begins to read in another place.
 #[test]
 fn an_open_file_is_read_without_going_back_to_its_path() {
     let wav = wav(PLAIN, &plain(3_000, 2), &[]);
-    let packed = ["mono-24.flac", "stereo.mp3", "no-length.mp3", "apple-aac.m4a", "lossless.m4a"];
+    let packed = [
+        "mono-24.flac",
+        "stereo.mp3",
+        "no-length.mp3",
+        "apple-aac.m4a",
+        "lossless.m4a",
+    ];
     let packed = packed.map(|name| std::fs::read(made(name)).unwrap());
     for bytes in packed.iter().chain([&wav]) {
         let right = read(bytes).unwrap();

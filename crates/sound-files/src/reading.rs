@@ -57,9 +57,12 @@ pub struct SoundFile {
     pub loops: Option<(u64, u64)>,
     /// The note it was recorded at, if a WAV or an AIFF says so: 60 is C4, and 60.5 a quarter tone above it.
     pub note: Option<f64>,
+    /// How big the file is.
+    pub bytes: u64,
+    /// It's a film: there are moving pictures beside its sound. A cover isn't that.
+    pub is_film: bool,
     /// Frames to leave out first: silence the encoder added.
     skip: u64,
-    bytes: u64,
     inside: Inside,
 }
 
@@ -219,6 +222,7 @@ impl SoundFile {
             channels,
             loops,
             note: notes.note,
+            is_film: notes.is_film,
             skip,
             bytes,
             inside,

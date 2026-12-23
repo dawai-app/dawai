@@ -369,7 +369,8 @@ impl OpenSong {
         let samples = self.samples.clone();
         let samples = samples.ok_or("this song isn't saved in a folder")?;
         let memory = self.reader.as_ref().map(|reader| reader.memory().clone());
-        let fresh = Fresh::new(samples, memory, self.renders()?);
+        // Not where renders are: letting go waits while a file is copied, and nobody's `hear` should.
+        let fresh = Fresh::new(samples, memory, self.works()?);
         self.fresh = Some(fresh.clone());
         self.says_whats_named();
         Ok(fresh)

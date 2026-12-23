@@ -21,6 +21,8 @@ pub struct Notes {
     pub comment: Option<(u64, u64)>,
     /// Places in the file, and what should be there instead.
     pub mend: Vec<(u64, [u8; 4])>,
+    /// An M4A has a track of pictures.
+    pub is_film: bool,
     /// How many bytes at the end of the file are only tags.
     pub tags: u64,
 }
@@ -147,9 +149,7 @@ pub fn aiff(file: &mut File, end: u64) -> io::Result<Notes> {
     };
     let instrument = contents(file, instrument, 20)?;
     // Its second byte is a fine tuning, and programs don't agree on which way that goes.
-    notes.note = instrument
-        .first()
-        .and_then(|&note| is_a_note(note.into()));
+    notes.note = instrument.first().and_then(|&note| is_a_note(note.into()));
     let Some(marks) = find(&parts, b"MARK") else {
         return Ok(notes);
     };
@@ -224,6 +224,7 @@ pub fn m4a(file: &mut File, end: u64) -> io::Result<Notes> {
     }
     // Whatever is wrong in there, the sound can still be fine.
     notes.comment = comment(file, &movie).unwrap_or(None);
+    notes.is_film = movie.iter().any(|part| has_pictures(file, part));
     for track in movie.iter().filter(|part| &part.name == b"trak") {
         let track = inside(file, track.at, track.at + track.size)?;
         let Some(media) = find(&track, b"mdia") else {
@@ -259,6 +260,23 @@ pub fn m4a(file: &mut File, end: u64) -> io::Result<Notes> {
         break;
     }
     Ok(notes)
+}
+
+/// Whether this is a film's track of pictures. A cover isn't in a track. One that makes no sense isn't one: it's the sound that
+/// has to be right.
+fn has_pictures(file: &mut File, part: &Part) -> bool {
+    let mut look = || -> io::Result<bool> {
+        let track = inside(file, part.at, part.at + part.size)?;
+        let Some(media) = find(&track, b"mdia") else {
+            return Ok(false);
+        };
+        let media = inside(file, media.at, media.at + media.size)?;
+        let Some(sort) = find(&media, b"hdlr") else {
+            return Ok(false);
+        };
+        Ok(contents(file, sort, 12)?.get(8..12) == Some(b"vide"))
+    };
+    &part.name == b"trak" && look().unwrap_or(false)
 }
 
 /// What iTunes and macOS write about the run-up: numbers in hex, of which the second is how many frames to leave out at
