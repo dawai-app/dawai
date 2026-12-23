@@ -1,5 +1,5 @@
 //! Holds every node to the shared rules, in `rules/mod.rs`. A new node is checked without anything here changing.
-//! To check only one: `NODE=lfo cargo test -p nodes`.
+//! To check only one: `NODE=lfo cargo test -p nodes --test every_node`.
 mod rules;
 use kit::CountMemory;
 use kit::describe::{find, nodes};
@@ -9,8 +9,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
-/// Holds every node to a rule, several at a time, and says everything that's wrong at once. `NODE=lfo cargo test -p
-/// nodes` checks only that one.
+/// Holds every node to a rule, several at a time, and says everything that's wrong at once.
 fn hold_every_node_to(name: &str) {
     let (_, rule) = RULES
         .iter()
