@@ -10,7 +10,7 @@ node! {
         start: Percent(0.0..100.0) = 0.0, "How far into the recording each note begins.";
         level: Level(-60.0..12.0) fast = 0.0, "How loud it is.";
     }
-    list samples: "Which recording plays for which notes. The first that fits a note plays it." {
+    list samples: "Which recording plays for which notes. The first that fits a note plays it. For two at once, use two samplers side by side." {
         sample:  Sample = (), "The recording.";
         lowest:  Pitch(0.0..127.0) = 0.0, "The lowest note that plays it.";
         highest: Pitch(0.0..127.0) = 127.0, "The highest note that plays it.";
@@ -71,9 +71,9 @@ impl<const V: usize> Node<V> for State<V> {
                 continue;
             };
             let end = audio.sound.len();
-            // It goes round its loop while the note is held, and then plays on to the end.
-            let held = io.note.held.0[v];
-            let round = (audio.loops).filter(|(from, to)| held && from < to && *to <= end);
+            // It keeps going round its loop, also once the note is let go, until the Notes box has faded it. Many recordings
+            // loop right up to their end, and would stop at once otherwise.
+            let round = audio.loops.filter(|(from, to)| from < to && *to <= end);
             let follow = entry.follow as u8 as f32;
             let trim = Wide([entry.trim]).from_db().0[0];
             for i in 0..BLOCK {
@@ -101,7 +101,6 @@ impl<const V: usize> Node<V> for State<V> {
                     _ => next,
                 };
             }
-            now.looped &= round.is_some();
             io.finished.0[v] = now.at >= end as f64;
             self.voices[v] = Some(now);
         }
@@ -175,7 +174,7 @@ fn a_slice_plays_exactly_as_it_is_and_nothing_after_it() {
 }
 
 #[test]
-fn goes_round_its_loop_while_held_and_then_to_the_end() {
+fn goes_round_its_loop_for_as_long_as_it_plays() {
     // Ten whole cycles, one more to go round, and a tail that's nothing but 0.25.
     let tone = |i: usize| (i as f32 / 100.0 * TAU).sin();
     let looped = made(1400, Some((1000, 1100)), move |i| {
@@ -183,13 +182,9 @@ fn goes_round_its_loop_while_held_and_then_to_the_end() {
     });
     let sampler = Try::node("sampler").recording(looped);
     let heard = sampler.note(57.0, 1.0).play(2.0);
-    // Held for 24,000 samples: one tone all through, with nothing of the tail and no step where it goes round.
-    for i in 0..24_000 {
-        assert!((heard.sound[i] - tone(i % 100)).abs() < 1e-4);
-    }
-    assert_eq!(heard.sound[24_110], 0.25);
-    assert!(heard.sound[24_500..].iter().all(|x| *x == 0.0));
-    assert!((24_000..24_500).contains(&heard.finished.unwrap()));
+    // Let go halfway: one tone all through, with nothing of the tail and no step where it goes round.
+    assert!((0..48_000).all(|i| (heard.sound[i] - tone(i % 100)).abs() < 1e-4));
+    assert_eq!(heard.finished, None);
     // Between samples too, where a step would show most. A steady tone never goes faster than this.
     let higher = sampler.note(58.3, 1.0).play(0.9).sound;
     let fastest = higher
