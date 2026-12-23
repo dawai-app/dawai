@@ -1,6 +1,7 @@
 //! `undo`: takes back an agent's own edits. The song decides what can be undone. This puts it in words an agent can act
 //! on, because "undo #418 first" is no use to one if #418 is somebody else's.
-use crate::about::{dawais_title, plain_spaces, title_of};
+use crate::about::{dawais_title, in_names_edit_takes, plain_spaces, title_of};
+use crate::names::Names;
 use crate::{Call, Refusal, edit, heard};
 use serde_json::Value;
 use song::{Cause, Change, Song, Who, Why};
@@ -55,6 +56,7 @@ pub fn undo(call: &mut Call) -> Result<String, Refusal> {
             Some(_) => song::what_an_undo_changed_but_cables(song.records(), &change.facts),
             None => change.lines.clone(),
         };
+        let did = in_names_edit_takes(&Names::new(song.records()), change, did);
         let ends = ends.into_iter().flatten();
         lines.extend(did.into_iter().chain(ends).map(|line| plain_spaces(&line)));
     }
