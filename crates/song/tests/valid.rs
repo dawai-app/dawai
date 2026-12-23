@@ -626,6 +626,12 @@ fn another_recording_keeps_the_time_of_slices_and_loop() {
     assert_eq!(at(&song, "a60", "loop_to"), Some(Value::Whole(2000)));
     song.undo(change, by("anna")).unwrap();
     assert!(before == *song.records());
+    // The same sound at another rate, and its length rounded down: the loop still ends where it does.
+    let mut kept = song.clone();
+    does(&mut kept, &["a60 loop_to=999 frames=999"]);
+    let steps = kept.replace_recording(sample, recording(2001, 1998));
+    kept.edit(steps, by("anna")).unwrap();
+    assert_eq!(at(&kept, "a60", "loop_to"), Some(Value::Whole(1998)));
     // Too short for the last slice and the loop.
     let steps = song.replace_recording(sample, recording(1000, 401));
     song.edit(steps, by("anna")).unwrap();
@@ -692,6 +698,27 @@ fn only_a_track_that_went_somewhere_now_goes_nowhere() {
     // It was going nowhere already.
     let change = does(&mut song, &["-n60"]);
     assert_eq!(did(&song, change), ["deleted Echo from Bass, with 1 cable"]);
+
+    // Its cable is turned to somewhere on the track, or its only way out goes to another track.
+    let silent = |song: &Song, change| {
+        let facts = &song.change(change).unwrap().facts;
+        let odd = song.records().odd_after(facts);
+        let odd: Vec<_> = odd.iter().map(|odd| odd.id).collect();
+        assert_eq!(odd, [bass]);
+        assert_eq!(did(song, change).last().unwrap(), "Bass now goes nowhere");
+    };
+    does(&mut song, &["w62 from=t30 tap=after to=main"]);
+    let change = does(&mut song, &["w62 to=n52 into=sound"]);
+    silent(&song, change);
+    does(
+        &mut song,
+        &[
+            "n63 in=t30 is=sender name=Send on=yes",
+            "w64 from=n63 to=main",
+        ],
+    );
+    let change = does(&mut song, &["n63 in=t40"]);
+    silent(&song, change);
 }
 
 #[test]

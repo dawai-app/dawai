@@ -151,6 +151,9 @@ impl PartialEq for Records {
     }
 }
 
+/// Whether what some facts did leaves the song valid.
+pub(crate) type Fits = fn(&Records, &[Fact]) -> Result<(), Refusal>;
+
 impl Records {
     /// What every song starts with: itself, the final mix, 120 beats a minute and 4/4.
     pub fn new(nodes: Arc<Nodes>) -> Records {
@@ -339,17 +342,27 @@ impl Records {
         track != Id::MAIN && track.kind() == Kind::Track && self.get(track).is_some()
     }
 
-    /// The tracks that went somewhere, and don't any more because of what these facts removed.
+    /// The tracks that went somewhere, and don't any more because of these facts.
     pub fn left_going_nowhere(&self, facts: &[Fact]) -> Vec<Id> {
-        let gone = facts.iter().filter_map(|fact| match fact {
-            Fact::Gone(id, record) if id.kind() == Kind::Cable => cable_from(record),
-            _ => None,
+        // A cable that's gone or turned, or a node that went to another track with its cables.
+        let could = facts.iter().filter(|fact| match fact {
+            Fact::Gone(id, _) => id.kind() == Kind::Cable,
+            Fact::Set { id, field, .. } => match id.kind() {
+                Kind::Cable => field.is("from") || field.is("to"),
+                Kind::Node => field.is("in"),
+                _ => false,
+            },
+            Fact::Made(..) => false,
         });
-        let mut from = gone.peekable();
-        if from.peek().is_none() {
+        let mut could = could.map(Fact::id).peekable();
+        if could.peek().is_none() {
             return vec![];
         }
         let sides = Sides::new(self, facts);
+        let from = could.filter_map(|id| match id.kind() {
+            Kind::Cable => sides.named(Before, id, "from"),
+            _ => Some(id),
+        });
         let mut tracks: Vec<Id> = from.filter_map(|id| sides.track(Before, id)).collect();
         tracks.sort();
         tracks.dedup();
@@ -380,7 +393,11 @@ impl Records {
 
     /// Does every step or none, and says what it did.
     pub(crate) fn edit(&mut self, steps: Vec<Step>) -> Result<Vec<Fact>, Refusal> {
-        self.change(|draft| {
+        self.edit_if(steps, rules::check)
+    }
+
+    pub(crate) fn edit_if(&mut self, steps: Vec<Step>, fits: Fits) -> Result<Vec<Fact>, Refusal> {
+        let work = |draft: &mut Draft| {
             let mut made = HashSet::new();
             steps.into_iter().try_for_each(|step| match step {
                 Step::Make { id, .. } if !made.insert(id) => Err(Refusal::new(
@@ -393,7 +410,8 @@ impl Records {
                 Step::Remove(id) => draft.remove(id),
             })?;
             draft.remove_what_sends_nowhere()
-        })
+        };
+        self.change_if(work, fits)
     }
 
     /// The only way records change: `work` does something, then the rules look at all of it once.
@@ -402,13 +420,21 @@ impl Records {
         &mut self,
         work: impl FnOnce(&mut Draft) -> Result<(), Refusal>,
     ) -> Result<Vec<Fact>, Refusal> {
+        self.change_if(work, rules::check)
+    }
+
+    pub(crate) fn change_if(
+        &mut self,
+        work: impl FnOnce(&mut Draft) -> Result<(), Refusal>,
+        fits: Fits,
+    ) -> Result<Vec<Fact>, Refusal> {
         let mut draft = Draft {
             records: self,
             facts: Vec::new(),
         };
         let result = work(&mut draft);
         let facts = draft.facts;
-        match result.and_then(|()| rules::check(self, &facts)) {
+        match result.and_then(|()| fits(self, &facts)) {
             Ok(()) => Ok(facts),
             Err(refusal) => {
                 self.put_back(facts);

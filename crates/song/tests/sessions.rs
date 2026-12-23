@@ -3,7 +3,7 @@
 //!
 //! `SONG_SESSIONS=100000` for more of them, `SONG_SEED=123` to start from one that failed.
 use common::fits::{Plain, after, broken};
-use song::random::{Dice, allowed, proposed, refused};
+use song::random::{Dice, allowed, apply_seen_whole, edit_seen_whole, proposed, refused};
 use song::*;
 use std::collections::{BTreeMap, BTreeSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -140,6 +140,11 @@ impl Session {
                         assert_eq!(refusal.field, wrong.field, "{refusal}\n{wrong:?}");
                     }
                     self.nothing_changed();
+                    // Whether an id is new is for the song to say, and not for its records.
+                    if !["an id used before", "an id nobody was given"].contains(&wrong.how) {
+                        let whole = edit_seen_whole(self.song.records(), wrong.steps.clone());
+                        assert!(whole.is_err(), "looking at it all: {wrong:?}");
+                    }
                     count(format!("refused: {}", wrong.how));
                 }
                 12 | 13 => count(self.propose(by)),
@@ -270,7 +275,10 @@ impl Session {
             let after = after(plain(self.song.records()), &steps);
             broken(&after, self.song.records().nodes())
         };
-        match self.song.edit(steps.clone(), by) {
+        let whole = edit_seen_whole(self.song.records(), steps.clone());
+        let result = self.song.edit(steps.clone(), by);
+        assert_eq!(whole.is_ok(), result.is_ok(), "{whole:?}: {steps:?}");
+        match result {
             Ok(number) => {
                 assert!(wrong.is_empty(), "{wrong:?} wasn't noticed: {steps:?}");
                 if number.is_some() {
@@ -338,6 +346,17 @@ impl Session {
         self.states.push(self.song.records().clone());
         let newest = self.song.since(0).next_back().unwrap();
         assert_eq!(newest.number, self.newest(), "numbers go up by one");
+        // The tracks that went somewhere before this change, and don't now.
+        let (was, now) = (
+            &self.states[self.newest() as usize - 1],
+            self.song.records(),
+        );
+        let tracks = now.of(Kind::Track).map(|(id, _)| id);
+        let tracks = tracks.filter(|id| was.get(*id).is_some() && *id != Id::MAIN);
+        let silent = tracks.filter(|id| now.goes_nowhere(*id) && !was.goes_nowhere(*id));
+        let facts = &newest.facts;
+        let silent: Vec<Id> = silent.collect();
+        assert_eq!(now.left_going_nowhere(facts), silent, "{facts:?}");
         self.is_short(&newest.title, &newest.lines);
         // And so are the words for it and the one before it together. One in four is still thousands.
         if self.newest().is_multiple_of(4) {
@@ -479,6 +498,8 @@ impl Session {
                         // Going there some other way is refused too, and for the same reason.
                         let mut copy = self.song.records().clone();
                         let facts = self.facts_to(&self.without(&undone));
+                        let whole = apply_seen_whole(&copy, facts.clone());
+                        assert!(whole.is_err(), "looking at it all: {refusal}");
                         let really = copy.apply(facts).expect_err("it was refused for nothing");
                         assert_eq!(really.why, refusal.why, "{refusal}, but really {really}");
                         assert_ne!(really.wrong, "it isn't as this change expects");

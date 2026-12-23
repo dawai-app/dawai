@@ -3,11 +3,12 @@
 use crate::lookup::{
     automated, cable_inputs, is_own, is_so, lists, node, node_in, places, settings, settled,
 };
+use crate::records::{Draft, Fits};
 use crate::value::Field;
+use crate::{Fact, Refusal, Song, Step, Value};
 use crate::{
     FieldInfo, Hold, Id, If, KINDS, Kind, LONGEST, MODES, Needed, NodeInfo, Record, Records,
 };
-use crate::{Song, Step, Value};
 use time::Ticks;
 
 mod wrong;
@@ -69,6 +70,20 @@ pub fn allowed(song: &mut Song, dice: &mut Dice) -> Vec<Step> {
 pub fn proposed(song: &mut Song, dice: &mut Dice) -> Vec<Step> {
     let number = numbers(song);
     one_proposed(song.records(), number, dice)
+}
+
+/// What looking at the whole song says about these steps, instead of only at what they touch. It says
+/// yes or no as an edit does, though maybe for another reason.
+pub fn edit_seen_whole(records: &Records, steps: Vec<Step>) -> Result<(), Refusal> {
+    let whole: Fits = |records, _| records.check();
+    records.clone().edit_if(steps, whole).map(drop)
+}
+
+/// The same for facts.
+pub fn apply_seen_whole(records: &Records, facts: Vec<Fact>) -> Result<(), Refusal> {
+    let put = |draft: &mut Draft| facts.into_iter().try_for_each(|fact| draft.put(fact));
+    let whole: Fits = |records, _| records.check();
+    records.clone().change_if(put, whole).map(drop)
 }
 
 /// Enough new ids for a track with its own nodes. This is the first of them.

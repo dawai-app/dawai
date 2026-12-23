@@ -40,11 +40,10 @@ impl Song {
     pub fn replace_recording(&self, sample: Id, new: Recording) -> Vec<Step> {
         let old = |field| self.records().get(sample)?.get(field)?.whole();
         let old_rate = i128::from(old("rate").unwrap_or(new.rate).max(1));
+        let whole = |at: i128| i64::try_from(at).unwrap_or(i64::MAX);
+        let twice = |at: i64| i128::from(at) * i128::from(new.rate) * 2;
         // The nearest frame.
-        let moved = |at: i64| {
-            let at = (i128::from(at) * i128::from(new.rate) * 2 + old_rate) / (old_rate * 2);
-            i64::try_from(at).unwrap_or(i64::MAX)
-        };
+        let moved = |at: i64| whole((twice(at) + old_rate) / (old_rate * 2));
         let mut steps = vec![];
         let mut taken = BTreeSet::new();
         for (at, slice) in self.slices(sample) {
@@ -57,7 +56,12 @@ impl Song {
             });
         }
         if let (Some(from), Some(to)) = (old("loop_from"), old("loop_to")) {
-            let (from, to) = (moved(from), moved(to));
+            // A loop to the very end can be rounded up to one frame more than there is.
+            let rounded_past = whole(twice(to) / (old_rate * 2)) == new.frames;
+            let (from, to) = match rounded_past {
+                true => (moved(from), new.frames),
+                false => (moved(from), moved(to)),
+            };
             let fits = from < to && to <= new.frames;
             steps.extend(
                 [("loop_from", from), ("loop_to", to)].map(|(field, at)| match fits {
