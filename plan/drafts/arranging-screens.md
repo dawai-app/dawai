@@ -137,15 +137,19 @@ The same one in an open track and below Clips and Sound.
 - With one point the line is level, and dragging the point moves all of it.
 - **One notice per action.** If two sentences are true, they share it.
 - **A shared setting's line is grey,** not the track's colour, because it belongs to no track.
-- **What's moving it,** when it isn't the line, is said at the lane's top right, with its value: "Held by you", "Ramp by Moss", "Player: Hat variations". The line is then faint, and a level line shows the value. When held, the shared give-back button says "Back to automation" here and under the knob.
+- **What's moving it,** when it isn't the line, is said at the lane's top right, with its value: "Held by you", "Ramp by Moss", "Player: Hat variations". The line is then faint, and a level line shows the value. Beside it, and under the knob, is "Back to automation".
+- **It stays off** once a hand, a ramp or a player has moved the setting, also after they've finished, until someone asks for it back. No knob goes back by itself. The lane then says "Automation off: 1.6 kHz", with "Back to automation", and pointing at it says since whose. In a clip the song's line is faint too, and "The clip's line plays here" isn't said.
+- **The line can be drawn while it's off,** and that doesn't switch it on. The notice about a first line then ends "It's off until you press Back to automation."
 - **A waiting change** is a dashed line, with the agent's row above the lane.
 - **Below Clips,** the Clip line shows the clip's own bars. The Song line shows the song's bars round the playhead.
 - **Any knob's menu** has "Show its automation".
 
 ## Record moves
 
-- The button says "Recording" in red. It writes only while you hold a knob: into the line that's moving that setting; if none is, the launched clip's; otherwise the song's.
-- The line grows behind the playhead as you turn. On release the old line carries on. A knob that had no line goes back to its old value. To keep a new value, turn the knob with recording off. If the track's open, its lane appears by itself. Nothing else on screen moves.
+- The button says "Recording" in red. It writes from the moment you take a knob: into the line that's moving that setting, or would if it weren't off; if there's none, the launched clip's; otherwise the song's.
+- The line grows behind the playhead as you turn. Let go, and the knob stays where it is, and that's recorded too, until recording is off or playing comes round to what this turn has just written. After what was recorded, the old line carries on. A new line keeps the last recorded value.
+- **A line that was off is on again** once something is recorded into it, but it plays only when playing comes to what was recorded, or at the next jump or Play. Until then the knob and the lane still say "Automation off", and nothing snaps.
+- If the track's open, its lane appears by itself. Nothing else on screen moves.
 - Paused, turning a knob is an ordinary edit, and it says "Press Play to record."
 - On stopping: "Recorded 3 settings, bars 17–24." [Undo] [Show it]. If some got their first line, it adds "Filter: Cutoff and Filter: Reso now follow lines for the whole song.", or "3 of them now follow lines for the whole song." With one setting: "Recorded Filter: Cutoff, bars 17–24. It now follows a line for the whole song." A recording goes into a clip only when the song has no line for that setting: "Recorded Filter: Cutoff in “Answer”, bars 1–4. It now follows the clip's line." Those bars are the clip's own.
 
@@ -218,7 +222,7 @@ What someone should see. Every one also needs: all of it by keyboard, one action
 
 **18. Drawing automation.** Draw a filter opening and hear it. Type a value for a point. Hold steps jump, and straight ones slide.
 
-**19. A clip's automation, and who's winning.** With both lines, the clip's plays, and the lane says so. Turn the knob: "Held by you", and "Back to automation" gives it back. Start a ramp, then a player: each is named.
+**19. A clip's automation, and who's winning.** With both lines, the clip's plays, and the lane says so. Turn the knob: "Held by you", and "Back to automation" gives it back. Start a ramp, then a player: each is named, and once it's finished the lane says "Automation off".
 
 **20. Record moves.** Record a sweep, play those bars again and hear it, then undo the whole pass in one step. *Paused:* it says to press Play.
 
