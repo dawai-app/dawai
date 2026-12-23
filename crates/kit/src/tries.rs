@@ -258,9 +258,15 @@ impl Try {
     /// Something connected to the trigger, always at this level.
     #[track_caller]
     pub fn trigger(&self, level: f32) -> Self {
+        self.trigger_wave(move |_| level)
+    }
+
+    /// Any sound connected to the trigger, given a time in seconds: a kick's rhythm, for one.
+    #[track_caller]
+    pub fn trigger_wave(&self, f: impl Fn(f64) -> f32 + Send + Sync + 'static) -> Self {
         self.must_take(Input::Trigger);
         Try {
-            trigger: Some(Arc::new(move |_| [level; 2])),
+            trigger: Some(Arc::new(move |t| [f(t); 2])),
             ..self.clone()
         }
     }

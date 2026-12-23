@@ -52,10 +52,10 @@ pub fn broken(rule: Rule, def: &Def) -> Option<String> {
 }
 
 /// A low and a high tone, different on each side. It gets louder and quieter, because a steady sound would hide what a
-/// compressor's release does.
+/// compressor's release does. The quiet part is quiet enough for a gate to shut.
 fn music(t: f64) -> [f32; 2] {
     let tone = |hz: f64| (t * hz * std::f64::consts::TAU).sin() as f32;
-    let loud = if t % 0.4 < 0.15 { 1.0 } else { 0.05 };
+    let loud = if t % 0.4 < 0.15 { 1.0 } else { 0.01 };
     let (low, high) = (tone(130.0), tone(2900.0));
     [
         (low * 0.4 + high * 0.1) * loud,
@@ -303,8 +303,9 @@ fn it_is_as_late_as_it_says(def: &Def) {
         return;
     }
     // Compared with silence coming in, because it may also make a sound of its own.
+    // As loud as the loud part of the music, so a gate that lets that through opens for this too.
     let silent = play(&base(def).sound(0.0), 1.0);
-    let heard = play(&base(def).wave(|t| if t > 0.1 { 0.02 } else { 0.0 }), 1.0);
+    let heard = play(&base(def).wave(|t| if t > 0.1 { 0.5 } else { 0.0 }), 1.0);
     let Some(came) = heard
         .sound
         .iter()
