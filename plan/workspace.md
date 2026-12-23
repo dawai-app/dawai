@@ -81,7 +81,7 @@ Everything is checked on this Mac. GitHub Actions isn't used.
 |---|---|---|
 | **Quick** | While building. Only what the change can affect | 30 s, or 5 s for one node |
 | **Full** | Before every merge | 2 min |
-| **Deep** | When someone starts it. Long playback, thousands of random sessions, the real window and sound | 1 hour |
+| **Deep** | At night on main when there's room, or when someone starts it. Long playback, thousands of random sessions, the real window and sound | 1 hour |
 
 - **The limit is itself a check.** A change that breaks it doesn't merge. Raising it needs the chief architect's written reason.
 - **Building everything for the first time has a limit of its own,** in `checks/limits.json`. It happens once in each new copy, whatever the change is. Later builds count as part of the check.
@@ -101,7 +101,7 @@ Everything is checked on this Mac. GitHub Actions isn't used.
 
 1. This plan is in the repository. Workers can't message another workspace, so everything they need has to be there.
 2. Every kind of worker is set up, with a short skill and only the access it needs. The GitHub key works on this repository and its board only.
-3. Nothing is scheduled. The owner chose that for now, so the deep check and the note to the owner run when someone starts them.
+3. Nothing is scheduled. The owner chose that for now. Since 23 December the Tester starts the deep check once a night, when there's room.
 4. The checks and the setup script for new workers are in place.
 5. **A rehearsal has passed.** One tiny change goes all the way through. A failing test and a slow test are each tried once, and must be stopped.
 6. The usage reset has happened, the Mac is plugged in and kept awake, and no other workspace is building.
