@@ -429,6 +429,16 @@ impl Landing {
         if found.is_none() && !unloaded_too {
             found = self.follow_refusals(number, pool, unloaded_too);
         }
+        // A later one can change the same things again, so that together they need less than this one alone.
+        if found.is_none() {
+            let ids = self.pending[&number].facts.iter().map(Fact::id).collect();
+            let again = pool.iter().filter(|n| self.touches(**n, &ids));
+            let mut pairs = again
+                .map(|n| BTreeSet::from([number, *n]))
+                .collect::<Vec<_>>();
+            pairs.retain(|pair| self.would(pair, unloaded_too).is_ok());
+            found = pairs.into_iter().next();
+        }
         if found.is_none() {
             found = self.without_what_cannot(number, pool, unloaded_too);
         }
