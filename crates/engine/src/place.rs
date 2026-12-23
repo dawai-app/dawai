@@ -45,7 +45,7 @@ pub(crate) struct Course {
 /// Which running ticks were played in which time round. It stays the same when another tempo takes over, and when the song
 /// goes on without going round.
 #[derive(Clone, Copy, Debug, PartialEq)]
-struct Rounds {
+pub(crate) struct Rounds {
     /// The tick it goes back to, and how many it goes back by.
     from: i64,
     long: i64,
@@ -86,6 +86,8 @@ pub(crate) struct Place {
     pub turns: Option<Turns>,
     stretches: [Stretch; 3],
     count: usize,
+    /// How the running ticks go round.
+    pub rounds: Option<Rounds>,
 }
 
 /// The next block and those after it, as far ahead as settings look. In every block they all move up by one, so there is room
@@ -170,7 +172,6 @@ pub(crate) struct Stretch {
     pub running: i64,
     /// It belongs to the plan that plays now. If not, to the one before it, whose last samples these are.
     pub new: bool,
-    rounds: Option<Rounds>,
 }
 
 /// One time through the song, or through what goes round.
@@ -206,9 +207,9 @@ impl Place {
             jumped_from: None,
             running: 0,
             new: false,
-            rounds: None,
         }; 3],
         count: 0,
+        rounds: None,
     };
 
     /// In order. There are none before the song starts.
@@ -252,8 +253,8 @@ impl Stretch {
 
     /// What to take from a running tick to get the song's tick in the time round that this one was played in. It can be an
     /// earlier time round than this stretch is in.
-    pub fn running_at(&self, played: Ticks) -> i64 {
-        let Some(rounds) = &self.rounds else {
+    pub fn running_at(&self, played: Ticks, rounds: &Option<Rounds>) -> i64 {
+        let Some(rounds) = rounds else {
             return self.running;
         };
         let before = rounds.from - (played.0 - self.running);
@@ -387,6 +388,7 @@ impl Course {
             turns: None,
             stretches,
             count,
+            rounds: self.rounds,
         }
     }
 
@@ -431,7 +433,6 @@ impl Course {
             jumped_from: (pass.back && begins).then_some(highest).or(jumps),
             running: pass.running,
             new: false,
-            rounds: self.rounds,
         }
     }
 

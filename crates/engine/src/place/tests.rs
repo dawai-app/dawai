@@ -134,7 +134,7 @@ fn every_tick_that_was_played_is_found_again_from_any_later_time_round() {
                     let place = course.block(from + block * BLOCK as i64, time);
                     for s in place.stretches().iter().filter(|s| s.ticks.0 < s.ticks.1) {
                         for (tick, running) in &played {
-                            let found = running - s.running_at(Ticks(*running));
+                            let found = running - s.running_at(Ticks(*running), &place.rounds);
                             assert_eq!(found, *tick, "from {at}, cut on {cut}");
                         }
                         played.push((s.ticks.0.0, s.ticks.0.0 + s.running));

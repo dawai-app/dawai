@@ -1,6 +1,6 @@
 //! Which notes begin in a block, and on which samples. Every note is found from where the song is, so none is lost
 //! between two blocks or played twice, however long a loop has gone round.
-use crate::place::{Both, Place, Stretch, Turns};
+use crate::place::{Both, Place, Rounds, Stretch, Turns};
 use crate::plan::{Note, Pattern};
 use kit::engine::mix;
 use time::{TICKS_PER_QUARTER, Ticks, TimeMap};
@@ -57,6 +57,7 @@ pub(crate) struct Turned {
     pub sample: usize,
     tick: Ticks,
     stretch: Stretch,
+    rounds: Option<Rounds>,
 }
 
 /// What a node plays from: the notes of its track, and in the block where another plan takes over, also those before that.
@@ -99,6 +100,7 @@ impl Scores<'_> {
                         sample: turns.sample,
                         tick: turns.tick,
                         stretch: *s,
+                        rounds: place.rounds,
                     }));
                     if !afresh {
                         self.catch_up(&turns, s, (time.now, rate), &mut take);
@@ -162,7 +164,7 @@ impl Turned {
     /// Also for a note that's over, or that was played before the song last went back. That one is still there, so it isn't
     /// gone, but when it ends is no use.
     pub fn ends(&self, score: &Score, note: &Written, time: &TimeMap, rate: f64) -> Ends {
-        let running = self.stretch.running_at(note.from);
+        let running = self.stretch.running_at(note.from, &self.rounds);
         let song = |tick: Ticks| Ticks(tick.0 - running);
         match score.ends(note.key, (song(note.at), song(note.from)), self.tick) {
             Some(ends) => Ends::At(self.stretch.sample_past(ends, time, rate)),
