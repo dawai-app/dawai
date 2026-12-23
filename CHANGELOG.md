@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-23
 
+- The engine now plays notes through the sound parts, eight voices at a time, each note starting on its exact sample. Nobody has listened to it yet. ([#316](https://github.com/dawai-app/dawai/pull/316))
 - For building dawai: edits are now kept in a queue and heard at their musical moment, with a list of what is waiting. Every edit still shows at once. ([#292](https://github.com/dawai-app/dawai/pull/292))
 - A new song now has a limiter on its final mix, and an undo that is refused says whose change is in the way. ([#286](https://github.com/dawai-app/dawai/pull/286))
 - A track that is un-muted on the beat keeps its first hit whole, instead of losing the start of it. ([#288](https://github.com/dawai-app/dawai/pull/288))
