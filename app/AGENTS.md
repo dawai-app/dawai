@@ -4,7 +4,7 @@ TypeScript, React and Vite. It only draws the song and sends actions: nothing he
 
 **Before you draw anything,** read [plan/look.md](../plan/look.md), then run `npm run gallery` in this folder. Port 5310 shows every shared control. `?view=Song`, `Clips` or `Sound` shows a view, and `&state=clips`, `trouble`, `full`, `empty`, `stopped`, `lost`, `opening` or `newer` a state of it.
 
-- **Folders:** `look/` is the shared controls, `views/` the window and its three views, `gallery/` shows them with made-up songs and tests them.
+- **Folders:** `look/` is the shared controls, `views/` the window and its three views, `gallery/` shows them with made-up songs and tests them, `time/` turns ticks, bars and beats, and seconds into each other, the same way as `crates/time`.
 - **Use what's in `look/`.** Import from `look/index.ts`. If it can't show what you need, ask the chief designer before making something new.
 - **No colours, letter sizes or fonts of your own.** Use the CSS variables, or `look/tokens.ts` on a canvas.
 - **Keys** are listed in `look/keys.ts`. Changes go through the chief designer.
