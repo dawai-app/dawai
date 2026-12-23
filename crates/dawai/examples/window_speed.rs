@@ -4,7 +4,7 @@ use dawai::{Moves, OpenSong, Owner};
 use link::Door;
 use serde_json::json;
 use song::{By, Id, Kind, Song, Step, Value, Who};
-use stage::Ask;
+use stage::{Ask, When};
 use std::net::{Ipv4Addr, TcpListener};
 use std::time::{Duration, Instant};
 use time::Ticks;
@@ -139,4 +139,35 @@ fn main() {
         assert_eq!(all.last().unwrap()["is"], "change", "{all:?}");
     }
     say("one change, from asking to hearing it", one);
+
+    // With more and more waiting to land, each change to the list sends all of it.
+    owner.ask(|song| song.play()).unwrap().unwrap();
+    for many in [100, 400] {
+        let mut spent = vec![];
+        let mut waiting = owner.ask(|song| song.stage().waiting().len()).unwrap();
+        while waiting < many {
+            let by = By::new(&Who::new("a2"), 0, 1);
+            let ask = Ask::agent(by).at(When::AtBar(50));
+            let louder = Step::set(note, "vel", 1 + waiting as i64 % 120);
+            owner
+                .ask(move |song| song.edit(vec![louder], ask).map(drop))
+                .unwrap()
+                .unwrap();
+            // It's answered once the look after that edit is over.
+            let started = Instant::now();
+            waiting = owner.ask(|song| song.stage().waiting().len()).unwrap();
+            spent.push(started.elapsed());
+        }
+        spent.drain(..spent.len() / 2);
+        say(
+            &format!("telling the windows of one more, with {many} waiting"),
+            spent,
+        );
+        let mut late = Window::at(port, None).unwrap();
+        let whole = late.greet("secret", None).1;
+        println!(
+            "the waiting list is {} KB",
+            whole["waiting"].to_string().len() / 1024
+        );
+    }
 }

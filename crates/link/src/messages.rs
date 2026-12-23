@@ -578,6 +578,13 @@ mod tests {
                 "dawai-hello-back",
                 json(hello("7c1f9e", "w1", "p1", &takes, Some(7))),
             ),
+            (
+                "dawai-fault",
+                json(fault(
+                    "the song can't be changed any more, because of a fault in dawai",
+                    "Any music goes on until you quit dawai. Then open it again",
+                )),
+            ),
             ("dawai-stopping", json(stopping())),
             ("dawai-answer", json(Answer::done(6, None, &undo).text())),
             (

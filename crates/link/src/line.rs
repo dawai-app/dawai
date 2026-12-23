@@ -231,3 +231,60 @@ fn start(code: OpCode, long: usize) -> Vec<u8> {
 fn goodbye() -> Vec<u8> {
     start(OpCode::Control(Control::Close), 0)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::net::TcpListener;
+
+    /// A line that nobody reads from, and that nothing is sent on.
+    fn unread() -> Line {
+        let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
+        Line::new(TcpStream::connect(listener.local_addr().unwrap()).unwrap())
+    }
+
+    fn long(bytes: usize) -> Text {
+        Text::new(Arc::new(vec![b'x'; bytes]))
+    }
+
+    #[test]
+    fn so_much_can_wait_and_no_more() {
+        let line = unread();
+        line.begin(long(MOST)); // the first things and whole songs don't count
+        line.whole(long(2 * MOST));
+        for _ in 0..8 {
+            assert_eq!(line.say(long(MOST / 8)), Ok(()));
+        }
+        assert_eq!(line.say(long(1)), Err(TooMuch));
+        // All of it goes but the first things, and then there's room again.
+        assert_eq!(line.forget(), None);
+        assert!(matches!(line.next(), Some(Next::Text(text)) if text.len() == MOST));
+        line.whole(long(1));
+        assert_eq!(line.say(long(MOST)), Ok(()));
+        // What has been taken to be sent doesn't wait any more.
+        assert!(matches!(line.next(), Some(Next::Text(text)) if text.is_whole));
+        assert!(line.next().is_some());
+        assert_eq!(line.say(long(MOST)), Ok(()));
+    }
+
+    #[test]
+    fn it_says_which_answers_were_thrown_away() {
+        let line = unread();
+        line.whole(long(1).answering(Some(7)));
+        line.say(long(1)).unwrap();
+        line.say(long(1).answering(Some(9))).unwrap();
+        assert_eq!(line.forget(), Some(7));
+        assert_eq!(line.forget(), None);
+    }
+
+    #[test]
+    fn once_its_cut_it_keeps_nothing() {
+        let line = unread();
+        line.say(long(1)).unwrap();
+        line.cut();
+        line.begin(long(1));
+        line.say(long(1)).unwrap();
+        assert!(line.next().is_none());
+        assert!(line.is_over(Duration::ZERO));
+    }
+}

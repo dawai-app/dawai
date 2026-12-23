@@ -136,7 +136,9 @@ mod tests {
 
         let fault = owner.ask(|_| -> () { panic!("a fault, for a test") });
         assert_eq!(fault, Err(GONE.into()));
-        assert!(window.hears("fault")["wrong"].is_string());
+        let example = include_str!("../../link/messages/dawai-fault.json");
+        let example: serde_json::Value = serde_json::from_str(example).unwrap();
+        assert_eq!(window.hears("fault"), example);
         let ask = window.asks(json!({"is": "play"}));
         assert_eq!(window.hears("refused")["ask"], ask);
         owner.stop();
