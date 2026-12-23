@@ -49,7 +49,7 @@ Exactly what each tool accepts and returns. The ideas are in [agents.md](agents.
 - A place is `bar|beat`, both from 1. On the timeline a bar is the song's. In a clip, bars count from the clip's start.
 - **A beat is the signature's bottom number in places, note lengths, `loop`, `for` and `over`.** In 7/8, a note of length 1 is an eighth. **In a setting it's always a quarter note:** an LFO's `2 beats` is the same in any signature.
 - A timeline clip keeps the signature the song has where it starts. A grid clip has its own, or the song's first if it has none.
-- **A note is one line: start, pitch, length, velocity.** `2|3.5 Ab1 .5 v96`. Velocity can be left out, and is then 96. `1/3` and `1+1/3` work. On a track with rows, a row's name can be the pitch.
+- **A note is one line: start, pitch, length, velocity.** `2|3.5 Ab1 .5 v96`. Velocity can be left out, and is then 96. `1/3` and `1+1/3` work. On a track with rows, a row's name can be the pitch. dawai spells a note the way the song's key does: `Ab` in F minor, `F#` in E minor. It reads both in every key.
 - **A grid is one line for each row, with one pair of lines `|` for each bar:** `kick |x...x...x...x...|x...x...x..x.x..|`. `x` is 96, `X` is 120 and `o` is 60. A bar has a step for each sixteenth, so 16 in 4/4 and 14 in 7/8, or any other number of equal steps, such as 12 for triplets. With `bars`, the first bar of a grid is the first of those bars. Notes give their own bar. Agents can write either. dawai always replies with notes.
 - A length is `4 bars` or `2 beats`. A stretch is `17-24`, with both ends in it. **When it's about a clip it's the clip's own bars, otherwise the timeline's.** That holds for `look`, `edit` and `hear`.
 
@@ -91,13 +91,11 @@ The first version has `at`, with `waiting` in it, `bars` and `wait`, which ends 
 
 | Accepts | |
 |---|---|
-| `for` | A list of searches, in any words |
-| `kind` | `sound`, `node`, `note tool`, `sample` or `help` |
+| `for` | A list of searches, in any words. Without it, everything is listed |
+| `kind` | `sound`, `node`, `note tool`, `sample` or `help`. The first version has `node` and `sample` |
 
 - The exact name of a node gives all its settings, with ranges, starting values and choices.
 - **Every tool and every kind of step has a help page with an example that works.** A check runs each example. When something isn't found, the reply lists what there is.
-
-The first version has `for`, with whole names of nodes or an empty list, which gives all the nodes that `edit` can add. The rest comes with #43.
 
 ## `edit`
 
@@ -264,7 +262,7 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 |---|---|---|
 | Each track | loudness, peak, brightness, width, balance, notes and their range, notes on a kick, why it's silent | |
 | Together | loudness, peak, clipping, brightness, width, balance, clashes between tracks and at which beats | timing |
-| One note | the same as for a track, when it's loudest, how long it rings | which recording plays, pitch, brightness as it starts, at its brightest and once it settles |
+| One note | the same as for a track, when it's loudest, how long it rings, how far it falls while it's held, pitch, brightness as it starts, at its brightest and once it settles | which recording plays |
 
 - **Edits that are still waiting to land are in it,** and the first line says which. So an agent can edit and then hear what it did.
 - The kick is any row, box or track with `kick` or `BD` in its name. With none, that line is left out. A note is on a kick if the two begin within a 64th note. A kick's own notes aren't counted.

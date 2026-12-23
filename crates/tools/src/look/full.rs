@@ -327,7 +327,7 @@ fn setting(
     };
     let movers = movers.iter().map(|mover| format!(". {mover}"));
     let movers: String = movers.collect();
-    let write = |x: f64| setting.written.write(x);
+    let write = |x: f64| setting.write(x, reading.names.notes);
     let range = match setting.holds {
         Hold::Number { low, high } => format!(". It goes from {} to {}", write(low), write(high)),
         Hold::Whole { low, high } => {

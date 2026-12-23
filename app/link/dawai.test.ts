@@ -146,6 +146,16 @@ test("when a new thing is refused, what was done to it goes along, and the rest 
   assert.equal(await outcome(other), "done");
 });
 
+test("what goes along with a refused change is taken off what's shown, also where it's about what was there before", async () => {
+  const { pretend, dawai, pitch } = await start({ holding: true });
+  void dawai.edit([CLIP]);
+  const more = dawai.edit([...set(61), note("?2", "?1")]);
+  assert.equal(pitch(), 61);
+  pretend.refusal = { wrong: "There's something there" };
+  pretend.answer(1);
+  assert.deepEqual([await outcome(more), pitch()], ["went along", 44]);
+});
+
 test("undo waits for every answer, and takes the number dawai gives", async () => {
   const { pretend, dawai, asks, pitch } = await start({ holding: true, next: { undo: 7 } });
   void dawai.edit(set(60));
@@ -231,6 +241,15 @@ test("a blink: nothing shows, and what was still to be sent is sent", async () =
   assert.deepEqual([turns(), shown()], [[50, 51], [51]]);
   pretend.answer();
   assert.equal(await outcome(last), "done");
+});
+
+test("back after a break, it says which answer it got last, so none is sent again", async () => {
+  const { pretend, time, dawai } = await start();
+  void dawai.edit(set(50)); void dawai.edit(set(51));
+  await settled();
+  pretend.cut();
+  await time.pass(300);
+  assert.equal((pretend.heard.findLast((m) => m.is === "hello") as WindowHello).back!.answered, 2);
 });
 
 test("play pressed during a blink is asked for when it's back, and during a longer break it isn't", async () => {

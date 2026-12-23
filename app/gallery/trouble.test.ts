@@ -52,8 +52,8 @@ test("a double-click and the drag after it are two changes to take back", async 
 });
 
 test("the connection breaks while someone goes through the window by keyboard: they don't start again from the top", async () => {
-  // One that stays and is off, and one that goes. Side by side, as each waits for the connection.
-  await Promise.all(([["Mute Bass", true], ["Keep what I’m hearing", false]] as const).map(async ([name, back]) => {
+  // Two that stay and are off, and two that go. Side by side, as each waits for the connection.
+  await Promise.all(["Mute Bass", "Play", "Keep what I’m hearing", "Stop agents"].map(async (name) => {
     const { page } = await open(), at = page.getByRole("button", { name, exact: true }), lost = page.getByText("Reconnecting to the sound…");
     await at.focus();
     // All that Tab gets to from there on, in the order it's on the page.
@@ -70,10 +70,8 @@ test("the connection breaks while someone goes through the window by keyboard: t
     await again.getByText("Reconnecting to the sound…").waitFor();
     await pretend(again, (p) => { p.down = false; });
     await again.getByText("Reconnecting to the sound…").waitFor({ state: "detached" });
-    if (back) assert.equal(await there.evaluate((e) => e === document.activeElement), true, name);
-    await again.keyboard.press("Tab");
-    // Those that went come back as new ones, so there it's the first of them, and not the top of the page.
-    await again.getByRole("button", { name: back ? "Solo Bass" : "Stop agents", exact: true }).and(again.locator(":focus")).waitFor();
+    // Those that went come back as new ones, and have it too.
+    assert.equal(await there.evaluate((e) => e === document.activeElement), true, name);
     await gallery.done(page);
     await gallery.done(again);
   }));

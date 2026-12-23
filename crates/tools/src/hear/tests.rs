@@ -169,7 +169,7 @@ fn the_whole_mix_and_every_track() {
     assert!(lines[4].starts_with("Bass: loudness ") && lines[4].ends_with(", 3 notes C2 to C3"));
     assert_eq!(lines[5], "Pads: silent. It has no clip in these bars");
     assert!(lines[6].starts_with("Reverb: loudness ") && lines[6].ends_with(", 1 note C4"));
-    assert_eq!(lines[7..], ["", say::MEANS]);
+    assert_eq!(lines[7..], ["", &*say::means_for_bars()]);
 
     let bar = |n: i64| Ticks::from_quarters(4.0 * (n - 1) as f64);
     let Some(ToHear::Bars {
@@ -249,10 +249,16 @@ fn one_note_alone_through_a_track() {
     assert!(lines[2].starts_with("Together, as it leaves Master: loudness "));
     // Half a second of sound, and the note takes a quarter of one.
     assert!(
-        lines[3].starts_with("It's loudest ") && lines[3].ends_with(" after the note ends."),
+        lines[3].starts_with("It's loudest ") && lines[3].contains(" after the note ends."),
         "{said}"
     );
-    assert_eq!(lines[4..], ["", say::MEANS]);
+    // The pretend sound is one steady tone.
+    assert!(
+        lines[4].starts_with("Its brightness stays at about 9"),
+        "{said}"
+    );
+    assert!(lines[5].starts_with("Its pitch is "), "{said}");
+    assert_eq!(lines[6..], ["", say::MEANS]);
     let note = ToHear::Note {
         track: dawai.song.bass,
         pitch: 36,

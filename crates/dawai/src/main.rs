@@ -35,6 +35,8 @@ use std::io::Write;
 use std::process::ExitCode;
 
 use dawai::launch::Opens;
+use dawai::memory::Memory;
+use dawai::recordings::{Reader, find_in};
 use dawai::songs::{self, Couldnt, Found};
 use dawai::{
     FIRST, Moves, OpenSong, Owner, agents, first_song, folder, launch, outside, ports, test_song,
@@ -148,12 +150,15 @@ fn run() -> Result<(), Ended> {
         say(std::io::stderr(), &said);
     }
     let windows = dawai::windows(new_secret(6)?);
+    // A quarter of the Mac's memory is for recordings. If nobody can tell how much that is, it's as if there were 8 GB.
+    let memory = Memory::new(mac::memory().unwrap_or(8 << 30) / 4);
     let mut ready = json!({"ready": true, "window_port": ports::number(&window)?});
     // The song comes after the folder and the ports, so nothing is made in the person's folder if those are refused.
     let owner = match asked.opens {
         Opens::Test(number) => {
             let song = test_song(number)?;
-            Owner::start(windows, move || OpenSong::new(song, moves))?
+            let reader = Reader::start(memory, Box::new(|_| Ok(None)))?;
+            Owner::start(windows, move || OpenSong::new(song, moves).read_by(reader))?
         }
         Opens::Kept(song) => {
             let Found {
@@ -168,7 +173,10 @@ fn run() -> Result<(), Ended> {
             })?;
             ready["song"] = its.to_string_lossy().into();
             ready["notes"] = json!(opened.notes);
-            Owner::start(windows, move || OpenSong::opened(opened, moves))?
+            let reader = Reader::start(memory, find_in(opened.samples.clone()))?;
+            Owner::start(windows, move || {
+                OpenSong::opened(opened, moves).read_by(reader)
+            })?
         }
     };
 
