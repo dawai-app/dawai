@@ -613,7 +613,7 @@ fn a_recording_a_new_thing_no_longer_uses_when_it_lands_is_not_waited_for() {
 
 #[test]
 fn a_person_waits_for_no_recording_that_a_later_edit_takes_away_again() {
-    // As in session 4197, which `sessions.rs` keeps as well.
+    // As in session 4197.
     let mut t = tried();
     t.stage.play_to(100);
     let (kick, make) = sample(&mut t, "kick.wav");

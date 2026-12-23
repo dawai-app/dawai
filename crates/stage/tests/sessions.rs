@@ -2,7 +2,7 @@
 //! compared with a much simpler way to work it out: the newest of the changes that have landed decides each thing, in
 //! the order they were made.
 //!
-//! 10 in the quick check, 28 in the full one and 50,000 in the deep one. `STAGE_SESSIONS=100000` for more of them,
+//! 10 in the quick check, 24 in the full one and 50,000 in the deep one. `STAGE_SESSIONS=100000` for more of them,
 //! `STAGE_SEED=123` to start from one that failed.
 use common::both::Both;
 use common::moments::{Course, clips, is_silent, time_map};
@@ -25,13 +25,11 @@ const RATE: f64 = 48_000.0;
 type Counts = BTreeMap<String, u64>;
 
 const MISSED: &str = "a person's could have landed with a few others";
-/// Sessions that once found a fault the others hadn't. A new rule in `song`, or a new random edit, changes what a seed gives, so
-/// they can stop trying what they're here for, and nobody is told. That happened to 4197, 8287, 16220 and 33214 with #425
-/// (#469). What a session found needs a small test of its own: for those it's in moments.rs. 33214 found a mistake in the
-/// test here, so there's nothing for it.
-const FOUND: [u64; 12] = [
-    1_266, 1_520, 4_197, 7_160, 8_287, 8_514, 16_220, 17_631, 25_872, 33_214, 100_142, 102_808,
-];
+/// Sessions that once found a fault the others hadn't, and still try the same as then, as far as their counts show. A new rule in
+/// `song`, or a new random edit, changes what a seed gives, and then it stops trying that without anyone being told. So what a
+/// session found needs a small test of its own. Four are gone from here since #425 (#469): 4197, 8287 and 16220 have one in
+/// moments.rs, and 33214 had found a mistake in the test here.
+const FOUND: [u64; 8] = [1_266, 1_520, 7_160, 8_514, 17_631, 25_872, 100_142, 102_808];
 
 fn from_outside(name: &str, usual: u64) -> u64 {
     let given = std::env::var(name).ok();
