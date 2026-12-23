@@ -1,14 +1,16 @@
 // A made-up patch, with everything that can be in one: two frames, boxes in every condition, and all kinds of cable.
 import { useState } from "react";
-import { Amount, Board, Button, Heading, Knob, PanelUnder, type BoardBox, type BoardCable, type MenuItem } from "../look/index.ts";
+import { ActionsAt, Amount, Board, Button, Heading, Knob, PanelUnder, type BoardBox, type BoardCable, type End, type MenuItem } from "../look/index.ts";
 import { moss, pico } from "./song.ts";
 
 const nothing = () => {};
+const SETTINGS: Record<string, string[]> = { saw: ["Shape", "Width"], filter: ["Cutoff", "Reso", "Drive", "Track", "Slope", "Mix"], phaser: ["Centre", "Depth"], echo: ["Time", "Mix"], compressor: ["Threshold", "Ratio"], envelope: ["Attack", "Decay"], lfo: ["Speed"] };
 const Dial = ({ name, first }: { name: string; first: number }) => { const [v, set] = useState(first); return <Knob name={name} size="small" value={v} text={`${Math.round(v * 100)} %`} start={first} onTurn={set} />; };
 const dials = (...names: string[]) => names.map((n, i) => <Dial key={n} name={n} first={0.3 + ((i * 7) % 5) / 10} />);
 const outside = (name: string) => (frame?: string) => (frame ? `${name} works on the whole track, so it can’t go inside Notes.` : undefined);
 
 type Thing = BoardBox & { off?: boolean };
+const CONTROLS = ["envelope", "lfo"], ENDS = ["mixer", "listens"];
 const START: Thing[] = [
   { id: "notes", name: "Notes", frame: "Nothing in here yet.", hint: "Runs once for each note." },
   { id: "saw", in: "notes", name: "Saw", children: dials("Shape", "Width") },
@@ -38,6 +40,21 @@ export function Patch({ many }: { many?: boolean }) {
   const change = (f: (b: Thing) => Thing) => { count((n) => n + 1); set((o) => o.map(f)); };
   const remove = (ids: string[]) => { count((n) => n + 1); set((o) => o.filter((b) => !ids.includes(b.id) && !(b.in && ids.includes(b.in)))); setCables((o) => o.filter((c) => !ids.includes(c.from) && !ids.includes(c.to))); };
   Object.assign(window, { agent: (f: (boxes: Thing[]) => Thing[]) => set(f) }); // for the tests: someone else changes it
+  // What the core will say. Sound stays on its side of a frame, or leaves it. A control goes to a knob, or to a box to ask which.
+  const can = (from: string, to: End): boolean | string => {
+    const a = boxes.find((b) => b.id === from)!, b = boxes.find((b) => b.id === to.id)!, control = CONTROLS.includes(from), leads = (at: string): boolean => at === from || cables.some((c) => c.from === at && leads(c.to));
+    if (to.id === "listens" || (to.setting !== undefined && !control) || (!control && CONTROLS.includes(to.id)) || (control && (b.frame !== undefined || b.id === "mixer"))) return false;
+    if (cables.some((c) => c.from === from && c.to === to.id && c.setting === to.setting)) return "already connected";
+    if (a.in !== b.in && !(b.id === a.in && !control) && !(control && !a.in)) return a.in ? "stays inside Notes" : "is inside Notes";
+    if (b.frame !== undefined && b.id !== a.in) return "makes its own sound";
+    return leads(to.id) && b.id !== a.in ? "would make a loop" : true;
+  };
+  const join = (from: string, to: End) => {
+    const name = (id: string) => boxes.find((b) => b.id === id)?.name;
+    count((n) => n + 1);
+    setCables((o) => [...o, to.setting === undefined ? { ...sound(from, to.id), says: `Sound from ${name(from)} to ${name(to.id)}` } : { id: `${from}>${to.id}.${to.setting}`, kind: "control", from, to: to.id, setting: to.setting, says: `${name(from)} moves ${to.setting}, +25 %` }]);
+  };
+  const [asks, ask] = useState<{ from: string; to: string; settings: string[]; at: HTMLElement }>();
   const menu = (b: Thing): MenuItem[] => {
     const mine = selected.includes(b.id) ? selected : [b.id];
     if (b.id === "mixer") return [{ name: "Open", keys: "↩", onPress: () => setOpen(b.id) }];
@@ -51,13 +68,16 @@ export function Patch({ many }: { many?: boolean }) {
   };
   if (open) return <div className="opened"><Button kind="quiet" onPress={() => setOpen(undefined)}>‹ Bass’s sound</Button><Heading>{boxes.find((b) => b.id === open)?.name}</Heading><p className="dim">Its full panel goes here.</p></div>;
   return <>
-    <Board label="Bass’s sound" boxes={boxes.map((b) => ({ ...b, track: 3, menu: menu(b), onRename: renaming === b.id ? (name) => { if (name && name !== b.name) change((x) => (x.id === b.id ? { ...x, name } : x)); rename(undefined); } : undefined }))} cables={cables.map((c) => ({ ...c, menu: [{ name: "Disconnect", keys: "⌫", onPress: () => setCables((o) => o.filter((k) => k.id !== c.id)) }] }))}
+    <Board label="Bass’s sound" boxes={boxes.map((b) => ({ ...b, track: 3, gives: ENDS.includes(b.id) ? undefined : CONTROLS.includes(b.id) ? "control" : "sound", menu: menu(b), onRename: renaming === b.id ? (name) => { if (name && name !== b.name) change((x) => (x.id === b.id ? { ...x, name } : x)); rename(undefined); } : undefined }))} cables={cables.map((c) => ({ ...c, menu: [{ name: "Disconnect", keys: "⌫", onPress: () => setCables((o) => o.filter((k) => k.id !== c.id)) }] }))}
+      connect={{ can, make: (from, to, at) => (to.setting === undefined && CONTROLS.includes(from) ? ask({ from, to: to.id, settings: SETTINGS[to.id] ?? ["Mix"], at }) : join(from, to)) }}
       selected={selected} cable={cable?.id} tools={<><Button small>Add</Button><Button small onPress={() => change((b) => ({ ...b, x: undefined, y: undefined }))}>Tidy</Button></>}
       onSelect={(ids) => { select(ids); choose(undefined); }} onCable={(id, at) => choose(id && at ? { id, at } : undefined)} onOpen={setOpen}
       onMove={(moves) => change((b) => { const m = moves.find((x) => x.id === b.id); return m ? { ...b, ...m } : b; })} />
     {cable && !cable.id.includes("k>") && cables.find((c) => c.id === cable.id)?.kind === "control" && <PanelUnder under={cable.at} label="How far it moves it" onClose={() => choose(undefined)}>
       <Heading>{cables.find((c) => c.id === cable.id)?.says.split(",")[0]}</Heading><Amount name="Moves it by" value={amount} text={`${amount < 0.5 ? "−" : "+"}${Math.abs(Math.round((amount - 0.5) * 100))} %`} onTurn={setAmount} />
     </PanelUnder>}
+    {asks && <ActionsAt label="Which setting" at={{ x: asks.at.getBoundingClientRect().left, y: asks.at.getBoundingClientRect().bottom + 4 }} onClose={() => ask(undefined)}
+      items={asks.settings.map((name, i) => { const no = can(asks.from, { id: asks.to, setting: name }); return { name: typeof no === "string" ? `${name} (${no})` : name, disabled: no !== true, heading: i ? undefined : `What should ${boxes.find((b) => b.id === asks.from)?.name} move?`, onPress: () => join(asks.from, { id: asks.to, setting: name }) }; })} />}
     <small className="dim steps">{`Steps to undo: ${steps}`}</small>
   </>;
 }
