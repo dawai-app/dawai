@@ -206,6 +206,30 @@ fn all_that_lands_in_one_step_is_told() {
     nothing_was_missed(&mut open, "going on");
 }
 
+/// A recording that finishes loading lets an edit land that waited for it, and what plays has to hear of that. dawai's random
+/// sessions noticed this once, until a new rule changed what their seeds give (#469).
+#[test]
+fn what_a_loaded_recording_lets_land_is_told() {
+    let mut open = OpenSong::new(crate::test_song(1).unwrap(), Moves::Steps);
+    let [note, _] = two_notes(&open);
+    open.play().unwrap();
+    let kick = open.make_steps(|song| song.new_id(Kind::Sample));
+    let fields: [(&str, Value); 5] = [
+        ("name", "Kick".into()),
+        ("file", "kick.wav".into()),
+        ("rate", 48_000i64.into()),
+        ("frames", 100i64.into()),
+        ("channels", 1i64.into()),
+    ];
+    let steps = vec![Step::make(kick, fields), Step::set(note, "vel", 3)];
+    let asked = open.edit(steps, Ask::person(by())).unwrap().unwrap();
+    assert_eq!(asked.landed, None, "it isn't loaded");
+    nothing_was_missed(&mut open, "an edit that waits");
+    let loaded = open.loaded(vec![("kick.wav", RATE, vec![[0.5; 2]; 100])]);
+    assert!(matters(&loaded.expect("it was waited for")));
+    nothing_was_missed(&mut open, "a recording that's loaded");
+}
+
 /// Nothing lands then, because no edit was waiting for it. But from then on it can be heard.
 #[test]
 fn a_recording_that_was_in_the_song_from_the_start_can_be_loaded() {

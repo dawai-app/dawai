@@ -189,6 +189,35 @@ fn main() {
             let change = song.edit(vec![Step::make(cable, fields)], by()).unwrap();
             black_box(song.undo(change.unwrap(), by()).unwrap());
         });
+        // `edit` puts every edit together in a draft, however small.
+        let track = song.records().of(Kind::Track).last().unwrap().0;
+        for (name, nodes) in [
+            ("a draft that turns a knob", 0),
+            ("a draft that adds 50 nodes", 50),
+        ] {
+            let mut rounds: Vec<f64> = (0..40)
+                .map(|round| {
+                    let start = Instant::now();
+                    let mut draft = song.draft();
+                    for _ in 0..nodes {
+                        let add = AddNode {
+                            place: Place::In(track),
+                            is: "made-up".into(),
+                            name: "New".into(),
+                            box_name: "Box".into(),
+                            set: vec![],
+                        };
+                        draft.add_node(add).unwrap();
+                    }
+                    let knob = Step::set(node, "set.res", 100.5 + f64::from(round));
+                    draft.step(knob).unwrap();
+                    black_box(draft.done());
+                    start.elapsed().as_secs_f64() * 1e6
+                })
+                .collect();
+            rounds.sort_by(f64::total_cmp);
+            println!("  {name:34} {:8.0} µs", rounds[20]);
+        }
         // Every note of the first clips, 1,000 in all.
         let notes: Vec<Id> = song.records().of(Kind::Note).map(|(id, _)| id).collect();
         let mut rounds: Vec<f64> = (0..100)

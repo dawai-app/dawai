@@ -27,6 +27,8 @@ pub struct NodeInfo {
     pub only_sends_on: bool,
     /// Whether it runs once and not for each note, so it can't go in a node that holds nodes.
     pub runs_once: bool,
+    /// Whether it plays or follows notes, so it belongs in a node that holds nodes.
+    pub plays_notes: bool,
     /// Whether what it gives is sound, and not a control. Sound only leaves a node that holds nodes
     /// through that node.
     pub gives_sound: bool,
@@ -273,6 +275,17 @@ impl Nodes {
 }
 
 impl NodeInfo {
+    /// Whether sound goes through it. That's its first input. What holds nodes has an input too, but sound only gets there
+    /// from inside it.
+    pub fn takes_sound(&self) -> bool {
+        !self.holds_nodes && !self.inputs.is_empty()
+    }
+
+    /// The input for what only sets it off, after the one for sound.
+    pub(crate) fn trigger(&self) -> Option<&'static str> {
+        self.inputs.get(1).copied()
+    }
+
     pub fn setting(&self, id: &str) -> Option<&Setting> {
         self.settings.iter().find(|s| s.id == id)
     }

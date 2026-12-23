@@ -620,6 +620,15 @@ fn a_track_is_muted_and_not_turned_on() {
     };
     assert_eq!(told(Step::set(mute, "set.mute", true)), "muted Bass");
     assert_eq!(told(Step::set(mute, "set.mute", false)), "unmuted Bass");
+    // A second one there isn't the track's own, so switching that doesn't mute the track, whatever it's called.
+    let second = song.new_id(Kind::Node);
+    let fields = format!("in={track} is=hush name=Mute on=yes");
+    song.edit(vec![common::make(second, &fields)], by("anna"))
+        .unwrap();
+    let step = Step::set(second, "set.mute", true);
+    let change = song.edit(vec![step], by("anna")).unwrap().unwrap();
+    let title = &song.change(change).unwrap().title;
+    assert!(!title.contains("muted Bass"), "{title}");
 }
 
 /// A drag is many changes, and one move to whoever made it.
