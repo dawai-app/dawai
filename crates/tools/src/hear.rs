@@ -139,7 +139,7 @@ fn some_bars(dawai: &mut dyn Dawai, asked: asked::Bars, called: Instant) -> Resu
         return Err(Refusal::new(
             "That's more than hear can do at once",
             format!(
-                "Ask for fewer bars, such as \"{some}\". If that's still too much, it says how many fit"
+                "Ask for fewer bars, such as \"{some}\". If that's still too much, the answer says how many fit"
             ),
         ));
     }

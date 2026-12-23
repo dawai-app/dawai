@@ -206,7 +206,7 @@ fn millions_of_bars_are_refused_before_anything_is_played() {
     let said = hears(&mut dawai, json!({"bars": "1-9999999"})).unwrap_err();
     assert_eq!(
         said,
-        "That's more than hear can do at once. Ask for fewer bars, such as \"1-8\". If that's still too much, it says how many fit."
+        "That's more than hear can do at once. Ask for fewer bars, such as \"1-8\". If that's still too much, the answer says how many fit."
     );
     assert_eq!(dawai.was_asked, None);
 }
