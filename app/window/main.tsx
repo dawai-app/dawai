@@ -9,4 +9,5 @@ const QUIT = "To quit dawai, press Control C in the Terminal window you started 
 
 const dawai = new Dawai(connectTo(async () => read(await fetch("/where", { cache: "no-store" }))));
 addEventListener("pagehide", () => dawai.close()); // the music goes on
+addEventListener("pageshow", (e) => { if (e.persisted) location.reload(); }); // the browser had kept the page, but its connection is closed for good
 createRoot(document.getElementById("root")!).render(<Live dawai={dawai} quit={QUIT} />);

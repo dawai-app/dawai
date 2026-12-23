@@ -30,6 +30,7 @@ export interface Known {
   music?: Music;
   nodes: readonly NodeInfo[];
   you: string;
+  there: boolean; // something that is dawai answered the last time it was tried
   takes: ReadonlySet<string>;
   people: readonly Someone[];
   waiting: readonly Waiting[];
@@ -59,6 +60,7 @@ export class Dawai {
   #line: Line | undefined;
   #places: Line | undefined;
   #hello: Hello | undefined;
+  #greeted = false; // dawai has said hello on this connection
   #ready = false; // it has the whole song from this connection
   #stopping = false;
   #answered = 0; // the last answer it got
@@ -76,7 +78,7 @@ export class Dawai {
   constructor(connect: Connect, clock = REAL) {
     this.#connect = connect;
     this.#clock = clock;
-    this.#known = { state: "opening", nodes: [], you: "", takes: new Set(), people: [], waiting: [], playback: { playing: false, turn: 0, place: { at: 0, running: 0 }, unheard: false }, saving: { saving: "never" }, next: {}, happened: [], restarted: 0 };
+    this.#known = { state: "opening", nodes: [], you: "", there: false, takes: new Set(), people: [], waiting: [], playback: { playing: false, turn: 0, place: { at: 0, running: 0 }, unheard: false }, saving: { saving: "never" }, next: {}, happened: [], restarted: 0 };
     this.#open();
   }
 
@@ -229,7 +231,7 @@ export class Dawai {
   // Connecting.
 
   #open() {
-    this.#ready = false;
+    this.#ready = this.#greeted = false;
     let over = false;
     const closed = () => {
       if (over) return;
@@ -253,7 +255,11 @@ export class Dawai {
     this.#ready = false;
     this.#places?.close();
     this.#places = undefined;
-    if (this.#stopping) { this.#stopping = false; this.#broken = true; this.#tell({ state: "stopped" }); }
+    if (this.#known.there !== this.#greeted) this.#tell({ there: this.#greeted });
+    if (this.#stopping) {
+      this.#stopping = false;
+      if (this.#known.state !== "opening") { this.#broken = true; this.#tell({ state: "stopped" }); } // before its first song a window has nothing to say about it
+    }
     if (!this.#broken) {
       this.#broken = true;
       this.#later(BLINK, () => this.#lost());
@@ -342,6 +348,7 @@ export class Dawai {
 
   /** It knows this window, or it's all new. */
   #greet(m: Hello) {
+    this.#greeted = true;
     const was = this.#hello, again = was && was.run !== m.run;
     this.#hello = m;
     const all = [...this.#pending, ...this.#plain, ...(this.#jump ? [this.#jump.made] : [])], sent = all.filter((p) => p.ask !== undefined);
@@ -360,7 +367,7 @@ export class Dawai {
     // What was to come after one that's gone now may be about its new things, and never can be sent.
     for (const p of [...this.#pending]) if (p.steps && p.ask === undefined && [...needs(p.steps)].some((id) => !this.#pending.some((o) => made(o.steps).includes(id)))) { this.#held.drop(p.key); this.#finish(p, { is: "went along" }); }
     if (!was || again || !m.back) { this.#answered = 0; this.#asks = again ? 0 : this.#asks; }
-    this.#tell({ you: m.you, takes: new Set(m.takes), ...(again && { restarted: this.#known.restarted + Number(this.#known.state !== "stopped" && this.#known.state !== "fault"), happened: [], last: undefined }) });
+    this.#tell({ there: true, you: m.you, takes: new Set(m.takes), ...(again && { restarted: this.#known.restarted + Number(this.#known.state !== "stopped" && this.#known.state !== "fault"), happened: [], last: undefined }) });
   }
 
   #whole(m: Whole) {
