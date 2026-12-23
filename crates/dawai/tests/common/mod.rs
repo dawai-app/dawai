@@ -1,10 +1,11 @@
 //! A dawai that's running, and a place of its own to run it in.
+#![allow(dead_code)] // each test program uses some of this
 
 use std::ffi::OsString;
 use std::fs;
-use std::io::{BufRead, BufReader, Read};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
@@ -91,6 +92,8 @@ pub struct Dawai {
     pub window: u16,
     /// The line it said when it was ready.
     pub said: String,
+    /// Where to ask it something and where it answers, if it was started to be asked.
+    talks: Option<(ChildStdin, BufReader<ChildStdout>)>,
 }
 
 impl Dawai {
@@ -100,6 +103,7 @@ impl Dawai {
             agents: 0,
             window: 0,
             said: String::new(),
+            talks: None,
         }
     }
 
@@ -107,10 +111,32 @@ impl Dawai {
         Dawai::try_start(place, &both(&place.at(data), ports)).unwrap_or_else(|why| panic!("{why}"))
     }
 
+    /// One that plays a song for tests, on a clock that only moves when it's told to.
+    pub fn stepped(place: &Place, data: &str, song: u32) -> Dawai {
+        Dawai::with_song(place, data, song, &["--stepped"])
+    }
+
+    /// One that wasn't started to be asked anything.
+    pub fn deaf(place: &Place, data: &str, song: u32) -> Dawai {
+        Dawai::with_song(place, data, song, &[])
+    }
+
+    fn with_song(place: &Place, data: &str, song: u32, more: &[&str]) -> Dawai {
+        let mut words = both(&place.at(data), (0, 0));
+        words.extend(["--test-song", &song.to_string()].map(OsString::from));
+        words.extend(more.iter().map(OsString::from));
+        let started = Dawai::start_with(place, &words, Stdio::piped());
+        started.unwrap_or_else(|why| panic!("{why}"))
+    }
+
     pub fn try_start(place: &Place, words: &[OsString]) -> Result<Dawai, String> {
+        Dawai::start_with(place, words, Stdio::null())
+    }
+
+    fn start_with(place: &Place, words: &[OsString], input: Stdio) -> Result<Dawai, String> {
         let mut command = place.command(words);
         command
-            .stdin(Stdio::null())
+            .stdin(input)
             .stdout(Stdio::piped())
             .stderr(Stdio::piped());
         let mut dawai = Dawai::of(command.spawn().expect("it starts"));
@@ -128,7 +154,43 @@ impl Dawai {
         assert!(dawai.hears(&said), "{said}");
         // Nobody reads what it says from here on, as when whoever started it is gone.
         dawai.child.stderr = None;
+        dawai.talks = dawai.child.stdin.take().map(|asks| (asks, out));
         Ok(dawai)
+    }
+
+    /// Sends it one line, and doesn't wait for an answer.
+    pub fn asks(&mut self, line: &str) {
+        let (asks, _) = self.talks.as_mut().expect("it can be asked");
+        writeln!(asks, "{line}").expect("it's still there");
+    }
+
+    /// Sends it one line, and gives what it answers.
+    pub fn answers(&mut self, line: &str) -> serde_json::Value {
+        self.asks(line);
+        let (_, answers) = self.talks.as_mut().expect("it can be asked");
+        let mut answer = String::new();
+        answers.read_line(&mut answer).expect("it's text");
+        serde_json::from_str(&answer).expect("it's one answer")
+    }
+
+    /// The same, for what it can do.
+    pub fn does(&mut self, line: &str) -> serde_json::Value {
+        let answer = self.answers(line);
+        assert_eq!(answer["ok"], true, "{line}: {answer}");
+        answer
+    }
+
+    /// What else it said, once it has stopped.
+    pub fn rest(&mut self) -> String {
+        let (_, answers) = self.talks.as_mut().expect("it can be read");
+        let mut rest = String::new();
+        answers.read_to_string(&mut rest).expect("it's text");
+        rest
+    }
+
+    /// Nobody asks it anything any more.
+    pub fn is_left_alone(&mut self) {
+        self.talks = None;
     }
 
     /// Takes the ports from what it said. False if that isn't the line that says it's ready.
@@ -150,7 +212,7 @@ impl Dawai {
         self.child.try_wait().expect("it can be asked").is_none()
     }
 
-    /// Asks it to stop, and it does so properly.
+    /// Tells it to stop, and it does so properly.
     pub fn stops(&mut self, signal: &str) {
         assert!(self.is_running());
         assert!(send(signal, self.child.id()));

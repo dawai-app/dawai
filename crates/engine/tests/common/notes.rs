@@ -85,6 +85,91 @@ mod upset {
     }
 }
 
+/// Its pitch on the left. On the right how many samples it has played since it was cleared.
+mod key {
+    use kit::*;
+    node! {
+        id: "test_key", name: "Key", about: "Says its pitch.", takes: [notes], gives: Sound,
+        settings: {}
+    }
+    pub struct State<const V: usize>(Wide<V>);
+    impl<const V: usize> Node<V> for State<V> {
+        type Settings<'a> = Settings<'a, V>;
+        fn new(_: SampleRate) -> Self {
+            State(Wide::ZERO)
+        }
+        fn run(&mut self, _: &Settings<V>, io: &mut Io<V>) {
+            for i in 0..BLOCK {
+                self.0 += 1.0;
+                io.sound[i] = Stereo {
+                    left: io.note.pitch.at(i),
+                    right: self.0,
+                };
+            }
+        }
+        fn clear(&mut self, which: Which<V>) {
+            self.0.clear(which);
+        }
+    }
+}
+
+/// Its key on the left. On the right the pitch of every block since it was cleared, added up: so also of those before its
+/// note begins, when it's late.
+mod sums {
+    use kit::*;
+    node! {
+        id: "test_sums", name: "Sums", about: "Adds up its pitch.", takes: [notes, sound], gives: Sound,
+        settings: {}
+    }
+    pub struct State<const V: usize>(Wide<V>);
+    impl<const V: usize> Node<V> for State<V> {
+        type Settings<'a> = Settings<'a, V>;
+        fn new(_: SampleRate) -> Self {
+            State(Wide::ZERO)
+        }
+        fn run(&mut self, _: &Settings<V>, io: &mut Io<V>) {
+            self.0 += io.note.pitch.end();
+            let (left, right) = (io.note.number, self.0);
+            io.sound = [Stereo { left, right }; BLOCK];
+        }
+        fn clear(&mut self, which: Which<V>) {
+            self.0.clear(which);
+        }
+    }
+}
+
+/// Gives 1 for so many blocks. Only in the last of them does it say that it has finished, and after that nothing at all.
+mod ends {
+    use kit::*;
+    node! {
+        id: "test_ends", name: "Ends", about: "Ends by itself.", takes: [notes], gives: Sound,
+        settings: { blocks: Count(1.0..512.0) = 1.0, "How long it plays."; }
+    }
+    pub struct State<const V: usize>([u32; V]);
+    impl<const V: usize> Node<V> for State<V> {
+        type Settings<'a> = Settings<'a, V>;
+        fn new(_: SampleRate) -> Self {
+            State([0; V])
+        }
+        fn run(&mut self, set: &Settings<V>, io: &mut Io<V>) {
+            for v in 0..V {
+                self.0[v] += 1;
+                let (now, last) = (self.0[v], set.blocks.end().0[v] as u32);
+                io.will_finish.0[v] = now < last;
+                io.finished.0[v] = now == last;
+                for x in io.sound.iter_mut().filter(|_| now <= last) {
+                    (x.left.0[v], x.right.0[v]) = (1.0, 1.0);
+                }
+            }
+        }
+        fn clear(&mut self, which: Which<V>) {
+            for v in 0..V {
+                self.0[v] *= !which.0[v] as u32;
+            }
+        }
+    }
+}
+
 /// How many samples it has played since it was new or cleared on the left, and its switch on the right.
 mod count {
     use kit::*;

@@ -2,5 +2,7 @@
 //! Takes plain audio, and knows nothing of the song.
 
 mod reading;
+mod writing;
 
 pub use reading::{Kind, SoundFile, Unreadable};
+pub use writing::NewWav;
