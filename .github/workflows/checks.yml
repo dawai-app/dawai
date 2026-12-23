@@ -1,0 +1,42 @@
+# Runs dawai's own checks on GitHub, so that the Mac is free for building. What's checked is all in checks/.
+# AGENTS.md says when it's used and how it's started.
+name: checks
+on:
+  push:
+    branches: ["full/**", "nightly/**"]
+permissions:
+  contents: read
+# A new run for a branch stops the one before it.
+concurrency:
+  group: ${{ github.workflow }} ${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  check:
+    # So a run can also be stopped by a push that says so.
+    if: ${{ !startsWith(github.event.head_commit.message, 'Stop') }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: ${{ startsWith(github.ref, 'refs/heads/nightly/') && 180 || 30 }}
+    env:
+      LEVEL: ${{ startsWith(github.ref, 'refs/heads/nightly/') && 'deep' || 'full' }}
+    steps:
+      # All of it, with tags: some checks compare with main, and with the copies of it that songs came from.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      # What others wrote and we build on. Our own code is built each time.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cache/ms-playwright
+            target
+          key: built-${{ runner.arch }}-${{ hashFiles('**/Cargo.toml', 'Cargo.lock', 'app/package-lock.json') }}
+          restore-keys: built-${{ runner.arch }}-
+      # So that building counts as the first build that it is.
+      - run: rm -rf target/built target/failed
+      - run: .aaw/setup.sh
+      # The browser that the app's checks open.
+      - run: npx playwright install --with-deps chromium
+        working-directory: app
+      - run: ./check "$LEVEL"
