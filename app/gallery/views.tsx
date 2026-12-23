@@ -141,6 +141,11 @@ function make(): Song {
       { ...usual[1]!, rows: rowsOf(...names, "High tom", "Percussion", "Hand clap, big room"), clips: [kit], placed: [{ clip: kit, from: 64, beats: 8 }, { clip: more, from: 104, beats: 32 }] },
     ] };
   }
+  if (state === "boxes") { // three Notes boxes on one track. Something failed in one, and something is off in another
+    const box = (name: string): Node => ({ ...n(name), holds: true, ...(name !== "Clap" && { apart: true }) }), inside = (name: string, x: Node, state?: string): Node => ({ ...x, id: `${name}-${x.id}`, inside: name.toLowerCase(), ...(state && { state }) }), sampler = n("Sampler", s("Pitch", 0.5, "0 st")), filter = n("Filter", s("Cutoff", 0.7, "2.6 kHz"));
+    return { ...base, tracks: change(usual, { perc: { nodes: [box("Clap"), inside("Clap", sampler, "Sample missing"), inside("Clap", filter), box("Tom"), inside("Tom", sampler), inside("Tom", filter, "Off"), box("Shaker"), inside("Shaker", sampler), usual[2]!.nodes[1]!], controls: [{ ...n("Envelope", s("Decay", 0.4, "325 ms")), moves: { node: 2, setting: 0 } }] } }),
+      macros: base.macros.map((m) => (m.id === "space" ? { ...m, moves: [{ track: "perc", node: 4 }, { track: "perc", node: 5 }, { track: "perc", node: 8 }] } : m)) };
+  }
   if (state === "big") return { ...base, ...big() };
   if (state === "long") return { ...base, tracks: long(), macros: [], coming: [] };
   return base;
@@ -218,7 +223,7 @@ export function Views() {
       macro: (id, value) => (reached.current++, set)((o) => moved({ ...o, macros: o.macros.map((m) => (m.id === id ? { ...m, value } : m)) })),
       setting: (id, i, k, value, control) => trackMoved(id, (t) => { const key = control ? "controls" : "nodes"; return { [key]: t[key].map((x, a) => (a === i ? { ...x, settings: x.settings.map((v, b) => (b === k ? { ...v, value, live: undefined, text: reads(v.name, value) } : v)) } : x)) }; }),
       cancel: (id) => set((o) => ({ ...o, coming: o.coming.filter((c) => c.id !== id) })),
-      undo: (id) => set((o) => ({ ...o, happened: o.happened.map((e) => (e.id === id ? { ...e, undone: e.undone ? undefined : "You" } : e)) })),
+      undo: (id) => set((o) => ({ ...o, happened: o.happened.map((e) => (e.id === id ? { ...e, undone: e.undone ? undefined : "you" } : e)) })),
       player: (id) => set((o) => ({ ...o, players: o.players.map((p) => (p.id === id ? { ...p, running: !p.running } : p)) })),
       stopAgents: () => set((o) => ({ ...o, coming: [], players: o.players.map((p) => ({ ...p, running: false })) })),
     };

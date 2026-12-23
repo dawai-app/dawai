@@ -30,10 +30,13 @@ export function comingOf(waiting: readonly Waiting[], who: ReadonlyMap<string, P
   });
 }
 
+/** In the middle of a sentence. */
+const by = (p: Person) => (p.shape === 0 ? "you" : p.name);
+
 export function happenedOf(all: Known["happened"], who: ReadonlyMap<string, Person>, refused: ReadonlyMap<string, string>): Event[] {
-  return all.map(({ change: c, undone }) => ({
-    id: String(c.edit), who: who.get(c.who) ?? SOMEONE, text: c.called ?? c.title, when: `bar ${c.bar}`, edit: true,
-    ...(undone && { undone: (who.get(undone.who) ?? SOMEONE).name }), ...(refused.has(`undo ${c.edit}`) && { refused: refused.get(`undo ${c.edit}`) }),
+  return all.map(({ change: c, undone, together }) => ({
+    id: String(c.edit), who: who.get(c.who) ?? SOMEONE, text: together ?? c.called ?? c.title, when: `bar ${c.bar}`, edit: true,
+    ...(undone && { undone: by(who.get(undone.who) ?? SOMEONE) }), ...(refused.has(`undo ${c.edit}`) && { refused: refused.get(`undo ${c.edit}`) }),
   }));
 }
 
