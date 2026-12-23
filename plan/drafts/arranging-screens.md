@@ -148,11 +148,11 @@ The same one in an open track and below Clips and Sound.
 ## Record moves
 
 - The button says "Recording" in red. It writes from the moment you take a knob: into the line that's moving that setting, or would if it weren't off; if there's none, the launched clip's; otherwise the song's.
-- The line grows behind the playhead as you turn. Let go, and the knob stays where it is, and that's recorded too, until recording is off or playing comes round to what this turn has just written. After what was recorded, the old line carries on. A new line keeps the last recorded value.
-- **A line that was off is on again** once something is recorded into it, but it plays only when playing comes to what was recorded, or at the next jump or Play. Until then the knob and the lane still say "Automation off", and nothing snaps.
+- The line grows behind the playhead as you turn. Let go, and the knob stays where it is, and that's recorded too, until recording is off or playing comes to a place where you took that knob during this recording. A jump ends it too, or anything else that takes the setting. So an earlier sweep in the same recording isn't wiped, but if nothing loops, the line goes on growing over what was there until recording is off. dawai tells the window when it ends. After what was recorded, the old line carries on. A new line keeps the last recorded value.
+- **A line that was off is on again** once something is recorded into it, but it plays only when playing comes to a place where you took that knob, or at the next jump or Play. Until then the knob and the lane still say "Automation off", and nothing snaps.
 - If the track's open, its lane appears by itself. Nothing else on screen moves.
 - Paused, turning a knob is an ordinary edit, and it says "Press Play to record."
-- On stopping: "Recorded 3 settings, bars 17–24." [Undo] [Show it]. If some got their first line, it adds "Filter: Cutoff and Filter: Reso now follow lines for the whole song.", or "3 of them now follow lines for the whole song." With one setting: "Recorded Filter: Cutoff, bars 17–24. It now follows a line for the whole song." A recording goes into a clip only when the song has no line for that setting: "Recorded Filter: Cutoff in “Answer”, bars 1–4. It now follows the clip's line." Those bars are the clip's own.
+- On stopping: "Recorded 3 settings, bars 17–24." [Undo] [Show it]. If some got their first line, it adds "Filter: Cutoff and Filter: Reso now follow lines for the whole song.", or "3 of them now follow lines for the whole song." With one setting: "Recorded Filter: Cutoff, bars 17–24. It now follows a line for the whole song." If it went into a clip and is the clip's first line, which only happens when the song has none either: "Recorded Filter: Cutoff in “Answer”, bars 1–4. It now follows the clip's line." Those bars are the clip's own. A recording also goes into a clip whose own line is playing. Then it's only the first sentence.
 
 ## Stutter fills
 
