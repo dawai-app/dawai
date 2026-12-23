@@ -186,7 +186,14 @@ fn a_failure_says_which_line() {
         &runner,
         "const all = []; while (true) all.push(new Array(1000).fill(1))",
     ));
-    assert_eq!(all_the_memory.0, "It needed more than 16 MB of memory.");
+    // It depends on the system whether there's memory left for the engine to say it with.
+    assert!(
+        all_the_memory
+            .0
+            .ends_with("needed more than 16 MB of memory."),
+        "{}",
+        all_the_memory.0
+    );
 }
 
 /// One of the engine's own functions, which nothing interrupts, that ends by itself between the two limits.

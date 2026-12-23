@@ -264,6 +264,11 @@ fn explain(js: &Ctx, failed: Failed) -> Wrong {
         };
         return Wrong { message, line };
     }
+    // With no memory left to make an error with, the engine throws null. Nobody writes that themselves.
+    if thrown.is_null() {
+        let most = MEMORY >> 20;
+        return format!("It failed without saying why, most likely because it needed more than {most} MB of memory.").into();
+    }
     match thrown.as_string().and_then(|text| text.to_string().ok()) {
         Some(text) if !text.is_empty() => shortened(text).into(),
         _ => UNSAID.to_string().into(),

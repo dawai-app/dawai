@@ -484,9 +484,23 @@ fn a_big_song_never_stops_a_small_player() {
             3
         );
     }
-    // It still has all the memory it would have had: over 14 of its 16 MB, beside the 3 that the notes take.
-    ask.code = "function loop() { const a = []; while (a.length < 900) a.push(new Array(1000).fill(1)); return {} }".into();
-    assert_eq!(run(&runner, ask), Ok(Gave::default()));
+    // It can still take as much memory as beside a small song. How much that is depends on the system.
+    let mut takes = |song: usize| {
+        ask.to = To::Setting;
+        ask.tracks[0].1.truncate(song);
+        ask.code = "function loop() { const all = []; let n = 0; try { while (true) { all.push(new ArrayBuffer(65536)); n++ } } \
+                    catch { all.length = 0 } return n }"
+            .into();
+        match run(&runner, ask.clone()).expect("it runs").value {
+            Some(Moves::To(Setting::Number(buffers))) => buffers,
+            other => panic!("not a number: {other:?}"),
+        }
+    };
+    let (big, small) = (takes(20_000), takes(1));
+    assert!(
+        small > 100.0 && big > small * 0.95,
+        "{big} beside a big song, {small} beside a small one"
+    );
 }
 
 /// Somebody can add a second "Drums" in the middle of a performance.
