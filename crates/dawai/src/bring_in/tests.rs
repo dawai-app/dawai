@@ -298,6 +298,27 @@ fn one_thats_stopped_leaves_nothing_wherever_it_was() {
         assert_eq!(stopped.err(), Some(NotImported::Stopped), "after {most}");
         desk.is_left(&[], 0);
     }
+
+    // Only dawai's own copy ever goes: not the person's file, and not the same one if it was in the song's folder before.
+    let theirs = fs::read(&file).unwrap();
+    let whole = stops_after(u32::MAX).0.unwrap();
+    let there = desk.home.join("Song/samples").join(&whole.new.file);
+    drop(whole);
+    desk.is_left(&[], 0);
+    fs::write(&there, &theirs).unwrap();
+    for most in [all - 1, u32::MAX] {
+        drop(stops_after(most));
+        // Until everything that was let go of is done with.
+        let (tell, told) = std::sync::mpsc::channel();
+        desk.song()
+            .works()
+            .unwrap()
+            .ask(move || tell.send(()).unwrap());
+        told.recv().unwrap();
+        assert!(fs::read(&there).unwrap() == theirs, "after {most}");
+        assert_eq!(desk.memory.used(), 0);
+    }
+    assert!(fs::read(&file).unwrap() == theirs);
 }
 
 /// All of a file goes into the song's folder, also what isn't sound.
