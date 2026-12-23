@@ -4,13 +4,13 @@
 
 ## Order
 
-**1. The core.** The song format, the tools and the node kit are settled first, because everything stands on them. Meanwhile every other epic is planned and designed, so its tickets are ready.
+**1. The core.** The song format, the tools and the node kit are settled first, because everything stands on them. The other epics each say what they need from the core, then stop. They're planned once all three are in main.
 - The check command and the rule on what may depend on what.
 - The song, undo and saving. When changes land. The translator, the engine and the node kit.
 - The seven tools and the app window, connected to the core from the start.
 - Two trials: the seven tools against a set of about twelve, and a player for each of the four jobs in [agents.md](agents.md#players).
 
-**2. Everything else in [product.md](product.md), side by side.** An epic starts building as soon as the parts it needs are in place. This is where many builders help.
+**2. Everything else in [product.md](product.md), side by side.** An epic starts building as soon as the parts it needs are in main. This is where many builders help.
 
 **3. Bringing it together.** Full-size songs, long sessions, and every screen finished to the same standard.
 
@@ -29,10 +29,10 @@
 | **Awkward cases work** | A clip's automation over the arrangement's; editing an instrument under held notes; a person editing something an agent has waiting; a sampled instrument that's still loading | Tester |
 | **Easy to extend** | An agent new to the code adds an effect with a trigger input as one file | Tester |
 | **Quick** | The full check is within its limit | Tester |
-| **Music** | From 10 tries by fresh agents on fixed briefs, the owner would keep at least 7 | Owner |
+| **Music** | From 10 tries by fresh agents on [fixed briefs](music-briefs.md), the owner would keep at least 7 | Owner |
 | **Feel** | The owner wants to keep using it | Owner |
 
-The Tester tries the first five as soon as there's enough to try, and repeats them every night. Problems with the core are cheapest to fix early.
+The Tester tries the first five as soon as there's enough to try, and repeats them with every deep check. Problems with the core are cheapest to fix early.
 
 ## Tests
 
@@ -60,7 +60,7 @@ Tests can't judge tone, layout or taste. That's what the designers, the Player a
 
 ## Main risks
 
-1. **The core design is wrong somewhere, and a lot is already built on it.** The Tester pushes it to full size early. The Tester and Player can report faults straight to the owner's daily note, not only to the architect.
+1. **The core design is wrong somewhere, and a lot is already built on it.** The Tester pushes it to full size early. The Tester and Player can report faults straight to the assistant for the owner's note, not only to the architect.
 2. **It works but feels bland.** A chief designer has the final say on every screen.
 3. **The tools are harder to use than they look.** Tried in step 1.
 4. **It never quite finishes.** Only what's in product.md gets built.
