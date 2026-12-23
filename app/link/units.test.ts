@@ -1,0 +1,40 @@
+// A setting's value in words, and where its knob points: the same as crates/kit says.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { asNumber, atPlace, place, written } from "./units.ts";
+import type { SettingInfo } from "./messages.ts";
+
+type Scale = Pick<SettingInfo, "unit" | "moves" | "low" | "high" | "choices">;
+const file = new URL("../../crates/kit/units.json", import.meta.url);
+
+test("each value reads as it does in the core, and its knob points the same way", () => {
+  const all = JSON.parse(readFileSync(file, "utf8")) as (Scale & { values: { value: number; written: string; place: number }[] })[];
+  assert.equal(all.length, 12, "every unit but a recording and words, which have no number");
+  for (const { values, ...s } of all) for (const v of values) {
+    assert.equal(written(s, v.value), v.written, `${s.unit} ${v.value}`);
+    assert.ok(Math.abs(place(s, v.value) - v.place) < 2e-5, `${s.unit} ${v.value} is at ${place(s, v.value)}, not ${v.place}`);
+  }
+});
+
+const HZ: Scale = { unit: "hz", moves: "semitones", low: 20, high: 20000 }, LEVEL: Scale = { unit: "level", moves: "evenly", low: -60, high: 6 };
+const KIND: Scale = { unit: "choice", moves: "never", choices: ["Low", "Band", "High"] }, ALL: Scale[] = [HZ, LEVEL, { unit: "ms", moves: "times", low: 0.1, high: 10000 }, { unit: "ratio", moves: "times", low: 1, high: 20 }, { unit: "percent", moves: "evenly", low: 0, high: 100 }, { unit: "semitones", moves: "evenly", low: -48, high: 48 }];
+
+test("a knob gives values short enough to read, exact at its ends, and a small step always moves it", () => {
+  assert.deepEqual([atPlace(HZ, 0), atPlace(HZ, 1), atPlace(HZ, 0.5)], [20, 20000, 632]);
+  assert.deepEqual([atPlace(LEVEL, 0), atPlace(LEVEL, 1), atPlace(LEVEL, 0.8001)], [-60, 6, -7.19]);
+  for (const s of ALL) for (const way of [1, -1]) for (let at = 0.5, i = 0; i < 480; i++) {
+    const next = place(s, atPlace(s, at + 0.001 * way) as number);
+    assert.ok(way * (next - at) > 0, `${s.unit} stays at ${atPlace(s, at)}`);
+    at = next;
+    if (at <= 0 || at >= 1) break;
+  }
+});
+
+test("choices, switches and values of another sort", () => {
+  assert.deepEqual([0, 0.4, 0.8, 1].map((at) => atPlace(KIND, at)), ["Low", "Band", "High", "High"]);
+  assert.deepEqual([asNumber(KIND, "High"), asNumber(KIND, "Gone")], [2, undefined]);
+  const on: Scale = { unit: "switch", moves: "never" };
+  assert.deepEqual([atPlace(on, 0.2), atPlace(on, 0.9), asNumber(on, true), written(on, 1)], [false, true, 1, "on"]);
+  assert.deepEqual([asNumber({ unit: "beats", moves: "times" }, { ticks: 320 }), asNumber(HZ, { whole: 3 }), asNumber(HZ, { id: "a4" })], [1 / 3, 3, undefined]);
+});
