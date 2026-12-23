@@ -362,3 +362,29 @@ fn main_is_the_final_mix_until_something_else_is_called_that() {
     let node = made.node(Id::MAIN, "filter", "Main");
     assert_eq!(found(made, "master/main"), node);
 }
+
+/// `song` finds free names too, for whoever puts an edit together there. Both have to give the same one.
+#[test]
+fn a_free_name_is_the_same_wherever_its_asked_for() {
+    let song = small();
+    let records = song.made.song().records();
+    let names = Names::new(records);
+    let mut taken = 0;
+    for (id, _) in records.of(Kind::Track) {
+        for (_, record) in records.iter() {
+            let Some(name) = record.get("name").and_then(|name| name.text()) else {
+                continue;
+            };
+            for name in [name.to_string(), name.to_uppercase(), format!(" {name}")] {
+                let free = names.free(id, &name);
+                taken += usize::from(free != name);
+                assert_eq!(records.free_name(id, &name), free, "{name} on {id}");
+            }
+        }
+        assert_eq!(
+            records.free_name(id, "Quite new"),
+            names.free(id, "Quite new")
+        );
+    }
+    assert!(taken > 10, "{taken}");
+}

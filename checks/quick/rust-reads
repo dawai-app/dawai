@@ -14,7 +14,7 @@ if read.returncode:
 packages = json.loads(read.stdout)["packages"]
 named = {p["manifest_path"]: p["name"] for p in packages}
 uses = {os.path.relpath(Path(p["manifest_path"]).parent): {os.path.relpath(d["path"]) for d in p["dependencies"] if d.get("path")} for p in packages}
-while any(more := {folder: set().union(*(uses.get(used, set()) for used in its)) - its for folder, its in uses.items()}.values()):
+while any((more := {folder: set().union(*(uses.get(used, set()) for used in its)) - its for folder, its in uses.items()}).values()):
     for folder in uses:
         uses[folder] |= more[folder]
 build = subprocess.run(["cargo", "test", "--quiet", "--locked", "--workspace", "--no-run", "--message-format=json"], stdout=subprocess.PIPE, text=True)
