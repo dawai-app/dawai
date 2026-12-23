@@ -98,10 +98,17 @@ impl Bars {
             return Err(Refusal::new(wrong, "Write bar|beat, both from 1: 2|3.5"));
         };
         let at = self.map.ticks_at_bar_beat(BarBeat { bar, beat });
-        at.map_err(|e| {
+        let at = at.map_err(|e| {
             let wrong = e.to_string();
             Refusal::new(wrong.trim_end_matches('.'), "Write bar|beat, both from 1")
-        })
+        })?;
+        match at.0 <= song::LONGEST {
+            true => Ok(at),
+            false => {
+                let wrong = format!("\"{}\" is further than a song can go", text.trim());
+                Err(Refusal::new(wrong, "Use an earlier bar"))
+            }
+        }
     }
 
     fn beat_length(&self) -> i64 {
@@ -144,10 +151,17 @@ impl Bars {
             let ticks = count * (beats * self.beat_length()) as f64;
             Ticks(ticks.round() as i64)
         });
-        ticks.filter(|ticks| ticks.0 > 0).ok_or_else(|| {
+        let ticks = ticks.filter(|ticks| ticks.0 > 0).ok_or_else(|| {
             let wrong = format!("\"{}\" isn't a length", text.trim());
             Refusal::new(wrong, "Write it as 4 bars, 2 beats or 1/3")
-        })
+        })?;
+        match ticks.0 <= song::LONGEST {
+            true => Ok(ticks),
+            false => {
+                let wrong = format!("\"{}\" is longer than a song can be", text.trim());
+                Err(Refusal::new(wrong, "Use a shorter length"))
+            }
+        }
     }
 
     /// `17-24` or `17`, as the time from the start of the first to the end of the last.
