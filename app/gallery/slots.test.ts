@@ -151,6 +151,8 @@ test("Song: clicking a lane selects its track, double-clicking a clip opens it t
   assert.equal(await muted("Kick"), "true");
   assert.equal(await page.locator("[aria-current=true]").textContent(), "Kick");
   await page.keyboard.press("m");
+  // What scrolls under the ruler is hidden by it, also the mark, 10 pixels left of the header.
+  assert.ok((await page.locator(".ruler").boundingBox())!.x <= (await track("Kick").locator(".head").boundingBox())!.x - 10);
   const place = await page.locator(".position").textContent(), closed = await head();
   await lane.dblclick({ position: { x: 100, y: 30 } });
   await page.locator(".song-track.open").waitFor();
