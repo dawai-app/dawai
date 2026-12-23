@@ -1,0 +1,21 @@
+# Run with NODE=drive.
+ROOT='/work/sound-rows'; FILE='crates/nodes/src/all/drive.rs'; TEST=['-p','nodes','--lib','--','drive::','every_node::']
+F=[('nothing planted',[]),
+('the sound as it came is not held back',[('self.came.between(Wide::all(LATE))','self.came.ago(0)')]),
+('half a sample too early',[('self.came.between(Wide::all(LATE))','self.came.between(Wide::all(1.0))')]),
+('amount once in a block',[('let amount = set.amount.at(i);','let amount = set.amount.at(0);')]),
+('shapes change at once',[('.max(-turn).min(turn)','.max(-1.0).min(1.0)')]),
+('crush starts at once',[('let part = (amount / CRUSH_FROM).min(1.0);','let part = (amount / CRUSH_FROM + 1.0).min(1.0);')]),
+('crush counts samples',[('(OFTEN / self.rate.0)','(OFTEN / 48_000.0)')]),
+('crush only takes it less often',[('let step = (amount * 2.0).from_db() * FINEST;','let step = (amount * 0.0).from_db() * FINEST;')]),
+('crush only on whole samples',[('let ago = now.pick(self.turn / each, 0.0);','let ago = now.pick(self.turn / each * 0.0, 0.0);')]),
+('tone never opens all the way',[('let shut = shut(i);','let shut = shut(i) * 0.0 + 1.0;'),('let filters = (shut(0) + shut(BLOCK - 1)).above(0.0);','let filters = (shut(0) + shut(BLOCK - 1)).above(-1.0);')]),
+('tone comes in at once',[('let shut = shut(i);','let shut = shut(i).above(0.0).pick(1.0, 0.0);')]),
+('level before the bending',[('self.clip.hard(pushed)','self.clip.hard(pushed) * 1.01')]),
+('shapes are not evened out',[('bent = bent * (1.0 / all);','bent = bent * (1.0 / all).max(1.0).min(1.0);')]),
+('a used voice keeps its shape',[('        for heard in &mut self.heard {\n            heard.clear(which);\n        }\n','')]),
+('a used voice keeps the last sample',[('        self.came.clear(which);\n','')]),
+('a used voice keeps the crusher',[('        self.crush.clear(which);\n        self.filter.clear(which);','        self.filter.clear(which);')]),
+('clipping is not cleared while unused',[('        self.clip.clear(not(clips));\n','')]),
+('one voice hears the shapes of others',[('let new = any.below(1e-6);','let new = Which([any.below(1e-6).any(); V]);')]),
+]

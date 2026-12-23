@@ -1,0 +1,21 @@
+# Run with NODE=room.
+ROOT='/work/sound-rows'; FILE='crates/nodes/src/all/room.rs'; TEST=['-p','nodes','--lib','--','room::','every_node::']
+F=[('nothing planted',[]),
+('the old end of the wait fade',[('                self.from = self.part.below(1.0).pick(self.from, self.to);\n','')]),
+('size slides',[('            if self.turned.0[v] >= 1.0 {','            for j in 0..8 {\n                let s = &mut self.scale[j].0[v];\n                *s += (want - *s) * 0.1;\n                self.next[j].0[v] = *s;\n            }\n            if V > 0 {\n                continue;\n            }\n            if self.turned.0[v] >= 1.0 {')]),
+('equal lengths',[('[61.3, 68.9, 76.1, 84.7, 93.7, 103.9, 113.3, 127.1]','[90.7; 8]')]),
+('no sway',[('const SWAY_MS: f32 = 0.333;','const SWAY_MS: f32 = 0.0;')]),
+('a pair sways together',[(' / 8.0 + (j % 2) as f32 / 2.0;',' / 8.0;')]),
+('lines heard after they are turned down',[('heard = heard + signs(end, j & 1, j & 2);','heard = heard + signs(ends[j], j & 1, j & 2);')]),
+('the spreads do not shorten',[('*spread = fades.from_db().min(SPREAD);','*spread = fades.from_db().max(SPREAD).min(SPREAD);')]),
+('it grows a little',[('line.push(turned * 0.25 +','line.push(turned * 0.26 +')]),
+('louder than the sound that came',[('(1.0 - kept).map(f32::sqrt) * LOUDNESS','(1.0 - kept).map(f32::sqrt)')]),
+('as loud whatever is kept',[('(1.0 - kept).map(f32::sqrt) * LOUDNESS','(1.0 - kept * 0.0) * LOUDNESS')]),
+('highs last as long as the rest',[('(fades * DULLER).from_db()','(fades * DULLER * 0.25).from_db()')]),
+('each line turned down as if equally long',[('let fades = scale * LINES_MS[j] /','let fades = scale * 90.7 /')]),
+('the same on both sides',[('if side * j % 2 == 1 { -much }','if side * j % 2 == 9 { -much }'),('signs(end, j & 1, j & 2)','signs(end, j & 1, j & 1)'),('signs(x, j & 1, j & 4)','signs(x, j & 1, j & 1)')]),
+('wait jumps',[('moves.pick(0.0, 1.0)','moves.pick(1.0, 1.0)')]),
+('a line jumps to its new length',[('self.turned.0[v] = step;\n                starts','self.turned.0[v] = 1.0;\n                starts')]),
+('clear leaves the lines',[('            self.lines[j].clear(which);\n','')]),
+('mix goes straight',[('now.room = turn.sin();','now.room = turn / (PI / 2.0);')]),
+]
