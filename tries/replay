@@ -111,11 +111,11 @@ def main(packed, song, printed, folder):
             try:
                 was = json.loads(line_read)
                 line = was.pop("line")
-            except (ValueError, KeyError):
+            except (ValueError, KeyError, TypeError, AttributeError):
                 was = line = None
-            if not was or dawai.short(json.dumps(was)) != line:
+            if not was or set(was) != {"tool", "fields", "code", "said"} or dawai.short(json.dumps(was)) != line:
                 wrong += 1
-                print(f"Call {number} wasn't copied right, so it wasn't made: {line_read[:200]!r}")
+                print(f"Call {number} isn't as `copy` writes it, so it wasn't made: {line_read[:200]!r}")
                 continue
             if was["tool"] not in tools or type(was["fields"]) is not dict:
                 wrong += was["code"] != 1  # an agent may have guessed at a tool, and been refused
