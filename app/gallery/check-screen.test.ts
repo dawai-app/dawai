@@ -72,7 +72,7 @@ test("a part that's switched off needn't be reached, but has to be readable", as
 test("text that only holds the keyboard's place needn't be reached, but a button can't call itself that", async () => {
   assert.equal(await says(`<div tabindex="-1" data-read style="height: 30px">Three steps</div>`), "");
   assert.match(await says(`<div tabindex="-1" data-read role="button">Press</div>`), /^Tab never reaches: <div/);
-  assert.match(await says(`<div tabindex="-1">Three steps</div>`), /^Tab never reaches: <div/);
+  assert.match(await says(`<div tabindex="-1" style="height: 30px">Three steps</div>`), /^Tab never reaches: <div/);
 });
 
 test("what names a key that does the same as pressing it is tried with that key", async () => {
