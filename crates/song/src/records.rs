@@ -1,5 +1,6 @@
+use crate::lookup::{setting, settled};
 use crate::places::{Places, place, placed_by};
-use crate::sentence::{Before, Sides};
+use crate::sentence::{Before, Sides, full_name};
 use crate::value::{Field, rounded};
 use crate::{Hold, Id, Kind, Nodes, Part, Refusal, Value, Why, lookup, rules};
 use std::borrow::Cow;
@@ -535,11 +536,34 @@ impl Records {
         let facts = draft.facts;
         match result.and_then(|()| fits(self, &facts)) {
             Ok(()) => Ok(facts),
-            Err(refusal) => {
+            Err(mut refusal) => {
+                let field = refusal.field.clone();
+                let name = |records: &Records| {
+                    let id = refusal.id?;
+                    full_name(records, &[], id, field.as_deref())
+                };
+                // Something new is only there until it's put back. Anything else goes by the name it still has.
+                // Where a thing is decides its name, and one that's inside itself is nowhere.
+                let can_be_named = facts.iter().all(|fact| self.is_somewhere(fact.id()));
+                let new = can_be_named.then(|| name(self)).flatten();
                 self.put_back(facts);
+                refusal.name = name(self).or(new);
                 Err(refusal)
             }
         }
+    }
+
+    /// Whether going up from here, from what holds it to what holds that, comes to an end. In a song it always does, but
+    /// not in the middle of an edit that will be refused for it.
+    fn is_somewhere(&self, mut id: Id) -> bool {
+        let mut passed = HashSet::new();
+        while let Some(owner) = self.get(id).and_then(Record::owner) {
+            if !passed.insert(id) {
+                return false;
+            }
+            id = owner;
+        }
+        true
     }
 
     fn put_back(&mut self, facts: Vec<Fact>) {
@@ -693,6 +717,14 @@ impl Draft<'_> {
             let value = self.tidy(id, field, value);
             record.put(field, Some(value));
         }
+        // Only now is it all there: what a point's value may be hangs on its curve.
+        let whole = record.fields().filter_map(|(field, value)| {
+            let number = self.as_number(id, &record, field, value)?;
+            Some((field, self.tidy(id, field, number)))
+        });
+        for (field, number) in whole.collect::<Vec<_>>() {
+            record.put(field, Some(number));
+        }
         self.put(Fact::Made(id, record))
     }
 
@@ -706,7 +738,10 @@ impl Draft<'_> {
             None => rules::field(self.records, id, record, name)?,
         };
         let was = record.at(field).cloned();
-        let now = to.map(|value| self.tidy(id, field, value));
+        let now = to.map(|value| {
+            let number = self.as_number(id, record, field, &value);
+            self.tidy(id, field, number.unwrap_or(value))
+        });
         if was == now {
             return Ok(());
         }
@@ -774,6 +809,21 @@ impl Draft<'_> {
                 .why(Why::NotThere)
         };
         self.records.get(id).ok_or_else(missing)
+    }
+
+    /// A whole number, where a number goes, is that number. Many programs write 800.0 as 800.
+    fn as_number(&self, id: Id, record: &Record, field: Field, value: &Value) -> Option<Value> {
+        let Value::Whole(n) = value else { return None };
+        let kind = id.kind();
+        let hold = match field.setting {
+            true => setting(self.records, kind, record, field.name)?.holds,
+            false => kind.info().field(field.name)?.holds,
+        };
+        let takes = matches!(
+            settled(self.records, record, hold)?,
+            Hold::Number { .. } | Hold::Order
+        );
+        takes.then_some(Value::Number(*n as f64))
     }
 
     /// Rounds what the format says is rounded. An order isn't.

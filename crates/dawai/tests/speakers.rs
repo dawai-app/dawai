@@ -273,7 +273,10 @@ fn the_songs_thread_wakes_by_itself_while_it_plays() {
     let device = Pretend::with(1, RATE);
     device.world().settles = true;
     let moves = speakers(&device, LOUD);
-    let owner = Owner::start(|| OpenSong::new(test_song(1).unwrap(), moves)).unwrap();
+    let owner = Owner::start(dawai::windows("run".into()), || {
+        OpenSong::new(test_song(1).unwrap(), moves)
+    })
+    .unwrap();
     ask(&device, 24_000);
     owner.ask(OpenSong::play_aloud).unwrap().unwrap();
     assert!(!silent(&ask(&device, 5_000)));
@@ -317,4 +320,23 @@ fn whoever_starts_it_is_told_if_nothing_can_be_heard() {
         .unwrap();
     assert!(none.contains("no speakers"), "{none}");
     assert_eq!(Moves::Steps.silent_because(), None);
+}
+
+/// Nothing looks at the song any more, but what plays goes on until dawai stops.
+#[test]
+fn the_music_goes_on_after_a_fault_on_the_songs_thread() {
+    let device = Pretend::with(1, RATE);
+    device.world().settles = true;
+    let moves = speakers(&device, LOUD);
+    let make = || OpenSong::new(test_song(1).unwrap(), moves);
+    let owner = Owner::start(dawai::windows("run".into()), make).unwrap();
+    owner.ask(OpenSong::play_aloud).unwrap().unwrap();
+    ask(&device, 12_000);
+    assert!(
+        owner
+            .ask(|_| -> () { panic!("a fault, for a test") })
+            .is_err()
+    );
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(!silent(&ask(&device, 5_000)));
 }

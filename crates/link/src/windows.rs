@@ -1,0 +1,413 @@
+//! What's known of each window. It's all on the thread that has the song, so everything has one order.
+//!
+//! Whatever is done to the song, by anyone, [`Windows::look`] comes after it. It finds what's new by itself, so nobody has
+//! to say what they changed. The answer to a request goes inside the change it made, and anything else that's new comes
+//! before the answer.
+use crate::line::Text;
+use crate::messages::{self, Answer, Now};
+use crate::steps::{self, MadeUp};
+use crate::{Dawai, Heard, Line};
+use serde_json::{Map, Value as Json};
+use song::{By, Who};
+use stage::Ask;
+use std::collections::VecDeque;
+use std::sync::Arc;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use time::Ticks;
+
+/// How many of its last answers are kept for a window that comes back.
+const ANSWERS: usize = 100;
+/// How many windows that are gone are remembered, for when they come back.
+const GONE: usize = 20;
+
+/// What can be asked for.
+const TAKES: [&str; 6] = ["edit", "undo", "cancel", "play", "pause", "jump"];
+
+/// Where the song is heard, and what's true of that.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Playback {
+    pub is_playing: bool,
+    /// Goes up with every play, pause and jump, whoever does it.
+    pub turn: u64,
+    pub at: Ticks,
+    pub running: Ticks,
+    /// Something was changed that's only heard from the next Play.
+    pub unheard: bool,
+}
+
+pub struct Windows {
+    /// New each time dawai starts.
+    run: String,
+    /// Who the edits of these windows are by.
+    you: Who,
+    nodes: Arc<Vec<u8>>,
+    /// The newest change that every window has been told.
+    number: u64,
+    playback: Playback,
+    now: Now,
+    /// The last whole song that was made, and the change it was made after.
+    whole: Option<(u64, Now, Arc<Vec<u8>>)>,
+    windows: Vec<Window>,
+    /// Those for what can be dropped, each with the number of its line.
+    places: Vec<(u64, Line)>,
+    names: u64,
+}
+
+struct Window {
+    name: String,
+    /// The connection it has now. What still comes from an older one doesn't count.
+    line: u64,
+    to: Option<Line>,
+    /// The last request that got here.
+    until: u64,
+    answers: VecDeque<Answer>,
+}
+
+impl Window {
+    /// Whether every answer after this one is still here.
+    fn has_since(&self, answered: u64) -> bool {
+        let oldest = self.answers.front().map_or(self.until + 1, |a| a.ask);
+        answered >= self.until || oldest <= answered + 1
+    }
+}
+
+impl Windows {
+    /// `you` is the id of the person at this Mac. `nodes` is from [`node_list`](crate::node_list).
+    pub fn new(run: String, you: &str, nodes: Vec<u8>) -> Windows {
+        Windows {
+            run,
+            you: Who::new(you),
+            nodes: Arc::new(nodes),
+            number: 0,
+            playback: Playback::default(),
+            now: Now::default(),
+            whole: None,
+            windows: vec![],
+            places: vec![],
+            names: 0,
+        }
+    }
+
+    pub fn heard(&mut self, heard: Heard, dawai: &mut impl Dawai) {
+        match heard {
+            Heard::Came { line, to, hello } => {
+                self.look(dawai);
+                self.came(line, to, &hello, dawai);
+            }
+            Heard::Asked { line, ask } => {
+                let window = self.windows.iter().position(|w| w.line == line);
+                if let Some(window) = window {
+                    self.asked(window, ask, dawai);
+                }
+            }
+            heard => self.any_time(heard),
+        }
+    }
+
+    /// What needs no song.
+    fn any_time(&mut self, heard: Heard) {
+        match heard {
+            Heard::CameForPlaces { line, to, window } => {
+                match self.windows.iter().any(|w| w.name == window) {
+                    true => self.places.push((line, to)),
+                    false => to.cut(),
+                }
+            }
+            Heard::Gone { line } => {
+                self.places.retain(|(number, _)| *number != line);
+                if let Some(at) = self.windows.iter().position(|w| w.line == line) {
+                    // The one that went last is remembered longest.
+                    let mut window = self.windows.remove(at);
+                    window.to = None;
+                    self.windows.push(window);
+                }
+                let gone = self.windows.iter().filter(|w| w.to.is_none()).count();
+                if gone > GONE
+                    && let Some(oldest) = self.windows.iter().position(|w| w.to.is_none())
+                {
+                    self.windows.remove(oldest);
+                }
+            }
+            Heard::Came { .. } | Heard::Asked { .. } => {}
+        }
+    }
+
+    /// Says hello. Gives the window, and the last answer it had if it's one we know.
+    fn hello(&mut self, line: u64, to: &Line, hello: &Map<String, Json>) -> (usize, u64) {
+        let back = hello.get("back").filter(|back| back["run"] == *self.run);
+        let known = back.and_then(|back| {
+            let answered = back["answered"].as_u64()?;
+            let mut all = self.windows.iter();
+            Some((all.position(|w| back["window"] == *w.name)?, answered))
+        });
+        if let Some((window, _)) = known
+            && let Some(old) = self.windows[window].to.take()
+        {
+            // Nothing more is taken from it, so what we say about its last request stays true.
+            old.cut();
+            self.windows[window].line = 0;
+        }
+        let known = known.filter(|(window, answered)| self.windows[*window].has_since(*answered));
+        let (window, answered) = known.unwrap_or_else(|| {
+            self.names += 1;
+            self.windows.push(Window {
+                name: format!("w{}", self.names),
+                line,
+                to: None,
+                until: 0,
+                answers: VecDeque::new(),
+            });
+            (self.windows.len() - 1, 0)
+        });
+        let it = &mut self.windows[window];
+        (it.line, it.to) = (line, Some(to.clone()));
+        let until = known.map(|_| it.until);
+        let hello = messages::hello(&self.run, &it.name, self.you.id(), &TAKES, until);
+        to.begin(Text::new(hello.into()));
+        (window, answered)
+    }
+
+    fn came(&mut self, line: u64, to: Line, hello: &Map<String, Json>, dawai: &impl Dawai) {
+        let (window, answered) = self.hello(line, &to, hello);
+        to.begin(Text::new(self.nodes.clone()));
+        self.say_whole(window, answered + 1, dawai);
+    }
+
+    /// Everything as it is now, with the answers from this request on.
+    fn say_whole(&mut self, window: usize, first: u64, dawai: &impl Dawai) {
+        // Where it is while it plays has gone on since the last time it was said.
+        self.now.playback = messages::playback(&dawai.playback());
+        let song = dawai.stage().song();
+        let made = self
+            .whole
+            .take()
+            .filter(|(number, now, _)| *number == self.number && *now == self.now);
+        let shared = match made {
+            Some((_, _, shared)) => shared,
+            None => Arc::new(messages::whole(self.number, song, &self.now)),
+        };
+        self.whole = Some((self.number, self.now.clone(), shared.clone()));
+        let window = &self.windows[window];
+        let missed = || window.answers.iter().filter(|a| a.ask >= first);
+        let text = Text::new(shared).ending(messages::whole_ends(missed()));
+        if let Some(to) = &window.to {
+            to.whole(text.answering(missed().next().map(|a| a.ask)));
+        }
+    }
+
+    /// Looks at what's new, and tells every window. Comes after everything that's done.
+    pub fn look(&mut self, dawai: &impl Dawai) {
+        self.tell(dawai, None);
+    }
+
+    /// `answer`: to a request that has just been carried out, and which window asked.
+    fn tell(&mut self, dawai: &impl Dawai, answer: Option<(usize, &Answer)>) {
+        let stage = dawai.stage();
+        let playback = dawai.playback();
+        let has_changed = stage.song().since(self.number).next().is_some();
+        let mut now = Now {
+            people: messages::people(dawai.people()),
+            waiting: messages::waiting(&stage.waiting()),
+            ..self.now.clone()
+        };
+        now.saving = messages::saving();
+        if has_changed || now.next.is_null() {
+            now.next = messages::next(stage.song().next_undo(&self.you));
+        }
+        // While it plays, where it is changes all the time. That goes over the other connection.
+        let same = Playback {
+            at: playback.at,
+            running: playback.running,
+            ..self.playback
+        } == playback;
+        if !same {
+            now.playback = messages::playback(&playback);
+        }
+        self.playback = playback;
+
+        // Everything else that a request caused comes before its answer, which can be inside a change.
+        let mut all = vec![];
+        let new = now.since(&self.now);
+        all.extend(new.into_iter().map(|text| (None, Text::new(text.into()))));
+        self.now = now;
+        for change in stage.song().since(self.number) {
+            let text = messages::change(self.number, change);
+            all.push((Some(change.number), Text::new(text.into())));
+            self.number = change.number;
+        }
+        let mut behind = vec![];
+        for (n, window) in self.windows.iter().enumerate() {
+            let Some(to) = &window.to else { continue };
+            let mut answer = answer.filter(|(asked, _)| *asked == n).map(|(_, a)| a);
+            let mut fits = Ok(());
+            for (number, text) in &all {
+                let text = match number {
+                    None => text.clone(),
+                    Some(_) => {
+                        let inside = answer.take_if(|a| a.number == *number);
+                        let end = messages::change_ends(inside);
+                        text.clone().ending(end).answering(inside.map(|a| a.ask))
+                    }
+                };
+                fits = fits.and(to.say(text));
+            }
+            if let Some(answer) = answer {
+                let text = Text::new(answer.text().into()).answering(Some(answer.ask));
+                fits = fits.and(to.say(text));
+            }
+            if fits.is_err() {
+                behind.push(n);
+            }
+        }
+        for window in behind {
+            self.start_again(window, dawai);
+        }
+    }
+
+    /// It's too far behind to be told each thing, so it gets the whole song instead.
+    fn start_again(&mut self, window: usize, dawai: &impl Dawai) {
+        let it = &self.windows[window];
+        let Some(to) = &it.to else { return };
+        let missed = to.forget().unwrap_or(it.until + 1);
+        if it.has_since(missed.saturating_sub(1)) {
+            self.say_whole(window, missed, dawai);
+        } else {
+            to.cut(); // it comes back, and is then told that some answers are lost
+        }
+    }
+
+    fn asked(&mut self, window: usize, ask: Map<String, Json>, dawai: &mut impl Dawai) {
+        let Some(number) = ask.get("ask").and_then(Json::as_u64) else {
+            // It can't be answered, and no window of ours does this.
+            return self.windows[window].to.iter().for_each(Line::cut);
+        };
+        let answer = self.carry_out(window, number, ask, dawai);
+        self.keep(window, &answer);
+        self.tell(dawai, Some((window, &answer)));
+    }
+
+    fn keep(&mut self, window: usize, answer: &Answer) {
+        let window = &mut self.windows[window];
+        window.until = answer.ask;
+        window.answers.push_back(answer.clone());
+        if window.answers.len() > ANSWERS {
+            window.answers.pop_front();
+        }
+    }
+
+    fn carry_out(
+        &self,
+        window: usize,
+        number: u64,
+        mut ask: Map<String, Json>,
+        dawai: &mut impl Dawai,
+    ) -> Answer {
+        let nothing_new = MadeUp::new();
+        let plain = |went: Result<(), String>| match went {
+            Ok(()) => Answer::done(number, None, &nothing_new),
+            Err(why) => Answer::cannot(number, &why),
+        };
+        let which = ask.get("number").and_then(Json::as_u64);
+        let by = self.by(dawai);
+        let what = ask.get("is").and_then(Json::as_str).unwrap_or_default();
+        match (what, which) {
+            ("edit", _) => {
+                let Some(Json::Array(steps)) = ask.remove("steps") else {
+                    return Answer::cannot(number, "an edit needs its steps");
+                };
+                let (steps, new) = match steps::read(steps, |kind| dawai.new_id(kind)) {
+                    Ok(read) => read,
+                    Err(wrong) => return Answer::wrong(number, &wrong),
+                };
+                let mut asks = Ask::person(by);
+                if let Some(group) = ask.get("group").and_then(Json::as_str) {
+                    // Two windows can call theirs the same.
+                    asks = asks.in_group(&format!("{} {group}", self.windows[window].name));
+                }
+                match dawai.edit(steps, asks) {
+                    Ok(asked) => Answer::done(number, asked.map(|a| a.number), &new),
+                    Err(refused) => Answer::refused(number, &refused, &new),
+                }
+            }
+            ("undo", Some(which)) => match dawai.undo(which, Ask::person(by)) {
+                Ok(asked) => Answer::done(number, Some(asked.number), &nothing_new),
+                Err(refused) => Answer::refused(number, &refused, &nothing_new),
+            },
+            ("cancel", Some(which)) => match dawai.cancel(which, by) {
+                Ok(cancelled) => Answer::done(number, cancelled.undo, &nothing_new),
+                Err(refused) => Answer::refused(number, &refused, &nothing_new),
+            },
+            ("undo" | "cancel", None) => {
+                Answer::cannot(number, "it doesn't say the number of a change")
+            }
+            ("play", _) => plain(dawai.play()),
+            ("pause", _) => plain(dawai.pause()),
+            ("jump", _) => match ask.get("at").and_then(Json::as_f64) {
+                Some(at) => plain(dawai.jump(Ticks::from_quarters(at))),
+                None => Answer::cannot(number, "it doesn't say where to"),
+            },
+            (what, _) => {
+                let why = format!("this dawai doesn't know how to do \"{what}\"");
+                Answer::cannot(number, &why)
+            }
+        }
+    }
+
+    fn by(&self, dawai: &impl Dawai) -> By {
+        let since = SystemTime::now().duration_since(UNIX_EPOCH);
+        let date = since.map_or(0, |since| since.as_millis() as i64);
+        let bar = dawai.stage().time_map().bar_beat(dawai.playback().at).bar;
+        By::new(&self.you, date, bar)
+    }
+
+    /// The song's thread has stopped because of a fault, and nothing more can be done to the song. Every window is told.
+    pub fn fault(&self, wrong: &str, fix: &str) {
+        let text = Text::new(messages::fault(wrong, fix).into());
+        for to in self.windows.iter().filter_map(|window| window.to.as_ref()) {
+            let _ = to.say(text.clone());
+        }
+    }
+
+    /// What windows say after that. The same reason answers everything.
+    pub fn heard_after_fault(&mut self, heard: Heard, wrong: &str, fix: &str) {
+        match heard {
+            Heard::Came { line, to, hello } => {
+                self.hello(line, &to, &hello);
+                to.begin(Text::new(messages::fault(wrong, fix).into()));
+            }
+            Heard::Asked { line, ask } => {
+                let window = self.windows.iter().position(|w| w.line == line);
+                let number = ask.get("ask").and_then(Json::as_u64);
+                if let (Some(window), Some(number)) = (window, number) {
+                    let (wrong, fix) = (wrong.to_string(), fix.to_string());
+                    let why = stage::Refused::Stage { wrong, fix };
+                    let answer = Answer::refused(number, &why, &MadeUp::new());
+                    self.keep(window, &answer);
+                    if let Some(to) = &self.windows[window].to {
+                        let _ = to.say(Text::new(answer.text().into()));
+                    }
+                }
+            }
+            heard => self.any_time(heard),
+        }
+    }
+
+    /// dawai is about to stop, on purpose. Tells every window and waits until they have it, but not for long.
+    pub fn stop(&mut self, within: Duration) {
+        let lines: Vec<Line> = self
+            .windows
+            .iter_mut()
+            .filter_map(|w| w.to.take())
+            .collect();
+        let text = Text::new(messages::stopping().into());
+        for to in &lines {
+            let _ = to.say(text.clone());
+            to.end();
+        }
+        let until = std::time::Instant::now() + within;
+        for to in lines {
+            to.is_over(until.saturating_duration_since(std::time::Instant::now()));
+        }
+        self.places.drain(..).for_each(|(_, to)| to.cut());
+    }
+}

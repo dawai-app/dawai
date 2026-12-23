@@ -1,0 +1,29 @@
+{
+  "is": "waiting",
+  "waiting": [
+    {
+      "number": 412,
+      "who": "a2",
+      "title": "added 3 notes to Bass/Answer",
+      "tracks": ["t10"],
+      "cue": false,
+      "asked": "4 bars",
+      "lands": {"at": 96, "running": 136.5},
+      "held": false,
+      "needs": [],
+      "loading": []
+    },
+    {
+      "number": 413,
+      "who": "a2",
+      "title": "added Rain to Bass",
+      "tracks": ["t10"],
+      "cue": false,
+      "asked": "bar",
+      "held": true,
+      "needs": [412],
+      "loading": ["9f3a.wav"],
+      "makes": ["c61"]
+    }
+  ]
+}
