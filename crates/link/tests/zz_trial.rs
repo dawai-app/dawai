@@ -64,18 +64,18 @@ fn b_second_song() {
 }
 
 #[test]
-fn c_far_jump() {
-    for at in [1e7, 1e12, 1e18, 1e300] {
-        let desk = Desk::new();
-        let mut window = desk.window();
-        window.greet(SECRET, None);
-        window.asks(json!({"is": "play"}));
-        window.asks(json!({"is": "jump", "at": at}));
-        let went = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            desk.does(|d| drop(d.stage.play_to(48_000)));
-        }));
-        println!("JUMP {at}: went on {}, lives {}", went.is_ok(), lives(&desk));
+fn c_boxes_in_each_other() {
+    let desk = Desk::new();
+    let mut window = desk.window();
+    window.greet(SECRET, None);
+    let node = |id: &str, within: &str| json!({"make": {"id": id, "kind": "node", "in": within, "is": "crate", "name": id, "on": true}});
+    for bad in ["?a", "?c"] {
+        let steps = json!([node("?a", "?b"), node("?b", "?a"), node("?c", "?a"), {"set": bad, "field": "bogus", "now": 1}]);
+        println!("BOXES {:?}", answer(&mut window, edit(steps)));
     }
+    let long = "x".repeat(3_000_000);
+    let steps = json!([{"make": {"id": "?t", "kind": "track", "name": long, "colour": 1, "order": 1}}]);
+    println!("LONG NAME {:?} bytes come back", answer(&mut window, edit(steps)).map(|a| a.to_string().len()));
 }
 
 /// Random edits of right and wrong parts. Prints each request that ends the song's thread.
@@ -136,7 +136,12 @@ fn d_random() {
                 };
                 steps.push(step);
             }
-            let ask = window.asks(edit(json!(steps)));
+            let number = dice.whole(0, 70);
+            let ask = window.asks(match dice.whole(1, 10) {
+                1 | 2 => json!({"is": "undo", "number": number}),
+                3 => json!({"is": "cancel", "number": number}),
+                _ => edit(json!(steps)),
+            });
             if !lives(&desk) {
                 dead += 1;
                 println!("DEAD seed {seed}: {}", json!(steps));
