@@ -63,17 +63,29 @@ fn never_more_than_a_tenth_of_a_db_over_between_samples_either() {
     }
 }
 
-/// A note on a node by itself, block by block: `change` may change what each one is given.
+/// A note on a node by itself, block by block: `each` may change what a block is given.
 fn blocks(
     id: &str,
     count: usize,
+    each: impl FnMut(usize, &mut Io<1>, &mut Vec<Cell<'static>>),
+) -> Vec<f32> {
+    blocks_set(id, count, None, each)
+}
+
+/// The same, with the first setting changed to something else from a block on.
+fn blocks_set(
+    id: &str,
+    count: usize,
+    first: Option<(usize, f32)>,
     mut each: impl FnMut(usize, &mut Io<1>, &mut Vec<Cell<'static>>),
 ) -> Vec<f32> {
     let def = find(id).unwrap();
     let mut runner = (def.one)(SampleRate(48_000.0));
-    let given: Vec<_> = (def.settings.iter())
-        .map(|s| Given::still(s.gets(Wide([s.start]))))
-        .collect();
+    let start = |s: &kit::describe::Setting| {
+        let set = def.test_with.iter().find(|set| set.0 == s.id);
+        Given::still(s.gets(Wide([set.map_or(s.start, |set| set.1())])))
+    };
+    let mut given: Vec<_> = def.settings.iter().map(start).collect();
     let mut values: Vec<_> = (def.list.iter().flat_map(|list| list.each))
         .map(|s| Cell::Number(s.start))
         .collect();
@@ -82,6 +94,9 @@ fn blocks(
         let mut io = Io::quiet();
         io.started = Which([b == 0]);
         io.note.held = Which::ALL;
+        if let Some((_, x)) = first.filter(|(from, _)| *from == b) {
+            given[0] = Given::still(def.settings[0].gets(Wide([x])));
+        }
         each(b, &mut io, &mut values);
         runner.play(
             &given,
@@ -130,4 +145,91 @@ fn a_saw_outside_a_notes_box_carries_on_through_a_new_note() {
         })
     };
     assert!(saw(20) == saw(99));
+}
+
+#[test]
+fn a_stutter_keeps_to_the_beat_while_the_tempo_changes() {
+    // Steady, then slowing down for four seconds, then steady again. The sound says how many seconds have gone by.
+    let bpm = |b: usize| 140.0 - (b as f64 - 1000.0).clamp(0.0, 6000.0) / 100.0;
+    let mut beats = vec![]; // each sample's
+    let sound = blocks("stutter", 10_000, |b, io, _| {
+        let each = bpm(b) / 60.0 / 48_000.0;
+        let beat = beats.last().map_or(0.0, |last| last + each);
+        io.song = Clock { beat: [beat], each };
+        beats.extend((0..BLOCK).map(|i| beat + each * i as f64));
+        io.sound = std::array::from_fn(|i| Stereo::both(Wide([(b * BLOCK + i) as f32 / 48_000.0])));
+    });
+    let mut checked = 0;
+    for quarter in 1.. {
+        // Where a repeat is due, and 5 ms into it, once the step there is smoothed over.
+        let due = beats.partition_point(|beat| *beat < quarter as f64 / 4.0 - 1e-9);
+        let Some(heard) = sound.get(due + 240) else {
+            break;
+        };
+        let into = heard * 48_000.0;
+        assert!(
+            (into - 240.0).abs() < 1.1,
+            "at beat {} it's {into} samples into its slice",
+            quarter as f64 / 4.0
+        );
+        checked += 1;
+    }
+    assert!(checked > 40);
+}
+
+#[test]
+fn a_stutter_catches_new_sound_when_the_song_jumps() {
+    // Held all along, with the song going back to its start after 1,000 blocks.
+    let sound = blocks("stutter", 2_000, |b, io, _| {
+        let each = 90.0 / 60.0 / 48_000.0;
+        io.jumped = b == 0 || b == 1_000;
+        io.song = Clock {
+            beat: [(b % 1_000 * BLOCK) as f64 * each],
+            each,
+        };
+        io.sound = std::array::from_fn(|i| Stereo::both(Wide([(b * BLOCK + i) as f32])));
+    });
+    // A quarter of a beat is 8,000 samples. After the jump that much comes as it is, and then again.
+    let jump = 1_000 * BLOCK;
+    for i in 240..8_000 {
+        assert_eq!(sound[8_000 + i], i as f32);
+        assert_eq!(sound[jump + i], (jump + i) as f32);
+        assert_eq!(sound[jump + 8_000 + i], (jump + i) as f32);
+    }
+}
+
+#[test]
+fn a_stutter_never_clicks_when_the_song_jumps() {
+    // A low tone that carries on through the jump, which comes at different moments of a repeat.
+    let tone = |i: usize| (i as f64 / 48_000.0 * 97.0 * TURN).sin() as f32;
+    let mut most = [0f32; 2];
+    for jump in 400..440 {
+        // Held all along, or let go as it jumps.
+        for (let_go, most) in [None, Some((jump, 0.0))].into_iter().zip(&mut most) {
+            let sound = blocks_set("stutter", 600, let_go, |b, io, _| {
+                let each = 120.0 / 60.0 / 48_000.0;
+                io.jumped = b == 0 || b == jump;
+                let block = if b < jump { b } else { b - jump };
+                io.song = Clock {
+                    beat: [(block * BLOCK) as f64 * each],
+                    each,
+                };
+                io.sound = std::array::from_fn(|i| Stereo::both(Wide([tone(b * BLOCK + i)])));
+            });
+            let step = |w: &[f32]| (w[1] - w[0]).abs();
+            *most = sound.windows(2).map(step).fold(*most, f32::max);
+        }
+    }
+    // The tone alone gets to 0.0127, and a step of its whole height smoothed over 3 ms adds 0.028.
+    assert!(most.iter().all(|most| *most < 0.042), "{most:?}");
+}
+
+#[test]
+fn a_stutter_repeats_what_it_has_when_the_song_stands_still() {
+    let sound = blocks("stutter", 20_000, |b, io, _| {
+        io.song.each = 0.0;
+        io.sound = std::array::from_fn(|i| Stereo::both(Wide([(b * BLOCK + i) as f32])));
+    });
+    let longest = 12 * 48_000;
+    assert!((240..60_000).all(|i| sound[longest + i] == i as f32));
 }
