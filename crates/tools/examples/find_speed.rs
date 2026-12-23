@@ -26,12 +26,12 @@ fn main() {
     });
     let by = song::By::new(&song::Who::new("Robin"), 0, 1);
     stage.edit(steps, Ask::person(by)).unwrap();
-    // The most that's taken: 50 searches of 200 characters, with as many words as fit, that find nothing or everything.
+    // The most that's taken: 20 searches of 80 characters, with as many words as fit.
     let long = |n: usize| {
-        let words = (0..50).map(|m| format!("{:03}", (n * 50 + m) % 1_000));
+        let words = (0..20).map(|m| format!("{:03}", n * 20 + m));
         words.collect::<Vec<_>>().join(" ")
     };
-    let most: Vec<String> = (0..50).map(|n| long(n)[..199].into()).collect();
+    let most: Vec<String> = (0..20).map(long).collect();
     for (what, fields) in [
         (
             "one search that finds every sample",

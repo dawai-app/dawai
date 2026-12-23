@@ -14,8 +14,8 @@ const NAME: usize = 40;
 const NAMES: usize = 10;
 
 /// The most searches in a call, and characters in one. Everyone waits while it searches.
-const SEARCHES: usize = 50;
-const LONGEST: usize = 200;
+const SEARCHES: usize = 20;
+const LONGEST: usize = 80;
 
 /// The most lines one search gives, and settings that a line says it was found by.
 const LINES: usize = 10;
@@ -756,7 +756,7 @@ It plays notes, so it goes in a Notes box (notes).
         assert!(refused(vec!["é".repeat(LONGEST)]).is_ok());
         assert_eq!(
             refused(vec!["é".repeat(LONGEST + 1)]).unwrap_err(),
-            "A search can't be longer than 200 characters. Use a few words."
+            "A search can't be longer than 80 characters. Use a few words."
         );
     }
 
