@@ -61,13 +61,13 @@ impl<D: Disk> Writer<D> {
         }
     }
 
-    /// Everything a new song has, in an empty folder.
-    pub fn make(disk: D, records: Records, numbers: Numbers) -> io::Result<Writer<D>> {
-        let history = history_starts(0);
+    /// Everything a new song has, in an empty folder. Its history starts after this change.
+    pub fn make(disk: D, records: Records, after: u64, numbers: Numbers) -> io::Result<Writer<D>> {
+        let history = history_starts(after);
         let start = Start {
             records,
-            last: 0,
-            in_song: 0,
+            last: after,
+            in_song: after,
             history: history.len() as u64,
             mend: None,
         };

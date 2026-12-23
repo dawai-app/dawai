@@ -347,11 +347,28 @@ fn songs_in_the_other_apps_folders_are_refused_and_nothing_is_made() {
     assert!(all.next().is_none());
 }
 
+/// It's a finished song to whoever gets it, not a long list of things that dawai did.
+#[test]
+fn nobody_can_undo_a_part_of_the_first_song() {
+    let place = Place::new();
+    let last = Asked::Last(place.at("songs"));
+    for _ in 0..2 {
+        // Once made, and once opened again.
+        let found = songs::open(&last, &place.at("")).expect("it opens");
+        let song = &found.opened.song;
+        assert!(song.records().of(Kind::Section).count() > 0);
+        assert_eq!(song.since(0).count(), 0);
+        for who in ["dawai", "p1"] {
+            assert_eq!(song.next_undo(&Who::new(who)), (None, None));
+        }
+    }
+}
+
 /// A crash while our first song was being made leaves a part of it under another name. That's never opened.
 #[test]
 fn the_first_song_is_there_whole_or_not_at_all() {
     let place = Place::new();
-    let half = place.at("songs").join(format!(".{FIRST}.1.new"));
+    let half = place.at("songs").join(format!(".{FIRST}.dawai.1.new"));
     drop(songs::open(&Asked::This(half.clone()), &place.at("")).expect("it's made"));
     let first = Asked::First(place.at("songs"));
     let found = songs::open(&first, &place.at("")).expect("it opens");

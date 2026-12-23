@@ -5,8 +5,8 @@
 //! song of their own, to hear and to change.
 use crate::first_song::{FIRST, first_song};
 use serde_json::{Value, json};
-use song::folders;
 use song::saving::{self, Opened};
+use song::{Song, folders};
 use std::fs::{self, File};
 use std::io::{self, ErrorKind, Write};
 use std::path::{Path, PathBuf};
@@ -126,13 +126,19 @@ fn remember(own: &Path, song: &Path) -> io::Result<()> {
     fs::rename(&new, own.join(LAST))
 }
 
-/// Our first song in the person's folder of songs. It's made there once, and from then on it's theirs.
+/// Our first song in the person's folder of songs. It's made there once, whole or not at all, and from then on it's theirs.
+/// How we made it isn't in its history, so they can't undo a part of it.
 fn first(songs: &Path, name: &str) -> Result<(Opened, PathBuf), String> {
     let there = songs.join(format!("{name}.{ENDS}"));
-    if there.symlink_metadata().is_err() {
-        make_first(songs, name, &there)?;
-    }
-    Ok((saving::open(&there, translator::nodes())?, there))
+    let nodes = translator::nodes();
+    let opened = if there.symlink_metadata().is_ok() {
+        saving::open(&there, nodes)?
+    } else {
+        let mut song = Song::new(nodes);
+        first_song(&mut song, name)?;
+        saving::make_from(&there, song)?
+    };
+    Ok((opened, there))
 }
 
 /// The same, for someone who has to get to a song. One that's there and can't be opened is left exactly as it is, and
@@ -146,26 +152,4 @@ fn first_that_opens(songs: &Path) -> Result<(Opened, PathBuf), String> {
         found = first(songs, &format!("{FIRST} {n}"));
     }
     found
-}
-
-/// It gets its name once all of it is there and on the disk, so a crash never leaves a part of it to be opened later.
-fn make_first(songs: &Path, name: &str, there: &Path) -> Result<(), String> {
-    let half = songs.join(format!(".{name}.{}.new", std::process::id()));
-    let Opened {
-        mut song,
-        mut saver,
-        ..
-    } = saving::make(&half, translator::nodes())?;
-    let made = first_song(&mut song, name).and_then(|()| {
-        saver.save(&song);
-        saver.close(&song)
-    });
-    let named = made.and_then(|()| {
-        let named = fs::rename(&half, there).and_then(|()| File::open(songs)?.sync_all());
-        named.map_err(|e| format!("it couldn't get its name: {e}"))
-    });
-    named.map_err(|why| {
-        let _ = fs::remove_dir_all(&half); // only what was just made here
-        format!("{name} couldn't be made in {}: {why}", songs.display())
-    })
 }

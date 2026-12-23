@@ -1,7 +1,7 @@
 //! Keeping a song in a folder, and opening it again exactly as it was, with everything that can be undone. "Saving" in
 //! plan/song-format.md has the decisions.
 //!
-//! - [`make`] starts a new song in a new folder, and [`open`] opens one. Each gives the [`Song`] and its [`Saver`].
+//! - [`make`] and [`make_from`] start a song in a new folder, and [`open`] opens one. Each gives the [`Song`] and its [`Saver`].
 //! - [`Saver::save`] hands over what's new. It never waits: a thread of its own does the writing, with a copy of the
 //!   song of its own.
 //! - `write` is the order things are written in, and `read` makes a song of what a crash can leave.
@@ -69,6 +69,12 @@ pub struct Opened {
 
 /// Starts a new song in a folder that isn't there yet.
 pub fn make(folder: &Path, nodes: Arc<Nodes>) -> Result<Opened, String> {
+    make_from(folder, Song::new(nodes))
+}
+
+/// The same with a song that's already made, such as one to start from. How it was made isn't kept: its history is empty,
+/// so nobody can undo a part of it.
+pub fn make_from(folder: &Path, song: Song) -> Result<Opened, String> {
     let couldnt = |e: io::Error| format!("the song {} couldn't be made: {e}", folder.display());
     let real = folders::ours(folder)?;
     let there = || format!("there's already something at {}", folder.display());
@@ -89,7 +95,7 @@ pub fn make(folder: &Path, nodes: Arc<Nodes>) -> Result<Opened, String> {
         std::process::id()
     ));
     fs::create_dir(&half).map_err(couldnt)?;
-    let mut song = Song::new(nodes);
+    let mut song = song.without_history();
     let made = fill(&half, &real, &song);
     let (writer, on_disk) = made.map_err(|e| {
         // Only what was just made here.
@@ -118,8 +124,9 @@ fn fill(half: &Path, real: &Path, song: &Song) -> io::Result<(Writer<disk::Folde
         Err(NotTaken::InUse | NotTaken::IsALink) => return Err(ErrorKind::AlreadyExists.into()),
     };
     let disk = disk::Folder::new(half.into(), Some(in_use));
-    let aside = song.given().plus(LOT);
-    let mut writer = Writer::make(disk, song.records().clone(), aside)?;
+    let given = song.given();
+    let aside = given.plus(LOT);
+    let mut writer = Writer::make(disk, song.records().clone(), given.changes, aside)?;
     fs::rename(half, real)?;
     writer.disk.is_now(real.into());
     Ok((writer, aside))
@@ -494,7 +501,7 @@ mod tests {
         let mut song = Song::new(Arc::new(Nodes::new(vec![])));
         let numbers = song.given().plus(LOT);
         let disk = Fails(fails.clone());
-        let writer = Writer::make(disk, song.records().clone(), numbers).unwrap();
+        let writer = Writer::make(disk, song.records().clone(), 0, numbers).unwrap();
         let mut saver = Saver::start(writer, Ok(numbers), &mut song).unwrap();
         fails.store(true, Ordering::SeqCst);
         let step = Step::set(Id::SONG, "name", "One");

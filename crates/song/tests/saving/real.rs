@@ -1,6 +1,6 @@
 //! Songs in real folders, saved by the thread that does it in the program. Each test has a folder of its own.
 use crate::common::{all_nodes, by};
-use song::saving::{Opened, Saver, State, make, open};
+use song::saving::{Opened, Saver, State, make, make_from, open};
 use song::*;
 use std::fs::{self, Permissions};
 use std::io::{BufRead, BufReader};
@@ -107,6 +107,56 @@ fn a_song_is_saved_and_opened_again() {
     drop(saver);
     let again = open(&folder, all_nodes()).unwrap();
     super::is_same(&song, &again.song);
+}
+
+/// It's all from before its history, in the folder too.
+#[test]
+fn a_song_made_before_its_saved_has_an_empty_history() {
+    let place = Place::new();
+    let mut made = Song::new(all_nodes());
+    let gone = made.new_id(Kind::Node);
+    let hand = || vec![super::make(gone, "in=main is=hand name=H on=yes")];
+    let first = made.edit(hand(), by("person")).unwrap().unwrap();
+    made.edit(vec![Step::Remove(gone)], by("person")).unwrap();
+    let last = rename(&mut made, "Made");
+    let next_id = made.clone().new_id(Kind::Note);
+
+    let is_as_made = |song: &Song| {
+        assert!(song.records().iter().eq(made.records().iter()));
+        assert_eq!(song.since(0).count(), 0);
+        assert_eq!(song.next_undo(&Who::new("person")), (None, None));
+        let mut song = song.clone();
+        for number in [first, last] {
+            let refusal = song.undo(number, by("person")).unwrap_err();
+            assert!(refusal.wrong.contains("too old"), "{refusal}");
+        }
+        let refusal = song.edit(hand(), by("person")).unwrap_err();
+        assert!(refusal.wrong.contains("used before"), "{refusal}");
+    };
+    let Opened {
+        mut song, saver, ..
+    } = make_from(&place.song(), made.clone()).unwrap();
+    is_as_made(&song);
+    assert_eq!(saver.state().saved, last);
+    assert_eq!(song.new_id(Kind::Note), next_id);
+    saver.close(&song).unwrap();
+
+    let Opened {
+        mut song,
+        saver,
+        notes,
+    } = open(&place.song(), all_nodes()).unwrap();
+    assert_eq!(notes, Vec::<String>::new());
+    is_as_made(&song);
+    assert!(song.new_id(Kind::Note).number() > next_id.number());
+    // From here on it's like any other.
+    let theirs = rename(&mut song, "Theirs");
+    assert_eq!(theirs, last + 1);
+    saver.close(&song).unwrap();
+    let mut again = open(&place.song(), all_nodes()).unwrap().song;
+    super::is_same(&song, &again);
+    again.undo(theirs, by("person")).unwrap();
+    assert_eq!(again.records().name(Id::SONG), Some("Made"));
 }
 
 #[test]

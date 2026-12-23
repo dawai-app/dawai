@@ -16,7 +16,7 @@ impl<D: Disk> Steps<D> {
     /// The files of a new song.
     pub fn make(disk: D, song: &Song) -> io::Result<Steps<D>> {
         let aside = song.given().plus(LOT);
-        let writer = Writer::make(disk, song.records().clone(), aside)?;
+        let writer = Writer::make(disk, song.records().clone(), 0, aside)?;
         Ok(Steps { writer, aside })
     }
 
