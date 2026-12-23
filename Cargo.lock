@@ -149,6 +149,7 @@ dependencies = [
  "stage",
  "time",
  "translator",
+ "tungstenite",
 ]
 
 [[package]]
