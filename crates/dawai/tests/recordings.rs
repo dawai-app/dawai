@@ -1,0 +1,249 @@
+//! A song's recordings are read while it's open: what's heard of them, and what's said of those that can't come.
+use common::{BEAT, Desk, RATE, by};
+use dawai::memory::Memory;
+use dawai::outside;
+use dawai::recordings::{Find, Reader, State};
+use dawai::{Moves, OpenSong, Owner};
+use serde_json::Value as Json;
+use song::{Id, Kind, Part, Song, Step};
+use sound_files::NewWav;
+use stage::Ask;
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::mpsc::channel;
+use std::thread::sleep;
+use std::time::{Duration, Instant};
+
+#[path = "../../translator/tests/common/mod.rs"]
+mod common;
+
+/// A folder for recordings, that's gone after the test.
+struct Files(PathBuf);
+
+impl Files {
+    fn new() -> Files {
+        static COUNT: AtomicU32 = AtomicU32::new(0);
+        let n = COUNT.fetch_add(1, Ordering::Relaxed);
+        let name = format!("recordings-{}-{n}", std::process::id());
+        let folder = Path::new(env!("CARGO_TARGET_TMPDIR")).join(name);
+        fs::create_dir_all(&folder).unwrap();
+        Files(folder)
+    }
+
+    /// A second of one level.
+    fn make(&self, name: &str) {
+        let mut wav = NewWav::create(&self.0.join(name), RATE).unwrap();
+        wav.add(&vec![[0.25; 2]; RATE as usize]).unwrap();
+        wav.finish().unwrap();
+    }
+
+    fn find(&self) -> Find {
+        let folder = self.0.clone();
+        Box::new(move |file| Ok(Some(folder.join(file)).filter(|path| path.exists())))
+    }
+}
+
+impl Drop for Files {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+const LOTS: u64 = 1 << 30;
+
+fn open(song: Song, limit: u64, find: Find) -> Owner {
+    let reader = Reader::start(Memory::new(limit), find).unwrap();
+    let make = move || OpenSong::new(song, Moves::Steps).read_by(reader);
+    Owner::start(dawai::windows("run".into()), make).unwrap()
+}
+
+/// A track that plays this recording for a beat, from this beat on.
+fn plays(desk: &mut Desk, file: &str, at: f64) -> Id {
+    let track = desk.track(file);
+    let sample = desk.sample(file, vec![[0.0; 2]; RATE as usize], &[]);
+    let kit = desk.node(track, "notes", &[]);
+    let sampler = desk.node(kit, "sampler", &[]);
+    desk.entry(sampler, "samples", Some(1.0), &[("sample", sample.into())]);
+    desk.cable(sampler, kit);
+    let mute = desk.own(track, Part::Mute);
+    desk.cable(kit, mute);
+    let clip = desk.clip(track, at, 1.0, 1.0, 0.0);
+    desk.notes(clip, &[(0.0, 1.0, 60, 127)]);
+    sample
+}
+
+/// Until nothing is being read any more.
+fn all_read(owner: &Owner) {
+    let since = Instant::now();
+    // The first look at the song comes after the first question.
+    owner.ask(|_| ()).unwrap();
+    while owner.ask(|song| song.is_reading()).unwrap() {
+        assert!(since.elapsed() < Duration::from_secs(20), "it never ends");
+        sleep(Duration::from_millis(2));
+    }
+}
+
+/// The sound of all of it.
+fn render(owner: &Owner) -> Vec<[f32; 2]> {
+    let render = owner.ask(|song| song.to_render()).unwrap().unwrap();
+    let mut sound = vec![];
+    render.run(|piece| sound.extend_from_slice(piece)).unwrap();
+    sound
+}
+
+/// How loud it is in the middle of this beat.
+fn loud(sound: &[[f32; 2]], beat: usize) -> f32 {
+    sound[beat * BEAT + BEAT / 2][0]
+}
+
+fn how(owner: &Owner) -> Json {
+    let said = owner.ask(|song| outside::answer(song, r#"{"do":"how are you"}"#));
+    serde_json::from_str(&said.unwrap()).unwrap()
+}
+
+#[test]
+fn a_song_plays_the_recordings_that_are_there_and_names_the_others() {
+    let files = Files::new();
+    let mut desk = Desk::default();
+    for (at, name) in ["one.wav", "two.wav"].into_iter().enumerate() {
+        plays(&mut desk, name, at as f64 * 2.0);
+        files.make(name);
+    }
+    let there = open(desk.song.clone(), LOTS, files.find());
+    all_read(&there);
+    let whole = render(&there);
+    assert!(loud(&whole, 0) > 0.05 && loud(&whole, 2) > 0.05);
+    assert_eq!(how(&there)["recordings"][0]["is"], "loaded");
+
+    // The same without one of them, or with one that's damaged.
+    let wrong: [(&str, fn(&Path)); 2] = [
+        ("missing", |path| fs::remove_file(path).unwrap()),
+        ("can't be read", |path| fs::write(path, "text").unwrap()),
+    ];
+    for (is, harm) in wrong {
+        files.make("one.wav");
+        harm(&files.0.join("one.wav"));
+        let owner = open(desk.song.clone(), LOTS, files.find());
+        all_read(&owner);
+        let rest = render(&owner);
+        assert_eq!(loud(&rest, 0), 0.0, "{is}");
+        assert_eq!(rest[2 * BEAT..], whole[2 * BEAT..], "{is}");
+        let to = files.0.join(format!("{}.wav", is.len()));
+        let said = owner.ask(move |song| outside::render(song, &to)).unwrap();
+        let without = &said.unwrap()["without"];
+        assert_eq!(without.as_array().unwrap().len(), 1, "{without}");
+        assert_eq!(
+            (&without[0]["is"], &without[0]["name"]),
+            (&is.into(), &"one.wav".into())
+        );
+        let _ = fs::remove_file(files.0.join("one.wav"));
+    }
+}
+
+#[test]
+fn what_does_not_fit_says_how_much_is_used() {
+    let files = Files::new();
+    let mut desk = Desk::default();
+    for (at, name) in ["one.wav", "two.wav"].into_iter().enumerate() {
+        plays(&mut desk, name, at as f64 * 2.0);
+        files.make(name);
+    }
+    // A second is 384,000 bytes.
+    let owner = open(desk.song, 500_000, files.find());
+    all_read(&owner);
+    let sound = render(&owner);
+    assert!(loud(&sound, 0) > 0.05 && loud(&sound, 2) == 0.0);
+    let said = &how(&owner)["recordings"][1];
+    assert_eq!(said["is"], "doesn't fit");
+    let says = said["says"].as_str().unwrap();
+    assert!(
+        says.contains("two.wav") && says.contains("needs 1 MB"),
+        "{says}"
+    );
+}
+
+#[test]
+fn nothing_waits_for_a_slow_one_and_then_it_comes_in() {
+    let files = Files::new();
+    files.make("one.wav");
+    let mut desk = Desk::default();
+    plays(&mut desk, "one.wav", 0.0);
+    let (go, waits) = channel::<()>();
+    let find = files.find();
+    let slow: Find = Box::new(move |file| {
+        let _ = waits.recv();
+        find(file)
+    });
+    let owner = open(desk.song, LOTS, slow);
+    let go_on = |samples: usize| {
+        let play = move |song: &mut OpenSong| {
+            song.play().unwrap();
+            let mut sound = vec![];
+            song.go_on(samples, |piece| sound.extend_from_slice(piece))
+                .unwrap();
+            sound
+        };
+        owner.ask(play).unwrap()
+    };
+    // If any of this waited for the file, the test would never end.
+    assert!(go_on(1_000).iter().all(|x| *x == [0.0; 2]));
+    assert!(owner.ask(|song| song.is_reading()).unwrap());
+    go.send(()).unwrap();
+    all_read(&owner);
+    let sound = go_on(BEAT / 2);
+    assert!(sound.last().unwrap()[0] > 0.05, "it never came in");
+}
+
+/// With the file there it's heard, and without it nothing is held up for it.
+#[test]
+fn an_edit_lands_once_it_is_certain_what_comes_of_its_recording() {
+    for (is, limit) in [
+        ("loaded", LOTS),
+        ("missing", LOTS),
+        ("can't be read", LOTS),
+        ("doesn't fit", 1_000),
+    ] {
+        let files = Files::new();
+        match is {
+            "missing" => {}
+            "can't be read" => fs::write(files.0.join("one.wav"), "text").unwrap(),
+            _ => files.make("one.wav"),
+        }
+        // It was taken away before the song was opened, so nobody has read it.
+        let mut desk = Desk::default();
+        let sample = desk.sample("one.wav", vec![[0.0; 2]; RATE as usize], &[]);
+        let gone = desk.edit(vec![Step::Remove(sample)]);
+        let (go, waits) = channel::<()>();
+        let find = files.find();
+        let slow: Find = Box::new(move |file| {
+            let _ = waits.recv();
+            find(file)
+        });
+        let owner = open(desk.song, limit, slow);
+        let undo = move |song: &mut OpenSong| song.undo(gone, Ask::person(by())).unwrap();
+        assert_eq!(owner.ask(undo).unwrap().landed, None, "{is}");
+        go.send(()).unwrap();
+        all_read(&owner);
+        assert!(
+            owner.ask(|song| song.has_everything_landed()).unwrap(),
+            "{is}"
+        );
+        assert_eq!(how(&owner)["recordings"][0]["is"], is);
+
+        // What comes after it lands too. And from elsewhere the recording can still turn up.
+        let after = move |song: &mut OpenSong| {
+            let edit = vec![Step::set(sample, "name", "Again")];
+            let edit = song.edit(edit, Ask::person(by())).unwrap().unwrap();
+            assert!(edit.landed.is_some());
+            song.loaded(vec![("one.wav", RATE, vec![[0.25; 2]; 100])]);
+            let [(_, state)] = &song.recordings()[..] else {
+                panic!("there's one sample");
+            };
+            assert_eq!(*state, State::Loaded);
+            let samples = song.stage().sound().of(Kind::Sample);
+            assert_eq!(samples.count(), 1);
+        };
+        owner.ask(after).unwrap();
+    }
+}

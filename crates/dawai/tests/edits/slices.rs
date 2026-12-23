@@ -125,7 +125,7 @@ fn places_by_hand_are_cut_on_their_own_frame() {
     assert_eq!(says, format!("{has}{UNUSED}"));
     let says = in_seconds.does(cut(json!([])));
     assert_eq!(says, "Break isn't cut into slices now. It had 1");
-    assert_eq!(in_seconds.frames(), []);
+    assert!(in_seconds.frames().is_empty());
 }
 
 /// `look` rounds what it shows, and none of these is a round number.
