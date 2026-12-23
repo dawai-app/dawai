@@ -2,7 +2,7 @@
 //! compared with a much simpler way to work it out: the newest of the changes that have landed decides each thing, in
 //! the order they were made.
 //!
-//! 10 in the quick check, 24 in the full one and 50,000 in the deep one. `STAGE_SESSIONS=100000` for more of them,
+//! 10 in the quick check, 23 in the full one and 50,000 in the deep one. `STAGE_SESSIONS=100000` for more of them,
 //! `STAGE_SEED=123` to start from one that failed.
 use common::both::Both;
 use common::moments::{Course, clips, is_silent, time_map};
@@ -49,8 +49,8 @@ fn once_everything_has_landed_the_sound_is_the_song() {
 #[test]
 #[ignore = "checks/full/stage-random-sessions runs it"]
 fn many_sessions_go_right_and_try_everything() {
-    // Two edits that each need the other are rare. 47 has them.
-    let total = run(FOUND.into_iter().chain(seeds(15)).chain([47]));
+    // Two edits that each need the other are rare. 25872, in `FOUND`, has them.
+    let total = run(FOUND.into_iter().chain(seeds(15)));
     for what in [
         "a person's brought forward 1",
         "a person's brought forward more",
