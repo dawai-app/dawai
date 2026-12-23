@@ -7,10 +7,14 @@ use serde_json::{Map, json};
 use song::{Kind, Part, Value, Who};
 use stage::{Ask, Asked, Stage, When};
 
+mod files;
+
 /// Robin made the song, `me` is an agent called Juniper that has looked at it, and Fern is another.
 struct Pretend {
     song: Small,
     seen: Option<Seen>,
+    /// Without one no file can come in.
+    reads: Option<files::Reads>,
 }
 
 impl Dawai for Pretend {
@@ -57,8 +61,18 @@ impl Dawai for Pretend {
         Err(crate::NotHere::Missing)
     }
 
-    fn works(&mut self, _: Box<dyn FnOnce() + Send>) -> Result<(), String> {
-        Err("nothing slow is done here".into())
+    /// At once, so it's there when the edit looks for it.
+    fn works(&mut self, job: Box<dyn FnOnce() + Send>) -> Result<(), String> {
+        job();
+        Ok(())
+    }
+
+    fn importer(&mut self) -> Result<Box<dyn crate::Importer>, crate::NoImporter> {
+        let reads = self.reads.clone().ok_or(crate::NoImporter::NotYet)?;
+        match reads.none {
+            Some(none) => Err(none),
+            None => Ok(Box::new(reads)),
+        }
     }
 
     fn render(&mut self, _: crate::ToHear, _: crate::Listens) -> Result<(), String> {
@@ -77,7 +91,11 @@ impl Dawai for Pretend {
 fn desk() -> Pretend {
     let song = small();
     let seen = Some(Seen::from_now(song.made.song()));
-    Pretend { song, seen }
+    Pretend {
+        song,
+        seen,
+        reads: None,
+    }
 }
 
 type Tool = fn(&mut Call) -> Result<String, Refusal>;

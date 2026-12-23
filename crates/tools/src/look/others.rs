@@ -126,7 +126,7 @@ pub fn other(reading: &Reading, id: Id) -> Block {
     }
 }
 
-/// `break (a3), a sample: 1f3a.wav, 2.000 s, 44100 Hz, 2 channels`, and a line for each slice.
+/// `break (a3), a sample: from break.wav, 2.000 s, 44100 Hz, 2 channels`, and a line for each slice.
 fn sample(reading: &Reading, id: Id, lines: &mut Vec<Line>) -> String {
     let field = |field| reading.song.value(id, field);
     let shown = |name| field(name).map_or(String::new(), |v| reading.value(None, Some(&v)));
@@ -140,10 +140,13 @@ fn sample(reading: &Reading, id: Id, lines: &mut Vec<Line>) -> String {
         lines.push(named(text, slice, vec![slice]));
     }
     let seconds = whole("frames") as f64 / whole("rate").max(1) as f64;
+    // Its own `file` says nothing: that's a fingerprint of 64 letters.
+    let source = field("source").and_then(|source| source.text().map(from_outside));
+    let source = source.filter(|source| !source.is_empty());
+    let from = source.map_or(String::new(), |source| format!("from {source}, "));
     let mut text = format!(
-        "{}, a sample: {}, {seconds:.3} s, {} Hz, {}",
+        "{}, a sample: {from}{seconds:.3} s, {} Hz, {}",
         reading.short(id),
-        shown("file"),
         shown("rate"),
         counted(whole("channels") as usize, "channel"),
     );

@@ -63,10 +63,6 @@ fn read(making: &Making, fields: &Fields) -> Result<ToRecord, Refusal> {
     let reading = making.reading();
     let names = &reading.names;
     names.can_call(None, None, name)?;
-    if is_given("file") {
-        let fix = "Record some bars of the song with \"render\", or build the sound from nodes";
-        return Err(Refusal::new("dawai can't bring in a file yet", fix));
-    }
     if is_given("tail") {
         let fix = "Leave it out: the recording ends at the last bar line";
         return Err(Refusal::new("dawai can't use \"tail\" yet", fix));

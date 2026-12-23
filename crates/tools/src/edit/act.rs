@@ -1,5 +1,6 @@
 //! What a step does, once it's read: the plain steps it's made of, and what the reply says about it.
 use super::curve;
+use super::files;
 use super::from_song;
 use super::notes::Diff;
 use super::record;
@@ -26,6 +27,8 @@ pub enum Act {
     Cut(Cut),
     /// Some bars of the song, into a new sample.
     Recorded(record::Done),
+    /// A sound file, into a new sample.
+    Imported(files::Done),
     /// Something whose words were clear at once.
     Said(String),
 }
@@ -121,7 +124,7 @@ impl Act {
                 }));
             }
             Act::Curve(diff) => diff.put(draft)?,
-            Act::Cut(_) | Act::Recorded(_) | Act::Said(_) => {}
+            Act::Cut(_) | Act::Recorded(_) | Act::Imported(_) | Act::Said(_) => {}
         }
         Ok(self)
     }
@@ -173,6 +176,7 @@ impl Act {
             }
             Act::Cut(cut) => cut.lines(reading),
             Act::Recorded(done) => done.lines(reading),
+            Act::Imported(done) => done.lines(reading),
             Act::Said(says) => vec![says.clone()],
         }
     }

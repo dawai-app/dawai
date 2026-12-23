@@ -101,6 +101,10 @@ pub trait Dawai {
     fn recorder(&mut self) -> Result<Box<dyn Recorder>, String> {
         Err("this song isn't saved in a folder".into())
     }
+    /// What brings a sound file from the Mac into the song's folder.
+    fn importer(&mut self) -> Result<Box<dyn Importer>, NoImporter> {
+        Err(NoImporter::NotYet)
+    }
     /// Hands over what an agent has seen of this song. `None` if it hasn't looked at it since dawai was started.
     fn take_seen(&mut self, who: &Who) -> Option<Seen>;
     /// And back, once a tool is done with it.
@@ -122,6 +126,59 @@ pub trait Recorder: Send {
     fn has_room(&self, samples: usize) -> Result<(), String>;
     /// Puts it in the folder. It waits for the disk, so never on the thread that has the song.
     fn keep(&self, recording: Recording) -> Result<BroughtIn, String>;
+}
+
+/// See [`Dawai::importer`].
+pub trait Importer: Send {
+    /// Opens the file that an agent named, if it may be opened, copies it into the song's folder and reads the copy. It waits
+    /// for the disk, so never on the thread that has the song. It asks now and then whether it's still wanted.
+    fn bring_in(&self, file: &str, is_wanted: &dyn Fn() -> bool) -> Result<Imported, NotImported>;
+}
+
+/// A sound file that has come in, and what it says of itself.
+pub struct Imported {
+    pub new: BroughtIn,
+    /// Its own name, without its folder.
+    pub source: String,
+    /// How many it had. At most two are kept.
+    pub channels: i64,
+    /// The note it was recorded at.
+    pub note: Option<f64>,
+    /// The frames it goes round between.
+    pub loops: Option<(i64, i64)>,
+}
+
+/// Why no file at all can come in.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NoImporter {
+    /// The owner hasn't said yet from which folders one may.
+    NotYet,
+    /// The song has no folder to put it in.
+    NotInAFolder,
+}
+
+/// Why one file didn't come in. The texts have no path in them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum NotImported {
+    NotWhole,
+    /// Not where files may come from. Whether it's there isn't said.
+    Outside,
+    /// It's another app's. The text says so, after "It".
+    Theirs(String),
+    NotThere,
+    NotAFile,
+    NoAccess(String),
+    NotSound,
+    Unsupported(String),
+    Damaged(String),
+    /// In bytes.
+    DoesntFit {
+        needs: u64,
+        room: u64,
+        limit: u64,
+    },
+    NotCopied(String),
+    Stopped,
 }
 
 /// A recording that's in the song's folder, and that nothing in the song uses yet.

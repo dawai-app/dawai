@@ -32,18 +32,20 @@ pub(crate) struct Waits {
     _wanted: Arc<()>,
 }
 
-/// Has something worked out, after what was asked for before. It isn't begun if nobody waits for it by then.
+/// Has something worked out, after what was asked for before. It isn't begun if nobody waits for it by then, and it can ask
+/// all along whether anybody still does.
 pub(crate) fn work(
     call: &mut Call,
     found: Vec<Found>,
     busy: Refusal,
-    work: impl FnOnce() -> Result<Found, Refusal> + Send + 'static,
+    work: impl FnOnce(&dyn Fn() -> bool) -> Result<Found, Refusal> + Send + 'static,
 ) -> Result<Waits, Refusal> {
     let (tell, waits) = waits(found, busy);
     let is_wanted = Arc::downgrade(&waits._wanted);
     let job = move || {
-        if is_wanted.strong_count() > 0 {
-            let _ = tell.send(work()); // whoever asked can be gone
+        let is_wanted = || is_wanted.strong_count() > 0;
+        if is_wanted() {
+            let _ = tell.send(work(&is_wanted)); // whoever asked can be gone
         }
     };
     let asked = call.dawai.works(Box::new(job));

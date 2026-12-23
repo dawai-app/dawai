@@ -16,6 +16,8 @@ fn everything() -> (Made, Seen) {
     let sample = [
         ("name", "break".into()),
         ("file", "a.wav".into()),
+        // From someone else's song: it has to stay on one line.
+        ("source", "my\nbreak.wav".into()),
         ("rate", 44_100i64.into()),
         ("frames", 66_150i64.into()),
         ("channels", 2i64.into()),

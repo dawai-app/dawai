@@ -3,7 +3,7 @@ use super::act::{Act, Change, NewClip};
 use super::add;
 use super::notes::{self, How};
 use super::{
-    Making, Wanted, connect, curve, from_draft, lists, record, remove, slices, swap, values,
+    Making, Wanted, connect, curve, files, from_draft, lists, record, remove, slices, swap, values,
 };
 use crate::Refusal;
 use crate::about::{few, info, time_in, timeline};
@@ -38,12 +38,15 @@ const CLIP: &str = "Use {\"add\": \"clip\", \"to\": \"bass\", \"name\": \"Answer
 
 pub type Fields = Map<String, Json>;
 
-/// What this step needs first, if it isn't there yet: the hits of a sample, or a recording.
+/// What this step needs first, if it isn't there yet: the hits of a sample, a recording or a sound file.
 pub fn wants(draft: &Making, step: &Json) -> Result<Option<Wanted>, Refusal> {
     let Some(fields) = step.as_object() else {
         return Ok(None);
     };
     let word = WORDS.into_iter().find(|word| fields.contains_key(*word));
+    if files::asks_for_one(step).is_some() {
+        return Ok(files::wants(draft, fields));
+    }
     if word == Some("add") && fields["add"] == "sample" {
         return record::wants(draft, fields);
     }
@@ -82,6 +85,9 @@ pub fn step(draft: &mut Making, step: &Json) -> Result<Vec<Act>, Refusal> {
             "track" => add::track(draft, fields).map(said),
             "node" => add::node(draft, fields).map(said),
             "macro" => add::a_macro(draft, fields).map(said),
+            "sample" if files::asks_for_one(step).is_some() => {
+                files::add(draft, fields).map(|act| vec![act])
+            }
             "sample" => record::add(draft, fields).map(|act| vec![act]),
             other => Err(not_yet(&format!("add {}", with_article(other)))),
         },
