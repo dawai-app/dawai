@@ -48,7 +48,7 @@ Instruments lead: a plain oscillator: a sine, a triangle, or a square whose widt
 A test that takes half a second or more goes in a longer twin, as checks/AGENTS.md says. None of these should.
 
 **Must stay true**
-- One file in `crates/nodes/src/all/`, and nothing else edited. It uses only the kit.
+- One new file in `crates/nodes/src/all/`. Nothing else is edited but one line of a test, which lists everything that can be added: the answer to `reverb` in `crates/dawai/tests/edits.rs`. Put the new id there under sources, in the order of the alphabet. The node uses only the kit.
 - `run` reserves no memory, waits for nothing and adds up no beats of its own.
 - Starting values and ids are chosen with care: once dawai can save songs (#326), they can never change. List every id, unit, range and starting value in the pull request, as #264 did.
 - `./check full` stays within its limit.

@@ -10,7 +10,7 @@ Instruments lead: two sines, one shaping the other, for bells, electric pianos a
 - `bite_decay` is as long as it says.
 
 **Must stay true**
-- One file in `crates/nodes/src/all/`, and nothing else edited. It uses only the kit.
+- One new file in `crates/nodes/src/all/`. Nothing else is edited but one line of a test, which lists everything that can be added: the answer to `reverb` in `crates/dawai/tests/edits.rs`. Put the new id there under sources, in the order of the alphabet. The node uses only the kit.
 - `run` reserves no memory, waits for nothing and adds up no beats of its own.
 - Starting values are chosen with care: once it's in main, neither they nor its ids can change. List every id, unit, range and starting value in the pull request, as #264 did.
 - `./check full` stays within its limit.

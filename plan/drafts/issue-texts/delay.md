@@ -25,9 +25,9 @@ It's one of the basic parts on [the page](https://github.com/dawai-app/dawai/iss
 - **A test holds it:** at every one of the 128 places and halfway between them, for every pitch up to half the sample rate, it's never more than 0.0002 dB louder than what came in. Otherwise a later change to the table would let feedback swell by itself, and nobody would know why. The comment beside the test says so.
 - Another test holds the table above, for one pair of neighbours: E4 and F4 at 48,000.
 
-**A mark: `late_on_purpose: true`** in `node!`, after `delays`. It's a promise: nothing that comes into the sound input leaves again before 1 ms. (The name is yours to better.)
-- For a node with it, `it_is_as_late_as_it_says` asks that instead, with every number at its lowest and at its highest. `rules_notice.rs` gets a node that has the mark and lets some sound straight through, to see it noticed.
-- The loop will rely on it. So another node with this mark needs the chief architect's word first, and plan/node-files.md says so. Echo can't have it, because its plain sound goes straight through.
+**A mark: `late_on_purpose: true`** in `node!`, after `delays`. It's a promise: whatever its numbers are set to, nothing that comes into the sound input leaves again before 1 ms. **Only following the note, in a Notes box, may make it shorter,** as `follow` does here with high notes, down to 7 samples. (The name is yours to better.)
+- For a node with it, `it_is_as_late_as_it_says` asks that instead, with every number at its lowest and at its highest. It tries that outside a Notes box, where no note makes it shorter. `rules_notice.rs` gets a node that has the mark and lets some sound straight through, to see it noticed.
+- The loop will rely on it, and #501 sees to the high notes: in a loop, the Delay stays as long as the loop needs. So another node with this mark needs the chief architect's word first, and plan/node-files.md says so. Echo can't have it, because its plain sound goes straight through.
 
 # 2. The node
 
@@ -107,6 +107,7 @@ Nobody has heard a howl from dawai yet, so 7 matters most. Turn the whole record
 
 **Must stay true**
 - `run` reserves no memory, waits for nothing and adds up no beats of its own. The node uses only the kit.
+- Nothing else is edited but what's named here and one line of a test, which lists everything that can be added: the answer to `reverb` in `crates/dawai/tests/edits.rs`. `delay` goes in under Effects.
 - Starting values and ids are chosen with care: once dawai can save songs (#326), they can never change. List every id, unit, range and starting value in the pull request, as #264 did.
 - No node that's in main changes what it plays.
 

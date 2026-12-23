@@ -66,7 +66,7 @@ If any other test fails because of this, look at what it guards first. If it onl
 **Must stay true**
 - `run` reserves no memory, waits for nothing and adds up no beats of its own.
 - Starting values and ids are chosen with care: once dawai can save songs (#326), they can never change. List Multiply's id, setting, unit, range and starting value in the pull request, as #264 did. `checks/full/nodes-keep-old-songs` shows the four new `fast` ones. They're allowed: `fast` can always be added.
-- No file is touched but the four tests above, `level.rs`, `filter.rs`, `kick.rs` and the new `multiply.rs`.
+- No file is touched but the four tests above, `level.rs`, `filter.rs`, `kick.rs`, the new `multiply.rs`, and one more line in `crates/dawai/tests/edits.rs`: the answer to `reverb` lists everything that can be added, so `multiply` goes in under Effects.
 - `./check full` stays within its limit.
 
 **Checks that prove it**

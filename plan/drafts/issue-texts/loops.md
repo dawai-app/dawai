@@ -43,7 +43,8 @@ Core lead: a sound may go round through a loop of cables, if the loop goes throu
 
 **In the Delay**
 - It adds what came round to its line, that many samples back, before the first read, after the low cut and the limit. The nearest it reads is 6 samples, so in a loop it needs 38 where the lowest `time` gives 44.
-- With `follow` on, a high note stops at the shortest that the loop allows.
+- **In a loop it's never shorter than the loop needs,** in a Notes box either: those 38 samples, and as many more as the nodes on the way are late. The mark's promise of 1 ms doesn't see to this by itself, because outside a loop `follow` takes high notes down to 7 samples. So here such a note stops at 38, and notes above that stay flat.
+- **When a loop is closed, the Delay may still be shorter than that:** on a high note, or because a Limiter on the way makes the loop need more. It gets longer by at most half a sample for each sample, so that takes a moment: about 1.3 ms from 7 samples to 38, and about 6 ms with a Limiter. Until it's there, some of what came round would be asked for before it has come. So it takes none of it until then, and fades it in after that.
 
 **The new sound often comes on the same cable.** In Filter, Delay and back to Filter, the cable from the Filter brings both. So it's cut and bent with the rest, which is hardly ever heard. But when that loop is closed, a cable that's already sounding goes from being read now to being read a block late. **Without care, 32 samples come twice, and when it's opened, 32 are missing.** Each is a click, and the fade on the other cable doesn't hide it. What has been handed over isn't handed over again, and the last block still comes.
 
@@ -63,9 +64,11 @@ Core lead: a sound may go round through a loop of cables, if the loop goes throu
 
 **It's as long as it says**
 - A click in a loop of 5, 20 and 300 ms comes back exactly then, at 44,100, 48,000 and 96,000. The same with a Limiter in it. At 1 ms with a Limiter, the reply says how long it is.
+- In a Notes box with `follow` on, C8 is as long as the loop allows, and nothing that went round is missing or comes twice. Opened again, it goes back to its own length.
 - In a Notes box with `follow` on, a loop through a Filter that's wide open is in tune as far as the Filter allows. Give the figures.
 
 **Changing it while it plays**
+- A loop is closed while C8 sounds with `follow` on, and another while `time` is at 1 ms with a Limiter on the way: no click.
 - A loop is closed and opened while a tone plays, with the way back turned down to silence. It's as if nothing had been done, apart from the very lows.
 - The engine's random edits (`random_changes.rs`) get loops, with the checks they have: tracks that weren't edited are the same to the sample, and nothing clicks.
 
@@ -84,7 +87,7 @@ Break it in each way these guard against, see them fail, and say in the pull req
 
 - **A song without a loop sounds the same to the last digit, and costs nothing more.** Measure both, with First song and with `crates/engine/examples/speed.rs`.
 - Nothing is reserved, freed or waited for on the audio thread.
-- Giving a node Delay's mark is a promise. Any other node that wants it needs the chief architect's word.
+- Giving a node Delay's mark is a promise: outside a loop nothing leaves before 1 ms, except where it follows a high note, and in a loop never before the loop allows. The mark's own words in `crates/kit/src/describe.rs` and plan/node-files.md get that second half here. Any other node that wants it needs the chief architect's word.
 
 # What it says
 

@@ -26,7 +26,7 @@ Instruments lead: a reverb, from a small room to a huge hall.
 - The same sound on both sides comes out different on each, and about as loud.
 
 **Must stay true**
-- One file in `crates/nodes/src/all/`, and nothing else edited. It uses only the kit.
+- One new file in `crates/nodes/src/all/`. Nothing else is edited but one line of a test, which lists everything that can be added: the answer to `reverb` in `crates/dawai/tests/edits.rs`. Put the new id there under Effects, in the order of the alphabet. The node uses only the kit.
 - `run` reserves no memory, waits for nothing and adds up no beats of its own.
 - **A tempo glide doesn't touch it:** it counts in ms. Turning `size` or `wait` while it rings makes no click and no cut.
 - Starting values and ids are chosen with care: once dawai can save songs (#326), they can never change. List every id, unit, range and starting value in the pull request, as #264 did.

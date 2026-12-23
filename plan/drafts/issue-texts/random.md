@@ -58,7 +58,7 @@ Changing `when` while it plays takes nothing by itself. Keep all four counts goi
 The long ones, a minute or 1,000 values, go in longer twins as checks/AGENTS.md says.
 
 **Must stay true**
-- One file in `crates/nodes/src/all/`, and nothing else edited. It uses only the kit.
+- One new file in `crates/nodes/src/all/`. Nothing else is edited but one line of a test, which lists everything that can be added: the answer to `reverb` in `crates/dawai/tests/edits.rs`. Put the new id there under Controls, in the order of the alphabet. The node uses only the kit.
 - `run` reserves no memory, waits for nothing and adds up no beats of its own. `left` counts seconds, as free_lfo.rs does, and never beats.
 - **A moving tempo doesn't make it slip:** with Beat it goes by the beat it's told, never by counting samples. It never looks back in time, so it doesn't need #430.
 - Nothing random but `io.random_at` and `io.random_for`, or the same song would sound different each time.
