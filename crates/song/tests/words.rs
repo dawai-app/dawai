@@ -179,7 +179,7 @@ const EXAMPLES: &[(&str, &str)] = &[
     (
         r#"remove mod"#,
         r#"disconnected Energy from Bass Filter Depth
-         disconnected Energy from Bass Filter Depth, by +3"#,
+         disconnected Energy from Bass Filter Depth, by +3 %"#,
     ),
     (
         r#"set n1 vel=50"#,
