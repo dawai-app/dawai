@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef } from "react";
 import { Launch, Level, Mute, Solo, trackVars, useArrows } from "../look/index.ts";
 import { clipId } from "./kept.ts";
 import { Lane, says } from "./lane.tsx";
-import { nearest, unheard, type Placed, type Track } from "./model.ts";
+import { nearest, notYet, unheard, type Placed, type Track } from "./model.ts";
 import { LaneRow, Guard } from "./row.tsx";
 import { Corner, Ruler } from "./ruler.tsx";
 import { useScrolling } from "./scroll.ts";
@@ -57,11 +57,11 @@ function SongTrack({ slots, part, open, selected, opened, onSelect, onOpen }: { 
         <div className="head">
           <button type="button" className="track-name" aria-expanded={!!open} aria-current={selected || undefined} onClick={() => onOpen()}>{t.name}</button>
           <div className="launches" role="group" aria-label={`${t.name} clips`} {...arrows}>
-            {t.clips.slice(0, 3).map((c, i) => c && <Launch key={i} track={t.colour} label={`Launch ${c.name}`} playing={playing === i} unheard={unheard(t)} waiting={t.waiting?.slot === i} onPress={() => act.launch(t.id, i)}>{i + 1}</Launch>)}
+            {t.clips.slice(0, 3).map((c, i) => c && <Launch key={i} track={t.colour} label={`Launch ${c.name}`} playing={playing === i} unheard={unheard(t)} waiting={t.waiting?.slot === i} cannot={notYet(act, "launch")} onPress={() => act.launch(t.id, i)}>{i + 1}</Launch>)}
           </div>
           <div className="mix">
             <Level along="right" name={`${t.name} level`} value={t.level} text={t.levelText} meter={now.meter(t.id)} muted={t.muted} clipped={t.clipped} onSeen={() => act.seen(t.id)} onTurn={(v) => act.level(t.id, v)} />
-            <span className="two"><Mute track={t.name} on={!!t.muted} onPress={() => act.mute(t.id)} /><Solo track={t.name} on={!!t.soloed} onPress={() => act.solo(t.id)} /></span>
+            <span className="two"><Mute track={t.name} on={!!t.muted} onPress={() => act.mute(t.id)} /><Solo track={t.name} on={!!t.soloed} cannot={notYet(act, "solo")} onPress={() => act.solo(t.id)} /></span>
           </div>
         </div>
         <div className="timeline" onPointerMove={(e) => { // pointing at a clip says in full what may not fit on it
