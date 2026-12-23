@@ -266,6 +266,26 @@ fn many_pauses_and_new_tempos_never_put_the_running_clock_out_of_step() {
     assert_eq!(link::Dawai::playback(&open).running, heard);
 }
 
+/// With a limiter on the final mix, so plans have to wait for each other and some tempos share one.
+#[test]
+fn sixty_new_tempos_a_second_leave_the_sound_and_the_stage_in_step() {
+    let mut open = open(1);
+    let tempo = open.stage().song().records().of(Kind::Tempo).next();
+    let tempo = tempo.unwrap().0;
+    open.play().unwrap();
+    let mut dice = Dice::new(5);
+    for _ in 0..300 {
+        let bpm = Step::set(tempo, "bpm", dice.whole(60, 200) as f64);
+        open.edit(vec![bpm], person()).unwrap();
+        played(&mut open, 800);
+    }
+    played(&mut open, 5_000);
+    is_in_step(&open);
+    let last = link::Dawai::playback(&open);
+    assert_eq!(last.running.0 - last.at.0, 0);
+    assert_eq!(open.how_are_you().refused, None);
+}
+
 /// Each of two edits that land close together is heard on its own moment, and none of them late.
 #[test]
 fn each_moment_gets_its_own_plan() {
