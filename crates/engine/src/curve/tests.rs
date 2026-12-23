@@ -83,7 +83,10 @@ fn it_is_what_looking_at_every_tick_says() {
         assert_eq!(check(&NUMBER, &curve), Ok(()));
         for at in -10..120 {
             let (x, want) = (value_from(&NUMBER, &curve, Ticks(at)), slowly(&curve, at));
-            assert!((x - want).abs() < 1e-4, "{n}: {x}, not {want} at {at} of {curve:?}");
+            assert!(
+                (x - want).abs() < 1e-4,
+                "{n}: {x}, not {want} at {at} of {curve:?}"
+            );
         }
         let (start, end) = (dice.whole(-10, 50), dice.whole(20, 120));
         let mut all = vec![];
@@ -93,7 +96,10 @@ fn it_is_what_looking_at_every_tick_says() {
         for at in start..end {
             let was = value_until(&NUMBER, &curve, Ticks(at));
             let steps = (value_from(&NUMBER, &curve, Ticks(at)) - was).abs() > 1e-4;
-            assert!(!steps || all.contains(&at), "{n}: {at} isn't in {all:?} of {curve:?}");
+            assert!(
+                !steps || all.contains(&at),
+                "{n}: {at} isn't in {all:?} of {curve:?}"
+            );
         }
     }
 }
@@ -102,7 +108,11 @@ fn it_is_what_looking_at_every_tick_says() {
 fn a_very_long_one_costs_nothing_to_find() {
     let far = 9_600_000_000;
     let points: Arc<[Point]> = [(0, 1.0), (1, 2.0)]
-        .map(|(at, value)| Point { at: Ticks(at), value, then: Then::Hold })
+        .map(|(at, value)| Point {
+            at: Ticks(at),
+            value,
+            then: Then::Hold,
+        })
         .into();
     let curve = Curve {
         points: points.clone(),
