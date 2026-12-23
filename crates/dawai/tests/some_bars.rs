@@ -67,8 +67,14 @@ fn bars_from_the_middle_are_cut_out_of_the_whole_song() {
     // Two bars long, so it goes on through the start of what's heard.
     let clip = open.stage().song().records().of(Kind::Clip).last();
     let later = Step::set(clip.unwrap().0, "at", Ticks(2 * BAR));
+    // And its notes ring on for longer than they last, so what came before is heard too.
+    let records = open.stage().song().records();
+    let is_box = |id: &Id| records.value(*id, "is") == Some("notes".into());
+    let boxes = records.of(Kind::Node).map(|(id, _)| id).filter(is_box);
+    let ring = boxes.map(|id| Step::set(id, "set.release", 1_000.0));
+    let steps: Vec<Step> = ring.chain([later]).collect();
     let by = By::new(&Who::new("p1"), 0, 1);
-    open.edit(vec![later], Ask::person(by)).unwrap();
+    open.edit(steps, Ask::person(by)).unwrap();
     let heard = all(open.to_hear(bars(4, 4, &[], false)));
     let whole = whole(&open);
     let (from, to) = (sample(&open, 4), sample(&open, 5));
