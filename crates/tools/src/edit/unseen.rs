@@ -7,8 +7,8 @@ use crate::look::page::fit_in;
 use crate::look::values::Reading;
 use crate::names::{Of, Thing};
 use crate::{Call, Refusal, Seen, Shown};
-use song::{Change, Id, Kind, Step};
-use std::collections::BTreeMap;
+use song::{Change, Id, Kind, Song, Step};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// The most changes a refusal lists.
 const MOST_CHANGES: usize = 10;
@@ -37,6 +37,13 @@ fn check_with(call: &Call, steps: &[Step], seen: &mut Seen) -> Result<(), Refusa
                 all.extend(change.map(|change| ((*id, field.to_string()), change)));
             }
             Step::Remove(id) => all.extend(seen.all_unseen_in(song, call.by, *id)),
+        }
+    }
+    // Where a place in a sample is hangs on these. In old beats a cut would land somewhere else, and nobody would know.
+    for sample in samples_cut(song, steps) {
+        for field in ["beats", "rate", "frames"] {
+            let change = seen.unseen(song, call.by, sample, field);
+            all.extend(change.map(|change| ((sample, field.to_string()), change)));
         }
     }
     if all.is_empty() {
@@ -107,6 +114,19 @@ fn check_with(call: &Call, steps: &[Step], seen: &mut Seen) -> Result<(), Refusa
             "Fit your edit to that and send it again. Sending the same edit again replaces {who}"
         ),
     ))
+}
+
+/// The samples that lose or get slices.
+fn samples_cut(song: &Song, steps: &[Step]) -> BTreeSet<Id> {
+    let samples = steps.iter().filter_map(|step| match step {
+        Step::Make { id, fields } if id.kind() == Kind::Entry => {
+            let of = fields.iter().find(|(name, _)| name == "in");
+            of.and_then(|(_, of)| of.id())
+        }
+        Step::Remove(id) if song.records().is_slice(*id) => song.records().get(*id)?.owner(),
+        _ => None,
+    });
+    samples.filter(|of| of.kind() == Kind::Sample).collect()
 }
 
 /// The smallest thing that shows this field, if it's still there. A note says little without the rest of its clip.

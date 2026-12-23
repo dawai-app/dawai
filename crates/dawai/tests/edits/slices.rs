@@ -16,6 +16,8 @@ fn desk(beats: Option<f64>) -> Desk {
     fields.extend(beats.map(|beats| ("beats", beats.into())));
     let made = desk.song.edit(vec![Step::make(sample, fields)], by("p1"));
     made.unwrap();
+    // It has to know how long the sample is before it can say where to cut.
+    desk.shown();
     desk.does(json!([
         {"add": "track", "name": "Kit"},
         {"add": "node", "is": "notes", "name": "Hits", "to": "kit", "inside": [{"is": "sampler"}, {"is": "grains"}]}
@@ -246,6 +248,31 @@ fn what_someone_else_plays_is_not_lost_unseen() {
         assert!(no.starts_with("Someone else changed this"), "{no}");
         desk.does(cut(json!([0, 0.5])));
         assert_eq!(desk.frames().len(), 2);
+    }
+}
+
+/// The same number is another place once someone has changed how many beats there are.
+#[test]
+fn places_in_old_beats_are_refused_once() {
+    // From 8 beats to 4, and from seconds to beats.
+    for (had, places) in [(Some(8.0), json!([0, 1, 2])), (None, json!([0, 0.5, 1]))] {
+        let mut desk = desk(had);
+        desk.does(cut(json!("4 equal")));
+        let sample = desk.id(Kind::Sample, "Break");
+        let steps = vec![Step::set(sample, "beats", 4.0)];
+        desk.song.edit(steps, by("Fern")).unwrap();
+        let no = desk.refuses(cut(places.clone()));
+        assert!(no.starts_with("Someone else changed this"), "{no}");
+        assert!(no.contains("Fern: ") && no.contains("4 beats"), "{no}");
+        desk.does(cut(places.clone()));
+        let last = places[2].as_f64().unwrap() / 4.0 * 96_001.0;
+        assert_eq!(desk.frames()[2], last.round() as i64);
+        // Taking them all away needs no beats, but it asks for the same.
+        let steps = vec![Step::set(sample, "beats", 8.0)];
+        desk.song.edit(steps, by("Fern")).unwrap();
+        desk.refuses(cut(json!([])));
+        desk.does(cut(json!([])));
+        assert!(desk.frames().is_empty());
     }
 }
 
