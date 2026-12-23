@@ -4,7 +4,7 @@ mod attempts;
 mod common;
 
 use std::ffi::OsString;
-use std::io::Write;
+use std::io::{BufRead, BufReader, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread::{scope, sleep};
@@ -257,7 +257,16 @@ fn a_stuck_helper_ends_itself_when_dawai_is_gone() {
     let code = "function loop() { [].reverse.call({length: 2**53-1}) }";
     let ask = json!({ "code": code, "seed": 1, "given": { "n": 1, "tracks": [] } });
     writeln!(helper.stdin.take().expect("a pipe"), "{ask}").expect("it's sent");
-    drop(helper.stdout.take());
+    // It has to have started first: one that can't say it's ready goes straight away.
+    let mut ready = String::new();
+    BufReader::new(helper.stdout.take().expect("a pipe"))
+        .read_line(&mut ready)
+        .expect("it's read");
+    assert_eq!(
+        ready,
+        "ready
+"
+    );
     let mut ended = None;
     soon("the helper goes", || {
         ended = helper.try_wait().expect("it can be asked");
