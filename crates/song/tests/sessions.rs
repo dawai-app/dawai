@@ -2,8 +2,10 @@
 //! what undo should do.
 //!
 //! `SONG_SESSIONS=100000` for more of them, `SONG_SEED=123` to start from one that failed.
+use common::disk::Pretend;
 use common::fits::{Plain, after, broken};
 use song::random::{Dice, allowed, apply_seen_whole, edit_seen_whole, proposed, refused};
+use song::saving::testing::Steps;
 use song::*;
 use std::collections::{BTreeMap, BTreeSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -15,14 +17,30 @@ mod common;
 /// What happened, to be sure the sessions really did everything.
 type Counts = BTreeMap<String, u64>;
 
+/// Enough to have tried everything, whichever seed they start from. With fewer, that's luck, so it isn't asked.
+const FULL: u64 = 500;
+
+/// How many ways there are to be refused.
+const WAYS: usize = 32;
+
 #[test]
 fn undo_returns_exactly_what_was_there() {
+    sessions(100);
+}
+
+#[test]
+#[ignore = "checks/full/tests-in-full runs it"]
+fn undo_returns_exactly_what_was_there_in_full() {
+    sessions(FULL);
+}
+
+fn sessions(usual: u64) {
     let from_outside = |name, usual| {
         let given = std::env::var(name).ok();
         given.map_or(usual, |n| n.parse::<u64>().expect("a number"))
     };
     let first = from_outside("SONG_SEED", 1);
-    let end = first + from_outside("SONG_SESSIONS", 500);
+    let end = first + from_outside("SONG_SESSIONS", usual);
     let (next, total) = (AtomicU64::new(first), Mutex::new(Counts::new()));
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(4));
     std::thread::scope(|scope| {
@@ -51,15 +69,17 @@ fn undo_returns_exactly_what_was_there() {
     for (what, n) in &total {
         println!("{n:10}  {what}");
     }
-    if end - first >= 100 {
+    let ways = total.keys().filter(|k| k.starts_with("refused: ")).count();
+    assert!(ways <= WAYS, "there's a new way to be wrong: change WAYS");
+    if end - first >= FULL {
         let seen = |what: &str| total.keys().any(|k| k.starts_with(what));
         for kind in KINDS {
             assert!(seen(&format!("made a {}", kind.name)) || kind.kind == Kind::Song);
         }
-        let ways = total.keys().filter(|k| k.starts_with("refused: ")).count();
-        assert_eq!(ways, 32, "every way to be wrong was tried");
+        assert_eq!(ways, WAYS, "every way to be wrong was tried");
         for what in [
             "undone",
+            "closed and opened again",
             "cleared up a send",
             "took out what the final mix started with",
             "undone a group",
@@ -73,7 +93,7 @@ fn undo_returns_exactly_what_was_there() {
         ] {
             assert!(total.contains_key(what), "no session had: {what}");
         }
-        // Too rare to ask of a few hundred.
+        // Too rare to ask of so few.
         let rare = "undo refused: it wouldn't be valid";
         assert!(end - first < 10_000 || total.contains_key(rare), "{rare}");
     }
@@ -85,6 +105,8 @@ type Spot = (Id, Option<String>);
 struct Session {
     dice: Dice,
     song: Song,
+    /// As it was when it was new.
+    first: Song,
     /// The song after each change. The first is before any.
     states: Vec<Records>,
     people: Vec<Who>,
@@ -104,6 +126,7 @@ impl Session {
             // Seeds one apart would otherwise share most of their numbers.
             dice: Dice::new(seed.wrapping_mul(0xd1342543de82ef95)),
             states: vec![song.records().clone()],
+            first: song.clone(),
             song,
             people: ["person", "agent 1", "agent 2"].map(Who::new).to_vec(),
             ended: BTreeSet::new(),
@@ -193,6 +216,11 @@ impl Session {
             if turn % 40 == 0 {
                 self.check_everything();
             }
+            // What comes after has to go just as it would have.
+            if self.dice.one_in(60) {
+                self.close_and_open();
+                count("closed and opened again".into());
+            }
         }
         self.check_everything();
         // Doing what each change did, one after the other, gives the same song.
@@ -204,6 +232,19 @@ impl Session {
         if self.dice.one_in(3) {
             count(self.land_in_another_order());
         }
+    }
+
+    fn close_and_open(&mut self) {
+        let steps = Steps::make(Pretend::default(), &self.first);
+        let disk = steps.unwrap().close(&self.song).unwrap();
+        let nodes = self.song.records().nodes().clone();
+        let (song, _, notes) = Steps::open(disk, nodes).unwrap();
+        assert!(notes.is_empty(), "{notes:?}");
+        self.nothing_changed();
+        assert!(song.records() == self.song.records());
+        assert!(song.since(0).eq(self.song.since(0)));
+        self.song = song;
+        self.check_everything();
     }
 
     /// A second copy gets the changes in any order it can. Asking whether one fits says the same as

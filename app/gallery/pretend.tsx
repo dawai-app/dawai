@@ -14,6 +14,9 @@ const cutoff = (now: number): Step => ({ set: filter, field: "set.cutoff", now }
 const FAST: Clock = { now: () => performance.now() * 20, later: (run, after) => { const t = setTimeout(run, after / 20); return () => clearTimeout(t); } };
 
 const FAULT: Fault = { is: "fault", wrong: "The song can't be changed any more, because of a fault in dawai", fix: "Any music goes on until you quit dawai. Then open it again" }; // as in crates/link/messages
+/** Ten seconds never go by, so it stays lost, however long it's looked at. */
+const LOST: Clock = { now: () => performance.now(), later: (run, after) => { const t = after < 10_000 ? setTimeout(run, after) : undefined; return () => clearTimeout(t); } };
+
 /** What's different in each, once the window is connected. */
 const SCENES: Record<string, (p: Pretend) => void> = {
   later: (p) => { p.playback = { ...p.playback, playing: true }; p.whole(); setTimeout(() => { p.playback.unheard = true; p.say({ is: "playback", playback: p.playback }); p.by("a2", cutoff(900)); }, 100); }, // an agent's change while it plays
@@ -34,7 +37,7 @@ export function Pretending() {
     p.delay = 30;
     if (scene === "never") p.down = true;
     if (scene === "slow") p.whole = () => {};
-    const d = new Dawai(p.connect, scene === "away" ? FAST : undefined);
+    const d = new Dawai(p.connect, { away: FAST, lost: LOST }[scene ?? ""]);
     const off = d.watch(() => { if (d.known().state === "on") { off(); setTimeout(() => SCENES[scene ?? ""]?.(p)); } });
     Object.assign(window, { pretend: p, dawai: d }); // for the tests
     return d;
