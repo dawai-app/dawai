@@ -39,7 +39,9 @@ impl Setting {
         song::Setting {
             id: self.id,
             holds: self.holds,
+            scale: song::Scale::default(), // nothing glides between two values of a tool
             start: Some(self.start.clone()),
+            unit,
             fast: false,
             amount: None,
             written: Written::new(write).and_read(read),
