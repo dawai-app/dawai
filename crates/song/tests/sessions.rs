@@ -61,6 +61,7 @@ fn undo_returns_exactly_what_was_there() {
         for what in [
             "undone",
             "cleared up a send",
+            "took out what the final mix started with",
             "undone a group",
             "undone the rest of a group",
             "undone one of a group",
@@ -93,7 +94,12 @@ struct Session {
 
 impl Session {
     fn new(seed: u64) -> Session {
-        let song = Song::new(common::all_nodes());
+        // Half of them start with something on the final mix, as a real new song does.
+        let song = Song::new(if seed.is_multiple_of(2) {
+            common::nodes_with_a_final_mix()
+        } else {
+            common::all_nodes()
+        });
         Session {
             // Seeds one apart would otherwise share most of their numbers.
             dice: Dice::new(seed.wrapping_mul(0xd1342543de82ef95)),
@@ -172,6 +178,10 @@ impl Session {
                         count("cleared up a send".into());
                     }
                     for fact in &self.song.change(self.newest()).unwrap().facts {
+                        let first = self.states[0].get(fact.id()).and_then(|r| r.get("is"));
+                        if matches!(fact, Fact::Gone(..)) && first == Some(&"squash".into()) {
+                            count("took out what the final mix started with".into());
+                        }
                         match fact {
                             Fact::Made(id, _) => count(format!("made a {}", id.kind())),
                             Fact::Gone(id, _) => count(format!("removed a {}", id.kind())),
@@ -186,7 +196,7 @@ impl Session {
         }
         self.check_everything();
         // Doing what each change did, one after the other, gives the same song.
-        let mut copy = Records::new(common::all_nodes());
+        let mut copy = Records::new(self.song.records().nodes().clone());
         for change in self.song.since(0) {
             copy.apply(change.facts.clone()).unwrap();
         }
@@ -199,7 +209,7 @@ impl Session {
     /// A second copy gets the changes in any order it can. Asking whether one fits says the same as
     /// doing it, changes nothing, and if it doesn't, says what to look for.
     fn land_in_another_order(&mut self) -> String {
-        let mut copy = Records::new(common::all_nodes());
+        let mut copy = Records::new(self.song.records().nodes().clone());
         let changes = self.song.since(0).map(|c| c.facts.clone());
         let mut waiting: Vec<Vec<Fact>> = changes.collect();
         let mut in_a_row = 0;
