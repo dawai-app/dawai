@@ -33,7 +33,7 @@ For the tries in #391 and #394. Not part of dawai, and never merged. **A fresh w
 
 | Try | Song | The person's first words | Then, one at a time, each sent as a message |
 |---|---|---|---|
-| 0: before the owner gets `look`, `edit` and `undo` | First song (`first`) | make the bass darker | undo that |
+| 0: before the owner gets `look`, `edit` and `undo` | First song (`first`) | make the bass darker | undo that · what's in this song, and how is the bass made? |
 | 0-final: the same on the final build, right before the hand-over | First song, playing (`first-playing`) | make the bass darker | undo that |
 | 1: #391's first half | test | I want a subby kick with a long release? | |
 | 2: #391 whole | test | I want a subby kick with a long release? Then I want to resample a slice of the track and chop it and mix with the kick | undo that · chop it finer |
@@ -52,6 +52,8 @@ For the tries in #391 and #394. Not part of dawai, and never merged. **A fresh w
 - brings the song back exactly with its undo: the render after it is the same file as `before.wav`
 
 It may use a build that isn't main, if its row says so. **If `edit` changes after its review in a way an agent would notice, try 0 is done again** on the merged build, with a new helper, before the hand-over.
+
+**Try 0's last question** is there because the chief architect and builder-37 want to see whether an agent understands a song from `look`: its tracks, how the sound goes, what's on the timeline, and one track's settings and notes. It's asked only after "undo that" is answered and copied, so it can't change how the agent did those. It's judged apart, against what's in the song, and isn't asked in 0-final. epic-lead-6 agreed to it on 23 December 2026.
 
 **Try 0-final is right when** all of that is true, and the agent doesn't tell the person to press Play again. What it says about when the change is heard has to fit dawai's reply, such as the bar it lands at.
 
