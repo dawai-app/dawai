@@ -127,14 +127,14 @@ def say():
 def big():
     """How long everybody waits for one big edit. A second agent looks meanwhile."""
     d = D(); a, b = d.comes(), d.comes()
-    for many in [500, 2_000, 8_000, 30_000, 120_000]:
+    for many in [500, 2_000, 5_000, 5_001, 30_000, 120_000]:
         text = "\n".join(f"{1 + i // 512}|{1 + (i // 128) % 4} {'C C# D D# E F F# G G# A A# B'.split()[i % 128 % 12]}{i % 128 // 12 - 1} 1" for i in range(many))
-        t = time.time(); ok, said = d.edit(a, {"add": "clip", "to": "Bass", "name": f"N{many}", "at": f"{1001 + many}|1", "for": "300 bars", "notes": text}); took = time.time() - t
+        t = time.time(); ok, said = d.edit(a, {"add": "clip", "to": "Bass", "name": f"Big {many}", "at": f"{1001 + many}|1", "for": "300 bars", "notes": text}); took = time.time() - t
         t = time.time(); d.call("look", me=b); print(f"    {many} notes: {'in' if ok else 'refused'} after {took:.2f} s: {said[:140]!r}; the next look {time.time() - t:.2f} s")
-        check(took < 1, f"{many} notes held the song for {took:.1f} s")
+        check(ok == (many <= 5_000), f"{many} notes: {said[:200]}"); check(took < 1, f"{many} notes held the song for {took:.1f} s")
         if took > 20: break
         if ok:
-            t = time.time(); d.edit(a, {"notes": f"Bass/N{many}", "are": text}); print(f"      the same again {time.time() - t:.2f} s")
+            t = time.time(); d.edit(a, {"notes": f"Bass/Big {many}", "are": text}); print(f"      the same again {time.time() - t:.2f} s")
             t = time.time(); d.call("undo", me=a); print(f"      undo {time.time() - t:.2f} s")
     t = time.time(); ok, said = d.edit(a, *[{"set": {"Bass/filter.cutoff": 300 + i}} for i in range(50)]); print(f"    50 steps {time.time() - t:.3f} s, {ok}"); d.stop()
 
@@ -162,11 +162,16 @@ def seen():
     check(tries < 9, "an edit over 32 unseen changes never goes through"); print("    32 unseen changes: went in at try", tries); d.stop()
 
 FIELDS = {"Bass/filter.cutoff": ("Hz", 100, 9000), "Tune/filter.cutoff": ("Hz", 100, 9000), "Bass.level": ("dB", -40, 0), "Tune.level": ("dB", -40, 0)}
+def number(said):
+    """The value in what `look` says: 5.83 kHz is 5830."""
+    m = re.search(r" is (-?[\d.]+) (kHz)?", said)
+    return float(m.group(1)) * (1000 if m.group(2) else 1) if m else float("nan")
+
 def together(rounds=4, steps=700):
     """Random edits and undos by three agents, beside a plain model that knows only the list of what was done."""
     for r in range(rounds):
         rnd = random.Random(100 + r); d = D(); who = [d.comes() for _ in range(3)]; ops, stats = [], {}
-        is_ = {f: float(re.search(r" is (-?[\d.]+) ", d.call("look", me=who[0], at=[f])[1]).group(1)) for f in FIELDS}
+        is_ = {f: number(d.call("look", me=who[0], at=[f])[1]) for f in FIELDS}
         known = {w: {f: 0 for f in FIELDS} for w in who}; [d.call("look", me=w) for w in who]
         def undone(o): return any(u["undoes"] == o["n"] and not undone(u) for u in ops)
         def find(n): return next((o for o in ops if o["n"] == n), None)
@@ -217,8 +222,8 @@ def together(rounds=4, steps=700):
                 ops.append({"n": n, "by": w, "was": {f: is_[f] for f in new}, "undoes": o["n"]}); is_.update(new)
             if i % 5 == 0:
                 for f, v in is_.items():
-                    said = d.call("look", me=who[0], at=[f])[1]; got = float(re.search(r" is (-?[\d.]+) ", said).group(1)); known[who[0]][f] = ops[-1]["n"] if ops else 0
-                    if not check(abs(got - v) < .06, f"round {r} step {i}: {f} is {got}, should be {v}"): return
+                    said = d.call("look", me=who[0], at=[f])[1]; got = number(said); known[who[0]][f] = ops[-1]["n"] if ops else 0
+                    if not check(abs(got - v) <= max(.06, abs(v) * .006), f"round {r} step {i}: {f} is {got}, should be {v}: {said[:120]}"): return
         print("   ", stats); d.stop()
 
 def steps():
