@@ -1,0 +1,44 @@
+# How #97 is built (builder-29's working notes; delete before the pull request)
+
+Answers from chief-architect-1 are in the last comment on #97. builder-33's side: crates/dawai/src/open_song.rs, `has_landed`.
+
+## Way in (Remote, away from the audio thread)
+- `change(plan, When::Now | When::At(sample since the player's start, delays not counted), afresh: which tracks) -> Result`
+- `turn(node, setting, value)`, `tidy()`. Late plans are taken at the next block. It can say which sample each plan landed on.
+- The Remote keeps `Described`: the last plan's nodes (clone; Sets and recordings are Arcs), cables by (from, to, into), time map, and what's leaving.
+  It compares the new plan with that, so `Ready::new` gets "known" nodes and doesn't build their runner, round or slides again.
+- `Swap { ready, at, moves: old place -> new place, gates old -> new, fades old -> new, turns: grouped by lateness, scores: grouped by lateness }`
+
+## Structure
+- Playing = where it is (place, out, sounds, triggers, movers) + `live: Option<Box<Live>>` (runner or box, round, slides, list, newest).
+  A known node has live None in the new Ready; the swap puts the old one's there. `Mover`s leave `Moving`: they hold places in `outs`.
+- Out: `now` swapped; `kept` swapped if as long, else copied.
+- Structure changes at the start of the block with the moment. Settings and notes change by lateness: when a lateness's Place holds the moment,
+  the player puts in that group's Sets (swapped, so the old ones stay in the Swap and go back with it).
+
+## Moment inside a block
+- `Place.turn: Option<(stretch, tick, sample)>`. Score: old one before it, `Event::Turn(sample)`, new one from there with afresh = false
+  (true and Back first for a track that begins afresh). Right on a jump: the whole stretch is the new one's.
+- Tempo changed: a second Course from (sample S, tick T), with the running tick going on; stretches say whose TimeMap they go by (up to 3).
+  Not changed: the Course isn't touched.
+- Numbers: `Slide::turn(sample, to)`: left = what's given now - gets(to), so a slide on its way (or one towards a coming step) goes on from there.
+  Then all of `steps` are found again. Switch or choice: on the exact sample; a switch's fade by the same turn. In a box: `Each` turns too.
+- Changed movers: the same turn at the start of the structural block, with `was.1` = the new `by`.
+
+## Sounding notes
+- `Score::ends_of(key, written in the song, at)`: in the pattern at `at - 1`, else in the pattern where it's written; then `goes_on`.
+  None: let go and `cut` (also with The end). Ends before now: let go, `rings` kept. For voices, Legato's held notes and Newest.
+
+## Leaving
+- The new Ready is made of the plan + what's leaving (by place, not id: ids may come twice). Leaving things never make others later; a wait below 0 is 0.
+- Removed cable, or one whose wait changed: stays with a fade to 0 over 5 ms. New cable: fades in only if its source, or anything before it, was sounding.
+- A loop with the new cables: fade from the last sample instead (`tail`).
+- On <-> off outside a box: crossfade with what goes round. Off -> on gets a new runner, so a failed node tries again. Failed stays off otherwise.
+- Box with another patch (nodes, cables, on/off, entries that come, go or change recording; `voices` over its room): the old box leaves without a fade,
+  hears new notes only to end voices (Mono, Legato, choke), until its voices are over. At most 4, then the oldest fades in 5 ms.
+  Not a new patch: numbers, numbers in lists, an empty recording that's filled, the box's rows.
+- The player says which leaving ones are over; until then the next swap carries them on. Both cases have to work.
+- `turn` counts for the plan that plays and the one that waits. It never waits.
+
+## Limits
+- The swap by itself: 0.17 ms at worst on 200 tracks, 2,000 nodes. `change`: over 10 ms goes to chief-architect-1.
