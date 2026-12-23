@@ -6,7 +6,7 @@
 //! `STAGE_SEED=123` to start from one that failed.
 use common::both::Both;
 use common::moments::{Course, clips, is_silent, time_map};
-use common::{Plain, check, files_for, made_on, plain, replay};
+use common::{On, Plain, check, files_for, made_on, plain, replay};
 use song::random::{Dice, allowed, proposed};
 use song::*;
 use stage::*;
@@ -150,7 +150,7 @@ struct Known {
     changes: usize,
     gone: usize,
     landed: BTreeSet<u64>,
-    made_on: BTreeMap<u64, Vec<u64>>,
+    made_on: BTreeMap<u64, Vec<On>>,
     sounding: Result<Plain, String>,
 }
 
@@ -569,7 +569,7 @@ impl Session {
                     let mut since = since.flatten().filter(|f| f.id() == fact.id());
                     since.any(|f| !matches!(f, Fact::Set { .. }))
                 };
-                there && !all.contains(on) && !settled()
+                there && !all.contains(&on.copy) && !settled()
             });
             if twice {
                 return None;

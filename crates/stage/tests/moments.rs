@@ -1357,6 +1357,60 @@ fn a_point_waits_for_the_setting_its_value_is_for() {
 }
 
 #[test]
+fn a_setting_waits_for_the_swap_it_was_made_after() {
+    let mut t = tried();
+    let node = t.stage.make_steps(|song| song.new_id(Kind::Node));
+    let sway = [
+        ("in", t.track.into()),
+        ("is", "sway".into()),
+        ("name", "Sway".into()),
+        ("on", true.into()),
+    ];
+    let made = t.stage.edit(vec![Step::make(node, sway)], person());
+    assert!(made.unwrap().unwrap().waiting.is_none());
+    t.stage.play_to(32);
+    let depth = |to: f64| vec![Step::set(node, "set.depth", to)];
+    let is = |stage: &Stage| stage.sound().value(node, "is");
+    let sounding = |stage: &Stage| stage.sound().value(node, "set.depth");
+
+    // Made before the swap, so it's for what's there, and doesn't wait.
+    let before = t
+        .stage
+        .edit(depth(10.0), agent(When::Now))
+        .unwrap()
+        .unwrap();
+    assert!(before.waiting.is_none());
+    let swap = vec![Step::set(node, "is", "wobbler")];
+    let swap = t.stage.edit(swap, agent(When::Bar)).unwrap().unwrap();
+    let after = t
+        .stage
+        .edit(depth(20.0), agent(When::Now))
+        .unwrap()
+        .unwrap();
+    assert_eq!(t.waiting(&after).needs, [swap.number]);
+    assert_eq!(sounding(&t.stage), Some(10.0.into()));
+
+    // Taking back a swap that a setting was made after leaves nothing waiting for it for ever.
+    let mut taken_back = t.stage.clone();
+    if taken_back.cancel(swap.number, by("agent")).is_ok() {
+        taken_back.play_to(SAMPLES + 32);
+        assert_eq!(taken_back.waiting(), []);
+        assert!(taken_back.sound() == taken_back.song().records());
+    }
+
+    // A person's never waits, so the swap comes with it.
+    let mut now = t.stage.clone();
+    let persons = now.edit(depth(30.0), person()).unwrap().unwrap();
+    assert!(persons.waiting.is_none());
+    assert_eq!(is(&now), Some("wobbler".into()));
+    assert_eq!(sounding(&now), Some(30.0.into()));
+
+    let landed = t.stage.play_to(SAMPLES + 32);
+    assert_eq!(landed[0].edits, [swap.number, after.number]);
+    assert_eq!(sounding(&t.stage), Some(20.0.into()));
+}
+
+#[test]
 fn an_edit_waits_for_the_copy_it_was_made_on() {
     let mut t = tried();
     t.stage.play_to(100);
