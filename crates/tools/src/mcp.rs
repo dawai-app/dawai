@@ -4,7 +4,7 @@
 //!
 //! Neither needs a session here: who's asking is in each call. So nothing is kept between requests.
 use crate::agents::{Asker, Came};
-use crate::{Agents, Ask, Call, Refusal, TOOLS, words};
+use crate::{Agents, Ask, Call, Refusal, TOOLS, Tool, words};
 use serde_json::{Map, Value, json};
 use song::Who;
 use std::sync::mpsc::channel;
@@ -177,6 +177,20 @@ impl Desk {
         words::check(tool, &mut fields)?;
         let me = fields.remove("me");
         let me = me.as_ref().and_then(Value::as_str);
+        let is = TOOLS.iter().find(|(name, _)| *name == tool);
+        let run = match is.expect("it's there").1 {
+            Tool::WithSong(run) => run,
+            Tool::ForAnyone(run) => {
+                // It counts as here all the same. If the name isn't known or the song has stopped, that's for another
+                // tool to say.
+                if let Some(me) = me
+                    && let Ok(people) = self.on_the_song(|dawai| dawai.people())
+                {
+                    let _ = self.agents.known(me, &people, Instant::now());
+                }
+                return run(&fields);
+            }
+        };
         let people = self.on_the_song(|dawai| dawai.people())?;
         let now = Instant::now();
         let (asker, begins) = if tool == "look" {
@@ -193,11 +207,6 @@ impl Desk {
             (self.agents.known(me, &people, now)?, String::new())
         };
         let here = self.agents.here(now);
-        let run = TOOLS
-            .iter()
-            .find(|(name, _)| *name == tool)
-            .expect("it's there")
-            .1;
         let said = self.on_the_song(move |dawai| {
             // Asked again, because others may have come, or got another name, since.
             let people = dawai.people();

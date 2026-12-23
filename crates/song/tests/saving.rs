@@ -326,20 +326,10 @@ fn near_ends() -> bool {
     asked("SAVING_ENDS", 0) == 1
 }
 
-/// How many places in what's written a crash stops at in a round, when they're far apart.
-const MOST: usize = 100;
-
 /// Every place a crash could stop this disk at, or one byte in so many.
 fn crash_everywhere(work: &Work, disk: &mut Pretend, every: usize) -> Count {
     let mut count = Count::default();
-    let moments = disk.moments.take().unwrap();
-    let all: usize = moments.iter().map(|moment| moment.unsure()).sum();
-    // A song with a very long text isn't stopped at more places than another, unless many are asked for.
-    let every = match every {
-        0..500 => every,
-        _ => every.max(all / MOST),
-    };
-    for (n, moment) in moments.into_iter().enumerate() {
+    for (n, moment) in disk.moments.take().unwrap().into_iter().enumerate() {
         if n % (every / 300 + 1) == 0 {
             count.crashes += killed_and_then_a_crash(work, moment.killed());
         }
@@ -542,12 +532,14 @@ fn a_crash_anywhere_leaves_the_song_whole() {
 
 /// The disk says no to one step, or to a few in a row. It's tried again, and a crash is still no trouble.
 ///
-/// It begins at song 4 because song 3 takes long. `SAVING_SEED=3` still runs that one.
+/// It begins at song 8 because songs 3 and 6 take long: each has a player with 100,000 letters of code, and opening them
+/// again reads it all. checks/deep/song-saving has every song from 1 on.
 #[test]
 fn a_disk_that_fails_loses_nothing() {
-    sessions(1_999, 4..7, |seed, step| {
-        let from = step + seed as usize * 3 % 40;
-        from..from + 1 + seed as usize % 5
+    sessions(1_999, 8..11, |seed, step| {
+        // 12, 15 and 18 steps in, once, twice or five times in a row.
+        let from = step + (seed as usize + 36) * 3 % 40;
+        from..from + 1 + (seed as usize + 36) % 5
     });
 }
 

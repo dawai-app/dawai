@@ -36,8 +36,8 @@ impl Dawai for Pretend {
 
     fn joins(&mut self, _: &Who, _: &str) {}
 
-    fn new_id(&mut self, kind: Kind) -> Id {
-        self.song.made.stage.make_steps(|song| song.new_id(kind))
+    fn draft(&mut self, make: &mut dyn FnMut(&mut Song)) {
+        self.song.made.stage.make_steps(make)
     }
 
     fn edit(&mut self, steps: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused> {
@@ -280,6 +280,11 @@ fn more_than_can_be_listed_says_so() {
 }
 
 impl Pretend {
+    fn new_id(&mut self, kind: Kind) -> Id {
+        let stage = &mut self.song.made.stage;
+        stage.make_steps(|song| song.new_id(kind))
+    }
+
     /// A clip of the agent's own, and the change that made it.
     fn clip(&mut self) -> (Id, u64) {
         let bass = self.song.bass;
