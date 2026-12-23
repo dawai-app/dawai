@@ -110,5 +110,6 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere }:
     solo: () => say({ id: "no solo", text: "dawai can’t solo tracks yet." }),
     stopAgents: () => say({ id: "no stopping", text: `dawai can’t stop agents yet.${dawai.known().playback.playing ? " To stop the sound, press Pause." : ""}` }),
     launch: nothing, launchRow: nothing, backToSong: nothing, clearSolo: nothing, seen: nothing, player: nothing, findSound: nothing, giveBack: nothing, keep: nothing, addTrack: nothing, startSound: nothing,
+    ...(takes.has("address") && { connect: () => dawai.ask("address", {}).then((o) => (o.is === "done" ? o.address : o.is === "refused" ? { wrong: curly(reason(o.why)) } : undefined)) }),
   };
 }

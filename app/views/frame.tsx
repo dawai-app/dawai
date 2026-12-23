@@ -4,6 +4,7 @@ import {
   Blank, Button, Choices, Drawing, Field, Heading, Knob, LiveList, Menu, Names, PanelUnder, PastLine, Popover, Row, WaitingLabel, Who, off as switchedOff, colours, letters, useArrows, useFrame, type Person,
 } from "../look/index.ts";
 import { barAt, position, through } from "./bars.ts";
+import { Connect, ConnectAgent } from "./connect.tsx";
 import { LAST_LOST, LOST, MAYBE, closes, kept, notYet, type Act, type Fault, type Now, type Saved, type Song, type Trouble, type View } from "./model.ts";
 
 function Position({ song, now }: { song: Song; now: Now }) {
@@ -15,7 +16,7 @@ function Position({ song, now }: { song: Song; now: Now }) {
   return <span ref={ref} className="position" aria-label="Position" role="timer" />;
 }
 
-export function TopBar({ song, now, view, act, trouble, none, saved, quit, saveAsked, onWhyNotSaved, unheard, changing, onView, onChanging }: { song: Song; now: Now; view: View; act: Act; trouble?: Trouble; none: boolean; saved: Saved; quit?: string; saveAsked: number; onWhyNotSaved?: () => void; unheard: boolean; changing: boolean; onView: (view: View) => void; onChanging: (on: boolean) => void }) {
+export function TopBar({ song, now, view, act, trouble, none, saved, quit, saveAsked, onWhyNotSaved, unheard, agents, changing, connecting, onView, onChanging, onConnecting }: { song: Song; now: Now; view: View; act: Act; trouble?: Trouble; none: boolean; saved: Saved; quit?: string; saveAsked: number; onWhyNotSaved?: () => void; unheard: boolean; agents: boolean; changing: boolean; connecting: boolean; onView: (view: View) => void; onChanging: (on: boolean) => void; onConnecting: (on: boolean) => void }) {
   const keep = useRef<HTMLSpanElement>(null);
   const solo = song.tracks.filter((t) => t.soloed), away = song.tracks.some((t) => t.launched !== undefined);
   const off = !!trouble;
@@ -32,7 +33,7 @@ export function TopBar({ song, now, view, act, trouble, none, saved, quit, saveA
       {away && !off && <Button onPress={act.backToSong}>Back to the song</Button>}
       {solo.length > 0 && !off && <span className="solo-note"><b title={heard}>{heard}</b><Button onPress={act.clearSolo}>Clear solo</Button></span>}
       {unheard && !off && <NotHeard playing={now.playing} />}
-      <Names people={song.people} about={(who) => <About who={who} />} />
+      <Names people={song.people} about={(who) => <About who={who} />} add={act.connect && <Connect act={act} agents={agents} trouble={trouble} open={connecting} onOpen={onConnecting} />} />
       {!off && <Button cannot={notYet(act, "stopAgents")} onPress={act.stopAgents}>Stop agents</Button>}
       {!off && <span ref={keep}><Button cannot={notYet(act, "keep")} onPress={() => act.keep()}>Keep what I’m hearing</Button></span>}
       {!off && changing && keep.current && <PanelUnder under={keep.current.querySelector("button")!} label="Change how much was kept" onClose={() => onChanging(false)}>
@@ -63,7 +64,7 @@ function NotSaved({ saved, quit, asked, onOpen }: { saved: Exclude<Saved, "yes" 
   }, [onOpen]);
   return (
     <span ref={at}><Popover kind="quiet" button={<span className={"not-saved" + (failing ? " failed" : "")}>Not saved</span>} label="Not saved">
-      <p className="says" tabIndex={-1}>{failing ? `${saved.failing} If you quit dawai now, your last changes are gone.` : <>{NOT_SAVED} {quit}</>}</p>
+      <div className="says" tabIndex={-1} data-read>{failing ? `${saved.failing} If you quit dawai now, your last changes are gone.` : <>{NOT_SAVED} {quit}</>}</div>
     </Popover></span>
   );
 }
@@ -77,7 +78,7 @@ const NotHeard = ({ playing }: { playing: boolean }) => (
 
 /** What a name in the top bar opens. */
 function About({ who }: { who: Person }) {
-  const now = who.shape === 0 ? "This is you, at this Mac." : { working: "Working now.", here: "Here, but not doing anything right now.", quiet: "Quiet. Nothing from it for ten minutes." }[who.is ?? "here"];
+  const now = who.shape === 0 ? "This is you, at this Mac." : { working: "Working now.", here: `${who.name} has used dawai since you opened it. dawai can’t say yet what it’s doing.`, quiet: "Quiet. Nothing from it for ten minutes." }[who.is ?? "here"];
   return <><Who who={who} /><span>{now}</span></>;
 }
 
@@ -174,12 +175,13 @@ export function Road({ song, now, unused, onOpen }: { song: Song; now: Now; unus
   );
 }
 
-export function AgentsPanel({ song, act }: { song: Song; act: Act }) {
+export function AgentsPanel({ song, act, agents, onConnect }: { song: Song; act: Act; agents: boolean; onConnect: () => void }) {
   const refusal = (id: string, text?: string) => text && act.closeRefusal ? { text, onClose: () => act.closeRefusal!(id) } : undefined;
   const inBars = (n: number) => (n <= 1 ? "next bar" : `in ${Math.ceil(n)} bars`);
   const barsLeft = (n: number) => (n <= 1 ? "1 bar left" : `${Math.ceil(n)} bars left`);
   return (
     <>
+      {act.connect && !agents && <ConnectAgent onConnect={onConnect} />}
       <section>
         <LiveList heading="About to land" count={song.coming.length} empty="Nothing is waiting to land." gone="No longer waiting">
           {song.coming.map((c) => <Row key={c.id} id={changeRow(c.id)} who={c.who} what={c.text} refusal={refusal(c.id, c.refused)} when={c.when ?? (c.bar <= 0 && c.long ? barsLeft(c.bar + c.long) : inBars(c.bar))} actions={[{ name: "Cancel", cannot: notYet(act, "cancel"), label: `Cancel: ${c.text}`, onPress: () => act.cancel(c.id) }]} />)}

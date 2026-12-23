@@ -4,7 +4,7 @@ import type { Connect, Hears, Line } from "./dawai.ts";
 import type { Ask, FromDawai, FromWindow, HelloAgain, MadeUp, NodeInfo, Playback, Refused, Step, WindowHello, Whole } from "./messages.ts";
 import type { Edit, Fact, Id, Kind, Thing } from "./records.ts";
 
-const TAKES = ["edit", "undo", "cancel", "play", "pause", "jump", "save"];
+const TAKES = ["edit", "undo", "cancel", "play", "pause", "jump", "save", "address"];
 const LETTERS: Partial<Record<Kind, string>> = { note: "x", clip: "c", track: "t", node: "n", cable: "w" };
 
 export class Pretend {
@@ -17,6 +17,10 @@ export class Pretend {
   /** It can't be reached. */
   down = false;
   secret = "secret";
+  /** In the address for agents. */
+  key = "k3y-nobody-sees";
+  /** The old one was damaged. */
+  newKey = false;
   /** What the window finds it to be, if that's another one. */
   told: string | undefined;
   /** How many more connections break after `hello`, before the song. */
@@ -105,6 +109,8 @@ export class Pretend {
     this.say({ is: "whole", number, song: [...this.song.values()], people, waiting, playback, saving, next, answers });
   }
 
+  /** How many requests have no answer yet. The next step of a drag is asked for within the answer to the last, so at 0 it's over. */
+  get unanswered() { return this.#waits.length; }
   /** Answers the oldest requests, or all. */
   answer(many = Infinity) { for (const ask of this.#waits.splice(0, many)) this.#do(ask); }
 
@@ -129,7 +135,7 @@ export class Pretend {
       this.say({ is: "playback", playback: this.playback });
     }
     if (m.is === "cancel") this.say({ is: "waiting", waiting: (this.waiting = this.waiting.filter((w) => w.number !== m.number)) });
-    this.say(done({ is: "answer", ask: m.ask }));
+    this.say(done({ is: "answer", ask: m.ask, ...(m.is === "address" && { address: `http://127.0.0.1:7373/mcp/${this.key}`, key: this.key, ...(this.newKey && { new_key: true }) }) }));
   }
 
   /** Someone else does something. */

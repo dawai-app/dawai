@@ -187,7 +187,10 @@ fn run() -> Result<(), Ended> {
         }
         Err(why) => {
             ready["agents_port"] = Value::Null;
-            ready["no_agents"] = format!("{why}, then quit dawai and open it again.").into();
+            let why = format!("{why}, then quit dawai and open it again.");
+            let said = format!("Agents can't connect right now: {why}");
+            owner.ask(move |song| song.lets_agents_in(Err(said)))?;
+            ready["no_agents"] = why.into();
         }
     }
     let door = Door {

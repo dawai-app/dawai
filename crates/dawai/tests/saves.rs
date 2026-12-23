@@ -104,7 +104,7 @@ fn once_its_closed_it_says_how_the_last_save_went() {
     let [here, away] = ["Song.dawai", "Away.dawai"].map(|name| place.at(name));
     fs::rename(&here, &away).expect("it's ours");
     rename(&mut song, "One");
-    song.hand_over();
+    song.save_soon();
     until("it fails", || matches!(song.saving(), Saving::Failing(_)));
     fs::rename(&away, &here).expect("it's ours");
     assert_eq!(song.close(), Ok(()));

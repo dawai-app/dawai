@@ -149,7 +149,7 @@ fn keep(song: &mut OpenSong, windows: &mut Windows, asked: &Receiver<Work>) {
         // Whatever that was, this is the one place to look at what's new in the song. So nobody has to say what they did,
         // to have it saved or to have the windows told. Mostly it only woke up and nothing is new, and then it doesn't look
         // for the windows: with many edits waiting, that takes a while.
-        song.hand_over();
+        song.save_soon();
         let before = std::mem::replace(&mut saving, song.saving());
         news |= saving != before;
         if news {
@@ -168,7 +168,7 @@ fn keep(song: &mut OpenSong, windows: &mut Windows, asked: &Receiver<Work>) {
 /// disk doesn't keep the music going. Windows hear how it went before they hear that dawai stops, because after that they
 /// only have what they were told to go by.
 fn stop(song: &mut OpenSong, windows: &mut Windows, told: &Sender<Result<(), String>>) {
-    song.hand_over();
+    song.save_soon();
     song.close_speakers();
     let went = song.close();
     windows.look(song);

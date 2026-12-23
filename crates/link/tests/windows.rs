@@ -311,3 +311,41 @@ fn a_window_that_comes_late_is_told_only_what_comes_after() {
     let change = &window.hears("change")["change"];
     assert_eq!((&change["edit"], &change["after"]), (&json!(4), &json!(3)));
 }
+
+#[test]
+fn the_address_for_agents_is_only_in_the_answer_to_who_asks_for_it() {
+    let desk = Desk::new();
+    // While agents can only look, nobody is asked to connect one.
+    for can_edit in [false, true] {
+        desk.does(move |dawai| dawai.agents_can_edit = can_edit);
+        let (hello, _) = desk.window().greet(SECRET, None);
+        let takes = hello["takes"].as_array().unwrap();
+        assert_eq!(takes.contains(&json!("address")), can_edit);
+    }
+    let (mut one, mut two) = (desk.window(), desk.window());
+    one.greet(SECRET, None);
+    two.greet(SECRET, None);
+    // Until there is one, it says why there isn't.
+    let ask = one.asks(json!({"is": "address"}));
+    let said = one.until(ask).remove(0);
+    assert_eq!(said["is"], "refused");
+    assert_eq!(said["wrong"], "No agents can connect here");
+
+    let at = link::Address {
+        address: "http://127.0.0.1:7373/mcp/a-key".into(),
+        key: "a-key".into(),
+        is_new: false,
+    };
+    assert!(!format!("{at:?}").contains("a-key"));
+    let given = at.clone();
+    desk.does(move |dawai| dawai.address = Ok(given));
+    let ask = one.asks(json!({"is": "address"}));
+    let said = one.until(ask);
+    let answer = json!({"is": "answer", "ask": ask, "address": at.address, "key": at.key});
+    assert_eq!(said, [answer]);
+    // The other window hears nothing of it: the next it's told is this.
+    let ask = one.asks(adds(16));
+    one.until(ask);
+    two.hears("next");
+    two.hears("change");
+}
