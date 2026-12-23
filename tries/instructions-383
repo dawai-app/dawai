@@ -28,12 +28,13 @@ def print(*said):
 
 
 def start(*song):
-    how = [program, "--data", place / song[0].strip("-"), "--agents-port", "0", "--window-port", "0", "--stepped", *song]
+    data = place / f"data{song[-1].strip('-')}{len(song)}"
+    how = [program, "--data", data, "--agents-port", "0", "--window-port", "0", "--stepped", *song]
     it = subprocess.Popen(how, stdin=-1, stdout=-1, stderr=open(place / "errors", "w"), text=True, env={"HOME": str(place)})
     line = it.stdout.readline()
     if not line:
         return it, None
-    key = next(place.glob("*/agents-key")).read_text().strip()
+    key = (data / "agents-key").read_text().strip()
     return it, urlsplit(f"http://127.0.0.1:{json.loads(line)['agents_port']}/mcp/{key}")
 
 
@@ -89,7 +90,9 @@ def name(said):
 
 try:
     if not given:
-        for song in (["--first-song"], ["--test-song", "1"]):
+        (place / "songs").mkdir()
+        # A dawai that saves wants a folder for its songs. An older one doesn't know the word.
+        for song in (["--songs", place / "songs", "--first-song"], ["--first-song"], ["--test-song", "1"]):
             dawai, address = start(*song)
             if address:
                 break
