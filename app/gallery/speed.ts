@@ -14,14 +14,15 @@ export const LIMITS = {
 const FRAMES = 40; // in one stretch: more than half a second, so there's always a beat in it, when React looks again
 
 /** `best`: the quickest of several stretches: other programs on a busy machine only ever make one slower. It stops at the first
- *  under `enough`. `sent`: how many pictures' notes went to the graphics chip in each frame. None, unless they changed. */
+ *  under `enough`. `sent`: how many pictures' notes went to the graphics chip in each frame. None, unless they changed.
+ *  `drawn`: how many pictures were drawn in each: with none, nothing was timed. */
 export async function speed(browser: Browser, url: string, ask: string, enough = 0, stretches = 6) {
   const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
   // Without a graphics chip, the processor does the chip's work inside these calls, and we'd be timing that. All the
   // rest is real, also handing the notes over. How long the chip takes is measured on the Mac.
   await page.addInitScript(() => {
-    CanvasRenderingContext2D.prototype.drawImage = () => {};
-    Object.assign(window, { sent: 0 });
+    Object.assign(window, { sent: 0, drawn: 0 });
+    CanvasRenderingContext2D.prototype.drawImage = () => { (window as unknown as { drawn: number }).drawn++; };
     WebGL2RenderingContext.prototype.drawArrays = () => { (window as unknown as { sent: number }).sent++; };
     OffscreenCanvas.prototype.transferToImageBitmap = () => ({ close() {} }) as ImageBitmap;
   });
@@ -33,18 +34,18 @@ export async function speed(browser: Browser, url: string, ask: string, enough =
   await devtools.send("Performance.enable", { timeDomain: "threadTicks" });
   const used = async () => (await devtools.send("Performance.getMetrics")).metrics.find((m) => m.name === "ScriptDuration")!.value * 1000;
   const pass = () => page.evaluate((n) => new Promise<void>((done) => { const next = () => (n-- ? requestAnimationFrame(next) : done()); next(); }), FRAMES);
-  const sent = () => page.evaluate(() => (window as unknown as { sent: number }).sent);
+  const counts = () => page.evaluate(() => { const { sent, drawn } = window as unknown as { sent: number; drawn: number }; return { sent, drawn }; });
   await page.evaluate(() => document.fonts.ready);
   await pass(); // the first pictures, and the code getting up to speed
-  const each: number[] = [], first = await sent();
+  const each: number[] = [], first = await counts();
   for (let i = 0; i < stretches && !(Math.min(...each) < enough); i++) {
     const before = await used();
     await pass();
     each.push((await used() - before) / FRAMES);
   }
-  const all = await sent() - first;
+  const last = await counts(), frames = each.length * FRAMES;
   await page.context().close();
-  return { best: Math.min(...each), each, sent: all / (each.length * FRAMES) };
+  return { best: Math.min(...each), each, sent: (last.sent - first.sent) / frames, drawn: (last.drawn - first.drawn) / frames };
 }
 
 if (import.meta.main) {

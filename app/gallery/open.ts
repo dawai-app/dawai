@@ -54,12 +54,14 @@ export async function openGallery() {
   /** Empties a page and keeps its window for the next: opening a new one takes three times the work. A page that's left
    *  open goes on drawing 60 times a second, and slows down all that follow. */
   async function done(page: Page) {
+    await page.evaluate(() => { localStorage.clear(); sessionStorage.clear(); });
     await page.goto("about:blank");
-    // What a new window has: no key or button held, and the pointer nowhere on it.
+    // As in a new window: no key or button held, the pointer nowhere on it, and its usual size and patience.
     for (const key of ["Shift", "Alt", "Meta", "Control"]) await page.keyboard.up(key);
     await page.mouse.up();
     await page.mouse.move(-1, -1);
     await page.setViewportSize(SIZE);
+    page.setDefaultTimeout(30_000);
     free.push(page);
   }
 
@@ -73,7 +75,7 @@ export async function openGallery() {
         page = await newWindow();
         // These stay in a window, so the next page would have them too.
         const no = () => { throw new Error("This changes the window for good. Open the page with `own`."); };
-        Object.assign(page, { addInitScript: no });
+        Object.assign(page, { addInitScript: no, emulateMedia: no });
         Object.assign(page.clock, { install: no });
       }
       return show(page, ask);
