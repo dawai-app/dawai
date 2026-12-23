@@ -3,7 +3,7 @@ use kit::describe::{Gives, Input, Runs, Unit, find, nodes};
 use kit::engine::{Cell, Given, Row};
 use kit::*;
 
-choices!(Tone: Dark, Bright);
+choices!(Tone: Dark = "Quite dark", Bright);
 
 node! {
     id: "all_parts", name: "All parts",
@@ -82,7 +82,9 @@ impl<const V: usize> Node<V> for State<V> {
 #[test]
 fn the_description_has_everything() {
     let def = find("all_parts").unwrap();
-    assert_eq!((nodes().len(), find("nothing").is_none()), (1, true));
+    let ids: Vec<_> = nodes().iter().map(|def| def.id).collect();
+    assert_eq!(ids, ["all_parts", "notes"]); // the Notes box is in the kit itself
+    assert!(find("nothing").is_none());
     assert_eq!(
         (def.name, def.about),
         ("All parts", "Has every part there is.")
@@ -134,7 +136,9 @@ fn the_description_has_everything() {
             .zip(units)
             .collect::<Vec<_>>()
     );
-    assert!(def.only_sends);
+    assert!(def.only_sends && !def.holds_nodes);
+    let tone = def.setting("tone").unwrap();
+    assert_eq!(tone.choices, ["Quite dark", "Bright"]); // several words, or its own name
     let shows: Vec<_> = def
         .shows
         .iter()

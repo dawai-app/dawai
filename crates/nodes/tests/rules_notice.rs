@@ -245,9 +245,20 @@ test_node!(not_fast_either: {
     settings: { push: Percent(0.0..100.0) fast = 0.0, "How far."; }
 } |me, set, io| { io.sound = [Stereo::both(set.push.at(0) / 100.0); BLOCK]; });
 
+test_node!(second_box: {
+    id: "second_box", name: "Box", about: "Says it holds nodes, so the other rules pass it by.", takes: [], gives: Sound,
+    holds_nodes: true,
+    settings: { idle: Switch = false, "Does nothing."; }
+} |me, set, io| {});
+
 #[test]
 fn other_ways_to_break_a_rule_are_noticed_too() {
     for (rule, id, words) in [
+        (
+            "every_setting_matters",
+            "second_box",
+            "`holds_nodes` is only for the Notes box",
+        ),
         ("one_note_never_changes_another", "ends_all", "when it ends"),
         (
             "a_reused_voice_is_like_a_new_one",
