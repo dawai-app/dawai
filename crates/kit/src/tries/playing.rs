@@ -270,14 +270,24 @@ impl<'t> Playing<'t> {
         there.then(test_recording)
     }
 
-    /// The others are quieter, once they've started.
+    /// Once they've started, the others are quieter, and each is somewhere else in the sound. With the same rhythm, none
+    /// would ever be loud while the one that's heard is quiet, and one gate shared by all would pass.
     fn sound<const V: usize>(&self, block: &Block<V>, wave: &Wave) -> Sound<V> {
         let loud = self.split(block.first, 1.0, |_| 0.3);
+        let ahead: [_; V] = self.split(block.first, 0.0, |v| 0.07 * (v + 1) as f32).0;
         from_fn(|i| {
-            let [left, right] = wave((block.first + i as i64) as f64 / RATE);
+            let time = (block.first + i as i64) as f64 / RATE;
+            let mine = wave(time);
+            let each: [_; V] = from_fn(|v| {
+                if ahead[v] == 0.0 {
+                    mine
+                } else {
+                    wave(time + ahead[v] as f64)
+                }
+            });
             Stereo {
-                left: loud * left,
-                right: loud * right,
+                left: loud * Wide(each.map(|sides| sides[0])),
+                right: loud * Wide(each.map(|sides| sides[1])),
             }
         })
     }
