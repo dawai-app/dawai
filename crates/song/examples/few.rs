@@ -18,6 +18,7 @@ fn main() {
         },
         scale: Scale::ByTimes,
         start: Some(1000.0.into()),
+        unit: "hz",
         fast: true,
         amount: None,
         written: Written::new(|x| format!("{x} Hz")),

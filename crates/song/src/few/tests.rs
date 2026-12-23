@@ -8,6 +8,7 @@ fn setting(holds: Hold, scale: Scale) -> Setting {
         holds,
         scale,
         start: None,
+        unit: "",
         fast: false,
         amount: None,
         written: Written::default(),
