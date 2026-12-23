@@ -302,7 +302,10 @@ fn one_note(dawai: &mut dyn Dawai, asked: asked::Note, called: Instant) -> Resul
             notes: None,
             goes_nowhere,
         };
-        let shape = say::shape(&heard.last, ends);
+        let shape = say::shape(&heard.last, ends).map(|shape| match &heard.note {
+            Some(note) => shape + &say::moves(note),
+            None => shape,
+        });
         let mut after = String::new();
         if is_automated {
             after += &say::left_out(&alone_heard.name);

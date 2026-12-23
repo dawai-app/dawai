@@ -2,7 +2,7 @@
 use super::in_time::{Broken, Shape};
 use crate::MOST;
 use crate::about::{counted, few};
-use measure::{Clash, Numbers};
+use measure::{Clash, Moves, Note, Numbers};
 use song::note_name;
 
 /// Under the numbers in every reply: an agent has no other place to learn what they mean.
@@ -94,6 +94,54 @@ pub fn shape(shape: &Shape, ends: f64) -> Option<String> {
         line += " It's very short, so its brightness and balance are rough.";
     }
     Some(line)
+}
+
+/// Brightness that moves by less than this isn't said to move.
+const STEADY: f64 = 1.15;
+
+/// A line for the pitch, and one for how the brightness moves. Nothing for what isn't there.
+pub fn moves(note: &Note) -> String {
+    let mut lines = String::new();
+    if note.brightness.is_some() {
+        lines += &match note.pitch {
+            None => "\nIt has no clear pitch.".into(),
+            Some(pitch) => {
+                let name = note_name(pitch.note.into());
+                let off = match pitch.cents.round() {
+                    0.0 => String::new(),
+                    cents if cents > 0.0 => format!(", {} too high", hundredths(cents)),
+                    cents => format!(", {} too low", hundredths(-cents)),
+                };
+                format!("\nIts pitch is {name}{off}.")
+            }
+        };
+    }
+    if let Some(Moves {
+        start,
+        top,
+        top_at,
+        settled,
+    }) = note.brightness
+    {
+        let least = start.min(settled);
+        lines += &match top <= least * STEADY {
+            true => format!("\nIts brightness stays near {}.", hertz(settled)),
+            false => format!(
+                "\nIts brightness: {} as it starts, {} at its brightest, {} in, and {} once it settles.",
+                hertz(start),
+                hertz(top),
+                long(top_at),
+                hertz(settled)
+            ),
+        };
+    }
+    lines
+}
+
+fn hundredths(cents: f64) -> String {
+    let cents = whole(cents);
+    let s = if cents == "1" { "" } else { "s" };
+    format!("{cents} cent{s}")
 }
 
 /// `240 ms`, and from a second on `1.2 s`.
@@ -344,6 +392,39 @@ mod tests {
         };
         let said = drums(faint).line();
         assert!(said.starts_with("Drums: too quiet for a loudness, peak -4.1 dB, "));
+    }
+
+    #[test]
+    fn a_notes_pitch_and_how_its_brightness_moves() {
+        let note = |pitch: Option<(u8, f64)>, moves: [f64; 4]| {
+            let [start, top, top_at, settled] = moves;
+            super::moves(&Note {
+                pitch: pitch.map(|(note, cents)| measure::Pitch { note, cents }),
+                brightness: Some(Moves {
+                    start,
+                    top,
+                    top_at,
+                    settled,
+                }),
+                not_a_number: false,
+            })
+        };
+        let opens = [372.0, 1_900.0, 0.62, 900.0];
+        let line = "\nIts brightness: 372 Hz as it starts, 1.9 kHz at its brightest, 620 ms in, and 900 Hz once it settles.";
+        for (pitch, says) in [
+            (Some((36, 0.4)), "Its pitch is C2."),
+            (Some((36, 12.6)), "Its pitch is C2, 13 cents too high."),
+            (Some((36, -1.2)), "Its pitch is C2, 1 cent too low."),
+            (None, "It has no clear pitch."),
+        ] {
+            assert_eq!(note(pitch, opens), format!("\n{says}{line}"));
+        }
+        let steady = note(None, [440.0, 460.0, 0.2, 450.0]);
+        assert!(
+            steady.ends_with("\nIts brightness stays near 450 Hz."),
+            "{steady}"
+        );
+        assert_eq!(super::moves(&Note::default()), "");
     }
 
     #[test]

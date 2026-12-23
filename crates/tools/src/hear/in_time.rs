@@ -1,7 +1,7 @@
 //! Measures a sound while it's rendered: everything that's listened to at once, a short piece of each at a time.
 use super::Sound;
 use crate::names::Names;
-use measure::{ClashMeter, Clashes, Meter, Numbers};
+use measure::{ClashMeter, Clashes, Meter, Note, NoteMeter, Numbers};
 use song::{Id, Kind, Records};
 use std::time::{Duration, Instant};
 use time::{TICKS_PER_QUARTER, Ticks, TimeMap};
@@ -35,6 +35,13 @@ pub struct Cut {
     pub end: bool,
 }
 
+impl Cut {
+    /// All of it is there, as for one note by itself.
+    fn is_whole(&self) -> bool {
+        !self.start && !self.end
+    }
+}
+
 #[derive(Debug, PartialEq)]
 pub struct Heard {
     /// The final mix, and then each track.
@@ -43,6 +50,8 @@ pub struct Heard {
     pub pitches: Vec<Vec<i64>>,
     /// How the last of those tracks comes and goes.
     pub last: Shape,
+    /// Its pitch, and how its brightness moves, if this was one whole note.
+    pub note: Option<Note>,
     pub broken: Vec<Broken>,
     /// Where tracks clash. Nothing if it wasn't looked for.
     pub clashes: Option<Clashes>,
@@ -131,6 +140,8 @@ pub fn all(
         Some((&among.tracks, meter))
     });
     let mut comes_and_goes = ComesAndGoes::default();
+    let note = cut.is_whole().then(|| NoteMeter::new(rate)).transpose();
+    let mut note = note.map_err(|e| Stopped::CantPlay(e.to_string()))?;
     let (mut done, mut faded) = (0, vec![]);
     while let Some(pieces) = sound.piece() {
         while meters.len() < pieces.len() {
@@ -157,6 +168,9 @@ pub fn all(
         }
         if let Some(last) = pieces.last() {
             comes_and_goes.add(done, last);
+            if let Some(note) = &mut note {
+                note.add(last);
+            }
         }
         done += long;
         let pace = Pace {
@@ -177,6 +191,7 @@ pub fn all(
     Ok(Heard {
         numbers: meters.into_iter().map(Meter::finish).collect(),
         pitches,
+        note: note.map(NoteMeter::finish),
         clashes: clashes.map(|(_, meter)| meter.finish()),
         last: Shape {
             loudest: seconds(comes_and_goes.loudest()),
@@ -361,6 +376,40 @@ mod tests {
         )
         .unwrap();
         (heard.last, heard.numbers[1].peak.unwrap_or(-1_000.0))
+    }
+
+    /// A tone an octave and more up joins in after 0.6 s: the filter opened slowly.
+    #[test]
+    fn only_a_whole_note_has_a_pitch_and_says_when_its_brightest() {
+        let mut sound = tone(48_000);
+        for (at, sample) in sound.iter_mut().enumerate().skip(28_800) {
+            let high = (at as f32 * 0.013 * 9.0).sin() * 0.5;
+            *sample = sample.map(|x| x * 0.5 + high);
+        }
+        let heard = |cut| {
+            let mut sound = Pretend {
+                sound: sound.clone(),
+                size: 512,
+                done: 0,
+                pieces: vec![vec![]; 2],
+            };
+            all(
+                &mut sound,
+                cut,
+                None,
+                Instant::now(),
+                Duration::from_secs(45),
+            )
+            .unwrap()
+        };
+        let moves = heard(WHOLE).note.unwrap().brightness.unwrap();
+        assert!((0.55..0.7).contains(&moves.top_at), "{moves:?}");
+        assert!(moves.top > moves.start * 2.0, "{moves:?}");
+        let cut = Cut {
+            start: true,
+            end: true,
+        };
+        assert_eq!(heard(cut).note, None);
     }
 
     #[test]
