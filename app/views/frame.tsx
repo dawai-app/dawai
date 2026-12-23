@@ -4,7 +4,7 @@ import {
   Blank, Button, Choices, Drawing, Field, Heading, Knob, LiveList, Menu, Names, PanelUnder, PastLine, Popover, Row, WaitingLabel, Who, off as switchedOff, colours, letters, useArrows, useFrame, type Person,
 } from "../look/index.ts";
 import { barAt, position, through } from "./bars.ts";
-import { closes, noSong, notYet, type Act, type Now, type Saved, type Song, type Trouble, type View } from "./model.ts";
+import { closes, noSong, notYet, type Act, type Fault, type Now, type Saved, type Song, type Trouble, type View } from "./model.ts";
 
 function Position({ song, now }: { song: Song; now: Now }) {
   const ref = useRef<HTMLSpanElement>(null);
@@ -181,10 +181,10 @@ export function AgentsPanel({ song, act }: { song: Song; act: Act }) {
 }
 
 /** Instead of the next 8 bars, which mean nothing while nothing plays. */
-export function SoundTrouble({ trouble, act, saved, fault, quit }: { trouble: Trouble; act: Act; saved: Saved; fault?: string; quit?: string }) {
+export function SoundTrouble({ trouble, act, saved, fault, quit }: { trouble: Trouble; act: Act; saved: Saved; fault?: Fault; quit?: string }) {
   const safe = saved === "yes", cannot = notYet(act, "startSound"), again = cannot ? undefined : { name: "Start it again", main: true, onPress: act.startSound };
   return (
-    <div className="road">
+    <div className={"road" + (noSong(trouble) ? " grows" : "")}>
       {trouble === "lost" && <Blank wide aloud title="Reconnecting to the sound…">The music may still be playing. Until it’s back you can look around, but not change anything.</Blank>}
       {trouble === "away" && <Blank wide aloud title="Can’t reach dawai">This window keeps trying. If you still hear music, leave dawai open. {safe ? "Your song is saved." : "If it has stopped, everything you and agents did is gone, because this song wasn’t saved."}</Blank>}
       {trouble === "ended" && <Blank wide aloud title="dawai has stopped" action={again}>
@@ -195,7 +195,7 @@ export function SoundTrouble({ trouble, act, saved, fault, quit }: { trouble: Tr
       {trouble === "stopped" && <Blank wide aloud failed title={safe ? "The sound has stopped" : "dawai has stopped"} action={again}>
         {safe ? "Something went wrong in the part of dawai that plays. Your song is saved, up to the last second." : "Something went wrong. This song wasn’t saved, so everything you and agents did is gone."}{cannot && " Open dawai again to start it."}
       </Blank>}
-      {trouble === "fault" && <Blank wide aloud failed title="Something went wrong in dawai">{fault} {safe ? "Your song is saved, up to the last second." : "This song wasn’t saved, so everything you and agents did is gone."} {quit}</Blank>}
+      {trouble === "fault" && <Blank wide aloud failed title={fault?.title ?? "Something went wrong in dawai"}>{fault?.text} {quit} {safe ? "Your song is saved, up to the last second." : "This song wasn’t saved, so everything you and agents did is gone."}</Blank>}
       {trouble === "other" && <Blank wide aloud title="dawai was updated while it was running">
         This window can’t show your song until you quit dawai and open it again. Any music goes on until then. {safe ? "Your song is saved." : "The song isn’t saved, so quitting loses it."} {quit}
       </Blank>}

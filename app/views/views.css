@@ -1,5 +1,6 @@
 /* Where things go. How they look comes from look/. */
 .frame { height: 100vh; min-width: 1080px; display: grid; grid-template: 54px 80px minmax(0, 1fr) / 124px minmax(0, 1fr) 284px; grid-template-areas: "top top top" "macros road side" "macros view side"; overflow: hidden; }
+.frame:has(> .road.grows) { grid-template-rows: 54px minmax(80px, auto) minmax(0, 1fr); } /* a long message, with nothing below it */
 .scrolls { overflow: auto; scrollbar-width: thin; scrollbar-color: var(--lifted) transparent; min-height: 0; }
 .gap { flex: 1; }
 .track-name { font-size: var(--text-name); font-weight: var(--weight-strong); font-stretch: var(--width-wide); }

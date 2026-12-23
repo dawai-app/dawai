@@ -6,7 +6,7 @@ import { AgentsPanel, Frame, Macros, Road, SoundTrouble, TopBar, changeRow, type
 import { Tools } from "./buttons.tsx";
 import type { Grid } from "./grid.tsx";
 import { Keeping } from "./kept.ts";
-import { noSong, type Act, type Now, type Said, type Saved, type Song, type Trouble, type View } from "./model.ts";
+import { noSong, type Act, type Fault, type Now, type Said, type Saved, type Song, type Trouble, type View } from "./model.ts";
 import type { Open, Opened, Slots } from "./slot.ts";
 import { slots as ours } from "./slots.ts";
 import { SongView, type OpenTrack } from "./song.tsx";
@@ -22,7 +22,7 @@ export function Window({ trouble, fault, quit, saved = "yes", unheard = false, s
   act: Act;
   trouble?: Trouble; // the song stays, to look at, as if at rest
   quit?: string; // how to quit dawai, in a sentence. Closing this window doesn't
-  fault?: string; // what dawai says about it, with that trouble
+  fault?: Fault; // what dawai says about it, with that trouble
   saved?: Saved; // the song, when dawai stops
   unheard?: boolean; // something was changed that's only heard from the next Play
   said?: Said[]; // the notices at the bottom, oldest first

@@ -247,7 +247,8 @@ test("what the window says about dawai is read aloud, and fits in the smallest w
 });
 
 test("another version, or a fault in dawai: no song, and nothing that says there isn't one", async () => {
-  for (const [scene, says] of [["other", "dawai was updated while it was running"], ["fault", "The song can't be changed any more, because of a fault in dawai. Any music goes on until you quit dawai. Then open it again. This song wasn’t saved, so everything you and agents did is gone."]] as const) {
+  // The fault's title is in dawai's own words.
+  for (const [scene, says] of [["fault", "The song can't be changed any more, because of a fault in dawai"], ["other", "dawai was updated while it was running"], ["fault", "Any music goes on until you quit dawai. Then open it again. This song wasn’t saved, so everything you and agents did is gone."]] as const) {
     const { page } = await open(scene);
     await page.getByText(says).waitFor();
     for (const gone of [page.getByText("No tracks yet"), page.getByText("No players yet."), page.getByRole("timer"), page.locator(".people .name")]) assert.equal(await gone.count(), 0);

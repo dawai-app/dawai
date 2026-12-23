@@ -5,7 +5,7 @@ import { barAt } from "../views/bars.ts";
 import { placedAt, type Change, type Now, type Said, type Saved, type Trouble } from "../views/model.ts";
 import { Reaching } from "../views/opening.tsx";
 import { Window } from "../views/window.tsx";
-import { acting, reason } from "./act.ts";
+import { acting, sentence } from "./act.ts";
 import type { Dawai, Known } from "./dawai.ts";
 import type { Saving } from "./messages.ts";
 import { comingOf, peopleOf, songOf } from "./now.ts";
@@ -50,7 +50,7 @@ export function Live({ dawai, quit, first }: { dawai: Dawai; quit?: string; firs
   const name = known.state === "opening" ? "" : music?.name;
   useEffect(() => { document.title = name || "dawai"; }, [name]);
 
-  const fault = useMemo(() => known.fault && reason(known.fault), [known.fault]);
+  const fault = useMemo(() => known.fault && { title: known.fault.wrong, text: sentence(known.fault.fix).trim() }, [known.fault]);
   if (known.state === "opening") return <NotYet there={!!known.you} quit={quit} />;
   return <Window fault={fault} quit={quit} song={song} now={now} act={act} trouble={troubleOf(known)} saved={savedAs(known.saving)} unheard={playback.unheard} said={said} onSaid={unsay} first={first} />;
 }
