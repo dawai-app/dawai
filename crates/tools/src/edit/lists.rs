@@ -2,7 +2,7 @@
 use super::from_draft;
 use super::step::Fields;
 use crate::Refusal;
-use crate::about::{counted, entries, few, info};
+use crate::about::{entries, few, info};
 use crate::look::values::Reading;
 use crate::places::plain;
 use serde_json::Value as Json;
@@ -48,7 +48,7 @@ pub fn set(draft: &mut SongDraft, node: Id, list: &str, to: &Json) -> Result<Don
             ));
         };
         if all.len() > MOST {
-            let wrong = format!("That's {} lines for {name}", all.len());
+            let wrong = format!("That's {} entries for {name}", all.len());
             return Err(Refusal::new(wrong, format!("Send {MOST} at most")));
         }
         let mut new: Vec<Line> = vec![];
@@ -165,21 +165,24 @@ pub fn recording(reading: &Reading, text: &str) -> Result<Id, Refusal> {
     Ok(names.find(text)?.id)
 }
 
-/// `Hits.rows has 2 lines now. It had none`
+/// `Hits.rows has 2 entries now. It had none`
 pub fn line(name: &str, done: &Done) -> String {
-    let lines = |n| match n {
-        0 => "none".into(),
-        n => counted(n, "line"),
+    let entries = |n| match n {
+        1 => "1 entry".into(),
+        n => format!("{n} entries"),
     };
     match done.same {
-        true => format!("{name} was just like that already"),
+        true => format!("{name} was like that already"),
         false => format!(
             "{name} has {} now. It had {}",
             match done.is {
-                0 => "no lines".into(),
-                n => lines(n),
+                0 => "no entries".into(),
+                n => entries(n),
             },
-            lines(done.was)
+            match done.was {
+                0 => "none".into(),
+                n => entries(n),
+            }
         ),
     }
 }

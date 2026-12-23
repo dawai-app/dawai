@@ -18,6 +18,10 @@ pub type Fields = Vec<(String, Option<Value>)>;
 /// What someone wrote for this thing, as the song keeps it.
 pub fn read(reading: &Reading, thing: Thing, to: &Json) -> Result<Fields, Refusal> {
     let Thing { id, part } = thing;
+    if matches!(part, Some(Of::List(_))) {
+        // It would be a list, and not text.
+        return Err(no_slices());
+    }
     let text = match to {
         Json::String(text) => text.clone(),
         Json::Number(x) => x.to_string(),
@@ -38,10 +42,7 @@ pub fn read(reading: &Reading, thing: Thing, to: &Json) -> Result<Fields, Refusa
             let wrong = format!("\"{text}\" isn't a signature");
             Refusal::new(wrong, "Write it as 4/4 or 7/8")
         }),
-        Some(Of::List(_)) => {
-            let wrong = format!("dawai can't set {} yet", name(reading, thing));
-            Err(Refusal::new(wrong, "Lists come later. Leave it out"))
-        }
+        Some(Of::List(_)) => Err(no_slices()),
         None => match names.knob(id) {
             Some(knob) => of_setting(reading, id, knob, &text),
             None => {
@@ -61,6 +62,12 @@ pub fn read(reading: &Reading, thing: Thing, to: &Json) -> Result<Fields, Refusa
             }
         },
     }
+}
+
+/// The only list that gets here: those of a node are set whole, in `lists`.
+fn no_slices() -> Refusal {
+    let wrong = "dawai can't cut a sample into slices yet";
+    Refusal::new(wrong, "Use it whole, or the slices it has")
 }
 
 fn cant_be(reading: &Reading, thing: Thing, text: &str, fix: &str) -> Refusal {

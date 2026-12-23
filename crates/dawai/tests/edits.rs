@@ -420,9 +420,12 @@ fn lists_are_set_whole() {
          "inside": [{"is": "sampler", "set": {"samples": samples}}]}
     ]));
     let says = desk.does(json!([{"set": {"kit/sampler.samples": samples}}]));
-    assert_eq!(says, "Kit/Sampler.samples was just like that already");
+    assert_eq!(says, "Kit/Sampler.samples was like that already");
     let says = desk.does(json!([{"set": {"kit/sampler.samples": [line("break/2", "C2")]}}]));
-    assert_eq!(says, "Kit/Sampler.samples has 1 line now. It had 2 lines");
+    assert_eq!(
+        says,
+        "Kit/Sampler.samples has 1 entry now. It had 2 entries"
+    );
     for (list, says) in [
         (
             json!("break"),
@@ -444,6 +447,11 @@ fn lists_are_set_whole() {
         let no = desk.refuses(json!([{"set": {"kit/sampler.samples": list}}]));
         assert!(no.starts_with(says), "{no}");
     }
+    let no = desk.refuses(json!([{"set": {"break.slices": "8 equal"}}]));
+    assert!(
+        no.starts_with("dawai can't cut a sample into slices yet. Use it whole"),
+        "{no}"
+    );
     let no = desk.refuses(json!([{"connect": "kit/low", "to": "kit/hits.release", "by": "x2"}]));
     assert!(no.starts_with("\"low\" is a row in Kit/Hits"), "{no}");
 }
@@ -645,6 +653,14 @@ fn what_is_refused_says_what_to_do() {
         (
             json!({"connect": "drums/kick", "to": "bass/compressor.trigger", "tap": "raw"}),
             "Only a track's send or trigger has a \"tap\". Leave it out",
+        ),
+        (
+            json!({"connect": "bass/filter", "to": "bass/saw"}),
+            "No sound can go into Bass/Saw, because it makes its own. To move a setting with it, use \"to\": \"bass/saw.",
+        ),
+        (
+            json!({"connect": "drums", "to": "bass/line"}),
+            "Bass/Line is a clip, so nothing connects to it",
         ),
         (
             json!({"connect": "bass/voice", "to": "bass/line"}),

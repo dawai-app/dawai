@@ -110,9 +110,11 @@ fn kind_of<'a>(records: &'a Records, is: Option<&str>, on: &str) -> Result<&'a N
         ));
     };
     if info.id == MACRO {
-        // This says more once an edit can add one.
         let wrong = "A macro is for the whole song, not a track";
-        return Err(Refusal::new(wrong, "dawai can't add one yet"));
+        return Err(Refusal::new(
+            wrong,
+            "dawai can't add one yet, so use an LFO or an envelope, or connect a macro that's in the song",
+        ));
     }
     if info.only_sends_on {
         let wrong = format!("A {} is made by connecting", info.id);

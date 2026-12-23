@@ -215,16 +215,16 @@ fn control(
         says.push_str(&format!(". It was {}", write(was)));
     }
     if let Some(tap) = tap {
-        says.push_str(&format!(". It takes its {} now", tap_words(tap)));
+        says.push_str(&format!(". It's taken from {} now", tap_words(tap)));
     }
     Ok(Work::Steps(make, says))
 }
 
 fn tap_words(tap: &str) -> &'static str {
     match tap {
-        "before" => "sound before its level",
-        "after" => "sound after its level",
-        _ => "raw sound, before its mute",
+        "before" => "before its level",
+        "after" => "after its level",
+        _ => "before its mute",
     }
 }
 
@@ -255,7 +255,7 @@ fn trigger(
         return Ok(already(&from_name, &to_name));
     };
     let says = format!(
-        "{from_name} triggers {node_name} with its {} now",
+        "{from_name} triggers {node_name} from {} now",
         tap_words(tap)
     );
     Ok(Work::Steps(vec![Make::Set(cable, "tap", tap.into())], says))
@@ -324,7 +324,11 @@ fn sound(
         return Err(Refusal::new(wrong, "Leave it out"));
     }
     let Some((node, into)) = into_sound(reading, from, to) else {
-        let wrong = format!("No sound can go into {to_name}");
+        let why = match is_control(reading, to) {
+            true => "it's a control",
+            false => "it makes its own",
+        };
+        let wrong = format!("No sound can go into {to_name}, because {why}");
         let fix = match can_move(reading, to, true).first() {
             Some(first) => {
                 let setting = plain(&names.setting(to, first));
