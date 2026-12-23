@@ -36,6 +36,8 @@ pub(crate) fn blocks_ahead(rate: SampleRate) -> usize {
 /// One setting of one node.
 pub(crate) struct Moving {
     pub of: &'static Setting,
+    /// It has its value and nothing changes it, so there is nothing to work out. Whatever changes it puts this back.
+    rests: bool,
     set: Set,
     /// Where someone holds a knob. Until the next plan sets it, that counts instead of `set`.
     held: Option<f32>,
@@ -124,6 +126,7 @@ impl Moving {
         slide.next(Wide([still]), Wide::ZERO);
         Moving {
             of,
+            rests: false,
             set,
             held: None,
             fresh: false,
@@ -159,12 +162,14 @@ impl Moving {
 
     /// Its node comes into a song that's playing already.
     pub fn begin_afresh(&mut self) {
+        self.rests = false;
         self.fresh = true;
     }
 
     /// Another plan takes over, in which it's like `next`. From this block on it's moved by the cables there. What sets it
     /// changes later, with [`Moving::turn`]. `next` gets what isn't needed any more.
     pub fn go_on_as(&mut self, next: &mut Moving) {
+        self.rests = false;
         self.changed.movers |= !same_movers(&self.movers, &next.movers);
         std::mem::swap(&mut self.movers, &mut next.movers);
         // Room for what it gets at every sample, if a fast cable moves it now.
@@ -180,6 +185,7 @@ impl Moving {
         std::mem::swap(&mut self.set, &mut next.set);
         self.held = next.held;
         self.changed.set = Some(By::Plan);
+        self.rests = false;
     }
 
     /// What sets it is the same as in the plan before.
@@ -190,12 +196,14 @@ impl Moving {
     /// What moves it, from elsewhere in the box, changes by a jump in the next block.
     pub fn jumps(&mut self) {
         self.changed.movers = true;
+        self.rests = false;
     }
 
     /// Someone turns the knob to this, from the next block on.
     pub fn hold(&mut self, x: f32) {
         self.held = Some(x);
         self.changed.set = Some(By::Hand);
+        self.rests = false;
     }
 
     /// The song gets to what's ahead at another time than before.
@@ -242,10 +250,13 @@ impl Moving {
 
     /// Works it out for the next block. `places` has that block, and then those after it, as far as a slide is long.
     pub fn next(&mut self, places: &[Place], time: Both<&TimeMap>, rate: f64, outs: &[Out]) {
+        if self.rests {
+            return;
+        }
         self.went.turned = None;
         if !self.moves() {
             // It has its value already. When it's changed later, it slides.
-            self.fresh = false;
+            (self.fresh, self.rests) = (false, true);
             return; // it never moves
         }
         let Some(place) = places.first() else {
