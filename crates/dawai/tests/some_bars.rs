@@ -1,6 +1,6 @@
 //! Some bars of a song, and some of its tracks, rendered as they are in the middle of the song.
 use dawai::{Moves, OpenSong, RATE, Render, Renders, What, test_song};
-use song::{By, Id, Kind, Part, Step, Who};
+use song::{By, Id, Kind, Part, Step, Value, Who};
 use stage::Ask;
 use std::sync::mpsc::channel;
 use std::time::Duration;
@@ -134,6 +134,50 @@ fn each_track_says_which_notes_it_plays_there() {
     assert!(!notes.is_empty());
     let bar = BAR..2 * BAR;
     assert!(notes.iter().all(|note| bar.contains(&note.at.0)));
+}
+
+/// Noise that's in no Notes box, so no note ever ends it.
+#[test]
+fn a_song_that_never_goes_quiet_is_stopped_and_says_so() {
+    let mut open = open();
+    let mut sound = vec![];
+    let went = open.to_render().run(|_| {}).unwrap();
+    assert!(!went.still_sounding);
+    let bass = track(&open, "Bass");
+    let mute = open.stage().song().records().own_node(bass, Part::Mute);
+    let (noise, cable) =
+        open.make_steps(|song| (song.new_id(Kind::Node), song.new_id(Kind::Cable)));
+    let node: [(&str, Value); 4] = [
+        ("in", bass.into()),
+        ("is", "noise".into()),
+        ("name", "Wind".into()),
+        ("on", true.into()),
+    ];
+    let ends: [(&str, Value); 3] = [
+        ("from", noise.into()),
+        ("to", mute.unwrap().into()),
+        ("into", "sound".into()),
+    ];
+    let steps = vec![Step::make(noise, node), Step::make(cable, ends)];
+    let by = By::new(&Who::new("p1"), 0, 1);
+    open.edit(steps, Ask::person(by)).unwrap();
+    let went = open.to_render().run(|piece| sound.extend_from_slice(piece));
+    let went = went.unwrap();
+    assert!(went.still_sounding);
+    let clips = open.stage().song().records().of(Kind::Clip);
+    let ends = clips.filter_map(|(_, clip)| {
+        let time = |field| clip.get(field).and_then(Value::time);
+        Some(time("at")?.0 + time("for")?.0)
+    });
+    let last = open.stage().time_map().seconds(Ticks(ends.max().unwrap()));
+    let last = last.nearest_sample(RATE.into()) as usize;
+    assert_eq!(went.samples, last + 30 * RATE as usize);
+    assert_eq!(sound.last(), Some(&[0.0; 2]));
+    assert!(
+        sound[sound.len() - 4_800..]
+            .iter()
+            .any(|x| x[0].abs() > 0.01)
+    );
 }
 
 #[test]

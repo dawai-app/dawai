@@ -34,6 +34,7 @@ fn one_command_makes_a_sound_file_and_stops() {
     assert!(went.status.success() && went.stderr.is_empty(), "{went:?}");
     let said: Value = serde_json::from_slice(&went.stdout).expect("one line");
     assert_eq!(said["switched_off"], json!([]));
+    assert_eq!(said["still_sounding"], false);
     let file = SoundFile::open(&place.at("song.wav")).expect("it can be read");
     assert_eq!((file.rate, file.channels), (48_000, 2));
     assert_eq!(said["seconds"], file.frames as f64 / 48_000.0);

@@ -190,6 +190,7 @@ pub fn render(song: &mut OpenSong, to: &Path) -> Result<Value, String> {
     Ok(json!({
         "rendered": to.to_string_lossy(),
         "seconds": rendered.samples as f64 / f64::from(crate::RATE),
+        "still_sounding": rendered.still_sounding,
         "switched_off": switched_off(song, &rendered.off),
     }))
 }
