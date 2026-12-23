@@ -11,6 +11,7 @@ export default tools({
       const [to, set] = useState("1");
       return <><p>For {clip?.name ?? "no clip"}</p><Field label="How much" value={to} onChange={set} /><Button small onPress={close}>Done</Button></>;
     } },
+    ...(new URLSearchParams(location.search).get("examples") === "broken" ? [{ id: "broken", name: "Broken tool", Form: () => { throw new Error("this form always fails"); } }] : []),
     { id: "off", name: "Example switched off", off: "The grid is off" },
   ],
 });

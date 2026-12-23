@@ -1,6 +1,6 @@
 // A row of an open track, and what stands in for a part that failed.
-import { Component, type ReactNode } from "react";
-import { Button } from "../look/index.ts";
+import { Component, createRef, type ReactNode } from "react";
+import { Blank, Button } from "../look/index.ts";
 
 /** What's beside it on the left, and what's drawn along the song. */
 export const LaneRow = ({ name, head, children }: { name: string; head?: ReactNode; children: ReactNode }) => (
@@ -10,11 +10,19 @@ export const LaneRow = ({ name, head, children }: { name: string; head?: ReactNo
 /** If what's in it fails, it says so and the rest carries on. `small`: among buttons. */
 export class Guard extends Component<{ name: string; small?: boolean; children: ReactNode }, { failed: boolean }> {
   override state = { failed: false };
+  #tried = false;
+  #at = createRef<HTMLDivElement>();
   static getDerivedStateFromError() { return { failed: true }; }
+  // It failed again: the keyboard stays on the button.
+  override componentDidUpdate() {
+    if (!this.state.failed) return;
+    if (this.#tried && document.activeElement === document.body) this.#at.current?.querySelector("button")?.focus();
+    this.#tried = false;
+  }
   override render() {
-    const { name, small, children } = this.props;
+    const { name, small, children } = this.props, again = () => { this.#tried = true; this.setState({ failed: false }); };
     if (!this.state.failed) return children;
-    const again = <Button small label={`Try again: ${name}`} onPress={() => this.setState({ failed: false })}>Try again</Button>;
-    return small ? <span className="broken" role="status">{name} failed {again}</span> : <div className="lane"><p className="broken inside" role="status">{name} couldn’t be shown. {again}</p></div>;
+    if (small) return <div className="broken" ref={this.#at}><span>{name} failed</span><Button small label={`Try again: ${name}`} onPress={again}>Try again</Button></div>;
+    return <div className="lane" ref={this.#at}><Blank wide failed title={`${name} couldn’t be shown.`} action={{ name: "Try again", onPress: again }} /></div>;
   }
 }

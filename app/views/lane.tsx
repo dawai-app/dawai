@@ -1,8 +1,9 @@
 // A track's clips on the timeline.
-import { useMemo, useRef } from "react";
-import { Drawing, attempt, colours, drawGrid, drawPlayhead, fontsLoaded, letters, trackPaint, type Run } from "../look/index.ts";
+import { useMemo, useRef, useState } from "react";
+import { Drawing, attempt, drawGrid, drawPlayhead, fontsLoaded, letters, trackPaint, type Run } from "../look/index.ts";
 import { pitches, placedAt, type Clip, type Placed } from "./model.ts";
 import { apart } from "./apart.ts";
+import { drawWrong } from "./label.ts";
 import { forTrack, type LanePart, type Slots } from "./slot.ts";
 import type { Timeline } from "./timeline.ts";
 
@@ -20,7 +21,7 @@ export function Lane({ part, over }: { part: LanePart; over: Slots["over"] }) {
   const label = useMemo(() => placed.map((p) => [p.clip.name, says(p.clip), p.waiting && "waiting to land"].filter(Boolean).join(": ")).join(", ") || "empty", [placed]);
   const lit = () => { const here = faded || t.hushed ? undefined : placedAt(t, now.beat()); return here ? placed.indexOf(here) : -1; };
   return (
-    <Drawing label={`${t.name} on the timeline: ${label}`} when={() => [placed, rows, colour, faded, line.bars(), lit(), ...line.view, ...drawings.when()]}
+    <Drawing label={`${t.name} on the timeline: ${label}${drawings.words && `. ${drawings.words}`}`} when={() => [placed, rows, colour, faded, line.bars(), lit(), ...line.view, ...drawings.when()]}
         notes={(w, h) => ({ runs: faded ? [] : runs, area: { x: 0, y: 22, w, h: h - 29 }, view: line.view, edge: 1, note: paint.rest.note, lit: { run: lit(), note: paint.lit.note } })}
         draw={(c, w, h, put) => {
           const on = lit();
@@ -91,34 +92,28 @@ let measured = { fonts: 0, widths: new Map<string, number[]>() };
 
 /** Every drawing over one track. If one fails, the lane and the others stay as they were, and the lane says which. */
 function useOver(over: Slots["over"], part: LanePart) {
-  const whos = useRef(new Map<string, object>()).current, failed = useRef(new Map<string, string>()).current;
+  const whos = useRef(new Map<string, object>()).current, failed = useRef(new Set<string>()).current;
   /** `layer`: always the same object for it, so it's reported once and not sixty times a second. */
-  const run = (layer: string, { name }: Slots["over"][number], step: (who: object) => boolean) => {
+  const run = (layer: string, step: (who: object) => boolean) => {
     if (!whos.has(layer)) whos.set(layer, {});
     if (step(whos.get(layer)!)) failed.delete(layer);
-    else failed.set(layer, name);
+    else failed.add(layer);
   };
-  const all = forTrack(over, part.track);
+  const all = forTrack(over, part.track), [words, say] = useState("");
   return {
+    words, // for a screen reader
     when: () => all.flatMap((o) => {
       let list: readonly unknown[] = [];
-      if (o.still) run(`${o.id} when`, o, (who) => attempt(who, () => { list = o.still!.when(part); }));
+      if (o.still) run(`${o.id} when`, (who) => attempt(who, () => { list = o.still!.when(part); }));
       return [o.id, list.length, ...list];
     }),
-    still: (c: CanvasRenderingContext2D, w: number, h: number) => all.forEach((o) => o.still && run(`${o.id} still`, o, (who) => apart(c, who, () => o.still!.draw(c, w, h, part)))),
+    still: (c: CanvasRenderingContext2D, w: number, h: number) => all.forEach((o) => o.still && run(`${o.id} still`, (who) => apart(c, who, () => o.still!.draw(c, w, h, part)))),
     moving: (c: CanvasRenderingContext2D, w: number, h: number) => {
-      all.forEach((o) => o.moving && run(`${o.id} moving`, o, (who) => apart(c, who, () => o.moving!(c, w, h, part))));
-      const names = [...new Set(all.filter((o) => ["when", "still", "moving"].some((l) => failed.has(`${o.id} ${l}`))).map((o) => o.name))];
-      if (names.length) apart(c, failed, () => drawFailed(c, w, h, `${names.join(", ")} failed`));
+      all.forEach((o) => o.moving && run(`${o.id} moving`, (who) => apart(c, who, () => o.moving!(c, w, h, part))));
+      const names = all.filter((o) => ["when", "still", "moving"].some((l) => failed.has(`${o.id} ${l}`))).map((o) => o.name);
+      const words = names.length ? `${names[0]}${names.length > 1 ? ` and ${names.length - 1} more` : ""} failed` : "";
+      if (words) apart(c, failed, () => drawWrong(c, words, w - 4, h - 2));
+      say(words);
     },
   };
-}
-
-function drawFailed(c: CanvasRenderingContext2D, w: number, h: number, words: string) {
-  c.font = `${letters.normal} 12px ${letters.font}`;
-  const wide = c.measureText(words).width + 14;
-  c.fillStyle = colours.alarm;
-  c.fillRect(w - wide, h - 22, wide, 20);
-  c.fillStyle = colours.dark;
-  c.fillText(words, w - wide + 7, h - 8);
 }

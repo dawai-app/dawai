@@ -11,7 +11,7 @@ export const Tools = createContext<Slots["tools"]>([]);
 export const ToolButtons = (p: ToolPart) => forTrack(useContext(Tools), p.track).map((t) => <Guard key={t.id} small name={t.name}><Some p={p} buttons={t.buttons} /></Guard>);
 
 const Some = ({ p, buttons }: { p: ToolPart; buttons: Slots["tools"][number]["buttons"] }) => buttons(p).map((b) => (b.Form && !b.off
-  ? <Opens key={b.id} p={p} name={b.name} Form={b.Form} />
+  ? <Guard key={b.id} small name={b.name}><Opens p={p} name={b.name} Form={b.Form} /></Guard>
   : <Button key={b.id} small disabled={!!b.off} title={b.off} onPress={b.press}>{b.name}</Button>));
 
 /** Its form is there only while it's open, so it starts afresh each time. */
@@ -27,5 +27,5 @@ function Opens({ p, name, Form }: { p: ToolPart; name: string; Form: NonNullable
       e.removeEventListener("toggle", after);
     };
   }, []);
-  return <span ref={at} className="opens"><Popover small label={name} button={name}>{open && <Guard small name={name}><Form {...p} close={() => panel().hidePopover()} /></Guard>}</Popover></span>;
+  return <span ref={at} className="opens"><Popover small label={name} button={name}>{open && <Form {...p} close={() => panel().hidePopover()} />}</Popover></span>;
 }

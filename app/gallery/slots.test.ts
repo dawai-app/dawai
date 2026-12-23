@@ -107,6 +107,9 @@ test("parts that fail say so, are reported once, and spoil nothing else", async 
   await page.getByText("Example couldn’t be shown.").waitFor();
   assert.deepEqual(await problems(page), []);
   assert.deepEqual(faults.filter((f) => f === "this drawing always fails").length, 2, `once for each of its two layers: ${faults}`);
+  const lane = (name: string) => page.getByRole("img", { name: new RegExp(`^${name} on the timeline`) });
+  assert.match((await lane("Kick").getAttribute("aria-label"))!, /Broken failed$/);
+  assert.doesNotMatch((await lane("Hats").getAttribute("aria-label"))!, /failed/);
   // Kick has the failing drawing and Hats hasn't. Both have the other examples, and the playhead.
   const looks = (track: string) => page.locator(`section[aria-label="${track}"] .timeline canvas`).evaluate((e: HTMLCanvasElement) => {
     const c = e.getContext("2d")!, { width: w, height: h } = e, at = (x: number, y: number) => [...c.getImageData(x, y, 1, 1).data].join();
@@ -115,8 +118,15 @@ test("parts that fail say so, are reported once, and spoil nothing else", async 
   const [kick, hats] = [await looks("Kick"), await looks("Hats")];
   assert.equal(kick.ink, hats.ink, "the marks and the playhead are on both");
   assert.ok(kick.red > 100 && hats.red === 0, "only Kick says that something failed");
-  await page.getByRole("button", { name: "Try again: Example" }).click();
+  const row = page.locator('[data-tab="example"]').getByRole("button", { name: "Try again" });
+  await row.press("Enter");
   await page.getByText("Example couldn’t be shown.").waitFor();
+  assert.equal(await row.evaluate((e) => e === document.activeElement), true, "the keyboard stays there");
+  await page.getByRole("button", { name: "Broken tool" }).click();
+  await page.getByText("Broken tool failed").waitFor();
+  await page.getByRole("button", { name: "Swing" }).waitFor();
+  await page.getByRole("button", { name: "Try again: Broken tool" }).click();
+  await page.getByRole("button", { name: "Broken tool", exact: true }).waitFor();
 });
 
 test("Song: clicking a lane selects its track, double-clicking a clip opens it there, and the header stays the same", async () => {
@@ -126,6 +136,7 @@ test("Song: clicking a lane selects its track, double-clicking a clip opens it t
   await lane.click({ position: { x: 100, y: 30 } });
   await page.keyboard.press("m");
   assert.equal(await muted("Kick"), "true");
+  assert.equal(await page.locator("[aria-current=true]").textContent(), "Kick");
   await page.keyboard.press("m");
   const place = await page.locator(".position").textContent(), closed = await head();
   await lane.dblclick({ position: { x: 100, y: 30 } });
@@ -135,5 +146,8 @@ test("Song: clicking a lane selects its track, double-clicking a clip opens it t
   await settled(page);
   assert.ok((await track("Kick").locator(".lane.notes canvas").getAttribute("aria-label"))!.includes(": "));
   await page.getByRole("button", { name: "Whole song" }).waitFor();
+  await lane.dblclick({ position: { x: 100, y: 30 } });
+  await settled(page);
+  assert.equal(await page.locator(".song-track.open").count(), 1, "a double click never closes it");
   assert.deepEqual(faults, []);
 });
