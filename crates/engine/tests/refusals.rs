@@ -35,6 +35,18 @@ fn cables_only_go_where_they_fit() {
         ("lfo", "lfo", by("shape", 1.0), "can't be moved by 1"),
         ("lfo", "lfo", by("cycle", 0.0), "can't be moved by 0"),
         (
+            "lfo",
+            "level",
+            by("level", f32::NAN),
+            "can't be moved by NaN",
+        ),
+        (
+            "lfo",
+            "lfo",
+            by("cycle", f32::INFINITY),
+            "can't be moved by inf",
+        ),
+        (
             "test_tone",
             "level",
             by("pan", 9.0),

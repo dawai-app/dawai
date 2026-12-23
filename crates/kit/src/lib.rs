@@ -15,6 +15,7 @@ mod mistakes;
 pub mod notes;
 mod place;
 mod run;
+mod slide;
 mod tries;
 mod wide;
 

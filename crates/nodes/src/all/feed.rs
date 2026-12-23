@@ -42,7 +42,7 @@ fn sends_as_much_as_its_level_says() {
 fn turning_it_off_does_not_click() {
     let heard = Try::node("feed").sound(1.0).then(1.01, "level", -60.0);
     let heard = heard.play(2.0).sound;
-    assert!(heard.windows(2).all(|w| (w[1] - w[0]).abs() < 0.04)); // over one block. A cut would be 1
+    assert!(heard.windows(2).all(|w| (w[1] - w[0]).abs() < 0.04)); // it slides. A cut would be 1
     assert_eq!(heard.last(), Some(&0.0));
 }
 
