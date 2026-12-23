@@ -1,7 +1,7 @@
 //! Runs one node on its own, for a test.
 use crate::describe::{Def, Input, Moves, Runs, find, nodes};
 use crate::engine::{Runner, SHOWS};
-use crate::{SampleRate, Which};
+use crate::{Audio, SampleRate, Which};
 use playing::Playing;
 use std::sync::Arc;
 
@@ -34,10 +34,14 @@ pub struct Try {
     entries: Vec<Vec<f32>>,
     /// Which recordings aren't there.
     without: Vec<String>,
+    /// What plays in place of the test recording.
+    recording: Option<Arc<Audio>>,
     sound: Option<Wave>,
     trigger: Option<Wave>,
     /// Which key, and for how many beats.
     note: Option<(f32, f64)>,
+    /// Which pitch the note slides from.
+    glides_from: Option<f32>,
     others: Option<f64>,
     /// For how many beats its voice played another note first.
     reused: Option<f64>,
@@ -148,9 +152,11 @@ impl Try {
             moves: vec![],
             entries: vec![],
             without: vec![],
+            recording: None,
             sound: None,
             trigger: None,
             note: def.takes(Input::Notes).then_some((57.0, f64::MAX)),
+            glides_from: None,
             others: None,
             reused: None,
             alone: false,
@@ -281,6 +287,14 @@ impl Try {
         new
     }
 
+    /// Every `Sample` is this recording, in place of the test one: a short slice, or one that loops. `rate` is its own.
+    pub fn recording(&self, recording: Audio) -> Self {
+        Try {
+            recording: Some(Arc::new(recording)),
+            ..self.clone()
+        }
+    }
+
     /// The same level coming in all the time, for when only loudness matters.
     #[track_caller]
     pub fn sound(&self, level: f32) -> Self {
@@ -333,6 +347,14 @@ impl Try {
     pub fn note(&self, key: f32, beats: f64) -> Self {
         Try {
             note: Some((key, beats)),
+            ..self.clone()
+        }
+    }
+
+    /// The note's pitch slides from this one to its own key over the first tenth of a second.
+    pub fn glides_from(&self, pitch: f32) -> Self {
+        Try {
+            glides_from: Some(pitch),
             ..self.clone()
         }
     }
