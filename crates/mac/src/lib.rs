@@ -25,7 +25,7 @@ pub use callback::{Callback, Out};
 #[cfg(target_os = "macos")]
 pub use core_audio::CoreAudio;
 pub use counts::{Counts, Longest, Numbers};
-pub use keep::{Began, Kept};
+pub use keep::{Began, Kept, Progress};
 pub use keeper::{Device, Devices, Keeper, State};
 pub use speakers::Speakers;
 pub use voice::{Hands, Heard};

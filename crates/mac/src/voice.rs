@@ -10,7 +10,7 @@ use kit::BLOCK;
 use rtrb::{Consumer, Producer, PushError, RingBuffer};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicI64, Ordering::Relaxed};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// How many can be on their way at once. They're taken with each callback, and freed ten times a second.
 const WAITING: usize = 64;
@@ -279,13 +279,14 @@ impl Voice {
         }
     }
 
-    /// What the device would be given now, by what plays. `begun` is how much of that it had been given before.
-    pub fn keep(&mut self, begun: i64, heard: &[[f32; 2]]) {
+    /// What the device would be given now, by what plays. `begun` is how much of that it had been given before, and `asked`
+    /// when it asked for this.
+    pub fn keep(&mut self, begun: i64, heard: &[[f32; 2]], asked: Instant) {
         let (Some(keep), Some(now)) = (&mut self.keep, &self.now) else {
             return;
         };
         if !keep.has_begun() {
-            keep.begins(now.number, begun);
+            keep.begins(now.number, begun, asked);
         }
         keep.add(heard.iter().copied());
     }

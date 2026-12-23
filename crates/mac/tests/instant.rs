@@ -535,3 +535,23 @@ fn the_first_two_seconds_are_measured_anew_for_each_player() {
     let after = it.counts.numbers().after_play;
     assert!(after[1..].iter().all(|x| *x == 0.0), "{after:?}");
 }
+
+/// Nobody takes what's kept, as if the disk hung.
+#[test]
+fn a_line_that_fills_up_ends_what_is_kept_and_nothing_else() {
+    let mut it = open(LOUD);
+    let mut kept = it.song.hands.keep(60, RATE).unwrap();
+    it.play(0, true);
+    let sound = it.ask(11 * RATE as usize);
+    assert!(sound == rendered(0, sound.len()));
+    assert_eq!(it.counts.numbers().memory, Some(0));
+    let mut all = vec![];
+    let went = kept.take(|piece| {
+        all.extend_from_slice(piece);
+        Ok::<(), ()>(())
+    });
+    assert!(went.unwrap().unwrap_err().contains("too slow"));
+    assert!(all.len() <= 10 * RATE as usize && all[..] == sound[..all.len()]);
+    // The next one can begin at once.
+    let _next = it.song.hands.keep(1, RATE).unwrap();
+}

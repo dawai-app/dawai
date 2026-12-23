@@ -9,6 +9,7 @@ use std::sync::atomic::{
     AtomicI64, AtomicU8, AtomicU64,
     Ordering::{Acquire, Relaxed, Release},
 };
+use std::time::{Duration, Instant, SystemTime};
 
 /// How far whoever writes it down can be behind.
 const LINE: usize = 10; // seconds
@@ -22,6 +23,12 @@ const OTHER_RATE: u8 = 3;
 const NOWHERE: i64 = -1;
 
 struct Shared {
+    /// The same moment by two clocks: the audio thread only reads the first.
+    made: (Instant, SystemTime),
+    /// When the device asked for the first sample, in billionths of a second after that.
+    asked: AtomicU64,
+    /// How many it has so far.
+    samples: AtomicU64,
     /// Which player played first, and how much of it had been heard by then.
     player: AtomicU64,
     sample: AtomicI64,
@@ -43,9 +50,19 @@ pub struct Kept {
     shared: Arc<Shared>,
 }
 
-/// Where the first sample of it is.
+/// How far it has got.
 #[derive(Clone)]
-pub struct Began(Arc<Shared>);
+pub struct Progress(Arc<Shared>);
+
+/// Where the first sample of it is.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Began {
+    /// The player's [`number`](crate::Heard::number), and how many samples of it the device had been given.
+    pub player: u64,
+    pub sample: i64,
+    /// When the device asked for it.
+    pub asked: SystemTime,
+}
 
 /// `seconds` of sound, from the first sample that a song plays after this. All its memory is touched here, so the audio
 /// thread never meets a new page of it.
@@ -59,6 +76,9 @@ pub(crate) fn keep(seconds: u32, rate: u32) -> (Keep, Kept) {
         all.commit_all();
     }
     let shared = Arc::new(Shared {
+        made: (Instant::now(), SystemTime::now()),
+        asked: AtomicU64::new(0),
+        samples: AtomicU64::new(0),
         player: AtomicU64::new(0),
         sample: AtomicI64::new(NOWHERE),
         ended: AtomicU8::new(GOES_ON),
@@ -82,12 +102,15 @@ impl Keep {
         self.shared.sample.load(Relaxed) != NOWHERE
     }
 
+    /// It's whole, or it can't go on, or nobody wants it any more.
     pub fn has_ended(&self) -> bool {
-        self.shared.ended.load(Relaxed) != GOES_ON
+        self.shared.ended.load(Relaxed) != GOES_ON || self.line.is_abandoned()
     }
 
     /// The next samples come from this player, of which the device had been given so many.
-    pub fn begins(&self, player: u64, sample: i64) {
+    pub fn begins(&self, player: u64, sample: i64, asked: Instant) {
+        let after = asked.saturating_duration_since(self.shared.made.0);
+        (self.shared.asked).store(after.as_nanos() as u64, Relaxed);
         self.shared.player.store(player, Relaxed);
         self.shared.sample.store(sample, Release);
     }
@@ -107,6 +130,7 @@ impl Keep {
             Ok(room) => {
                 room.fill_from_iter(sound);
                 self.left -= much;
+                self.shared.samples.fetch_add(much as u64, Relaxed);
                 if self.left == 0 {
                     self.ends(WHOLE);
                 }
@@ -126,8 +150,8 @@ impl Kept {
         self.rate
     }
 
-    pub fn began(&self) -> Began {
-        Began(self.shared.clone())
+    pub fn progress(&self) -> Progress {
+        Progress(self.shared.clone())
     }
 
     /// Hands over what has come by now. Says whether that was all of it, or why there won't be more.
@@ -154,12 +178,20 @@ impl Kept {
     }
 }
 
-impl Began {
-    /// The player's [`number`](crate::Heard::number), and how many samples of it the device had been given. Nothing until
-    /// a song plays.
-    pub fn at(&self) -> Option<(u64, i64)> {
+impl Progress {
+    /// Nothing until a song plays.
+    pub fn began(&self) -> Option<Began> {
         let sample = self.0.sample.load(Acquire);
-        (sample != NOWHERE).then(|| (self.0.player.load(Relaxed), sample))
+        (sample != NOWHERE).then(|| Began {
+            player: self.0.player.load(Relaxed),
+            sample,
+            asked: self.0.made.1 + Duration::from_nanos(self.0.asked.load(Relaxed)),
+        })
+    }
+
+    /// How many samples there are so far.
+    pub fn samples(&self) -> u64 {
+        self.0.samples.load(Relaxed)
     }
 }
 
