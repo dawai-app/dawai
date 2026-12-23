@@ -298,7 +298,11 @@ impl Setting {
     pub fn read_amount(&self, text: &str) -> Option<f64> {
         match self.unit.moves() {
             Moves::Never => None,
+            // Whoever writes only a number may mean Hz, which is what the setting itself is in.
+            Moves::BySemitones if !text.contains(char::is_alphabetic) => None,
             Moves::BySemitones => Unit::Semitones.read(text),
+            // "+0.5" would be half as long, when it asks for more.
+            Moves::ByTimes if text.contains('+') => None,
             Moves::ByTimes => {
                 let text = tidy(text);
                 read_number(text.strip_prefix(['x', '×']).unwrap_or(&text)).map(digits)

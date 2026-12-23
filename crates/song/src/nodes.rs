@@ -350,9 +350,10 @@ fn read(holds: Hold, written: &Written, text: &str) -> Result<Value, String> {
         _ => return Err(may_be(holds)),
     };
     value.ok_or_else(|| {
-        let whole = matches!(holds, Hold::Whole { .. });
-        let whole = if whole { " in whole numbers" } else { "" };
         let [low, high] = [low, high].map(|end| written.write(end));
+        // From one note to another says it already.
+        let whole = matches!(holds, Hold::Whole { .. }) && !low.starts_with(char::is_alphabetic);
+        let whole = if whole { " in whole numbers" } else { "" };
         format!("It can be from {low} to {high}{whole}")
     })
 }
