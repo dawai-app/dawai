@@ -67,6 +67,41 @@ fn the_song_begins_whole_after_a_quarter_of_a_second_that_was_even() {
     }
 }
 
+/// However the first block, which was played during the silence, is cut up.
+#[test]
+fn the_song_is_exact_after_the_silence() {
+    let mut song = vec![];
+    let ready = make(48_000).unwrap();
+    render(ready, Start::at(Ticks(960)), 20_000, |piece| song.extend_from_slice(piece)).unwrap();
+    for samples in [1, 7, 31, 32, 33, 100, 513] {
+        let it = opened(LOUD, 48_000);
+        it.device.ask(12_000, 2);
+        let mut heard = vec![];
+        while heard.len() < 2_000 {
+            heard.extend(it.device.ask(samples, 2).chunks(2).map(|x| [x[0], x[1]]));
+        }
+        // By then it's at its full level. Before that, the two sides still say where it is.
+        assert!(heard[300..] == song[300..heard.len()], "{samples} at a time");
+        for (i, (heard, song)) in heard.iter().zip(&song).enumerate().take(300) {
+            let apart = (heard[0] * song[1] - heard[1] * song[0]).abs();
+            assert!(apart < 1e-7, "{samples} at a time, sample {i}");
+        }
+    }
+}
+
+#[test]
+fn its_nodes_have_run_before_the_song_begins() {
+    let device = Pretend::with(1, 48_000);
+    device.world().settles = true;
+    let make: Make = Box::new(|rate| Ready::new(song(STOPS), rate));
+    let counts = Arc::new(Counts::default());
+    let mut keeper = Keeper::new(device.clone(), make, Start::at(Ticks(0)), LOUD, counts);
+    keeper.look();
+    assert!(device.ask(128, 2).iter().all(|x| *x == 0.0));
+    assert_eq!(keeper.look(), State::Starting(A));
+    assert_eq!(keeper.failed().len(), 1);
+}
+
 #[test]
 fn each_fault_makes_it_wait_a_quarter_of_a_second_more() {
     for overloads in [false, true] {

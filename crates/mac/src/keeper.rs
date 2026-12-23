@@ -184,7 +184,10 @@ impl<D: Devices, M: FnMut(u32) -> Result<Ready, String>> Keeper<D, M> {
         let mut remote = open.remote;
         // First, so that nothing plays on after its place is read.
         drop(open.playing);
-        self.start = remote.place();
+        // While it waited, only the first block was played, and nobody heard it.
+        if !self.counts.is_waiting() {
+            self.start = remote.place();
+        }
         self.failed.extend(from_fn(|| remote.failed()));
         // The last of its callbacks may be newer than this look, and the next device hasn't begun by them.
         self.callbacks = self.counts.callbacks();
