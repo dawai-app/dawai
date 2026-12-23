@@ -34,3 +34,6 @@ ok 8 a_disk_that_fails_loses_nothing 22101 crashes, finished in 33.67s
 ok 16 a_disk_that_fails_loses_nothing 25106 crashes, finished in 43.32s
 ok 9 a_crash_anywhere_leaves_the_song_whole 19849 crashes, finished in 33.04s
 # stopped for the Docker restart 09:34:18
+# on again after the Docker restart 09:42:49
+# on 09:42:52
+ok 9 a_disk_that_fails_loses_nothing 19849 crashes, finished in 32.90s
