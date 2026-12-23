@@ -2,19 +2,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useFrame, type Person } from "../look/index.ts";
 import { barAt } from "../views/bars.ts";
-import { placedAt, type Change, type Now, type Said, type Saved, type Trouble } from "../views/model.ts";
-import { Reaching } from "../views/opening.tsx";
+import { placedAt, type Change, type Now, type Said, type Trouble } from "../views/model.ts";
+import { CouldNotStart, Reaching } from "../views/opening.tsx";
 import { Window } from "../views/window.tsx";
 import { acting, sentence } from "./act.ts";
 import type { Dawai, Known } from "./dawai.ts";
-import type { Saving } from "./messages.ts";
 import { comingOf, peopleOf, songOf } from "./now.ts";
+import { savedAs, useSaving } from "./saving.ts";
+import type { Stuck } from "./socket.ts";
 
-const savedAs = (s: Saving): Saved => (s.saving === "failing" ? { failing: s.why } : s.saving);
 /** Until there's a first song nothing is wrong yet: that takes less than a blink. */
 const troubleOf = (known: Known): Trouble | undefined => ({ opening: undefined, on: undefined, lost: "lost", away: "away", stopped: "ended", fault: "fault", other: "other" } as const)[known.state];
 
-export function Live({ dawai, quit, first }: { dawai: Dawai; quit?: string; first?: Parameters<typeof Window>[0]["first"] }) {
+/** `stuck`: dawai ended before it had a song, and why. `again`: how to try again. Both are for whoever hands out this window to know. */
+export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Dawai; quit?: string; stuck?: Stuck; again?: string; onFirst?: () => void; first?: Parameters<typeof Window>[0]["first"] }) {
   const known = useSyncExternalStore(dawai.watch, dawai.known), { playback, music, takes } = known;
   const [said, setSaid] = useState<Said[]>([]), [refused, setRefused] = useState<ReadonlyMap<string, string>>(new Map());
   const say = useCallback((m: Said) => setSaid((all) => [...all.filter((o) => o.id !== m.id), m]), []), unsay = useCallback((id: string) => setSaid((all) => all.filter((m) => m.id !== id)), []);
@@ -33,26 +34,16 @@ export function Live({ dawai, quit, first }: { dawai: Dawai; quit?: string; firs
   }), [dawai, playback.playing]);
 
   useHeardLater(known, who, say);
-  useEffect(() => { if (known.restarted) say({ id: "restarted", stays: true, text: `dawai stopped and started again. ${known.saving.saving === "never" ? "Everything you and agents did before that wasn’t saved, and is gone." : "Your song was saved."}` }); }, [known.restarted]);
-
-  useEffect(() => {
-    const save = (e: KeyboardEvent) => {
-      if (e.key.toLowerCase() !== "s" || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
-      e.preventDefault(); // or the browser saves this page
-      const { saving } = dawai.known(), text = { never: "dawai can’t save yet. When dawai stops, everything you and agents did here is gone.", yes: "Your song is saved. dawai saves it as you go.", failing: saving.saving === "failing" ? saving.why : "" }[saving.saving];
-      if (!e.repeat && ["on", "lost", "away"].includes(dawai.known().state)) say({ id: "save", text, stays: saving.saving === "failing" });
-    };
-    addEventListener("keydown", save, true); // before a field, which keeps its keys to itself
-    return () => removeEventListener("keydown", save, true);
-  }, [dawai, say]);
+  const saveAsked = useSaving(dawai, known, say, unsay);
 
   // Nothing else in the window says the song's name.
   const name = known.state === "opening" ? "" : music?.name;
-  useEffect(() => { document.title = name || "dawai"; }, [name]);
+  useEffect(() => { document.title = (!stuck && name) || "dawai"; }, [name, stuck]);
 
   const fault = useMemo(() => known.fault && { title: known.fault.wrong, text: sentence(known.fault.fix).trim() }, [known.fault]);
+  if (stuck) return <CouldNotStart why={sentence(stuck.wrong).trim()} first={stuck.first ? onFirst : undefined} again={again} />;
   if (known.state === "opening") return <NotYet there={known.there} quit={quit} />;
-  return <Window none={!music} fault={fault} quit={quit} song={song} now={now} act={act} trouble={troubleOf(known)} saved={savedAs(known.saving)} unheard={playback.unheard} said={said} onSaid={unsay} first={first} />;
+  return <Window none={!music} fault={fault} quit={quit} song={song} now={now} act={act} trouble={troubleOf(known)} saved={savedAs(known.saving)} saveAsked={saveAsked} unheard={playback.unheard} said={said} onSaid={unsay} first={first} />;
 }
 
 /** Before the first song: nothing for a blink, then that it's opening, and after ten seconds that something is wrong.

@@ -112,6 +112,7 @@ export class Pretend {
     const refused = this.refusal, done = (a: Whole["answers"][number]) => { this.#sent.push(a); return a; };
     this.refusal = undefined;
     if (refused) return this.say(done({ is: "refused", ask: m.ask, ...refused }));
+    if (m.is === "save" && this.saving.saving === "failing") return this.say(done({ is: "refused", ask: m.ask, wrong: this.saving.why }));
     if (m.is === "edit") {
       const ids: Record<MadeUp, Id> = {}, change = this.#edit("p1", m.steps, ids, m.group);
       done({ is: "answer", ask: m.ask, number: change.edit, ids });

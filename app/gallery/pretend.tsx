@@ -2,8 +2,9 @@
 import { useState } from "react";
 import { Dawai, type Clock } from "../link/dawai.ts";
 import { Live } from "../link/live.tsx";
-import type { Fault, Step } from "../link/messages.ts";
+import type { Fault, Saving, Step } from "../link/messages.ts";
 import { Pretend } from "../link/pretend.ts";
+import type { Stuck } from "../link/socket.ts";
 import { NODES, large, small } from "../link/songs.ts";
 import type { View } from "../views/model.ts";
 
@@ -14,12 +15,21 @@ const cutoff = (now: number): Step => ({ set: filter, field: "set.cutoff", now }
 const FAST: Clock = { now: () => performance.now() * 20, later: (run, after) => { const t = setTimeout(run, after / 20); return () => clearTimeout(t); } };
 
 const FAULT: Fault = { is: "fault", wrong: "The song can't be changed any more, because of a fault in dawai", fix: "Any music goes on until you quit dawai. Then open it again" }; // as in crates/link/messages
+const FULL: Saving = { saving: "failing", why: "The disk is full. Make room, and dawai saves again by itself." }; // the same
+const saving = (p: Pretend, now: Saving) => { p.saving = now; p.say({ is: "saving", saving: now }); };
+/** What start says when dawai ended before it had a song. */
+const STUCK: Record<string, Stuck> = {
+  last: { wrong: "“Rain song” is damaged: its last lines can't be read. The song's folder hasn't been changed", first: true },
+  nostart: { wrong: "Another dawai has this song open. Quit that one first", first: false },
+};
 /** What's different in each, once the window is connected. */
 const SCENES: Record<string, (p: Pretend) => void> = {
   later: (p) => { p.playback = { ...p.playback, playing: true }; p.whole(); setTimeout(() => { p.playback.unheard = true; p.say({ is: "playback", playback: p.playback }); p.by("a2", cutoff(900)); }, 100); }, // an agent's change while it plays
   refuses: (p) => { const say = p.answer; p.answer = (many) => { p.refusal = { wrong: "Moss is changing it right now", fix: "Try again in a moment" }; say.call(p, many); }; }, // whatever is asked for
   broken: (p) => { p.holding = p.forgets = true; document.addEventListener("pointerup", () => { p.cut(true); setTimeout(() => { p.holding = false; p.down = false; }, 1500); }, { once: true }); }, // let go of a knob
   lost: (p) => p.cut(true),
+  saves: (p) => saving(p, { saving: "yes" }),
+  failing: (p) => saving(p, FULL),
   away: (p) => p.cut(true), // for more than 10 seconds, which go by 20 times as fast
   fault: (p) => p.say(FAULT),
   stopped: (p) => { p.say({ is: "stopping" }); p.cut(true); },
@@ -32,12 +42,13 @@ export function Pretending() {
     p.people = [p.people[0]!, ...AGENTS.slice(0, Number(ask.get("agents") ?? 1)).map((name, i) => ({ id: `a${i + 2}`, name, person: false }))];
     if (scene === "other") p.version = 2;
     p.delay = 30;
-    if (scene === "never") p.down = true;
+    if (scene === "never" || STUCK[scene ?? ""]) p.down = true;
     if (scene === "slow") p.whole = () => {};
     const d = new Dawai(p.connect, scene === "away" ? FAST : undefined);
     const off = d.watch(() => { if (d.known().state === "on") { off(); setTimeout(() => SCENES[scene ?? ""]?.(p)); } });
     Object.assign(window, { pretend: p, dawai: d }); // for the tests
     return d;
   });
-  return <Live dawai={dawai} quit={ask.has("quit") ? "To quit dawai, press Control C in the Terminal window you started it from." : undefined} first={{ view: (ask.get("view") as View) ?? "Song", selected: ask.get("selected") ?? bass, open: ask.get("open") === "bass" ? bass : undefined }} />;
+  const [stuck, setStuck] = useState(STUCK[scene ?? ""]);
+  return <Live dawai={dawai} stuck={stuck} onFirst={() => setStuck(undefined)} again="To try again, start dawai again in Terminal." quit={ask.has("quit") ? "To quit dawai, press Control C in the Terminal window you started it from." : undefined} first={{ view: (ask.get("view") as View) ?? "Song", selected: ask.get("selected") ?? bass, open: ask.get("open") === "bass" ? bass : undefined }} />;
 }

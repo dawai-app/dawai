@@ -17,7 +17,7 @@ const NOT_YET = ["launch", "launchRow", "backToSong", "solo", "clearSolo", "play
 interface What { name: string; done: string; doing: string }
 const changed = (name: string): What => ({ name, done: "changed", doing: "changing" });
 export const sentence = (text?: string) => (text ? ` ${text}${/[.!?…]$/.test(text) ? "" : "."}` : "");
-const reason = (why: { wrong: string; fix?: string }) => (sentence(why.wrong) + sentence(why.fix)).trim();
+export const reason = (why: { wrong: string; fix?: string }) => (sentence(why.wrong) + sentence(why.fix)).trim();
 
 /** The notices for requests that didn't happen. A break in the connection can end several at once, and that's one notice. */
 export function telling(say: Window["say"]) {
