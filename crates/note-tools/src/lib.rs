@@ -10,7 +10,7 @@ mod shape;
 
 pub use setting::Setting;
 pub use shape::{Given, Note, Refusal, Shaped, Which, shape};
-pub use song::Hold;
+pub use song::{Hold, Value};
 use std::sync::LazyLock;
 
 include!(concat!(env!("OUT_DIR"), "/all.rs"));
@@ -26,6 +26,8 @@ pub struct Tool {
     pub changes_pitch: bool,
     /// The id of its main setting, if it has one.
     pub amount: Option<&'static str>,
+    /// What that's set to in the example an agent is shown.
+    pub example: Option<Value>,
     pub settings: Vec<Setting>,
     /// They come in the order they start, the lowest first. The same notes and settings always have to give the same.
     pub change: fn(&Given, &mut [Note]),
@@ -38,6 +40,11 @@ pub fn tools() -> &'static [Tool] {
 }
 
 impl Tool {
+    /// Its name in the middle of a sentence, and how it's asked for: `octave up`.
+    pub fn called(&self) -> String {
+        self.name.to_lowercase()
+    }
+
     /// By its id or its name, in full. Capitals don't matter.
     pub fn find(name: &str) -> Option<&'static Tool> {
         let name = name.trim().to_lowercase();

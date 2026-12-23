@@ -857,10 +857,6 @@ fn what_is_refused_says_what_to_do() {
             json!({"copy": "bass"}),
             "dawai can't copy yet. Add another one like it",
         ),
-        (
-            json!({"shape": "bass/line"}),
-            "dawai can't shape yet. An edit can",
-        ),
     ] {
         let no = desk.refuses(json!([step]));
         assert!(

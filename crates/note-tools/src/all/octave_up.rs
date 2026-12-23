@@ -7,6 +7,7 @@ pub fn tool() -> Tool {
         help: "Moves notes up by an octave.",
         changes_pitch: true,
         amount: None,
+        example: None,
         settings: vec![],
         change: |_, notes| {
             for note in notes {

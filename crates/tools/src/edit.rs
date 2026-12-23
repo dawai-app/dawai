@@ -7,6 +7,7 @@
 //! - `add`, `connect`, `send` and `remove` are the steps on tracks, nodes and what joins them. `ends` is what they connect.
 //! - `values` is one value of anything that has one, read and written. `lists` is a whole list.
 //! - `notes` is the notes of a clip as text, and what has to change for them to be like that.
+//! - `shape` uses a note tool on the notes of a clip.
 //! - `act` is what's read of a step, and what the reply says about it.
 //! - `now` is what the reply says of the whole edit: the tracks as they are now, and what's worth knowing.
 //! - `unseen` refuses what would undo someone's work without the agent knowing.
@@ -29,6 +30,7 @@ mod notes;
 mod now;
 mod remove;
 mod send;
+mod shape;
 mod step;
 #[cfg(test)]
 mod tests;

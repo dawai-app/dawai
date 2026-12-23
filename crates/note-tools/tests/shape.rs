@@ -138,17 +138,20 @@ fn every_file_is_a_tool_with_a_name_help_and_settings_that_fit() {
         );
         let found = [tool.id, tool.name, &tool.name.to_uppercase()].map(Tool::find);
         assert!(found.iter().all(|found| found.unwrap().id == tool.id));
-        assert!(tool.amount.is_none_or(|id| tool.setting(id).is_some()));
+        assert_eq!(tool.amount.is_some(), tool.example.is_some(), "{}", tool.id);
+        if let Some((id, value)) = tool.amount.zip(tool.example.clone()) {
+            let example = shape(t.song.records(), t.clip, &Which::All, tool, &[(id, value)]);
+            assert!(
+                example.unwrap().changed > 0,
+                "{}: its example does nothing",
+                tool.id
+            );
+        }
         for setting in &tool.settings {
             assert!(!setting.name.is_empty() && setting.help.ends_with('.'));
             // Its start is written so that it's read back, which also shows that it may be that.
             let of_song = setting.of_song();
-            let written = match &setting.start {
-                Value::Whole(n) => of_song.written.write(*n as f64),
-                Value::Number(x) => of_song.written.write(*x),
-                Value::Switch(on) => if *on { "on" } else { "off" }.into(),
-                other => other.text().expect("a number, a choice or a switch").into(),
-            };
+            let written = setting.written(&setting.start);
             assert_eq!(
                 of_song.read(&written),
                 Ok(setting.start.clone()),
@@ -186,10 +189,28 @@ fn settings_are_read_and_written_with_their_unit() {
         ["-3 st", "0 st", "+12 st"]
     );
     assert_eq!(by.read("-3 st"), Ok((-3i64).into()));
+    let setting = tool("transpose").setting("semitones").unwrap();
+    assert_eq!(setting.range(), "-48 st to +48 st");
     let can = "It can be from -48 st to +48 st in whole numbers";
     for text in ["49", "1.5", "12 dB", "", "inf"] {
         assert_eq!(by.read(text), Err(can.into()), "{text}");
     }
+}
+
+#[test]
+fn a_choice_and_a_switch_say_what_they_can_be() {
+    let one = tool("transpose").setting("semitones").unwrap();
+    let kind = |holds, start| Setting {
+        holds,
+        start,
+        ..one.clone()
+    };
+    let choice = kind(Hold::Choice(&["Down", "Up", "Both"]), "Up".into());
+    assert_eq!(choice.range(), "Down, Up or Both");
+    assert_eq!(choice.written(&choice.start), "Up");
+    let switch = kind(Hold::Switch, true.into());
+    assert_eq!(switch.range(), "on or off");
+    assert_eq!(switch.written(&switch.start), "on");
 }
 
 #[test]

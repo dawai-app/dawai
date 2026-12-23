@@ -305,7 +305,7 @@ fn setting(hand: &mut Hand, records: &Records) -> (String, Value) {
 
 fn step(hand: &mut Hand, records: &Records) -> Value {
     let all = [Kind::Clip, Kind::Track, Kind::Node, Kind::Note];
-    let one = hand.dice.whole(1, if hand.is_careful { 8 } else { 12 });
+    let one = hand.dice.whole(1, if hand.is_careful { 9 } else { 13 });
     match one {
         1..=6 => {
             let count = hand.dice.whole(1, 2);
@@ -325,7 +325,36 @@ fn step(hand: &mut Hand, records: &Records) -> Value {
             }
             step
         }
-        9 | 10 => {
+        9 => {
+            let tool = text(
+                hand,
+                &["transpose", "octave up", "Octave down"],
+                &["swing", "", "octave"],
+            );
+            let mut step = json!({"shape": thing(hand, records, &all[..1]), "with": tool});
+            if tool == "transpose" && !hand.dice.one_in(6)
+                || !hand.is_careful && hand.dice.one_in(6)
+            {
+                step["amount"] =
+                    text(hand, &["+12 st", "-1", "3"], &["99", "1.5", "", "x2"]).into();
+            }
+            if !hand.is_careful && hand.dice.one_in(6) {
+                step["set"] = hand
+                    .dice
+                    .pick([
+                        json!({"semitones": 1}),
+                        json!({"grid": 1}),
+                        json!(1),
+                        json!({}),
+                    ])
+                    .unwrap();
+            }
+            if hand.dice.one_in(3) {
+                step["bars"] = text(hand, &["1", "1-2", "3-4"], &["0", "2-1", ""]).into();
+            }
+            step
+        }
+        10 | 11 => {
             let mut step = json!({"add": "clip", "to": thing(hand, records, &all[1..2]), "at": place(hand), "notes": notes(hand)});
             for part in ["loop", "for"] {
                 if !hand.dice.one_in(4) {
@@ -334,7 +363,7 @@ fn step(hand: &mut Hand, records: &Records) -> Value {
             }
             step
         }
-        11 => json!({"remove": thing(hand, records, &all)}),
+        12 => json!({"remove": thing(hand, records, &all)}),
         _ => hand
             .dice
             .pick([

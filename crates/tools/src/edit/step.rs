@@ -2,7 +2,7 @@
 use super::act::{Act, Change, NewClip};
 use super::add::{self, Role, role};
 use super::notes::{self, How};
-use super::{connect, from_draft, lists, remove, values};
+use super::{connect, from_draft, lists, remove, shape, values};
 use crate::Refusal;
 use crate::about::{few, info, shown_name, time_in, timeline};
 use crate::look::values::Reading;
@@ -13,7 +13,7 @@ use song::{Id, Kind, Record, SongDraft};
 use time::Ticks;
 
 /// What there is, for refusing what there isn't.
-pub const THERE_IS: &str = "An edit can set, write notes, connect, disconnect, and add or remove a track, a node or a clip";
+pub const THERE_IS: &str = "An edit can set, write notes, use a note tool, connect, disconnect, and add or remove a track, a node or a clip";
 /// The first of these in a step says what it is. An `add` or a `shape` can have a `set`, so that comes after them.
 const WORDS: [&str; 13] = [
     "add",
@@ -48,6 +48,7 @@ pub fn step(draft: &mut SongDraft, step: &Json) -> Result<Vec<Act>, Refusal> {
             let act = notes(&Reading::of(draft.records()), fields)?;
             from_draft(draft, |draft| act.put(draft)).map(|act| vec![act])
         }
+        Some("shape") => shape::shape(draft, fields).map(|act| vec![act]),
         Some("add") => match needed(fields, "add", CLIP)? {
             "clip" => {
                 let act = add_clip(&Reading::of(draft.records()), fields)?;
@@ -218,7 +219,7 @@ fn values_of<'a>(
     Ok((changes, lists))
 }
 
-fn clip_called(reading: &Reading, name: &str) -> Result<Id, Refusal> {
+pub fn clip_called(reading: &Reading, name: &str) -> Result<Id, Refusal> {
     let id = reading.names.find(name)?.id;
     if id.kind() == Kind::Clip {
         return Ok(id);

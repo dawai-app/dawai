@@ -405,7 +405,7 @@ fn find_answers_anyone_and_an_agent_reads_why_it_was_refused() {
         ),
         (
             json!({"for": ["zzz"]}),
-            "There's no node called \"zzz\".",
+            "There's no node or note tool called \"zzz\".",
             false,
         ),
         (
@@ -491,7 +491,7 @@ fn an_agent_reads_what_an_edit_can_do_when_it_asks_for_more() {
     };
     let steps = json!([{"add": "sample", "name": "Break"}]);
     let (text, is_error) = edit(json!({"me": "Juniper", "steps": steps}));
-    let says = "dawai can't add a sample yet. An edit can set, write notes, connect, disconnect, and add or remove a \
+    let says = "dawai can't add a sample yet. An edit can set, write notes, use a note tool, connect, disconnect, and add or remove a \
                 track, a node or a clip. Nothing was changed.";
     assert!(is_error && text.ends_with(says), "{text}");
     let steps = json!([{"set": {"song.tempo": 124}}]);

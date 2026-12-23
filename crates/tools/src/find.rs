@@ -1,8 +1,8 @@
-//! `find`: looks up the nodes there are. All it says comes from what the nodes say about themselves, so a new one turns
-//! up by itself. Searching by any words, and other things than nodes, are #43.
+//! `find`: looks up the nodes and the note tools there are. All it says comes from what they say about themselves, so a
+//! new one turns up by itself. Searching by any words, and other things than nodes, are #43.
 use crate::{MOST, Refusal};
 use serde_json::{Map, Value};
-use stage::{About, AboutSetting, Added, Found, Sort};
+use stage::{About, AboutSetting, AboutTool, Added, Found, Sort};
 use std::fmt::Write;
 
 /// The longest name that's repeated back, and how many of them.
@@ -17,13 +17,16 @@ pub fn find(fields: &Map<String, Value>) -> Result<String, Refusal> {
     let holds = all.iter().find(|node| node.holds_nodes);
     let holds = holds.map_or((String::new(), ""), |node| (node.name.to_string(), node.id));
     let found = stage::find(&names);
+    let tools = Found::every_tool();
     let mut parts: Vec<(&str, String)> = vec![];
     // First, so that it's never cut away.
     if names.is_empty() || !found.not_found.is_empty() {
-        parts.push(("[]", list(&found.not_found, &all)));
+        parts.push(("[]", list(&found.not_found, &all, &tools)));
     }
     let nodes = found.nodes.iter();
     parts.extend(nodes.map(|node| (node.id, in_full(node, &holds))));
+    let tools = found.tools.iter();
+    parts.extend(tools.map(|tool| (tool.name.as_str(), tool_in_full(tool))));
     Ok(cut(parts))
 }
 
@@ -108,6 +111,25 @@ fn in_full(node: &About, (holds, id): &(String, &str)) -> String {
     text
 }
 
+/// A note tool, with an edit that uses it. The one setting that `amount` sets says so.
+fn tool_in_full(tool: &AboutTool) -> String {
+    let mut text = format!("{}, a note tool. {}\n", tool.name, tool.about);
+    let mut example = format!("{{\"shape\": \"bass/Line\", \"with\": \"{}\"", tool.name);
+    if let Some((_, amount)) = &tool.amount {
+        let _ = write!(example, ", \"amount\": \"{amount}\"");
+    }
+    let _ = writeln!(text, "Use it in an edit: {example}}}");
+    let main = tool.amount.as_ref().map(|(id, _)| *id);
+    for setting in &tool.settings {
+        let line = line("  ", setting);
+        match main == Some(setting.id) {
+            true => text += &format!("{} This is the \"amount\".\n", line.trim_end()),
+            false => text += &line,
+        }
+    }
+    text
+}
+
 fn line(space: &str, setting: &AboutSetting) -> String {
     let AboutSetting {
         id,
@@ -121,8 +143,8 @@ fn line(space: &str, setting: &AboutSetting) -> String {
     format!("{space}{id}: {range}. {start}. {help}{fast}\n")
 }
 
-/// Every node that can be added, in a line each.
-fn list(not_found: &[String], all: &[About]) -> String {
+/// Every node that can be added and every note tool, in a line each.
+fn list(not_found: &[String], all: &[About], tools: &[AboutTool]) -> String {
     let mut text = String::new();
     if !not_found.is_empty() {
         let short = |name: &String| format!("{:?}", name.chars().take(NAME).collect::<String>());
@@ -134,7 +156,7 @@ fn list(not_found: &[String], all: &[About]) -> String {
         }
         let _ = writeln!(
             text,
-            "There's no node called {}. Nodes are all that find knows so far.",
+            "There's no node or note tool called {}. Those are all that find knows so far.",
             names.join(" or ")
         );
     }
@@ -157,6 +179,12 @@ fn list(not_found: &[String], all: &[About]) -> String {
         for node in some {
             let _ = writeln!(text, "  {}: {}", node.id, node.about);
         }
+    }
+    if !tools.is_empty() {
+        text += "Note tools. Each changes the notes of a clip:\n";
+    }
+    for tool in tools {
+        let _ = writeln!(text, "  {}: {}", tool.name, tool.about);
     }
     text
 }
@@ -205,13 +233,42 @@ It plays notes, so it goes in a Notes box (notes).
             "{list}"
         );
         let two = said(&["reverb", "delay"]);
-        let begins = "There's no node called \"reverb\" or \"delay\". Nodes are all that find knows so far.\n";
+        let begins = "There's no node or note tool called \"reverb\" or \"delay\". Those are all that find knows so far.\n";
         assert_eq!(two, format!("{begins}{list}"));
         assert_eq!(said(&["saw", "reverb"]).matches("Sources:").count(), 1);
         for node in Found::every_node() {
             let listed = list.contains(&format!("\n  {}: ", node.id));
             assert_eq!(listed, node.added == Added::ByAnyone, "{}", node.id);
         }
+    }
+
+    #[test]
+    fn a_note_tool_says_how_an_edit_uses_it() {
+        let transpose = "transpose, a note tool. Moves notes up or down.
+Use it in an edit: {\"shape\": \"bass/Line\", \"with\": \"transpose\", \"amount\": \"+12 st\"}
+  semitones: -48 st to +48 st. Starts at 0 st. How far. This is the \"amount\".";
+        assert_eq!(said(&["Transpose"]), transpose);
+        // Without a main setting there's no amount to say.
+        let octave = "octave up, a note tool. Moves notes up by an octave.
+Use it in an edit: {\"shape\": \"bass/Line\", \"with\": \"octave up\"}";
+        assert_eq!(said(&["octave_up", "Octave Up"]), octave);
+        let list = said(&[]);
+        let (_, listed) = list
+            .split_once("\nNote tools. Each changes the notes of a clip:\n")
+            .unwrap();
+        let all = Found::every_tool();
+        let all: Vec<_> = all
+            .iter()
+            .map(|t| format!("  {}: {}", t.name, t.about))
+            .collect();
+        assert_eq!(listed, all.join("\n"));
+        assert!(all.contains(&"  transpose: Moves notes up or down.".to_string()));
+        // Both kinds at once, the nodes first.
+        let both = said(&["transpose", "saw"]);
+        assert!(
+            both.starts_with("saw, a source. ") && both.ends_with(transpose),
+            "{both}"
+        );
     }
 
     #[test]
@@ -340,10 +397,10 @@ It plays notes, so it goes in a Notes box (notes).
         names.extend(wrong.iter().map(String::as_str));
         let text = said(&names);
         assert!(
-            text.starts_with("There's no node called \"no0\" or \"no1\""),
+            text.starts_with("There's no node or note tool called \"no0\" or \"no1\""),
             "{text}"
         );
-        assert!(text.contains("\"no9\" or 3 others. Nodes are"), "{text}");
+        assert!(text.contains("\"no9\" or 3 others. Those are"), "{text}");
         assert!(!text.contains("[]"), "{text}");
     }
 

@@ -47,6 +47,34 @@ impl Setting {
         }
     }
 
+    /// A value in words that read back as the same: `+12 st`, `on`.
+    pub fn written(&self, value: &Value) -> String {
+        match value {
+            Value::Switch(on) => if *on { "on" } else { "off" }.into(),
+            Value::Whole(n) => self.of_song().written.write(*n as f64),
+            Value::Number(x) => self.of_song().written.write(*x),
+            Value::Text(text) => text.to_string(),
+            other => other.to_string(),
+        }
+    }
+
+    /// What it can be: `-48 st to +48 st`, `Low, Band or High`.
+    pub fn range(&self) -> String {
+        let between = |low: Value, high: Value| {
+            let [low, high] = [low, high].map(|end| self.written(&end));
+            format!("{low} to {high}")
+        };
+        match self.holds {
+            Hold::Whole { low, high } => between(low.into(), high.into()),
+            Hold::Number { low, high } => between(low.into(), high.into()),
+            Hold::Choice([most @ .., last]) if !most.is_empty() => {
+                format!("{} or {last}", most.join(", "))
+            }
+            Hold::Choice(all) => all.concat(),
+            _ => "on or off".into(),
+        }
+    }
+
     /// Whether it can hold this. If not, what it can.
     pub(crate) fn takes(&self, value: &Value) -> Result<(), String> {
         let fits = match (self.holds, value) {

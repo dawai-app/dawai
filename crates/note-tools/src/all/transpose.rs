@@ -7,6 +7,7 @@ pub fn tool() -> Tool {
         help: "Moves notes up or down.",
         changes_pitch: true,
         amount: Some("semitones"),
+        example: Some(12i64.into()),
         settings: vec![Setting {
             id: "semitones",
             name: "Semitones",

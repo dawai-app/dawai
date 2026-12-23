@@ -1,6 +1,7 @@
 //! What a step does, once it's read: the plain steps it's made of, and what the reply says about it.
 use super::from_song;
 use super::notes::Diff;
+use super::shape::Shape;
 use super::values::{self, Fields};
 use crate::Refusal;
 use crate::about::{counted, few, info, time_in};
@@ -17,6 +18,7 @@ pub enum Act {
         clip: Id,
         diff: Diff,
     },
+    Shape(Shape),
     Add(NewClip),
     /// Something whose words were clear at once.
     Said(String),
@@ -112,7 +114,7 @@ impl Act {
                     ..clip
                 }));
             }
-            Act::Said(_) => {}
+            Act::Said(_) | Act::Shape(_) => {}
         }
         Ok(self)
     }
@@ -149,6 +151,16 @@ impl Act {
                 let mut line = says + &never_heard(reading, *clip);
                 if !diff.is_nothing() {
                     line.push_str(&silent(*clip));
+                }
+                vec![line]
+            }
+            Act::Shape(shape) if song.get(shape.clip).is_none() => vec![],
+            Act::Shape(shape) => {
+                let name = reading.names.name(shape.clip);
+                let mut line = format!("{name}: {}", shape.written());
+                line.push_str(&never_heard(reading, shape.clip));
+                if !shape.did_nothing() {
+                    line.push_str(&silent(shape.clip));
                 }
                 vec![line]
             }
