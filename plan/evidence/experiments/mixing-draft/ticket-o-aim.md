@@ -38,7 +38,7 @@ Refusals, each with what to do instead:
 | no `bars` | `aim needs bars, because a part of the song needs another push than all of it. The whole song is "1-96".` |
 | no limiter after Master's level | `Master has no limiter, so there's no push to find. Add one: {"add": "node", "is": "limiter", "to": "main", "after": "level"}` |
 | it's switched off | `Master's limiter is off. Turn it on first: {"set": {"main/limiter.on": "on"}}` |
-| a curve or something connected moves Push | `main/limiter.push is moved by Energy, so no one number reaches a loudness. Disconnect it first, or aim by ear with hear.` |
+| a curve or something connected moves Push | `main/limiter.push is moved by Energy, so no one number reaches a loudness. Take that away first, then ask again.` |
 | `song`, with none set | `The song has no aim. Give one here, such as "-9 LUFS", or set it: {"set": {"song.aim": "-9 LUFS"}}` |
 | with `what`, `note` or `against` | `aim is for the whole mix, so it can't go with what. Leave one of them out.` |
 
