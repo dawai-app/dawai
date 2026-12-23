@@ -1,2 +1,29 @@
-//! The song: its records, the one kind of change, undo, saving, and what's valid.
-//! It never names a node: it's told which kinds exist.
+//! The song: its records, the one kind of change, and undo.
+//!
+//! - [`KINDS`] is the one table of what a song can hold. A new kind or field is one entry there.
+//! - [`Records`] is what's in a song, and always valid. The sounding copy is one of these too.
+//! - [`Song`] is that and its history: [`Song::edit`], [`Song::undo`], and who changed what.
+//! - [`random`] makes edits from the table alone, for tests here and in the crates above.
+//!
+//! It never names a node. It's told which exist, in [`Nodes`].
+
+mod history;
+mod id;
+mod kinds;
+mod lookup;
+mod nodes;
+pub mod random;
+mod records;
+mod refusal;
+mod rules;
+mod song;
+mod value;
+mod words;
+
+pub use id::Id;
+pub use kinds::{FieldInfo, Hold, If, KINDS, Kind, KindInfo, LONGEST, Needed, SAMPLE_LISTS};
+pub use nodes::{List, NodeInfo, Nodes, Setting};
+pub use records::{Fact, Record, Records, Step};
+pub use refusal::Refusal;
+pub use song::{By, Change, Group, Song, Who};
+pub use value::{Field, Value};
