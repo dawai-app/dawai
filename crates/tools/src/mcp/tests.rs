@@ -55,6 +55,14 @@ impl Dawai for Stand {
         true
     }
 
+    fn recording(&self, _: &str) -> Result<crate::Recording, crate::NotHere> {
+        Err(crate::NotHere::Missing)
+    }
+
+    fn works(&mut self, _: Box<dyn FnOnce() + Send>) -> Result<(), String> {
+        Err("nothing slow is done here".into())
+    }
+
     fn render(&mut self, _: crate::ToHear, _: crate::Listens) -> Result<(), String> {
         Err("nothing is rendered here".into())
     }

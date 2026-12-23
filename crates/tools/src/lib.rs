@@ -28,6 +28,7 @@ mod places;
 mod random;
 mod refusal;
 mod seen;
+mod slow;
 #[cfg(test)]
 mod test_song;
 #[cfg(test)]
@@ -49,8 +50,10 @@ pub use seen::{Seen, Shown};
 pub use undo::undo;
 
 use serde_json::{Map, Value};
+use slow::Turn;
 use song::{Id, Song, Step, Who};
 use stage::Stage;
+use std::sync::Arc;
 use time::Ticks;
 
 /// What the tools need of the program. Whoever has the song does it.
@@ -75,6 +78,11 @@ pub trait Dawai {
     fn undo(&mut self, number: u64, ask: stage::Ask) -> Result<stage::Asked, stage::Refused>;
     /// Whether a recording's sound is there, so that it can be heard.
     fn is_loaded(&self, sample: Id) -> bool;
+    /// The sound of a recording, by what a sample has in `file`, for working on it elsewhere. It copies nothing.
+    fn recording(&self, file: &str) -> Result<Recording, NotHere>;
+    /// Does something slow where it doesn't hold up the song or the sound, after whatever was asked for before. It returns at
+    /// once. An error says why it can't be done.
+    fn works(&mut self, job: Box<dyn FnOnce() + Send>) -> Result<(), String>;
     /// Plays some of the song where nobody hears it, and hands the sound over. That's done elsewhere, after whatever was
     /// asked for before, so this returns at once. An error says why it can't be done.
     fn render(&mut self, what: ToHear, listens: Listens) -> Result<(), String>;
@@ -82,6 +90,24 @@ pub trait Dawai {
     fn take_seen(&mut self, who: &Who) -> Option<Seen>;
     /// And back, once a tool is done with it.
     fn keep_seen(&mut self, who: &Who, seen: Seen);
+}
+
+/// A recording that's loaded.
+#[derive(Clone, Debug)]
+pub struct Recording {
+    /// Samples a second.
+    pub rate: u32,
+    /// Left and right.
+    pub sound: Arc<[[f32; 2]]>,
+}
+
+/// Why a recording's sound isn't there.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NotHere {
+    Loading,
+    Missing,
+    CantBeRead,
+    DoesntFit,
 }
 
 /// Where the song is. While it plays that comes from what plays it, and not from the stage.
@@ -125,6 +151,8 @@ enum Tool {
     WithSong(fn(&mut Call) -> Result<String, Refusal>),
     /// The same, but it only has the song to begin with. Its answer takes a while.
     TakesLong(fn(&mut Call) -> Result<Later, Refusal>),
+    /// The same, and it can need something slow before it changes the song. It's handed what was found so far.
+    InTurns(fn(&mut Call, Vec<edit::Found>) -> Result<Turn, Refusal>),
     /// Is the same for everyone, whatever the song is. It's handed the fields, without `me`.
     ForAnyone(fn(&Map<String, Value>) -> Result<String, Refusal>),
 }
@@ -138,7 +166,7 @@ const MOST: usize = 8_000;
 /// Each is in tools.json too, in the same order.
 const TOOLS: [(&str, Tool); 5] = [
     ("look", Tool::WithSong(look::look)),
-    ("edit", Tool::WithSong(edit::edit)),
+    ("edit", Tool::InTurns(edit::in_turns)),
     ("undo", Tool::WithSong(undo::undo)),
     ("find", Tool::ForAnyone(find::find)),
     ("hear", Tool::TakesLong(hear::hear)),

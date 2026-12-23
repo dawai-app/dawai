@@ -12,7 +12,7 @@ Exactly what each tool accepts and returns. The ideas are in [agents.md](agents.
 - **Replies say what isn't obvious.** A new clip in the grid isn't playing yet. Removing what's playing leaves the track silent. A launched clip is covering the song. Fresh agents got each of these wrong until the reply said so.
 - **All the descriptions together stay under 3,000 tokens,** because every agent carries them all the time. A check counts them. At four characters to a token they're about 2,700 now.
 - **A reply stays under 8,000 characters.** A longer one is cut at a whole item, and says what's missing and which call shows it. In an outline, clips go first: each track then gives only how many it has.
-- A call answers within a second, except `look` with a `wait`, `hear`, `project` when it exports, and `edit` when it renders a sample. None takes over 50 seconds. If an export isn't done by then, the reply says so, and `project` with `list` shows how far it is.
+- A call answers within a second, except `look` with a `wait`, `hear`, `project` when it exports, and `edit` when it renders a sample or finds the hits in one. None takes over 50 seconds. If an export isn't done by then, the reply says so, and `project` with `list` shows how far it is.
 
 ### Who's asking
 

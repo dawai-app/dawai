@@ -53,6 +53,14 @@ impl Dawai for Pretend {
         true
     }
 
+    fn recording(&self, _: &str) -> Result<crate::Recording, crate::NotHere> {
+        Err(crate::NotHere::Missing)
+    }
+
+    fn works(&mut self, _: Box<dyn FnOnce() + Send>) -> Result<(), String> {
+        Err("nothing slow is done here".into())
+    }
+
     fn render(&mut self, _: crate::ToHear, _: crate::Listens) -> Result<(), String> {
         Err("nothing is rendered here".into())
     }
@@ -493,9 +501,10 @@ fn with_id(desk: &mut Pretend, step: &Json) -> Vec<Step> {
         dawai: desk,
     };
     let steps = std::slice::from_ref(step);
-    in_song(&mut call, |song| put_together(song, steps))
-        .unwrap()
-        .steps
+    match in_song(&mut call, |song| put_together(song, steps, &[])).unwrap() {
+        Put::Whole(whole) => whole.steps,
+        Put::Wants(_) => panic!("nothing here is slow"),
+    }
 }
 
 /// Whatever `look` shows of a clip can be written back, and then nothing has changed.

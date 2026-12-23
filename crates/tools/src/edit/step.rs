@@ -1,6 +1,7 @@
 //! Reads one step, as an agent wrote it. What a step is comes from one word in it.
 use super::act::{Act, Change, NewClip};
 use super::add::{self, Role, role};
+use super::hits::Wanted;
 use super::notes::{self, How};
 use super::{Making, connect, from_draft, lists, remove, slices, values};
 use crate::Refusal;
@@ -35,6 +36,27 @@ const CLIP: &str = "Use {\"add\": \"clip\", \"to\": \"bass\", \"name\": \"Answer
                     \"loop\": \"4 bars\", \"for\": \"16 bars\", \"notes\": \"1|1 C2 .5 v96\"}";
 
 pub type Fields = Map<String, Json>;
+
+/// The sample this step cuts at its hits, if they have to be found first.
+pub fn wants(draft: &Making, step: &Json) -> Result<Option<Wanted>, Refusal> {
+    let Some(fields) = step.as_object() else {
+        return Ok(None);
+    };
+    let word = WORDS.into_iter().find(|word| fields.contains_key(*word));
+    let set = fields.get("set").and_then(Json::as_object);
+    let set = set.filter(|_| word == Some("set"));
+    if !set.is_some_and(|set| set.values().any(slices::is_hits)) {
+        return Ok(None);
+    }
+    draft.is_still_there()?;
+    let reading = draft.reading();
+    let (_, lists) = values_of(&reading, fields)?;
+    let cut = lists
+        .into_iter()
+        .filter(|(thing, _, to)| thing.id.kind() == Kind::Sample && slices::is_hits(to));
+    let cut = cut.map(|(thing, ..)| slices::wanted(&reading, thing.id, draft.step));
+    draft.wants(cut.collect())
+}
 
 /// Does it to the song that's being put together, and gives what the reply says of it.
 pub fn step(draft: &mut Making, step: &Json) -> Result<Vec<Act>, Refusal> {

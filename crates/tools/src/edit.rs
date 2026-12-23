@@ -6,7 +6,7 @@
 //! - `step` reads what an agent wrote and does it to the draft.
 //! - `add`, `connect`, `send` and `remove` are the steps on tracks, nodes and what joins them. `ends` is what they connect.
 //! - `values` is one value of anything that has one, read and written. `lists` is a whole list, and `slices` is where a
-//!   sample is cut.
+//!   sample is cut, with `hits` for finding where.
 //! - `notes` is the notes of a clip as text, and what has to change for them to be like that.
 //! - `act` is what's read of a step, and what the reply says about it.
 //! - `now` is what the reply says of the whole edit: the tracks as they are now, and what's worth knowing.
@@ -15,17 +15,21 @@ use crate::about::plain_spaces;
 use crate::look::Room;
 use crate::look::values::Reading;
 use crate::names::Known;
+use crate::slow::{self, Turn};
 use crate::{Call, Refusal, heard};
 use act::Act;
 use serde_json::Value as Json;
 use song::{Fact, Id, Kind, Outcome, Records, Song, SongDraft, Step};
-use stage::Refused;
+use stage::{Ask, Refused, When};
 use std::collections::HashSet;
+use std::time::Instant;
+use time::BarBeat;
 
 mod act;
 mod add;
 mod connect;
 mod ends;
+mod hits;
 mod lists;
 mod notes;
 mod now;
@@ -38,6 +42,8 @@ mod tests;
 mod unseen;
 mod values;
 
+pub(crate) use hits::Found;
+
 /// More than this and a reply can't have a line for each.
 const MOST_STEPS: usize = 50;
 /// The most lines of notes in one edit, and the most values. Everybody's changes wait while one is worked out.
@@ -49,11 +55,36 @@ const LONGEST_FIX: usize = 3_000;
 /// The most characters for the lines of a reply.
 const LONGEST: usize = 7_800;
 
+/// The whole edit at once, for whoever has the song to themselves, such as a test. It waits for what's slow.
 pub fn edit(call: &mut Call) -> Result<String, Refusal> {
-    work(call).map_err(|no| Refusal {
+    let until = Instant::now() + slow::MOST;
+    let mut found = vec![];
+    loop {
+        match in_turns(call, found)? {
+            Turn::Done(says) => return Ok(says),
+            Turn::Waits(waits) => found = waits.wait(until, || Ok(()))?,
+        }
+    }
+}
+
+/// Does it with what was found so far, or says what it has to wait for. Then the song is as it was, and so is what the agent
+/// has seen.
+pub(crate) fn in_turns(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
+    work(call, found).map_err(nothing_changed)
+}
+
+pub(crate) fn nothing_changed(no: Refusal) -> Refusal {
+    Refusal {
         wrong: plain_spaces(&no.wrong),
         fix: format!("{}. Nothing was changed", plain_spaces(&no.fix)),
-    })
+    }
+}
+
+/// What came of putting it together.
+enum Put {
+    Whole(Whole),
+    /// One of its steps first needs the hits of a sample.
+    Wants(hits::Wanted),
 }
 
 /// An edit that's put together, before it's done.
@@ -65,7 +96,7 @@ struct Whole {
     outcome: Outcome,
 }
 
-fn work(call: &mut Call) -> Result<String, Refusal> {
+fn work(call: &mut Call, found: Vec<Found>) -> Result<Turn, Refusal> {
     let steps = call.fields.get("steps").and_then(Json::as_array).cloned();
     let steps = steps.unwrap_or_default();
     if steps.is_empty() {
@@ -79,9 +110,18 @@ fn work(call: &mut Call) -> Result<String, Refusal> {
     let ask = heard::ask(call, call.fields.get("say").and_then(Json::as_str))?;
     not_too_much(&steps)?;
 
-    let whole = in_song(call, |song| put_together(song, &steps))?;
+    let whole = match in_song(call, |song| put_together(song, &steps, &found))? {
+        Put::Whole(whole) => whole,
+        Put::Wants(wanted) => {
+            let waits = hits::look_for(call, found, wanted, steps.len(), &ask)?;
+            return Ok(Turn::Waits(waits));
+        }
+    };
     unseen::check(call, &whole.steps)?;
     let before = with_reading(call, |reading| now::Before::new(reading, &whole.steps));
+    if let Some(late) = gone_by(call, &ask).and_then(|bar| hits::too_late(&found, bar)) {
+        return Err(late);
+    }
     let asked = call.dawai.edit(whole.steps.clone(), ask);
     let asked = asked.map_err(|no| match no {
         Refused::Stage { wrong, fix } => Refusal { wrong, fix },
@@ -118,7 +158,20 @@ fn work(call: &mut Call) -> Result<String, Refusal> {
         lines.extend(now::lines(reading, &before, &whole.steps, &whole.outcome));
         lines
     });
-    Ok(plain_spaces(&short(first, &lines)))
+    Ok(Turn::Done(plain_spaces(&short(first, &lines))))
+}
+
+/// The bar this asks for, if the song has gone past it.
+fn gone_by(call: &Call, ask: &Ask) -> Option<i64> {
+    let Some(When::AtBar(bar)) = ask.when else {
+        return None;
+    };
+    let stage = call.dawai.stage();
+    let start = stage
+        .time_map()
+        .ticks_at_bar_beat(BarBeat { bar, beat: 1.0 });
+    let has_gone = start.is_ok_and(|start| stage.now().song > start);
+    (stage.is_playing() && has_gone).then_some(bar)
 }
 
 fn in_step(n: usize, all: usize, no: Refusal) -> Refusal {
@@ -132,14 +185,19 @@ fn in_step(n: usize, all: usize, no: Refusal) -> Refusal {
     }
 }
 
-/// Every step after the other. The song is as it was afterwards.
-fn put_together(song: &mut Song, steps: &[Json]) -> Result<Whole, Refusal> {
-    let mut making = Making::new(song);
+/// Every step after the other, up to one that needs something first. The song is as it was afterwards.
+fn put_together(song: &mut Song, steps: &[Json], found: &[Found]) -> Result<Put, Refusal> {
+    let mut making = Making::new(song, found);
     let (mut acts, mut of) = (vec![], vec![]);
     let all = steps.len();
     // Each new track, what it's called and which step made it.
     let mut tracks: Vec<(Id, String, usize)> = vec![];
     for (n, step) in steps.iter().enumerate() {
+        making.step = n;
+        let wants = step::wants(&making, step);
+        if let Some(wanted) = wants.map_err(|no| in_step(n, all, no))? {
+            return Ok(Put::Wants(wanted));
+        }
         let done = step::step(&mut making, step);
         acts.extend(done.map_err(|no| in_step(n, all, no))?);
         let draft = &making.draft;
@@ -165,12 +223,12 @@ fn put_together(song: &mut Song, steps: &[Json]) -> Result<Whole, Refusal> {
         let no = Refusal::new(format!("Nothing would come out of {name}"), fix);
         return Err(in_step(*n, all, no));
     }
-    Ok(Whole {
+    Ok(Put::Whole(Whole {
         acts,
         steps,
         of,
         outcome,
-    })
+    }))
 }
 
 /// How a reply to an undo goes on, if it changed any nodes or cables: as one to an edit would.
@@ -194,13 +252,19 @@ fn in_song<T>(call: &mut Call, work: impl FnOnce(&mut Song) -> T) -> T {
 pub(crate) struct Making<'a> {
     draft: SongDraft<'a>,
     known: Known,
+    /// Which of the agent's steps is being done.
+    step: usize,
+    /// What was worked out for them.
+    found: &'a [Found],
 }
 
 impl<'a> Making<'a> {
-    fn new(song: &'a mut Song) -> Making<'a> {
+    fn new(song: &'a mut Song, found: &'a [Found]) -> Making<'a> {
         Making {
             draft: song.draft(),
             known: Known::default(),
+            step: 0,
+            found,
         }
     }
 

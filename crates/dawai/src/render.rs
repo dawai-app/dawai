@@ -207,13 +207,14 @@ fn run_in(from: Ticks, time: &TimeMap) -> Ticks {
 
 type Job = Box<dyn FnOnce() + Send>;
 
-/// The one thread that renders, one at a time and in the order they were asked for. It gives way to the sound. A clone asks
-/// the same one.
+/// A thread for slow work: one thing at a time, in the order they were asked for. It gives way to the sound. One of these
+/// renders, and another does what an edit waits for, such as finding hits. A clone asks the same one.
 #[derive(Clone)]
 pub struct Renders(Sender<Job>);
 
 impl Renders {
-    pub fn start() -> Result<Renders, String> {
+    /// With what it does as its name.
+    pub fn start(name: &str) -> Result<Renders, String> {
         let (ask, asked) = channel::<Job>();
         let work = move || {
             let _ = mac::gives_way(); // if it's refused it only gives way less
@@ -222,8 +223,8 @@ impl Renders {
                 let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job));
             }
         };
-        let started = thread::Builder::new().name("renders".into()).spawn(work);
-        started.map_err(|e| format!("it couldn't start the thread that renders: {e}"))?;
+        let started = thread::Builder::new().name(name.into()).spawn(work);
+        started.map_err(|e| format!("it couldn't start the thread for {name}: {e}"))?;
         Ok(Renders(ask))
     }
 

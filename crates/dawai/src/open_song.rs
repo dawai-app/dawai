@@ -89,6 +89,8 @@ pub struct OpenSong {
     recordings: Recordings,
     /// Nothing until something is rendered.
     renders: Option<Renders>,
+    /// Does what edits wait for. Nothing until one does.
+    works: Option<Renders>,
     /// Reads the recordings it needs. Without one, only those come in that it's given with [`loaded`](Self::loaded).
     reader: Option<Reader>,
     /// The song's newest change when it was last seen which recordings it needs.
@@ -207,6 +209,7 @@ impl OpenSong {
             translator: Translator::default(),
             recordings: Recordings::default(),
             renders: None,
+            works: None,
             reader: None,
             looked: None,
             arrived: vec![],
@@ -845,9 +848,33 @@ impl OpenSong {
         if let Some(renders) = &self.renders {
             return Ok(renders.clone());
         }
-        let renders = Renders::start()?;
+        let renders = Renders::start("renders")?;
         self.renders = Some(renders.clone());
         Ok(renders)
+    }
+
+    pub(crate) fn works(&mut self) -> Result<Renders, String> {
+        if let Some(works) = &self.works {
+            return Ok(works.clone());
+        }
+        let works = Renders::start("slow edits")?;
+        self.works = Some(works.clone());
+        Ok(works)
+    }
+
+    /// The sound of a recording, by its file, or how far it is with it.
+    pub(crate) fn sound_of(&self, file: &str) -> Result<(u32, Arc<[[f32; 2]]>), recordings::State> {
+        use recordings::State;
+        if let Some(sound) = self.recordings.sound(file) {
+            return Ok(sound);
+        }
+        let reader = self.reader.as_ref();
+        Err(match reader.map(|reader| reader.states().get(file)) {
+            // It has been read, and isn't handed over yet. Or it has only just come into the song.
+            Some(Some(State::Loaded) | None) => State::Loading,
+            Some(Some(state)) => state.clone(),
+            None => State::Missing,
+        })
     }
 
     /// Whether the sound of this sample is there. If not it's silent, in what plays and in every render.

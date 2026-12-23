@@ -81,6 +81,14 @@ impl Dawai for Pretend {
     fn is_loaded(&self, _: Id) -> bool {
         self.is_loaded
     }
+    fn recording(&self, _: &str) -> Result<crate::Recording, crate::NotHere> {
+        Err(crate::NotHere::Missing)
+    }
+
+    fn works(&mut self, _: Box<dyn FnOnce() + Send>) -> Result<(), String> {
+        Err("nothing slow is done here".into())
+    }
+
     fn render(&mut self, what: ToHear, listens: Listens) -> Result<(), String> {
         self.was_asked = Some(what);
         if self.is_broken {
