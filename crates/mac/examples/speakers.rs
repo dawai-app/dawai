@@ -1,0 +1,286 @@
+//! Plays a short song round and round through the Mac's sound device, stops by itself, and says how it went.
+//!
+//!     cargo run --release -p mac --example speakers -- 20
+//!
+//! That's 20 seconds, **muted**: the device gets silence, and what's measured is the song before that. Only
+//! `--play-aloud` makes it heard. Anywhere but on a Mac it plays on a pretend device.
+//!
+//! It fails if the device never asked for sound, the song was silent, or something got out while it was muted.
+#![allow(clippy::needless_range_loop)] // as nodes are written
+use engine::*;
+use kit::describe::find;
+use mac::*;
+use nodes as _;
+use std::time::{Duration, Instant};
+use time::*;
+
+/// So that what's reserved in a callback is counted.
+#[global_allocator]
+static MEMORY: kit::CountMemory = kit::CountMemory;
+
+/// A plucked saw. The engine can't play notes yet, so its switch says when, and its pitch says what.
+mod pluck {
+    use kit::*;
+    node! {
+        id: "example_pluck", name: "Pluck", about: "A plucked saw.", takes: [], gives: Sound,
+        settings: {
+            hit: Switch = false, "Each change is a note.";
+            pitch: Hz(20.0..8000.0) = 110.0, "How high it is.";
+            length: Ms(20.0..5000.0) = 300.0, "How long it rings.";
+        }
+    }
+    pub struct State<const V: usize> {
+        rate: f32,
+        turn: f32,
+        loud: f32,
+        smooth: f32,
+        was: bool,
+    }
+    impl<const V: usize> Node<V> for State<V> {
+        type Settings<'a> = Settings<'a, V>;
+        fn new(rate: SampleRate) -> Self {
+            State {
+                rate: rate.0,
+                turn: 0.0,
+                loud: 0.0,
+                smooth: 0.0,
+                was: false,
+            }
+        }
+        fn run(&mut self, set: &Settings<V>, io: &mut Io<V>) {
+            let by = set.pitch.end().0[0] / self.rate;
+            let fade = (-1000.0 / (set.length.end().0[0] * self.rate)).exp();
+            for i in 0..BLOCK {
+                if set.hit.at(i) != self.was {
+                    (self.was, self.loud) = (set.hit.at(i), 0.5);
+                }
+                self.turn = (self.turn + by).fract();
+                self.loud *= fade;
+                self.smooth += (self.loud - self.smooth) * 0.01;
+                io.sound[i] = Stereo::both(Wide::all((self.turn * 2.0 - 1.0) * self.smooth));
+            }
+        }
+    }
+}
+
+const STEP: i64 = TICKS_PER_QUARTER / 4;
+/// Four bars.
+const STEPS: i64 = 64;
+
+/// What's played, one note after another: the step, and how many semitones above the lowest A.
+fn pluck(notes: impl Iterator<Item = (i64, f32)>, length: f32) -> Vec<(&'static str, Set)> {
+    let hold = |step, value| Point {
+        at: Ticks(step * STEP),
+        value,
+        then: Then::Hold,
+    };
+    let (mut hits, mut pitches) = (vec![hold(-1, 0.0)], vec![]);
+    for (i, (step, note)) in notes.enumerate() {
+        hits.push(hold(step, (i % 2) as f32));
+        pitches.push(hold(step, 27.5 * (note / 12.0).exp2()));
+    }
+    vec![
+        ("hit", Set::Curve(Curve { points: hits })),
+        ("pitch", Set::Curve(Curve { points: pitches })),
+        ("length", Set::Still(length)),
+    ]
+}
+
+/// A bass, and three voices of chords through a filter that an LFO moves, into a limiter.
+fn song() -> Result<Plan, String> {
+    let (mut tracks, mut cables, mut ids) = (vec![], vec![], 0);
+    let mut cable = |from, to, into| {
+        let id = CableId(cables.len() as u64);
+        cables.push(Cable { id, from, to, into });
+    };
+    let mut node = |track: &mut Track, is, set| {
+        ids += 1;
+        let id = NodeId(ids);
+        let is = find(is).ok_or(format!("there's no node called {is}"))?;
+        track.nodes.push(plan::Node {
+            set,
+            ..plan::Node::new(id, is)
+        });
+        Ok::<NodeId, String>(id)
+    };
+    let mut mix = Track::default();
+    let arrives = node(&mut mix, "in", vec![])?;
+    let limiter = node(&mut mix, "limiter", vec![])?;
+    cable(arrives, limiter, Goes::Sound);
+    tracks.push(mix);
+
+    let roots = [8.0, 4.0, 11.0, 6.0]; // F, D flat, A flat, E flat
+    let root = move |step: i64| roots[(step / 16) as usize];
+    let bass = (0..STEPS)
+        .filter(|step| [0, 3, 6, 8, 11, 14].contains(&(step % 16)))
+        .map(|step| (step, root(step) + 12.0));
+    let mut parts = vec![(pluck(bass, 180.0), 500.0, -6.0)];
+    for above in [0.0, 7.0, 12.0] {
+        let chord = (0..STEPS)
+            .filter(|step| step % 8 == 4)
+            .map(|step| (step, root(step) + 36.0 + above));
+        parts.push((pluck(chord, 500.0), 1_500.0, -14.0));
+    }
+    for (set, cutoff, level) in parts {
+        let mut track = Track::default();
+        let sound = node(&mut track, "example_pluck", set)?;
+        let filter = node(&mut track, "filter", vec![("cutoff", Set::Still(cutoff))])?;
+        let lfo = node(&mut track, "lfo", vec![])?;
+        let level = node(&mut track, "level", vec![("level", Set::Still(level))])?;
+        let out = node(&mut track, "out", vec![])?;
+        for (from, to) in [(sound, filter), (filter, level), (level, out), (out, arrives)] {
+            cable(from, to, Goes::Sound);
+        }
+        cable(lfo, filter, Goes::Setting("cutoff", 12.0));
+        tracks.push(track);
+    }
+    let signature = SignatureChange {
+        at: Ticks(0),
+        top: 4,
+        bottom: 4,
+    };
+    let tempo = TempoChange {
+        at: Ticks(0),
+        bpm: 118.0,
+        glides: false,
+    };
+    let time = TimeMap::new(&[signature], &[tempo]).map_err(|e| e.to_string())?;
+    Ok(Plan {
+        time,
+        tracks,
+        cables,
+        heard: limiter,
+    })
+}
+
+/// How long to play, and whether it may be heard. Anything it doesn't know is refused, so a slip never plays aloud.
+fn asked() -> Result<(Duration, Out), String> {
+    let (mut seconds, mut out) = (20, Out::Muted);
+    for word in std::env::args().skip(1) {
+        match (word.as_str(), word.parse()) {
+            ("--play-aloud", _) => out = Out::Aloud,
+            (_, Ok(number @ 1..=600)) => seconds = number,
+            _ => {
+                return Err(format!(
+                    "It doesn't know {word:?}. Give it 1 to 600 seconds, and --play-aloud if everyone may hear it."
+                ));
+            }
+        }
+    }
+    Ok((Duration::from_secs(seconds), out))
+}
+
+fn main() -> Result<(), String> {
+    let (long, out) = asked()?;
+    println!("speakers: {out:?} for {} s, on {DEVICE}", long.as_secs());
+    let start = Start {
+        at: Ticks(0),
+        round: Some((Ticks(0), Ticks(STEPS * STEP))),
+    };
+    let make = |rate| Ready::new(song()?, rate);
+    let speakers = Speakers::play(devices()?, make, start, out)?;
+    let began = Instant::now();
+    let mut state = None;
+    while began.elapsed() < long {
+        let now = speakers.state();
+        if now != state {
+            println!("{:6.2} s: {now:?}", began.elapsed().as_secs_f64());
+            state = now;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    let (ran, n, failed) = (began.elapsed(), speakers.numbers(), speakers.failed());
+    drop(speakers);
+
+    let ms = |x: Duration| x.as_secs_f64() * 1e3;
+    let db = |x: f32| 20.0 * x.log10();
+    let known = |x: Option<u64>| x.map_or("not known".into(), |x| x.to_string());
+    println!("started:            {}", n.callbacks > 0);
+    println!("ran for:            {:.2} s", ran.as_secs_f64());
+    println!("sound given:        {:.2} s", n.played.as_secs_f64());
+    println!("callbacks:          {}", n.callbacks);
+    println!("samples in the last {}", n.samples);
+    println!("dropouts:           {}", n.dropouts);
+    println!("overloads:          {} (what the Mac itself counted)", known(n.overloads));
+    println!("over time:          {}", n.over_time);
+    if let Some(Longest { took, allowed }) = n.longest {
+        let (took, allowed) = (ms(took), ms(allowed));
+        let part = took / allowed * 100.0;
+        println!("longest callback:   {took:.3} ms of {allowed:.3} ms allowed ({part:.0} %)");
+    }
+    println!("memory in callback: {}", known(n.memory));
+    println!("nodes that failed:  {failed:?}");
+    println!("song before mute:   {:.1} dB at its loudest", db(n.song));
+    println!("given to device:    {:.1} dB at its loudest", db(n.out));
+
+    match () {
+        _ if n.callbacks == 0 => Err("the device never asked for sound".into()),
+        _ if n.song == 0.0 => Err("the song itself was silent".into()),
+        _ if out == Out::Muted && n.out != 0.0 => Err("sound got out while it was muted".into()),
+        _ => Ok(()),
+    }
+}
+
+#[cfg(target_os = "macos")]
+const DEVICE: &str = "the Mac's sound device";
+#[cfg(target_os = "macos")]
+fn devices() -> Result<CoreAudio, String> {
+    CoreAudio::new()
+}
+
+#[cfg(not(target_os = "macos"))]
+use pretend::{DEVICE, devices};
+#[cfg(not(target_os = "macos"))]
+mod pretend {
+    use super::*;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+    use std::thread::{JoinHandle, sleep, spawn};
+
+    pub const DEVICE: &str = "a pretend device, because this isn't a Mac";
+
+    pub fn devices() -> Result<Pretend, String> {
+        Ok(Pretend)
+    }
+
+    /// Asks for 128 samples whenever they are due, at 48,000 a second.
+    pub struct Pretend;
+
+    pub struct Playing(Arc<AtomicBool>, Option<JoinHandle<()>>);
+
+    impl Drop for Playing {
+        fn drop(&mut self) {
+            self.0.store(true, Relaxed);
+            if let Some(thread) = self.1.take() {
+                let _ = thread.join();
+            }
+        }
+    }
+
+    impl Devices for Pretend {
+        type Playing = Playing;
+
+        fn current(&mut self) -> Option<Device> {
+            Some(Device {
+                id: 1,
+                rate: 48_000,
+            })
+        }
+
+        fn open(&mut self, device: Device, mut callback: Callback) -> Result<Playing, String> {
+            let stop = Arc::new(AtomicBool::new(false));
+            let stopped = stop.clone();
+            let thread = spawn(move || {
+                let (began, mut played) = (Instant::now(), 0.0);
+                let mut sound = [0.0; 256];
+                while !stopped.load(Relaxed) {
+                    callback.fill(&mut sound, 2, Some(played));
+                    played += 128.0;
+                    let due = Duration::from_secs_f64(played / device.rate as f64);
+                    sleep(due.saturating_sub(began.elapsed()));
+                }
+            });
+            Ok(Playing(stop, Some(thread)))
+        }
+    }
+}

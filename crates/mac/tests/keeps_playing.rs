@@ -129,7 +129,7 @@ fn it_goes_on_inside_the_loop() {
     keeper.look();
     let (first, then) = hear(&device, 7.5);
     goes_on(2.0, first);
-    goes_on(1.0, then); // it went round again
+    assert!((then - 1.0).abs() < 0.0015, "{then}"); // it went round again
 }
 
 #[test]
