@@ -7,14 +7,14 @@ const BEYOND: f32 = 0.05;
 /// How many times `glide`'s time that takes: ln((1 + BEYOND) / BEYOND).
 const FALLS_IN: f32 = 3.044_522_5;
 
-/// The box's settings for it, at the end of a block.
+/// The box's settings for it in one block.
 #[derive(Clone, Copy, Debug)]
 pub(crate) struct Shape {
     /// In ms.
     pub attack: f32,
     pub decay: f32,
-    /// From 0 to 1.
-    pub sustain: f32,
+    /// From 0 to 1, at the start of the block and at its end.
+    pub sustain: (f32, f32),
     pub release: f32,
 }
 
@@ -28,8 +28,6 @@ pub(crate) struct Loudness<const V: usize> {
     /// How loud it was when it was let go.
     from: Wide<V>,
     now: Wide<V>,
-    /// Where it was meant to rest at the end of the last block.
-    sustain: f32,
 }
 
 impl<const V: usize> Loudness<V> {
@@ -41,7 +39,6 @@ impl<const V: usize> Loudness<V> {
             let_go: Which::ALL,
             from: Wide::ZERO,
             now: Wide::ZERO,
-            sustain: 1.0,
         }
     }
 
@@ -73,15 +70,15 @@ impl<const V: usize> Loudness<V> {
         let rise = 1000.0 / (shape.attack * rate.0);
         let falls = self.let_go.pick(shape.release, shape.decay);
         let fall = rate.glide(falls / FALLS_IN);
-        let sustain = (shape.sustain - self.sustain) / BLOCK as f32;
-        std::array::from_fn(|_| {
-            self.sustain += sustain;
+        let (from, to) = shape.sustain;
+        std::array::from_fn(|i| {
+            let sustain = from + (to - from) * ((i + 1) as f32 / BLOCK as f32);
             let rising = self.rising;
             self.rise = rising.pick((self.rise + rise).min(1.0), self.rise);
             self.rising = rising.and(self.rise.below(1.0));
             let left = (self.left - (self.left + BEYOND) * fall).max(0.0);
             self.left = rising.pick(1.0, left);
-            let rests = self.left * (1.0 - self.sustain) + self.sustain;
+            let rests = self.left * (1.0 - sustain) + sustain;
             let held = rising.pick(self.rise, rests);
             self.now = self.let_go.pick(self.from * self.left, held);
             self.now
@@ -108,7 +105,7 @@ mod tests {
     const SHAPE: Shape = Shape {
         attack: 10.0,
         decay: 100.0,
-        sustain: 0.5,
+        sustain: (0.5, 0.5),
         release: 50.0,
     };
 

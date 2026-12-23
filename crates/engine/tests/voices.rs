@@ -137,7 +137,8 @@ fn going_back_lets_go_and_what_is_held_there_plays() {
     assert!(most < 1e-3, "an age jumped by {most}");
     near(heard[back + 2_460][0], (60.0 + 98.4) / 960.0, 1e-3);
     assert_eq!(heard[back + 2_460][1], 1.0);
-    assert!(heard.iter().all(|x| x[1] < 4.0), "it was told of a jump");
+    // The new one starts, which is 3, beside the old. A jump would be 4 more.
+    assert!(heard.iter().all(|x| x[1] <= 4.0), "it was told of a jump");
 }
 
 #[test]

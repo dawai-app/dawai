@@ -258,7 +258,7 @@ impl Own {
         Shape {
             attack: at(self.attack),
             decay: at(self.decay),
-            sustain: at(self.sustain) / 100.0,
+            sustain: (settings[self.sustain].start() / 100.0, at(self.sustain) / 100.0),
             release: at(self.release),
         }
     }
