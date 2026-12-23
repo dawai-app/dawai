@@ -1,12 +1,12 @@
 //! Sets a whole list of a node: the rows of a Notes box, or the samples of a sampler.
-use super::from_draft;
 use super::step::Fields;
+use super::{Making, from_draft};
 use crate::Refusal;
 use crate::about::{entries, few, info};
 use crate::look::values::Reading;
 use crate::places::plain;
 use serde_json::Value as Json;
-use song::{Hold, Id, Kind, List, Record, Setting, SongDraft, Step, Value};
+use song::{Hold, Id, Kind, List, Record, Setting, Step, Value};
 
 /// The most lines one list can get in an edit.
 const MOST: usize = 128;
@@ -31,9 +31,9 @@ fn example(list: &List) -> &'static str {
 
 type Line = Vec<(&'static str, Value)>;
 
-pub fn set(draft: &mut SongDraft, node: Id, list: &str, to: &Json) -> Result<Done, Refusal> {
+pub fn set(draft: &mut Making, node: Id, list: &str, to: &Json) -> Result<Done, Refusal> {
     let (old, new, same) = {
-        let reading = Reading::of(draft.records());
+        let reading = draft.reading();
         let song = reading.song;
         let name = format!("{}.{list}", reading.names.name(node));
         let about = info(song, node).and_then(|info| info.list(list));

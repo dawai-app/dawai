@@ -46,6 +46,18 @@ pub struct News {
     forgotten: bool,
 }
 
+impl News {
+    /// What there is to say of it, if there's anything.
+    pub fn said(&self) -> Option<String> {
+        let some = !self.text.is_empty();
+        let changed =
+            some.then(|| format!("Changed by others since you last looked:\n{}", self.text));
+        let forgotten = self.forgotten.then(|| FORGOTTEN.to_string());
+        let said: Vec<String> = forgotten.into_iter().chain(changed).collect();
+        (!said.is_empty()).then(|| said.join("\n\n"))
+    }
+}
+
 pub fn news(room: &Room, seen: &Seen, me: &Who) -> News {
     let changes = seen.news(room.stage.song(), me);
     let mut lines: Vec<String> = vec![];
@@ -110,15 +122,9 @@ pub fn outline(
     let head = head(room, reading, me).into_iter();
     let head: Vec<String> = head.map(|line| shortened(&line, ONE_LINE)).collect();
     let mut start = vec![head.join("\n")];
-    if news.forgotten {
-        start.push(FORGOTTEN.into());
-    }
-    if !news.text.is_empty() {
-        start.push(format!(
-            "Changed by others since you last looked:\n{}",
-            news.text
-        ));
-    } else if !is_first && !news.forgotten {
+    if let Some(said) = news.said() {
+        start.push(said);
+    } else if !is_first {
         start.push("Nobody else has changed anything since you last looked.".into());
     }
     let waiting = waiting(reading);
