@@ -28,10 +28,10 @@ What dawai can't do yet now looks off, and the empty places say what they're for
 
 Pictures at 1080 and 1440 px: https://github.com/dawai-app/dawai/tree/shots/303/off
 
-**What was run,** on 608db34, before the bright words and the two notices:
-- The type check, the 103 quick tests of the app, the window with a stand-in for dawai (28 browser tests) and every view in every state (63). All pass. One of the 28 was wrong; it was corrected, and passed when run alone.
-
-**Still to run:** all of that again on the last commit, planted faults, and the views' own tests.
+**What was run.** All pass:
+- On 30a57cf: the type check, the 103 quick tests of the app, and in the browser the window with a stand-in for dawai (28), the gallery and notes (26), every view in every state (63), the views' own tests (35) and the window as built (7).
+- On 29ec4a8, the same with main brought in: the type check, the quick tests, and the five changed browser tests with the browser slowed down four times.
+- 21 mistakes made on purpose, one at a time: a test noticed each.
 
 **Not checked:** the real dawai. The Tester tried a drag and its undo with it before this change: the drag's line stayed, "undone by You", with Redo.
 

@@ -25,7 +25,7 @@ B=[
 ('an undo is a line of its own','link/dawai.ts','if (all.some((h) => here(h) || again(h))) return','if (false) return','pretend'),
 ('S says nothing','link/act.ts','solo: () => say({ id: "no solo", text: "dawai can’t solo tracks yet." })','solo: nothing','pretend'),
 ('it speaks of Pause while paused','link/act.ts','dawai.known().playback.playing ? " To stop','true ? " To stop','pretend'),
-('a word that works is dim','look/styles/basic.css','.button.quiet { background: none; }','.button.quiet { background: none; color: var(--dim); }','gallery'),
+('a word that works is dim','look/styles/basic.css','.button.quiet { background: none; color: var(--ink); }','.button.quiet { background: none; color: var(--dim); }','gallery'),
 ]
 B=[(*b[:4],b[4] if len(b)>4 else 'pretend') for b in B]
 P=["is off, says so"]*5+["Ramp in a knob"]*2+["next 8 bars say"]*4+["heard later isn","a drag is one group","is off, says so","is off, says so","can be pressed is bright"]
