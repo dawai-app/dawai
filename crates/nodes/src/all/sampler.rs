@@ -103,9 +103,6 @@ impl<const V: usize> Node<V> for State<V> {
                 // before this can't be known.
                 let gone = io.note.since[v] * self.rate as f64 * speeds[0].0[v] as f64;
                 now.at = (now.began + gone).round();
-                if let Some(round) = round {
-                    now.at = Reader::back_round(now.at, round);
-                }
             }
             for i in 0..BLOCK {
                 let speed = speeds[i].0[v];
@@ -326,6 +323,12 @@ fn partway_through_a_note_it_is_that_far_into_the_recording() {
                 );
             }
         }
+    }
+    // On a whole sample, so at its own speed it's still just as it is. The others in its eight begin at their start.
+    let own = sampler.recording(made(40_000, None, part)).note(57.0, 50.0);
+    for sampler in [own.clone(), own.others_start(0.0)] {
+        let rest = sampler.partway(0.013_02).play(0.1).sound;
+        assert!((0..2_000).all(|i| rest[i] == part(312 + i)));
     }
     // Past the end there's nothing left to play.
     let after = sampler

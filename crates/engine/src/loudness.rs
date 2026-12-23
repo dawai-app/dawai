@@ -233,4 +233,16 @@ mod tests {
             }
         }
     }
+
+    #[test]
+    fn an_ordinary_note_after_one_that_was_coming_in_is_as_quick_as_ever() {
+        let begin = |loud: &mut Loudness<1>, since| {
+            let begins = (Which::ALL, [since]);
+            loud.block(begins, Which::ALL, SHAPE, SampleRate(48_000.0))
+        };
+        let mut loud = Loudness::<1>::new();
+        let first = begin(&mut loud, 0.0);
+        begin(&mut loud, 0.5);
+        assert_eq!(begin(&mut loud, 0.0).map(|x| x.0), first.map(|x| x.0));
+    }
 }

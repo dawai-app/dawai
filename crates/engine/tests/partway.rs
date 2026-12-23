@@ -10,8 +10,8 @@ use time::*;
 /// How many samples the recording has. Each says how far in it is, so a sound can say what it plays.
 const LONG: usize = 400_000;
 
-/// A box with a sampler that plays that recording, an A3, at its own speed for its own key.
-fn sampler(w: &mut Write) -> NodeId {
+/// A sampler that plays that recording, an A3, at its own speed for its own key.
+fn sampler(w: &mut Write, in_box: bool) -> NodeId {
     let sound = (0..LONG).map(|i| [i as f32 / LONG as f32, 1.0]).collect();
     let audio = kit::Audio {
         rate: 48_000.0,
@@ -20,8 +20,11 @@ fn sampler(w: &mut Write) -> NodeId {
         loops: None,
         sound,
     };
-    let notes = w.notes_box(&[("release", Set::Still(1.0))]);
-    let node = w.inside(notes, "sampler", &[]);
+    let notes = in_box.then(|| w.notes_box(&[("release", Set::Still(1.0))]));
+    let node = match notes {
+        Some(notes) => w.inside(notes, "sampler", &[]),
+        None => w.node("sampler", &[]),
+    };
     let audio = Arc::new(audio);
     let list = find("sampler").unwrap().list.as_ref().unwrap();
     let values = list.each.iter().map(|s| match s.unit {
@@ -30,6 +33,9 @@ fn sampler(w: &mut Write) -> NodeId {
     });
     let values = values.collect();
     w.find(node).list.push(Entry { id: 1, values });
+    let Some(notes) = notes else {
+        return node;
+    };
     w.chain(&[node, notes]);
     notes
 }
@@ -75,7 +81,7 @@ fn a_recording_goes_on_where_it_would_be() {
         for key in [57, 60, 45] {
             let play = |start| {
                 let mut w = Write::default();
-                let notes = sampler(&mut w);
+                let notes = sampler(&mut w, true);
                 w.plays(once([note(500, 6_000, key, 127)]));
                 w.hear(map.clone(), notes, start, 220_000)
             };
@@ -105,7 +111,7 @@ fn a_recording_goes_on_where_it_would_be() {
 #[test]
 fn a_loop_over_the_song_goes_back_into_the_middle_of_it() {
     let mut w = Write::default();
-    let notes = sampler(&mut w);
+    let notes = sampler(&mut w, true);
     w.plays(once([note(500, 6_000, 57, 127)]));
     let start = Start {
         at: Ticks(0),
@@ -125,7 +131,7 @@ fn a_loop_over_the_song_goes_back_into_the_middle_of_it() {
 #[test]
 fn a_clip_that_is_trimmed_into_a_note_plays_the_rest_of_it() {
     let mut w = Write::default();
-    let notes = sampler(&mut w);
+    let notes = sampler(&mut w, true);
     // The clip begins at 960 with what was written 700 ticks into it. One note is over by then, and one is still held.
     w.plays(vec![Pattern {
         from: Ticks(960),
@@ -182,7 +188,7 @@ fn both_envelopes_are_where_they_would_be() {
 fn an_ordinary_note_is_never_partway() {
     // It starts just where the song does, or where a loop goes back to: the box's attack is as short as ever.
     let mut w = Write::default();
-    let notes = sampler(&mut w);
+    let notes = sampler(&mut w, true);
     w.plays(once([note(960, 400, 57, 127)]));
     let start = Start {
         at: Ticks(960),
@@ -191,5 +197,16 @@ fn an_ordinary_note_is_never_partway() {
     let heard = w.hear(tempo(120.0), notes, start, 60_000);
     for first in [0, 25_000, 50_000] {
         assert_eq!(heard[first + 5], [5.0 / LONG as f32, 1.0]);
+    }
+}
+
+#[test]
+fn outside_a_box_it_plays_the_rest_too() {
+    let mut w = Write::default();
+    let node = sampler(&mut w, false);
+    w.plays(once([note(500, 6_000, 57, 127)]));
+    let heard = w.hear(tempo(120.0), node, at(1_500), 20_000);
+    for i in [0, 100, 19_000] {
+        near(place(heard[i]), (25_000 + i) as f32, 3.0);
     }
 }
