@@ -368,6 +368,41 @@ fn building(hand: &mut Hand, records: &Records) -> Vec<Value> {
         all.map(|(id, _)| id).collect()
     };
     let number = hand.dice.whole(1, 400);
+    if hand.dice.one_in(8) {
+        let clip = records.of(Kind::Clip).map(|(id, _)| id);
+        let clip = hand.dice.pick(clip);
+        // Mostly something that can have one, and then often on the clip's own track.
+        let own = nodes("level")
+            .into_iter()
+            .chain(nodes("macro"))
+            .chain(nodes("filter"));
+        let node = hand.dice.pick(own).map_or("n1".into(), |id| id.to_string());
+        let info = node
+            .parse()
+            .ok()
+            .and_then(|id| crate::about::info(records, id));
+        let can = info
+            .into_iter()
+            .flat_map(|info| &info.settings)
+            .map(|setting| setting.id);
+        let part = hand.dice.pick(can).unwrap_or("kind");
+        let points = (0..hand.dice.whole(0, 5)).map(|_| {
+            let (at, value) = (
+                place(hand),
+                hand.dice
+                    .pick(["30 %", "0", "200 Hz", "-6 dB", "on"])
+                    .unwrap(),
+            );
+            let then = text(hand, &["", "line", "hold"], &["on", "hold hold"]);
+            format!("{at} {value} {then}")
+        });
+        let points: Vec<String> = points.collect();
+        let mut step = json!({"curve": format!("{node}.{part}"), "are": points.join("\n")});
+        if let Some(clip) = clip.filter(|_| hand.dice.one_in(2)) {
+            step["in"] = clip.to_string().into();
+        }
+        return vec![step];
+    }
     if hand.dice.one_in(12) {
         let name = text(hand, &["Bite", "Energy"], &["", "main", "Bass", "a.b"]);
         let mut steps = vec![json!({"add": "macro", "name": format!("{name} {number}")})];

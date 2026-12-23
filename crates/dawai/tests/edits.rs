@@ -1164,3 +1164,160 @@ fn an_undo_says_whats_worth_knowing_only_if_it_changed_what_goes_where() {
     let line = "Bass/Compressor has no trigger now, so it follows its own sound";
     assert!(says.lines().any(|one| one == line), "{says}");
 }
+
+/// How loud each bar is, at 120 bpm.
+fn bars(sound: &[f32]) -> Vec<f32> {
+    sound.chunks(48_000 * 2).map(rms).collect()
+}
+
+#[test]
+fn a_level_thats_drawn_is_heard_and_read_back_as_it_was_written() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    let points = "1|1 -60 dB line\n3|1 0 dB hold\n4|1 -60 dB line";
+    let says = desk.does(json!([{"curve": "bass.level", "are": points}]));
+    let line = "Bass.level in the song: 0 points → 3, with 3 added. It stays at -60 dB from 4|1 on";
+    assert_eq!(says, line);
+    let loud = bars(&desk.hears());
+    assert!(
+        loud[0] < loud[2] / 5.0 && loud[3] < loud[2] / 50.0,
+        "{loud:?}"
+    );
+    // What look shows is what edit takes.
+    let shown = desk.call("Juniper", look, json!({"at": ["bass.level"]}));
+    let shown = shown.unwrap().replace('\u{a0}', " ");
+    for point in points.lines() {
+        assert!(shown.contains(point), "{shown}");
+    }
+    let before = desk.records().clone();
+    let says = desk.does(json!([{"curve": "bass.level", "are": points}]));
+    assert!(says.starts_with("Bass.level had just those points in the song already"));
+    assert!(before == *desk.records());
+    // A point at the same time is the same point.
+    let id =
+        |desk: &Desk| -> Vec<Id> { desk.records().of(Kind::Point).map(|(id, _)| id).collect() };
+    let ids = id(&desk);
+    let says = desk.does(json!([
+        {"curve": "bass.level", "are": "1|1 -60 dB\n3|1 -6 dB hold\n4|1 -60 dB"}
+    ]));
+    assert!(says.contains(": 3 points → 3, with 1 changed."), "{says}");
+    assert_eq!(id(&desk), ids);
+    let says = desk.does(json!([{"curve": "bass.level", "are": "2|1 -6 dB"}]));
+    let says_set = desk.does(json!([{"set": {"bass.level": "-3 dB"}}]));
+    let end = "It's automated in the song, and those points are heard there instead. To change those, use `curve`";
+    assert!(says_set.ends_with(end), "{says_set}");
+    let line = "Bass.level in the song: 3 points → 1, with 1 added and 3 taken out. It's -6 dB all the way";
+    assert_eq!(says, line);
+    let says = desk.does(json!([{"curve": "bass.level", "are": ""}]));
+    assert!(
+        says.starts_with("Bass.level has no curve in the song any more. It's "),
+        "{says}"
+    );
+    assert_eq!(desk.records().of(Kind::Curve).count() + id(&desk).len(), 0);
+    let says = desk.does(json!([{"curve": "bass.level", "are": ""}]));
+    assert!(
+        says.starts_with("Bass.level had no curve in the song already. It's "),
+        "{says}"
+    );
+}
+
+#[test]
+fn a_clip_has_a_curve_of_its_own_in_its_own_bars() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    desk.does(json!([{"add": "macro", "name": "Energy"}, {"curve": "energy", "are": "1|1 20 %"}]));
+    desk.does(json!([{"curve": "bass/filter.cutoff", "are": "1|1 400 Hz"}]));
+    let says = desk.does(json!([
+        {"curve": "bass/filter.cutoff", "in": "bass/line", "are": "1|1 200 Hz\n2|1 2 kHz\n3|1 200 Hz"}
+    ]));
+    let line = "Bass/Filter.cutoff in Bass/Line: 0 points → 3, with 3 added. It stays at 200 Hz from 3|1 on. 1 of them is after its loop ends. While Bass/Line plays, this is heard instead of the curve in the song";
+    assert_eq!(says, line);
+    let says = desk.does(json!([{"curve": "bass/filter.cutoff", "in": "bass/line", "are": ""}]));
+    let line = "Bass/Filter.cutoff has no curve in Bass/Line any more. While that plays, it follows its curve in the song";
+    assert_eq!(says, line);
+    // Nothing is between two choices, so without a word it holds.
+    desk.does(json!([{"curve": "bass/filter.kind", "are": "1|1 High\n2|1 Low"}]));
+    let points = desk.records().of(Kind::Point);
+    let holds = points.filter(|(_, point)| point.get("then").and_then(Value::text) == Some("hold"));
+    assert_eq!(holds.count(), 2);
+}
+
+#[test]
+fn a_curve_that_cant_be_drawn_says_why() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    desk.does(kick());
+    let curve = |are: &str| json!({"curve": "bass/filter.cutoff", "are": are});
+    for (step, says) in [
+        (
+            json!({"curve": "bass/filter.cutoff", "bars": "1-2", "are": "1|1 400 Hz"}),
+            "dawai can't replace only some bars of a curve yet. Leave \"bars\" out, and write all its points",
+        ),
+        (
+            json!({"curve": "bass/filter.cutoff"}),
+            "This doesn't say which points. Use {\"curve\": ",
+        ),
+        (curve("1|1"), "\"1|1\" has no value. Write one point a line"),
+        (
+            curve("1|1 line"),
+            "\"1|1 line\" has no value. Write one point a line",
+        ),
+        (curve("x 400 Hz"), "\"x\" isn't a place. Write bar|beat"),
+        (
+            curve("1|1 30 khz"),
+            "\"30 khz\" can't be Bass/Filter.cutoff. It can be from 20 Hz to 20",
+        ),
+        (
+            curve("1|1 400 Hz\n1 500 Hz"),
+            "\"1 500 Hz\": there's already a point there. Write one point for each time",
+        ),
+        (
+            json!({"curve": "bass/filter.kind", "are": "1|1 Low line"}),
+            "\"1|1 Low line\": Bass/Filter.kind has nothing in between, so it can't be a line",
+        ),
+        (
+            json!({"curve": "bass/filter", "are": ""}),
+            "Bass/Filter can't have a curve. These can: Bass/Filter.kind, Bass/Filter.cutoff and Bass/Filter.resonance",
+        ),
+        (
+            json!({"curve": "song.tempo", "are": "1|1 90"}),
+            "song.tempo can't have a curve. Only a setting of a node",
+        ),
+        (
+            json!({"curve": "bass/filter.cutoff", "in": "drums/four", "are": "1|1 400 Hz"}),
+            "Drums/Four is on Drums, and a clip's curve only moves what's on its own track, so not Bass/Filter.cutoff",
+        ),
+        (
+            json!({"curve": "bass/filter.cutoff", "in": "drums", "are": "1|1 400 Hz"}),
+            "Drums is a track. Use the name of a clip",
+        ),
+    ] {
+        let no = desk.refuses(json!([step]));
+        assert!(no.starts_with(says), "{no}");
+    }
+}
+
+/// A person's point is taken away only by an agent that knows about it.
+#[test]
+fn a_persons_point_isnt_replaced_without_a_word() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    desk.does(json!([{"curve": "bass.level", "are": "1|1 -6 dB\n3|1 0 dB"}]));
+    desk.call("Robin", look, json!({})).unwrap();
+    desk.call("Robin", look, json!({"at": ["bass.level"]}))
+        .unwrap();
+    let theirs =
+        json!({"steps": [{"curve": "bass.level", "are": "1|1 -6 dB\n2|1 -20 dB\n3|1 0 dB"}]});
+    desk.call("Robin", edit, theirs).unwrap();
+    let mine = json!([{"curve": "bass.level", "are": "1|1 -9 dB\n3|1 0 dB"}]);
+    let no = desk.refuses(mine.clone());
+    assert!(
+        no.starts_with("Someone else changed this") && no.contains("2|1 -20 dB"),
+        "{no}"
+    );
+    let says = desk.does(mine);
+    assert!(
+        says.contains("3 points → 2, with 1 taken out and 1 changed"),
+        "{says}"
+    );
+}
