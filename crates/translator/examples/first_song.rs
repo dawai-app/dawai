@@ -216,7 +216,7 @@ fn song(desk: &mut Desk) {
     let level = desk.own(chords, Part::Level);
     desk.set(level, "set.level", -5.0);
 
-    // The chord is sent to a track that catches the end of each four bars and says it again and again.
+    // The chord is sent to a track that catches the last of each four bars and says it again and again.
     let echo = desk.track("Echo");
     let [feed, a, b] = [Kind::Node, Kind::Cable, Kind::Cable].map(|kind| desk.song.new_id(kind));
     let is = [
@@ -248,9 +248,11 @@ fn song(desk: &mut Desk) {
     let fills: Vec<_> = (1..4)
         .flat_map(|n| {
             let at = f64::from(n) * 16.0;
-            [(at + 13.5, true, "hold"), (at + 16.0, false, "hold")]
+            [(at + 12.75, true, "hold"), (at + 16.0, false, "hold")]
         })
         .collect();
+    // Before its first point a curve is what that point says, so it has to say that it's off.
+    let fills = [vec![(0.0, false, "hold")], fills].concat();
     desk.curve(None, again, "hold", &fills);
 
     // Now and then, one struck bar.
@@ -339,6 +341,13 @@ fn main() {
             .collect();
         println!("  sounds begin at beats {}", begins.join(" "));
         if track == "Bass" {
+            // While the filter closes, the wave comes a little later each time. So keep the filter still.
+            let cables = desk.song.records().of(Kind::Cable);
+            let swept = cables.filter(|(_, cable)| cable.get("amount") == Some(&26.0.into()));
+            let steps = swept.map(|(id, _)| Step::set(id, "amount", 0.0)).collect();
+            let stilled = desk.edit(steps);
+            let alone = desk.hear(0.0, sound.len());
+            desk.undo(stilled);
             for (at, key) in [(0.5, 33), (1.5, 33), (6.75, 31), (7.5, 40)] {
                 let want = 440.0 * 2f64.powf((f64::from(key) - 69.0) / 12.0);
                 println!(
