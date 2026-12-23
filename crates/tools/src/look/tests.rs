@@ -535,9 +535,16 @@ fn anything_in_random_songs_can_be_read_in_full() {
     random_songs_are_read(20);
 }
 
-fn random_songs_are_read(times: usize) {
-    let mut dice = song::random::Dice::new(11);
-    for _ in 0..times {
+/// checks/deep/look-random-songs asks for more. Each song has dice of its own, so one that fails can be read again alone.
+fn random_songs_are_read(usual: u64) {
+    let from_outside = |name, usual| {
+        let given = std::env::var(name).ok();
+        given.map_or(usual, |n| n.parse::<u64>().expect("a number"))
+    };
+    let first = from_outside("LOOK_SEED", 11);
+    for seed in first..first + from_outside("LOOK_SONGS", usual) {
+        println!("this song: LOOK_SEED={seed} LOOK_SONGS=1");
+        let mut dice = song::random::Dice::new(seed);
         let mut made = Made::new();
         for _ in 0..60 {
             let steps = made
