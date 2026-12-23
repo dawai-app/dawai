@@ -1,3 +1,8 @@
 [package]
 name = "players"
 edition.workspace = true
+
+[dependencies]
+# "std" is only there so that errors can name the code they're in.
+rquickjs = { version = "=0.15.0", default-features = false, features = ["std"] }
+serde_json = "1"

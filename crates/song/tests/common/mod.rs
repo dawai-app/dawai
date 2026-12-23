@@ -1,0 +1,240 @@
+//! Made-up nodes: the song mustn't know any real ones.
+#![allow(dead_code)] // each test file uses some of it
+use song::*;
+use std::sync::Arc;
+use time::Ticks;
+
+pub mod fits;
+
+fn setting(
+    id: &'static str,
+    holds: Hold,
+    start: impl Into<Value>,
+    amount: Option<Hold>,
+) -> Setting {
+    Setting {
+        id,
+        holds,
+        start: Some(start.into()),
+        fast: false,
+        amount,
+        written: Written::default(),
+        amount_written: Written::new(|x| format!("{x:+}")),
+    }
+}
+
+/// A setting with a unit, which the song only knows from what it's handed.
+fn in_unit(unit: &'static str, amount: &'static str, setting: Setting) -> Setting {
+    Setting {
+        written: Written::new(move |x| format!("{x} {unit}")),
+        amount_written: Written::new(move |x| format!("{x:+} {amount}")),
+        ..setting
+    }
+}
+
+fn recording(id: &'static str) -> Setting {
+    Setting {
+        id,
+        holds: Hold::Recording,
+        start: None,
+        fast: false,
+        amount: None,
+        written: Written::default(),
+        amount_written: Written::default(),
+    }
+}
+
+/// The nodes for most examples. Tracks have none of their own.
+pub fn nodes() -> Arc<Nodes> {
+    Arc::new(Nodes::new(basic()))
+}
+
+fn basic() -> Vec<NodeInfo> {
+    let number = |low, high| Hold::Number { low, high };
+    let steps = Some(number(-120.0, 120.0));
+    vec![
+        NodeInfo {
+            id: "plain",
+            ..NodeInfo::default()
+        },
+        NodeInfo {
+            id: "wobbler",
+            gives_sound: true,
+            inputs: vec!["sound", "trigger"],
+            settings: vec![
+                // The ends as a 32-bit program would give them.
+                in_unit(
+                    "Hz",
+                    "st",
+                    setting("speed", number(f64::from(0.1f32), 20_000.0), 800.0, steps),
+                ),
+                Setting {
+                    fast: true,
+                    amount_written: Written::new(|x| format!("{x:+} %")),
+                    ..setting("depth", number(0.0, 100.0), 20.0, steps)
+                },
+                setting("shape", Hold::Choice(&["round", "square"]), "round", None),
+                setting("count", Hold::Whole { low: 1, high: 8 }, 3i64, steps),
+                setting("hold", Hold::Switch, false, None),
+            ],
+            ..NodeInfo::default()
+        },
+        NodeInfo {
+            id: "knob",
+            settings: vec![in_unit(
+                "%",
+                "%",
+                setting("turned_up", number(0.0, 100.0), 35.0, None),
+            )],
+            ..NodeInfo::default()
+        },
+        NodeInfo {
+            id: "sender",
+            runs_once: true,
+            gives_sound: true,
+            only_sends_on: true,
+            inputs: vec!["sound"],
+            settings: vec![setting("level", number(-60.0, 12.0), 0.0, steps)],
+            ..NodeInfo::default()
+        },
+        NodeInfo {
+            id: "crate",
+            gives_sound: true,
+            holds_nodes: true,
+            inputs: vec!["out"],
+            settings: vec![setting(
+                "voices",
+                Hold::Whole { low: 1, high: 64 },
+                8i64,
+                None,
+            )],
+            lists: vec![List {
+                id: "rows",
+                values: vec![
+                    setting(
+                        "name",
+                        Hold::Text {
+                            longest: 50,
+                            lines: false,
+                        },
+                        "",
+                        None,
+                    ),
+                    setting("note", Hold::Whole { low: 0, high: 127 }, 36i64, None),
+                ],
+            }],
+            ..NodeInfo::default()
+        },
+        NodeInfo {
+            id: "tape",
+            gives_sound: true,
+            settings: vec![
+                recording("reel"),
+                setting("level", number(-60.0, 12.0), 0.0, steps),
+                setting("turned_down", Hold::Switch, false, None),
+            ],
+            lists: vec![List {
+                id: "reels",
+                values: vec![
+                    recording("reel"),
+                    setting("trim", number(-24.0, 24.0), 0.0, None),
+                ],
+            }],
+            ..NodeInfo::default()
+        },
+    ]
+}
+
+/// All of those, and what every track has, a control, and a box like the real one: it can't go in
+/// another.
+pub fn all_nodes() -> Arc<Nodes> {
+    let number = |low, high| Hold::Number { low, high };
+    let steps = Some(number(-120.0, 120.0));
+    let sound = |id, runs_once| NodeInfo {
+        id,
+        runs_once,
+        gives_sound: true,
+        inputs: vec!["sound"],
+        ..NodeInfo::default()
+    };
+    let level = setting("level", number(-60.0, 6.0), 0.0, steps);
+    let mut all = basic();
+    all.extend([
+        sound("arrive", true),
+        sound("leave", true),
+        NodeInfo {
+            settings: vec![setting("mute", Hold::Switch, false, None)],
+            ..sound("hush", false)
+        },
+        NodeInfo {
+            settings: vec![level.clone()],
+            ..sound("loud", false)
+        },
+        NodeInfo {
+            id: "sway",
+            settings: vec![setting("depth", number(0.0, 100.0), 100.0, steps)],
+            ..NodeInfo::default()
+        },
+        NodeInfo {
+            id: "hand",
+            runs_once: true,
+            settings: vec![setting("value", number(0.0, 100.0), 0.0, steps)],
+            ..NodeInfo::default()
+        },
+        NodeInfo {
+            id: "case",
+            runs_once: true,
+            holds_nodes: true,
+            gives_sound: true,
+            inputs: vec!["out"],
+            settings: vec![level],
+            lists: vec![List {
+                id: "rows",
+                values: vec![setting(
+                    "note",
+                    Hold::Whole { low: 0, high: 127 },
+                    36i64,
+                    None,
+                )],
+            }],
+            ..NodeInfo::default()
+        },
+    ]);
+    Arc::new(Nodes::new(all).with_track(TrackNodes {
+        arrives: "arrive",
+        mute: "hush",
+        level: "loud",
+        leaves: "leave",
+    }))
+}
+
+pub fn by(who: &str) -> By {
+    By::new(&Who::new(who), 0, 1)
+}
+
+/// `16q` is a time in quarter notes, `4` a whole number, `4.0` a number, `t3` an id.
+pub fn value(text: &str) -> Value {
+    if let Some(quarters) = text.strip_suffix('q') {
+        return Ticks::from_quarters(quarters.parse().unwrap()).into();
+    }
+    let whole = text.parse().map(Value::Whole).ok();
+    let number = || text.parse().map(Value::Number).ok();
+    let id = || text.parse().map(Value::Id).ok();
+    match text {
+        "yes" => true.into(),
+        "no" => false.into(),
+        _ => whole.or_else(number).or_else(id).unwrap_or(text.into()),
+    }
+}
+
+pub fn make(id: Id, fields: &str) -> Step {
+    let fields = fields.split(' ').map(|field| {
+        let (name, text) = field.split_once('=').unwrap();
+        (name.to_string(), value(text))
+    });
+    Step::make(id, fields)
+}
+
+pub fn set(id: &str, field: &'static str, to: &str) -> Step {
+    Step::set(id.parse().unwrap(), field, value(to))
+}

@@ -1,0 +1,78 @@
+/* Only what the mock-ups add to app/views. It moves there when the screens are built. */
+.arrange .ruler { z-index: 4; }
+.arrange .head.two-rows { grid-template-columns: minmax(0, 1fr) 24px auto; grid-template-rows: 24px 24px; gap: 3px 4px; align-content: center; }
+.arrange .head .launches { gap: 2px; }
+.arrange .head .launches > * { min-width: 24px; height: 24px; }
+.arrange .head .mix { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 4px; align-items: center; }
+.arrange .head .mix .button { padding: 0 6px; }
+.more-button { opacity: 0; }
+.more-button .button { width: 24px; padding: 0; }
+.song-track:hover .more-button, .more-button:focus-within, .more-button:has(:popover-open) { opacity: 1; }
+.arrange .timeline { touch-action: none; user-select: none; }
+.arrange .rename { width: 100%; }
+.arrange .head .rename { width: calc(100% - 4px); margin-left: 4px; padding-left: 6px; }
+.rename-clip { position: absolute; top: 3px; width: 130px; z-index: 2; }
+.add-track { padding: 8px 0 24px; border-top: 1px solid var(--line); }
+.add-track .button { justify-self: start; }
+.lanes { position: relative; }
+.spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.lanes:focus-visible, .lane.edit:focus-visible { outline-offset: -2px; }
+.lanes:focus-visible::after, .lane.edit:focus-visible::after { content: ""; position: absolute; inset: 0; z-index: 3; border: 2px solid var(--ink); pointer-events: none; } /* above what's drawn */
+.arrange > .notice { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 9; }
+/* the note editor */
+.lane.edit { touch-action: none; user-select: none; }
+.note-row .with-tools { padding: 0 0 6px 18px; }
+.note-row .tools + .with-tools { padding-top: 6px; }
+.stacked { display: flex; flex-direction: column; gap: 6px; }
+.arrange .inside .stacked .lane.notes { height: auto; flex: 1; }
+.loop-field .field { display: flex; align-items: center; gap: 6px; }
+.loop-field .field .box { width: 84px; }
+.popover p.dim { margin: 8px 0; max-width: 210px; }
+.editor.mine { height: 344px; }
+.view > .editor:not(.mine) { display: none; }
+.arrange .lane.lined-up { margin-left: calc(-1 * var(--pad)); height: auto; min-height: var(--tall); }
+.arrange .note-row > div:first-child { padding-right: 30px; }
+/* automation and fills */
+.arrange .inside .lane.auto { height: 96px; }
+.lane-head { position: relative; }
+.rates { position: absolute; top: 0; right: -4px; color: var(--dim); font-size: 12px; text-align: right; }
+.rates span { display: grid; align-items: center; }
+.lane-head { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding-left: 18px; }
+.arrange .lane-head h3 { padding: 2px 0 2px; }
+.lane-head .line-up { display: flex; align-items: center; gap: 2px; }
+.lane-head .line-up .button { padding: 0 8px; }
+.lane-name { display: block; max-width: 104px; overflow: hidden; text-overflow: ellipsis; }
+.lane-head .choices button { min-height: 24px; }
+.lane-row > .notice { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 9; }
+.note-row > .notice, .editor.mine > .notice { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 9; }
+.arrange .note-row .with-tools.apart { padding-top: 12px; } /* a different kind of thing from the tools */
+/* A tool's panel opens where it leaves the notes in sight: in the column of names in Song, above the editor below Clips. */
+.tools { anchor-name: --tools; }
+.tools .popover:not(.actions) { position-anchor: --tools; position-area: block-start span-inline-end; justify-self: start; }
+.note-row .tools .popover:not(.actions) { position-area: block-end span-inline-end; margin-left: 12px; width: 178px; padding: 12px; }
+.over { position: relative; }
+.mover { position: absolute; top: 2px; right: 4px; z-index: 2; display: flex; align-items: center; gap: 8px; padding-left: 6px; background: var(--well); font-size: 12px; }
+.type-value { position: absolute; left: 8px; bottom: 8px; z-index: 2; padding: 6px 8px; background: var(--raised); border-radius: var(--size-radius); }
+.arrange .inside .over .lane { width: 100%; }
+.editor.below .pair-row { padding: 8px 0; }
+.editor.below .lane-head { padding-left: 0; }
+.editor.below .lane.auto { height: 200px; }
+/* reordering tracks */
+.song-track.moving .head { outline: 2px solid var(--ink); outline-offset: -2px; border-radius: var(--size-radius); }
+.song-track.drop-before { box-shadow: inset 0 2px 0 var(--ink); }
+.song-track.drop-after { box-shadow: inset 0 -2px 0 var(--ink); }
+.arrange .timeline > .none { position: absolute; inset: 0; display: grid; align-items: center; margin: 0; padding: 0 8px; pointer-events: none; }
+/* tempo, signature and key */
+.facts-panel { display: none; }
+.times-panel { width: 268px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
+.times-panel section { display: grid; gap: 8px; justify-items: start; }
+.times-panel .heading { width: 100%; margin: 0; padding: 0; }
+.times-panel .heading h2 { display: flex; justify-content: space-between; width: 100%; }
+.times-panel .from { font-weight: 400; color: var(--dim); }
+.times-panel p.dim { margin: 0; max-width: none; }
+.times-panel .buttons { display: flex; flex-wrap: wrap; gap: 6px; }
+.times-panel .side-by-side { display: flex; align-items: center; gap: 8px; }
+.times-panel .until { display: grid; justify-items: start; gap: 4px; }
+.times-panel .side-by-side .field input { width: 64px; }
+.times-said > .notice { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 9; }
+.tools .popover .choices { margin: 8px 0 0; }

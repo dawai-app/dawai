@@ -1,8 +1,8 @@
-import { useRef, useState, type CSSProperties, type RefObject } from "react";
+import { createContext, useContext, useRef, useState, type CSSProperties, type RefObject } from "react";
 import { useFrame } from "../clock.ts";
 import { useDial, type Setting } from "../dial.ts";
 import { Mark, type Person } from "../who.tsx";
-import { Button } from "./basic.tsx";
+import { Button, Rename, useMenu, type MenuItem } from "./basic.tsx";
 
 /** What a meter reads now, 0 to 1. Read on every frame, so it never goes through React. */
 export type Meter = () => number;
@@ -18,24 +18,32 @@ const arc = (r: number, a: number, b: number) => {
   return y - x < 0.002 ? "" : `M${point(r, x)}A${r} ${r} 0 ${(y - x) * SWEEP > 180 ? 1 : 0} 1 ${point(r, y)}`;
 };
 
+/** While choosing what to connect: it can be, it can't, or it will be when the pointer is let go. */
+export type Picked = "can" | "cannot" | "over";
+/** What the knobs inside are for whoever is choosing, by their names. A patch says it for the knobs on its boxes. */
+export const PickIn = createContext<((knob: string) => Picked | undefined) | undefined>(undefined);
+
 export interface KnobProps extends Setting {
   size?: "small" | "normal" | "large"; // on a node, on its own, a macro
   centre?: boolean; // zero is in the middle
   ramp?: { to: number; text: string }; // "to 90 %, 3 bars left"
-  held?: { text: string; back: string; onBack: () => void }; // a hand keeps it from "Back to automation", or "the song"
+  held?: { text: string; back: string; onBack: () => void }; // "Held", with "Back to 35 %", or "Back to automation" when a curve moves it
   waiting?: { who: Person; text: string }; // "1.2 kHz at bar 25"
   changedBy?: Person; // for a moment, after someone else moved it
-  pick?: "can" | "cannot"; // while choosing what to connect
+  pick?: Picked; // while choosing what to connect
+  menu?: MenuItem[]; // on Cmd+Enter or a right-click
+  onRename?: (name: string | undefined) => string | void; // while it's being renamed where it stands. Answer with what's wrong, if anything
 }
 
 /** Solid arc: where it was left. Thin arc: how far other things have moved it. The hand points at what's heard. */
 export function Knob(p: KnobProps) {
   const { size = "normal", value, live = value } = p;
-  const dial = useDial(p, { along: "up", reach: 160 });
+  const dial = useDial(p, { along: "up", reach: 160 }), pick = useContext(PickIn);
+  const { props: opens, menu } = useMenu(p.name, p.disabled ? undefined : p.menu);
   const note = p.held ? null : p.ramp?.text ?? p.waiting?.text ?? (p.movedBy && `moved by ${p.movedBy}`);
   return (
-    <div className={`knob ${size}${dial.turning ? " turning" : ""}`} data-pick={p.pick} data-disabled={p.disabled || undefined}>
-      <div className="face" {...dial.props}>
+    <div className={`knob ${size}${dial.turning ? " turning" : ""}`} data-pick={p.pick ?? pick?.(p.name)} data-disabled={p.disabled || undefined}>
+      <div className="face" {...dial.props} {...opens}>
         <svg viewBox="0 0 100 100" aria-hidden>
           <path className="track" d={arc(44, 0, 1)} />
           <path className="value" d={arc(44, p.centre ? 0.5 : 0, value)} />
@@ -47,22 +55,24 @@ export function Knob(p: KnobProps) {
         </svg>
         {(p.changedBy || p.waiting) && <span className={"by" + (p.waiting ? " waiting" : "")}><Mark who={(p.waiting?.who ?? p.changedBy)!} /></span>}
       </div>
-      <span className="name" aria-hidden>{p.name}</span>
+      {p.onRename ? <Rename label={`Name of ${p.name}`} name={p.name} onDone={p.onRename} /> : <span className="name" aria-hidden>{p.name}</span>}
       {dial.typing ? <Type setting={p} close={dial.stopTyping} /> : <span className="reads" aria-hidden>{p.text}</span>}
       {note && <span className="note">{note}</span>}
       {p.held && <><span className="note">{p.held.text}</span><Button small kind="quiet" label={`${p.held.back}: ${p.name}`} onPress={p.held.onBack}>{p.held.back}</Button></>}
+      {menu}
     </div>
   );
 }
 
-function Type({ setting, close }: { setting: Setting; close: () => void }) {
+/** `back`: puts the keyboard back, when it isn't a dial. */
+export function Type({ setting, close, back }: { setting: Setting; close: () => void; back?: () => void }) {
   const [text, setText] = useState(setting.text);
   const [problem, setProblem] = useState<string>();
   const box = useRef<HTMLInputElement>(null);
   const leave = () => {
     const dial = box.current?.closest(".knob, .level, .amount")?.querySelector<HTMLElement>("[role=slider]");
     close();
-    dial?.focus();
+    back ? back() : dial?.focus();
   };
   return (
     <span className="typing">
@@ -156,4 +166,10 @@ export function Reading({ name, text, meter, value, was, from = "left" }: {
       </div>
     </div>
   );
+}
+
+/** The top edge of a part of the window that can be made taller. Put it first in that part. */
+export function Edge(s: Omit<Setting, "live" | "movedBy" | "onType"> & { reach: number }) { // `reach`: pixels from the lowest to the tallest
+  const dial = useDial(s, { along: "up", reach: s.reach });
+  return <div className={"edge" + (dial.turning ? " turning" : "")} title="Drag to make it taller. Double-click puts it back" {...dial.props}><i /></div>;
 }
