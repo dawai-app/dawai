@@ -2,6 +2,7 @@ use super::*;
 use crate::{Dawai, Job, Playback, Seen, Someone};
 use song::{Nodes, Song, Step, Who};
 use stage::{Ask, Asked, Refused, Stage};
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use time::Ticks;
 
@@ -9,6 +10,7 @@ use time::Ticks;
 struct Stand {
     stage: Stage,
     people: Vec<Someone>,
+    seen: HashMap<Who, Seen>,
 }
 
 impl Dawai for Stand {
@@ -56,17 +58,20 @@ impl Dawai for Stand {
         Err("nothing is rendered here".into())
     }
 
-    fn take_seen(&mut self, _: &Who) -> Option<Seen> {
-        None
+    fn take_seen(&mut self, who: &Who) -> Option<Seen> {
+        self.seen.remove(who)
     }
 
-    fn keep_seen(&mut self, _: &Who, _: Seen) {}
+    fn keep_seen(&mut self, who: &Who, seen: Seen) {
+        self.seen.insert(who.clone(), seen);
+    }
 }
 
 fn desk() -> (Desk, Arc<Mutex<Stand>>) {
     let stand = Arc::new(Mutex::new(Stand {
         stage: Stage::new(Song::new(Arc::new(Nodes::default())), 48_000.0),
         people: vec![],
+        seen: HashMap::new(),
     }));
     let song = stand.clone();
     let ask = move |job: Job| {
@@ -539,4 +544,45 @@ fn an_agent_looks_edits_and_takes_it_back() {
     assert!(text.ends_with("124 bpm → 120 bpm"), "{text}");
     let song = stand.lock().unwrap();
     assert!(song.stage.song().records().iter().eq(was.iter()));
+}
+
+/// As after dawai was started again: its list of agents is kept, and what they had seen isn't.
+#[test]
+fn an_agent_from_before_a_restart_has_to_look_before_it_edits() {
+    let (desk, stand) = desk();
+    // Someone new isn't told of any of this.
+    let (text, _) = look(&desk, json!({}));
+    assert!(!text.contains("since you last looked"), "{text}");
+    stand.lock().unwrap().seen.clear();
+    let steps = json!([{"set": {"song.tempo": 124}}]);
+    let edit = || call(&desk, "edit", json!({"me": "Juniper", "steps": steps}));
+    let says = "dawai has been started again, and no longer knows what you have seen. Look at what you want to change, \
+                then send this again. Nothing was changed.";
+    // Trying again is no way round it.
+    for _ in 0..2 {
+        assert_eq!(edit(), (says.into(), true));
+    }
+    // Only looking is. What `find` shows isn't in the song.
+    let (text, is_error) = call(&desk, "find", json!({"me": "Juniper", "for": ["saw"]}));
+    assert!(!is_error, "{text}");
+    assert_eq!(edit(), (says.into(), true));
+    // It can't be told what others changed, and is told that once.
+    let forgotten = "\n\ndawai has been started again since you last looked, and can't say what others changed before that. \
+                     Look at what you'll change in full before you change it.\n\n";
+    // Also if it looks at one thing first, which says nothing of the rest.
+    let (text, is_error) = look(&desk, json!({"me": "Juniper", "at": ["song"]}));
+    assert!(!is_error && !text.contains("started again"), "{text}");
+    let (text, _) = look(&desk, json!({"me": "Juniper"}));
+    assert!(
+        text.contains(forgotten) && !text.contains("Nobody else"),
+        "{text}"
+    );
+    let (text, _) = look(&desk, json!({"me": "Juniper"}));
+    let nobody = "Nobody else has changed anything since you last looked.";
+    assert!(
+        text.contains(nobody) && !text.contains("started again"),
+        "{text}"
+    );
+    let (text, is_error) = edit();
+    assert!(!is_error, "{text}");
 }

@@ -24,6 +24,7 @@ impl Desk {
         let mut call = Call {
             by: &Who::new("Juniper"),
             name: "Juniper",
+            is_new: true,
             fields: fields.as_object().unwrap(),
             here: &[],
             dawai: &mut self.song,

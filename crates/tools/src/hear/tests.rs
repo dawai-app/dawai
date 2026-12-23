@@ -118,6 +118,7 @@ fn hears(dawai: &mut Pretend, fields: Json) -> Result<String, String> {
     let mut call = Call {
         by: &who("Juniper"),
         name: "Juniper",
+        is_new: true,
         fields: fields.as_object().unwrap(),
         here: &[],
         dawai,
