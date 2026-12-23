@@ -476,7 +476,6 @@ impl<'a> Names<'a> {
         all.find(is_free).expect("the numbers never run out")
     }
 
-    /// The part of something that comes after the dot.
     /// The same for what goes by its name alone, such as a sample. A name that means something in dawai gets a number too. It
     /// can't have marks in it.
     pub fn free_alone(&self, name: &str) -> String {
@@ -488,6 +487,7 @@ impl<'a> Names<'a> {
         all.find(is_free).expect("the numbers never run out")
     }
 
+    /// The part of something that comes after the dot.
     fn part(&self, id: Id, name: &str) -> Result<Thing, Refusal> {
         let wanted = plain(name).replace([' ', '-'], "_");
         let parts = self.parts(id);
