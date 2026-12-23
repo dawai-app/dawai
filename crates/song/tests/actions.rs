@@ -572,6 +572,18 @@ fn looking_ahead_works_nothing_out_from_a_half_done_edit() {
     assert_eq!((refusal.id, refusal.name), (Some(note), None));
 }
 
+/// The real Notes box takes notes itself, as what goes in it does.
+#[test]
+fn a_box_gets_no_box_round_it() {
+    let mut desk = Desk::new();
+    let track = desk.track("Bass");
+    let added = desk
+        .does(|draft| draft.add_node(node(Place::In(track), "case", "Kit")))
+        .0;
+    assert_eq!(added.around, None);
+    assert_eq!(desk.ways(added.node), ["Kit > Mute > Level > Out"]);
+}
+
 #[test]
 fn an_empty_box_makes_no_sound() {
     let mut desk = Desk::new();

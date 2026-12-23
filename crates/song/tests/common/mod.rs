@@ -206,6 +206,7 @@ pub fn with_tracks(more: Vec<NodeInfo>) -> Nodes {
         NodeInfo {
             id: "case",
             runs_once: true,
+            plays_notes: true,
             holds_nodes: true,
             gives_sound: true,
             inputs: vec!["out"],

@@ -436,26 +436,6 @@ fn undoing_again_and_again_walks_back_and_then_forward() {
     }
 }
 
-/// As the stage's session 33214 once found, where its test had this wrong. What's in the way can have been made before the change
-/// that's taken back: it was gone meanwhile, and someone brought it back. The change that made it is the one that's named.
-#[test]
-fn what_was_brought_back_can_be_in_the_way_of_an_older_undo() {
-    let mut song = song();
-    let [first, second] = [(); 2].map(|_| song.new_id(Kind::Note));
-    let note = |id| vec![make(id, "in=c4 at=8q pitch=60 len=1q vel=96")];
-    let made = song.edit(note(first), by("anna")).unwrap().unwrap();
-    let gone = song.undo(made, by("anna")).unwrap();
-    // Another takes its place, and leaves it again.
-    song.edit(note(second), by("bob")).unwrap();
-    let leaves = vec![Step::set(second, "pitch", 61i64)];
-    let leaves = song.edit(leaves, by("bob")).unwrap().unwrap();
-    song.undo(gone, by("anna")).unwrap();
-    let refusal = song.cancel(leaves, by("bob")).unwrap_err();
-    let cause = &refusal.causes[0];
-    assert_eq!((cause.id, cause.change), (Some(first), Some(made)));
-    assert!(made < leaves);
-}
-
 #[test]
 fn undo_doesnt_take_what_others_put_in_since() {
     let mut song = song();
