@@ -6,6 +6,20 @@ from pathlib import Path
 
 REAL = Path.cwd()
 
+PRETEND = '''
+now = [0.0]
+
+
+def pretended(step, seconds, errors=None):
+    took, counts = map(float, re.search(r"# took (\\S+) counts (\\S+)", step.read_text()).groups())
+    now[0] += min(took, seconds)
+    return "passed" if took <= seconds else "too slow", "", min(took, seconds), counts
+
+
+run = pretended
+time.monotonic = lambda: now[0]
+'''
+
 
 class Check(unittest.TestCase):
     def setUp(self):
@@ -87,24 +101,33 @@ class Check(unittest.TestCase):
         self.step("build/full/fine", text)
         self.step("full/fine", "#!/bin/sh\necho ran >> built\n")
 
+    def pretend(self, **steps):
+        """Steps that only say how long they took and what they count for, so the sums come out the same on any machine.
+        What really runs and times a step has tests of its own above."""
+        check = self.work / "check"
+        text = check.read_text()
+        start = "args = argparse.ArgumentParser("
+        if "def pretended" not in text:
+            self.assertEqual(text.count(start), 1)
+            check.write_text(text.replace(start, PRETEND + start))
+        for name, (took, counts) in steps.items():
+            self.step(name.replace("__", "/"), f"#!/bin/sh\n# took {took} counts {counts}\n")
+
     def happened(self):
         file = self.work / "built"
         return file.read_text().split() if file.exists() else []
 
     def test_a_first_build_comes_first_and_has_its_own_limit(self):
         # Each is within its limit of 1 s, and together they aren't.
-        busy = "#!/usr/bin/env python3\nimport time\nwhile time.process_time() < 0.6: pass\nopen('built', 'a').write('{}\\n')\n"
-        self.with_a_build(busy.format("built"))
-        self.step("full/fine", busy.format("ran"))
+        self.pretend(build__full__fine=(0.7, 0.6), full__fine=(0.7, 0.6))
         code, said = self.check()
         self.assertEqual(code, 0, said)
-        self.assertEqual(self.happened(), ["built", "ran"])
-        self.assertRegex(said, r"counts +0\.\d s  checks/build/full/fine, a first build\n")
-        self.assertRegex(said, r"first builds took .* s, counting 0\.\d s of 1 s")
+        self.assertRegex(said, r"(?s)counts +0\.6 s  checks/build/full/fine, a first build\n.*counts +0\.6 s  checks/full/fine\n")
+        self.assertIn("first builds took 0.7 s, counting 0.6 s of 1 s", said)
         # The second time it's no first build, so it counts with the rest, and it's too much.
         code, said = self.check()
         self.assertEqual(code, 1, said)
-        self.assertRegex(said, r"counts +0\.\d s  checks/build/full/fine\n")
+        self.assertRegex(said, r"counts +0\.6 s  checks/build/full/fine\n")
         self.assertIn("full took over its limit", said)
 
     def test_a_build_is_a_first_one_again_when_what_it_comes_from_changes(self):
@@ -159,46 +182,41 @@ class Check(unittest.TestCase):
         self.assertNotIn("a first build", said)
 
     def test_getting_rust_goes_with_the_first_builds(self):
-        self.with_a_build()
-        self.step("build/rust", "#!/bin/sh\nsleep 1.1\necho one\n")
+        self.pretend(build__rust=(1.1, 0.2), build__full__fine=(0.1, 0.1), full__fine=(0.1, 0.1))
         code, said = self.check()
         self.assertEqual(code, 0, said)
-        self.assertRegex(said, r"took +1\.\d s, counts +0\.\d s  checks/build/rust\n")
-        self.assertRegex(said, r"first builds took 1\.\d s")
+        self.assertRegex(said, r"took +1\.1 s, counts +0\.2 s  checks/build/rust\n")
+        self.assertIn("first builds took 1.2 s, counting 0.3 s of 1 s", said)
+
+    def test_failing_to_get_rust_stops_everything(self):
+        self.with_a_build()
         self.step("build/rust", "#!/bin/sh\necho no Rust today\nexit 1\n")
         code, said = self.check()
         self.assertEqual(code, 1)
         self.assertIn("no Rust today", said)
         self.assertIn("FAILED: checks/build/rust, so nothing was checked.", said)
-        self.assertEqual(self.happened(), ["built", "ran"])
+        self.assertEqual(self.happened(), [])
 
     def test_first_builds_take_no_clock_time_from_the_rest(self):
-        # 1.2 s of waiting is within twice the limit of 1 s, and two of them in one share aren't.
-        wait = "#!/bin/sh\nsleep 1.2\n"
-        self.with_a_build()
-        self.step("build/full/later", wait)
-        self.step("full/later", wait)
+        # 1.5 s of waiting is within twice the limit of 1 s, and two of them in one share aren't.
+        self.pretend(build__full__later=(1.5, 0), full__later=(1.5, 0), full__fine=(0, 0))
         code, said = self.check()
         self.assertEqual(code, 0, said)
-        # Now `later` is an ordinary build. It starts after a first build that waits as long, and its step waits no more.
-        self.step("build/full/fine", wait)
-        self.step("full/later", "#!/bin/sh\nexit 0\n")
+        # Now `later` is an ordinary build, after a first build that waits as long.
+        self.pretend(build__full__fine=(1.5, 0), full__later=(0, 0))
         code, said = self.check()
         self.assertEqual(code, 0, said)
         self.assertRegex(said, r"fine, a first build\n")
         self.assertRegex(said, r"checks/build/full/later\n")
 
     def test_first_builds_share_one_limit(self):
-        by_the_clock = "#!/bin/sh\nsleep 1.2\n", "too slow"
-        by_what_counts = "#!/usr/bin/env python3\nimport time\nwhile time.process_time() < 0.6: pass\n", "a first build took over its limit of 1 s"
-        for text, words in (by_the_clock, by_what_counts):
-            self.with_a_build(text)
-            self.step("build/full/later", text)
-            self.step("full/later", "#!/bin/sh\nexit 0\n")
+        for each, words in (((1.5, 0), "too slow"), ((0.6, 0.6), "a first build took over its limit of 1 s")):
+            self.pretend(build__full__fine=each, build__full__later=each, full__fine=(0, 0), full__later=(0, 0))
+            shutil.rmtree(self.work / "target", ignore_errors=True)
             code, said = self.check()
             self.assertEqual(code, 1, said)
             self.assertIn(words, said)
-            self.assertEqual(self.happened(), [])
+            self.assertNotIn("checks/full/fine", said)
 
     def test_an_ordinary_build_that_fails_stops_everything_too(self):
         self.with_a_build("#!/bin/sh\n[ ! -e broken ] || exit 1\n")
