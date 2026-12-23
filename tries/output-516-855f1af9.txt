@@ -1,0 +1,1213 @@
+The tools: look, edit, undo, find
+A change is heard while it plays (#97): yes 
+The tools take `when`: yes 
+
+dawai is a music app. A person and several agents work on the same song together, live. Start with `look`: it gives you a name. Pass it as `me` in every call after that. Then `find` looks up the parts sounds are made of, `edit` changes the song, and `undo` takes back your own edits.
+
+This is an early version, and those are all the tools there are. You can add tracks, nodes, macros and clips, connect them, and change notes and settings. You can't start or stop the music yet, bring in a recording, or measure how it sounds. The person presses Play, and tells you what they hear.
+
+The song is a timeline: bars 1, 2, 3 on. A clip on it is some notes that go round for as long as the clip lasts.
+Names: a track is "bass". What's on it is "bass/filter" (a node), "bass/Answer" (a clip) or "bass@17" (the clip at bar 17). A setting is "bass/filter.cutoff". Ids such as n12 work too, and never change.
+Places are bar|beat, both from 1: "3|2.5". A beat is the signature's bottom number: 7/8 has beats 1 to 7. In a setting it's always a quarter note.
+Values take their unit: "400 Hz", "-6 dB", "35 %", "120 ms", "2 beats". A plain number is in the setting's own unit.
+While music plays, what you do lands on the next bar unless you say `when`: "now", "beat", "bar", "4 bars" (the next line of every four), "loop" (the end of that clip's loop) or "bar 33". The reply says when it will be heard. A new tempo while music plays cuts off echoes and notes that are still ringing.
+
+=== 1. The first look gives a name
+>>> look {}
+You are Juniper. Pass that as `me` in every call.
+
+First song: 126 bpm, 4/4, no key set
+Not playing. It would start at 1|1. Its last clip ends at 65|1.
+Agents here: Juniper (you)
+
+Macros: Energy (n17) 40 %, moves Bass/Filter.cutoff +18 st, Chord/Filter.cutoff +30 st, Echo/Filter.cutoff +30 st, Pad/Soft.cutoff +30 st, Air (n18) 50 %, moves n46.level +11 dB, Drums/Hat.decay x2.5, n55.level +11 dB, Drums/Open hat.decay x2, Drums/Room.level +8 dB, Drums/Clap.decay x2, Pump (n19) 60 %, moves Bass/Duck.threshold -26 dB, Chord/Duck.threshold -26 dB, Echo/Duck.threshold -26 dB, Pad/Duck.threshold -26 dB
+Sections: Start (s12) from 1|1, Main (s13) from 17|1, Quiet (s14) from 33|1, Back (s15) from 41|1, End (s16) from 57|1
+Rows of the grid: Start (r361), Main (r378), Quiet (r456). Nothing in the grid is playing.
+
+Kick (t20): level -1 dB
+  Sound: Kick drum (n29) → level
+  In Kick drum: Kick (n30) → out
+  In Kick drum: Bite (n32) → out
+  Its sound triggers Bass/Duck, Chord/Duck, Echo/Duck, Pad/Duck
+  Clips: Four to the floor (c211) 1|1 to 33|1, 4 notes; Four to the floor (c216) 41|1 to 61|1, 4 notes; Four to the floor (c362) in Start, 4 notes; Four to the floor (c379) in Main, 4 notes
+Drums (t35): level 0 dB
+  Sound: Hat (n44) → level
+  Sound: Open hat (n53) → level
+  Sound: Clap (n62) → level
+  In Hat: Hiss (n46) → Highs (n47) → out
+  In Open hat: Hiss (n55) → Highs (n56) → out
+  In Clap: Hand 1 (n64) → Band (n63) → out
+  In Clap: Hand 2 (n68) → Band (n63)
+  In Clap: Hand 3 (n72) → Band (n63)
+  In Clap: Room (n76) → Band (n63)
+  Hand 1 claps (n65) moves Drums/Hand 1.level +58 dB
+  Hand 2 claps (n69) moves Drums/Hand 2.level +60 dB
+  Hand 3 claps (n73) moves Drums/Hand 3.level +62 dB
+  Clips: Hats and claps (c221) 3|1 to 33|1, 18 notes; Hats and claps (c240) 41|1 to 61|1, 18 notes; Hats and claps (c384) in Main, 18 notes
+Bass (t82): level 0 dB
+  Sound: Bass synth (n91) → Duck (n99) → level
+  In Bass synth: Saw (n96) → Filter (n92) → out
+  Opens (n93) moves Bass/Filter.cutoff +26 st
+  Clips: Answer (c259) 1|1 to 33|1, 10 notes; Answer (c270) 37|1 to 59|1, 10 notes; Answer (c367) in Start, 10 notes; Answer (c403) in Main, 10 notes
+Chord (t104): level -3 dB
+  Sound: Chord synth (n113) → Duck (n127) → level
+  In Chord synth: Left saw (n118) → Left (n119) → Filter (n114) → out
+  In Chord synth: Right saw (n122) → Right (n123) → Filter (n114)
+  Opens (n115) moves Chord/Filter.cutoff +30 st
+  Clips: Off the beat (c281) 9|1 to 65|1, 16 notes; Off the beat (c414) in Main, 16 notes; Off the beat (c457) in Quiet, 16 notes
+Echo (t132): level -4.5 dB
+  Sound: Echo synth (n141) → Duck (n155) → level
+  In Echo synth: Left saw (n146) → Left (n147) → Filter (n142) → out
+  In Echo synth: Right saw (n150) → Right (n151) → Filter (n142)
+  Opens (n143) moves Echo/Filter.cutoff +30 st
+  Clips: Repeats (c298) 9|1 to 65|1, 20 notes; Repeats (c431) in Main, 20 notes; Repeats (c474) in Quiet, 20 notes
+Metal (t160): level 0 dB, pan 35 %
+  Sound: Metal bar (n169) → level
+  Sound: Higher metal bar (n177) → level
+  In Metal bar: Low tone (n170) → out
+  In Metal bar: Middle tone (n172) → out
+  In Metal bar: High tone (n174) → out
+  In Higher metal bar: Low tone (n178) → out
+  In Higher metal bar: Middle tone (n180) → out
+  In Higher metal bar: High tone (n182) → out
+  Clips: Struck (c319) 17|1 to 33|1, 3 notes; Struck (c323) 41|1 to 61|1, 3 notes; Struck (c452) in Main, 3 notes
+Pad (t185): level -12 dB
+  Sound: Pad synth (n194) → Duck (n206) → level
+  In Pad synth: Left saw (n197) → Left (n198) → Soft (n195) → out
+  In Pad synth: Right saw (n201) → Right (n202) → Soft (n195)
+  Clips: Held (c327) 33|1 to 41|1, 16 notes; Held (c344) 57|1 to 65|1, 16 notes; Held (c495) in Quiet, 16 notes
+Master (main): level 0 dB
+  Sound: in → level → Limiter (n10)
+--- AS THE TEXT SAYS
+
+=== 2. A second agent gets another name
+>>> look {}
+You are Marlow. Pass that as `me` in every call.
+
+First song: 126 bpm, 4/4, no key set
+Not playing. It would start at 1|1. Its last clip ends at 65|1.
+Agents here: Juniper, Marlow (you)
+
+Macros: Energy (n17) 40 %, moves Bass/Filter.cutoff +18 st, Chord/Filter.cutoff +30 st, Echo/Filter.cutoff +30 st, Pad/Soft.cutoff +30 st, Air (n18) 50 %, moves n46.level +11 dB, Drums/Hat.decay x2.5, n55.level +11 dB, Drums/Open hat.decay x2, Drums/Room.level +8 dB, Drums/Clap.decay x2, Pump (n19) 60 %, moves Bass/Duck.threshold -26 dB, Chord/Duck.threshold -26 dB, Echo/Duck.threshold -26 dB, Pad/Duck.threshold -26 dB
+Sections: Start (s12) from 1|1, Main (s13) from 17|1, Quiet (s14) from 33|1, Back (s15) from 41|1, End (s16) from 57|1
+Rows of the grid: Start (r361), Main (r378), Quiet (r456). Nothing in the grid is playing.
+
+Kick (t20): level -1 dB
+  Sound: Kick drum (n29) → level
+  In Kick drum: Kick (n30) → out
+  In Kick drum: Bite (n32) → out
+  Its sound triggers Bass/Duck, Chord/Duck, Echo/Duck, Pad/Duck
+  Clips: Four to the floor (c211) 1|1 to 33|1, 4 notes; Four to the floor (c216) 41|1 to 61|1, 4 notes; Four to the floor (c362) in Start, 4 notes; Four to the floor (c379) in Main, 4 notes
+Drums (t35): level 0 dB
+  Sound: Hat (n44) → level
+  Sound: Open hat (n53) → level
+  Sound: Clap (n62) → level
+  In Hat: Hiss (n46) → Highs (n47) → out
+  In Open hat: Hiss (n55) → Highs (n56) → out
+  In Clap: Hand 1 (n64) → Band (n63) → out
+  In Clap: Hand 2 (n68) → Band (n63)
+  In Clap: Hand 3 (n72) → Band (n63)
+  In Clap: Room (n76) → Band (n63)
+  Hand 1 claps (n65) moves Drums/Hand 1.level +58 dB
+  Hand 2 claps (n69) moves Drums/Hand 2.level +60 dB
+  Hand 3 claps (n73) moves Drums/Hand 3.level +62 dB
+  Clips: Hats and claps (c221) 3|1 to 33|1, 18 notes; Hats and claps (c240) 41|1 to 61|1, 18 notes; Hats and claps (c384) in Main, 18 notes
+Bass (t82): level 0 dB
+  Sound: Bass synth (n91) → Duck (n99) → level
+  In Bass synth: Saw (n96) → Filter (n92) → out
+  Opens (n93) moves Bass/Filter.cutoff +26 st
+  Clips: Answer (c259) 1|1 to 33|1, 10 notes; Answer (c270) 37|1 to 59|1, 10 notes; Answer (c367) in Start, 10 notes; Answer (c403) in Main, 10 notes
+Chord (t104): level -3 dB
+  Sound: Chord synth (n113) → Duck (n127) → level
+  In Chord synth: Left saw (n118) → Left (n119) → Filter (n114) → out
+  In Chord synth: Right saw (n122) → Right (n123) → Filter (n114)
+  Opens (n115) moves Chord/Filter.cutoff +30 st
+  Clips: Off the beat (c281) 9|1 to 65|1, 16 notes; Off the beat (c414) in Main, 16 notes; Off the beat (c457) in Quiet, 16 notes
+Echo (t132): level -4.5 dB
+  Sound: Echo synth (n141) → Duck (n155) → level
+  In Echo synth: Left saw (n146) → Left (n147) → Filter (n142) → out
+  In Echo synth: Right saw (n150) → Right (n151) → Filter (n142)
+  Opens (n143) moves Echo/Filter.cutoff +30 st
+  Clips: Repeats (c298) 9|1 to 65|1, 20 notes; Repeats (c431) in Main, 20 notes; Repeats (c474) in Quiet, 20 notes
+Metal (t160): level 0 dB, pan 35 %
+  Sound: Metal bar (n169) → level
+  Sound: Higher metal bar (n177) → level
+  In Metal bar: Low tone (n170) → out
+  In Metal bar: Middle tone (n172) → out
+  In Metal bar: High tone (n174) → out
+  In Higher metal bar: Low tone (n178) → out
+  In Higher metal bar: Middle tone (n180) → out
+  In Higher metal bar: High tone (n182) → out
+  Clips: Struck (c319) 17|1 to 33|1, 3 notes; Struck (c323) 41|1 to 61|1, 3 notes; Struck (c452) in Main, 3 notes
+Pad (t185): level -12 dB
+  Sound: Pad synth (n194) → Duck (n206) → level
+  In Pad synth: Left saw (n197) → Left (n198) → Soft (n195) → out
+  In Pad synth: Right saw (n201) → Right (n202) → Soft (n195)
+  Clips: Held (c327) 33|1 to 41|1, 16 notes; Held (c344) 57|1 to 65|1, 16 notes; Held (c495) in Quiet, 16 notes
+Master (main): level 0 dB
+  Sound: in → level → Limiter (n10)
+--- AS THE TEXT SAYS
+
+=== 3. Two things in full, as in Start by looking
+>>> look {"me": "Juniper", "at": ["bass", "metal@17"]}
+You are Juniper, as before.
+
+Bass (t82): level 0 dB, colour 5
+  Sound: Bass synth (n91) → Duck (n99) → level
+  In Bass synth: Saw (n96) → Filter (n92) → out
+  Opens (n93) moves Bass/Filter.cutoff +26 st
+Bass/Bass synth (n91), Notes box: voices 16, play Mono, glide 0.1 ms, lowest C-1, highest G9, until Let go, velocity 100 %, attack 1 ms, decay 300 ms, sustain 100 %, release 40 ms
+Bass/Duck (n99), Compressor: threshold -12 dB [Pump moves it, -26 dB at full], ratio 8:1, attack 1 ms, release 90 ms, makeup 0 dB. It's triggered by Kick
+Bass/Filter (n92), Filter in Bass synth: kind Low, cutoff 140 Hz [Bass/Opens moves it, +26 st at full; Energy moves it, +18 st at full], resonance 35 %
+Bass/Opens (n93), Envelope in Bass synth: attack 1 ms, decay 220 ms, sustain 0 %, release 200 ms, depth 100 %. It moves Bass/Filter.cutoff +26 st
+Bass/Saw (n96), Saw in Bass synth: tune 0 st, level -9 dB
+
+Bass@1 (c259), a clip on Bass at 1|1, for 32 bars. It goes round every 2 bars. It counts in 4/4. 10 notes:
+1|1.5 A1 .22 v100
+1|1.75 A1 .22 v80
+1|2.5 A1 .22 v110
+1|3.75 C2 .22 v90
+1|4.5 A1 .22 v110
+2|1.5 A1 .22 v100
+2|1.75 A1 .22 v80
+2|2.5 A1 .22 v110
+2|3.75 G1 .22 v90
+2|4.5 E2 .22 v110
+
+Bass@37 (c270), a clip on Bass at 37|1, for 22 bars. It goes round every 2 bars. It counts in 4/4. 10 notes:
+1|1.5 A1 .22 v100
+1|1.75 A1 .22 v80
+1|2.5 A1 .22 v110
+1|3.75 C2 .22 v90
+1|4.5 A1 .22 v110
+2|1.5 A1 .22 v100
+2|1.75 A1 .22 v80
+2|2.5 A1 .22 v110
+2|3.75 G1 .22 v90
+2|4.5 E2 .22 v110
+
+Answer (c367), a clip on Bass in Start, where clips can't be launched yet. It goes round every 2 bars. It counts in 4/4. 10 notes:
+1|1.5 A1 .22 v100
+1|1.75 A1 .22 v80
+1|2.5 A1 .22 v110
+1|3.75 C2 .22 v90
+1|4.5 A1 .22 v110
+2|1.5 A1 .22 v100
+2|1.75 A1 .22 v80
+2|2.5 A1 .22 v110
+2|3.75 G1 .22 v90
+2|4.5 E2 .22 v110
+
+Answer (c403), a clip on Bass in Main, where clips can't be launched yet. It goes round every 2 bars. It counts in 4/4. 10 notes:
+1|1.5 A1 .22 v100
+1|1.75 A1 .22 v80
+1|2.5 A1 .22 v110
+1|3.75 C2 .22 v90
+1|4.5 A1 .22 v110
+2|1.5 A1 .22 v100
+2|1.75 A1 .22 v80
+2|2.5 A1 .22 v110
+2|3.75 G1 .22 v90
+2|4.5 E2 .22 v110
+
+Metal@17 (c319), a clip on Metal at 17|1, for 16 bars. It goes round every 3 bars. It counts in 4/4. 3 notes:
+1|3.25 C4 2.5 v100
+2|3.75 D#4 .24 v70
+2|4 C4 2.5 v50
+--- AS THE TEXT SAYS
+
+=== 4. EXAMPLE: make the bass leave beat 1 free
+>>> edit {"me": "Juniper", "say": "make the bass leave beat 1 free", "steps": [{"notes": "bass@1", "bars": "1-2", "are": "1|1.5 F1 .5 v110\n1|2.5 F1 .5 v90\n1|4 Ab1 .5\n2|1.5 F1 .5 v110\n2|3 C2 .5\n2|4.5 Eb2 .5 v80"}]}
+#201 is in the song now. Nothing is playing.
+Bass@1: 10 notes → 6, with 6 added and 10 taken out
+--- AS THE TEXT SAYS
+
+=== 5. EXAMPLE: a new sound that answers the tune
+>>> edit {"me": "Juniper", "say": "a new sound that answers the tune", "steps": [{"add": "track", "name": "Idea"}, {"add": "node", "is": "notes", "name": "Voice", "to": "idea", "inside": [{"is": "saw", "set": {"level": "-15 dB"}}, {"is": "filter", "set": {"cutoff": "500 Hz"}}, {"is": "envelope"}]}, {"connect": "idea/envelope", "to": "idea/filter.cutoff", "by": "+24 st"}, {"add": "clip", "to": "idea", "name": "Answer", "at": "17|1", "loop": "2 bars", "for": "16 bars", "notes": "1|3 C5 .5\n1|4 F5 1\n2|3 C5 1.5 v80"}]}
+#202 is in the song now. Nothing is playing.
+Added the track Idea (t520)
+Added Idea/Voice (n529), a Notes box with Saw (n531), Filter (n533) and Envelope (n535) in it
+Connected Idea/Envelope to Idea/Filter.cutoff, +24 st at full
+Added Idea/Answer (c537) at 17|1, for 16 bars. It goes round every 2 bars, and has 3 notes
+Idea (t520) now:
+  Sound: Voice (n529) → level
+  In Voice: Saw (n531) → Filter (n533) → out
+  Envelope (n535) moves Idea/Filter.cutoff +24 st
+--- AS THE TEXT SAYS
+
+=== 6. EXAMPLE: an answer to the tune, from bar 17
+>>> edit {"me": "Juniper", "say": "an answer to the tune, from bar 17", "steps": [{"add": "clip", "to": "metal", "name": "Answer", "at": "1|1", "loop": "2 bars", "for": "16 bars", "notes": "1|3 C5 .5\n1|3.5 Eb5 .5\n1|4 F5 1\n2|3 C5 1.5 v80"}]}
+#203 is in the song now. Nothing is playing.
+Added Metal/Answer (c541) at 1|1, for 16 bars. It goes round every 2 bars, and has 4 notes
+--- AS THE TEXT SAYS
+
+=== 7. EXAMPLE: darker and further back
+>>> edit {"me": "Juniper", "say": "darker and further back", "when": "4 bars", "steps": [{"set": {"bass/filter.cutoff": "900 Hz", "bass.level": "-9 dB"}}]}
+#204 is in the song now. Nothing is playing.
+Bass.level is -9 dB. It was 0 dB
+Bass/Filter.cutoff is 900 Hz. It was 140 Hz. Bass/Opens moves it, +26 st at full. Energy moves it, +18 st at full
+--- AS THE TEXT SAYS
+
+=== 8. EXAMPLE: a soft pad under the chorus
+>>> edit {"me": "Juniper", "say": "a soft pad under the chorus", "steps": [{"add": "track", "name": "Soft pad"}, {"add": "node", "is": "notes", "name": "Voice", "to": "soft pad", "set": {"attack": "400 ms", "release": "900 ms"}, "inside": [{"is": "saw", "name": "Low", "set": {"tune": "-0.08 st", "level": "-18 dB"}}, {"is": "saw", "name": "High", "set": {"tune": "0.08 st", "level": "-18 dB"}}, {"is": "filter", "set": {"cutoff": "700 Hz"}}]}, {"add": "clip", "to": "soft pad", "name": "Chorus", "at": "17|1", "loop": "2 bars", "for": "8 bars", "notes": "1|1 F3 8 v80\n1|1 Ab3 8 v80\n1|1 C4 8 v80"}]}
+#205 is in the song now. Nothing is playing.
+Added the track Soft pad (t546)
+Added Soft pad/Voice (n555), a Notes box with Low (n557), High (n559) and Filter (n561) in it
+Added Soft pad/Chorus (c563) at 17|1, for 8 bars. It goes round every 2 bars, and has 3 notes
+Soft pad (t546) now:
+  Sound: Voice (n555) → level
+  In Voice: Low (n557) → Filter (n561) → out
+  In Voice: High (n559) → Filter (n561)
+--- AS THE TEXT SAYS
+
+=== 9. EXAMPLE, one step: a Hat
+>>> edit {"me": "Juniper", "say": "EXAMPLE, one step: a Hat", "steps": [{"add": "track", "name": "Kit"}, {"add": "node", "is": "notes", "name": "Hat", "to": "kit", "set": {"lowest": "F#2", "highest": "F#2", "decay": "60 ms", "sustain": "0 %"}, "inside": [{"is": "noise"}, {"is": "filter", "set": {"kind": "High", "cutoff": "7 kHz"}}]}, {"add": "clip", "to": "kit", "name": "Hats", "at": "17|1", "loop": "1 bar", "for": "8 bars", "notes": "1|1.5 F#2 .25\n1|2.5 F#2 .25\n1|3.5 F#2 .25\n1|4.5 F#2 .25"}]}
+#206 is in the song now. Nothing is playing.
+Added the track Kit (t567)
+Added Kit/Hat (n576), a Notes box with Noise (n578) and Filter (n580) in it
+Added Kit/Hats (c582) at 17|1, for 8 bars. It goes round every 1 bar, and has 4 notes
+Kit (t567) now:
+  Sound: Hat (n576) → level
+  In Hat: Noise (n578) → Filter (n580) → out
+--- AS THE TEXT SAYS
+
+=== 10. EXAMPLE: the pad slowly opens and closes
+>>> edit {"me": "Juniper", "say": "the pad slowly opens and closes", "steps": [{"add": "node", "is": "lfo", "name": "Slow", "to": "soft pad", "set": {"cycle": "32 beats"}}, {"connect": "soft pad/slow", "to": "soft pad/filter.cutoff", "by": "+9 st"}]}
+#207 is in the song now. Nothing is playing.
+Added Soft pad/Slow (n587)
+Connected Soft pad/Slow to Soft pad/Filter.cutoff, +9 st at full
+Soft pad (t546) now:
+  Sound: Voice (n555) → level
+  Slow (n587) moves Soft pad/Filter.cutoff +9 st
+  In Voice: Low (n557) → Filter (n561) → out
+  In Voice: High (n559) → Filter (n561)
+--- AS THE TEXT SAYS
+
+=== 11. The pad, as it is now
+>>> look {"me": "Juniper", "at": ["soft pad"]}
+You are Juniper, as before.
+
+Soft pad (t546): level 0 dB, colour 4
+  Sound: Voice (n555) → level
+  Slow (n587) moves Soft pad/Filter.cutoff +9 st
+  In Voice: Low (n557) → Filter (n561) → out
+  In Voice: High (n559) → Filter (n561)
+Soft pad/Voice (n555), Notes box: voices 16, play Poly, glide 0.1 ms, lowest C-1, highest G9, until Let go, velocity 100 %, attack 400 ms, decay 300 ms, sustain 100 %, release 900 ms
+Soft pad/Slow (n587), LFO: shape Sine, cycle 32 beats, start 0 %, depth 100 %. It moves Soft pad/Filter.cutoff +9 st
+Soft pad/Low (n557), Saw in Voice: tune -0.08 st, level -18 dB
+Soft pad/High (n559), Saw in Voice: tune +0.08 st, level -18 dB
+Soft pad/Filter (n561), Filter in Voice: kind Low, cutoff 700 Hz [Soft pad/Slow moves it, +9 st at full], resonance 10 %
+
+Soft pad/Chorus (c563), a clip on Soft pad at 17|1, for 8 bars. It goes round every 2 bars. It counts in 4/4. 3 notes:
+1|1 F3 8 v80
+1|1 G#3 8 v80
+1|1 C4 8 v80
+--- AS THE TEXT SAYS
+
+=== 12. until The end and Mono, for a long kick in a box of its own
+>>> edit {"me": "Juniper", "say": "until The end and Mono, for a long kick in a box of its own", "steps": [{"add": "node", "is": "notes", "name": "Boom", "to": "kit", "set": {"lowest": "C2", "highest": "C2", "until": "The end", "play": "Mono"}, "inside": [{"is": "kick", "set": {"tail": "2 s"}}]}]}
+#208 is in the song now. Nothing is playing.
+Added Kit/Boom (n589), a Notes box with Kick (n591) in it
+Kit (t567) now:
+  Sound: Hat (n576) → level
+  Sound: Boom (n589) → level
+  In Hat: Noise (n578) → Filter (n580) → out
+  In Boom: Kick (n591) → out
+--- AS THE TEXT SAYS
+
+=== 13. A compressor on another track, with a drum's box as its trigger
+>>> edit {"me": "Juniper", "say": "A compressor on another track, with a drum's box as its trigger", "steps": [{"add": "node", "is": "compressor", "to": "soft pad"}, {"connect": "kit/boom", "to": "soft pad/compressor.trigger"}]}
+#209 is in the song now. Nothing is playing.
+Added Soft pad/Compressor (n593)
+Connected Kit/Boom to Soft pad/Compressor.trigger
+Soft pad (t546) now:
+  Sound: Voice (n555) → Compressor (n593) → level
+  Slow (n587) moves Soft pad/Filter.cutoff +9 st
+  In Voice: Low (n557) → Filter (n561) → out
+  In Voice: High (n559) → Filter (n561)
+Kit (t567) now:
+  Sound: Hat (n576) → level
+  Sound: Boom (n589) → level
+  Boom (n589) triggers Soft pad/Compressor
+  In Hat: Noise (n578) → Filter (n580) → out
+  In Boom: Kick (n591) → out
+--- AS THE TEXT SAYS
+
+=== 14. A track of its own for a shared effect, and the send, in one edit
+>>> edit {"me": "Juniper", "say": "A track of its own for a shared effect, and the send, in one edit", "steps": [{"add": "track", "name": "Space"}, {"add": "node", "is": "filter", "to": "space"}, {"connect": "soft pad", "to": "space", "by": "-12 dB"}]}
+#210 is in the song now. Nothing is playing.
+Added the track Space (t596)
+Added Space/Filter (n605)
+Soft pad goes to Space too, at -12 dB: Soft pad/Space.level (n607)
+Soft pad (t546) now:
+  Sound: Voice (n555) → Compressor (n593) → level
+  Slow (n587) moves Soft pad/Filter.cutoff +9 st
+  In Voice: Low (n557) → Filter (n561) → out
+  In Voice: High (n559) → Filter (n561)
+  Sends to Space at -12 dB: Soft pad/Space.level
+Space (t596) now:
+  Sound: in → Filter (n605) → level
+--- AS THE TEXT SAYS
+
+=== 15. vibrato on each note, with a free_lfo in the box
+>>> edit {"me": "Juniper", "say": "vibrato on each note, with a free_lfo in the box", "steps": [{"add": "node", "is": "free_lfo", "name": "Vibrato", "to": "soft pad/voice", "set": {"speed": "5 Hz"}}, {"connect": "soft pad/vibrato", "to": "soft pad/low.tune", "by": "+0.2 st"}]}
+#211 is in the song now. Nothing is playing.
+Added Soft pad/Vibrato (n610)
+Connected Soft pad/Vibrato to Soft pad/Low.tune, +0.2 st at full
+Soft pad (t546) now:
+  Sound: Voice (n555) → Compressor (n593) → level
+  Slow (n587) moves Soft pad/Filter.cutoff +9 st
+  In Voice: Low (n557) → Filter (n561) → out
+  In Voice: High (n559) → Filter (n561)
+  Vibrato (n610) moves Soft pad/Low.tune +0.2 st
+  Sends to Space at -12 dB: Soft pad/Space.level
+--- AS THE TEXT SAYS
+
+=== 16. REFUSAL: a new track that nothing sounds on
+>>> edit {"me": "Juniper", "say": "REFUSAL: a new track that nothing sounds on", "steps": [{"add": "track", "name": "Empty"}]}
+Nothing would come out of Empty. In the same edit, add a source, such as {"add": "node", "is": "notes", "to": "empty", "inside": [{"is": "saw"}]}, or connect another track to it. Nothing was changed.
+--- AS THE TEXT SAYS
+
+=== 17. noise outside a Notes box sounds all the time, and the reply says so
+>>> edit {"me": "Juniper", "say": "noise outside a Notes box sounds all the time, and the reply says so", "steps": [{"add": "node", "is": "noise", "to": "kit"}]}
+#212 is in the song now. Nothing is playing.
+Added Kit/Noise 2 (n621)
+Kit (t567) now:
+  Sound: Hat (n576) → level
+  Sound: Boom (n589) → level
+  Sound: Noise 2 (n621) → level
+  Boom (n589) triggers Soft pad/Compressor
+  In Hat: Noise (n578) → Filter (n580) → out
+  In Boom: Kick (n591) → out
+Kit/Noise 2 plays no notes, so it sounds all the time. In a Notes box it sounds with each note
+--- AS THE TEXT SAYS
+
+=== 18. remove takes the wrong part out again
+>>> edit {"me": "Juniper", "say": "remove takes the wrong part out again", "steps": [{"remove": "kit/noise 2"}]}
+#213 is in the song now. Nothing is playing.
+Removed Kit/Noise 2 (n621)
+Kit (t567) now:
+  Sound: Hat (n576) → level
+  Sound: Boom (n589) → level
+  Boom (n589) triggers Soft pad/Compressor
+  In Hat: Noise (n578) → Filter (n580) → out
+  In Boom: Kick (n591) → out
+--- AS THE TEXT SAYS
+
+=== 19. The kit, as it is now: the hat still has its noise
+>>> look {"me": "Juniper", "at": ["kit"]}
+You are Juniper, as before.
+
+Kit (t567): level 0 dB, colour 8
+  Sound: Hat (n576) → level
+  Sound: Boom (n589) → level
+  Boom (n589) triggers Soft pad/Compressor
+  In Hat: Noise (n578) → Filter (n580) → out
+  In Boom: Kick (n591) → out
+Kit/Hat (n576), Notes box: voices 16, play Poly, glide 0.1 ms, lowest F#2, highest F#2, until Let go, velocity 100 %, attack 1 ms, decay 60 ms, sustain 0 %, release 20 ms
+Kit/Boom (n589), Notes box: voices 16, play Mono, glide 0.1 ms, lowest C2, highest C2, until The end, velocity 100 %, attack 1 ms, decay 300 ms, sustain 100 %, release 20 ms. It triggers Soft pad/Compressor
+Kit/Kick (n591), Kick in Boom: tune 50 Hz, punch +30 st, tail 2 s, level -6 dB
+Kit/Noise (n578), Noise in Hat: kind White, level -12 dB
+Kit/Filter (n580), Filter in Hat: kind High, cutoff 7 kHz, resonance 10 %
+
+Kit/Hats (c582), a clip on Kit at 17|1, for 8 bars. It goes round every 1 bar. It counts in 4/4. 4 notes:
+1|1.5 F#2 .25 v96
+1|2.5 F#2 .25 v96
+1|3.5 F#2 .25 v96
+1|4.5 F#2 .25 v96
+--- AS THE TEXT SAYS
+
+=== 20. An envelope in the box bends the pitch, and opens the filter
+>>> edit {"me": "Juniper", "say": "An envelope in the box bends the pitch, and opens the filter", "steps": [{"add": "node", "is": "envelope", "name": "Bend", "to": "soft pad/voice"}, {"connect": "soft pad/bend", "to": "soft pad/low.tune", "by": "+12 st"}, {"connect": "soft pad/bend", "to": "soft pad/filter.cutoff", "by": "-12 st"}, {"connect": "soft pad/bend", "to": "soft pad/high.tune", "by": "-12 st"}, {"connect": "soft pad/bend", "to": "soft pad/high.level", "by": "+6 dB"}]}
+#214 is in the song now. Nothing is playing.
+Added Soft pad/Bend (n623)
+Connected Soft pad/Bend to Soft pad/Low.tune, +12 st at full
+Connected Soft pad/Bend to Soft pad/Filter.cutoff, -12 st at full
+Connected Soft pad/Bend to Soft pad/High.tune, -12 st at full
+Connected Soft pad/Bend to Soft pad/High.level, +6 dB at full
+Soft pad (t546) now:
+  Sound: Voice (n555) → Compressor (n593) → level
+  Slow (n587) moves Soft pad/Filter.cutoff +9 st
+  In Voice: Low (n557) → Filter (n561) → out
+  In Voice: High (n559) → Filter (n561)
+  Vibrato (n610) moves Soft pad/Low.tune +0.2 st
+  Bend (n623) moves Soft pad/Low.tune +12 st, Soft pad/Filter.cutoff -12 st, Soft pad/High.tune -12 st, Soft pad/High.level +6 dB
+  Sends to Space at -12 dB: Soft pad/Space.level
+--- AS THE TEXT SAYS
+
+=== 21. Another source moves a setting, and the reply says how to stop hearing it by itself
+>>> edit {"me": "Juniper", "say": "Another source moves a setting, and the reply says how to stop hearing it by its", "steps": [{"add": "node", "is": "saw", "name": "Mover", "to": "soft pad/voice"}, {"connect": "soft pad/mover", "to": "soft pad/low.tune", "by": "+3 st"}]}
+#215 is in the song now. Nothing is playing.
+Added Soft pad/Mover (n628)
+Connected Soft pad/Mover to Soft pad/Low.tune, +3 st at full
+Soft pad (t546) now:
+  Sound: Voice (n555) → Compressor (n593) → level
+  Slow (n587) moves Soft pad/Filter.cutoff +9 st
+  In Voice: Low (n557) → Filter (n561) → out
+  In Voice: High (n559) → Filter (n561)
+  In Voice: Mover (n628) → Filter (n561)
+  Vibrato (n610) moves Soft pad/Low.tune +0.2 st
+  Bend (n623) moves Soft pad/Low.tune +12 st, Soft pad/Filter.cutoff -12 st, Soft pad/High.tune -12 st, Soft pad/High.level +6 dB
+  Mover (n628) moves Soft pad/Low.tune +3 st
+  Sends to Space at -12 dB: Soft pad/Space.level
+Soft pad/Mover is also heard by itself. {"disconnect": "soft pad/mover", "from": "soft pad/filter"} stops that
+--- AS THE TEXT SAYS
+
+=== 22. Both away again
+>>> edit {"me": "Juniper", "say": "Both away again", "steps": [{"remove": "soft pad/mover"}, {"remove": "soft pad/bend"}]}
+#216 is in the song now. Nothing is playing.
+Removed Soft pad/Mover (n628)
+Removed Soft pad/Bend (n623). It moved Soft pad/Low.tune, Soft pad/Filter.cutoff, Soft pad/High.tune, Soft pad/High.level
+Soft pad (t546) now:
+  Sound: Voice (n555) → Compressor (n593) → level
+  Slow (n587) moves Soft pad/Filter.cutoff +9 st
+  In Voice: Low (n557) → Filter (n561) → out
+  In Voice: High (n559) → Filter (n561)
+  Vibrato (n610) moves Soft pad/Low.tune +0.2 st
+  Sends to Space at -12 dB: Soft pad/Space.level
+--- AS THE TEXT SAYS
+
+=== 23. Left and right differ: a level after each source
+>>> edit {"me": "Juniper", "say": "Left and right differ: a level after each source", "steps": [{"add": "node", "is": "level", "name": "Left", "to": "soft pad/voice", "after": "low", "set": {"pan": "-60 %"}}, {"add": "node", "is": "level", "name": "Right", "to": "soft pad/voice", "after": "high", "set": {"pan": "60 %"}}]}
+#217 is in the song now. Nothing is playing.
+Added Soft pad/Left (n631)
+Added Soft pad/Right (n633)
+Soft pad (t546) now:
+  Sound: Voice (n555) → Compressor (n593) → level
+  Slow (n587) moves Soft pad/Filter.cutoff +9 st
+  In Voice: Low (n557) → Left (n631) → Filter (n561) → out
+  In Voice: High (n559) → Right (n633) → Filter (n561)
+  Vibrato (n610) moves Soft pad/Low.tune +0.2 st
+  Sends to Space at -12 dB: Soft pad/Space.level
+--- AS THE TEXT SAYS
+
+=== 24. The pad, as it is now
+>>> look {"me": "Juniper", "at": ["soft pad"]}
+You are Juniper, as before.
+
+Soft pad (t546): level 0 dB, colour 4
+  Sound: Voice (n555) → Compressor (n593) → level
+  Slow (n587) moves Soft pad/Filter.cutoff +9 st
+  In Voice: Low (n557) → Left (n631) → Filter (n561) → out
+  In Voice: High (n559) → Right (n633) → Filter (n561)
+  Vibrato (n610) moves Soft pad/Low.tune +0.2 st
+  Sends to Space at -12 dB: Soft pad/Space.level
+Soft pad/Voice (n555), Notes box: voices 16, play Poly, glide 0.1 ms, lowest C-1, highest G9, until Let go, velocity 100 %, attack 400 ms, decay 300 ms, sustain 100 %, release 900 ms
+Soft pad/Slow (n587), LFO: shape Sine, cycle 32 beats, start 0 %, depth 100 %. It moves Soft pad/Filter.cutoff +9 st
+Soft pad/Compressor (n593), Compressor: threshold -18 dB, ratio 4:1, attack 10 ms, release 120 ms, makeup 0 dB. It's triggered by Kit/Boom
+Soft pad/Space (n607), Feed: level -12 dB
+Soft pad/Low (n557), Saw in Voice: tune -0.08 st [Soft pad/Vibrato moves it, +0.2 st at full], level -18 dB
+Soft pad/High (n559), Saw in Voice: tune +0.08 st, level -18 dB
+Soft pad/Filter (n561), Filter in Voice: kind Low, cutoff 700 Hz [Soft pad/Slow moves it, +9 st at full], resonance 10 %
+Soft pad/Vibrato (n610), Free LFO in Voice: shape Sine, speed 5 Hz, start 0 %, depth 100 %. It moves Soft pad/Low.tune +0.2 st
+Soft pad/Left (n631), Level in Voice: level 0 dB, pan -60 %
+Soft pad/Right (n633), Level in Voice: level 0 dB, pan 60 %
+
+Soft pad/Chorus (c563), a clip on Soft pad at 17|1, for 8 bars. It goes round every 2 bars. It counts in 4/4. 3 notes:
+1|1 F3 8 v80
+1|1 G#3 8 v80
+1|1 C4 8 v80
+--- AS THE TEXT SAYS
+
+=== 25. The song's key
+>>> edit {"me": "Juniper", "say": "The song's key", "steps": [{"set": {"song.key": "F minor"}}]}
+#218 is in the song now. Nothing is playing.
+song.key is F minor. It was none
+--- AS THE TEXT SAYS
+
+=== 26. A macro on two things, starting at 0
+>>> edit {"me": "Juniper", "say": "A macro on two things, starting at 0", "steps": [{"add": "macro", "name": "Bite"}, {"connect": "bite", "to": "soft pad/filter.cutoff", "by": "+24 st"}, {"connect": "bite", "to": "soft pad/voice.release", "by": "x2"}]}
+#219 is in the song now. Nothing is playing.
+Added the macro Bite (n635)
+Connected Bite to Soft pad/Filter.cutoff, +24 st at full
+Connected Bite to Soft pad/Voice.release, x2 at full
+Soft pad (t546) now:
+  Sound: Voice (n555) → Compressor (n593) → level
+  Slow (n587) moves Soft pad/Filter.cutoff +9 st
+  In Voice: Low (n557) → Left (n631) → Filter (n561) → out
+  In Voice: High (n559) → Right (n633) → Filter (n561)
+  Vibrato (n610) moves Soft pad/Low.tune +0.2 st
+  Sends to Space at -12 dB: Soft pad/Space.level
+Macros: Bite (n635) 0 %, moves Soft pad/Filter.cutoff +24 st, Soft pad/Voice.release x2
+Bite is at 0 %, so it moves nothing until it's turned up
+--- AS THE TEXT SAYS
+
+=== 27. Its name alone is its value
+>>> edit {"me": "Juniper", "say": "Its name alone is its value", "steps": [{"set": {"bite": "40 %"}}]}
+#220 is in the song now. Nothing is playing.
+Bite is 40 %. It was 0 %
+--- AS THE TEXT SAYS
+
+=== 28. The macros, as they are now
+>>> look {"me": "Juniper", "at": ["macros"]}
+You are Juniper, as before.
+
+Energy (n17) 40 %, moves Bass/Filter.cutoff +18 st, Chord/Filter.cutoff +30 st, Echo/Filter.cutoff +30 st, Pad/Soft.cutoff +30 st
+Air (n18) 50 %, moves n46.level +11 dB, Drums/Hat.decay x2.5, n55.level +11 dB, Drums/Open hat.decay x2, Drums/Room.level +8 dB, Drums/Clap.decay x2
+Pump (n19) 60 %, moves Bass/Duck.threshold -26 dB, Chord/Duck.threshold -26 dB, Echo/Duck.threshold -26 dB, Pad/Duck.threshold -26 dB
+Bite (n635) 40 %, moves Soft pad/Filter.cutoff +24 st, Soft pad/Voice.release x2
+--- AS THE TEXT SAYS
+
+=== 29. REFUSAL: a macro as a node
+>>> edit {"me": "Juniper", "say": "REFUSAL: a macro as a node", "steps": [{"add": "node", "is": "macro", "to": "soft pad"}]}
+A macro is for the whole song, not a track. Use {"add": "macro", "name": "Bite"}. Nothing was changed.
+--- AS THE TEXT SAYS
+
+=== 30. Taking it away takes its connections too
+>>> edit {"me": "Juniper", "say": "Taking it away takes its connections too", "steps": [{"remove": "bite"}]}
+#221 is in the song now. Nothing is playing.
+Removed Bite (n635). It moved Soft pad/Filter.cutoff, Soft pad/Voice.release
+--- AS THE TEXT SAYS
+
+=== 31. The pad is as it was before it
+>>> look {"me": "Juniper", "at": ["soft pad"]}
+You are Juniper, as before.
+
+Soft pad (t546): level 0 dB, colour 4
+  Sound: Voice (n555) → Compressor (n593) → level
+  Slow (n587) moves Soft pad/Filter.cutoff +9 st
+  In Voice: Low (n557) → Left (n631) → Filter (n561) → out
+  In Voice: High (n559) → Right (n633) → Filter (n561)
+  Vibrato (n610) moves Soft pad/Low.tune +0.2 st
+  Sends to Space at -12 dB: Soft pad/Space.level
+Soft pad/Voice (n555), Notes box: voices 16, play Poly, glide 0.1 ms, lowest C-1, highest G9, until Let go, velocity 100 %, attack 400 ms, decay 300 ms, sustain 100 %, release 900 ms
+Soft pad/Slow (n587), LFO: shape Sine, cycle 32 beats, start 0 %, depth 100 %. It moves Soft pad/Filter.cutoff +9 st
+Soft pad/Compressor (n593), Compressor: threshold -18 dB, ratio 4:1, attack 10 ms, release 120 ms, makeup 0 dB. It's triggered by Kit/Boom
+Soft pad/Space (n607), Feed: level -12 dB
+Soft pad/Low (n557), Saw in Voice: tune -0.08 st [Soft pad/Vibrato moves it, +0.2 st at full], level -18 dB
+Soft pad/High (n559), Saw in Voice: tune +0.08 st, level -18 dB
+Soft pad/Filter (n561), Filter in Voice: kind Low, cutoff 700 Hz [Soft pad/Slow moves it, +9 st at full], resonance 10 %
+Soft pad/Vibrato (n610), Free LFO in Voice: shape Sine, speed 5 Hz, start 0 %, depth 100 %. It moves Soft pad/Low.tune +0.2 st
+Soft pad/Left (n631), Level in Voice: level 0 dB, pan -60 %
+Soft pad/Right (n633), Level in Voice: level 0 dB, pan 60 %
+
+Soft pad/Chorus (c563), a clip on Soft pad at 17|1, for 8 bars. It goes round every 2 bars. It counts in 4/4. 3 notes:
+1|1 F3 8 v80
+1|1 G#3 8 v80
+1|1 C4 8 v80
+--- AS THE TEXT SAYS
+
+=== 32. The second agent looks at the pad
+>>> look {"me": "Marlow", "at": ["soft pad"]}
+You are Marlow, as before.
+
+Soft pad (t546): level 0 dB, colour 4
+  Sound: Voice (n555) → Compressor (n593) → level
+  Slow (n587) moves Soft pad/Filter.cutoff +9 st
+  In Voice: Low (n557) → Left (n631) → Filter (n561) → out
+  In Voice: High (n559) → Right (n633) → Filter (n561)
+  Vibrato (n610) moves Soft pad/Low.tune +0.2 st
+  Sends to Space at -12 dB: Soft pad/Space.level
+Soft pad/Voice (n555), Notes box: voices 16, play Poly, glide 0.1 ms, lowest C-1, highest G9, until Let go, velocity 100 %, attack 400 ms, decay 300 ms, sustain 100 %, release 900 ms
+Soft pad/Slow (n587), LFO: shape Sine, cycle 32 beats, start 0 %, depth 100 %. It moves Soft pad/Filter.cutoff +9 st
+Soft pad/Compressor (n593), Compressor: threshold -18 dB, ratio 4:1, attack 10 ms, release 120 ms, makeup 0 dB. It's triggered by Kit/Boom
+Soft pad/Space (n607), Feed: level -12 dB
+Soft pad/Low (n557), Saw in Voice: tune -0.08 st [Soft pad/Vibrato moves it, +0.2 st at full], level -18 dB
+Soft pad/High (n559), Saw in Voice: tune +0.08 st, level -18 dB
+Soft pad/Filter (n561), Filter in Voice: kind Low, cutoff 700 Hz [Soft pad/Slow moves it, +9 st at full], resonance 10 %
+Soft pad/Vibrato (n610), Free LFO in Voice: shape Sine, speed 5 Hz, start 0 %, depth 100 %. It moves Soft pad/Low.tune +0.2 st
+Soft pad/Left (n631), Level in Voice: level 0 dB, pan -60 %
+Soft pad/Right (n633), Level in Voice: level 0 dB, pan 60 %
+
+Soft pad/Chorus (c563), a clip on Soft pad at 17|1, for 8 bars. It goes round every 2 bars. It counts in 4/4. 3 notes:
+1|1 F3 8 v80
+1|1 G#3 8 v80
+1|1 C4 8 v80
+--- AS THE TEXT SAYS
+
+=== 33. The first agent looks, so that nothing is news to it
+>>> look {"me": "Juniper"}
+You are Juniper, as before.
+
+First song: 126 bpm, 4/4, F minor
+Not playing. It would start at 1|1. Its last clip ends at 65|1.
+Agents here: Juniper (you), Marlow
+
+Nobody else has changed anything since you last looked.
+
+Macros: Energy (n17) 40 %, moves Bass/Filter.cutoff +18 st, Chord/Filter.cutoff +30 st, Echo/Filter.cutoff +30 st, Pad/Soft.cutoff +30 st, Air (n18) 50 %, moves n46.level +11 dB, Drums/Hat.decay x2.5, n55.level +11 dB, Drums/Open hat.decay x2, Drums/Room.level +8 dB, Drums/Clap.decay x2, Pump (n19) 60 %, moves Bass/Duck.threshold -26 dB, Chord/Duck.threshold -26 dB, Echo/Duck.threshold -26 dB, Pad/Duck.threshold -26 dB
+Sections: Start (s12) from 1|1, Main (s13) from 17|1, Quiet (s14) from 33|1, Back (s15) from 41|1, End (s16) from 57|1
+Rows of the grid: Start (r361), Main (r378), Quiet (r456). Nothing in the grid is playing.
+
+Kick (t20): level -1 dB
+  Sound: Kick drum (n29) → level
+  In Kick drum: Kick (n30) → out
+  In Kick drum: Bite (n32) → out
+  Its sound triggers Bass/Duck, Chord/Duck, Echo/Duck, Pad/Duck
+  Clips: Four to the floor (c211) 1|1 to 33|1, 4 notes; Four to the floor (c216) 41|1 to 61|1, 4 notes; Four to the floor (c362) in Start, 4 notes; Four to the floor (c379) in Main, 4 notes
+Drums (t35): level 0 dB
+  Sound: Hat (n44) → level
+  Sound: Open hat (n53) → level
+  Sound: Clap (n62) → level
+  In Hat: Hiss (n46) → Highs (n47) → out
+  In Open hat: Hiss (n55) → Highs (n56) → out
+  In Clap: Hand 1 (n64) → Band (n63) → out
+  In Clap: Hand 2 (n68) → Band (n63)
+  In Clap: Hand 3 (n72) → Band (n63)
+  In Clap: Room (n76) → Band (n63)
+  Hand 1 claps (n65) moves Drums/Hand 1.level +58 dB
+  Hand 2 claps (n69) moves Drums/Hand 2.level +60 dB
+  Hand 3 claps (n73) moves Drums/Hand 3.level +62 dB
+  Clips: Hats and claps (c221) 3|1 to 33|1, 18 notes; Hats and claps (c240) 41|1 to 61|1, 18 notes; Hats and claps (c384) in Main, 18 notes
+Bass (t82): level -9 dB
+  Sound: Bass synth (n91) → Duck (n99) → level
+  In Bass synth: Saw (n96) → Filter (n92) → out
+  Opens (n93) moves Bass/Filter.cutoff +26 st
+  Clips: Answer (c259) 1|1 to 33|1, 6 notes; Answer (c270) 37|1 to 59|1, 10 notes; Answer (c367) in Start, 10 notes; Answer (c403) in Main, 10 notes
+Chord (t104): level -3 dB
+  Sound: Chord synth (n113) → Duck (n127) → level
+  In Chord synth: Left saw (n118) → Left (n119) → Filter (n114) → out
+  In Chord synth: Right saw (n122) → Right (n123) → Filter (n114)
+  Opens (n115) moves Chord/Filter.cutoff +30 st
+  Clips: Off the beat (c281) 9|1 to 65|1, 16 notes; Off the beat (c414) in Main, 16 notes; Off the beat (c457) in Quiet, 16 notes
+Echo (t132): level -4.5 dB
+  Sound: Echo synth (n141) → Duck (n155) → level
+  In Echo synth: Left saw (n146) → Left (n147) → Filter (n142) → out
+  In Echo synth: Right saw (n150) → Right (n151) → Filter (n142)
+  Opens (n143) moves Echo/Filter.cutoff +30 st
+  Clips: Repeats (c298) 9|1 to 65|1, 20 notes; Repeats (c431) in Main, 20 notes; Repeats (c474) in Quiet, 20 notes
+Metal (t160): level 0 dB, pan 35 %
+  Sound: Metal bar (n169) → level
+  Sound: Higher metal bar (n177) → level
+  In Metal bar: Low tone (n170) → out
+  In Metal bar: Middle tone (n172) → out
+  In Metal bar: High tone (n174) → out
+  In Higher metal bar: Low tone (n178) → out
+  In Higher metal bar: Middle tone (n180) → out
+  In Higher metal bar: High tone (n182) → out
+  Clips: Answer (c541) 1|1 to 17|1, 4 notes; Struck (c319) 17|1 to 33|1, 3 notes; Struck (c323) 41|1 to 61|1, 3 notes; Struck (c452) in Main, 3 notes
+Pad (t185): level -12 dB
+  Sound: Pad synth (n194) → Duck (n206) → level
+  In Pad synth: Left saw (n197) → Left (n198) → Soft (n195) → out
+  In Pad synth: Right saw (n201) → Right (n202) → Soft (n195)
+  Clips: Held (c327) 33|1 to 41|1, 16 notes; Held (c344) 57|1 to 65|1, 16 notes; Held (c495) in Quiet, 16 notes
+Idea (t520): level 0 dB
+  Sound: Voice (n529) → level
+  In Voice: Saw (n531) → Filter (n533) → out
+  Envelope (n535) moves Idea/Filter.cutoff +24 st
+  Clips: Answer (c537) 17|1 to 33|1, 3 notes
+Soft pad (t546): level 0 dB
+  Sound: Voice (n555) → Compressor (n593) → level
+  Slow (n587) moves Soft pad/Filter.cutoff +9 st
+  In Voice: Low (n557) → Left (n631) → Filter (n561) → out
+  In Voice: High (n559) → Right (n633) → Filter (n561)
+  Vibrato (n610) moves Soft pad/Low.tune +0.2 st
+  Sends to Space at -12 dB: Soft pad/Space.level
+  Clips: Chorus (c563) 17|1 to 25|1, 3 notes
+Kit (t567): level 0 dB
+  Sound: Hat (n576) → level
+  Sound: Boom (n589) → level
+  Boom (n589) triggers Soft pad/Compressor
+  In Hat: Noise (n578) → Filter (n580) → out
+  In Boom: Kick (n591) → out
+  Clips: Hats (c582) 17|1 to 25|1, 4 notes
+Space (t596): level 0 dB
+  Sound: in → Filter (n605) → level
+  No clips
+Master (main): level 0 dB
+  Sound: in → level → Limiter (n10)
+--- AS THE TEXT SAYS
+
+=== 34. wait: the second agent moves the pad a second later
+>>> look {"me": "Juniper", "wait": 50}
+You are Juniper, as before.
+
+Waited 1 s, until someone changed something.
+
+First song: 126 bpm, 4/4, F minor
+Not playing. It would start at 1|1. Its last clip ends at 65|1.
+Agents here: Juniper (you), Marlow
+
+Changed by others since you last looked:
+#222 Marlow: the pad to the left. Soft pad Level Pan: 0 % → -30 %
+
+Macros: Energy (n17) 40 %, moves Bass/Filter.cutoff +18 st, Chord/Filter.cutoff +30 st, Echo/Filter.cutoff +30 st, Pad/Soft.cutoff +30 st, Air (n18) 50 %, moves n46.level +11 dB, Drums/Hat.decay x2.5, n55.level +11 dB, Drums/Open hat.decay x2, Drums/Room.level +8 dB, Drums/Clap.decay x2, Pump (n19) 60 %, moves Bass/Duck.threshold -26 dB, Chord/Duck.threshold -26 dB, Echo/Duck.threshold -26 dB, Pad/Duck.threshold -26 dB
+Sections: Start (s12) from 1|1, Main (s13) from 17|1, Quiet (s14) from 33|1, Back (s15) from 41|1, End (s16) from 57|1
+Rows of the grid: Start (r361), Main (r378), Quiet (r456). Nothing in the grid is playing.
+
+Kick (t20): level -1 dB
+  Sound: Kick drum (n29) → level
+  In Kick drum: Kick (n30) → out
+  In Kick drum: Bite (n32) → out
+  Its sound triggers Bass/Duck, Chord/Duck, Echo/Duck, Pad/Duck
+  Clips: Four to the floor (c211) 1|1 to 33|1, 4 notes; Four to the floor (c216) 41|1 to 61|1, 4 notes; Four to the floor (c362) in Start, 4 notes; Four to the floor (c379) in Main, 4 notes
+Drums (t35): level 0 dB
+  Sound: Hat (n44) → level
+  Sound: Open hat (n53) → level
+  Sound: Clap (n62) → level
+  In Hat: Hiss (n46) → Highs (n47) → out
+  In Open hat: Hiss (n55) → Highs (n56) → out
+  In Clap: Hand 1 (n64) → Band (n63) → out
+  In Clap: Hand 2 (n68) → Band (n63)
+  In Clap: Hand 3 (n72) → Band (n63)
+  In Clap: Room (n76) → Band (n63)
+  Hand 1 claps (n65) moves Drums/Hand 1.level +58 dB
+  Hand 2 claps (n69) moves Drums/Hand 2.level +60 dB
+  Hand 3 claps (n73) moves Drums/Hand 3.level +62 dB
+  Clips: Hats and claps (c221) 3|1 to 33|1, 18 notes; Hats and claps (c240) 41|1 to 61|1, 18 notes; Hats and claps (c384) in Main, 18 notes
+Bass (t82): level -9 dB
+  Sound: Bass synth (n91) → Duck (n99) → level
+  In Bass synth: Saw (n96) → Filter (n92) → out
+  Opens (n93) moves Bass/Filter.cutoff +26 st
+  Clips: Answer (c259) 1|1 to 33|1, 6 notes; Answer (c270) 37|1 to 59|1, 10 notes; Answer (c367) in Start, 10 notes; Answer (c403) in Main, 10 notes
+Chord (t104): level -3 dB
+  Sound: Chord synth (n113) → Duck (n127) → level
+  In Chord synth: Left saw (n118) → Left (n119) → Filter (n114) → out
+  In Chord synth: Right saw (n122) → Right (n123) → Filter (n114)
+  Opens (n115) moves Chord/Filter.cutoff +30 st
+  Clips: Off the beat (c281) 9|1 to 65|1, 16 notes; Off the beat (c414) in Main, 16 notes; Off the beat (c457) in Quiet, 16 notes
+Echo (t132): level -4.5 dB
+  Sound: Echo synth (n141) → Duck (n155) → level
+  In Echo synth: Left saw (n146) → Left (n147) → Filter (n142) → out
+  In Echo synth: Right saw (n150) → Right (n151) → Filter (n142)
+  Opens (n143) moves Echo/Filter.cutoff +30 st
+  Clips: Repeats (c298) 9|1 to 65|1, 20 notes; Repeats (c431) in Main, 20 notes; Repeats (c474) in Quiet, 20 notes
+Metal (t160): level 0 dB, pan 35 %
+  Sound: Metal bar (n169) → level
+  Sound: Higher metal bar (n177) → level
+  In Metal bar: Low tone (n170) → out
+  In Metal bar: Middle tone (n172) → out
+  In Metal bar: High tone (n174) → out
+  In Higher metal bar: Low tone (n178) → out
+  In Higher metal bar: Middle tone (n180) → out
+  In Higher metal bar: High tone (n182) → out
+  Clips: Answer (c541) 1|1 to 17|1, 4 notes; Struck (c319) 17|1 to 33|1, 3 notes; Struck (c323) 41|1 to 61|1, 3 notes; Struck (c452) in Main, 3 notes
+Pad (t185): level -12 dB
+  Sound: Pad synth (n194) → Duck (n206) → level
+  In Pad synth: Left saw (n197) → Left (n198) → Soft (n195) → out
+  In Pad synth: Right saw (n201) → Right (n202) → Soft (n195)
+  Clips: Held (c327) 33|1 to 41|1, 16 notes; Held (c344) 57|1 to 65|1, 16 notes; Held (c495) in Quiet, 16 notes
+Idea (t520): level 0 dB
+  Sound: Voice (n529) → level
+  In Voice: Saw (n531) → Filter (n533) → out
+  Envelope (n535) moves Idea/Filter.cutoff +24 st
+  Clips: Answer (c537) 17|1 to 33|1, 3 notes
+Soft pad (t546): level 0 dB, pan -30 %
+  Sound: Voice (n555) → Compressor (n593) → level
+  Slow (n587) moves Soft pad/Filter.cutoff +9 st
+  In Voice: Low (n557) → Left (n631) → Filter (n561) → out
+  In Voice: High (n559) → Right (n633) → Filter (n561)
+  Vibrato (n610) moves Soft pad/Low.tune +0.2 st
+  Sends to Space at -12 dB: Soft pad/Space.level
+  Clips: Chorus (c563) 17|1 to 25|1, 3 notes
+Kit (t567): level 0 dB
+  Sound: Hat (n576) → level
+  Sound: Boom (n589) → level
+  Boom (n589) triggers Soft pad/Compressor
+  In Hat: Noise (n578) → Filter (n580) → out
+  In Boom: Kick (n591) → out
+  Clips: Hats (c582) 17|1 to 25|1, 4 notes
+Space (t596): level 0 dB
+  Sound: in → Filter (n605) → level
+  No clips
+Master (main): level 0 dB
+  Sound: in → level → Limiter (n10)
+--- AS THE TEXT SAYS
+It waited 1.0 seconds.
+
+=== 35. find lists every node
+>>> find {"for": []}
+Give a name to see its settings.
+Sources:
+  grains: Plays tiny overlapping pieces of a recording, around one place in it.
+  kick: A drum made from one falling tone: kicks, toms and rims. In its Notes box, set until to The end, or a short note cuts it off.
+  noise: Hiss for claps, snares, hats and wind, or the crackle of an old record. For a hit, set level to off and let an Envelope lift it.
+  notes: Holds nodes, and runs them once for each note.
+  sampler: Plays recordings at the pitch of the note.
+  saw: A bright, buzzing tone at the pitch of the note.
+Effects:
+  compressor: Turns the sound down when it, or its trigger, gets loud.
+  filter: Takes away the highs or the lows, and can ring at the edge.
+  gate: Lets the sound through only while it, or its trigger, is loud.
+  level: Sets how loud the sound is, and where it is between left and right.
+  limiter: Stops the sound going over a ceiling. It looks ahead, so the sound comes out a little late.
+  stutter: While it's held, repeats the last slice of sound in time with the song.
+Controls. Each moves the settings it's connected to:
+  envelope: Rises and falls with each note.
+  free_lfo: Moves a setting at a speed of its own, for vibrato, tremolo and drifting. To move in time with the song, use LFO.
+  lfo: Moves a setting up and down in a repeating shape.
+  macro: One knob that can move anything, other macros too.
+--- AS THE TEXT SAYS
+
+=== 36. find with kick says how to let it ring
+>>> find {"for": ["kick"]}
+kick, a source. A drum made from one falling tone: kicks, toms and rims. In its Notes box, set until to The end, or a short note cuts it off.
+It plays notes, so it goes in a Notes box (notes).
+  tune: 20 Hz to 2 kHz. Starts at 50 Hz. The pitch it falls to.
+  punch: 0 st to +60 st. Starts at +30 st. How far above that it starts. Further falls harder.
+  tail: 10 ms to 4 s. Starts at 500 ms. How long it rings, its release. 2 to 3 s is a long, subby kick. Then give it a Notes box of its own with play at Mono, so hits don't pile up.
+  level: off to 6 dB. Starts at -6 dB. How loud it is. A sound can move it.
+--- AS THE TEXT SAYS
+
+=== 37. The bass and the new clip, as they are now
+>>> look {"me": "Juniper", "at": ["bass@1", "metal@1"]}
+You are Juniper, as before.
+
+Bass@1 (c259), a clip on Bass at 1|1, for 32 bars. It goes round every 2 bars. It counts in 4/4. 6 notes:
+1|1.5 F1 .5 v110
+1|2.5 F1 .5 v90
+1|4 G#1 .5 v96
+2|1.5 F1 .5 v110
+2|3 C2 .5 v96
+2|4.5 D#2 .5 v80
+
+Metal/Answer (c541), a clip on Metal at 1|1, for 16 bars. It goes round every 2 bars. It counts in 4/4. 4 notes:
+1|3 C5 .5 v96
+1|3.5 D#5 .5 v96
+1|4 F5 1 v96
+2|3 C5 1.5 v80
+--- AS THE TEXT SAYS
+
+=== 38. also: adds to a clip
+>>> edit {"me": "Juniper", "say": "also: adds to a clip", "steps": [{"notes": "metal@1", "also": "2|1 Bb4 .5 v70"}]}
+#223 is in the song now. Nothing is playing.
+Metal/Answer: 4 notes → 5, with 1 added
+--- AS THE TEXT SAYS
+
+=== 39. without: takes a note out
+>>> edit {"me": "Juniper", "say": "without: takes a note out", "steps": [{"notes": "metal@1", "without": "1|3 C5"}]}
+#224 is in the song now. Nothing is playing.
+Metal/Answer: 5 notes → 4, with 1 taken out
+--- AS THE TEXT SAYS
+
+=== 40. for: makes the clip last another length
+>>> edit {"me": "Juniper", "say": "for: makes the clip last another length", "steps": [{"set": {"metal@1.for": "8 bars"}}]}
+#225 is in the song now. Nothing is playing.
+Metal/Answer.for is 8 bars. It was 16 bars
+--- AS THE TEXT SAYS
+
+=== 41. at: moves the clip
+>>> edit {"me": "Juniper", "say": "at: moves the clip", "steps": [{"set": {"metal@1.at": "33|1"}}]}
+#226 is in the song now. Nothing is playing.
+Metal/Answer.at is 33|1. It was 1|1
+--- AS THE TEXT SAYS
+
+=== 42. The clip after those four
+>>> look {"me": "Juniper", "at": ["metal@33"]}
+You are Juniper, as before.
+
+Metal/Answer (c541), a clip on Metal at 33|1, for 8 bars. It goes round every 2 bars. It counts in 4/4. 4 notes:
+1|3.5 D#5 .5 v96
+1|4 F5 1 v96
+2|1 A#4 .5 v70
+2|3 C5 1.5 v80
+--- AS THE TEXT SAYS
+
+=== 43. REFUSAL: two clips on one track can't overlap
+>>> edit {"me": "Juniper", "say": "REFUSAL: two clips on one track can't overlap", "steps": [{"add": "clip", "to": "metal", "name": "Too close", "at": "33|1", "loop": "1 bar", "for": "2 bars", "notes": "1|1 C5 1"}]}
+Metal/Answer (c541) is in the way: it goes from 33|1 to 41|1. Choose another place or a shorter "for", or remove that clip first. Nothing was changed.
+--- AS THE TEXT SAYS
+
+=== 44. REFUSAL: a name that several clips share
+>>> look {"me": "Juniper", "at": ["bass/Answer"]}
+"Bass/Answer" could be 4 things. Use the id of one: the clip Answer (c259) at 1|1, the clip Answer (c270) at 37|1, the clip Answer (c367) in Start, not heard until clips can be launched, the clip Answer (c403) in Main, not heard until clips can be launched.
+--- AS THE TEXT SAYS
+
+=== 45. REFUSAL: also when only one of them is in the grid
+>>> look {"me": "Juniper", "at": ["pad/Held"]}
+"Pad/Held" could be 3 things. Use the id of one: the clip Held (c327) at 33|1, the clip Held (c344) at 57|1, the clip Held (c495) in Quiet, not heard until clips can be launched.
+--- AS THE TEXT SAYS
+
+=== 46. REFUSAL: main, while a section and a row are called Main too
+>>> edit {"me": "Juniper", "steps": [{"set": {"main.name": "Drop"}}]}
+"main" could be 3 things. Use the id of one: the section Main (s13), the row Main (r378); for the final mix, write Master. Nothing was changed.
+--- AS THE TEXT SAYS
+
+=== 47. Before a / it can only be the final mix
+>>> look {"me": "Juniper", "at": ["main/limiter"]}
+You are Juniper, as before.
+
+Master/Limiter (n10), Limiter: push 0 dB, ceiling -1 dB, release 80 ms
+--- AS THE TEXT SAYS
+
+=== 48. And Master works
+>>> look {"me": "Juniper", "at": ["Master"]}
+You are Juniper, as before.
+
+Master (main): level 0 dB, colour 1
+  Sound: in → level → Limiter (n10)
+Master/Limiter (n10), Limiter: push 0 dB, ceiling -1 dB, release 80 ms
+--- AS THE TEXT SAYS
+
+=== 49. A clip in the grid, by its id, can be changed. The reply says it isn't heard
+>>> edit {"me": "Juniper", "say": "A clip in the grid, by its id, can be changed. The reply says it isn't heard", "steps": [{"notes": "c495", "also": "1|1 A2 1"}]}
+#227 is in the song now. Nothing is playing.
+c495: 16 notes → 17, with 1 added. It's in Quiet, so it isn't heard until clips can be launched
+--- AS THE TEXT SAYS
+
+=== 50. The second agent looks at the bass before it changes it
+>>> look {"me": "Marlow", "at": ["bass"]}
+You are Marlow, as before.
+
+Bass (t82): level -9 dB, colour 5
+  Sound: Bass synth (n91) → Duck (n99) → level
+  In Bass synth: Saw (n96) → Filter (n92) → out
+  Opens (n93) moves Bass/Filter.cutoff +26 st
+Bass/Bass synth (n91), Notes box: voices 16, play Mono, glide 0.1 ms, lowest C-1, highest G9, until Let go, velocity 100 %, attack 1 ms, decay 300 ms, sustain 100 %, release 40 ms
+Bass/Duck (n99), Compressor: threshold -12 dB [Pump moves it, -26 dB at full], ratio 8:1, attack 1 ms, release 90 ms, makeup 0 dB. It's triggered by Kick
+Bass/Filter (n92), Filter in Bass synth: kind Low, cutoff 900 Hz [Bass/Opens moves it, +26 st at full; Energy moves it, +18 st at full], resonance 35 %
+Bass/Opens (n93), Envelope in Bass synth: attack 1 ms, decay 220 ms, sustain 0 %, release 200 ms, depth 100 %. It moves Bass/Filter.cutoff +26 st
+Bass/Saw (n96), Saw in Bass synth: tune 0 st, level -9 dB
+
+Bass@1 (c259), a clip on Bass at 1|1, for 32 bars. It goes round every 2 bars. It counts in 4/4. 6 notes:
+1|1.5 F1 .5 v110
+1|2.5 F1 .5 v90
+1|4 G#1 .5 v96
+2|1.5 F1 .5 v110
+2|3 C2 .5 v96
+2|4.5 D#2 .5 v80
+
+Bass@37 (c270), a clip on Bass at 37|1, for 22 bars. It goes round every 2 bars. It counts in 4/4. 10 notes:
+1|1.5 A1 .22 v100
+1|1.75 A1 .22 v80
+1|2.5 A1 .22 v110
+1|3.75 C2 .22 v90
+1|4.5 A1 .22 v110
+2|1.5 A1 .22 v100
+2|1.75 A1 .22 v80
+2|2.5 A1 .22 v110
+2|3.75 G1 .22 v90
+2|4.5 E2 .22 v110
+
+Answer (c367), a clip on Bass in Start, where clips can't be launched yet. It goes round every 2 bars. It counts in 4/4. 10 notes:
+1|1.5 A1 .22 v100
+1|1.75 A1 .22 v80
+1|2.5 A1 .22 v110
+1|3.75 C2 .22 v90
+1|4.5 A1 .22 v110
+2|1.5 A1 .22 v100
+2|1.75 A1 .22 v80
+2|2.5 A1 .22 v110
+2|3.75 G1 .22 v90
+2|4.5 E2 .22 v110
+
+Answer (c403), a clip on Bass in Main, where clips can't be launched yet. It goes round every 2 bars. It counts in 4/4. 10 notes:
+1|1.5 A1 .22 v100
+1|1.75 A1 .22 v80
+1|2.5 A1 .22 v110
+1|3.75 C2 .22 v90
+1|4.5 A1 .22 v110
+2|1.5 A1 .22 v100
+2|1.75 A1 .22 v80
+2|2.5 A1 .22 v110
+2|3.75 G1 .22 v90
+2|4.5 E2 .22 v110
+--- AS THE TEXT SAYS
+
+=== 51. The second agent turns the bass down
+>>> edit {"me": "Marlow", "say": "The second agent turns the bass down", "steps": [{"set": {"bass.level": "-14 dB"}}]}
+#228 is in the song now. Nothing is playing.
+Bass.level is -14 dB. It was -9 dB
+--- AS THE TEXT SAYS
+
+=== 52. REFUSAL: someone else changed the same thing. It shows how it is now
+>>> edit {"me": "Juniper", "say": "REFUSAL: someone else changed the same thing. It shows how it is now", "steps": [{"set": {"bass.level": "-6 dB"}}]}
+Someone else changed this, and you hadn't seen it yet:
+  #228 Marlow: The second agent turns the bass down
+How it is now:
+Bass.level is -14 dB. It goes from off to 6 dB
+Fit your edit to that and send it again. Sending the same edit again replaces Marlow's work. Nothing was changed.
+--- AS THE TEXT SAYS
+
+=== 53. The same edit again is taken, and replaces theirs
+>>> edit {"me": "Juniper", "say": "The same edit again is taken, and replaces theirs", "steps": [{"set": {"bass.level": "-6 dB"}}]}
+#229 is in the song now. Nothing is playing.
+Bass.level is -6 dB. It was -14 dB
+--- AS THE TEXT SAYS
+
+=== 54. undo takes back the last edit
+>>> undo {"me": "Juniper"}
+#230 is in the song now. Nothing is playing.
+undid #229: The same edit again is taken, and replaces theirs
+Bass Level: -6 dB → -14 dB
+--- AS THE TEXT SAYS
+
+=== 55. The bass is at -14 dB again
+>>> look {"me": "Juniper", "at": ["bass.level"]}
+You are Juniper, as before.
+
+Bass.level is -14 dB. It goes from off to 6 dB
+--- AS THE TEXT SAYS
+
+=== 56. The first agent turns it to -8
+>>> edit {"me": "Juniper", "say": "The first agent turns it to -8", "steps": [{"set": {"bass.level": "-8 dB"}}]}
+#231 is in the song now. Nothing is playing.
+Bass.level is -8 dB. It was -14 dB
+--- AS THE TEXT SAYS
+
+=== 57. The second agent looks
+>>> look {"me": "Marlow", "at": ["bass"]}
+You are Marlow, as before.
+
+Bass (t82): level -8 dB, colour 5
+  Sound: Bass synth (n91) → Duck (n99) → level
+  In Bass synth: Saw (n96) → Filter (n92) → out
+  Opens (n93) moves Bass/Filter.cutoff +26 st
+Bass/Bass synth (n91), Notes box: voices 16, play Mono, glide 0.1 ms, lowest C-1, highest G9, until Let go, velocity 100 %, attack 1 ms, decay 300 ms, sustain 100 %, release 40 ms
+Bass/Duck (n99), Compressor: threshold -12 dB [Pump moves it, -26 dB at full], ratio 8:1, attack 1 ms, release 90 ms, makeup 0 dB. It's triggered by Kick
+Bass/Filter (n92), Filter in Bass synth: kind Low, cutoff 900 Hz [Bass/Opens moves it, +26 st at full; Energy moves it, +18 st at full], resonance 35 %
+Bass/Opens (n93), Envelope in Bass synth: attack 1 ms, decay 220 ms, sustain 0 %, release 200 ms, depth 100 %. It moves Bass/Filter.cutoff +26 st
+Bass/Saw (n96), Saw in Bass synth: tune 0 st, level -9 dB
+
+Bass@1 (c259), a clip on Bass at 1|1, for 32 bars. It goes round every 2 bars. It counts in 4/4. 6 notes:
+1|1.5 F1 .5 v110
+1|2.5 F1 .5 v90
+1|4 G#1 .5 v96
+2|1.5 F1 .5 v110
+2|3 C2 .5 v96
+2|4.5 D#2 .5 v80
+
+Bass@37 (c270), a clip on Bass at 37|1, for 22 bars. It goes round every 2 bars. It counts in 4/4. 10 notes:
+1|1.5 A1 .22 v100
+1|1.75 A1 .22 v80
+1|2.5 A1 .22 v110
+1|3.75 C2 .22 v90
+1|4.5 A1 .22 v110
+2|1.5 A1 .22 v100
+2|1.75 A1 .22 v80
+2|2.5 A1 .22 v110
+2|3.75 G1 .22 v90
+2|4.5 E2 .22 v110
+
+Answer (c367), a clip on Bass in Start, where clips can't be launched yet. It goes round every 2 bars. It counts in 4/4. 10 notes:
+1|1.5 A1 .22 v100
+1|1.75 A1 .22 v80
+1|2.5 A1 .22 v110
+1|3.75 C2 .22 v90
+1|4.5 A1 .22 v110
+2|1.5 A1 .22 v100
+2|1.75 A1 .22 v80
+2|2.5 A1 .22 v110
+2|3.75 G1 .22 v90
+2|4.5 E2 .22 v110
+
+Answer (c403), a clip on Bass in Main, where clips can't be launched yet. It goes round every 2 bars. It counts in 4/4. 10 notes:
+1|1.5 A1 .22 v100
+1|1.75 A1 .22 v80
+1|2.5 A1 .22 v110
+1|3.75 C2 .22 v90
+1|4.5 A1 .22 v110
+2|1.5 A1 .22 v100
+2|1.75 A1 .22 v80
+2|2.5 A1 .22 v110
+2|3.75 G1 .22 v90
+2|4.5 E2 .22 v110
+--- AS THE TEXT SAYS
+
+=== 58. The second agent turns it to -10
+>>> edit {"me": "Marlow", "say": "The second agent turns it to -10", "steps": [{"set": {"bass.level": "-10 dB"}}]}
+#232 is in the song now. Nothing is playing.
+Bass.level is -10 dB. It was -8 dB
+--- AS THE TEXT SAYS
+
+=== 59. REFUSAL: someone has changed the same thing since
+>>> undo {"me": "Juniper", "change": 231}
+Nothing was undone, because of what's been done since #231:
+  #232 Marlow: changed Bass Level from -8 dB to -10 dB
+Not all of that is yours to undo. To change how it is now, use `edit`.
+--- AS THE TEXT SAYS
+
+=== 60. REFUSAL: undo takes back only your own
+>>> undo {"me": "Juniper", "change": 232}
+#232 is Marlow's, and `undo` only takes back your own edits. To change how it is now, use `edit`.
+--- AS THE TEXT SAYS
+
+=== 61. The first agent looks again
+>>> look {"me": "Juniper", "at": ["bass"]}
+You are Juniper, as before.
+
+Bass (t82): level -10 dB, colour 5
+  Sound: Bass synth (n91) → Duck (n99) → level
+  In Bass synth: Saw (n96) → Filter (n92) → out
+  Opens (n93) moves Bass/Filter.cutoff +26 st
+Bass/Bass synth (n91), Notes box: voices 16, play Mono, glide 0.1 ms, lowest C-1, highest G9, until Let go, velocity 100 %, attack 1 ms, decay 300 ms, sustain 100 %, release 40 ms
+Bass/Duck (n99), Compressor: threshold -12 dB [Pump moves it, -26 dB at full], ratio 8:1, attack 1 ms, release 90 ms, makeup 0 dB. It's triggered by Kick
+Bass/Filter (n92), Filter in Bass synth: kind Low, cutoff 900 Hz [Bass/Opens moves it, +26 st at full; Energy moves it, +18 st at full], resonance 35 %
+Bass/Opens (n93), Envelope in Bass synth: attack 1 ms, decay 220 ms, sustain 0 %, release 200 ms, depth 100 %. It moves Bass/Filter.cutoff +26 st
+Bass/Saw (n96), Saw in Bass synth: tune 0 st, level -9 dB
+
+Bass@1 (c259), a clip on Bass at 1|1, for 32 bars. It goes round every 2 bars. It counts in 4/4. 6 notes:
+1|1.5 F1 .5 v110
+1|2.5 F1 .5 v90
+1|4 G#1 .5 v96
+2|1.5 F1 .5 v110
+2|3 C2 .5 v96
+2|4.5 D#2 .5 v80
+
+Bass@37 (c270), a clip on Bass at 37|1, for 22 bars. It goes round every 2 bars. It counts in 4/4. 10 notes:
+1|1.5 A1 .22 v100
+1|1.75 A1 .22 v80
+1|2.5 A1 .22 v110
+1|3.75 C2 .22 v90
+1|4.5 A1 .22 v110
+2|1.5 A1 .22 v100
+2|1.75 A1 .22 v80
+2|2.5 A1 .22 v110
+2|3.75 G1 .22 v90
+2|4.5 E2 .22 v110
+
+Answer (c367), a clip on Bass in Start, where clips can't be launched yet. It goes round every 2 bars. It counts in 4/4. 10 notes:
+1|1.5 A1 .22 v100
+1|1.75 A1 .22 v80
+1|2.5 A1 .22 v110
+1|3.75 C2 .22 v90
+1|4.5 A1 .22 v110
+2|1.5 A1 .22 v100
+2|1.75 A1 .22 v80
+2|2.5 A1 .22 v110
+2|3.75 G1 .22 v90
+2|4.5 E2 .22 v110
+
+Answer (c403), a clip on Bass in Main, where clips can't be launched yet. It goes round every 2 bars. It counts in 4/4. 10 notes:
+1|1.5 A1 .22 v100
+1|1.75 A1 .22 v80
+1|2.5 A1 .22 v110
+1|3.75 C2 .22 v90
+1|4.5 A1 .22 v110
+2|1.5 A1 .22 v100
+2|1.75 A1 .22 v80
+2|2.5 A1 .22 v110
+2|3.75 G1 .22 v90
+2|4.5 E2 .22 v110
+--- AS THE TEXT SAYS
+
+Play: {'ok': True} {'landed': [], 'loudest': 0.48637208342552185, 'ok': True}
+
+=== 62. The same while it plays: it never says it's heard at the next Play
+>>> edit {"me": "Juniper", "say": "The same while it plays: it never says it's heard at the next Play", "steps": [{"notes": "c495", "without": "1|1 A2"}]}
+#233 is in the song now.
+c495: 17 notes → 16, with 1 taken out. It's in Quiet, so it isn't heard until clips can be launched
+--- AS THE TEXT SAYS
+
+=== 63. An edit while it plays, on the next bar
+>>> edit {"me": "Juniper", "say": "An edit while it plays, on the next bar", "steps": [{"set": {"metal.pan": "20 %"}}]}
+#234 lands at bar 2, in 1.8 s.
+Metal.pan is 20 %. It was 35 %
+--- AS THE TEXT SAYS
+
+=== 64. now: a small correction
+>>> edit {"me": "Juniper", "say": "now: a small correction", "steps": [{"set": {"metal.pan": "10 %"}}], "when": "now"}
+#235 is in the song now.
+Metal.pan is 10 %. It was 20 %
+--- AS THE TEXT SAYS
+
+=== 65. THE JAM: one clip on each track, from an empty bar
+>>> edit {"me": "Juniper", "say": "THE JAM: one clip on each track, from an empty bar", "steps": [{"add": "clip", "to": "bass", "name": "Jam", "at": "81|1", "loop": "4 bars", "for": "200 bars", "notes": "1|1 A2 .5\n2|1 A2 .5\n3|1 A2 .5\n4|1 A2 .5"}, {"add": "clip", "to": "metal", "name": "Jam", "at": "81|1", "loop": "4 bars", "for": "200 bars", "notes": "1|1 A2 .5\n2|1 A2 .5\n3|1 A2 .5\n4|1 A2 .5"}]}
+#236 is in the song now. Nothing is playing.
+Added Bass/Jam (c640) at 81|1, for 200 bars. It goes round every 4 bars, and has 4 notes
+Added Metal/Jam (c645) at 81|1, for 200 bars. It goes round every 4 bars, and has 4 notes
+--- AS THE TEXT SAYS
+
+=== 66. THE JAM: a change that comes in at the top of the next round
+>>> edit {"me": "Juniper", "say": "THE JAM: a change that comes in at the top of the next round", "steps": [{"notes": "bass/Jam", "bars": "3-4", "are": "3|1 C3 .5\n4|1 C3 .5"}], "when": "loop"}
+#237 lands at bar 85, in 4.9 s.
+Bass/Jam: 4 notes → 4, with 2 added and 2 taken out
+--- AS THE TEXT SAYS
+
+The jam was at bar 82. Landed in the next 12 seconds: [237]. Now: {'bar': 88, 'beat': 3.910416666666667, 'clips': [{'id': 'c640', 'name': 'Jam'}, {'id': 'c645', 'name': 'Jam'}], 'heard': False, 'ok': True, 'playing': True}
+
+how are you: {'cant_be_heard': None, 'device': 'none is used', 'dropouts': 'not known', 'longest_wait': 'not known', 'memory_reserved': 'not known', 'notes': [], 'ok': True, 'overloads': 'not known', 'saved': True, 'saving': 'yes', 'sound': 'not known', 'switched_off': []}
+
+==============================
+66 calls. Everything tried is as the text says.
+
