@@ -5,3 +5,4 @@ edition.workspace = true
 [dependencies]
 kit = { path = "../kit" }
 nodes = { path = "../nodes" }
+players = { path = "../players" }
