@@ -43,6 +43,7 @@ Each is a crate in `crates/`. A check fails if one uses something that isn't in 
 - **After a jump,** `beat` is the next beat. `bar` and `4 bars` keep the number of bar lines still to go, and landing right on a line counts as the first. `loop` is that clip's next loop end if it still plays there, and otherwise keeps its bar lines to go.
 - **While the song goes round a stretch that never reaches it,** `bar 33` has no moment, and the list says so. If there's no bar line in the stretch at all, going back counts as one.
 - **Cues while paused:** a person's launch starts the music, from a bar line. An agent's launch, and any ramp, waits for Play. Stopping, giving back and moving the position happen at once.
+- **What someone asks for is answered and lands first. What the held edits wait for is worked out after that,** one edit at a time, whenever nothing else is asked. The list always shows what's waiting now, and what each held one needed when that was last worked out as a whole. One that hasn't been worked out yet says so. Edits that keep coming can't hold the list back for long: it begins again only twice in a row. Recordings that have loaded are told last, all together.
 - **Launching a clip whose recordings are still loading** waits for them, and says so. In a row, only that track waits.
 
 **Moments are on the running clock,** which counts ticks played and never goes back. The song position is worked out from it, so loops and jumps never fire something twice or skip it.

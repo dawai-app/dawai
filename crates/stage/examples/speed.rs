@@ -230,14 +230,14 @@ fn try_with(together: bool) {
     );
     move_another(&mut stage, 3);
     took("one recording loads before any of the list is worked out", || {
-        stage.loaded("49.wav");
+        stage.loaded(&["49.wav"]);
     });
     list(&mut stage);
     took(
         "the other 49 load, one after another, and everything lands",
         || {
             for n in 0..49 {
-                stage.loaded(&format!("{n}.wav"));
+                stage.loaded(&[&format!("{n}.wav")]);
             }
             stage.play_to(400_000);
         },

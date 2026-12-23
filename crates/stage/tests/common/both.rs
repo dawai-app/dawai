@@ -2,8 +2,10 @@
 //! at random. Whatever they do and answer has to be the same, and so does the list once both have finished it.
 use song::random::Dice;
 use song::{By, Id, Song, Step};
-use stage::{Ask, Asked, Cancelled, Landed, News, Refused, Stage, Told, Waiting};
+use stage::{Ask, Asked, Cancelled, Landed, News, Refused, Stage, Told};
+use std::collections::{BTreeMap, HashSet};
 use std::ops::Deref;
+use std::sync::Arc;
 use time::Ticks;
 
 pub fn finish(stage: &mut Stage) {
@@ -21,8 +23,12 @@ pub struct Both {
     /// Something landed just then.
     pub landed_halfway: u64,
     has_more: bool,
-    /// What the second one has told since this was last asked.
-    told: Vec<News>,
+    several: bool,
+    /// What each has told since this was last asked.
+    news: [Vec<News>; 2],
+    /// What each last told of what an edit waits for.
+    told: [BTreeMap<u64, (Vec<u64>, Vec<Arc<str>>)>; 2],
+    loaded: HashSet<Arc<str>>,
 }
 
 /// Everything that's only looked at is the same in both.
@@ -40,7 +46,8 @@ fn but_waits(news: &[News]) -> Vec<&News> {
 }
 
 impl Both {
-    pub fn new(stage: Stage, seed: u64) -> Both {
+    /// `several` if recordings may load together.
+    pub fn new(stage: Stage, seed: u64, several: bool) -> Both {
         Both {
             halfway: stage.clone(),
             finished: stage,
@@ -48,7 +55,10 @@ impl Both {
             interrupted: 0,
             landed_halfway: 0,
             has_more: false,
-            told: vec![],
+            several,
+            news: Default::default(),
+            told: Default::default(),
+            loaded: HashSet::new(),
         }
     }
 
@@ -65,12 +75,48 @@ impl Both {
             3 => (0..self.dice.whole(2, 5)).all(|_| self.halfway.work_on_the_list()),
             _ => {
                 finish(&mut self.halfway);
-                assert_eq!(self.halfway.waiting(), self.finished.waiting());
                 false
             }
         };
-        self.told.extend(self.halfway.take_news());
+        let news = [self.finished.take_news(), self.halfway.take_news()];
+        for (n, news) in news.into_iter().enumerate() {
+            for one in &news {
+                if let Told::Waits { needs, loading } = &one.what {
+                    let waits = (needs.clone(), loading.clone());
+                    self.told[n].insert(one.number, waits);
+                }
+            }
+            self.news[n].extend(news);
+        }
+        if !self.has_more {
+            self.rests();
+        }
+        if self.dice.one_in(8) {
+            let far = self.dice.whole(1, 400_000);
+            self.coming(self.finished.now().sample + far);
+        }
         answer
+    }
+
+    /// Both have finished: the lists are the same, and the last that was told of each held edit is what it says.
+    fn rests(&self) {
+        let list = self.finished.waiting();
+        assert_eq!(self.halfway.waiting(), list);
+        for line in list.iter().filter(|line| line.held) {
+            assert!(line.worked_out, "{line:?}");
+            for told in &self.told {
+                let (needs, loading) = &told[&line.number];
+                // One that has loaded since is just left out.
+                let loading = loading.iter().filter(|file| !self.loaded.contains(*file));
+                assert_eq!(*needs, line.needs, "{line:?}");
+                assert!(loading.eq(&line.loading), "{line:?}, but told {told:?}");
+            }
+        }
+    }
+
+    /// Whether everything that's loading loads now.
+    pub fn all_at_once(&mut self) -> bool {
+        self.several && self.dice.one_in(3)
     }
 
     fn lands<T>(&mut self, was: bool, answer: T, landed: impl Fn(&T) -> bool) -> T {
@@ -98,13 +144,15 @@ impl Both {
         self.both(|stage| stage.cue(title, about, ask.clone()))
     }
 
-    pub fn loaded(&mut self, file: &str) -> Option<Landed> {
+    pub fn loaded(&mut self, files: &[&str]) -> Option<Landed> {
         let was = self.has_more;
-        let answer = self.both(|stage| stage.loaded(file));
+        self.loaded.extend(files.iter().map(|file| Arc::from(*file)));
+        let answer = self.both(|stage| stage.loaded(files));
         self.lands(was, answer, Option::is_some)
     }
 
     pub fn not_loaded(&mut self, file: &str) {
+        self.loaded.remove(file);
         self.both(|stage| stage.not_loaded(file));
     }
 
@@ -153,17 +201,15 @@ impl Both {
     }
 
     pub fn take_news(&mut self) -> Vec<News> {
-        let news = self.finished.take_news();
-        let told = std::mem::take(&mut self.told);
-        assert_eq!(but_waits(&told), but_waits(&news));
+        let [news, halfway] = std::mem::take(&mut self.news);
+        assert_eq!(but_waits(&halfway), but_waits(&news));
         news
     }
 
     /// The end of a session: nothing is left over in either.
     pub fn is_the_same(&mut self) {
         finish(&mut self.halfway);
-        let lists: [Vec<Waiting>; 2] = [self.halfway.waiting(), self.finished.waiting()];
-        assert_eq!(lists[0], lists[1]);
+        assert_eq!(self.halfway.waiting(), []);
         assert!(self.halfway.sound() == self.finished.sound());
         assert!(self.halfway.song().records() == self.finished.song().records());
     }

@@ -124,7 +124,7 @@ impl Held {
             let mut needs = self.edits[n + 1..].to_vec();
             needs.sort();
             let loading: Vec<String> = line.loading.iter().map(|f| f.to_string()).collect();
-            line.held && line.needs == needs && loading == (n..MANY).map(file).collect::<Vec<_>>()
+            line.held && line.worked_out && line.needs == needs && loading == (n..MANY).map(file).collect::<Vec<_>>()
         })
     }
 }
@@ -142,7 +142,8 @@ fn the_list_comes_whole_and_everybody_is_told_at_once() {
         assert_eq!(t.stage.take_news(), []);
         for n in 0..MANY {
             let line = t.line(n);
-            assert!(line.held && line.needs.is_empty() && line.loading.is_empty());
+            assert!(line.held && !line.worked_out);
+            assert!(line.needs.is_empty() && line.loading.is_empty());
         }
     }
     assert_eq!(t.stage.lists(), 0);
@@ -195,8 +196,8 @@ fn a_stream_of_edits_still_gets_a_list_and_the_right_one_after_it() {
         } else {
             without + 1
         };
-        // It begins again twice, with one worked out each time, and then goes through all of them.
-        assert!(without <= MANY + 4, "no list for {without} turns");
+        // As it promises. It begins again twice, and then goes through all of them.
+        assert!(without < MANY + 4, "no list for {without} turns");
     }
     assert!(t.stage.lists() >= 9);
     finish(&mut t.stage);
@@ -225,7 +226,7 @@ fn a_recording_that_loads_halfway_doesnt_land_an_agents_edit_partway_through_a_b
             t.stage.work_on_the_list();
         }
         // The last needs only its own.
-        assert_eq!(t.stage.loaded(&file(MANY - 1)), None, "after {pieces} pieces");
+        assert_eq!(t.stage.loaded(&[&file(MANY - 1)]), None, "after {pieces} pieces");
         let line = t.line(MANY - 1);
         assert_eq!(line.lands.map(|at| at.sample), Some(2 * SAMPLES));
         let landed = t.stage.play_to(2 * SAMPLES + 1);
@@ -234,9 +235,27 @@ fn a_recording_that_loads_halfway_doesnt_land_an_agents_edit_partway_through_a_b
 }
 
 #[test]
+fn recordings_that_load_together_are_looked_at_together() {
+    let mut t = held();
+    t.stage.work_on_the_list();
+    let files: Vec<String> = (1..MANY).map(file).collect();
+    let files: Vec<&str> = files.iter().map(String::as_str).collect();
+    assert_eq!(t.stage.loaded(&files), None);
+    // All but the first are ready, and land together at the next bar. The first still needs its own.
+    let landed = t.stage.play_to(2 * SAMPLES + 1);
+    assert_eq!(landed.len(), 1);
+    let mut edits = t.edits[1..].to_vec();
+    edits.sort();
+    assert_eq!(landed[0].edits, edits);
+    finish(&mut t.stage);
+    let line = t.line(0);
+    assert_eq!((line.needs, line.loading), (vec![], vec![file(0).as_str().into()]));
+}
+
+#[test]
 fn looking_ahead_leaves_the_work_as_it_was() {
     let mut t = held();
-    t.stage.loaded(&file(MANY - 1)); // so that something lands at bar 3
+    t.stage.loaded(&[&file(MANY - 1)]); // so that something lands at bar 3
     let left = |stage: &Stage| {
         let mut stage = stage.clone();
         let mut pieces = 1;

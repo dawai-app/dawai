@@ -157,7 +157,7 @@ impl Session {
             // Seeds one apart would otherwise share most of their numbers.
             dice: Dice::new(seed.wrapping_mul(0xd1342543de82ef95)),
             start: song.records().clone(),
-            stage: Both::new(Stage::new(song, RATE), seed),
+            stage: Both::new(Stage::new(song, RATE), seed, !FOUND.contains(&seed)),
             people: ["person", "agent 1", "agent 2"].map(Who::new).to_vec(),
             played: 0,
             landed: BTreeSet::new(),
@@ -833,19 +833,25 @@ impl Session {
         let waiting = self.stage.waiting();
         let files = waiting.iter().flat_map(|w| w.loading.clone());
         let files: Vec<_> = files.collect();
-        let Some(file) = self.dice.pick(files) else {
+        let Some(file) = self.dice.pick(files.clone()) else {
             return;
         };
-        self.loaded.insert(file.to_string());
+        // One of them, or now and then all at once.
+        let files: BTreeSet<_> = match self.stage.all_at_once() {
+            true => files.into_iter().collect(),
+            false => [file].into(),
+        };
+        self.loaded.extend(files.iter().map(|file| file.to_string()));
         let course = self.course();
         let sound = self.stage.sound().clone();
-        let landed = self.stage.loaded(&file);
+        let names: Vec<&str> = files.iter().map(|file| &**file).collect();
+        let landed = self.stage.loaded(&names);
         // An agent's that only waited for this doesn't land partway through a bar, unless a person's needs it.
         let mine = |w: &&Waiting| w.held && w.who != self.people[0];
         let mine = waiting
             .iter()
             .filter(mine)
-            .filter(|w| w.loading == [file.clone()]);
+            .filter(|w| !w.loading.is_empty() && w.loading.iter().all(|f| files.contains(f)));
         let news = self.stage.clone().take_news();
         let forward = |n: &News| matches!(n.what, Told::CameForward { .. });
         for line in mine.filter(|w| w.asked != When::Now && self.stage.is_playing()) {
@@ -1063,7 +1069,7 @@ impl Session {
         self.stage.play();
         while let Some(file) = self.stage.waiting().iter().find_map(|w| w.loading.first()) {
             self.loaded.insert(file.to_string());
-            let landed = self.stage.loaded(file);
+            let landed = self.stage.loaded(&[file]);
             self.landed_now(landed.as_ref(), counts);
         }
         let mut turns = 0;

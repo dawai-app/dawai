@@ -212,26 +212,35 @@ impl Stage {
         (landed, done)
     }
 
-    /// A recording is ready to be heard. An agent's edit that waited only for that gets a new moment. A person's lands.
-    pub fn loaded(&mut self, file: &str) -> Option<Landed> {
-        let is_new = !self.landing.loaded.contains(file);
+    /// These recordings are ready to be heard. An agent's edit that waited only for them gets a new moment. A person's
+    /// lands.
+    ///
+    /// That depends on exactly what each edit still lacks. If the list isn't finished, it's worked out here for every
+    /// held edit of an agent's that's left, which can take some hundred milliseconds when many hang together. So tell
+    /// it about recordings after [`Stage::work_on_the_list`], and about all that have arrived at once.
+    pub fn loaded(&mut self, files: &[&str]) -> Option<Landed> {
+        let is_new = files.iter().any(|file| !self.landing.loaded.contains(*file));
         let mut late = vec![];
         for (number, item) in &mut self.queue {
             let can_be_late = !item.person && self.clock.playing && item.asked != When::Now;
-            let mut files = item.lacks.files.clone();
+            let mut lacks = item.lacks.files.clone();
             // This decides when it lands, so it can't wait for the list.
             if is_new && item.due && can_be_late && self.unlisted.contains(number) {
                 self.landing.forget_old(*number);
-                files = self.landing.lacks(*number).files;
+                lacks = self.landing.lacks(*number).files;
             }
-            let waited = item.due && files.remove(file);
-            item.lacks.files.remove(file);
+            let waited = item.due && !lacks.is_empty();
+            for file in files {
+                lacks.remove(*file);
+                item.lacks.files.remove(*file);
+            }
             // Even if it's held for others too: they may land right now, and it shouldn't.
-            if waited && files.is_empty() && can_be_late {
+            if waited && lacks.is_empty() && can_be_late {
                 late.push(*number);
             }
         }
-        self.landing.loaded.insert(file.into());
+        let files = files.iter().map(|file| Arc::from(*file));
+        self.landing.loaded.extend(files);
         let now = self.now().running;
         for number in late {
             let item = &self.queue[&number];
@@ -262,7 +271,8 @@ impl Stage {
     /// there's nothing else to do, until it says no.
     ///
     /// Landing never waits for this. If something lands before it's done, it begins again, but only twice in a row:
-    /// then it finishes with what it had found, and begins again after that.
+    /// then it finishes with what it had found, and begins again after that. So even if something lands before every
+    /// call, there's a whole list after as many calls as there are held edits, and four more.
     pub fn work_on_the_list(&mut self) -> bool {
         let (landing, queue) = (&mut self.landing, &self.queue);
         self.unlisted.retain(|n| queue.contains_key(n));
@@ -318,6 +328,8 @@ impl Stage {
         let loading = own.unwrap_or(&item.lacks.files).iter().cloned();
         let needs = item.lacks.changes.iter();
         let needs = needs.filter(|n| self.queue.contains_key(n));
+        let needs: Vec<u64> = needs.copied().collect();
+        let loading: Vec<Arc<str>> = loading.collect();
         Waiting {
             number,
             who: item.who.clone(),
@@ -327,8 +339,10 @@ impl Stage {
             asked: item.asked,
             lands: moment.map(|at| self.clock.place(at)),
             held: item.due,
-            needs: needs.copied().collect(),
-            loading: loading.collect(),
+            // Whatever is held needs something.
+            worked_out: !item.due || !needs.is_empty() || !loading.is_empty(),
+            needs,
+            loading,
         }
     }
 
