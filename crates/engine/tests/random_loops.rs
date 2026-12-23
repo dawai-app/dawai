@@ -158,7 +158,8 @@ fn model(
     let mut plans = plans.iter().peekable();
     // The next tick, the sample it's on, what makes it a running one, and the sample this pass began on.
     let (mut t, mut s, mut off, mut pass) = (0, 0, 0, 0);
-    while s < all {
+    // A tick further than what's compared, or a plan after the last tick would be missed. The longest has 50 samples.
+    while s < all + 50 {
         if let Some(plan) = plans.next_if(|p| p.at <= s) {
             let a = plan.at;
             m.sweep(a);
