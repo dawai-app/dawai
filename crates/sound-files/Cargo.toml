@@ -3,4 +3,5 @@ name = "sound-files"
 edition.workspace = true
 
 [dependencies]
+hound = "3.5"
 symphonia = { version = "0.6.1", default-features = false, features = ["aac", "aiff", "alac", "flac", "isomp4", "mp3", "pcm", "wav"] }
