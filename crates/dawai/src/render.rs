@@ -5,7 +5,7 @@
 //! the work is done elsewhere, usually by [`Renders`], so whoever has the song can go on answering.
 use crate::{Off, RATE};
 use ends::{Ends, HeldBack};
-pub use push::Push;
+pub use push::{Push, Reach};
 use engine::{Note, Ready, Start};
 use song::{Id, Kind, Part, Records, Step, Value};
 use sound_files::NewWav;

@@ -1,5 +1,5 @@
 //! How far to turn up the limiter on Master to reach a loudness. A wrong push is suddenly loud.
-use dawai::{Moves, OpenSong, Push, RATE, Render, What, first_song, test_song};
+use dawai::{Moves, OpenSong, Push, RATE, Reach, Render, What, first_song, test_song};
 use measure::Meter;
 use song::{By, Id, Kind, Part, Song, Step, Value, Who};
 use stage::Ask;
@@ -63,7 +63,7 @@ fn plenty() -> Instant {
     Instant::now() + Duration::from_secs(600)
 }
 
-fn find(open: &OpenSong, what: What, aim: f64, now: f64) -> (f64, f64, bool) {
+fn find(open: &OpenSong, what: What, aim: f64, now: f64) -> (f64, f64, Reach) {
     let limiter = limiter(open).unwrap();
     let found = open
         .to_hear(what)
@@ -72,8 +72,8 @@ fn find(open: &OpenSong, what: What, aim: f64, now: f64) -> (f64, f64, bool) {
         Push::Found {
             push,
             loudness,
-            reached,
-        } => (push, loudness, reached),
+            how,
+        } => (push, loudness, how),
         other => panic!("it found {other:?}"),
     }
 }
@@ -92,11 +92,11 @@ fn the_push_it_gives_is_the_one_that_was_heard() {
     let aim = now + 3.0;
     let before = open.stage().song().records().clone();
     let changes = open.stage().song().since(0).count();
-    let (push, heard, reached) = find(&open, bar(17), aim, now);
+    let (push, heard, how) = find(&open, bar(17), aim, now);
     assert!(before == *open.stage().song().records());
     assert_eq!(open.stage().song().since(0).count(), changes);
 
-    assert!(reached, "{push} gives {heard}, not {aim}");
+    assert_eq!(how, Reach::Reached, "{push} gives {heard}, not {aim}");
     assert_eq!(push, (push * 10.0).round() / 10.0, "it's in tenths");
     // The limiter takes some of it back.
     assert!(push - push_of(&open) > 3.0, "{push}");
@@ -110,18 +110,18 @@ fn well_under_the_ceiling_the_push_is_the_difference() {
     let open = quiet();
     let now = loudness(open.to_hear(bar(2))).unwrap();
     for difference in [6.0, -6.0] {
-        let (push, _, reached) = find(&open, bar(2), now + difference, now);
-        assert_eq!((push, reached), (push_of(&open) + difference, true));
+        let (push, _, how) = find(&open, bar(2), now + difference, now);
+        assert_eq!((push, how), (push_of(&open) + difference, Reach::Reached));
     }
 }
 
 #[test]
 fn out_of_reach_it_gives_the_closest_and_stays_in_the_settings_range() {
     let mut open = loud();
-    let now = loudness(open.to_hear(bar(17))).unwrap();
     for (aim, end) in [(0.0, 24.0), (-60.0, -12.0)] {
-        let (push, heard, reached) = find(&open, bar(17), aim, now);
-        assert_eq!((push, reached), (end, false));
+        let now = loudness(open.to_hear(bar(17))).unwrap();
+        let (push, heard, how) = find(&open, bar(17), aim, now);
+        assert_eq!((push, how), (end, Reach::CantReach));
         assert_eq!(heard_with(&mut open, bar(17), push), heard);
     }
 }

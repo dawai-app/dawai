@@ -11,6 +11,16 @@ const NEAR: f64 = 0.1; // LUFS
 /// How many tries it gets.
 const RENDERS: usize = 8;
 
+/// Whether the loudness was reached.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Reach {
+    Reached,
+    /// No push reaches it: the range ends before it, or it falls between two tenths.
+    CantReach,
+    /// The tries ran out first. It might be reachable.
+    NotFound,
+}
+
 /// What [`Render::find_push`] found.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Push {
@@ -18,7 +28,7 @@ pub enum Push {
     Found {
         push: f64,
         loudness: f64,
-        reached: bool,
+        how: Reach,
     },
     /// There's no loudness to start from, such as when it's silent.
     Nothing,
@@ -34,6 +44,9 @@ impl Render {
     /// until `done_by`, as far as it can tell from the last try. The song isn't changed.
     ///
     /// A push is rounded to 0.1 dB before it's tried, and stays in the setting's own range.
+    ///
+    /// Whoever calls this first refuses a limiter that's off, or whose push something moves: every try
+    /// would sound the same then, and the answer would mean nothing.
     pub fn find_push(
         &self,
         (limiter, setting): (Id, &str),
@@ -69,7 +82,8 @@ impl Render {
         let mut closest: Option<(f64, f64)> = None;
         let mut took = std::time::Duration::ZERO;
         while tried.len() < RENDERS {
-            let mut push = ((guess * 10.0).round() / 10.0).clamp(low, high);
+            // Adding 0 turns -0 into 0, so nobody is told "-0 dB".
+            let mut push = ((guess * 10.0).round() / 10.0).clamp(low, high) + 0.0;
             if tried.contains(&push) {
                 // There can still be some left between what's too quiet and what's too loud.
                 let left = below.zip(above).and_then(|(b, a)| middle(b, a));
@@ -125,11 +139,23 @@ impl Render {
                 guess = (below + above) / 2.0;
             }
         }
+        let known = match (below, above) {
+            // Two tenths next to each other, with the aim between them.
+            (Some(below), Some(above)) => above - below < 0.15,
+            (Some(_), None) => tried.contains(&high),
+            (None, _) => tried.contains(&low),
+        };
         Ok(match closest {
             Some((push, loudness)) => Push::Found {
                 push,
                 loudness,
-                reached: (loudness - aim).abs() <= NEAR,
+                how: if (loudness - aim).abs() <= NEAR {
+                    Reach::Reached
+                } else if known {
+                    Reach::CantReach
+                } else {
+                    Reach::NotFound
+                },
             },
             None => Push::Nothing,
         })
