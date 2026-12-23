@@ -6,17 +6,20 @@
 //!
 //! The song is only needed for a moment. The rest happens where the program renders, and whoever asked waits for it on a
 //! thread of its own.
-use crate::about::{few, in_order, info, inside, shown_name};
+use crate::about::{few, in_order, info, inside, shown_name, track_of};
+use crate::look::values::Reading;
 use crate::names::Names;
+use crate::places::Bars;
 use crate::{Call, Dawai, Later, Refusal};
 use asked::{Asked, written};
-use in_time::{Cut, Heard, Stopped};
+use in_time::{Among, Cut, Heard, Stopped};
 use silence::Why;
 use song::{Hold, Id, Kind, Records, Song, Value, note_name};
 use stage::Stage;
+use std::collections::HashSet;
 use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
-use time::Ticks;
+use time::{TICKS_PER_QUARTER, Ticks};
 
 mod asked;
 mod in_time;
@@ -125,11 +128,34 @@ fn some_bars(dawai: &mut dyn Dawai, asked: asked::Bars, called: Instant) -> Resu
     let map = stage::time_map(records);
     let second = |at: Ticks| map.seconds(at).0;
     let (one, last) = bars;
-    let ends = (one..=last.min(one + MOST_BARS)).filter_map(|bar| {
+    let ends = (one..=last.min(one + MOST_BARS - 1)).filter_map(|bar| {
         let end = names.bars().start_of(bar + 1)?;
         Some(second(end) - second(from))
     });
     let ends: Vec<f64> = ends.collect();
+    // Before a list of all its beats is made, which for millions of bars takes hundreds of megabytes.
+    if last - one >= MOST_BARS {
+        let some = written(one, one + 7);
+        return Err(Refusal::new(
+            "That's more than hear can do at once",
+            format!(
+                "Ask for fewer bars, such as \"{some}\". If that's still too much, the answer says how many fit"
+            ),
+        ));
+    }
+    let clashing = Clashing {
+        tracks: compared(records, &tracks),
+        from,
+        to,
+        bars: names.bars().clone(),
+        only_two: only_these && tracks.len() == 2,
+    };
+    let among = Among {
+        tracks: clashing.tracks.clone(),
+        map,
+        from,
+        to,
+    };
     let cut = Cut {
         start: from != Ticks(0),
         end: true,
@@ -140,11 +166,87 @@ fn some_bars(dawai: &mut dyn Dawai, asked: asked::Bars, called: Instant) -> Resu
         tracks,
         only_these,
     };
-    let measured = measured(dawai, to_hear, cut, called)?;
+    let measured = measured(dawai, to_hear, cut, Some(among), called)?;
     Ok(Box::new(move || {
         let heard = measured(&|fits| too_long(bars, &ends, fits))?;
-        Ok(reply(&first, &master, known, &heard, &not_loaded))
+        Ok(reply(
+            &first,
+            &master,
+            known,
+            &heard,
+            &clashing,
+            &not_loaded,
+        ))
     }))
+}
+
+/// Which of these tracks are compared for clashes, as places in the list. One that another of them goes into, by itself or
+/// through others, has that one's sound in it: a group, or a shared reverb. One that goes nowhere isn't heard.
+fn compared(records: &Records, tracks: &[Id]) -> Vec<usize> {
+    let reading = Reading::of(records);
+    let mut fed = HashSet::new();
+    for &track in tracks {
+        let (mut from, mut reached) = (vec![track], HashSet::new());
+        while let Some(at) = from.pop() {
+            for cable in reading.sound_from(at) {
+                let to = records.get(cable).and_then(|cable| cable.get("to")?.id());
+                let to = to.and_then(|to| track_of(records, to));
+                // Everything ends in Master, so it says nothing.
+                let Some(to) = to.filter(|to| *to != Id::MAIN && *to != track) else {
+                    continue;
+                };
+                if reached.insert(to) {
+                    from.push(to);
+                }
+            }
+        }
+        fed.extend(reached);
+    }
+    let compared = tracks.iter().enumerate();
+    let compared =
+        compared.filter(|(_, track)| !fed.contains(*track) && !records.goes_nowhere(**track));
+    compared.map(|(place, _)| place).collect()
+}
+
+/// What the words about clashes need, once the song has been let go.
+struct Clashing {
+    /// The tracks that are compared, as places among those listened to.
+    tracks: Vec<usize>,
+    from: Ticks,
+    to: Ticks,
+    bars: Bars,
+    /// Only two tracks were asked for, so there's no closer look to offer.
+    only_two: bool,
+}
+
+impl Clashing {
+    /// `17|3.5`, for a place counted in beats as `measure` gives them: 1 is `from`, and each is a quarter note, or what's
+    /// left of one before `to`.
+    fn place(&self, beat: f64) -> String {
+        let beat = beat - 1.0;
+        let quarter = |n: f64| (self.from.0 + n as i64 * TICKS_PER_QUARTER).min(self.to.0);
+        let (one, next) = (quarter(beat.floor()), quarter(beat.floor() + 1.0));
+        let part = (beat.fract() * (next - one) as f64).round() as i64;
+        self.bars.place(Ticks(one + part))
+    }
+
+    /// The lines about clashes, or nothing if there aren't two tracks to compare that can be heard.
+    fn says(&self, known: &[String], heard: &Heard) -> String {
+        let Some(found) = &heard.clashes else {
+            return String::new();
+        };
+        let is_heard = |place: &&usize| heard.numbers.get(**place + 1).is_some_and(|it| !it.silent);
+        if self.tracks.iter().filter(is_heard).count() < 2 {
+            return String::new();
+        }
+        let names: Vec<&str> = self.tracks.iter().map(|&at| known[at].as_str()).collect();
+        say::clashes(
+            &found.worst,
+            &names,
+            &|beat| self.place(beat),
+            self.only_two,
+        )
+    }
 }
 
 fn one_note(dawai: &mut dyn Dawai, asked: asked::Note, called: Instant) -> Result<Later, Refusal> {
@@ -183,7 +285,7 @@ fn one_note(dawai: &mut dyn Dawai, asked: asked::Note, called: Instant) -> Resul
         start: false,
         end: false,
     };
-    let measured = measured(dawai, to_hear, cut, called)?;
+    let measured = measured(dawai, to_hear, cut, None, called)?;
     Ok(Box::new(move || {
         let too_long = |_| {
             let wrong = "That note would take too long";
@@ -225,12 +327,13 @@ fn measured(
     dawai: &mut dyn Dawai,
     what: ToHear,
     cut: Cut,
+    among: Option<Among>,
     called: Instant,
 ) -> Result<Waits, Refusal> {
     let (tell, told) = channel();
     let listens: Listens = Box::new(move |sound| {
         let measured = match sound {
-            Ok(sound) => in_time::all(sound, cut, called, MOST),
+            Ok(sound) => in_time::all(sound, cut, among.as_ref(), called, MOST),
             Err(why) => Err(Stopped::CantPlay(why)),
         };
         let _ = tell.send(measured); // whoever asked can be gone
@@ -371,11 +474,14 @@ fn reply(
     master: &str,
     known: Vec<Track>,
     heard: &Heard,
+    clashing: &Clashing,
     not_loaded: &[String],
 ) -> String {
     let [together, each @ ..] = &heard.numbers[..] else {
         return first.into();
     };
+    let names: Vec<String> = known.iter().map(|track| track.name.clone()).collect();
+    let clashes = clashing.says(&names, heard);
     let tracks = known.into_iter().zip(each).zip(&heard.pitches);
     let tracks: Vec<say::Track> = tracks
         .map(|((track, numbers), pitches)| {
@@ -390,7 +496,7 @@ fn reply(
         })
         .collect();
     let after = say::broken(&heard.broken) + &say::missing(not_loaded);
-    say::reply(first, master, together, &tracks, &after)
+    say::reply(first, master, together, &tracks, &clashes, &after)
 }
 
 /// A better reason for silence than any that's in the song.
