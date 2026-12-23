@@ -65,7 +65,7 @@ Each try has a new helper. Try 3's first words are mine: #391 only says "a beat 
 
 | Try | Day | dawai built from | Commit of this folder | SKILL.md at | What changed since the last try, and why |
 |---|---|---|---|---|---|
-| 0, not started | | Waits for builder-30's next build, with the change to clip names. Not main | | cb4dd38 | The first one |
+| 0, ready, not started | | f049f78, on builder-30/104-undo. **Not main.** A debug build by builder-30, packed as `files-f049f78` | 9865092. The packed `start` and `dawai-tools` are the same there | cb4dd38 | The first one |
 | 0-final, not started | | The final build for the hand-over, from main | | As in main by then | **The build:** changes are heard while the music plays, because the owner's copy will have that. **The instructions:** they no longer say to press Play again, for the same reason. **The song plays,** so that the agent gets the replies about where a change lands. The person's words are the same. Three things change at once, so a difference between the two tries can't be put down to one of them |
 
 ## Does the try count?
@@ -132,6 +132,7 @@ It makes `calls.txt` and `outline.txt`, which can be read, `before.wav`, and `co
 - **Songs with more than one changed setting.** Rehearsed so far, all on 23 December 2026, with debug builds that aren't main:
   - 833d71d, which can only `look`: 15 calls, six of them refused, played again with the same replies. Four renders of the same song were the same file. The same day the whole round worked with helper-3: the file in, three calls, `copy-1` out, and the same three replies here.
   - c45b54d, with `look`, `edit` and `undo`, in First song: 10 calls, among them one change to the bass's cutoff and its undo, played again with the same replies. The render after the change was a different file, and the one after the undo was the same file as before. Notes, clips and new tracks haven't been tried.
+  - f049f78, the build for try 0, standing still: 13 calls, two of them refused, played again with the same replies. After the undo, the song in the "agent's" own dawai rendered to the same file as before the change. In that build "Main" still means the Master track, though First song has a section and a grid row called Main.
   - c45b54d again, standing still and playing: 7 calls each, one of them to a tool that doesn't exist. The song in the "agent's" own dawai and the replayed one rendered to the same files, after the change and after the undo. That build only says "It's heard the next time Play is pressed", so **a reply that names a bar hasn't been seen yet.** Try 0-final needs a rehearsal on the final build.
 - Compiling with `build`, and how big the program is.
 - That aaw keeps the sandbox, with dawai running in it, until the next message.
