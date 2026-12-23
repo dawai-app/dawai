@@ -241,9 +241,11 @@ pub fn ends(reading: &Reading, clip: Id) -> Option<Ticks> {
 
 /// One line for each change that isn't heard yet.
 pub fn waiting(reading: &Reading) -> Vec<String> {
-    let mut all: Vec<&Waiting> = reading.waiting.iter().collect();
-    all.retain(|one| !is_never_heard(reading, one));
     // Nothing waits in a song that has no room around it.
+    let mut all: Vec<&Waiting> = reading.waiting.iter().collect();
+    if let Some(room) = reading.room {
+        all.retain(|one| !room.stage.is_never_heard(one.number));
+    }
     let lines = reading.room.into_iter().flat_map(|room| {
         let some = all.iter().take(MOST_WAITING);
         some.map(|one| waits(room, reading, one))
@@ -258,20 +260,6 @@ pub fn waiting(reading: &Reading) -> Vec<String> {
         lines.push(format!("and {} more", all.len() - lines.len()));
     }
     lines
-}
-
-/// It has been undone, and that's heard no later than it would be itself. `undo` said so, and it's nothing to wait for.
-fn is_never_heard(reading: &Reading, one: &Waiting) -> bool {
-    let song = reading.room.map(|room| room.stage.song());
-    let Some(undo) = song.and_then(|song| song.undone_by(one.number)) else {
-        return false;
-    };
-    match reading.waiting.iter().find(|other| other.number == undo) {
-        None => true,
-        Some(undo) => undo
-            .lands
-            .is_some_and(|undo| one.lands.is_none_or(|own| undo.running <= own.running)),
-    }
 }
 
 /// `#415 Juniper: a darker bass, at 33|1, in 1.97 s`

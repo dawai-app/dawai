@@ -680,6 +680,105 @@ fn an_agent_that_cancels_a_persons_edit_brings_nothing_forward() {
     assert_eq!(line.needs, [stops.number]);
 }
 
+/// Everything in the list: whether the edit itself is never heard, and whether nothing comes of the line.
+fn hears(t: &Tried) -> Vec<(u64, bool, bool)> {
+    let all = t.stage.waiting().into_iter().map(|line| line.number);
+    let each = all.map(|number| {
+        let stage = &t.stage;
+        let (never, nothing) = (stage.is_never_heard(number), stage.comes_to_nothing(number));
+        (number, never, nothing)
+    });
+    let mut each: Vec<_> = each.collect();
+    each.sort();
+    each
+}
+
+#[test]
+fn an_edit_undone_in_time_is_never_heard_and_nothing_comes_of_the_undo() {
+    let mut t = tried();
+    t.stage.play_to(100);
+    let edit = t.turn(-3.0, agent(When::AtBar(5))).number;
+    assert_eq!(hears(&t), [(edit, false, false)]);
+    // Undone later than it lands, it's heard until then.
+    let undo = |t: &mut Tried, number, bar| {
+        let undone = t.stage.undo(number, agent(When::AtBar(bar)));
+        undone.unwrap().number
+    };
+    let late = undo(&mut t, edit, 7);
+    let both = [(edit, false, false), (late, false, false)];
+    assert_eq!(hears(&t), both);
+    // Brought back: nothing comes of the first undo, and the one that brings the edit back is still to come.
+    let back = undo(&mut t, late, 5);
+    let all = [
+        (edit, false, false),
+        (late, true, true),
+        (back, false, false),
+    ];
+    assert_eq!(hears(&t), all);
+    // Undone once more, on the very bar it's for, there's nothing left to hear.
+    let again = undo(&mut t, back, 5);
+    let all = [
+        (edit, true, true),
+        (late, false, true),
+        (back, true, true),
+        (again, false, true),
+    ];
+    assert_eq!(hears(&t), all);
+    t.stage.play_to(7 * SAMPLES);
+    assert_eq!(
+        (t.stage.waiting(), t.sounding()),
+        (vec![], Some(0.0.into()))
+    );
+}
+
+#[test]
+fn an_undo_of_something_that_has_been_heard_is_heard() {
+    let mut t = tried();
+    t.stage.play_to(100);
+    let group = |when| Ask {
+        group: Some("both".into()),
+        ..agent(when)
+    };
+    let first = t.turn(-3.0, group(When::Bar)).number;
+    let steps = vec![Step::set(t.notes[0], "vel", 120i64)];
+    let second = t.stage.edit(steps, group(When::AtBar(6)));
+    let second = second.unwrap().unwrap().number;
+    t.stage.play_to(SAMPLES + 100);
+    // It takes back both, and only the second is still waiting.
+    let undo = t.stage.undo(second, agent(When::Bar)).unwrap().number;
+    assert_eq!(t.stage.song().change(undo).unwrap().undoes.len(), 2);
+    assert!(!t.stage.is_never_heard(first), "it has been");
+    assert_eq!(hears(&t), [(second, true, true), (undo, false, false)]);
+}
+
+#[test]
+fn an_edit_that_waits_for_a_recording_may_be_heard_before_it_is_undone() {
+    let mut t = tried();
+    let tape = t.stage.make_steps(|song| song.new_id(Kind::Node));
+    let fields = [
+        ("in", t.track.into()),
+        ("is", "tape".into()),
+        ("name", "Tape".into()),
+        ("on", true.into()),
+    ];
+    let made = t.stage.edit(vec![Step::make(tape, fields)], person());
+    made.unwrap();
+    t.stage.play_to(100);
+    let (kick, make) = sample(&mut t, "kick.wav");
+    let steps = vec![make, Step::set(tape, "set.reel", kick)];
+    let edit = t.stage.edit(steps, agent(When::Bar));
+    let edit = edit.unwrap().unwrap().number;
+    t.stage.play_to(SAMPLES + 100);
+    let undo = t.stage.undo(edit, agent(When::AtBar(9))).unwrap().number;
+    let both = [(edit, false, false), (undo, false, false)];
+    assert_eq!(hears(&t), both);
+    // And so it is: the recording is there long before bar 9.
+    t.stage.loaded(&["kick.wav"]);
+    assert_eq!(hears(&t), both);
+    let landed = t.stage.play_to(2 * SAMPLES + 100);
+    assert_eq!(landed[0].edits, [edit]);
+}
+
 #[test]
 fn an_edit_waits_for_the_copy_it_was_made_on() {
     let mut t = tried();
