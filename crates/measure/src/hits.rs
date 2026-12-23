@@ -80,7 +80,8 @@ pub fn hits(rate: u32, sound: &[[f32; 2]], clear: f64) -> Result<Vec<Hit>, Unusa
     }
     let windows = Windows::new(rate, sound);
     let mut begins: Vec<Begin> = Vec::new();
-    for top in tops(&windows.jumps(), clear) {
+    let tops: Vec<usize> = tops(&windows.jumps(), clear).collect();
+    for &top in &tops {
         // The hit is somewhere in the window, or a little before it if it's a low one.
         let end = (top + 1) * PIECES_IN_STEP;
         let near = frame_of(end.saturating_sub(60), rate)..frame_of(end + 2, rate);
@@ -89,7 +90,17 @@ pub fn hits(rate: u32, sound: &[[f32; 2]], clear: f64) -> Result<Vec<Hit>, Unusa
     begins.sort_by_key(|begin| begin.frame);
     begins
         .dedup_by(|next, kept| ((next.frame - kept.frame) as u64) * 1_000 < APART_MS * rate as u64);
-    let kept = windows.without_swells(begins);
+    let mut kept = windows.without_swells(begins);
+    // A kick can hide behind the hat just before it, or under a chord: its highs hardly show there.
+    let close = APART_MS as usize * rate as usize / 1_000;
+    for top in tops {
+        let near = windows.loudest_after(top, rate);
+        let found = begins_from(rate, sound, near, loudest, &[LOW_HZ]);
+        let new = found.filter(|begin| windows.arrives(begin.frame));
+        let alone = |begin: &Begin| kept.iter().all(|k| k.frame.abs_diff(begin.frame) >= close);
+        kept.extend(new.filter(alone));
+    }
+    kept.sort_by_key(|begin| begin.frame);
 
     let added: Vec<f64> = kept.iter().map(|b| windows.added(b.frame)).collect();
     let most = added.iter().copied().fold(0.0, f64::max);
@@ -134,6 +145,8 @@ const NEARLY: f64 = 0.7;
 /// only in its highs. Whichever rises more counts. Lows are left out because each of their waves
 /// goes up and down.
 const FROM_HZ: [f64; 2] = [800.0, 5_000.0];
+/// Only for a sound that's suddenly much louder though no hit was found there: a kick's lows count too.
+const LOW_HZ: f64 = 100.0;
 
 /// The first frame of a piece.
 fn frame_of(piece: usize, rate: u32) -> usize {
@@ -164,6 +177,17 @@ pub(crate) fn begins_near(
     near: Range<usize>,
     loudest: f32,
 ) -> Option<Begin> {
+    begins_from(rate, sound, near, loudest, &FROM_HZ)
+}
+
+/// The same, looking only from these frequencies up.
+fn begins_from(
+    rate: u32,
+    sound: &[[f32; 2]],
+    near: Range<usize>,
+    loudest: f32,
+    looks: &[f64],
+) -> Option<Begin> {
     let near = piece_from(near.start, rate)..piece_from(near.end, rate);
     // Some more than is compared, so the filters have settled.
     let first = near.start.saturating_sub(BACK + 16);
@@ -176,7 +200,7 @@ pub(crate) fn begins_near(
     let goes_on = early && already_sounding(rate, sound);
 
     let mut best: Option<(f64, Begin)> = None;
-    for hz in FROM_HZ {
+    for &hz in looks {
         let energy = pieces(rate, sound, first..last, hz);
         let settled = if goes_on {
             // A shorter sound is taken for what its last quarter is.
@@ -304,6 +328,10 @@ const SOON: f64 = 0.06;
 /// How many dB a band has to rise before it counts, and the most that one band can count for.
 const COUNTS_FROM: f64 = 1.5;
 const COUNTS_TO: f64 = 12.0;
+/// How many times as much energy a sound that arrives has as what was there before it, 8 dB, and how
+/// much more it may still grow, 2 dB. What swells in goes on growing.
+const ARRIVES: f64 = 6.3;
+const GROWS: f64 = 1.6;
 /// A hit is the highest of the windows this near on both sides: 25 ms.
 const WINDOWS_NEAR: usize = 5;
 
@@ -357,6 +385,11 @@ impl Windows {
         }
     }
 
+    /// Below this there's nothing to hear, next to the loudest window.
+    fn floor(&self) -> f64 {
+        self.all.iter().copied().fold(0.0, f64::max) * FLOOR
+    }
+
     /// The most one band had in the 40 ms up to a window, not counting that one.
     fn before(&self, window: usize, band: usize) -> f64 {
         let known = &self.energy[window.saturating_sub(WINDOWS_BACK)..window];
@@ -371,7 +404,7 @@ impl Windows {
 
     /// How many dB each window is above the 40 ms before it, on average over the bands.
     fn jumps(&self) -> Vec<f64> {
-        let floor = self.all.iter().copied().fold(0.0, f64::max) * FLOOR;
+        let floor = self.floor();
         let bands = self.earlier.len();
         let jump = |at: usize| {
             let ahead = &self.energy[at..self.energy.len().min(at + WINDOWS_AHEAD + 1)];
@@ -413,6 +446,26 @@ impl Windows {
         }
         kept.reverse();
         kept
+    }
+
+    /// The frames in which the loudest sound of the 30 ms from a window on may begin.
+    fn loudest_after(&self, window: usize, rate: u32) -> Range<usize> {
+        let ahead = &self.all[window..self.all.len().min(window + 7)];
+        let most = ahead.iter().copied().fold(0.0, f64::max);
+        // Its first window with half of that has 10 ms of it or more.
+        let half = ahead.iter().take_while(|&&all| all < 0.5 * most).count();
+        let end = (window + half + 1) * PIECES_IN_STEP;
+        frame_of(end.saturating_sub(40), rate)..frame_of(end, rate)
+    }
+
+    /// Whether it's suddenly much louder from here on than in the 40 ms before, and hardly grows after.
+    fn arrives(&self, frame: usize) -> bool {
+        // The first window that has nothing from before it, and those that end by then.
+        let first = (self.nearest(frame) + 4).min(self.all.len() - 1);
+        let most = |windows: &[f64]| windows.iter().copied().fold(self.floor(), f64::max);
+        let before = most(&self.all[first.saturating_sub(12)..first.saturating_sub(4)]);
+        let after = most(&self.all[first..self.all.len().min(first + 17)]);
+        self.all[first] > ARRIVES * before && after < GROWS * self.all[first]
     }
 
     /// How much energy a hit adds: what each band has more in the 25 ms after it than before it.
