@@ -51,7 +51,7 @@ An octave up needs care: the higher note also matches at twice its own wave. Tak
 - **Ask for equal parts,** such as `"8 equal"`. That's right for a line in even notes, and it's the best answer for most.
 - **See that notes are missing:** the reply says how many hits were found and where.
 - **Record it with short gaps:** make the notes a little shorter before recording them. Most are then found: in 240 notes of one saw with 80 ms between them, one was missed.
-- **Give the places by hand** only if #403 takes a list of places. plan/tools.md says a list setting takes the whole list, but #403 doesn't have it yet.
+- **Give the places by hand** (#403, its first pull request): `{"set": {"chop.slices": [0, 0.75, 1.5]}}`. For a line the agent recorded itself this is the best way, because it knows where each note begins.
 
 **Its own tests:** a few lines of each kind in quick, and all of them in a twin with `in_full` in its name, as checks/AGENTS.md says. One test for each sound that must have no extra hits.
 
