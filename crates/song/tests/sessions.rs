@@ -65,11 +65,15 @@ fn undo_returns_exactly_what_was_there() {
             "undone one of a group",
             "undo refused: changed",
             "undo refused: gone",
+            "undo refused: what it needs is gone",
             "undo refused: added to",
             "undo refused: done",
         ] {
             assert!(total.contains_key(what), "no session had: {what}");
         }
+        // Too rare to ask of a few hundred.
+        let rare = "undo refused: it wouldn't be valid";
+        assert!(end - first < 10_000 || total.contains_key(rare), "{rare}");
     }
 }
 
@@ -336,6 +340,12 @@ impl Session {
                         assert!(undone.is_empty(), "{refusal}");
                         "done"
                     }
+                    Why::GoneSince if refusal.field.is_some() => {
+                        self.needs_what_is_gone(&refusal, &undone);
+                        let must = in_the_way.values().any(|must| *must);
+                        assert!(!must, "{refusal}, but really {in_the_way:?}");
+                        "what it needs is gone"
+                    }
                     Why::ChangedSince | Why::GoneSince | Why::AddedToSince => {
                         assert!(!refusal.causes.is_empty());
                         for cause in &refusal.causes {
@@ -353,6 +363,14 @@ impl Session {
                     _ => {
                         let must: Vec<_> = in_the_way.iter().filter(|(_, m)| **m).collect();
                         assert!(must.is_empty(), "{refusal}, but really {must:?}");
+                        // Going there some other way is refused too, and for the same reason.
+                        let mut copy = self.song.records().clone();
+                        let facts = self.facts_to(&self.without(&undone));
+                        let really = copy.apply(facts).expect_err("it was refused for nothing");
+                        assert_eq!(really.why, refusal.why, "{refusal}, but really {really}");
+                        assert_ne!(really.wrong, "it isn't as this change expects");
+                        // That would have to say who removed it.
+                        assert_ne!(refusal.why, Why::NotThere, "{refusal}");
                         "it wouldn't be valid"
                     }
                 };
@@ -487,6 +505,87 @@ impl Session {
             }
         }
         song
+    }
+
+    /// What to do to the song now to make it this, worked out without looking at any change.
+    fn facts_to(&self, wanted: &BTreeMap<Id, BTreeMap<String, Value>>) -> Vec<Fact> {
+        let now = self.song.records();
+        let gone = now.iter().filter(|(id, _)| !wanted.contains_key(id));
+        let mut facts: Vec<_> = gone.map(|(id, r)| Fact::Gone(id, r.clone())).collect();
+        let known = self.states.iter().flat_map(|s| s.iter());
+        let known =
+            known.flat_map(|(_, r)| r.fields().map(|(field, _)| (field.to_string(), field)));
+        let known: BTreeMap<String, Field> = known.collect();
+        for (id, wanted) in wanted {
+            // Something that isn't there is made as it last was, and then changed.
+            let last = self.states.iter().rev().find_map(|s| s.get(*id)).unwrap();
+            if now.get(*id).is_none() {
+                facts.push(Fact::Made(*id, last.clone()));
+            }
+            let last = fields(last);
+            let names: BTreeSet<_> = last.keys().chain(wanted.keys()).collect();
+            for name in names {
+                let (was, now) = (last.get(name).cloned(), wanted.get(name).cloned());
+                if was != now {
+                    let (id, field) = (*id, known[name]);
+                    facts.push(Fact::Set {
+                        id,
+                        field,
+                        was,
+                        now,
+                    });
+                }
+            }
+        }
+        facts
+    }
+
+    /// The causes are exactly the things this undo would name that aren't there, each with its name
+    /// and the change that removed it.
+    fn needs_what_is_gone(&self, refusal: &Refusal, undone: &BTreeSet<u64>) {
+        let counts = self.counts();
+        let after = self.without(undone);
+        let named = after
+            .values()
+            .flat_map(|r| r.values())
+            .filter_map(Value::id);
+        let missing: BTreeSet<Id> = named.filter(|id| !after.contains_key(id)).collect();
+        assert_eq!(refusal.causes_in_all as usize, missing.len(), "{refusal}");
+        let listed: BTreeSet<Id> = refusal.causes.iter().filter_map(|c| c.id).collect();
+        assert_eq!(listed.len(), refusal.causes.len());
+        assert!(listed.is_subset(&missing), "{refusal}");
+        for cause in &refusal.causes {
+            let id = cause.id.unwrap();
+            // It was still there when this was done, because this stopped naming it.
+            let stopped = undone.iter().find(|n| {
+                let mut facts = self.song.change(**n).unwrap().facts.iter();
+                facts.any(|fact| match fact {
+                    Fact::Set { was, .. } => was.as_ref().and_then(Value::id) == Some(id),
+                    Fact::Gone(_, record) => record.fields().any(|(_, v)| v.id() == Some(id)),
+                    Fact::Made(..) => false,
+                })
+            });
+            let old = *stopped.unwrap();
+            // Only one change since then removed it and still counts, besides undos of undos.
+            let removed = self.song.since(old).filter(|c| {
+                let mut facts = c.facts.iter();
+                counts[c.number as usize]
+                    && facts.any(|fact| matches!(fact, Fact::Gone(gone, _) if *gone == id))
+                    && (c.undoes.is_empty() || c.undoes.iter().any(|n| *n < old))
+            });
+            let removed: Vec<u64> = removed.map(|c| c.number).collect();
+            assert_eq!(removed, [cause.change.unwrap()], "{refusal}");
+            let by = &self.song.change(removed[0]).unwrap().by;
+            assert_eq!(cause.who.as_ref(), Some(&by.who));
+            // As it was when it went: the same edit may have renamed it first.
+            let mut facts = self.song.change(removed[0]).unwrap().facts.iter();
+            let name = facts.find_map(|fact| match fact {
+                Fact::Gone(gone, record) if *gone == id => Some(record.get("name")),
+                _ => None,
+            });
+            let name = name.unwrap().and_then(Value::text);
+            assert_eq!(cause.name.as_deref(), name);
+        }
     }
 
     fn is_exactly(&self, expected: &BTreeMap<Id, BTreeMap<String, Value>>) {

@@ -648,3 +648,47 @@ fn a_send_that_feeds_a_send_goes_too() {
     song.undo(removed, by("anna")).unwrap();
     assert!(before == *song.records());
 }
+
+#[test]
+fn an_undo_that_needs_something_gone_says_who_removed_it() {
+    let mut song = song();
+    let clip = song.edit(vec![Step::Remove("c4".parse().unwrap())], by("anna"));
+    let clip = clip.unwrap().unwrap();
+    let track = song.edit(vec![Step::Remove("t3".parse().unwrap())], by("bob"));
+    let track = track.unwrap().unwrap();
+    let refusal = song.undo(clip, by("anna")).unwrap_err();
+    assert_eq!(
+        refusal.to_string(),
+        r#"c4.in: change 3 has removed the track "Bass" (t3) since. Undo change 3 first."#
+    );
+    assert_eq!(refusal.why, Why::GoneSince);
+    let cause = Cause {
+        id: Some("t3".parse().unwrap()),
+        name: Some("Bass".into()),
+        change: Some(track),
+        who: Some(Who::new("bob")),
+    };
+    assert_eq!(refusal.causes, [cause]);
+    // What it says to do works.
+    song.undo(track, by("bob")).unwrap();
+    song.undo(clip, by("anna")).unwrap();
+    assert!(song.records().get("x5".parse().unwrap()).is_some());
+}
+
+#[test]
+fn undoing_a_move_needs_where_it_was() {
+    let mut song = song();
+    let pads = song.new_id(Kind::Track);
+    let steps = vec![make(pads, "name=Pads colour=2 order=2.0")];
+    song.edit(steps, by("anna")).unwrap();
+    let moved = song.edit(vec![set("c4", "in", "t7")], by("anna"));
+    let moved = moved.unwrap().unwrap();
+    song.edit(vec![Step::Remove("t3".parse().unwrap())], by("bob"))
+        .unwrap();
+    let refusal = song.undo(moved, by("anna")).unwrap_err();
+    assert_eq!(
+        refusal.to_string(),
+        r#"c4.in: change 4 has removed the track "Bass" (t3) since. Undo change 4 first."#
+    );
+    assert_eq!(refusal.causes[0].who, Some(Who::new("bob")));
+}

@@ -183,7 +183,7 @@ impl History {
                 };
                 clashes.extend(undoing.clash(draft.records, place, fact));
                 undoing.step_back(fact, logged.links[n].before);
-                facts.push(fact);
+                facts.push((place, fact));
             }
             undoes.push(*number);
         }
@@ -197,10 +197,11 @@ impl History {
             return Err(refusal.caused_by(vec![cause]));
         }
         self.refuse(draft.records, clashes)?;
-        for fact in facts {
-            draft.put(fact.clone().reversed())?;
+        for (_, fact) in &facts {
+            draft.put((*fact).clone().reversed())?;
         }
         self.refuse(draft.records, undoing.left_behind(draft))?;
+        self.refuse(draft.records, undoing.needs(draft.records, &facts))?;
         Ok(undoes)
     }
 
@@ -211,6 +212,13 @@ impl History {
         };
         let change = first.change;
         let did = match first.why {
+            Why::GoneSince if first.cause != first.id => {
+                let (id, kind) = (first.cause, first.cause.kind());
+                match self.cause(records, Some(id), change).name {
+                    Some(name) if !name.is_empty() => format!("removed the {kind} {name:?} ({id})"),
+                    _ => format!("removed the {kind} {id}"),
+                }
+            }
             Why::GoneSince => "removed it".into(),
             Why::AddedToSince => format!("made {} use it", first.cause),
             _ => "changed it".to_string(),
@@ -258,7 +266,7 @@ struct Clash {
     /// What the undo would have changed.
     id: Id,
     field: Option<Field>,
-    /// What was changed since, or what has come to use it.
+    /// What was changed since, what has come to use it, or what it needs that's gone.
     cause: Id,
     change: u64,
 }
@@ -382,6 +390,35 @@ impl Undoing<'_> {
             }
         };
         self.newest.insert((fact.id(), field), before);
+    }
+
+    /// What this would bring back can name something that was there then and has been removed since,
+    /// such as the track a clip was in.
+    fn needs(&self, records: &Records, undone: &[(Place, &Fact)]) -> Vec<Clash> {
+        let mut all = vec![];
+        for (place, fact) in undone {
+            let id = fact.id();
+            let back: Vec<(Field, &Value)> = match fact {
+                Fact::Set { field, was, .. } => was.iter().map(|was| (*field, was)).collect(),
+                Fact::Gone(_, record) => record.fields().collect(),
+                Fact::Made(..) => continue,
+            };
+            for (field, value) in back {
+                let gone = value.id().filter(|named| records.get(*named).is_none());
+                // An older change in the same group may have put something else there.
+                let stays = records.get(id).and_then(|r| r.at(field)) == Some(value);
+                if let Some(cause) = gone.filter(|_| stays) {
+                    all.push(Clash {
+                        why: Why::GoneSince,
+                        id,
+                        field: Some(field),
+                        cause,
+                        change: self.counts(cause, None, *place).change,
+                    });
+                }
+            }
+        }
+        all
     }
 
     /// Undoing "made a track" takes only the track. Anything put in it or cabled to it since would

@@ -30,7 +30,7 @@ pub enum Why {
     InUse,
     /// Someone has changed the same thing since.
     ChangedSince,
-    /// Someone has removed it since.
+    /// Someone has removed it since, or something it needs.
     GoneSince,
     /// Someone has put something in it, or used it, since it was made.
     AddedToSince,
