@@ -101,7 +101,7 @@ These words are architect-5's. **What agents read says "feeds back" and never "l
 | It was opened | `It no longer feeds back.` Only if the reply can tell easily. Otherwise leave it out |
 | `look` | The sound's way, with `back to Delay` at its end |
 
-While the Delay on the way is off, the reply doesn't say that the sound feeds back, because it doesn't.
+While the Delay on the way is off, the reply doesn't say that the sound feeds back, because it doesn't. When someone connects the way round then, and it's easy to tell, it says `Delay is off, so it doesn't feed back yet.` after `Connected …`.
 
 **The instructions for agents** get one point, in the part on movement. It goes into `skills/drafts/dawai-later.md` first, and into the instructions with the pull request that makes it true, with epic-lead-6's yes. **Tell architect-5 when you begin:** they check the words against the code.
 
