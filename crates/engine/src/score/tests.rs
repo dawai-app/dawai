@@ -1,5 +1,5 @@
 use super::*;
-use crate::place::{Course, Start};
+use crate::place::{Both, Course, Place, Start};
 use kit::BLOCK;
 use time::{SignatureChange, TempoChange};
 
@@ -91,6 +91,21 @@ fn written(patterns: &[Pattern], from: i64, to: i64) -> Vec<(i64, Who, i64)> {
     all
 }
 
+/// What happens in a block with one plan alone.
+fn play(score: &Score, place: &Place, time: &TimeMap, take: impl FnMut(Event)) {
+    let scores = Scores {
+        was: None,
+        now: score,
+        before: None,
+        afresh: false,
+    };
+    let time = Both {
+        was: time,
+        now: time,
+    };
+    scores.block(&place.all_new(), time, RATE, take);
+}
+
 #[test]
 fn every_note_begins_once_each_time_round_and_in_its_place() {
     let mut r = Random(0);
@@ -120,7 +135,8 @@ fn every_note_begins_once_each_time_round_and_in_its_place() {
         for block in 0..6_000 {
             let first = block * BLOCK as i64;
             let place = course.block(first, &time);
-            score.block(&place, &time, RATE, |event| match event {
+            play(&score, &place, &time, |event| match event {
+                Event::Turns(_) | Event::Afresh(_) => unreachable!("there is only one plan"),
                 Event::Back(at) => backs.push(first + at as i64),
                 Event::Begins(b) => {
                     assert!(b.sample < BLOCK);
@@ -217,9 +233,9 @@ fn a_note_is_known_by_the_running_tick_it_was_written_on() {
     let mut known = vec![];
     for block in 0..400 {
         let place = course.block(block * BLOCK as i64, &time);
-        score.block(&place, &time, RATE, |event| {
+        play(&score, &place, &time, |event| {
             if let Event::Begins(b) = event {
-                known.push((b.note.key, b.written.0));
+                known.push((b.note.key, b.written.at.0));
             }
         });
     }
