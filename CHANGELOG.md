@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-23
 
+- A real song now makes sound in the engine: tracks, clips, curves, sends and macros play as they are written. Nobody has listened to it yet. ([#340](https://github.com/dawai-app/dawai/pull/340))
 - For building dawai: the engine can now play a setting's curve as a loop that goes round with the clip, with nothing for a person to hear yet. ([#332](https://github.com/dawai-app/dawai/pull/332))
 - There is a draft of the mixer showing levels that something else moves, levels held by hand, and levels before meters exist. It isn't part of the app yet. ([#314](https://github.com/dawai-app/dawai/pull/314))
 - When playback starts partway through a held note, the note now carries on from where it would be, instead of starting again from its beginning. ([#323](https://github.com/dawai-app/dawai/pull/323))
