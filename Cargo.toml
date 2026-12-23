@@ -10,3 +10,7 @@ edition = "2024"
 opt-level = 1
 [profile.dev.package.nodes]
 opt-level = 1
+
+# The tests measure minutes of sound, which takes over 30 s when this isn't optimised.
+[profile.dev.package.ebur128]
+opt-level = 3
