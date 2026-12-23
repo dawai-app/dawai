@@ -8,7 +8,7 @@ import { STATES } from "./state.ts";
 const folder = process.argv[2] ?? "/tmp/mixing";
 const server = await createServer({ configFile: fileURLToPath(new URL("./vite.config.ts", import.meta.url)), logLevel: "error" });
 await server.listen();
-const browser = await chromium.launch(), open: Record<string, string> = { loop: "Bass", deleted: "Bass", nowhere: "Dust", mixer: "Chords", early: "Perc", full: "Pad" };
+const browser = await chromium.launch(), open: Record<string, string> = { loop: "Bass", deleted: "Bass", nowhere: "Dust", mixer: "Chords", early: "Perc", moved: "Bass", full: "Pad" };
 const left = Object.keys(STATES);
 
 async function look() {
