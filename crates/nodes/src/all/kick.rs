@@ -99,6 +99,9 @@ impl<const V: usize> Node<V> for State<V> {
         for v in 0..V {
             io.finished.0[v] = self.done[v] == 1.0;
         }
+        // Every hit ends by itself, so a Notes box that plays to the end of the sound plays all of it, however short the
+        // note is.
+        io.will_finish = Which::ALL;
     }
 
     fn clear(&mut self, which: Which<V>) {
@@ -172,6 +175,7 @@ fn it_is_silent_when_tail_says_without_a_click() {
                 (end - BLOCK..=end).contains(&finished),
                 "{finished}, not {end}"
             );
+            assert!(heard.will_finish, "it didn't say it would finish");
         }
     }
 }
