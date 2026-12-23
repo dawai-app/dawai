@@ -146,6 +146,7 @@ try:
     edit("REFUSAL: two clips on one track can't overlap", {"add": "clip", "to": track, "name": "Too close", "at": later, "loop": "1 bar", "for": "2 bars", "notes": "1|1 C5 1"}, refused=True)
 
     level = lambda db: {"set": {"bass.level": f"{db} dB"}}
+    call("The second agent looks at the bass before it changes it", "look", {"me": two, "at": ["bass"]})
     edit("The second agent turns the bass down", level(-14), me=two)
     edit("REFUSAL: someone else changed the same thing. It shows how it is now", level(-6), refused=True, has=(two, "-14"))
     edit("The same edit again is taken, and replaces theirs", level(-6))
