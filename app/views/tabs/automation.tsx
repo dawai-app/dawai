@@ -15,7 +15,7 @@ function Automation({ track, line, at }: { track: Track } & Along) {
   if (!a) return <div className="lane"><p className="none inside">Nothing is automated yet. Turn a knob while recording moves, or draw here.</p></div>;
   return (
     <div className="lane">
-      <Drawing label={`${a.name} automation, ${a.points.length} points`} draw={(c, w, h) => {
+      <Drawing label={`${a.name} automation, ${a.points.length} points`} moves={() => [at(), ...line.moves()]} draw={(c, w, h) => {
         const x = (b: number) => line.x(b), y = (v: number) => 8 + (1 - v) * (h - 16);
         drawGrid(c, { x: 0, y: 0, w, h }, line.view, line.bars());
         drawLine(c, a.points.map(([b, v]) => ({ x: x(b), y: y(v) })), { paint, floor: h });

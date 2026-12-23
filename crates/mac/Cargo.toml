@@ -1,3 +1,15 @@
 [package]
 name = "mac"
 edition.workspace = true
+
+[dependencies]
+engine = { path = "../engine" }
+kit = { path = "../kit" }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+coreaudio-rs = "0.14.2"
+objc2-core-audio = { version = "0.3.2", default-features = false, features = ["std", "AudioHardware", "AudioHardwareDeprecated"] }
+
+[dev-dependencies]
+nodes = { path = "../nodes" }
+time = { path = "../time" }

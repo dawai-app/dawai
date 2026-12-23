@@ -1,4 +1,62 @@
-#!/bin/sh
-# affects: crates/**, Cargo.toml, Cargo.lock, checks/quick/rust-test
-# Every Rust test passes.
-exec cargo test --quiet --locked --workspace "$@"
+#!/usr/bin/env python3
+# affects: crates/**, Cargo.toml, Cargo.lock, .cargo/**, rust-toolchain*, plan/node-files.md, checks/only/*, checks/parts.json, checks/quick/rust-test
+"""Every Rust test passes.
+
+In `./check quick`, only the tests that the change can reach: those of the crates it changes, and of every crate that uses
+one of them, in its tests too. Everything is still built as for all tests, because asking cargo for some crates can give
+outside packages other features, and build them again.
+"""
+import fnmatch, json, os, subprocess, sys, tempfile
+from pathlib import Path
+
+
+def reached(changed):
+    """The crates whose tests the changed files can reach. None is all of them."""
+    read = subprocess.run(["cargo", "metadata", "--no-deps", "--offline", "--locked", "--format-version", "1"], stdout=subprocess.PIPE, text=True)
+    if read.returncode:
+        return None
+    packages = json.loads(read.stdout)["packages"]
+    folders = {os.path.relpath(Path(p["manifest_path"]).parent): p["name"] for p in packages}
+    # What a crate reads outside its own folder. checks/full/rust-reads finds any that aren't said there.
+    readers = {}
+    for name, rule in json.loads(Path("checks/parts.json").read_text())["crates"].items():
+        for file in rule.get("reads", []):
+            readers.setdefault(file, set()).add(name)
+    ours = [pattern.strip() for pattern in Path(__file__).read_text().split("\n")[1].split("affects:", 1)[1].split(",")]
+    found = set()
+    for file in changed:
+        if not any(fnmatch.fnmatch(file, pattern) for pattern in ours):
+            continue  # such as the app's
+        inside = [name for folder, name in folders.items() if file.startswith(folder + "/")]
+        reading = readers.get(file, set())
+        # A Cargo.toml can change what outside packages are built with.
+        if len(inside) > 1 or file.endswith("/Cargo.toml") or not (inside or reading):
+            return None
+        found.update(inside, reading)
+    if not found:
+        return None
+    while True:
+        more = {p["name"] for p in packages for d in p["dependencies"] if d.get("path") and folders.get(os.path.relpath(d["path"])) in found} - found
+        if not more:
+            return found
+        found |= more
+
+
+command = ["cargo", "test", "--quiet", "--locked", "--workspace", *sys.argv[1:]]
+known = os.environ.get("CHANGED_FILES")  # ./check quick says which, when it knows
+only = reached(known.split("\n")) if known and not sys.argv[1:] else None
+if only is None:
+    os.execvp(command[0], command)
+
+with tempfile.TemporaryDirectory() as folder:
+    ran = Path(folder, "ran")
+    ran.touch()
+    here = Path("checks/only").absolute()
+    runner = f"target.'cfg(all())'.runner=[{json.dumps(str(here / 'run'))}]"
+    tests = subprocess.run([*command, "--config", runner], env={**os.environ, "ONLY": " ".join(sorted(only)), "RAN": str(ran), "RUSTDOC": str(here / "rustdoc")})
+    missed = only - set(ran.read_text().split())
+if tests.returncode:
+    sys.exit(tests.returncode)
+if missed:
+    sys.exit(f"The tests of {', '.join(sorted(missed))} didn't run.")
+print(f"Note: tested only {', '.join(sorted(only))}: the crates this change can reach. ./check full tests all.")
