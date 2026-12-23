@@ -1,7 +1,7 @@
 //! Lets agents in, and does for the tools what they need of the song.
 use crate::folder::Folder;
 use crate::{OpenSong, Owner, RATE, Rendering, What, YOU};
-use song::{Id, Song, Step, Who};
+use song::{Id, Records, Song, Step, Who};
 use stage::{Ask, Asked, Refused, Stage};
 use std::io;
 use std::net::TcpListener;
@@ -201,6 +201,14 @@ impl Sound for Rendering {
 
     fn still_sounding(&self) -> bool {
         self.still_sounding()
+    }
+
+    fn broken(&mut self) -> Vec<Id> {
+        self.off().iter().map(|off| off.node).collect()
+    }
+
+    fn song(&self) -> &Records {
+        self.song()
     }
 
     fn pitches(&self) -> Vec<Vec<i64>> {

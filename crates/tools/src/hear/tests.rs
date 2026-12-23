@@ -16,6 +16,8 @@ struct Pretend {
     /// It forgets to answer, as after a fault.
     is_broken: bool,
     is_loaded: bool,
+    /// These go wrong while it plays.
+    broken: Vec<Id>,
 }
 
 struct Tone {
@@ -23,6 +25,8 @@ struct Tone {
     pitches: Vec<Vec<i64>>,
     silent: Vec<usize>,
     pieces: Vec<Vec<[f32; 2]>>,
+    broken: Vec<Id>,
+    song: Records,
 }
 
 const LONG: usize = 24_000;
@@ -52,6 +56,12 @@ impl Sound for Tone {
     }
     fn still_sounding(&self) -> bool {
         false
+    }
+    fn broken(&mut self) -> Vec<Id> {
+        self.broken.clone()
+    }
+    fn song(&self) -> &Records {
+        &self.song
     }
     fn pitches(&self) -> Vec<Vec<i64>> {
         self.pitches.clone()
@@ -95,6 +105,8 @@ impl Dawai for Pretend {
                 pitches,
                 silent: self.silent.clone(),
                 pieces: vec![],
+                broken: self.broken.clone(),
+                song: self.stage().song().records().clone(),
             })),
             Err(why) => listens(Err(why)),
         }
@@ -114,6 +126,7 @@ fn pretend() -> Pretend {
         silent: vec![],
         is_broken: false,
         is_loaded: true,
+        broken: vec![],
     }
 }
 
@@ -295,4 +308,28 @@ fn too_long_says_how_many_bars_would_do() {
     );
     // Never all that was asked for, whatever it's worked out from.
     assert!(says((1, 4), 500.0).ends_with("\"1-3\"."));
+}
+
+#[test]
+fn a_node_that_breaks_on_the_way_is_named() {
+    let mut dawai = pretend();
+    dawai.broken = vec![dawai.song.voice];
+    dawai.silent = vec![1];
+    let name = {
+        let records = dawai.stage().song().records();
+        Names::new(records).name(dawai.song.voice)
+    };
+    for fields in [
+        json!({"bars": "1"}),
+        json!({"what": ["bass"], "note": "C2 1"}),
+    ] {
+        if fields.get("note").is_some() {
+            dawai.plays = Ok(vec![vec![36]]);
+        }
+        let said = hears(&mut dawai, fields).unwrap();
+        let silent = format!("\nBass: silent. {name} broke while it played\n");
+        assert!(said.contains(&silent), "{said}");
+        let once = format!("\n\n{name} broke while this played and was switched off");
+        assert_eq!(said.matches(&once).count(), 1, "{said}");
+    }
 }

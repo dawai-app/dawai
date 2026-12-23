@@ -55,6 +55,10 @@ pub trait Sound {
     fn piece(&mut self) -> Option<&[Vec<[f32; 2]>]>;
     /// Whether it was stopped while something could still be heard.
     fn still_sounding(&self) -> bool;
+    /// The nodes that broke up to now, and were switched off.
+    fn broken(&mut self) -> Vec<Id>;
+    /// The song it's played from.
+    fn song(&self) -> &Records;
     /// The pitch of every note each of those tracks plays in there.
     fn pitches(&self) -> Vec<Vec<i64>>;
 }
@@ -70,6 +74,7 @@ const GIVES_UP: Duration = Duration::from_secs(48);
 
 /// What's known of a track before it's heard.
 struct Track {
+    id: Id,
     name: String,
     /// Why it's silent, if it is.
     why: Why,
@@ -102,6 +107,7 @@ fn some_bars(dawai: &mut dyn Dawai, asked: asked::Bars, called: Instant) -> Resu
     let known: Vec<Track> = tracks
         .iter()
         .map(|&track| Track {
+            id: track,
             name: names.name(track),
             why: Why::new(&names, track, (from, to)),
             goes_nowhere: records.goes_nowhere(track),
@@ -186,22 +192,27 @@ fn one_note(dawai: &mut dyn Dawai, asked: asked::Note, called: Instant) -> Resul
         let [together, alone] = &heard.numbers[..] else {
             return Err(cant_play("a sound is missing".into()));
         };
-        let track = say::Track {
+        let alone_heard = say::Track {
             name,
             numbers: *alone,
-            why_silent,
+            why_silent: broken_on(&heard, track).unwrap_or(why_silent),
             notes: None,
             goes_nowhere,
         };
         let shape = say::shape(&heard.last, ends);
+        let mut after = String::new();
+        if is_automated {
+            after += &say::left_out(&alone_heard.name);
+        }
+        after += &say::broken(&heard.broken);
+        after += &say::missing(&not_loaded);
         Ok(say::note(
             &first,
             &master,
-            &track,
+            &alone_heard,
             together,
             shape,
-            is_automated,
-            &not_loaded,
+            &after,
         ))
     }))
 }
@@ -371,13 +382,21 @@ fn reply(
             say::Track {
                 name: track.name,
                 numbers: *numbers,
-                why_silent: track.why.says(pitches),
+                why_silent: broken_on(heard, track.id).unwrap_or_else(|| track.why.says(pitches)),
                 notes: range.map(|(low, high)| (pitches.len(), *low, *high)),
                 goes_nowhere: track.goes_nowhere,
             }
         })
         .collect();
-    say::reply(first, master, together, &tracks, not_loaded)
+    let after = say::broken(&heard.broken) + &say::missing(not_loaded);
+    say::reply(first, master, together, &tracks, &after)
+}
+
+/// A better reason for silence than any that's in the song.
+fn broken_on(heard: &Heard, track: Id) -> Option<String> {
+    let mut broken = heard.broken.iter();
+    let one = broken.find(|one| one.track == Some(track))?;
+    Some(format!("silent. {} broke while it played", one.name))
 }
 
 #[cfg(test)]

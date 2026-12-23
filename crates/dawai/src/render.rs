@@ -61,10 +61,12 @@ pub enum What {
 
 /// A render that's going on. It's asked for each next piece, so it can wait between two, or be dropped.
 pub struct Rendering {
+    song: Records,
     engine: engine::Render,
     notes: Vec<Vec<Note>>,
     ends: Ends,
     done: usize,
+    off: Vec<Off>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -147,10 +149,12 @@ impl Render {
         let mut engine = engine::Render::new(ready, Start::at(begins), &places, &shut)?;
         engine.skip((sample(from) - sample(begins)) as usize);
         Ok(Rendering {
+            song: self.song,
             engine,
             notes,
             ends,
             done: 0,
+            off: vec![],
         })
     }
 
@@ -210,11 +214,22 @@ impl Rendering {
         &self.notes
     }
 
+    /// The song as it's played here.
+    pub fn song(&self) -> &Records {
+        &self.song
+    }
+
+    /// The nodes that were switched off on the way, because they went wrong.
+    pub fn off(&mut self) -> &[Off] {
+        let new = std::iter::from_fn(|| self.engine.failed());
+        self.off.extend(new.map(Off::from));
+        &self.off
+    }
+
     /// How it went, up to where it is.
     pub fn finish(mut self) -> Rendered {
-        let off = std::iter::from_fn(|| self.engine.failed());
         Rendered {
-            off: off.map(Off::from).collect(),
+            off: self.off().to_vec(),
             samples: self.done,
             still_sounding: self.still_sounding(),
         }

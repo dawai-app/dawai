@@ -1,6 +1,8 @@
 //! Measures a sound while it's rendered: everything that's listened to at once, a short piece of each at a time.
 use super::Sound;
+use crate::names::Names;
 use measure::{Meter, Numbers};
+use song::{Id, Kind, Records};
 use std::time::{Duration, Instant};
 
 /// A stretch that's cut out of a song begins and ends in the middle of its sound. That would be a click, with its own peak
@@ -40,6 +42,28 @@ pub struct Heard {
     pub pitches: Vec<Vec<i64>>,
     /// How the last of those tracks comes and goes.
     pub last: Shape,
+    pub broken: Vec<Broken>,
+}
+
+/// A node that broke while it was played, and was switched off from then on.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Broken {
+    /// Nothing for one that's in the song itself.
+    pub track: Option<Id>,
+    /// Such as `Bass/Filter`.
+    pub name: String,
+}
+
+fn named(song: &Records, broken: Vec<Id>) -> Vec<Broken> {
+    let names = Names::new(song);
+    let named = broken.into_iter().map(|node| Broken {
+        track: match node.kind() {
+            Kind::Track => Some(node),
+            _ => song.track_of(node),
+        },
+        name: names.name(node),
+    });
+    named.collect()
 }
 
 /// In seconds from the start.
@@ -108,6 +132,7 @@ pub fn all(
         let silence = vec![[0.0; 2]; short - done];
         meters.iter_mut().for_each(|meter| meter.add(&silence));
     }
+    let broken = sound.broken();
     let seconds = |at: usize| at as f64 / f64::from(rate);
     let over = comes_and_goes.over;
     Ok(Heard {
@@ -118,6 +143,10 @@ pub fn all(
             over: (over > 0).then(|| seconds(over)),
             still_sounds: over > 0 && sound.still_sounding(),
             all: seconds(done),
+        },
+        broken: match broken.is_empty() {
+            true => vec![],
+            false => named(sound.song(), broken),
         },
     })
 }
@@ -232,6 +261,12 @@ mod tests {
         }
         fn still_sounding(&self) -> bool {
             true
+        }
+        fn broken(&mut self) -> Vec<Id> {
+            vec![]
+        }
+        fn song(&self) -> &Records {
+            unreachable!("nothing broke")
         }
         fn piece(&mut self) -> Option<&[Vec<[f32; 2]>]> {
             let end = (self.done + self.size).min(self.sound.len());
