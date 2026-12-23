@@ -34,6 +34,7 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
   }), [dawai, playback.playing]);
 
   useHeardLater(known, who, say, unsay);
+  useArrivals(known, say);
   const { saveAsked, onWhyNotSaved } = useSaving(dawai, known, say, unsay);
 
   // Nothing else in the window says the song's name.
@@ -78,6 +79,16 @@ function useGesture() {
     return () => { downs.forEach((e) => removeEventListener(e, down, true)); ups.forEach((e) => removeEventListener(e, up)); };
   }, [hand]);
   return useMemo(() => ({ gesture: () => hand.n, letGo: () => hand.down?.until }), [hand]);
+}
+
+/** Says who has come since the first song. dawai adds an agent when it first asks for something. */
+function useArrivals({ state, people }: Known, say: (m: Said) => void) {
+  const known = useRef<ReadonlySet<string>>(undefined);
+  useEffect(() => {
+    if (state !== "on") return;
+    if (known.current) for (const p of people) if (!p.person && !known.current.has(p.id)) say({ id: `here ${p.id}`, text: `${p.name} is here.` });
+    known.current = new Set(people.map((p) => p.id));
+  }, [state, people]);
 }
 
 /** What's waiting, counted again when what's waiting changes, or the bar that's playing. */

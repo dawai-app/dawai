@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { lineOf, onLine, onRows, pitches } from "../views/model.ts";
 import { example } from "./examples.ts";
-import { NODES, Writing, large } from "./songs.ts";
+import { NODES, Writing, large, unjoined } from "./songs.ts";
 import { Held } from "./held.ts";
 import type { NodeList, Whole } from "./messages.ts";
 import type { Fact, Id, Kinds, Thing } from "./records.ts";
@@ -105,6 +105,76 @@ test("two that play side by side in a Notes box are apart, and what they both go
   assert.deepEqual(apart(), [[notes, false], [two, false], [one, false], [filter, false], [drive, false]], "one into the other");
 });
 
+test("what comes after a box stands right after it, and what plays beside it comes later", () => {
+  const w = new Writing(), chord = w.track("Chord", 1), box = plain(w, chord.track, "notes"), made = (is: string, name: string) => w.node(box, is, { name });
+  const [leftSaw, rightSaw, left, right, filter, low, high] = [made("sampler", "Left saw"), made("sampler", "Right saw"), made("level", "Left"), made("level", "Right"), made("filter", "Filter"), made("filter", "Low"), made("filter", "High")] as [Id, Id, Id, Id, Id, Id, Id];
+  w.cable(rightSaw, right); w.cable(leftSaw, left); w.cable(right, filter); w.cable(left, filter); w.cable(filter, high); w.cable(filter, low); w.cable(low, box, "out"); w.cable(high, box, "out"); w.cable(box, chord.mute);
+  const [, ...inside] = shown(w.song).now().tracks[0]!.nodes;
+  assert.deepEqual(inside.map((n) => n.name), ["Left saw", "Left", "Right saw", "Right", "Filter", "Low", "High"], "and one that goes into several has them in their order");
+  assert.deepEqual(inside.filter((n) => n.apart).map((n) => n.name), ["Right saw", "High"]);
+});
+
+/** Each node by its name, with what the tab draws: where its cable comes from if it has one, and what it says. */
+const joins = (t: ReturnType<ReturnType<typeof shown>["now"]>["tracks"][number]) => t.nodes.map((n, i) => [n.name, i === 0 || n.apart ? "" : t.nodes[n.after ?? i - 1]!.name, n.state ?? ""]);
+
+test("what nobody has joined up comes last and says so, and takes its place once it's joined", () => {
+  const { song, bass, mute, notes, duck, inside, added, off, last } = unjoined(), { now, did } = shown(song), track = () => now().tracks.find((t) => t.id === bass)!;
+  const mixes = () => track().nodes[track().mixes!]?.name;
+  assert.deepEqual(joins(track()), [["Bass synth", "", ""], ["Saw", "Bass synth", ""], ["Filter", "Saw", ""], ["Inner filter", "", "Not connected"], ["Duck", "Filter", ""], ["New filter", "", "Not connected"], ["Squash", "", "Off, not connected"]]);
+  const line = () => onLine(track()).map((x) => x.node.name);
+  assert.deepEqual([line(), [0, 2, 3, 4, 5, 6].map((at) => lineOf(track(), at))], [["Bass synth", "Saw", "Filter", "Duck"], [0, 2, -1, 4, -1, -1]], "Sound's row shows only what's heard");
+  assert.deepEqual([mixes(), track().nodes.map((n) => n.loose), track().nodes.at(-1)!.off], ["Duck", [undefined, undefined, undefined, "out", undefined, "out", "out"], true]);
+  assert.deepEqual(now().tracks.filter((t) => t.id !== bass).flatMap((t) => t.nodes.filter((n) => n.loose || n.apart || n.after !== undefined).map((n) => n.name)), ["Right saw"], "the rest are all joined up");
+  // Two that are joined to each other only.
+  did({ made: { id: "w900" as Id, kind: "cable", from: added, to: off, into: "sound" } as Thing });
+  assert.deepEqual(joins(track()).slice(-2), [["New filter", "", "Not connected"], ["Squash", "New filter", "Off, not connected"]]);
+  // Into the mixer isn't enough while nothing comes in.
+  did({ made: { id: "w901" as Id, kind: "cable", from: off, to: mute, into: "sound" } as Thing });
+  assert.deepEqual([track().nodes.slice(-2).map((n) => n.loose), mixes()], [["in", "in"], "Duck"]);
+  did({ set: last, field: "to", was: mute, now: added });
+  assert.deepEqual(joins(track()).slice(4), [["Duck", "Filter", ""], ["New filter", "Duck", ""], ["Squash", "New filter", "Off"]]);
+  assert.equal(mixes(), "Squash");
+  assert.deepEqual(line(), ["Bass synth", "Saw", "Filter", "Duck", "New filter", "Squash"]);
+  did({ made: { id: "w902" as Id, kind: "cable", from: inside, to: notes, into: "out" } as Thing });
+  assert.equal(track().nodes[3]!.loose, "in");
+  did({ set: last, field: "to", was: added, now: inside });
+  assert.ok(track().nodes.every((n) => n.id !== duck || !n.loose), "what goes into something elsewhere is used");
+});
+
+test("what another track uses, or listens to, is joined up, and so is a circle that gets out", () => {
+  const w = new Writing(), a = w.track("One", 1), b = w.track("Two", 2), play = (track: Id, name: string) => w.node(track, "sampler", { name });
+  const sends = play(a.track, "Sends"), pushes = play(a.track, "Pushes"), nowhere = play(a.track, "Nowhere"), echo = w.node(b.track, "filter", { name: "Echo" }), dip = w.node(b.track, "compressor", { name: "Dip" });
+  w.cable(sends, b.track); w.cable(pushes, dip, "trigger"); w.cable(b.inside, echo); w.cable(echo, dip); w.cable(dip, echo); w.cable(dip, b.mute);
+  const [one, two] = shown(w.song).now().tracks;
+  assert.deepEqual(one!.nodes.map((n) => [n.id, n.loose]), [[sends, undefined], [pushes, undefined], [nowhere, "out"]]);
+  assert.equal(one!.mixes, -1, "none of them goes to this track's own mixer");
+  assert.deepEqual(two!.nodes.map((n) => n.loose), two!.nodes.map(() => undefined));
+});
+
+test("a Notes box that isn't joined up comes last with all that's in it, and only it says so", () => {
+  const w = new Writing(), { track, mute } = w.track("Drums", 1), made = ["Kick", "Hat"].map((name) => { const box = w.node(track, "notes", { name }), sound = w.node(box, "sampler", { name: `${name} sound` }), filter = w.node(box, "filter", { name: `${name} filter` }); w.cable(sound, filter); w.cable(filter, box, "out"); return box; });
+  w.cable(made[1]!, mute);
+  const [drums] = shown(w.song).now().tracks;
+  assert.deepEqual(joins(drums!), [["Hat", "", ""], ["Hat sound", "Hat", ""], ["Hat filter", "Hat sound", ""], ["Kick", "", "Not connected"], ["Kick sound", "Kick", ""], ["Kick filter", "Kick sound", ""]]);
+  assert.equal(drums!.nodes[drums!.mixes!]!.name, "Hat filter");
+  assert.deepEqual([onLine(drums!).map((x) => x.node.name), lineOf(drums!, 4)], [["Hat", "Hat sound", "Hat filter"], -1], "Sound's row leaves out all of it, so there's one Notes box and what's in it");
+  const hat = drums!.nodes[0]!.id as Id, deep = w.node(hat, "notes", { name: "Deep" }), low = w.node(deep, "sampler", { name: "Low" }); w.cable(low, deep, "out");
+  const [again] = shown(w.song).now().tracks;
+  assert.ok(again!.nodes.some((n) => n.name === "Low"));
+  assert.deepEqual(onLine(again!).map((x) => x.node.name), ["Hat", "Hat sound", "Hat filter"], "nor one in a box in a box");
+});
+
+test("a track says when no sound gets to its level, whether it has boxes or not", () => {
+  const w = new Writing(), a = w.track("One", 1), b = w.track("Two", 2), play = w.node(a.track, "sampler");
+  const { now, did } = shown(w.song), unreached = () => now().tracks.map((t) => !!t.unreached);
+  assert.deepEqual(unreached(), [true, true]);
+  did({ made: { id: "w900" as Id, kind: "cable", from: play, to: a.mute, into: "sound" } as Thing });
+  assert.deepEqual(unreached(), [false, true]);
+  const on = { id: "w901" as Id, kind: "cable", from: a.track, to: b.track, into: "sound" } as Thing;
+  did({ made: on });
+  assert.deepEqual(unreached(), [false, false], "it passes on the other's sound");
+});
+
 test("drums: each row by its note, in its order", () => {
   const w = new Writing(), { track } = w.track("Kit", 1), box = w.node(track, "notes");
   const row = (name: string, note: number, order: number) => w.add("entry", "i", { in: box, list: "rows", order, set: { name, note } });
@@ -117,6 +187,20 @@ test("drums: each row by its note, in its order", () => {
   const after = did({ set: hat, field: "set.note", was: 42, now: 50 }).tracks[0]!;
   assert.deepEqual(onRows(after, notes).map((n) => n.pitch), [0, 1, -1, 2]);
   assert.equal(after.placed, kit.placed);
+});
+
+test("drums: every Notes box's rows, in the order Sound has the boxes, and each note once", () => {
+  const w = new Writing(), { track, mute } = w.track("Hats and claps", 1), clap = plain(w, track, "notes"), hat = plain(w, track, "notes"), bus = plain(w, track, "compressor");
+  const row = (box: Id, name: string, note: number, order: number) => w.add("entry", "i", { in: box, list: "rows", order, set: { name, note } });
+  row(hat, "Open hat", 46, 2); row(hat, "Hat", 42, 1); const named = row(clap, "Clap", 39, 1); row(hat, "Also clap", 39, 3);
+  w.cable(clap, bus); w.cable(hat, bus); w.cable(bus, mute);
+  w.clip(track, "Beat", { at: 0, for: 16 }, [[0, 39], [1, 42], [2, 46]]);
+  const { now, did } = shown(w.song), kit = now().tracks[0]!, { notes } = kit.placed[0]!.clip;
+  assert.deepEqual(kit.nodes.filter((n) => n.holds).map((n) => n.id), [clap, hat]);
+  assert.deepEqual(kit.rows, [{ name: "Clap", note: 39 }, { name: "Hat", note: 42 }, { name: "Open hat", note: 46 }]);
+  assert.deepEqual(onRows(kit, notes).map((n) => n.pitch), [2, 1, 0], "every note is on a row of its own");
+  assert.equal(did({ set: bus, field: "set.threshold", was: -18, now: -20 }).tracks[0]!.rows, kit.rows, "the same list while no row changes");
+  assert.deepEqual(did({ set: named, field: "set.name", was: "Clap", now: "Snap" }).tracks[0]!.rows!.map((r) => r.name), ["Snap", "Hat", "Open hat"]);
 });
 
 test("the grid's rows, clips in the song, bars, sections and other signatures", () => {

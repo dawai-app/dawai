@@ -69,6 +69,19 @@ test("a part that's switched off needn't be reached, but has to be readable", as
   assert.match(await says(off("#ccc")), /contrast.*: <div style/);
 });
 
+test("text that only holds the keyboard's place needn't be reached, but a button can't call itself that", async () => {
+  assert.equal(await says(`<div tabindex="-1" data-read style="height: 30px">Three steps</div>`), "");
+  assert.match(await says(`<div tabindex="-1" data-read role="button">Press</div>`), /^Tab never reaches: <div/);
+  assert.match(await says(`<button tabindex="-1" data-read>Press</button>`), /^Tab never reaches: <button/);
+  assert.match(await says(`<div tabindex="-1" style="height: 30px">Three steps</div>`), /^Tab never reaches: <div/);
+});
+
+test("what names a key that does the same as pressing it is tried with that key", async () => {
+  const notice = (does: string) => `<div role="status" data-key="Escape" onclick="this.remove()">Kept as bars 14 to 21</div><script>addEventListener("keydown", (e) => { if (e.key === "Escape") { ${does} } })</script>`;
+  assert.equal(await says(notice(`document.querySelector("[data-key]")?.remove()`)), "");
+  assert.match(await says(notice("")), /^Only the mouse can press, and Escape doesn't do the same: <div/);
+});
+
 test("things may be close together only where the nearest is taken", async () => {
   const two = (where: string) => `<div ${where} role="group" aria-label="Cuts" style="position: relative; height: 40px">${[0, 8].map((x) => `<button aria-label="Cut at ${x}" style="position: absolute; left: ${x}px; width: 24px; height: 30px; min-width: 0"></button>`).join("")}</div>`;
   assert.match(await says(two("")), /24px/);
