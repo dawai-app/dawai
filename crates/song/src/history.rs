@@ -1,7 +1,7 @@
 //! Who changed what, and whether a change can still be undone.
 use crate::records::Draft;
 use crate::value::Field;
-use crate::{Change, Fact, Id, Refusal, Value};
+use crate::{Cause, Change, Fact, Id, Records, Refusal, Value, Why};
 use std::collections::HashMap;
 
 /// Every change, and for each record and field, the newest one to touch it.
@@ -168,8 +168,9 @@ impl History {
         let mut undoing = Undoing {
             history: self,
             newest: HashMap::new(),
+            there: HashMap::new(),
         };
-        let mut undoes = Vec::new();
+        let (mut undoes, mut facts, mut clashes) = (vec![], vec![], vec![]);
         for number in targets.iter().rev() {
             let logged = self.logged(*number).ok_or_else(|| missing(*number))?;
             if self.undone_by.contains_key(number) {
@@ -180,8 +181,9 @@ impl History {
                     change: *number,
                     fact: n,
                 };
-                undoing.check(draft, place, fact, logged.links[n].before)?;
-                draft.put(fact.clone().reversed())?;
+                clashes.extend(undoing.clash(draft.records, place, fact));
+                undoing.step_back(fact, logged.links[n].before);
+                facts.push(fact);
             }
             undoes.push(*number);
         }
@@ -190,11 +192,75 @@ impl History {
             let by = self.undone_by(number).unwrap_or(0);
             let wrong = format!("change {number} is already undone, by change {by}");
             let fix = format!("To bring it back, undo change {by}");
-            return Err(Refusal::new(wrong, fix));
+            let cause = self.cause(draft.records, None, by);
+            let refusal = Refusal::new(wrong, fix).why(Why::AlreadyUndone);
+            return Err(refusal.caused_by(vec![cause]));
         }
-        undoing.nothing_left_behind(draft)?;
+        self.refuse(draft.records, clashes)?;
+        for fact in facts {
+            draft.put(fact.clone().reversed())?;
+        }
+        self.refuse(draft.records, undoing.left_behind(draft))?;
         Ok(undoes)
     }
+
+    /// Refuses if there are any clashes. The words are about the first, and the data about all.
+    fn refuse(&self, records: &Records, clashes: Vec<Clash>) -> Result<(), Refusal> {
+        let Some(first) = clashes.first() else {
+            return Ok(());
+        };
+        let change = first.change;
+        let did = match first.why {
+            Why::GoneSince => "removed it".into(),
+            Why::AddedToSince => format!("made {} use it", first.cause),
+            _ => "changed it".to_string(),
+        };
+        let wrong = format!("change {change} has {did} since");
+        let fix = format!("Undo change {change} first");
+        let refusal = Refusal::new(wrong, fix).why(first.why);
+        let refusal = match first.field {
+            Some(field) => refusal.at(first.id, field),
+            None => refusal.on(first.id),
+        };
+        let mut causes: Vec<Cause> = vec![];
+        for clash in clashes {
+            let cause = self.cause(records, Some(clash.cause), clash.change);
+            if !causes.contains(&cause) {
+                causes.push(cause);
+            }
+        }
+        Err(refusal.caused_by(causes))
+    }
+
+    /// A change that's behind a refusal, and the thing it did that to.
+    fn cause(&self, records: &Records, id: Option<Id>, change: u64) -> Cause {
+        let done = self.change(change);
+        // What it was called, if it isn't there any more.
+        let gone = |id| {
+            done?.facts.iter().find_map(|fact| match fact {
+                Fact::Gone(gone, record) if *gone == id => record.get("name")?.text(),
+                _ => None,
+            })
+        };
+        let name = id.and_then(|id| records.name(id).or_else(|| gone(id)));
+        Cause {
+            id,
+            name: name.map(str::to_string),
+            change: done.map(|c| c.number),
+            who: done.map(|c| c.by.who.clone()),
+        }
+    }
+}
+
+/// Something done since that stops an undo.
+struct Clash {
+    why: Why,
+    /// What the undo would have changed.
+    id: Id,
+    field: Option<Field>,
+    /// What was changed since, or what has come to use it.
+    cause: Id,
+    change: u64,
 }
 
 fn missing(number: u64) -> Refusal {
@@ -202,6 +268,7 @@ fn missing(number: u64) -> Refusal {
         format!("{number} isn't a change to the song"),
         "Look at the history for the changes there are",
     )
+    .why(Why::NotThere)
 }
 
 impl Trace {
@@ -226,6 +293,8 @@ struct Undoing<'a> {
     /// For what's undone so far, the newest fact about it that's left. By field, or without one,
     /// for whether the record is there.
     newest: HashMap<(Id, Option<Field>), Place>,
+    /// The records it has made or removed so far.
+    there: HashMap<Id, bool>,
 }
 
 impl Undoing<'_> {
@@ -258,77 +327,89 @@ impl Undoing<'_> {
         place
     }
 
-    /// Whether nobody has touched what this fact did since. If so, it's about to be undone.
-    fn check(
-        &mut self,
-        draft: &Draft,
-        place: Place,
-        fact: &Fact,
-        before: Place,
-    ) -> Result<(), Refusal> {
+    /// Whether someone has touched what this fact did since.
+    fn clash(&self, records: &Records, place: Place, fact: &Fact) -> Option<Clash> {
         let id = fact.id();
-        let record = draft.records.get(id);
-        let field = match fact {
-            Fact::Set { field, .. } => {
-                if record.is_none() {
-                    let change = self.counts(id, None, place).change;
-                    return Err(in_the_way(change, "removed it since".into()).on(id));
-                }
-                Some(*field)
-            }
-            Fact::Made(..) | Fact::Gone(..) => None,
+        let there = self.there.get(&id).copied();
+        let there = there.unwrap_or_else(|| records.get(id).is_some());
+        let clash = |why, field, newest: Place| {
+            Some(Clash {
+                why,
+                id,
+                field,
+                cause: id,
+                change: newest.change,
+            })
         };
-        let newest = self.counts(id, field, place);
+        if let Fact::Set { field, .. } = fact {
+            let newest = self.counts(id, Some(*field), place);
+            if !there {
+                return clash(Why::GoneSince, None, self.counts(id, None, place));
+            }
+            if newest != place {
+                return clash(Why::ChangedSince, Some(*field), newest);
+            }
+            return None;
+        }
+        let newest = self.counts(id, None, place);
         if newest != place {
-            let did = match (field, record) {
-                (None, None) => "removed it since",
-                (None, Some(_)) => "brought it back since",
-                _ => "changed it since",
+            let gone = matches!(fact, Fact::Made(..));
+            let why = if gone {
+                Why::GoneSince
+            } else {
+                Why::ChangedSince
             };
-            let refusal = in_the_way(newest.change, did.into());
-            return Err(match field {
-                Some(field) => refusal.at(id, field),
-                None => refusal.on(id),
-            });
+            return clash(why, None, newest);
         }
         if let Fact::Made(..) = fact {
             for (field, _) in &self.history.traces[&id].fields {
                 let newest = self.counts(id, Some(*field), place);
                 if newest.change > place.change {
-                    let refusal = in_the_way(newest.change, "changed it since".into());
-                    return Err(refusal.at(id, field));
+                    return clash(Why::ChangedSince, Some(*field), newest);
                 }
             }
         }
-        self.newest.insert((id, field), before);
-        Ok(())
+        None
     }
 
-    /// Undoing "made a clip" can't take away what others have put in it since.
-    fn nothing_left_behind(&self, draft: &Draft) -> Result<(), Refusal> {
+    /// Goes on as if this fact had been undone.
+    fn step_back(&mut self, fact: &Fact, before: Place) {
+        let field = match fact {
+            Fact::Set { field, .. } => Some(*field),
+            Fact::Made(id, _) | Fact::Gone(id, _) => {
+                self.there.insert(*id, matches!(fact, Fact::Gone(..)));
+                None
+            }
+        };
+        self.newest.insert((fact.id(), field), before);
+    }
+
+    /// Undoing "made a track" takes only the track. Anything put in it or cabled to it since would
+    /// be left with nothing to name.
+    fn left_behind(&self, draft: &Draft) -> Vec<Clash> {
+        let mut all = vec![];
         for fact in &draft.facts {
             let id = fact.id();
             if draft.records.get(id).is_some() {
                 continue;
             }
-            let Some(user) = draft.records.naming(id).next() else {
-                continue;
-            };
-            let record = draft.records.get(user);
-            let fields = record.into_iter().flat_map(|r| r.fields());
-            let names = fields.filter(|(_, value)| **value == Value::Id(id));
-            // The changes that still stand, whatever was undone and brought back after them.
-            let stands = |field| self.counts(user, field, Place::default()).change;
-            let named = names.map(|(field, _)| stands(Some(field)));
-            let there = stands(None);
-            let change = named.max().unwrap_or(0).max(there);
-            return Err(in_the_way(change, format!("made {user} use it since")).on(id));
+            for user in draft.records.naming(id) {
+                let record = draft.records.get(user);
+                let fields = record.into_iter().flat_map(|r| r.fields());
+                let names = fields.filter(|(_, value)| **value == Value::Id(id));
+                // The changes that still stand, whatever was undone and brought back after them.
+                let stands = |field| self.counts(user, field, Place::default()).change;
+                let named = names.map(|(field, _)| stands(Some(field)));
+                let there = stands(None);
+                all.push(Clash {
+                    why: Why::AddedToSince,
+                    id,
+                    field: None,
+                    cause: user,
+                    change: named.max().unwrap_or(0).max(there),
+                });
+            }
         }
-        Ok(())
+        all
     }
-}
-
-fn in_the_way(change: u64, what: String) -> Refusal {
-    let wrong = format!("change {change} has {what}");
-    Refusal::new(wrong, format!("Undo change {change} first")).because_of(change)
 }

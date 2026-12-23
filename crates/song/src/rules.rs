@@ -3,6 +3,7 @@
 use crate::lookup::*;
 use crate::value::Field;
 use crate::words::{may_be, one_of};
+use crate::{Cause, Why};
 use crate::{Fact, Hold, Id, If, KINDS, Kind, LONGEST, Needed, Record, Records, Refusal, Value};
 use std::collections::HashSet;
 use time::Ticks;
@@ -77,15 +78,30 @@ fn check_gone(records: &Records, id: Id) -> Result<(), Refusal> {
         let wrong = format!("{what} can't be removed");
         return Err(Refusal::new(wrong, "Change its fields instead").on(id));
     }
-    let users: Vec<_> = records.naming(id).take(4).map(|u| u.to_string()).collect();
-    if users.is_empty() {
+    let causes: Vec<_> = records
+        .naming(id)
+        .map(|user| cause(records, user))
+        .collect();
+    if causes.is_empty() {
         return Ok(());
     }
-    let more = if users.len() == 4 { " and others" } else { "" };
-    let users = users[..users.len().min(3)].join(", ");
+    let more = if causes.len() > 3 { " and others" } else { "" };
+    let users: Vec<_> = records.naming(id).take(3).map(|u| u.to_string()).collect();
+    let users = users.join(", ");
     let wrong = format!("it can't go while it's used by {users}{more}");
     let fix = "Remove or change those too, in the same edit if you like";
-    Err(Refusal::new(wrong, fix).on(id))
+    let refusal = Refusal::new(wrong, fix).on(id).why(Why::InUse);
+    Err(refusal.caused_by(causes))
+}
+
+/// Who and when is filled in by the song, which has the history.
+fn cause(records: &Records, id: Id) -> Cause {
+    Cause {
+        id: Some(id),
+        name: records.name(id).map(str::to_string),
+        change: None,
+        who: None,
+    }
 }
 
 fn check_record(records: &Records, id: Id, record: &Record) -> Result<(), Refusal> {
@@ -267,7 +283,8 @@ fn check_value(
             }
             if records.get(*named).is_none() {
                 let fix = "Name one that's there, or make it in the same edit";
-                return refuse(format!("there's no {named}"), fix.into());
+                return refuse(format!("there's no {named}"), fix.into())
+                    .map_err(|refusal| refusal.why(Why::NotThere));
             }
             return match hold {
                 Hold::NamesHolder(_) => check_holder(records, id, field, *named),
@@ -378,7 +395,8 @@ fn no_other_at_its_time(records: &Records, id: Id) -> Result<(), Refusal> {
         Some((other, _)) => {
             let wrong = format!("{other} is already the {kind} at {at}");
             let fix = format!("Change {other}, or choose another time");
-            Err(Refusal::new(wrong, fix).at(id, "at"))
+            let refusal = Refusal::new(wrong, fix).at(id, "at").why(Why::InTheWay);
+            Err(refusal.caused_by(vec![cause(records, other)]))
         }
         None => Ok(()),
     }

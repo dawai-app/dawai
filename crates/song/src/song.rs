@@ -1,6 +1,6 @@
 use crate::history::History;
 use crate::words::what_it_did;
-use crate::{Fact, Id, Kind, Nodes, Records, Refusal, Step, rules};
+use crate::{Fact, Id, Kind, Nodes, Records, Refusal, Step, Why, rules};
 use std::collections::HashMap;
 use std::fmt;
 use std::sync::Arc;
@@ -182,7 +182,7 @@ impl Song {
             Step::Remove(id) => Some(*id),
             _ => None,
         });
-        let facts = self.records.edit(steps)?;
+        let facts = self.records.edit(steps).map_err(|r| self.with_who(r))?;
         if facts.is_empty() {
             return Ok(None);
         }
@@ -234,7 +234,8 @@ impl Song {
         let facts = self.records.change(|draft| {
             undoes = history.undo(draft, targets)?;
             Ok(())
-        })?;
+        });
+        let facts = facts.map_err(|r| self.with_who(r))?;
         let did = self.what_undoing_did(&undoes);
         let number = self.new_number();
         self.log(number, by, None, did, undoes, facts);
@@ -299,12 +300,23 @@ impl Song {
         });
     }
 
+    /// The rules only know what's in the way. The history knows who made it, and when.
+    fn with_who(&self, mut refusal: Refusal) -> Refusal {
+        for cause in refusal.causes.iter_mut().filter(|c| c.change.is_none()) {
+            let made = cause.id.and_then(|id| self.made_by(id));
+            cause.change = made.map(|c| c.number);
+            cause.who = made.map(|c| c.by.who.clone());
+        }
+        refusal
+    }
+
     fn check_by(&self, by: &By) -> Result<(), Refusal> {
         if let Some(player) = by.player
             && (player.kind() != Kind::Player || self.records.get(player).is_none())
         {
             let wrong = format!("there's no player {player}");
-            return Err(Refusal::new(wrong, "Name one that's in the song"));
+            let refusal = Refusal::new(wrong, "Name one that's in the song");
+            return Err(refusal.why(Why::NotThere));
         }
         Ok(())
     }

@@ -1,5 +1,5 @@
 use crate::value::{Field, rounded};
-use crate::{Hold, Id, Kind, Nodes, Refusal, Value, lookup, rules};
+use crate::{Hold, Id, Kind, Nodes, Refusal, Value, Why, lookup, rules};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
@@ -224,6 +224,11 @@ impl Records {
         let ids = Id::new(kind, 0)..=Id::new(kind, Id::LAST_NUMBER);
         let named = self.named_by.get(&id).into_iter();
         named.flat_map(move |by| by.range(ids.clone())).copied()
+    }
+
+    /// What it's called, for the kinds that have a name.
+    pub fn name(&self, id: Id) -> Option<&str> {
+        self.get(id)?.get("name")?.text()
     }
 
     /// What a field holds, or for a setting nobody has set, its starting value.
@@ -534,7 +539,11 @@ impl Draft<'_> {
 
     fn there(&self, id: Id) -> Result<&Record, Refusal> {
         let fix = "Look at the song again for what's there";
-        let missing = || Refusal::new(format!("there's no {id}"), fix).on(id);
+        let missing = || {
+            Refusal::new(format!("there's no {id}"), fix)
+                .on(id)
+                .why(Why::NotThere)
+        };
         self.records.get(id).ok_or_else(missing)
     }
 

@@ -295,7 +295,16 @@ fn undo_is_refused_when_someone_changed_the_same_field_since() {
         refusal.to_string(),
         "n6.set.speed: change 4 has changed it since. Undo change 4 first."
     );
-    assert_eq!(refusal.in_the_way, Some(theirs));
+    let cause = Cause {
+        id: Some("n6".parse().unwrap()),
+        name: Some("Wobble".into()),
+        change: Some(theirs),
+        who: Some(Who::new("agent")),
+    };
+    assert_eq!(
+        (refusal.why, refusal.causes),
+        (Why::ChangedSince, vec![cause])
+    );
     song.undo(theirs, by("anna")).unwrap();
     song.undo(first, by("anna")).unwrap();
     assert_eq!(speed(&song), 800.0);
@@ -543,4 +552,42 @@ fn changes_share_their_numbers_with_cues() {
     assert_eq!(song.undo(3, by("anna")), Ok(4));
     let numbers: Vec<_> = song.since(1).map(|c| c.number).collect();
     assert_eq!(numbers, [3, 4]);
+}
+
+#[test]
+fn a_refusal_lists_whats_behind_it() {
+    // Undoing "made a track" never takes what others have put on it since.
+    let mut song = song();
+    let track = song.new_id(Kind::Track);
+    let steps = vec![make(track, "name=Keys colour=3 order=4.0")];
+    let made = song.edit(steps, by("anna")).unwrap().unwrap();
+    for n in 0..12 {
+        let clip = song.new_id(Kind::Clip);
+        let fields = format!("in=t7 name=Riff{n} loop=4q from=0q at={}q for=4q", n * 4);
+        song.edit(vec![make(clip, &fields)], by("agent")).unwrap();
+    }
+    let refusal = song.undo(made, by("anna")).unwrap_err();
+    assert_eq!((refusal.why, refusal.id), (Why::AddedToSince, Some(track)));
+    // The first ten of twelve.
+    assert_eq!((refusal.causes.len(), refusal.causes_in_all), (10, 12));
+    let first = &refusal.causes[0];
+    assert_eq!(first.name.as_deref(), Some("Riff0"));
+    assert_eq!(
+        (first.change, first.who.clone()),
+        (Some(3), Some(Who::new("agent")))
+    );
+
+    // Something that's only in the way: who made it, or nobody if it was there from the start.
+    let tempo = song.new_id(Kind::Tempo);
+    let step = |id| vec![make(id, "at=8q bpm=90.0 then=hold")];
+    song.edit(step(tempo), by("agent")).unwrap();
+    let second = song.new_id(Kind::Tempo);
+    let refusal = song.edit(step(second), by("anna")).unwrap_err();
+    assert_eq!(refusal.why, Why::InTheWay);
+    let cause = &refusal.causes[0];
+    assert_eq!((cause.id, cause.change), (Some(tempo), Some(15)));
+    let third = song.new_id(Kind::Tempo);
+    let refusal = song.edit(vec![make(third, "at=0q bpm=90.0 then=hold")], by("anna"));
+    let cause = &refusal.unwrap_err().causes[0];
+    assert_eq!((cause.id, cause.change), ("b1".parse().ok(), None));
 }

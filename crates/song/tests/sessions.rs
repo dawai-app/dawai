@@ -64,6 +64,8 @@ fn undo_returns_exactly_what_was_there() {
             "undone the rest of a group",
             "undone one of a group",
             "undo refused: changed",
+            "undo refused: gone",
+            "undo refused: added to",
             "undo refused: done",
         ] {
             assert!(total.contains_key(what), "no session had: {what}");
@@ -328,16 +330,28 @@ impl Session {
             }
             Err(refusal) => {
                 self.nothing_changed();
-                let why = match refusal.in_the_way {
-                    _ if undone.is_empty() => {
-                        assert!(refusal.wrong.contains("already undone"), "{refusal}");
+                let listed = Refusal::MOST_CAUSES.min(refusal.causes_in_all as usize);
+                assert_eq!(refusal.causes.len(), listed);
+                let why = match refusal.why {
+                    Why::AlreadyUndone => {
+                        assert!(undone.is_empty(), "{refusal}");
                         "done"
                     }
-                    Some(change) => {
-                        assert!(in_the_way.contains_key(&change), "{refusal}\n{undone:?}");
-                        "changed"
+                    Why::ChangedSince | Why::GoneSince | Why::AddedToSince => {
+                        assert!(!refusal.causes.is_empty());
+                        for cause in &refusal.causes {
+                            let change = cause.change.unwrap();
+                            assert!(in_the_way.contains_key(&change), "{refusal}\n{undone:?}");
+                            let by = &self.song.change(change).unwrap().by;
+                            assert_eq!(cause.who.as_ref(), Some(&by.who));
+                        }
+                        match refusal.why {
+                            Why::AddedToSince => "added to",
+                            Why::GoneSince => "gone",
+                            _ => "changed",
+                        }
                     }
-                    None => {
+                    _ => {
                         let must: Vec<_> = in_the_way.iter().filter(|(_, m)| **m).collect();
                         assert!(must.is_empty(), "{refusal}, but really {must:?}");
                         "it wouldn't be valid"

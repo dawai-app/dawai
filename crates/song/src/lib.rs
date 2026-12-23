@@ -24,6 +24,6 @@ pub use id::Id;
 pub use kinds::{FieldInfo, Hold, If, KINDS, Kind, KindInfo, LONGEST, Needed, SAMPLE_LISTS};
 pub use nodes::{List, NodeInfo, Nodes, Setting};
 pub use records::{Fact, Record, Records, Step};
-pub use refusal::Refusal;
+pub use refusal::{Cause, Refusal, Why};
 pub use song::{By, Change, Group, Song, Who};
 pub use value::{Field, Value};
