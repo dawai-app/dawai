@@ -4,7 +4,7 @@ use dawai::{Moves, OpenSong};
 use serde_json::{Value as Json, json};
 use song::{By, Id, Kind, Records, Song, Step, Value, Who};
 use stage::Ask;
-use tools::{Call, edit, look};
+use tools::{Call, edit, find, look};
 
 struct Desk {
     song: OpenSong,
@@ -501,7 +501,7 @@ fn what_is_refused_says_what_to_do() {
         ),
         (
             node(json!({"is": "reverb"})),
-            "There's no node called \"reverb\". You can add sources: grains, kick, noise, notes, sampler, saw. Effects: compressor, filter, gate, level, limiter, stutter. Controls: envelope, lfo",
+            "There's no node called \"reverb\". You can add sources: grains, kick, noise, notes, sampler, saw. Effects: compressor, filter, gate, level, limiter, stutter. Controls: envelope, free_lfo, lfo",
         ),
         (
             node(json!({"is": "mute"})),
@@ -754,4 +754,23 @@ fn a_source_without_notes_is_said_to_sound_all_the_time() {
         {"add": "node", "is": "notes", "name": "Closed", "to": "hats", "inside": [{"is": "noise", "name": "Hiss"}]}
     ]));
     assert!(!says.contains("plays no notes"), "{says}");
+}
+
+/// Or an agent would read about a node, and be refused when it adds it.
+#[test]
+fn find_lists_what_edit_can_add() {
+    let mut desk = Desk::new();
+    let list = find(json!({"for": []}).as_object().unwrap()).unwrap();
+    let lines = list.lines().filter_map(|line| line.strip_prefix("  "));
+    let mut listed: Vec<&str> = lines
+        .filter_map(|line| Some(line.split_once(':')?.0))
+        .collect();
+    let no = desk.refuses(json!([{"add": "node", "is": "nothing", "to": "master"}]));
+    let (_, all) = no.split_once("You can add ").unwrap();
+    let all = all.strip_suffix(". Nothing was changed.").unwrap();
+    let sorts = all.split(". ").map(|sort| sort.split_once(": ").unwrap().1);
+    let mut can: Vec<&str> = sorts.flat_map(|sort| sort.split(", ")).collect();
+    listed.sort();
+    can.sort();
+    assert_eq!(listed, can);
 }
