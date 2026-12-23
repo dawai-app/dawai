@@ -3,16 +3,24 @@ use crate::{Dawai, Job, Playback, Seen, Someone};
 use song::{Id, Nodes, Song, Step, Who};
 use stage::{Ask, Asked, Refused, Stage};
 use std::collections::HashMap;
+use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 use std::thread;
 use time::Ticks;
+
+mod slow;
 
 /// A program with an empty song.
 struct Stand {
     stage: Stage,
     people: Vec<Someone>,
     seen: HashMap<Who, Seen>,
+    recordings: HashMap<&'static str, crate::Recording>,
+    /// What's slow is only handed over here, so a test says when it's done.
+    slow: Option<Sender<Slow>>,
 }
+
+type Slow = Box<dyn FnOnce() + Send>;
 
 impl Dawai for Stand {
     fn stage(&self) -> &Stage {
@@ -21,8 +29,8 @@ impl Dawai for Stand {
 
     fn playback(&self) -> Playback {
         Playback {
-            is_playing: false,
-            at: Ticks(0),
+            is_playing: self.stage.is_playing(),
+            at: self.stage.now().song,
         }
     }
 
@@ -55,12 +63,14 @@ impl Dawai for Stand {
         true
     }
 
-    fn recording(&self, _: &str) -> Result<crate::Recording, crate::NotHere> {
-        Err(crate::NotHere::Missing)
+    fn recording(&self, file: &str) -> Result<crate::Recording, crate::NotHere> {
+        let found = self.recordings.get(file).cloned();
+        found.ok_or(crate::NotHere::Missing)
     }
 
-    fn works(&mut self, _: Box<dyn FnOnce() + Send>) -> Result<(), String> {
-        Err("nothing slow is done here".into())
+    fn works(&mut self, job: Slow) -> Result<(), String> {
+        let slow = self.slow.as_ref().ok_or("nothing slow is done here")?;
+        slow.send(job).map_err(|e| e.to_string())
     }
 
     fn render(&mut self, _: crate::ToHear, _: crate::Listens) -> Result<(), String> {
@@ -81,6 +91,8 @@ fn desk() -> (Desk, Arc<Mutex<Stand>>) {
         stage: Stage::new(Song::new(Arc::new(Nodes::default())), 48_000.0),
         people: vec![],
         seen: HashMap::new(),
+        recordings: HashMap::new(),
+        slow: None,
     }));
     let song = stand.clone();
     let bell = Bell::default();

@@ -93,3 +93,30 @@ impl Waits {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::edit;
+
+    #[test]
+    fn too_late_says_so_and_what_was_wrong_comes_first() {
+        let no = |wrong: &str| Refusal::new(wrong, "Try again");
+        let (tell, told) = channel();
+        let waits = || Waits {
+            told,
+            found: vec![],
+            busy: no("dawai was busy"),
+            _wanted: Arc::new(()),
+        };
+        let now = Instant::now();
+        tell.send(Err(no("There are none"))).unwrap();
+        let waits = waits();
+        let first = waits.one(now, &|| Ok(())).err().unwrap();
+        assert_eq!(first.wrong, "There are none");
+        let gone = waits.one(now, &|| Err(no("gone"))).err().unwrap();
+        assert_eq!(gone.wrong, "gone");
+        let late = waits.wait(now, || Ok(())).err().unwrap();
+        assert_eq!(late, edit::nothing_changed(no("dawai was busy")));
+    }
+}
