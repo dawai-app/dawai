@@ -76,6 +76,8 @@ pub(crate) struct Stretch {
     pub last: f64,
     /// It begins right after a jump back, from this tick.
     pub jumped_from: Option<Ticks>,
+    /// What to add to a tick here to get the running one: how many have been played since the start, which never goes back.
+    pub running: i64,
 }
 
 /// One time through the song, or through what goes round.
@@ -88,6 +90,8 @@ struct Pass {
     ticks: (Ticks, Ticks),
     /// It began by going back.
     back: bool,
+    /// As in [`Stretch`].
+    running: i64,
 }
 
 impl Place {
@@ -206,6 +210,19 @@ impl Course {
         }
     }
 
+    /// The first tick that's on or after a sample, going round as the blocks do. Before the start it's the start.
+    pub fn tick(&self, played: i64, time: &TimeMap) -> Ticks {
+        let played = played.max(0);
+        let pass = self.pass(played);
+        let (lowest, highest) = pass.ticks;
+        let tick = time.first_tick(pass.song(played), self.rate).max(lowest);
+        match &self.round {
+            // It's past this time round's last tick, so the next one is where it goes back to.
+            Some(round) if tick >= highest => round.from,
+            _ => tick,
+        }
+    }
+
     fn stretch(&self, pass: &Pass, from: i64, until: i64, played: i64, time: &TimeMap) -> Stretch {
         let (lowest, highest) = pass.ticks;
         let tick = |at| (time.first_tick(pass.song(at), self.rate)).clamp(lowest, highest);
@@ -225,6 +242,7 @@ impl Course {
             ticks: (first, end),
             last: (time.ticks_at_seconds(last).0).clamp(lowest.0 as f64, highest.0 as f64),
             jumped_from: (pass.back && begins).then_some(highest),
+            running: pass.running,
         }
     }
 
@@ -236,6 +254,7 @@ impl Course {
             sample: self.first,
             ticks: (self.at, Ticks(i64::MAX)),
             back: false,
+            running: -self.at.0,
         };
         let Some(round) = &self.round else {
             return once;
@@ -262,6 +281,7 @@ impl Course {
             sample: round.first,
             ticks: (round.from, round.to),
             back: true,
+            running: round.to.0 - self.at.0 + times * (round.to.0 - round.from.0) - round.from.0,
         }
     }
 }

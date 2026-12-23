@@ -4,6 +4,13 @@ What's new in dawai, newest first.
 
 ## 2026-12-23
 
+- For building dawai: the engine can now play a setting's curve as a loop that goes round with the clip, with nothing for a person to hear yet. ([#332](https://github.com/dawai-app/dawai/pull/332))
+- There is a draft of the mixer showing levels that something else moves, levels held by hand, and levels before meters exist. It isn't part of the app yet. ([#314](https://github.com/dawai-app/dawai/pull/314))
+- When playback starts partway through a held note, the note now carries on from where it would be, instead of starting again from its beginning. ([#323](https://github.com/dawai-app/dawai/pull/323))
+- For building dawai: the quick check runs only the Rust tests that a change could reach, so it finishes within its time on a busy Mac. ([#319](https://github.com/dawai-app/dawai/pull/319))
+- When the window is paused and nothing changes, it no longer redraws the same picture 60 times a second, so it uses far less of the Mac's processor. ([#293](https://github.com/dawai-app/dawai/pull/293))
+- A song can now play through the Mac's speakers. It is muted unless you ask for sound, and then it is never louder than the song's own level. ([#321](https://github.com/dawai-app/dawai/pull/321))
+- For building dawai: dawai can now start and stop without a window or sound device, in its own folder and on given ports, so tests can run it. ([#317](https://github.com/dawai-app/dawai/pull/317))
 - The engine now plays notes through the sound parts, eight voices at a time, each note starting on its exact sample. Nobody has listened to it yet. ([#316](https://github.com/dawai-app/dawai/pull/316))
 - For building dawai: edits are now kept in a queue and heard at their musical moment, with a list of what is waiting. Every edit still shows at once. ([#292](https://github.com/dawai-app/dawai/pull/292))
 - A new song now has a limiter on its final mix, and an undo that is refused says whose change is in the way. ([#286](https://github.com/dawai-app/dawai/pull/286))

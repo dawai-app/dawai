@@ -194,7 +194,7 @@ function Picking() {
 }
 
 const Drawn = () => <div style={{ width: 460, height: 190, background: colours.well, borderRadius: 3 }}>
-  <Drawing label="Bass notes: one selected, and the keyboard’s place" draw={(c, w, h) => {
+  <Drawing label="Bass notes: one selected, and the keyboard’s place" moves={() => []} draw={(c, w, h) => {
     const all = { x: 0, y: 0, w, h }, row = h / 16, step = w / 16;
     drawGrid(c, all, [0, 16], evenBars([0, 16]));
     drawNotes(c, bass, all, [0, 16], [0, 15], trackPaint(3).editor);

@@ -1,4 +1,5 @@
 //! Makes a plan ready to play. Everything is reserved, worked out and checked here, so that playing does none of it.
+use crate::curve;
 use crate::gate::Gate;
 use crate::newest::Newest;
 use crate::notes_box::{Inside, NotesBox, Own, Parts, Shared};
@@ -391,13 +392,7 @@ fn check_set(setting: &Setting, by: &Set) -> Result<(), String> {
         Set::Sample(_) if setting.unit == Unit::Sample => Ok(()),
         Set::Sample(_) => Err(format!("{id} isn't a recording")),
         Set::Still(x) => setting.check(*x),
-        Set::Curve(curve) if curve.points.is_empty() => Err(format!("{id} has an empty curve")),
-        Set::Curve(curve) => {
-            if curve.points.windows(2).any(|p| p[0].at >= p[1].at) {
-                return Err(format!("{id} has a curve whose points aren't in order"));
-            }
-            curve.points.iter().try_for_each(|p| setting.check(p.value))
-        }
+        Set::Curve(curve) => curve::check(setting, curve),
     }
 }
 
