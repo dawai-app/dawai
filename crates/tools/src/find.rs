@@ -204,8 +204,8 @@ It plays notes, so it goes in a Notes box (notes).
             list.starts_with("Give a name to see its settings.\nSources:\n  "),
             "{list}"
         );
-        let two = said(&["reverb", "delay"]);
-        let begins = "There's no node called \"reverb\" or \"delay\". Nodes are all that find knows so far.\n";
+        let two = said(&["reverb", "phaser"]);
+        let begins = "There's no node called \"reverb\" or \"phaser\". Nodes are all that find knows so far.\n";
         assert_eq!(two, format!("{begins}{list}"));
         assert_eq!(said(&["saw", "reverb"]).matches("Sources:").count(), 1);
         for node in Found::every_node() {
