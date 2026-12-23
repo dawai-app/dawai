@@ -2,7 +2,7 @@ import "./gallery.css";
 import { useState, type ReactNode } from "react";
 import {
   Actions, ActionsAt, Amount, Blank, Box, Button, Cable, Choices, ClipTile, CopyBox, Drawing, DropHere, Field, Heading, Knob, Launch, Level, List, Mark, Menu, Mute, Names, Notice,
-  PastLine, PickBar, Popover, Progress, Reading, Rename, Row, SettingRow, Solo, WaitingLabel, Waveform, Who, colours, drawGrid, drawNotes, drawPlace, drawPlayhead,
+  PastLine, PickBar, Popover, Progress, Reading, Rename, Row, SettingRow, Solo, WaitingLabel, Waveform, Who, colours, drawGrid, drawNotes, drawPlace, drawPlayhead, evenBars,
   drawSelected, keys, trackColours, trackPaint, trackVars, useArrows, type KnobProps,
 } from "../look/index.ts";
 import { bass, beat, chords, hats, kick, moss, pico, you } from "./song.ts";
@@ -143,7 +143,7 @@ function Picking() {
 const Drawn = () => <div style={{ width: 460, height: 190, background: colours.well, borderRadius: 3 }}>
   <Drawing label="Bass notes: one selected, and the keyboard’s place" draw={(c, w, h) => {
     const all = { x: 0, y: 0, w, h }, row = h / 16, step = w / 16;
-    drawGrid(c, all, [0, 16]);
+    drawGrid(c, all, [0, 16], evenBars([0, 16]));
     drawNotes(c, bass, all, [0, 16], [0, 15], trackPaint(3).editor);
     drawNotes(c, bass.filter((n) => n.at <= 5.6 && n.at + n.long > 5.6), all, [0, 16], [0, 15], { ...trackPaint(3).editor, note: trackColours[3] });
     drawSelected(c, { x: 10.75 * step - 2, y: 7 * row - 1, w: 0.6 * step + 3, h: row + 2 });
