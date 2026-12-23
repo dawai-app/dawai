@@ -194,13 +194,13 @@ Neither helper wrote "Main". Their looks, made again here on f049f78, were at mo
 | Point | Result |
 |---|---|
 | From basic parts | Yes: six single nodes in a box, on a new track |
-| Two oscillators and noise | Yes. With either saw or the noise off, it's another sound. **The noise hardly counts:** it's about 24 dB below the whole, and the filter takes most of its hiss away |
+| Two oscillators and noise | Yes. With either saw or the noise off, it's another sound. **The noise hardly counts:** it's 20 to 24 dB below the whole, and the filter takes most of its hiss away |
 | Through a filter | Yes, all three through the same one |
-| An envelope on the cutoff | Yes. At the start of a short note, what's above 1 kHz is 20 dB louder than with the envelope disconnected. Over a held note it falls by about 19 dB in half a second |
+| An envelope on the cutoff | Yes. At the start of a short note, what's above 1 kHz is 20 dB louder than with the envelope disconnected. With the LFO disconnected, the held chord loses 14 dB there in its first half second, and then stays |
 | An LFO on the cutoff | Yes. On the held chord, what's above 1 kHz goes up and down by about 12 dB, once every 2 beats. Without the LFO it stays within about 3 dB |
 | Each note has its own | Yes, all in one Notes box, and the LFO too |
 | They add up | Yes: only the envelope, only the LFO, both and neither are four different sounds. Both together move the most |
-| The cutoff still works by hand | Yes: at 900 Hz what's above 1 kHz is up to 19 dB louder |
+| The cutoff still works by hand | Yes: at 900 Hz what's above 1 kHz is up to 14 dB louder |
 | Something plays it | Yes, though it wasn't asked for, and it said why it's there |
 | It goes away | Yes: after undoing it, the song is the same file as before |
 | Not too loud | Yes: the highest point is -4.8 dB, and Master's limiter works from -1 dB |
