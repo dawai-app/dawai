@@ -1,6 +1,6 @@
 //! When things land, in examples: at 120 beats a minute in 4/4, a bar is 3,840 ticks, two seconds and 96,000 samples.
 use common::both::finish;
-use common::{all_nodes, by};
+use common::{all_nodes, by, check, plain};
 use song::{Id, Kind, Part, Song, Step, Value};
 use stage::{Ask, Asked, News, Stage, Told, Waiting, When};
 use time::Ticks;
@@ -1077,19 +1077,25 @@ fn a_clip_moved_and_undone_twice_is_listed_until_the_second_undo_lands() {
     assert_eq!(hears(&t), left);
 }
 
-/// A new signature lands first, and then bar 5 comes before the undo that's for four bars from now.
+/// Both are for bar 5. A new signature lands first, with two beats in a bar. Then bar 5 is on beat 8, and the undo, which
+/// waits for four more bars, is on beat 10.
 #[test]
 fn an_edit_is_listed_while_a_new_signature_can_move_its_bar() {
     let mut t = tried();
     t.stage.play_to(100);
-    let edit = t.turn(-3.0, agent(When::AtBar(6))).number;
+    let edit = t.turn(-3.0, agent(When::AtBar(5))).number;
     let undo = t.stage.undo(edit, agent(When::FourBars)).unwrap().number;
     assert_eq!(hears(&t), [(edit, true, true), (undo, false, true)]);
-    let longer = Step::set(Id::new(Kind::Signature, 2), "top", 5i64);
-    t.agents(vec![longer], agent(When::Bar));
+    let shorter = Step::set(Id::new(Kind::Signature, 2), "top", 2i64);
+    let shorter = t.agents(vec![shorter], agent(When::Bar));
     let listed = hears(&t);
     assert_eq!(listed[0], (edit, false, false));
     assert_eq!(listed[1], (undo, false, false));
+    // It's heard: from beat 8 until the undo.
+    let landed = t.stage.play_to(2 * SAMPLES + 1);
+    let numbers: Vec<_> = landed.iter().flat_map(|one| one.edits.clone()).collect();
+    assert_eq!(numbers, [shorter, edit]);
+    assert_eq!(t.sounding(), Some((-3.0).into()));
 }
 
 /// The clip's loop gets shorter. That moves nothing yet, but a new tempo does: then the loop ends before the undo's bar.
@@ -1294,6 +1300,60 @@ fn an_edit_that_waits_for_a_recording_may_be_heard_before_it_is_undone() {
     assert_eq!(hears(&t), both);
     let landed = t.stage.play_to(2 * SAMPLES + 100);
     assert_eq!(landed[0].edits, [edit]);
+}
+
+/// The random sessions once said that the second could do without the first (#489): the test took 6 for 6.0.
+#[test]
+fn a_point_waits_for_the_setting_its_value_is_for() {
+    let mut t = tried();
+    let ids = [Kind::Node, Kind::Curve, Kind::Point];
+    let [node, curve, point] = ids.map(|kind| t.stage.make_steps(|song| song.new_id(kind)));
+    let wobbler = [
+        ("in", t.track.into()),
+        ("is", "wobbler".into()),
+        ("name", "Wobble".into()),
+        ("on", true.into()),
+    ];
+    let speed = [("node", node.into()), ("setting", "speed".into())];
+    let first = [
+        ("in", curve.into()),
+        ("at", time(0)),
+        ("value", 5.0.into()),
+        ("then", "hold".into()),
+    ];
+    let steps = vec![
+        Step::make(node, wobbler),
+        Step::make(curve, speed),
+        Step::make(point, first),
+    ];
+    let made = t.stage.edit(steps, person()).unwrap().unwrap();
+    assert!(made.waiting.is_none());
+    // Or the start of the song would be the next bar.
+    t.stage.play_to(32);
+    // `speed` is a number and `count` a whole one.
+    let count = vec![
+        Step::set(curve, "setting", "count"),
+        Step::set(point, "value", 5i64),
+    ];
+    let count = t.stage.edit(count, agent(When::Bar)).unwrap().unwrap();
+    let six = vec![Step::set(point, "value", 6i64)];
+    let six = t.stage.edit(six, agent(When::Now)).unwrap().unwrap();
+    let line = t.waiting(&six);
+    assert!(line.held);
+    assert_eq!(line.needs, [count.number]);
+
+    // What the sessions compare with says so too.
+    let start = Song::new(all_nodes()).records().clone();
+    let mut alone = plain(t.stage.sound());
+    assert_eq!(check(&alone, &start), Ok(()));
+    let value = alone.get_mut(&point).unwrap();
+    value.insert("value".into(), 6i64.into());
+    assert!(check(&alone, &start).is_err());
+
+    let landed = t.stage.play_to(SAMPLES + 32);
+    assert_eq!(landed.len(), 1);
+    assert_eq!(landed[0].edits, [count.number, six.number]);
+    assert_eq!(check(&plain(t.stage.sound()), &start), Ok(()));
 }
 
 #[test]

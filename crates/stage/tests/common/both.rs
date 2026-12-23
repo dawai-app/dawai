@@ -3,7 +3,7 @@
 use song::random::Dice;
 use song::{By, Id, Song, Step};
 use stage::{Ask, Asked, Cancelled, Landed, News, Refused, Stage, Told};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 use std::ops::Deref;
 use std::sync::Arc;
 use time::Ticks;
@@ -28,7 +28,6 @@ pub struct Both {
     news: [Vec<News>; 2],
     /// What each last told of what an edit waits for.
     told: [BTreeMap<u64, (Vec<u64>, Vec<Arc<str>>)>; 2],
-    loaded: HashSet<Arc<str>>,
 }
 
 /// Everything that's only looked at is the same in both.
@@ -58,7 +57,6 @@ impl Both {
             several,
             news: Default::default(),
             told: Default::default(),
-            loaded: HashSet::new(),
         }
     }
 
@@ -109,10 +107,8 @@ impl Both {
             assert!(line.worked_out, "{line:?}");
             for told in &self.told {
                 let (needs, loading) = &told[&line.number];
-                // One that has loaded since is just left out.
-                let loading = loading.iter().filter(|file| !self.loaded.contains(*file));
                 assert_eq!(*needs, line.needs, "{line:?}");
-                assert!(loading.eq(&line.loading), "{line:?}, but told {told:?}");
+                assert_eq!(*loading, line.loading, "{line:?}, but told {told:?}");
             }
         }
     }
@@ -151,14 +147,16 @@ impl Both {
 
     pub fn loaded(&mut self, files: &[&str]) -> Option<Landed> {
         let was = self.has_more;
-        self.loaded
-            .extend(files.iter().map(|file| Arc::from(*file)));
+        // Nobody is told of this, so it's taken off what they were told. If it has to be loaded again, only those who
+        // still need it are told again.
+        for (_, loading) in self.told.iter_mut().flat_map(|told| told.values_mut()) {
+            loading.retain(|file| !files.contains(&&**file));
+        }
         let answer = self.both(|stage| stage.loaded(files));
         self.lands(was, answer, Option::is_some)
     }
 
     pub fn not_loaded(&mut self, file: &str) {
-        self.loaded.remove(file);
         self.both(|stage| stage.not_loaded(file));
     }
 
