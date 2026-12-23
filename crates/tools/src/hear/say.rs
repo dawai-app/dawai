@@ -3,7 +3,7 @@ use super::in_time::{Broken, Shape};
 use crate::MOST;
 use crate::about::{counted, few};
 use measure::{Clash, Numbers};
-use song::note_name;
+use song::NoteNames;
 
 /// Under the numbers in every reply: an agent has no other place to learn what they mean.
 pub const MEANS: &str = "Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.";
@@ -17,6 +17,8 @@ pub struct Track {
     pub why_silent: String,
     /// How many it plays, the lowest and the highest. Nothing for one that plays none.
     pub notes: Option<(usize, i64, i64)>,
+    /// How the song's key spells them.
+    pub spelled: NoteNames,
     pub goes_nowhere: bool,
 }
 
@@ -214,9 +216,9 @@ impl Track {
             line += &format!(", {} over 0 dB", samples(numbers.over));
         }
         if let Some((many, low, high)) = self.notes {
-            line += &format!(", {} {}", counted(many, "note"), note_name(low));
+            line += &format!(", {} {}", counted(many, "note"), self.spelled.write(low));
             if high != low {
-                line += &format!(" to {}", note_name(high));
+                line += &format!(" to {}", self.spelled.write(high));
             }
         }
         if self.goes_nowhere {
@@ -308,6 +310,7 @@ mod tests {
             numbers,
             why_silent: "silent. It's muted".into(),
             notes: Some((48, 36, 42)),
+            spelled: NoteNames::default(),
             goes_nowhere: false,
         }
     }

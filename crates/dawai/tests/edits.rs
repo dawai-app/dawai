@@ -462,6 +462,36 @@ fn a_track_somebody_else_made_can_go_once_it_is_read() {
     desk.call("Juniper", edit, remove).unwrap();
 }
 
+/// What an agent wrote as `Ab1` comes back as that, wherever it reads it, and not as `G#1`.
+#[test]
+fn notes_are_spelled_the_way_the_key_does() {
+    let mut desk = Desk::new();
+    desk.does(json!([
+        {"set": {"song.key": "F minor"}},
+        {"add": "track", "name": "Bass"},
+        {"add": "node", "is": "notes", "name": "Voice", "to": "bass", "set": {"lowest": "Ab1"}, "inside": [{"is": "saw"}]},
+        {"add": "clip", "to": "bass", "name": "Riff", "at": "1|1", "loop": "1 bar", "for": "4 bars", "notes": "1|1 Ab1 1"}
+    ]));
+    let read = |desk: &mut Desk| {
+        let at = json!({"at": ["bass/voice", "bass/riff"]});
+        desk.call("Juniper", look, at).unwrap()
+    };
+    let says = read(&mut desk);
+    assert!(says.contains("lowest Ab1"), "{says}");
+    assert!(says.contains("1|1 Ab1 1 v96"), "{says}");
+    assert!(!says.contains("G#"), "{says}");
+    // In the reply to an edit, and in what the song says happened.
+    let says = desk.does(json!([{"set": {"bass/voice.lowest": "Eb1"}}]));
+    assert!(says.contains("Eb1") && !says.contains("D#1"), "{says}");
+    let song = desk.song.stage().song();
+    let title = song.since(0).next_back().unwrap().title.clone();
+    assert!(title.contains("Eb1"), "{title}");
+
+    desk.does(json!([{"set": {"song.key": "E minor"}}]));
+    let says = read(&mut desk);
+    assert!(says.contains("1|1 G#1 1 v96"), "{says}");
+}
+
 /// Two filters side by side with nothing in front of them: whatever comes next goes in after both.
 #[test]
 fn a_new_source_goes_where_all_that_is_left_goes() {

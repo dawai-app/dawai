@@ -1,13 +1,15 @@
 //! Which notes a track has recordings for, if recordings are all it plays.
 use crate::about::{entries, few, info, inside};
 use crate::names::Names;
-use song::{Hold, Id, Kind, Value, note_name};
+use song::{Hold, Id, Kind, NoteNames, Value};
 
 pub struct Recordings {
     /// `Kit/Sampler`, or the track if there are several.
     name: String,
     /// The lowest and the highest note that plays each of them.
     all: Vec<(i64, i64)>,
+    /// How the song's key spells a note.
+    spelled: NoteNames,
 }
 
 impl Recordings {
@@ -58,7 +60,8 @@ impl Recordings {
             [one] => names.name(one),
             _ => names.name(track),
         };
-        Some(Recordings { name, all })
+        let spelled = names.notes;
+        Some(Recordings { name, all, spelled })
     }
 
     /// `silent. Kit/Sampler has no recording for E2. It has some for C2 and D2`, if it has one for none of these notes.
@@ -75,14 +78,15 @@ impl Recordings {
         pitches.sort_unstable();
         pitches.dedup();
         let name = &self.name;
-        let asked: Vec<String> = pitches.into_iter().map(note_name).collect();
+        let note = |pitch| self.spelled.write(pitch);
+        let asked: Vec<String> = pitches.into_iter().map(note).collect();
         let asked = few(&asked);
         if self.all.is_empty() {
             return Some(format!("silent. {name} has no recordings at all"));
         }
         let some = self.all.iter().map(|&(low, high)| match low == high {
-            true => note_name(low),
-            false => format!("{} to {}", note_name(low), note_name(high)),
+            true => note(low),
+            false => format!("{} to {}", note(low), note(high)),
         });
         let some = few(&some.collect::<Vec<_>>());
         Some(format!(
