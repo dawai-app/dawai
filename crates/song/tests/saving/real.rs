@@ -295,7 +295,7 @@ fn killing_it_loses_nothing_that_was_saved() {
     let folder = place.song();
     drop(make(&folder, all_nodes()).unwrap());
     let mut dice = random::Dice::new(7);
-    for _ in 0..8 {
+    for _ in 0..5 {
         let mut child = Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",

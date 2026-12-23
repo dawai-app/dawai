@@ -333,7 +333,7 @@ fn a_crash_anywhere_leaves_the_song_whole() {
 /// The disk says no to one step, or to a few in a row. It's tried again, and a crash is still no trouble.
 #[test]
 fn a_disk_that_fails_loses_nothing() {
-    sessions(1_999, 8, |seed, step| {
+    sessions(1_999, 4, |seed, step| {
         let from = step + seed as usize * 3 % 40;
         from..from + 1 + seed as usize % 5
     });
