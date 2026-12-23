@@ -20,8 +20,10 @@ opt-level = 1
 [profile.dev.package.engine]
 opt-level = 1
 
-# Its random sessions take nine times as long without this.
+# Their random sessions take many times as long without this.
 [profile.dev.package.song]
+opt-level = 1
+[profile.dev.package.stage]
 opt-level = 1
 
 # The tests measure minutes of sound, which takes over 30 s when this isn't optimised.
