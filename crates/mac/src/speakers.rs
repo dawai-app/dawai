@@ -40,9 +40,12 @@ impl Speakers {
         let state = Arc::new(Mutex::new(None));
         let (look, asked) = channel();
         let (looked, first) = channel();
-        let (mut keeper, hands) = Keeper::new(devices, out, counts.clone());
-        let its_state = state.clone();
+        let (gives, given) = channel();
+        let (its_state, its_counts) = (state.clone(), counts.clone());
         let run = move || {
+            // An open device can't move between threads, so what keeps it is made here.
+            let (mut keeper, hands) = Keeper::new(devices, out, its_counts);
+            let _ = gives.send(hands);
             loop {
                 let now = keeper.look();
                 *lock(&its_state) = Some(now);
@@ -61,6 +64,8 @@ impl Speakers {
         };
         let thread = Builder::new().name("speakers".into()).spawn(run);
         let thread = thread.map_err(|e| format!("The sound couldn't be started: {e}"))?;
+        let hands = given.recv();
+        let hands = hands.map_err(|_| "The sound stopped as it started.".to_string())?;
         // If it takes longer, it goes on by itself.
         let _ = first.recv_timeout(OPENS);
         Ok(Speakers {
