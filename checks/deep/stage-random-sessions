@@ -1,6 +1,8 @@
 #!/bin/sh
 # Many more random sessions on when changes land than the full level has, and more of the clock's. A failure prints the
 # seed to run it again with.
+# Built for speed, but with what test builds compare: a quick way of trying what can land, against the long way.
+export CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=true
 export STAGE_SESSIONS=${STAGE_SESSIONS:-50000}
 out=$(cargo test --quiet --locked --release -p stage --lib 2>&1) || { echo "$out"; exit 1; }
 out=$(cargo test --quiet --locked --release -p stage --test sessions -- --ignored many_sessions 2>&1) || { echo "$out"; exit 1; }

@@ -678,6 +678,8 @@ impl Landing {
         if size == 0 {
             return;
         }
+        // Where checks are on, all of it is done the long way too.
+        let before_it = cfg!(debug_assertions).then(|| (self.sound.clone(), self.landed.clone()));
         let mut tried = vec![];
         let mut on = vec![];
         let fits = self.put_instead(&mut on, set, unloaded_too);
@@ -688,7 +690,8 @@ impl Landing {
             for piece in others.chunks(size) {
                 let less = set.iter().filter(|n| !piece.contains(n)).copied().collect();
                 let fits = self.put_instead(&mut on, &less, unloaded_too);
-                if cfg!(debug_assertions) {
+                if before_it.is_some() {
+                    self.sound.check().expect("the next try needs a valid copy");
                     tried.push((less.clone(), fits));
                 }
                 if fits {
@@ -703,7 +706,11 @@ impl Landing {
         let off = on.into_iter().rev().map(Fact::reversed).collect();
         self.sound.apply(off).expect("it was valid before");
         self.really.clear();
-        // Trying each from nothing has to say the same.
+        if let Some((sound, landed)) = before_it {
+            assert!(self.sound == sound, "it isn't as it was");
+            assert!(self.sound.lookups_are_right());
+            assert_eq!(self.landed, landed);
+        }
         for (less, fits) in tried {
             assert_eq!(self.would(&less, unloaded_too).is_ok(), fits, "{less:?}");
         }

@@ -159,6 +159,39 @@ fn list(stage: &mut Stage) {
     );
 }
 
+/// Moves for 4 seconds, one asked this many seconds after the last was, or once that's answered. After each there's one
+/// piece of the list, and more until the next is asked.
+fn stream(stage: &mut Stage, what: &str, apart: f64, move_another: impl Fn(&mut Stage, i64)) {
+    let (mut moves, mut between, mut last) = (0, vec![], Instant::now());
+    let started = Instant::now();
+    while started.elapsed().as_secs_f64() < 4.0 {
+        moves += 1;
+        move_another(stage, 3 + moves % 100);
+        loop {
+            let before = stage.lists();
+            let more = stage.work_on_the_list();
+            if stage.lists() > before {
+                between.push(last.elapsed().as_secs_f64());
+                last = Instant::now();
+            }
+            let left = moves as f64 * apart - started.elapsed().as_secs_f64();
+            if left <= 0.0 {
+                break;
+            }
+            if !more {
+                std::thread::sleep(std::time::Duration::from_secs_f64(left));
+                break;
+            }
+        }
+    }
+    between.push(last.elapsed().as_secs_f64());
+    println!(
+        "  {what}: {moves} in 4 s, {} whole lists, at most {:.3} s apart",
+        between.len() - 1,
+        between.iter().copied().fold(0.0, f64::max)
+    );
+}
+
 /// The same with 50 edits that wait, hanging together or each by itself.
 fn try_with(together: bool) {
     let (mut stage, samplers, notes) = playing();
@@ -214,25 +247,8 @@ fn try_with(together: bool) {
         move_another(&mut stage, 3);
     });
     list(&mut stage);
-    // A stream of moves that never stops, with one piece of the list after each. A list has come when what it needs is
-    // told: nothing is loaded here, so only a new recording changes what's told.
-    let (mut moves, mut between, mut last) = (0, vec![], Instant::now());
-    let started = Instant::now();
-    while started.elapsed().as_secs_f64() < 5.0 {
-        moves += 1;
-        move_another(&mut stage, 3 + moves % 100);
-        let before = stage.lists();
-        stage.work_on_the_list();
-        if stage.lists() > before {
-            between.push(last.elapsed().as_secs_f64());
-            last = Instant::now();
-        }
-    }
-    println!(
-        "  {moves} moves in a stream of 5 s: {} whole lists, at most {:.3} s apart",
-        between.len(),
-        between.iter().copied().fold(0.0, f64::max)
-    );
+    stream(&mut stage, "20 moves a second", 0.05, move_another);
+    stream(&mut stage, "moves that never stop", 0.0, move_another);
     move_another(&mut stage, 3);
     took(
         "one recording loads before any of the list is worked out",
