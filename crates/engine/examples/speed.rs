@@ -98,7 +98,6 @@ fn voices(count: usize, more: bool) -> Plan {
         into,
     };
     let note = |i: usize, at: i64| Note {
-        id: NoteId(i as u64),
         at: Ticks(at),
         long: Ticks(1 << 30),
         key: 36 + (i % 60) as u8,
