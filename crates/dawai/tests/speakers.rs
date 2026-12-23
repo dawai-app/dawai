@@ -11,6 +11,10 @@ use time::Ticks;
 mod common;
 
 const RATE: u32 = 48_000;
+/// The test song has 91 beats a minute.
+const TICKS_A_SECOND: i64 = 1_456;
+/// The stage says where the next tick is, so it can be this many samples ahead.
+const TICK: i64 = 33;
 const LOUD: Out = Out::Aloud {
     db: 0.0,
     rises: Duration::ZERO,
@@ -35,7 +39,9 @@ fn open(out: Out) -> (Pretend, OpenSong) {
     let device = Pretend::with(1, RATE);
     device.world().settles = true;
     let open = OpenSong::new(test_song(1).unwrap(), speakers(&device, out));
-    assert!(silent(&ask(&device, 24_000)));
+    for _ in 0..2 {
+        assert!(silent(&ask(&device, 12_000)));
+    }
     (device, open)
 }
 
@@ -139,7 +145,8 @@ fn the_songs_clock_is_what_the_device_was_given() {
         ask(&device, samples);
         given += samples as i64;
         open.wake();
-        assert_eq!(open.stage().now().sample, given);
+        let ahead = open.stage().now().sample - given;
+        assert!((0..TICK).contains(&ahead), "{ahead} ahead at {given}");
     }
     // Where it was paused is where it goes on.
     open.pause().unwrap();
@@ -187,10 +194,9 @@ fn at_another_rate_it_goes_on_from_the_same_place_at_the_same_speed() {
         assert!(!silent(&ask(&device, rate as usize)));
         open.wake();
         let went = open.sounding().at.0 - before.0;
-        // A second is two beats.
-        assert!((went - 1_920).abs() <= 1, "{went} ticks at {rate}");
+        assert!((went - TICKS_A_SECOND).abs() <= 1, "{went} ticks at {rate}");
         let went = open.stage().now().sample - clock;
-        assert!((went - 48_000).abs() <= 1, "{went} samples at {rate}");
+        assert!((went - 48_000).abs() <= TICK, "{went} samples at {rate}");
         assert!(open.sounding().is_heard);
     }
 }
