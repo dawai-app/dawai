@@ -206,6 +206,15 @@ test_node!(crowd: {
     id: "crowd", name: "Crowd", about: "Uses the first note for all.", takes: [notes], gives: Sound, settings: {}
 } |me, set, io| { io.sound = [Stereo::both(io.note.held.pick(0.5, 0.0) * io.note.held.0[0] as u8 as f32); BLOCK]; });
 
+// Caught only if another note is loud while the one that's heard is quiet.
+test_node!(one_gate: {
+    id: "one_gate", name: "One gate", about: "Any loud note lets every note through.", takes: [sound, notes], gives: Sound, settings: {}
+} |me, set, io| {
+    for x in &mut io.sound {
+        *x = *x * if x.loudest().above(0.02).any() { 1.0 } else { 0.0 };
+    }
+});
+
 test_node!(lonely: {
     id: "lonely", name: "Lonely", about: "Counts its voices.", takes: [], gives: Sound, settings: {}
 } |me, set, io| { io.sound = [Stereo::both(Wide::all(0.1 * V as f32)); BLOCK]; });
@@ -249,6 +258,11 @@ test_node!(not_fast_either: {
 fn other_ways_to_break_a_rule_are_noticed_too() {
     for (rule, id, words) in [
         ("one_note_never_changes_another", "ends_all", "when it ends"),
+        (
+            "one_note_never_changes_another",
+            "one_gate",
+            "how another sounds",
+        ),
         (
             "a_reused_voice_is_like_a_new_one",
             "over_already",
