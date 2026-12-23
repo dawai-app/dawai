@@ -226,7 +226,7 @@ fn a_note_without_a_recording_says_so() {
     desk.with_call(kit, edit).unwrap();
     let e2 = json!({"what": ["kit"], "note": "E2 1"});
     let said = desk.hears(e2.clone());
-    let none = "Kit: silent. Kit/Pads has no recording for E2, or for any other note";
+    let none = "Kit: silent. Kit/Pads has no recordings at all";
     assert_eq!(line(&said, "Kit"), none);
     assert!(!said.contains("automation"));
 

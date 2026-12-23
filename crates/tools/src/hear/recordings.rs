@@ -78,9 +78,7 @@ impl Recordings {
         let asked: Vec<String> = pitches.into_iter().map(note_name).collect();
         let asked = few(&asked);
         if self.all.is_empty() {
-            return Some(format!(
-                "silent. {name} has no recording for {asked}, or for any other note"
-            ));
+            return Some(format!("silent. {name} has no recordings at all"));
         }
         let some = self.all.iter().map(|&(low, high)| match low == high {
             true => note_name(low),
