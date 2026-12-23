@@ -84,8 +84,20 @@ fn pluck(notes: impl Iterator<Item = (i64, f32)>, length: f32) -> Vec<(&'static 
         pitches.push(hold(step, 27.5 * (note / 12.0).exp2()));
     }
     vec![
-        ("hit", Set::Curve(Curve { points: hits })),
-        ("pitch", Set::Curve(Curve { points: pitches })),
+        (
+            "hit",
+            Set::Curve(Curve {
+                points: hits.into(),
+                patterns: vec![],
+            }),
+        ),
+        (
+            "pitch",
+            Set::Curve(Curve {
+                points: pitches.into(),
+                patterns: vec![],
+            }),
+        ),
         ("length", Set::Still(length)),
     ]
 }

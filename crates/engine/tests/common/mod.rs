@@ -579,6 +579,29 @@ pub fn curve(points: &[(i64, f32)], then: Then) -> Set {
     };
     Set::Curve(Curve {
         points: points.iter().map(point).collect(),
+        patterns: vec![],
+    })
+}
+
+/// At `still`, but for where these play: from where, to where if they end, how long a round is, how far into it they
+/// begin, and their points.
+pub type Around<'a> = (i64, Option<i64>, i64, i64, &'a [(i64, f32)]);
+
+pub fn around(still: f32, then: Then, patterns: &[Around]) -> Set {
+    let points = |points: &[(i64, f32)], then| match curve(points, then) {
+        Set::Curve(curve) => curve.points,
+        _ => unreachable!(),
+    };
+    let pattern = |&(from, to, round, into, all): &Around| CurvePattern {
+        from: Ticks(from),
+        to: to.map(Ticks),
+        round: Ticks(round),
+        into: Ticks(into),
+        points: points(all, then),
+    };
+    Set::Curve(Curve {
+        points: points(&[(0, still)], Then::Hold),
+        patterns: patterns.iter().map(pattern).collect(),
     })
 }
 
