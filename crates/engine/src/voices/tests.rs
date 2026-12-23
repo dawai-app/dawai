@@ -124,6 +124,26 @@ fn one_that_has_nearly_faded_is_cut_before_one_that_was_quieter() {
 }
 
 #[test]
+fn in_a_late_box_one_is_only_silent_once_its_sound_has_left() {
+    // By its own time the first has faded, but it's heard 160 samples later, so it's still louder than the sixth.
+    let mut voices = Voices::new(2, 240);
+    voices.late = 160;
+    begin(&mut voices, &RULES, 0, 0, 9_000);
+    begin(&mut voices, &RULES, 1, 0, 9_000);
+    next(&mut voices, |_| 1.0);
+    begin(&mut voices, &RULES, 2, 0, 9_000); // the first one begins to fade
+    for _ in 0..7 {
+        next(&mut voices, |_| 1.0);
+    }
+    for key in 3..16 {
+        begin(&mut voices, &RULES, key, key as usize, 9_000);
+    }
+    next(&mut voices, |key| if key == 5 { 0.2 } else { 1.0 });
+    begin(&mut voices, &RULES, 100, 0, 9_000);
+    assert!(keys(&voices).1.contains(&0) && !keys(&voices).1.contains(&5));
+}
+
+#[test]
 fn fewer_voices_take_more_away_at_the_next_note() {
     let mut voices = Voices::new(8, 240);
     let eight = Rules { voices: 8, ..RULES };

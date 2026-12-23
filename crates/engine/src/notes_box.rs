@@ -116,7 +116,8 @@ pub(crate) struct Around<'a> {
 
 impl NotesBox {
     pub fn new(parts: Parts, rate: SampleRate) -> Result<Self, String> {
-        let voices = Voices::new(parts.most, rate.samples(FADE_MS));
+        let mut voices = Voices::new(parts.most, rate.samples(FADE_MS));
+        voices.late = (parts.late * BLOCK) as i64;
         let groups = (0..voices.all.len() / V).map(|_| Group::new(&parts.inside, rate));
         Ok(NotesBox {
             seed: parts.seed,
@@ -211,14 +212,14 @@ impl NotesBox {
 
     /// Moves every voice on, and frees those that are over.
     fn finish(&mut self) {
-        let (late, fade) = (self.late as i64, self.voices.fade);
+        let (late, samples, fade) = (self.late as i64, self.voices.late, self.voices.fade);
         for (group, voices) in self.groups.iter().zip(self.voices.all.chunks_mut(V)) {
             let (over, now) = (group.loudness.over(), group.loudness.now());
             for (v, voice) in voices.iter_mut().enumerate().filter(|(_, v)| v.on) {
                 let over = voice.blocks >= late && over.0[v];
                 voice.blocks += 1;
                 voice.now = now.0[v] * voice.loud;
-                voice.on = !over && voice.left(voice.next() - 1, fade) > 0.0;
+                voice.on = !over && voice.left(voice.next() - 1 - samples, fade) > 0.0;
             }
         }
         self.voices.now += BLOCK as i64;

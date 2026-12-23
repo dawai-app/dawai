@@ -146,6 +146,8 @@ impl Group {
         let (before, rest) = self.outs.split_at_mut(at);
         let out = &mut rest[0];
         let (new, starts) = (eight.new, eight.starts(node.late));
+        // What it fades from if it fails. A voice that begins now has given nothing yet.
+        let last = out.last().each(|_, side| new.pick(0.0, side));
         let mut io = eight.io(node, &around.places[node.place][0], around.rate);
         hear(&mut io.sound, &node.sounds, before, around);
         running.round.keep(&io.sound, new);
@@ -153,7 +155,7 @@ impl Group {
             if running.on {
                 // It failed in another group.
                 running.on = false;
-                running.round.fade_from(out.last());
+                running.round.fade_from(last);
             }
             running.round.go(&mut io);
             out.take(&io, new);
@@ -191,7 +193,7 @@ impl Group {
         };
         if why.is_some() {
             running.on = false;
-            running.round.fade_from(out.last());
+            running.round.fade_from(last);
             running.round.go(&mut io);
         }
         out.take(&io, new);
@@ -208,7 +210,9 @@ impl Group {
         for (i, loud) in loud.iter_mut().enumerate() {
             *loud = *loud * each;
             if fades {
-                let left = |v: Voice| v.left(v.next() + i as i64, leave.fade);
+                // What leaves now began this much earlier, as its new note's sound will.
+                let late = (leave.late * BLOCK) as i64;
+                let left = |v: Voice| v.left(v.next() - late + i as i64, leave.fade);
                 *loud = *loud * Wide(eight.voices.map(left));
             }
         }

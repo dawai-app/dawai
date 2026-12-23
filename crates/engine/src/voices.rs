@@ -56,6 +56,8 @@ pub(crate) struct Voices {
     pub now: i64,
     /// How many samples a voice that's taken takes to fade.
     pub fade: i64,
+    /// How many samples late what they give leaves the box.
+    pub late: i64,
     notes: u64,
 }
 
@@ -112,6 +114,7 @@ impl Voices {
             all: vec![Voice::FREE; count].into(),
             now: 0,
             fade: fade.max(1) as i64,
+            late: 0,
             notes: 0,
         }
     }
@@ -180,7 +183,7 @@ impl Voices {
 
     /// When all of the spare ones are still fading, one of them has to be cut off.
     fn nearest_to_silent(&self) -> Option<usize> {
-        let loud = |v: &Voice| v.now * v.left(v.next(), self.fade);
+        let loud = |v: &Voice| v.now * v.left(v.next() - self.late, self.fade);
         let taken = (self.all.iter().enumerate()).filter(|(_, v)| v.is_taken());
         let least = taken.min_by(|(_, a), (_, b)| {
             let first = loud(a).total_cmp(&loud(b));
