@@ -1,10 +1,43 @@
-#!/bin/sh
-# The long form of every Rust test that's short in the quick level: those with in_full in their name, in all crates.
-# cargo passes when it finds none, or when one isn't marked #[ignore], so this counts them.
-wanted=$(grep -rhE --include='*.rs' '^ *fn [a-z0-9_]*in_full[a-z0-9_]*\(' crates | wc -l)
-out=$(cargo test --locked --workspace --tests -- --ignored in_full 2>&1) || { echo "$out"; exit 1; }
-ran=$(echo "$out" | awk '/^test result: ok\. / { ran += $4 } END { print ran + 0 }')
-[ "$wanted" -gt 0 ] && [ "$ran" -eq "$wanted" ] && exit
-echo "$out" | grep '^test .*in_full'
-echo "$((wanted)) tests have in_full in their name, and $ran of them ran. Each needs #[test] and #[ignore]."
-exit 1
+#!/usr/bin/env python3
+"""The long form of every Rust test that's short in the quick level: those with in_full in their name, in all crates.
+
+cargo runs one test program after another, and each of these has one long test. So cargo only builds them here, and they run
+side by side. A test program passes when it finds no test, or when one isn't marked #[ignore], so this counts them.
+"""
+import json, os, re, subprocess, sys
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+AT_ONCE = 4  # some keep several processors busy by themselves
+
+long = {f.resolve(): len(re.findall(r"^ *fn \w*in_full\w*\(", f.read_text(), re.M)) for f in Path("crates").rglob("*.rs")}
+long = {file: tests for file, tests in long.items() if tests}
+
+built = subprocess.run(["cargo", "test", "--locked", "--workspace", "--tests", "--no-run", "--message-format=json-render-diagnostics"], stdout=subprocess.PIPE, text=True)
+if built.returncode:
+    sys.exit(built.returncode)
+programs = []
+for made in map(json.loads, filter(None, built.stdout.splitlines())):
+    if made["reason"] != "compiler-artifact" or not made["executable"] or not made["profile"]["test"]:
+        continue
+    crate, main = Path(made["manifest_path"]).parent, Path(made["target"]["src_path"])
+    # The long tests are in its own file, or in one that some program of the crate has as a part.
+    if main in long or any(crate in file.parents and file.parent != crate / "tests" for file in long):
+        programs.append((made["executable"], crate))
+
+
+def run(program):
+    file, crate = program
+    env = {**os.environ, "CARGO_MANIFEST_DIR": str(crate)}  # as cargo does it
+    return subprocess.run([file, "--ignored", "in_full"], cwd=crate, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+
+
+with ThreadPoolExecutor(AT_ONCE) as side_by_side:
+    went = list(side_by_side.map(run, programs))
+if failed := [each.stdout for each in went if each.returncode]:
+    sys.exit("\n".join(failed))
+ran = sum(int(n) for each in went for n in re.findall(r"^test result: ok\. (\d+) passed", each.stdout, re.M))
+wanted = sum(long.values())
+if not wanted or ran != wanted:
+    print(*[line for each in went for line in each.stdout.splitlines() if re.match(r"test .*in_full", line)], sep="\n")
+    sys.exit(f"{wanted} tests have in_full in their name, and {ran} of them ran. Each needs #[test] and #[ignore].")

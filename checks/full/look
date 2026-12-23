@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Every shared control and every view, in a real browser: readable, reached by keyboard, and doing what its keys say.
+# The files run side by side, so a long one is worth splitting. What measures time runs after them, by itself.
 set -euo pipefail
 cd app
 [ -d node_modules ] || { echo "Run .aaw/setup.sh first: the app's packages aren't installed."; exit 1; }
-node --test 'gallery/*.test.ts'
+node --test 'gallery/!(speed).test.ts'
+node --test gallery/speed.test.ts
