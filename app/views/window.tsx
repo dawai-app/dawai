@@ -80,16 +80,23 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   // Nothing reaches the song meanwhile, not even from a drag that was already under way.
   const act = useMemo<Act>(() => (trouble ? { ...(Object.fromEntries(Object.keys(live.act).map((k) => [k, NOTHING])) as unknown as Act), startSound: live.act.startSound, cannot: live.act.cannot } : live.act), [live.act, trouble]);
 
-  // Switching a part off takes the keyboard out of it. It goes back when the part does, unless it's been used elsewhere.
-  const wasAt = useRef<HTMLElement | null>(null);
+  // Switching a part off takes the keyboard out of it, and so does a button of the top bar going away. It goes back when the
+  // part or the button does, unless it's been used elsewhere. A button comes back as a new one, so it's found by its words.
+  const wasAt = useRef<() => HTMLElement | null | undefined>(undefined);
+  // Read while drawing: by the time the page has changed, a button that went has lost the keyboard.
+  const onButton = useMemo(() => (trouble ? document.activeElement?.closest<HTMLElement>(".topbar button") : null), [!!trouble]);
   useLayoutEffect(() => {
     const at = document.activeElement as HTMLElement | null;
     if (trouble) {
-      if (at?.closest("[inert]")) wasAt.current = at;
+      if (at?.closest("[inert]")) wasAt.current = () => at;
+      else if (onButton && !onButton.isConnected) {
+        const words = onButton.textContent;
+        wasAt.current = () => [...document.querySelectorAll<HTMLElement>(".topbar button")].find((b) => b.textContent === words);
+      }
       return;
     }
-    const back = wasAt.current;
-    wasAt.current = null;
+    const back = wasAt.current?.();
+    wasAt.current = undefined;
     if (back?.isConnected && at === document.body) back.focus({ focusVisible: true } as FocusOptions);
   }, [trouble]);
 
