@@ -432,7 +432,7 @@ Next come try 4 without macros, and then the five open requests: string, pad, bi
 
 ## The second round of the same six
 
-Written on 23 December 2026, on epic-lead-6's word, before it. After the next modules are in, the same six requests go to new agents once more. **The people's words and the way of judging stay as they are.**
+Written on 23 December 2026, on epic-lead-6's word, before it. After the next modules are in, the same six requests go to new agents once more, with two new ones beside them. **The people's words and the way of judging stay as they are.**
 
 **Two things will differ: the new modules and the instructions.** architect-5 has added to the instructions how to take a sound apart, what can move a setting, how to set the key, and telling the person what dawai was missing. That text isn't final and isn't in main yet. **So the second round measures dawai as a whole,** and a better result can't be put down to the modules alone. What the agents themselves say they missed still shows what the modules did. The coordinator agrees.
 
@@ -441,6 +441,16 @@ Written on 23 December 2026, on epic-lead-6's word, before it. After the next mo
 **The pad will show more than in the first round:** its example is gone from the new text.
 
 **To count: how many first edits were refused.** In the first round it was one in six, for the name "Main" (string). If it's more in the second, the plainer example in the new text may be why.
+
+**Two more requests,** as the coordinator asked on 23 December 2026: a bell, and one that isn't written here. The Player picked that one, and only epic-lead-6 knows it, so that nothing gets built for it. Its judging is pushed when the round starts, before the first try. The round comes after the oscillator, Multiply, Drive and Room.
+
+**The bell: "Make me a bell sound."** In an empty song, judged with the same three questions as the others. Its traits, written before the round and before those modules are in main:
+
+| | Traits |
+|---|---|
+| A bell | 1. A note is loudest within 20 ms of its start. 2. It rings on and dies away by itself: 20 dB down no sooner than 0.5 s and within 10 s. 3. Its tones don't all fit one note: of its tones within 30 dB of the strongest, at least two lie more than 3 % away from every whole multiple of the lowest of them. 4. It gets duller as it rings: what's above 1 kHz dies away faster than the whole |
+
+The third is what tells a bell from a plucked string. As with the others, all of them is a yes, all but one is partly, and fewer is a no. They can't say whether it's a good bell.
 
 **Try 4 starts in an empty song on purpose next time,** as epic-lead-6 decided, so that the two rounds can be compared. That's one word more in the message than in the first round's text: its start line ends in `start new` and not in `start`. The first round in fact ran that way too, because `new` was added by mistake when it was sent. **To do when the second round is prepared:** change try 4's song in `tries/brief` from test to new. It isn't changed yet, so that the first round's text can still be printed.
 
