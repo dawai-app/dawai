@@ -171,7 +171,7 @@ impl<const V: usize> Io<'_, V> {
         Wide(from_fn(|v| self.random_for(v)))
     }
 
-    /// Noise, for each voice: ask once for every sample. It's `random`, made as much stronger as it takes to be equally
+    /// Noise, for each voice: ask at least once for every sample. It's `random`, made as much stronger as it takes to be equally
     /// loud at every pitch whatever the sample rate. At 48,000 they're the same number, and at a higher rate it goes past
     /// 1.
     pub fn noise(&mut self) -> Wide<V> {

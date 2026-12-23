@@ -38,7 +38,7 @@ const SHOWN: f32 = 0.1;
 const FINISHED: f32 = 0.02;
 
 /// How many plays with random numbers of their own are averaged, to hear the node and not its luck.
-const PLAYS: u32 = 4;
+const PLAYS: u32 = 8;
 
 pub fn it_sounds_the_same_at_another_rate(def: &Def) {
     for (when, setup) in setups(def) {
