@@ -139,12 +139,28 @@ fn tracks_are_heard_by_themselves_and_only_those_if_asked() {
 #[test]
 fn each_track_says_which_notes_it_plays_there() {
     let open = open();
-    let bass = track(&open, "Bass");
-    let rendering = open.to_hear(bars(2, 2, &[bass], false)).begin().unwrap();
-    let notes = &rendering.notes()[0];
-    assert!(!notes.is_empty());
-    let bar = BAR..2 * BAR;
-    assert!(notes.iter().all(|note| bar.contains(&note.at.0)));
+    let tracks = ["Bass", "Tune"].map(|name| track(&open, name));
+    let rendering = open.to_hear(bars(2, 2, &tracks, false)).begin().unwrap();
+    let records = open.stage().song().records();
+    // Both clips go round every bar, so in the second bar they play what's written for the first.
+    let written = tracks.map(|track| {
+        let clips = records.naming_of(track, Kind::Clip);
+        let notes = clips.flat_map(|clip| records.naming_of(clip, Kind::Note));
+        let note = |id| {
+            let note = records.get(id)?;
+            let at = Ticks(BAR + note.get("at")?.time()?.0);
+            Some((at, note.get("pitch")?.whole()? as u8))
+        };
+        let mut all: Vec<(Ticks, u8)> = notes.filter_map(note).collect();
+        all.sort();
+        all
+    });
+    assert!(written[0] != written[1] && !written[0].is_empty());
+    for (notes, written) in rendering.notes().iter().zip(written) {
+        let mut notes: Vec<_> = notes.iter().map(|note| (note.at, note.key)).collect();
+        notes.sort();
+        assert_eq!(notes, written);
+    }
 }
 
 /// Noise that's in no Notes box, so no note ever ends it. There's no clip either, which makes this quick.
@@ -193,6 +209,7 @@ fn what_makes_no_sense_is_refused() {
         bars(3, 2, &[bass], false),
         bars(0, 2, &[bass], false),
         bars(1, 2, &[gone], false),
+        bars(1, 2, &[], true),
     ] {
         assert!(open.to_hear(what).begin().is_err());
     }

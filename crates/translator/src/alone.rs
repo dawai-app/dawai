@@ -1,6 +1,7 @@
 //! Hearing only some of the tracks, while the others play on unheard.
-use crate::ids::cable_id;
+use crate::ids::{cable_id, copy_id};
 use crate::nodes::SOUND;
+use crate::translate::{copied_to, left_from_raw};
 use engine::CableId;
 use song::{Id, Kind, Record, Records, Value};
 use std::collections::HashSet;
@@ -32,7 +33,15 @@ pub fn shut_all_but(records: &Records, tracks: &[Id]) -> Vec<CableId> {
         after.contains(&way.from) || before.contains(&way.to) || unheard
     };
     let shut = sound.iter().filter(|way| !goes_on(way));
-    shut.map(|way| cable_id(way.cable)).collect()
+    let raw = left_from_raw(records);
+    let both = shut.flat_map(|way| {
+        let copied = copied_to(records, &raw, way.end);
+        [
+            Some(cable_id(way.cable)),
+            copied.map(|_| copy_id(way.cable)),
+        ]
+    });
+    both.flatten().collect()
 }
 
 /// A cable from one track to another.
@@ -40,6 +49,8 @@ struct Way {
     cable: Id,
     from: Id,
     to: Id,
+    /// Where it ends, which can be a node on that track.
+    end: Id,
     /// If not, it's a trigger or moves a setting.
     is_sound: bool,
 }
@@ -53,6 +64,7 @@ fn between_tracks(records: &Records, id: Id, cable: &Record) -> Option<Way> {
         cable: id,
         from: track_of(records, from)?,
         to: track_of(records, to)?,
+        end: to,
         is_sound: to.kind() == Kind::Track || into == Some(SOUND),
     };
     (way.from != way.to).then_some(way)
