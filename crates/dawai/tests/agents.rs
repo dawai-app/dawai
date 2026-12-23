@@ -8,6 +8,7 @@ use std::fs;
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, TcpStream};
 use std::os::unix::fs::PermissionsExt;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 #[path = "../../link/tests/common/window.rs"]
@@ -126,6 +127,21 @@ fn a_window_offers_to_connect_agents_once_they_can_edit() {
     assert_eq!(takes.contains(&json!("address")), can_edit);
 }
 
+/// Every file in a folder, and in the folders in it.
+fn files(folder: &Path) -> Vec<PathBuf> {
+    let all = fs::read_dir(folder).expect("a folder");
+    let paths = all.map(|one| one.expect("it's there").path());
+    paths
+        .flat_map(|path| {
+            if path.is_dir() {
+                files(&path)
+            } else {
+                vec![path]
+            }
+        })
+        .collect()
+}
+
 fn secret(place: &Place) -> String {
     let running = fs::read_to_string(place.at("data").join("running.json")).expect("it's there");
     let running: Value = serde_json::from_str(&running).expect("one line");
@@ -161,6 +177,14 @@ fn the_address_the_window_gets_lets_an_agent_in_also_after_a_restart() {
     );
     look(port, &secret, json!({}));
     dawai.stops("TERM");
+    // It's in the file that keeps it, and in nothing else dawai wrote.
+    assert!(!dawai.said.contains(&secret) && !dawai.rest().contains(&secret));
+    let has_it = files(&place.at("data")).into_iter().filter(|file| {
+        let holds = fs::read(file).expect("it's ours");
+        String::from_utf8_lossy(&holds).contains(&secret)
+    });
+    let names: Vec<_> = has_it.collect();
+    assert_eq!(names, [place.at("data").join(KEY)]);
     // On the same port, as the owner's always is.
     let again = Dawai::start(&place, "data", (port, 0));
     let ([now, _], is_new) = address(&place, &again);
@@ -197,7 +221,7 @@ fn only_this_user_can_read_the_key_and_dawai_never_says_it() {
 }
 
 /// Runs until it's told to stop, and gives all it said, also on its error stream.
-fn all_it_says(place: &Place, during: impl Fn(u16, &str)) -> String {
+fn all_it_says(place: &Place, during: impl Fn(&Dawai, &str)) -> String {
     let files = ["out", "err"].map(|name| place.at(name));
     let [out, err] = files
         .each_ref()
@@ -207,7 +231,7 @@ fn all_it_says(place: &Place, during: impl Fn(u16, &str)) -> String {
     let read = |path| fs::read_to_string(path).expect("it's text");
     until("it's ready", || read(&files[0]).ends_with('\n'));
     assert!(dawai.hears(&read(&files[0])));
-    during(dawai.agents, &key(place));
+    during(&dawai, &key(place));
     dawai.stops("TERM");
     read(&files[0]) + &read(&files[1])
 }
@@ -215,7 +239,10 @@ fn all_it_says(place: &Place, during: impl Fn(u16, &str)) -> String {
 #[test]
 fn neither_stream_ever_has_the_key() {
     let place = Place::new();
-    let use_it = |port, key: &str| {
+    let use_it = |dawai: &Dawai, key: &str| {
+        let port = dawai.agents;
+        let ([_, told], _) = address(&place, dawai);
+        assert!(told == key, "the window got another one");
         look(port, key, json!({}));
         post(port, &key[1..], "", &json!({}));
         post(port, key, "", &json!({}));

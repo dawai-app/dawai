@@ -61,6 +61,20 @@ test("the button closes what it opened, and by keyboard it's reached, opened and
   await steps(page).waitFor({ state: "detached" });
 });
 
+test("a press on Copy, or one on the button that's let go elsewhere, doesn't count when the button is pressed next", async () => {
+  const { page } = await open();
+  const copy = async () => { await steps(page).getByRole("button", { name: "Copy", exact: true }).first().click(); await page.keyboard.press("Escape"); };
+  const leave = async () => { await button(page).hover(); await page.mouse.down(); await page.mouse.move(500, 700); await page.mouse.up(); await button(page).focus(); };
+  await button(page).click();
+  for (const does of [copy, leave]) {
+    await steps(page).getByRole("listitem").first().waitFor();
+    await does();
+    await steps(page).waitFor({ state: "detached" });
+    await page.keyboard.press("Enter");
+  }
+  await steps(page).getByRole("listitem").first().waitFor();
+});
+
 test("a screen reader presses the button without a key or a pointer: it opens and closes, also after Escape", async () => {
   const { page } = await open(), press = () => button(page).evaluate((e) => (e as HTMLElement).click());
   for (let i = 0; i < 2; i++) {
