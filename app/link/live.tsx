@@ -11,7 +11,7 @@ import { comingOf, peopleOf, songOf } from "./now.ts";
 
 const savedAs = (s: Saving): Saved => (s.saving === "failing" ? { failing: s.why } : s.saving);
 /** Until there's a first song nothing is wrong yet: that takes less than a blink. */
-const troubleOf = (known: Known): Trouble | undefined => ({ opening: undefined, on: undefined, lost: "lost", stopped: "stopped", other: "other" } as const)[known.state];
+const troubleOf = (known: Known): Trouble | undefined => ({ opening: undefined, on: undefined, lost: "lost", away: "away", stopped: "ended", other: "other" } as const)[known.state];
 
 export function Live({ dawai, first }: { dawai: Dawai; first?: Parameters<typeof Window>[0]["first"] }) {
   const known = useSyncExternalStore(dawai.watch, dawai.known), { playback, music, takes } = known;

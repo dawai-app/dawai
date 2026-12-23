@@ -13,7 +13,7 @@ export interface Waiting { who: Person; text: string } // "Next bar", "Stops nex
 const NONE: Note[] = [];
 
 /** A clip in the grid. Filled: playing. Dashed: waiting. Bar under the name: open in the editor. */
-export function ClipTile({ name, track, trackName, notes = NONE, length = 4, pitches = [0, 12], playing, unheard, at, waiting, open, note, loading, problem, menu: items, onPress, onOpen }: {
+export function ClipTile({ name, track, trackName, notes = NONE, length = 4, pitches = [0, 12], playing, unheard, at, waiting, open, note, loading, problem, hint, menu: items, onPress, onOpen }: {
   name?: string; // none: an empty slot
   track: number;
   trackName: string;
@@ -28,6 +28,7 @@ export function ClipTile({ name, track, trackName, notes = NONE, length = 4, pit
   note?: string; // "Varied by a player"
   loading?: boolean;
   problem?: string; // "Sample missing"
+  hint?: string; // said when pointed at, when pressing it does less than expected
   menu?: MenuItem[]; // on Cmd+Enter or a right-click
   onPress: () => void;
   onOpen?: () => void; // Option with a click or Enter: only opens it in the editor
@@ -40,7 +41,7 @@ export function ClipTile({ name, track, trackName, notes = NONE, length = 4, pit
   }
   const says = [playing && "playing", silent, waiting && `${waiting.text}, asked for by ${waiting.who.name}`, open && "open in the editor", loading && "loading", problem, note].filter(Boolean);
   return (<>
-    <button type="button" className={"tile" + (playing && !unheard ? " playing" : "") + (waiting ? " waiting" : "") + (open ? " open" : "")} data-item
+    <button type="button" title={hint} className={"tile" + (playing && !unheard ? " playing" : "") + (waiting ? " waiting" : "") + (open ? " open" : "")} data-item
       style={trackVars(track)} aria-label={[`${name}, ${trackName}`, ...says].join(", ")} onClick={(e) => (e.altKey && onOpen ? onOpen() : onPress())}
       onKeyDown={(e) => { if (e.key === "Enter" && e.altKey && onOpen) { e.preventDefault(); onOpen(); } }} {...opens}>
       <span className="name"><span>{name}</span></span>

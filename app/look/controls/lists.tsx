@@ -189,9 +189,9 @@ export function Notices({ messages, onGone }: { messages: Message[]; onGone: (id
 }
 
 /** A panel with nothing in it yet, still loading, or that failed. Says what to do next. `wide`: all on one line, for a low place. */
-export function Blank({ title, children, action, failed, wide }: { title: string; children?: ReactNode; action?: Action | Action[]; failed?: boolean; wide?: boolean }) {
+export function Blank({ title, children, action, failed, aloud = failed, wide }: { title: string; children?: ReactNode; action?: Action | Action[]; failed?: boolean; aloud?: boolean; wide?: boolean }) {
   return (
-    <div className={"blank" + (failed ? " failed" : "") + (wide ? " wide" : "")} role={failed ? "alert" : undefined}>
+    <div className={"blank" + (failed ? " failed" : "") + (wide ? " wide" : "")} role={aloud ? "alert" : undefined}>
       <h3>{title}</h3>
       {children && <div className="dim">{children}</div>}
       {action && <span className="buttons">{[action].flat().map((a) => <Button key={a.name} kind={a.main ? "main" : "plain"} cannot={a.cannot} onPress={a.onPress}>{a.name}</Button>)}</span>}

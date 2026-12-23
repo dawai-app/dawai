@@ -4,8 +4,8 @@ import { useArrows } from "./arrows.ts";
 /** Spread it on a part of the window that can be read but not used for now. Say why nearby. */
 export const off = (yes: boolean | undefined) => (yes ? { inert: true, "data-off": true } : {});
 
-/** For a button that does nothing for now, though it's there. It keeps its place with the keyboard, so both it and pointing at it
- *  say `why`. */
+/** For a button that does nothing for now, though it's there. It keeps its place with the keyboard, and VoiceOver then
+ *  reads out `why`. Pointing at it shows it. */
 export const cannotYet = (why: string | undefined, onPress?: () => void) => (why ? { "aria-disabled": true, "data-cannot": true, title: why } : { onClick: onPress });
 
 /** `main`: the one bright button in its area. `quiet`: no background until pointed at. `alarm`: recording. */

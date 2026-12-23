@@ -118,7 +118,7 @@ export const notYet = (act: Act, what: string) => (act.cannot?.has(what) ? "dawa
 
 /** How the window and dawai are getting on, when it isn't well. Shown after half a second, so a blink isn't seen. `other`:
  *  they're different versions, so there's no song to show. */
-export type Trouble = "lost" | "starting" | "stopped" | "other";
+export type Trouble = "lost" | "away" | "starting" | "ended" | "stopped" | "other"; // ended: on purpose, and nothing went wrong
 
 /** Whether the song is kept when dawai stops. `failing`: not right now, and why. */
 export type Saved = "yes" | "never" | { failing: string };

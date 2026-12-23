@@ -22,7 +22,7 @@ kbd { font: inherit; font-size: var(--text-small); color: var(--dim); margin-lef
 .button:active { background: var(--line); }
 .button.small { min-height: var(--size-small); padding: 0 8px; font-size: var(--text-small); }
 .button.quiet { background: none; color: var(--dim); }
-.button.quiet:hover { background: var(--lifted); color: var(--ink); }
+.button.quiet:not(:disabled, [data-cannot]):hover { background: var(--lifted); color: var(--ink); }
 .button.main { min-height: 36px; padding: 0 18px; font-size: var(--text-name); font-weight: var(--weight-strong); }
 .button.main, .button[aria-pressed="true"] { background: var(--ink); color: var(--dark); }
 .button.main kbd, .button[aria-pressed="true"] kbd { color: inherit; }
@@ -86,6 +86,6 @@ input[type="search"]::-webkit-search-cancel-button { filter: invert(1); }
 
 /* A part of the window that can be read but not used, with `off` from controls/basic.tsx: buttons are only words, handles are grey. */
 [data-off] .button, [data-off] .menu select { background: none; color: var(--dim); }
-[data-off] [data-cannot] { box-shadow: none; }
+[data-off] [data-cannot], [data-off] .launch[data-cannot] { box-shadow: none; }
 [data-off] .slot .handle { background: var(--dim); }
 [data-off] .knob .face .hand, [data-off] .knob .face .value { stroke: var(--dim); }

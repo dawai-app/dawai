@@ -1,6 +1,6 @@
 // The window as it is on a real song, with a program that stands in for dawai: ?view=Song&pretend, or &pretend= one of these.
 import { useState } from "react";
-import { Dawai } from "../link/dawai.ts";
+import { Dawai, type Clock } from "../link/dawai.ts";
 import { Live } from "../link/live.tsx";
 import type { Step } from "../link/messages.ts";
 import { Pretend } from "../link/pretend.ts";
@@ -11,12 +11,15 @@ const ask = new URLSearchParams(location.search), scene = ask.get("pretend");
 const { song, bass, filter } = small(), AGENTS = ["Moss", "Pico", "Fern", "Otter", "Juniper"];
 const cutoff = (now: number): Step => ({ set: filter, field: "set.cutoff", now });
 
+const FAST: Clock = { now: () => performance.now() * 20, later: (run, after) => { const t = setTimeout(run, after / 20); return () => clearTimeout(t); } };
+
 /** What's different in each, once the window is connected. */
 const SCENES: Record<string, (p: Pretend) => void> = {
   later: (p) => { p.playback = { ...p.playback, playing: true }; p.whole(); setTimeout(() => { p.playback.unheard = true; p.say({ is: "playback", playback: p.playback }); p.by("a2", cutoff(900)); }, 100); }, // an agent's change while it plays
   refuses: (p) => { const say = p.answer; p.answer = (many) => { p.refusal = { wrong: "Moss is changing it right now", fix: "Try again in a moment" }; say.call(p, many); }; }, // whatever is asked for
   broken: (p) => { p.holding = p.forgets = true; document.addEventListener("pointerup", () => { p.cut(true); setTimeout(() => { p.holding = false; p.down = false; }, 1500); }, { once: true }); }, // let go of a knob
   lost: (p) => p.cut(true),
+  away: (p) => p.cut(true), // for more than 10 seconds, which go by 20 times as fast
   stopped: (p) => { p.say({ is: "stopping" }); p.cut(true); },
 };
 
@@ -26,7 +29,7 @@ export function Pretending() {
     p.playback.place = { at: 40.5, running: 40.5 };
     p.people = [p.people[0]!, ...AGENTS.slice(0, Number(ask.get("agents") ?? 1)).map((name, i) => ({ id: `a${i + 2}`, name, person: false }))];
     if (scene === "other") p.version = 2;
-    const d = new Dawai(p.connect, "secret");
+    const d = new Dawai(p.connect, "secret", scene === "away" ? FAST : undefined);
     const off = d.watch(() => { if (d.known().state === "on") { off(); setTimeout(() => SCENES[scene ?? ""]?.(p)); } });
     Object.assign(window, { pretend: p, dawai: d }); // for the tests
     return d;

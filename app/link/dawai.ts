@@ -15,7 +15,8 @@ export interface Clock { now: () => number; later: (run: () => void, after: numb
 const REAL: Clock = { now: () => performance.now(), later: (run, after) => { const t = setTimeout(run, after); return () => clearTimeout(t); } };
 
 /** `opening`: it hasn't had a song yet. `other`: dawai is another version, and nothing here works with it. */
-export type State = "opening" | "on" | "lost" | "stopped" | "other";
+/** `stopped`: it said so itself. `away`: it has been gone for so long that it probably has. */
+export type State = "opening" | "on" | "lost" | "away" | "stopped" | "other";
 /** What became of a request. `not made`: the connection broke before it got there. `unknown`: it broke, and nobody can say.
  *  `along`: how many later ones went with it, because they were about something new in it. */
 export type Outcome = { is: "done" } | { is: "nothing" } | { is: "refused"; why: Refused; along: number } | { is: "not made" } | { is: "unknown" } | { is: "went along" } | { is: "gone" };
@@ -228,7 +229,7 @@ export class Dawai {
       this.#cancel.push(this.#clock.later(() => this.#lost(), BLINK));
     }
     if (opened) this.#retry = RETRY;
-    else if (now - this.#lostAt >= GIVE_UP && state !== "stopped") this.#tell({ state: "stopped" });
+    else if (now - this.#lostAt >= GIVE_UP && state !== "stopped" && state !== "away") this.#tell({ state: "away" });
     this.#cancel.push(this.#clock.later(() => this.#open(), this.#retry));
     this.#retry = Math.min(SLOWEST, this.#retry * 2);
   }

@@ -237,7 +237,7 @@ test("dawai stopped and started again: everything is new, and nothing old is ask
   assert.equal((pretend.heard.at(-1) as Ask).ask, 1);
 });
 
-test("it stops on purpose, or stays away: stopped, not lost", async () => {
+test("it stops on purpose: stopped. It stays away: only probably", async () => {
   const a = await start();
   a.pretend.say({ is: "stopping" });
   a.pretend.cut(true);
@@ -251,7 +251,18 @@ test("it stops on purpose, or stays away: stopped, not lost", async () => {
   await b.time.pass(9000);
   assert.equal(b.state(), "lost");
   await b.time.pass(4000);
-  assert.equal(b.state(), "stopped");
+  assert.equal(b.state(), "away");
+  await b.time.pass(60_000);
+  assert.equal(b.state(), "away");
+  b.pretend.down = false;
+  await b.time.pass(2000);
+  assert.deepEqual([b.state(), b.dawai.known().restarted], ["on", 0], "it was there all along");
+  b.pretend.cut(true);
+  await b.time.pass(13_000);
+  b.pretend.down = false;
+  b.pretend.run = "another";
+  await b.time.pass(2000);
+  assert.deepEqual([b.state(), b.dawai.known().restarted], ["on", 1], "now it's certain, so it's said");
 });
 
 test("another version: nothing else is tried", async () => {

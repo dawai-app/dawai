@@ -185,13 +185,17 @@ export function SoundTrouble({ trouble, act, saved }: { trouble: Trouble; act: A
   const safe = saved === "yes", cannot = notYet(act, "startSound"), again = cannot ? undefined : { name: "Start it again", main: true, onPress: act.startSound };
   return (
     <div className="road">
-      {trouble === "lost" && <Blank wide title="Reconnecting to the sound…">The music may still be playing. Until it’s back you can look around, but not change anything.</Blank>}
-      {trouble === "starting" && (safe ? <Blank wide title="Starting the sound again…">Your song is saved. It’ll be paused where it stopped.</Blank>
-        : <Blank wide title="Starting dawai again…">What you and agents did wasn’t saved.</Blank>)}
-      {trouble === "stopped" && <Blank wide failed title={safe ? "The sound has stopped" : "dawai has stopped"} action={again}>
+      {trouble === "lost" && <Blank wide aloud title="Reconnecting to the sound…">The music may still be playing. Until it’s back you can look around, but not change anything.</Blank>}
+      {trouble === "away" && <Blank wide aloud title="Can’t reach dawai">This window keeps trying. If you still hear music, leave dawai open. {safe ? "Your song is saved." : "If it has stopped, everything you and agents did is gone, because this song wasn’t saved."}</Blank>}
+      {trouble === "ended" && <Blank wide aloud title="dawai has stopped" action={again}>
+        {safe ? "Your song is saved." : "This song wasn’t saved, so everything you and agents did is gone."}{cannot && " Open dawai again to start it."}
+      </Blank>}
+      {trouble === "starting" && (safe ? <Blank wide aloud title="Starting the sound again…">Your song is saved. It’ll be paused where it stopped.</Blank>
+        : <Blank wide aloud title="Starting dawai again…">What you and agents did wasn’t saved.</Blank>)}
+      {trouble === "stopped" && <Blank wide aloud failed title={safe ? "The sound has stopped" : "dawai has stopped"} action={again}>
         {safe ? "Something went wrong in the part of dawai that plays. Your song is saved, up to the last second." : "Something went wrong. This song wasn’t saved, so everything you and agents did is gone."}{cannot && " Open dawai again to start it."}
       </Blank>}
-      {trouble === "other" && <Blank wide title="dawai was updated while it was running">
+      {trouble === "other" && <Blank wide aloud title="dawai was updated while it was running">
         This window can’t show your song until you quit dawai and open it again. Any music goes on until then. {safe ? "Your song is saved." : "The song isn’t saved, so quitting loses it."}
       </Blank>}
     </div>

@@ -114,6 +114,7 @@ test("what dawai can't do yet is off, says so, and does nothing", async () => {
     }
     const dim = await page.evaluate(() => { const e = document.body.appendChild(document.createElement("i")); e.style.color = "var(--dim)"; const { color } = getComputedStyle(e); e.remove(); return color; });
     for (const name of ["Stop agents", "Keep what I’m hearing", "Start", "Solo Bass"]) assert.equal(await page.getByRole("button", { name, exact: true }).evaluate((e) => getComputedStyle(e).color), dim, `${name} looks off`);
+    if (view === "Clips") assert.equal(await page.getByRole("button", { name: /^Reply, Bass/ }).getAttribute("title"), "dawai can’t launch clips yet. This opens it below.");
     await page.locator("body").press("s");
     assert.deepEqual(await asked(page), []);
     await gallery.done(page);
@@ -144,7 +145,7 @@ test("a change made while it plays: said once after each Play, whose it is, and 
 });
 
 test("not saved: always there, and its panel says what that means", async () => {
-  for (const scene of ["", "stopped", "other"]) {
+  for (const scene of ["", "stopped", "away", "other"]) {
     const { page } = await open(scene);
     await page.getByRole("button", { name: "Not saved" }).click();
     await page.getByText("dawai can’t save yet. When dawai stops, everything you and agents did here is gone.").waitFor();
@@ -181,14 +182,36 @@ test("the connection breaks during a drag: one notice, and the knob is as dawai 
 
 test("dawai stopped: it says what's gone, and only once", async () => {
   const { page } = await open("stopped");
-  await page.getByText("Something went wrong. This song wasn’t saved, so everything you and agents did is gone. Open dawai again to start it.").waitFor();
-  assert.equal(await page.getByRole("button", { name: "Start it again" }).count(), 0);
+  await page.getByText("This song wasn’t saved, so everything you and agents did is gone. Open dawai again to start it.").waitFor();
+  assert.equal(await page.getByText("Something went wrong").count() + await page.getByRole("button", { name: "Start it again" }).count(), 0);
+  assert.deepEqual(await page.locator(".launch, .button.solo").evaluateAll((all) => [...new Set(all.map((e) => getComputedStyle(e).boxShadow))]), ["none"], "only words, with no outlines");
   await pretend(page, (p) => { p.run = "another"; p.down = false; });
   await page.getByText("dawai has stopped").waitFor({ state: "detached" });
   assert.equal(await page.locator(".notice").count(), 0);
   // Too quick to have been seen: then it's said afterwards.
   await pretend(page, (p) => p.restart([...p.song.values()]));
   await says(page, "dawai stopped and started again. Everything you and agents did before that wasn’t saved, and is gone.");
+});
+
+test("dawai is away for long: it says only what it knows, and takes it back when dawai is there again", async () => {
+  const { page } = await open("away"), says = page.getByText("This window keeps trying. If you still hear music, leave dawai open. If it has stopped, everything you and agents did is gone, because this song wasn’t saved.");
+  await says.waitFor();
+  await page.getByText("Can’t reach dawai", { exact: true }).waitFor();
+  assert.equal(await page.getByText("dawai has stopped").count(), 0);
+  await pretend(page, (p) => { p.down = false; });
+  await says.waitFor({ state: "detached" });
+  assert.equal(await page.locator(".notice").count(), 0);
+});
+
+test("what the window says about dawai is read aloud, and fits in the smallest window", async () => {
+  for (const ask of ["pretend=lost", "pretend=away", "pretend=stopped", "pretend=other", "state=starting&unsaved", "state=stopped&unsaved"]) {
+    const { page } = await gallery.open(`view=Song&${ask}`), says = page.locator(".road").getByRole("alert");
+    await page.setViewportSize({ width: 1080, height: 900 });
+    await says.waitFor();
+    const cut = await says.evaluate((e) => { const box = e.closest(".road")!.getBoundingClientRect(); return [...e.children].filter((x) => { const b = x.getBoundingClientRect(); return b.top < box.top || b.bottom > box.bottom || b.right > box.right; }).map((x) => x.textContent); });
+    assert.deepEqual(cut, [], ask);
+    await gallery.done(page);
+  }
 });
 
 test("another version: no song, and nothing that says there isn't one", async () => {
