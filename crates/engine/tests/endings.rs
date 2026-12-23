@@ -1,0 +1,293 @@
+//! Notes that play to the end of their sound, and notes that cut others off.
+mod common;
+use common::notes::*;
+use common::*;
+use engine::*;
+use kit::describe::{Unit, find};
+use std::sync::Arc;
+use time::*;
+
+const START: Start = Start {
+    at: Ticks(0),
+    round: None,
+};
+
+/// How long the recording is, in samples: a quarter of a second.
+const LONG: usize = 12_000;
+
+fn still(x: f32) -> Set {
+    Set::Still(x)
+}
+
+/// A sampler in a box, whose recording is 1 all through.
+fn sampler(w: &mut Write, notes: NodeId, loops: bool) -> NodeId {
+    let node = w.inside(notes, "sampler", &[]);
+    let audio = Arc::new(kit::Audio {
+        rate: 48_000.0,
+        root: 60.0,
+        beats: None,
+        loops: loops.then_some((0, LONG)),
+        sound: vec![[1.0; 2]; LONG].into(),
+    });
+    let list = find("sampler").unwrap().list.as_ref().unwrap();
+    let values = list.each.iter().map(|s| match s.unit {
+        Unit::Sample => EntryValue::Sample(Some(audio.clone())),
+        Unit::Switch => EntryValue::Number(0.0), // every key at its own speed
+        _ => EntryValue::Number(s.start),
+    });
+    let values = values.collect();
+    w.find(node).list.push(Entry { id: 1, values });
+    node
+}
+
+/// The last sample at which anything is heard.
+fn last(sound: &[[f32; 2]]) -> usize {
+    sound.iter().rposition(|x| x[0].abs() > 1e-4).unwrap_or(0)
+}
+
+/// A box that plays to the end, with a release of 1 ms.
+fn to_the_end(w: &mut Write) -> NodeId {
+    w.notes_box(&[("until", still(1.0)), ("release", still(1.0))])
+}
+
+#[test]
+fn a_drum_plays_to_its_end_however_short_or_long_its_note() {
+    // On its own, and through something that never finishes by itself.
+    for through in [None, Some("test_late"), Some("test_breaks")] {
+        for long in [1, 100, 900] {
+            let mut w = Write::default();
+            let notes = to_the_end(&mut w);
+            let mut from = sampler(&mut w, notes, false);
+            if let Some(through) = through {
+                let through = w.inside(notes, through, &[]);
+                w.chain(&[from, through]);
+                from = through;
+            }
+            w.chain(&[from, notes]);
+            w.plays(once([note(100, long, 60, 127)]));
+            let heard = w.hear(tempo(120.0), notes, START, 40_000);
+            assert!((2_505..2_500 + LONG).all(|i| (heard[i][0] - 1.0).abs() < 1e-5));
+            assert!(heard[2_500 + LONG..].iter().all(|x| x[0] == 0.0));
+        }
+    }
+}
+
+#[test]
+fn what_rings_on_after_the_end_fades_with_it() {
+    let mut w = Write::default();
+    let notes = to_the_end(&mut w);
+    let drum = sampler(&mut w, notes, false);
+    let filter = w.inside(notes, "filter", &[("cutoff", still(60.0))]);
+    w.chain(&[drum, filter, notes]);
+    w.plays(once([note(0, 1, 60, 127)]));
+    let heard = w.hear(tempo(120.0), notes, START, 20_000);
+    assert!(heard[LONG - 10][0] > 0.9);
+    let steps = heard[LONG - 100..]
+        .windows(2)
+        .map(|w| (w[1][0] - w[0][0]).abs());
+    assert!(steps.fold(0.0, f32::max) < 0.02, "it's cut off");
+    let last = last(&heard);
+    assert!((LONG + 100..LONG + 300).contains(&last), "{last}");
+}
+
+#[test]
+fn a_note_that_would_never_end_is_let_go() {
+    let sound = |build: fn(&mut Write, NodeId)| {
+        let mut w = Write::default();
+        let notes = to_the_end(&mut w);
+        build(&mut w, notes);
+        w.plays(once([note(0, 800, 60, 127)]));
+        last(&w.hear(tempo(120.0), notes, START, 60_000))
+    };
+    let looping = sound(|w, notes| {
+        let drum = sampler(w, notes, true);
+        w.chain(&[drum, notes]);
+    });
+    let beside = sound(|w, notes| {
+        let drum = sampler(w, notes, false);
+        w.chain(&[drum, notes]);
+        let saw = w.inside(notes, "saw", &[]);
+        w.chain(&[saw, notes]);
+    });
+    for last in [looping, beside] {
+        assert!((20_000..20_200).contains(&last), "{last}");
+    }
+    // A saw that nobody hears doesn't count, nor does a node that's off.
+    let unheard = sound(|w, notes| {
+        let drum = sampler(w, notes, false);
+        w.chain(&[drum, notes]);
+        w.inside(notes, "saw", &[]);
+        let off = w.inside(notes, "saw", &[]);
+        w.find(off).on = false;
+        w.chain(&[off, notes]);
+    });
+    assert_eq!(unheard, LONG - 1);
+}
+
+#[test]
+fn the_end_of_the_sound_is_for_each_voice() {
+    // The same drum twice, the second in the same eight, let go long before either is over.
+    let mut w = Write::default();
+    let notes = to_the_end(&mut w);
+    let drum = sampler(&mut w, notes, false);
+    w.chain(&[drum, notes]);
+    w.plays(once([note(0, 10, 60, 127), note(201, 10, 61, 127)]));
+    let heard = w.hear(tempo(120.0), notes, START, 30_000);
+    let second = 201 * 25;
+    for (from, to, wants) in [
+        (5, second, 1.0),
+        (second + 5, LONG, 2.0),
+        (LONG, second + LONG, 1.0),
+        (second + LONG, 30_000, 0.0),
+    ] {
+        assert!(heard[from..to].iter().all(|x| (x[0] - wants).abs() < 1e-5));
+    }
+}
+
+#[test]
+fn a_stop_and_a_jump_end_it_all_the_same() {
+    let build = || {
+        let mut w = Write::default();
+        let notes = to_the_end(&mut w);
+        let drum = sampler(&mut w, notes, false);
+        w.chain(&[drum, notes]);
+        w.plays(once([note(0, 10, 60, 127)]));
+        (w, notes)
+    };
+    let (w, notes) = build();
+    let start = Start {
+        at: Ticks(0),
+        round: Some((Ticks(300), Ticks(400))),
+    };
+    let heard = w.hear(tempo(120.0), notes, start, 30_000);
+    let ends = last(&heard);
+    assert!((10_000..10_120).contains(&ends), "{ends}");
+
+    let (w, notes) = build();
+    let ready = Ready::new(w.plan(tempo(120.0), notes), RATE).unwrap();
+    let (mut player, mut remote) = Player::new(ready, START).unwrap();
+    let mut sound = vec![[0.0; 2]; 20_000];
+    player.fill(&mut sound[..3_200]);
+    remote.stop().unwrap();
+    player.fill(&mut sound[3_200..]);
+    assert!(last(&sound) < 4_000);
+}
+
+/// A row for this key, in this choke group.
+fn row(w: &mut Write, notes: NodeId, id: u32, key: f32, choke: f32) {
+    let values = vec![
+        EntryValue::Text("A drum".into()),
+        EntryValue::Number(key),
+        EntryValue::Number(choke),
+    ];
+    w.find(notes).list.push(Entry {
+        id: id.into(),
+        values,
+    });
+}
+
+/// Two boxes on one track, one for each of two keys, both in one group. Each voice gives 1. `swapped`: the second runs first.
+fn hats(notes: &[Note], swapped: bool, change: impl Fn(&mut Write, [NodeId; 2])) -> Vec<[f32; 2]> {
+    let mut w = Write::default();
+    let keys = if swapped { [46.0, 42.0] } else { [42.0, 46.0] };
+    let mut boxes = keys.map(|key| {
+        let set = [("lowest", still(key)), ("highest", still(key))];
+        let notes = w.notes_box(&set);
+        let on = w.inside(notes, "test_count_up", &[("on", still(1.0))]);
+        w.chain(&[on, notes]);
+        row(&mut w, notes, 1, key, 3.0);
+        notes
+    });
+    if swapped {
+        boxes.reverse();
+    }
+    change(&mut w, boxes);
+    let mix = w.node("in", &[]);
+    for notes in boxes {
+        w.chain(&[notes, mix]);
+    }
+    w.plays(once(notes.iter().copied()));
+    w.hear(tempo(120.0), mix, START, 40_000)
+}
+
+#[test]
+fn a_closed_hat_cuts_off_an_open_one_in_another_box() {
+    // Open, then closed over it, and then the other way round.
+    for keys in [[46, 42], [42, 46]] {
+        for swapped in [false, true] {
+            for at in 400..432 {
+                let two = [note(0, 1_500, keys[0], 127), note(at, 400, keys[1], 127)];
+                let heard = hats(&two, swapped, |_, _| {});
+                let new = at as usize * 25;
+                assert_eq!(heard[new - 1][1], 1.0);
+                // The old one fades over 240 samples, from up to a block after the new one's start.
+                for i in 5..240 {
+                    let late = heard[new + i][1] - 1.0 - (1.0 - (i + 1) as f32 / 240.0);
+                    assert!((-0.001..0.134).contains(&late), "{late} at {i}");
+                }
+                assert_eq!(heard[new + 272][1], 1.0);
+            }
+        }
+    }
+}
+
+#[test]
+fn what_does_not_choke() {
+    let open = note(0, 1_500, 46, 127);
+    let closed = note(400, 1_000, 42, 127);
+    let both = |heard: Vec<[f32; 2]>| heard[15_000][1] == 2.0;
+    for swapped in [false, true] {
+        assert!(!both(hats(&[open, closed], swapped, |_, _| {})));
+        // Written on the same tick, both play.
+        let closed_too = note(0, 1_500, 42, 127);
+        assert!(both(hats(&[open, closed_too], swapped, |_, _| {})));
+        // Another group, or none.
+        for group in [4.0, 0.0] {
+            let other = |w: &mut Write, [closed, _]: [NodeId; 2]| {
+                w.find(closed).list.clear();
+                row(w, closed, 1, 42.0, group);
+            };
+            assert!(both(hats(&[open, closed], swapped, other)));
+        }
+        // The first row with a key counts.
+        let twice = |w: &mut Write, [closed, _]: [NodeId; 2]| {
+            w.find(closed).list.clear();
+            row(w, closed, 1, 42.0, 0.0);
+            row(w, closed, 2, 42.0, 3.0);
+        };
+        assert!(both(hats(&[open, closed], swapped, twice)));
+        // One that its own box doesn't play, whether it's out of range, or the box is off.
+        let range = |w: &mut Write, [closed, _]: [NodeId; 2]| {
+            w.find(closed).set = vec![("highest", still(41.0))];
+        };
+        assert_eq!(hats(&[open, closed], swapped, range)[15_000][1], 1.0);
+        let off = |w: &mut Write, [closed, _]: [NodeId; 2]| w.find(closed).on = false;
+        assert_eq!(hats(&[open, closed], swapped, off)[15_000][1], 1.0);
+        // Once the range takes it in, it chokes.
+        let moves = |w: &mut Write, [closed, _]: [NodeId; 2]| {
+            let up = curve(&[(0, 41.0), (300, 42.0)], Then::Hold);
+            w.find(closed).set = vec![("highest", up)];
+        };
+        assert!(!both(hats(&[open, closed], swapped, moves)));
+    }
+}
+
+#[test]
+fn a_box_on_another_track_chokes_nothing() {
+    let mut w = Write::default();
+    let mut boxes = vec![];
+    for (at, key) in [(0, 46), (400, 42)] {
+        w.track();
+        let notes = w.notes_box(&[]);
+        let on = w.inside(notes, "test_count_up", &[("on", still(1.0))]);
+        w.chain(&[on, notes]);
+        row(&mut w, notes, 1, key as f32, 3.0);
+        w.plays(once([note(at, 1_000, key, 127)]));
+        boxes.push(notes);
+    }
+    let mix = w.node("in", &[]);
+    for notes in boxes {
+        w.chain(&[notes, mix]);
+    }
+    assert_eq!(w.hear(tempo(120.0), mix, START, 20_000)[15_000][1], 2.0);
+}

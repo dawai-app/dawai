@@ -62,7 +62,11 @@ fn in_legato_notes_that_overlap_are_one_sound() {
 
 #[test]
 fn an_envelope_goes_on_through_a_legato_line() {
-    let set = [("play", still(LEGATO)), ("attack", still(100.0)), ("sustain", still(50.0))];
+    let set = [
+        ("play", still(LEGATO)),
+        ("attack", still(100.0)),
+        ("sustain", still(50.0)),
+    ];
     let on = [("on", still(1.0))];
     let sound = |notes: &[Note]| {
         let notes = once(notes.iter().copied());
@@ -116,9 +120,17 @@ fn a_glide_is_a_straight_line_that_arrives_when_it_says() {
             assert!((5..7_000).all(|i| heard[i][0] == 60.0));
             let new = 401 * 25;
             for i in 300..10_000 {
-                let gone = if glide > 1.0 { (i as f32 / 4_800.0).min(1.0) } else { 1.0 };
+                let gone = if glide > 1.0 {
+                    (i as f32 / 4_800.0).min(1.0)
+                } else {
+                    1.0
+                };
                 // In Legato it begins at the voice's next block.
-                near(heard[new + i][0], 60.0 - 12.0 * gone, 32.0 / 4_800.0 * 12.0 + 1e-3);
+                near(
+                    heard[new + i][0],
+                    60.0 - 12.0 * gone,
+                    32.0 / 4_800.0 * 12.0 + 1e-3,
+                );
             }
             assert_eq!(heard[new + 4_840][0], 48.0);
         }
@@ -128,7 +140,11 @@ fn a_glide_is_a_straight_line_that_arrives_when_it_says() {
 #[test]
 fn a_chord_glides_from_the_last_note_together() {
     let set = [("glide", still(100.0)), ("release", still(1.0))];
-    let notes = [note(0, 300, 60, 127), note(400, 800, 48, 127), note(400, 800, 72, 127)];
+    let notes = [
+        note(0, 300, 60, 127),
+        note(400, 800, 48, 127),
+        note(400, 800, 72, 127),
+    ];
     let heard = keys(&set, &notes, START);
     // One goes down as the other goes up, so together they stay where they are.
     let mut one = heard[10_005..19_000].iter();
