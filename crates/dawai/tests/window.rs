@@ -50,7 +50,7 @@ fn a_window_sees_the_song_changes_it_and_plays_it() {
     assert_eq!(change["did"][0]["now"], 900.0);
     let title = change["title"].as_str().unwrap();
     assert!(title.contains(" to 900"), "{title}");
-    // It's only heard once it's played again.
+    // It's heard as soon as the song goes on, and here that's only when it's told to.
     let playback = all.iter().find(|m| m["is"] == "playback");
     assert_eq!(playback.expect("it's said")["playback"]["unheard"], true);
 

@@ -132,6 +132,7 @@ fn carry_out(song: &mut OpenSong, request: Request) -> Result<Value, String> {
             let Health {
                 is_saved,
                 off,
+                refused,
                 device,
                 dropouts,
                 overloads,
@@ -141,6 +142,7 @@ fn carry_out(song: &mut OpenSong, request: Request) -> Result<Value, String> {
             json!({
                 "saved": is_saved,
                 "switched_off": switched_off(song, &off),
+                "cant_be_heard": refused,
                 "device": match device {
                     None => "none is used".into(),
                     Some(State::Starting(_)) => "starting".into(),

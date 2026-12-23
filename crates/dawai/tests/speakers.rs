@@ -340,3 +340,52 @@ fn the_music_goes_on_after_a_fault_on_the_songs_thread() {
     std::thread::sleep(Duration::from_millis(300));
     assert!(!silent(&ask(&device, 5_000)));
 }
+
+#[test]
+fn edits_are_heard_on_the_device_while_it_plays() {
+    let (device, mut open) = open(LOUD);
+    open.play_aloud().unwrap();
+    let louder = |sound: &[[f32; 2]]| sound.iter().fold(0.0, |most: f32, x| most.max(x[0].abs()));
+    let before = louder(&ask(&device, 24_000));
+    open.wake();
+    let records = open.stage().song().records();
+    let levels: Vec<_> = (records.of(Kind::Node))
+        .filter(|(_, node)| node.get("is") == Some(&"level".into()))
+        .map(|(id, _)| id)
+        .collect();
+    let quiet = levels.iter().map(|id| Step::set(*id, "set.level", -60.0));
+    open.edit(quiet.collect(), Ask::person(agent())).unwrap();
+    // Within a tenth of a second.
+    ask(&device, 4_800);
+    assert!(louder(&ask(&device, 24_000)) < before / 30.0);
+    // A lot of edits, as when a knob is dragged, and each is freed again on this side.
+    for i in 0..200 {
+        let step = Step::set(levels[0], "set.level", -60.0 + f64::from(i) / 4.0);
+        open.edit(vec![step], Ask::person(agent())).unwrap();
+        ask(&device, 256);
+        open.wake();
+    }
+    let health = open.how_are_you();
+    assert_eq!((health.memory_reserved, health.refused), (Some(0), None));
+    assert!(open.sounding().is_heard);
+}
+
+#[test]
+fn a_new_tempo_on_the_device_goes_on_from_the_same_place() {
+    let (device, mut open) = open(LOUD);
+    open.play_aloud().unwrap();
+    ask(&device, 30_000);
+    open.wake();
+    let before = open.sounding().at;
+    let tempo = open.stage().song().records().of(Kind::Tempo).next();
+    let tempo = tempo.unwrap().0;
+    let step = Step::set(tempo, "bpm", 182.0);
+    open.edit(vec![step], Ask::person(agent())).unwrap();
+    ask(&device, 48_000);
+    open.wake();
+    let went = open.sounding().at.0 - before.0;
+    assert!((went - 2 * TICKS_A_SECOND).abs() <= 2, "{went} ticks");
+    let ahead = open.stage().now().song.0 - open.sounding().at.0;
+    assert!(ahead.abs() <= 2, "{ahead} ticks apart");
+    assert!(open.sounding().is_heard);
+}

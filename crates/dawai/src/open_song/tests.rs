@@ -109,9 +109,29 @@ fn session(seed: u64, counts: &mut Counts) {
             }
         };
         nothing_was_missed(&mut open, way);
+        everything_waits_its_turn(&open);
         if landed.is_some_and(|landed| matters(&landed)) {
             *counts.entry(way).or_default() += 1;
         }
+    }
+    // And the player has all of it soon after the last.
+    for _ in 0..20 {
+        open.go_on(2_000, |_| {}).unwrap();
+        everything_waits_its_turn(&open);
+    }
+    let last = open.go_on(2_000, |_| {}).unwrap();
+    assert!(
+        last.iter().any(matters) || !open.is_unheard(),
+        "seed {seed}"
+    );
+}
+
+/// Plans never queue up, and none was refused.
+#[track_caller]
+fn everything_waits_its_turn(open: &OpenSong) {
+    if let Some(heard) = &open.heard {
+        assert!(heard.away.len() <= AWAY);
+        assert_eq!(heard.refused, None);
     }
 }
 
@@ -240,4 +260,37 @@ fn what_lands_because_something_was_cancelled_is_told_too() {
     let landed = cancelled.landed.expect("something lands");
     assert!(matters(&landed), "{landed:?}");
     nothing_was_missed(&mut open, "cancelling");
+}
+
+/// As when a knob is dragged: far more edits than the player can take.
+#[test]
+fn quick_edits_never_queue_up_and_the_last_one_is_heard() {
+    let mut open = OpenSong::new(crate::test_song(1).unwrap(), Moves::Steps);
+    let mut filters = open.stage.song().records().of(Kind::Node);
+    let filter = filters.find(|(_, node)| node.get("is") == Some(&"filter".into()));
+    let filter = filter.unwrap().0;
+    drop(filters);
+    open.play().unwrap();
+    for i in 0..300 {
+        let step = Step::set(filter, "set.cutoff", 300.0 + i as f64);
+        open.edit(vec![step], Ask::person(by())).unwrap();
+        everything_waits_its_turn(&open);
+        // Some with nothing played in between, as when several come before the next wake-up.
+        if i % 3 == 0 {
+            open.go_on(100, |_| {}).unwrap();
+        }
+    }
+    assert!(open.is_unheard());
+    open.go_on(2_000, |_| {}).unwrap();
+    assert!(!open.is_unheard());
+    let mut heard = vec![];
+    open.go_on(20_000, |piece| heard.extend_from_slice(piece))
+        .unwrap();
+    let mut whole = vec![];
+    let render = open.to_render().unwrap();
+    render.run(|piece| whole.extend_from_slice(piece)).unwrap();
+    // 100 pieces of 100 samples, and then 2,000.
+    let pairs = heard.iter().zip(&whole[12_000..]).skip(10_000);
+    let apart = pairs.fold(0.0, |most: f32, (a, b)| most.max((a[0] - b[0]).abs()));
+    assert!(apart < 1e-3, "{apart} apart");
 }
