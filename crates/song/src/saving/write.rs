@@ -1,15 +1,16 @@
 //! Writing a song's files, in an order that leaves a song that opens wherever it stops:
 //!
 //! 1. Numbers are set aside before they're given out.
-//! 2. A change goes at the end of the history.
-//! 3. The song is written beside the old one, and swapped in. It never has a change that the history hasn't.
+//! 2. Someone new, or a new name, is written before their change.
+//! 3. A change goes at the end of the history.
+//! 4. The song is written beside the old one, and swapped in. It never has a change that the history hasn't.
 //!
 //! Anything that fails can be asked for again: nothing counts as written until all of it is on disk.
 use super::disk::{Disk, half, swap_in};
-use super::text::{put_change, put_record};
-use super::{HISTORY, NUMBERS, SONG, VERSION};
+use super::text::{put_change, put_people, put_record};
+use super::{HISTORY, NUMBERS, PEOPLE, SONG, VERSION};
 use crate::aside::Numbers;
-use crate::{Change, Records};
+use crate::{Change, People, Records};
 use std::io::{self, ErrorKind, Write};
 use std::sync::Arc;
 
@@ -24,6 +25,9 @@ pub(super) struct Start {
     /// How long the history is, up to the end of its last whole line.
     pub history: u64,
     pub mend: Option<Mend>,
+    pub people: People,
+    /// What was there for them and couldn't be read, to be kept beside the new one.
+    pub people_unread: Option<Vec<u8>>,
 }
 
 /// A history that isn't right, or that may not all be on disk.
@@ -44,6 +48,8 @@ pub(super) struct Writer<D> {
     synced: bool,
     /// The last change done to the copy. Later than what's in the history if that couldn't be written.
     done: u64,
+    /// The edition of the people that's certain to be on disk, if any is.
+    people_saved: Option<u64>,
 }
 
 pub(super) fn history_starts(after: u64) -> Vec<u8> {
@@ -57,6 +63,7 @@ impl<D: Disk> Writer<D> {
             disk,
             done: start.last,
             synced: false,
+            people_saved: None,
             now: start,
         }
     }
@@ -70,9 +77,12 @@ impl<D: Disk> Writer<D> {
             in_song: 0,
             history: history.len() as u64,
             mend: None,
+            people: People::default(),
+            people_unread: None,
         };
         let mut writer = Writer::new(disk, start);
         writer.set_aside(numbers)?;
+        writer.write_people()?;
         swap_in(&mut writer.disk, HISTORY, &history)?;
         writer.synced = true;
         writer.write_song()?;
@@ -89,6 +99,42 @@ impl<D: Disk> Writer<D> {
             true => self.now.last,
             false => 0,
         }
+    }
+
+    pub fn people(&self) -> &People {
+        &self.now.people
+    }
+
+    /// The people as they are now. They're written when that's asked for.
+    pub fn set_people(&mut self, people: People) {
+        self.now.people = people;
+    }
+
+    /// The edition of the people that's on disk.
+    pub fn people_saved(&self) -> u64 {
+        self.people_saved.unwrap_or(0)
+    }
+
+    pub fn people_cant_wait(&self) -> bool {
+        let urgent = |saved| self.now.people.is_urgent_after(saved);
+        self.people_saved.is_none_or(urgent)
+    }
+
+    /// Writes them, unless they're on disk already.
+    pub fn write_people(&mut self) -> io::Result<()> {
+        let edition = self.now.people.edition();
+        if self.people_saved == Some(edition) {
+            return Ok(());
+        }
+        if let Some(old) = &self.now.people_unread {
+            keep_beside(&mut self.disk, PEOPLE, old)?;
+            self.now.people_unread = None;
+        }
+        let mut all = vec![];
+        put_people(&mut all, &self.now.people);
+        swap_in(&mut self.disk, PEOPLE, &all)?;
+        self.people_saved = Some(edition);
+        Ok(())
     }
 
     pub fn song_is_behind(&self) -> bool {
@@ -109,7 +155,7 @@ impl<D: Disk> Writer<D> {
             return Ok(());
         }
         // What a crash left half written. It's no use, and takes room.
-        for name in [SONG, HISTORY, NUMBERS] {
+        for name in [SONG, HISTORY, NUMBERS, PEOPLE] {
             let _ = self.disk.remove(&half(name));
         }
         let Some(mend) = &self.now.mend else {
@@ -118,7 +164,7 @@ impl<D: Disk> Writer<D> {
             return Ok(());
         };
         if let Some(old) = &mend.old {
-            keep_beside(&mut self.disk, old)?;
+            keep_beside(&mut self.disk, HISTORY, old)?;
         }
         match swap_in(&mut self.disk, HISTORY, &mend.new) {
             // There's no room for it twice. What's there is most likely fine, and more can still be added to it.
@@ -190,10 +236,17 @@ impl<D: Disk> Writer<D> {
     }
 }
 
+/// How the name of a file that couldn't be read starts and ends, once it's kept beside the new one. A number goes between.
+pub(super) fn unread(name: &str) -> (String, &str) {
+    let (start, end) = name.split_at(name.find('.').unwrap_or(name.len()));
+    (format!("{start}-unread-"), end)
+}
+
 /// Under the first name that's free, and only once.
-fn keep_beside(disk: &mut impl Disk, old: &[u8]) -> io::Result<()> {
+fn keep_beside(disk: &mut impl Disk, name: &str, old: &[u8]) -> io::Result<()> {
+    let (start, end) = unread(name);
     for n in 1.. {
-        let name = format!("history-unread-{n}.jsonl");
+        let name = format!("{start}{n}{end}");
         match disk.read(&name)? {
             Some(there) if there == old => return Ok(()),
             Some(_) => {}

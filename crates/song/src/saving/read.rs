@@ -1,11 +1,12 @@
 //! Reading a song's files as a crash or anything else left them. Nothing is written here: what has to be put right is
 //! handed to [`Writer`](super::Writer), which does that before anything else.
 use super::disk::Disk;
-use super::text::{Line, NotRead, Reader, read_record};
+use super::text::{Line, NotRead, Reader, read_person, read_record};
 use super::write::{Mend, Start, history_starts};
-use super::{HISTORY, NUMBERS, SONG, VERSION};
+use super::{HISTORY, NUMBERS, PEOPLE, SONG, VERSION};
 use crate::aside::Numbers;
-use crate::{Change, Fact, Id, Nodes, Records, Song};
+use crate::{Change, Fact, Id, Nodes, People, Records, Song, Who};
+use std::collections::HashSet;
 use std::ops::Range;
 use std::sync::Arc;
 
@@ -20,6 +21,8 @@ pub(super) struct Read {
     pub start: Start,
     /// What whoever opened it should know.
     pub notes: Vec<String>,
+    /// All of the history could be read.
+    pub whole: bool,
 }
 
 /// Refused if the song itself can't be read, or is from a newer dawai. If it's only the history, it opens with a note.
@@ -32,11 +35,21 @@ pub(super) fn read(disk: &mut impl Disk, nodes: Arc<Nodes>) -> Result<Read, Stri
     let reader = Reader::new(&nodes);
     let (records, last) = read_song(&reader, nodes, &song)?;
     let numbers = file(NUMBERS)?.and_then(|all| read_numbers(&all).ok());
+    let people_file = file(PEOPLE)?;
+    let people = match people_file.as_deref().map(read_people).transpose() {
+        Ok(people) => people,
+        Err(NotRead::Newer(why)) => return Err(format!("in {PEOPLE}, {why}")),
+        Err(NotRead::Damaged(_)) => None,
+    };
     let file = file(HISTORY)?;
     let history = Written::read(&reader, file.as_deref().unwrap_or_default())?;
 
     let mut found = history.highest(&records);
     found.changes = found.changes.max(last);
+    for person in people.iter().flat_map(People::all) {
+        // The next number, if it has seen everything.
+        found.changes = found.changes.max(person.not_seen.saturating_sub(1));
+    }
     let given = match numbers {
         Some(numbers) => numbers.max(found),
         None => found.plus(FAR),
@@ -46,7 +59,7 @@ pub(super) fn read(disk: &mut impl Disk, nodes: Arc<Nodes>) -> Result<Read, Stri
     }
 
     let fits = history.fits(records, last)?;
-    let notes = fits.notes(last);
+    let mut notes = fits.notes(last);
     let (keep, records) = (fits.keep, fits.records);
     let whole = fits.whole;
     let lines = match &history.lines[keep.clone()] {
@@ -63,10 +76,26 @@ pub(super) fn read(disk: &mut impl Disk, nodes: Arc<Nodes>) -> Result<Read, Stri
         let old = file.filter(|_| !whole);
         Mend { old, new, whole }
     });
+    // Also whoever did what isn't kept: a new id mustn't be one of theirs.
+    let everyone: HashSet<Who> = history.changes().map(|(_, c)| c.by.who.clone()).collect();
     let changes: Vec<Change> = {
         let kept = history.lines.into_iter().skip(keep.start).take(keep.len());
         kept.filter_map(|line| Some(line.read.ok()?.1)).collect()
     };
+    let people_unread = people_file.filter(|_| people.is_none());
+    let lost = people.is_none();
+    let mut people = people.unwrap_or_default();
+    let mut everyone: Vec<Who> = everyone.into_iter().collect();
+    everyone.sort();
+    for who in &everyone {
+        people.add_unknown(who, fits.after + 1);
+    }
+    if lost && !people.all().is_empty() {
+        let kept = people_unread.as_ref().map_or("", |_| " What was there is kept in the song's folder.");
+        notes.push(format!(
+            "The names of who worked on this song can't be read, so everyone is called by their id until they're back.{kept}"
+        ));
+    }
     let start = Start {
         records: records.clone(),
         last: changes.last().map_or(last, |c| c.number).max(last),
@@ -74,11 +103,14 @@ pub(super) fn read(disk: &mut impl Disk, nodes: Arc<Nodes>) -> Result<Read, Stri
         // After the first line, at least. Anything more is half a line, which is cut off.
         history: lines.end.max(history.starts) as u64,
         mend,
+        people,
+        people_unread,
     };
     Ok(Read {
         song: Song::opened(records, fits.after, changes, given),
         start,
         notes,
+        whole,
     })
 }
 
@@ -148,6 +180,17 @@ fn read_numbers(all: &[u8]) -> Result<Numbers, NotRead> {
         changes: line.number("changes")?,
         ids: line.number("ids")?,
     })
+}
+
+fn read_people(all: &[u8]) -> Result<People, NotRead> {
+    let mut start = read_start(all, "people")?;
+    let people = start.each("people", read_person)?;
+    start.is_done()?;
+    let ids: HashSet<_> = people.iter().map(|person| &person.who).collect();
+    if ids.len() < people.len() {
+        return Err(NotRead::Damaged("someone is in it twice".into()));
+    }
+    Ok(People::from_saved(people))
 }
 
 /// The history as it was found.

@@ -5,8 +5,11 @@
 //! field of a record's own mostly holds one sort, which the table of kinds knows: there `2.5` can be a time and `"t3"` a
 //! record. Anything else is written with its sort, such as `{"id":"a3"}` for the recording in a setting. That's also what
 //! an edit needs that sets a field to something that isn't allowed, and then to something that is: the change has both.
+use super::VERSION;
 use crate::value::Field;
-use crate::{By, Change, Fact, Group, Hold, Id, Kind, Nodes, Record, SAMPLE_LISTS, Value, Who};
+use crate::{
+    By, Change, Fact, Group, Hold, Id, Kind, Nodes, People, Person, Record, SAMPLE_LISTS, Value, Who,
+};
 use serde_json::{Map, Value as Json};
 use std::collections::{HashMap, HashSet};
 use std::io::Write;
@@ -426,6 +429,50 @@ fn put_fact(out: &mut Vec<u8>, fact: &Fact) {
     out.push(b'}');
 }
 
+/// Everyone, one a line.
+pub(super) fn put_people(out: &mut Vec<u8>, people: &People) {
+    put!(
+        out,
+        "{{\"dawai\":\"people\",\"version\":{VERSION},\"people\":"
+    );
+    put_each(out, people.all(), |out, person| {
+        out.extend(b"\n{\"id\":");
+        put_text(out, person.who.id());
+        out.extend(b",\"name\":");
+        put_text(out, &person.name);
+        out.extend(b",\"before\":");
+        put_each(out, &person.before, |out, name| put_text(out, name));
+        match person.who.is_person() {
+            true => out.extend(b",\"is\":\"person\"}"),
+            false => put!(
+                out,
+                ",\"is\":\"agent\",\"not_seen\":{}}}",
+                person.not_seen
+            ),
+        }
+    });
+    out.extend(b"}\n");
+}
+
+pub(super) fn read_person(json: Json) -> Result<Person, NotRead> {
+    let mut json = Line::new(json)?;
+    let who = Who::new(&json.text("id")?);
+    let is = json.text("is")?;
+    let person = Person {
+        name: json.text("name")?,
+        before: json.each("before", as_text)?,
+        not_seen: match (&*is, who.is_person()) {
+            ("person", true) => 0,
+            ("agent", false) => json.number("not_seen")?,
+            ("person" | "agent", _) => return Err(format!("{who} isn't a {is}'s id").into()),
+            _ => return Err(unknown(&format!("someone who is a {is:?}"))),
+        },
+        who,
+    };
+    json.is_done()?;
+    Ok(person)
+}
+
 /// What's left to read of one line. Everything in it has to be read: what isn't known isn't passed over.
 pub(super) struct Line(Map<String, Json>);
 
@@ -465,7 +512,7 @@ impl Line {
         read_id(&self.text(name)?)
     }
 
-    fn each<T, E: From<String>>(
+    pub fn each<T, E: From<String>>(
         &mut self,
         name: &str,
         read: impl FnMut(Json) -> Result<T, E>,
