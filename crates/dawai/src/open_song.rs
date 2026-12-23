@@ -92,6 +92,8 @@ pub struct OpenSong {
     /// The sound device's rate, if the engine couldn't play at it.
     cant_play: Option<u32>,
     people: Vec<Someone>,
+    /// Where agents connect, or why they can't.
+    agents: Result<link::Address, String>,
 }
 
 /// What's playing, or still ringing after a pause, and what of the song it was made from.
@@ -189,7 +191,13 @@ impl OpenSong {
                 name: "You".into(),
                 is_person: true,
             }],
+            agents: Err("dawai is still starting. Try again in a moment.".into()),
         }
+    }
+
+    /// Where agents connect, or why they can't, for a person who wants to connect one.
+    pub fn lets_agents_in(&mut self, at: Result<link::Address, String>) {
+        self.agents = at;
     }
 
     /// Someone works on it from now on, such as an agent that makes its first call. With an id that's there already, it
@@ -763,6 +771,14 @@ impl link::Dawai for OpenSong {
 
     fn people(&self) -> &[Someone] {
         &self.people
+    }
+
+    fn agents_can_edit(&self) -> bool {
+        tools::has("edit")
+    }
+
+    fn address(&self) -> Result<&link::Address, &str> {
+        self.agents.as_ref().map_err(String::as_str)
     }
 }
 
