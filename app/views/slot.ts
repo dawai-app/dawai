@@ -3,9 +3,9 @@
 //
 // None of them owns any of the song: they read it and send actions. If one fails, it says so and the rest carry on.
 //
-// One rule for keys, scrolling and dragged things: what you take, call `preventDefault` on. What you leave goes on, keys and
-// dragged things to the window, scrolling to the page or the timeline. You only hear of a scroll that began on you, and a box
-// that scrolls by itself needs nothing. Listen for `wheel` with `passive: false`, not with `onWheel`.
+// One rule for keys, scrolling and dragged things: what you take, call `preventDefault` on. What you leave goes on: keys and
+// dragged things to the window, and in Song, scrolling to the page or the timeline. There you only hear of a scroll that began
+// on you. A box that scrolls by itself needs nothing. Listen for `wheel` with `passive: false`, not with `onWheel`.
 import type { ReactNode } from "react";
 import type { Snap } from "./grid.tsx";
 import type { Kept } from "./kept.ts";

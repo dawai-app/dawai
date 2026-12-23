@@ -45,6 +45,10 @@ test("a tab takes scrolling, keys and what's dropped on it, and finds its place 
   assert.equal(await top(), was);
   await scroll(tab, { y: 100 });
   await goesTo(was + 100);
+  await scroll(tab, { y: 50 }); // it can't be stopped any more, and still moves the page once
+  await goesTo(was + 150);
+  await page.evaluate(async () => { for (let i = 0; i < 12; i++) await new Promise(requestAnimationFrame); });
+  assert.equal(await top(), was + 150);
   // One that began on the page stays the page's, also over the tab, which could still go back.
   const box = (await tab.boundingBox())!, view = (await list.boundingBox())!, page0 = await top();
   await scroll({ x: view.x + 40, y: box.y - 20 }, { y: -20 }, 1);
@@ -99,6 +103,7 @@ test("the examples can be read, and a tool's form opens, stays while the song ch
   assert.equal(await page.getByRole("button", { name: "Example switched off" }).isDisabled(), true);
   await page.getByRole("button", { name: "Example form" }).click();
   await form.getByLabel("How much").fill("12");
+  assert.equal(await form.evaluate((e) => e.dispatchEvent(new WheelEvent("wheel", { deltaY: 10, ctrlKey: true, bubbles: true, cancelable: true }))), false, "a pinch over it doesn't make the page bigger");
   await page.evaluate(() => (window as unknown as { agent: (f: (s: { tracks: object[] }) => object) => void }).agent((s) => ({ tracks: s.tracks.map((t) => ({ ...t, muted: true })) })));
   await settled(page);
   assert.equal(await form.getByLabel("How much").inputValue(), "12", "also when the button is switched off meanwhile");
@@ -167,5 +172,17 @@ test("Song: clicking a lane selects its track, double-clicking a clip opens it t
   await lane.dblclick({ position: { x: 100, y: 30 } });
   await settled(page);
   assert.equal(await page.locator(".song-track.open").count(), 1, "a double click never closes it");
+  // A box's panel takes the keyboard when it's opened, and not when it's only there again.
+  const name = page.getByRole("button", { name: "Kick", exact: true }), panel = track("Kick").locator(".box-panel"), has = (at: Locator) => at.evaluate((e) => e.contains(document.activeElement));
+  await track("Kick").locator("[data-part=chain] button").first().dblclick();
+  await panel.waitFor();
+  await settled(page);
+  assert.equal(await has(panel), true);
+  await name.press("Enter");
+  await panel.waitFor({ state: "detached" });
+  await name.press("Enter");
+  await panel.waitFor();
+  await settled(page);
+  assert.equal(await has(name), true, "the keyboard stays on the name");
   assert.deepEqual(faults, []);
 });
