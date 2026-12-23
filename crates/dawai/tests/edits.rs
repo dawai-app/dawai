@@ -1111,7 +1111,7 @@ fn an_undo_shows_where_everything_goes_now() {
     );
 }
 
-/// It did nothing but that, so there's nothing between its title and the track.
+/// A send is a node of its own, so that's told too, but nothing of each cable.
 #[test]
 fn an_undone_send_and_an_undone_connection_of_a_macro_are_gone_from_what_is_shown() {
     let mut desk = Desk::new();
@@ -1124,11 +1124,13 @@ fn an_undone_send_and_an_undone_connection_of_a_macro_are_gone_from_what_is_show
     desk.does(json!([{"connect": "bass", "to": "echo", "by": "-6 dB", "tap": "before"}]));
     desk.does(json!([{"disconnect": "bass", "from": "echo"}]));
     let says = desk.undoes(None);
-    let mut lines = says.lines().skip(1);
+    assert!(!says.contains("onnected"), "{says}");
+    let mut lines = says.lines().skip_while(|line| *line != "Bass now:");
     assert_eq!(lines.next(), Some("Bass now:"), "{says}");
     assert!(lines.any(|line| line.contains("Echo")), "{says}");
     let says = desk.undoes(Some(desk.newest()));
-    let mut lines = says.lines().skip(1);
+    assert!(!says.contains("onnected"), "{says}");
+    let mut lines = says.lines().skip_while(|line| *line != "Bass now:");
     assert_eq!(lines.next(), Some("Bass now:"), "{says}");
     assert!(!lines.any(|line| line.contains("Echo")), "{says}");
 
