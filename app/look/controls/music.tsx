@@ -120,16 +120,29 @@ export function cablePath(a: Point, b: Point, down = false) {
   return `M${a.x} ${a.y}C${a.x} ${a.y + way} ${b.x} ${b.y - way} ${b.x} ${b.y}`;
 }
 
+/** Straight lines through these points, with round corners. For when a curve would go behind something. */
+export function cableRoute(points: Point[], round = 7) {
+  const to = (p: Point) => `${p.x} ${p.y}`;
+  return points.map((p, i) => {
+    const before = points[i - 1], after = points[i + 1];
+    if (!before) return `M${to(p)}`;
+    if (!after) return `L${to(p)}`;
+    const near = (o: Point) => { const far = Math.hypot(o.x - p.x, o.y - p.y) || 1, r = Math.min(round, far / 2) / far; return { x: p.x + (o.x - p.x) * r, y: p.y + (o.y - p.y) * r }; };
+    return `L${to(near(before))}Q${to(p)} ${to(near(after))}`;
+  }).join("");
+}
+
 /** Goes in an `<svg className="cables">`, which sits behind the boxes. Sound: thick. Control: thin and pale.
  *  Trigger: thin, in the colour of the track it listens to. */
-export function Cable({ kind, from, to, track, state }: {
+export function Cable({ kind, from, by, to, track, state }: {
   kind: "sound" | "control" | "trigger";
   from: Point;
+  by?: Point[]; // corners to go round, on the way
   to: Point;
   track?: number;
   state?: "high" | "faded" | "drawing" | "refused" | "silent";
 }) {
-  return <path className={`cable ${kind} ${state ?? ""}`} style={track === undefined ? undefined : trackVars(track)} d={cablePath(from, to, kind !== "sound")} />;
+  return <path className={`cable ${kind} ${state ?? ""}`} style={track === undefined ? undefined : trackVars(track)} d={by ? cableRoute([from, ...by, to]) : cablePath(from, to, kind !== "sound")} />;
 }
 
 /** A sample, with handles for where it starts, ends and loops. `peaks`: 0 to 1, left to right. */
