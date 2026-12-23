@@ -42,8 +42,8 @@ export function Live({ dawai, quit, first }: { dawai: Dawai; quit?: string; firs
       const { saving } = dawai.known(), text = { never: "dawai can’t save yet. When dawai stops, everything you and agents did here is gone.", yes: "Your song is saved. dawai saves it as you go.", failing: saving.saving === "failing" ? saving.why : "" }[saving.saving];
       if (!e.repeat && ["on", "lost", "away"].includes(dawai.known().state)) say({ id: "save", text, stays: saving.saving === "failing" });
     };
-    addEventListener("keydown", save);
-    return () => removeEventListener("keydown", save);
+    addEventListener("keydown", save, true); // before a field, which keeps its keys to itself
+    return () => removeEventListener("keydown", save, true);
   }, [dawai, say]);
 
   // Nothing else in the window says the song's name.
@@ -51,8 +51,8 @@ export function Live({ dawai, quit, first }: { dawai: Dawai; quit?: string; firs
   useEffect(() => { document.title = name || "dawai"; }, [name]);
 
   const fault = useMemo(() => known.fault && { title: known.fault.wrong, text: sentence(known.fault.fix).trim() }, [known.fault]);
-  if (known.state === "opening") return <NotYet there={!!known.you} quit={quit} />;
-  return <Window fault={fault} quit={quit} song={song} now={now} act={act} trouble={troubleOf(known)} saved={savedAs(known.saving)} unheard={playback.unheard} said={said} onSaid={unsay} first={first} />;
+  if (known.state === "opening") return <NotYet there={known.there} quit={quit} />;
+  return <Window none={!music} fault={fault} quit={quit} song={song} now={now} act={act} trouble={troubleOf(known)} saved={savedAs(known.saving)} unheard={playback.unheard} said={said} onSaid={unsay} first={first} />;
 }
 
 /** Before the first song: nothing for a blink, then that it's opening, and after ten seconds that something is wrong.

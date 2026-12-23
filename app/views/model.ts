@@ -121,7 +121,6 @@ export const notYet = (act: Act, what: string) => (act.cannot?.has(what) ? "dawa
 export type Trouble = "lost" | "away" | "starting" | "ended" | "stopped" | "other" | "fault"; // ended: on purpose, and nothing went wrong
 /** What dawai says is wrong, and what to do. */
 export interface Fault { title: string; text: string }
-export const noSong = (trouble?: Trouble) => trouble === "other" || trouble === "fault";
 
 /** Whether the song is kept when dawai stops. `failing`: not right now, and why. */
 export type Saved = "yes" | "never" | { failing: string };

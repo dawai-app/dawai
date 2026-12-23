@@ -263,6 +263,17 @@ test("another version, or a fault in dawai: no song, and nothing that says there
   }
 });
 
+test("a fault, and then it's quit as the message says: still nothing that says the song is empty", async () => {
+  const { page } = await open("fault");
+  await page.getByText("because of a fault in dawai").waitFor();
+  await pretend(page, (p) => { p.say({ is: "stopping" }); p.cut(true); });
+  await page.getByText("dawai has stopped").waitFor();
+  for (const view of ["1", "2", "3"]) {
+    await page.keyboard.press(view);
+    for (const gone of [page.getByText("No tracks yet"), page.getByText("Nothing selected"), page.getByText("bpm"), page.getByRole("timer")]) assert.equal(await gone.count(), 0);
+  }
+});
+
 test("how to quit is said wherever that's what to do, once this window has been told how", async () => {
   const how = "To quit dawai, press Control C in the Terminal window you started it from.";
   for (const scene of ["fault", "other"]) {
@@ -286,6 +297,12 @@ test("Cmd S says whether the song is saved, and the browser doesn't save the pag
   assert.equal(await press(), true);
   await says(page, "The disk is full.");
   await page.locator(".notice", { hasText: "The disk is full." }).getByRole("button", { name: "Close" }).waitFor(); // it stays until then
+  // Also from a field, which keeps its other keys.
+  const field = (await open()).page;
+  await field.getByRole("slider", { name: "Energy" }).click({ button: "right" });
+  await field.getByRole("menuitem", { name: "Rename" }).click();
+  assert.equal(await field.evaluate(() => { const e = new KeyboardEvent("keydown", { key: "s", metaKey: true, bubbles: true, cancelable: true }); document.activeElement!.dispatchEvent(e); return document.activeElement!.matches("input") && e.defaultPrevented; }), true);
+  await says(field, "dawai can’t save yet.");
   const stopped = (await open("stopped")).page;
   await stopped.getByText("dawai has stopped").waitFor();
   assert.equal(await press(stopped), true);

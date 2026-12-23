@@ -381,6 +381,24 @@ test("a break between hello and the song: what became of each request is still k
   assert.deepEqual([await outcome(sent), shown()], ["done", [50]]);
 });
 
+test("before the first song: whether dawai answered the last time it was tried", async () => {
+  const pretend = Object.assign(new Pretend(SONG, NODES), { whole: () => {} }), time = new Time(), dawai = new Dawai(pretend.connect, time), now = () => [dawai.known().state, dawai.known().there];
+  await settled();
+  assert.deepEqual(now(), ["opening", true]);
+  for (let i = 0; i < 12; i++) { await time.pass(1000); assert.deepEqual(now(), ["opening", true], "it's tried again, and answers each time"); }
+  pretend.cut(true);
+  await time.pass(3000);
+  assert.deepEqual(now(), ["opening", false], "it said hello before, but it's gone");
+  pretend.down = false;
+  await time.pass(3000);
+  assert.deepEqual(now(), ["opening", true]);
+  // It stops while the window still has no song: nothing of the person's is gone.
+  pretend.say({ is: "stopping" });
+  pretend.cut(true);
+  await time.pass(3000);
+  assert.deepEqual(now(), ["opening", false]);
+});
+
 test("another version: nothing else is tried", async () => {
   for (const say of [(p: Pretend) => { p.version = 2; }, (p: Pretend) => { p.say = (function (this: Pretend, ...all: FromDawai[]) { Pretend.prototype.say.call(this, ...all.map((m) => (m.is === "hello" ? example<FromDawai>("dawai-no") : m))); }); }]) {
     const pretend = new Pretend(SONG, NODES), time = new Time();
