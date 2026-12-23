@@ -714,6 +714,17 @@ test("in a narrow window, cables to boxes out of sight are cut off with their ro
   const sound = page.locator(".sound"), side = page.locator(".side"), box = page.getByRole("group", { name: "Bass: sound" }).getByRole("button", { name: /^Compressor/ });
   const edge = await sound.evaluate((e) => e.getBoundingClientRect().right), ends = () => page.locator(".sound .cable").evaluateAll((all) => Math.max(...all.map((e) => e.getBoundingClientRect().right)));
   assert.ok((await box.boundingBox())!.x + 60 > edge && (await ends()) > edge, "one goes on past the edge");
+  // Scrolled halfway and all the way, with the tracks' names out of sight, they're as high as before. One to a box past the left edge isn't there.
+  const heights = () => page.locator(".sound .cable.control").evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().top))), high = await heights(), left = await sound.evaluate((e) => e.getBoundingClientRect().left);
+  for (const part of [0.5, 1]) {
+    await sound.evaluate((e, part) => { e.scrollLeft = (e.scrollWidth - e.clientWidth) * part; }, part);
+    await settled(page);
+    const seen = await page.locator(".sound [data-node]:has(.moved)").evaluateAll((all, left) => all.filter((e) => e.getBoundingClientRect().right > left).length, left);
+    assert.equal(await page.locator(".sound .cable.control").count(), seen);
+    assert.ok((await heights()).every((y) => high.includes(y)), `${await heights()} and not ${high}`);
+  }
+  await sound.evaluate((e) => { e.scrollLeft = 0; });
+  await settled(page);
   const looks = async () => (await side.screenshot()).toString("base64"), now = await looks();
   await page.addStyleTag({ content: ".sound .cables { visibility: hidden; }" });
   assert.ok(now === (await looks()), "none of it shows over the panel beside it");
