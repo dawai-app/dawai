@@ -64,6 +64,14 @@ impl Out {
         }
     }
 
+    /// The last sample it gave before this block, once the block is over.
+    pub fn last(&self) -> [f32; 2] {
+        match self {
+            Out::Sound { now, .. } => sides(now[BLOCK - 1]),
+            _ => [0.0; 2],
+        }
+    }
+
     /// Adds the sound that came this many samples ago.
     pub fn add_to(&self, sound: &mut Sound<1>, wait: usize) {
         match self {

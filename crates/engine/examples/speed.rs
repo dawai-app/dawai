@@ -80,7 +80,7 @@ fn main() -> Result<(), String> {
     for tracks in [1, 10, 30, 100] {
         let ready = Ready::new(plan(tracks), 48_000)?;
         let mut best = f64::MAX;
-        let mut player = Player::new(ready, Start::at(Ticks(0)))?;
+        let (mut player, _remote) = Player::new(ready, Start::at(Ticks(0)))?;
         let mut second = vec![[0.0; 2]; 48_000];
         // The best second is the one that other programs disturbed least.
         for _ in 0..seconds {

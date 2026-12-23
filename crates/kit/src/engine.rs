@@ -17,21 +17,23 @@
 //! # }
 //! let def = kit::describe::find("half").unwrap();
 //! let mut runner = (def.one)(SampleRate(48_000.0));
-//! let given: Vec<Given<1>> = def.settings.iter().map(|s| Given::still(s.start)).collect();
+//! let given: Vec<Given<1>> = def.settings.iter().map(|s| Given::still(s.gets(Wide::all(s.start)))).collect();
 //! let mut io = Io::quiet();
 //! io.sound = [Stereo::both(Wide::ONE); BLOCK];
 //! runner.play(&given, &[], &mut io);
 //! assert_eq!(io.sound[0].left, Wide([0.5]));
 //! ```
 use crate::run::{Entries, Fast, Steps, Value};
+pub use crate::slide::Slide;
 use crate::{Audio, BLOCK, Io, Which, Wide};
 use std::marker::PhantomData;
 
 /// The most numbers one node can send to its panel.
 pub const SHOWS: usize = 8;
 
-/// One setting for one block, in its own unit, with everything that moves it already in. The kit does the rest: it
-/// turns a `Level` into a multiplier, and rounds a `Count`.
+/// One setting for one block, with everything that moves it already in. It's the number the node gets, which is in the
+/// setting's own unit, but for a `Level` what to multiply by. A [`Slide`] works that out, and stops steps from clicking.
+/// For one that never moves, use [`Setting::gets`](crate::describe::Setting::gets).
 #[derive(Clone, Copy, Debug)]
 pub struct Given<'a, const V: usize> {
     /// Where it was at the end of the last block. In a voice's first block, its value at that note's own start: never
@@ -51,8 +53,8 @@ pub struct Given<'a, const V: usize> {
 }
 
 impl<'a, const V: usize> Given<'a, V> {
-    pub fn still(x: f32) -> Self {
-        Self::moving(Wide::all(x), Wide::all(x))
+    pub fn still(x: Wide<V>) -> Self {
+        Self::moving(x, x)
     }
 
     pub fn moving(from: Wide<V>, to: Wide<V>) -> Self {
@@ -68,7 +70,7 @@ impl<'a, const V: usize> Given<'a, V> {
     pub fn sample(sample: Option<&'a Audio>) -> Self {
         Given {
             sample,
-            ..Self::still(0.0)
+            ..Self::still(Wide::ZERO)
         }
     }
 }
@@ -86,10 +88,6 @@ impl<const V: usize> Given<'_, V> {
         Value::sliding(x, x)
     }
 
-    pub fn level(&self, off: f32) -> Value<V> {
-        Value::sliding(multiplier(self.from, off), multiplier(self.to, off))
-    }
-
     pub fn fast(&self) -> Fast<V> {
         let value = self.number();
         Fast(
@@ -97,14 +95,6 @@ impl<const V: usize> Given<'_, V> {
                 .copied()
                 .unwrap_or_else(|| std::array::from_fn(|i| value.at(i))),
         )
-    }
-
-    pub fn fast_level(&self, off: f32) -> Fast<V> {
-        let value = self.level(off);
-        Fast(match self.every {
-            Some(every) => every.map(|x| multiplier(x, off)),
-            None => std::array::from_fn(|i| value.at(i)),
-        })
     }
 
     pub fn steps<T: Copy>(&self, read: impl Fn(f32) -> T) -> Steps<T> {

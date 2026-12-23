@@ -331,7 +331,7 @@ fn time<const V: usize>(def: &Def, set: &[f32], runner: &mut dyn Runner<V>, time
         .zip(set)
         .map(|(s, x)| match s.unit {
             Unit::Sample => Given::sample(Some(&recording)),
-            _ => Given::still(*x),
+            _ => Given::still(s.gets(Wide::all(*x))),
         })
         .collect();
     let cell = |s: &Setting| match s.unit {
