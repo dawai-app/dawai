@@ -57,8 +57,8 @@ mod hat {
         rate: f32,
         loud: f32,
         was: bool,
-        low: f32,
-        lower: f32,
+        low: Wide<V>,
+        lower: Wide<V>,
     }
     impl<const V: usize> Node<V> for State<V> {
         type Settings<'a> = Settings<'a, V>;
@@ -67,8 +67,8 @@ mod hat {
                 rate: rate.0,
                 loud: 0.0,
                 was: false,
-                low: 0.0,
-                lower: 0.0,
+                low: Wide::ZERO,
+                lower: Wide::ZERO,
             }
         }
         fn run(&mut self, set: &Settings<V>, io: &mut Io<V>) {
@@ -77,11 +77,11 @@ mod hat {
                 if set.hit.at(i) != self.was {
                     (self.was, self.loud) = (set.hit.at(i), 1.0);
                 }
-                let noise = io.random_for(0);
+                let noise = io.noise();
                 self.low += (noise - self.low) * 0.6;
                 let high = noise - self.low;
                 self.lower += (high - self.lower) * 0.6;
-                io.sound[i] = Stereo::both(Wide::all((high - self.lower) * self.loud));
+                io.sound[i] = Stereo::both((high - self.lower) * self.loud);
                 self.loud *= fade;
             }
         }

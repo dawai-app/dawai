@@ -9,7 +9,8 @@ use std::collections::HashSet;
 mod items;
 mod names;
 use items::{Did, Item, Items, Small};
-use names::Side::{self, After, Before};
+pub(crate) use names::Side::{self, After, Before};
+pub(crate) use names::Sides;
 use names::{capital, cut_at, in_words};
 
 const LONGEST: usize = 200;
@@ -43,6 +44,27 @@ pub fn what_changed(records: &Records, facts: &[Fact]) -> Words {
 /// even if there's another just like it.
 pub(crate) fn what_an_undo_changed(records: &Records, facts: &[Fact]) -> Vec<String> {
     Items::new(records, facts, true).lines(facts)
+}
+
+/// What a person calls something that's behind a refusal: `Bass Cutoff`, or `"Answer" on Bass`. If it's
+/// gone, these are the facts that removed it. Nothing for a point or a line of a list, or if it isn't in
+/// either.
+pub(crate) fn full_name(
+    records: &Records,
+    facts: &[Fact],
+    id: Id,
+    field: Option<&str>,
+) -> Option<String> {
+    let sides = Sides::new(records, facts);
+    let side = sides.there(id);
+    sides.get(side, id)?;
+    let setting = field.and_then(|field| field.strip_prefix("set."));
+    match (id.kind(), setting) {
+        (Kind::Node, Some(setting)) => Some(sides.setting_name(side, id, setting)),
+        (Kind::Note, _) => Some(sides.small_thing(side, id)),
+        (Kind::Point | Kind::Entry, _) => None,
+        _ => Some(sides.subject(side, id)),
+    }
 }
 
 pub(crate) fn cut(text: &str) -> String {
@@ -386,11 +408,7 @@ impl Items<'_> {
 
     /// `Pads now goes nowhere`: the tracks this left with no way out.
     fn now_silent(&self, facts: &[Fact]) -> Option<String> {
-        if !facts.iter().any(|fact| matches!(fact, Fact::Gone(..))) {
-            return None;
-        }
-        let mut tracks = self.sides.now().left_going_nowhere(facts);
-        tracks.retain(|track| self.sides.went_somewhere(*track));
+        let tracks = self.sides.now().left_going_nowhere(facts);
         let verb = if tracks.len() == 1 { "goes" } else { "go" };
         let names: Vec<_> = tracks.iter().map(|t| self.sides.name(After, *t)).collect();
         (!names.is_empty()).then(|| format!("{} now {verb} nowhere", listed(names)))
