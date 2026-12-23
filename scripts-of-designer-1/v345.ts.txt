@@ -1,0 +1,25 @@
+import { chromium } from "playwright";
+import { problems } from "./look/check-screen.ts";
+const b = await chromium.launch(); try {
+const p = await b.newPage({ viewport: { width: 1440, height: 900 } }); p.setDefaultTimeout(4000); p.on("pageerror", (e) => console.log("ERROR", e.message));
+const step = async (n: string, f: () => Promise<unknown>) => { try { console.log(n + ":", JSON.stringify(await f())); } catch (e) { console.log(n + ": FAILED", (e as Error).message.split("\n")[0]); } };
+const wait = (n = 200) => p.waitForTimeout(n), go = async (q: string) => { await p.goto("http://localhost:5310/?" + q); await p.locator("main").waitFor(); await wait(400); };
+const shot = (n: string) => p.screenshot({ path: `/work/shots/n-${n}.png` }), rows = p.locator(".notes .rows"), top = () => rows.evaluate((e) => e.scrollTop), press = async (...k: string[]) => { for (const x of k) await p.keyboard.press(x); await wait(); };
+const wheel = async (x: number, y: number, on = rows) => { const r = (await on.boundingBox())!; await p.mouse.move(r.x + 400, r.y + 50); await p.mouse.wheel(x, y); await wait(); };
+const shows = async () => (await rows.count()) ? rows.getAttribute("aria-label") : p.locator(".none").allTextContents();
+await go("view=Song&state=usual&open=bass");
+await step("under the lane", async () => { const a = (await p.locator(".song-track.open .timeline canvas").first().boundingBox())!, r = (await p.locator(".notes .area canvas").first().boundingBox())!; await shot("bass"); return [a.x === r.x, a.width === r.width, r.height, await shows(), await problems(p)]; });
+await step("pitches, then the page", async () => { const s = p.locator(".song"), a = await top(); await wheel(0, 60); const c = await top(); await rows.evaluate((e) => { e.scrollTop = 1e5; }); await wait(); await shot("lowest"); await wheel(0, 200); return [a, c, await top(), await s.evaluate((e) => e.scrollTop)]; });
+await step("keyboard scrolls it", async () => { await rows.focus(); const a = await top(); await press("ArrowUp"); await wait(300); const c = await top(); await shot("focus"); return [a, c]; });
+await step("sideways moves the song", async () => { await wheel(900, 0); await shot("sideways"); return shows(); });
+await step("close up", async () => { await go("view=Song&state=usual&open=bass"); await press("+", "+", "+", "+", "+"); await shot("close"); return shows(); });
+await step("drums, far out", async () => { await go("view=Song&state=usual&open=kick"); await shot("drums"); await press("-", "-", "-"); await shot("drums-out"); return [await shows(), await problems(p)]; });
+for (const t of ["kick", "hats", "perc", "bass", "voice", "lead"]) await step("notes, open " + t, async () => { await go("view=Song&state=notes&open=" + t); await shot("open-" + t); return [await shows(), await problems(p)]; });
+await step("which clip", async () => { await go("view=Song&state=notes&open=hats"); const lane = p.locator(".song-track.open .timeline").first(), out = [await shows()]; await wheel(700, 0, lane); out.push(await shows()); await wheel(-2000, 0, lane); out.push(await shows()); return out; });
+for (const t of ["perc", "bass", "lead"]) await step("below Clips " + t, async () => { await go(`view=Clips&state=notes&selected=${t}&tab=notes`); await shot("clips-" + t); return [await shows(), await p.locator(".editor .tools button").allTextContents(), await problems(p)]; });
+await step("height dragged, near the top", async () => { await go("view=Clips&state=usual&selected=bass&tab=notes"); const e = p.locator('[aria-label="Height of the editor"]'), r = (await e.boundingBox())!, x = r.x + r.width / 2, y = r.y + r.height / 2, out = []; for (const t0 of [0, 700]) { await rows.evaluate((n, t) => { n.scrollTop = t; }, t0); await wait(); out.push(await top()); await p.mouse.move(x, y); await p.mouse.down(); await p.mouse.move(x, y - 120, { steps: 4 }); await wait(); out.push(await top()); await p.mouse.move(x, y, { steps: 4 }); await p.mouse.up(); await wait(); out.push(await top()); } return out; });
+await step("7/8", async () => { await go("view=Song&state=sevens&open=bass"); await shot("sevens"); return problems(p); });
+await step("long", async () => { await go("view=Clips&state=long&selected=t4&tab=notes"); await shot("long-clips"); const a = await problems(p); await go("view=Song&state=long&open=t4"); await shot("long-song"); return [a, await problems(p)]; });
+await p.setViewportSize({ width: 1100, height: 760 });
+await step("1100 wide", async () => { await go("view=Song&state=notes&open=perc"); await shot("narrow-song"); const a = await problems(p); await go("view=Clips&state=notes&selected=perc&tab=notes"); await shot("narrow-clips"); return [a, await problems(p)]; });
+} finally { await b.close(); }

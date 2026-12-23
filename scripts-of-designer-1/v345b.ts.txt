@@ -1,0 +1,17 @@
+import { chromium } from "playwright";
+const b = await chromium.launch(); try {
+const p = await b.newPage({ viewport: { width: 1440, height: 900 } }); p.setDefaultTimeout(4000); p.on("pageerror", (e) => console.log("ERROR", e.message));
+const wait = (n: number) => p.waitForTimeout(n), both = () => p.evaluate(() => [".notes .rows", ".song"].map((s) => { const e = document.querySelector(s)!; return [Math.round(e.scrollTop), e.scrollHeight - e.clientHeight]; }));
+const open = async (q: string) => { await p.goto("http://localhost:5310/?view=Song&state=usual&open=bass" + q); await p.locator(".notes .rows").waitFor(); await wait(600); const r = (await p.locator(".notes .rows").boundingBox())!; await p.mouse.move(r.x + 400, r.y + 50); };
+const watch = async (n: string, f: () => Promise<unknown>) => { const out = [await both()]; await f(); let moved = false, still = 0; for (let i = 0; i < 30 && !(moved && still >= 5); i++) { await wait(100); const x = await both(), l = out.at(-1)!; if (JSON.stringify(x) === JSON.stringify(l)) still++; else { out.push(x); moved = true; still = 0; } } console.log(n, JSON.stringify(out.map(([r, s]) => `${r![0]}/${s![0]}`)), "ends", JSON.stringify(out[0]!.map((x) => x[1]))); };
+for (const q of ["", "&still"]) for (const turn of [1]) { const n = `${q || "playing"} ${turn}`;
+  await open(q);
+  await watch(n + " wheel 60 (notes/page)", () => p.mouse.wheel(0, 60));
+  await watch(n + " wheel 60 again", () => p.mouse.wheel(0, 60));
+  await watch(n + " only set to the end", () => p.locator(".notes .rows").evaluate((e) => { e.scrollTop = 1e5; }));
+  await watch(n + " wheel 100 at the end", () => p.mouse.wheel(0, 100));
+  await watch(n + " wheel back -100", () => p.mouse.wheel(0, -100));
+}
+await open(""); await watch("many small, as a trackpad", async () => { for (let i = 0; i < 60; i++) { await p.mouse.wheel(0, 12); await wait(8); } });
+await p.locator(".notes .rows").focus(); await p.keyboard.press("ArrowUp"); await wait(300); const r = (await p.locator(".notes .rows").boundingBox())!; await p.screenshot({ path: "/work/shots/n-focus-near.png", clip: { x: r.x - 40, y: r.y - 20, width: 300, height: r.height + 40 } });
+} finally { await b.close(); }

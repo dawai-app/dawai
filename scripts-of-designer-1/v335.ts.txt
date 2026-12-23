@@ -1,0 +1,27 @@
+import { chromium } from "playwright";
+import { problems } from "./look/check-screen.ts";
+const b = await chromium.launch(); try {
+const p = await b.newPage({ viewport: { width: 1440, height: 900 } }); p.setDefaultTimeout(4000); p.on("pageerror", (e) => console.log("ERROR", e.message));
+const step = async (n: string, f: () => Promise<unknown>) => { try { console.log(n + ":", JSON.stringify(await f())); } catch (e) { console.log(n + ": FAILED", (e as Error).message.split("\n")[0]); } };
+const go = async (q: string) => { await p.goto("http://localhost:5310/?view=Song&" + q); await p.locator(".ruler-strip").waitFor(); await p.waitForTimeout(400); }, wait = (n = 200) => p.waitForTimeout(n);
+const shot = (n: string) => p.screenshot({ path: `/work/shots/y-${n}.png` }), back = p.locator(".way-back button"), pos = () => p.locator(".position").textContent(), text = async () => (await back.count()) ? back.textContent() : "none";
+const strip = async () => (await p.locator(".ruler-strip").boundingBox())!, wheel = async (x: number) => { const r = await strip(); await p.mouse.move(r.x + 300, r.y + 120); await p.mouse.wheel(x, 0); await wait(); }, press = async (...k: string[]) => { for (const x of k) await p.keyboard.press(x); await wait(); };
+const grid = p.locator(".corner-tools button").first(), twice = async (l: typeof back) => { const r = (await l.boundingBox())!; await p.mouse.dblclick(r.x + r.width / 2, r.y + r.height / 2); await wait(); };
+await go("state=usual");
+await step("Grid stays, Whole song comes after", async () => { const out = [await grid.boundingBox()]; for (let i = 0; i < 7; i++) { await press("+"); out.push(await grid.boundingBox()); } return [new Set(out.map((x) => JSON.stringify(x))).size === 1, await p.locator(".corner-tools button").allTextContents(), await text()]; });
+await step("double-click Whole song", async () => { await twice(p.getByRole("button", { name: "Whole song" })); return [await p.locator(":popover-open").count(), await p.locator(".corner-tools button").allTextContents(), await text()]; });
+await step("away to the left, counts on", async () => { await press("+", "+", "+", "+"); await wheel(3000); const a = await text(); await shot("left"); await wait(2500); return [a, await text(), await back.getAttribute("title"), await back.getAttribute("aria-label")]; });
+await step("check left", async () => problems(p));
+await step("double-click it", async () => { const a = await pos(); await twice(back); return [a, await pos(), await text(), await p.evaluate(() => document.activeElement!.className)]; });
+await step("then it follows", async () => { await wait(2500); return [await text(), await pos()]; });
+await step("away to the right, paused", async () => { await wheel(-9000); await p.getByRole("button", { name: "Pause" }).click(); await wait(); const a = await text(); await shot("right-paused"); return [a, await problems(p)]; });
+await step("Tab from the ruler, Enter, paused", async () => { await p.locator(".ruler-strip").focus(); await press("Tab"); const on = await back.evaluate((e) => e === document.activeElement); const r = await strip(); await p.screenshot({ path: "/work/shots/y-focus.png", clip: { x: r.x + r.width - 320, y: r.y - 10, width: 340, height: 110 } }); await press("Enter"); return [on, await text(), await p.evaluate(() => document.activeElement!.className), await pos()]; });
+await step("F at the same place", async () => { await wheel(3000); const a = await text(); await press("f"); return [a, await text()]; });
+await step("one click on the ruler still jumps", async () => { const r = await strip(); await p.mouse.click(r.x + 500, r.y + 28); await wait(); return pos(); });
+await go("state=trouble"); await shot("trouble");
+await step("missing at every width", async () => { await p.evaluate(() => (window as any).agent((s: any) => ({ tracks: s.tracks.map((t: any, i: number) => ({ ...t, launched: undefined, muted: i === 1, hushed: false, placed: t.placed.map((q: any) => ({ ...q, clip: { ...q.clip, problem: i === 5 ? undefined : "Sample missing", loading: i === 5 } })) })) }))); await wait(400); await shot("missing"); const t = p.locator("section[aria-label=Voice] .timeline"), r = (await t.boundingBox())!, titles = new Set(); for (let x = 0; x < r.width; x += 12) { await p.mouse.move(r.x + x, r.y + 20); titles.add(await t.getAttribute("title")); } return [[...titles], await problems(p)]; });
+await step("cut by the view's edge", async () => { await press("+", "+"); await wheel(170); await shot("missing-cut"); return true; });
+await step("close up", async () => { await go("state=sevens"); await press("+", "+", "+", "+", "+", "+", "+", "+", "+"); await wheel(90); await shot("close"); return text(); });
+await step("failed", async () => { await go("state=live&examples=broken&open=bass"); await p.getByRole("button", { name: "Broken tool" }).click(); await wait(); await shot("failed"); return problems(p); });
+await p.setViewportSize({ width: 1100, height: 760 }); await step("1100 wide", async () => { await go("state=clips&open=bass"); await wheel(4000); await shot("narrow"); return [await text(), await problems(p)]; });
+} finally { await b.close(); }
