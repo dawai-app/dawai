@@ -1,0 +1,77 @@
+Wed Dec 23 10:26:36 UTC 2026
+077a6ca86273a326a8927274db62946a178146d9
+ 10:26:36 up 51 min,  0 user,  load average: 7.23, 8.86, 7.65
+   Compiling engine v0.0.0 (/work/mends/crates/engine)
+    Finished `release` profile [optimized] target(s) in 6.44s
+  Executable tests/zz_trial.rs (target/release/build/engine/3bc5bcaea3cade76/out/zz_trial-3bc5bcaea3cade76)
+    Finished `release` profile [optimized] target(s) in 0.01s
+     Running tests/zz_trial.rs (target/release/build/engine/3bc5bcaea3cade76/out/zz_trial-3bc5bcaea3cade76)
+== rtl: 0 of 1500 wrong, 9509784 moments compared
+== rmcptdl: 0 of 1500 wrong, 10471837 moments compared
+[rmpl] seed 6139 at 59994: heard [2068.8125, 0.9875], should be [2095, 1]; round Some((0, 637)) play 1 choke false
+  taken 59992 asked 59992 spt 25 more 4 later false
+  taken 58048 asked 58048 spt 25 more 4 later false
+  taken 58016 asked 55609 spt 25 more 4 later false
+  [Voice { starts: 54975, notes: [(43, 2199, 62400, 0)], patch: 4, late: 0, over: Some(57900) }, Voice { starts: 57900, notes: [(42, 2316, 68025, 0)], patch: 4, late: 0, over: None }]
+== rmpl: 1 of 1500 wrong, 10290734 moments compared
+[rcpl] seed 6139 at 59992: heard [7102.2793, 1.9958334], should be [7111, 2]; round Some((0, 637)) play 0 choke true
+  taken 59992 asked 59992 spt 25 more 4 later false
+  taken 58048 asked 58048 spt 25 more 4 later false
+  taken 58016 asked 55609 spt 25 more 4 later false
+  [Voice { starts: 51325, notes: [(42, 2053, 58150, 0)], patch: 4, late: 0, over: Some(57900) }, Voice { starts: 54975, notes: [(43, 2199, 62400, 0)], patch: 4, late: 0, over: None }, Voice { starts: 57900, notes: [(42, 2316, 68025, 0)], patch: 4, late: 0, over: None }]
+== rcpl: 1 of 1500 wrong, 9386161 moments compared
+== pdl: 0 of 1500 wrong, 10285629 moments compared
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 4 filtered out; finished in 46.52s
+
+running 4 tests
+test zz_deleted_drum ... note of 20 ticks deleted at tick 200: 5_100 gives 0.57916665, 12_000 gives 0
+note of 300 ticks deleted at tick 200: 5_100 gives 0.57916665, 12_000 gives 0
+ok
+test zz_settings ... seed 913 at 34712, last landed 31712: [303.19162, 0.0], not [472.09143, 0.0]; None ([(0, 787.0), (400, 200.0), (700, 808.0), (934, 187.0), (1371, 463.0)], [(0, 0.0), (333, 1.0), (450, 0.0)], [0, 1, 0, 0, 2, 2, 0])
+== settings: 1 of 1000 wrong, at most 168.89981 apart
+ok
+test zz_short_hit_late ... a hit of 1000 samples, taken 16 after its beat: heard for 1032
+a hit of 1000 samples, taken 240 after its beat: heard for 1032
+a hit of 1000 samples, taken 560 after its beat: heard for 1032
+a hit of 1000 samples, taken 976 after its beat: heard for 1032
+a hit of 1000 samples, taken 1008 after its beat: heard for 1032
+a hit of 1000 samples, taken 1040 after its beat: heard for 1032
+a hit of 1000 samples, taken 1520 after its beat: heard for 1032
+ok
+test zz_tempo_at_the_loops_end ... spt 25 at 14970: heard [1202.0, 2.0], should [1202.0, 2.0]
+spt 25 at 14975: heard [1202.0, 2.0], should [1202.0, 2.0]
+spt 25 at 14980: heard [1202.0, 2.0], should [1202.0, 2.0]
+spt 25 at 14985: heard [1202.0, 2.0], should [1202.0, 2.0]
+spt 25 at 14990: heard [1202.0, 2.0], should [1202.0, 2.0]
+spt 25 at 14995: heard [1202.0, 2.0], should [1202.0, 2.0]
+spt 25 at 15000: heard [1202.0, 2.0], should [1202.0, 2.0]
+spt 25 at 15005: heard [1202.0, 2.0], should [1202.0, 2.0]
+spt 25 at 15010: heard [1202.0, 2.0], should [1202.0, 2.0]
+spt 25 at 15015: heard [1202.0, 2.0], should [1202.0, 2.0]
+spt 25 at 15020: heard [1202.0, 2.0], should [1202.0, 2.0]
+spt 25 at 15025: heard [1202.0, 2.0], should [1202.0, 2.0]
+spt 25 at 14999: heard [1202.0, 2.0], should [1202.0, 2.0]
+spt 25 at 15001: heard [1202.0, 2.0], should [1202.0, 2.0]
+spt 50 at 14970: heard [1162.0, 2.0], should [1162.0, 2.0]
+spt 50 at 14975: heard [1152.0, 2.0], should [1152.0, 2.0]
+spt 50 at 14980: heard [1242.0, 2.0], should [1242.0, 2.0]
+spt 50 at 14985: heard [1232.0, 2.0], should [1232.0, 2.0]
+spt 50 at 14990: heard [1222.0, 2.0], should [1222.0, 2.0]
+spt 50 at 14995: heard [1212.0, 2.0], should [1212.0, 2.0]
+spt 50 at 15000: heard [1202.0, 2.0], should [1202.0, 2.0]
+spt 50 at 15005: heard [1202.0, 2.0], should [1202.0, 2.0]
+spt 50 at 15010: heard [1202.0, 2.0], should [1202.0, 2.0]
+spt 50 at 15015: heard [1202.0, 2.0], should [1202.0, 2.0]
+spt 50 at 15020: heard [1202.0, 2.0], should [1202.0, 2.0]
+spt 50 at 15025: heard [1202.0, 2.0], should [1202.0, 2.0]
+spt 50 at 14999: heard [1204.0, 2.0], should [1204.0, 2.0]
+spt 50 at 15001: heard [1202.0, 2.0], should [1202.0, 2.0]
+ok
+
+test result: ok. 4 passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 5.36s
+
+settings.rs self.changed.movers |= !same_movers(&self.movers, &next -> settings: 8 of 300 wrong, at most 0.0715332 apart | rmcpdl: 0 of 150 wrong, 1024712 moments compared | rpl: 0 of 150 wrong, 948724 moments compared | mpl: 0 of 150 wrong, 1114987 moments compared | rtl: 0 of 150 wrong, 965959 moments compared |  random_loops: passes
+settings.rs if next.same && self.held == next.held { -> settings: 94 of 300 wrong, at most 828.928 apart | rmcpdl: 0 of 150 wrong, 1024712 moments compared | rpl: 0 of 150 wrong, 948724 moments compared | mpl: 0 of 150 wrong, 1114987 moments compared | rtl: 0 of 150 wrong, 965959 moments compared |  random_loops: passes
+place.rs .then_some(highest).or(jumps) -> settings: 0 of 300 wrong, at most 0 apart | rmcpdl: 0 of 150 wrong, 1024712 moments compared | rpl: 0 of 150 wrong, 948724 moments compared | mpl: 0 of 150 wrong, 1114987 moments compared | rtl: 1 of 150 wrong, 960170 moments compared |  random_loops: FAILS 76 of 150: seed 0 at 28421: heard [9011.0, 1.0], should be [0, 0]; round Some((0, 619)) play 0 choke false
+unchanged -> settings: 0 of 300 wrong, at most 0 apart | rmcpdl: 0 of 150 wrong, 1024712 moments compared | rpl: 0 of 150 wrong, 948724 moments compared | mpl: 0 of 150 wrong, 1114987 moments compared | rtl: 0 of 150 wrong, 965959 moments compared |  random_loops: passes
+Wed Dec 23 10:28:16 UTC 2026
