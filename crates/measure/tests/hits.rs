@@ -189,8 +189,13 @@ fn bass(made: &mut Made, start: f64, held: f64, note: f64) {
 /// Two saws for each note, a little out of tune, mostly on opposite sides. `rise` is how many
 /// seconds it takes to get to its full level.
 fn chord(made: &mut Made, start: f64, held: f64, level: f64, rise: f64, seed: u32) {
+    chord_from(57.0, made, start, held, level, rise, seed);
+}
+
+/// The same from another lowest note.
+fn chord_from(low: f64, made: &mut Made, start: f64, held: f64, level: f64, rise: f64, seed: u32) {
     let mut dice = Dice(seed);
-    for note in [57.0, 60.0, 64.0, 67.0] {
+    for note in [0.0, 3.0, 7.0, 10.0].map(|up| low + up) {
         for (out, sides) in [(-0.07, [1.0, 0.2]), (0.07, [0.2, 1.0])] {
             let (hz, phase) = (hz(note + out), dice.roll());
             made.add(start, held, sides, |t| {
@@ -306,6 +311,10 @@ fn a_chord_that_swells_in_has_none() {
     for seed in 1..=6 {
         let hits = held(48_000, 0.1, 0.4, seed).hits();
         assert_eq!(hits, [], "seed {seed}");
+        // An octave lower, its waves come so slowly that each is nearly a hit.
+        let mut low = Made::new(48_000, 3.3);
+        chord_from(45.0, &mut low, 0.1, 3.0, 0.06, 0.4, seed);
+        assert_eq!(low.hits(), [], "low, seed {seed}");
     }
 }
 
@@ -323,6 +332,18 @@ fn silence_and_steady_noise_have_none() {
     ] {
         let hits = noise(48_000, seconds, seed).hits();
         assert_eq!(hits, [], "{seconds} s");
+    }
+    // Noise with little but lows comes and goes more.
+    for seed in 51..=58 {
+        let mut dark = noise(48_000, 8.0, seed);
+        let mut low = [0.0; 2];
+        for sample in &mut dark.sound {
+            for (low, value) in low.iter_mut().zip(sample) {
+                *low += 0.03 * (*value - *low);
+                *value = 3.0 * *low;
+            }
+        }
+        assert_eq!(dark.hits(), [], "dark, {seed}");
     }
     // Below −60 dB is silence too.
     let mut quiet = drums(48_000, 122.0, 0.1);
@@ -348,7 +369,14 @@ fn a_loop_that_starts_on_its_first_drum_has_a_hit_there() {
 
 #[test]
 fn hits_closer_than_30_ms_are_one() {
-    for (apart, wanted) in [(0.0, 1), (0.01, 1), (0.025, 1), (0.06, 2), (0.1, 2)] {
+    for (apart, wanted) in [
+        (0.0, 1),
+        (0.01, 1),
+        (0.025, 1),
+        (0.029, 1),
+        (0.06, 2),
+        (0.1, 2),
+    ] {
         let mut made = Made::new(48_000, 1.0);
         let hat = hiss(6_000.0, 15_000.0, 5);
         made.add(0.3, 0.6, [1.0, 1.0], kick);
