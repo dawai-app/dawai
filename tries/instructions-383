@@ -58,8 +58,8 @@ def send(method, params, id=1):
     return json.loads(said) if id else None
 
 
-def call(why, tool, fields, refused=False, has=()):
-    """`has`: words the reply must have."""
+def call(why, tool, fields, refused=False, has=(), hasnt=()):
+    """`has`: words the reply must have. `hasnt`: words it can't have."""
     global count
     count += 1
     answer = send("tools/call", {"name": tool, "arguments": fields})
@@ -68,6 +68,7 @@ def call(why, tool, fields, refused=False, has=()):
     was = bool(result.get("isError"))
     faults = [f"it was {'refused' if was else 'taken'}"] if was != refused else []
     faults += [f'"{word}" isn\'t in the reply' for word in has if word.lower() not in said.lower()]
+    faults += [f'"{word}" is in the reply' for word in hasnt if word.lower() in said.lower()]
     print(f"\n=== {count}. {why}\n>>> {tool} {json.dumps(fields, ensure_ascii=False)}\n{said}")
     print("--- AS THE TEXT SAYS" if not faults else "--- NOT AS THE TEXT SAYS: " + "; ".join(faults))
     if faults:
@@ -159,9 +160,9 @@ try:
         if "free_lfo" in text:
             edit("vibrato on each note, with a free_lfo in the box", {"add": "node", "is": "free_lfo", "name": "Vibrato", "to": f"{pad}/voice", "set": {"speed": "5 Hz"}}, {"connect": f"{pad}/vibrato", "to": f"{pad}/low.tune", "by": "+0.2 st"})
         edit("REFUSAL: a new track that nothing sounds on", {"add": "track", "name": "Empty"}, refused=True)
-        edit("noise outside a Notes box sounds all the time, and the reply says so", {"add": "node", "is": "noise", "to": "kit"}, has=("all the time",))
-        edit("remove takes the wrong part out again", {"remove": "kit/noise"})
-        call("The kit, as it is now", "look", {"me": one, "at": ["kit"]})
+        edit("noise outside a Notes box sounds all the time, and the reply says so", {"add": "node", "is": "noise", "to": "kit"}, has=("all the time", "Added Kit/Noise 2"))
+        edit("remove takes the wrong part out again", {"remove": "kit/noise 2"}, has=("Removed Kit/Noise 2",))
+        call("The kit, as it is now: the hat still has its noise", "look", {"me": one, "at": ["kit"]}, has=("In Hat: Noise",), hasnt=("Noise 2",))
         if "find" in tools:
             call("find lists every node", "find", {"for": []}, has=("kick", "lfo", "noise"))
             call("find with kick says how to let it ring", "find", {"for": ["kick"]}, has=("The end",))
