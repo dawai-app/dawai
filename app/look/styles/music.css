@@ -55,8 +55,8 @@
 .cable { fill: none; stroke: var(--track, var(--dim)); stroke-width: 1.5; }
 .cable.sound { stroke-width: 3; }
 .cable.silent { stroke: var(--rest); }
-.cable.control { stroke: var(--dim); opacity: 0.6; }
-.cable.high { stroke-width: 3; opacity: 1; }
+.cable.control { stroke: color-mix(in srgb, var(--dim) 75%, var(--ground)); } /* solid, so cables that share a way don't add up */
+.cable.high { stroke-width: 2.5; }
 .cable.sound.high { stroke-width: 5; }
 .cable.control.high { stroke: var(--ink); }
 .cable.faded { opacity: 0.15; }

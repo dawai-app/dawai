@@ -17,6 +17,29 @@ function track(id: string, name: string, colour: number, clips: Clip[], song: [n
   return { id, name, colour, clips, placed: song.map(([c, bar, bars]) => ({ clip: clips[c]!, from: (bar - 1) * 4, beats: bars * 4 })), level: 0.7, levelText: "−4.8 dB", nodes, controls: [], fills: [], ...more };
 }
 
+// How a setting reads when something moves it.
+const words: Record<string, (v: number) => string> = {
+  Cutoff: (v) => { const f = 100 * 64 ** v; return f > 999 ? (f / 1000).toFixed(1) + " kHz" : Math.round(f) + " Hz"; },
+  Amount: (v) => `+${Math.round(v * 13)} dB`,
+};
+const reads = (name: string, v: number) => (words[name] ?? ((x) => Math.round(x * 100) + " %"))(v);
+
+/** Moves everything macros move, as the core will: macros first, then the boxes' first settings. */
+function moved(song: Song): Song {
+  const at = (m: Song["macros"][number]) => m.live ?? m.value;
+  const macros = song.macros.map((m) => {
+    const by = song.macros.find((o) => o.movesMacros.includes(m.id)), live = by && Math.min(1, m.value + by.value * 0.46);
+    return { ...m, live, text: Math.round((live ?? m.value) * 100) + " %" };
+  });
+  const tracks = song.tracks.map((t) => ({ ...t, nodes: t.nodes.map((node, i) => {
+    const by = macros.filter((m) => m.moves.some((v) => v.track === t.id && v.node === i)), first = node.settings[0];
+    if (!by.length || !first) return node;
+    const live = Math.min(1, first.value + by.reduce((sum, m) => sum + at(m) * 0.4, 0));
+    return { ...node, settings: [{ ...first, live, text: reads(first.name, live) }, ...node.settings.slice(1)] };
+  }) }));
+  return { ...song, macros, tracks };
+}
+
 const wobble = (seed: number): [number, number][] => Array.from({ length: 17 }, (_, i) => [i * 16, 0.5 + 0.38 * Math.sin(i * 0.9 + seed)]);
 const pad = tune("0,8,15.5 0,11,15.5 0,15,15.5 0,18,15.5");
 const usual: Track[] = [
@@ -80,7 +103,7 @@ function make(): Song {
 }
 
 export function Views() {
-  const [song, set] = useState(make), [playing, play] = useState(true);
+  const [song, set] = useState(() => moved(make())), [playing, play] = useState(true);
   // Where it was when it last started, stopped or was sent somewhere.
   const place = useRef({ beat: still ? 81.3 : 80, since: performance.now(), moving: !still });
   const beat = useCallback(() => { const p = place.current; return (p.beat + (p.moving ? ((performance.now() - p.since) / 1000) * (122 / 60) : 0)) % 256; }, []);
@@ -100,6 +123,7 @@ export function Views() {
   const reached = useRef(0);
   const act = useMemo<Act>(() => {
     const track = (id: string, f: (t: Track) => Partial<Track>) => set((o) => ({ ...o, tracks: o.tracks.map((t) => (t.id === id ? { ...t, ...f(t) } : t)) }));
+    const trackMoved: typeof track = (id, f) => set((o) => moved({ ...o, tracks: o.tracks.map((t) => (t.id === id ? { ...t, ...f(t) } : t)) }));
     const all = (f: (t: Track) => Partial<Track>) => set((o) => ({ ...o, tracks: o.tracks.map((t) => ({ ...t, ...f(t) })) }));
     return {
       play: () => play((p) => !p), startSound() {}, seek: (to) => { place.current = { ...place.current, beat: to, since: performance.now() }; }, keep() {}, addTrack() {},
@@ -108,8 +132,8 @@ export function Views() {
       backToSong: () => all(() => ({ launched: undefined, waiting: undefined })),
       level: (id, level) => track(id, () => ({ level, levelText: (level * 36 - 30).toFixed(1) + " dB" })),
       mute: (id) => track(id, (t) => ({ muted: !t.muted })), solo: (id) => set((o) => { const tracks = o.tracks.map((t) => (t.id === id ? { ...t, soloed: !t.soloed } : t)), any = tracks.some((t) => t.soloed); return { ...o, tracks: tracks.map((t) => ({ ...t, hushed: any && !t.soloed })) }; }), clearSolo: () => all(() => ({ soloed: false, hushed: false })), seen: (id) => track(id, () => ({ clipped: false })),
-      macro: (id, value) => (reached.current++, set)((o) => ({ ...o, macros: o.macros.map((m) => (m.id === id ? { ...m, value, live: m.movedBy ? Math.min(1, value + 0.16) : undefined, text: Math.round(value * 100) + " %" } : m)) })),
-      setting: (id, i, k, value, control) => track(id, (t) => { const key = control ? "controls" : "nodes"; return { [key]: t[key].map((x, a) => (a === i ? { ...x, settings: x.settings.map((v, b) => (b === k ? { ...v, value, live: undefined, text: Math.round(value * 100) + " %" } : v)) } : x)) }; }),
+      macro: (id, value) => (reached.current++, set)((o) => moved({ ...o, macros: o.macros.map((m) => (m.id === id ? { ...m, value } : m)) })),
+      setting: (id, i, k, value, control) => trackMoved(id, (t) => { const key = control ? "controls" : "nodes"; return { [key]: t[key].map((x, a) => (a === i ? { ...x, settings: x.settings.map((v, b) => (b === k ? { ...v, value, live: undefined, text: reads(v.name, value) } : v)) } : x)) }; }),
       cancel: (id) => set((o) => ({ ...o, coming: o.coming.filter((c) => c.id !== id) })),
       undo: (id) => set((o) => ({ ...o, happened: o.happened.map((e) => (e.id === id ? { ...e, undone: e.undone ? undefined : "You" } : e)) })),
       player: (id) => set((o) => ({ ...o, players: o.players.map((p) => (p.id === id ? { ...p, running: !p.running } : p)) })),
