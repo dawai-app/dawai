@@ -61,6 +61,7 @@ automation ──sets──▶ energy ──adds──▶ dirt ──adds──�
 
 They're painful to add later:
 - any time signature, and tempo changes within a song
+- moving and gliding the tempo while the song plays, by a person, a macro, a ramp or an agent. Notes, clips and automation stay on the beat, and echoes and reverbs carry on through it, with no restart, cut or click
 - keeping every track in time around a node that delays the sound, such as a limiter
 - turning a performance into part of the song
 - low delay, so a MIDI keyboard can be added
