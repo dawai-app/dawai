@@ -79,12 +79,36 @@ test("drum boxes stay sixteenths while the Grid follows the zoom, and follow it 
 });
 
 test("what it says: rows by name, no notes to play, no clip", async () => {
-  const { page, faults } = await gallery.open("view=Song&state=notes&open=perc");
+  const { page, faults } = await gallery.open("view=Clips&state=notes&selected=perc&tab=notes");
   assert.match(await page.locator(".notes .strip-rows").innerText(), /Clap\s+Tom\s+Shaker\s+Other\s+notes/);
+  await page.keyboard.press("1");
   const says = async (track: string, words: string) => { await page.getByRole("button", { name: track, exact: true }).click(); await page.locator(".song-track.open").getByText(words, { exact: true }).waitFor(); };
   await says("Voice", "This track has nothing that plays notes. Add a sound from Sounds.");
   await says("Lead", "No clip here.");
   await page.keyboard.press("2");
   await page.locator(".editor").getByText("No clip yet", { exact: true }).waitFor();
+  assert.deepEqual(faults, []);
+});
+
+test("an open track shows only what's in the lane above: what plays from Clips, or the clip in sight nearest the playhead", async () => {
+  const { page, faults } = await gallery.open("view=Song&state=notes&open=hats"), row = page.locator(".song-track.open"), shows = (name: string) => row.getByRole("group", { name: `${name}, steps` }).waitFor();
+  const wheel = async (x: number) => { await page.locator(".song-track.open .timeline").hover(); await page.mouse.wheel(x, 0); };
+  await row.getByText("No clip here.", { exact: true }).waitFor(); // it has clips, but none in sight
+  await wheel(700);
+  await shows("More");
+  await wheel(-2000);
+  await shows("Whole kit");
+  // What's launched goes first, and a clip that's opened goes before that.
+  await page.getByRole("button", { name: "Launch Strays" }).click();
+  await page.getByRole("button", { name: "Perc", exact: true }).click();
+  await shows("Strays");
+  assert.deepEqual(faults, []);
+});
+
+test("below Clips, a drum track's Grid says what its boxes are", async () => {
+  const { page, faults } = await gallery.open("view=Clips&state=long&selected=t4&tab=notes"), grid = (name: string) => page.locator(".editor").getByRole("button", { name: `Grid: ${name}`, exact: true });
+  await grid("1/16").waitFor();
+  await page.getByRole("button", { name: /^Take 1, Track 6/ }).click({ modifiers: ["Alt"] });
+  await grid("1 bar").waitFor();
   assert.deepEqual(faults, []);
 });

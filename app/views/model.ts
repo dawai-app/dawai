@@ -107,6 +107,12 @@ export const unheard = (t: Track) => (t.muted ? "muted" : t.hushed ? "not soloed
 /** The clip the timeline has at a beat, unless it's still waiting to land. */
 export const placedAt = (t: Track, beat: number) => t.placed.find((p) => !p.waiting && beat >= p.from && beat < p.from + p.beats);
 
+/** The clip in sight that's under the playhead, or else the nearest to it. */
+export function nearest(t: Track, beat: number, [left, right]: readonly [number, number]) {
+  const far = (p: Placed) => Math.max(p.from - beat, beat - p.from - p.beats, 0), seen = t.placed.filter((p) => !p.waiting && p.from < right && p.from + p.beats > left);
+  return seen.reduce<Placed | undefined>((best, p) => (!best || far(p) < far(best) || (far(p) === far(best) && p.from > best.from) ? p : best), undefined);
+}
+
 export const sounding = (t: Track, beat: number) => {
   if (t.muted || t.hushed || t.launched === "stopped") return undefined;
   return typeof t.launched === "number" ? t.clips[t.launched] : placedAt(t, beat)?.clip;

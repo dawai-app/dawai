@@ -23,10 +23,12 @@ export function stepOf(grid: Grid, beat: number): number | "bar" {
 
 const BOX = 7; // pixels: narrower than this, a drum track's boxes aren't drawn
 
+const still = (grid: Grid): Grid => (grid.by === "zoom" ? { ...grid, by: 0.25 } : grid);
+
 /** How long a drum track's boxes are, in beats, "bar", or 0 for none. They follow the Grid, but while that follows the zoom
  *  they stay sixteenths, or triplets of those. */
 export function boxOf(grid: Grid, beat: number) {
-  const long = stepOf(grid.by === "zoom" ? { ...grid, by: 0.25 } : grid, beat);
+  const long = stepOf(still(grid), beat);
   return typeof long === "number" && long * beat < BOX ? 0 : long;
 }
 
@@ -36,8 +38,9 @@ export function stepName(grid: Grid, beat: number) {
   return by === "bar" ? "1 bar" : by === "off" ? by : STEPS.find(([, long]) => long === by)![0] + (grid.triplets ? " T" : "");
 }
 
-export function GridMenu({ grid, onGrid, line }: Snap & { line: Stretch }) {
-  const name = useSeen(line, () => stepName(grid, line.beat));
+/** `boxes`: it says how long a drum track's boxes are. */
+export function GridMenu({ grid, onGrid, line, boxes }: Snap & { line: Stretch; boxes?: boolean }) {
+  const name = useSeen(line, () => stepName(boxes ? still(grid) : grid, line.beat));
   const item = (label: string, by: Grid["by"]): MenuItem => ({ name: label, ticked: grid.by === by, onPress: () => onGrid({ ...grid, by }) });
   return <Actions small button={`Grid: ${name}`} label="Grid" items={[item("Follow the zoom", "zoom"), item("1 bar", "bar"), ...STEPS.map(([label, long]) => item(label, long)), item("Off", "off"),
     { name: "Triplets", heading: "And", ticked: grid.triplets, onPress: () => onGrid({ ...grid, triplets: !grid.triplets }) }]} />;

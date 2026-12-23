@@ -10,7 +10,7 @@ export default tab({
   name: (t) => (t.rows ? "Steps" : "Notes"),
   ofClip: true,
   Show: ({ inClip, ...p }) => (p.track.noNotes || !inClip ? <None {...p} /> : <Roll {...p} inClip={inClip} />),
-  Tools: (p) => <div className="tools"><ToolButtons {...p} clip={p.inClip?.clip} />{!p.openTrack && <><span className="gap" /><GridMenu grid={p.grid} onGrid={p.onGrid} line={(p.inClip ?? p.inSong).line} /></>}</div>,
+  Tools: (p) => <div className="tools"><ToolButtons {...p} clip={p.inClip?.clip} />{!p.openTrack && <><span className="gap" /><GridMenu grid={p.grid} onGrid={p.onGrid} line={(p.inClip ?? p.inSong).line} boxes={!!p.track.rows} /></>}</div>,
 });
 
 /** In place of the notes: nothing plays them, or there's no clip. */

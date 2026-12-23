@@ -4,7 +4,7 @@ import type { Track } from "./model.ts";
 
 /** Pixels. `key`: one row of a piano roll. */
 export const HIGH = { key: 12, least: 30, most: 48 };
-const OPEN = { keys: 216, row: 44, most: 264 }; // in an open track: 18 whole keys, or so much for each drum
+const OPEN = { keys: 216, row: 44, most: 270, half: 8.5 }; // in an open track: 18 whole keys, or up to so much for each drum and for all
 
 /** Top first, `high` to `low`. `names`: of a drum track's rows. Notes on none of those are moved to a last one. */
 export interface Rows { notes: Note[]; low: number; high: number; names?: string[] }
@@ -19,8 +19,11 @@ export function rowsOf(rows: Track["rows"], notes: Note[]): Rows {
 
 export const many = ({ low, high }: Rows) => high - low + 1;
 
-/** How high the notes are in an open track. */
-export const openHigh = (rows: Rows) => (rows.names ? Math.min(OPEN.most, many(rows) * OPEN.row) : OPEN.keys);
+/** How high the notes are in an open track. Nine drums show whole. With more, half a row says there's more. */
+export function openHigh(rows: Rows) {
+  const n = many(rows), row = Math.min(OPEN.row, Math.floor(OPEN.most / n));
+  return !rows.names ? OPEN.keys : row < HIGH.least ? OPEN.half * HIGH.least : n * row;
+}
 
 /** How high one row is, with so many pixels for all. Drums share them. When that gets too low they scroll. */
 export const rowHigh = (rows: Rows, tall: number) => (rows.names ? Math.max(HIGH.least, Math.min(HIGH.most, Math.floor(tall / many(rows)))) : HIGH.key);

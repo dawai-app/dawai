@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { evenBars } from "../look/grid.ts";
 import { heard } from "../look/heard.ts";
+import { nearest, type Clip, type Track } from "../views/model.ts";
 import { boxes, firstTop, many, openHigh, repeats, rowHigh, rowsOf } from "../views/rows.ts";
 
 const note = (at: number, pitch: number, long = 1) => ({ at, pitch, long, loud: 1 });
@@ -37,7 +38,7 @@ test("rows: how many, how high, and where it opens", () => {
   const with3 = rowsOf(drums, stray);
   assert.deepEqual([with3.names, many(with3), with3.notes.map((n) => n.pitch)], [["Kick", "Rim", "Other notes"], 3, [0, 1, -1, -1]]);
   const kit = (n: number) => rowsOf(Array.from({ length: n }, (_, i) => `Drum ${i}`), []);
-  assert.deepEqual([2, 6, 7, 8, 9, 16].map((n) => [openHigh(kit(n)), rowHigh(kit(n), openHigh(kit(n)))]), [[88, 44], [264, 44], [264, 37], [264, 33], [264, 30], [264, 30]]);
+  assert.deepEqual([2, 6, 7, 8, 9, 10, 16].map((n) => [openHigh(kit(n)), rowHigh(kit(n), openHigh(kit(n)))]), [[88, 44], [264, 44], [266, 38], [264, 33], [270, 30], [255, 30], [255, 30]]);
   assert.deepEqual([2, 6, 20].map((n) => rowHigh(kit(n), 250)), [48, 41, 30]);
   const keys = (...pitches: number[]) => rowsOf(undefined, pitches.map((p) => note(0, p)));
   assert.deepEqual([openHigh(keys()), rowHigh(keys(), 500)], [216, 12]);
@@ -53,4 +54,14 @@ test("notes end where their loop does, and none starts after it", () => {
   assert.equal(heard(all, 4), cut, "the same list, so nothing is drawn again");
   assert.equal(heard(all, 8), all);
   assert.equal(heard(all, 4.5).length, 3, "another loop length counts at once");
+});
+
+test("an open track shows the clip in sight that's nearest the playhead", () => {
+  const clip = { name: "A", beats: 4, notes: [] } as unknown as Clip, at = (from: number, waiting?: true) => ({ clip, from, beats: 8, waiting });
+  const t = { placed: [at(0), at(8), at(32), at(48, true)] } as unknown as Track, from = (beat: number, left: number, right: number) => nearest(t, beat, [left, right])?.from;
+  assert.deepEqual([from(4, 0, 16), from(8, 0, 16)], [0, 8], "the one under it");
+  assert.equal(from(4, 10, 40), 8, "under it, but out of sight");
+  assert.deepEqual([from(22, 0, 64), from(26, 0, 64)], [8, 32]);
+  assert.equal(from(4, 16, 32), undefined, "both only touch the edge");
+  assert.equal(from(50, 45, 60), undefined, "it hasn't landed yet");
 });

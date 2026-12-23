@@ -130,13 +130,15 @@ function make(): Song {
     // What the note editor can meet: a note past its loop's end and one before it, many rows with long names, hits on no row, and nothing at all.
     const names = ["Crash", "Ride", "Open hat", "Closed hat", "Clap", "Snare, brushed", "Rim", "Low tom", "Kick"], loop = clip("Two bars", 8, tune("0,35,1.5 2,38,1 3.5,42,.5 5,30,1 7,35,4"));
     const kit = clip("Whole kit", 4, drums("x...............", "..o...o...o...o.", "......x.......x.", "x.x.x.x.x.x.x.x.", "....x.......x...", "....x.......x..x", "..o.......o.....", ".............o..", "x...x...x...x..."));
+    const empty = clip("Empty", 16, []), more = { ...kit, name: "More" };
     return { ...base, coming: [], tracks: [
       { ...usual[3]!, clips: [loop], placed: [{ clip: loop, from: 66, beats: 26, into: 3 }], fills: [] },
       { ...usual[0]!, rows: names, clips: [kit], placed: [{ clip: kit, from: 64, beats: 32 }] },
       { ...usual[2]!, clips: [clip("Strays", 4, [...usual[2]!.clips[0]!.notes, { at: 1, long: 0.25, pitch: 7, loud: 1 }, { at: 2.5, long: 0.25, pitch: 40, loud: 0.6 }])], placed: [] },
-      { ...usual[4]!, clips: [clip("Empty", 16, [])], placed: [] },
+      { ...usual[4]!, clips: [empty], placed: [{ clip: empty, from: 112, beats: 16 }] },
       { ...usual[5]!, clips: [], placed: [] },
       { ...usual[7]!, noNotes: true },
+      { ...usual[1]!, rows: [...names, "High tom", "Percussion", "Hand clap, big room"], clips: [kit], placed: [{ clip: kit, from: 64, beats: 8 }, { clip: more, from: 104, beats: 32 }] },
     ] };
   }
   if (state === "big") return { ...base, ...big() };

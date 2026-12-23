@@ -4,7 +4,7 @@ import { Drawing, colours, drawGrid, drawNotes, drawPlayhead, heard, letters, tr
 import { boxOf, type Grid } from "./grid.tsx";
 import type { Kept } from "./kept.ts";
 import type { Track } from "./model.ts";
-import { OTHER, boxes, firstTop, many, openHigh, repeats, rowHigh, rowsOf } from "./rows.ts";
+import { boxes, firstTop, many, openHigh, repeats, rowHigh, rowsOf } from "./rows.ts";
 import type { TabPart } from "./slot.ts";
 import { useWide } from "./timeline.ts";
 
@@ -45,7 +45,7 @@ export function Roll({ track, grid, kept, openTrack, inClip: { clip, id, line, a
       <div ref={box} className="rows" role="group" tabIndex={0} aria-label={`${clip.name}, ${names ? "steps" : "notes"}`} onScroll={(e) => { top.current = e.currentTarget.scrollTop; kept.put(place, top.current); }}>
         <div className="stays">
           <div className="strip-rows">
-            {names ? <div ref={list}>{names.map((name, i) => <div key={i} style={{ height: row }}><span title={name}>{name === OTHER && i > high ? <>Other<br />notes</> : name}</span></div>)}</div>
+            {names ? <div ref={list}>{names.map((name, i) => <div key={i} style={{ height: row }}><span title={name}>{name}</span></div>)}</div>
               : <Drawing moves={() => [top.current]} draw={(c, w, h) => drawKeys(c, w, h, top.current, high, row)} />}
           </div>
           <div ref={area} className="area">
