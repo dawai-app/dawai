@@ -1,6 +1,6 @@
 //! `undo`: takes back an agent's own edits. The song decides what can be undone. This puts it in words an agent can act
 //! on, because "undo #418 first" is no use to one if #418 is somebody else's.
-use crate::about::{plain_spaces, title_of};
+use crate::about::{dawais_title, plain_spaces, title_of};
 use crate::{Call, Refusal, heard};
 use serde_json::Value;
 use song::{Cause, Change, Song, Who, Why};
@@ -36,9 +36,9 @@ pub fn undo(call: &mut Call) -> Result<String, Refusal> {
         Err(Refused::Stage { wrong, fix }) => return Err(Refusal { wrong, fix }),
     };
     let mut lines = vec![heard::first_line(call.dawai, &asked)];
-    let made = call.dawai.stage().song().change(asked.number);
-    if let Some(change) = made {
-        lines.push(plain_spaces(&title_of(change)));
+    let song = call.dawai.stage().song();
+    if let Some(change) = song.change(asked.number) {
+        lines.push(plain_spaces(&title_of(song, change)));
         // If the undo lands later than the edit, it's heard in between.
         let undone = asked.waiting.as_ref().map(|waiting| waiting.lands);
         let in_time = would_land.is_some_and(|edit| match undone {
@@ -160,7 +160,7 @@ fn because(call: &Call, song: &Song, cause: &Cause) -> String {
             format!(
                 "  #{} {name}: {}",
                 change.number,
-                plain_spaces(&change.title)
+                plain_spaces(&dawais_title(song, change))
             )
         }
         // From before the history.
