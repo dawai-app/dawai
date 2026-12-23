@@ -38,7 +38,7 @@ Each record is one thing, such as a track or a note. It has an id, a kind and so
 | **curve** | v | in (a clip, or nothing for the arrangement), node, setting |
 | **point** | p | in (curve), at, value, then (`hold` or `line`) |
 | **sample** | a | name, file, source, rate, frames, channels, root, beats, and loop points if it has them |
-| **player** | y | name, on (the clip, track, node or song it plays), setting (if it plays one setting of that node), code, seed, by |
+| **player** | y | name, on (the clip, node or song it plays), setting (needed with a node: the one it plays), code, seed, by |
 
 ## Numbers
 
