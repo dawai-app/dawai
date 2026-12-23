@@ -45,7 +45,7 @@ pub struct Jam {
 }
 
 impl Jam {
-    pub fn new(song: Song, partway: bool) -> Jam {
+    pub fn new(song: Song, odd: Odd) -> Jam {
         let stage = Stage::new(song, RATE);
         Jam {
             clock: stage.clock.clone(),
@@ -56,7 +56,8 @@ impl Jam {
             players: BTreeSet::new(),
             cues: BTreeMap::new(),
             judge: Judge {
-                partway,
+                partway: odd.partway,
+                carry: odd.carry,
                 ..Judge::default()
             },
             made_up: 0,
@@ -286,8 +287,7 @@ impl Jam {
     }
 
     pub fn press(&mut self, answer: &Answer) -> u64 {
-        let now = self.stage.now().song.0;
-        self.press_so(answer, Keeps::Playing(now));
+        self.press_so(answer, Keeps::First);
         let last = self.stage.song().since(0).next_back();
         last.unwrap().number
     }
@@ -338,6 +338,9 @@ fn playing(
 #[derive(Default)]
 pub struct Judge {
     pub partway: bool,
+    pub carry: bool,
+    /// Which note it is goes by the song's place even for a clip of the grid.
+    pub by_song_place: bool,
     pub jumped: bool,
     pub resumed: bool,
     tracks: BTreeMap<Id, Listening>,
@@ -350,8 +353,8 @@ pub struct Judge {
 #[derive(Default)]
 struct Listening {
     plays: Option<Plays>,
-    /// Which note, when it began as written, and its pitch. And where it is in `heard`.
-    on: Vec<((Id, i64, i64), usize)>,
+    /// When it began as written, and its pitch. And where it is in `heard`.
+    on: Vec<((i64, i64), usize)>,
     heard: Vec<Heard>,
     /// The ticks at which it began or stopped just following the timeline.
     follows: Vec<(i64, bool)>,
@@ -379,6 +382,7 @@ impl Judge {
             let listening = self.tracks.entry(track).or_default();
             let changed = listening.plays.replace(now) != Some(now);
             let mut fresh = changed || (now == Plays::Song && jumped);
+            let mut next = false;
             let what = match now {
                 Plays::Song => {
                     let line = self.lines.entry(track).or_insert_with(|| {
@@ -387,7 +391,7 @@ impl Judge {
                         clips.collect()
                     });
                     let clip = line.iter().find(|c| c.1 <= song && song < c.2);
-                    fresh |= clip.is_some_and(|c| c.1 == song);
+                    next |= clip.is_some_and(|c| c.1 == song);
                     clip.map(|c| {
                         let into = ticks(sound.get(c.0).unwrap(), "from").unwrap();
                         (c.0, song - c.1 + into, c.3)
@@ -418,11 +422,12 @@ impl Judge {
                 };
                 for n in own.iter().filter(|n| n.at < long) {
                     if n.at <= into && into < (n.at + n.len).min(long) {
-                        wanted.push(((n.id, r - (into - n.at), n.pitch), n.vel, into - n.at));
+                        let from = if self.by_song_place { song } else { r };
+                        wanted.push(((from - (into - n.at), n.pitch), n.vel, into - n.at));
                     }
                 }
             }
-            let sounds = |on: &[((Id, i64, i64), usize)], key| on.iter().any(|(k, _)| *k == key);
+            let sounds = |on: &[((i64, i64), usize)], key| on.iter().any(|(k, _)| *k == key);
             if resumed
                 && wanted
                     .iter()
@@ -430,6 +435,7 @@ impl Judge {
             {
                 fresh = true;
             }
+            fresh |= next && !self.carry;
             let heard = &mut listening.heard;
             listening.on.retain(|(key, n)| {
                 let stays = !fresh && wanted.iter().any(|w| w.0 == *key);
@@ -437,13 +443,13 @@ impl Judge {
                 stays
             });
             for (key, vel, since) in wanted {
-                let begins = fresh || since == 0 || self.partway;
+                let begins = fresh || next || since == 0 || self.partway;
                 if begins && !sounds(&listening.on, key) {
                     listening.on.push((key, heard.len()));
                     heard.push(Heard {
                         start: r,
                         end: r + 1,
-                        pitch: key.2,
+                        pitch: key.1,
                         vel,
                         since,
                     });
@@ -478,8 +484,9 @@ impl Judge {
 }
 
 /// What a track's timeline plays from one place to another, if playing begins there: the judge on a song by itself.
-pub fn play_back(song: &Records, track: Id, from: i64, to: i64) -> Vec<Heard> {
+pub fn play_back(song: &Records, track: Id, (from, to): (i64, i64), carry: bool) -> Vec<Heard> {
     let mut judge = Judge {
+        carry,
         jumped: true,
         ..Judge::default()
     };

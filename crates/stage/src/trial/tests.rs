@@ -11,6 +11,15 @@ use song::*;
 use std::collections::BTreeMap;
 use time::{BarBeat, Line, Ticks};
 
+/// As the chief architect settled it, and a note that's cut ahead of the playhead goes on.
+const SETTLED: Odd = Odd {
+    partway: false,
+    carry: true,
+    clip_as_it_is_now: false,
+    forget_where_in_the_loop: false,
+    song_for_running: false,
+};
+
 /// A random edit to notes, clips, tempo or signature.
 fn edit(song: &mut Song, dice: &mut Dice, bar: i64) -> Vec<Step> {
     let records = song.records().clone();
@@ -193,7 +202,7 @@ fn ask(dice: &mut Dice) -> Ask {
 fn jam(seed: u64, odd: Odd, counts: &mut Counts) -> Result<(), String> {
     let mut dice = Dice::new(seed.wrapping_mul(0xd1342543de82ef95));
     let dice = &mut dice;
-    let mut jam = Jam::new(random_song(dice), odd.partway);
+    let mut jam = Jam::new(random_song(dice), odd);
     jam.play();
     let bar = 3840;
     for turn in 0..90 {
@@ -321,8 +330,7 @@ fn keep_once(jam: &mut Jam, dice: &mut Dice, odd: Odd, counts: &mut Counts) -> R
     };
     let before = jam.stage.song().records().clone();
     let mut song = jam.stage.song().clone();
-    let now = jam.stage.now().song.0;
-    let steps = steps(&mut song, &before, &answer, Keeps::Playing(now));
+    let steps = steps(&mut song, &before, &answer, Keeps::First);
     let made = song.edit(steps, by("anna"));
     let made = made.map_err(|r| format!("refused: {r}: {answer:?}"))?;
     let made = made.ok_or("nothing changed")?;
@@ -353,7 +361,7 @@ fn keep_once(jam: &mut Jam, dice: &mut Dice, odd: Odd, counts: &mut Counts) -> R
     let (a, b) = answer.heard;
     let add = answer.at - a;
     for (track, _) in before.of(Kind::Track) {
-        let plays = play_back(&after, track, answer.at, answer.until);
+        let plays = play_back(&after, track, (answer.at, answer.until), odd.carry);
         let sounded = jam.judge.part(track, a, b);
         let over = answer.over.get(&track).cloned().unwrap_or_default();
         for (x, y) in &over {
@@ -397,7 +405,8 @@ fn keep_once(jam: &mut Jam, dice: &mut Dice, odd: Odd, counts: &mut Counts) -> R
         for (from, to) in around.map(|(from, to)| (from.max(0), to)) {
             if !over.is_empty()
                 && from < to
-                && play_back(&before, track, from, to) != play_back(&after, track, from, to)
+                && play_back(&before, track, (from, to), odd.carry)
+                    != play_back(&after, track, (from, to), odd.carry)
             {
                 return Err(format!("{track} is different in {from}..{to}"));
             }
@@ -463,7 +472,7 @@ fn jams(odd: Odd) -> (Counts, Vec<(u64, String)>) {
 
 #[test]
 fn a_keep_plays_what_was_heard() {
-    assert!(jams(Odd::default()).1.is_empty());
+    assert!(jams(SETTLED).1.is_empty());
 }
 
 #[test]
@@ -471,15 +480,15 @@ fn faults_put_in_are_noticed() {
     let faults = [
         Odd {
             clip_as_it_is_now: true,
-            ..Odd::default()
+            ..SETTLED
         },
         Odd {
             forget_where_in_the_loop: true,
-            ..Odd::default()
+            ..SETTLED
         },
         Odd {
             song_for_running: true,
-            ..Odd::default()
+            ..SETTLED
         },
     ];
     for fault in faults {
@@ -494,7 +503,7 @@ fn faults_put_in_are_noticed() {
 fn if_edits_begin_notes_partway() {
     let odd = Odd {
         partway: true,
-        ..Odd::default()
+        ..SETTLED
     };
     jams(odd);
 }
@@ -532,7 +541,7 @@ fn small() -> Small {
         }
     }
     song.edit(steps, by("anna")).unwrap();
-    let mut jam = Jam::new(song, false);
+    let mut jam = Jam::new(song, SETTLED);
     jam.play();
     Small {
         jam,
@@ -567,14 +576,14 @@ impl Small {
             bars,
             place,
         };
-        self.jam.work_out(&wish, Odd::default())
+        self.jam.work_out(&wish, SETTLED)
     }
 
     /// Keeps it, and gives what the track then plays there. It has to be what was heard.
     fn keep(&mut self, answer: &Answer) -> Vec<Heard> {
         self.jam.press(answer);
         let song = self.jam.stage.song().records();
-        let plays = play_back(song, self.track, answer.at, answer.until);
+        let plays = play_back(song, self.track, (answer.at, answer.until), true);
         let (a, b) = answer.heard;
         let heard = moved(&self.jam.judge.part(self.track, a, b), answer.at - a);
         assert_eq!(plays, heard);
@@ -733,35 +742,103 @@ fn at_a_place_with_another_signature() {
     s.keep(&answer);
 }
 
-/// Pressing it while a held note of the timeline sounds, that began before the bars were over. The clip under the
-/// playhead is cut in two.
+/// The clip under the playhead is cut behind it, while a held note of the timeline sounds. Whichever part keeps the id,
+/// the note goes on.
 #[test]
-fn which_part_of_a_cut_clip_keeps_its_id_can_be_heard() {
-    let mut cut = vec![];
-    for keeps in [None, Some(Keeps::First), Some(Keeps::Playing(0))] {
+fn pressing_it_never_cuts_a_held_note() {
+    let mut all = vec![];
+    for keeps in [
+        None,
+        Some(Keeps::First),
+        Some(Keeps::Playing(3840 * 3 + 1000)),
+    ] {
         let mut s = small();
         s.jam.go(3840);
         s.launch(When::Now);
         s.jam.go(3840 * 2 - 100);
         let back = Ask::person(by("anna")).at(When::Now);
         s.jam.cue(vec![(s.track, Cue::Back)], back);
-        s.jam.go(100 + 2500); // bar 4, and the note of the timeline has been held since bar 3
+        s.jam.go(100 + 1000); // the timeline's note has been held since half a bar before the bar line
         let answer = s.ask(2, Where::Heard).unwrap();
-        let now = s.jam.stage.now().song.0;
-        match keeps {
-            None => {}
-            Some(Keeps::First) => s.jam.press_so(&answer, Keeps::First),
-            Some(_) => s.jam.press_so(&answer, Keeps::Playing(now)),
+        if let Some(keeps) = keeps {
+            s.jam.press_so(&answer, keeps);
         }
         let pressed = s.jam.stage.now().running.0;
         s.jam.go(3840);
         let after = s.jam.judge.part(s.track, pressed - 10, pressed + 3840);
-        cut.push(after);
+        assert!(after[0].start < pressed && after[0].end > pressed + 100);
+        all.push(after);
     }
-    println!("without pressing: {:?}", cut[0]);
-    println!("the first part keeps it: {:?}", cut[1]);
-    assert_eq!(cut[0], cut[2]);
-    assert_ne!(cut[0], cut[1]);
+    assert_eq!(all[0], all[1]);
+    assert_eq!(all[0], all[2]);
+}
+
+/// A clip is cut in two ahead of the playhead, in the middle of a note that's already sounding.
+#[test]
+fn a_cut_ahead_of_the_playhead() {
+    let sounds = |cut: bool, carry: bool| {
+        let mut s = small();
+        s.jam.judge.carry = carry;
+        s.jam.go(2400); // the note goes from 1920 to 5760, and the cut is at 3840
+        if cut {
+            let (track, placed) = (s.track, s.placed);
+            let steps = s.jam.stage.make_steps(|song| {
+                let id = song.new_id(Kind::Clip);
+                let fields = [
+                    ("in", track.into()),
+                    ("name", "Second".into()),
+                    ("loop", time(7680)),
+                    ("from", time(3840)),
+                    ("at", time(3840)),
+                    ("for", time(3840 * 31)),
+                ];
+                let mut steps = vec![Step::set(placed, "for", time(3840)), Step::make(id, fields)];
+                for (at, pitch, len) in [(0, 60, 480), (1920, 63, 3840), (6000, 65, 1680)] {
+                    steps.push(note(song, id, at, pitch, len));
+                }
+                steps
+            });
+            s.jam.edit(steps, Ask::person(by("anna")));
+        }
+        s.jam.go(3840 * 3);
+        s.jam.judge.part(s.track, 0, 3840 * 3)
+    };
+    assert_eq!(sounds(true, true), sounds(false, true));
+    // If notes always end with their clip, the cut is heard.
+    assert_ne!(sounds(true, false), sounds(false, false));
+}
+
+/// Where in the song a note began isn't enough for a clip of the grid, which goes on while the song jumps or goes round.
+#[test]
+fn a_launched_note_goes_by_the_running_clock() {
+    let sounds = |by_song_place: bool, round: bool| {
+        let mut s = small();
+        s.jam.judge.by_song_place = by_song_place;
+        // One note, as long as its loop of one bar.
+        let notes: Vec<Id> = {
+            let records = s.jam.stage.song().records();
+            records.naming_of(s.clip, Kind::Note).collect()
+        };
+        let mut steps: Vec<Step> = notes.into_iter().map(Step::Remove).collect();
+        steps.push(Step::set(s.clip, "loop", time(3840)));
+        let clip = s.clip;
+        steps.push(s.jam.stage.make_steps(|song| note(song, clip, 0, 50, 3840)));
+        s.jam.edit(steps, Ask::person(by("anna")));
+        if round {
+            s.jam.go_round(Some((Ticks(0), Ticks(3840))));
+        }
+        s.launch(When::Now);
+        s.jam.go(3840 * 2 + 1000);
+        if !round {
+            s.jam.jump(Ticks(3840 * 20 + 77));
+        }
+        s.jam.go(3840);
+        s.jam.judge.part(s.track, 0, 3840 * 3 + 1000).len()
+    };
+    // Four notes, however the song goes.
+    assert_eq!((sounds(false, true), sounds(false, false)), (4, 4));
+    // The song goes round a bar: each new note counts as the last one, still held. And a jump cuts the held one.
+    assert_eq!((sounds(true, true), sounds(true, false)), (1, 3));
 }
 
 #[test]
@@ -781,7 +858,7 @@ fn a_keep_can_be_changed_while_someone_else_works() {
         bars: 2,
         place: Where::Heard,
     };
-    let second = s.jam.work_out_on(&without, &wish, Odd::default()).unwrap();
+    let second = s.jam.work_out_on(&without, &wish, SETTLED).unwrap();
     assert_eq!((second.heard, second.at), ((3840 * 2, 3840 * 4), 3840 * 2));
     s.jam.undo(first, Ask::person(by("anna")));
     let made = s.jam.press(&second);
@@ -839,7 +916,7 @@ fn how_long_the_longest_takes() {
                 }
             }
             song.edit(steps, by("anna")).unwrap();
-            let mut jam = Jam::new(song, false);
+            let mut jam = Jam::new(song, SETTLED);
             jam.play();
             for (track, clip) in &clips {
                 let now = Ask::person(by("anna")).at(When::Now);
@@ -872,11 +949,11 @@ fn how_long_the_longest_takes() {
                 let copied = start.elapsed();
                 drop(state);
                 let start = Instant::now();
-                let answer = jam.work_out(&wish, Odd::default()).unwrap();
+                let answer = jam.work_out(&wish, SETTLED).unwrap();
                 times.push((start.elapsed(), copied, answer.puts.len()));
             }
             times.sort();
-            let answer = jam.work_out(&wish, Odd::default()).unwrap();
+            let answer = jam.work_out(&wish, SETTLED).unwrap();
             let notes: usize = answer.puts.iter().map(|p| p.notes.len()).sum();
             let start = Instant::now();
             let number = jam.press(&answer);
@@ -901,13 +978,13 @@ fn the_judge_agrees_with_itself_on_a_plain_song() {
     let mut dice = Dice::new(5);
     let song = random_song(&mut dice);
     let records = song.records().clone();
-    let mut jam = Jam::new(song, false);
+    let mut jam = Jam::new(song, SETTLED);
     jam.play();
     jam.go(30_000);
     for (track, _) in records.of(Kind::Track) {
-        let plain = play_back(&records, track, 0, 30_000);
+        let plain = play_back(&records, track, (0, 30_000), true);
         assert_eq!(jam.judge.part(track, 0, 30_000), plain);
-        assert_eq!(written(&records, track, 0, 30_000), plain);
+        assert_eq!(written(&records, track, (0, 30_000), true), plain);
         assert!(track == Id::MAIN || !timeline(&records, track).is_empty());
     }
 }

@@ -22,7 +22,9 @@ pub enum Begins {
     GoesOn,
     /// After a pause.
     Resumed,
-    /// A launch, a jump, or the next clip. All that sounded is let go, and held notes play their rest.
+    /// The next clip of the timeline. A held note plays its rest. One that's written as the same note goes on.
+    Clip,
+    /// A launch, a jump, or going round. All that sounded is let go, and held notes play their rest.
     Fresh,
 }
 
@@ -244,7 +246,7 @@ impl Walk {
                             push(at, x, begins, None, true);
                         }
                         if x >= at {
-                            begins = Begins::Fresh; // a clip begins
+                            begins = begins.max(Begins::Clip);
                         }
                         let source = self.source(track, clip.id, x - clip.into, clip.long);
                         let (x, y) = (x.max(at), y.min(end));
@@ -358,8 +360,8 @@ fn touched(sound: &Records, facts: &[Fact]) -> (BTreeSet<Id>, BTreeSet<Id>) {
     (tracks, clips)
 }
 
-/// Which note, when it began as written, and its pitch. A note that keeps all three is the same one, still sounding.
-type Key = (Id, i64, i64);
+/// When it began as written, and its pitch. On one track, that's the same note, whichever clip it's in (#97).
+type Key = (i64, i64);
 
 /// The notes that are held at the start of a stretch, though they began before it: which, until when, how loud.
 pub fn held(span: &Span) -> Vec<(Key, i64, i64)> {
@@ -370,7 +372,7 @@ pub fn held(span: &Span) -> Vec<(Key, i64, i64)> {
     let before = s.notes.iter().take_while(|n| n.at < into);
     let held = before.filter_map(|n| {
         let end = (n.at + n.len).min(s.long);
-        let key = (n.id, span.from - (into - n.at), n.pitch);
+        let key = (span.from - (into - n.at), n.pitch);
         (end > into).then_some((key, span.from + (end - into), n.vel))
     });
     held.collect()
@@ -379,7 +381,9 @@ pub fn held(span: &Span) -> Vec<(Key, i64, i64)> {
 /// The notes that sounded, and where all the notes of the track were cut at once and began anew.
 ///
 /// `partway`: whether a note that an edit puts under the playhead begins partway. The plan doesn't say.
-pub fn heard(spans: &[Span], partway: bool) -> (Vec<Heard>, Vec<i64>) {
+///
+/// `carry`: whether a held note goes on from one clip of the timeline into the next, if it's written as the same note.
+pub fn heard(spans: &[Span], partway: bool, carry: bool) -> (Vec<Heard>, Vec<i64>) {
     let (mut all, mut breaks): (Vec<Heard>, _) = (vec![], vec![]);
     // Those still sounding, and where each is in `all`.
     let mut on: Vec<(Key, usize)> = vec![];
@@ -389,10 +393,12 @@ pub fn heard(spans: &[Span], partway: bool) -> (Vec<Heard>, Vec<i64>) {
         let sounds = |key: &Key| on.iter().any(|(k, _)| k == key);
         let fresh = match span.begins {
             Begins::Fresh => true,
+            Begins::Clip => !carry,
             Begins::Resumed => !held.iter().all(|(key, ..)| sounds(key)),
             Begins::GoesOn => false,
         };
-        if fresh {
+        let rest = fresh || span.begins == Begins::Clip;
+        if fresh || rest && !held.iter().all(|(key, ..)| sounds(key)) {
             breaks.push(from);
         }
         for (key, n) in std::mem::take(&mut on) {
@@ -405,14 +411,14 @@ pub fn heard(spans: &[Span], partway: bool) -> (Vec<Heard>, Vec<i64>) {
             }
         }
         for (key, end, vel) in held {
-            if (fresh || partway) && !on.iter().any(|(k, _)| *k == key) {
+            if (rest || partway) && !on.iter().any(|(k, _)| *k == key) {
                 on.push((key, all.len()));
                 all.push(Heard {
                     start: from,
                     end,
-                    pitch: key.2,
+                    pitch: key.1,
                     vel,
-                    since: from - key.1,
+                    since: from - key.0,
                 });
             }
         }
@@ -427,7 +433,7 @@ pub fn heard(spans: &[Span], partway: bool) -> (Vec<Heard>, Vec<i64>) {
                     }
                     let end = zero + (n.at + n.len).min(s.long);
                     if end > span.to {
-                        on.push(((n.id, start, n.pitch), all.len()));
+                        on.push(((start, n.pitch), all.len()));
                     }
                     all.push(Heard {
                         start,

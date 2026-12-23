@@ -30,6 +30,8 @@ pub struct Wish {
 pub struct Odd {
     /// A note that an edit puts under the playhead begins partway.
     pub partway: bool,
+    /// A held note goes on into the next clip, if it's the same note there.
+    pub carry: bool,
     pub clip_as_it_is_now: bool,
     pub forget_where_in_the_loop: bool,
     pub song_for_running: bool,
@@ -156,7 +158,7 @@ fn is_line(map: &TimeMap, at: i64) -> bool {
 }
 
 /// What a track's timeline plays from one place to another, if playing began there.
-pub fn written(song: &Records, track: Id, from: i64, to: i64) -> Vec<Heard> {
+pub fn written(song: &Records, track: Id, (from, to): (i64, i64), carry: bool) -> Vec<Heard> {
     let mut spans = vec![];
     let mut at = from;
     for clip in timeline(song, track) {
@@ -174,13 +176,17 @@ pub fn written(song: &Records, track: Id, from: i64, to: i64) -> Vec<Heard> {
             notes: Arc::new(notes_of(song, clip.id)),
             player: false,
         };
-        spans.push(span(x, y, Some(source)));
+        let mut span = span(x, y, Some(source));
+        if x > from {
+            span.begins = Begins::Clip;
+        }
+        spans.push(span);
         at = y;
     }
     if at < to {
         spans.push(silence(at, to));
     }
-    let mut all = heard(&spans, false).0;
+    let mut all = heard(&spans, false, carry).0;
     all.sort();
     all
 }
@@ -248,7 +254,7 @@ pub fn work_out(
     let mut over: BTreeMap<Id, Vec<(i64, i64)>> = BTreeMap::new();
     let mut puts = vec![];
     for (track, spans) in spans {
-        let (all, breaks) = heard(&spans, odd.partway);
+        let (all, breaks) = heard(&spans, odd.partway, odd.carry);
         let mut edges: Vec<i64> = vec![a];
         edges.extend(breaks.into_iter().filter(|r| *r > a && *r < b));
         edges.push(b);
@@ -262,7 +268,7 @@ pub fn work_out(
             }
             let near = all.partition_point(|h| h.start < y);
             let sounded = part(&all[..near], x, y);
-            if moved(&sounded, by) == written(song, track, x + by, y + by) {
+            if moved(&sounded, by) == written(song, track, (x + by, y + by), odd.carry) {
                 continue; // what's there already plays that
             }
             let ranges = over.entry(track).or_default();
@@ -383,7 +389,7 @@ fn one(
             into = song_at(x).rem_euclid(first.long);
         }
         let span = span(x, y, Some(first.clone()));
-        let mut plays = heard(&[span], false).0;
+        let mut plays = heard(&[span], false, odd.carry).0;
         plays.sort();
         if plays == sounded || odd.clip_as_it_is_now {
             return Some(put(first.long, into, notes, true));
