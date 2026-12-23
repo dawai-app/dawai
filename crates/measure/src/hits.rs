@@ -126,6 +126,8 @@ const BACK: usize = 44;
 /// How many dB louder the 2 ms from a hit are than the 8 ms before it. Steady noise gets to 2, and a
 /// quiet hat that's just heard under a clap gives 5.
 const LEAST_RISE: f64 = 4.0;
+/// The part of the steepest rise that's enough for an earlier one to be taken instead.
+const NEARLY: f64 = 0.7;
 /// Looks at the sound from here up, in Hz, and again from the second up: a hat over a bass shows
 /// only in its highs. Whichever rises more counts. Lows are left out because each of their waves
 /// goes up and down.
@@ -187,19 +189,19 @@ pub(crate) fn begins_near(
         let after = |piece: isize| mean((0..AFTER as isize).map(|i| at(piece + i)));
         let before = |piece: isize| mean((1..=BEFORE as isize).map(|i| at(piece - i)));
 
-        let mut most: Option<(f64, isize)> = None;
-        for piece in near.start as isize..near.end as isize {
-            let rise = db(after(piece) / before(piece));
-            if most.is_none_or(|(least, _)| rise > least) {
-                most = Some((rise, piece));
-            }
-        }
-        let Some((rise, steepest)) = most else {
-            continue;
-        };
-        if rise < LEAST_RISE || best.is_some_and(|(other, _)| other >= rise) {
+        let rise = |piece: isize| db(after(piece) / before(piece));
+        let rises: Vec<f64> = near.clone().map(|piece| rise(piece as isize)).collect();
+        let most = rises.iter().copied().fold(0.0, f64::max);
+        if most < LEAST_RISE || best.is_some_and(|(other, _)| other >= most) {
             continue;
         }
+        // The top of the first rise that's nearly the steepest: each wave of a low note is one.
+        let nearly = rises.iter().take_while(|&&rise| rise < NEARLY * most);
+        let mut top = nearly.count();
+        while rises.get(top + 1).is_some_and(|&next| next > rises[top]) {
+            top += 1;
+        }
+        let steepest = (near.start + top) as isize;
         // It begins where the sound has first gone some of the way up.
         let (low, high) = (before(steepest), after(steepest));
         let begins = (steepest - AFTER as isize).max(0)..steepest;
@@ -210,7 +212,7 @@ pub(crate) fn begins_near(
             frame: frame_of(piece as usize, rate),
             stands_out: db(high / recent.fold(0.0, f64::max)),
         };
-        best = Some((rise, begin));
+        best = Some((most, begin));
     }
     best.map(|(_, begin)| begin)
 }
