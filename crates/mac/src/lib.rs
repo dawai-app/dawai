@@ -1,7 +1,9 @@
 //! Plays through the Mac's sound device, and counts how that goes.
 //!
-//! [`Speakers`] is what a program uses. It plays from a place in the song, and carries on from where it was when the
-//! device or its sample rate changes, or the Mac has slept. Without a sound device it waits for one.
+//! [`Speakers`] is what a program uses. It keeps the device open on silence, and plays the `Player` it's handed, from the
+//! next callback on. It never makes one: whoever has the song does, and keeps its `Remote`. When the device changes, or the
+//! Mac has slept, the same player goes on. Only for another sample rate does it need a new one. Without a sound device it
+//! waits for one.
 //!
 //! Only `core_audio` touches the Mac, so only that is left out anywhere else. Everything that decides anything knows a
 //! sound device as [`Devices`], and the tests hand it a pretend one.
@@ -16,6 +18,7 @@ mod core_audio;
 mod counts;
 mod keeper;
 mod speakers;
+mod voice;
 
 pub use callback::{Callback, Out};
 #[cfg(target_os = "macos")]
@@ -23,3 +26,4 @@ pub use core_audio::CoreAudio;
 pub use counts::{Counts, Longest, Numbers};
 pub use keeper::{Device, Devices, Keeper, State};
 pub use speakers::Speakers;
+pub use voice::{Hands, Heard};
