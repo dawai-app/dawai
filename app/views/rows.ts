@@ -37,11 +37,15 @@ export function firstTop({ notes, high, names }: Rows, tall: number) {
   return Math.max(0, Math.min((high + 1) * HIGH.key - tall, Math.round((high - middle + 0.5) * HIGH.key - tall / 2)));
 }
 
-/** The boxes between `from` and `until`. Each bar starts afresh, and its end cuts the last one. `strong`: it's on a beat. */
-export function boxes(bars: readonly BarStart[], long: number | "bar", from: number, until: number) {
+const BOX = 7; // pixels: where boxes would be narrower than this, there are none
+
+/** The boxes between `from` and `until`, with a beat so many pixels wide. Each bar starts afresh, and its end cuts the last
+ *  one. `strong`: it's on a beat. */
+export function boxes(bars: readonly BarStart[], long: number | "bar", from: number, until: number, beat: number) {
   const all: { at: number; long: number; strong: boolean }[] = [];
   if (long) for (const bar of bars) {
     const step = long === "bar" ? bar.length : long;
+    if (step * beat < BOX) continue;
     for (let i = 0; i * step < bar.length - 0.001; i++) {
       const start = bar.at + i * step, at = Math.max(from, start), end = Math.min(until, bar.at + bar.length, start + step), beats = (i * step) / bar.beat;
       if (end - at > 0.001) all.push({ at, long: end - at, strong: Math.abs(beats - Math.round(beats)) < 0.001 });

@@ -13,7 +13,8 @@ function dice(seed: number) {
 }
 
 function clip(name: string, beats: number, count: number, roll: () => number, rows?: number): Clip {
-  const notes = Array.from({ length: count }, (_, i) => ({ at: (i * beats) / count, long: 0.1 + roll() * 0.6, pitch: rows ? Math.floor(roll() * rows) : 40 + Math.floor(roll() * 30), loud: 0.3 + roll() * 0.7 }));
+  // The last one goes on past the end, where the loop cuts it.
+  const notes = Array.from({ length: count }, (_, i) => ({ at: (i * beats) / count, long: 0.1 + roll() * 0.6 + (i === count - 1 ? 4 : 0), pitch: rows ? Math.floor(roll() * rows) : 40 + Math.floor(roll() * 30), loud: 0.3 + roll() * 0.7 }));
   return { name, beats, notes };
 }
 

@@ -117,3 +117,45 @@ test("below Clips, a drum track's Grid says what its boxes are, and nothing is d
   await grid("1 bar").waitFor();
   assert.deepEqual(faults, []);
 });
+
+test("a repeated clip: each time round is cut where the loop ends, with a line there, and outside the clip it's dimmed", async () => {
+  const { page, faults } = await gallery.open("view=Song&state=notes&open=bass");
+  // From beat 80, 16 beats wide. The loop starts again at 87 and the clip ends at 92. Its last note, four beats long, starts at 86.
+  const dot = (beat: number, pitch: number) => page.locator(".notes .area canvas").evaluate((e: HTMLCanvasElement, [beat, pitch]) => {
+    const down = (127 - pitch!) * 12 + 6 - document.querySelector(".notes .rows")!.scrollTop;
+    return [...e.getContext("2d")!.getImageData(Math.round(((beat! - 80) / 16) * e.width), down, 1, 1).data];
+  }, [beat, pitch]);
+  const last = await page.evaluate(() => { let is = 0; (window as unknown as { agent: (f: (s: Song) => object) => void }).agent((s) => { is = s.tracks[0]!.clips[0]!.notes.at(-1)!.pitch; return {}; }); return is; });
+  assert.ok((await dot(86.5, last))[3]! > 200, "the note");
+  assert.ok((await dot(88, last))[3]! > 200, "the first one of the next time round");
+  assert.ok((await dot(89.1, last))[3]! < 40, "nothing of the last note after the loop's end");
+  const empty = last + 2, [line, beside] = [await dot(87, empty), await dot(87.12, empty)];
+  assert.ok(line[3]! > beside[3]! + 60, `a line: ${line} beside ${beside}`);
+  const [inside, outside] = [await dot(91.4, empty), await dot(93.4, empty)];
+  assert.ok(outside[3]! > inside[3]! + 100, `dimmed: ${outside}, not ${inside}`);
+  assert.deepEqual(faults, []);
+});
+
+test("the drums' names scroll with their hits", async () => {
+  const { page, faults } = await gallery.open("view=Clips&state=notes&selected=hats&tab=notes"), first = page.locator(".notes .strip-rows > div > div").first();
+  const from = (await first.boundingBox())!.y;
+  await page.locator(".notes .rows").evaluate((e) => { e.scrollTop = 45; });
+  await settled(page);
+  assert.equal((await first.boundingBox())!.y, from - 45);
+  assert.deepEqual(faults, []);
+});
+
+test("changing the editor's height leaves the notes where they were", async () => {
+  const { page, faults } = await gallery.open("view=Clips&selected=bass&tab=notes"), edge = (await page.getByRole("slider", { name: "Height of the editor" }).boundingBox())!, rows = page.locator(".notes .rows");
+  const high = () => rows.evaluate((e) => e.clientHeight), was = await high(), x = edge.x + edge.width / 2, y = edge.y + edge.height / 2;
+  await rows.evaluate((e) => { e.scrollTop = 30; });
+  await settled(page);
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  for (const by of [40, 80, 120]) { await page.mouse.move(x, y + by); await settled(page); assert.equal(await top(page), 30); }
+  assert.ok(await high() < was - 60);
+  for (const by of [80, 40, 0]) { await page.mouse.move(x, y + by); await settled(page); assert.equal(await top(page), 30); }
+  await page.mouse.up();
+  assert.equal(await high(), was);
+  assert.deepEqual(faults, []);
+});

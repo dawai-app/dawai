@@ -89,6 +89,7 @@ test("no picture is out of date after a change, whatever changed", { concurrency
       "the pitches scrolled back a little": () => page.evaluate(() => { document.querySelector(".notes .rows")?.scrollBy(0, -20); }),
       "muted": () => page.keyboard.press("m"),
       "soloed": () => page.keyboard.press("s"),
+      "other colours": () => page.evaluate(() => (window as unknown as { agent: (f: (song: Song) => Partial<Song>) => void }).agent((s) => ({ tracks: s.tracks.map((t) => ({ ...t, colour: t.colour + 1 })) }))),
       "an agent's change waits": () => agent(page, "wait"),
       "it moves a clip": () => agent(page, "move"),
       "and removes one": () => agent(page, "land"),

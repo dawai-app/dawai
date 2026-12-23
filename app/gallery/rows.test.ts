@@ -11,16 +11,19 @@ const near = (list: number[]) => list.map((n) => Math.round(n * 1000) / 1000);
 
 test("boxes start afresh in each bar, and its end cuts the last one", () => {
   const four = evenBars([0, 8]), sevens = evenBars([0, 7], 3.5, 0.5), at = (all: ReturnType<typeof boxes>) => near(all.map((b) => b.at));
-  assert.equal(boxes(four, 0.25, 0, 8).length, 32);
-  assert.deepEqual(at(boxes(four, 1, 2, 6)), [2, 3, 4, 5]);
-  assert.deepEqual(at(boxes(four, 1 / 3, 0, 1.5)), [0, 0.333, 0.667, 1, 1.333]);
-  assert.deepEqual(near(boxes(four, 1 / 3, 0, 1.5).map((b) => b.long)), [0.333, 0.333, 0.333, 0.333, 0.167], "the clip's end cuts it too");
-  assert.deepEqual(at(boxes(sevens, 1, 0, 7)), [0, 1, 2, 3, 3.5, 4.5, 5.5, 6.5]);
-  assert.equal(near(boxes(sevens, 1, 0, 7).map((b) => b.long))[3], 0.5);
-  assert.deepEqual(at(boxes(sevens, "bar", 0, 7)), [0, 3.5]);
-  assert.deepEqual(boxes(four, 0, 0, 8), []);
-  assert.equal(boxes(four, 0.25 / 1.5, 0, 4).filter((b) => b.strong).length, 4, "also with triplets, every beat is one");
-  assert.equal(boxes(sevens, 0.25, 0, 3.5).filter((b) => b.strong).length, 7);
+  assert.equal(boxes(four, 0.25, 0, 8, 50).length, 32);
+  assert.deepEqual(at(boxes(four, 1, 2, 6, 50)), [2, 3, 4, 5]);
+  assert.deepEqual(at(boxes(four, 1 / 3, 0, 1.5, 50)), [0, 0.333, 0.667, 1, 1.333]);
+  assert.deepEqual(near(boxes(four, 1 / 3, 0, 1.5, 50).map((b) => b.long)), [0.333, 0.333, 0.333, 0.333, 0.167], "the clip's end cuts it too");
+  assert.deepEqual(at(boxes(sevens, 1, 0, 7, 50)), [0, 1, 2, 3, 3.5, 4.5, 5.5, 6.5]);
+  assert.equal(near(boxes(sevens, 1, 0, 7, 50).map((b) => b.long))[3], 0.5);
+  assert.deepEqual(at(boxes(sevens, "bar", 0, 7, 50)), [0, 3.5]);
+  assert.deepEqual(boxes(four, 0, 0, 8, 50), []);
+  assert.equal(boxes(four, 0.25 / 1.5, 0, 4, 50).filter((b) => b.strong).length, 4, "also with triplets, every beat is one");
+  assert.equal(boxes(sevens, 0.25, 0, 3.5, 50).filter((b) => b.strong).length, 7);
+  assert.deepEqual([28, 27].map((beat) => boxes(four, 0.25, 0, 8, beat).length), [32, 0], "none under 7 pixels");
+  const mixed = [...four.slice(0, 1), { ...four[1]!, length: 2 }];
+  assert.deepEqual(at(boxes(mixed, "bar", 0, 8, 2)), [0], "bars too, each by its own length");
 });
 
 test("a line where the loop starts again, and none where the clip starts", () => {

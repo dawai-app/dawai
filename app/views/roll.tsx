@@ -39,7 +39,7 @@ export function Roll({ track, grid, kept, openTrack, inClip: { clip, id, line, a
   });
 
   const paint = trackPaint(track.colour), runs = useMemo((): Run[] => [{ notes: rows.notes, from, until, every, into, pitches: [low, high] }], [rows, from, until, every, into]);
-  const notes = (w: number) => ({ x: 0, y: -top.current, w, h: all }), tallest = row * FULL, step = () => (names ? boxOf(grid, line.beat) : 0);
+  const notes = (w: number) => ({ x: 0, y: -top.current, w, h: all }), tallest = row * FULL, step = () => (names ? boxOf(grid) : 0);
   return (
     <div className={"lane notes" + (names ? " drums" : "")} style={{ "--strip": `${names ? NAMES : KEYS}px`, height: openTrack ? openHigh(rows) : undefined } as CSSProperties}>
       <div ref={box} className="rows" role="group" tabIndex={0} aria-label={`${clip.name}, ${names ? "steps" : "notes"}`} onScroll={(e) => { top.current = e.currentTarget.scrollTop; kept.put(place, top.current); }}>
@@ -62,7 +62,7 @@ export function Roll({ track, grid, kept, openTrack, inClip: { clip, id, line, a
                 c.globalAlpha = 1;
                 drawGrid(c, { x: 0, y: 0, w, h }, view, bars);
                 c.fillStyle = colours.ink;
-                for (const b of boxes(bars, step(), Math.max(from, view[0]), Math.min(until, view[1]))) {
+                for (const b of boxes(bars, step(), Math.max(from, view[0]), Math.min(until, view[1]), beat)) {
                   c.globalAlpha = b.strong ? 0.12 : 0.06;
                   for (let i = 0; i < count; i++) c.fillRect(line.x(b.at) + 1, y(i) + (row * (1 - FULL)) / 2, Math.max(1, b.long * beat - 2), row * FULL);
                 }

@@ -21,16 +21,11 @@ export function stepOf(grid: Grid, beat: number): number | "bar" {
   return by === "bar" ? by : by === "off" ? 0 : grid.triplets ? (by * 2) / 3 : by;
 }
 
-const BOX = 7; // pixels: narrower than this, a drum track's boxes aren't drawn
-
 const still = (grid: Grid): Grid => (grid.by === "zoom" ? { ...grid, by: 0.25 } : grid);
 
 /** How long a drum track's boxes are, in beats, "bar", or 0 for none. They follow the Grid, but while that follows the zoom
  *  they stay sixteenths, or triplets of those. */
-export function boxOf(grid: Grid, beat: number) {
-  const long = stepOf(still(grid), beat);
-  return typeof long === "number" && long * beat < BOX ? 0 : long;
-}
+export const boxOf = (grid: Grid) => stepOf(still(grid), 0);
 
 /** "1/16", "1/8 T" with triplets, "1 bar" or "off". */
 export function stepName(grid: Grid, beat: number) {

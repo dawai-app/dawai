@@ -55,7 +55,7 @@
 .lane .inside { padding: 14px; }
 .tools { display: flex; flex-wrap: wrap; gap: 6px; }
 /* The note editor. The strip is left of the first beat: below Clips inside the lane, and in an open track beside it. */
-.notes .rows { height: 100%; overflow: hidden auto; scrollbar-width: none; }
+.notes .rows { height: 100%; overflow: hidden auto; overflow-anchor: none; scrollbar-width: none; } /* or the browser scrolls it when its height changes */
 .notes .rows:focus-visible { outline-offset: -2px; }
 .notes .stays { position: sticky; top: 0; height: 100%; }
 .notes .strip-rows { position: absolute; inset: 0 auto 0 0; width: calc(var(--strip) - 2px); overflow: hidden; }
