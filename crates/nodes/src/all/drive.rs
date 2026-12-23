@@ -12,7 +12,7 @@ node! {
         amount: Db(0.0..36.0) fast  = 12.0,    "How hard the sound is pushed into it. With Crush, how coarse it gets.";
         tone:   Hz(200.0..20000.0)  = 20000.0, "Takes the highs off afterwards. At the top it does nothing.";
         mix:    Percent(0.0..100.0) = 100.0,   "How much of the bent sound is heard, against the sound as it came.";
-        level:  Level(-60.0..6.0)   = -6.0,    "How loud it is afterwards.";
+        level:  Level(-60.0..6.0)   = -9.0,    "How loud it is afterwards.";
     }
 }
 
