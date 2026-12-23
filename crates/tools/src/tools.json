@@ -1,9 +1,9 @@
 {
-  "instructions": "dawai is a music app. A person and several agents work on the same song together, live. Start with `look`: it gives you a name. Pass it as `me` in every call after that. Then `edit` changes the song, and `undo` takes back your own edits.\n\nThis is an early version, and those are all the tools there are. You can change the tracks that are there: their clips, notes and settings. You can't add tracks yet, start or stop the music, or measure how it sounds. The person presses Play, and tells you what they hear.\n\nThe song is a timeline: bars 1, 2, 3 on. A clip on it is some notes that go round for as long as the clip lasts.\nNames: a track is \"bass\". What's on it is \"bass/filter\" (a node), \"bass/Answer\" (a clip) or \"bass@17\" (the clip at bar 17). A setting is \"bass/filter.cutoff\". Ids such as n12 work too, and never change.\nPlaces are bar|beat, both from 1: \"3|2.5\". A beat is the signature's bottom number: 7/8 has beats 1 to 7. In a setting it's always a quarter note.\nValues take their unit: \"400 Hz\", \"-6 dB\", \"35 %\", \"120 ms\", \"2 beats\". A plain number is in the setting's own unit.\nA change you make is heard the next time Play is pressed, not while the music is playing.",
+  "instructions": "dawai is a music app. A person and several agents work on the same song together, live. Start with `look`: it gives you a name. Pass it as `me` in every call after that. Then `edit` changes the song, and `undo` takes back your own edits.\n\nThis is an early version, and those are all the tools there are. You can change the tracks that are there: their clips, notes and settings. You can't add tracks yet, start or stop the music, or measure how it sounds. The person presses Play, and tells you what they hear.\n\nThe song is a timeline: bars 1, 2, 3 on. A clip on it is some notes that go round for as long as the clip lasts.\nNames: a track is \"bass\". What's on it is \"bass/filter\" (a node), \"bass/Answer\" (a clip) or \"bass@17\" (the clip at bar 17). A setting is \"bass/filter.cutoff\". Ids such as n12 work too, and never change.\nPlaces are bar|beat, both from 1: \"3|2.5\". A beat is the signature's bottom number: 7/8 has beats 1 to 7. In a setting it's always a quarter note.\nValues take their unit: \"400 Hz\", \"-6 dB\", \"35 %\", \"120 ms\", \"2 beats\". A plain number is in the setting's own unit.\nWhile music plays, what you do lands on the next bar unless you say `when`: \"now\", \"beat\", \"bar\", \"4 bars\" (the next line of every four), \"loop\" (the end of that clip's loop) or \"bar 33\". The reply says when it will be heard. A new tempo while music plays cuts off echoes and notes that are still ringing.",
   "tools": [
     {
       "name": "look",
-      "description": "Read the song. With nothing but `me`: an outline of the tracks and clips, whether it's playing, and what others changed since you last looked. Your first look, without `me`, gives you a name. To take up a name you had before, or one the person gives you, pass it.",
+      "description": "Read the song. With nothing but `me`: an outline of the tracks and clips, whether it's playing, what's waiting to land, and what others changed since you last looked. Your first look, without `me`, gives you a name. To take up a name you had before, or one the person gives you, pass it.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
@@ -17,7 +17,7 @@
             "items": {
               "type": "string"
             },
-            "description": "Read these in full: a track, node, clip or setting, or one of \"song\", \"macros\" and \"samples\""
+            "description": "Read these in full: a track, node, clip or setting, or one of \"song\", \"macros\", \"samples\" and \"waiting\""
           },
           "bars": {
             "type": "string",
@@ -50,6 +50,10 @@
           "say": {
             "type": "string",
             "description": "A few words for the log, such as \"make the bass answer the kick\""
+          },
+          "when": {
+            "type": "string",
+            "description": "When it lands: \"now\", \"beat\", \"bar\", \"4 bars\", \"loop\" or \"bar 33\""
           }
         }
       }
@@ -71,6 +75,10 @@
           "change": {
             "type": "integer",
             "description": "The number of one of your edits, such as 416"
+          },
+          "when": {
+            "type": "string",
+            "description": "When it lands: \"now\", \"beat\", \"bar\", \"4 bars\", \"loop\" or \"bar 33\""
           }
         }
       }

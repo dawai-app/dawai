@@ -4,7 +4,7 @@ description: Making music in dawai, a Mac music app, together with a person. Use
 ---
 # Making music in dawai
 
-A person has a song open and may be listening to it now. You change it with dawai's tools. **They hear what you did the next time they press Play,** not while the music is playing. So say when there's something to hear, and ask them to press Play again. Other agents may be working in it too.
+A person has a song open and is probably listening to it now. You change it with dawai's tools, and they hear what you did a moment later. Other agents may be working in it too.
 
 - **If you have no tool called `look`, dawai isn't connected.** Say so, and don't act as if you had changed anything. Your app may show its tools' names with something in front: here they're called `look`, `find`, `edit` and `undo`.
 - **Always tell the person in words what you found or did,** also when nothing was changed. They can't see what the tools told you.
@@ -29,7 +29,7 @@ dawai can't measure the sound for you yet either. You know the notes, the settin
 It differs every time. Don't assume one way of working, and don't turn one into the other.
 
 - **A whole track.** Sketch all of it, roughly, from start to end. Four to six tracks are plenty. A plan with every section in it is worth more than eight perfect bars. Work in a few large edits, one for each section or part.
-- **A jam on a short loop.** That doesn't work well yet, because a change isn't heard until the person presses Play again. Say so. You can still work on a few bars together: stay on those, make one change at a time, and let them press Play and listen before the next. Don't add sections, and don't write an ending.
+- **A jam on a short loop.** Stay on those bars. Make one change at a time, small enough to hear, and let it go round before the next. `"when": "loop"` brings a change in at the top of the next round. Don't add sections, and don't write an ending. To start one, pick a bar where every track you'll use is empty from there on, such as after the last clip. Put one clip on each in a single edit, with a short `loop` and a long `for`, such as `"4 bars"` and `"200 bars"`. Then ask the person to press Play from that bar. Past the end of the clips there's silence, so make `for` longer in time.
 - **One small thing.** Do that thing and nothing else.
 
 If you can't tell which it is, do the smaller one and say what you could do next.
@@ -61,10 +61,10 @@ Add a clip that goes round for 16 bars:
  "steps": [{"add": "clip", "to": "tune", "name": "Answer", "at": "17|1", "loop": "2 bars", "for": "16 bars", "notes": "1|3 C5 .5\n1|3.5 Eb5 .5\n1|4 F5 1\n2|3 C5 1.5 v80"}]}
 ```
 
-Turn a few things at once:
+Turn a few things at once, on the next line of every four bars:
 
 ```json
-{"me": "your name", "say": "darker and further back",
+{"me": "your name", "say": "darker and further back", "when": "4 bars",
  "steps": [{"set": {"tune/filter.cutoff": "900 Hz", "tune.level": "-9 dB"}}]}
 ```
 
@@ -73,7 +73,9 @@ Turn a few things at once:
 - To add to a clip, use `"also"` instead of `"are"`. To take notes out, use `"without"`.
 - To make a clip last longer or move it, use a step such as `{"set": {"bass@17.for": "32 bars"}}` or `{"set": {"bass@17.at": "33|1"}}`.
 - **Two clips on one track can't overlap.** Before you add a clip, move it or make it longer, look where the next one on that track starts.
-- The reply says whether music is playing. Either way, the person has to press Play to hear your change. If it's playing now, that means stopping it first.
+- While music plays, an edit lands on the next bar. `"when": "4 bars"` suits a change that should feel like a new section, and `"now"` a small correction.
+- **Change the tempo while it's paused, or when little is ringing.** While music plays, a new tempo cuts off echoes and notes that are still ringing. Tell the person before you do it.
+- The reply says when it will be heard. If it says nothing is playing, ask the person to press Play.
 
 ## A new sound
 
