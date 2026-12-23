@@ -283,12 +283,16 @@ fn on_a_nearly_full_disk_whats_done_is_saved() {
     in_the_way
         .iter()
         .for_each(|it| fs::create_dir(it).expect("a folder"));
+    let file = place.at("Song.dawai").join("song.jsonl");
+    let before = fs::read(&file).expect("it's there");
     rename(&mut song, "Kept");
     assert_eq!(song.save(), Ok(()));
     assert_eq!(song.saving(), Saving::Yes);
     rename(&mut song, "Kept too");
     assert_eq!(song.close(), Ok(()));
     assert_eq!(song.saving(), Saving::Yes);
+    // It really couldn't be written, or this shows nothing.
+    assert!(fs::read(&file).expect("it's there") == before);
     in_the_way
         .iter()
         .for_each(|it| fs::remove_dir(it).expect("it's ours"));

@@ -6,6 +6,7 @@ use std::io::{self, ErrorKind};
 use std::ops::Range;
 
 type Names = BTreeMap<String, usize>;
+pub type Failed = BTreeMap<&'static str, usize>;
 
 #[derive(Clone, Debug, Default)]
 pub struct Pretend {
@@ -16,6 +17,8 @@ pub struct Pretend {
     steps: usize,
     /// These steps fail, counted from the first.
     pub fails: Range<usize>,
+    /// Those that really did, by what they were to do.
+    pub failed: Failed,
     /// How many bytes fit on it, with everything that has a name.
     pub room: Option<usize>,
     /// The disk after each step, if it's asked for, with what the test had to say then.
@@ -76,12 +79,13 @@ impl Pretend {
     }
 
     /// Whether this step works.
-    fn step(&mut self) -> io::Result<()> {
+    fn step(&mut self, what: &'static str) -> io::Result<()> {
         self.steps += 1;
-        match self.fails.contains(&(self.steps - 1)) {
-            true => Err(io::Error::other("the disk said no")),
-            false => Ok(()),
+        if !self.fails.contains(&(self.steps - 1)) {
+            return Ok(());
         }
+        *self.failed.entry(what).or_default() += 1;
+        Err(io::Error::other("the disk said no"))
     }
 
     pub fn steps(&self) -> usize {
@@ -210,7 +214,7 @@ impl Disk for Pretend {
     }
 
     fn write(&mut self, name: &str, all: &[u8]) -> io::Result<()> {
-        self.step()?;
+        self.step("write")?;
         let n = self.find(name).unwrap_or_else(|_| {
             self.files.push(File::default());
             let n = self.files.len() - 1;
@@ -228,7 +232,7 @@ impl Disk for Pretend {
     }
 
     fn add(&mut self, name: &str, after: u64, more: &[u8]) -> io::Result<()> {
-        self.step()?;
+        self.step("add")?;
         let n = self.find(name)?;
         assert!(self.files[n].now.len() >= after as usize, "{name}");
         self.files[n].now.truncate(after as usize);
@@ -242,7 +246,7 @@ impl Disk for Pretend {
 
     fn sync(&mut self, name: &str) -> io::Result<()> {
         let n = self.find(name)?;
-        let result = self.step();
+        let result = self.step("sync");
         let file = &mut self.files[n];
         file.forgotten |= result.is_err();
         if !file.forgotten {
@@ -253,7 +257,7 @@ impl Disk for Pretend {
     }
 
     fn rename(&mut self, from: &str, to: &str) -> io::Result<()> {
-        self.step()?;
+        self.step("rename")?;
         let n = self.find(from)?;
         self.change_names(|names| {
             names.remove(from);
@@ -265,7 +269,7 @@ impl Disk for Pretend {
 
     fn remove(&mut self, name: &str) -> io::Result<()> {
         self.find(name)?;
-        self.step()?;
+        self.step("remove")?;
         self.change_names(|names| {
             names.remove(name);
         });
@@ -274,7 +278,7 @@ impl Disk for Pretend {
     }
 
     fn sync_names(&mut self) -> io::Result<()> {
-        self.step()?;
+        self.step("sync_names")?;
         self.names_since.clear();
         self.done();
         Ok(())

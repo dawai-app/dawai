@@ -1,3 +1,7 @@
 #!/bin/sh
 # A crash at every byte of what's written, in more songs than the quick level has. A failure prints the seed to run it again with.
-SAVING_SESSIONS=${SAVING_SESSIONS:-40} SAVING_EVERY=${SAVING_EVERY:-1} exec cargo test --quiet --locked --release -p song --test saving
+SAVING_SESSIONS=${SAVING_SESSIONS:-40} SAVING_EVERY=${SAVING_EVERY:-1} cargo test --quiet --locked --release -p song --test saving || exit 1
+# And each step of the disk fails in turn.
+out=$(cargo test --quiet --locked --release -p song --test saving -- --ignored all_of_it 2>&1) || { echo "$out"; exit 1; }
+# With another name for the test, cargo would run none and pass.
+case "$out" in *"1 passed"*) ;; *) echo "$out"; echo "The test where each step fails wasn't found."; exit 1 ;; esac

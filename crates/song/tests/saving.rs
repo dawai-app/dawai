@@ -2,13 +2,13 @@
 //!
 //! `SAVING_SESSIONS=300 SAVING_EVERY=1` for more songs, and a crash at every byte. `SAVING_SEED=12` to start from one that
 //! failed. `SAVING_MADE=1` to have them all begin with a song that was made before it was saved, not only every second one.
-use common::disk::{Left, Pretend, Says};
+use common::disk::{Failed, Left, Pretend, Says};
 use common::{all_nodes, by, make, nodes_with_a_final_mix, set};
 use song::random::{Dice, allowed};
 use song::saving::testing::{Steps, made_before};
 use song::*;
 use std::ops::Range;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 
 mod common;
 #[path = "saving/real.rs"]
@@ -334,8 +334,27 @@ fn crash_everywhere(work: &Work, disk: &mut Pretend, every: usize) -> usize {
     count
 }
 
+/// What went on in some sessions.
+#[derive(Default)]
+struct Count {
+    crashes: usize,
+    failed: Failed,
+}
+
+impl Count {
+    fn add(&mut self, more: Count) {
+        self.crashes += more.crashes;
+        for (what, times) in more.failed {
+            *self.failed.entry(what).or_default() += times;
+        }
+    }
+}
+
 /// Works on a song, saves it in between, closes it and opens it again, twice.
-fn session(seed: u64, every: usize, fails: impl Fn(usize) -> Range<usize>) -> usize {
+///
+/// `fails` is which steps of the disk fail, after the one it's given. The work goes on until the first of them has come,
+/// or a short song would never see it.
+fn session(seed: u64, every: usize, fails: impl Fn(usize) -> Range<usize>) -> Count {
     // Every second one, with either set of nodes.
     let made = seed % 4 > 1 || asked("SAVING_MADE", 0) == 1;
     let mut work = match made {
@@ -343,87 +362,163 @@ fn session(seed: u64, every: usize, fails: impl Fn(usize) -> Range<usize>) -> us
         true => Work::on_a_made_song(seed, if every == 1 { 200 } else { 20 }),
         false => Work::new(seed),
     };
-    let nodes = work.song.records().nodes().clone();
-    // A new song only gets its folder's name once it's all there, so a crash before that leaves no song.
-    let mut steps = Steps::make(Pretend::default(), &work.song).unwrap();
-    let mut disk = steps.disk().clone();
-    let mut count = 0;
+    let mut disk = on_a_disk(&work);
+    let mut count = Count::default();
     for _ in 0..2 {
-        let newest = work.newest();
-        disk.moments = Some(vec![]);
-        disk.says = Says {
-            saved: newest,
-            handed: newest,
-            given: (newest, 0),
-        };
-        let (song, mut steps, notes) = Steps::open(disk, nodes.clone()).unwrap();
-        assert!(notes.is_empty(), "{notes:?}");
-        is_same(&work.song, &song);
-        undoes_the_same(&work.song, &song);
-        work.song = song;
-        let from = steps.disk().steps();
-        steps.disk().fails = fails(from);
-        for _ in 0..6 {
-            for _ in 0..work.dice.whole(1, 3) {
-                work.work();
-            }
-            work.save(&mut steps);
-        }
-        steps.disk().fails = 0..0;
-        // Nothing more is given out after this, so it can say exactly how far they got.
-        let mut next = work.song.clone();
-        steps.disk().says = Says {
-            saved: steps.saved(),
-            handed: work.newest(),
-            given: (next.new_number() - 1, next.new_id(Kind::Note).number() - 1),
-        };
-        disk = steps.close(&work.song).unwrap();
-        count += crash_everywhere(&work, &mut disk, every);
+        let round = round(&mut work, &mut disk, every, &fails, 60);
+        let any = !fails(0).is_empty();
+        assert_eq!(!round.failed.is_empty(), any, "whether a step failed");
+        count.add(round);
     }
     count
 }
 
-fn sessions(every: usize, usual: u64, fails: fn(u64, usize) -> Range<usize>) {
+/// A new song only gets its folder's name once it's all there, so a crash before that leaves no song.
+fn on_a_disk(work: &Work) -> Pretend {
+    let mut steps = Steps::make(Pretend::default(), &work.song).unwrap();
+    steps.disk().clone()
+}
+
+/// Opens it, saves it six times or until something has failed, but `most` times at most, and closes it.
+fn round(
+    work: &mut Work,
+    disk: &mut Pretend,
+    every: usize,
+    fails: impl Fn(usize) -> Range<usize>,
+    most: usize,
+) -> Count {
+    let newest = work.newest();
+    disk.moments = Some(vec![]);
+    disk.failed.clear();
+    disk.says = Says {
+        saved: newest,
+        handed: newest,
+        given: (newest, 0),
+    };
+    let nodes = work.song.records().nodes().clone();
+    let (song, mut steps, notes) = Steps::open(std::mem::take(disk), nodes).unwrap();
+    assert!(notes.is_empty(), "{notes:?}");
+    is_same(&work.song, &song);
+    undoes_the_same(&work.song, &song);
+    work.song = song;
+    let fails = fails(steps.disk().steps());
+    steps.disk().fails = fails.clone();
+    for saves in 0..most {
+        if saves >= 6 && (fails.is_empty() || steps.disk().steps() > fails.start) {
+            break;
+        }
+        for _ in 0..work.dice.whole(1, 3) {
+            work.work();
+        }
+        work.save(&mut steps);
+    }
+    steps.disk().fails = 0..0;
+    let failed = steps.disk().failed.clone();
+    // Nothing more is given out after this, so it can say exactly how far they got.
+    let mut next = work.song.clone();
+    steps.disk().says = Says {
+        saved: steps.saved(),
+        handed: work.newest(),
+        given: (next.new_number() - 1, next.new_id(Kind::Note).number() - 1),
+    };
+    *disk = steps.close(&work.song).unwrap();
+    Count {
+        crashes: crash_everywhere(work, disk, every),
+        failed,
+    }
+}
+
+fn sessions(every: usize, usual: Range<u64>, fails: fn(u64, usize) -> Range<usize>) {
     let every = asked("SAVING_EVERY", every as u64) as usize;
-    let first = asked("SAVING_SEED", 1);
-    let end = first + asked("SAVING_SESSIONS", usual);
-    let (next, crashes) = (AtomicU64::new(first), AtomicU64::new(0));
-    let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(4));
-    let work = || {
+    let first = asked("SAVING_SEED", usual.start);
+    let end = first + asked("SAVING_SESSIONS", usual.end - usual.start);
+    let next = AtomicU64::new(first);
+    let count = at_once(|| {
+        let mut count = Count::default();
         loop {
             let seed = next.fetch_add(1, Ordering::Relaxed);
             if seed >= end {
-                break;
+                return count;
             }
             let run = || session(seed, every, |step| fails(seed, step));
-            let Ok(count) = std::panic::catch_unwind(run) else {
+            let Ok(more) = std::panic::catch_unwind(run) else {
                 next.store(end, Ordering::Relaxed); // the others can stop
                 panic!("run it again with SAVING_SEED={seed} SAVING_SESSIONS=1");
             };
-            crashes.fetch_add(count as u64, Ordering::Relaxed);
-        }
-    };
-    std::thread::scope(|scope| {
-        for _ in 0..threads {
-            scope.spawn(work);
+            count.add(more);
         }
     });
-    println!("{} crashes", crashes.into_inner());
+    println!("{} crashes, and failed: {:?}", count.crashes, count.failed);
+}
+
+/// Has this done on a few threads.
+fn at_once(work: impl Fn() -> Count + Sync) -> Count {
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(4));
+    let mut count = Count::default();
+    std::thread::scope(|scope| {
+        let all: Vec<_> = (0..threads).map(|_| scope.spawn(&work)).collect();
+        for one in all {
+            count.add(one.join().expect("it went well"));
+        }
+    });
+    count
 }
 
 #[test]
 fn a_crash_anywhere_leaves_the_song_whole() {
-    sessions(997, 2, |_, _| 0..0);
+    sessions(997, 1..3, |_, _| 0..0);
 }
 
 /// The disk says no to one step, or to a few in a row. It's tried again, and a crash is still no trouble.
+///
+/// It begins at song 4 because song 3 takes long. `SAVING_SEED=3` still runs that one.
 #[test]
 fn a_disk_that_fails_loses_nothing() {
-    sessions(1_999, 3, |seed, step| {
+    sessions(1_999, 4..7, |seed, step| {
         let from = step + seed as usize * 3 % 40;
         from..from + 1 + seed as usize % 5
     });
 }
+
+/// Every step of a short song in turn, alone and with the two after it, so that none is left to luck.
+#[test]
+#[ignore = "checks/deep/song-saving runs it"]
+fn whichever_step_fails_nothing_is_lost_all_of_it() {
+    for is_made in [false, true] {
+        let mut count = Count::default();
+        for long in [1, 3] {
+            // The first step at which nothing fails any more, because the song has no more of them.
+            let (next, end) = (AtomicUsize::new(0), AtomicUsize::new(usize::MAX));
+            count.add(at_once(|| {
+                let mut count = Count::default();
+                loop {
+                    let at = next.fetch_add(1, Ordering::Relaxed);
+                    if at >= end.load(Ordering::Relaxed) {
+                        return count;
+                    }
+                    let mut work = match is_made {
+                        true => Work::on_a_made_song(SHORT, 5),
+                        false => Work::new(SHORT),
+                    };
+                    let mut disk = on_a_disk(&work);
+                    let fails = |step| step + at..step + at + long;
+                    let round = round(&mut work, &mut disk, 1_999, fails, 6);
+                    if round.failed.is_empty() {
+                        end.fetch_min(at, Ordering::Relaxed);
+                    }
+                    count.add(round);
+                }
+            }));
+        }
+        println!("{} crashes, and failed: {:?}", count.crashes, count.failed);
+        for what in ["write", "add", "sync", "rename", "remove", "sync_names"] {
+            assert!(count.failed.contains_key(what), "no {what} ever failed");
+        }
+    }
+}
+
+/// A song in which everything is saved in every way there is, which the test above makes sure of.
+const SHORT: u64 = 2;
 
 /// A song with so many changes, closed.
 fn closed(changes: usize) -> (Work, Pretend) {
@@ -489,6 +584,32 @@ fn a_nearly_full_disk_still_takes_edits() {
     let (found, _, notes) = open(steps.disk().with_room()).unwrap();
     assert!(notes.is_empty(), "{notes:?}");
     is_same(&song, &found);
+}
+
+/// After a crash the history is written anew, because its last changes may not be on the disk yet. There's no room for that
+/// here, and still the song opens and can be changed.
+#[test]
+fn a_song_opens_after_a_crash_on_a_nearly_full_disk() {
+    let mut song = Song::new(all_nodes());
+    let mut steps = Steps::make(Pretend::default(), &song).unwrap();
+    for name in ["One", "Two", "Three", "Four"] {
+        rename(&mut song, name);
+    }
+    steps.add(&song).unwrap();
+    let mut disk = steps.disk().clone();
+    let before = disk.file("history.jsonl").clone();
+    disk.room = Some(disk.used() + before.len() - 1);
+    let (mut found, mut steps, notes) = open(disk).unwrap();
+    assert!(notes.is_empty(), "{notes:?}");
+    is_same(&song, &found);
+    let last = rename(&mut found, "Five");
+    steps.add(&found).unwrap();
+    assert_eq!(steps.saved(), last);
+    // There really was no room: it's what was there, with one more line.
+    assert!(steps.disk().file("history.jsonl").starts_with(&before));
+    let (again, _, notes) = open(steps.disk().with_room()).unwrap();
+    assert!(notes.is_empty(), "{notes:?}");
+    is_same(&found, &again);
 }
 
 #[test]

@@ -609,22 +609,44 @@ mod tests {
         assert_eq!(saver.close(&song), Ok(()));
     }
 
+    /// A song with one change, opened on a disk that says no.
+    fn opened_on(disk: Fails) -> (Song, Saver) {
+        let mut song = Song::new(Arc::new(Nodes::new(vec![])));
+        let last = rename(&mut song, "Before");
+        let start = write::Start {
+            records: song.records().clone(),
+            last,
+            in_song: last,
+            history: 0,
+            mend: None,
+        };
+        let on_disk = Err(io::Error::other("the disk said no"));
+        let saver = Saver::start(Writer::new(disk, start), on_disk, &mut song).unwrap();
+        (song, saver)
+    }
+
+    /// Then dawai doesn't have to be started again.
+    #[test]
+    fn a_song_that_couldnt_be_written_when_it_was_opened_is_saved_once_it_can_be() {
+        let fails = Arc::new(AtomicBool::new(true));
+        let (mut song, mut saver) = opened_on(Fails(fails.clone()));
+        let last = rename(&mut song, "Since");
+        saver.save(&song);
+        let state = saver.wait();
+        assert!(state.trouble.is_some() && state.saved < last);
+        fails.store(false, Ordering::SeqCst);
+        while saver.state().trouble.is_some() {
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert_eq!(saver.wait().saved, last);
+        assert_eq!(saver.close(&song), Ok(()));
+    }
+
     /// A song with changes, where dawai can't write. That's told when it's opened. If nobody did anything, nothing is lost.
     #[test]
     fn only_what_was_done_since_it_was_opened_can_be_lost() {
         for does in [false, true] {
-            let fails = Fails(Arc::new(AtomicBool::new(true)));
-            let mut song = Song::new(Arc::new(Nodes::new(vec![])));
-            let last = rename(&mut song, "Before");
-            let start = write::Start {
-                records: song.records().clone(),
-                last,
-                in_song: last,
-                history: 0,
-                mend: None,
-            };
-            let on_disk = Err(io::Error::other("the disk said no"));
-            let mut saver = Saver::start(Writer::new(fails, start), on_disk, &mut song).unwrap();
+            let (mut song, mut saver) = opened_on(Fails(Arc::new(AtomicBool::new(true))));
             assert!(saver.state().trouble.is_some());
             if does {
                 rename(&mut song, "Since");

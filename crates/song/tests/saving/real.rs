@@ -249,7 +249,8 @@ fn a_folder_that_cant_be_written_to_still_opens() {
     drop(make(&folder, all_nodes()).unwrap());
     allow(&folder, 0o400, 0o500);
     if fs::write(folder.join("try"), "").is_ok() {
-        return; // it's run by someone who may write anywhere
+        println!("SKIPPED: whoever runs this may write anywhere, such as root");
+        return;
     }
     let mut opened = open(&folder, all_nodes()).unwrap();
     let trouble = opened.saver.state().trouble.expect("it says so");
