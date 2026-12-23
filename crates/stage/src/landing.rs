@@ -26,7 +26,7 @@ struct On {
     copy: u64,
     /// The change that had last made this copy another type of node, if one had, and the field that says so.
     is: Option<(Field, u64)>,
-    /// It gives the node a setting. That's meant for the type it was then: another can have one of the same name in another
+    /// It only gives the node a setting. That's meant for the type it was then: another can have one of the same name in another
     /// unit.
     is_setting: bool,
 }
@@ -391,13 +391,17 @@ impl Landing {
         let settles = change.facts.iter().enumerate();
         let settles = settles.filter(|(_, fact)| !matches!(fact, Fact::Set { .. }));
         let last: HashMap<Id, usize> = settles.map(|(n, fact)| (fact.id(), n)).collect();
+        // What the change itself makes another type gets settings for that one, whichever comes first in it: an undo of a swap
+        // puts the settings back before the type.
+        let types = change.facts.iter().filter(|f| gives_a_type(f).is_some());
+        let own_types: HashSet<Id> = types.map(Fact::id).collect();
         let (mut facts, mut on) = (vec![], vec![]);
         for (n, fact) in change.facts.iter().enumerate() {
             let id = fact.id();
             let made_on = On {
                 copy: self.there.get(&id).copied().unwrap_or(0),
                 is: self.is.get(&id).copied(),
-                is_setting: gives_a_setting(fact),
+                is_setting: gives_a_setting(fact) && !own_types.contains(&id),
             };
             let sets = matches!(fact, Fact::Set { .. });
             if !sets {

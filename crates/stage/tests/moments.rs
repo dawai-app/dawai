@@ -1356,8 +1356,8 @@ fn a_point_waits_for_the_setting_its_value_is_for() {
     assert_eq!(check(&plain(t.stage.sound()), &start), Ok(()));
 }
 
-#[test]
-fn a_setting_waits_for_the_swap_it_was_made_after() {
+/// A node that's called Sway and can be swapped, and what sets its depth. `wobbler` has a depth too.
+fn swapped() -> (Tried, Id, impl Fn(f64) -> Vec<Step>) {
     let mut t = tried();
     let node = t.stage.make_steps(|song| song.new_id(Kind::Node));
     let sway = [
@@ -1369,7 +1369,12 @@ fn a_setting_waits_for_the_swap_it_was_made_after() {
     let made = t.stage.edit(vec![Step::make(node, sway)], person());
     assert!(made.unwrap().unwrap().waiting.is_none());
     t.stage.play_to(32);
-    let depth = |to: f64| vec![Step::set(node, "set.depth", to)];
+    (t, node, move |to| vec![Step::set(node, "set.depth", to)])
+}
+
+#[test]
+fn a_setting_waits_for_the_swap_it_was_made_after() {
+    let (mut t, node, depth) = swapped();
     let is = |stage: &Stage| stage.sound().value(node, "is");
     let sounding = |stage: &Stage| stage.sound().value(node, "set.depth");
 
@@ -1390,14 +1395,6 @@ fn a_setting_waits_for_the_swap_it_was_made_after() {
     assert_eq!(t.waiting(&after).needs, [swap.number]);
     assert_eq!(sounding(&t.stage), Some(10.0.into()));
 
-    // Taking back a swap that a setting was made after leaves nothing waiting for it for ever.
-    let mut taken_back = t.stage.clone();
-    if taken_back.cancel(swap.number, by("agent")).is_ok() {
-        taken_back.play_to(SAMPLES + 32);
-        assert_eq!(taken_back.waiting(), []);
-        assert!(taken_back.sound() == taken_back.song().records());
-    }
-
     // A person's never waits, so the swap comes with it.
     let mut now = t.stage.clone();
     let persons = now.edit(depth(30.0), person()).unwrap().unwrap();
@@ -1408,6 +1405,64 @@ fn a_setting_waits_for_the_swap_it_was_made_after() {
     let landed = t.stage.play_to(SAMPLES + 32);
     assert_eq!(landed[0].edits, [swap.number, after.number]);
     assert_eq!(sounding(&t.stage), Some(20.0.into()));
+}
+
+#[test]
+fn an_undo_of_a_swap_does_not_wait_for_it() {
+    let (mut t, node, depth) = swapped();
+    t.stage.edit(depth(10.0), person()).unwrap();
+    // `knob` has no depth, so that goes, and the undo puts it back before it says what the node is.
+    let knob = vec![
+        Step::set(node, "is", "knob"),
+        Step::clear(node, "set.depth"),
+    ];
+    let knob = t.stage.edit(knob, agent(When::AtBar(4))).unwrap().unwrap();
+    let undo = t.stage.undo(knob.number, person()).unwrap();
+    assert_eq!(undo.landed.unwrap().edits, [undo.number]);
+    assert!(t.stage.sound() == t.stage.song().records());
+}
+
+#[test]
+fn nothing_waits_for_a_swap_that_was_taken_back() {
+    let (mut t, node, depth) = swapped();
+    let swap = vec![Step::set(node, "is", "wobbler")];
+    let ask = || agent(When::AtBar(4));
+    let first = t.stage.edit(swap.clone(), ask()).unwrap().unwrap();
+    t.stage.cancel(first.number, by("agent")).unwrap();
+    assert_eq!(t.stage.waiting(), []);
+    let set = t
+        .stage
+        .edit(depth(20.0), agent(When::Now))
+        .unwrap()
+        .unwrap();
+    assert!(set.waiting.is_none());
+
+    // With a setting made since, the two stay and land together, so that the setting isn't left waiting for ever.
+    let second = t.stage.edit(swap, ask()).unwrap().unwrap();
+    t.stage.edit(depth(30.0), agent(When::Now)).unwrap();
+    t.stage.cancel(second.number, by("agent")).unwrap();
+    t.stage.play_to(4 * SAMPLES);
+    assert_eq!(t.stage.waiting(), []);
+    assert!(t.stage.sound() == t.stage.song().records());
+}
+
+/// Both wait for the swap, so they land together, and nobody hears the first.
+#[test]
+fn a_setting_undone_before_the_swap_it_waits_for_is_never_heard() {
+    let (mut t, node, depth) = swapped();
+    let swap = vec![Step::set(node, "is", "wobbler")];
+    t.stage.edit(swap, agent(When::AtBar(4))).unwrap();
+    let set = t
+        .stage
+        .edit(depth(20.0), agent(When::Bar))
+        .unwrap()
+        .unwrap();
+    let undo = t.stage.undo(set.number, agent(When::AtBar(3))).unwrap();
+    let unheard = t.stage.unheard();
+    assert!(unheard.is_never_heard(set.number));
+    let landed = t.stage.play_to(4 * SAMPLES);
+    let with = |n: u64| landed.iter().position(|l| l.edits.contains(&n));
+    assert_eq!(with(set.number), with(undo.number));
 }
 
 #[test]
