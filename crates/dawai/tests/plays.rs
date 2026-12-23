@@ -7,6 +7,9 @@ use time::Ticks;
 
 const BEAT: Ticks = Ticks(960);
 
+/// So many beats a minute that a song is soon over.
+const FAST: f64 = 350.0;
+
 fn by() -> By {
     By::new(&Who::new("p1"), 0, 1)
 }
@@ -21,6 +24,15 @@ fn agent() -> Ask {
 
 fn open(number: u32) -> OpenSong {
     OpenSong::new(test_song(number).unwrap(), Moves::Steps)
+}
+
+/// The same, as fast as that.
+fn open_short(number: u32) -> OpenSong {
+    let mut open = open(number);
+    let tempo = open.stage().song().records().of(Kind::Tempo).next();
+    let faster = Step::set(tempo.unwrap().0, "bpm", FAST);
+    open.edit(vec![faster], person()).unwrap();
+    open
 }
 
 fn rendered(open: &mut OpenSong) -> Vec<[f32; 2]> {
@@ -61,7 +73,17 @@ fn own(open: &OpenSong, name: &str, part: Part) -> Id {
 
 #[test]
 fn rendering_is_the_same_as_playing_sample_for_sample() {
-    for number in 1..=3 {
+    rendering_is_playing(&[99]); // the fastest, so it's the shortest
+}
+
+#[test]
+#[ignore = "checks/full/tests-in-full runs it"]
+fn rendering_is_the_same_as_playing_sample_for_sample_in_full() {
+    rendering_is_playing(&[1, 2, 3]);
+}
+
+fn rendering_is_playing(songs: &[u32]) {
+    for &number in songs {
         let mut open = open(number);
         let render = rendered(&mut open);
         assert!(loudest(&render) > 0.05);
@@ -86,7 +108,7 @@ fn rendering_is_the_same_as_playing_sample_for_sample() {
 
 #[test]
 fn what_is_done_while_it_plays_is_in_the_next_render() {
-    let mut open = open(1);
+    let mut open = open_short(1);
     let before = rendered(&mut open);
     let level = own(&open, "Bass", Part::Level);
     let records = open.stage().song().records();
@@ -107,7 +129,7 @@ fn what_is_done_while_it_plays_is_in_the_next_render() {
     open.cancel(taken_back, by()).unwrap();
     assert!(!open.has_everything_landed());
     assert!(rendered(&mut open) == softer, "it's still waiting");
-    played(&mut open, 4 * RATE as usize);
+    played(&mut open, RATE as usize);
     assert!(open.has_everything_landed());
     let both = rendered(&mut open);
     assert!(both != softer);
@@ -123,7 +145,7 @@ fn what_is_done_while_it_plays_is_in_the_next_render() {
 /// So a long render needn't keep anybody waiting for the song.
 #[test]
 fn a_render_goes_on_elsewhere_while_the_song_is_changed() {
-    let mut open = open(1);
+    let mut open = open_short(1);
     let before = rendered(&mut open);
     let render = open.to_render().unwrap();
     let level = own(&open, "Bass", Part::Level);
@@ -162,7 +184,10 @@ fn an_edit_is_heard_from_the_next_start_or_jump() {
     let at = open.sounding().at;
     open.play().unwrap();
     assert!(played(&mut open, 20_000) == from(at));
-    assert!(open.jump(Ticks(-1)).is_err());
+    for nowhere in [Ticks(-1), Ticks(song::LONGEST + 1), Ticks(i64::MAX)] {
+        assert!(open.jump(nowhere).is_err());
+        assert_eq!(open.sounding().at, open.stage().now().song);
+    }
 }
 
 #[test]
@@ -366,14 +391,28 @@ fn every_test_song_is_its_own_and_can_be_heard() {
 
 #[test]
 fn it_ends_two_seconds_after_the_last_clip() {
-    // 91 beats a minute, and eight beats.
-    let long = (8.0 * 60.0 / 91.0 + 2.0) * f64::from(RATE);
-    let mut open = open(1);
+    let long = (8.0 * 60.0 / FAST + 2.0) * f64::from(RATE);
+    let mut open = open_short(1);
     assert_eq!(rendered(&mut open).len(), long.round() as usize);
     // The other one goes on for four beats more.
     let clip = open.stage().song().records().of(Kind::Clip).last();
     let later = Step::set(clip.unwrap().0, "at", Ticks(4 * 960));
     open.edit(vec![later], person()).unwrap();
-    let long = (12.0 * 60.0 / 91.0 + 2.0) * f64::from(RATE);
+    let long = (12.0 * 60.0 / FAST + 2.0) * f64::from(RATE);
     assert_eq!(rendered(&mut open).len(), long.round() as usize);
+}
+
+#[test]
+fn whoever_joins_is_on_the_list_once() {
+    let mut open = open(1);
+    let agent = |name: &str| link::Someone {
+        id: "a1".into(),
+        name: name.into(),
+        is_person: false,
+    };
+    open.joins(agent("Moss"));
+    open.joins(agent("Pico"));
+    let all = link::Dawai::people(&open).to_vec();
+    assert_eq!((all.len(), all[0].is_person), (2, true));
+    assert_eq!(all[1], agent("Pico"));
 }

@@ -1,10 +1,11 @@
 //! The folder dawai keeps its own files in. One dawai at a time uses it, and it's never the other app's.
 
+use crate::kept::Kept;
 use song::folders::{self, NotTaken};
 use std::fs::{self, File, Permissions};
 use std::io::{self, Write};
 use std::os::unix::fs::PermissionsExt;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// Whoever holds the system's lock on this file is using the folder. It holds what dawai said when it was ready, so that
 /// a window opened later can find it. That's only true while the lock is held: after a crash the old words are still
@@ -18,9 +19,15 @@ const ONLY_THIS_USER: u32 = 0o600;
 pub struct Folder {
     /// The system lets go of it when it's closed, even if dawai crashes.
     running: File,
+    path: PathBuf,
 }
 
 impl Folder {
+    /// One of dawai's own files in it, there or not.
+    pub fn keeps(&self, name: &'static str) -> Kept {
+        Kept::new(self.path.clone(), name)
+    }
+
     /// Puts it in the file, for whoever comes later.
     pub fn says(&self, ready: &str) -> Result<(), String> {
         writeln!(&self.running, "{ready}").map_err(|e| format!("it couldn't write {RUNNING}: {e}"))
@@ -60,5 +67,8 @@ pub fn open(asked: &Path) -> Result<Folder, String> {
         .set_len(0)
         .and_then(|()| running.set_permissions(Permissions::from_mode(ONLY_THIS_USER)))
         .map_err(|e| couldnt("it couldn't write in", e))?;
-    Ok(Folder { running })
+    Ok(Folder {
+        running,
+        path: real,
+    })
 }
