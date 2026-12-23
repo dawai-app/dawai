@@ -419,7 +419,7 @@ test("a knob that's held in the Sound tab stays the same one when an agent takes
     const gone = new Set([kick, ...all.filter((x) => x.in === kick).map((x) => x.id)]);
     p.by("Moss", ...all.filter((x) => gone.has(x.from!) || gone.has(x.to!)).concat(all.filter((x) => gone.has(x.id)).reverse()).map((x) => ({ remove: x.id }) as never));
   });
-  await patch.getByRole("button", { name: "Kick" }).waitFor({ state: "detached" });
+  await patch.getByRole("button", { name: "Kick", exact: true }).waitFor({ state: "detached" });
   const turned = async () => { const now = new Map(await records()); return [hats, clap].map((id) => now.get(id)!.set!.cutoff !== new Map(before).get(id)!.set!.cutoff); };
   const halfway = new Map(await records()).get(hats)!.set!.cutoff;
   await page.mouse.move(x, y - 40, { steps: 5 });
@@ -427,5 +427,23 @@ test("a knob that's held in the Sound tab stays the same one when an agent takes
   await settled(page);
   assert.deepEqual(await turned(), [true, false], "only Hats' filter");
   assert.notEqual(new Map(await records()).get(hats)!.set!.cutoff, halfway, "and it went on turning");
+  assert.deepEqual(faults, []);
+});
+
+test("a Notes box has only its name in the Sound tab, and all its settings in its panel", async () => {
+  const { page, faults } = await gallery.open("view=Sound&pretend=boxes"), patch = page.locator(".patch"), panel = page.locator(".box-panel");
+  for (const [track, box] of [["Bass", "Notes box"], ["Drums", "Hats"]] as const) {
+    const row = page.getByRole("group", { name: `${track}: sound` });
+    await row.getByRole("button", { name: new RegExp(`^${box}`) }).click();
+    assert.equal(await patch.getByRole("slider", { name: "Voices" }).count(), 0);
+    assert.equal(await row.getByRole("button", { name: /more settings/ }).count(), 0, "not in Sound's rows");
+    await patch.getByRole("button", { name: `11 more settings of ${box}`, exact: true }).click();
+    assert.deepEqual([await panel.getAttribute("aria-label"), await panel.getByRole("slider").count()], [box, 11]);
+    await panel.getByRole("slider", { name: "Voices" }).press("ArrowUp");
+    await page.keyboard.press("Escape");
+    assert.equal(await patch.getByRole("button", { name: box, exact: true }).getAttribute("aria-pressed"), "true");
+  }
+  const turned = await pretend(page, (p) => p.heard.flatMap((m) => (m.is === "edit" ? m.steps.map((s) => ("field" in s ? s.field : "")) : [])));
+  assert.deepEqual(turned, ["set.voices", "set.voices"]);
   assert.deepEqual(faults, []);
 });

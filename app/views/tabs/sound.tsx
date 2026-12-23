@@ -37,7 +37,7 @@ function BoxPanel({ track, node, act, take, onClose }: { track: Track; node: Nod
   );
 }
 
-/** The patch: sound goes left to right, and what controls it sits underneath. `back`: from a box's panel, so the keyboard goes back to the box.
+/** The patch: sound goes left to right, and what controls it sits underneath. A Notes box has its knobs only in its panel: it has too many. `back`: from a box's panel, so the keyboard goes back to the box.
  *  `shows`: another number each time the box was chosen from outside, so it may be out of sight. */
 function Patch({ song, track, act, box: chosen, back, shows, onBox }: { song: Song; track: Track; act: Act; box?: string; back: boolean; shows: number; onBox: (box: string, panel?: boolean) => void }) {
   const box = useRef<HTMLDivElement>(null), [cables, setCables] = useState<{ kind: "sound" | "control" | "trigger"; from: Point; to: Point; track?: number }[]>([]);
@@ -81,7 +81,7 @@ function Patch({ song, track, act, box: chosen, back, shows, onBox }: { song: So
         <div className="chain">
           {track.nodes.map((n, i) => (
             <div key={n.id} className={"stack" + (n.holds && i ? " beside" : "")}>
-              <div data-part="chain"><Box name={n.name} selected={chosen === n.id} onPress={() => onBox(n.id)} onOpen={() => onBox(n.id, true)} track={track.colour} state={n.state} progress={n.progress}>{n.settings.length > 0 && knobs(i, false)}</Box></div>
+              <div data-part="chain"><Box name={n.name} selected={chosen === n.id} onPress={() => onBox(n.id)} onOpen={() => onBox(n.id, true)} track={track.colour} state={n.state} progress={n.progress} more={n.holds ? n.settings.length : undefined}>{!n.holds && n.settings.length > 0 && knobs(i, false)}</Box></div>
               {track.controls.map((k, c) => k.moves.node === i && <div key={k.id} data-part="control"><Box name={k.name}>{knobs(c, true)}</Box></div>)}
               {trigger && i === listener && <div data-part="trigger"><Box name={`Listens to ${trigger.name}`} /></div>}
             </div>
