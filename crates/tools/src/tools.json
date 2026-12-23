@@ -1,5 +1,5 @@
 {
-  "instructions": "dawai is a music app. A person and several agents work on the same song together, live. Start with `look`: it gives you a name. Pass it as `me` in every call after that. Then `edit` changes the song.\n\nThis is an early version, and those are all the tools there are. You can add tracks, nodes and clips, connect them, and change notes and settings. You can't start or stop the music yet, bring in a recording, or measure how it sounds. The person presses Play, and tells you what they hear.\n\nThe song is a timeline: bars 1, 2, 3 on. A clip on it is some notes that go round for as long as the clip lasts.\nNames: a track is \"bass\". What's on it is \"bass/filter\" (a node), \"bass/Answer\" (a clip) or \"bass@17\" (the clip at bar 17). A setting is \"bass/filter.cutoff\". Ids such as n12 work too, and never change.\nPlaces are bar|beat, both from 1: \"3|2.5\". A beat is the signature's bottom number: 7/8 has beats 1 to 7. In a setting it's always a quarter note.\nValues take their unit: \"400 Hz\", \"-6 dB\", \"35 %\", \"120 ms\", \"2 beats\". A plain number is in the setting's own unit.\nA change you make is heard the next time Play is pressed, not while the music is playing.",
+  "instructions": "dawai is a music app. A person and several agents work on the same song together, live. Start with `look`: it gives you a name. Pass it as `me` in every call after that. Then `edit` changes the song, and `undo` takes back your own edits.\n\nThis is an early version, and those are all the tools there are. You can add tracks, nodes and clips, connect them, and change notes and settings. You can't start or stop the music yet, bring in a recording, or measure how it sounds. The person presses Play, and tells you what they hear.\n\nThe song is a timeline: bars 1, 2, 3 on. A clip on it is some notes that go round for as long as the clip lasts.\nNames: a track is \"bass\". What's on it is \"bass/filter\" (a node), \"bass/Answer\" (a clip) or \"bass@17\" (the clip at bar 17). A setting is \"bass/filter.cutoff\". Ids such as n12 work too, and never change.\nPlaces are bar|beat, both from 1: \"3|2.5\". A beat is the signature's bottom number: 7/8 has beats 1 to 7. In a setting it's always a quarter note.\nValues take their unit: \"400 Hz\", \"-6 dB\", \"35 %\", \"120 ms\", \"2 beats\". A plain number is in the setting's own unit.\nA change you make is heard the next time Play is pressed, not while the music is playing.",
   "tools": [
     {
       "name": "look",
@@ -50,6 +50,27 @@
           "say": {
             "type": "string",
             "description": "A few words for the log, such as \"make the bass answer the kick\""
+          }
+        }
+      }
+    },
+    {
+      "name": "undo",
+      "description": "Undo your last edit. Again goes back one more. `change` undoes one of yours by its number. To bring something back, undo the undo, by its number. It's refused, with the reason, if someone has changed the same thing since.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "me"
+        ],
+        "properties": {
+          "me": {
+            "type": "string",
+            "description": "Your name, from your first look"
+          },
+          "change": {
+            "type": "integer",
+            "description": "The number of one of your edits, such as 416"
           }
         }
       }

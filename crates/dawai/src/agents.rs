@@ -113,6 +113,10 @@ impl tools::Dawai for OpenSong {
         });
     }
 
+    fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
+        self.undo(number, ask)
+    }
+
     fn draft(&mut self, make: &mut dyn FnMut(&mut Song)) {
         self.make_steps(make)
     }

@@ -45,6 +45,10 @@ impl Dawai for Pretend {
         self.song.made.stage.edit(steps, ask)
     }
 
+    fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
+        self.song.made.stage.undo(number, ask)
+    }
+
     fn take_seen(&mut self, _: &Who) -> Option<Seen> {
         self.seen.take()
     }
@@ -340,8 +344,7 @@ fn a_long_list_of_changes_can_be_got_past_in_the_end() {
 #[test]
 fn a_refusal_says_what_to_do_instead() {
     let mut desk = desk();
-    let there_is =
-        "An edit can set, write notes, connect, disconnect, and add or remove a track, a node or a clip. Nothing was changed.";
+    let there_is = "An edit can set, write notes, connect, disconnect, and add or remove a track, a node or a clip. Nothing was changed.";
     for (step, says) in [
         (json!({"add": "sample", "name": "Lead"}), format!("dawai can't add a sample yet. {there_is}")),
         (json!({"remove": "section@5"}), format!("dawai can't remove a section yet. {there_is}")),

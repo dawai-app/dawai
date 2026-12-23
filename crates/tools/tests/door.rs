@@ -30,6 +30,10 @@ impl Dawai for Stand {
 
     fn joins(&mut self, _: &Who, _: &str) {}
 
+    fn undo(&mut self, _: u64, _: stage::Ask) -> Result<stage::Asked, stage::Refused> {
+        unreachable!("nothing is undone here")
+    }
+
     fn draft(&mut self, make: &mut dyn FnMut(&mut Song)) {
         self.0.make_steps(make)
     }
