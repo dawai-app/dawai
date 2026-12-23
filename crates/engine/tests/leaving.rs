@@ -104,7 +104,8 @@ fn a_deleted_note_ends_even_when_it_plays_to_the_end() {
         play_on(plan(&[hit]), START, &asks, 14_000)
     };
     let gone = hear(&[]);
-    assert_eq!((gone[4_990][0], gone[5_100][0]), (1.0, 0.0));
+    // It fades in 5 ms, 240 samples.
+    assert_eq!((gone[4_990][0], gone[5_240][0]), (1.0, 0.0));
     let shorter = hear(&[note(0, 20, 60, 100)]);
     assert_eq!((shorter[5_100][0], shorter[12_700][0]), (1.0, 1.0));
 }

@@ -72,7 +72,10 @@ fn a_deleted_note_fades_too_where_the_song_goes_back() {
     let hit = ones(&rings, once([note(10, 20, 60, 100)]));
     let heard = play_on(hit, round, &asks, 9_000);
     assert!(heard[4_999][0] > 0.1);
-    assert!(heard[5_000 + FADE..].iter().all(|x| *x == [0.0; 2]));
+    // Its voice began in the middle of a block, and what it had given already can't fade. So it's over up to a block later.
+    let over = 5_000 + FADE + 31;
+    assert!(heard[over..].iter().all(|x| *x == [0.0; 2]));
+    assert!(step(&heard[4_900..5_400]) < 1.2 / FADE as f32);
 }
 
 /// The same notes with one more, far ahead.
