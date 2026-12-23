@@ -10,17 +10,6 @@ use common::*;
 use engine::*;
 use time::*;
 
-struct Luck(u64);
-
-impl Luck {
-    fn below(&mut self, n: i64) -> i64 {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        ((self.0 >> 20) % n as u64) as i64
-    }
-}
-
 #[derive(Clone, Debug)]
 struct Song {
     notes: Vec<Note>,
@@ -273,7 +262,7 @@ fn kinds(seed: u64) -> &'static str {
 
 /// Says how many moments it has compared, and how often a new tempo came right where the song went back.
 fn session(seed: u64) -> Result<(usize, usize), String> {
-    let mut luck = Luck(0x9E37_79B9_7F4A_7C15_u64.wrapping_mul(seed + 1));
+    let mut luck = Luck::of(seed + 1);
     let has = |x: char| kinds(seed).contains(x);
     let loops = has('r') && luck.below(3) > 0;
     let round = loops.then(|| {

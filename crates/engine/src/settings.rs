@@ -22,6 +22,10 @@ pub(crate) struct Mover {
     pub fast: bool,
 }
 
+/// A setting that's changed again within this many milliseconds is being moved, as by a hand on a knob. Then it slides from
+/// one change to the next, so that it doesn't go up in stairs.
+const MOVED_MS: f32 = 40.0;
+
 /// How many samples a slide to a step takes, in whole blocks. A third of a millisecond or more of it goes to starting and
 /// ending gently, half of it at each end. Without that, a pan from side to side leaves too much of a tick at 96,000.
 fn with_soft_ends(rate: SampleRate) -> usize {
@@ -47,6 +51,11 @@ pub(crate) struct Moving {
     /// What changed since the last block, and for how many blocks it still slides because of that.
     changed: Changed,
     settles: usize,
+    /// How many samples had been played when it was last set to something else, and how long that was after the time before.
+    set_at: i64,
+    gap: i64,
+    /// How many samples it still slides for.
+    slides: usize,
     /// What sets it, and how far the slow cables move it, at the end of the last block.
     was: (f32, f32),
     /// Everything together, as the node gets it.
@@ -62,6 +71,8 @@ pub(crate) struct Moving {
     /// last step or the start.
     long: usize,
     all: usize,
+    /// The longest a slide can take, for a setting that's moved by hand.
+    longest: usize,
     since: usize,
     /// How far it has gone towards the next step, from 0 to 1.
     gone: f32,
@@ -72,8 +83,9 @@ pub(crate) struct Moving {
 /// What the next block has to take in, besides time going on.
 #[derive(Clone, Copy, Default)]
 struct Changed {
-    /// Something else sets it: from the moment another plan takes over, or from the start of the block for a knob.
-    set: Option<By>,
+    /// Something else sets it: from the moment another plan takes over, or from the start of the block for a knob. With how
+    /// many samples have been played before that block.
+    set: Option<(By, i64)>,
     /// Other cables move it.
     movers: bool,
     /// The steps ahead have to be found again, because the song gets to them at another time.
@@ -94,6 +106,8 @@ pub(crate) struct Went {
     pub coming: Option<Coming>,
     /// It jumped at this sample of the block, because something else sets it or moves it.
     pub turned: Option<usize>,
+    /// How many samples it takes to slide from there.
+    pub long: usize,
     /// How far all of its cables move it at each sample, if one of them is fast.
     pub every: Option<Box<[f32; BLOCK]>>,
 }
@@ -131,6 +145,9 @@ impl Moving {
             movers,
             changed: Changed::default(),
             settles: 0,
+            set_at: i64::MIN / 2,
+            gap: i64::MAX,
+            slides: 0,
             was: (still, 0.0),
             slide,
             whole: (still, still),
@@ -139,6 +156,7 @@ impl Moving {
             steps: vec![None; blocks_ahead(rate)].into(),
             long: Slide::<1>::long(rate),
             all: with_soft_ends(rate),
+            longest: rate.samples(MOVED_MS),
             since: 0,
             gone: 0.0,
             went: Went {
@@ -146,6 +164,7 @@ impl Moving {
                 by: (0.0, 0.0),
                 coming: None,
                 turned: None,
+                long: 0,
                 every: fast.then(|| Box::new([0.0; BLOCK])),
             },
         }
@@ -172,14 +191,14 @@ impl Moving {
         std::mem::swap(&mut self.went.every, &mut next.went.every);
     }
 
-    /// From the moment on that the next block holds, it's set as `next` is.
-    pub fn turn(&mut self, next: &mut Moving) {
+    /// From the moment on that the next block holds, it's set as `next` is. So many samples have been `played` before it.
+    pub fn turn(&mut self, next: &mut Moving, played: i64) {
         if next.same && self.held == next.held {
             return;
         }
         std::mem::swap(&mut self.set, &mut next.set);
         self.held = next.held;
-        self.changed.set = Some(By::Plan);
+        self.changed.set = Some((By::Plan, played));
     }
 
     /// What sets it is the same as in the plan before.
@@ -192,10 +211,10 @@ impl Moving {
         self.changed.movers = true;
     }
 
-    /// Someone turns the knob to this, from the next block on.
-    pub fn hold(&mut self, x: f32) {
+    /// Someone turns the knob to this, from the next block on. So many samples have been `played` before it.
+    pub fn hold(&mut self, x: f32, played: i64) {
         self.held = Some(x);
-        self.changed.set = Some(By::Hand);
+        self.changed.set = Some((By::Hand, played));
     }
 
     /// The song gets to what's ahead at another time than before.
@@ -263,9 +282,11 @@ impl Moving {
             self.was = (self.set_from(start), by);
             self.whole.1 = self.was.0;
             self.slide.begin(Which::ALL, self.moved(self.was.0, by));
+            self.slides = 0;
         } else if changed.set.is_some() || changed.movers {
             self.jump(&changed, place, by, outs);
         }
+        self.slides = self.slides.saturating_sub(BLOCK);
         // Without a jump, a switch has what it had. With one, it changes on that sample.
         let turns = self.went.turned.filter(|_| changed.set.is_some());
         let from = if turns.is_some() { whole } else { self.was.0 };
@@ -310,7 +331,7 @@ impl Moving {
     /// Something else sets it or moves it than in the last block.
     fn jump(&mut self, changed: &Changed, place: &Place, by: f32, outs: &[Out]) {
         let turns = match (changed.set, place.turns) {
-            (Some(By::Plan), Some(turns)) => turns,
+            (Some((By::Plan, _)), Some(turns)) => turns,
             _ => Turns {
                 sample: 0,
                 tick: first_tick(place),
@@ -318,8 +339,18 @@ impl Moving {
                 heard: first_tick(place),
             },
         };
-        if changed.set.is_some() {
-            self.was.0 = self.set_from(turns.tick);
+        // What slides already takes the time it had left, unless it's set to something else.
+        let mut long = self.long.max(self.slides.saturating_sub(turns.sample));
+        if let Some((_, played)) = changed.set {
+            let set = self.set_from(turns.tick);
+            if set != self.was.0 {
+                long = self.takes(played + turns.sample as i64);
+            }
+            self.was.0 = set;
+        }
+        if self.curve().is_some() {
+            // It has to be on time at the curve's next point, whatever it slid to before.
+            long = self.long;
         }
         if changed.movers {
             self.was.1 = by;
@@ -330,10 +361,30 @@ impl Moving {
             .map(|m| m.amount * outs[m.from].at(m.wait, 0).0[0])
             .sum();
         let to = self.moved(self.was.0, self.was.1 + fast);
-        self.slide.turn(Which::ALL, turns.sample, to);
-        self.went.turned = Some(turns.sample);
+        self.slide.turn(Which::ALL, turns.sample, to, long);
+        (self.went.turned, self.went.long) = (Some(turns.sample), long);
+        self.slides = turns.sample + long;
         // And one block more, so that it ends where it began.
-        self.settles = self.long.div_ceil(BLOCK) + 2;
+        self.settles = long.div_ceil(BLOCK) + 2;
+    }
+
+    /// How many samples a slide takes to what it's set to once `at` samples have been played. If it's being moved, that's as
+    /// long as from one change to the next: the longer of the last two times, because a sound device asks for much at once, so
+    /// moves that were made evenly don't come evenly.
+    fn takes(&mut self, at: i64) -> usize {
+        let before = std::mem::replace(&mut self.gap, at - self.set_at);
+        self.set_at = at;
+        let longest = self.longest as i64;
+        // A switch's fade is always as short.
+        if self.gap > longest || self.of.fades() {
+            return self.long;
+        }
+        let gap = if before > longest {
+            self.gap
+        } else {
+            self.gap.max(before)
+        };
+        (gap.max(0) as usize).max(self.long)
     }
 
     fn moved(&self, set: f32, by: f32) -> Wide<1> {

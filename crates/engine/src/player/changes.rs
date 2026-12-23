@@ -13,7 +13,7 @@ impl Player {
         if knob.plan != self.number {
             let mut waiting = self.waiting.iter_mut();
             if let Some(swap) = waiting.find(|swap| swap.number == knob.plan) {
-                hold(&mut swap.ready, knob);
+                hold(&mut swap.ready, knob, self.played);
             }
             return;
         }
@@ -23,9 +23,9 @@ impl Player {
             && let Some(node) = before.swap.ready.nodes.get_mut(was)
             && let Some(setting) = node.setting(knob.inside, knob.setting)
         {
-            setting.hold(knob.value);
+            setting.hold(knob.value, self.played);
         }
-        hold(&mut self.ready, knob);
+        hold(&mut self.ready, knob, self.played);
     }
 
     /// The next plan, if it's time for it. The one before has to be over everywhere.
@@ -139,7 +139,7 @@ impl Player {
         }
         for node in self.ready.nodes.iter_mut().filter(|node| !node.leaves) {
             if let Some(was) = node.was {
-                node.turn(&mut before.swap.ready.nodes[was], turns);
+                node.turn(&mut before.swap.ready.nodes[was], turns, played);
             }
         }
     }
@@ -187,18 +187,18 @@ fn carry_gates(now: &mut Ready, was: &Ready) {
     }
 }
 
-fn hold(ready: &mut Ready, knob: &Knob) {
+fn hold(ready: &mut Ready, knob: &Knob, played: i64) {
     let Some(node) = ready.nodes.get_mut(knob.node) else {
         return;
     };
     let Some(setting) = node.setting(knob.inside, knob.setting) else {
         return;
     };
-    setting.hold(knob.value);
+    setting.hold(knob.value, played);
     let id = setting.of.id;
     if knob.inside.is_none() {
         let own = ready.chokes.iter_mut().filter(|c| c.of == knob.node);
-        own.for_each(|chokes| chokes.hold(id, knob.value));
+        own.for_each(|chokes| chokes.hold(id, knob.value, played));
     }
 }
 
@@ -225,16 +225,17 @@ impl Playing {
         self.told = old.told;
     }
 
-    /// `next` has what sets it from the moment on. `turns` are the places that have the moment in their next block.
-    fn turn(&mut self, next: &mut Playing, turns: impl Fn(usize) -> bool) {
+    /// `next` has what sets it from the moment on. `turns` are the places that have the moment in their next block,
+    /// before which so many samples have been `played`.
+    fn turn(&mut self, next: &mut Playing, turns: impl Fn(usize) -> bool, played: i64) {
         if turns(self.place) {
             for (setting, next) in self.settings.iter_mut().zip(&mut next.settings) {
-                setting.turn(next);
+                setting.turn(next, played);
             }
             std::mem::swap(&mut self.list, &mut next.list);
         }
         if let (Does::Holds(notes), Does::GoesOn(Some(parts))) = (&mut self.does, &mut next.does) {
-            notes.turn(parts, turns);
+            notes.turn(parts, turns, played);
         }
     }
 

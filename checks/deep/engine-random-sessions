@@ -2,6 +2,6 @@
 # Many more random sessions of changing a song while it plays than the full level has. A failure prints the seed to run it
 # again with.
 export ENGINE_SESSIONS=${ENGINE_SESSIONS:-20000}
-out=$(cargo test --locked --release -p engine --test random_changes --test random_loops --test changing -- --ignored in_full all_of_it 2>&1) || { echo "$out"; exit 1; }
+out=$(cargo test --locked --release -p engine --test random_changes --test random_loops --test random_settings --test changing -- --ignored in_full all_of_it 2>&1) || { echo "$out"; exit 1; }
 # With another name for the tests, cargo would run none and pass.
-[ "$(echo "$out" | grep -c '1 passed')" -eq 3 ] || { echo "$out"; echo "One of the three tests wasn't found."; exit 1; }
+[ "$(echo "$out" | grep -c '1 passed')" -eq 4 ] || { echo "$out"; echo "One of the four tests wasn't found."; exit 1; }

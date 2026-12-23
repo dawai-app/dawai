@@ -10,7 +10,8 @@ const SLIDE_MS: f32 = 5.0;
 /// One setting, as the node gets it: a `Level` is what to multiply by, and everything else is in its own unit.
 ///
 /// - **A step that nobody saw coming,** such as a knob or an edit, is a [`step`](Self::step). The difference is kept, and
-///   taken down to nothing over 5 ms. So it begins where it should, and whatever follows it isn't late.
+///   taken down to nothing over 5 ms. So it begins where it should, and whatever follows it isn't late. The engine takes
+///   longer for a setting that's changed again and again.
 /// - **A step that can be seen coming,** such as a point in a curve, is `coming` in the blocks before it. Whoever
 ///   sees it says how far it has gone. It's there by the block the step falls in, so a drum that starts right on it is
 ///   whole.
@@ -73,10 +74,13 @@ impl<const V: usize> Slide<V> {
 
     /// What sets it is something else from this sample of the block that comes next, where it would be `to`, with
     /// everything that moves it in. It goes on from what the node gets now, also partway through a slide, or on its way
-    /// to a step that was seen coming.
-    pub fn turn(&mut self, which: Which<V>, sample: usize, to: Wide<V>) {
+    /// to a step that was seen coming, and is there after `long` samples.
+    pub fn turn(&mut self, which: Which<V>, sample: usize, to: Wide<V>, long: usize) {
+        if !self.setting.slides() && !self.setting.fades() {
+            return;
+        }
         let left = self.to - self.setting.gets(to);
-        let each = left * (-1.0 / self.long);
+        let each = left * (-1.0 / long as f32);
         self.each = which.pick(each, self.each);
         self.left = which.pick(left - each * sample as f32, self.left);
     }
