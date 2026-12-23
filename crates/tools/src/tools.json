@@ -109,13 +109,12 @@
     },
     {
       "name": "hear",
-      "description": "Hear the song as numbers: play some bars and measure them. For each track and for all of it together you get loudness, peak, brightness, width and balance, and why something is silent. It doesn't judge: whether it sounds good is for the person's ears. Edits that haven't landed yet are in it. What's playing goes on undisturbed.",
+      "description": "Hear the song as numbers: play some bars, or one note, and measure them. For each track and for all of it together you get loudness, peak, brightness, width and balance, and why something is silent. It doesn't judge: whether it sounds good is for the person's ears. Edits that haven't landed yet are in it. What's playing goes on undisturbed.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
         "required": [
-          "me",
-          "bars"
+          "me"
         ],
         "properties": {
           "me": {
@@ -132,6 +131,10 @@
           "bars": {
             "type": "string",
             "description": "Bars of the timeline, such as \"17-24\""
+          },
+          "note": {
+            "type": "string",
+            "description": "One note through one track, played alone: pitch, length in beats, velocity, such as \"C2 2 v100\""
           }
         }
       }

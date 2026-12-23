@@ -144,18 +144,31 @@ impl tools::Dawai for OpenSong {
     }
 
     fn render(&mut self, what: ToHear, listens: Listens) -> Result<(), String> {
-        let ToHear {
-            from,
-            to,
-            tracks,
-            only_these,
-        } = what;
-        let render = self.to_hear(What::Bars {
-            from,
-            to,
-            tracks,
-            only_these,
-        });
+        let what = match what {
+            ToHear::Bars {
+                from,
+                to,
+                tracks,
+                only_these,
+            } => What::Bars {
+                from,
+                to,
+                tracks,
+                only_these,
+            },
+            ToHear::Note {
+                track,
+                pitch,
+                velocity,
+                long,
+            } => What::Note {
+                track,
+                pitch,
+                velocity,
+                long,
+            },
+        };
+        let render = self.to_hear(what);
         self.renders()?.ask(move || match render.begin() {
             Ok(mut rendering) => listens(Ok(&mut rendering)),
             Err(why) => listens(Err(why)),
@@ -184,6 +197,10 @@ impl Sound for Rendering {
 
     fn piece(&mut self) -> Option<&[Vec<[f32; 2]>]> {
         self.next()
+    }
+
+    fn still_sounding(&self) -> bool {
+        self.still_sounding()
     }
 
     fn pitches(&self) -> Vec<Vec<i64>> {

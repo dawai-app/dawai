@@ -25,28 +25,56 @@ pub enum Stopped {
     CantPlay(String),
 }
 
-/// The numbers of the final mix and of each track, and the pitches each track plays. `called` is when an agent asked, and
-/// `most` how long that may take. A stretch from the start of the song isn't cut there, so its start isn't faded.
+/// Which ends of it are cut out of a longer sound.
+#[derive(Clone, Copy, Debug)]
+pub struct Cut {
+    pub start: bool,
+    pub end: bool,
+}
+
+#[derive(Debug, PartialEq)]
+pub struct Heard {
+    /// The final mix, and then each track.
+    pub numbers: Vec<Numbers>,
+    /// What each track plays.
+    pub pitches: Vec<Vec<i64>>,
+    /// How the last of those tracks comes and goes.
+    pub last: Shape,
+}
+
+/// In seconds from the start.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub struct Shape {
+    pub loudest: f64,
+    /// When it has died away. Nothing if it was never there.
+    pub over: Option<f64>,
+    /// It was stopped, and could still be heard.
+    pub still_sounds: bool,
+    pub all: f64,
+}
+
+/// Measures all of it. `called` is when an agent asked, and `most` how long that may take.
 pub fn all(
     sound: &mut dyn Sound,
-    is_start: bool,
+    cut: Cut,
     called: Instant,
     most: Duration,
-) -> Result<(Vec<Numbers>, Vec<Vec<i64>>), Stopped> {
+) -> Result<Heard, Stopped> {
     let waited = called.elapsed();
     let began = Instant::now();
     if waited >= most {
         return Err(Stopped::Busy);
     }
-    let (rate, samples) = (sound.rate(), sound.samples());
+    let rate = sound.rate();
     let pitches = sound.pitches();
     let mut meters: Vec<Meter> = vec![];
     let new = || Meter::new(rate).map_err(|e| Stopped::CantPlay(e.to_string()));
     let fade = Fade {
         long: (f64::from(rate) * FADE) as usize,
-        samples,
-        is_start,
+        samples: sound.samples(),
+        cut,
     };
+    let mut comes_and_goes = ComesAndGoes::default();
     let (mut done, mut faded) = (0, vec![]);
     while let Some(pieces) = sound.piece() {
         while meters.len() < pieces.len() {
@@ -64,10 +92,13 @@ pub fn all(
                 }
             }
         }
+        if let Some(last) = pieces.last() {
+            comes_and_goes.add(done, last);
+        }
         done += long;
         let pace = Pace {
             done: done as f64 / f64::from(rate),
-            all: samples as f64 / f64::from(rate),
+            all: sound.samples() as f64 / f64::from(rate),
             took: began.elapsed(),
         };
         pace.is_in_time(waited, most)?;
@@ -77,24 +108,78 @@ pub fn all(
         let silence = vec![[0.0; 2]; short - done];
         meters.iter_mut().for_each(|meter| meter.add(&silence));
     }
-    Ok((meters.into_iter().map(Meter::finish).collect(), pitches))
+    let seconds = |at: usize| at as f64 / f64::from(rate);
+    let over = comes_and_goes.over;
+    Ok(Heard {
+        numbers: meters.into_iter().map(Meter::finish).collect(),
+        pitches,
+        last: Shape {
+            loudest: seconds(comes_and_goes.loudest()),
+            over: (over > 0).then(|| seconds(over)),
+            still_sounds: over > 0 && sound.still_sounding(),
+            all: seconds(done),
+        },
+    })
+}
+
+/// What `measure` calls silent.
+const SILENT: f32 = 0.001; // -60 dB
+
+/// A steady tone reaches its peak again and again, never at quite the same height. The first that's this near it counts.
+const NEARLY: f32 = 0.99;
+
+#[derive(Default)]
+struct ComesAndGoes {
+    /// Every moment that was louder than all before it, and how loud.
+    higher: Vec<(usize, f32)>,
+    /// The first sample after the last one that's heard.
+    over: usize,
+}
+
+impl ComesAndGoes {
+    fn add(&mut self, from: usize, piece: &[[f32; 2]]) {
+        for (at, sample) in (from..).zip(piece) {
+            let loud = sample[0].abs().max(sample[1].abs());
+            // A slow rise is higher all the time, so only what's clearly higher is kept.
+            if loud > self.higher.last().map_or(0.0, |(_, most)| most * 1.001) {
+                self.higher.push((at, loud));
+            }
+            if loud > SILENT {
+                self.over = at + 1;
+            }
+        }
+    }
+
+    fn loudest(&self) -> usize {
+        let most = self.higher.last().map_or(0.0, |(_, most)| *most);
+        let mut near = self
+            .higher
+            .iter()
+            .filter(|(_, loud)| *loud >= most * NEARLY);
+        near.next().map_or(0, |(at, _)| *at)
+    }
 }
 
 struct Fade {
     long: usize,
     samples: usize,
-    is_start: bool,
+    cut: Cut,
 }
 
 impl Fade {
     /// Whether any of these samples is faded.
     fn reaches(&self, from: usize, many: usize) -> bool {
-        !self.is_start && from < self.long || from + many + self.long > self.samples
+        let ends = from + many + self.long > self.samples;
+        self.cut.start && from < self.long || self.cut.end && ends
     }
 
     fn at(&self, at: usize) -> f32 {
-        let end = self.samples.saturating_sub(at + 1);
-        let near = if self.is_start { end } else { end.min(at) };
+        let start = if self.cut.start { at } else { self.long };
+        let end = match self.cut.end {
+            true => self.samples.saturating_sub(at + 1),
+            false => self.long,
+        };
+        let near = start.min(end);
         (near as f32 / self.long as f32).min(1.0)
     }
 }
@@ -145,6 +230,9 @@ mod tests {
         fn samples(&self) -> usize {
             self.sound.len()
         }
+        fn still_sounding(&self) -> bool {
+            true
+        }
         fn piece(&mut self) -> Option<&[Vec<[f32; 2]>]> {
             let end = (self.done + self.size).min(self.sound.len());
             let piece = &self.sound[self.done..end];
@@ -165,9 +253,65 @@ mod tests {
             pieces: vec![vec![]; 2],
         };
         let most = Duration::from_secs(45);
-        let (numbers, pitches) = all(&mut sound, is_start, Instant::now(), most).unwrap();
-        assert_eq!(pitches, [[36]]);
-        numbers
+        let cut = Cut {
+            start: !is_start,
+            end: true,
+        };
+        let heard = all(&mut sound, cut, Instant::now(), most).unwrap();
+        assert_eq!(heard.pitches, [[36]]);
+        heard.numbers
+    }
+
+    const WHOLE: Cut = Cut {
+        start: false,
+        end: false,
+    };
+
+    /// How it comes and goes, and its peak.
+    fn shape(sound: Vec<[f32; 2]>, size: usize) -> (Shape, f64) {
+        let mut sound = Pretend {
+            sound,
+            size,
+            done: 0,
+            pieces: vec![vec![]; 2],
+        };
+        let heard = all(&mut sound, WHOLE, Instant::now(), Duration::from_secs(45)).unwrap();
+        (heard.last, heard.numbers[1].peak.unwrap_or(-1_000.0))
+    }
+
+    #[test]
+    fn a_whole_note_says_when_its_loudest_and_when_its_over() {
+        for size in [512, 37, 100_000] {
+            // It rises for 10 ms, holds, and is gone after half a second.
+            let mut sound = tone(48_000);
+            for (at, sample) in sound.iter_mut().enumerate() {
+                let loud = if at < 24_000 {
+                    (at as f32 / 480.0).min(1.0)
+                } else {
+                    0.0009
+                };
+                *sample = [0.0, sample[1] * loud];
+            }
+            let (shape, _) = shape(sound, size);
+            // About 99 Hz, so it's at its highest every 5 ms.
+            assert!((0.009..0.016).contains(&shape.loudest), "{shape:?}");
+            let over = shape.over.unwrap();
+            assert!((0.498..=0.5).contains(&over), "{shape:?}");
+            assert_eq!((shape.still_sounds, shape.all), (true, 1.0));
+        }
+        let (nothing, _) = shape(vec![[0.0005; 2]; 48_000], 512);
+        assert_eq!((nothing.over, nothing.still_sounds), (None, false));
+    }
+
+    #[test]
+    fn neither_end_of_a_whole_note_is_faded() {
+        for at in [0, 47_999] {
+            let mut sound = vec![[0.0; 2]; 48_000];
+            sound[at] = [0.9; 2];
+            let (shape, peak) = shape(sound, 512);
+            assert_eq!(shape.loudest, at as f64 / 48_000.0);
+            assert!(peak > -1.5, "{peak}");
+        }
     }
 
     fn tone(samples: usize) -> Vec<[f32; 2]> {
@@ -235,7 +379,7 @@ mod tests {
             pieces: vec![vec![]; 2],
         };
         let long_ago = Instant::now() - Duration::from_millis(5);
-        let went = all(&mut sound, false, long_ago, Duration::from_millis(1));
+        let went = all(&mut sound, WHOLE, long_ago, Duration::from_millis(1));
         assert_eq!(went.unwrap_err(), Stopped::Busy);
         assert_eq!(sound.done, 0);
     }

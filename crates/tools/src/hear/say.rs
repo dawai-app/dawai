@@ -1,4 +1,5 @@
 //! What was measured, in words. It never says whether that's good.
+use super::in_time::Shape;
 use crate::MOST;
 use crate::about::{counted, few};
 use measure::Numbers;
@@ -31,15 +32,7 @@ pub fn reply(
 ) -> String {
     let together = together(master, numbers);
     let by_itself = "Each track by itself, after its level:";
-    let silent = match not_loaded {
-        [] => String::new(),
-        [one] => format!("\n\nThe recording \"{one}\" isn't loaded, so it's silent here."),
-        some => {
-            let quoted: Vec<String> = some.iter().map(|name| format!("\"{name}\"")).collect();
-            let names = few(&quoted);
-            format!("\n\nThe recordings {names} aren't loaded, so they're silent here.")
-        }
-    };
+    let silent = missing(not_loaded);
     let whole = |shown: usize| {
         let (shown, rest) = all.split_at(shown);
         let mut text = format!("{first}\n{together}");
@@ -60,6 +53,72 @@ pub fn reply(
         shown -= 1;
     }
     whole(shown)
+}
+
+/// One note through one track.
+pub fn note(
+    first: &str,
+    master: &str,
+    track: &Track,
+    together_numbers: &Numbers,
+    shape: Option<String>,
+    not_loaded: &[String],
+) -> String {
+    let together = together(master, together_numbers);
+    let shape = shape.map_or(String::new(), |shape| format!("\n{shape}"));
+    let tracks = tracks(std::slice::from_ref(track));
+    let missing = missing(not_loaded);
+    format!("{first}\n{tracks}\n{together}{shape}{missing}\n\n{MEANS}")
+}
+
+/// Under this, its windows are longer than the sound is.
+const SHORT: f64 = 0.17; // seconds
+
+/// `It's loudest 8 ms in, and rings for 240 ms after the note ends.` Nothing if it's never heard. `ends` is when the note does.
+pub fn shape(shape: &Shape, ends: f64) -> Option<String> {
+    let over = shape.over?;
+    let loudest = long(shape.loudest);
+    let after = over - ends;
+    let mut line = if shape.still_sounds {
+        let most = long(shape.all - ends);
+        format!(
+            "It's loudest {loudest} in, and still rings {most} after the note ends, where this stops."
+        )
+    } else if after >= 0.001 {
+        let rings = long(after);
+        format!("It's loudest {loudest} in, and rings for {rings} after the note ends.")
+    } else if after > -0.001 {
+        format!("It's loudest {loudest} in, and over as the note ends.")
+    } else {
+        let over = long(over);
+        format!("It's loudest {loudest} in, and over after {over}, before the note ends.")
+    };
+    if over < SHORT {
+        line += " It's very short, so its brightness and balance are rough.";
+    }
+    Some(line)
+}
+
+/// `240 ms`, and from a second on `1.2 s`.
+fn long(seconds: f64) -> String {
+    let ms = (seconds * 1_000.0).round();
+    match ms < 1_000.0 {
+        true => format!("{ms} ms"),
+        false => format!("{} s", tenths(seconds)),
+    }
+}
+
+/// The recordings that dawai hasn't loaded, or nothing.
+fn missing(not_loaded: &[String]) -> String {
+    match not_loaded {
+        [] => String::new(),
+        [one] => format!("\n\nThe recording \"{one}\" isn't loaded, so it's silent here."),
+        some => {
+            let quoted: Vec<String> = some.iter().map(|name| format!("\"{name}\"")).collect();
+            let names = few(&quoted);
+            format!("\n\nThe recordings {names} aren't loaded, so they're silent here.")
+        }
+    }
 }
 
 /// `Together, as it leaves Master: loudness -14.2 LUFS, …`
@@ -296,6 +355,50 @@ mod tests {
         let said = reply(first, "Master", &DRUMS, &some, &two);
         let says = "\n\nThe recordings \"break\" and \"my kick\" aren't loaded, so they're silent here.\n\n";
         assert!(said.contains(says), "{said}");
+    }
+
+    #[test]
+    fn how_a_note_comes_and_goes() {
+        let says = |loudest, over: f64, still_sounds| {
+            let over = Some(over);
+            let all = 11.0;
+            let it = Shape {
+                loudest,
+                over,
+                still_sounds,
+                all,
+            };
+            shape(&it, 1.0).unwrap()
+        };
+        for (said, want) in [
+            (
+                says(0.008, 1.24, false),
+                "It's loudest 8 ms in, and rings for 240 ms after the note ends.",
+            ),
+            (
+                says(1.52, 3.04, false),
+                "It's loudest 1.5 s in, and rings for 2 s after the note ends.",
+            ),
+            (
+                says(0.0, 1.0, false),
+                "It's loudest 0 ms in, and over as the note ends.",
+            ),
+            (
+                says(0.002, 0.48, false),
+                "It's loudest 2 ms in, and over after 480 ms, before the note ends.",
+            ),
+            (
+                says(0.002, 0.12, false),
+                "It's loudest 2 ms in, and over after 120 ms, before the note ends. It's very short, so its brightness and balance are rough.",
+            ),
+            (
+                says(0.008, 11.0, true),
+                "It's loudest 8 ms in, and still rings 10 s after the note ends, where this stops.",
+            ),
+        ] {
+            assert_eq!(said, want);
+        }
+        assert_eq!(shape(&Shape::default(), 1.0), None);
     }
 
     #[test]

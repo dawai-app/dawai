@@ -182,3 +182,35 @@ fn two_who_ask_at_once_both_get_an_answer() {
     assert!(first.starts_with("Bars 1-2 of the song"));
     assert!(second.join().unwrap().starts_with("Bar 1 of the song"));
 }
+
+#[test]
+fn one_note_through_a_track_is_heard_as_its_played() {
+    let mut desk = Desk::new();
+    let note = |velocity| json!({"what": ["bass"], "note": format!("C2 1 v{velocity}")});
+    let loud = desk.hears(note(127));
+    assert!(loud.starts_with("C2 for 1 beat at v127, through Bass alone, after #"));
+    assert!(loud.contains("\nIt's loudest "), "{loud}");
+    // Alone it's the same after the limiter as before it.
+    let numbers = |line: &str| line.split_once(": loudness ").unwrap().1.to_string();
+    assert_eq!(
+        numbers(line(&loud, "Bass")),
+        numbers(line(&loud, "Together"))
+    );
+    let soft = desk.hears(note(40));
+    let peak = |said: &str| number(line(said, "Bass"), "peak ");
+    assert!(peak(&loud) > peak(&soft) + 6.0, "{loud} and {soft}");
+
+    // A second longer once it's let go.
+    let records = desk.song.stage().song().records();
+    let mut nodes = records.of(Kind::Node).map(|(id, _)| id);
+    let first = nodes.find(|id| records.value(*id, "is") == Some("notes".into()));
+    let name = format!("{}.release", first.unwrap());
+    drop(nodes);
+    desk.sets(&name, json!("2 s"));
+    let rings = desk.hears(note(127));
+    let line = rings
+        .lines()
+        .find(|line| line.starts_with("It's loudest"))
+        .unwrap();
+    assert!(line.contains(" s after the note ends."), "{line}");
+}

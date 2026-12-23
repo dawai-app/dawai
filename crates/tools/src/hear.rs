@@ -9,9 +9,10 @@
 use crate::about::{few, in_order, info, inside, shown_name};
 use crate::names::Names;
 use crate::{Call, Dawai, Later, Refusal};
-use asked::written;
-use measure::Numbers;
-use song::{Hold, Id, Kind, Records, Song, Value};
+use asked::{Asked, written};
+use in_time::{Cut, Heard, Stopped};
+use song::{Hold, Id, Kind, Records, Song, Value, note_name};
+use stage::Stage;
 use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
 use time::Ticks;
@@ -21,25 +22,37 @@ mod in_time;
 mod say;
 mod silence;
 
-/// Some bars of the timeline, with every edit in them, also those that wait to land.
+/// With every edit in it, also those that wait to land.
 #[derive(Clone, Debug, PartialEq)]
-pub struct ToHear {
-    pub from: Ticks,
-    pub to: Ticks,
-    /// Each of these is listened to by itself too, after its level.
-    pub tracks: Vec<Id>,
-    /// Only these are in the final mix. The others play too, so that a bass still ducks, but nobody hears them.
-    pub only_these: bool,
+pub enum ToHear {
+    /// Some of the timeline.
+    Bars {
+        from: Ticks,
+        to: Ticks,
+        /// Each of these is listened to by itself too, after its level.
+        tracks: Vec<Id>,
+        /// Only these are in the final mix. The others play too, so that a bass still ducks, but nobody hears them.
+        only_these: bool,
+    },
+    /// One note through one track, and nothing else, until it has rung out. The track is listened to by itself too.
+    Note {
+        track: Id,
+        pitch: i64,
+        velocity: i64,
+        long: Ticks,
+    },
 }
 
 /// What's rendered, a piece at a time.
 pub trait Sound {
     /// Samples a second.
     fn rate(&self) -> u32;
-    /// How many there will be.
+    /// How many there will be. That can become more while a note rings out.
     fn samples(&self) -> usize;
     /// The next piece: the final mix, and then each track that was asked for. They're equally long. Nothing once it's over.
     fn piece(&mut self) -> Option<&[Vec<[f32; 2]>]>;
+    /// Whether it was stopped while something could still be heard.
+    fn still_sounding(&self) -> bool;
     /// The pitch of every note each of those tracks plays in there.
     fn pitches(&self) -> Vec<Vec<i64>>;
 }
@@ -63,21 +76,27 @@ struct Track {
 
 pub fn hear(call: &mut Call) -> Result<Later, Refusal> {
     let called = Instant::now();
-    let stage = call.dawai.stage();
-    let song = stage.song();
-    let records = song.records();
+    let names = Names::new(call.dawai.stage().song().records());
+    match asked::read(&names, call.fields)? {
+        Asked::Bars(asked) => some_bars(call.dawai, asked, called),
+        Asked::Note(asked) => one_note(call.dawai, asked, called),
+    }
+}
+
+fn some_bars(dawai: &mut dyn Dawai, asked: asked::Bars, called: Instant) -> Result<Later, Refusal> {
+    let stage = dawai.stage();
+    let records = stage.song().records();
     let names = Names::new(records);
-    let asked = asked::read(&names, call.fields)?;
     let only_these = !asked.tracks.is_empty();
     let tracks = match only_these {
-        true => asked.tracks.clone(),
+        true => asked.tracks,
         false => {
             let mut all = in_order(records, Kind::Track);
             all.retain(|id| *id != Id::MAIN);
             all
         }
     };
-    let (from, to) = (asked.from, asked.to);
+    let (from, to, bars) = (asked.from, asked.to, asked.bars);
     let known: Vec<Track> = tracks
         .iter()
         .map(|&track| Track {
@@ -86,62 +105,131 @@ pub fn hear(call: &mut Call) -> Result<Later, Refusal> {
             goes_nowhere: records.goes_nowhere(track),
         })
         .collect();
-    let waiting = stage.waiting().into_iter().filter(|one| !one.is_cue);
-    let waiting = waiting.map(|one| one.number).collect();
     let heard: Vec<String> = match only_these {
         true => known.iter().map(|track| track.name.clone()).collect(),
         false => vec![],
     };
-    let first = first_line(song, asked.bars, &heard, waiting);
+    let first = first_line(stage, bars, &heard);
     let master = names.name(Id::MAIN);
-    let not_loaded = not_loaded(call.dawai, records, &tracks);
+    let not_loaded = not_loaded(dawai, records, &tracks);
     // Where each of the bars ends, in seconds after the first begins: for how many there's time for.
     let map = stage.time_map();
     let second = |at: Ticks| map.seconds(at).0;
-    let (one, last) = asked.bars;
+    let (one, last) = bars;
     let ends = (one..=last.min(one + MOST_BARS)).filter_map(|bar| {
         let end = names.bars().start_of(bar + 1)?;
         Some(second(end) - second(from))
     });
     let ends: Vec<f64> = ends.collect();
-    let is_start = from == Ticks(0);
-
-    let (tell, told) = channel();
-    let listens: Listens = Box::new(move |sound| {
-        let measured = match sound {
-            Ok(sound) => in_time::all(sound, is_start, called, MOST),
-            Err(why) => Err(in_time::Stopped::CantPlay(why)),
-        };
-        let _ = tell.send(measured); // whoever asked can be gone
-    });
-    let to_hear = ToHear {
+    let cut = Cut {
+        start: from != Ticks(0),
+        end: true,
+    };
+    let to_hear = ToHear::Bars {
         from,
         to,
         tracks,
         only_these,
     };
-    let asked_for = call.dawai.render(to_hear, listens);
-    asked_for.map_err(cant_play)?;
-    let bars = asked.bars;
+    let measured = measured(dawai, to_hear, cut, called)?;
     Ok(Box::new(move || {
+        let heard = measured(&|fits| too_long(bars, &ends, fits))?;
+        Ok(reply(&first, &master, known, &heard, &not_loaded))
+    }))
+}
+
+fn one_note(dawai: &mut dyn Dawai, asked: asked::Note, called: Instant) -> Result<Later, Refusal> {
+    let stage = dawai.stage();
+    let records = stage.song().records();
+    let names = Names::new(records);
+    let (track, note) = (asked.track, asked.note);
+    let name = names.name(track);
+    let beats = match names.bars().beats(note.length) {
+        one if one == "1" => "1 beat".into(),
+        more => format!("{more} beats"),
+    };
+    let pitch = note_name(note.pitch);
+    let velocity = note.velocity;
+    let mut first = format!("{pitch} for {beats} at v{velocity}, through {name} alone");
+    if let Some(newest) = newest(stage.song()) {
+        first += &format!(", after {newest}");
+    }
+    first += ".";
+    first += &waiting(stage);
+    let master = names.name(Id::MAIN);
+    let why_silent = silence::why(&names, track, (Ticks(0), note.length), 1);
+    let goes_nowhere = records.goes_nowhere(track);
+    let not_loaded = not_loaded(dawai, records, &[track]);
+    let ends = stage.time_map().seconds(note.length).0;
+    let to_hear = ToHear::Note {
+        track,
+        pitch: note.pitch,
+        velocity,
+        long: note.length,
+    };
+    // It begins in silence, and the render lets it fade. Cutting off the start would blunt a drum's hit.
+    let cut = Cut {
+        start: false,
+        end: false,
+    };
+    let measured = measured(dawai, to_hear, cut, called)?;
+    Ok(Box::new(move || {
+        let too_long = |_| {
+            let wrong = "That note would take too long";
+            Refusal::new(wrong, "Use a shorter one, such as \"C2 2 v100\"")
+        };
+        let heard = measured(&too_long)?;
+        let [together, alone] = &heard.numbers[..] else {
+            return Err(cant_play("a sound is missing".into()));
+        };
+        let track = say::Track {
+            name,
+            numbers: *alone,
+            why_silent,
+            notes: None,
+            goes_nowhere,
+        };
+        let shape = say::shape(&heard.last, ends);
+        Ok(say::note(
+            &first,
+            &master,
+            &track,
+            together,
+            shape,
+            &not_loaded,
+        ))
+    }))
+}
+
+/// Waits for what's measured. It's told what to say if it would take too long, given how many seconds of it there's time for.
+type Waits = Box<dyn FnOnce(&dyn Fn(f64) -> Refusal) -> Result<Heard, Refusal> + Send>;
+
+fn measured(
+    dawai: &mut dyn Dawai,
+    what: ToHear,
+    cut: Cut,
+    called: Instant,
+) -> Result<Waits, Refusal> {
+    let (tell, told) = channel();
+    let listens: Listens = Box::new(move |sound| {
+        let measured = match sound {
+            Ok(sound) => in_time::all(sound, cut, called, MOST),
+            Err(why) => Err(Stopped::CantPlay(why)),
+        };
+        let _ = tell.send(measured); // whoever asked can be gone
+    });
+    dawai.render(what, listens).map_err(cant_play)?;
+    Ok(Box::new(move |too_long| {
         let left = GIVES_UP.saturating_sub(called.elapsed());
         let measured = told.recv_timeout(left).map_err(|gone| match gone {
             RecvTimeoutError::Timeout => busy(),
             RecvTimeoutError::Disconnected => cant_play("there was a fault in dawai".into()),
         })?;
-        let (numbers, pitches) = measured.map_err(|stopped| match stopped {
-            in_time::Stopped::Busy => busy(),
-            in_time::Stopped::CantPlay(why) => cant_play(why),
-            in_time::Stopped::TooLong(fits) => too_long(bars, &ends, fits),
-        })?;
-        Ok(reply(
-            &first,
-            &master,
-            known,
-            &numbers,
-            &pitches,
-            &not_loaded,
-        ))
+        measured.map_err(|stopped| match stopped {
+            Stopped::Busy => busy(),
+            Stopped::CantPlay(why) => cant_play(why),
+            Stopped::TooLong(fits) => too_long(fits),
+        })
     }))
 }
 
@@ -225,12 +313,7 @@ fn not_loaded(dawai: &dyn Dawai, records: &Records, tracks: &[Id]) -> Vec<String
 }
 
 /// `Bars 17-24 of the song after #417. #415 and #417 haven't landed yet, and are in it.`
-fn first_line(
-    song: &Song,
-    (first, last): (i64, i64),
-    only: &[String],
-    mut waiting: Vec<u64>,
-) -> String {
+fn first_line(stage: &Stage, (first, last): (i64, i64), only: &[String]) -> String {
     let bars = match first == last {
         true => format!("Bar {first}"),
         false => format!("Bars {first}-{last}"),
@@ -239,35 +322,44 @@ fn first_line(
         [] => "the song".into(),
         some => few(some),
     };
-    let last = song.since(0).next_back();
-    let after = last.map_or(String::new(), |change| format!(" after #{}", change.number));
+    let after = newest(stage.song()).map_or(String::new(), |newest| format!(" after {newest}"));
     let mut line = format!("{bars} of {of}{after}.");
     if !only.is_empty() {
         line += " The other tracks played too, unheard.";
     }
+    line + &waiting(stage)
+}
+
+/// The song's last change, such as `#417`.
+fn newest(song: &Song) -> Option<String> {
+    let newest = song.since(0).next_back()?;
+    Some(format!("#{}", newest.number))
+}
+
+/// ` #417 hasn't landed yet, and is in it.`, or nothing.
+fn waiting(stage: &Stage) -> String {
+    let waiting = stage.waiting().into_iter().filter(|one| !one.is_cue);
+    let mut waiting: Vec<u64> = waiting.map(|one| one.number).collect();
     waiting.sort_unstable();
     let numbers: Vec<String> = waiting.iter().map(|number| format!("#{number}")).collect();
     match &numbers[..] {
-        [] => {}
-        [one] => line += &format!(" {one} hasn't landed yet, and is in it."),
-        some => line += &format!(" {} haven't landed yet, and are in it.", few(some)),
+        [] => String::new(),
+        [one] => format!(" {one} hasn't landed yet, and is in it."),
+        some => format!(" {} haven't landed yet, and are in it.", few(some)),
     }
-    line
 }
 
-/// `numbers` has the final mix first, and then each track.
 fn reply(
     first: &str,
     master: &str,
     known: Vec<Track>,
-    numbers: &[Numbers],
-    pitches: &[Vec<i64>],
+    heard: &Heard,
     not_loaded: &[String],
 ) -> String {
-    let [together, each @ ..] = numbers else {
+    let [together, each @ ..] = &heard.numbers[..] else {
         return first.into();
     };
-    let tracks = known.into_iter().zip(each).zip(pitches);
+    let tracks = known.into_iter().zip(each).zip(&heard.pitches);
     let tracks: Vec<say::Track> = tracks
         .map(|((track, numbers), pitches)| {
             let range = pitches.iter().min().zip(pitches.iter().max());

@@ -50,6 +50,9 @@ impl Sound for Tone {
         self.left -= 500;
         Some(&self.pieces)
     }
+    fn still_sounding(&self) -> bool {
+        false
+    }
     fn pitches(&self) -> Vec<Vec<i64>> {
         self.pitches.clone()
     }
@@ -151,10 +154,18 @@ fn the_whole_mix_and_every_track() {
     assert!(lines[6].starts_with("Reverb: loudness ") && lines[6].ends_with(", 1 note C4"));
     assert_eq!(lines[7..], ["", say::MEANS]);
 
-    let asked = dawai.was_asked.unwrap();
     let bar = |n: i64| Ticks::from_quarters(4.0 * (n - 1) as f64);
-    assert_eq!((asked.from, asked.to), (bar(2), bar(4)));
-    assert_eq!((asked.tracks.len(), asked.only_these), (3, false));
+    let Some(ToHear::Bars {
+        from,
+        to,
+        tracks,
+        only_these,
+    }) = dawai.was_asked
+    else {
+        panic!("it's bars");
+    };
+    assert_eq!((from, to), (bar(2), bar(4)));
+    assert_eq!((tracks.len(), only_these), (3, false));
 }
 
 #[test]
@@ -168,9 +179,48 @@ fn some_tracks_are_heard_by_themselves() {
     );
     assert!(said.starts_with(&first), "{said}");
     assert!(said.find("\nPads: ") < said.find("\nBass: ") && !said.contains("Reverb: "));
-    let asked = dawai.was_asked.unwrap();
-    assert!(asked.only_these);
-    assert_eq!(asked.tracks[1], dawai.song.bass);
+    let Some(ToHear::Bars {
+        tracks, only_these, ..
+    }) = dawai.was_asked
+    else {
+        panic!("it's bars");
+    };
+    assert!(only_these);
+    assert_eq!(tracks[1], dawai.song.bass);
+}
+
+#[test]
+fn one_note_alone_through_a_track() {
+    let mut dawai = pretend();
+    dawai.plays = Ok(vec![vec![36]]);
+    let fields = json!({"what": ["bass"], "note": "C2 .5 v90"});
+    let said = hears(&mut dawai, fields.clone()).unwrap();
+    let lines: Vec<&str> = said.lines().collect();
+    let after = last(&dawai);
+    let first = format!("C2 for 0.5 beats at v90, through Bass alone, after #{after}.");
+    assert_eq!(lines[0], first);
+    assert!(lines[1].starts_with("Bass: loudness ") && lines[1].contains(", peak -6 dB, "));
+    assert!(lines[2].starts_with("Together, as it leaves Master: loudness "));
+    // Half a second of sound, and the note takes a quarter of one.
+    assert!(
+        lines[3].starts_with("It's loudest ") && lines[3].ends_with(" after the note ends."),
+        "{said}"
+    );
+    assert_eq!(lines[4..], ["", say::MEANS]);
+    let note = ToHear::Note {
+        track: dawai.song.bass,
+        pitch: 36,
+        velocity: 90,
+        long: Ticks::from_quarters(0.5),
+    };
+    assert_eq!(dawai.was_asked, Some(note));
+
+    dawai.silent = vec![0, 1];
+    let said = hears(&mut dawai, fields).unwrap();
+    let lines: Vec<&str> = said.lines().collect();
+    assert!(lines[1].starts_with("Bass: silent, and it isn't clear why."));
+    assert_eq!(lines[2], "Together, as it leaves Master: silent");
+    assert_eq!(lines[3..], ["", say::MEANS]);
 }
 
 #[test]
