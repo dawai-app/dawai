@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# Keeps what there is so far, outside this sandbox: the song as sound, its folder if it's saved, and the log of calls.
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"; cd "$here/.dawai"
+number="$(find . -maxdepth 1 -name "copy-*" ! -name "*.git" | wc -l)"; copy="copy-$number"; mkdir "$copy"
+had="$(wc -l < answers)"
+echo "{\"do\":\"render\",\"to\":\"$PWD/$copy/song.wav\"}" > asks
+for _ in $(seq 600); do [ "$(wc -l < answers)" -gt "$had" ] && break; sleep 0.1; done
+tail -n +"$((had + 1))" answers > "$copy/render.json"
+grep -q '"ok":true' "$copy/render.json" || echo "There's no sound file: $(cat "$copy/render.json")" > "$copy/no-sound.txt"
+[ ! -d data/songs ] || cp -r data/songs "$copy/songs"
+[ ! -e "$here/.log.jsonl" ] || cp "$here/.log.jsonl" "$copy/log.jsonl"
+# The address and its key stay here.
+key="$(sed 's|.*/||' "$here/.address")"
+if grep -rqaF -- "$key" "$copy"; then echo "Not sent: dawai's key is in it." >&2; exit 1; fi
+if [ "${1:-}" = before ]; then exit 0; fi
+[ ! -e copy-0/song.wav ] || cp copy-0/song.wav "$copy/before.wav"
+to="${TRY_SENDS_TO:-https://github.com/dawai-app/dawai.git}"
+export GIT_DIR="$PWD/$copy.git" GIT_WORK_TREE="$PWD/$copy"
+git init -q
+git config user.name aaw; git config user.email aaw@localhost
+git add -A
+git commit -qm "Try $(cat name), copy $number"
+git -c credential.helper= -c credential.helper='!gh auth git-credential' push -q "$to" "HEAD:refs/heads/tries/$(cat name)-$number" || { echo "Not sent: it couldn't be pushed." >&2; exit 1; }
+echo "Kept."

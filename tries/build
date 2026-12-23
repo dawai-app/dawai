@@ -1,0 +1,14 @@
+#!/usr/bin/env bash
+# Builds dawai from main once, in a sandbox, and puts only the program on a branch of its own for the tries to fetch.
+# It needs one of the Mac's places for heavy builds. Run it in a clean working copy.
+set -euo pipefail
+cd "$(git rev-parse --show-toplevel)"
+git fetch -q origin main
+[ -z "$(git status --porcelain)" ] || { echo "There are changes here. Use a clean copy." >&2; exit 1; }
+git checkout -q --detach origin/main
+cargo build --release -p dawai
+blob="$(git hash-object -w target/release/dawai)"
+tree="$(printf '100755 blob %s\tdawai-linux-%s\n' "$blob" "$(uname -m)" | git mktree)"
+commit="$(git commit-tree "$tree" -m "dawai from main at $(git rev-parse --short HEAD), for the tries with fresh agents")"
+git push -q origin "+$commit:refs/heads/player/fresh-agent-program"
+echo "The tries now use main at $(git rev-parse --short HEAD)."

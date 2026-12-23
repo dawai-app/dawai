@@ -1,0 +1,61 @@
+#!/usr/bin/env python3
+"""A pretend dawai, only to try the scripts beside it. It starts, renders and answers MCP as they expect dawai to, and has
+no song. PRETEND=stream makes it answer in a stream of events."""
+import json, os, sys, threading, wave
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+KEY = "pretend-key-1234"
+
+
+class Agents(BaseHTTPRequestHandler):
+    def log_message(self, *_): pass
+
+    def do_POST(self):
+        asked = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        if self.path != "/mcp/" + KEY:
+            return self.reply(410, "text/plain", f"No such address: {self.path}")
+        method, more = asked["method"], asked.get("params", {})
+        if method != "initialize" and self.headers.get("Mcp-Session-Id") != "s1":
+            return self.reply(400, "text/plain", "No session")
+        if "id" not in asked:
+            return self.reply(202, "text/plain", "")
+        if method == "initialize":
+            result = {"protocolVersion": more["protocolVersion"], "capabilities": {"tools": {}}, "instructions": "Pretend introduction.\nStart with `look`."}
+        elif method == "tools/list":
+            tool = lambda name: {"name": name, "description": f"Pretend {name}.", "inputSchema": {"type": "object", "properties": {"me": {"type": "string"}}}}
+            result = {"tools": [tool("edit")]} if more.get("cursor") else {"tools": [tool("look")], "nextCursor": "2"}
+        elif more["name"] == "look":
+            result = {"content": [{"type": "text", "text": f"You are Juniper. ♭ “ok”\n{json.dumps(more['arguments'], ensure_ascii=False)}"}]}
+        elif more["name"] == "leak":
+            result = {"content": [{"type": "text", "text": f"The key is {KEY}"}]}
+        elif more["name"] == "edit":
+            result = {"isError": True, "content": [{"type": "text", "text": "There's no \"x\". Use \"set\". Nothing was changed."}]}
+        else:
+            return self.answer({"id": asked["id"], "error": {"code": -32602, "message": "Unknown tool"}})
+        self.answer({"id": asked["id"], "result": result})
+
+    def answer(self, what):
+        text = json.dumps({"jsonrpc": "2.0", **what})
+        if os.environ.get("PRETEND") == "stream":
+            other = json.dumps({"jsonrpc": "2.0", "method": "notifications/message", "params": {}})
+            return self.reply(200, "text/event-stream", f": hello\r\ndata: {other}\r\n\r\nevent: message\r\ndata: {text}\r\n\r\n")
+        self.reply(200, "application/json", text)
+
+    def reply(self, status, kind, text):
+        body = text.encode()
+        self.send_response(status)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Mcp-Session-Id", "s1")
+        self.end_headers()
+        self.wfile.write(body)
+
+
+server = ThreadingHTTPServer(("127.0.0.1", 0), Agents)
+threading.Thread(target=server.serve_forever, daemon=True).start()
+port = server.server_address[1]
+print(json.dumps({"ready": True, "agents_port": port, "agents": f"http://127.0.0.1:{port}/mcp/{KEY}"}).replace(": true", ":true"), flush=True)
+for line in sys.stdin:
+    with wave.open(json.loads(line)["to"], "wb") as out:
+        out.setnchannels(2); out.setsampwidth(2); out.setframerate(48000); out.writeframes(bytes(4800))
+    print('{"ok":true}', flush=True)
