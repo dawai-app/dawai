@@ -47,6 +47,8 @@ F=[('held','an answered request stays laid over','link/held.ts','this.#asked = t
 ('dawai','the hand goes on after a refusal, and it is still said','link/dawai.ts','if (group && o.group === group) this.#follow(o, p);',''),
 ('dawai','Cmd Z does not wait for the list','link/dawai.ts','before.length || this.#plain.length','before.length'),
 ('dawai','play in a blink is dropped','link/dawai.ts','!this.#ready && this.#known.state !== "on"','!this.#ready'),
+('dawai','of two jumps in a blink the older one counts','link/dawai.ts','      before.plain = { is, ask: 0, ...more } as Ask;\n',''),
+('dawai','a jump that waited is lost in a break','link/dawai.ts','      this.#plain.push(next);\n    }\n','    }\n'),
 ('dawai','names stay with another version','link/dawai.ts','music: undefined, people: [],','music: undefined,'),
 ('dawai','undone again gets a line of its own','link/dawai.ts','undoes.has(h.redone ?? h.change.edit) || undoes.has(h.change.edit)','undoes.has(h.change.edit)'),
 ('act','undoing a redone change again','link/act.ts','h.redone ?? h.change.edit','h.change.edit'),
