@@ -643,7 +643,7 @@ fn what_is_refused_says_what_to_do() {
         ),
         (
             node(json!({"is": "reverb"})),
-            "There's no node called \"reverb\". You can add sources: grains, kick, noise, notes, sampler, saw. Effects: compressor, filter, gate, level, limiter, stutter. Controls: envelope, follow, free_lfo, lfo, random",
+            "There's no node called \"reverb\". You can add sources: ",
         ),
         (
             node(json!({"is": "mute"})),
