@@ -15,7 +15,7 @@ use window::Window;
 const RATE: f64 = 48_000.0;
 /// At its tempo of 126.
 const BAR: usize = (4.0 * 60.0 / 126.0 * RATE) as usize;
-/// Bar 25, where every track plays but the held chord. That one is there from bar 33, where the kick isn't.
+/// Bar 25, where every track plays but the pad. That one is there from bar 33, where the kick isn't.
 const ALL_PLAY: i32 = 25;
 const QUIET: i32 = 33;
 
@@ -134,6 +134,36 @@ fn every_node_we_add_has_a_cable_going_out() {
     assert!(looked > 40, "only {looked}");
 }
 
+/// How many settings each knob moves, so that none loses one on the way: a part of a knob is hard to hear missing.
+#[test]
+fn each_knob_moves_as_many_settings_as_it_should() {
+    let song = new();
+    let moved = macros(&song).into_iter().map(|(id, name)| {
+        let cables = song.records().of(Kind::Cable);
+        let its = cables.filter(|(_, cable)| cable.get("from").and_then(Value::id) == Some(id));
+        (name, its.count())
+    });
+    // Energy opens a filter and Pump ducks in Bass, Chord, Echo and Pad. Air is in both hats twice and in the clap twice.
+    let right = [("Energy", 4), ("Air", 6), ("Pump", 4)].map(|(name, n)| (name.to_string(), n));
+    assert_eq!(moved.collect::<Vec<_>>(), right);
+}
+
+/// Every drum is drawn by its name.
+#[test]
+fn every_drum_has_a_row() {
+    let song = new();
+    let rows = song.records().of(Kind::Entry).map(|(_, row)| {
+        let name = row.get("set.name").and_then(Value::text).unwrap();
+        (row.get("set.note").and_then(Value::whole).unwrap(), name)
+    });
+    let mut rows: Vec<_> = rows.collect();
+    rows.sort();
+    assert_eq!(
+        rows,
+        [(36, "Kick"), (39, "Clap"), (42, "Hat"), (46, "Open hat")]
+    );
+}
+
 /// It's made again for each new person, and is the same song each time.
 #[test]
 fn its_the_same_every_time() {
@@ -245,9 +275,7 @@ fn every_knob_and_every_track_makes_a_difference_all_of_it() {
             ways.push((format!("without {name}"), Step::set(mute, "set.mute", true)));
         }
     }
-    let (quiet, all): (Vec<_>, _) = ways
-        .into_iter()
-        .partition(|(what, _)| what.contains("Held"));
+    let (quiet, all): (Vec<_>, _) = ways.into_iter().partition(|(what, _)| what.contains("Pad"));
     assert_eq!((all.len(), quiet.len()), (12, 1));
     are_heard(&song, &all, ALL_PLAY, 4);
     are_heard(&song, &quiet, QUIET, 4);
