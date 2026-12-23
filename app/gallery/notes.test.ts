@@ -221,3 +221,99 @@ test("below Clips, the clip that's open lights up only when it's the one that's 
   assert.equal(await column(page, 2.8), rest, "stopped");
   assert.deepEqual(faults, []);
 });
+
+/** One track with a small clip at the start, nothing for a long while, and then a larger one. `rows`: a drum track. */
+async function withGap(id: "bass" | "perc") {
+  const { page, faults } = await gallery.open("view=Song"), section = page.locator(".song-track.open"), notes = section.locator(".notes");
+  await page.evaluate((id) => (window as unknown as { agent: (f: (s: Song) => Partial<Song>) => void }).agent((s) => ({ tracks: s.tracks.map((t) => {
+    if (t.id !== id) return t;
+    const hit = (at: number, pitch: number) => ({ at, pitch, long: 1, loud: 1 }), on = (i: number) => t.rows?.[i]?.note ?? 60 + i;
+    const small = { name: "Small", beats: 4, notes: [hit(0, on(0))] }, large = { name: "Large", beats: 4, notes: [hit(0, on(0)), hit(1, on(1)), hit(2, t.rows ? 1 : 100)] }; // on a drum track 1 is on no row
+    return { ...t, clips: [], launched: undefined, placed: [{ clip: small, from: 0, beats: 16 }, { clip: large, from: 160, beats: 16 }] };
+  }) })), id);
+  await page.evaluate(() => (window as unknown as { seek: (to: number) => void }).seek(0));
+  await page.getByRole("button", { name: { bass: "Bass", perc: "Perc" }[id], exact: true }).click();
+  const at = async (words: string, x: number) => { await section.locator(".timeline").hover(); await page.mouse.wheel(x, 0); await section.getByRole("group", { name: new RegExp(`^${words}, `) }).waitFor(); await settled(page); };
+  /** Where the next track is, and how high the notes and each drum's name are. */
+  const layout = () => page.evaluate(() => { const open = document.querySelector(".song-track.open")!, all = [open.nextElementSibling!, open.querySelector(".notes")!, open.querySelector(".strip-rows div div")].map((e) => e?.getBoundingClientRect()); return [all[0]!.top, all[1]!.height, all[2]?.height]; });
+  const clip = (which: "Small" | "Large", notes: number[]) => page.evaluate(({ id, which, notes }) => (window as unknown as { agent: (f: (s: Song) => Partial<Song>) => void }).agent((s) => ({ tracks: s.tracks.map((t) => (t.id !== id ? t : { ...t, placed: t.placed.map((p) => (p.clip.name !== which ? p : { ...p, clip: { ...p.clip, notes: notes.map((pitch, i) => ({ at: i, pitch, long: 1, loud: 1 })) } })) })) })), { id, which, notes });
+  return { page, faults, section, notes, at, layout, clip };
+}
+
+for (const id of ["bass", "perc"] as const) test(`an open track keeps its height wherever it's scrolled to, and whatever an agent changes (${id})`, async () => {
+  const { page, faults, section, notes, at, layout, clip } = await withGap(id);
+  await section.getByRole("group", { name: /^Small, / }).waitFor();
+  await settled(page);
+  const was = await layout();
+  assert.deepEqual(was.slice(1), id === "perc" ? [176, 44] : [216, undefined], "as the largest needs: three drums and the rest");
+  await at("No clip", 1200);
+  assert.deepEqual(await layout(), was);
+  await at("Large", 3000);
+  assert.deepEqual(await layout(), was);
+  await clip("Large", [60]); // on a drum track only on no row, and then on all
+  await settled(page);
+  assert.deepEqual(await layout(), was);
+  await page.evaluate((id) => (window as unknown as { agent: (f: (s: Song) => Partial<Song>) => void }).agent((s) => ({ tracks: s.tracks.map((t) => (t.id === id ? { ...t, placed: t.placed.slice(0, 1) } : t)) })), id); // the largest goes
+  await notes.getByText("No clip here.").waitFor();
+  await settled(page);
+  assert.deepEqual(await layout(), was);
+  await at("Small", -5000);
+  assert.deepEqual(await layout(), was);
+  assert.deepEqual(faults, []);
+});
+
+test("a drum clip gets notes on no row while its track is open: the rows share the height there is", async () => {
+  const { page, layout, clip, section } = await withGap("perc"), name = page.locator(".song-track.open .track-name");
+  await clip("Large", [60]);
+  await clip("Small", [60]);
+  await page.evaluate(() => (window as unknown as { agent: (f: (s: Song) => Partial<Song>) => void }).agent((s) => ({ tracks: s.tracks.map((t) => (t.id !== "perc" ? t : { ...t, placed: t.placed.map((p) => ({ ...p, clip: { ...p.clip, notes: p.clip.notes.map((n) => ({ ...n, pitch: t.rows![0]!.note })) } })) })) })));
+  await settled(page);
+  const words = await name.innerText(), again = page.getByRole("button", { name: words, exact: true });
+  await name.click();
+  await section.waitFor({ state: "detached" });
+  await again.click();
+  await settled(page);
+  const was = await layout();
+  assert.deepEqual(was.slice(1), [132, 44], "opened again, it's as three drums need");
+  await clip("Small", [1]);
+  await section.getByText("Other notes").waitFor();
+  await settled(page);
+  assert.deepEqual(await layout(), [was[0], 132, 33]);
+});
+
+test("where there's no clip: only the keys or the names, and up and down moves the page", async () => {
+  for (const id of ["bass", "perc"] as const) {
+    const { page, notes, at } = await withGap(id), first = await top(page);
+    await at("No clip", 1200);
+    await notes.getByText("No clip here.", { exact: true }).waitFor();
+    const drawn = (what: string) => notes.locator(what).evaluateAll((all) => all.some((e) => (e as HTMLCanvasElement).getContext("2d")!.getImageData(0, 0, (e as HTMLCanvasElement).width, (e as HTMLCanvasElement).height).data.some((v) => v)));
+    assert.equal(await drawn(".area canvas"), false);
+    if (id === "perc") assert.match(await notes.locator(".strip-rows").innerText(), /Clap\s+Tom\s+Shaker/); else assert.equal(await drawn(".strip-rows canvas"), true);
+    await notes.locator(".area").hover();
+    await page.mouse.wheel(0, 40);
+    await page.waitForFunction(() => document.querySelector(".song")!.scrollTop > 0);
+    assert.equal(await top(page), first, "the keys stay");
+    await gallery.done(page);
+  }
+});
+
+test("an agent gives an open track its first sound: it grows once, and what's in sight below stays there", async () => {
+  const { page } = await gallery.open("view=Song"), high = () => page.locator(".song-track.open .lane", { has: page.locator(".rows, .inside") }).first().evaluate((e) => e.getBoundingClientRect().height);
+  const set = (noNotes: boolean) => page.evaluate((noNotes) => (window as unknown as { agent: (f: (s: Song) => Partial<Song>) => void }).agent((s) => ({ tracks: s.tracks.map((t) => (t.id === "bass" ? { ...t, noNotes } : t)) })), noNotes);
+  await set(true);
+  await page.getByRole("button", { name: "Bass", exact: true }).click();
+  await page.getByText("This track has nothing that plays notes.").waitFor();
+  assert.equal(await high(), 72);
+  // Scrolled to where the track's notes are above what's in sight.
+  await page.locator(".song").evaluate((e) => { const below = document.querySelector(".song-track.open")!.nextElementSibling!; e.scrollTop += below.getBoundingClientRect().top - e.getBoundingClientRect().top - 60; });
+  await settled(page);
+  const below = () => page.locator(".song-track.open").evaluate((e) => e.nextElementSibling!.getBoundingClientRect().top), was = await below();
+  assert.ok(await page.locator(".song").evaluate((e) => e.scrollTop) > 0);
+  await set(false);
+  await page.locator(".song-track.open .notes").waitFor({ state: "attached" });
+  await settled(page);
+  assert.ok(Math.abs(await below() - was) <= 1, `${was} ${await below()}`);
+  await set(true); // it doesn't shrink again
+  await page.getByText("This track has nothing that plays notes.").waitFor({ state: "attached" });
+  assert.equal(await high(), 216);
+});
