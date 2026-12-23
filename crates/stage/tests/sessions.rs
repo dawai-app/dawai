@@ -4,6 +4,7 @@
 //!
 //! 10 in the quick check, 28 in the full one and 50,000 in the deep one. `STAGE_SESSIONS=100000` for more of them,
 //! `STAGE_SEED=123` to start from one that failed.
+use common::both::Both;
 use common::moments::{Course, clips, is_silent, time_map};
 use common::{Plain, check, files_for, made_on, plain, replay};
 use song::random::{Dice, allowed, proposed};
@@ -48,8 +49,8 @@ fn once_everything_has_landed_the_sound_is_the_song() {
 #[test]
 #[ignore = "checks/full/stage-random-sessions runs it"]
 fn many_sessions_go_right_and_try_everything() {
-    // Two edits that each need the other are rare. 26 has them.
-    let total = run(FOUND.into_iter().chain(seeds(15)).chain([26]));
+    // Two edits that each need the other are rare. 47 has them.
+    let total = run(FOUND.into_iter().chain(seeds(15)).chain([47]));
     for what in [
         "a person's brought forward 1",
         "a person's brought forward more",
@@ -67,8 +68,12 @@ fn many_sessions_go_right_and_try_everything() {
         "a cue landed",
         "ten minutes went by",
         "refused: gone by",
+        "landed with the list unfinished",
     ] {
-        assert!(total.contains_key(what), "no session had: {what}");
+        assert!(
+            total.get(what).is_some_and(|n| *n > 0),
+            "no session had: {what}"
+        );
     }
 }
 
@@ -122,7 +127,7 @@ struct Known {
 struct Session {
     known: RefCell<Option<Rc<Known>>>,
     dice: Dice,
-    stage: Stage,
+    stage: Both,
     start: Records,
     people: Vec<Who>,
     played: i64,
@@ -155,7 +160,7 @@ impl Session {
             // Seeds one apart would otherwise share most of their numbers.
             dice: Dice::new(seed.wrapping_mul(0xd1342543de82ef95)),
             start: song.records().clone(),
-            stage: Stage::new(song, RATE),
+            stage: Both::new(Stage::new(song, RATE), seed, !FOUND.contains(&seed)),
             people: ["person", "agent 1", "agent 2"].map(Who::new).to_vec(),
             played: 0,
             landed: BTreeSet::new(),
@@ -831,19 +836,26 @@ impl Session {
         let waiting = self.stage.waiting();
         let files = waiting.iter().flat_map(|w| w.loading.clone());
         let files: Vec<_> = files.collect();
-        let Some(file) = self.dice.pick(files) else {
+        let Some(file) = self.dice.pick(files.clone()) else {
             return;
         };
-        self.loaded.insert(file.to_string());
+        // One of them, or now and then all at once.
+        let files: BTreeSet<_> = match self.stage.all_at_once() {
+            true => files.into_iter().collect(),
+            false => [file].into(),
+        };
+        self.loaded
+            .extend(files.iter().map(|file| file.to_string()));
         let course = self.course();
         let sound = self.stage.sound().clone();
-        let landed = self.stage.loaded(&file);
+        let names: Vec<&str> = files.iter().map(|file| &**file).collect();
+        let landed = self.stage.loaded(&names);
         // An agent's that only waited for this doesn't land partway through a bar, unless a person's needs it.
         let mine = |w: &&Waiting| w.held && w.who != self.people[0];
         let mine = waiting
             .iter()
             .filter(mine)
-            .filter(|w| w.loading == [file.clone()]);
+            .filter(|w| !w.loading.is_empty() && w.loading.iter().all(|f| files.contains(f)));
         let news = self.stage.clone().take_news();
         let forward = |n: &News| matches!(n.what, Told::CameForward { .. });
         for line in mine.filter(|w| w.asked != When::Now && self.stage.is_playing()) {
@@ -980,7 +992,15 @@ impl Session {
         for number in first.edits.iter().chain(&first.cues) {
             let line = listed.iter().find(|w| w.number == *number).unwrap();
             let on_time = line.lands.is_none_or(|at| at == first.at);
-            assert!(on_time || told.contains(number), "{line:?}");
+            // One that had to wait for this moment isn't told so, but then it really couldn't land at its own.
+            let had_to_wait = || {
+                let gone_by = line.lands.is_some_and(|at| at.running < first.at.running);
+                gone_by && !line.is_cue && !self.is_ready(&self.landed, &[*number].into())
+            };
+            assert!(
+                on_time || told.contains(number) || had_to_wait(),
+                "{line:?}"
+            );
         }
         let due = listed.iter().filter(|w| w.lands == Some(first.at));
         assert!(due.count() > 0 || !told.is_empty());
@@ -1061,7 +1081,7 @@ impl Session {
         self.stage.play();
         while let Some(file) = self.stage.waiting().iter().find_map(|w| w.loading.first()) {
             self.loaded.insert(file.to_string());
-            let landed = self.stage.loaded(file);
+            let landed = self.stage.loaded(&[file]);
             self.landed_now(landed.as_ref(), counts);
         }
         let mut turns = 0;
@@ -1079,6 +1099,16 @@ impl Session {
             self.all_landed(&landed, &mut Counts::new());
         }
         assert_eq!(self.stage.waiting(), [], "stuck");
+        self.stage.is_the_same();
+        for (what, n) in [
+            (
+                "asked for something with the list unfinished",
+                self.stage.interrupted,
+            ),
+            ("landed with the list unfinished", self.stage.landed_halfway),
+        ] {
+            *counts.entry(what.into()).or_default() += n;
+        }
         assert!(self.stage.sound() == self.stage.song().records());
         let edits = self.stage.song().since(0).map(|c| c.number);
         let all: BTreeSet<u64> = self.landed.union(&self.gone).copied().collect();

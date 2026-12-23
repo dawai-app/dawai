@@ -21,8 +21,8 @@ kbd { font: inherit; font-size: var(--text-small); color: var(--dim); margin-lef
 .button:hover { background: var(--lifted); }
 .button:active { background: var(--line); }
 .button.small { min-height: var(--size-small); padding: 0 8px; font-size: var(--text-small); }
-.button.quiet { background: none; color: var(--dim); }
-.button.quiet:hover { background: var(--lifted); color: var(--ink); }
+.button.quiet { background: none; color: var(--ink); } /* bright, or it would look like one that's off */
+.button.quiet:not(:disabled, [data-cannot]):hover { background: var(--lifted); }
 .button.main { min-height: 36px; padding: 0 18px; font-size: var(--text-name); font-weight: var(--weight-strong); }
 .button.main, .button[aria-pressed="true"] { background: var(--ink); color: var(--dark); }
 .button.main kbd, .button[aria-pressed="true"] kbd { color: inherit; }
@@ -30,11 +30,11 @@ kbd { font: inherit; font-size: var(--text-small); color: var(--dim); margin-lef
 .button.mute[aria-pressed="true"] { background: none; color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); }
 .button.stop.waiting { outline: 1.5px dashed var(--ink); outline-offset: -1.5px; }
 .button.stop.waiting:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
-.button.stop.stopped { background: none; color: var(--dim); box-shadow: inset 0 0 0 1px var(--line); cursor: default; }
+.button.stop.stopped { background: none; color: var(--dim); cursor: default; }
 .button .dot { width: 9px; height: 9px; border-radius: 9px; margin-right: 7px; background: var(--alarm); }
 .button.alarm[aria-pressed="true"] { background: var(--alarm); }
 .button.alarm[aria-pressed="true"] .dot { background: var(--dark); }
-.button:disabled { background: none; color: var(--dim); box-shadow: inset 0 0 0 1px var(--line); cursor: default; }
+.button:disabled, .button[data-cannot] { background: none; color: var(--dim); cursor: default; } /* only words: an outline looks like a button that works */
 .buttons { display: flex; flex-wrap: wrap; gap: 6px; }
 
 .choices { display: inline-flex; padding: 2px; background: var(--well); border-radius: 5px; }
@@ -75,13 +75,13 @@ input[type="search"]::-webkit-search-cancel-button { filter: invert(1); }
 .heading .count { margin-left: 7px; font-weight: var(--weight-normal); }
 
 .popover { white-space: normal; position: absolute; inset: auto; position-area: block-end span-inline-end; position-try-fallbacks: flip-block, flip-inline, flip-block flip-inline; margin: 6px 0; width: max-content; max-width: 300px; padding: 14px 16px; border: 0; border-radius: 6px; background: var(--raised); color: var(--ink); box-shadow: 0 0 0 1px var(--line), 0 12px 32px #000a; }
-.popover .button:not([aria-pressed="true"], .main), .popover .menu select { background-color: var(--lifted); }
+.popover .button:not([aria-pressed="true"], .main, :disabled, [data-cannot]), .popover .menu select { background-color: var(--lifted); }
 .popover.actions { padding: 5px; min-width: 190px; max-height: min(420px, 80vh); overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .popover.at-pointer { position: fixed; position-area: none; margin: 0; }
 .actions .group { display: block; font-weight: var(--weight-strong); padding: 6px 9px 2px; font-size: var(--text-small); color: var(--dim); }
 .actions button { display: grid; grid-template-columns: 16px 1fr auto; align-items: center; width: 100%; min-height: 26px; padding: 0 9px 0 5px; background: none; text-align: left; }
 .actions button:hover, .actions button:focus-visible { background: var(--lifted); outline-offset: -2px; }
-.actions button:disabled { color: var(--dim); background: none; cursor: default; }
+.actions button:disabled, .actions button[data-cannot] { color: var(--dim); background: none; cursor: default; }
 .actions kbd { margin-left: 18px; }
 
 /* A part of the window that can be read but not used, with `off` from controls/basic.tsx: buttons are only words, handles are grey. */

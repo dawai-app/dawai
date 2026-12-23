@@ -33,7 +33,7 @@ use std::time::{Duration, Instant};
 
 mod disk;
 mod read;
-mod text;
+pub mod text;
 mod write;
 
 #[doc(hidden)]

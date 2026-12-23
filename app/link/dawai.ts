@@ -1,0 +1,445 @@
+// This window's connection to dawai: takes in what it says, sends what the person asks for, and finds its way back when the
+// connection breaks. messages.ts says what goes over it. It knows no React and no browser, so tests can be dawai.
+import { TICKS_PER_QUARTER } from "../time/map.ts";
+import { Held, needs, renamed } from "./held.ts";
+import { VERSION, type Answer, type Ask, type AskName, type Asks, type Droppable, type Fault, type FromDawai, type Hello, type HelloAgain, type MadeUp, type NodeInfo, type Next, type Place, type Playback, type Refused, type Saving, type Someone, type Step, type Waiting, type Whole } from "./messages.ts";
+import type { Edit, Id } from "./records.ts";
+import { Shown, type Music } from "./shown.ts";
+
+/** One of the two connections, and what it calls. Where dawai listens and its secret are new each time it starts, so both are
+ *  looked up for each try. */
+export interface Line { send: (text: string) => void; close: () => void }
+export interface Hears { opened: (secret: string) => void; heard: (text: string) => void; closed: () => void }
+export interface Connect { all: (to: Hears) => Line; place: (to: Hears) => Line }
+/** So a test can say what time it is. `later` gives back what calls it off. Both are in milliseconds. */
+export interface Clock { now: () => number; later: (run: () => void, after: number) => () => void }
+const REAL: Clock = { now: () => performance.now(), later: (run, after) => { const t = setTimeout(run, after); return () => clearTimeout(t); } };
+
+/** `opening`: it hasn't had a song yet. `other`: dawai is another version, and nothing here works with it. `stopped`: it said
+ *  so itself. `away`: it has been gone for so long that it probably has. `fault`: it's there, but its song has stopped for good. */
+export type State = "opening" | "on" | "lost" | "away" | "stopped" | "fault" | "other";
+/** Where agents connect, and the part of it that nobody should see. */
+export interface Address { address: string; key: string; isNew?: boolean }
+/** What became of a request. `not made`: the connection broke before it got there. `unknown`: it broke, and nobody can say.
+ *  `along`: how many later ones went with it, because they were about something new in it. */
+export type Outcome = { is: "done"; address?: Address } | { is: "nothing" } | { is: "refused"; why: Refused; along: number } | { is: "not made" } | { is: "unknown" } | { is: "went along" } | { is: "gone" };
+/** `redone`: the change that brought it back. To undo it again is to undo that one. `together`: the words for its whole group. */
+export interface Happened { change: Edit; together?: string; undone?: { by: number; who: string }; redone?: number }
+
+/** All that's known, but for where the song is. It's another object whenever something in it changes, and only then. */
+export interface Known {
+  state: State;
+  music?: Music;
+  nodes: readonly NodeInfo[];
+  you: string;
+  there: boolean; // something that is dawai answered the last time it was tried
+  takes: ReadonlySet<string>;
+  people: readonly Someone[];
+  waiting: readonly Waiting[];
+  playback: Playback;
+  saving: Saving;
+  next: Next;
+  happened: readonly Happened[]; // since this window opened, newest first
+  last?: Edit; // the newest change
+  fault?: Pick<Fault, "wrong" | "fix">;
+  restarted: number; // how many times dawai was found to have started again, without this window having said that it stopped
+}
+
+const BLINK = 500, RETRY = 250, SLOWEST = 2000, GIVE_UP = 10_000, TRY = 5000; // milliseconds. TRY: until the whole song is here
+const CATCH_UP = 300, JUMP = 0.25; // milliseconds, and seconds: further off than that, the place jumps
+const KEPT = 200; // of what happened
+
+/** Something asked for that has no answer yet. `ask` is its number once it's sent. `letGo`: when the hand that does it lets go. */
+interface Pending { key: number; ask?: number; steps?: Step[]; mine?: "undo" | "redo"; group?: string; letGo?: Promise<void>; plain?: Ask; done: (what: Outcome) => void; until: Promise<Outcome> }
+
+const addressIn = ({ address, key, new_key }: Answer): Address | undefined => (address && key ? { address, key, ...(new_key && { isNew: true }) } : undefined);
+
+export class Dawai {
+  readonly #connect: Connect;
+  readonly #clock: Clock;
+  readonly #watching = new Set<() => void>();
+  #held = new Held();
+  #shown: Shown | undefined;
+  #known: Known;
+  #line: Line | undefined;
+  #places: Line | undefined;
+  #hello: Hello | undefined;
+  #greeted = false; // dawai has said hello on this connection
+  #ready = false; // it has the whole song from this connection
+  #stopping = false;
+  #answered = 0; // the last answer it got
+  #asks = 0;
+  #keys = 0;
+  #pending: Pending[] = []; // edits, in order
+  #plain: Pending[] = []; // the rest: they don't wait for edits
+  #under = new Set<Pending>(); // refused, but still shown, because a hand is on it
+  #jump: { at: number; made: Pending } | undefined; // the newest place asked for, while an earlier one has no answer
+  #retry = RETRY;
+  #broken = false; // since the connection broke, until the whole song is here again
+  readonly #cancel = new Set<() => void>(); // what's to happen later
+  #from: { place: Place; since: number; off: number } = { place: { at: 0, running: 0 }, since: 0, off: 0 };
+
+  constructor(connect: Connect, clock = REAL) {
+    this.#connect = connect;
+    this.#clock = clock;
+    this.#known = { state: "opening", nodes: [], you: "", there: false, takes: new Set(), people: [], waiting: [], playback: { playing: false, turn: 0, place: { at: 0, running: 0 }, unheard: false }, saving: { saving: "never" }, next: {}, happened: [], restarted: 0 };
+    this.#open();
+  }
+
+  /** Calls `look` whenever `known` is another one, until what it returns is called. */
+  watch = (look: () => void) => { this.#watching.add(look); return () => { this.#watching.delete(look); }; };
+  known = () => this.#known;
+  /** The records as this window shows them, to look things up in. */
+  get song(): Pick<Held, "get" | "is" | "naming"> { return this.#held; }
+
+  /** Where the song is heard now, in quarter notes. Paused, it's exactly the same number every time. */
+  beat = () => this.#place().at;
+  /** How much has been played in all, which is what things that wait to land go by. */
+  running = () => this.#place().running;
+
+  /** Does all of it or none. With a `group`, only the newest of its edits is sent while one of them has no answer. What becomes
+   *  of an edit in a group is what becomes of the newest. Refused, it stays as it is until `letGo`: nothing moves under a hand. */
+  edit(steps: Step[], group?: string, letGo?: Promise<void>): Promise<Outcome> {
+    const last = this.#pending.at(-1);
+    if (group && last && last.ask === undefined && last.steps && last.group === group) {
+      last.steps = steps;
+      last.letGo = letGo;
+      this.#held.ask(last.key, steps);
+      this.#tell({});
+      return last.until;
+    }
+    const p = this.#add(this.#pending, { steps, group, letGo });
+    this.#held.ask(p.key, steps);
+    for (const o of this.#under) if (group && o.group === group) this.#follow(o, p);
+    this.#tell({});
+    this.#send();
+    return p.until;
+  }
+
+  /** The person's own last change, or their last undo. It waits until dawai has answered everything before it. */
+  back(which: "undo" | "redo"): Promise<Outcome> {
+    const p = this.#add(this.#pending, { mine: which });
+    this.#send();
+    return p.until;
+  }
+
+  /** The rest: at once, whatever else is waiting for an answer. */
+  ask<A extends Exclude<AskName, "edit">>(is: A, more: Asks[A]): Promise<Outcome> {
+    if (!this.#ready && this.#known.state !== "on") return Promise.resolve({ is: "not made" });
+    const before = is === "jump" && this.#plain.find((p) => p.plain!.is === "jump");
+    if (before && before.ask === undefined) { // not sent yet, so the newer place takes its place
+      before.plain = { is, ask: 0, ...more } as Ask;
+      return before.until;
+    }
+    if (before) {
+      const made = this.#jump?.made ?? this.#add([], {});
+      this.#jump = { at: (more as Asks["jump"]).at, made };
+      return made.until;
+    }
+    const p = this.#add(this.#plain, { plain: { is, ask: 0, ...more } as Ask });
+    if (this.#ready) this.#put(p, { ...p.plain!, ask: ++this.#asks }); // otherwise when it's back, if that's soon
+    return p.until;
+  }
+
+  /** The window is closing. The music goes on. */
+  close() {
+    this.#calm();
+    const [a, b] = [this.#line, this.#places];
+    this.#line = this.#places = undefined;
+    a?.close();
+    b?.close();
+  }
+
+  // Sending.
+
+  #add(to: Pending[], what: Partial<Pending>) {
+    let done!: Pending["done"];
+    const until = new Promise<Outcome>((r) => { done = r; }), p: Pending = { ...what, key: ++this.#keys, done, until };
+    to.push(p);
+    return p;
+  }
+  #put(p: Pending, ask: Ask) {
+    p.ask = ask.ask;
+    if (ask.is !== "edit") p.plain = ask;
+    this.#line!.send(JSON.stringify(ask));
+  }
+
+  /** In the order they were made: one that has to wait holds up those after it, which may be about the same thing. */
+  #send() {
+    if (!this.#ready) return;
+    for (const p of [...this.#pending]) {
+      if (p.ask !== undefined) continue;
+      const before = this.#pending.slice(0, this.#pending.indexOf(p));
+      if (p.steps) {
+        if (needs(p.steps).size || (p.group && before.some((o) => o.group === p.group))) return;
+        this.#put(p, { is: "edit", ask: ++this.#asks, steps: p.steps, ...(p.group && { group: p.group }) });
+      } else {
+        if (before.length || this.#plain.length) return;
+        const number = this.#known.next[p.mine!];
+        if (number === undefined) this.#finish(p, { is: "nothing" });
+        else this.#put(p, { is: "undo", ask: ++this.#asks, number });
+      }
+    }
+  }
+
+  #finish(p: Pending, what: Outcome) {
+    this.#pending = this.#pending.filter((o) => o !== p);
+    this.#plain = this.#plain.filter((o) => o !== p);
+    p.done(what);
+  }
+
+  /** Takes one of a group out: from now on, what becomes of it is what becomes of a newer one. */
+  #follow(p: Pending, newer: Pending) {
+    this.#pending = this.#pending.filter((o) => o !== p);
+    this.#under.delete(p);
+    this.#held.drop(p.key);
+    void newer.until.then(p.done);
+  }
+  #refuse(p: Pending, what: Outcome) {
+    this.#under.delete(p);
+    this.#held.drop(p.key);
+    this.#finish(p, what);
+  }
+
+  /** An answer: what was asked is in the song by now, or was refused. The song itself has been told already. */
+  #settle(ask: number, refused?: Refused, ids: Record<MadeUp, Id> = {}, address?: Address) {
+    this.#answered = ask;
+    const p = [...this.#pending, ...this.#plain].find((o) => o.ask === ask);
+    if (!p) return;
+    if (!refused) {
+      if (Object.keys(ids).length) for (const o of this.#pending) if (o !== p && o.steps) o.steps = o.steps.map((s) => renamed(s, ids));
+      this.#finish(p, { is: "done", ...(address && { address }) });
+    } else {
+      // What was still to be sent about its new things can't be done either.
+      const lost = new Set(made(p.steps)), along: Pending[] = [];
+      for (const o of this.#pending) if (o !== p && o.steps && [...needs(o.steps)].some((id) => lost.has(id))) { along.push(o); made(o.steps).forEach((id) => lost.add(id)); }
+      this.#held.drop(...along.map((o) => o.key));
+      const what: Outcome = { is: "refused", why: refused, along: along.length }, newer = p.group && this.#pending.find((o) => o !== p && o.group === p.group && !along.includes(o));
+      if (newer) this.#follow(p, newer);
+      else if (p.letGo) {
+        this.#pending = this.#pending.filter((o) => o !== p);
+        this.#under.add(p);
+        void p.letGo.then(() => { if (this.#under.has(p)) { this.#refuse(p, what); this.#tell({}); } });
+      } else this.#refuse(p, what);
+      along.forEach((o) => this.#finish(o, { is: "went along" }));
+    }
+    if (p.plain?.is === "jump" && this.#jump) {
+      const { at, made: next } = this.#jump;
+      this.#jump = undefined;
+      this.#plain.push(next);
+      this.#put(next, { is: "jump", ask: ++this.#asks, at });
+    }
+  }
+  #keyOf = (ask: number) => this.#pending.find((p) => p.ask === ask)?.key ?? -1;
+
+  // Connecting.
+
+  #open() {
+    this.#ready = this.#greeted = false;
+    let over = false;
+    const closed = () => {
+      if (over) return;
+      over = true;
+      if (this.#line === line) this.#closed();
+    };
+    const line = this.#connect.all({
+      opened: (secret) => {
+        line.send(JSON.stringify({ is: "hello", version: VERSION, secret, ...(this.#hello && { back: { run: this.#hello.run, window: this.#hello.window, answered: this.#answered } }) }));
+      },
+      heard: (text) => { if (!over && this.#line === line) this.#hear(JSON.parse(text) as FromDawai); },
+      closed,
+    });
+    this.#line = line;
+    // It may be something else that listens there now, and says nothing.
+    this.#later(TRY, () => { if (this.#line === line && !this.#ready) { closed(); line.close(); } });
+  }
+
+  #closed() {
+    this.#line = undefined;
+    this.#ready = false;
+    this.#places?.close();
+    this.#places = undefined;
+    if (this.#known.there !== this.#greeted) this.#tell({ there: this.#greeted });
+    if (this.#stopping) {
+      this.#stopping = false;
+      if (this.#known.state !== "opening") { this.#broken = true; this.#tell({ state: "stopped" }); } // before its first song a window has nothing to say about it
+    }
+    if (!this.#broken) {
+      this.#broken = true;
+      this.#later(BLINK, () => this.#lost());
+      this.#later(GIVE_UP, () => { if (this.#known.state === "lost") this.#tell({ state: "away" }); });
+    }
+    this.#later(this.#retry, () => this.#open());
+    this.#retry = Math.min(SLOWEST, this.#retry * 2);
+  }
+  /** What was never sent isn't sent later either: by then the person has seen that nothing can be changed. */
+  #lost() {
+    const all = [...this.#pending, ...this.#plain, ...(this.#jump ? [this.#jump.made] : [])].filter((p) => p.ask === undefined);
+    this.#jump = undefined;
+    this.#held.drop(...all.map((p) => p.key));
+    if (this.#known.state === "on") this.#tell({ state: "lost" });
+    for (const p of all) {
+      const same = p.group && this.#pending.find((o) => o.ask !== undefined && o.group === p.group); // the rest of a drag has one end with what was sent of it
+      if (!same) { this.#finish(p, { is: "not made" }); continue; }
+      this.#pending = this.#pending.filter((o) => o !== p);
+      void same.until.then(p.done);
+    }
+  }
+  #later(after: number, run: () => void) {
+    const off = this.#clock.later(() => { this.#cancel.delete(off); run(); }, after);
+    this.#cancel.add(off);
+  }
+  #calm() { this.#cancel.forEach((off) => off()); this.#cancel.clear(); }
+
+  #hear(m: FromDawai) {
+    switch (m.is) {
+      case "hello": return m.version === VERSION ? this.#greet(m) : this.#other();
+      case "no": // with this version it's only the secret, from before dawai started again
+        if (m.version !== VERSION) return this.#other();
+        return this.#line!.close();
+      case "nodes":
+        if (this.#shown && JSON.stringify(m.nodes) === JSON.stringify(this.#known.nodes)) return; // so nothing is drawn again
+        this.#shown = new Shown(this.#held, m.nodes);
+        return this.#tell({ nodes: m.nodes });
+      case "whole": return this.#whole(m);
+      case "change": {
+        const { change, answer, together } = m;
+        this.#held.change(change, answer && { ask: this.#keyOf(answer.ask), ids: answer.ids });
+        if (answer) this.#settle(answer.ask, undefined, answer.ids);
+        this.#tell({ last: change, happened: listed(this.#known.happened, change, together) });
+        return this.#send();
+      }
+      case "people": return this.#tell({ people: m.people });
+      case "waiting": return this.#tell({ waiting: m.waiting });
+      case "playback": this.#at(m.playback.place, m.playback.playing && this.#known.playback.playing && m.playback.turn === this.#known.playback.turn); return this.#tell({ playback: m.playback });
+      case "saving": return this.#tell({ saving: m.saving });
+      case "next": return this.#tell({ next: m.next });
+      case "answer":
+        this.#held.drop(this.#keyOf(m.ask)); // it was already as asked
+        this.#settle(m.ask, undefined, m.ids, addressIn(m));
+        this.#tell({});
+        return this.#send();
+      case "refused": this.#settle(m.ask, m); this.#tell({}); return this.#send();
+      case "fault": return this.#fault(m);
+      case "stopping": this.#stopping = true; return;
+      default: return; // from a newer dawai, and nothing this window needs
+    }
+  }
+
+  #other() {
+    this.#nothing("other");
+    this.close();
+  }
+  /** It stays connected, to hear when dawai has started again. */
+  #fault({ wrong, fix }: Fault) {
+    this.#broken = false;
+    this.#retry = RETRY;
+    this.#places?.close();
+    this.#places = undefined;
+    this.#nothing("fault", { wrong, fix });
+  }
+  /** There's no song to show, and nothing can be asked. */
+  #nothing(state: State, fault?: Known["fault"]) {
+    this.#calm();
+    this.#ready = false;
+    const all = [...this.#pending, ...this.#plain, ...this.#under, ...(this.#jump ? [this.#jump.made] : [])];
+    this.#jump = undefined;
+    this.#under.clear();
+    this.#held.drop(...all.map((p) => p.key));
+    this.#tell({ state, fault, music: undefined, people: [], waiting: [], happened: [], last: undefined });
+    all.forEach((p) => this.#finish(p, { is: "gone" }));
+  }
+
+  /** It knows this window, or it's all new. */
+  #greet(m: Hello) {
+    this.#greeted = true;
+    const was = this.#hello, again = was && was.run !== m.run;
+    this.#hello = m;
+    const all = [...this.#pending, ...this.#plain, ...(this.#jump ? [this.#jump.made] : [])], sent = all.filter((p) => p.ask !== undefined);
+    const over = again ? all.map((p) => [p, { is: "gone" }] as const)
+      : m.back ? sent.filter((p) => p.ask! > m.back!.until).map((p) => [p, { is: "not made" }] as const)
+      : was ? sent.map((p) => [p, { is: "unknown" }] as const) : [];
+    this.#held.drop(...over.map(([p]) => p.key));
+    over.forEach(([p, what]) => this.#finish(p, what));
+    if (again) this.#jump = undefined;
+    if (this.#jump && !this.#plain.some((p) => p.plain!.is === "jump")) { // the one it waited for never got there
+      const { at, made: next } = this.#jump;
+      this.#jump = undefined;
+      next.plain = { is: "jump", ask: 0, at };
+      this.#plain.push(next);
+    }
+    // What was to come after one that's gone now may be about its new things, and never can be sent.
+    for (const p of [...this.#pending]) if (p.steps && p.ask === undefined && [...needs(p.steps)].some((id) => !this.#pending.some((o) => made(o.steps).includes(id)))) { this.#held.drop(p.key); this.#finish(p, { is: "went along" }); }
+    if (!was || again || !m.back) { this.#answered = 0; this.#asks = again ? 0 : this.#asks; }
+    this.#tell({ there: true, you: m.you, takes: new Set(m.takes), ...(again && { restarted: this.#known.restarted + Number(this.#known.state !== "stopped" && this.#known.state !== "fault"), happened: [], last: undefined }) });
+  }
+
+  #whole(m: Whole) {
+    this.#held.whole(m.song, m.answers.map((a) => ({ ask: this.#keyOf(a.ask), ids: "ids" in a ? a.ids : undefined })));
+    for (const a of m.answers) this.#settle(a.ask, a.is === "refused" ? a : undefined, "ids" in a ? a.ids : undefined, a.is === "answer" ? addressIn(a) : undefined);
+    this.#calm();
+    this.#broken = false;
+    this.#retry = RETRY;
+    this.#ready = true;
+    this.#at(m.playback.place);
+    this.#tell({ state: "on", fault: undefined, people: m.people, waiting: m.waiting, playback: m.playback, saving: m.saving, next: m.next });
+    if (!this.#places) this.#watchPlace();
+    for (const p of this.#plain) if (p.ask === undefined) this.#put(p, { ...p.plain!, ask: ++this.#asks });
+    this.#send();
+  }
+
+  #watchPlace() {
+    const line = this.#connect.place({
+      opened: (secret) => line.send(JSON.stringify({ is: "hello", version: VERSION, secret, window: this.#hello!.window } satisfies HelloAgain)),
+      heard: (text) => {
+        const m = JSON.parse(text) as Droppable, { playing, turn } = this.#known.playback;
+        if (this.#places === line && m.is === "place" && playing && m.turn === turn) this.#at(m.place, true);
+      },
+      closed: () => {
+        if (this.#places !== line) return;
+        this.#places = undefined;
+        this.#later(SLOWEST, () => { if (this.#ready && !this.#places) this.#watchPlace(); }); // meanwhile the place goes on by itself
+      },
+    });
+    this.#places = line;
+  }
+
+  // Where the song is.
+
+  #at(place: Place, on = false) {
+    const now = this.#clock.now(), time = this.#known.music?.time;
+    let off = 0;
+    if (on && time) {
+      const was = this.#place().at, apart = Math.abs(time.seconds(was * TICKS_PER_QUARTER) - time.seconds(place.at * TICKS_PER_QUARTER));
+      if (apart < JUMP) off = was - place.at; // it slides there, so the playhead never jerks
+    }
+    this.#from = { place, since: now, off };
+  }
+
+  #place(): Place {
+    const { place, since, off } = this.#from, { playback, music } = this.#known;
+    if (!playback.playing || !music) return place;
+    const gone = this.#clock.now() - since, { time } = music;
+    const at = time.ticksAtSeconds(time.seconds(place.at * TICKS_PER_QUARTER) + gone / 1000) / TICKS_PER_QUARTER + off * Math.max(0, 1 - gone / CATCH_UP);
+    return { at, running: place.running + at - place.at };
+  }
+
+  #tell(what: Partial<Known>) {
+    const music = "music" in what ? undefined : this.#shown && this.#known.state !== "other" && (this.#ready || this.#known.music) ? this.#shown.music(new Set((what.waiting ?? this.#known.waiting).flatMap((w) => w.makes ?? []))) : undefined, now = { ...this.#known, ...what, music };
+    if (music && this.#known.music && music.time !== this.#known.music.time) this.#from = { place: this.#place(), since: this.#clock.now(), off: 0 }; // from here on it goes by the new tempo
+    if ((Object.keys(now) as (keyof Known)[]).every((k) => now[k] === this.#known[k])) return;
+    this.#known = now;
+    this.#watching.forEach((look) => look());
+  }
+}
+
+const made = (steps: readonly Step[] = []) => steps.flatMap((s) => ("make" in s ? [s.make.id] : []));
+
+/** One line for each change, and one for a whole group. An undo isn't a line of its own: it marks what it undid. */
+function listed(all: readonly Happened[], change: Edit, together?: string): Happened[] {
+  const undoes = new Set(change.undoes), here = (h: Happened) => undoes.has(h.redone ?? h.change.edit) || undoes.has(h.change.edit), again = (h: Happened) => !!h.undone && undoes.has(h.undone.by);
+  const line = (h: Happened): Happened => ({ change: h.change, ...(h.together && { together: h.together }) });
+  if (all.some((h) => here(h) || again(h))) return all.map((h) => (again(h) ? { ...line(h), redone: change.edit } : here(h) ? { ...line(h), undone: { by: change.edit, who: change.who } } : h));
+  const { group } = change;
+  return [line({ change, together }), ...all.filter((h) => !group || h.change.group?.first !== group.first || h.change.who !== change.who)].slice(0, KEPT);
+}

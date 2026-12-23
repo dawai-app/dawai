@@ -10,12 +10,14 @@ use time::*;
 struct Opened {
     device: Pretend,
     counts: Arc<Counts>,
-    keeper: Keeper<Pretend, Make>,
+    keeper: Song,
 }
 
-const LOUD: Out = Out::Aloud {
+const LOUD: Out = Out {
     db: 0.0,
     rises: Duration::ZERO,
+    eases: Duration::ZERO,
+    muted: false,
 };
 const A: Device = Device {
     id: 1,
@@ -27,13 +29,7 @@ fn opened(out: Out, rate: u32) -> Opened {
     device.world().settles = true;
     let counts = Arc::new(Counts::default());
     let start = Start::at(Ticks(960));
-    let mut keeper = Keeper::new(
-        device.clone(),
-        Box::new(make) as Make,
-        start,
-        out,
-        counts.clone(),
-    );
+    let mut keeper = Song::new(device.clone(), make, start, out, counts.clone());
     keeper.look();
     Opened {
         device,
@@ -72,7 +68,8 @@ fn the_song_begins_whole_after_a_quarter_of_a_second_that_was_even() {
             (beat(&sound[..2]) - 1.0).abs() < 0.0015,
             "it lost its start"
         );
-        assert!(sound[1].abs() < 0.007, "its fade-in had begun before it");
+        // It has faded in during the silence, so the first beat is as loud as it's meant to be.
+        assert_eq!(sound[1], RIGHT);
     }
 }
 
@@ -92,16 +89,7 @@ fn the_song_is_exact_after_the_silence() {
         while heard.len() < 2_000 {
             heard.extend(it.device.ask(samples, 2).chunks(2).map(|x| [x[0], x[1]]));
         }
-        // By then it's at its full level. Before that, each sample still says which beat it's on.
-        assert!(
-            heard[300..] == song[300..heard.len()],
-            "{samples} at a time"
-        );
-        for i in 0..300 {
-            let apart = beat(&heard[i]) - beat(&song[i]);
-            // From one sample to the next it's 0.00004.
-            assert!(apart.abs() < 0.00001, "{samples} at a time, sample {i}");
-        }
+        assert!(heard[..] == song[..heard.len()], "{samples} at a time");
     }
 }
 
@@ -109,9 +97,9 @@ fn the_song_is_exact_after_the_silence() {
 fn its_nodes_have_run_before_the_song_begins() {
     let device = Pretend::with(1, 48_000);
     device.world().settles = true;
-    let make: Make = Box::new(|rate| Ready::new(song(STOPS), rate));
+    let make = |rate| Ready::new(song(STOPS), rate);
     let counts = Arc::new(Counts::default());
-    let mut keeper = Keeper::new(device.clone(), make, Start::at(Ticks(0)), LOUD, counts);
+    let mut keeper = Song::new(device.clone(), make, Start::at(Ticks(0)), LOUD, counts);
     keeper.look();
     assert!(device.ask(128, 2).iter().all(|x| *x == 0.0));
     assert_eq!(keeper.look(), State::Starting(A));
@@ -249,7 +237,7 @@ fn stopping_while_it_settles_is_silent_at_once() {
 
 #[test]
 fn waiting_reserves_no_memory() {
-    let it = opened(Out::Muted, 48_000);
+    let it = opened(Out::MUTED, 48_000);
     for _ in 0..200 {
         it.device.ask(128, 2);
     }

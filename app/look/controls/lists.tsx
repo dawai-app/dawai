@@ -1,4 +1,4 @@
-import { Children, cloneElement, isValidElement, useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { Children, cloneElement, isValidElement, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactElement, type ReactNode } from "react";
 import { Who, type Person } from "../who.tsx";
 import { useArrows } from "./arrows.ts";
 import { Button, Heading } from "./basic.tsx";
@@ -52,7 +52,7 @@ export function LiveList({ heading, count, action, label, empty, gone, children 
   );
 }
 
-export interface Action { name: string; label?: string; onPress: () => void; disabled?: boolean; main?: boolean } // `main`: the bright one
+export interface Action { name: string; label?: string; onPress: () => void; disabled?: boolean; cannot?: string; main?: boolean } // `main`: the bright one
 
 /** One thing someone did, will do or keeps running, or one sound to pick. Two lines: who, when and buttons, then what. */
 export function Row({ id, who, title, what, when, actions = [], past, flat, details, refusal, children }: {
@@ -69,7 +69,7 @@ export function Row({ id, who, title, what, when, actions = [], past, flat, deta
   children?: ReactNode; // a second line of buttons
 }) {
   const [open, setOpen] = useState(false);
-  const press = (a: Action, i: number) => <Button key={i} small kind="quiet" label={a.label} disabled={a.disabled} onPress={a.onPress}>{a.name}</Button>;
+  const press = (a: Action, i: number) => <Button key={i} small kind="quiet" label={a.label} disabled={a.disabled} cannot={a.cannot} onPress={a.onPress}>{a.name}</Button>;
   return (
     <li id={id} className={"line" + (past ? " past" : "") + (flat ? " flat" : "") + (open ? " opened" : "")} data-item tabIndex={-1}
       onKeyDown={(e) => { if (details && e.key === "Enter" && e.target === e.currentTarget) setOpen(!open); }}
@@ -144,12 +144,21 @@ export function Refusal({ text, causes = [], actions = [], onClose }: RefusalPro
   );
 }
 
-export interface NoticeProps { children: ReactNode; actions?: Action[] }
+export interface NoticeProps { children: ReactNode; actions?: Action[]; onPress?: () => void } // `onPress`: anywhere but on its buttons. Whoever gives it lets Escape do the same
+
+/** The rest of a press that has done its work: what's under it isn't clicked too, and the keyboard stays where it is. */
+const only = (press: ReactPointerEvent) => {
+  press.preventDefault();
+  const stop = (e: Event) => { e.preventDefault(); e.stopPropagation(); }, over = () => setTimeout(() => { removeEventListener("click", stop, true); removeEventListener("pointerup", over, true); removeEventListener("pointercancel", over, true); }); // the click comes right after it's let go
+  addEventListener("click", stop, true);
+  addEventListener("pointerup", over, true);
+  addEventListener("pointercancel", over, true);
+};
 
 /** A short message at the bottom of the window, with room for one or two buttons. */
-export function Notice({ children, actions = [] }: NoticeProps) {
+export function Notice({ children, actions = [], onPress }: NoticeProps) {
   return (
-    <div className="notice" role="status">
+    <div className="notice" role="status" data-key={onPress && "Escape"} onPointerDown={onPress && ((e) => { if (!(e.target as Element).closest("button")) { only(e); onPress(); } })}>
       <span>{children}</span>
       {actions.map((a) => <button key={a.name} type="button" aria-label={a.label} onClick={a.onPress}>{a.name}</button>)}
     </div>
@@ -160,7 +169,9 @@ export interface Message { id: string; text: string; actions?: Action[]; stays?:
 
 /** Where notices go: bottom middle. Give it all there are, oldest first, and take one away when `onGone` names it, or when
  *  it's over. The newest takes the place of the others. It goes after 10 seconds, but not while it's pointed at or has the
- *  keyboard, and never takes the keyboard's place. Those that stay do, with the newest under them. */
+ *  keyboard, and never takes the keyboard's place. Pressed, it goes at once, so it's never in the way of what's under it.
+ *  So does it with Escape, when nothing else uses that: a field, a menu, a panel, a drag or a mode.
+ *  Those that stay do, with the newest under them. */
 export function Notices({ messages, onGone }: { messages: Message[]; onGone: (id: string) => void }) {
   const [busy, setBusy] = useState(false), gone = useRef(onGone), place = useRef<HTMLDivElement>(null), before = useRef<HTMLElement | null>(null); // what had the keyboard before
   gone.current = onGone;
@@ -172,6 +183,16 @@ export function Notices({ messages, onGone }: { messages: Message[]; onGone: (id
     const t = setTimeout(() => gone.current(newest.id), 10_000);
     return () => clearTimeout(t);
   }, [newest?.id, busy]);
+  useEffect(() => {
+    if (!newest) return;
+    const press = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.defaultPrevented || (e.target as Element).matches?.("input, textarea, select, [contenteditable=true]") || document.querySelector(":popover-open, dialog:modal, .pickbar")) return;
+      e.preventDefault();
+      gone.current(newest.id);
+    };
+    addEventListener("keydown", press);
+    return () => removeEventListener("keydown", press);
+  }, [newest?.id]);
   useEffect(() => { // the keyboard was on a button that's gone
     if (before.current && document.activeElement === document.body) {
       before.current.focus();
@@ -183,18 +204,18 @@ export function Notices({ messages, onGone }: { messages: Message[]; onGone: (id
     <div ref={place} className="notices" aria-live="polite" onPointerEnter={() => setBusy(true)} onPointerLeave={() => setBusy(inside())}
       onFocus={(e) => { if (!place.current?.contains(e.relatedTarget)) before.current = e.relatedTarget as HTMLElement | null; setBusy(true); }}
       onBlur={(e) => { const was = e.target; setTimeout(() => { setBusy(inside()); if (was.isConnected && !place.current?.contains(document.activeElement)) before.current = null; }); }}>
-      {shown.map((m) => <Notice key={m.id} actions={[...(m.actions ?? []), ...(m.stays ? [{ name: "Close", onPress: () => onGone(m.id) }] : [])]}>{m.text}</Notice>)}
+      {shown.map((m) => <Notice key={m.id} onPress={m.stays ? undefined : () => onGone(m.id)} actions={[...(m.actions ?? []), ...(m.stays ? [{ name: "Close", onPress: () => onGone(m.id) }] : [])]}>{m.text}</Notice>)}
     </div>
   );
 }
 
 /** A panel with nothing in it yet, still loading, or that failed. Says what to do next. `wide`: all on one line, for a low place. */
-export function Blank({ title, children, action, failed, wide }: { title: string; children?: ReactNode; action?: Action | Action[]; failed?: boolean; wide?: boolean }) {
+export function Blank({ title, children, action, failed, aloud = failed, wide }: { title: string; children?: ReactNode; action?: Action | Action[]; failed?: boolean; aloud?: boolean; wide?: boolean }) {
   return (
-    <div className={"blank" + (failed ? " failed" : "") + (wide ? " wide" : "")} role={failed ? "alert" : undefined}>
+    <div className={"blank" + (failed ? " failed" : "") + (wide ? " wide" : "")} role={aloud ? "alert" : undefined}>
       <h3>{title}</h3>
       {children && <div className="dim">{children}</div>}
-      {action && <span className="buttons">{[action].flat().map((a) => <Button key={a.name} kind={a.main ? "main" : "plain"} onPress={a.onPress}>{a.name}</Button>)}</span>}
+      {action && <span className="buttons">{[action].flat().map((a) => <Button key={a.name} kind={a.main ? "main" : "plain"} cannot={a.cannot} onPress={a.onPress}>{a.name}</Button>)}</span>}
     </div>
   );
 }
@@ -225,7 +246,7 @@ export function PickBar({ children, onStop }: { children: ReactNode; onStop: () 
   const stop = useRef(onStop);
   stop.current = onStop;
   useEffect(() => {
-    const press = (e: KeyboardEvent) => { if (e.key === "Escape") stop.current(); };
+    const press = (e: KeyboardEvent) => { if (e.key !== "Escape" || e.defaultPrevented) return; e.preventDefault(); stop.current(); };
     addEventListener("keydown", press);
     return () => removeEventListener("keydown", press);
   }, []);

@@ -1,0 +1,680 @@
+use super::page::LONGEST;
+use super::*;
+use crate::about::timeline;
+use crate::places::{Bars, Note, Rows};
+use crate::test_song::{Made, Small, by, name_of, quarters, small, who};
+use song::{Id, Kind, Record, Step, Value};
+use stage::{Ask, When};
+use std::collections::BTreeSet;
+
+mod everything;
+mod too_long;
+
+struct Desk {
+    song: Small,
+    seen: Seen,
+    playing: bool,
+    while_playing: bool,
+}
+
+fn desk() -> Desk {
+    let song = small();
+    let seen = Seen::from_now(song.made.song());
+    Desk {
+        song,
+        seen,
+        playing: false,
+        while_playing: true,
+    }
+}
+
+impl Desk {
+    fn ask(&mut self, at: &[&str], bars: Option<&str>) -> Result<String, Refusal> {
+        let made = &self.song.made;
+        let playing = (self.playing, self.while_playing);
+        read_with(made, &mut self.seen, playing, at, bars)
+    }
+
+    fn look(&mut self, at: &[&str]) -> String {
+        self.ask(at, None).unwrap()
+    }
+}
+
+fn read_song(
+    made: &Made,
+    seen: &mut Seen,
+    is_playing: bool,
+    at: &[&str],
+    bars: Option<&str>,
+) -> Result<String, Refusal> {
+    read_with(made, seen, (is_playing, true), at, bars)
+}
+
+fn read_with(
+    made: &Made,
+    seen: &mut Seen,
+    (is_playing, while_playing): (bool, bool),
+    at: &[&str],
+    bars: Option<&str>,
+) -> Result<String, Refusal> {
+    let room = Room {
+        stage: &made.stage,
+        is_playing,
+        while_playing,
+        at: made.stage.now().song,
+        here: &["me".into(), "Marlow".into()],
+        name_of: &|who| match name_of(who) {
+            me if me == "me" => "me (you)".into(),
+            other => other,
+        },
+    };
+    let asked = Asked {
+        at: at.iter().map(|name| name.to_string()).collect(),
+        bars: bars.map(str::to_string),
+        is_first: false,
+    };
+    let reply = read(&room, &who("me"), seen, &asked)?;
+    assert!(
+        reply.chars().count() <= LONGEST,
+        "{}",
+        reply.chars().count()
+    );
+    assert!(!reply.contains('\u{a0}'));
+    Ok(reply)
+}
+
+/// Ids are left out, so that a test says only what it's about.
+fn no_ids(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(open) = rest.find(" (") {
+        let inside = &rest[open + 2..];
+        let end = inside.find([')', ',']).unwrap_or(inside.len());
+        let is_id = inside[..end].parse::<Id>().is_ok();
+        let skip = if is_id && inside[end..].starts_with(')') {
+            end + 1
+        } else {
+            0
+        };
+        out.push_str(&rest[..open]);
+        if skip == 0 {
+            out.push_str(" (");
+        }
+        rest = &inside[skip..];
+    }
+    out + rest
+}
+
+#[test]
+fn the_outline_of_a_small_song() {
+    let mut desk = desk();
+    let says = "\
+Night Bus: 120 bpm, 4/4, no key set
+Not playing. It would start at 1|1. Its last clip ends at 9|1.
+Agents here: me (you), Marlow
+
+Nobody else has changed anything since you last looked.
+
+Macros: Energy 0 %, moves Bass/Filter.cutoff +12 st
+Sections: Verse from 5|1
+Rows of the grid: Row 1. Nothing in the grid is playing.
+
+Bass: level 0 dB
+  Sound: Voice → level
+  In Voice: Saw → Filter → out
+  Clips: Answer 1|1 to 9|1, 3 notes; Idea in Row 1, 1 note
+Pads: level 0 dB
+  Sound: Voice → level
+  In Voice: Saw → Filter → out
+  Sends to Reverb at -12 dB: Pads/Reverb.level
+  No clips
+Reverb: level 0 dB
+  Sound: in → level
+  No clips
+Master: level 0 dB
+  Sound: in → level";
+    assert_eq!(no_ids(&desk.look(&[])), says);
+}
+
+#[test]
+fn how_a_track_is_mixed() {
+    let mut desk = desk();
+    let made = &mut desk.song.made;
+    let bass = desk.song.bass;
+    let level = made.own(bass, song::Part::Level);
+    let mute = made.own(bass, song::Part::Mute);
+    made.set(level, "set.level", -6.0, "Robin");
+    made.set(level, "set.pan", 20.0, "Robin");
+    made.set(mute, "set.mute", true, "Robin");
+    let cable = made.song().records().naming_of(bass, Kind::Cable);
+    let out: Vec<Id> = cable.collect();
+    made.edit(out.into_iter().map(Step::Remove).collect(), "Robin");
+    let outline = no_ids(&desk.look(&[]));
+    let says = "Bass: muted, level -6 dB, pan 20 %, goes nowhere, so nobody hears it\n";
+    let says_too = "Bass: level -6 dB, pan 20 %, muted, goes nowhere, so nobody hears it\n";
+    assert!(
+        outline.contains(says) || outline.contains(says_too),
+        "{outline}"
+    );
+}
+
+#[test]
+fn an_empty_song_and_an_empty_track() {
+    let mut made = Made::new();
+    let mut seen = Seen::from_now(made.song());
+    let outline = read_song(&made, &mut seen, false, &[], None).unwrap();
+    assert!(outline.contains("Its timeline is empty"), "{outline}");
+    let track = made.track("Bass", 1.0);
+    let outline = read_song(&made, &mut seen, false, &[], None).unwrap();
+    let says = format!("Bass ({track}): level 0 dB\n  Nothing on it makes a sound yet\n  No clips");
+    assert!(outline.contains(&says), "{outline}");
+}
+
+#[test]
+fn all_of_a_clip() {
+    let mut desk = desk();
+    let full = no_ids(&desk.look(&["bass/answer"]));
+    let says = "\
+Bass/Answer, a clip on Bass at 1|1, for 8 bars. It goes round every 4 bars. It counts in 4/4. 3 notes:
+1|1 C2 .5 v96
+1|3.5 G#2 .5 v96
+3|2 G2 .5 v96";
+    assert_eq!(full, says);
+    let part = desk.ask(&["bass/answer"], Some("3-4")).unwrap();
+    assert!(
+        part.ends_with("1 of its 3 notes in bars 3-4:\n3|2 G2 .5 v96"),
+        "{part}"
+    );
+}
+
+#[test]
+fn all_of_a_node_and_a_setting() {
+    let mut desk = desk();
+    let node = no_ids(&desk.look(&["bass/filter"]));
+    let says = "Bass/Filter, a filter in Voice: kind Low, cutoff 1000 Hz [Energy moves it, +12 st at full]";
+    assert_eq!(node, says);
+    let setting = desk.look(&["bass/filter.cutoff"]);
+    let says = "Bass/Filter.cutoff is 1000 Hz before anything moves it. Energy moves it, +12 st at full. \
+                It goes from 20 Hz to 20000 Hz";
+    assert_eq!(setting, says);
+    let level = desk.look(&["bass.level"]);
+    assert_eq!(level, "Bass.level is 0 dB. It goes from -60 dB to 6 dB");
+    let energy = no_ids(&desk.look(&["energy"]));
+    assert_eq!(energy, "Energy 0 %, moves Bass/Filter.cutoff +12 st");
+}
+
+#[test]
+fn all_of_a_track_has_its_nodes_and_its_clips() {
+    let mut desk = desk();
+    let full = desk.look(&["bass"]);
+    for part in [
+        "Bass/Voice (",
+        "Bass/Saw (",
+        "Bass/Filter (",
+        "Bass/Answer (",
+        "Bass/Idea (",
+    ] {
+        assert_eq!(
+            full.matches(&format!("\n{part}")).count(),
+            1,
+            "{part} in {full}"
+        );
+    }
+    assert!(full.contains("3|2 G2 .5 v96"), "{full}");
+    // Only the clips that play there.
+    let part = desk.ask(&["bass"], Some("20-24")).unwrap();
+    assert!(
+        !part.contains("Answer") && part.contains("Bass/Filter"),
+        "{part}"
+    );
+}
+
+#[test]
+fn automation_in_the_arrangement_and_in_a_clip() {
+    let mut desk = desk();
+    let (filter, answer) = (desk.song.filter, desk.song.answer);
+    let made = &mut desk.song.made;
+    let mut curve = |clip: Option<Id>, points: &[(f64, f64)]| {
+        let id = made.stage.make_steps(|song| song.new_id(Kind::Curve));
+        let mut fields: Vec<(&str, Value)> =
+            vec![("node", filter.into()), ("setting", "cutoff".into())];
+        fields.extend(clip.map(|clip| ("in", clip.into())));
+        let mut steps = vec![Step::make(id, fields)];
+        for (at, value) in points {
+            let point = made.stage.make_steps(|song| song.new_id(Kind::Point));
+            let fields = [
+                ("in", id.into()),
+                ("at", quarters(*at)),
+                ("value", (*value).into()),
+                ("then", "line".into()),
+            ];
+            steps.push(Step::make(point, fields));
+        }
+        made.edit(steps, "Robin");
+        id
+    };
+    curve(None, &[(0.0, 400.0), (64.0, 2000.0)]);
+    let in_clip = curve(Some(answer), &[(2.0, 90.0)]);
+    let setting = desk.look(&["bass/filter.cutoff"]);
+    let says = "Energy moves it, +12 st at full. It goes from 20 Hz to 20000 Hz. It's automated in Bass/Answer. \
+                It's automated in the song, and these points are heard instead of the value above:\n";
+    assert!(setting.contains(says), "{setting}");
+    let node = desk.look(&["bass/filter"]);
+    let says = "[Energy moves it, +12 st at full; automated in the song and Bass/Answer]";
+    assert!(node.contains(says), "{node}");
+    assert!(
+        setting.ends_with("\n1|1 400 Hz line\n17|1 2000 Hz line"),
+        "{setting}"
+    );
+    let clip = desk.look(&["bass/answer"]);
+    let says = format!("is automated in Bass/Answer ({in_clip}):\n1|3 90 Hz line");
+    assert!(clip.ends_with(&says), "{clip}");
+    assert!(
+        desk.look(&[])
+            .contains("Automated: Bass/Filter.cutoff in the song and Bass/Answer")
+    );
+}
+
+#[test]
+fn what_others_changed_is_told_once() {
+    let mut desk = desk();
+    let filter = desk.song.filter;
+    let none = desk.look(&[]);
+    let nobody = "\nNobody else has changed anything since you last looked.\n";
+    assert!(none.contains(nobody), "{none}");
+    let mut titled = by("Robin");
+    titled.title = Some("a darker bass".into());
+    let step = Step::set(filter, "set.cutoff", 400.0);
+    let made = &mut desk.song.made;
+    let first = made
+        .stage
+        .edit(vec![step], Ask::agent(titled))
+        .unwrap()
+        .unwrap()
+        .number;
+    let second = made.set(desk.song.answer, "name", "Hook", "Kim");
+    made.set(filter, "set.kind", "High", "me");
+    let outline = desk.look(&[]);
+    let says = format!(
+        "Changed by others since you last looked:\n\
+         #{first} Robin: a darker bass. Bass Cutoff: 1000 Hz → 400 Hz\n\
+         #{second} Kim: renamed \"Answer\" on Bass to \"Hook\"\n\n"
+    );
+    assert!(outline.contains(&says), "{outline}");
+    assert!(!desk.look(&[]).contains("Changed by others"));
+}
+
+#[test]
+fn five_hundred_changes_are_all_told_in_the_end() {
+    let mut desk = desk();
+    let filter = desk.song.filter;
+    let made = &mut desk.song.made;
+    let all: BTreeSet<u64> = (0..500)
+        .map(|n| made.set(filter, "set.cutoff", 100.0 + f64::from(n), "Robin"))
+        .collect();
+    let mut told = BTreeSet::new();
+    for _ in 0..100 {
+        let outline = desk.look(&[]);
+        // The song itself is always there too.
+        assert!(outline.contains("\nMaster (main): "), "{outline}");
+        let lines = outline.lines().filter_map(|line| line.strip_prefix('#'));
+        let numbers = lines.filter_map(|line| line.split_once(' ')?.0.parse::<u64>().ok());
+        for number in numbers {
+            assert!(told.insert(number), "#{number} was told twice");
+        }
+        if !outline.contains("which your next look goes on with") {
+            break;
+        }
+    }
+    assert_eq!(told, all);
+}
+
+#[test]
+fn what_is_waiting_to_land() {
+    let mut desk = desk();
+    let filter = desk.song.filter;
+    let stage = &mut desk.song.made.stage;
+    stage.play();
+    stage.play_to(48_000);
+    desk.playing = true;
+    let step = Step::set(filter, "set.cutoff", 400.0);
+    let ask = Ask::agent(by("me")).at(When::AtBar(3));
+    let number = stage.edit(vec![step], ask).unwrap().unwrap().number;
+    let outline = desk.look(&[]);
+    assert!(outline.contains("\nPlaying, at 1|3. "), "{outline}");
+    let says = format!(
+        "Waiting to land:\n#{number} me (you): changed Bass Cutoff from 1000 Hz to 400 Hz, at 3|1, in 3 s"
+    );
+    assert!(outline.contains(&says), "{outline}");
+    assert!(desk.look(&["waiting"]).contains(&says));
+    desk.song.made.stage.play_to(4 * 48_000 + 32);
+    assert_eq!(desk.look(&["waiting"]), "Nothing is waiting to land.");
+}
+
+/// Changes a setting that nothing moves, to land at bar 3.
+fn waits_for_bar_3(desk: &mut Desk) -> u64 {
+    let level = desk.song.made.own(desk.song.bass, song::Part::Level);
+    let stage = &mut desk.song.made.stage;
+    stage.play();
+    stage.play_to(48_000);
+    desk.playing = true;
+    let step = Step::set(level, "set.level", -9.0);
+    let ask = Ask::agent(by("me")).at(When::AtBar(3));
+    stage.edit(vec![step], ask).unwrap().unwrap().number
+}
+
+#[test]
+fn a_setting_says_what_it_is_now_and_what_it_will_be() {
+    let mut desk = desk();
+    let number = waits_for_bar_3(&mut desk);
+    let level = desk.look(&["bass.level"]);
+    let says = format!("Bass.level is 0 dB now, -9 dB from 3|1 (#{number}). ");
+    assert!(level.starts_with(&says), "{level}");
+    desk.song.made.stage.play_to(4 * 48_000 + 32);
+    let level = desk.look(&["bass.level"]);
+    assert!(level.starts_with("Bass.level is -9 dB. "), "{level}");
+}
+
+#[test]
+fn until_a_change_is_heard_while_it_plays_nothing_is_said_of_landing() {
+    let mut desk = desk();
+    desk.while_playing = false;
+    waits_for_bar_3(&mut desk);
+    let level = desk.look(&["bass.level"]);
+    assert!(level.starts_with("Bass.level is -9 dB. "), "{level}");
+    let outline = desk.look(&[]);
+    assert!(!outline.contains("land"), "{outline}");
+    let no = desk.ask(&["waiting"], None).unwrap_err();
+    assert_eq!(no.wrong, "look can't show \"waiting\" yet");
+    assert!(!no.fix.contains("waiting"), "{}", no.fix);
+}
+
+#[test]
+fn showing_a_thing_counts_as_seeing_it() {
+    let mut desk = desk();
+    let (filter, answer) = (desk.song.filter, desk.song.answer);
+    let me = who("me");
+    desk.song.made.set(filter, "set.cutoff", 400.0, "Robin");
+    desk.song.made.note(answer, 6.0, 48);
+    let unseen = |desk: &Desk| {
+        let song = desk.song.made.song();
+        let cutoff = desk.seen.unseen(song, &me, filter, "set.cutoff");
+        (
+            cutoff.is_some(),
+            desk.seen.unseen_in(song, &me, answer).is_some(),
+        )
+    };
+    desk.look(&["bass/saw"]);
+    assert_eq!(unseen(&desk), (true, true));
+    desk.look(&["bass/filter.cutoff"]);
+    assert_eq!(unseen(&desk), (false, true));
+    // Only some of its notes.
+    desk.ask(&["bass/answer"], Some("1")).unwrap();
+    assert_eq!(unseen(&desk), (false, true));
+    desk.look(&["bass/answer"]);
+    assert_eq!(unseen(&desk), (false, false));
+}
+
+/// A node's own text doesn't say where its sound comes from or goes to. Its track's does.
+#[test]
+fn a_new_sound_cable_is_seen_with_its_track() {
+    let mut desk = desk();
+    let me = who("me");
+    let filter = desk.song.filter;
+    let made = &mut desk.song.made;
+    let saw = made.node(desk.song.voice, "saw", "Second");
+    desk.seen = Seen::from_now(made.song());
+    let sound = made.joined(saw, filter, "sound");
+    let unseen = |desk: &Desk, id| {
+        let song = desk.song.made.song();
+        desk.seen.unseen_in(song, &me, id).is_some()
+    };
+    desk.look(&["bass/filter", "bass/second"]);
+    assert!(unseen(&desk, filter) && unseen(&desk, sound));
+    desk.look(&["bass"]);
+    assert!(!unseen(&desk, filter) && !unseen(&desk, sound));
+    // What moves a setting is in the node's own text.
+    let made = &mut desk.song.made;
+    let air = made.node(Id::SONG, "macro", "Air");
+    let moves = made.moved(air, filter, "cutoff", -5.0);
+    assert!(unseen(&desk, moves));
+    desk.look(&["bass/filter"]);
+    assert!(!unseen(&desk, filter) && !unseen(&desk, moves));
+}
+
+#[test]
+fn a_track_called_like_a_word_of_look_goes_by_its_id() {
+    let mut desk = desk();
+    for name in ["Samples", "macros", "Log", "Players", "Waiting"] {
+        let track = desk.song.made.track(name, 9.0);
+        let clip = desk.song.made.clip(track, "Part", 0.0, 4.0, 4.0);
+        let full = desk.look(&[&track.to_string()]);
+        let said = format!("{track}/Part ({clip})");
+        assert!(full.contains(&said), "{full}");
+        assert!(desk.look(&[&format!("{track}/Part")]).contains(&said));
+    }
+}
+
+/// A song with this many tracks, clips on each, and notes in each.
+fn large(tracks: usize, clips: usize, notes: usize) -> Made {
+    let mut made = Made::new();
+    for track in 0..tracks {
+        let id = made.track(&format!("Track {track}"), track as f64);
+        made.bass(id);
+        let mut steps = vec![];
+        for clip in 0..clips {
+            let long = 32.0;
+            let clip = made.clip(id, &format!("Part {clip}"), clip as f64 * long, long, long);
+            for note in 0..notes {
+                let id = made.stage.make_steps(|song| song.new_id(Kind::Note));
+                let at = note as f64 * long / notes as f64;
+                let fields = [
+                    ("in", clip.into()),
+                    ("at", quarters(at)),
+                    ("pitch", (36 + note as i64 % 24).into()),
+                    ("len", quarters(0.25)),
+                    ("vel", 96i64.into()),
+                ];
+                steps.push(Step::make(id, fields));
+            }
+        }
+        if !steps.is_empty() {
+            made.edit(steps, "Robin");
+        }
+    }
+    made
+}
+
+#[test]
+fn a_long_outline_leaves_out_clips_first() {
+    let made = large(24, 7, 1);
+    let mut seen = Seen::from_now(made.song());
+    let outline = read_song(&made, &mut seen, false, &[], None).unwrap();
+    for track in 0..24 {
+        assert!(
+            outline.contains(&format!("\nTrack {track} (")),
+            "{track}: {outline}"
+        );
+    }
+    assert_eq!(outline.matches("\n  7 clips").count(), 24);
+    assert!(outline.contains("The clips are left out"), "{outline}");
+}
+
+#[test]
+fn an_outline_that_is_still_too_long_names_the_rest() {
+    let made = large(100, 0, 0);
+    let mut seen = Seen::from_now(made.song());
+    let outline = read_song(&made, &mut seen, false, &[], None).unwrap();
+    let shown = outline.matches(": level 0 dB").count();
+    let left = made.song().records().of(Kind::Track).count() - shown;
+    let says = format!("{left} tracks left out: Track {shown}, ");
+    assert!(shown > 10 && outline.contains(&says), "{outline}");
+}
+
+#[test]
+fn what_look_cannot_do_yet_is_said_plainly() {
+    let mut desk = desk();
+    let no = desk.ask(&["log"], None).unwrap_err();
+    assert_eq!(no.wrong, "look can't show \"log\" yet");
+    assert!(desk.ask(&["players"], None).is_err());
+    assert_eq!(desk.look(&["samples"]), "The song has no samples.");
+    assert!(desk.ask(&["bass"], Some("9-2")).is_err());
+    assert!(desk.ask(&vec!["bass"; 51], None).is_err());
+    // One wrong name refuses the whole call.
+    assert!(desk.ask(&["bass", "drums"], None).is_err());
+}
+
+/// Everything there is can be looked at, whatever a song has in it, and the notes of each clip read back the same.
+#[test]
+fn anything_in_a_random_song_can_be_read() {
+    random_songs_are_read(2);
+}
+
+#[test]
+#[ignore = "checks/full/tests-in-full runs it"]
+fn anything_in_random_songs_can_be_read_in_full() {
+    random_songs_are_read(20);
+}
+
+fn random_songs_are_read(times: usize) {
+    let mut dice = song::random::Dice::new(11);
+    for _ in 0..times {
+        let mut made = Made::new();
+        for _ in 0..60 {
+            let steps = made
+                .stage
+                .make_steps(|song| song::random::allowed(song, &mut dice));
+            // Some are refused, and that's fine here.
+            let _ = made.stage.edit(steps, Ask::person(by("Robin")));
+        }
+        let mut seen = Seen::up_to(0);
+        read_song(&made, &mut seen, false, &[], None).unwrap();
+        let records = made.song().records();
+        for (id, _) in records.iter() {
+            read_song(&made, &mut seen, false, &[&id.to_string()], None).unwrap();
+        }
+        for (track, _) in records.of(Kind::Track) {
+            let rows = Rows::of_track(records, track);
+            for clip in timeline(records, track) {
+                let bars = Bars::of_clip(records, clip);
+                for note in records.naming_of(clip, Kind::Note) {
+                    let note = records.get(note).and_then(|note: &Record| Note::from(note));
+                    let note = note.unwrap();
+                    let line = note.written(&bars, &rows);
+                    assert_eq!(Note::read(&line, &bars, &rows), Ok(note), "{line}");
+                }
+            }
+        }
+    }
+}
+
+/// Whoever turns on hearing changes while the song plays also has to tell agents what they can then read.
+#[test]
+fn the_words_say_what_can_be_asked_about_when_a_change_lands() {
+    let tools = include_str!("../tools.json");
+    let tools: serde_json::Value = serde_json::from_str(tools).unwrap();
+    let tools = tools["tools"].as_array().unwrap();
+    let look = tools.iter().find(|tool| tool["name"] == "look").unwrap();
+    let at = &look["inputSchema"]["properties"]["at"]["description"];
+    let has = |words: &serde_json::Value, word| words.as_str().unwrap().contains(word);
+    assert_eq!(has(at, "\"waiting\""), WHILE_PLAYING);
+    assert_eq!(has(&look["description"], "waiting to land"), WHILE_PLAYING);
+    for tool in tools {
+        if tool["name"] == "edit" || tool["name"] == "undo" {
+            let when = tool["inputSchema"]["properties"].get("when");
+            assert_eq!(when.is_some(), WHILE_PLAYING, "{}", tool["name"]);
+        }
+    }
+}
+
+#[test]
+fn a_trigger_reads_as_one_and_not_as_a_setting() {
+    let mut desk = desk();
+    let (bass, voice) = (desk.song.bass, desk.song.voice);
+    let made = &mut desk.song.made;
+    let kick = made.node(bass, "notes", "Kick");
+    let compressor = made.node(bass, "compressor", "Compressor");
+    made.joined(voice, compressor, "sound");
+    made.joined(kick, compressor, "trigger");
+    let outline = no_ids(&desk.look(&[]));
+    assert!(
+        outline.contains("\n  Kick triggers Bass/Compressor\n"),
+        "{outline}"
+    );
+    assert!(!outline.contains("Compressor.trigger"), "{outline}");
+    let kick = desk.look(&["bass/kick"]);
+    assert!(kick.contains(". It triggers Bass/Compressor"), "{kick}");
+    let compressor = desk.look(&["bass/compressor"]);
+    assert!(
+        compressor.contains("It's triggered by Bass/Kick"),
+        "{compressor}"
+    );
+}
+
+/// Each source has a line, and every line says where its sound goes on.
+#[test]
+fn sources_side_by_side_all_go_on_to_the_level() {
+    let mut desk = desk();
+    let (bass, pads) = (desk.song.bass, desk.song.made.track("Keys", 9.0));
+    let made = &mut desk.song.made;
+    made.bass(pads);
+    let low = made.node(pads, "notes", "Low");
+    let mute = made.own(pads, song::Part::Mute);
+    made.joined(low, mute, "sound");
+    // And another track's sound comes in there too.
+    let ends = [
+        ("from", Value::Id(bass)),
+        ("tap", "after".into()),
+        ("to", pads.into()),
+    ];
+    made.make(Kind::Cable, ends);
+    let keys = no_ids(&desk.look(&["keys"]));
+    for line in ["Voice → level", "Low → level", "in → level"] {
+        let line = format!("\n  Sound: {line}\n");
+        assert_eq!(keys.matches(&line).count(), 1, "{line} in {keys}");
+    }
+}
+
+#[test]
+fn what_is_asked_for_twice_is_shown_once() {
+    let mut desk = desk();
+    let track = desk.look(&["bass"]);
+    let again = desk.look(&["bass", "Bass", "bass/filter", "bass/answer", "bass"]);
+    assert_eq!(again, track);
+    // The other way round it's only the order that differs.
+    let first = desk.look(&["bass/answer", "bass"]);
+    assert_eq!(first.matches("Bass/Answer (").count(), 1, "{first}");
+    assert!(first.starts_with("Bass/Answer ("), "{first}");
+}
+
+/// People don't read numbers, so the song's own words for an undo have none. An agent needs them to bring something back.
+#[test]
+fn an_undo_has_the_numbers_of_what_it_undid() {
+    let mut desk = desk();
+    let bass = desk.song.bass;
+    let level = desk.song.made.own(bass, song::Part::Level);
+    let mut drag = |to: f64| {
+        let ask = Ask::person(by("Robin")).in_group("drag");
+        let steps = vec![Step::set(level, "set.level", to)];
+        let asked = desk.song.made.stage.edit(steps, ask).unwrap();
+        asked.unwrap().number
+    };
+    let [first, _, last] = [-3.0, -9.0, -6.0].map(&mut drag);
+    let stage = &mut desk.song.made.stage;
+    let robin = || Ask::person(by("Robin"));
+    let undo = stage.undo(last, robin()).unwrap().number;
+    let back = stage.undo(undo, robin()).unwrap().number;
+    let one = stage.edit(vec![Step::set(level, "set.level", 0.0)], robin());
+    let one = one.unwrap().unwrap().number;
+    let gone = stage.undo(one, robin()).unwrap().number;
+    let said = desk.look(&[]);
+    let all = format!("3 changes, the first #{first} and the last #{last}: ");
+    let words = "changed Bass Level from 0 dB to -6 dB";
+    for line in [
+        format!("\n#{undo} Robin: undid {all}{words}"),
+        format!("\n#{back} Robin: brought back {all}{words}"),
+        format!("\n#{gone} Robin: undid #{one}: changed Bass Level from -6 dB to 0 dB"),
+    ] {
+        assert!(said.contains(&line), "{line}\n\n{said}");
+    }
+}
