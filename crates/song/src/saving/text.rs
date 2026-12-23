@@ -5,6 +5,8 @@
 //! field of a record's own mostly holds one sort, which the table of kinds knows: there `2.5` can be a time and `"t3"` a
 //! record. Anything else is written with its sort, such as `{"id":"a3"}` for the recording in a setting. That's also what
 //! an edit needs that sets a field to something that isn't allowed, and then to something that is: the change has both.
+//!
+//! The window's connection writes with the same [`put_record`] and [`put_change`], and reads with [`read_field`].
 use crate::value::Field;
 use crate::{By, Change, Fact, Group, Hold, Id, Kind, Nodes, Record, SAMPLE_LISTS, Value, Who};
 use serde_json::{Map, Value as Json};
@@ -140,6 +142,34 @@ fn read_value(usual: Usual, json: Json) -> Result<Value, NotRead> {
     })
 }
 
+/// What's in a field of something someone wants to make or change. `named` knows the names they made up for things that
+/// aren't there yet, which can stand wherever a record is named.
+///
+/// It doesn't look whether the field exists or may hold that: the song does, in words for whoever asked.
+pub fn read_field(
+    kind: Kind,
+    field: &str,
+    json: Json,
+    named: impl Fn(&str) -> Option<Id>,
+) -> Result<Value, String> {
+    let usual = match kind.info().field(field) {
+        Some(info) => usual(kind, Field::own(info.name)),
+        None => Usual::Plain,
+    };
+    let made_up = match &json {
+        Json::String(name) if usual == Usual::Id => Some(name),
+        Json::Object(said) if said.len() == 1 => match said.get("id") {
+            Some(Json::String(name)) => Some(name),
+            _ => None,
+        },
+        _ => None,
+    };
+    if let Some(id) = made_up.and_then(|name| named(name)) {
+        return Ok(id.into());
+    }
+    Ok(read_value(usual, json)?)
+}
+
 fn read_said(said: Map<String, Json>) -> Result<Value, String> {
     let mut each = said.iter();
     let (Some((sort, json)), None) = (each.next(), each.next()) else {
@@ -160,7 +190,8 @@ fn read_said(said: Map<String, Json>) -> Result<Value, String> {
     value.ok_or_else(|| format!("{} isn't a value", Json::Object(said)))
 }
 
-pub(super) fn put_record(out: &mut Vec<u8>, id: Id, record: &Record) {
+/// Writes one record, without the end of the line.
+pub fn put_record(out: &mut Vec<u8>, id: Id, record: &Record) {
     let kind = id.kind();
     put!(out, "{{\"id\":\"{id}\",\"kind\":\"{kind}\"");
     for info in kind.info().fields {
@@ -355,7 +386,7 @@ fn as_text(json: Json) -> Result<String, String> {
 }
 
 /// One change, with the number of the one before it, so a missing piece is noticed.
-pub(super) fn put_change(out: &mut Vec<u8>, after: u64, change: &Change) {
+pub fn put_change(out: &mut Vec<u8>, after: u64, change: &Change) {
     let by = &change.by;
     put!(
         out,

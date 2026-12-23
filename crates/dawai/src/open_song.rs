@@ -3,7 +3,7 @@
 //! any of them.
 use crate::Render;
 use engine::{Player, Ready, Remote, Start, Why};
-use song::{By, Id, Kind, Song, Step, Value};
+use song::{By, Fact, Id, Kind, Song, Step, Value};
 use stage::{Ask, Asked, Cancelled, Landed, Refused, Stage};
 use time::{BarBeat, Ticks, TimeMap};
 use translator::{Playing, Recordings, Translator, song_id};
@@ -32,6 +32,10 @@ pub struct OpenSong {
     moves: Moves,
     /// How many samples the stage's clock has gone on. It stands still while paused.
     played: i64,
+    /// Goes up with every play, pause and jump.
+    turn: u64,
+    /// Something landed since it started playing, and what plays was made before that.
+    unheard: bool,
     heard: Option<Heard>,
 }
 
@@ -88,6 +92,8 @@ impl OpenSong {
             recordings: Recordings::default(),
             moves,
             played: 0,
+            turn: 1,
+            unheard: false,
             heard: None,
         }
     }
@@ -150,6 +156,7 @@ impl OpenSong {
     fn has_landed(&mut self, landed: Option<&Landed>) {
         if let Some(landed) = landed {
             self.translator.changed(self.stage.sound(), &landed.facts);
+            self.unheard |= self.stage.is_playing() && landed.facts.iter().any(can_be_heard);
         }
     }
 
@@ -167,6 +174,7 @@ impl OpenSong {
             // The player starts right on the tick, so the stage does too, and not a part of a tick before it.
             self.stage.jump(at);
             self.stage.play();
+            self.turn += 1;
         }
         Ok(())
     }
@@ -177,6 +185,7 @@ impl OpenSong {
             let at = heard.remote.place().at;
             heard.remote.stop()?;
             self.stage.pause();
+            self.turn += 1;
             // They're only apart if a new tempo has landed. What was heard is what's true.
             if at != self.stage.now().song {
                 self.stage.jump(at);
@@ -194,6 +203,7 @@ impl OpenSong {
             self.start(to)?;
         }
         self.stage.jump(to);
+        self.turn += 1;
         Ok(())
     }
 
@@ -244,6 +254,7 @@ impl OpenSong {
             clips: self.timeline(),
             off: vec![],
         });
+        self.unheard = false;
         Ok(())
     }
 
@@ -308,6 +319,59 @@ impl OpenSong {
             memory_reserved: None,
         }
     }
+}
+
+/// What a window needs.
+impl link::Dawai for OpenSong {
+    fn stage(&self) -> &Stage {
+        &self.stage
+    }
+
+    fn new_id(&mut self, kind: Kind) -> Id {
+        self.make_steps(|song| song.new_id(kind))
+    }
+
+    fn edit(&mut self, steps: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused> {
+        self.edit(steps, ask)
+    }
+
+    fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
+        self.undo(number, ask)
+    }
+
+    fn cancel(&mut self, number: u64, by: By) -> Result<Cancelled, Refused> {
+        self.cancel(number, by)
+    }
+
+    fn play(&mut self) -> Result<(), String> {
+        self.play()
+    }
+
+    fn pause(&mut self) -> Result<(), String> {
+        self.pause()
+    }
+
+    fn jump(&mut self, to: Ticks) -> Result<(), String> {
+        self.jump(to)
+    }
+
+    fn playback(&self) -> link::Playback {
+        let now = self.sounding();
+        link::Playback {
+            is_playing: now.is_playing,
+            turn: self.turn,
+            at: now.at,
+            running: self.stage.now().running,
+            unheard: self.unheard,
+        }
+    }
+}
+
+/// Whether it can make a difference to the sound. A name or a colour can't.
+fn can_be_heard(fact: &Fact) -> bool {
+    let silent = [Kind::Song, Kind::Section, Kind::Row].contains(&fact.id().kind());
+    let words = |field: &str| ["name", "colour"].contains(&field);
+    !(silent || matches!(fact, Fact::Set { field, .. } if words(&field.to_string())))
 }
 
 impl From<engine::Failed> for Off {

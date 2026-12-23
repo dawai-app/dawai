@@ -10,17 +10,20 @@
 //!
 //! `dawai render --test-song <number> --to <file.wav>` makes a sound file and stops. It opens no folder or port.
 //!
-//! The ready line is also in the folder's [`folder::RUNNING`], for a window that's opened later. If it can't start, the reason
+//! The ready line is also in the folder's [`folder::RUNNING`], for a window that's opened later, there with the window's
+//! secret, `window_secret`. If it can't start, the reason
 //! is on the error stream and it ends with [`REFUSED`].
 //!
 //! It runs until the system asks it to stop, whether or not whoever started it is still there: the window can crash
 //! without stopping the music. So nothing here uses `println!` or `eprintln!`, which end the program when nobody can
 //! read them any more.
 
-use std::io::Write;
+use std::fs::File;
+use std::io::{Read, Write};
 use std::process::ExitCode;
 
 use dawai::{Moves, OpenSong, Owner, folder, launch, outside, ports, test_song};
+use link::Door;
 use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 use signal_hook::iterator::Signals;
 use song::Song;
@@ -85,22 +88,41 @@ fn run() -> Result<(), String> {
     } else {
         Moves::Nothing
     };
-    let owner = Owner::start(move || OpenSong::new(song, moves))?;
+    let windows = dawai::windows(new_secret(6)?);
+    let owner = Owner::start(windows, move || OpenSong::new(song, moves))?;
 
-    let ready = format!(
-        r#"{{"ready":true,"agents_port":{},"window_port":{}}}"#,
+    let ports = format!(
+        r#""ready":true,"agents_port":{},"window_port":{}"#,
         ports::number(&agents)?,
         ports::number(&window)?
     );
-    // In the folder first, so it's there for whoever has read the line.
-    folder.says(&ready)?;
-    say(std::io::stdout(), &ready);
+    let door = Door {
+        secret: new_secret(32)?,
+        pages: asked.window_pages,
+    };
+    let secret = door.secret.clone();
+    let windows = owner.clone();
+    link::open(window, door, move |heard| windows.window(heard))
+        .map_err(|e| format!("it couldn't let windows in: {e}"))?;
+    // In the folder first, so it's there for whoever has read the line. Only there is the secret, because what's printed
+    // can end up in a log.
+    folder.says(&format!(r#"{{{ports},"window_secret":"{secret}"}}"#))?;
+    say(std::io::stdout(), &format!("{{{ports}}}"));
     if asked.stepped {
         listen(owner.clone())?;
     }
     // The terminal it was started from has closed. That's whoever started it going away, so the music plays on.
     stop.forever().find(|signal| *signal != SIGHUP);
+    owner.stop();
     Ok(())
+}
+
+/// So many random bytes from the system, as text.
+fn new_secret(bytes: usize) -> Result<String, String> {
+    let mut random = vec![0; bytes];
+    let read = File::open("/dev/urandom").and_then(|mut from| from.read_exact(&mut random));
+    read.map_err(|e| format!("it couldn't make a secret: {e}"))?;
+    Ok(random.iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
 /// Answers what's asked on standard input. When that closes, dawai runs on.

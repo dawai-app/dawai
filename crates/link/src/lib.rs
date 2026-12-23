@@ -1,1 +1,39 @@
-//! The app window's connection.
+//! The app window's connection. app/link/messages.ts says what goes over it, and messages/ has an example of each message.
+//!
+//! - `door` lets in who has the secret. Each connection has a thread that reads and one that writes.
+//! - [`Windows`] is what's known of each window. It lives on the thread that has the song. Every request goes there, and
+//!   after everything that's done there it looks at what's new and puts that in each window's [`Line`].
+//! - `messages` writes what dawai says. `steps` reads the edits a window asks for. `line` is what waits to be sent.
+//!
+//! It stands on the stage. The rest of what it needs, it asks for in [`Dawai`].
+
+mod door;
+mod line;
+mod messages;
+mod steps;
+mod windows;
+
+pub use door::{Door, Heard, open};
+pub use line::Line;
+pub use messages::{Someone, node_list};
+pub use windows::{Playback, Windows};
+
+use song::{Id, Kind, Step};
+use stage::{Ask, Asked, Cancelled, Refused, Stage};
+use time::Ticks;
+
+/// Of the messages, as in messages.ts.
+pub const VERSION: u64 = 1;
+
+/// What a window needs of the program. Whoever has the song does it.
+pub trait Dawai {
+    fn stage(&self) -> &Stage;
+    fn new_id(&mut self, kind: Kind) -> Id;
+    fn edit(&mut self, steps: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused>;
+    fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused>;
+    fn cancel(&mut self, number: u64, by: song::By) -> Result<Cancelled, Refused>;
+    fn play(&mut self) -> Result<(), String>;
+    fn pause(&mut self) -> Result<(), String>;
+    fn jump(&mut self, to: Ticks) -> Result<(), String>;
+    fn playback(&self) -> Playback;
+}

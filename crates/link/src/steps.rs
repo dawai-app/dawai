@@ -1,0 +1,124 @@
+//! The steps of an edit, as a window asks for them. A new thing goes by a name the window made up, such as `?clip`, until
+//! dawai has given it an id.
+use serde_json::{Map, Value as Json};
+use song::saving::text::read_field;
+use song::{Id, KINDS, Kind, Step};
+use std::borrow::Cow;
+use std::collections::BTreeMap;
+
+/// What the window called its new things, and what they're called now.
+pub type MadeUp = BTreeMap<String, Id>;
+
+/// Why it isn't a request, and what to do about it.
+#[derive(Debug, PartialEq)]
+pub struct Wrong {
+    pub wrong: String,
+    pub fix: &'static str,
+}
+
+fn wrong<T>(wrong: impl Into<String>, fix: &'static str) -> Result<T, Wrong> {
+    Err(Wrong {
+        wrong: wrong.into(),
+        fix,
+    })
+}
+
+const FIX_STEP: &str = "A step has make, or set and a field, or remove";
+const FIX_NAME: &str = "Give each new thing a name of its own that starts with ?, such as ?clip";
+
+/// `new_id` is only asked once all the new things have been looked at.
+pub fn read(
+    steps: Vec<Json>,
+    mut new_id: impl FnMut(Kind) -> Id,
+) -> Result<(Vec<Step>, MadeUp), Wrong> {
+    let mut new: BTreeMap<String, Kind> = BTreeMap::new();
+    for step in &steps {
+        let Some(thing) = step.get("make") else {
+            continue;
+        };
+        let kind = thing.get("kind").and_then(Json::as_str).unwrap_or_default();
+        let Some(info) = KINDS.iter().find(|info| info.name == kind) else {
+            let what = format!("there's no kind of thing called \"{kind}\"");
+            return wrong(what, "Give one of those in plan/song-format.md");
+        };
+        let name = thing.get("id").and_then(Json::as_str).unwrap_or_default();
+        if !name.starts_with('?') || new.insert(name.into(), info.kind).is_some() {
+            return wrong(format!("a new {kind} can't be called \"{name}\""), FIX_NAME);
+        }
+    }
+    let new = new.into_iter().map(|(name, kind)| (name, new_id(kind)));
+    let new: MadeUp = new.collect();
+    let steps = steps.into_iter().map(|step| read_step(step, &new));
+    Ok((steps.collect::<Result<_, _>>()?, new))
+}
+
+fn read_step(step: Json, new: &MadeUp) -> Result<Step, Wrong> {
+    let Json::Object(mut step) = step else {
+        return wrong("a step isn't an object", FIX_STEP);
+    };
+    if let Some(Json::Object(thing)) = step.remove("make") {
+        return make(thing, new);
+    }
+    if let Some(Json::String(id)) = step.remove("remove") {
+        return Ok(Step::Remove(find(&id, new)?));
+    }
+    let (Some(Json::String(id)), Some(Json::String(field))) =
+        (step.remove("set"), step.remove("field"))
+    else {
+        return wrong("a step doesn't say what to do", FIX_STEP);
+    };
+    let id = find(&id, new)?;
+    Ok(match step.remove("now") {
+        Some(now) => {
+            let now = value(id, &field, now, new)?;
+            Step::set(id, field, now)
+        }
+        None => Step::clear(id, field),
+    })
+}
+
+fn make(mut thing: Map<String, Json>, new: &MadeUp) -> Result<Step, Wrong> {
+    thing.remove("kind");
+    let name = thing.remove("id");
+    let id = find(
+        name.as_ref().and_then(Json::as_str).unwrap_or_default(),
+        new,
+    )?;
+    let mut fields: Vec<(Cow<'static, str>, song::Value)> = vec![];
+    for (field, holds) in thing {
+        match holds {
+            Json::Object(settings) if field == "set" => {
+                for (setting, holds) in settings {
+                    let field = format!("set.{setting}");
+                    let holds = value(id, &field, holds, new)?;
+                    fields.push((field.into(), holds));
+                }
+            }
+            holds => {
+                let holds = value(id, &field, holds, new)?;
+                fields.push((field.into(), holds));
+            }
+        }
+    }
+    Ok(Step::make(id, fields))
+}
+
+fn value(id: Id, field: &str, holds: Json, new: &MadeUp) -> Result<song::Value, Wrong> {
+    let read = read_field(id.kind(), field, holds, |name| new.get(name).copied());
+    read.or_else(|why| {
+        let fix = "Give it as a song's file has it. plan/song-format.md says how";
+        wrong(format!("{field} can't be read: {why}"), fix)
+    })
+}
+
+/// A new thing by its made-up name, or anything else by its id.
+fn find(name: &str, new: &MadeUp) -> Result<Id, Wrong> {
+    if let Some(id) = new.get(name) {
+        return Ok(*id);
+    }
+    let id = name.parse();
+    id.or_else(|_| {
+        let fix = "Give an id from the song, or the name of something new in the same edit";
+        wrong(format!("there's nothing called \"{name}\""), fix)
+    })
+}

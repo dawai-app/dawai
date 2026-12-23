@@ -1,25 +1,43 @@
 //! The one thread that has the song. Whoever wants something of it asks here, and is answered in turn. So there's one
 //! order for everything, and nothing to lock.
 use crate::OpenSong;
-use std::sync::mpsc::{Sender, channel};
+use link::{Heard, Windows};
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::mpsc::{Receiver, Sender, channel};
 use std::thread;
+use std::time::Duration;
+
+/// What everyone is told once a fault in dawai has stopped it. What plays can go on without it.
+const GONE: &str = "the song has stopped because of a fault in dawai";
+const FIX: &str = "Open dawai again. Any music goes on until then";
+
+/// How long windows have to hear that dawai is stopping.
+const GOODBYE: Duration = Duration::from_millis(500);
 
 type Job = Box<dyn FnOnce(&mut OpenSong) + Send>;
 
+enum Work {
+    Job(Job),
+    Window(Heard),
+    Stop(Sender<()>),
+}
+
 /// Asks the thread that has the song. A clone asks the same one. The song is closed when the last of them is gone.
 #[derive(Clone)]
-pub struct Owner(Sender<Job>);
+pub struct Owner(Sender<Work>);
 
 impl Owner {
-    /// The song is put together on the thread that keeps it.
-    pub fn start(make: impl FnOnce() -> OpenSong + Send + 'static) -> Result<Owner, String> {
-        let (ask, asked) = channel::<Job>();
+    /// The song is put together on the thread that keeps it. `windows` is there too, and hears of everything that's done.
+    pub fn start(
+        mut windows: Windows,
+        make: impl FnOnce() -> OpenSong + Send + 'static,
+    ) -> Result<Owner, String> {
+        let (ask, asked) = channel::<Work>();
         let own = move || {
-            let mut song = make();
-            for job in asked {
-                job(&mut song);
-                // Whatever that was, this is the one place to look at what's new in the song and hand it on to be saved,
-                // with `stage().song().since(number)` (#60).
+            // What's left of the song after a fault may be half changed, so nothing looks at it again.
+            let went = catch_unwind(AssertUnwindSafe(|| keep(make(), &mut windows, &asked)));
+            if went.is_err() {
+                after_a_fault(&mut windows, &asked);
             }
         };
         let thread = thread::Builder::new().name("song".into());
@@ -37,8 +55,52 @@ impl Owner {
         let job: Job = Box::new(move |song| {
             let _ = tell.send(job(song)); // whoever asked can be gone
         });
-        let gone = "the song has stopped because of a fault in dawai";
-        self.0.send(job).map_err(|_| gone)?;
-        Ok(told.recv().map_err(|_| gone)?)
+        self.0.send(Work::Job(job)).map_err(|_| GONE)?;
+        Ok(told.recv().map_err(|_| GONE)?)
+    }
+
+    /// Passes on what a window says, and doesn't wait.
+    pub fn window(&self, heard: Heard) {
+        let _ = self.0.send(Work::Window(heard)); // without the thread, dawai is stopping
+    }
+
+    /// Tells the windows that dawai is stopping, after everything asked before.
+    pub fn stop(&self) {
+        let (tell, told) = channel();
+        if self.0.send(Work::Stop(tell)).is_ok() {
+            // Something that takes long mustn't keep dawai from stopping.
+            let _ = told.recv_timeout(2 * GOODBYE);
+        }
+    }
+}
+
+fn keep(mut song: OpenSong, windows: &mut Windows, asked: &Receiver<Work>) {
+    for work in asked {
+        match work {
+            Work::Job(job) => job(&mut song),
+            Work::Window(heard) => windows.heard(heard, &mut song),
+            Work::Stop(told) => {
+                windows.stop(GOODBYE);
+                let _ = told.send(());
+            }
+        }
+        // Whatever that was, this is the one place to look at what's new in the song. Handing it on to be saved comes
+        // here too, with `stage().song().since(number)` (#60).
+        windows.look(&song);
+    }
+}
+
+/// Nobody is left waiting for an answer. A job that's dropped tells whoever asked for it.
+fn after_a_fault(windows: &mut Windows, asked: &Receiver<Work>) {
+    windows.fault(GONE, FIX);
+    for work in asked {
+        match work {
+            Work::Job(_) => {}
+            Work::Window(heard) => windows.heard_after_fault(heard, GONE, FIX),
+            Work::Stop(told) => {
+                windows.stop(GOODBYE);
+                let _ = told.send(());
+            }
+        }
     }
 }

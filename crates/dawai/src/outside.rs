@@ -198,7 +198,10 @@ mod tests {
     #[test]
     fn after_a_fault_it_still_answers_every_line() {
         let song = test_song(1).unwrap();
-        let owner = Owner::start(|| OpenSong::new(song, Moves::Steps)).unwrap();
+        let owner = Owner::start(crate::windows(String::new()), || {
+            OpenSong::new(song, Moves::Steps)
+        })
+        .unwrap();
         let fault = owner.ask(|_| -> () { panic!("a fault, for a test") });
         assert!(fault.is_err());
         let said = RefCell::new(vec![]);

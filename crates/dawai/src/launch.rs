@@ -5,8 +5,9 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 
 use crate::ports;
+use link::Door;
 
-const HOW: &str = "Start it with: dawai --data <folder> --agents-port <port> --window-port <port>. Port 0 means any free one. For tests there's also --stepped and --test-song <number>.";
+const HOW: &str = "Start it with: dawai --data <folder> --agents-port <port> --window-port <port>. Port 0 means any free one. A web page may only connect as the window if its address is given with --window-page <address>. For tests there's also --stepped and --test-song <number>.";
 const HOW_TO_RENDER: &str = "Write: dawai render --test-song <number> --to <file.wav>.";
 
 #[derive(Debug)]
@@ -16,6 +17,8 @@ pub struct Launch {
     pub agents_port: u16,
     /// Where the app's window connects.
     pub window_port: u16,
+    /// The addresses of the web pages that may connect as the window.
+    pub window_pages: Vec<String>,
     /// The song's clock only moves when it's told to, on standard input.
     pub stepped: bool,
     /// Which of the built-in songs for tests to start with, and not a new song.
@@ -31,7 +34,7 @@ pub struct Render {
 
 pub fn read(words: impl IntoIterator<Item = OsString>) -> Result<Launch, String> {
     let (mut data, mut agents, mut window, mut song) = (None, None, None, None);
-    let mut stepped = false;
+    let (mut stepped, mut pages) = (false, vec![]);
     let mut words = words.into_iter();
     while let Some(word) = words.next() {
         let name = word.to_string_lossy().into_owned();
@@ -40,6 +43,14 @@ pub fn read(words: impl IntoIterator<Item = OsString>) -> Result<Launch, String>
             "--agents-port" => &mut agents,
             "--window-port" => &mut window,
             "--test-song" => &mut song,
+            "--window-page" => {
+                let mut page = None;
+                take(&mut page, &name, words.next(), HOW)?;
+                let page = page.unwrap_or_default().to_string_lossy().into_owned();
+                Door::allows(&page).map_err(|why| format!("{why}. {HOW}"))?;
+                pages.push(page);
+                continue;
+            }
             "--stepped" if !stepped => {
                 stepped = true;
                 continue;
@@ -64,6 +75,7 @@ pub fn read(words: impl IntoIterator<Item = OsString>) -> Result<Launch, String>
         data,
         agents_port,
         window_port,
+        window_pages: pages,
         stepped,
         test_song: song.map(|value| number(value, HOW)).transpose()?,
     })

@@ -21,3 +21,14 @@ pub use open_song::{Health, Moves, Off, OpenSong, RATE, Sounding};
 pub use owner::Owner;
 pub use render::{Render, Rendered};
 pub use test_song::test_song;
+
+/// What's known of the app's windows, with none there yet. `run` is new each time dawai starts.
+pub fn windows(run: String) -> link::Windows {
+    // Until people are kept with the song (#60), there's one person, whoever is at this Mac.
+    let you = link::Someone {
+        id: "p1".into(),
+        name: "You".into(),
+        is_person: true,
+    };
+    link::Windows::new(run, vec![you], link::node_list(&translator::nodes()))
+}
