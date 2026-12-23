@@ -268,6 +268,9 @@ fn stopping_doesnt_wait_for_ever_to_fade_out() {
     while !device.is_playing() {
         std::thread::sleep(Duration::from_millis(5));
     }
+    let began = Instant::now();
     drop(speakers);
+    // It's half a second, and more on a busy computer.
+    assert!(began.elapsed() < Duration::from_secs(10));
     assert!(!device.is_playing());
 }
