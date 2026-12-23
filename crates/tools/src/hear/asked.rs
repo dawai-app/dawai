@@ -1,83 +1,43 @@
-//! What an agent wants to hear: some bars, or one note through a track.
+//! What an agent wants to hear: some bars, of the whole mix or of some tracks.
 use crate::Refusal;
 use crate::about::{time_in, track_of};
 use crate::names::Names;
-use crate::places::{Note, Rows};
 use serde_json::{Map, Value};
 use song::{Id, Kind};
 use time::Ticks;
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum Asked {
-    Bars {
-        from: Ticks,
-        to: Ticks,
-        /// The first and the last bar.
-        bars: (i64, i64),
-        /// None of them means the whole mix.
-        tracks: Vec<Id>,
-    },
-    /// Its start means nothing.
-    Note { track: Id, note: Note },
+pub struct Asked {
+    pub from: Ticks,
+    pub to: Ticks,
+    /// The first and the last bar.
+    pub bars: (i64, i64),
+    /// None of them means the whole mix.
+    pub tracks: Vec<Id>,
 }
 
 pub fn read(names: &Names, fields: &Map<String, Value>) -> Result<Asked, Refusal> {
-    let text = |name| fields.get(name).and_then(Value::as_str);
+    let bars = fields.get("bars").and_then(Value::as_str);
+    let (from, to) = names.bars().read_stretch(bars.unwrap_or_default())?;
     let what = fields.get("what").and_then(Value::as_array);
-    let what = what.into_iter().flatten().filter_map(Value::as_str);
-    let what: Vec<&str> = what.collect();
-    match (text("bars"), text("note")) {
-        (None, None) => Err(Refusal::new(
-            "hear needs to know what to play",
-            r#"Use "bars": "17-24", or one note through a track: "what": ["bass"], "note": "C2 2 v100""#,
-        )),
-        (Some(_), Some(_)) => Err(Refusal::new(
-            r#""bars" and "note" don't go together"#,
-            "Use one of them",
-        )),
-        (Some(bars), None) => {
-            let (from, to) = names.bars.read_stretch(bars)?;
-            let mut tracks = vec![];
-            for name in what {
-                let track = track(names, name)?;
-                if track == Id::MAIN {
-                    let name = names.name(track);
-                    let fix = r#"Leave "what" out to hear it"#;
-                    return Err(Refusal::new(format!("{name} is the whole mix"), fix));
-                }
-                if !tracks.contains(&track) {
-                    tracks.push(track);
-                }
-            }
-            let bars = (names.bars.bar(from), names.bars.bar(Ticks(to.0 - 1)));
-            Ok(Asked::Bars {
-                from,
-                to,
-                bars,
-                tracks,
-            })
+    let mut tracks = vec![];
+    for name in what.into_iter().flatten().filter_map(Value::as_str) {
+        let track = track(names, name)?;
+        if track == Id::MAIN {
+            let wrong = format!("{} is the whole mix", names.name(track));
+            return Err(Refusal::new(wrong, r#"Leave "what" out to hear it"#));
         }
-        (None, Some(note)) => {
-            let one = "A note goes through one track";
-            let fix = r#"Use "what": ["bass"]"#;
-            let [name] = what[..] else {
-                return Err(Refusal::new(one, fix));
-            };
-            let track = track(names, name)?;
-            if track == Id::MAIN {
-                let wrong = format!("{one}, and {} has no notes", names.name(track));
-                return Err(Refusal::new(wrong, fix));
-            }
-            // As a line of a clip has it, but without a start.
-            let rows = Rows::of_track(names.records, track);
-            let read = Note::read(&format!("1 {note}"), &names.bars, &rows);
-            let note = read.map_err(|_| {
-                let fix = r#"Use pitch, length in beats and velocity: "C2 2 v100""#;
-                Refusal::new(format!("\"{}\" isn't a note", note.trim()), fix)
-            })?;
-            Ok(Asked::Note { track, note })
+        if !tracks.contains(&track) {
+            tracks.push(track);
         }
     }
+    let bars = (names.bars().bar(from), names.bars().bar(Ticks(to.0 - 1)));
+    Ok(Asked {
+        from,
+        to,
+        bars,
+        tracks,
+    })
 }
 
 /// A whole track. For anything else it says which track to use.
@@ -100,7 +60,7 @@ fn track(names: &Names, name: &str) -> Result<Id, Refusal> {
     let wrong = "hear can't take a clip yet";
     Err(match time("at").zip(time("for")) {
         Some((at, long)) => {
-            let bar = |at| names.bars.bar(at);
+            let bar = |at| names.bars().bar(at);
             let (first, last) = (bar(at), bar(Ticks(at.0 + long.0 - 1)));
             let bars = written(first, last);
             let fix = format!("Use its track and its bars: {what}, \"bars\": \"{bars}\"");
@@ -140,7 +100,7 @@ mod tests {
         let names = Names::new(small.made.song().records());
         let bar = |n: i64| Ticks::from_quarters(4.0 * (n - 1) as f64);
         let read = |fields: Value| read(&names, fields.as_object().unwrap());
-        let some = |tracks| Asked::Bars {
+        let some = |tracks| Asked {
             from: bar(3),
             to: bar(5),
             bars: (3, 4),
@@ -150,36 +110,11 @@ mod tests {
         assert_eq!(read(json!({"bars": "3-4", "what": []})), Ok(some(vec![])));
         let twice = json!({"bars": "3-4", "what": ["Bass", "bass"]});
         assert_eq!(read(twice), Ok(some(vec![small.bass])));
-        let note = json!({"what": ["bass"], "note": "C2 2 v100"});
-        let Ok(Asked::Note { track, note }) = read(note) else {
-            panic!("it's a note");
-        };
-        assert_eq!((track, note.pitch, note.velocity), (small.bass, 36, 100));
-        assert_eq!(note.length, Ticks::from_quarters(2.0));
     }
 
     #[test]
     fn each_refusal_says_what_to_use() {
-        let one = r#"A note goes through one track. Use "what": ["bass"]."#;
         for (fields, want) in [
-            (
-                json!({}),
-                r#"hear needs to know what to play. Use "bars": "17-24", or one note through a track: "what": ["bass"], "note": "C2 2 v100"."#,
-            ),
-            (
-                json!({"bars": "1", "note": "C2 2"}),
-                r#""bars" and "note" don't go together. Use one of them."#,
-            ),
-            (json!({"note": "C2 2"}), one),
-            (json!({"note": "C2 2", "what": ["bass", "pads"]}), one),
-            (
-                json!({"note": "C2 2", "what": ["main"]}),
-                r#"A note goes through one track, and Master has no notes. Use "what": ["bass"]."#,
-            ),
-            (
-                json!({"note": "C2 loud", "what": ["bass"]}),
-                r#""C2 loud" isn't a note. Use pitch, length in beats and velocity: "C2 2 v100"."#,
-            ),
             (
                 json!({"bars": "1", "what": ["Master"]}),
                 r#"Master is the whole mix. Leave "what" out to hear it."#,

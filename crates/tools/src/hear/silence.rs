@@ -6,7 +6,7 @@ use song::{Hold, Id, Kind, Part, Record, Value};
 use time::Ticks;
 
 /// `silent. It's muted`, without a full stop. `notes` is how many the track plays in those bars.
-pub fn why(names: &Names, track: Id, bars: Option<(Ticks, Ticks)>, notes: usize) -> String {
+pub fn why(names: &Names, track: Id, (from, to): (Ticks, Ticks), notes: usize) -> String {
     let records = names.records;
     if is_still(names, track, Part::Mute, "mute", |_, value| {
         *value == Value::Switch(true)
@@ -30,7 +30,7 @@ pub fn why(names: &Names, track: Id, bars: Option<(Ticks, Ticks)>, notes: usize)
         return "silent. It has no Notes box to play its notes".into();
     }
     // What has no notes of its own, such as a reverb, is silent because of what's sent to it.
-    if let Some((from, to)) = bars.filter(|_| has_box && notes == 0) {
+    if has_box && notes == 0 {
         let plays = |clip: &Id| {
             let time = |field| time_in(records, *clip, field);
             let (at, long) = (
@@ -88,7 +88,7 @@ mod tests {
     fn reason(small: &Small, track: Id, bars: (i64, i64), notes: usize) -> String {
         let bar = |n: i64| Ticks::from_quarters(4.0 * (n - 1) as f64);
         let names = Names::new(small.made.song().records());
-        why(&names, track, Some((bar(bars.0), bar(bars.1 + 1))), notes)
+        why(&names, track, (bar(bars.0), bar(bars.1 + 1)), notes)
     }
 
     #[test]

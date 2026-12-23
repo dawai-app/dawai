@@ -6,6 +6,7 @@ edition.workspace = true
 # Reads the head of an HTTP request.
 httparse = "1.10"
 serde_json = "1"
+measure = { path = "../measure" }
 song = { path = "../song" }
 stage = { path = "../stage" }
 time = { path = "../time" }

@@ -1,23 +1,23 @@
 //! `hear`: plays some bars where nobody hears it, and measures them.
 //!
 //! - `asked` reads what an agent wants to hear.
-//! - `measure` takes the sound as it's rendered, and gives up in time if it takes too long.
+//! - `in_time` measures the sound while it's rendered, and gives up early if it takes too long.
 //! - `silence` knows why a track is silent, and `say` puts it all in words.
 //!
 //! The song is only needed for a moment. The rest happens where the program renders, and whoever asked waits for it on a
 //! thread of its own.
-use crate::about::{few, in_order};
+use crate::about::{few, in_order, info, inside, shown_name};
 use crate::names::Names;
-use crate::{Answer, Call, Refusal};
+use crate::{Later, Call, Dawai, Refusal};
 use asked::written;
 use measure::Numbers;
-use song::{Id, Kind, Song};
+use song::{Hold, Id, Kind, Records, Song, Value};
 use std::sync::mpsc::{RecvTimeoutError, channel};
 use std::time::{Duration, Instant};
 use time::Ticks;
 
 mod asked;
-mod measure_it;
+mod in_time;
 mod say;
 mod silence;
 
@@ -61,7 +61,7 @@ struct Track {
     goes_nowhere: bool,
 }
 
-pub fn hear(call: &mut Call) -> Result<Answer, Refusal> {
+pub fn hear(call: &mut Call) -> Result<Later, Refusal> {
     let called = Instant::now();
     let stage = call.dawai.stage();
     let song = stage.song();
@@ -94,12 +94,13 @@ pub fn hear(call: &mut Call) -> Result<Answer, Refusal> {
     };
     let first = first_line(song, asked.bars, &heard, waiting);
     let master = names.name(Id::MAIN);
+    let not_loaded = not_loaded(call.dawai, records, &tracks);
     // Where each of the bars ends, in seconds after the first begins: for how many there's time for.
     let map = stage.time_map();
     let second = |at: Ticks| map.seconds(at).0;
     let (one, last) = asked.bars;
     let ends = (one..=last.min(one + MOST_BARS)).filter_map(|bar| {
-        let end = names.bars.start_of(bar + 1)?;
+        let end = names.bars().start_of(bar + 1)?;
         Some(second(end) - second(from))
     });
     let ends: Vec<f64> = ends.collect();
@@ -108,8 +109,8 @@ pub fn hear(call: &mut Call) -> Result<Answer, Refusal> {
     let (tell, told) = channel();
     let listens: Listens = Box::new(move |sound| {
         let measured = match sound {
-            Ok(sound) => measure_it::all(sound, is_start, called, MOST),
-            Err(why) => Err(measure_it::Stopped::CantPlay(why)),
+            Ok(sound) => in_time::all(sound, is_start, called, MOST),
+            Err(why) => Err(in_time::Stopped::CantPlay(why)),
         };
         let _ = tell.send(measured); // whoever asked can be gone
     });
@@ -129,11 +130,18 @@ pub fn hear(call: &mut Call) -> Result<Answer, Refusal> {
             RecvTimeoutError::Disconnected => cant_play("there was a fault in dawai".into()),
         })?;
         let (numbers, pitches) = measured.map_err(|stopped| match stopped {
-            measure_it::Stopped::Busy => busy(),
-            measure_it::Stopped::CantPlay(why) => cant_play(why),
-            measure_it::Stopped::TooLong(fits) => too_long(bars, &ends, fits),
+            in_time::Stopped::Busy => busy(),
+            in_time::Stopped::CantPlay(why) => cant_play(why),
+            in_time::Stopped::TooLong(fits) => too_long(bars, &ends, fits),
         })?;
-        Ok(reply(&first, &master, known, &numbers, &pitches))
+        Ok(reply(
+            &first,
+            &master,
+            known,
+            &numbers,
+            &pitches,
+            &not_loaded,
+        ))
     }))
 }
 
@@ -168,6 +176,52 @@ fn too_long((first, last): (i64, i64), ends: &[f64], fits: f64) -> Refusal {
         format!("{what} would take too long"),
         format!("hear can do about {can} of this song at once. Use \"bars\": \"{bars}\""),
     )
+}
+
+/// The recordings these tracks use that dawai hasn't got ready. They're silent, and nothing in the song is wrong.
+fn not_loaded(dawai: &dyn Dawai, records: &Records, tracks: &[Id]) -> Vec<String> {
+    let mut nodes = vec![];
+    let mut holders = tracks.to_vec();
+    while let Some(holder) = holders.pop() {
+        let more: Vec<Id> = inside(records, holder, Kind::Node).collect();
+        holders.extend(&more);
+        nodes.extend(more);
+    }
+    let mut names = vec![];
+    for node in nodes {
+        let Some(info) = info(records, node) else {
+            continue;
+        };
+        let lines = inside(records, node, Kind::Entry).map(|line| (line, true));
+        for (id, is_line) in [(node, false)].into_iter().chain(lines) {
+            let settings = match is_line {
+                true => {
+                    let list = records.get(id).and_then(|line| line.get("list")?.text());
+                    list.and_then(|list| info.list(list))
+                        .map(|list| &list.values)
+                }
+                false => Some(&info.settings),
+            };
+            for setting in settings.into_iter().flatten() {
+                let value = records.value(id, &format!("set.{}", setting.id));
+                let used = value.as_ref().and_then(Value::id);
+                let Some(used) = used.filter(|_| setting.holds == Hold::Recording) else {
+                    continue;
+                };
+                // It can be a slice of one.
+                let sample = match used.kind() {
+                    Kind::Sample => Some(used),
+                    _ => records.get(used).and_then(|slice| slice.owner()),
+                };
+                if let Some(sample) = sample.filter(|sample| !dawai.is_loaded(*sample)) {
+                    names.push(shown_name(records, sample));
+                }
+            }
+        }
+    }
+    names.sort();
+    names.dedup();
+    names
 }
 
 /// `Bars 17-24 of the song after #417. #415 and #417 haven't landed yet, and are in it.`
@@ -208,6 +262,7 @@ fn reply(
     known: Vec<Track>,
     numbers: &[Numbers],
     pitches: &[Vec<i64>],
+    not_loaded: &[String],
 ) -> String {
     let [together, each @ ..] = numbers else {
         return first.into();
@@ -226,7 +281,7 @@ fn reply(
             }
         })
         .collect();
-    say::reply(first, master, together, &tracks)
+    say::reply(first, master, together, &tracks, not_loaded)
 }
 
 #[cfg(test)]

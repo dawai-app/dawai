@@ -1,5 +1,6 @@
 //! What was measured, in words. It never says whether that's good.
-use crate::about::counted;
+use crate::MOST;
+use crate::about::{counted, few};
 use measure::Numbers;
 use song::note_name;
 
@@ -18,6 +19,46 @@ pub struct Track {
     /// How many it plays, the lowest and the highest. Nothing for one that plays none.
     pub notes: Option<(usize, i64, i64)>,
     pub goes_nowhere: bool,
+}
+
+/// All of it. If there are more tracks than fit, it's cut at a whole one, and says how to hear the rest.
+pub fn reply(
+    first: &str,
+    master: &str,
+    numbers: &Numbers,
+    all: &[Track],
+    not_loaded: &[String],
+) -> String {
+    let together = together(master, numbers);
+    let by_itself = "Each track by itself, after its level:";
+    let silent = match not_loaded {
+        [] => String::new(),
+        [one] => format!("\n\nThe recording {one} isn't loaded, so it's silent here"),
+        some => {
+            let names = few(some);
+            format!("\n\nThe recordings {names} aren't loaded, so they're silent here")
+        }
+    };
+    let whole = |shown: usize| {
+        let (shown, rest) = all.split_at(shown);
+        let mut text = format!("{first}\n{together}");
+        if !shown.is_empty() {
+            text += &format!("\n\n{by_itself}\n{}", tracks(shown));
+        }
+        if let [next, ..] = rest {
+            let more = counted(rest.len(), "more track");
+            let name = &next.name;
+            text += &format!(
+                "\n{more} don't fit here, from {name} on. Name them in \"what\" to hear them"
+            );
+        }
+        format!("{text}{silent}\n\n{MEANS}")
+    };
+    let mut shown = all.len();
+    while shown > 0 && whole(shown).chars().count() >= MOST {
+        shown -= 1;
+    }
+    whole(shown)
 }
 
 /// `Together, as it leaves Master: loudness -14.2 LUFS, …`
@@ -216,6 +257,38 @@ mod tests {
         assert_eq!(said.matches(once).count(), 1);
         assert!(said.ends_with(once));
         assert!(!tracks(&[drums(DRUMS)]).contains(once));
+    }
+
+    #[test]
+    fn thirty_tracks_fit_and_with_more_it_says_what_is_missing() {
+        let track = |n: usize| Track {
+            name: format!("Track number {n}"),
+            ..drums(Numbers {
+                brightness: Some(12_345.0),
+                balance: [Some(-58.0); 6],
+                over: 48_000,
+                ..DRUMS
+            })
+        };
+        let first = "Bars 17-24 of the song after #417.";
+        let some: Vec<Track> = (1..=30).map(track).collect();
+        let said = reply(first, "Master", &DRUMS, &some, &[]);
+        assert!(said.chars().count() < MOST, "{}", said.chars().count());
+        assert!(said.starts_with(first) && said.ends_with(MEANS));
+        assert!(said.contains("\nTrack number 30: ") && !said.contains("don't fit"));
+
+        let many: Vec<Track> = (1..=120).map(track).collect();
+        let said = reply(first, "Master", &DRUMS, &many, &["break".into()]);
+        assert!(said.chars().count() < MOST && said.ends_with(MEANS));
+        let shown = said.matches("\nTrack number ").count();
+        assert!(shown >= 30);
+        let next = format!(
+            "\n{} more tracks don't fit here, from Track number {} on.",
+            120 - shown,
+            shown + 1
+        );
+        assert!(said.contains(&next), "{said}");
+        assert!(said.contains("\n\nThe recording break isn't loaded, so it's silent here\n\n"));
     }
 
     #[test]
