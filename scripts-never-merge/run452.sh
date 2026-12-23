@@ -3,30 +3,28 @@
 #   build, lint          what has to be built once
 #   counts               passed and ignored for each program, before and after
 #   turns                two and three at a time, in turn, three times each
-#   alone                old once, then six runs of three at a time
-#   beside               four runs of three at a time beside a real build
-#   two-builds           old and new once, beside two builds
+#   alone                old once and three runs of three at a time, twice
+#   beside <whose>       four runs of three at a time, while someone else builds
+#   two-builds <whose>   old and new once, only if two others happen to build
 #   fault                a failing test and a crash in a real crate
 #   reads                a crate that reads a file it doesn't name
 #   quick <crate>        ./check quick after one line in it: before, then after. Run it twice.
 #   real                 the step with the real cargo in a small workspace
-#   clear                removes the folders of the builds beside it
 cd /work/dawai; export CARGO_BUILD_JOBS=3 CARGO_INCREMENTAL=0; mkdir -p /work/three
 R=/work/three/results.txt
 free=$(df --output=avail -BG /work | tail -1 | tr -dc 0-9); [ $free -ge 8 ] || { echo "only $free GB free"; exit 1; }
 [ -z "$(git status --porcelain)" ] || { echo "the copy isn't clean"; git status --short; exit 1; }
 [ "$(git branch --show-current)" = three-at-a-time ] || { echo "wrong branch"; exit 1; }
 say() { echo "$(date +%T) $*" | tee -a $R; }
-build_beside() { ( trap 'kill $(jobs -p) 2>/dev/null; exit' TERM; while :; do rm -rf /work/beside-$1; CARGO_TARGET_DIR=/work/beside-$1 cargo build -q --locked --workspace >/dev/null 2>&1 & wait $!; done ) & }
 low() { ( l=999999; while :; do a=$(awk '/^MemAvailable/{print int($2/1024)}' /proc/meminfo); [ $a -lt $l ] && l=$a && echo $a > /work/three/lowest; sleep 0.2; done ) & }
 case $1 in
 build) TIMEFORMAT="%R s, used %U+%S"; time checks/build/quick/rust-test 2>&1 | tail -3 ;;
 lint) TIMEFORMAT="%R s, used %U+%S"; time checks/quick/rust-lint 2>&1 | tail -3 ;;
 counts) cargo test --locked --workspace > /work/three/plain.log 2>&1; say "plain cargo ended with $?"; python3 -B /work/newcount.py /work/three/plain.log 2>&1 | tee -a $R ;;
 turns) for i in 1 2 3; do /work/three.sh 2 1 turn; /work/three.sh 3 1 turn; done ;;
-alone) /work/three.sh old 1 alone; /work/three.sh 3 6 alone ;;
-beside) build_beside 1; b=$!; trap 'kill $b; wait $b 2>/dev/null' EXIT; sleep 3; /work/three.sh 3 4 "beside a build" ;;
-two-builds) build_beside 1; b=$!; build_beside 2; c=$!; trap 'kill $b $c; wait $b $c 2>/dev/null' EXIT; sleep 3; /work/three.sh old 1 "beside two builds"; /work/three.sh 3 1 "beside two builds" ;;
+alone) for i in 1 2; do /work/three.sh old 1 alone; /work/three.sh 3 3 alone; done ;;
+beside) [ -n "$2" ] || { echo "which build is running?"; exit 1; }; /work/three.sh 3 4 "beside $2" ;;
+two-builds) [ -n "$2" ] || { echo "which builds are running?"; exit 1; }; /work/three.sh old 1 "beside $2"; /work/three.sh 3 1 "beside $2" ;;
 fault) trap 'rm -f crates/time/tests/zz_*.rs; git status --short' EXIT
   printf '#[test]\nfn planted() {\n    panic!("planted on purpose");\n}\n' > crates/time/tests/zz_fails.rs
   printf '#[test]\nfn planted() {\n    println!("so far");\n    std::process::abort();\n}\n' > crates/time/tests/zz_crashes.rs
@@ -53,6 +51,5 @@ quick) crate=$2; file=crates/$crate/src/lib.rs; main=$(git rev-parse origin/main
     git checkout -q -- $file
   done ;;
 real) checks/deep/rust-test-builds-once 2>&1 | tail -5; say "real cargo: ${PIPESTATUS[0]}" ;;
-clear) rm -rf /work/beside-1 /work/beside-2 ;;
-*) sed -n 2,14p $0; exit 1 ;;
+*) sed -n 2,13p $0; exit 1 ;;
 esac
