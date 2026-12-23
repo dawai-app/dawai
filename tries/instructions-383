@@ -206,6 +206,8 @@ try:
                 wrong.append(f"{count}. the second agent's edit was refused: {answers}")
             elif not answers[0][0] <= took < 30:
                 wrong.append(f"{count}. it waited {took:.1f} seconds, and the other's edit was sent after {answers[0][0]:.1f}")
+        if "you can measure it" in text and "hear" in tools:
+            call("hear: every track, and all together", "hear", {"me": one, "bars": "17-20"}, has=("Together, as it leaves", "loudness", pad))
         if "find" in tools:
             call("find lists every node", "find", {"for": []}, has=("kick", "lfo", "noise"))
             call("find with kick says how to let it ring", "find", {"for": ["kick"]}, has=("The end",))
