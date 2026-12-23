@@ -69,9 +69,14 @@ impl Render {
         let mut closest: Option<(f64, f64)> = None;
         let mut took = std::time::Duration::ZERO;
         while tried.len() < RENDERS {
-            let push = ((guess * 10.0).round() / 10.0).clamp(low, high);
+            let mut push = ((guess * 10.0).round() / 10.0).clamp(low, high);
             if tried.contains(&push) {
-                break;
+                // There can still be some left between what's too quiet and what's too loud.
+                let left = below.zip(above).and_then(|(b, a)| middle(b, a));
+                let Some(left) = left else {
+                    break;
+                };
+                push = left;
             }
             let started = Instant::now();
             if started + took >= done_by {
@@ -154,4 +159,21 @@ impl Render {
         }
         Ok((meter.finish().loudness, rendering.finish().off))
     }
+}
+
+/// The tenth in the middle of those strictly between these two. Nothing, if there's none.
+fn middle(below: f64, above: f64) -> Option<f64> {
+    // In whole tenths, with room for how they're kept.
+    let first = (below * 10.0 + 1e-6).floor() + 1.0;
+    let last = (above * 10.0 - 1e-6).ceil() - 1.0;
+    (first <= last).then(|| ((first + last) / 2.0).floor() / 10.0)
+}
+
+#[test]
+fn every_tenth_between_is_tried_before_it_gives_up() {
+    assert_eq!(middle(5.0, 6.0), Some(5.5));
+    assert_eq!(middle(5.9, 6.0), None);
+    assert_eq!(middle(5.8, 6.0), Some(5.9));
+    assert_eq!(middle(5.13, 5.2), None);
+    assert_eq!(middle(-0.2, 0.0), Some(-0.1));
 }

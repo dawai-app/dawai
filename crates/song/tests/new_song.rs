@@ -144,6 +144,13 @@ fn sound_has_to_go_through_it() {
 }
 
 #[test]
+#[should_panic(expected = "squash has no number called nonsense")]
+fn what_makes_it_louder_has_to_be_a_number_of_it() {
+    let nodes = Arc::into_inner(common::nodes_with_a_final_mix()).unwrap();
+    nodes.with_final_mix("squash", "Squash", "nonsense");
+}
+
+#[test]
 #[should_panic(expected = "say what every track has first")]
 fn tracks_need_nodes_of_their_own_for_it() {
     let nodes = Arc::into_inner(common::nodes()).unwrap();
