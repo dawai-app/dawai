@@ -32,6 +32,7 @@ struct Playing {
 
 pub struct State<const V: usize> {
     rate: f32,
+    reader: Reader,
     voices: [Option<Playing>; V],
 }
 
@@ -41,6 +42,7 @@ impl<const V: usize> Node<V> for State<V> {
     fn new(rate: SampleRate) -> Self {
         State {
             rate: rate.0,
+            reader: Reader::new(),
             voices: [None; V],
         }
     }
@@ -59,7 +61,8 @@ impl<const V: usize> Node<V> for State<V> {
                     let long = entry.sample?.sound.len() as f64;
                     Some(Playing {
                         entry: entry.id,
-                        at: long * set.start.at(0).0[v] as f64 / 100.0,
+                        // On a whole sample, so that at its own speed it comes out just as it is.
+                        at: (long * set.start.at(0).0[v] as f64 / 100.0).floor(),
                         looped: false,
                     })
                 });

@@ -1,40 +1,192 @@
-//! Reading a recording at any speed.
-use super::between::smooth;
+//! Reading a recording at any speed, so that nothing is heard that isn't in it.
 use crate::Audio;
+use std::array::from_fn;
+use std::f64::consts::PI;
+use std::sync::OnceLock;
 
-impl Audio {
-    /// Left and right at a place counted in its own samples, smooth between them. On a whole one it's just that sample.
-    /// Before the start and after the end it's silent, so a slice never plays what comes after it.
-    pub fn read(&self, at: f64) -> [f32; 2] {
-        // All but the very ends, where nothing has to be left out. That's twice as quick.
-        let whole = at as usize;
-        if whole > 0
-            && let Some(near) = self.sound.get(whole - 1..whole.saturating_add(3))
-            && let Ok(near) = <&[[f32; 2]; 4]>::try_from(near)
-        {
-            let part = (at - whole as f64) as f32;
-            return [0, 1].map(|side| smooth(near.map(|x| x[side]), part));
+/// How many samples each one that's read is worked out from: half before it and half after.
+const POINTS: usize = 24;
+const HALF: usize = POINTS / 2;
+/// How many places between two samples the shares are worked out for. Between those they go in a straight line.
+const PLACES: usize = 128;
+/// How many steps the cut goes down by for each octave of speed, and how many octaves it follows.
+const STEPS: usize = 4;
+const OCTAVES: usize = 4;
+/// How steep the cut is, against how much gets past it.
+const STEEP: f64 = 8.0;
+
+/// How much of each sample there is in what's read.
+type Shares = [f32; POINTS];
+
+/// Reads recordings at any speed, smoothly between their samples. Make it in `new`: the first one works out a table that
+/// all of them share, which takes memory.
+///
+/// Read faster than it was recorded, a recording's highest sounds go too high to play, and would come back as wrong notes.
+/// So they're taken out first.
+///
+/// ```
+/// # use kit::*;
+/// # let audio = Audio { rate: 48_000.0, root: 60.0, beats: None, loops: None, sound: vec![[0.5; 2]; 100].into() };
+/// let reader = Reader::new();
+/// // Its 50th sample, at the speed it was recorded: just as it is.
+/// assert_eq!(reader.read(&audio, 50.0, 1.0), [0.5; 2]);
+/// // Halfway to the next one, on the way through it an octave up.
+/// let [left, right] = reader.read(&audio, 50.5, 2.0);
+/// # assert!((left - 0.5).abs() < 0.01 && left == right);
+/// ```
+#[derive(Clone, Copy)]
+pub struct Reader {
+    /// For each step of the cut, for each place between two samples and one more.
+    table: &'static [Shares],
+}
+
+impl Default for Reader {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Reader {
+    pub fn new() -> Self {
+        static TABLE: OnceLock<Box<[Shares]>> = OnceLock::new();
+        Reader {
+            table: TABLE.get_or_init(table),
         }
-        self.read_by(at, |i| i)
     }
 
-    /// The same inside a loop, from its first sample to before its last: after the end comes the start again. So where it
-    /// goes round is as smooth as the rest.
-    pub fn read_round(&self, at: f64, (from, to): (usize, usize)) -> [f32; 2] {
-        let long = to.saturating_sub(from).max(1) as isize;
-        self.read_by(at, |i| from as isize + (i - from as isize).rem_euclid(long))
+    /// Left and right at a place counted in the recording's own samples. `speed` is how many of those it goes on by for
+    /// each one that's read. On a whole sample, at a speed of 1 or less, it's exactly that sample. Outside the recording
+    /// there's silence, so a slice never plays what's around it.
+    pub fn read(&self, audio: &Audio, at: f64, speed: f32) -> [f32; 2] {
+        let whole = at.floor() as isize;
+        // All but the very ends, where nothing has to be left out.
+        let first = usize::try_from(whole.saturating_sub(HALF as isize - 1));
+        if let Ok(first) = first
+            && let Some(near) = audio.sound.get(first..first.saturating_add(POINTS))
+            && let Ok(near) = near.try_into()
+        {
+            return self.mix(near, at, speed);
+        }
+        self.gather(audio, at, speed, |i| i)
     }
 
-    fn read_by(&self, at: f64, place: impl Fn(isize) -> isize) -> [f32; 2] {
-        let whole = at.floor();
-        let part = (at - whole) as f32;
-        let near = [-1, 0, 1, 2].map(|k| {
-            let i = usize::try_from(place((whole as isize).saturating_add(k)));
+    /// The same inside a loop, from its first sample to before its last: after the end comes the start again, and before
+    /// the start comes the end. So where it goes round is as smooth as the rest.
+    pub fn read_round(
+        &self,
+        audio: &Audio,
+        at: f64,
+        speed: f32,
+        (from, to): (usize, usize),
+    ) -> [f32; 2] {
+        let inside = from as f64 + HALF as f64 <= at && at < to as f64 - HALF as f64;
+        if inside {
+            return self.read(audio, at, speed);
+        }
+        let (from, long) = (from as isize, to.saturating_sub(from).max(1) as isize);
+        self.gather(audio, at, speed, |i| {
+            from.saturating_add(i.saturating_sub(from).rem_euclid(long))
+        })
+    }
+
+    /// Takes the samples it needs one by one, each from the place that `place` gives for it.
+    fn gather(
+        &self,
+        audio: &Audio,
+        at: f64,
+        speed: f32,
+        place: impl Fn(isize) -> isize,
+    ) -> [f32; 2] {
+        let first = (at.floor() as isize).saturating_sub(HALF as isize - 1);
+        let near = from_fn(|k| {
+            let i = usize::try_from(place(first.saturating_add(k as isize)));
             i.ok()
-                .and_then(|i| self.sound.get(i))
-                .copied()
+                .and_then(|i| audio.sound.get(i).copied())
                 .unwrap_or_default()
         });
-        [0, 1].map(|side| smooth(near.map(|x| x[side]), part))
+        self.mix(&near, at, speed)
     }
+
+    fn mix(&self, near: &[[f32; 2]; POINTS], at: f64, speed: f32) -> [f32; 2] {
+        let place = (at - at.floor()) as f32 * PLACES as f32;
+        let whole = (place as usize).min(PLACES - 1);
+        let part = place - whole as f32;
+        let row = cut(speed) * (PLACES + 1) + whole;
+        let [here, next] = &self.table[row..row + 2] else {
+            return [0.0; 2]; // never: the table has them all
+        };
+        // Four at a time on each side, which a processor can do at once.
+        let mut sums = [[0.0; 4]; 2];
+        for four in (0..POINTS).step_by(4) {
+            for i in 0..4 {
+                let share = here[four + i] + (next[four + i] - here[four + i]) * part;
+                sums[0][i] += near[four + i][0] * share;
+                sums[1][i] += near[four + i][1] * share;
+            }
+        }
+        sums.map(|[a, b, c, d]| (a + b) + (c + d))
+    }
+}
+
+/// Which step of the cut this speed needs. 0 cuts nothing. It's the number of steps up from 1, rounded up, without the
+/// slow way of working out a logarithm. A hair over a step still counts as that step.
+fn cut(speed: f32) -> usize {
+    let mut octaves = 0;
+    let mut speed = speed * 0.9999;
+    while speed > 2.0 && octaves < OCTAVES {
+        speed *= 0.5;
+        octaves += 1;
+    }
+    // 1, and 2 to the powers of a quarter, a half and three quarters.
+    let steps = [1.0, 1.189_207_1, 1.414_213_5, 1.681_792_9].map(|step| (speed > step) as usize);
+    (octaves * STEPS + steps.iter().sum::<usize>()).min(OCTAVES * STEPS)
+}
+
+/// The curve that goes through every sample and holds nothing above the cut, faded out over its points. (A Kaiser window
+/// on a sinc.)
+fn table() -> Box<[Shares]> {
+    let fades: Vec<[f64; POINTS]> = (0..=PLACES)
+        .map(|place| {
+            from_fn(|i| {
+                let x = away(i, place) / HALF as f64;
+                bessel(STEEP * (1.0 - x * x).max(0.0).sqrt())
+            })
+        })
+        .collect();
+    let mut table = Vec::with_capacity((OCTAVES * STEPS + 1) * (PLACES + 1));
+    for step in 0..=OCTAVES * STEPS {
+        let cut = 2f64.powf(-(step as f64) / STEPS as f64);
+        for (place, fade) in fades.iter().enumerate() {
+            let each: [f64; POINTS] = from_fn(|i| {
+                let x = away(i, place);
+                let y = x * cut * PI;
+                if x == 0.0 {
+                    fade[i]
+                } else if step == 0 && x.fract() == 0.0 {
+                    0.0 // exactly, so that a whole sample comes out just as it is
+                } else {
+                    y.sin() / y * fade[i]
+                }
+            });
+            let all: f64 = each.iter().sum();
+            table.push(each.map(|x| (x / all) as f32));
+        }
+    }
+    table.into()
+}
+
+/// How far the point `i` is from a place between the two in the middle, in samples.
+fn away(i: usize, place: usize) -> f64 {
+    i as f64 - (HALF as f64 - 1.0) - place as f64 / PLACES as f64
+}
+
+/// The curve that a Kaiser window is made of: the modified Bessel function of order 0.
+fn bessel(x: f64) -> f64 {
+    let (mut sum, mut term, mut k) = (1.0, 1.0, 1.0);
+    while term > 1e-12 * sum {
+        term *= (x / 2.0 / k).powi(2);
+        sum += term;
+        k += 1.0;
+    }
+    sum
 }
