@@ -110,14 +110,16 @@ export function unjoined() {
   return { song: w.song, bass: bass.track, mute: bass.mute, notes, saw, filter, duck, inside, added, off, last };
 }
 
-/** One track with two that play recordings: one has a recording and some words, the other has neither yet. */
+/** One track with three that play recordings: one has a recording and some words, one has neither yet, and one has a recording
+ *  with a long name. */
 export function recordings() {
   const w = new Writing();
   w.track("Master", 0, "main");
   const vox = w.track("Vox", 7), sample = w.add("sample", "a", { name: "Break 1", file: "1f3a.wav", rate: 44100, frames: 88200, channels: 2 });
-  const full = w.node(vox.track, "grains", { name: "Cloud", set: { sample: { id: sample }, remark: "Slow and wide" } }), empty = w.node(vox.track, "grains", { name: "Dust" });
-  w.cable(full, vox.mute); w.cable(empty, vox.mute); w.cable(vox.track, "main", undefined, { tap: "after" });
-  return { song: w.song, vox: vox.track, sample, full, empty };
+  const long = w.add("sample", "a", { name: "Amen break, resampled at 174 and cut", file: "77b0.wav", rate: 48000, frames: 96000, channels: 2 }), slice = w.add("entry", "i", { in: long, list: "slices", set: { at: 0 } });
+  const full = w.node(vox.track, "grains", { name: "Cloud", set: { sample: { id: sample }, remark: "Slow and wide" } }), empty = w.node(vox.track, "grains", { name: "Dust" }), cut = w.node(vox.track, "grains", { name: "Shards", set: { sample: { id: long } } });
+  w.cable(full, vox.mute); w.cable(empty, vox.mute); w.cable(cut, vox.mute); w.cable(vox.track, "main", undefined, { tap: "after" });
+  return { song: w.song, vox: vox.track, sample, slice, full, empty, cut };
 }
 
 /** A small song: drums, a bass with a macro and an LFO, and chords. For the gallery. */

@@ -247,10 +247,11 @@ export class Shown {
     return { value: place(s, x), text: written(s, x) };
   }
 
-  /** A slice goes by the name of its recording. */
+  /** What a setting that holds one says. */
   #recording(id: Ref) {
     const slice = this.#held.is(id, "entry");
-    return this.#held.is(slice ? slice.in : id, "sample")?.name ?? "Nothing";
+    const name = this.#held.is(slice ? slice.in : id, "sample")?.name;
+    return name === undefined ? "Nothing" : slice ? `Slice of ${name}` : name;
   }
 
   /** The track a node is on, also when it's in a Notes box there. */

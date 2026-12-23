@@ -585,6 +585,9 @@ test("a setting that holds a recording or words says what's in it, and is nothin
   const words = box(patch, "Cloud").locator(".holds"), low = async (at: Locator) => at.evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().bottom)));
   assert.equal(await words.locator("[aria-hidden]").count(), 0);
   assert.deepEqual((await low(words.first().locator(".reads")))[0], (await low(box(patch, "Cloud").locator(".knob:not(.holds) .reads")))[0]);
+  // A long name goes on to the next line, and stays inside its box.
+  const inside = await box(patch, "Shards").evaluate((e) => { const name = e.querySelector(".holds .reads")!, range = document.createRange(), r = e.getBoundingClientRect(); range.selectNodeContents(name); const all = [...range.getClientRects()]; return [name.textContent, new Set(all.map((x) => Math.round(x.top))).size > 1, all.every((x) => x.left >= r.left && x.right <= r.right && x.bottom <= r.bottom), e.scrollWidth <= e.clientWidth]; });
+  assert.deepEqual(inside, ["Amen break, resampled at 174 and cut", true, true, true]);
   // The knob after a recording still turns its own setting, here and in the whole panel.
   await box(patch, "Cloud").getByRole("slider", { name: "Size" }).press("ArrowUp");
   await page.getByRole("group", { name: "Vox: sound" }).getByRole("button", { name: "Cloud" }).press("Enter");
