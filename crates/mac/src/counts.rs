@@ -3,7 +3,10 @@ use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::Relaxed};
 use std::time::Duration;
 
 /// -100 dB. An echo gets ever quieter, and nobody hears it below this.
-const SILENT: f32 = 0.000_01;
+pub(crate) const SILENT: f32 = 0.000_01;
+
+/// How many tenths of a second are measured one by one after each Play.
+pub const TENTHS: usize = 20;
 
 /// Only one callback runs at a time, so only one thread writes most of these. They can be read at any moment, each by
 /// itself.
@@ -30,9 +33,12 @@ pub struct Counts {
     /// How long it took, and how long it could have, in billionths of a second. Both in one, so they belong together.
     longest: AtomicU64,
     memory: AtomicU64,
-    /// These two are an f32's bits.
+    /// These are an f32's bits.
     song: AtomicU32,
+    would: AtomicU32,
     out: AtomicU32,
+    /// See [`Numbers::after_play`].
+    after_play: [AtomicU32; TENTHS],
 }
 
 /// All of it so far.
@@ -61,8 +67,12 @@ pub struct Numbers {
     pub memory: Option<u64>,
     /// The loudest sample of the song, before it was muted. 1 is the most a device can play.
     pub song: f32,
+    /// The loudest sample the device was given, or would have been if it weren't muted.
+    pub would: f32,
     /// The loudest sample the device was given.
     pub out: f32,
+    /// As `would`, but only of the player that was handed over last: in each tenth of a second, from its first sample.
+    pub after_play: [f32; TENTHS],
 }
 
 /// The callback that used up most of the time it had.
@@ -82,6 +92,7 @@ pub(crate) struct Done {
     pub early: bool,
     pub memory: u64,
     pub song: f32,
+    pub would: f32,
     pub out: f32,
 }
 
@@ -155,6 +166,7 @@ impl Counts {
             self.quiet.fetch_add(billionths(done.allowed), Relaxed);
         }
         louder(&self.song, done.song);
+        louder(&self.would, done.would);
         louder(&self.out, done.out);
         let (most, had) = apart(self.longest.load(Relaxed));
         let (took, allowed) = (short(done.took), short(done.allowed));
@@ -164,6 +176,19 @@ impl Counts {
             self.longest.store(both, Relaxed);
         }
         self.callbacks.fetch_add(1, Relaxed);
+    }
+
+    /// One sample that's given to the device, or would be: which one it is of the player that plays.
+    pub(crate) fn after_play(&self, sample: i64, rate: u32, sides: [f32; 2]) {
+        if sample == 0 {
+            for tenth in &self.after_play {
+                tenth.store(0, Relaxed);
+            }
+        }
+        let tenth = sample as u64 * 10 / rate.max(1) as u64;
+        if let Some(most) = self.after_play.get(tenth as usize) {
+            louder(most, sides[0].abs().max(sides[1].abs()));
+        }
     }
 
     pub fn numbers(&self) -> Numbers {
@@ -185,7 +210,9 @@ impl Counts {
             }),
             memory: counts_memory().then(|| self.memory.load(Relaxed)),
             song: loud(&self.song),
+            would: loud(&self.would),
             out: loud(&self.out),
+            after_play: std::array::from_fn(|i| loud(&self.after_play[i])),
         }
     }
 }
@@ -229,6 +256,7 @@ mod tests {
             early: false,
             memory: 0,
             song: 0.0,
+            would: 0.0,
             out: 0.0,
         });
     }
