@@ -987,7 +987,10 @@ impl Landing {
     /// none of those after it.
     pub fn files_to_come(&self) -> BTreeMap<u64, BTreeSet<Arc<str>>> {
         let files = self.files_of(|change| change.uses_recordings);
-        debug_assert!(files == self.files_of(|_| true), "asking all of them says more");
+        debug_assert!(
+            files == self.files_of(|_| true),
+            "asking all of them says more"
+        );
         files
     }
 
