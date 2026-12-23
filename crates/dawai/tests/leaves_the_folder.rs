@@ -1,8 +1,6 @@
 //! A helper that's left behind when dawai is killed doesn't keep the folder from the next dawai.
 
 mod common;
-#[path = "../src/folder.rs"]
-mod folder;
 
 use std::io::{BufRead, BufReader};
 use std::path::Path;
@@ -10,6 +8,7 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 
 use common::{DAWAI, Dawai, Place, both, refused, send};
+use dawai::folder;
 use players::{Ask, Helper, Runner, To};
 
 const LONG: Duration = Duration::from_secs(60);

@@ -7,7 +7,8 @@ use std::sync::Arc;
 
 mod common;
 
-/// The same words in another order, which no real node has yet, and a range whose ends are just outside it once they.re rounded to six digits.
+/// The same words in another order, which no real node has yet, and a range whose ends are just outside it once they're
+/// rounded to six digits.
 macro_rules! odd {
     ($name:ident, $id:literal, $($word:ident),*) => {
         mod $name {
