@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-23
 
+- For building dawai: the seven tools that connected agents use are settled on paper, and tried by fresh agents with a pretend dawai. ([#78](https://github.com/dawai-app/dawai/pull/78))
 - The window now has designs for a song that is opening, a song that can't be opened, and the sound having stopped. Only drawn so far, not yet connected to the sound. ([#82](https://github.com/dawai-app/dawai/pull/82))
 - For building dawai: the look check now stops at once, with the reason, when its browser can't open. ([#84](https://github.com/dawai-app/dawai/pull/84))
 - For building dawai: ./check shows how long each step really took, as well as how much counts against the limit. ([#19](https://github.com/dawai-app/dawai/pull/19))
