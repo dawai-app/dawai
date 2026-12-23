@@ -2,6 +2,7 @@ use super::*;
 use crate::{Dawai, Job, Playback, Seen, Someone};
 use song::{Nodes, Song, Step, Who};
 use stage::{Ask, Asked, Refused, Stage};
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use time::Ticks;
 
@@ -9,6 +10,7 @@ use time::Ticks;
 struct Stand {
     stage: Stage,
     people: Vec<Someone>,
+    seen: HashMap<Who, Seen>,
 }
 
 impl Dawai for Stand {
@@ -48,17 +50,20 @@ impl Dawai for Stand {
         self.stage.undo(number, ask)
     }
 
-    fn take_seen(&mut self, _: &Who) -> Option<Seen> {
-        None
+    fn take_seen(&mut self, who: &Who) -> Option<Seen> {
+        self.seen.remove(who)
     }
 
-    fn keep_seen(&mut self, _: &Who, _: Seen) {}
+    fn keep_seen(&mut self, who: &Who, seen: Seen) {
+        self.seen.insert(who.clone(), seen);
+    }
 }
 
 fn desk() -> (Desk, Arc<Mutex<Stand>>) {
     let stand = Arc::new(Mutex::new(Stand {
         stage: Stage::new(Song::new(Arc::new(Nodes::default())), 48_000.0),
         people: vec![],
+        seen: HashMap::new(),
     }));
     let song = stand.clone();
     let ask = move |job: Job| {
@@ -531,4 +536,25 @@ fn an_agent_looks_edits_and_takes_it_back() {
     assert!(text.ends_with("124 bpm → 120 bpm"), "{text}");
     let song = stand.lock().unwrap();
     assert!(song.stage.song().records().iter().eq(was.iter()));
+}
+
+/// As after dawai was started again: its list of agents is kept, and what they had seen isn't.
+#[test]
+fn an_agent_from_before_a_restart_has_to_look_before_it_edits() {
+    let (desk, stand) = desk();
+    look(&desk, json!({}));
+    stand.lock().unwrap().seen.clear();
+    let steps = json!([{"set": {"song.tempo": 124}}]);
+    let edit = || call(&desk, "edit", json!({"me": "Juniper", "steps": steps}));
+    let says = "dawai has been started again, and no longer knows what you have seen. Look at what you want to change, \
+                then send this again. Nothing was changed.";
+    // Trying again is no way round it.
+    for _ in 0..2 {
+        assert_eq!(edit(), (says.into(), true));
+    }
+    // There's no earlier look it could be compared with.
+    let text = look(&desk, json!({"me": "Juniper"}));
+    assert!(!text.contains("since you last looked"), "{text}");
+    let (text, is_error) = edit();
+    assert!(!is_error, "{text}");
 }

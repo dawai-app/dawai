@@ -15,6 +15,8 @@ pub struct Seen {
     shown: HashMap<Id, u64>,
     /// The same for a single field of one.
     fields: HashMap<(Id, String), u64>,
+    /// Up to this change it isn't known what the agent has been told, so there only what a reply shows counts as seen.
+    forgotten: u64,
 }
 
 /// What a reply showed, as it is in the song.
@@ -29,6 +31,15 @@ impl Seen {
     /// For an agent that's new here: everything so far counts as seen.
     pub fn from_now(song: &Song) -> Seen {
         Seen::up_to(newest(song))
+    }
+
+    /// For one that was here before dawai was started again, when nothing of what it had seen was kept. None of what's there
+    /// is news, because nobody knows which of it would be. But what others changed counts as not seen.
+    pub fn forgotten(song: &Song) -> Seen {
+        Seen {
+            forgotten: newest(song),
+            ..Seen::from_now(song)
+        }
     }
 
     /// For one that comes back, with the number that was kept. Every change after it counts as not seen.
@@ -52,9 +63,12 @@ impl Seen {
     /// A reply listed what others did, all of it up to this change.
     pub fn has_listed(&mut self, number: u64) {
         self.listed = self.listed.max(number);
-        let listed = self.listed;
-        self.shown.retain(|_, shown| *shown > listed);
-        self.fields.retain(|_, shown| *shown > listed);
+        // Being listed later says nothing about what was forgotten, so there it still counts that something was shown.
+        if self.forgotten == 0 {
+            let listed = self.listed;
+            self.shown.retain(|_, shown| *shown > listed);
+            self.fields.retain(|_, shown| *shown > listed);
+        }
     }
 
     /// A reply listed everything others did.
@@ -65,7 +79,7 @@ impl Seen {
     /// A reply showed these, as they are in the song now.
     pub fn has_shown(&mut self, song: &Song, shown: Shown) {
         let now = newest(song);
-        if now > self.listed {
+        if now > self.listed || self.forgotten > 0 {
             let records = shown.records.into_iter().map(|id| (id, now));
             self.shown.extend(records);
             let fields = shown.fields.into_iter().map(|field| (field, now));
@@ -76,7 +90,7 @@ impl Seen {
     /// A reply named this change to a field, or the one that made the thing if there's no field. What came after it, or was
     /// changed beside it, wasn't told.
     pub fn has_named(&mut self, song: &Song, id: Id, field: Option<&str>, number: u64) {
-        if number <= self.listed {
+        if number <= self.listed && number > self.forgotten {
             return;
         }
         let shown = match field {
@@ -131,7 +145,11 @@ impl Seen {
     fn is_unseen(&self, me: &Who, id: Id, field: &str, change: &Change) -> bool {
         let whole = self.shown.get(&id).copied().unwrap_or(0);
         let one = self.fields.get(&(id, field.to_string()));
-        let seen = self.listed.max(whole).max(one.copied().unwrap_or(0));
+        let listed = match change.number <= self.forgotten {
+            true => 0,
+            false => self.listed,
+        };
+        let seen = listed.max(whole).max(one.copied().unwrap_or(0));
         change.by.who != *me && change.number > seen
     }
 }

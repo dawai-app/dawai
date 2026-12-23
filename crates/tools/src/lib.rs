@@ -66,7 +66,7 @@ pub trait Dawai {
     ) -> Result<Option<stage::Asked>, stage::Refused>;
     /// Undoes a change, as the stage does. What it lands is heard like any other.
     fn undo(&mut self, number: u64, ask: stage::Ask) -> Result<stage::Asked, stage::Refused>;
-    /// Hands over what an agent has seen of this song. `None` if it never looked at it before.
+    /// Hands over what an agent has seen of this song. `None` if it hasn't looked at it since dawai was started.
     fn take_seen(&mut self, who: &Who) -> Option<Seen>;
     /// And back, once a tool is done with it.
     fn keep_seen(&mut self, who: &Who, seen: Seen);
@@ -85,6 +85,8 @@ pub struct Call<'a> {
     /// The agent that's asking. Its changes are by this.
     pub by: &'a Who,
     pub name: &'a str,
+    /// Whether it has only just got its name, so there's nothing it could have seen before.
+    pub is_new: bool,
     /// What it passed, without `me`. The fields are ones tools.json has, and of the right type.
     pub fields: &'a Map<String, Value>,
     /// Every agent that called in the last ten minutes, by name.

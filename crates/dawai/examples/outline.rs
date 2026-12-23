@@ -42,6 +42,7 @@ fn ask(song: &mut OpenSong, fields: Json) -> Result<String, String> {
     let mut call = Call {
         by: &Who::new("a1"),
         name: "Juniper",
+        is_new: true,
         fields: fields.as_object().unwrap_or(&none),
         here: &["Juniper".into()],
         dawai: song,
