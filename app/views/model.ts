@@ -3,7 +3,7 @@
 import type { Message, Meter, Note, Person } from "../look/index.ts";
 import type { TimeMap } from "../time/map.ts";
 
-export interface Clip { name: string; beats: number; notes: Note[]; problem?: string; loading?: boolean; note?: string; bar?: { length: number; beat: number } } // `bar`: the song's first signature without it
+export interface Clip { id?: string; name: string; beats: number; notes: Note[]; problem?: string; loading?: boolean; note?: string; bar?: { length: number; beat: number } } // `bar`: the song's first signature without it
 /** A clip on the timeline, in beats. `into`: how far into its loop it starts, less than one loop. `waiting`: it isn't there
  *  yet, because someone's change that adds it hasn't landed. */
 export interface Placed { clip: Clip; from: number; beats: number; into?: number; waiting?: boolean }
@@ -11,11 +11,14 @@ export interface Setting { name: string; value: number; live?: number; text: str
 export interface Node { id: string; name: string; settings: Setting[]; state?: string; progress?: number }
 export interface Control extends Node { moves: { node: number; setting: number } } // an LFO or envelope in the patch
 
+/** Which note plays it. A clip's notes keep their own, on drums too. */
+export interface DrumRow { name: string; note: number }
+
 export interface Track {
   id: string;
   name: string;
   colour: number;
-  rows?: string[]; // a drum track's row names, top first. Without them it's a piano roll
+  rows?: DrumRow[]; // a drum track's, top first. Without them it's a piano roll
   noNotes?: boolean; // nothing in its sound plays notes. One that failed or is still loading counts as playing them
   clips: (Clip | undefined)[]; // the grid, top first
   placed: Placed[]; // the timeline
@@ -35,8 +38,8 @@ export interface Track {
 }
 
 export interface Macro extends Setting { id: string; moves: { track: string; node: number }[]; movesMacros: string[]; ramp?: { to: number; text: string }; held?: string } // `held`: what letting go goes back to, "35 %" or "automation"
-export interface Change { id: string; who: Person; text: string; track?: string; bar: number; long?: number } // about to land, counted in bars from now. `long`: it takes that many, such as a ramp
-export interface Event { id: string; who: Person; text: string; when: string; edit: boolean; undone?: string }
+export interface Change { id: string; who: Person; text: string; track?: string; bar: number; long?: number; when?: string; refused?: string } // about to land, counted in bars from now. `long`: it takes that many, such as a ramp. `when`: instead of the bar, when nobody can say which. `refused`: why it couldn't be cancelled
+export interface Event { id: string; who: Person; text: string; when: string; edit: boolean; undone?: string; refused?: string }
 export interface Player { id: string; who: Person; text: string; when: string; running: boolean }
 
 export interface Song {
@@ -70,8 +73,18 @@ export interface Now {
 export interface Tall { tall?: number; onTall: (tall?: number) => void }
 export type View = "Song" | "Clips" | "Sound";
 
-/** Everything a person can do from the three views. */
+type Wrong = string | void;
+/** When a new name is right, its field closes. */
+export const closes = (wrong: Wrong | Promise<Wrong>, close: () => void): Wrong | Promise<Wrong> => {
+  if (wrong instanceof Promise) return wrong.then((w) => closes(w, close));
+  if (!wrong) close();
+  return wrong;
+};
+
+/** Everything a person can do from the three views. `cannot`: what dawai can't do yet, by its name here, and for a box by what it
+ *  `does`. */
 export interface Act {
+  cannot?: ReadonlySet<string>;
   play: () => void;
   seek: (beat: number) => void;
   launch: (track: string, slot: number | "stop") => void;
@@ -86,11 +99,13 @@ export interface Act {
   setting: (track: string, node: number, setting: number, value: number, control?: boolean) => void;
   cancel: (change: string) => void;
   undo: (event: string) => void;
+  back?: (which: "undo" | "redo") => void; // the person's own last change, from the keyboard
+  closeRefusal?: (row: string) => void; // of a change or an event
   player: (id: string) => void;
   stopAgents: () => void;
-  renameMacro: (id: string, name: string) => string | void; // answers with what's wrong, if anything
+  renameMacro: (id: string, name: string) => Wrong | Promise<Wrong>; // answers with what's wrong, if anything
   box: (track: string, box: string, does: "switch" | "restart" | "duplicate" | "sample" | "remove") => void; // a box in a track's sound
-  renameBox: (track: string, box: string, name: string) => string | void;
+  renameBox: (track: string, box: string, name: string) => Wrong | Promise<Wrong>;
   findSound: () => void;
   giveBack: (macro: string) => void; // stop holding it
   keep: (bars?: number) => void; // without a number, the core says how many
@@ -98,8 +113,15 @@ export interface Act {
   startSound: () => void; // after it stopped
 }
 
-/** How the window and the part that plays are getting on, when it isn't well. Shown after half a second, so a blink isn't seen. */
-export type Trouble = "lost" | "starting" | "stopped";
+/** What dawai can't do yet is off, and says so. */
+export const notYet = (act: Act, what: string) => (act.cannot?.has(what) ? "dawai can’t do this yet." : undefined);
+
+/** How the window and dawai are getting on, when it isn't well. Shown after half a second, so a blink isn't seen. `other`:
+ *  they're different versions, so there's no song to show. */
+export type Trouble = "lost" | "away" | "starting" | "ended" | "stopped" | "other"; // ended: on purpose, and nothing went wrong
+
+/** Whether the song is kept when dawai stops. `failing`: not right now, and why. */
+export type Saved = "yes" | "never" | { failing: string };
 
 /** Why a track can't be heard, whatever is playing on it. */
 export const unheard = (t: Track) => (t.muted ? "muted" : t.hushed ? "not soloed" : undefined);
@@ -117,6 +139,18 @@ export const sounding = (t: Track, beat: number) => {
   if (t.muted || t.hushed || t.launched === "stopped") return undefined;
   return typeof t.launched === "number" ? t.clips[t.launched] : placedAt(t, beat)?.clip;
 };
+
+/** A clip's notes, to be drawn within `pitches`. On drums `pitch` is then the row it's on, from the bottom, or -1 when it's on
+ *  none. It's the same list until the notes or the rows change. */
+export function onRows({ rows }: Pick<Track, "rows">, notes: Note[]): Note[] {
+  if (!rows) return notes;
+  const was = placedOn.get(notes);
+  if (was?.rows === rows) return was.notes;
+  const row = new Map(rows.map((r, i) => [r.note, rows.length - 1 - i])), now = notes.map((n) => ({ ...n, pitch: row.get(n.pitch) ?? -1 }));
+  placedOn.set(notes, { rows, notes: now });
+  return now;
+}
+const placedOn = new WeakMap<Note[], { rows: DrumRow[]; notes: Note[] }>();
 
 export function pitches(t: Pick<Track, "rows">, notes: Note[]): [number, number] {
   if (t.rows) return [0, t.rows.length - 1];
