@@ -177,8 +177,9 @@ test("a change made while it plays: said once after each Play, whose it is, and 
 });
 
 test("not saved: always there, and its panel says what that means", async () => {
-  for (const scene of ["", "stopped", "away", "other"]) {
+  for (const [scene, says] of [["", ""], ["stopped", "dawai has stopped"], ["away", "Can’t reach dawai"], ["other", "dawai was updated while it was running"]] as const) {
     const { page } = await open(scene);
+    if (says) await page.getByText(says, { exact: true }).waitFor(); // it comes a moment later, and what's open could close then
     await page.getByRole("button", { name: "Not saved" }).click();
     await page.getByText("dawai can’t save yet. When dawai stops, everything you and agents did here is gone.").waitFor();
     await gallery.done(page);
