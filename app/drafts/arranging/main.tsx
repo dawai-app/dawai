@@ -1,14 +1,18 @@
 // The arranging mock-ups. Run `npx vite --config drafts/arranging/vite.config.ts` in app/, then open port 5313.
-// ?state=usual, picked, drag, waiting, full or empty. &still stops the playhead, for pictures.
+// ?state=usual, picked, drag, waiting, full or empty. ?open=bass or kick opens a track. ?view=Clips&open=bass shows the editor below Clips.
+// With an open track: &notes selects two, &agent=waiting, landed or forward, &panel=Swing. &still stops the playhead, for pictures.
 import { useCallback, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { useFrame } from "../../look/index.ts";
+import { Choices, useFrame } from "../../look/index.ts";
 import { moss, pico, you } from "../../gallery/song.ts";
 import { AgentsPanel, Frame, Macros, Road, TopBar } from "../../views/frame.tsx";
 import type { Act, Now, Song } from "../../views/model.ts";
 import "../../views/views.css";
 import "./draft.css";
-import { barAt, barsUntil, sections, type Bar } from "./song.ts";
+import { ClipsView } from "../../views/views.tsx";
+import type { Grid } from "./grid.tsx";
+import { NoteEditor, withIds } from "./notes.tsx";
+import { barAt, barsUntil, clips, sections, tracks, type Bar } from "./song.ts";
 import { Timeline } from "./timeline.tsx";
 
 const ask = new URLSearchParams(location.search), state = ask.get("state") ?? "usual", still = ask.has("still");
@@ -36,8 +40,22 @@ function Page() {
   };
   return (
     <Frame top={<TopBar song={song} now={now} view="Song" act={act} onView={() => {}} />} macros={<Macros song={song} act={act} knobs={() => {}} />} road={<Road song={song} now={now} onOpen={() => {}} />} side={<AgentsPanel song={song} act={act} />} panel="Agents" onPanel={() => {}}>
-      <Timeline beat={beat} playing={playing} seek={seek} waitingJump={jump} onSeek={setJump} />
+      {ask.get("view") === "Clips" ? <Below beat={beat} song={song} now={now} act={act} /> : <Timeline beat={beat} playing={playing} seek={seek} waitingJump={jump} onSeek={setJump} />}
     </Frame>
+  );
+}
+function Below({ beat, song, now, act }: { beat: () => number; song: Song; now: Now; act: Act }) {
+  const id = ask.get("open") ?? "bass", track = tracks.find((t) => t.id === id)!, [grid, setGrid] = useState<Grid>({ by: "auto", triplets: false });
+  // In the grid a clip starts at nought, and its bars are its own.
+  const first = useMemo(() => { const c = clips.find((x) => x.track === id)!; return { clip: { ...c, at: 0, from: 0, long: c.loop }, notes: withIds(c.notes, track.rows ? 0 : 36) }; }, [id, track]);
+  const own = useMemo(() => barsUntil(64, [{ at: 0, top: 4, bottom: 4 }]), []);
+  const shown = { ...song, tracks: tracks.map((t) => ({ ...song.tracks[0]!, id: t.id, name: t.name, colour: t.colour, rows: t.rows, clips: clips.filter((c) => c.track === t.id).slice(0, 3).map((c) => ({ name: c.name, beats: c.loop, notes: c.notes })) })) };
+  return (
+    <>
+      <ClipsView song={shown} now={now} act={act} selected={id} onSelect={() => {}} tab="Notes" onTab={() => {}} openSlot={0} onSlot={() => {}} />
+      <NoteEditor track={track} clip={first.clip} first={first.notes} bars={own} range={() => [0, first.clip.long]} beat={() => beat() % first.clip.long} grid={grid} setGrid={setGrid} pickFirst={ask.has("notes") ? 2 : 0}
+        extra={<><b className="track-name">{track.name}</b><Choices tabs label="What to edit" options={[track.rows ? "Steps" : "Notes", "Sound", "Automation", "Fills"]} value={track.rows ? "Steps" : "Notes"} onChoose={() => {}} /></>} />
+    </>
   );
 }
 createRoot(document.getElementById("root")!).render(<Page />);

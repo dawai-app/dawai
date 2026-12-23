@@ -2,7 +2,7 @@
 
 **DRAFT.** Checked on 23 December 2026 against main at `fb25d92`: look.md, core.md, song-format.md, tools.md, app/look and app/views. By designer-1, for epic #3.
 
-- **Drawn so far:** the timeline and its clips. The last section says how to open it, and what's still to draw. The rest is untried.
+- **Drawn so far:** the timeline and its clips, and the note editor. The last section says how to open it, and what's still to draw. The rest is untried.
 - **Waiting for a yes:** architect-2 on the parts marked (A). The chief designer has answered the [list at the end](#for-the-chief-designer).
 
 ## What changed because of main
@@ -28,7 +28,7 @@ The keys are in [keys.ts](../../app/look/keys.ts), the same for clips, notes, po
 - **Click** selects, and Shift-click adds. A click on empty space clears the selection.
 - **Dragging:** a draft is drawn over the song. Escape drops it, and letting go makes one edit. Option while dragging copies.
 - **Snapping** is to the Grid. Cmd while dragging ignores it. A note moved only up or down keeps its timing. In a group, the one you hold snaps and the rest keep their distance.
-- **Grid menu:** Follow the zoom, 1 bar, 1/2, 1/4, 1/8, 1/16, 1/32, Off, and a "Triplets" tick. It's beside "Whole song" in Song, and at the end of the note tools everywhere. It's one choice for all views. Its button says what's in use: "Grid: 1/16".
+- **Grid menu:** Follow the zoom, 1 bar, 1/2, 1/4, 1/8, 1/16, 1/32, Off, and a "Triplets" tick. Following the zoom goes no finer than 1/16. It's beside "Whole song" in Song, and at the end of the note tools everywhere. It's one choice for all views. Its button says what's in use: "Grid: 1/16".
 
 ## The timeline
 
@@ -67,7 +67,7 @@ One button in the top bar, "122 bpm  4/4  F minor", opens one panel with all thr
 - If clips then start off a bar line, a notice counts them: "3 clips no longer start on a bar line." [Undo]
 - A change may leave the bar before it short.
 - While the tempo glides, the top bar shows the tempo now.
-- **Key:** one of 12 notes, and one of seven modes, major and minor first, in two menus. The core still has to settle the list (A). "Agents and players go by this. Your notes don't change."
+- **Key:** one of 12 notes, and one of seven modes, major and minor first, in two menus, or "No key". The core allows nothing else. With none, the top bar says "No key". "Agents and players go by this. Your notes don't change."
 
 ## Tracks
 
@@ -83,7 +83,7 @@ One button in the top bar, "122 bpm  4/4  F minor", opens one panel with all thr
 The same one in an open track and below Clips and Sound.
 
 - **Which kind:** a step grid if the track's Notes box has rows, otherwise a piano roll. With no Notes box: "This track has nothing that plays notes. Add a sound from Sounds."
-- **Piano roll:** 12 px rows. It scrolls up and down, and opens at the clip's notes. Each C is named at the left edge. Pressing there plays that note, without changing the song.
+- **Piano roll:** 12 px rows. It scrolls up and down, and opens at the clip's notes. A strip of keys, with each C named, sits left of the first beat, so it never covers a note. For drums it holds the row names. Pressing there plays that note, without changing the song.
 - **Add:** click an empty place, and drag right to make it longer. A new note is as long as the last one. With something selected, the first click only clears the selection.
 - **Change:** drag to move, drag either end for length, double-click or Delete to remove. Shift-drag selects a box.
 - **Same start, same pitch:** the song allows one, so the note you put down replaces the other.
@@ -91,6 +91,8 @@ The same one in an open track and below Clips and Sound.
 - **Where there's no clip,** adding a note makes a one-bar clip.
 - **Loop length:** "Loop 4 bars", a number field beside the clip's name. Shorter hides notes past the end, and longer shows them again.
 - **Step grid:** click a box to switch it, drag to paint or clear. Boxes follow the Grid, 1/16 when it follows the zoom. A hit is drawn at its true place, so swing shows. Clicking a box clears every hit nearest to it. Notes on no row get a last row, "Other notes", so nothing is hidden (A).
+- **Scrolling:** up and down moves through the pitches, then the page. A scroll that began on the page keeps moving the page. Sideways, and zooming, move the timeline. It's agreed with instruments for the [whole open track](https://github.com/dawai-app/dawai/issues/2#issuecomment-7971757394).
+- **Escape** clears the selection first, then closes the track.
 - **Velocity:** a strip 36 px high under the notes, 1 to 127. Drag a bar, or across to paint. Selected notes move together. In a step grid it shows the row you're on.
 - **A grid clip's bar lines** use its own signature, or the song's first.
 
@@ -138,7 +140,7 @@ The same one in an open track and below Clips and Sound.
 
 An agent's edit is in the song at once and heard later, so the editor shows both.
 
-- **Waiting:** what's new has dashed edges. What's about to go stays, also with a dashed edge, and says "going" when you point at it (A). A row at the top of the editor: ▲ Moss, thin out the low notes, in 3 bars. [Cancel]. If there are more: the soonest, then "2 more".
+- **Waiting:** what's new has dashed edges. What's about to go stays, also with a dashed edge, and says "going" when you point at it (A). A row at the top of the editor: ▲ Moss, thin out the low notes: 2 new, 2 going, in 3 bars. [Cancel]. It's the shared `Row`, on one line. If there are more: the soonest, then "2 more".
 - **You change something it touches:** yours is heard at once, and what's needed of theirs comes with it. The row says "Came forward with your change".
 - **Just landed:** ▲ Moss, changed 4 notes. [Undo], for 5 seconds. Your selection and scroll position stay. Nothing flashes.
 - **Someone removes what you're dragging:** "Moss removed this clip while you were moving it." [Undo theirs]
@@ -214,6 +216,6 @@ Answered on 23 December 2026.
 In `app/drafts/arranging/`, with the real controls:
 
 1. **The timeline: drawn.** In `app/`, run `npx vite --config drafts/arranging/vite.config.ts` and open port 5313. `?state=` takes `usual`, `picked`, `drag`, `waiting`, `full` or `empty`. Clicking, dragging, trimming, splitting, zooming and the keys work. Drag-selecting bars, paste and editing sections don't yet.
-2. **The note editor:** piano roll and step grid, selected notes, velocity, loop length, tool panels, and an agent's waiting and landed changes.
+2. **The note editor: drawn.** Same page, with `?open=bass` or `?open=kick` in Song, and `?view=Clips&open=bass` below Clips. Add `&agent=waiting` or `&agent=landed`. Adding, moving, stretching, selecting, painting, velocity, the tools and the keys work. Copy, paste and a new clip from an empty place don't yet.
 3. **Automation, recording and fills:** the lane menu, both lines, a held setting, recording, joined and cut fills.
 4. **Tracks and the top bar:** the track menu, adding and deleting, and the tempo, signature and key panels.

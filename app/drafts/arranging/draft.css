@@ -19,5 +19,28 @@
 .arrange .head .mix .level { grid-column: auto; }
 .lanes { position: relative; }
 .spoken { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.lanes:focus-visible { outline-offset: -2px; }
+.lanes:focus-visible, .lane.edit:focus-visible { outline-offset: -2px; }
+.lanes:focus-visible::after, .lane.edit:focus-visible::after { content: ""; position: absolute; inset: 0; z-index: 3; border: 2px solid var(--ink); pointer-events: none; } /* above what's drawn */
 .arrange > .notice { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 9; }
+/* the note editor */
+.arrange .song-track.open > .pair-row { height: 60px; margin-bottom: 6px; }
+.arrange .song-track.open .head .level { display: grid; }
+.lane.edit { touch-action: none; user-select: none; }
+.note-row .with-tools { padding: 0 0 6px 18px; }
+.note-row .tools + .with-tools { padding-top: 6px; }
+.stacked { display: flex; flex-direction: column; gap: 6px; }
+.arrange .inside .stacked .lane.notes { height: auto; flex: 1; }
+.loop-field .field { display: flex; align-items: center; gap: 6px; }
+.loop-field .field .box { width: 84px; }
+.agent-row .line { padding: 0 8px; border: 0; background: var(--raised); display: flex; align-items: center; gap: 10px; flex-direction: row; border-radius: var(--size-radius); }
+.agent-row .line .top { display: contents; }
+.agent-row .line .top > :first-child { flex: none; }
+.agent-row .line .what { flex: 1; order: 1; }
+.agent-row .line .when { order: 2; }
+.agent-row .line .top .button { order: 3; margin: 0; }
+.agent-row .line { min-height: 28px; }
+.popover p.dim { margin: 8px 0; max-width: 210px; }
+.editor.mine { height: 344px; }
+.view > .editor:not(.mine) { display: none; }
+.arrange .lane.lined-up { margin-left: calc(-1 * var(--pad)); height: auto; min-height: var(--tall); }
+.arrange .note-row > div:first-child { padding-right: 30px; }

@@ -3,7 +3,10 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Actions, ActionsAt, Blank, Button, Drawing, Launch, Level, Mute, Notice, Rename, Solo, colours, drawNotes, drawPlace, drawPlayhead, drawSelected, letters, trackPaint, trackVars, useFrame, type MenuItem,
 } from "../../look/index.ts";
-import { GRIDS, barAt, barsUntil, clips as usual, endOf, full, put, sections, signatures, split, tempos, tracks as few, trim, type Bar, type Clip, type Track } from "./song.ts";
+import { moss } from "../../gallery/song.ts";
+import { GridMenu, snapTo, stepLong, stepOf, type Grid } from "./grid.tsx";
+import { NoteEditor, withIds } from "./notes.tsx";
+import { barAt, barsUntil, clips as usual, endOf, full, put, sections, signatures, split, tempos, tracks as few, trim, type Bar, type Clip, type Track } from "./song.ts";
 
 const ask = new URLSearchParams(location.search), state = ask.get("state") ?? "usual";
 const EMPTY_BARS = 8, EDGE = 7;
@@ -17,8 +20,8 @@ export function Timeline({ beat, playing, seek, waitingJump, onSeek }: {
 }) {
   const first = useMemo(() => (state === "full" ? full() : state === "empty" ? { tracks: [], clips: [] } : { tracks: few, clips: usual }), []);
   const [tracks, setTracks] = useState<Track[]>(first.tracks), [clips, setClips] = useState<Clip[]>(first.clips);
-  const [picked, pick] = useState<string[]>(state === "drag" || state === "picked" ? ["c12"] : []), [renaming, rename] = useState<string>();
-  const [grid, setGrid] = useState<number | "auto" | "bar" | "off">("auto"), [triplets, setTriplets] = useState(false);
+  const [picked, pick] = useState<string[]>(ask.has("open") ? [] : state === "drag" || state === "picked" ? ["c12"] : []), [renaming, rename] = useState<string>();
+  const [grid, setGrid] = useState<Grid>({ by: "auto", triplets: false }), [open, setOpen] = useState<string | undefined>(ask.get("open") ?? undefined), [agent, setAgent] = useState(ask.get("agent"));
   const [said, say] = useState<Said>(), [menu, setMenu] = useState<{ at: { x: number; y: number }; clip?: string; track?: string }>();
   const past = useRef<{ clips: Clip[]; tracks: Track[] }[]>([]);
   const bars = useMemo(() => { const all = barsUntil(endOf(clips) + 200), last = all.findIndex((b) => b.at >= endOf(clips)); return all.slice(0, last + EMPTY_BARS); }, [clips]);
@@ -34,21 +37,10 @@ export function Timeline({ beat, playing, seek, waitingJump, onSeek }: {
     look((n) => n + 1);
   }, [whole]);
   const zoom = useCallback((by: number, round = beat()) => { const v = view.current, long = (v.to - v.from) * by; show(round - ((round - v.from) / (v.to - v.from)) * long, long); }, [beat, show]);
-  useEffect(() => { if (state === "usual" || state === "waiting" || state === "empty" || state === "full") { if (state === "full") show(0, 300); else show(0, whole); } else show(8, 40); }, []); // eslint-disable-line
+  useEffect(() => { if (state === "usual" || state === "waiting" || state === "empty" || state === "full") { if (state === "full") show(0, 300); else show(0, whole); } else show(8, open ? 16 : 40); }, []); // eslint-disable-line
 
   const px = () => (strip.current?.clientWidth ?? 800) / (view.current.to - view.current.from);
-  const step = () => {
-    if (typeof grid === "number") return (grid * (triplets ? 2 : 3)) / 3;
-    const fits = GRIDS.findLast(([, n]) => n * px() >= 12);
-    return grid === "off" ? 0 : grid === "bar" ? "bar" as const : fits ? (fits[1] * (triplets ? 2 : 3)) / 3 : "bar" as const;
-  };
-  const snap = (b: number, free = false): number => {
-    const s = free ? 0 : step(), bar = barAt(bars, Math.max(0, b));
-    if (s === 0) return Math.max(0, near(b));
-    if (s === "bar") return b - bar.at < bar.long / 2 ? bar.at : bar.at + bar.long;
-    return Math.max(0, near(Math.min(bar.at + bar.long, bar.at + Math.round((b - bar.at) / s) * s)));
-  };
-  const gridName = (() => { const s = step(), name = s === "bar" ? "1 bar" : s === 0 ? "off" : GRIDS.find(([, n]) => n === (grid === "auto" || typeof grid === "number" ? near(s * (triplets ? 1.5 : 1)) : 0))?.[0] ?? "off"; return name + (triplets && name.includes("/") ? " T" : ""); })();
+  const step = () => stepOf(grid, px()), snap = (b: number, free = false) => snapTo(b, free ? 0 : step(), bars);
 
   const change = (next: Clip[], text?: string) => { past.current.push({ clips, tracks }); setClips(next); say(text ? { text, undo: true } : undefined); };
   const undo = () => { const was = past.current.pop(); if (was) { setClips(was.clips); setTracks(was.tracks); } say(undefined); };
@@ -117,14 +109,15 @@ export function Timeline({ beat, playing, seek, waitingJump, onSeek }: {
   const cut = (list = chosen) => { const at = place.current?.at ?? snap(beat()); change(clips.flatMap((c) => (list.includes(c) ? split(c, at) : [c]))); };
   const remove = (list = chosen) => { if (list.length) { change(clips.filter((c) => !list.includes(c)), `Deleted ${list.length > 1 ? `${list.length} clips` : `“${list[0]!.name}”`}.`); pick([]); } };
   const later = (what: string) => say({ text: `${what} is in another mock-up.` });
+  const openAt = (id: string, c?: Clip) => { setOpen(id); if (c) pick([c.id]); const b = c ? c.at : barAt(bars, beat()).at; show(b, Math.min(16, whole)); };
   const clipMenu = (c: Clip): MenuItem[] => { const l = picked.includes(c.id) ? chosen : [c]; return [
-    { name: "Open", keys: "Enter", onPress: () => later("An open track") }, { name: "Rename", keys: "Cmd R", onPress: () => rename(c.id) }, { name: "Duplicate", keys: "Cmd D", onPress: () => duplicate(l) }, { name: "Split", keys: "Cmd E", onPress: () => cut(l) },
+    { name: "Open", keys: "Enter", onPress: () => openAt(c.track, c) }, { name: "Rename", keys: "Cmd R", onPress: () => rename(c.id) }, { name: "Duplicate", keys: "Cmd D", onPress: () => duplicate(l) }, { name: "Split", keys: "Cmd E", onPress: () => cut(l) },
     { name: "Copy", keys: "Cmd C", onPress: () => {} }, { name: "Copy to Clips", onPress: () => say({ text: `Copied “${c.name}” to row 4 in Clips.`, undo: true }) }, { name: "Add player…", onPress: () => later("Adding a player") }, { name: "Delete", keys: "Delete", onPress: () => remove(l) },
   ]; };
   const trackMenu = (t: Track): MenuItem[] => {
     const i = tracks.indexOf(t), swap = (to: number) => { past.current.push({ clips, tracks }); const next = [...tracks]; next.splice(i, 1); next.splice(to, 0, t); setTracks(next); };
     return [
-      { name: "Open", keys: "Enter", onPress: () => later("An open track") }, { name: "Rename", keys: "Cmd R", onPress: () => rename(t.id) },
+      { name: "Open", keys: "Enter", onPress: () => openAt(t.id) }, { name: "Rename", keys: "Cmd R", onPress: () => rename(t.id) },
       { name: "Duplicate", keys: "Cmd D", onPress: () => { past.current.push({ clips, tracks }); const id = t.id + "2" + past.current.length; setTracks([...tracks.slice(0, i + 1), { ...t, id, name: t.name + " 2" }, ...tracks.slice(i + 1)]); setClips([...clips, ...clips.filter((c) => c.track === t.id).map((c) => ({ ...c, id: c.id + id, track: id }))]); } },
       { name: "Add a track after", keys: "Cmd T", onPress: () => addTrack(i + 1) }, { name: "Move up", keys: "Option Up", disabled: i === 0, onPress: () => swap(i - 1) }, { name: "Move down", keys: "Option Down", disabled: i === tracks.length - 1, onPress: () => swap(i + 1) },
       { name: "Delete", keys: "Delete", onPress: () => { const n = clips.filter((c) => c.track === t.id).length; past.current.push({ clips, tracks }); setTracks(tracks.filter((x) => x !== t)); setClips(clips.filter((c) => c.track !== t.id)); say({ text: `Deleted ${t.name} and its ${n} clips.${t.id === "kick" ? " Bass and Chords lost their trigger." : ""}`, undo: true }); } },
@@ -135,7 +128,7 @@ export function Timeline({ beat, playing, seek, waitingJump, onSeek }: {
   const keys = (e: React.KeyboardEvent) => {
     if ((e.target as HTMLElement).matches("input")) return;
     const cmd = e.metaKey || e.ctrlKey, side = { ArrowLeft: -1, ArrowRight: 1 }[e.key], down = { ArrowUp: -1, ArrowDown: 1 }[e.key], s = step(), v = view.current;
-    const one = (b: number) => (s === "bar" ? barAt(bars, b).long : s || 0.25);
+    const one = (b: number) => stepLong(s, bars, b);
     const select = (p: { track: number; at: number }) => { place.current = p; const c = clips.find((x) => x.track === tracks[p.track]!.id && p.at >= x.at && p.at < x.at + x.long); pick(c ? [c.id] : []); look((n) => n + 1); if (p.at < v.from || p.at >= v.to) show(p.at - (v.to - v.from) / 4, v.to - v.from); };
     if (cmd && e.key === "z") undo();
     else if (cmd && e.key === "d") duplicate();
@@ -145,7 +138,7 @@ export function Timeline({ beat, playing, seek, waitingJump, onSeek }: {
     else if (cmd && e.key === "Enter") { if (chosen[0]) { const r = strip.current!.getBoundingClientRect(); setMenu({ at: { x: r.left + (Math.max(v.from, chosen[0].at) - v.from) * px() + 8, y: r.bottom + tracks.findIndex((t) => t.id === chosen[0]!.track) * 59 + 30 }, clip: chosen[0].id }); } }
     else if (e.key === "Delete" || e.key === "Backspace") remove();
     else if (e.key === "Escape") { pick([]); place.current = undefined; }
-    else if (e.key === "Enter") { if (chosen.length) later("An open track"); }
+    else if (e.key === "Enter") { if (chosen[0]) openAt(chosen[0].track, chosen[0]); }
     else if (e.key === "+" || e.key === "=") zoom(0.7);
     else if (e.key === "-" || e.key === "−") zoom(1 / 0.7);
     else if (e.key === "0") show(0, whole);
@@ -177,13 +170,12 @@ export function Timeline({ beat, playing, seek, waitingJump, onSeek }: {
   if (!tracks.length) return <Blank title="No tracks yet" action={{ name: "Add a track", onPress: () => addTrack() }}>Add one, or ask an agent to start something.</Blank>;
   const p = place.current, onIt = p && tracks[p.track] ? chosen[0] : undefined, where = p && tracks[p.track] ? `${tracks[p.track]!.name}, bar ${barAt(bars, p.at).number}, ${onIt ? onIt.name : "empty"}` : "";
   const changes = signatures.length > 1 || tempos.length > 1, tall = changes ? 60 : 40;
-  const item = (name: string, value: typeof grid): MenuItem => ({ name, ticked: grid === value, onPress: () => setGrid(value) });
   return (
     <div className="song scrolls arrange" ref={box} onKeyDown={keys}>
       <div className="pair-row ruler" style={{ height: tall + 4 }}>
         <div className="corner-tools">
           {zoomed && <Button small onPress={() => show(0, whole)}>Whole song</Button>}
-          <Actions small button={`Grid: ${gridName}`} label="Grid" items={[item("Follow the zoom", "auto"), item("1 bar", "bar"), ...GRIDS.map(([n, v]) => item(n, v)), item("Off", "off"), { name: "Triplets", heading: "And", ticked: triplets, onPress: () => setTriplets(!triplets) }]} />
+          <GridMenu grid={grid} set={setGrid} beat={px()} />
         </div>
         <div ref={strip} className="ruler-strip" style={{ height: tall }} role="slider" tabIndex={0} aria-label="Place in the song" aria-valuemin={1} aria-valuemax={bars.length} aria-valuenow={barAt(bars, beat()).number} aria-valuetext={`Bar ${barAt(bars, beat()).number}`}
           onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(), bar = barAt(bars, view.current.from + (e.clientX - r.left) / px()); if (playing) onSeek(bar); else seek(bar.at); }}>
@@ -193,11 +185,11 @@ export function Timeline({ beat, playing, seek, waitingJump, onSeek }: {
       <div className="lanes" role="application" tabIndex={0} aria-label="Clips on the timeline. Arrows move the place">
         <span className="spoken" role="status">{where}</span>
         {tracks.map((t, i) => (
-          <section key={t.id} className="song-track" style={trackVars(t.colour)} aria-label={t.name}>
+          <section key={t.id} className={"song-track" + (open === t.id ? " open" : "")} style={trackVars(t.colour)} aria-label={t.name}>
             <div className="pair-row">
               <div className="head two-rows" onContextMenu={(e) => { e.preventDefault(); setMenu({ at: { x: e.clientX, y: e.clientY }, track: t.id }); }}>
                 {renaming === t.id ? <Rename label="Track name" name={t.name} onDone={(name) => { if (name) setTracks(tracks.map((x) => (x === t ? { ...t, name } : x))); rename(undefined); }} />
-                  : <button type="button" className="track-name" aria-expanded={false} onClick={() => later("An open track")}>{t.name}</button>}
+                  : <button type="button" className="track-name" aria-expanded={open === t.id} onClick={() => (open === t.id ? setOpen(undefined) : openAt(t.id))}>{t.name}</button>}
                 <span className="more-button"><Actions small button={<span aria-label={`${t.name} menu`}>⋯</span>} label={`${t.name} menu`} items={trackMenu(t)} /></span>
                 <div className="launches" role="group" aria-label={`${t.name} clips`}>{[1, 2, 3].map((n) => <Launch key={n} track={t.colour} label={`Launch row ${n}`} onPress={() => {}}>{n}</Launch>)}</div>
                 <div className="mix"><Level along="right" name={`${t.name} level`} value={0.7} text="−4.8 dB" meter={() => 0} onTurn={() => {}} /><Mute track={t.name} on={false} onPress={() => {}} /><Solo track={t.name} on={false} onPress={() => {}} /></div>
@@ -205,12 +197,20 @@ export function Timeline({ beat, playing, seek, waitingJump, onSeek }: {
               <div className="timeline" data-lane={t.id} role="img" aria-label={`${t.name} on the timeline: ${clips.filter((c) => c.track === t.id).map((c) => c.name).join(", ") || "empty"}`}
                 onPointerDown={(e) => press(e, t)}
                 onPointerMove={(e) => { const at = view.current.from + (e.clientX - e.currentTarget.getBoundingClientRect().left) / px(), c = clips.find((x) => x.track === t.id && at >= x.at && at < x.at + x.long); e.currentTarget.style.cursor = c && !c.waiting && Math.min(at - c.at, c.at + c.long - at) * px() < EDGE ? "ew-resize" : ""; e.currentTarget.title = c && c.long * px() < 40 ? c.name : ""; }}
-                onDoubleClick={(e) => { const at = view.current.from + (e.clientX - e.currentTarget.getBoundingClientRect().left) / px(), bar = barAt(bars, at); if (clips.some((c) => c.track === t.id && at >= c.at && at < c.at + c.long)) return later("An open track"); const made: Clip = { id: "n" + past.current.length, track: t.id, name: "Clip", notes: [], loop: bar.long, from: 0, at: bar.at, long: bar.long }; change([...clips, made]); pick([made.id]); }}
+                onDoubleClick={(e) => { const at = view.current.from + (e.clientX - e.currentTarget.getBoundingClientRect().left) / px(), bar = barAt(bars, at); if (clips.some((c) => c.track === t.id && at >= c.at && at < c.at + c.long)) return openAt(t.id, clips.find((c) => c.track === t.id && at >= c.at && at < c.at + c.long)); const made: Clip = { id: "n" + past.current.length, track: t.id, name: "Clip", notes: [], loop: bar.long, from: 0, at: bar.at, long: bar.long }; change([...clips, made]); pick([made.id]); }}
                 onContextMenu={(e) => { e.preventDefault(); const at = view.current.from + (e.clientX - e.currentTarget.getBoundingClientRect().left) / px(), c = clips.find((x) => x.track === t.id && at >= x.at && at < x.at + x.long); if (c) { if (!picked.includes(c.id)) pick([c.id]); setMenu({ at: { x: e.clientX, y: e.clientY }, clip: c.id }); } }}>
-                <Drawing draw={(c, w, h) => drawLane(c, w, h, { t, bars, view: view.current, beat: beat(), clips, picked, draft: draft.current, place: place.current?.track === i ? { at: place.current.at, long: ((s) => (s === "bar" ? barAt(bars, place.current!.at).long : s || 0.25))(step()) } : undefined })} />
+                <Drawing draw={(c, w, h) => drawLane(c, w, h, { t, bars, view: view.current, beat: beat(), clips, picked, draft: draft.current, place: place.current?.track === i ? { at: place.current.at, long: stepLong(step(), bars, place.current.at) } : undefined })} />
                 {clips.map((c) => c.id === renaming && c.track === t.id && <div key={c.id} className="rename-clip" style={{ left: Math.max(0, (c.at - view.current.from) * px()) + 4 }}><Rename label="Clip name" name={c.name} onDone={(name) => { if (name) change(clips.map((x) => (x === c ? { ...c, name } : x))); rename(undefined); }} /></div>)}
               </div>
             </div>
+            {open === t.id && <div className="inside" onKeyDown={(e) => e.key === "Escape" && setOpen(undefined)}>{(() => {
+              const v = view.current, seen = clips.filter((c) => c.track === t.id && c.at < v.to && c.at + c.long > v.from), c = seen.find((x) => picked.includes(x.id)) ?? seen.find((x) => beat() >= x.at && beat() < x.at + x.long) ?? seen[0];
+              if (!c) return <div className="pair-row"><h3>{t.rows ? "Steps" : "Notes"}</h3><div className="lane"><p className="none inside">No clip here. Click to make one.</p></div></div>;
+              const notes = withIds(c.notes, t.rows ? 0 : 36);
+              if (agent === "waiting") { notes[4]!.waiting = "going"; notes[8]!.waiting = "going"; notes.push({ ...notes[2]!, id: "m1", at: 6, waiting: "new" }, { ...notes[2]!, id: "m2", at: 12, pitch: 44, waiting: "new" }); }
+              return <NoteEditor key={c.id} inSong track={t} clip={c} first={notes} bars={bars} range={() => [view.current.from, view.current.to]} beat={beat} grid={grid} setGrid={setGrid} pickFirst={ask.has("notes") ? 2 : 0} panel={ask.get("panel") ?? undefined}
+                agent={agent === "waiting" ? { who: moss, what: "Thin out the low notes: 2 new, 2 going", when: "in 2 bars", act: "Cancel" } : agent === "forward" ? { who: moss, what: "Thinned out the low notes. It came forward with your change", when: "just now", act: "Undo" } : agent === "landed" ? { who: moss, what: "Changed 4 notes", when: "just now", act: "Undo" } : undefined} onAgent={(d) => setAgent(d === "forward" ? d : null)} />;
+            })()}</div>}
           </section>
         ))}
       </div>
