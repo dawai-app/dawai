@@ -1,0 +1,788 @@
+//! Which changes can land, and what they do to the sounding copy. This is the six rules in "When changes land" in
+//! plan/core.md. It knows nothing of time: it's told what's due.
+use song::{Change, Fact, Field, Id, Kind, Record, Records, Refusal, Value};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::sync::Arc;
+
+/// One thing that can change: a field, or without one, whether the record is there.
+type Spot = (Id, Option<Field>);
+
+/// A change that's still to land.
+#[derive(Clone, Debug)]
+struct Pending {
+    facts: Vec<Fact>,
+    /// For each fact, the change that had last made or removed that record. Something set on a copy of it that was
+    /// removed and brought back isn't set on the one before.
+    on: Vec<u64>,
+}
+
+/// The sounding copy, and every change that hasn't reached it.
+#[derive(Clone, Debug)]
+pub(crate) struct Landing {
+    sound: Records,
+    /// The newest change to land on each thing.
+    landed: HashMap<Spot, u64>,
+    /// The newest change in the song to make or remove each record.
+    there: HashMap<Id, u64>,
+    pending: BTreeMap<u64, Pending>,
+    /// What each held change needs, until something lands or is taken back.
+    needs: HashMap<u64, BTreeSet<u64>>,
+    /// The recordings that are ready to be heard, by file.
+    pub loaded: HashSet<Arc<str>>,
+}
+
+/// How many ways a search for what can land together looks at before it gives up.
+const TRIES: usize = 100;
+
+#[derive(Default)]
+struct Search {
+    seen: HashSet<BTreeSet<u64>>,
+    tries: usize,
+    went_back: bool,
+}
+
+/// Why some changes can't land together now.
+#[derive(Clone, Debug)]
+enum Stop {
+    /// `by` can only land after `on`, because of what `on` did to this record.
+    Needs { by: u64, on: u64, id: Id },
+    /// The sounding copy wouldn't be valid.
+    Refused(Refusal),
+    /// `users` use `samples`, which can't be heard yet.
+    Loading {
+        users: HashSet<Id>,
+        samples: HashSet<Id>,
+    },
+}
+
+/// What landed, so that it can be taken back.
+#[derive(Clone, Debug)]
+pub(crate) struct Done {
+    pub facts: Vec<Fact>,
+    changes: Vec<(u64, Pending)>,
+    marks: Vec<(Spot, Option<u64>)>,
+}
+
+/// What a change still needs before it can land.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Lacks {
+    pub changes: Vec<u64>,
+    pub files: BTreeSet<Arc<str>>,
+}
+
+/// What happens to one record when several changes land as one.
+#[derive(Clone, Debug)]
+struct Net {
+    /// Whether the record that's sounding stays.
+    stays: bool,
+    made: Option<Record>,
+    sets: BTreeMap<Field, Option<Value>>,
+}
+
+impl Net {
+    fn there(&self) -> bool {
+        self.stays || self.made.is_some()
+    }
+}
+
+/// Everything some changes would do at once. The rules only see where it ends up.
+struct Together<'a> {
+    landing: &'a Landing,
+    nets: BTreeMap<Id, Net>,
+    marks: HashMap<Spot, u64>,
+}
+
+fn field(record: &Record, field: Field) -> Option<&Value> {
+    let mut fields = record.fields();
+    fields.find(|(f, _)| *f == field).map(|(_, value)| value)
+}
+
+impl<'a> Together<'a> {
+    fn new(landing: &'a Landing) -> Together<'a> {
+        Together {
+            landing,
+            nets: BTreeMap::new(),
+            marks: HashMap::new(),
+        }
+    }
+
+    fn net(&mut self, id: Id) -> &mut Net {
+        let stays = self.landing.sound.get(id).is_some();
+        self.nets.entry(id).or_insert(Net {
+            stays,
+            made: None,
+            sets: BTreeMap::new(),
+        })
+    }
+
+    fn mark(&self, spot: Spot) -> u64 {
+        let landed = || self.landing.landed.get(&spot);
+        let mark = self.marks.get(&spot).or_else(landed);
+        mark.copied().unwrap_or(0)
+    }
+
+    /// `set` is every change that lands with this one.
+    fn add(&mut self, number: u64, change: &Pending, set: &BTreeSet<u64>) -> Result<(), Stop> {
+        for (fact, on) in change.facts.iter().zip(&change.on) {
+            let id = fact.id();
+            // Rule 2: what a later change has already settled is left alone.
+            if self.mark((id, None)) > number {
+                continue;
+            }
+            match fact {
+                Fact::Set { field, now, .. } => {
+                    if self.mark((id, Some(*field))) > number {
+                        continue;
+                    }
+                    // Rule 3: it's for this copy of the record, and no other.
+                    if self.mark((id, None)) != *on || !self.net(id).there() {
+                        return Err(Stop::Needs {
+                            by: number,
+                            on: *on,
+                            id,
+                        });
+                    }
+                    self.net(id).sets.insert(*field, now.clone());
+                    self.marks.insert((id, Some(*field)), number);
+                }
+                Fact::Made(_, record) => {
+                    if self.net(id).there() && !set.contains(on) {
+                        return Err(Stop::Needs {
+                            by: number,
+                            on: *on,
+                            id,
+                        }); // the old one is still to go
+                    }
+                    let net = self.net(id);
+                    (net.stays, net.made) = (false, Some(record.clone()));
+                    net.sets.clear();
+                    self.marks.insert((id, None), number);
+                }
+                Fact::Gone(..) => {
+                    let net = self.net(id);
+                    (net.stays, net.made) = (false, None);
+                    net.sets.clear();
+                    self.marks.insert((id, None), number);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// What to do to the sounding copy, from what's there now to where it ends up.
+    fn facts(&self) -> Vec<Fact> {
+        let mut facts = vec![];
+        for (id, net) in &self.nets {
+            let id = *id;
+            let sounding = self.landing.sound.get(id);
+            let mut now: BTreeMap<Field, Option<Value>> = BTreeMap::new();
+            let mut before = sounding;
+            match (sounding, &net.made) {
+                _ if net.stays => {}
+                (None, None) => continue,
+                (Some(old), None) => {
+                    facts.push(Fact::Gone(id, old.clone()));
+                    continue;
+                }
+                (None, Some(new)) => {
+                    facts.push(Fact::Made(id, new.clone()));
+                    before = Some(new);
+                }
+                // Removed and brought back in one go, so what sounds goes on, with whatever is different.
+                (Some(old), Some(new)) => {
+                    now.extend(old.fields().map(|(name, _)| (name, None)));
+                    now.extend(
+                        new.fields()
+                            .map(|(name, value)| (name, Some(value.clone()))),
+                    );
+                }
+            }
+            now.extend(net.sets.clone());
+            for (name, now) in now {
+                let was = before.and_then(|record| field(record, name)).cloned();
+                if was != now {
+                    facts.push(Fact::Set {
+                        id,
+                        field: name,
+                        was,
+                        now,
+                    });
+                }
+            }
+        }
+        facts
+    }
+
+    /// What a field would hold once they've landed.
+    fn value(&self, id: Id, name: &str) -> Option<Value> {
+        let sounding = self.landing.sound.get(id);
+        let Some(net) = self.nets.get(&id) else {
+            return sounding?.get(name).cloned();
+        };
+        let set = net.sets.iter().find(|(field, _)| field.to_string() == name);
+        if let Some((_, value)) = set {
+            return value.clone();
+        }
+        let record = net.made.as_ref().or(sounding.filter(|_| net.stays));
+        record?.get(name).cloned()
+    }
+
+    /// Rule 6: the recordings these facts bring in or start to use that can't be heard yet. Only what's still used
+    /// once all of them have landed counts.
+    fn not_loaded(&self, facts: &[Fact]) -> BTreeMap<Id, Arc<str>> {
+        let mut used = BTreeSet::new();
+        for fact in facts {
+            let id = fact.id();
+            let names = match fact {
+                Fact::Set { field, now, .. } => vec![(*field, now.as_ref())],
+                Fact::Made(_, record) => record.fields().map(|(f, v)| (f, Some(v))).collect(),
+                Fact::Gone(..) => continue,
+            };
+            used.extend((id.kind() == Kind::Sample).then_some(id));
+            let named = names.into_iter().filter_map(|(name, value)| {
+                let named = value?.id()?;
+                let stays = self.value(id, &name.to_string()).as_ref() == value;
+                stays.then_some(named)
+            });
+            used.extend(named);
+        }
+        let samples = used.into_iter().filter_map(|id| {
+            let sample = match id.kind() {
+                Kind::Sample => id,
+                // A slice is part of a sample. A line of a node's list isn't.
+                Kind::Entry => self.value(id, "in")?.id()?,
+                _ => return None,
+            };
+            let file = self
+                .value(sample, "file")
+                .filter(|_| sample.kind() == Kind::Sample);
+            match file? {
+                Value::Text(file) => Some((sample, file)),
+                _ => None,
+            }
+        });
+        let loaded = &self.landing.loaded;
+        samples.filter(|(_, file)| !loaded.contains(file)).collect()
+    }
+}
+
+impl Done {
+    pub fn numbers(&self) -> impl Iterator<Item = u64> {
+        self.changes.iter().map(|(number, _)| *number)
+    }
+}
+
+impl Landing {
+    /// Everything in the song is sounding already.
+    pub fn new(sound: Records) -> Landing {
+        Landing {
+            sound,
+            landed: HashMap::new(),
+            there: HashMap::new(),
+            pending: BTreeMap::new(),
+            needs: HashMap::new(),
+            loaded: HashSet::new(),
+        }
+    }
+
+    pub fn sound(&self) -> &Records {
+        &self.sound
+    }
+
+    /// A change the song has just made. They come in the order they were made.
+    pub fn add(&mut self, change: &Change) {
+        let settles = change.facts.iter().enumerate();
+        let settles = settles.filter(|(_, fact)| !matches!(fact, Fact::Set { .. }));
+        let last: HashMap<Id, usize> = settles.map(|(n, fact)| (fact.id(), n)).collect();
+        let (mut facts, mut on) = (vec![], vec![]);
+        for (n, fact) in change.facts.iter().enumerate() {
+            let id = fact.id();
+            let copy = self.there.get(&id).copied().unwrap_or(0);
+            let sets = matches!(fact, Fact::Set { .. });
+            if !sets {
+                self.there.insert(id, change.number);
+            }
+            // What's set on something this same change then removes doesn't need it to be there.
+            if !sets || last.get(&id).is_none_or(|last| *last < n) {
+                facts.push(fact.clone());
+                on.push(copy);
+            }
+        }
+        self.pending.insert(change.number, Pending { facts, on });
+    }
+
+    /// A change that's still to land and the newest one, which undid it, are as if they had never been. Only if
+    /// nothing in between touched the same things: `since` is every change after the first of the two.
+    /// Returns whether it did.
+    pub fn forget<'a>(
+        &mut self,
+        number: u64,
+        undo: u64,
+        since: impl Iterator<Item = &'a Change>,
+    ) -> bool {
+        let Some(change) = self.pending.get(&number) else {
+            return false;
+        };
+        let (mut whole, mut fields) = (HashSet::new(), HashSet::new());
+        for fact in &change.facts {
+            match fact {
+                Fact::Set { id, field, .. } => drop(fields.insert((*id, *field))),
+                fact => drop(whole.insert(fact.id())),
+            }
+        }
+        let of_fields: HashSet<Id> = fields.iter().map(|(id, _)| *id).collect();
+        let touches = |fact: &Fact| {
+            let id = fact.id();
+            whole.contains(&id)
+                || match fact {
+                    Fact::Set { field, .. } => fields.contains(&(id, *field)),
+                    _ => of_fields.contains(&id),
+                }
+        };
+        let mut facts = since
+            .filter(|change| change.number != undo)
+            .flat_map(|c| &c.facts);
+        if facts.any(touches) {
+            return false;
+        }
+        self.needs.clear();
+        let change = self.pending.remove(&number).expect("it was looked up");
+        self.pending.remove(&undo);
+        for (fact, on) in change.facts.iter().zip(&change.on).rev() {
+            if !matches!(fact, Fact::Set { .. }) {
+                self.there.insert(fact.id(), *on);
+            }
+        }
+        true
+    }
+
+    fn together(&self, set: &BTreeSet<u64>) -> Result<Together<'_>, Stop> {
+        let mut together = Together::new(self);
+        // The newest to make or remove something decides, so what those before it did to that doesn't matter.
+        for number in set {
+            for fact in &self.pending[number].facts {
+                let spot = (fact.id(), None);
+                if !matches!(fact, Fact::Set { .. }) && together.mark(spot) < *number {
+                    together.marks.insert(spot, *number);
+                }
+            }
+        }
+        for number in set {
+            together.add(*number, &self.pending[number], set)?;
+        }
+        Ok(together)
+    }
+
+    /// Lands all of them at once, or none.
+    fn try_land(&mut self, set: &BTreeSet<u64>, unloaded_too: bool) -> Result<Done, Stop> {
+        let together = self.together(set)?;
+        let facts = together.facts();
+        let (mut users, mut samples) = (HashSet::new(), HashSet::new());
+        for fact in facts.iter().filter(|_| !unloaded_too) {
+            let missing = together.not_loaded(std::slice::from_ref(fact));
+            users.extend((!missing.is_empty()).then_some(fact.id()));
+            samples.extend(missing.into_keys());
+        }
+        if !users.is_empty() {
+            return Err(Stop::Loading { users, samples });
+        }
+        let marks = together.marks;
+        if !facts.is_empty() {
+            self.sound.apply(facts.clone()).map_err(Stop::Refused)?;
+        }
+        let before = marks.into_iter().map(|(spot, number)| {
+            let before = self.landed.insert(spot, number);
+            (spot, before)
+        });
+        let marks = before.collect();
+        let changes = set.iter().map(|number| {
+            let change = self.pending.remove(number);
+            (*number, change.expect("it's pending"))
+        });
+        Ok(Done {
+            facts,
+            changes: changes.collect(),
+            marks,
+        })
+    }
+
+    /// As if it had never landed. The last to land goes first.
+    pub fn take_back(&mut self, done: Done) {
+        self.needs.clear();
+        self.put_back(done);
+    }
+
+    fn put_back(&mut self, done: Done) {
+        let facts = done.facts.into_iter().rev().map(Fact::reversed).collect();
+        self.sound
+            .apply(facts)
+            .expect("it was valid before this landed");
+        for (spot, before) in done.marks {
+            match before {
+                Some(number) => self.landed.insert(spot, number),
+                None => self.landed.remove(&spot),
+            };
+        }
+        self.pending.extend(done.changes);
+    }
+
+    fn would(&mut self, set: &BTreeSet<u64>, unloaded_too: bool) -> Result<(), Stop> {
+        let done = self.try_land(set, unloaded_too)?;
+        self.put_back(done);
+        Ok(())
+    }
+
+    /// A few changes that can land with this one, none of which can be left out. `None` if there are none in `pool`.
+    fn needed(
+        &mut self,
+        number: u64,
+        pool: &BTreeSet<u64>,
+        unloaded_too: bool,
+    ) -> Option<BTreeSet<u64>> {
+        let mut found = self.close_by(number, pool, unloaded_too);
+        // What it would need if every recording were loaded may need none of those that aren't.
+        if found.is_none() && !unloaded_too {
+            let set = self.needed(number, pool, true)?;
+            found = self.would(&set, false).is_ok().then_some(set);
+        }
+        if found.is_none() {
+            let all = pool.iter().chain([&number]).copied().collect();
+            let tried = &mut Search::default();
+            found = self.without_what_cannot(Some(number), all, unloaded_too, tried);
+        }
+        let mut set = found?;
+        self.leave_out_what_it_can(number, &mut set, unloaded_too);
+        Some(set)
+    }
+
+    /// The quick part of that: it only looks at what refuses this one, and at what changes the same things again.
+    fn close_by(
+        &mut self,
+        number: u64,
+        pool: &BTreeSet<u64>,
+        unloaded_too: bool,
+    ) -> Option<BTreeSet<u64>> {
+        let mut found = None;
+        if !unloaded_too {
+            let to_come = self.files_to_come();
+            let ready = |n: &&u64| to_come.get(n).is_none_or(BTreeSet::is_empty);
+            let ready = pool.iter().filter(ready).copied().collect();
+            found = self.follow_refusals(number, &ready, unloaded_too);
+        }
+        // One that needs a recording by itself may still take away the need for it.
+        found = found.or_else(|| self.follow_refusals(number, pool, unloaded_too));
+        // A later one can change the same things again, so that together they need less than this one alone.
+        found.or_else(|| {
+            let ids = self.pending[&number].facts.iter().map(Fact::id).collect();
+            let again = pool.iter().filter(|n| self.touches(**n, &ids));
+            let pairs = again.map(|n| BTreeSet::from([number, *n]));
+            let mut pairs = pairs.collect::<Vec<_>>().into_iter();
+            pairs.find(|pair| self.would(pair, unloaded_too).is_ok())
+        })
+    }
+
+    /// Whatever refuses says what's in the way, and so which changes to look at.
+    fn follow_refusals(
+        &mut self,
+        number: u64,
+        pool: &BTreeSet<u64>,
+        unloaded_too: bool,
+    ) -> Option<BTreeSet<u64>> {
+        let mut set = BTreeSet::from([number]);
+        while let Err(stop) = self.would(&set, unloaded_too) {
+            let more = self.could_help(&stop, &set, pool);
+            if more.is_empty() {
+                return None;
+            }
+            // Often one of them is enough, and then the others can wait.
+            let one = more.iter().find(|one| {
+                let with = set.iter().chain([*one]).copied().collect();
+                self.would(&with, unloaded_too).is_ok()
+            });
+            match one {
+                Some(one) => drop(set.insert(*one)),
+                None => set.extend(more),
+            }
+        }
+        Some(set)
+    }
+
+    /// Everything there is, less what can't come. It's how a recording that a later change takes away again stops
+    /// mattering, whatever else is waiting for its own reasons. If leaving one thing out leads nowhere, it goes back
+    /// and leaves out another, up to `TRIES` in all: looking at every way could take for ever. Until it
+    /// first goes back, only real choices count: many can be waiting that have nothing to do with it.
+    fn without_what_cannot(
+        &mut self,
+        number: Option<u64>,
+        mut set: BTreeSet<u64>,
+        unloaded_too: bool,
+        search: &mut Search,
+    ) -> Option<BTreeSet<u64>> {
+        while !set.is_empty() && search.tries < TRIES && search.seen.insert(set.clone()) {
+            let Err(stop) = self.would(&set, unloaded_too) else {
+                return Some(set);
+            };
+            let choices = self.to_leave_out(&stop, &set, number);
+            if let [only] = &choices[..] {
+                search.tries += usize::from(search.went_back);
+                set.retain(|n| !only.contains(n));
+                continue;
+            }
+            search.tries += 1;
+            for leave in choices {
+                let less = { set.iter() }
+                    .filter(|n| !leave.contains(n))
+                    .copied()
+                    .collect();
+                let found = self.without_what_cannot(number, less, unloaded_too, search);
+                if found.is_some() {
+                    return found;
+                }
+                search.went_back = true;
+            }
+            return None;
+        }
+        None
+    }
+
+    /// What could be left out for the others to land, the likeliest first. Never `number`.
+    fn to_leave_out(&self, stop: &Stop, set: &BTreeSet<u64>, number: Option<u64>) -> Vec<Vec<u64>> {
+        let others = || set.iter().rev().copied().filter(|n| Some(*n) != number);
+        let each_of = |ids: &HashSet<Id>| -> Vec<Vec<u64>> {
+            let touching = others().filter(|n| self.touches(*n, ids));
+            touching.map(|n| vec![n]).collect()
+        };
+        match stop {
+            // Whatever else was made on that same copy of the record can't land either.
+            Stop::Needs { by, on, id } => {
+                let same = |(fact, of): (&Fact, &u64)| {
+                    matches!(fact, Fact::Set { .. }) && fact.id() == *id && of == on
+                };
+                let too = |n: &u64| {
+                    let change = &self.pending[n];
+                    n == by || change.facts.iter().zip(&change.on).any(same)
+                };
+                let all: Vec<u64> = others().filter(too).collect();
+                if Some(*by) == number {
+                    vec![]
+                } else {
+                    vec![all]
+                }
+            }
+            // What brings the recording in goes before what only uses it, which may be fine with the one before.
+            Stop::Loading { users, samples } => {
+                let bring: Vec<u64> = others().filter(|n| self.brings(*n, samples)).collect();
+                let bring = (!bring.is_empty()).then_some(bring);
+                bring.into_iter().chain(each_of(users)).collect()
+            }
+            Stop::Refused(refusal) => {
+                let mut choices = each_of(&refusal.id.into_iter().collect());
+                let causes = refusal.causes.iter().filter_map(|c| c.id).collect();
+                choices.extend(each_of(&causes));
+                choices
+            }
+        }
+    }
+
+    fn could_help(&self, stop: &Stop, set: &BTreeSet<u64>, pool: &BTreeSet<u64>) -> Vec<u64> {
+        let others = pool.iter().filter(|number| !set.contains(number));
+        match stop {
+            Stop::Needs { on, .. } => others.filter(|n| *n == on).copied().collect(),
+            // Later ones can have put another recording there, or nothing.
+            Stop::Loading { users, .. } => others
+                .filter(|n| self.touches(**n, users))
+                .copied()
+                .collect(),
+            Stop::Refused(refusal) => {
+                let causes = refusal.causes.iter().filter_map(|c| c.id).collect();
+                others
+                    .filter(|n| self.touches(**n, &causes))
+                    .copied()
+                    .collect()
+            }
+        }
+    }
+
+    /// Whether a change makes one of these samples, or gives it another recording.
+    fn brings(&self, number: u64, samples: &HashSet<Id>) -> bool {
+        let facts = &self.pending[&number].facts;
+        facts.iter().any(|fact| {
+            let brings = match fact {
+                Fact::Made(..) => true,
+                Fact::Set { field, .. } => field.to_string() == "file",
+                Fact::Gone(..) => false,
+            };
+            brings && samples.contains(&fact.id())
+        })
+    }
+
+    fn touches(&self, number: u64, ids: &HashSet<Id>) -> bool {
+        let facts = &self.pending[&number].facts;
+        facts.iter().any(|fact| ids.contains(&fact.id()))
+    }
+
+    /// Takes out big pieces first, so a long list doesn't take long.
+    fn leave_out_what_it_can(&mut self, number: u64, set: &mut BTreeSet<u64>, unloaded_too: bool) {
+        let mut size = set.len() / 2;
+        while size > 0 {
+            let before = set.len();
+            let others: Vec<u64> = set.iter().copied().filter(|n| *n != number).collect();
+            for piece in others.chunks(size) {
+                let less = set.iter().filter(|n| !piece.contains(n)).copied().collect();
+                if self.would(&less, unloaded_too).is_ok() {
+                    *set = less;
+                }
+            }
+            // Leaving one out can make room to leave out another.
+            if size > 1 || set.len() == before {
+                size /= 2;
+            }
+        }
+    }
+
+    /// Lands what's due, all together if it can, or else in parts. A person's brings forward what it needs.
+    /// Returns what landed, and what came forward for which.
+    pub fn land(
+        &mut self,
+        due: &BTreeSet<u64>,
+        is_person: impl Fn(u64) -> bool,
+    ) -> (Vec<Done>, Vec<(u64, u64)>) {
+        let (mut left, mut done, mut forward) = (due.clone(), vec![], vec![]);
+        while !left.is_empty() {
+            // All at once first: what one of them takes away, another may need or bring back.
+            if let Ok(landed) = self.try_land(&left, false) {
+                done.push(landed);
+                break;
+            }
+            let (alone, stuck): (BTreeSet<u64>, BTreeSet<u64>) = { left.iter() }
+                .copied()
+                .partition(|number| self.would(&[*number].into(), false).is_ok());
+            // What can't land by itself looks for others while they're still there to land with. A person's can also
+            // have what isn't due, once nothing that's due is left to help.
+            // One long search for any of what's due that fits. Mostly it finds at once that there's nothing.
+            let any = self.without_what_cannot(None, left.clone(), false, &mut Search::default());
+            let some = stuck.iter().filter(|_| any.is_some());
+            let mut found = { some }.find_map(|number| {
+                let mut set = self.close_by(*number, &left, false)?;
+                self.leave_out_what_it_can(*number, &mut set, false);
+                Some((*number, set))
+            });
+            found = found.or_else(|| {
+                let first = *alone.first()?;
+                Some((first, [first].into()))
+            });
+            found = found.or_else(|| {
+                let set = any?;
+                Some((*set.first()?, set))
+            });
+            if found.is_none() {
+                let everything: BTreeSet<u64> = self.pending.keys().copied().collect();
+                found = { stuck.iter() }
+                    .filter(|number| is_person(**number))
+                    .find_map(|n| Some((*n, self.needed(*n, &everything, false)?)));
+            }
+            let Some((number, set)) = found else {
+                break;
+            };
+            let landed = self.try_land(&set, false);
+            done.push(landed.expect("it was just tried"));
+            forward.extend(set.difference(&left).map(|other| (*other, number)));
+            left = left.difference(&set).copied().collect();
+        }
+        if !done.is_empty() {
+            self.needs.clear();
+        }
+        (done, forward)
+    }
+
+    /// Whether it lands by itself and can't make a difference to anything that's held: it only changes a number, a
+    /// name or the like. That's most of what people do, and it should take no time however much is held.
+    pub fn is_simple(&mut self, number: u64) -> bool {
+        let is_simple = |fact: &Fact| match fact {
+            Fact::Set {
+                id,
+                field,
+                was,
+                now,
+            } => {
+                let field = field.to_string();
+                let of_node = id.kind() == Kind::Node && field.starts_with("set.");
+                let names_none = [was, now].into_iter().flatten().all(|v| v.id().is_none());
+                let of_any = ["name", "colour"].contains(&field.as_str());
+                // Whatever changes a sample waits for its recording, so it can matter there.
+                names_none && (of_node || of_any && id.kind() != Kind::Sample)
+            }
+            _ => false,
+        };
+        self.pending[&number].facts.iter().all(is_simple)
+            && self.would(&[number].into(), false).is_ok()
+    }
+
+    /// Rule 5: what has to happen before this one can land.
+    pub fn lacks(&mut self, number: u64) -> Lacks {
+        let everything = self.pending.keys().copied().collect();
+        // Everything waiting always fits, because that's the song.
+        let known = self.needs.get(&number).cloned();
+        let set = known
+            .or_else(|| self.needed(number, &everything, true))
+            .expect("everything together is the song");
+        self.needs.insert(number, set.clone());
+        let files = match self.together(&set) {
+            Ok(together) => together
+                .not_loaded(&together.facts())
+                .into_values()
+                .collect(),
+            Err(_) => BTreeSet::new(),
+        };
+        let changes = set.into_iter().filter(|n| *n != number).collect();
+        Lacks { changes, files }
+    }
+
+    /// The recordings each change brings in or starts to use that can't be heard yet, with those before it landed and
+    /// none of those after it.
+    pub fn files_to_come(&self) -> BTreeMap<u64, BTreeSet<Arc<str>>> {
+        let everything = self.pending.keys().copied().collect();
+        let mut together = Together::new(self);
+        let mut files = BTreeMap::new();
+        for (number, change) in &self.pending {
+            let added = together.add(*number, change, &everything);
+            debug_assert!(added.is_ok(), "they were made in this order");
+            let own = together.not_loaded(&change.facts);
+            files.insert(*number, own.into_values().collect());
+        }
+        files
+    }
+
+    /// Changes that are still to land, from before this one, that these facts gave the value they were made for.
+    pub fn heard_early(&self, facts: &[Fact], before: u64) -> Vec<u64> {
+        let mut now: HashMap<Spot, &Value> = HashMap::new();
+        for fact in facts {
+            match fact {
+                Fact::Set {
+                    id,
+                    field,
+                    now: Some(value),
+                    ..
+                } => {
+                    now.insert((*id, Some(*field)), value);
+                }
+                Fact::Made(id, record) => {
+                    now.extend(record.fields().map(|(f, value)| ((*id, Some(f)), value)));
+                }
+                _ => {}
+            }
+        }
+        let gives = |fact: &Fact| match fact {
+            Fact::Set {
+                id,
+                field,
+                now: Some(value),
+                ..
+            } => now.get(&(*id, Some(*field))) == Some(&value),
+            _ => false,
+        };
+        let early = self.pending.range(..before);
+        let early = early.filter(|(_, change)| change.facts.iter().any(gives));
+        early.map(|(number, _)| *number).collect()
+    }
+}
