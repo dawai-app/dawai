@@ -240,6 +240,23 @@ impl Score {
         })
     }
 
+    /// The notes that sound from one tick to before another, by the song's ticks. One that's held already begins on the first.
+    pub fn notes(&self, from: Ticks, to: Ticks) -> Vec<Note> {
+        let mut notes = vec![];
+        let mut take = |played: Played| {
+            notes.push(Note {
+                at: played.from,
+                long: Ticks(played.ends.0 - played.from.0),
+                ..played.note
+            });
+        };
+        if from < to {
+            self.sounding(from, &mut take);
+            self.begin((from, to), true, &mut take);
+        }
+        notes
+    }
+
     /// When the note with this key ends that's written on the first of these ticks, if there is one. On the second it began
     /// to sound, and it did so before `at`.
     fn ends(&self, key: u8, (written, from): (Ticks, Ticks), at: Ticks) -> Option<Ticks> {

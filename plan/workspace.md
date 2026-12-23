@@ -101,7 +101,7 @@ Everything is checked on this Mac. GitHub Actions isn't used.
 
 1. This plan is in the repository. Workers can't message another workspace, so everything they need has to be there.
 2. Every kind of worker is set up, with a short skill and only the access it needs. The GitHub key works on this repository and its board only.
-3. Nothing is scheduled. The owner chose that for now, so the deep check and the note to the owner run when someone starts them.
+3. Nothing is scheduled. The owner chose that for now, so the deep check and the note to the owner run when someone starts them. When there's room at night, the coordinator asks the Tester to run the deep check on main.
 4. The checks and the setup script for new workers are in place.
 5. **A rehearsal has passed.** One tiny change goes all the way through. A failing test and a slow test are each tried once, and must be stopped.
 6. The usage reset has happened, the Mac is plugged in and kept awake, and no other workspace is building.

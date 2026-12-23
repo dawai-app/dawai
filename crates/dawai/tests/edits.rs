@@ -4,7 +4,7 @@ use dawai::{Moves, OpenSong};
 use serde_json::{Value as Json, json};
 use song::{By, Id, Kind, Records, Song, Step, Value, Who};
 use stage::Ask;
-use tools::{Call, edit, find, look};
+use tools::{Call, edit, find, look, undo};
 
 struct Desk {
     song: OpenSong,
@@ -15,7 +15,9 @@ impl Desk {
         let song = OpenSong::new(Song::new(translator::nodes()), Moves::Steps);
         let mut desk = Desk { song };
         // Everything from before its first look counts as seen.
-        desk.call("Juniper", look, json!({})).unwrap();
+        for who in ["Juniper", "Robin"] {
+            desk.call(who, look, json!({})).unwrap();
+        }
         desk
     }
 
@@ -28,6 +30,7 @@ impl Desk {
         let mut call = Call {
             by: &Who::new(who),
             name: who,
+            is_new: true,
             fields: fields.as_object().unwrap(),
             here: &[],
             dawai: &mut self.song,
@@ -41,6 +44,28 @@ impl Desk {
         let reply = self.call("Juniper", edit, json!({"steps": steps}));
         let reply = reply.unwrap_or_else(|no| panic!("{no}"));
         no_ids(reply.split_once('\n').map_or("", |(_, rest)| rest))
+    }
+
+    /// What an undo of the last edit says, or of this one. Without its first line and the ids.
+    #[track_caller]
+    fn undoes(&mut self, change: Option<u64>) -> String {
+        let fields = change.map_or(json!({}), |number| json!({"change": number}));
+        let reply = self.call("Juniper", undo, fields);
+        let reply = no_ids(&reply.unwrap_or_else(|no| panic!("{no}")));
+        // Words for what's between nodes, which nobody has seen as places.
+        for place in ["Mute", "In", "Sound"] {
+            let is_one = |line: &str| {
+                let words = line.trim_start().split([' ', ',', ':', '.']);
+                line.contains(&format!(" {place} to ")) || words.last() == Some(place)
+            };
+            assert!(!reply.lines().any(is_one), "{reply}");
+        }
+        reply.split_once('\n').map_or("", |(_, rest)| rest).into()
+    }
+
+    fn newest(&self) -> u64 {
+        let song = self.song.stage().song();
+        song.since(0).next_back().unwrap().number
     }
 
     #[track_caller]
@@ -83,7 +108,7 @@ impl Desk {
 
     fn hears(&mut self) -> Vec<f32> {
         let mut sound = vec![];
-        let render = self.song.to_render().unwrap();
+        let render = self.song.to_render();
         let rendered = render.run(|piece| sound.extend(piece.iter().map(|[left, _]| *left)));
         assert_eq!(rendered.unwrap().off, []);
         sound
@@ -461,24 +486,20 @@ fn a_new_source_goes_where_all_that_is_left_goes() {
     assert_eq!(desk.goes("New"), ["Sum"]);
 }
 
-/// The macro is put in the song by hand: agents can't add one yet.
 #[test]
 fn a_macro_goes_with_its_connections_and_comes_back_with_them() {
     let mut desk = Desk::new();
     desk.does(bass());
-    let by = || Ask::person(By::new(&Who::new("p1"), 0, 1));
-    let energy = desk.song.make_steps(|song| song.new_id(Kind::Node));
-    let fields: [(&str, Value); 4] = [
-        ("in", Id::SONG.into()),
-        ("is", "macro".into()),
-        ("name", "Energy".into()),
-        ("on", true.into()),
-    ];
-    desk.song
-        .edit(vec![Step::make(energy, fields)], by())
-        .unwrap();
-    desk.call("Juniper", look, json!({})).unwrap();
-    desk.does(json!([{"connect": "energy", "to": "bass/filter.cutoff", "by": "+24 st"}]));
+    let says = desk.does(json!([{"add": "macro", "name": "Energy"}]));
+    let expected = "\
+Added the macro Energy
+Macros: Energy 0 %, moves nothing yet";
+    assert_eq!(says, expected);
+    let energy = desk.id(Kind::Node, "Energy");
+    let says =
+        desk.does(json!([{"connect": "energy", "to": "bass/filter.cutoff", "by": "+24 st"}]));
+    let last = "Energy is at 0 %, so it moves nothing until it's turned up";
+    assert_eq!(says.lines().last(), Some(last));
     let before = desk.records().clone();
     let says = desk.does(json!([{"remove": "energy"}]));
     assert!(
@@ -494,6 +515,59 @@ fn a_macro_goes_with_its_connections_and_comes_back_with_them() {
     let (newest, me) = (newest.number, By::new(&Who::new("Juniper"), 0, 1));
     desk.song.undo(newest, Ask::person(me)).unwrap();
     assert!(before == *desk.records());
+}
+
+/// An envelope, an LFO and a macro add up on one setting.
+#[test]
+fn a_synth_with_one_knob_for_its_bite() {
+    let steps = |bite: &str| {
+        json!([
+            {"add": "track", "name": "Lead"},
+            {"add": "node", "is": "notes", "name": "Voice", "to": "lead", "set": {"release": "200 ms"}, "inside": [
+                {"is": "saw", "name": "Low"},
+                {"is": "saw", "name": "High", "set": {"tune": "0.1 st"}},
+                {"is": "filter", "set": {"cutoff": "500 Hz"}},
+                {"is": "envelope"},
+                {"is": "lfo", "name": "Wobble", "set": {"cycle": "0.5 beats"}}]},
+            {"connect": "lead/envelope", "to": "lead/filter.cutoff", "by": "+36 st"},
+            {"connect": "lead/wobble", "to": "lead/filter.cutoff", "by": "+5 st"},
+            {"add": "macro", "name": "Bite"},
+            {"connect": "bite", "to": "lead/filter.cutoff", "by": "+24 st"},
+            {"set": {"bite": bite}},
+            {"add": "clip", "to": "lead", "name": "Tune", "at": "1|1", "loop": "1 bar", "for": "16 bars",
+             "notes": "1|1 C4 1 v100\n1|2.5 Eb4 .5 v90\n1|3 G4 2 v96"}
+        ])
+    };
+    let mut desk = Desk::new();
+    let says = desk.does(steps("40 %"));
+    let expected = "\
+Lead now:
+  Sound: Voice → level
+  In Voice: Low → Filter → out
+  In Voice: High → Filter
+  Envelope moves Lead/Filter.cutoff +36 st
+  Wobble moves Lead/Filter.cutoff +5 st
+Macros: Bite 40 %, moves Lead/Filter.cutoff +24 st";
+    assert!(says.contains("\nAdded the macro Bite\n"), "{says}");
+    assert!(says.ends_with(expected), "{says}");
+    // The knob is heard.
+    let mut turned_down = Desk::new();
+    turned_down.does(steps("0 %"));
+    assert!(desk.hears() != turned_down.hears());
+}
+
+/// The track goes, and with it what the macro moved. The macro itself stays.
+#[test]
+fn a_macro_that_lost_all_it_moved_is_said_to_move_nothing() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    desk.does(json!([
+        {"add": "macro", "name": "Energy"},
+        {"connect": "energy", "to": "bass/filter.cutoff", "by": "+24 st"},
+        {"set": {"energy": "50 %"}}
+    ]));
+    let says = desk.does(json!([{"remove": "bass"}]));
+    assert_eq!(says.lines().last(), Some("Energy moves nothing now"));
 }
 
 /// `look` and the replies call it Bass/Echo, so that's what an agent may write.
@@ -659,7 +733,19 @@ fn what_is_refused_says_what_to_do() {
         ),
         (
             node(json!({"is": "macro"})),
-            "A macro is for the whole song, not a track.",
+            "A macro is for the whole song, not a track. Use {\"add\": \"macro\", \"name\": \"Bite\"}",
+        ),
+        (
+            json!({"add": "macro"}),
+            "A new macro needs a name. Use {\"add\": \"macro\", \"name\": \"Bite\"}",
+        ),
+        (
+            json!({"add": "macro", "name": "bass"}),
+            "There's already a track called Bass. Use another name",
+        ),
+        (
+            json!({"add": "macro", "name": "Energy", "to": "bass"}),
+            "A macro is for the whole song, so it has no \"to\". Connect it in a later step: {\"connect\": \"energy\", \"to\": \"bass/filter.cutoff\", \"by\": \"+24 st\"}",
         ),
         (
             node(json!({"to": "bass/filter"})),
@@ -676,6 +762,18 @@ fn what_is_refused_says_what_to_do() {
         (
             node(json!({"name": "filter"})),
             "Bass already has a node called Filter. Use another name, or leave it out",
+        ),
+        (
+            node(json!({"name": "Out"})),
+            "\"Out\" already means where a track's sound leaves in dawai. Use another name, or leave it out and dawai picks one",
+        ),
+        (
+            node(json!({"name": "C4"})),
+            "\"C4\" looks like one of dawai's own ids, a letter and a number. Use another name, or leave it out and dawai picks one",
+        ),
+        (
+            json!({"add": "macro", "name": "Main"}),
+            "\"Main\" already means the final mix in dawai. Use another name. Nothing",
         ),
         (
             node(json!({"set": {"freq": 3}})),
@@ -746,8 +844,8 @@ fn what_is_refused_says_what_to_do() {
             "Bass/Slow is a control, so it moves a setting. Use \"to\": \"bass/filter.cutoff\"",
         ),
         (
-            connect("bass/saw", "bass/filter.resonance", json!("+5 %")),
-            "Bass/Saw is a sound, and can't move Bass/Filter.resonance. Use an LFO or an envelope. It can move cutoff",
+            connect("bass/saw", "drums/body.punch", json!("+5 st")),
+            "Bass/Saw is a sound, and can't move Drums/Body.punch. Use an LFO or an envelope. It can move tune and level",
         ),
         (
             connect("bass/envelope", "bass/voice.release", json!("x2")),
@@ -920,13 +1018,14 @@ fn a_node_can_be_added_by_the_name_find_knows_it_by() {
     let listed = listed();
     assert!(!listed.is_empty());
     for node in stage::Found::every_node() {
-        if !listed.iter().any(|id| id == node.id) {
+        // A macro isn't added as a node.
+        if node.id == stage::MACRO || !listed.iter().any(|id| id == node.id) {
             continue;
         }
         let mut desk = Desk::new();
         desk.does(json!([
             {"add": "track", "name": "Bass"},
-            {"add": "node", "is": "notes", "name": "Voice", "to": "bass", "inside": [{"is": "saw", "name": "Tone"}]}
+            {"add": "node", "is": "notes", "name": "Voice", "to": "bass", "inside": [{"is": "saw", "name": "Buzz"}]}
         ]));
         // What follows notes goes in the box.
         let is_inside = node.takes_notes && !node.holds_nodes;
@@ -950,7 +1049,118 @@ fn find_lists_what_edit_can_add() {
     let all = all.strip_suffix(". Nothing was changed.").unwrap();
     let sorts = all.split(". ").map(|sort| sort.split_once(": ").unwrap().1);
     let mut can: Vec<&str> = sorts.flat_map(|sort| sort.split(", ")).collect();
+    // It's added to the song, and not as a node.
+    desk.does(json!([{"add": "macro", "name": "Bite"}]));
+    can.push("macro");
     listed.sort();
     can.sort();
     assert_eq!(listed, can);
+}
+
+/// On a track it's always written with its track, so it's an ordinary name there.
+#[test]
+fn a_node_and_a_clip_can_be_called_main() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    let says = desk.does(json!([
+        {"add": "node", "is": "saw", "name": "Main", "to": "bass/voice", "set": {"tune": "0.1 st"}},
+        {"set": {"bass/main.tune": "0.2 st"}},
+        {"add": "node", "is": "lfo", "name": "Wobble", "to": "bass/voice"},
+        {"connect": "bass/wobble", "to": "bass/main.tune", "by": "+1 st"},
+        {"add": "node", "is": "filter", "name": "Tone", "to": "bass/voice", "after": "main"}
+    ]));
+    assert!(says.contains("Bass/Main"), "{says}");
+    assert_eq!(desk.goes("Main"), ["Tone"]);
+    desk.does(json!([{"set": {"bass/line.name": "Main song"}}]));
+    let says = desk.does(json!([
+        {"set": {"bass/main.name": "Low"}},
+        {"set": {"bass/main song.name": "Main"}},
+        {"set": {"main.level": "-1 dB"}}
+    ]));
+    assert!(
+        says.contains("Main song is called Main now") && says.contains("Master.level"),
+        "{says}"
+    );
+    assert_eq!(desk.id(Kind::Clip, "Main").kind(), Kind::Clip);
+    desk.refuses(json!([{"set": {"bass.name": "Main"}}]));
+}
+
+/// An undo that changed where sound goes shows it as an edit does, and says nothing of each cable.
+#[test]
+fn an_undo_shows_where_everything_goes_now() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    desk.does(json!([{"add": "node", "is": "compressor", "to": "bass"}]));
+    let added = desk.newest();
+    let says = desk.undoes(None);
+    assert!(says.starts_with(&format!("undid #{added}: ")), "{says}");
+    assert!(
+        says.contains("\nBass now:\n  Sound: Voice → level\n"),
+        "{says}"
+    );
+    assert!(!says.contains("onnected"), "{says}");
+    // The same when it's brought back.
+    let says = desk.undoes(Some(desk.newest()));
+    assert!(
+        says.starts_with(&format!("brought back #{added}: ")),
+        "{says}"
+    );
+    assert!(
+        says.contains("\nBass now:\n  Sound: Voice → Compressor → level\n"),
+        "{says}"
+    );
+}
+
+/// A send is a node of its own, so that's told too, but nothing of each cable.
+#[test]
+fn an_undone_send_and_an_undone_connection_of_a_macro_are_gone_from_what_is_shown() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    desk.does(json!([
+        {"add": "track", "name": "Echo"},
+        {"add": "node", "is": "filter", "to": "echo"},
+        {"connect": "bass", "to": "echo", "by": "-12 dB"}
+    ]));
+    desk.does(json!([{"connect": "bass", "to": "echo", "by": "-6 dB", "tap": "before"}]));
+    desk.does(json!([{"disconnect": "bass", "from": "echo"}]));
+    let says = desk.undoes(None);
+    assert!(!says.contains("onnected"), "{says}");
+    let mut lines = says.lines().skip_while(|line| *line != "Bass now:");
+    assert_eq!(lines.next(), Some("Bass now:"), "{says}");
+    assert!(lines.any(|line| line.contains("Echo")), "{says}");
+    let says = desk.undoes(Some(desk.newest()));
+    assert!(!says.contains("onnected"), "{says}");
+    let mut lines = says.lines().skip_while(|line| *line != "Bass now:");
+    assert_eq!(lines.next(), Some("Bass now:"), "{says}");
+    assert!(!lines.any(|line| line.contains("Echo")), "{says}");
+
+    desk.does(json!([{"add": "macro", "name": "Energy"}]));
+    desk.does(json!([{"connect": "energy", "to": "bass/filter.cutoff", "by": "+24 st"}]));
+    let says = desk.undoes(None);
+    assert!(says.contains("\nBass now:\n"), "{says}");
+    assert!(
+        says.contains("\nMacros: Energy 0 %, moves nothing"),
+        "{says}"
+    );
+    assert!(!says.contains("+24 st"), "{says}");
+}
+
+/// What nobody would see from the tracks is said too, and an undo of values or notes ends where it did.
+#[test]
+fn an_undo_says_whats_worth_knowing_only_if_it_changed_what_goes_where() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    desk.does(kick());
+    // Its trigger is taken away, and what's undone is that it came back.
+    desk.does(json!([{"disconnect": "drums/kick", "from": "bass/compressor.trigger"}]));
+    desk.does(json!([{"connect": "drums/kick", "to": "bass/compressor.trigger"}]));
+    desk.does(json!([{"set": {"bass/filter.cutoff": "500 Hz"}}]));
+    let says = desk.undoes(None);
+    assert!(
+        says.ends_with("500 Hz → 300 Hz") && !says.contains("now:"),
+        "{says}"
+    );
+    let says = desk.undoes(None);
+    let line = "Bass/Compressor has no trigger now, so it follows its own sound";
+    assert!(says.lines().any(|one| one == line), "{says}");
 }

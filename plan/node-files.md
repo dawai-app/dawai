@@ -197,13 +197,13 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 
 **`test_with` is for the node's own tests too,** not only the shared ones: `Try::node` starts with it already set. To test the node without it, set it back: `.set("hold", false)`.
 
-**Once a node is in main, what songs rely on never changes:** its id, what it `gives`, and its settings' ids, units and starting values. The same goes for the names of a choice and their order, and for a list's id and its values. A song stores only what was set, so an old song would sound different. To start new songs elsewhere, change the sound that uses the node. For anything else, add a new setting beside the old one.
+**Once the owner has a copy of dawai with a node in it, what songs rely on never changes:** its id, what it `gives`, and its settings' ids, units and starting values. The same goes for the names of a choice and their order, and for a list's id and its values. A song stores only what was set, so an old song would sound different. To start new songs elsewhere, change the sound that uses the node. For anything else, add a new setting beside the old one.
 
 **Some things can only grow,** so that every value and cable in an old song still fits. A range can get wider, never narrower. But a `Level`'s lowest can't move at all, because it means off. An input or `fast` can be added, never taken away. `runs: Once` can be taken out, never added. New nodes, new settings and new choices at the end are fine.
 
-**Both rules start with the first dawai given to the owner that can save a song.** Nobody has a saved song yet, so until then anything they list may change, in an ordinary reviewed pull request with the chief architect's yes. That pull request names each change, and updates the example songs and tests in the repository that use the node.
+**Until a copy with it has been handed to the owner, a node may still change in all of this,** in a pull request that names each change and updates what uses the node. Nobody can have saved a song with it yet. Each copy that can save gets a tag, such as `copy-2026-12-24`, on the commit in main it's built from. Whoever makes the copy pushes the tag first, and builds from the tag.
 
-`./check full` holds this: `checks/full/nodes-keep-old-songs` builds the nodes from main and from the branch, and compares what they say about themselves. Until the rules start, its switch `HELD` is off: it shows each change and passes. The pull request that lets dawai open or save a song (#326) turns it on, and it's never turned off again. If the nodes can't be compared, it fails either way.
+`./check full` holds this: `checks/full/nodes-keep-old-songs` builds the nodes from the newest copy before the branch began and from the branch, and compares what they say about themselves. With no copy yet, main counts as one. It names the nodes that no copy has yet and that the branch changes. Its switch `HELD` is on, and it's never turned off again: the check fails if it's off while `crates/dawai` uses `song`'s `saving`, where all opening and saving is. If the nodes can't be compared, it fails too.
 
 **Numbers are always in the real unit.** 4 beats is 4 in the file, in the song, on the panel and to an agent. Nothing is secretly 0 to 1.
 

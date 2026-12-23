@@ -47,16 +47,24 @@ impl Drop for Place {
     }
 }
 
-/// The words to start it with: a folder, then the ports for agents and the window.
-pub fn both(data: &Path, (agents, window): (u16, u16)) -> Vec<OsString> {
-    vec![
+/// The words to start it with: a folder, then the ports for agents and the window. It has a song for tests, that nobody
+/// saves.
+pub fn both(data: &Path, ports: (u16, u16)) -> Vec<OsString> {
+    with(data, ports, &["--test-song", "1"])
+}
+
+/// The same with these after them, which have to say what song.
+pub fn with(data: &Path, (agents, window): (u16, u16), more: &[&str]) -> Vec<OsString> {
+    let mut words = vec![
         "--data".into(),
         data.into(),
         "--agents-port".into(),
         agents.to_string().into(),
         "--window-port".into(),
         window.to_string().into(),
-    ]
+    ];
+    words.extend(more.iter().map(OsString::from));
+    words
 }
 
 /// Why it wouldn't start. It says nothing on its output then.
@@ -117,15 +125,30 @@ impl Dawai {
         Dawai::with_song(place, data, song, &["--stepped"])
     }
 
+    /// One with a song that's kept, on a clock that only moves when it's told to. `more` says which song.
+    pub fn keeps(place: &Place, data: &str, more: &[&str]) -> Dawai {
+        let words = with(&place.at(data), (0, 0), &[more, &["--stepped"]].concat());
+        Dawai::start_with(place, &words, Stdio::piped()).unwrap_or_else(|why| panic!("{why}"))
+    }
+
+    /// The folder of the song it has open.
+    pub fn song(&self) -> PathBuf {
+        let said: serde_json::Value = serde_json::from_str(&self.said).expect("one line");
+        said["song"].as_str().expect("it's kept").into()
+    }
+
     /// One that wasn't started to be asked anything.
     pub fn deaf(place: &Place, data: &str, song: u32) -> Dawai {
         Dawai::with_song(place, data, song, &[])
     }
 
     fn with_song(place: &Place, data: &str, song: u32, more: &[&str]) -> Dawai {
-        let mut words = both(&place.at(data), (0, 0));
-        words.extend(["--test-song", &song.to_string()].map(OsString::from));
-        words.extend(more.iter().map(OsString::from));
+        let song = song.to_string();
+        let words = with(
+            &place.at(data),
+            (0, 0),
+            &[&["--test-song", &*song], more].concat(),
+        );
         let started = Dawai::start_with(place, &words, Stdio::piped());
         started.unwrap_or_else(|why| panic!("{why}"))
     }
@@ -149,7 +172,7 @@ impl Dawai {
             let err = dawai.child.stderr.as_mut().expect("its errors");
             err.read_to_string(&mut why).expect("it's text");
             let how = dawai.child.wait().expect("it ends");
-            assert_eq!(how.code(), Some(2), "{why}");
+            assert!(matches!(how.code(), Some(2 | 3)), "{how}: {why}");
             return Err(why);
         }
         assert!(dawai.hears(&said), "{said}");

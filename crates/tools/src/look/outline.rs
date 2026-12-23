@@ -13,6 +13,8 @@ use stage::Waiting;
 use std::cmp::Reverse;
 use time::Ticks;
 
+const FORGOTTEN: &str = "dawai has been started again since you last looked, and can't say what others changed \
+                         before that. Look at what you'll change in full before you change it.";
 /// How much of a reply what others changed can take, so that the song is always in it too.
 const FOR_CHANGES: usize = 3_000;
 /// The most characters for one change.
@@ -40,6 +42,20 @@ pub struct News {
     text: String,
     pub up_to: Option<u64>,
     pub is_whole: bool,
+    /// There's more that can't be told: what it had seen before dawai was started again wasn't kept.
+    forgotten: bool,
+}
+
+impl News {
+    /// What there is to say of it, if there's anything.
+    pub fn said(&self) -> Option<String> {
+        let some = !self.text.is_empty();
+        let changed =
+            some.then(|| format!("Changed by others since you last looked:\n{}", self.text));
+        let forgotten = self.forgotten.then(|| FORGOTTEN.to_string());
+        let said: Vec<String> = forgotten.into_iter().chain(changed).collect();
+        (!said.is_empty()).then(|| said.join("\n\n"))
+    }
 }
 
 pub fn news(room: &Room, seen: &Seen, me: &Who) -> News {
@@ -66,6 +82,7 @@ pub fn news(room: &Room, seen: &Seen, me: &Who) -> News {
         text: lines.join("\n"),
         up_to,
         is_whole: left == 0,
+        forgotten: seen.has_to_say_forgotten(),
     }
 }
 
@@ -105,11 +122,8 @@ pub fn outline(
     let head = head(room, reading, me).into_iter();
     let head: Vec<String> = head.map(|line| shortened(&line, ONE_LINE)).collect();
     let mut start = vec![head.join("\n")];
-    if !news.text.is_empty() {
-        start.push(format!(
-            "Changed by others since you last looked:\n{}",
-            news.text
-        ));
+    if let Some(said) = news.said() {
+        start.push(said);
     } else if !is_first {
         start.push("Nobody else has changed anything since you last looked.".into());
     }
@@ -241,9 +255,12 @@ pub fn ends(reading: &Reading, clip: Id) -> Option<Ticks> {
 
 /// One line for each change that isn't heard yet.
 pub fn waiting(reading: &Reading) -> Vec<String> {
-    let mut all: Vec<&Waiting> = reading.waiting.iter().collect();
-    all.retain(|one| !is_never_heard(reading, one));
     // Nothing waits in a song that has no room around it.
+    let mut all: Vec<&Waiting> = reading.waiting.iter().collect();
+    if let Some(room) = reading.room {
+        let unheard = room.stage.unheard();
+        all.retain(|one| !unheard.is_never_heard(one.number) && !unheard.is_settled(one.number));
+    }
     let lines = reading.room.into_iter().flat_map(|room| {
         let some = all.iter().take(MOST_WAITING);
         some.map(|one| waits(room, reading, one))
@@ -258,20 +275,6 @@ pub fn waiting(reading: &Reading) -> Vec<String> {
         lines.push(format!("and {} more", all.len() - lines.len()));
     }
     lines
-}
-
-/// It has been undone, and that's heard no later than it would be itself. `undo` said so, and it's nothing to wait for.
-fn is_never_heard(reading: &Reading, one: &Waiting) -> bool {
-    let song = reading.room.map(|room| room.stage.song());
-    let Some(undo) = song.and_then(|song| song.undone_by(one.number)) else {
-        return false;
-    };
-    match reading.waiting.iter().find(|other| other.number == undo) {
-        None => true,
-        Some(undo) => undo
-            .lands
-            .is_some_and(|undo| one.lands.is_some_and(|own| undo.running <= own.running)),
-    }
 }
 
 /// `#415 Juniper: a darker bass, at 33|1, in 1.97 s`

@@ -11,7 +11,7 @@ const open = (ask: string) => gallery.open(ask);
 // Each page has a context of its own, so the browser gives each its own process and they run side by side.
 const states = ["usual", "clips", "trouble", "full", "empty", "stopped"].flatMap((s) => ["Song", "Clips", "Sound"].map((v) => `view=${v}&state=${s}`));
 // These begin like any other song, and change a moment later. Looked at before that, buttons would go off halfway through.
-const LATER: Record<string, string> = { later: "Not heard yet", stopped: "dawai has stopped", away: "Can’t reach dawai", lost: "Reconnecting to the sound…", fault: "The song can't be changed any more, because of a fault in dawai", other: "dawai was updated while it was running" };
+const LATER: Record<string, string> = { later: "Not heard yet", stopped: "dawai has stopped", away: "Can’t reach dawai", lost: "Reconnecting to the sound…", fault: "The song can’t be changed any more, because of a fault in dawai", other: "dawai was updated while it was running" };
 test("every view, in every state", { concurrency: 5 }, async (t) => {
   await Promise.all([...states, "view=Song&open=bass", "view=Sound&state=boxes", "view=Sound&pretend=unjoined", "view=Song&state=live&said=kept", "view=Song&state=starting&unsaved", ...["Song", "Clips", "Sound"].map((v) => `view=${v}&pretend`), ...["later&agents=5", "stopped", "away", "lost", "fault", "other"].map((s) => `view=Song&pretend=${s}`), "view=Clips&state=live&said=failed", "view=Song&open=perc", "view=Song&state=sevens&open=kick", ...["bass", "kick", "perc", "chords", "lead", "voice", "hats"].flatMap((t) => [`view=Song&state=notes&open=${t}`, `view=Clips&state=notes&selected=${t}&tab=notes`]), ...["lost", "starting", "opening", "newer"].map((s) => `view=Song&state=${s}`), ...["Sound", "Automation", "Fills"].map((tab) => `view=Clips&tab=${tab}`)].map((ask) => t.test(ask, async () => {
     const { page, faults } = await open(ask), shows = LATER[new URLSearchParams(ask).get("pretend") ?? ""];
@@ -60,13 +60,13 @@ async function fits(page: Page, state: string, people: number) {
 }
 
 test("names: at every width they settle at once, and nothing sticks out", async () => {
-  const { page } = await open("");
-  const wrong = await page.locator(".people").first().evaluate(async (row) => {
+  // Four stretches of widths side by side: nearly all of it is waiting for the page to draw.
+  const wrong = await Promise.all([68, 114, 160, 206].map(async (from) => (await open("")).page.locator(".people").first().evaluate(async (row, from) => {
     // The rest of the page would be drawn again for every width.
     for (let x = row.parentElement!; x !== document.body; x = x.parentElement!) for (const e of x.parentElement!.children) if (e !== x) (e as HTMLElement).style.display = "none";
     const box = row.parentElement!, frame = () => new Promise(requestAnimationFrame), found: string[] = [];
     const now = () => [...row.children].filter((e) => !e.classList.contains("no-room")).map((e) => e.querySelector("button")!.innerText).join();
-    for (let w = 68; w < 250; w++) {
+    for (let w = from; w < Math.min(from + 46, 250); w++) {
       box.style.width = `${w}px`;
       await frame();
       await frame();
@@ -75,8 +75,8 @@ test("names: at every width they settle at once, and nothing sticks out", async 
       if (out || now() !== was) found.push(`${w}: ${was}, then ${now()}${out ? ", sticks out" : ""}`);
     }
     return found;
-  });
-  assert.deepEqual(wrong, []);
+  }, from)));
+  assert.deepEqual(wrong.flat(), []);
 });
 
 test("waiting changes: a long one ends in “…”, and none goes under another, whatever the window's width", async () => {
