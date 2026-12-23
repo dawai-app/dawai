@@ -128,18 +128,26 @@ fn only_the_player_that_failed_is_stopped() {
 #[test]
 fn a_failure_says_which_line() {
     let runner = Runner::new(helper(), LONG);
-    // The function's first line is 1, so these are on line 3.
-    for (code, says) in [
-        ("\nnotes.x.y", "undefined"),
-        ("\nwhile (true) {}", "50 ms"),
-        ("\nlet let = ;", "let"),
-    ] {
+    let failure = |code: &str| {
         let Err(Stopped::Failed { message, line }) = went(&runner, code) else {
             panic!("{code} didn't fail")
         };
+        (message, line)
+    };
+    // The function's first line is 1, so these are on line 3.
+    for (code, says) in [("\nnotes.x.y", "undefined"), ("\nlet let = ;", "let")] {
+        let (message, line) = failure(code);
         assert!(message.contains(says), "{code}: {message}");
         assert_eq!(line, Some(3), "{code}: {message}");
     }
+    // One that never ends gives the last place the engine knew, which is in the loop or before it.
+    let (message, line) = failure("\nwhile (true) {\n[].slice()\n}\nn");
+    let line = line.expect("a line");
+    assert!((1..=5).contains(&line), "{line}");
+    assert!(
+        message.ends_with(&format!("The last place known is line {line}.")),
+        "{message}"
+    );
 }
 
 /// The helper is paused, which is what a very busy computer does to it, only longer.

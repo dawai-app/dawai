@@ -147,7 +147,7 @@ fn cost() {
         (0..30).map(|_| timed(&runner(), ask(GOOD)).0).collect(),
     );
     let one = runner();
-    timed(&one, ask(GOOD));
+    timed(&one, ask(GOOD)).1.expect("a good player runs");
     show(
         "One tiny loop, already started",
         (0..300).map(|_| timed(&one, ask(GOOD)).0).collect(),
@@ -160,11 +160,11 @@ fn cost() {
     println!("Its memory: {}", memory());
     timed(
         &one,
-        ask(
-            "const a = []; try { while (true) a.push(new Array(1000).fill(1)) } catch (e) {} return []",
-        ),
-    );
-    println!("Its memory, after one that took all it could: {}", memory());
+        ask("const a = []; while (a.length < 700) a.push(new Array(1000).fill(1)); return []"),
+    )
+    .1
+    .expect("it stays within the limit");
+    println!("Its memory, after one that took about 11 MB: {}", memory());
 
     println!("\nEach attempt, and how long until it was stopped:");
     let (mut stopped, mut next, mut wrong) = (vec![], vec![], 0);
@@ -189,7 +189,7 @@ fn cost() {
 /// Twice as many busy threads as the computer has processors.
 fn busy() {
     let one = runner();
-    timed(&one, ask(GOOD));
+    timed(&one, ask(GOOD)).1.expect("a good player runs");
     let busy = AtomicBool::new(true);
     let threads = 2 * available_parallelism().map_or(8, |n| n.get());
     scope(|s| {

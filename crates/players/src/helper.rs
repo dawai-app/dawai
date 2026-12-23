@@ -113,10 +113,14 @@ fn play(ask: &str, started: c_long) -> Result<String, Wrong> {
     })));
     let went = context.with(|js| {
         run(&js, &ask).map_err(|e| {
-            let late = out_of_time.get();
             let mut wrong = explain(&js, e);
-            if late {
+            // Looked at last, because explaining can run the player's code too.
+            if out_of_time.get() {
                 wrong.message = too_long();
+                // The engine keeps the places of calls, not of plain loops, so the loop itself can be further on.
+                if let Some(line) = wrong.line {
+                    wrong.message += &format!(" The last place known is line {line}.");
+                }
             }
             wrong
         })
