@@ -12,6 +12,7 @@ pub mod engine;
 mod macros;
 mod memory;
 mod mistakes;
+pub mod notes;
 mod place;
 mod run;
 mod tries;
