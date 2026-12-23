@@ -19,6 +19,7 @@ fn nodes() -> Arc<Nodes> {
             high: 20_000.0,
         },
         start: Some(1.0.into()),
+        unit: "hz",
         fast: false,
         amount: Some(Hold::Number {
             low: -120.0,
@@ -218,6 +219,27 @@ fn main() {
             rounds.sort_by(f64::total_cmp);
             println!("  {name:34} {:8.0} µs", rounds[20]);
         }
+        let before = song.records().len();
+        let mut rounds: Vec<f64> = (0..40)
+            .map(|_| {
+                let start = Instant::now();
+                let mut draft = song.draft();
+                let copy = CopyTrack {
+                    track,
+                    name: "Copy".into(),
+                    colour: None,
+                };
+                draft.copy_track(copy).unwrap();
+                black_box(draft.done());
+                start.elapsed().as_secs_f64() * 1e6
+            })
+            .collect();
+        rounds.sort_by(f64::total_cmp);
+        assert_eq!(song.records().len(), before, "a draft changes nothing");
+        let with = |id: &Id| song.records().track_of(*id) == Some(track);
+        let on_it = song.records().iter().filter(|(id, _)| with(id)).count();
+        let name = format!("a draft that copies {on_it} records");
+        println!("  {name:34} {:8.0} µs", rounds[20]);
         // Every note of the first clips, 1,000 in all.
         let notes: Vec<Id> = song.records().of(Kind::Note).map(|(id, _)| id).collect();
         let mut rounds: Vec<f64> = (0..100)

@@ -1,6 +1,6 @@
 //! Cutting a sample into slices, and giving it another recording. Each is a list of steps for one edit,
 //! so one undo brings it all back.
-use crate::{Id, Kind, Song, Step, Value};
+use crate::{Id, Kind, Records, Refusal, Song, SongDraft, Step, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
 /// What's played for a sample.
@@ -19,19 +19,12 @@ impl Song {
     /// it does too. The others go, with the lines of lists that play them, and are taken out of any
     /// setting they're in. What went is in the change's facts.
     pub fn cut(&mut self, sample: Id, places: &[i64]) -> Vec<Step> {
-        let mut old = self.slices(sample);
-        let mut steps = vec![];
-        for at in places {
-            if old.remove(at).is_none() {
-                let fields = [
-                    ("in", Value::Id(sample)),
-                    ("list", "slices".into()),
-                    ("set.at", (*at).into()),
-                ];
-                steps.push(Step::make(self.new_id(Kind::Entry), fields));
-            }
-        }
-        steps.extend(old.into_values().map(Step::Remove));
+        let (new, gone) = compare(self.records(), sample, places);
+        let new = new.into_iter();
+        let mut steps: Vec<Step> = new
+            .map(|at| slice(self.new_id(Kind::Entry), sample, at))
+            .collect();
+        steps.extend(gone.into_iter().map(Step::Remove));
         steps
     }
 
@@ -46,7 +39,7 @@ impl Song {
         let moved = |at: i64| whole((twice(at) + old_rate) / (old_rate * 2));
         let mut steps = vec![];
         let mut taken = BTreeSet::new();
-        for (at, slice) in self.slices(sample) {
+        for (at, slice) in slices(self.records(), sample) {
             let at = moved(at);
             // At a lower rate two can end up at one place, and the second would be no longer than nothing.
             steps.push(if at < new.frames && taken.insert(at) {
@@ -83,10 +76,42 @@ impl Song {
         ]);
         steps
     }
+}
 
-    fn slices(&self, sample: Id) -> BTreeMap<i64, Id> {
-        let slices = self.records().naming_of(sample, Kind::Entry);
-        let at = |id| self.records().value(id, "set.at")?.whole();
-        slices.filter_map(|id| Some((at(id)?, id))).collect()
+impl SongDraft<'_> {
+    /// As [`Song::cut`], in an edit that's being put together. The sample can be one that an earlier step made.
+    pub fn cut(&mut self, sample: Id, places: &[i64]) -> Result<(), Refusal> {
+        self.whole(|draft| {
+            let (new, gone) = compare(draft.records(), sample, places);
+            for at in new {
+                let id = draft.new_id(Kind::Entry);
+                draft.step(slice(id, sample, at))?;
+            }
+            gone.into_iter()
+                .try_for_each(|id| draft.step(Step::Remove(id)))
+        })
     }
+}
+
+/// The places that have no slice yet, and the slices that are at none of these places.
+fn compare(records: &Records, sample: Id, places: &[i64]) -> (Vec<i64>, Vec<Id>) {
+    let mut old = slices(records, sample);
+    let new = places.iter().copied();
+    let new = new.filter(|at| old.remove(at).is_none()).collect();
+    (new, old.into_values().collect())
+}
+
+fn slice(id: Id, sample: Id, at: i64) -> Step {
+    let fields = [
+        ("in", Value::Id(sample)),
+        ("list", "slices".into()),
+        ("set.at", at.into()),
+    ];
+    Step::make(id, fields)
+}
+
+fn slices(records: &Records, sample: Id) -> BTreeMap<i64, Id> {
+    let slices = records.naming_of(sample, Kind::Entry);
+    let at = |id| records.value(id, "set.at")?.whole();
+    slices.filter_map(|id| Some((at(id)?, id))).collect()
 }

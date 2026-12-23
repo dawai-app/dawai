@@ -31,12 +31,15 @@ mod song;
 mod value;
 mod words;
 
-pub use actions::{AddNode, AddSend, AddTrack, Added, Outcome, Place, SongDraft};
+pub use actions::{
+    AddNode, AddSend, AddTrack, Added, Cleared, CopyNode, CopyTrack, Order, Outcome, Place,
+    SongDraft, Swap, SwapInstrument, Swapped,
+};
 pub use id::Id;
 pub use kinds::{FieldInfo, Hold, If, KINDS, Kind, KindInfo, LONGEST, MODES, Needed, SAMPLE_LISTS};
 pub use nodes::{List, NodeInfo, Nodes, Part, Setting, TrackNodes, Written};
 pub use odd::{Odd, What};
-pub use pitch::{note_name, read_note_name};
+pub use pitch::{NoteNames, read_note_name};
 pub use records::{Fact, Record, Records, Step};
 pub use refusal::{Cause, Refusal, Why};
 pub use sentence::{Words, name_of_setting, what_an_undo_changed_but_cables, what_changed};

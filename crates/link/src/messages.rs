@@ -2,7 +2,7 @@
 //! for them.
 use crate::steps::{MadeUp, Wrong};
 use crate::{Address, Playback, Saving, VERSION};
-use kit::describe::{self, Def, Gives, Input, Moves, Unit};
+use kit::describe::{self, Def, Gives, Input, Moves};
 use serde_json::{Value as Json, json};
 use song::saving::text::{put_change, put_record};
 use song::{Change, Hold, Id, Nodes, Refusal, Song, Value, Why, name_of_setting};
@@ -383,7 +383,7 @@ fn settings(all: &[song::Setting], defs: &[describe::Setting], automate: bool) -
             "id": setting.id,
             "name": name_of_setting(setting.id),
             "help": def.help,
-            "unit": unit(def.unit),
+            "unit": def.unit.word(),
             "moves": moves(def.unit.moves()),
             "fast": setting.fast,
             "automates": automate && setting.can_be_automated(),
@@ -421,25 +421,6 @@ fn moves(moves: Moves) -> &'static str {
         Moves::ByTimes => "times",
         Moves::Evenly => "evenly",
         Moves::Never => "never",
-    }
-}
-
-fn unit(unit: Unit) -> &'static str {
-    match unit {
-        Unit::Hz => "hz",
-        Unit::Semitones => "semitones",
-        Unit::Db => "db",
-        Unit::Level => "level",
-        Unit::Percent => "percent",
-        Unit::Ms => "ms",
-        Unit::Beats => "beats",
-        Unit::Ratio => "ratio",
-        Unit::Count => "count",
-        Unit::Pitch => "pitch",
-        Unit::Choice => "choice",
-        Unit::Switch => "switch",
-        Unit::Sample => "sample",
-        Unit::Text => "text",
     }
 }
 
@@ -495,6 +476,7 @@ mod tests {
             id,
             holds,
             start,
+            unit: "",
             fast: false,
             amount: None,
             written: Written::default(),

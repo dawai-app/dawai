@@ -4,7 +4,7 @@
 //!
 //! Nothing here names a node. What it's given comes from what it says it takes.
 use kit::describe::{Def, Gives, Input, Runs, Setting, Unit, find, nodes};
-use kit::engine::{Cell, Given, Row, Runner};
+use kit::engine::{Cell, Given, Row, Runner, mix};
 use kit::*;
 use nodes as _;
 use std::hint::black_box;
@@ -378,7 +378,11 @@ fn time<const V: usize>(def: &Def, set: &[f32], runner: &mut dyn Runner<V>, time
             };
             io.age = io.song;
             io.jumped = b == 0 && !in_box;
-            io.seed([b as u32; V], SampleRate(RATE as f32));
+            io.seed(
+                std::array::from_fn(|v| mix(v as u32, 1)),
+                [b as u32; V],
+                SampleRate(RATE as f32),
+            );
             if notes {
                 // A new note on every beat, so a recording that ends doesn't make it look cheap.
                 let age = io.song.beat[0].fract();

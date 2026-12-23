@@ -88,13 +88,13 @@ fn with(reading: &Reading, id: Id) -> Vec<String> {
                 .map(|n| counted(n, noun)),
         );
     }
-    let curves = count(Kind::Curve);
-    if curves > 0 {
-        with.push(format!("the automation of {}", counted(curves, "setting")));
-    }
-    let players = count(Kind::Player);
-    if players > 0 {
-        with.push(counted(players, "player"));
-    }
+    with.extend(what_moved_it(count(Kind::Curve), count(Kind::Player)));
     with
+}
+
+/// `the automation of 2 settings`, `1 player`: what goes with a node because it only moves something there.
+pub fn what_moved_it(curves: usize, players: usize) -> Vec<String> {
+    let curves = (curves > 0).then(|| format!("the automation of {}", counted(curves, "setting")));
+    let players = (players > 0).then(|| counted(players, "player"));
+    curves.into_iter().chain(players).collect()
 }
