@@ -340,7 +340,7 @@ fn quick_edits_never_queue_up_and_the_last_one_is_heard() {
     open.go_on(20_000, |piece| heard.extend_from_slice(piece))
         .unwrap();
     let mut whole = vec![];
-    let render = open.to_render().unwrap();
+    let render = open.to_render();
     render.run(|piece| whole.extend_from_slice(piece)).unwrap();
     // 100 pieces of 100 samples, and then 2,000.
     let pairs = heard.iter().zip(&whole[12_000..]).skip(10_000);

@@ -83,7 +83,7 @@ impl Desk {
 
     fn hears(&mut self) -> Vec<f32> {
         let mut sound = vec![];
-        let render = self.song.to_render().unwrap();
+        let render = self.song.to_render();
         let rendered = render.run(|piece| sound.extend(piece.iter().map(|[left, _]| *left)));
         assert_eq!(rendered.unwrap().off, []);
         sound
