@@ -105,3 +105,11 @@ fn muted_from_the_start_is_silent_from_the_first_sample() {
         assert!(from_the_start.play(1.0).sound.iter().all(|x| *x == 0.0));
     }
 }
+
+#[test]
+fn a_new_note_does_not_fade_in_from_the_last_one() {
+    // Its voice was muted partway through the note before, and this one begins with the sound on.
+    let note = Try::node("mute").sound(1.0).note(57.0, 1.0);
+    let heard = note.then(0.5, "mute", true).reused(1.0).play(0.4);
+    assert!(heard.sound.iter().all(|x| *x == 1.0));
+}
