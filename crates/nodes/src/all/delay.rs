@@ -64,6 +64,7 @@ impl<const V: usize> Node<V> for State<V> {
         let longest = LONGEST_MS * ms;
 
         // Every note has a velocity, and outside a Notes box there's none: `follow` changes nothing there.
+        // If this node ever took notes, it would hear them outside a box too, and old songs would change.
         let plays = io.note.velocity.above(0.0);
         let pitch = io.note.pitch;
         // How far back it should read, before it's put in tune.
