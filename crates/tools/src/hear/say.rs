@@ -91,30 +91,39 @@ pub fn shape(shape: &Shape, ends: f64, note: &Note) -> Option<String> {
     let over = shape.over?;
     let loudest = long(shape.loudest);
     let after = over - ends;
-    let mut line = if shape.still_sounds {
+    let then = if shape.still_sounds {
         let most = long(shape.all - ends);
-        format!(
-            "It's loudest {loudest} in, and still rings {most} after the note ends, where this stops."
-        )
+        format!("still rings {most} after the note ends, where this stops")
     } else if after >= 0.001 {
-        let rings = long(after);
-        format!("It's loudest {loudest} in, and rings for {rings} after the note ends.")
+        format!("rings for {} after the note ends", long(after))
     } else if after > -0.001 {
-        format!("It's loudest {loudest} in, and over as the note ends.")
+        "over as the note ends".into()
     } else {
-        let over = long(over);
-        format!("It's loudest {loudest} in, and over after {over}, before the note ends.")
+        format!("over after {}, before the note ends", long(over))
     };
-    if let Some(falls) = note.falls.filter(|_| after > -0.001) {
-        line += &match falls.by >= FALLS {
+    let held = note
+        .falls
+        .filter(|_| after > -0.001)
+        .map(|falls| match falls.by >= FALLS {
             true => format!(
-                " While it's held it settles {} dB below its loudest, and is halfway there {} in.",
+                "While it's held it settles {} dB below its loudest, and is halfway there {} in.",
                 tenths(falls.by),
                 long(falls.halfway)
             ),
-            false => " After that it stays about as loud while it's held.".into(),
-        };
-    }
+            false => "After that it stays about as loud while it's held.".into(),
+        });
+    // What happens while it's held comes before what happens once it's let go.
+    let mut line = match held {
+        None => format!("It's loudest {loudest} in, and {then}."),
+        Some(held) => {
+            let it = if then.starts_with("over") {
+                "It's"
+            } else {
+                "It"
+            };
+            format!("It's loudest {loudest} in. {held} {it} {then}.")
+        }
+    };
     if over < SHORT {
         line += " It's very short, so its brightness and balance are rough.";
     }
@@ -507,19 +516,28 @@ mod tests {
             };
             shape(&it, 1.0, &note).unwrap()
         };
-        let first = "It's loudest 8 ms in, and rings for 240 ms after the note ends.";
+        let rings = "rings for 240 ms after the note ends.";
         assert_eq!(
             says(Some(6.04), 1.24),
             format!(
-                "{first} While it's held it settles 6 dB below its loudest, and is halfway there 60 ms in."
+                "It's loudest 8 ms in. While it's held it settles 6 dB below its loudest, and is halfway there 60 ms in. It {rings}"
             )
         );
         assert_eq!(
             says(Some(0.9), 1.24),
-            format!("{first} After that it stays about as loud while it's held.")
+            format!(
+                "It's loudest 8 ms in. After that it stays about as loud while it's held. It {rings}"
+            )
+        );
+        assert_eq!(
+            says(Some(0.9), 1.0),
+            "It's loudest 8 ms in. After that it stays about as loud while it's held. It's over as the note ends."
         );
         // It's still rising, or it's over already.
-        assert_eq!(says(None, 1.24), first);
+        assert_eq!(
+            says(None, 1.24),
+            format!("It's loudest 8 ms in, and {rings}")
+        );
         assert!(!says(Some(60.0), 0.48).contains("While it's held"));
     }
 

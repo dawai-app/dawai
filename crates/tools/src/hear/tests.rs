@@ -391,7 +391,7 @@ fn a_note_ends_by_the_tempo_that_waits_to_land() {
     let fields = json!({"what": ["bass"], "note": format!("C2 {beats}")});
     let said = hears(&mut dawai, fields).unwrap();
     assert!(
-        said.contains(" in, and rings for 250 ms after the note ends."),
+        said.contains(" rings for 250 ms after the note ends."),
         "{said}"
     );
 }
