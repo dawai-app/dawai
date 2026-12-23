@@ -1,7 +1,7 @@
 //! The song that's open: the stage has it, the translator puts what's sounding in the engine's words, and a player plays
 //! that. They're here together, in one struct with a method for each thing that can be asked, and nothing else changes
 //! any of them.
-use crate::{Render, What};
+use crate::{Render, Renders, What};
 use engine::{Player, Ready, Remote, Start, When, Why};
 use link::{Saving, Someone};
 use mac::{Speakers, State};
@@ -85,6 +85,8 @@ pub struct OpenSong {
     /// For the copy that's sounding, so it follows `stage.sound()` and is told everything that lands.
     translator: Translator,
     recordings: Recordings,
+    /// Nothing until something is rendered.
+    renders: Option<Renders>,
     moves: Moves,
     /// How many samples the stage's clock has gone on. It stands still while paused.
     played: i64,
@@ -193,6 +195,7 @@ impl OpenSong {
             stage: Stage::new(song, RATE.into()),
             translator: Translator::default(),
             recordings: Recordings::default(),
+            renders: None,
             moves,
             played: 0,
             turn: 1,
@@ -701,6 +704,23 @@ impl OpenSong {
             recordings: self.recordings.clone(),
             what,
         }
+    }
+
+    /// Where renders are done, one at a time. It's started for the first one.
+    pub(crate) fn renders(&mut self) -> Result<Renders, String> {
+        if let Some(renders) = &self.renders {
+            return Ok(renders.clone());
+        }
+        let renders = Renders::start()?;
+        self.renders = Some(renders.clone());
+        Ok(renders)
+    }
+
+    /// Whether the sound of this sample is there. If not it's silent, in what plays and in every render.
+    pub(crate) fn has_loaded(&self, sample: Id) -> bool {
+        let sample = self.stage.song().records().get(sample);
+        let file = sample.and_then(|sample| sample.get("file")?.text());
+        file.is_some_and(|file| self.recordings.has(file))
     }
 
     fn plan(&mut self) -> Result<engine::Plan, String> {

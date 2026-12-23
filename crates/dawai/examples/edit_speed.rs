@@ -1,4 +1,5 @@
-//! How long one change holds up the song's thread while the song plays: a knob, a tempo, and what agents send.
+//! How long one change holds up the song's thread while the song plays: a knob, a tempo, and what agents send. And how long
+//! `hear` takes.
 //! `cargo run --release -p dawai --example edit_speed`
 use dawai::{FIRST, Moves, OpenSong, first_song};
 use serde_json::{Value as Json, json};
@@ -113,6 +114,7 @@ fn asks(
     let mut call = Call {
         by: &Who::new("a1"),
         name: "Juniper",
+        is_new: true,
         fields: fields.as_object().ok_or("it's an object")?,
         here: &[],
         dawai: open,
@@ -121,6 +123,27 @@ fn asks(
     let said = tool(&mut call);
     let took = began.elapsed().as_secs_f64() * 1_000.0;
     said.map(|_| took).map_err(|no| no.to_string())
+}
+
+/// `hear` for these bars: how long it held up the song in milliseconds, how long all of it took in seconds, and the first line.
+fn hears(song: &Song, bars: &str) -> Result<(f64, f64, String), String> {
+    let mut open = OpenSong::new(song.clone(), Moves::Steps);
+    asks(&mut open, tools::look, json!({}))?;
+    let fields = json!({"bars": bars});
+    let mut call = Call {
+        by: &Who::new("a1"),
+        name: "Juniper",
+        is_new: true,
+        fields: fields.as_object().ok_or("it's an object")?,
+        here: &[],
+        dawai: &mut open,
+    };
+    let began = Instant::now();
+    let later = tools::hear(&mut call).map_err(|no| no.to_string())?;
+    let held = began.elapsed().as_secs_f64() * 1_000.0;
+    let said = later().unwrap_or_else(|no| no.to_string());
+    let first = said.lines().next().unwrap_or_default().to_string();
+    Ok((held, began.elapsed().as_secs_f64(), first))
 }
 
 /// The same edit again and again while it plays, each undone before the next. The middle one and the worst.
@@ -218,6 +241,14 @@ fn largest(song: &Song) -> Json {
 fn main() -> Result<(), String> {
     let mut first = Song::new(translator::nodes());
     first_song(&mut first, FIRST)?;
+    for (what, song) in [("First song", &first), ("30 tracks", &large(30)?)] {
+        for bars in ["1-8", "1-64"] {
+            let (held, took, said) = hears(song, bars)?;
+            println!(
+                "{what}, hear {bars}: held up the song for {held:.2} ms, {took:.2} s in all. {said}"
+            );
+        }
+    }
     for (what, song) in [("First song", first), ("200 tracks", large(200)?)] {
         let records = song.records();
         let is = |is: &str| {

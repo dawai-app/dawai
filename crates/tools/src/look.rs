@@ -42,7 +42,7 @@ pub struct Room<'a> {
 pub struct Asked {
     pub at: Vec<String>,
     pub bars: Option<String>,
-    /// Whether this agent never looked at this song before.
+    /// Whether this agent hasn't looked since dawai was started. Then there's nothing to compare with.
     pub is_first: bool,
 }
 
@@ -55,8 +55,12 @@ pub fn look(call: &mut Call) -> Result<String, Refusal> {
     let seen = call.dawai.take_seen(call.by);
     let is_first = seen.is_none();
     let asked = Asked { at, bars, is_first };
-    // Everything from before its first look counts as seen.
-    let mut seen = seen.unwrap_or_else(|| Seen::from_now(call.dawai.stage().song()));
+    let song = call.dawai.stage().song();
+    let mut seen = seen.unwrap_or_else(|| match call.is_new {
+        // Everything from before its first look counts as seen.
+        true => Seen::from_now(song),
+        false => Seen::forgotten(song),
+    });
     let playback = call.dawai.playback();
     let room = Room {
         stage: call.dawai.stage(),
@@ -86,6 +90,7 @@ pub fn read(room: &Room, me: &Who, seen: &mut Seen, asked: &Asked) -> Result<Str
             Some(number) => seen.has_listed(number),
             None => {}
         }
+        seen.has_said_forgotten();
         return Ok(plain_spaces(&text));
     }
     if asked.at.len() > MOST {
