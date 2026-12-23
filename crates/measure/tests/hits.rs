@@ -421,6 +421,22 @@ fn quieter_or_with_its_sides_swapped_it_has_the_same_hits() {
     }
 }
 
+/// The windows then fall elsewhere on the same sound.
+#[test]
+fn it_does_not_matter_where_the_sound_was_cut_from() {
+    let made = mix(48_000, 122.0, 1);
+    for later in (0..240).step_by(30) {
+        let mut cut = made.clone();
+        cut.sound.drain(..later);
+        for begins in &mut cut.begins {
+            *begins -= later as f64 / 48_000.0;
+        }
+        let found = cut.found();
+        assert!(found.missed.is_empty(), "{later} later: {found:?}");
+        found.is_good(&format!("{later} later"));
+    }
+}
+
 #[test]
 fn every_rate_finds_the_same_places() {
     let seconds = |rate| {

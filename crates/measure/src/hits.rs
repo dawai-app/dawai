@@ -7,7 +7,7 @@ use crate::{SILENT, UnusableRate, spectrum::Spectrum, usable};
 use std::{f64::consts::TAU, ops::Range};
 
 /// How clear a hit has to be, to start with. See [`hits`].
-pub const CLEAR: f64 = 0.2;
+pub const CLEAR: f64 = 0.25;
 
 /// Hits closer than this are one: a clap's three bursts, or a kick and a hat together.
 const APART_MS: u64 = 30;
@@ -37,13 +37,13 @@ pub struct Hit {
 ///
 /// What to expect:
 /// - **Drums** are found within about a millisecond. A quiet one right after a loud one that still
-///   rings can be missed: 5 of 64 in a full mix at 170 bpm, all of them the quieter hats.
+///   rings can be missed: 6 of 64 in a full mix at 170 bpm, all of them the quieter hats.
 ///   Asking for less to find them would bring hits that aren't there.
 /// - **Low notes** start slowly, and can be up to 25 ms off. Under a kick, five of ten bass notes were
 ///   7 to 16 ms late and two 12 ms early.
 /// - **An echo** is a hit like any other when it's clear enough: nothing here knows it's an echo.
 /// - **A sound that swells in** has no hit. One very low, buzzing note that does so by itself may give
-///   one, in 8 of 30 tries, because each of its waves is a small hit.
+///   one, in 6 of 30 tries, because each of its waves is a small hit.
 /// - **The very start** is a hit when the sound rises from quiet there, or falls away after it, as a
 ///   drum does. If it just goes on, it was cut from the middle of something, and there's none.
 /// - A hit in the last few milliseconds isn't found.
@@ -124,9 +124,9 @@ const AFTER: usize = 4;
 const BEFORE: usize = 16;
 /// How far back a hit has to stand out: 22 ms, more than one wave of the lowest notes.
 const BACK: usize = 44;
-/// How many dB louder the 2 ms from a hit are than the 8 ms before it. Steady noise gets to 2, and a
-/// quiet hat that's just heard under a clap gives 5.
-const LEAST_RISE: f64 = 4.0;
+/// How many dB louder the 2 ms from a hit are than the 8 ms before it. Steady noise gets to 2, and what
+/// only sometimes seemed a hit in a real song to 4. Its drums give 11 or more.
+const LEAST_RISE: f64 = 5.0;
 /// The part of the steepest rise that's enough for an earlier one to be taken instead.
 const NEARLY: f64 = 0.7;
 /// Looks at the sound from here up, in Hz, and again from the second up: a hat over a bass shows
