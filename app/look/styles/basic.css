@@ -21,7 +21,7 @@ kbd { font: inherit; font-size: var(--text-small); color: var(--dim); margin-lef
 .button:hover { background: var(--lifted); }
 .button:active { background: var(--line); }
 .button.small { min-height: var(--size-small); padding: 0 8px; font-size: var(--text-small); }
-.button.quiet { background: none; } /* bright, or it would look like one that's off */
+.button.quiet { background: none; color: var(--ink); } /* bright, or it would look like one that's off */
 .button.quiet:not(:disabled, [data-cannot]):hover { background: var(--lifted); }
 .button.main { min-height: 36px; padding: 0 18px; font-size: var(--text-name); font-weight: var(--weight-strong); }
 .button.main, .button[aria-pressed="true"] { background: var(--ink); color: var(--dark); }
