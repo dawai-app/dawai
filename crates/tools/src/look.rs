@@ -6,7 +6,7 @@
 use crate::about::plain_spaces;
 use crate::heard::WHILE_PLAYING;
 use crate::{Call, Refusal, Seen, Shown};
-use song::Who;
+use song::{Song, Who};
 use stage::Stage;
 use time::Ticks;
 
@@ -44,19 +44,62 @@ pub struct Asked {
     pub bars: Option<String>,
     /// Whether this agent never looked at this song before.
     pub is_first: bool,
+    /// What others changed goes before the things it asked for too. The outline always has it.
+    pub with_news: bool,
+}
+
+/// Whether others have changed something since an agent last looked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum News {
+    None,
+    Some,
+    /// It never looked at this song before, so the song itself is news.
+    First,
 }
 
 pub fn look(call: &mut Call) -> Result<String, Refusal> {
+    // Everything from before its first look counts as seen.
+    let seen = call.dawai.take_seen(call.by);
+    let is_first = seen.is_none();
+    let mut seen = seen.unwrap_or_else(|| Seen::from_now(call.dawai.stage().song()));
+    let reply = read_with(call, &mut seen, is_first);
+    call.dawai.keep_seen(call.by, seen);
+    reply
+}
+
+/// The same question [`news`] answers, or the refusal that `look` would give. Nothing counts as seen.
+pub(crate) fn before_waiting(call: &mut Call) -> Result<News, Refusal> {
+    let found = news(call);
+    let mut seen = Seen::from_now(call.dawai.stage().song());
+    read_with(call, &mut seen, false)?;
+    Ok(found)
+}
+
+pub(crate) fn news(call: &mut Call) -> News {
+    let Some(seen) = call.dawai.take_seen(call.by) else {
+        return News::First;
+    };
+    let is_some = !seen.news(call.dawai.stage().song(), call.by).is_empty();
+    call.dawai.keep_seen(call.by, seen);
+    match is_some {
+        true => News::Some,
+        false => News::None,
+    }
+}
+
+fn read_with(call: &Call, seen: &mut Seen, is_first: bool) -> Result<String, Refusal> {
     let text = |name| call.fields.get(name).and_then(|field| field.as_str());
     let at = call.fields.get("at").and_then(|at| at.as_array());
     let at = at.into_iter().flatten().filter_map(|name| name.as_str());
     let at = at.map(str::to_string).collect();
     let bars = text("bars").map(str::to_string);
-    let seen = call.dawai.take_seen(call.by);
-    let is_first = seen.is_none();
-    let asked = Asked { at, bars, is_first };
-    // Everything from before its first look counts as seen.
-    let mut seen = seen.unwrap_or_else(|| Seen::from_now(call.dawai.stage().song()));
+    let with_news = call.fields.contains_key("wait") && !is_first;
+    let asked = Asked {
+        at,
+        bars,
+        is_first,
+        with_news,
+    };
     let playback = call.dawai.playback();
     let room = Room {
         stage: call.dawai.stage(),
@@ -66,9 +109,7 @@ pub fn look(call: &mut Call) -> Result<String, Refusal> {
         here: call.here,
         name_of: &|who| call.name_of(who),
     };
-    let reply = read(&room, call.by, &mut seen, &asked);
-    call.dawai.keep_seen(call.by, seen);
-    reply
+    read(&room, call.by, seen, &asked)
 }
 
 /// The same, with nothing of the connection in it.
@@ -81,11 +122,7 @@ pub fn read(room: &Room, me: &Who, seen: &mut Seen, asked: &Asked) -> Result<Str
         let stretch = stretch.transpose()?;
         let news = outline::news(&reading, seen, me);
         let text = outline::outline(&reading, me, &news, asked.is_first, stretch);
-        match news.up_to {
-            _ if news.is_whole => seen.has_listed_all(song),
-            Some(number) => seen.has_listed(number),
-            None => {}
-        }
+        has_listed(&news, song, seen);
         return Ok(plain_spaces(&text));
     }
     if asked.at.len() > MOST {
@@ -101,7 +138,22 @@ pub fn read(room: &Room, me: &Who, seen: &mut Seen, asked: &Asked) -> Result<Str
             }
         }
     }
-    let (text, shown): (String, Shown) = page::fit(&blocks);
+    let news = asked.with_news.then(|| outline::news(&reading, seen, me));
+    let first = news.as_ref().and_then(|news| news.said());
+    let first = first.map_or(String::new(), |said| format!("{said}\n\n"));
+    let room_for = page::LONGEST - first.chars().count();
+    let (text, shown): (String, Shown) = page::fit_in(&blocks, room_for);
+    if let Some(news) = news {
+        has_listed(&news, song, seen);
+    }
     seen.has_shown(song, shown);
-    Ok(plain_spaces(&text))
+    Ok(plain_spaces(&(first + &text)))
+}
+
+fn has_listed(news: &outline::News, song: &Song, seen: &mut Seen) {
+    match news.up_to {
+        _ if news.is_whole => seen.has_listed_all(song),
+        Some(number) => seen.has_listed(number),
+        None => {}
+    }
 }

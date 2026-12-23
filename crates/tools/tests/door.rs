@@ -8,7 +8,7 @@ use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use time::Ticks;
-use tools::{Agents, Dawai, Door, Job, Key, Playback, Seen, Someone, Within};
+use tools::{Agents, Bell, Dawai, Door, Job, Key, Playback, Seen, Someone, Within};
 
 struct Stand(Stage);
 
@@ -74,6 +74,7 @@ fn waits(within: Within) -> There {
         key: key.clone(),
         agents: Agents::new(None, |_| Ok(())).unwrap(),
         ask: Box::new(ask),
+        bell: Bell::default(),
         within,
     };
     tools::open(listener, door).unwrap();

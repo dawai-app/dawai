@@ -41,6 +41,16 @@ pub struct News {
     pub is_whole: bool,
 }
 
+impl News {
+    pub fn said(&self) -> Option<String> {
+        let some = !self.text.is_empty();
+        some.then(|| {
+            let what = "Changed by others since you last looked";
+            format!("{what}:\n{}", self.text)
+        })
+    }
+}
+
 pub fn news(reading: &Reading, seen: &Seen, me: &Who) -> News {
     let changes = seen.news(reading.room.stage.song(), me);
     let mut lines: Vec<String> = vec![];
@@ -102,11 +112,8 @@ pub fn outline(
     let head = head(reading, me).into_iter();
     let head: Vec<String> = head.map(|line| shortened(&line, ONE_LINE)).collect();
     let mut start = vec![head.join("\n")];
-    if !news.text.is_empty() {
-        start.push(format!(
-            "Changed by others since you last looked:\n{}",
-            news.text
-        ));
+    if let Some(said) = news.said() {
+        start.push(said);
     } else if !is_first {
         start.push("Nobody else has changed anything since you last looked.".into());
     }

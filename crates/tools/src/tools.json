@@ -22,6 +22,10 @@
           "bars": {
             "type": "string",
             "description": "Only these bars, such as \"17-24\". For a clip, the clip's own bars"
+          },
+          "wait": {
+            "type": "number",
+            "description": "Wait up to this many seconds, 50 at most, for someone else to change something. The reply says what they changed, or that nobody did"
           }
         }
       }

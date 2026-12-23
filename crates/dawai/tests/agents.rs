@@ -9,7 +9,8 @@ use std::io::{Read, Write};
 use std::net::{Ipv4Addr, TcpStream};
 use std::os::unix::fs::PermissionsExt;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Duration;
+use std::thread;
+use std::time::{Duration, Instant};
 
 #[path = "../../link/tests/common/window.rs"]
 mod window;
@@ -108,6 +109,39 @@ fn the_window_hears_of_an_agent_that_joins() {
         assert!(text.contains("Pass another name to `look`"), "{text}");
     }
     assert_eq!(list(&place)["agents"].as_array().map(Vec::len), Some(1));
+}
+
+#[test]
+fn an_agent_can_wait_for_another_and_until_dawai_stops() {
+    let place = Place::new();
+    let mut dawai = Dawai::stepped(&place, "data", 1);
+    let (port, key) = (dawai.agents, key(&place));
+    look(port, &key, json!({}));
+    look(port, &key, json!({}));
+    let waits = || {
+        let key = key.clone();
+        let waits = thread::spawn(move || look(port, &key, json!({"me": "Juniper", "wait": 50})));
+        // So that it's asleep, on a Mac that isn't very busy. If it is, the test still passes.
+        thread::sleep(Duration::from_millis(300));
+        waits
+    };
+    let began = Instant::now();
+    let waiting = waits();
+    let steps = json!([{"set": {"song.tempo": 97}}]);
+    let call = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
+        "params": {"name": "edit", "arguments": {"me": "Marlow", "steps": steps}}});
+    let (_, body) = post(port, &key, "", &call);
+    assert!(body.contains("\"isError\":false"), "{body}");
+    let text = waiting.join().expect("it's answered");
+    assert!(
+        text.contains(" Marlow: ") && text.contains("97 bpm"),
+        "{text}"
+    );
+    let waiting = waits();
+    dawai.stops("TERM");
+    let text = waiting.join().expect("it's answered");
+    assert!(text.starts_with("dawai is closing."), "{text}");
+    assert!(began.elapsed() < Duration::from_secs(25));
 }
 
 #[test]
