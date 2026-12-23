@@ -1,0 +1,93 @@
+#!/usr/bin/env python3
+"""Holds what runs on GitHub to what the chief architect asked for: it can only read, uses only GitHub's own actions at
+one exact commit, starts only when one of us starts it, and always ends. It reads the files line by line, so they're
+written plainly: whatever it doesn't know, it refuses."""
+# affects: .github/**, checks/quick/github-workflows
+import re, sys
+from pathlib import Path
+
+STARTS = {"push", "workflow_dispatch"}
+BRANCHES = re.compile(r'    branches: \[("(full|nightly|trial)/\*\*"(, )?)+\]')
+wrong = []
+
+
+def block(lines, key, indent=0):
+    """The lines under `key:`, or None. Two of them are one too many."""
+    at = [n for n, line in enumerate(lines) if re.match(rf"{' ' * indent}{key}:", line)]
+    if len(at) != 1:
+        return None
+    under = []
+    for line in lines[at[0] + 1 :]:
+        if len(line) - len(line.lstrip()) <= indent:
+            break
+        under.append(line)
+    return under
+
+
+def look(file):
+    def no(why):
+        wrong.append(f"{file}: {why}")
+
+    text = file.read_text()
+    lines = [line.rstrip() for line in text.splitlines() if line.strip() and not line.lstrip().startswith("#")]
+    if "\t" in text or any(re.search(r"(:|-) [&*{|>]", line) and not re.search(r": (\||\$\{\{.*)$", line) for line in lines):
+        no("write it plainly, without tabs, {}, &, * or >")
+    # Who can start it.
+    starts = block(lines, "on")
+    if starts is None or not starts or {m[1] for line in starts if (m := re.match(r"  (\S+?):", line))} - STARTS:
+        no("`on` has only `workflow_dispatch`, or `push` with `branches`")
+    elif any(line.startswith("  push:") for line in starts):
+        under = block(starts, "push", 2)
+        if not under or len(under) != 1 or not BRANCHES.fullmatch(under[0]):
+            no('a push only starts it on branches such as ["full/**"]')
+    # What it may do.
+    if len(re.findall(r"\bpermissions\b", "\n".join(lines))) != 1 or block(lines, "permissions") != ["  contents: read"]:
+        no("it has `permissions:` once, at the top, with only `contents: read`")
+    if re.search(r"\bsecrets\b|github\.token|GITHUB_TOKEN|\benvironment:", "\n".join(lines)):
+        no("it uses no secrets, tokens or environments")
+    if "  cancel-in-progress: true" not in (block(lines, "concurrency") or []):
+        no("a new run stops the one before it: `concurrency` with `cancel-in-progress: true`")
+    if re.search(r"\b(container|services):", "\n".join(lines)):
+        no("it runs nothing from anywhere else: no `container` or `services`")
+    # Every job ends, and none costs more than it has to.
+    jobs = block(lines, "jobs") or []
+    names = [m[1] for line in jobs if (m := re.fullmatch(r"  ([\w-]+):", line))]
+    if not names or len(names) != sum(re.match(r"  \S", line) is not None for line in jobs):
+        no("each job begins with its name on a line of its own")
+    for name in names:
+        if not any(line.startswith("    timeout-minutes: ") for line in block(jobs, name, 2) or []):
+            no(f"the job `{name}` has no `timeout-minutes`")
+        if "    runs-on: ubuntu-24.04-arm" not in (block(jobs, name, 2) or []):
+            no(f"the job `{name}` runs on ubuntu-24.04-arm, which is like our Docker and costs least")
+    # Whose code it runs.
+    for n, line in enumerate(lines):
+        if not re.search(r"\buses\b", line):
+            continue
+        used = re.fullmatch(r"\s+(- )?uses: actions/(checkout|cache|upload-artifact)(/[\w-]+)?@[0-9a-f]{40} # v[\d.]+", line)
+        if not used:
+            no(f"only GitHub's own actions, at a whole commit, with the version after it: {line.strip()}")
+        elif used[2] == "checkout":
+            rest = lines[n + 1 :]
+            until = next((i for i, line in enumerate(rest) if re.match(r"\s+- ", line)), len(rest))
+            if "          persist-credentials: false" not in rest[:until]:
+                no("the checkout has `persist-credentials: false`")
+    # What someone typed, such as a branch's name, never becomes part of a command.
+    inside = None
+    for line in lines:
+        indent = len(line) - len(line.lstrip())
+        if inside is not None and indent <= inside:
+            inside = None
+        if m := re.match(r"(\s+(?:- )?)run:", line):
+            inside = len(m[1])
+        if inside is not None and "${{" in line:
+            no(f"no ${{{{ }}}} in a command, give it through `env`: {line.strip()}")
+
+
+for file in sorted(Path(".github").rglob("*")):
+    if file.is_file():
+        if file.parent != Path(".github/workflows") or file.suffix != ".yml":
+            wrong.append(f"{file}: only .yml files in .github/workflows are checked, so nothing else goes there")
+        else:
+            look(file)
+print("\n".join(wrong))
+sys.exit(bool(wrong))

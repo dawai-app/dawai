@@ -1,7 +1,7 @@
 //! One setting as text: what it is now, what it is in the song if that's different, and what moves it.
 use super::Room;
 use crate::about::{few, info, shown_name, time_in};
-use crate::names::Names;
+use crate::names::{Known, Names};
 use song::{Hold, Id, Kind, Record, Records, Setting, Value};
 use stage::Waiting;
 
@@ -30,11 +30,16 @@ impl<'a> Reading<'a> {
 
     /// Of a song that isn't there yet, such as halfway through an edit.
     pub fn of(song: &'a Records) -> Reading<'a> {
+        Reading::knowing(song, &Known::default())
+    }
+
+    /// The same, with what's known of its names already.
+    pub fn knowing(song: &'a Records, known: &Known) -> Reading<'a> {
         Reading {
             room: None,
             song,
             sound: song,
-            names: Names::new(song),
+            names: Names::knowing(song, known),
             waiting: vec![],
         }
     }

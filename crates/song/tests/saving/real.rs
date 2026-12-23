@@ -1,6 +1,6 @@
 //! Songs in real folders, saved by the thread that does it in the program. Each test has a folder of its own.
 use crate::common::{all_nodes, by};
-use song::saving::{Opened, Saver, State, make, make_from, open};
+use song::saving::{Ending, Found, Opened, Saver, State, make, make_from, open};
 use song::*;
 use std::fs::{self, Permissions};
 use std::io::{BufRead, BufReader};
@@ -74,6 +74,7 @@ fn a_song_is_saved_and_opened_again() {
         mut song,
         mut saver,
         notes,
+        ..
     } = make(&folder, all_nodes()).unwrap();
     assert_eq!(notes, Vec::<String>::new());
     let before = fs::read(folder.join("song.jsonl")).unwrap();
@@ -96,6 +97,7 @@ fn a_song_is_saved_and_opened_again() {
         song: opened,
         saver,
         notes,
+        ..
     } = open(&folder, all_nodes()).unwrap();
     assert_eq!(notes, Vec::<String>::new());
     super::is_same(&song, &opened);
@@ -145,6 +147,7 @@ fn a_song_made_before_its_saved_has_an_empty_history() {
         mut song,
         saver,
         notes,
+        ..
     } = open(&place.song(), all_nodes()).unwrap();
     assert_eq!(notes, Vec::<String>::new());
     is_as_made(&song);
@@ -459,4 +462,51 @@ fn killing_it_loses_nothing_that_was_saved() {
         assert!(song.new_id(Kind::Note).number() > last[2], "{last:?}");
         song.records().check().unwrap();
     }
+}
+
+#[test]
+fn recordings_are_kept_in_the_folder() {
+    let place = Place::new();
+    let folder = place.song();
+    let opened = make(&folder, all_nodes()).unwrap();
+    let samples = opened.samples.clone();
+    let add = move || samples.add(&b"a take"[..], Ending::Flac).unwrap();
+    let file = std::thread::spawn(add).join().unwrap();
+    let path = folder.join("samples").join(&file);
+    let samples = opened.samples;
+    assert_eq!(samples.find(&file).unwrap(), Found::At(path.clone()));
+    assert_eq!(fs::read(&path).unwrap(), b"a take");
+    // Under any ending: it's the same recording.
+    let other = file.replace(".flac", ".wav");
+    assert_eq!(samples.find(&other).unwrap(), Found::At(path.clone()));
+    // A song can't ask for a file that isn't one of these.
+    for not in ["../song.jsonl", "song.jsonl", "", "x.wav"] {
+        assert_eq!(samples.find(not).unwrap(), Found::Missing);
+    }
+    fs::write(&path, "another").unwrap();
+    assert_eq!(samples.find(&file).unwrap(), Found::Changed);
+    fs::remove_file(&path).unwrap();
+    assert_eq!(samples.find(&file).unwrap(), Found::Missing);
+    assert!(!samples.put_back(&file, &b"another"[..]).unwrap());
+    assert!(samples.put_back(&file, &b"a take"[..]).unwrap());
+    assert_eq!(samples.find(&file).unwrap(), Found::At(path));
+    // Once the song is closed someone else may have it open.
+    drop(opened.saver);
+    let why = samples.add(&b"late"[..], Ending::Wav).unwrap_err();
+    assert!(why.to_string().contains("closed"), "{why}");
+}
+
+/// Otherwise a recording would go somewhere outside the song.
+#[test]
+fn a_link_isnt_a_folder_for_recordings() {
+    let place = Place::new();
+    let folder = place.song();
+    let opened = make(&folder, all_nodes()).unwrap();
+    let elsewhere = place.0.join("elsewhere");
+    fs::create_dir(&elsewhere).unwrap();
+    symlink(&elsewhere, folder.join("samples")).unwrap();
+    let added = opened.samples.add(&b"a take"[..], Ending::Wav);
+    let why = added.unwrap_err().to_string();
+    assert!(why.contains("is a link"), "{why}");
+    assert_eq!(names(&elsewhere), Vec::<String>::new());
 }

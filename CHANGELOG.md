@@ -4,6 +4,8 @@ What's new in dawai, newest first.
 
 ## 2026-12-23
 
+- Agents can now use macros, wait for a change by someone else, and call things by freer names. Edits are quicker, and the checks are shorter. ([#516](https://github.com/dawai-app/dawai/pull/516))
+- Agents can hear the song as numbers, and there are two new parts, Tone and Multiply. The waiting list now shows only changes that will sound different. ([#510](https://github.com/dawai-app/dawai/pull/510))
 - After dawai is started again, an agent has to look at a song before it can change it, so it can't change a person's work without knowing about it. ([#507](https://github.com/dawai-app/dawai/pull/507))
 - dawai opens a song from a folder and saves it as you work, so nobody has to press Save. The first time, it makes "First song" to start from. ([#475](https://github.com/dawai-app/dawai/pull/475))
 - Agents can now build a sound from nothing: they add tracks, sounds and effects, connect them, write a clip, and look up the parts of a song. Playing, samples and the grid are not in yet. ([#482](https://github.com/dawai-app/dawai/pull/482))

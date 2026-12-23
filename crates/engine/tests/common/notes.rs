@@ -65,6 +65,34 @@ mod lucky {
     }
 }
 
+/// A random number for each eighth of a beat: counted by the song on the left, and by the note's age on the right.
+mod counts {
+    use kit::*;
+    node! {
+        id: "test_counts", name: "Counts", about: "Random numbers by the beat.", takes: [notes], gives: Sound,
+        settings: {}
+    }
+    pub struct State<const V: usize>;
+    impl<const V: usize> Node<V> for State<V> {
+        type Settings<'a> = Settings<'a, V>;
+        fn new(_: SampleRate) -> Self {
+            State
+        }
+        fn run(&mut self, _: &Settings<V>, io: &mut Io<V>) {
+            for i in 0..BLOCK {
+                let at = |clock: Clock<V>, v: usize| {
+                    let beat = clock.beat[v] + clock.each * i as f64;
+                    io.random_at(v, (beat * 8.0).floor() as i64)
+                };
+                io.sound[i] = Stereo {
+                    left: Wide(std::array::from_fn(|v| at(io.song, v))),
+                    right: Wide(std::array::from_fn(|v| at(io.age, v))),
+                };
+            }
+        }
+    }
+}
+
 /// 1 over the note's velocity. A voice that has never played has none, so there it's endless.
 mod upset {
     use kit::*;
