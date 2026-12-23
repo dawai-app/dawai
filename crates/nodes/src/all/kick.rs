@@ -59,7 +59,7 @@ impl<const V: usize> Node<V> for State<V> {
     }
 
     fn run(&mut self, set: &Settings<V>, io: &mut Io<V>) {
-        // Every hit begins at the bottom of nothing: the tone at 0, at the top of its fall. The note's pitch, length and
+        // Every hit begins the same: the tone at 0, at the top of its fall. The note's pitch, length and
         // strength aren't looked at, so a kick is the same on every row of a kit.
         self.turn.clear(io.started);
         self.fall = io.started.pick(1.0, self.fall);
@@ -188,6 +188,15 @@ fn every_hit_is_the_same_whatever_note_plays_it() {
             "key {key}, {beats} beats"
         );
     }
+}
+
+#[test]
+fn outside_a_notes_box_it_waits_for_its_note() {
+    let kick = Try::node("kick");
+    let at_once = kick.note_begins(0.0).play(2.0).sound;
+    let later = kick.note_begins(0.5).play(2.5).sound;
+    assert!(later[..12_000].iter().all(|x| *x == 0.0));
+    assert!(later[12_000..] == at_once[..], "the same hit, later");
 }
 
 /// Outside a Notes box one voice plays every hit, and a new one can come while the last still rings. `Try` only plays one

@@ -391,24 +391,37 @@ impl<'t> Playing<'t> {
             note.map(|note| mix(note as u32 + other, place)),
             SampleRate(self.of.rate as f32),
         );
+        // The first sample of the block in which a note that isn't there from the start begins.
+        let block_long = BLOCK as i64;
+        let begins = (self.of.begins).map(|beat| self.lands(beat).div_euclid(block_long) * block_long);
+        if begins.is_some_and(|begins| block.first < begins) {
+            return io;
+        }
         if let Some((key, long)) = self.of.note {
             // Only the one that's heard begins partway.
             let mine = self.split::<V>(block.first, 1.0, |_| 0.0).0;
             let gone = mine.map(|mine| self.of.partway * mine as f64);
             let starts = self.starts::<V>();
-            let age: [f64; V] =
-                from_fn(|v| (block.first - starts[v] * BLOCK as i64) as f64 * self.each + gone[v]);
+            let age: [f64; V] = from_fn(|v| {
+                let start = begins.unwrap_or(starts[v] * block_long);
+                (block.first - start) as f64 * self.each + gone[v]
+            });
             if self.of.in_box() {
                 io.age.beat = age;
             }
             let number = self.split(block.first, key, |v| key + 7.0 - v as f32);
             // How far the pitch still is from the key, at this block's start and at its end.
             let left = |blocks: i64| {
-                let gone = (block.first + blocks * BLOCK as i64) as f64 / self.of.rate / 0.1;
+                let since = block.first - begins.unwrap_or(0) + blocks * block_long;
+                let gone = since as f64 / self.of.rate / 0.1;
                 let from = self.of.glides_from.unwrap_or(key) - key;
                 number + from * (1.0 - gone).clamp(0.0, 1.0) as f32
             };
-            io.started = block.starts;
+            io.started = match begins {
+                Some(begins) if begins == block.first => Which::ALL,
+                Some(_) => Which::NONE,
+                None => block.starts,
+            };
             io.note = Note {
                 number,
                 pitch: Value::sliding(left(0), left(1)),
