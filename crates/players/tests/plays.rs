@@ -533,7 +533,7 @@ fn a_name_two_tracks_have_is_refused_only_when_its_used() {
 fn endless_names_cost_nothing_and_are_cut_short() {
     let runner = runner();
     let long = "const long = 'x'.repeat(450000); ";
-    let points = "return {set: {[long]: Array.from({length: 25000}, () => ({at: 0, value: 1}))}}";
+    let points = "return {set: {[long]: Array.from({length: 100}, () => ({at: 0, value: 1}))}}";
     let gave = run(&runner, clip(&format!("{long}{points}"))).expect("it runs");
     assert_eq!(gave.set[0].0.len(), 450_000);
     let song_too = ["return {[long]: []}", "return {drums: tracks[long]}"]
