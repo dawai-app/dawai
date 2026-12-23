@@ -513,6 +513,43 @@ fn what_cannot_be_is_refused_with_the_reason() {
     desk.refuses(|draft| draft.add_node(odd));
 }
 
+/// On the way a draft can be what no song may be. Whoever asks something of it still gets an answer.
+#[test]
+fn a_draft_can_be_half_done() {
+    let mut desk = Desk::new();
+    let track = desk.track("Bass");
+    let around = |desk: &mut Desk| {
+        let add = node(Place::In(track), "horn", "Saw");
+        desk.does(|draft| draft.add_node(add)).0.around.unwrap()
+    };
+    let [one, two] = [around(&mut desk), around(&mut desk)];
+    let signature = desk.song.records().of(Kind::Signature).next().unwrap().0;
+    let mut draft = desk.song.draft();
+    draft.step(Step::set(one, "in", two)).unwrap();
+    draft.step(Step::set(two, "in", one)).unwrap();
+    draft.step(Step::set(signature, "bottom", 0i64)).unwrap();
+    assert_eq!(draft.records().track_of(one), None);
+    assert_eq!(draft.free_name(one, "Filter"), "Filter");
+    let odd = draft.step(Step::set(one, "size", 1.0)).unwrap_err();
+    assert_eq!((odd.id, odd.name), (Some(one), None));
+    draft
+        .add_node(node(Place::In(one), "wobbler", "New"))
+        .unwrap();
+    let steps = draft.steps().len();
+    assert_eq!(draft.done().0.len(), steps);
+}
+
+#[test]
+fn an_empty_box_makes_no_sound() {
+    let mut desk = Desk::new();
+    let (track, outcome) = desk.does(|draft| {
+        let track = draft.add_track(AddTrack::default())?;
+        draft.add_node(node(Place::In(track), "crate", "Kit"))?;
+        Ok(track)
+    });
+    assert_eq!(outcome.silent, [track]);
+}
+
 #[test]
 fn names_are_free_on_the_whole_track() {
     let mut desk = Desk::new();

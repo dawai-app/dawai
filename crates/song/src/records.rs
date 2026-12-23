@@ -619,7 +619,9 @@ impl Records {
 
     /// The track something is on, in a box or not.
     pub fn track_of(&self, id: Id) -> Option<Id> {
-        let mut up = std::iter::successors(Some(id), |id| self.get(*id)?.owner());
+        let up = std::iter::successors(Some(id), |id| self.get(*id)?.owner());
+        // In a draft, boxes can be in each other, so it isn't followed for ever.
+        let mut up = up.take(self.all.len() + 1);
         up.find(|id| id.kind() == Kind::Track)
     }
 
