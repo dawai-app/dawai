@@ -38,8 +38,8 @@ Exactly what each tool accepts and returns. The ideas are in [agents.md](agents.
 
 - Capitals don't matter. **If a name still fits two things, it's refused, and the reply lists both with their ids.** It never guesses.
 - **In the song a name can be anything, and can repeat.** `look` always shows ids, and an id always works. A name with `/`, `.`, `@` or `|` in it can only be reached by its id.
-- **An agent can't make a name that would be unclear:** one that a track, macro, player, row or sample already has, one with those marks, one shaped like an id, or a word dawai uses (`song`, `main`, `in`, `out`, `set`, and the words `look` takes in `at`). If a person made one, the word means dawai's. A node or a clip can't get a name that something on its track has already, but a copy can keep its name.
-- **Names dawai makes itself are always free ones on that track:** the type's name, or the next number, such as `Filter 2`.
+- **An agent can't make a name that would be unclear:** one that a track, macro, player, row or sample already has, one with those marks, one shaped like an id, or a word dawai uses (`song`, `main`, `in`, `out`, `set`, `none`, and the words `look` takes in `at`). If a person made one, the word means dawai's. A node or a clip can't get a name that something else on its track has already. Only a copied clip keeps its name: `bass@17` tells them apart. A copied node gets the next free number if its name is taken.
+- **Names dawai makes itself are always free ones on that track:** the type's name, or for a send the name of the track it goes to, and with the next number if that's taken, such as `Filter 2`.
 - Every track has `level`, `pan` and `mute`. A clip has `loop`, `for` and `from`, and a grid clip a `signature`. A node has `on`. A player has `code`. Everything has a `name`. They're set like any setting, and so is any other field in the [song format](song-format.md#the-kinds), by its name there, such as `bass.colour`, `bass.order`, or `section@33.at` to move a section. A sample's `file` gives it another recording. `none` empties what can be empty: `song.key`, `song.aim`, or a setting that holds a recording. `song.aim` is a loudness, `-9 LUFS` or `-9`. Three things can't be set: what a thing belongs to, a node's `is` (use `swap`), and what dawai fills in itself, such as a player's `by` or a sample's `rate`.
 
 ### Values, places and notes
@@ -110,7 +110,7 @@ Takes one of `steps`, `apply` or `drop`. The rest is optional.
 
 | Step | Also takes | |
 |---|---|---|
-| `add: "track"` | `name`, `sound` | **It's refused if nothing would come out of it at the end of the edit:** no source reaches its own `out`, and no other track goes into it. A person may make an empty one |
+| `add: "track"` | `name`, `sound` | `sound` is one from `find`, with its nodes. **It's refused if nothing would come out of it at the end of the edit:** no source reaches its own `out`, and no other track goes into it. A person may make an empty one |
 | `add: "clip"` | `to`, `name`, `loop`, `notes`, and `row` and `signature`, or `at` and `for` | `over: true` replaces what's in the way |
 | `add: "node"` | `is`, `to`, `name`, `after`, `set`, `inside` | See [how nodes are joined](#how-nodes-are-joined). `is` can also be the name of an effect that comes with dawai and is made of several nodes. The reply lists them |
 | `add: "sample"` | `name`, and `file`, or `render` with `bars` and `tail` | `render` takes any name `hear` does. `tail` is `cut`, `keep` to let it ring on, or `wrap` to fold it onto the start, for a loop. Without it, `cut`. The reply comes when it's made, and nothing is in the song before then. One that would take over 50 seconds is refused |
@@ -173,7 +173,8 @@ A node that takes sound is an effect. One that doesn't, such as a saw, a sampler
 
 - **A send is a `feed` node on the track it comes from, named after where it goes.** So `chords/reverb.level` sets it, and can be automated.
 - **`tap` says where the sound leaves a track:** `after` its level, `before` its level, or, for a trigger only, `raw`, before its mute. Without it a send uses `after` and a trigger uses `raw`.
-- **A track goes to another track only once,** as a plain cable or as a send. A second way is refused, because it would be louder and not quieter.
+- **A track goes to another track only once,** as a plain cable or as a send. A send beside a plain cable is refused, and so is the other way round, because it would be louder and not quieter.
+- **Connecting what's connected already,** with nothing different, is no mistake. The step does nothing, and the reply says so.
 - **Without `by`,** a track goes to `main` by the plain cable a new track has, and to any other track by a send at 0 dB. A control without `by` is refused, with an example in that setting's unit.
 - Connecting a send that's already there changes its level or `tap`. Without `by` it keeps its level. Removing the last way out of a send removes its `feed` too. The reply says which tracks now go nowhere.
 - A new track goes to `main`. To put tracks through a group, send them to it at `0 dB` and disconnect them from `main`.
