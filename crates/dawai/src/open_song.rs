@@ -219,6 +219,9 @@ impl OpenSong {
         if to < Ticks(0) {
             return Err("the song has nothing before its start".into());
         }
+        if to > Ticks(song::LONGEST) {
+            return Err("no song is that long".into());
+        }
         if self.stage.is_playing() {
             self.start(to)?;
         }

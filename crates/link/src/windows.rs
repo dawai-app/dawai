@@ -91,7 +91,7 @@ impl Windows {
     pub fn heard(&mut self, heard: Heard, dawai: &mut impl Dawai) {
         match heard {
             Heard::Came { line, to, hello } => {
-                self.look(dawai);
+                self.tell(dawai, None);
                 self.came(line, to, &hello, dawai);
             }
             Heard::Asked { line, ask } => {
@@ -197,7 +197,13 @@ impl Windows {
 
     /// Looks at what's new, and tells every window. Comes after everything that's done.
     pub fn look(&mut self, dawai: &impl Dawai) {
-        self.tell(dawai, None);
+        if self.is_anyone_there() {
+            self.tell(dawai, None);
+        }
+    }
+
+    fn is_anyone_there(&self) -> bool {
+        self.windows.iter().any(|window| window.to.is_some())
     }
 
     /// `answer`: to a request that has just been carried out, and which window asked.
@@ -230,6 +236,11 @@ impl Windows {
         let new = now.since(&self.now);
         all.extend(new.into_iter().map(|text| (None, Text::new(text.into()))));
         self.now = now;
+        if !self.is_anyone_there() {
+            // A song that's been worked on for long has thousands of changes, and nobody to tell them to.
+            let newest = stage.song().since(self.number).next_back();
+            self.number = newest.map_or(self.number, |change| change.number);
+        }
         for change in stage.song().since(self.number) {
             let text = messages::change(self.number, change);
             all.push((Some(change.number), Text::new(text.into())));
