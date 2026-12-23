@@ -1,5 +1,6 @@
 //! The folder dawai keeps its own files in. One dawai at a time uses it, and it's never the other app's.
 
+use crate::kept::Kept;
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File, Permissions, TryLockError};
 use std::io::{self, ErrorKind, Write};
@@ -24,9 +25,15 @@ const MOST_LINKS: usize = 32;
 pub struct Folder {
     /// The system lets go of it when it's closed, even if dawai crashes.
     running: File,
+    path: PathBuf,
 }
 
 impl Folder {
+    /// One of dawai's own files in it, there or not.
+    pub fn keeps(&self, name: &'static str) -> Kept {
+        Kept::new(self.path.clone(), name)
+    }
+
     /// Puts it in the file, for whoever comes later.
     pub fn says(&self, ready: &str) -> Result<(), String> {
         writeln!(&self.running, "{ready}").map_err(|e| format!("it couldn't write {RUNNING}: {e}"))
@@ -92,7 +99,10 @@ pub fn open(asked: &Path) -> Result<Folder, String> {
         .set_len(0)
         .and_then(|()| running.set_permissions(Permissions::from_mode(ONLY_THIS_USER)))
         .map_err(|e| couldnt("it couldn't write in", e))?;
-    Ok(Folder { running })
+    Ok(Folder {
+        running,
+        path: real,
+    })
 }
 
 /// Where a path really leads, with every link and `..` worked out the way the system does. What isn't there yet may be

@@ -12,6 +12,7 @@
 
 mod agents;
 mod door;
+mod key;
 mod look;
 mod mcp;
 mod random;
@@ -19,7 +20,8 @@ mod refusal;
 mod words;
 
 pub use agents::{Agents, Someone};
-pub use door::{Door, Key, open};
+pub use door::{Door, open};
+pub use key::Key;
 pub use random::random;
 pub use refusal::Refusal;
 

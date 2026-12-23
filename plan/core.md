@@ -176,6 +176,8 @@ One numbered stream of edits, performing and landings, which the window, `look` 
 
 **On the Mac:** songs are in `~/Music/dawai`, and dawai's own files in `~/Library/Application Support/org.dawai.app`. Agents connect at `http://127.0.0.1:7373/mcp/<key>`, and the port and key stay the same after a restart. dawai answers only this Mac, and refuses web pages it doesn't know.
 
+**Agents:** the key and the list of agents are two files in dawai's own folder, `agents-key` and `agents.json`, which only this user can read. The key never appears in a log or an error. An agent's permanent id is random, because songs are copied between Macs, and it's on disk before its first answer. A wrong key gets 410 with a sentence for the person: some apps take 401 or 403 for "sign in". Any request that says it's from a web page is refused, even with the key.
+
 ## Not proven yet
 
 - Sound on a real Mac when headphones are pulled out, the sample rate changes, the Mac sleeps and wakes, Bluetooth headphones are slow to begin, or there's no sound device. All five were only tried with a pretend device (#99).
