@@ -14,6 +14,7 @@ mod about;
 mod agents;
 mod door;
 mod edit;
+mod find;
 mod heard;
 mod key;
 mod look;
@@ -102,14 +103,24 @@ impl Call<'_> {
     }
 }
 
-/// What a tool does. An `Ok` is what the agent reads, under 8,000 characters.
-type Tool = fn(&mut Call) -> Result<String, Refusal>;
+/// What a tool does. An `Ok` is what the agent reads, under [`MOST`] characters.
+#[derive(Clone, Copy)]
+enum Tool {
+    /// Needs to know who's asking, and has the song.
+    WithSong(fn(&mut Call) -> Result<String, Refusal>),
+    /// Is the same for everyone, whatever the song is. It's handed the fields, without `me`.
+    ForAnyone(fn(&Map<String, Value>) -> Result<String, Refusal>),
+}
+
+/// The most characters in a reply.
+const MOST: usize = 8_000;
 
 /// Each is in tools.json too, in the same order.
-const TOOLS: [(&str, Tool); 3] = [
-    ("look", look::look),
-    ("edit", edit::edit),
-    ("undo", undo::undo),
+const TOOLS: [(&str, Tool); 4] = [
+    ("look", Tool::WithSong(look::look)),
+    ("edit", Tool::WithSong(edit::edit)),
+    ("undo", Tool::WithSong(undo::undo)),
+    ("find", Tool::ForAnyone(find::find)),
 ];
 
 /// Whether agents have this tool.
