@@ -59,14 +59,16 @@ impl<const V: usize> Node<V> for State<V> {
     }
 
     fn run(&mut self, set: &Settings<V>, io: &mut Io<V>) {
-        // Every hit begins the same: the tone at 0, at the top of its fall. The note's pitch, length and
+        // Every hit begins the same: the tone at 0, at the top of its fall, unless the song comes into the middle of a note.
+        // Then it's as far down its fall and as far through its tail as if it had played from the start. The note's pitch, length and
         // strength aren't looked at, so a kick is the same on every row of a kit.
         self.turn.clear(io.started);
-        self.fall = io.started.pick(1.0, self.fall);
         self.left = io.started.pick(self.last, self.left);
         for v in 0..V {
             if io.started.0[v] {
-                self.done[v] = 0.0;
+                let since_ms = io.note.since[v] * 1000.0;
+                self.done[v] = (since_ms / f64::from(set.tail.at(0).0[v])).min(1.0);
+                self.fall.0[v] = (-since_ms / f64::from(FALL_MS)).exp() as f32;
             }
         }
         let a_second = f64::from(self.rate.0);
@@ -197,6 +199,28 @@ fn outside_a_notes_box_it_waits_for_its_note() {
     let later = kick.note_begins(0.5).play(2.5).sound;
     assert!(later[..12_000].iter().all(|x| *x == 0.0));
     assert!(later[12_000..] == at_once[..], "the same hit, later");
+}
+
+#[test]
+fn coming_into_a_note_it_plays_the_rest_of_the_hit() {
+    let kick = Try::node("kick");
+    // A tenth of a second into a tail of half a second.
+    let rest = kick.partway(0.2).play(2.0);
+    let (ringing, after) = rest.sound.split_at(24_000 - 4_800);
+    assert!(after.iter().all(|x| *x == 0.0), "it rings past its tail");
+    assert!(ringing[18_000..].iter().any(|x| *x != 0.0), "it ends early");
+    // As loud as it would be by then: a fifth of the way through, so 0.64 of -6 dB, and less as it goes.
+    let first = ringing[..480]
+        .iter()
+        .fold(0f32, |most, x| most.max(x.abs()));
+    assert!((0.29..0.33).contains(&first), "{first}");
+    // And as far down: the fall is over.
+    let hz = rest.hz(0.0, 0.6);
+    assert!((49.8..50.3).contains(&hz), "{hz} Hz");
+    // Further in than it rings, there's nothing left, and it says so at once.
+    let gone = kick.partway(2.0).play(1.0);
+    assert!(gone.sound.iter().all(|x| *x == 0.0));
+    assert_eq!(gone.finished, Some(0));
 }
 
 /// Outside a Notes box one voice plays every hit, and a new one can come while the last still rings. `Try` only plays one
