@@ -8,6 +8,7 @@ use crate::places::{Bars, plain};
 use song::{Id, Kind, Part, Record, Records};
 use std::cell::OnceCell;
 use std::collections::HashMap;
+use std::rc::Rc;
 use time::Ticks;
 
 #[cfg(test)]
@@ -74,31 +75,48 @@ pub fn unheard_clip<'a>(record: impl Fn(Id) -> Option<&'a Record>, id: Id) -> Op
 /// By the track something is on, or nothing if it goes by its name alone, and the name in small letters.
 type ByName = HashMap<(Option<Id>, String), Vec<Id>>;
 
-/// Every name in a song, to look things up in. An edit reads the song again after each of its steps, so the names and the
-/// bars are only worked out once something asks for them.
+/// What takes long to work out about a song's names, once something asks for it. An edit hands it on from each of its steps to
+/// the next, for as long as they change none of it.
+#[derive(Clone, Default)]
+pub struct Known {
+    bars: Rc<OnceCell<Bars>>,
+    all: Rc<OnceCell<ByName>>,
+}
+
+/// Every name in a song, to look things up in.
 pub struct Names<'a> {
     pub records: &'a Records,
-    bars: OnceCell<Bars>,
-    all: OnceCell<ByName>,
+    known: Known,
 }
 
 /// From a name to the thing.
 impl<'a> Names<'a> {
     pub fn new(records: &'a Records) -> Names<'a> {
-        Names {
-            records,
-            bars: OnceCell::new(),
-            all: OnceCell::new(),
-        }
+        Names::knowing(records, &Known::default())
+    }
+
+    /// With what's known of the same song already, or of one that has the same names, tempos and signatures.
+    pub fn knowing(records: &'a Records, known: &Known) -> Names<'a> {
+        let known = known.clone();
+        Names { records, known }
+    }
+
+    /// Whether what's known is what working it out again gives.
+    #[cfg(test)]
+    pub fn are_right(&self) -> bool {
+        let new = Names::new(self.records);
+        let bars = self.known.bars.get();
+        let all = self.known.all.get();
+        bars.is_none_or(|bars| bars == new.bars()) && all.is_none_or(|all| all == new.all())
     }
 
     /// The timeline's.
     pub fn bars(&self) -> &Bars {
-        self.bars.get_or_init(|| Bars::of_song(self.records))
+        self.known.bars.get_or_init(|| Bars::of_song(self.records))
     }
 
     fn all(&self) -> &ByName {
-        self.all.get_or_init(|| {
+        self.known.all.get_or_init(|| {
             let mut all = ByName::new();
             let alone = [Kind::Track, Kind::Row, Kind::Sample, Kind::Player];
             for kind in alone.into_iter().chain([Kind::Node, Kind::Clip]) {

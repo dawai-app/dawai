@@ -12,7 +12,7 @@ mod tests;
 pub const VELOCITY: i64 = 96;
 
 /// How bars and beats are counted: along the timeline, or from the start of a clip.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Bars {
     map: TimeMap,
     top: i64,

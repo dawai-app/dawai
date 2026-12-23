@@ -2,14 +2,14 @@
 use super::act::{Act, Change, NewClip};
 use super::add::{self, Role, role};
 use super::notes::{self, How};
-use super::{connect, from_draft, lists, remove, values};
+use super::{Making, connect, from_draft, lists, remove, values};
 use crate::Refusal;
 use crate::about::{few, info, shown_name, time_in, timeline};
 use crate::look::values::Reading;
 use crate::names::{Of, Thing};
 use crate::places::{Bars, Rows, plain};
 use serde_json::{Map, Value as Json};
-use song::{Id, Kind, Record, SongDraft};
+use song::{Id, Kind, Record};
 use time::Ticks;
 
 /// What there is, for refusing what there isn't.
@@ -37,7 +37,7 @@ const CLIP: &str = "Use {\"add\": \"clip\", \"to\": \"bass\", \"name\": \"Answer
 pub type Fields = Map<String, Json>;
 
 /// Does it to the song that's being put together, and gives what the reply says of it.
-pub fn step(draft: &mut SongDraft, step: &Json) -> Result<Vec<Act>, Refusal> {
+pub fn step(draft: &mut Making, step: &Json) -> Result<Vec<Act>, Refusal> {
     let none = Map::new();
     let fields = step.as_object().unwrap_or(&none);
     let word = WORDS.into_iter().find(|word| fields.contains_key(*word));
@@ -45,12 +45,12 @@ pub fn step(draft: &mut SongDraft, step: &Json) -> Result<Vec<Act>, Refusal> {
     match word {
         Some("set") => set(draft, fields),
         Some("notes") => {
-            let act = notes(&Reading::of(draft.records()), fields)?;
+            let act = notes(&draft.reading(), fields)?;
             from_draft(draft, |draft| act.put(draft)).map(|act| vec![act])
         }
         Some("add") => match needed(fields, "add", CLIP)? {
             "clip" => {
-                let act = add_clip(&Reading::of(draft.records()), fields)?;
+                let act = add_clip(&draft.reading(), fields)?;
                 from_draft(draft, |draft| act.put(draft)).map(|act| vec![act])
             }
             "track" => add::track(draft, fields).map(said),
@@ -61,7 +61,7 @@ pub fn step(draft: &mut SongDraft, step: &Json) -> Result<Vec<Act>, Refusal> {
         Some("disconnect") => connect::disconnect(draft, fields).map(said),
         Some("remove") => remove::remove(draft, fields).map(|act| vec![act]),
         Some(word @ ("swap" | "move" | "copy")) => {
-            let reading = Reading::of(draft.records());
+            let reading = draft.reading();
             Err(way_round(&reading, fields, word))
         }
         Some(word) => Err(not_yet(word)),
@@ -150,8 +150,8 @@ pub fn needed<'a>(fields: &'a Fields, name: &str, example: &str) -> Result<&'a s
 }
 
 /// Settings and fields all at once, and then each list.
-fn set(draft: &mut SongDraft, fields: &Fields) -> Result<Vec<Act>, Refusal> {
-    let (changes, lists) = values_of(&Reading::of(draft.records()), fields)?;
+fn set(draft: &mut Making, fields: &Fields) -> Result<Vec<Act>, Refusal> {
+    let (changes, lists) = values_of(&draft.reading(), fields)?;
     let mut acts = vec![];
     if !changes.is_empty() {
         let named = changes.iter().filter(|change| {
@@ -162,7 +162,7 @@ fn set(draft: &mut SongDraft, fields: &Fields) -> Result<Vec<Act>, Refusal> {
         let act = Act::Set(changes);
         acts.push(from_draft(draft, |draft| act.put(draft))?);
         // Each name was free before, but two of them can be the same.
-        let reading = Reading::of(draft.records());
+        let reading = draft.reading();
         for id in named {
             let name = reading.song.name(id).unwrap_or_default();
             values::can_be_called(&reading, id, name)?;
@@ -170,7 +170,7 @@ fn set(draft: &mut SongDraft, fields: &Fields) -> Result<Vec<Act>, Refusal> {
     }
     for (thing, list, to) in lists {
         let done = lists::set(draft, thing.id, list, to)?;
-        let name = values::name(&Reading::of(draft.records()), thing);
+        let name = values::name(&draft.reading(), thing);
         acts.push(Act::Said(lists::line(&name, &done)));
     }
     Ok(acts)

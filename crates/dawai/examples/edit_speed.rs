@@ -302,8 +302,8 @@ fn a_filter(song: &Song) -> Option<String> {
     })
 }
 
-/// As many steps, values and notes as one edit can have.
-fn largest(song: &Song) -> Json {
+/// As many steps and values as one edit can have, and this many notes.
+fn largest(song: &Song, count: usize) -> Json {
     let records = song.records();
     // The final mix can share its name with something else.
     let tracks = records.of(Kind::Track).filter(|(id, _)| *id != Id::MAIN);
@@ -327,7 +327,7 @@ fn largest(song: &Song) -> Json {
         let beat = 1.0 + sixteenth as f64 / 4.0;
         format!("{}|{beat} C{} .25", bar + 1, pitch + 1)
     };
-    let notes: Vec<String> = (0..5_000).map(line).collect();
+    let notes: Vec<String> = (0..count).map(line).collect();
     steps.push(
         json!({"add": "clip", "to": tracks[0], "name": "Long", "at": "900|1",
         "loop": "64 bars", "for": "64 bars", "notes": notes.join("\n")}),
@@ -352,17 +352,25 @@ fn main() -> Result<(), String> {
             println!("{what}, {changed}: {middle:.2} ms in the middle, {worst:.2} at worst");
         }
         let cutoff = format!("{}.cutoff", a_filter(&song).ok_or("it has a filter")?);
-        let whole = largest(&song);
-        let all = whole.as_array().ok_or("it's a list")?;
-        let (values, notes) = all.split_at(all.len() - 1);
-        let (values, notes) = (json!(values), json!(notes));
+        // The clip with the notes is the last step.
+        let split = |whole: &Json| {
+            let mut values = whole.as_array().cloned().unwrap_or_default();
+            let notes = values.pop();
+            (json!(values), json!([notes]))
+        };
+        let [some, half, whole] = [1_000, 2_500, 5_000].map(|count| largest(&song, count));
+        let (values, notes) = split(&whole);
         let set = json!([{"set": {cutoff: "777 Hz"}}]);
         for (edit, times, steps) in [
             ("one set", 40, set),
             ("a new bass", 40, bass()),
             ("the largest edit", 10, whole),
-            ("the notes of that", 10, notes),
-            ("the values of that", 10, values),
+            ("the same with 2,500 notes", 10, half.clone()),
+            ("the same with 1,000 notes", 10, some.clone()),
+            ("only 5,000 notes", 10, notes),
+            ("only 2,500 notes", 10, split(&half).1),
+            ("only 1,000 notes", 10, split(&some).1),
+            ("only the values", 10, values),
         ] {
             let [middle, worst] = agents(&song, times, &steps)?;
             println!(

@@ -1,18 +1,18 @@
 //! Takes something away, and says what went with it.
 use super::act::Act;
 use super::ends::goes_to;
-use super::from_draft;
+use super::{Making, from_draft};
 use super::step::{Fields, needed, only, with_article};
 use crate::Refusal;
 use crate::about::{counted, few, info, listed};
 use crate::look::values::Reading;
-use song::{Id, Kind, SongDraft, Step};
+use song::{Id, Kind, Step};
 
-pub fn remove(draft: &mut SongDraft, fields: &Fields) -> Result<Act, Refusal> {
+pub fn remove(draft: &mut Making, fields: &Fields) -> Result<Act, Refusal> {
     only(fields, "remove", &["remove"])?;
     let example = "Use {\"remove\": \"bass/filter\"}";
     let (id, says) = {
-        let reading = Reading::of(draft.records());
+        let reading = draft.reading();
         let names = &reading.names;
         let id = names.find(needed(fields, "remove", example)?)?.id;
         can_go(&reading, id)?;
