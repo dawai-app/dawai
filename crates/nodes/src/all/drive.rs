@@ -9,7 +9,7 @@ node! {
     gives: Sound,
     settings: {
         shape:  Choice(Shape) = Shape::Soft, "How it bends the sound. Soft rounds the tops off, Hard cuts them off, Fold turns them back down, and Crush makes it coarse and adds false pitches.";
-        amount: Db(0.0..36.0)       = 12.0,    "How hard the sound is pushed into it. With Crush, how coarse it gets.";
+        amount: Db(0.0..36.0) fast  = 12.0,    "How hard the sound is pushed into it. With Crush, how coarse it gets.";
         tone:   Hz(200.0..20000.0)  = 20000.0, "Takes the highs off afterwards. At the top it does nothing.";
         mix:    Percent(0.0..100.0) = 100.0,   "How much of the bent sound is heard, against the sound as it came.";
         level:  Level(-60.0..6.0)   = -6.0,    "How loud it is afterwards.";
@@ -383,6 +383,27 @@ fn turning_anything_makes_no_click() {
             largest < most,
             "{id} from {from} to {to}: {largest}, not {most}"
         );
+    }
+}
+
+#[test]
+fn a_sound_moves_the_amount_at_every_sample() {
+    let step = |sound: &[f32]| {
+        let steps = sound.windows(2).map(|two| (two[1] - two[0]).abs());
+        steps.fold(0.0, f32::max)
+    };
+    let low = Try::node("drive").wave(tone(60.0, 0.9));
+    for shape in [Shape::Soft, Shape::Hard, Shape::Fold] {
+        let drive = low.set("shape", shape);
+        // From 0 to 24 dB and back, 90 times a second. In one block that's up to 4.5 dB, so once a block would click.
+        let moved = drive
+            .moves("amount", 12.0, |t| tone(90.0, 1.0)(t))
+            .play(0.8);
+        let most = step(&drive.set("amount", 24.0).play(0.8).sound) + 0.02;
+        let largest = step(&moved.sound);
+        assert!(largest < most, "{shape:?}: {largest}, not {most}");
+        // The sound of both is there: 60 Hz moved by 90 also gives 30.
+        assert!(strength(&moved, 30.0, 48_000.0) > 0.02, "{shape:?}");
     }
 }
 
