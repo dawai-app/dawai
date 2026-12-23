@@ -384,6 +384,12 @@ fn what_does_not_choke() {
             w.find(closed).set = vec![("lowest", down), ("highest", still(42.0))];
         };
         assert!(!both(hats(&[open, closed], swapped, moves)));
+        // And once it no longer does, it doesn't, so the open one plays on alone.
+        let moves = |w: &mut Write, [closed, _]: [NodeId; 2]| {
+            let away = curve(&[(0, 42.0), (300, 43.0)], Then::Hold);
+            w.find(closed).set = vec![("lowest", away), ("highest", still(43.0))];
+        };
+        assert_eq!(hats(&[open, closed], swapped, moves)[15_000][1], 1.0);
     }
 }
 
