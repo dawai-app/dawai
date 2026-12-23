@@ -341,7 +341,7 @@ test("Cmd S says that it's saved only once dawai has answered, and asks once", a
 test("saving fails by itself: said once, in red as long as it lasts, and it goes when saving works", async () => {
   const { page } = await open("failing"), notice = page.locator(".notice"), button = page.getByRole("button", { name: "Not saved" }), panel = page.getByRole("dialog", { name: "Not saved" });
   await says(page, "Your last changes couldn’t be saved. The disk is full. Make room, and dawai saves again by itself.");
-  assert.notEqual(await button.locator(".not-saved").evaluate((e) => getComputedStyle(e).color), await page.getByRole("button", { name: "Play", exact: true }).evaluate((e) => getComputedStyle(e).color));
+  assert.ok(await button.locator(".not-saved").evaluate((e) => { const red = document.body.appendChild(document.createElement("i")); red.style.color = "var(--alarm)"; const is = getComputedStyle(e).color === getComputedStyle(red).color; red.remove(); return is; }), "in red");
   await notice.getByRole("button", { name: "Close" }).click();
   await pretend(page, (p) => p.say({ is: "saving", saving: { saving: "failing", why: "The disk is still full." } }));
   await frames(page);
@@ -372,7 +372,7 @@ test("the connection breaks after Cmd S: the window can't tell, until dawai answ
   const { page } = await open("saves"), unsure = page.getByText("dawai didn’t answer, so this window can’t tell whether your song was saved.");
   await pretend(page, (p) => { p.holding = true; });
   await cmdS(page);
-  await pretend(page, (p) => { p.answer(); p.cut(true); }); // the answer never gets here
+  await pretend(page, (p) => { p.cut(true); p.answer(); }); // the answer never gets here
   await unsure.waitFor();
   await pretend(page, (p) => { p.holding = false; p.down = false; });
   await says(page, "Saved. dawai also saves by itself as you go.");
