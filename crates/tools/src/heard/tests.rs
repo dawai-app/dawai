@@ -2,8 +2,8 @@ use super::*;
 use crate::test_song::{Small, by, small, who};
 use crate::{Playback, Seen, Someone};
 use serde_json::{Map, Value, json};
-use song::{Step, Who};
-use stage::Stage;
+use song::{Id, Kind, Step, Who};
+use stage::{Refused, Stage};
 
 struct Pretend {
     song: Small,
@@ -30,6 +30,14 @@ impl Dawai for Pretend {
 
     fn undo(&mut self, _: u64, _: stage::Ask) -> Result<stage::Asked, stage::Refused> {
         unreachable!("nothing is undone here")
+    }
+
+    fn new_id(&mut self, kind: Kind) -> Id {
+        self.song.made.stage.make_steps(|song| song.new_id(kind))
+    }
+
+    fn edit(&mut self, steps: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused> {
+        self.song.made.stage.edit(steps, ask)
     }
 
     fn take_seen(&mut self, _: &Who) -> Option<Seen> {
@@ -98,6 +106,7 @@ fn when_nothing_plays_the_line_says_so_either_way() {
     let mut dawai = paused();
     let asked = dawai.darker(When::Now);
     let says = format!("#{} is in the song now. Nothing is playing.", asked.number);
+    assert_eq!(first_line(&dawai, &asked), says);
     for while_playing in [true, false] {
         assert_eq!(line(&dawai, &asked, while_playing), says);
     }

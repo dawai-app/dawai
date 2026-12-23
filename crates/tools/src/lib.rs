@@ -13,10 +13,7 @@
 mod about;
 mod agents;
 mod door;
-#[cfg_attr(
-    not(test),
-    expect(dead_code, reason = "`edit` and `undo` are the ones that use it")
-)]
+mod edit;
 mod heard;
 mod key;
 mod look;
@@ -40,7 +37,7 @@ pub use refusal::Refusal;
 pub use seen::{Seen, Shown};
 
 use serde_json::{Map, Value};
-use song::Who;
+use song::{Id, Kind, Step, Who};
 use stage::Stage;
 use time::Ticks;
 
@@ -52,6 +49,15 @@ pub trait Dawai {
     fn people(&self) -> Vec<Someone>;
     /// An agent works on the song from now on. It isn't there yet.
     fn joins(&mut self, who: &Who, name: &str);
+    /// An id for something an edit is about to make.
+    fn new_id(&mut self, kind: Kind) -> Id;
+    /// Changes the song, as the stage does. What it lands is heard like any other. `None` if everything was like that
+    /// already.
+    fn edit(
+        &mut self,
+        steps: Vec<Step>,
+        ask: stage::Ask,
+    ) -> Result<Option<stage::Asked>, stage::Refused>;
     /// Undoes a change, as the stage does. What it lands is heard like any other.
     fn undo(&mut self, number: u64, ask: stage::Ask) -> Result<stage::Asked, stage::Refused>;
     /// Hands over what an agent has seen of this song. `None` if it never looked at it before.
@@ -96,7 +102,11 @@ impl Call<'_> {
 type Tool = fn(&mut Call) -> Result<String, Refusal>;
 
 /// Each is in tools.json too, in the same order.
-const TOOLS: [(&str, Tool); 2] = [("look", look::look), ("undo", undo::undo)];
+const TOOLS: [(&str, Tool); 3] = [
+    ("look", look::look),
+    ("edit", edit::edit),
+    ("undo", undo::undo),
+];
 
 /// Something to do on the thread that has the song.
 pub type Job = Box<dyn FnOnce(&mut dyn Dawai) + Send>;

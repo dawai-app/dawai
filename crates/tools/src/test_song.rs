@@ -1,7 +1,7 @@
 //! A song for the tests here, with nodes that have the names of real ones. The real ones are tried in crates/dawai.
 use song::{
-    By, Change, Hold, Id, Kind, List, NodeInfo, Nodes, Part, Setting, Song, Step, TrackNodes,
-    Value, Who, Written,
+    By, Hold, Id, Kind, List, NodeInfo, Nodes, Part, Setting, Song, Step, TrackNodes, Value, Who,
+    Written,
 };
 use stage::{Ask, Asked, Stage};
 use std::sync::Arc;
@@ -148,10 +148,6 @@ impl Made {
 
     pub fn song(&self) -> &Song {
         self.stage.song()
-    }
-
-    pub fn change(&self, number: u64) -> &Change {
-        self.song().change(number).unwrap()
     }
 
     pub fn edit(&mut self, steps: Vec<Step>, name: &str) -> Asked {

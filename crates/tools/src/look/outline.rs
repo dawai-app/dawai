@@ -3,6 +3,7 @@ use super::page::LONGEST;
 use super::values::Reading;
 use crate::about::{
     MOST_LISTED, counted, few, in_order, info, inside, listed, shown_name, time_in, timeline,
+    title_of,
 };
 use crate::places::Bars;
 use crate::seen::Seen;
@@ -57,7 +58,7 @@ pub fn news(reading: &Reading, seen: &Seen, me: &Who) -> News {
 /// `#12 Robin: a darker bass. Bass Cutoff: 900 Hz → 400 Hz`
 fn one_change(reading: &Reading, change: &Change) -> String {
     let who = (reading.room.name_of)(&change.by.who);
-    let mut text = format!("#{} {who}: {}", change.number, change.shown_title());
+    let mut text = format!("#{} {who}: {}", change.number, title_of(change));
     // With one line, dawai's own title says the same.
     if change.by.title.is_some() || change.lines.len() > 1 {
         for (n, line) in change.lines.iter().enumerate() {
@@ -253,7 +254,10 @@ fn waits(reading: &Reading, one: &Waiting) -> String {
         ),
     };
     let who = (room.name_of)(&one.who);
-    format!("#{} {who}: {}, {when}", one.number, one.title)
+    let change = room.stage.song().change(one.number);
+    // A cue is waiting too, and isn't a change.
+    let title = change.map_or_else(|| one.title.clone(), title_of);
+    format!("#{} {who}: {title}, {when}", one.number)
 }
 
 /// Macros, sections, rows and samples: a line for each sort there is.
@@ -404,15 +408,24 @@ pub fn patch(reading: &Reading, track: Id) -> Vec<String> {
             if !moves.is_empty() {
                 lines.push(format!("{} moves {}", reading.short(*id), listed(&moves)));
             }
+            let triggers = reading.triggers(*id);
+            if !triggers.is_empty() {
+                let triggers = listed(&triggers);
+                lines.push(format!("{} triggers {triggers}", reading.short(*id)));
+            }
         }
         nodes.retain(is_box);
         nodes.sort_by_key(|id| Reverse(*id));
         holders.extend(&nodes);
         boxes.extend(nodes);
     }
-    let from_track = reading.moves(track);
-    if !from_track.is_empty() {
-        lines.push(format!("Its sound goes into {}", listed(&from_track)));
+    let moves = reading.moves(track);
+    if !moves.is_empty() {
+        lines.push(format!("Its sound moves {}", listed(&moves)));
+    }
+    let triggers = reading.triggers(track);
+    if !triggers.is_empty() {
+        lines.push(format!("Its sound triggers {}", listed(&triggers)));
     }
     for send in reading.sends(track) {
         let level = info(song, send.node).and_then(|info| info.settings.first());

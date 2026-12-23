@@ -1,7 +1,7 @@
 use super::*;
 use crate::{Dawai, Job, Playback, Seen, Someone};
-use song::{Nodes, Song, Who};
-use stage::Stage;
+use song::{Id, Kind, Nodes, Song, Step, Who};
+use stage::{Ask, Asked, Refused, Stage};
 use std::sync::{Arc, Mutex};
 use time::Ticks;
 
@@ -38,6 +38,14 @@ impl Dawai for Stand {
 
     fn undo(&mut self, _: u64, _: stage::Ask) -> Result<stage::Asked, stage::Refused> {
         unreachable!("nothing is undone here")
+    }
+
+    fn new_id(&mut self, kind: Kind) -> Id {
+        self.stage.make_steps(|song| song.new_id(kind))
+    }
+
+    fn edit(&mut self, steps: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused> {
+        self.stage.edit(steps, ask)
     }
 
     fn take_seen(&mut self, _: &Who) -> Option<Seen> {
@@ -308,8 +316,9 @@ fn a_message_that_isnt_right_is_refused_with_the_protocols_numbers() {
 fn a_look_gives_a_name_and_the_song_hears_of_it_once() {
     let (desk, stand) = desk();
     let (text, is_error) = look(&desk, json!({}));
-    let begins = "You are Juniper. Pass that as `me` in every call.\n\nThe song has 1 track. Nothing is playing.";
+    let begins = "You are Juniper. Pass that as `me` in every call.\n\n";
     assert!(text.starts_with(begins) && !is_error, "{text}");
+    assert!(text.contains("Its timeline is empty"), "{text}");
     let (text, _) = look(&desk, json!({"me": "Juniper"}));
     assert!(
         text.starts_with("You are Juniper, as before.\n\n"),
@@ -407,4 +416,37 @@ fn an_agent_reads_why_undo_was_refused() {
             "`undo` has no field \"when\". `undo` takes `change`, `me`."
         );
     }
+}
+
+/// Some words are checked before a tool sees them, so this goes the whole way in.
+#[test]
+fn an_agent_reads_what_an_edit_can_do_when_it_asks_for_more() {
+    let (desk, _) = desk();
+    look(&desk, json!({}));
+    let edit = |fields: Value| {
+        let params = json!({"name": "edit", "arguments": fields});
+        let (_, body) = ask(&desk, &Head::default(), "tools/call", params);
+        let result = &body["result"];
+        let text = result["content"][0]["text"].as_str().unwrap().to_string();
+        (text, result["isError"] == true)
+    };
+    let steps = json!([{"add": "track", "name": "Bass"}]);
+    let (text, is_error) = edit(json!({"me": "Juniper", "steps": steps}));
+    let says = "dawai can't add a track yet. An edit can set, write notes, add a clip or remove a clip. \
+                Nothing was changed.";
+    assert!(is_error && text.ends_with(says), "{text}");
+    let steps = json!([{"set": {"song.tempo": 124}}]);
+    let (text, is_error) = edit(json!({"me": "Juniper", "steps": steps}));
+    assert!(!is_error, "{text}");
+    assert!(
+        text.ends_with("song.tempo is 124 bpm. It was 120 bpm"),
+        "{text}"
+    );
+    // Until it's heard while it plays, `when` is a field like any that isn't there.
+    let steps = json!([{"set": {"song.tempo": 125}}]);
+    let (text, is_error) = edit(json!({"me": "Juniper", "steps": steps, "when": "bar"}));
+    assert!(
+        is_error && text.contains("`edit` has no field \"when\""),
+        "{text}"
+    );
 }

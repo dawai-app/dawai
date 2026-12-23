@@ -1,5 +1,5 @@
 //! Small questions about what's in a song, that several tools ask.
-use song::{Id, Kind, NodeInfo, Record, Records};
+use song::{Change, Id, Kind, NodeInfo, Record, Records};
 use time::Ticks;
 
 /// How many names a list has before it says how many more there are.
@@ -16,6 +16,11 @@ pub fn shown_name(records: &Records, id: Id) -> String {
         "" => format!("(a {} with no name)", id.kind()),
         name => name.to_string(),
     }
+}
+
+/// What a change is called wherever an agent reads it.
+pub fn title_of(change: &Change) -> String {
+    change.shown_title().to_string()
 }
 
 /// What a node is.

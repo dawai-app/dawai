@@ -110,7 +110,7 @@ fn taking_something_away_counts_what_others_put_in_it() {
     assert_eq!(told.unseen(answer, "name"), None);
     assert_eq!(told.unseen_in(answer), Some(made));
     // Seeing the clip's own line isn't enough. The note has to have been shown.
-    let mut show = |told: &mut Told, id| {
+    let show = |told: &mut Told, id| {
         let records = vec![id];
         let shown = Shown {
             records,

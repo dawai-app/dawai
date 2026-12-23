@@ -495,6 +495,13 @@ impl Records {
         self.edit_if(steps, rules::check)
     }
 
+    /// These, once such steps are done. The rules aren't looked at, so it's only for working out what comes next in an
+    /// edit that isn't whole yet: its later steps can be about what the first ones make.
+    pub fn with(mut self, steps: Vec<Step>) -> Result<Records, Refusal> {
+        self.edit_if(steps, |_, _| Ok(()))?;
+        Ok(self)
+    }
+
     pub(crate) fn edit_if(&mut self, steps: Vec<Step>, fits: Fits) -> Result<Vec<Fact>, Refusal> {
         let work = |draft: &mut Draft| {
             let mut made = HashSet::new();

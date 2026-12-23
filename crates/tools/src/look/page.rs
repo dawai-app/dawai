@@ -47,11 +47,16 @@ pub enum Rest {
 
 /// What fits, and what that shows.
 pub fn fit(blocks: &[Block]) -> (String, Shown) {
-    let whole = write(blocks, LONGEST);
+    fit_in(blocks, LONGEST)
+}
+
+/// The same in a reply that has something else in it too. `most` has to leave room for a few names.
+pub fn fit_in(blocks: &[Block], most: usize) -> (String, Shown) {
+    let whole = write(blocks, most);
     if whole.missing.is_empty() {
         return (whole.text, whole.shows);
     }
-    let cut = write(blocks, LONGEST - FOR_THE_REST);
+    let cut = write(blocks, most - FOR_THE_REST);
     let mut text = cut.text;
     text.push_str("\n\nCut here, because this is too long for one reply. ");
     text.push_str(&cut.missing);

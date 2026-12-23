@@ -10,13 +10,13 @@ use stage::Stage;
 use time::Ticks;
 
 mod flow;
-mod full;
+pub(crate) mod full;
 mod others;
 mod outline;
-mod page;
+pub(crate) mod page;
 #[cfg(test)]
 mod tests;
-mod values;
+pub(crate) mod values;
 
 use values::Reading;
 

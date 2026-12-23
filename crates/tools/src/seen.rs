@@ -83,22 +83,33 @@ impl Seen {
     /// The newest change by someone else to something, or to anything that would go with it, that this agent hasn't seen.
     /// What others added counts. For taking something away.
     pub fn unseen_in<'a>(&self, song: &'a Song, me: &Who, id: Id) -> Option<&'a Change> {
-        let mut newest: Option<&Change> = None;
+        let all = self.all_unseen_in(song, me, id).into_iter();
+        let changes = all.map(|(_, change)| change);
+        changes.max_by_key(|change| change.number)
+    }
+
+    /// Each of them, with the field it's about. That's an empty one for having made the record.
+    pub fn all_unseen_in<'a>(
+        &self,
+        song: &'a Song,
+        me: &Who,
+        id: Id,
+    ) -> Vec<((Id, String), &'a Change)> {
+        let mut unseen = vec![];
         for id in song.records().taken_with(id) {
             let record = song.records().get(id).into_iter();
             let fields = record.flat_map(|record| record.fields());
-            let fields = fields.map(|(field, _)| field.to_string());
-            let changes = fields.filter_map(|field| {
-                let change = song.last_changed(id, &field)?;
-                Some((field, change))
-            });
-            let made = song.made_by(id).map(|change| (String::new(), change));
-            let changes = changes.chain(made);
-            let unseen = changes.filter(|(field, change)| self.is_unseen(me, id, field, change));
-            let unseen = unseen.map(|(_, change)| change);
-            newest = newest.into_iter().chain(unseen).max_by_key(|c| c.number);
+            for field in fields.map(|(field, _)| field.to_string()) {
+                if let Some(change) = self.unseen(song, me, id, &field) {
+                    unseen.push(((id, field), change));
+                }
+            }
+            let made = song.made_by(id);
+            if let Some(change) = made.filter(|change| self.is_unseen(me, id, "", change)) {
+                unseen.push(((id, String::new()), change));
+            }
         }
-        newest
+        unseen
     }
 
     fn is_unseen(&self, me: &Who, id: Id, field: &str, change: &Change) -> bool {

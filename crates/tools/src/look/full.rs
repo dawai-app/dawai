@@ -151,6 +151,10 @@ fn node(reading: &Reading, id: Id) -> Block {
     if !moves.is_empty() {
         text.push_str(&format!(". It moves {}", moves.join(", ")));
     }
+    let triggered = reading.triggers(id);
+    if !triggered.is_empty() {
+        text.push_str(&format!(". It triggers {}", triggered.join(", ")));
+    }
     let triggers = reading.moving(id, "trigger");
     let triggers = triggers.filter_map(|(_, cable)| cable.get("from")?.id());
     let triggers: Vec<String> = triggers.map(|from| reading.names.name(from)).collect();

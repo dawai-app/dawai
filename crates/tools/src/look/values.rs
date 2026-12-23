@@ -16,7 +16,11 @@ pub struct Reading<'a> {
 
 impl<'a> Reading<'a> {
     pub fn new(room: &'a Room<'a>) -> Reading<'a> {
-        let song = room.stage.song().records();
+        Reading::of(room, room.stage.song().records())
+    }
+
+    /// Of a song that isn't there yet, such as halfway through an edit.
+    pub fn of(room: &'a Room<'a>, song: &'a Records) -> Reading<'a> {
         Reading {
             room,
             song,
@@ -161,7 +165,7 @@ impl<'a> Reading<'a> {
         })
     }
 
-    /// `Bass/Filter.cutoff +12 st`, for each setting something moves, and each trigger it's sent to.
+    /// `Bass/Filter.cutoff +12 st`, for each setting something moves.
     pub fn moves(&self, from: Id) -> Vec<String> {
         let cables = self.song.naming_of(from, Kind::Cable);
         let moved = cables.filter_map(|id| {
@@ -173,13 +177,23 @@ impl<'a> Reading<'a> {
             }
             let name = self.names.setting(to, into);
             let setting = info(self.song, to)?.setting(into);
-            match setting.zip(cable.get("amount").and_then(Value::number)) {
-                Some((setting, x)) => Some(format!("{name} {}", setting.amount_written.write(x))),
-                None if into == "trigger" => Some(name),
-                None => None,
-            }
+            let (setting, x) = setting.zip(cable.get("amount").and_then(Value::number))?;
+            Some(format!("{name} {}", setting.amount_written.write(x)))
         });
         moved.collect()
+    }
+
+    /// `Bass/Compressor`, for each node that something triggers.
+    pub fn triggers(&self, from: Id) -> Vec<String> {
+        let cables = self.song.naming_of(from, Kind::Cable);
+        let triggered = cables.filter_map(|id| {
+            let cable = self.song.get(id)?;
+            let is_from = cable.get("from")?.id()? == from;
+            let is_trigger = cable.get("into")?.text()? == "trigger";
+            let to = cable.get("to")?.id()?;
+            (is_from && is_trigger).then(|| self.names.name(to))
+        });
+        triggered.collect()
     }
 
     /// Where a clip or a section starts: `17|1`.
