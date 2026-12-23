@@ -96,6 +96,12 @@ pub fn read(words: impl IntoIterator<Item = OsString>) -> Result<Launch, String>
         let why = "--stepped has no sound device, so there's nothing for --muted to keep silent";
         return Err(format!("{why}. {HOW}"));
     }
+    let starts = match (first, song) {
+        (false, None) => Starts::New,
+        (true, None) => Starts::First,
+        (false, Some(song)) => Starts::Test(number(song, HOW)?),
+        (true, Some(_)) => return Err(format!("{NOT_BOTH}. {HOW}")),
+    };
     Ok(Launch {
         data,
         agents_port,
@@ -144,6 +150,7 @@ pub fn read_render(words: impl IntoIterator<Item = OsString>) -> Result<Render, 
                 first = true;
                 continue;
             }
+            "--first-song" => return Err(format!("{name} is there twice. {HOW_TO_RENDER}")),
             _ => return Err(format!("it doesn't know \"{name}\". {HOW_TO_RENDER}")),
         };
         take(place, &name, words.next(), HOW_TO_RENDER)?;
@@ -273,6 +280,7 @@ mod tests {
             ("--test-song x --to /a.wav", "should be a whole number"),
             ("--test-song 1 --test-song 2 --to /a", "is there twice"),
             ("--test-song 1 --first-song --to /a", "don't go together"),
+            ("--first-song --first-song --to /a", "is there twice"),
             ("--data /a --test-song 1 --to /b", "doesn't know \"--data\""),
         ] {
             let why = read(words).expect_err(words);

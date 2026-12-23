@@ -14,7 +14,8 @@
 //! [`outside`]. With `--muted` the device gets silence whoever presses Play, and it takes the same requests. With
 //! `--test-song <number>` it starts with one of the small songs for tests, which nobody saves.
 //!
-//! `dawai render --test-song <number> --to <file.wav>` makes a sound file and stops. It opens no folder or port.
+//! `dawai render --first-song --to <file.wav>` makes a sound file of that song and stops, or of another with
+//! `--test-song <number>`. It opens no folder or port.
 //!
 //! The ready line is also in the folder's [`folder::RUNNING`], for a window that's opened later, there with the window's
 //! secret, `window_secret`. If it can't start, the reason is on the error stream and it ends with [`REFUSED`], or with
@@ -107,16 +108,18 @@ fn render() -> Result<(), String> {
     let asked = launch::read_render(std::env::args_os().skip(2))?;
     let song = match asked.test_song {
         Some(number) => test_song(number)?,
-        None => {
-            let mut song = Song::new(translator::nodes());
-            first_song(&mut song, FIRST)?;
-            song
-        }
+        None => our_first()?,
     };
     let mut song = OpenSong::new(song, Moves::Nothing);
     let went = outside::render(&mut song, &asked.to)?;
     say(std::io::stdout(), &went.to_string());
     Ok(())
+}
+
+fn our_first() -> Result<Song, String> {
+    let mut song = Song::new(translator::nodes());
+    first_song(&mut song, FIRST)?;
+    Ok(song)
 }
 
 /// From starting to being asked to stop. What it opened is closed again when this ends, however it ends.

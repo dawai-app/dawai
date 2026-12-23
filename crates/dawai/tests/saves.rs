@@ -358,18 +358,3 @@ fn the_first_song_is_there_whole_or_not_at_all() {
     assert!(sections > 0, "it isn't the whole song");
     assert!(half.exists(), "what someone else made isn't ours to remove");
 }
-
-#[test]
-fn our_first_song_can_be_rendered_without_a_folder() {
-    let place = Place::new();
-    let words = ["render", "--first-song", "--to", "first.wav"].map(Into::into);
-    let went = place.command(&words).output().expect("it runs");
-    let why = String::from_utf8_lossy(&went.stderr);
-    assert!(went.status.success(), "{why}");
-    let said: Value = serde_json::from_slice(&went.stdout).expect("one line");
-    assert_eq!(said["switched_off"], json!([]));
-    assert!(
-        said["seconds"].as_f64().expect("a number") > 120.0,
-        "{said}"
-    );
-}

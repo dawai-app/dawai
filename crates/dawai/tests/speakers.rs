@@ -354,21 +354,25 @@ fn stopping_while_it_plays_fades_out_and_closes_the_device() {
     owner.ask(OpenSong::play_aloud).unwrap().unwrap();
     ask(&device, 12_000);
     let asks = device.clone();
+    let (tell, played) = std::sync::mpsc::channel();
     let hears = std::thread::spawn(move || {
         let mut heard = vec![];
         while let Some(sound) = asks.ask_if_open(128, 2) {
+            if sound.iter().any(|x| x.abs() > 0.01) {
+                let _ = tell.send(()); // only the first is waited for
+            }
             heard.extend(sound);
             std::thread::sleep(Duration::from_millis(1));
         }
         heard
     });
-    std::thread::sleep(Duration::from_millis(50));
+    let something = played.recv_timeout(Duration::from_secs(20));
+    something.expect("it played");
     // Another part of dawai can still hold on to the song's thread.
     let other = owner.clone();
     assert_eq!(owner.stop(), Ok(()));
     assert!(!device.is_playing());
     let heard = hears.join().unwrap();
-    assert!(heard.iter().any(|x| x.abs() > 0.01), "it played");
     let last = &heard[heard.len() - 256..];
     assert!(last.iter().all(|x| *x == 0.0), "it was cut off");
     drop(other);
@@ -398,8 +402,18 @@ fn play_from_a_window_is_heard_and_from_anywhere_else_it_isnt() {
         .unwrap();
     assert!(said.contains(r#""heard":false"#), "{said}");
     assert!(silent(&ask(&device, 5_000)));
+    let muted = &window.hears("playback")["playback"];
+    assert_eq!(
+        (&muted["playing"], &muted["heard"]),
+        (&true.into(), &false.into())
+    );
 
-    window.asks(serde_json::json!({"is": "play"}));
+    let asked = window.asks(serde_json::json!({"is": "play"}));
+    let heard = &window.until(asked)[0]["playback"];
+    assert_eq!(
+        (&heard["playing"], &heard["heard"]),
+        (&true.into(), &true.into())
+    );
     until("the window's Play is heard", || !silent(&ask(&device, 480)));
     assert!(owner.ask(|song| song.sounding().is_heard).unwrap());
 }

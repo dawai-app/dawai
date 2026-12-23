@@ -1,8 +1,16 @@
 //! The song that opens the first time: it holds what it should, and every part and knob of it can be heard.
+mod common;
+
+use common::{Dawai, Place};
 use dawai::{FIRST, Moves, OpenSong, first_song};
+use serde_json::{Value as Json, json};
 use song::{By, Id, Kind, Part, Song, Step, Value, Who};
 use stage::Ask;
 use time::Ticks;
+
+#[path = "../../link/tests/common/window.rs"]
+mod window;
+use window::Window;
 
 const RATE: f64 = 48_000.0;
 /// At its tempo of 126.
@@ -156,4 +164,30 @@ fn every_knob_and_every_track_makes_a_difference() {
         let differs = differs(&sound, &as_it_is);
         assert!(differs > -30.0, "{what} is hardly heard: {differs:.1} dB");
     }
+}
+
+/// The program itself has it too. A window hears its name, and that it's saved.
+#[test]
+fn the_program_starts_with_it_and_makes_a_file_of_it() {
+    let place = Place::new();
+    let words = ["render", "--first-song", "--to", "first.wav"].map(Into::into);
+    let went = place.command(&words).output().expect("it runs");
+    let why = String::from_utf8_lossy(&went.stderr);
+    assert!(went.status.success(), "{why}");
+    let said: Json = serde_json::from_slice(&went.stdout).expect("one line");
+    assert_eq!(said["switched_off"], json!([]));
+    let long = said["seconds"].as_f64().expect("a number");
+    assert!(long > 120.0, "{said}");
+
+    let song = ["--songs", "songs", "--first-song"];
+    let words = common::with(&place.at("data"), (0, 0), &song);
+    let mut dawai = Dawai::try_start(&place, &words).unwrap_or_else(|why| panic!("{why}"));
+    let said = std::fs::read_to_string(place.at("data/running.json")).expect("it's there");
+    let said: Json = serde_json::from_str(&said).expect("one line");
+    let mut window = Window::at(dawai.window, None).expect("it's let in");
+    let secret = said["window_secret"].as_str().expect("a secret");
+    let (_, whole) = window.greet(secret, None);
+    assert_eq!(whole["saving"]["saving"], "yes");
+    assert!(whole.to_string().contains(FIRST));
+    dawai.stops("TERM");
 }
