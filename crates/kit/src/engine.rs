@@ -23,7 +23,7 @@
 //! runner.play(&given, &[], &mut io);
 //! assert_eq!(io.sound[0].left, Wide([0.5]));
 //! ```
-use crate::run::{Entries, Fast, Steps, Value};
+use crate::run::{Entries, Fast, Steps, Switch, Value};
 pub use crate::slide::Slide;
 use crate::{Audio, BLOCK, Io, Which, Wide};
 use std::marker::PhantomData;
@@ -42,10 +42,14 @@ pub struct Given<'a, const V: usize> {
     /// Where it is at the end of this one.
     pub to: Wide<V>,
     /// For a switch or a choice: the sample it changes on. Always 0 inside a Notes box, so it changes there at the
-    /// start of the block the step falls in, for every voice. That's up to 0.7 ms early for a note already sounding,
-    /// but it never depends on which other notes share the eight, and a note that starts right on the step has the new
+    /// start of the block the step falls in, for every voice. That's up to 0.7 ms early or late for a note already
+    /// sounding, but it never depends on which other notes share the eight, and a note that starts right on the step has the new
     /// value from its first sample.
     pub step: usize,
+    /// For a switch: its fade from 0 to 1, at the end of the last block and of this one. A [`Slide`] works that out too.
+    /// In a voice's first block it's still, at that note's own start. Without it, it goes from `from` to `to`, which is
+    /// right for a switch that stands still.
+    pub fade: Option<(Wide<V>, Wide<V>)>,
     /// Only for a `fast` setting that something fast is moving: its value at every sample.
     pub every: Option<&'a [Wide<V>; BLOCK]>,
     /// For a `Sample`: the recording, once it's loaded.
@@ -62,6 +66,7 @@ impl<'a, const V: usize> Given<'a, V> {
             from,
             to,
             step: 0,
+            fade: None,
             every: None,
             sample: None,
         }
@@ -95,6 +100,14 @@ impl<const V: usize> Given<'_, V> {
                 .copied()
                 .unwrap_or_else(|| std::array::from_fn(|i| value.at(i))),
         )
+    }
+
+    pub fn switch(&self) -> Switch<V> {
+        let (from, to) = self.fade.unwrap_or((self.from, self.to));
+        Switch {
+            on: self.steps(|x| x > 0.5),
+            fade: Value::sliding(from, to),
+        }
     }
 
     pub fn steps<T: Copy>(&self, read: impl Fn(f32) -> T) -> Steps<T> {

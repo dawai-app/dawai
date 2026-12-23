@@ -1,8 +1,5 @@
 use kit::*;
 
-/// How long it takes to fade, so that it doesn't click.
-const FADE_MS: f32 = 5.0;
-
 node! {
     id: "mute", name: "Mute",
     about: "Silences the sound.",
@@ -13,43 +10,20 @@ node! {
     }
 }
 
-pub struct State<const V: usize> {
-    /// How far a fade goes in one sample.
-    each: f32,
-    /// What the sound is multiplied by now, from 0 to 1.
-    open: Wide<V>,
-    /// Voices that haven't played yet. They begin open or shut, with no fade.
-    new: Which<V>,
-}
+pub struct State<const V: usize>;
 
 impl<const V: usize> Node<V> for State<V> {
     type Settings<'a> = Settings<'a, V>;
 
-    fn new(rate: SampleRate) -> Self {
-        State {
-            each: 1.0 / rate.samples(FADE_MS) as f32,
-            open: Wide::ONE,
-            new: Which::ALL,
-        }
+    fn new(_: SampleRate) -> Self {
+        State
     }
 
     fn run(&mut self, set: &Settings<V>, io: &mut Io<V>) {
-        let begins = if set.mute.at(0) { 0.0 } else { 1.0 };
-        self.open = self.new.pick(begins, self.open);
-        self.new = Which::NONE;
         for i in 0..BLOCK {
-            let by = if set.mute.at(i) {
-                -self.each
-            } else {
-                self.each
-            };
-            self.open = (self.open + by).max(0.0).min(1.0);
-            io.sound[i] = io.sound[i] * self.open;
+            // The switch's own fade, so it doesn't click, and a hit right on the beat it opens is whole.
+            io.sound[i] = io.sound[i] * (1.0 - set.mute.fade(i));
         }
-    }
-
-    fn clear(&mut self, which: Which<V>) {
-        self.new = self.new.or(which);
     }
 }
 
@@ -76,11 +50,11 @@ fn fades_to_real_silence_and_back_without_a_click() {
         .then(2.01, "mute", false)
         .play(4.0)
         .sound;
-    assert_eq!(heard[..24_240], open[..24_240]); // untouched until the exact sample
+    assert_eq!(heard[..24_224], open[..24_224]); // untouched until the block it comes in
     assert!(heard[24_240] != open[24_240]);
-    assert!(heard[24_481..48_240].iter().all(|x| *x == 0.0)); // 5 ms later
+    assert!(heard[24_512..48_224].iter().all(|x| *x == 0.0)); // by the block after 5 ms
     assert!(heard[48_240] != 0.0);
-    assert_eq!(heard[48_481..], open[48_481..]);
+    assert_eq!(heard[48_512..], open[48_512..]);
     // A cut would jump by 1, and a fade over one block by 0.03.
     assert!(jump(&heard) < 0.012, "it jumped by {}", jump(&heard));
 }

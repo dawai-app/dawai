@@ -10,6 +10,8 @@ import { Stretch } from "./timeline.ts";
 export class Kept {
   readonly #things = new Map<string, unknown>();
   readonly #watching = new Set<() => void>();
+  /** How often something in it was changed, for a `Drawing`'s `moves`. */
+  changes = 0;
 
   /** The first time it's asked for, it's `first`. */
   get<T>(name: string, first: T): T {
@@ -17,7 +19,10 @@ export class Kept {
     return this.#things.get(name) as T;
   }
   /** While something moves, such as a scroll: nothing is drawn again for it. */
-  put(name: string, to: unknown) { this.#things.set(name, to); }
+  put(name: string, to: unknown) {
+    this.#things.set(name, to);
+    this.changes++;
+  }
   set(name: string, to: unknown) {
     this.put(name, to);
     this.#watching.forEach((look) => look());
@@ -56,9 +61,10 @@ export class Keeping {
     return kept;
   }
 
-  /** A clip from end to end, below Clips and Sound. Another one when its length or its bars change. */
-  clip(track?: Track, clip?: Clip) {
-    const { length, beat } = clip?.bar ?? {}, key = JSON.stringify([track?.id, track && clip && clipId(track, clip), clip?.beats, length, beat]);
+  /** A clip from end to end, below Clips and Sound. Another one when its length or its bars change. One without bars of its own
+   *  has the song's first. The tab that shows it says how wide it is. */
+  clip(song: Pick<Song, "time">, track?: Track, clip?: Clip) {
+    const { length, beat } = clip?.bar ?? song.time.bars(0, 1)[0]!, key = JSON.stringify([track?.id, track && clip && clipId(track, clip), clip?.beats, length, beat]);
     let line = this.#clips.get(key);
     if (!line) this.#clips.set(key, (line = this.#new((r) => evenBars(r, length, beat), [0, clip?.beats ?? 4])));
     return (this.#last = line);

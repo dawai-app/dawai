@@ -39,6 +39,8 @@ export class Stretch {
   beatAt(x: number) { return this.#view[0] + x / (this.beat || 1); }
   shows(beat: number) { return beat >= this.#view[0] && beat < this.#view[1]; }
   bars() { return (this.#bars ??= this.#between(this.#view)); }
+  /** All that can change where things are drawn along it, for a `Drawing`'s `moves`. */
+  moves(): readonly unknown[] { return [this.#view, this.bars(), this.#wide]; }
 
   show(from: number, to: number) {
     if (from === this.#view[0] && to === this.#view[1]) return;
@@ -70,6 +72,7 @@ export class Timeline extends Stretch {
   #last = 0;
   #end = 0;
   #zoomed = false;
+  #away = 0;
   /** While playing, the view turns a page when the playhead leaves it. */
   following = true;
 
@@ -85,6 +88,11 @@ export class Timeline extends Stretch {
   get end() { return this.#end; }
   /** Whether it shows less than the whole song. */
   get zoomed() { return this.#zoomed; }
+  /** The bar the playhead is in while it's out of view: below 0 when it's to the left. Otherwise 0. */
+  get away() {
+    const [from, to] = this.view, at = this.#playhead;
+    return !this.#zoomed || (at >= from && at < to) ? 0 : barAt(this.#song, at) * (at < from ? -1 : 1);
+  }
 
   /** The song may have changed. The view stays where it was, unless it shows all of it. */
   set song(song: Pick<Song, "bars" | "time">) {
@@ -103,6 +111,10 @@ export class Timeline extends Stretch {
     this.#playhead = playhead;
     this.#measure();
     if (playing && this.following && !this.shows(playhead)) this.#turn();
+    if (this.away !== this.#away) { // it left the view, or reached another bar out there
+      this.#away = this.away;
+      this.tell();
+    }
   }
 
   zoom(by: number, round = this.shows(this.#playhead) ? this.#playhead : (this.view[0] + this.view[1]) / 2) {

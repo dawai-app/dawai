@@ -3,6 +3,7 @@ use crate::engine::{Row, SHOWS, Shown};
 use crate::{BLOCK, Clock, SampleRate, Sound, Stereo, Which, Wide};
 use std::array::from_fn;
 use std::marker::PhantomData;
+use std::sync::Arc;
 
 /// The code of a node. `State` is what it remembers, and `V` is how many voices it runs at once.
 pub trait Node<const V: usize>: Send + 'static {
@@ -67,8 +68,8 @@ impl<const V: usize> Fast<V> {
     }
 }
 
-/// A switch or a choice. It's the same for every voice, and changes on the exact sample. Inside a Notes box it changes
-/// at the start of the block.
+/// A choice. It's the same for every voice, and changes on the exact sample. Inside a Notes box it changes at the start of
+/// the block.
 #[derive(Clone, Copy, Debug)]
 pub struct Steps<T: Copy> {
     pub(crate) from: T,
@@ -85,6 +86,33 @@ impl<T: Copy> Steps<T> {
     /// At the end of the block.
     pub fn end(&self) -> T {
         self.to
+    }
+}
+
+/// A switch. It's the same for every voice, and changes on the exact sample. Inside a Notes box it changes at the start of
+/// the block.
+#[derive(Clone, Copy, Debug)]
+pub struct Switch<const V: usize> {
+    pub(crate) on: Steps<bool>,
+    pub(crate) fade: Value<V>,
+}
+
+impl<const V: usize> Switch<V> {
+    /// At one sample of the block.
+    pub fn at(&self, i: usize) -> bool {
+        self.on.at(i)
+    }
+
+    /// At the end of the block.
+    pub fn end(&self) -> bool {
+        self.on.end()
+    }
+
+    /// The same as a number for each voice, for what would click if it changed at once: 0 while it's off, 1 while it's on,
+    /// and 5 ms from one to the other. A change that can be seen coming is over by the start of the block it falls in, so
+    /// what starts right on it is whole. One that can't begins when it comes.
+    pub fn fade(&self, i: usize) -> Wide<V> {
+        self.fade.at(i)
     }
 }
 
@@ -113,8 +141,8 @@ pub struct Audio {
     pub beats: Option<f32>,
     /// Which sample to go back to, and from which, to hold it for longer. A slice has none.
     pub loops: Option<(usize, usize)>,
-    /// Left and right.
-    pub sound: Box<[[f32; 2]]>,
+    /// Left and right. It's shared, so that a recording with another root or loop needn't be copied.
+    pub sound: Arc<[[f32; 2]]>,
 }
 
 /// The note each voice is playing. Outside a Notes box, the newest one.
@@ -130,6 +158,10 @@ pub struct Note<const V: usize> {
     pub held: Which<V>,
     /// A random number from 0 to 1 that stays the same for the whole note.
     pub luck: Wide<V>,
+    /// How many seconds of the note had gone by when it began to sound. It's 0 for nearly every note, and more when the
+    /// song starts partway through a held one, or goes back there. It stays the same for the whole note. A node that
+    /// plays something from its beginning starts this far into it instead, when `started` says so.
+    pub since: [f64; V],
 }
 
 /// What comes in and what goes out, for one block.
@@ -156,6 +188,9 @@ pub struct Io<'a, const V: usize> {
     pub song: Clock<V>,
     /// Set by a node that has nothing left to play, such as a sampler at the end of its recording.
     pub finished: Which<V>,
+    /// Set by a node that makes sound, in every block, for the voices whose sound will end by itself: a recording that
+    /// doesn't loop, but no saw. A Notes box that plays to the end of the sound asks for it.
+    pub will_finish: Which<V>,
     #[doc(hidden)]
     pub shown: [Wide<V>; SHOWS],
     seed: [u32; V],
@@ -206,6 +241,7 @@ impl<const V: usize> Io<'_, V> {
                 velocity: Wide::ZERO,
                 held: Which::NONE,
                 luck: Wide::ZERO,
+                since: [0.0; V],
             },
             started: Which::NONE,
             jumped: false,
@@ -213,6 +249,7 @@ impl<const V: usize> Io<'_, V> {
             age: clock,
             song: clock,
             finished: Which::NONE,
+            will_finish: Which::NONE,
             shown: [Wide::ZERO; SHOWS],
             seed: [0; V],
             drawn: [0; V],

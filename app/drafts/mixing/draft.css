@@ -4,7 +4,7 @@
 .draft > .side { grid-area: auto; }
 .draft h3 { font-size: var(--text-body); color: var(--dim); }
 
-.strip-row { display: flex; gap: 6px; }
+.strip-row { display: flex; gap: 6px; padding-bottom: 4px; } /* room for the ring round a level the keyboard is on */
 .strip-row .column { flex: 1 0 104px; min-width: 0; display: grid; gap: 6px; }
 .strip-row .column > .track-name { color: var(--track); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .master-cell { position: sticky; left: 0; z-index: 2; flex: 0 0 58px; display: grid; justify-items: start; align-content: start; gap: 6px; background: var(--ground); font-stretch: var(--width-wide); }
@@ -44,3 +44,22 @@
 .number { display: flex; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line); }
 .number > :first-child { flex: 1; }
 .goes .level .slot { height: 24px; }
+
+/* Agreed with the chief designer for the shared Level and Amount: #176 builds it there. A level with no meter is a plain line, not a dark box, which means silent. */
+.no-meter .level:not(.muted) .well { background: var(--line); }
+.no-meter .level.up:not(.muted) .well { inset: 0 11px; }
+.no-meter .level.right:not(.muted) .well { inset: 11px 0; }
+.no-meter .level:not(.muted) .well > i { display: none; }
+/* Something else moves it: the handle is hollow, because it's where you left it, not what's heard.
+   A track's panel of sends is inside its strip, so a send is hollow only when its own row says so. */
+:is(.left-at .level:not(.goes .level), .place.left-at .level) .handle, .pan-left-at .amount .handle { background: var(--ground); border: 1.5px solid var(--ink); }
+:is(.left-at .level:not(.goes .level), .place.left-at .level):not(.muted) .moved { background: var(--ink); }
+/* The value is held to its level but drawn over everything, so no edge cuts it off and nothing scrolls. */
+.level.up .slot { anchor-name: --level; anchor-scope: --level; }
+.level.up .bubble { position: fixed; position-anchor: --level; margin: 0 5px; left: anchor(right); bottom: calc(anchor(bottom) + var(--at) * (anchor-size(height) - 20px)); position-try-fallbacks: flip-inline; }
+:is(.left-at .level:not(.goes .level), .place.left-at .level).muted .handle { border-color: var(--dim); }
+.pan-left-at .amount .handle { width: 7px; left: calc(var(--at) * (100% - 7px)); }
+:is(.left-at .level:not(.goes .level), .place.left-at .level).up .handle { height: 7px; bottom: calc(var(--at) * (100% - 7px)); }
+:is(.left-at .level:not(.goes .level), .place.left-at .level).right .handle { width: 7px; left: calc(var(--at) * (100% - 7px)); }
+.pan { display: grid; width: 100%; }
+.by { display: block; line-height: 24px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-stretch: var(--width-narrow); }

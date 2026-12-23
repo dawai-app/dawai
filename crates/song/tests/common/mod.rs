@@ -148,6 +148,27 @@ fn basic() -> Vec<NodeInfo> {
 /// All of those, and what every track has, a control, and a box like the real one: it can't go in
 /// another.
 pub fn all_nodes() -> Arc<Nodes> {
+    Arc::new(with_tracks(vec![]))
+}
+
+/// All of those, and one more that a new song's final mix has after its level.
+pub fn nodes_with_a_final_mix() -> Arc<Nodes> {
+    let number = |low, high| Hold::Number { low, high };
+    let squash = NodeInfo {
+        id: "squash",
+        runs_once: true,
+        gives_sound: true,
+        inputs: vec!["sound"],
+        settings: vec![
+            setting("push", number(-12.0, 24.0), 0.0, None),
+            setting("ceiling", number(-24.0, 0.0), -1.0, None),
+        ],
+        ..NodeInfo::default()
+    };
+    Arc::new(with_tracks(vec![squash]).with_final_mix("squash", "Squash"))
+}
+
+fn with_tracks(more: Vec<NodeInfo>) -> Nodes {
     let number = |low, high| Hold::Number { low, high };
     let steps = Some(number(-120.0, 120.0));
     let sound = |id, runs_once| NodeInfo {
@@ -200,12 +221,13 @@ pub fn all_nodes() -> Arc<Nodes> {
             ..NodeInfo::default()
         },
     ]);
-    Arc::new(Nodes::new(all).with_track(TrackNodes {
+    all.extend(more);
+    Nodes::new(all).with_track(TrackNodes {
         arrives: "arrive",
         mute: "hush",
         level: "loud",
         leaves: "leave",
-    }))
+    })
 }
 
 pub fn by(who: &str) -> By {

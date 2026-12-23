@@ -1,15 +1,18 @@
 //! Speaks with a [`Player`](crate::Player) from another thread. Neither ever waits for the other.
+use crate::place::Start;
 use crate::plan::{CableId, NodeId};
 use rtrb::{Consumer, Producer, RingBuffer};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicI64, Ordering};
 
 /// How many things can be asked for before the player gets to them.
 const ASKS: usize = 1024;
 
 /// What a player is asked while it plays.
-pub(crate) struct Ask {
-    /// Which of the cables that can be shut.
-    pub cable: usize,
-    pub shut: bool,
+pub(crate) enum Ask {
+    /// Which of the cables that can be shut, and whether to.
+    Shut(usize, bool),
+    Stop,
 }
 
 /// A node that was switched off because it went wrong. Sound passes round it from then on.
@@ -33,23 +36,34 @@ pub struct Remote {
     failed: Consumer<Failed>,
     /// Those that can be shut, in order.
     cables: Vec<CableId>,
+    /// The tick the player has got to.
+    at: Arc<AtomicI64>,
+    start: Start,
 }
 
 /// The player's end.
 pub(crate) struct Line {
     pub asks: Consumer<Ask>,
     pub failed: Producer<Failed>,
+    pub at: Arc<AtomicI64>,
 }
 
 /// `nodes` is how many could fail. Each does so once at most, so there's always room to say so.
-pub(crate) fn connect(cables: Vec<CableId>, nodes: usize) -> (Line, Remote) {
+pub(crate) fn connect(cables: Vec<CableId>, nodes: usize, start: Start) -> (Line, Remote) {
     let (ask, asks) = RingBuffer::new(ASKS);
     let (fail, failed) = RingBuffer::new(nodes);
-    let line = Line { asks, failed: fail };
+    let at = Arc::new(AtomicI64::new(start.at.0));
+    let line = Line {
+        asks,
+        failed: fail,
+        at: at.clone(),
+    };
     let remote = Remote {
         asks: ask,
         failed,
         cables,
+        at,
+        start,
     };
     (line, remote)
 }
@@ -65,8 +79,26 @@ impl Remote {
                 cable.0
             ));
         };
-        let asked = self.asks.push(Ask { cable, shut });
+        self.ask(Ask::Shut(cable, shut))
+    }
+
+    /// Stops the song a few milliseconds from now, and it stands still there. Every note is let go, and the player goes on
+    /// giving what still rings.
+    pub fn stop(&mut self) -> Result<(), String> {
+        self.ask(Ask::Stop)
+    }
+
+    fn ask(&mut self, ask: Ask) -> Result<(), String> {
+        let asked = self.asks.push(ask);
         asked.map_err(|_| "the player hasn't kept up with what it was asked".into())
+    }
+
+    /// Where in the song the sound is that the player hands over next, not counting what nodes delay. It's the first
+    /// tick that hasn't been heard, so another player that starts there leaves none out and repeats none.
+    pub fn place(&self) -> Start {
+        let mut place = self.start;
+        place.at.0 = self.at.load(Ordering::Relaxed);
+        place
     }
 
     /// The next node that failed since this was last asked.

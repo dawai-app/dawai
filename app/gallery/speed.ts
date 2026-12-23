@@ -9,7 +9,9 @@ export const LIMITS = {
   "view=Song&state=big&examples": 4, // with other epics' drawings over every track
   "view=Song&state=big&move=zoom": 8,
   "view=Song&state=big&move=scroll": 8,
+  "view=Song&state=big&open=t5": 4, // with the note editor
   "view=Clips&state=long": 8,
+  "view=Clips&state=long&selected=t5&move=pitches": 8, // 2,000 notes, drawn again in every frame
 };
 
 const FRAMES = 40; // in one stretch: more than half a second, so there's always a beat in it, when React looks again
@@ -51,7 +53,7 @@ export async function speed(browser: Browser, url: string, ask: string, enough =
 
 if (import.meta.main) {
   const gallery = await openGallery(), asked = process.argv.slice(2);
-  for (const ask of asked.length ? asked : [...Object.keys(LIMITS), "view=Song&state=usual", "view=Song&state=big&open=t5", "view=Clips&state=clips"]) {
+  for (const ask of asked.length ? asked : [...Object.keys(LIMITS), "view=Song&state=usual", "view=Clips&state=clips"]) {
     const { best, each, sent } = await speed(gallery.browser, gallery.url, ask);
     console.log(ask.padEnd(34), best.toFixed(2), "ms a frame. Each stretch:", each.map((n) => n.toFixed(1)).join(" "), ` Sent: ${sent.toFixed(1)}`);
   }

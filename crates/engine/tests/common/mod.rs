@@ -6,6 +6,8 @@ use kit::describe::find;
 use nodes as _;
 use time::*;
 
+pub mod notes;
+
 /// Fails a test that reserves memory where it may not.
 #[global_allocator]
 static MEMORY: kit::CountMemory = kit::CountMemory;
@@ -32,6 +34,70 @@ mod click {
                     io.sound[i] = Stereo::both(Wide::ONE);
                 }
                 self.0 = Some(now);
+            }
+        }
+    }
+}
+
+/// A low drum that starts at its loudest, on the exact sample its switch changes. Before the first it's silent.
+mod kick {
+    use kit::*;
+    node! {
+        id: "test_kick", name: "Kick", about: "A drum.", takes: [], gives: Sound,
+        settings: { hit: Switch = false, "Each change is a hit."; }
+    }
+    pub struct State<const V: usize> {
+        was: Option<bool>,
+        /// Samples since the hit.
+        age: f32,
+        rate: f32,
+    }
+    impl<const V: usize> Node<V> for State<V> {
+        type Settings<'a> = Settings<'a, V>;
+        fn new(rate: SampleRate) -> Self {
+            State {
+                was: None,
+                age: f32::INFINITY,
+                rate: rate.0,
+            }
+        }
+        fn run(&mut self, set: &Settings<V>, io: &mut Io<V>) {
+            for i in 0..BLOCK {
+                let now = set.hit.at(i);
+                if self.was.is_some_and(|was| was != now) {
+                    self.age = 0.0;
+                }
+                self.was = Some(now);
+                if self.age.is_finite() {
+                    let t = self.age / self.rate;
+                    let x = (t * 60.0 * TAU).cos() * (-t * 12.0).exp();
+                    io.sound[i] = Stereo::both(Wide::all(x));
+                    self.age += 1.0;
+                }
+            }
+        }
+    }
+}
+
+/// A switch's fade on the left, and the switch itself on the right.
+mod fade {
+    use kit::*;
+    node! {
+        id: "test_fade", name: "Fade", about: "Gives its switch.", takes: [], gives: Sound,
+        settings: { on: Switch = false, "What it gives."; }
+    }
+    pub struct State<const V: usize>;
+    impl<const V: usize> Node<V> for State<V> {
+        type Settings<'a> = Settings<'a, V>;
+        fn new(_: SampleRate) -> Self {
+            State
+        }
+        fn run(&mut self, set: &Settings<V>, io: &mut Io<V>) {
+            for i in 0..BLOCK {
+                io.sound[i] = Stereo {
+                    left: set.on.fade(i),
+                    right: Wide::all(set.on.at(i) as u8 as f32),
+                };
             }
         }
     }
@@ -430,8 +496,15 @@ impl Write {
     }
 
     pub fn find(&mut self, id: NodeId) -> &mut plan::Node {
-        let mut nodes = self.tracks.iter_mut().flat_map(|t| &mut t.nodes);
-        nodes.find(|n| n.id == id).unwrap()
+        for node in self.tracks.iter_mut().flat_map(|t| &mut t.nodes) {
+            if node.id == id {
+                return node;
+            }
+            if let Some(inside) = node.holds.iter_mut().find(|n| n.id == id) {
+                return inside;
+            }
+        }
+        panic!("there's no node {}", id.0)
     }
 
     pub fn cable(&mut self, from: NodeId, to: NodeId, into: Goes) -> CableId {
@@ -506,6 +579,29 @@ pub fn curve(points: &[(i64, f32)], then: Then) -> Set {
     };
     Set::Curve(Curve {
         points: points.iter().map(point).collect(),
+        patterns: vec![],
+    })
+}
+
+/// At `still`, but for where these play: from where, to where if they end, how long a round is, how far into it they
+/// begin, and their points.
+pub type Around<'a> = (i64, Option<i64>, i64, i64, &'a [(i64, f32)]);
+
+pub fn around(still: f32, then: Then, patterns: &[Around]) -> Set {
+    let points = |points: &[(i64, f32)], then| match curve(points, then) {
+        Set::Curve(curve) => curve.points,
+        _ => unreachable!(),
+    };
+    let pattern = |&(from, to, round, into, all): &Around| CurvePattern {
+        from: Ticks(from),
+        to: to.map(Ticks),
+        round: Ticks(round),
+        into: Ticks(into),
+        points: points(all, then),
+    };
+    Set::Curve(Curve {
+        points: points(&[(0, still)], Then::Hold),
+        patterns: patterns.iter().map(pattern).collect(),
     })
 }
 

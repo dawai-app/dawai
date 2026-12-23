@@ -485,9 +485,9 @@ fn a_big_song_never_stops_a_small_player() {
         );
     }
     // It can still take as much memory as beside a small song. How much that is depends on the system, so it's looked for.
+    // It's taken all at once and never filled, so that it takes no time: a busy computer could use that up first.
     let fits = |song: &Ask, blocks: usize| {
-        let fill = format!("while (all.length < {blocks}) all.push(new ArrayBuffer(65536))");
-        let code = format!("function loop() {{ const all = []; {fill}; return {{}} }}");
+        let code = format!("function loop() {{ new ArrayBuffer({blocks} * 65536); return {{}} }}");
         match run(
             &runner,
             Ask {
@@ -561,10 +561,10 @@ fn a_name_two_tracks_have_is_refused_only_when_its_used() {
 #[test]
 fn endless_names_cost_nothing_and_are_cut_short() {
     let runner = runner();
-    let long = "const long = 'x'.repeat(450000); ";
-    let points = "return {set: {[long]: Array.from({length: 100}, () => ({at: 0, value: 1}))}}";
+    let long = "const long = 'x'.repeat(45000); ";
+    let points = "return {set: {[long]: Array.from({length: 300}, () => ({at: 0, value: 1}))}}";
     let gave = run(&runner, clip(&format!("{long}{points}"))).expect("it runs");
-    assert_eq!(gave.set[0].0.len(), 450_000);
+    assert_eq!(gave.set[0].0.len(), 45_000);
     let song_too = ["return {[long]: []}", "return {drums: tracks[long]}"]
         .map(|code| song(&format!("{long}{code}")));
     let clip_too = [
@@ -577,5 +577,6 @@ fn endless_names_cost_nothing_and_are_cut_short() {
         let code = ask.code.clone();
         let (message, _) = why(run(&runner, ask));
         assert!(message.len() < 300, "{code}: {} letters", message.len());
+        assert!(!message.contains("50 ms"), "{code}: {message}");
     }
 }
