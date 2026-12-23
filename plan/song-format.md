@@ -65,7 +65,7 @@ Each record is one thing, such as a track or a note. It has an id, a kind and so
 The same rules check edits, undo, opened files and the copy that's sounding:
 
 - **A slice is a place in a sample:** `at`, in whole frames from 0 to less than the sample's length, and no two at one place. It lasts until the next one, or the end.
-- **Where a recording is chosen, a slice can be too,** by its id. It's then a shorter recording: from that slice to the next, with no loop points. Taking a cut away takes the entries that play that slice with it.
+- **Where a recording is chosen, a slice can be too,** by its id. It's then a shorter recording: from that slice to the next, with no loop points. Taking a cut away takes the entries that play that slice with it. A node that has the slice in a plain setting, such as grains, stays: the setting is emptied in the same change, and the node is silent until something else is chosen. A whole recording still can't be removed while anything uses it, a plain setting included.
 - A point on a switch or a choice can only `hold`.
 - Every field is known and in range, and everything named exists. An unknown field is refused, never ignored.
 - Clips on one track's timeline don't overlap. A row has one clip for each track.
