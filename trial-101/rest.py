@@ -12,7 +12,7 @@ head=subprocess.check_output(['git','rev-parse','HEAD'],text=True).strip()
 if not end.startswith(head) or subprocess.check_output(['git','status','--short'],text=True): sys.exit("NO EXCEPTION: another commit, or changed files")
 ran={r[4] for r in rows}; total=sum(float(r[3]) for r in rows); ok=True
 allsteps=[str(p) for l in ('quick','full') for p in sorted(Path('checks',l).glob('*')) if p.is_file() and not p.name.startswith('.')]
-os.environ.pop('CHANGED_FILES',None); os.environ['CARGO_INCREMENTAL']='0'
+os.environ.pop('CHANGED_FILES',None)
 used=lambda:(lambda u:u.ru_utime+u.ru_stime)(resource.getrusage(resource.RUSAGE_CHILDREN))
 print('load',Path('/proc/loadavg').read_text().strip())
 for s in allsteps:

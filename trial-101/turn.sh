@@ -11,7 +11,7 @@ ok() {
 }
 { echo "$H before $(date -u +%T) load $(cat /proc/loadavg)"
 if ! ok; then echo "NOT started"; else
- CARGO_INCREMENTAL=0 ./check full > $L.out 2>&1; e=$?
+ ./check full > $L.out 2>&1; e=$?
  echo "exit $e after $(date -u +%T) load $(cat /proc/loadavg)"
  if [ $e = 0 ] && ok; then gh pr merge $PR --squash --match-head-commit $H; echo "merge exit $?"; else echo "NOT merged"; fi
 fi; echo done; } >> $L.end 2>&1
