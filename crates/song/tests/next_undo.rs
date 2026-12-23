@@ -158,4 +158,12 @@ fn what_someone_else_took_back_is_passed_over() {
     song.undo(undone, by("a1")).unwrap();
     assert_eq!(song.next_undo(&p1), (Some(second), None));
     assert_eq!(song.next_undo(&Who::new("nobody")), (None, None));
+
+    // Something new was done after an undo, so there's nothing to redo, even once someone has taken the new thing back.
+    let mut song = Song::new(common::nodes());
+    let (first, _) = add(&mut song, "p1", None);
+    song.undo(first, by("p1")).unwrap();
+    let (new, _) = add(&mut song, "p1", None);
+    song.undo(new, by("a1")).unwrap();
+    assert_eq!(song.next_undo(&p1), (None, None));
 }

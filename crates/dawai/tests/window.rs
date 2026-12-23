@@ -36,6 +36,12 @@ fn a_window_sees_the_song_changes_it_and_plays_it() {
     let ask = window.asks(json!({"is": "play"}));
     let playing = window.until(ask);
     assert_eq!(playing[0]["playback"]["unheard"], false);
+    let turn = playing[0]["playback"]["turn"].as_u64().unwrap();
+    // A name can't be heard, so that isn't news about what's heard.
+    let steps = json!([{"set": filter["id"], "field": "name", "now": "Dark"}]);
+    let ask = window.asks(json!({"is": "edit", "steps": steps}));
+    let all = window.until(ask);
+    assert!(all.iter().all(|m| m["is"] != "playback"), "{all:?}");
     // JavaScript writes 900.0 like this.
     let steps = json!([{"set": filter["id"], "field": "set.cutoff", "now": 900}]);
     let ask = window.asks(json!({"is": "edit", "steps": steps}));
@@ -52,6 +58,7 @@ fn a_window_sees_the_song_changes_it_and_plays_it() {
     dawai.does(r#"{"do":"go on","samples":48000}"#);
     let ask = window.asks(json!({"is": "pause"}));
     let paused = window.until(ask).remove(0);
+    assert_eq!(paused["playback"]["turn"], turn + 1);
     let at = paused["playback"]["place"]["at"].as_f64().unwrap();
     assert!((at - 91.0 / 60.0).abs() < 0.01, "{at}");
     let ask = window.asks(json!({"is": "play"}));
@@ -117,6 +124,9 @@ fn every_node_is_told() {
     for node in example["nodes"].as_array().unwrap() {
         let ours = named(&all, &node["id"]);
         assert_eq!(fields(&ours), fields(node));
+        for same in ["name", "inputs", "notes", "gives", "once", "holds"] {
+            assert_eq!(ours[same], node[same], "{same} of {}", node["id"]);
+        }
         for (ours, theirs) in [
             (&ours["settings"], &node["settings"]),
             (&ours["list"]["each"], &node["list"]["each"]),

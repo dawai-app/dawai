@@ -61,6 +61,10 @@ fn following_the_changes_gives_the_song() {
                     false => Ask::person(By::new(&Who::new("p1"), 0, 1)),
                 };
                 dawai.stage.edit(steps, ask).unwrap();
+                if dice.one_in(5) {
+                    // Cues share the numbers of changes, so some are left out.
+                    dawai.stage.make_steps(|song| song.new_number());
+                }
                 // As a program does. Edits that are held for a recording make everything slower, and nothing here is
                 // about those.
                 let samples = dawai.stage.song().records().of(Kind::Sample);

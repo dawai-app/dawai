@@ -34,9 +34,13 @@ impl Owner {
     ) -> Result<Owner, String> {
         let (ask, asked) = channel::<Work>();
         let own = move || {
-            // What's left of the song after a fault may be half changed, so nothing looks at it again.
-            let went = catch_unwind(AssertUnwindSafe(|| keep(make(), &mut windows, &asked)));
+            let mut song = make();
+            let went = catch_unwind(AssertUnwindSafe(|| {
+                keep(&mut song, &mut windows, &asked);
+            }));
             if went.is_err() {
+                // What's left of the song may be half changed, so nothing looks at it again. But it's kept until dawai
+                // stops, because what plays belongs to it, and the music goes on.
                 after_a_fault(&mut windows, &asked);
             }
         };
@@ -74,11 +78,11 @@ impl Owner {
     }
 }
 
-fn keep(mut song: OpenSong, windows: &mut Windows, asked: &Receiver<Work>) {
+fn keep(song: &mut OpenSong, windows: &mut Windows, asked: &Receiver<Work>) {
     for work in asked {
         match work {
-            Work::Job(job) => job(&mut song),
-            Work::Window(heard) => windows.heard(heard, &mut song),
+            Work::Job(job) => job(song),
+            Work::Window(heard) => windows.heard(heard, song),
             Work::Stop(told) => {
                 windows.stop(GOODBYE);
                 let _ = told.send(());
@@ -86,7 +90,7 @@ fn keep(mut song: OpenSong, windows: &mut Windows, asked: &Receiver<Work>) {
         }
         // Whatever that was, this is the one place to look at what's new in the song. Handing it on to be saved comes
         // here too, with `stage().song().since(number)` (#60).
-        windows.look(&song);
+        windows.look(song);
     }
 }
 
@@ -116,6 +120,8 @@ mod tests {
     use crate::{Moves, test_song};
     use link::Door;
     use serde_json::json;
+    use song::{By, Id, Step, Who};
+    use stage::Ask;
     use std::net::{Ipv4Addr, TcpListener};
 
     #[test]
@@ -133,6 +139,12 @@ mod tests {
         .unwrap();
         let mut window = Window::at(port, None).unwrap();
         window.greet("secret", None);
+        // It hears of what others do, although it asked for nothing.
+        let title = Step::set(Id::SONG, "name", "Rain");
+        let agent = Ask::agent(By::new(&Who::new("a1"), 0, 1));
+        let edit = move |song: &mut OpenSong| song.edit(vec![title], agent).is_ok();
+        assert_eq!(owner.ask(edit), Ok(true));
+        assert_eq!(window.hears("change")["change"]["who"], "a1");
 
         let fault = owner.ask(|_| -> () { panic!("a fault, for a test") });
         assert_eq!(fault, Err(GONE.into()));

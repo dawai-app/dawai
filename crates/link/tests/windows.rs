@@ -171,15 +171,44 @@ fn a_drag_is_undone_as_one_and_two_windows_can_call_theirs_the_same() {
     assert_eq!(undo["change"]["undoes"], json!([asked[2], asked[0]]));
 }
 
+/// Where it is goes over the other connection. This one only has what changed.
+#[test]
+fn while_it_plays_the_place_alone_is_no_news() {
+    let desk = Desk::new();
+    let mut window = desk.window();
+    window.greet(SECRET, None);
+    let ask = window.asks(json!({"is": "play"}));
+    let turn = window.until(ask)[0]["playback"]["turn"].as_u64().unwrap();
+    desk.does(|dawai| drop(dawai.stage.play_to(48_000)));
+    let ask = window.asks(json!({"is": "jump"}));
+    assert_eq!(are(&window.until(ask)), ["refused"]);
+    // Whoever comes now is told where it is now: two beats on, at 120 a minute.
+    let whole = desk.window().greet(SECRET, None).1;
+    let place = &whole["playback"]["place"];
+    assert_eq!(
+        (&place["at"], &place["running"]),
+        (&json!(2.0), &json!(2.0))
+    );
+    let ask = window.asks(json!({"is": "pause"}));
+    let paused = window.until(ask).remove(0);
+    assert_eq!(paused["playback"]["turn"], turn + 1);
+    assert_eq!(paused["playback"]["place"], *place);
+}
+
 #[test]
 fn one_that_falls_too_far_behind_gets_the_whole_song_again() {
     let desk = Desk::new();
     let mut slow = desk.window();
     slow.greet(SECRET, None);
-    // It asks for something and reads nothing, while an agent writes about 25 MB.
-    let asks = slow.asks(adds(4));
+    // It asks for something and reads nothing, while an agent writes about 25 MB. Nobody waits for it.
     const ROUNDS: i64 = 80;
+    let mut asks = 0;
     for round in 0..ROUNDS {
+        if round == 20 {
+            // By now far more waits than the system takes by itself, so the answer is thrown away with the rest.
+            asks = slow.asks(adds(4));
+            while desk.does(|dawai| dawai.stage.song().since(0).count()) < 21 {}
+        }
         desk.does(move |dawai| {
             let steps = (0..1_000).map(|n| {
                 let id = dawai.stage.make_steps(|song| song.new_id(Kind::Section));

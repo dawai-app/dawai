@@ -220,7 +220,7 @@ impl Windows {
             running: playback.running,
             ..self.playback
         } == playback;
-        if !(same && playback.is_playing) {
+        if !same {
             now.playback = messages::playback(&playback);
         }
         self.playback = playback;
@@ -364,7 +364,6 @@ impl Windows {
     pub fn fault(&self, wrong: &str, fix: &str) {
         let text = Text::new(messages::fault(wrong, fix).into());
         for to in self.windows.iter().filter_map(|window| window.to.as_ref()) {
-            to.forget(); // nobody knows any more whether that's how the song was
             let _ = to.say(text.clone());
         }
     }

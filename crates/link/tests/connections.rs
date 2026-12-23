@@ -147,6 +147,24 @@ fn a_break_anywhere_loses_no_answer() {
     }
 }
 
+/// Those that went long ago aren't remembered, or they'd add up for as long as dawai runs.
+#[test]
+fn only_the_last_windows_that_went_are_known_again() {
+    let desk = Desk::new();
+    for n in 1..=22 {
+        let mut window = desk.window();
+        let (hello, _) = window.greet(SECRET, None);
+        assert_eq!(hello["window"], format!("w{n}"));
+        window.say_text("this ends it");
+        while window.hear().is_some() {}
+    }
+    let known = |name| {
+        let (hello, _) = desk.window().greet(SECRET, back("run 1", name, 0));
+        hello.get("back").is_some()
+    };
+    assert_eq!(["w1", "w22", "w10"].map(known), [false, true, true]);
+}
+
 #[test]
 fn a_window_that_missed_too_many_answers_is_told_nothing() {
     let desk = Desk::new();

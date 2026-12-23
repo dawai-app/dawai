@@ -105,8 +105,11 @@ impl Window {
         }
     }
 
+    /// Sends a ping, and waits for its answer. Nothing else may be on its way.
     pub fn ping(&mut self) {
         self.socket.send(Message::Ping("hi".into())).unwrap();
+        let answer = self.socket.read().expect("it's answered");
+        assert_eq!(answer, Message::Pong("hi".into()));
     }
 
     pub fn stream(&mut self) -> &mut TcpStream {
