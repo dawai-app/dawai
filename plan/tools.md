@@ -264,14 +264,16 @@ JavaScript with one function, `loop`. dawai runs it before each loop. What it re
 To play a track with nothing written, give it an empty clip.
 
 - **It's given** `n`, `random()`, `notes`, `beats`, `key`, `tracks` and `pitch("Ab1")`.
-- **`n` counts loops since it was started,** from 1. A jump doesn't set it back. `random()` is 0 to 1, and the same each time for the same loop. Two players never get the same ones.
+- **`n` counts loops since it was started,** from 1. A jump doesn't set it back. `random()` is 0 to 1, and the same each time for the same loop. `Math.random()` is the same thing. Two players never get the same ones.
+- **Nothing is remembered from one loop to the next,** so a variable starts afresh each time. Use `n` and `random()`.
 - **Beats here are always quarter notes,** whatever the signature: in `at`, `length` and `beats`, which is how long the loop is.
 - **A note is** `{at, pitch, length, velocity}`. `at` counts from 0 at the start of the loop, 60 is C4, and velocity is 1 to 127.
+- **Odd notes don't stop a player.** What can be played is played: pitch and velocity are rounded, velocity above 127 is 127, and a note from before the loop plays the part that's inside it. What can't be heard is left out: velocity or length of 0 or below, a pitch outside 0 to 127, and a start at the loop's end or later. The reply says how many were changed or left out, and why. A part that's missing or isn't a number is an error.
 - **`set` is** `{"bass/filter.cutoff": "400 Hz"}`, or points: `[{at: 0, value: "400 Hz", then: "line"}]`. What a setting is set to by a player comes after a hand and a ramp, and before any curve.
 - **`tracks` has the notes in every track's clip** for the whole of this loop, by name, before any player changes them. Capitals don't matter, in `tracks` or in what's returned. A name that isn't a track is an error that lists them.
 - **It's tried for two loops when it's added or changed.** The reply says how many notes each track got, if both came out the same, and if a track that has notes got none.
 - To change it: `{"set": {"restless.code": "..."}}`. The new code takes over at the next loop, and `n` goes on.
-- It can't reach files, the network or the clock. One that isn't ready in time is late: what's written plays for that loop, and three in a row stops it. One that fails, or never ends, is stopped at once, and the next player's or what's written plays again.
+- It can't reach files, the network or the clock, so there's no `Date`. A loop can use 50 ms of processor time and 16 MB of memory, and give back 1 MB. One that isn't ready in time is late: what's written plays for that loop, and three in a row stops it. One that fails, or never ends, is stopped at once, and the next player's or what's written plays again.
 
 **Ready-made players are help pages** with their code as the example. An agent finds one with `find` and adds it with `add: "player"`, so there's nothing else to learn.
 

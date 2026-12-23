@@ -9,9 +9,10 @@ use std::thread;
 use std::time::Duration;
 
 use rquickjs::context::{EvalOptions, intrinsic};
-use rquickjs::{Context, Ctx, Function, Object, Runtime, Value};
+use rquickjs::{Context, Ctx, Exception, Function, Runtime, Value};
 use serde_json::json;
 
+use crate::given::{MAKE_GIVEN, pitch};
 use crate::{
     ENDED_ITSELF, ENDS_ITSELF_MS, MEMORY, MOST_GIVEN, READY, STACK, TIME_MS, too_long,
     too_much_given,
@@ -65,6 +66,7 @@ pub fn help() -> ! {
         let went = play(&line, started);
         ENDS_AT.store(0, Ordering::Relaxed);
         match went {
+            Ok(gave) if gave == NOTHING => say("{}"),
             Ok(gave) => say(&format!("{{\"gave\":{gave}}}")),
             Err(wrong) => {
                 say(&json!({ "wrong": wrong.message, "line": wrong.line }).to_string());
@@ -82,6 +84,9 @@ fn say(line: &str) {
         _exit(0)
     }
 }
+
+/// What stands for a `loop` that gave nothing back. It's never what a value looks like as JSON.
+const NOTHING: &str = "";
 
 struct Wrong {
     message: String,
@@ -145,16 +150,26 @@ impl From<rquickjs::Error> for Failed {
 
 fn run<'js>(js: &Ctx<'js>, ask: &serde_json::Value) -> Result<String, Failed> {
     let said = |message: &str| Err(Failed::Said(message.into()));
-    let given: Object = js.json_parse(ask["given"].to_string())?.get()?;
+    let given: Value = js.json_parse(ask["given"].to_string())?;
     let random = Function::new(
         js.clone(),
         random(ask["seed"].as_u64(), ask["given"]["n"].as_u64()),
     )?;
-    given.set("random", random.clone())?;
-    // Agents write this from habit. Here it's the same chance as `random()`, so it repeats too.
-    js.globals()
-        .get::<_, Object>("Math")?
-        .set("random", random)?;
+    let pitch = Function::new(js.clone(), |js: Ctx<'js>, name: Value<'js>| {
+        let text = name.as_string().and_then(|name| name.to_string().ok());
+        let number = text.as_deref().and_then(pitch);
+        number.ok_or_else(|| {
+            let shown = text
+                .map(|text| format!(" {}", shortened(text)))
+                .unwrap_or_default();
+            Exception::throw_type(
+                &js,
+                &format!("pitch() takes a name such as \"Ab1\", from C-1 to G9, not this:{shown}"),
+            )
+        })
+    })?;
+    let make: Function = js.eval(MAKE_GIVEN)?;
+    let given: Value = make.call((given, random, pitch))?;
 
     evaluate(js, ask["code"].as_str().unwrap_or_default())?;
     // Asked for by name, because `const loop = ...` isn't kept with the globals.
@@ -167,7 +182,7 @@ fn run<'js>(js: &Ctx<'js>, ask: &serde_json::Value) -> Result<String, Failed> {
         return said("loop can't be async: there's nothing here to wait for.");
     }
     let Some(gave) = js.json_stringify(gave)? else {
-        return said("loop gave nothing back. For silence, return [].");
+        return Ok(NOTHING.into());
     };
     let gave = gave.to_string()?;
     if gave.len() > MOST_GIVEN {
@@ -195,10 +210,13 @@ fn explain(js: &Ctx, failed: Failed) -> Wrong {
     let thrown = js.catch();
     if let Some(error) = thrown.as_exception() {
         let line = error.stack().and_then(|stack| line_in(&stack));
-        return Wrong {
-            message: shortened(error.message().unwrap_or_default()),
-            line,
+        let message = match error.message() {
+            Some(message) if message == "out of memory" => {
+                format!("It needed more than {} MB of memory.", MEMORY >> 20)
+            }
+            message => shortened(message.unwrap_or_default()),
         };
+        return Wrong { message, line };
     }
     match thrown.as_string().and_then(|text| text.to_string().ok()) {
         Some(text) => shortened(text).into(),

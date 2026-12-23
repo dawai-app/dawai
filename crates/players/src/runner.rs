@@ -1,17 +1,19 @@
 //! dawai's end. A thread of its own starts helpers, asks them and ends them, so no caller ever waits for one.
 
+use std::collections::VecDeque;
 use std::ffi::OsString;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::os::unix::process::ExitStatusExt;
 use std::path::PathBuf;
 use std::process::{Child, Command, ExitStatus, Stdio};
-use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError, channel};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use serde_json::{Value, json};
+use serde_json::Value;
 
-use crate::{ENDED_ITSELF, MOST_GIVEN, READY, too_long, too_much_given};
+use crate::gave::{self, Gave};
+use crate::{Ask, ENDED_ITSELF, MOST_GIVEN, READY, To, too_long, too_much_given};
 
 /// How long a helper may take to start.
 const STARTS_WITHIN: Duration = Duration::from_secs(5);
@@ -24,57 +26,11 @@ pub struct Helper {
     pub words: Vec<OsString>,
 }
 
-/// One loop to run. This and [`Ask::line`] are all that says what a player is given.
-#[derive(Clone, Debug)]
-pub struct Ask {
-    pub code: String,
-    pub seed: u64,
-    pub n: u64,
-    pub beats: f64,
-    pub key: String,
-    pub notes: Vec<Note>,
-    pub tracks: Vec<(String, Vec<Note>)>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct Note {
-    pub at: f64,
-    pub pitch: f64,
-    pub length: f64,
-    pub velocity: f64,
-}
-
-impl Ask {
-    fn line(&self) -> String {
-        let notes = |notes: &[Note]| -> Value {
-            let note = |x: &Note| json!({ "at": x.at, "pitch": x.pitch, "length": x.length, "velocity": x.velocity });
-            notes.iter().map(note).collect()
-        };
-        let tracks: serde_json::Map<_, _> = self
-            .tracks
-            .iter()
-            .map(|(name, all)| (name.clone(), notes(all)))
-            .collect();
-        json!({
-            "code": self.code,
-            "seed": self.seed,
-            "given": {
-                "n": self.n,
-                "beats": self.beats,
-                "key": self.key,
-                "notes": notes(&self.notes),
-                "tracks": tracks,
-            },
-        })
-        .to_string()
-    }
-}
-
 /// How the loop with this number went.
 #[derive(Debug)]
 pub struct Answer {
     pub id: u64,
-    pub went: Result<Value, Stopped>,
+    pub went: Result<Gave, Stopped>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -85,21 +41,32 @@ pub enum Stopped {
     Late(String),
 }
 
-/// Runs players one at a time, in the order they're asked for.
+/// Runs players one at a time: those that are playing first, in the order they're asked for, then those being tried.
 pub struct Runner {
-    asks: Sender<(u64, Ask)>,
+    asks: Sender<Asked>,
     answers: Receiver<Answer>,
+}
+
+struct Asked {
+    id: u64,
+    ask: Ask,
+    trying: bool,
 }
 
 impl Runner {
     /// `patience` is how long a loop may take by the clock before its helper is killed.
     pub fn new(helper: Helper, patience: Duration) -> Runner {
-        let (asks, asked) = channel::<(u64, Ask)>();
+        let (asks, asked) = channel();
         let (answer, answers) = channel();
         thread::spawn(move || {
             let mut running = None;
-            for (id, ask) in asked {
-                let went = run(&helper, &mut running, ask.line(), patience);
+            let mut waiting = Waiting {
+                asked,
+                playing: VecDeque::new(),
+                trying: VecDeque::new(),
+            };
+            while let Some(Asked { id, ask, .. }) = waiting.next() {
+                let went = run(&helper, &mut running, &ask, patience);
                 if went.is_err() {
                     // Dropping it ends it. Whatever is asked next gets a new one.
                     running = None;
@@ -112,10 +79,27 @@ impl Runner {
         Runner { asks, answers }
     }
 
-    /// Asks for a loop, and returns at once.
-    pub fn ask(&self, id: u64, ask: Ask) {
+    /// Asks for a loop that's about to play, and returns at once. The answer has the same `id`.
+    pub fn play(&self, id: u64, ask: Ask) {
+        self.ask(Asked {
+            id,
+            ask,
+            trying: false,
+        });
+    }
+
+    /// Asks for a loop only to see how it goes. It waits behind all that's about to play.
+    pub fn try_out(&self, id: u64, ask: Ask) {
+        self.ask(Asked {
+            id,
+            ask,
+            trying: true,
+        });
+    }
+
+    fn ask(&self, asked: Asked) {
         // The thread only ends when this is dropped.
-        let _ = self.asks.send((id, ask));
+        let _ = self.asks.send(asked);
     }
 
     /// The next answer, if there is one yet.
@@ -129,40 +113,81 @@ impl Runner {
     }
 }
 
+/// What's been asked for and hasn't run yet.
+struct Waiting {
+    asked: Receiver<Asked>,
+    playing: VecDeque<Asked>,
+    trying: VecDeque<Asked>,
+}
+
+impl Waiting {
+    /// The next one to run. It waits for one if there's none, and ends when nobody can ask any more.
+    fn next(&mut self) -> Option<Asked> {
+        loop {
+            // Everything asked since the last one ran is sorted first, so one to play never waits behind a try.
+            match self.asked.try_recv() {
+                Ok(asked) => self.sort(asked),
+                Err(TryRecvError::Disconnected) => return None,
+                Err(TryRecvError::Empty) => {
+                    if let Some(next) = self.playing.pop_front().or_else(|| self.trying.pop_front())
+                    {
+                        return Some(next);
+                    }
+                    let asked = self.asked.recv().ok()?;
+                    self.sort(asked);
+                }
+            }
+        }
+    }
+
+    fn sort(&mut self, asked: Asked) {
+        if asked.trying {
+            &mut self.trying
+        } else {
+            &mut self.playing
+        }
+        .push_back(asked);
+    }
+}
+
 fn run(
     helper: &Helper,
     running: &mut Option<Running>,
-    line: String,
+    ask: &Ask,
     patience: Duration,
-) -> Result<Value, Stopped> {
+) -> Result<Gave, Stopped> {
     let running = match running {
         Some(running) => running,
         None => running.insert(Running::start(helper).map_err(Stopped::Late)?),
     };
-    let failed = |message| {
-        Err(Stopped::Failed {
-            message,
-            line: None,
-        })
+    let failed = |message| Stopped::Failed {
+        message,
+        line: None,
     };
-    let _ = running.asks.send(line);
+    let _ = running.asks.send(ask.line());
     match running.said.recv_timeout(patience) {
         Ok(Said::Line(line)) => match serde_json::from_str::<Value>(&line) {
-            Ok(mut said) if said.get("gave").is_some() => Ok(said["gave"].take()),
+            Ok(mut said) if said.get("gave").is_some() => {
+                gave::read(said["gave"].take(), ask).map_err(failed)
+            }
             Ok(said) if said["wrong"].is_string() => Err(Stopped::Failed {
                 message: said["wrong"].as_str().unwrap_or_default().into(),
                 line: said["line"].as_u64().map(|line| line as u32),
             }),
-            _ => failed("What it gave back can't be read.".into()),
+            Ok(_) if matches!(ask.to, To::Setting) => Err(failed("loop gave nothing back.".into())),
+            Ok(_) => Err(failed(
+                "loop gave nothing back. For silence, return an empty list.".into(),
+            )),
+            Err(_) => Err(failed("What it gave back can't be read.".into())),
         },
-        Ok(Said::TooMuch) => failed(too_much_given()),
-        Ok(Said::Gone) | Err(RecvTimeoutError::Disconnected) => match running.end() {
+        Ok(Said::TooMuch) => Err(failed(too_much_given())),
+        Ok(Said::Gone) | Err(RecvTimeoutError::Disconnected) => Err(match running.end() {
             Some(how) if how.code() == Some(ENDED_ITSELF) => failed(too_long()),
             Some(how) if how.signal() == Some(KILLED) => {
-                Err(Stopped::Late("Its helper was killed.".into()))
+                Stopped::Late("Its helper was killed.".into())
             }
             _ => failed("It crashed its helper.".into()),
-        },
+        }),
         Err(RecvTimeoutError::Timeout) => Err(Stopped::Late(format!(
             "There was no answer after {} ms.",
             patience.as_millis()

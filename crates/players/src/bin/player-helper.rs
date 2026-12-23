@@ -5,7 +5,7 @@
 
 use std::time::Duration;
 
-use players::{Ask, Helper, Runner, help};
+use players::{Ask, Helper, Runner, To, help};
 
 fn main() {
     let words: Vec<_> = std::env::args().collect();
@@ -21,15 +21,15 @@ fn main() {
         Duration::from_secs(60),
     );
     let code = words[2].clone();
-    runner.ask(
+    runner.play(
         1,
         Ask {
+            to: To::Setting,
             code,
             seed: 1,
             n: 1,
             beats: 4.0,
             key: "C".into(),
-            notes: vec![],
             tracks: vec![],
         },
     );

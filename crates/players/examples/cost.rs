@@ -14,10 +14,10 @@ use std::thread::{available_parallelism, scope};
 use std::time::{Duration, Instant};
 
 use attempts::ATTEMPTS;
-use players::{Ask, Helper, Note, Runner, Stopped, help};
+use players::{Ask, Gave, Helper, Note, Runner, Stopped, To, help};
 
 const LONG: Duration = Duration::from_secs(20);
-const GOOD: &str = "return [n]";
+const GOOD: &str = "return {}";
 /// From plan/evidence/experiments/seven-tools/jobs.md: an ordinary player for a whole song.
 const RESTLESS: &str = "function loop({n, random, tracks}) { const busy = n % 4 == 0; return { \
     Drums: tracks.Drums.filter(x => x.pitch != 42 || random() > 0.25), \
@@ -38,12 +38,12 @@ fn runner() -> Runner {
 fn ask(inside: &str) -> Ask {
     let code = format!("function loop({{n}}) {{ {inside} }}");
     Ask {
+        to: To::Song,
         code,
         seed: 1,
         n: 1,
         beats: 16.0,
         key: "C".into(),
-        notes: vec![],
         tracks: vec![],
     }
 }
@@ -67,19 +67,19 @@ fn ordinary(id: u64) -> Ask {
         ("Chords".into(), notes(16, 60.0)),
     ];
     Ask {
+        to: To::Song,
         code: RESTLESS.into(),
         seed: id,
         n: id,
         beats: 16.0,
         key: "F minor".into(),
-        notes: vec![],
         tracks,
     }
 }
 
-fn timed(runner: &Runner, ask: Ask) -> (Duration, Result<serde_json::Value, Stopped>) {
+fn timed(runner: &Runner, ask: Ask) -> (Duration, Result<Gave, Stopped>) {
     let since = Instant::now();
-    runner.ask(0, ask);
+    runner.play(0, ask);
     let answer = runner.wait(LONG).expect("an answer");
     (since.elapsed(), answer.went)
 }
@@ -121,7 +121,7 @@ fn memory() -> String {
 
 fn ten(runner: &Runner) -> Duration {
     let since = Instant::now();
-    (0..10).for_each(|id| runner.ask(id, ordinary(id)));
+    (0..10).for_each(|id| runner.play(id, ordinary(id)));
     for _ in 0..10 {
         let answer = runner.wait(LONG).expect("an answer");
         assert!(
@@ -160,7 +160,7 @@ fn cost() {
     println!("Its memory: {}", memory());
     timed(
         &one,
-        ask("const a = []; while (a.length < 700) a.push(new Array(1000).fill(1)); return []"),
+        ask("const a = []; while (a.length < 700) a.push(new Array(1000).fill(1)); return {}"),
     )
     .1
     .expect("it stays within the limit");

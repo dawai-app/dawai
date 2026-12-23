@@ -11,12 +11,18 @@
 //!
 //! The first two count the processor time used, so a busy computer never fails a good player. The third goes by the
 //! clock, so it only makes a player late.
+//!
+//! What a player is given is in `given.rs`, and what it gives back in `gave.rs`.
 
+mod gave;
+mod given;
 mod helper;
 mod runner;
 
+pub use gave::{Change, Gave, Moves, Note, Point, Setting, Then, in_words};
+pub use given::{Ask, To};
 pub use helper::help;
-pub use runner::{Answer, Ask, Helper, Note, Runner, Stopped};
+pub use runner::{Answer, Helper, Runner, Stopped};
 
 /// The processor time a loop may use before the JavaScript engine is told to stop.
 const TIME_MS: i64 = 50;
@@ -35,7 +41,7 @@ const READY: &str = "ready";
 const ENDED_ITSELF: i32 = 75;
 
 fn too_long() -> String {
-    format!("It ran for more than {TIME_MS} ms. Look for a loop that never ends.")
+    format!("It used {TIME_MS} ms without finishing, so it was stopped.")
 }
 
 fn too_much_given() -> String {

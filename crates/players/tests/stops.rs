@@ -1,26 +1,17 @@
 //! Nothing a player does gets past its limits, and the next player always runs.
 
 mod attempts;
+mod common;
 
 use std::ffi::OsString;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread::{scope, sleep};
 use std::time::{Duration, Instant};
 
 use attempts::ATTEMPTS;
+use common::{HELPER, LONG, ask, helper, number, run, text, went, why};
 use players::{Ask, Helper, Runner, Stopped};
-use serde_json::json;
-
-const HELPER: &str = env!("CARGO_BIN_EXE_player-helper");
-/// Far longer than anything here takes, so a busy computer changes nothing. It isn't waited for.
-const LONG: Duration = Duration::from_secs(60);
-
-fn helper() -> Helper {
-    Helper {
-        program: HELPER.into(),
-        words: vec![],
-    }
-}
 
 /// A helper started by the shell, which can do something first.
 fn shell(script: &str) -> Helper {
@@ -31,26 +22,8 @@ fn shell(script: &str) -> Helper {
     }
 }
 
-fn ask(inside: &str) -> Ask {
-    let code = format!("function loop({{n, random, notes, tracks}}) {{\n{inside}\n}}");
-    Ask {
-        code,
-        seed: 1,
-        n: 7,
-        beats: 4.0,
-        key: "C major".into(),
-        notes: vec![],
-        tracks: vec![],
-    }
-}
-
-fn went(runner: &Runner, inside: &str) -> Result<serde_json::Value, Stopped> {
-    runner.ask(0, ask(inside));
-    runner.wait(LONG).expect("an answer").went
-}
-
-/// A folder for this test, and a file in it.
-fn file(name: &str) -> std::path::PathBuf {
+/// A file only this test uses.
+fn file(name: &str) -> PathBuf {
     std::env::temp_dir().join(format!("dawai-players-{}-{name}", std::process::id()))
 }
 
@@ -71,7 +44,7 @@ fn soon(what: &str, mut happened: impl FnMut() -> bool) {
 }
 
 /// The process id a shell helper wrote in this file.
-fn process_in(file: &std::path::Path) -> String {
+fn process_in(file: &Path) -> String {
     let mut process = String::new();
     soon("the helper says which process it is", || {
         process = std::fs::read_to_string(file).unwrap_or_default();
@@ -91,7 +64,7 @@ fn every_attempt_fails_and_the_next_player_runs() {
                     let attempt = went(&runner, code);
                     let said = matches!(&attempt, Err(Stopped::Failed { message, .. }) if !message.is_empty());
 assert!(said, "{name}: {attempt:?}");
-                    assert_eq!(went(&runner, "return [n]"), Ok(json!([7])), "after {name}");
+                    assert_eq!(went(&runner, "return n"), number(7.0), "after {name}");
                 }
             });
         }
@@ -103,11 +76,11 @@ fn only_the_player_that_failed_is_stopped() {
     let runner = Runner::new(helper(), LONG);
     // All asked before any has run, with a good one just before each bad one.
     let stuck = "[].reverse.call({length: 2**53-1})";
-    for (id, code) in ["return [1]", stuck, "return [3]", "null.x", "return [5]"]
+    for (id, code) in ["return 0", stuck, "return 2", "null.x", "return 4"]
         .into_iter()
         .enumerate()
     {
-        runner.ask(id as u64, ask(code));
+        runner.play(id as u64, ask(code));
     }
     for id in 0..5 {
         let answer = runner.wait(LONG).expect("an answer");
@@ -118,34 +91,56 @@ fn only_the_player_that_failed_is_stopped() {
                 "{id}: {:?}",
                 answer.went
             ),
-            _ => assert_eq!(answer.went, Ok(json!([id + 1]))),
+            _ => assert_eq!(answer.went, number(id as f64)),
         }
     }
 }
 
 #[test]
+fn what_plays_goes_before_what_is_only_tried() {
+    let runner = Runner::new(helper(), LONG);
+    // The first keeps it busy until the rest have been asked for.
+    runner.play(0, ask("while (true) {}"));
+    (1..4).for_each(|id| runner.try_out(id, ask("return n")));
+    (4..7).for_each(|id| runner.play(id, ask("return n")));
+    let order: Vec<_> = (0..7)
+        .map(|_| runner.wait(LONG).expect("an answer").id)
+        .collect();
+    assert_eq!(order, [0, 4, 5, 6, 1, 2, 3]);
+}
+
+#[test]
 fn a_failure_says_which_line() {
     let runner = Runner::new(helper(), LONG);
-    let failure = |code: &str| {
-        let Err(Stopped::Failed { message, line }) = went(&runner, code) else {
-            panic!("{code} didn't fail")
-        };
-        (message, line)
-    };
-    // The function's first line is 1, so these are on line 3.
-    for (code, says) in [("\nnotes.x.y", "undefined"), ("\nlet let = ;", "let")] {
-        let (message, line) = failure(code);
+    for (code, says) in [
+        ("\nnotes.x.y", "undefined"),
+        ("\nlet let = ;", "let"),
+        ("\nthrow new Error('no')", "no"),
+    ] {
+        let (message, line) = why(went(&runner, code));
         assert!(message.contains(says), "{code}: {message}");
         assert_eq!(line, Some(3), "{code}: {message}");
     }
     // One that never ends gives the last place the engine knew, which is in the loop or before it.
-    let (message, line) = failure("\nwhile (true) {\n[].slice()\n}\nn");
+    let (message, line) = why(went(&runner, "\nwhile (true) {\n[].slice()\n}\nn"));
     let line = line.expect("a line");
     assert!((1..=5).contains(&line), "{line}");
-    assert!(
-        message.ends_with(&format!("The last place known is line {line}.")),
-        "{message}"
+    let says = "It used 50 ms without finishing, so it was stopped. The last place known is line";
+    assert_eq!(message, format!("{says} {line}."));
+    // And none when the helper had to end itself.
+    let stuck = why(went(&runner, "[].reverse.call({length: 2**53-1})"));
+    assert_eq!(
+        stuck,
+        (
+            "It used 50 ms without finishing, so it was stopped.".into(),
+            None
+        )
     );
+    let all_the_memory = why(went(
+        &runner,
+        "const all = []; while (true) all.push(new Array(1000).fill(1))",
+    ));
+    assert_eq!(all_the_memory.0, "It needed more than 16 MB of memory.");
 }
 
 /// The helper is paused, which is what a very busy computer does to it, only longer.
@@ -154,28 +149,28 @@ fn a_busy_computer_never_fails_a_good_player() {
     let file = file("busy");
     let script = format!("echo $$ > '{}'; exec \"$1\"", file.display());
     let runner = Runner::new(shell(&script), LONG);
-    assert_eq!(went(&runner, "return [n]"), Ok(json!([7])));
+    assert_eq!(went(&runner, "return n"), number(7.0));
     let process = process_in(&file);
     assert!(signal("-STOP", &process));
-    runner.ask(0, ask("return [n]"));
+    runner.play(0, ask("return n"));
     // Longer than both limits on processor time.
     assert!(
         runner.wait(Duration::from_millis(250)).is_none(),
         "it answered while paused"
     );
     assert!(signal("-CONT", &process));
-    assert_eq!(runner.wait(LONG).expect("an answer").went, Ok(json!([7])));
+    assert_eq!(runner.wait(LONG).expect("an answer").went, number(7.0));
 
     // And with less patience it's late, which isn't a failure.
     let _ = std::fs::remove_file(&file);
     let runner = Runner::new(shell(&script), Duration::from_millis(100));
-    runner.ask(0, ask("return [n]"));
+    runner.play(0, ask("return n"));
     let process = process_in(&file);
     let first = runner.wait(LONG).expect("an answer").went;
     assert!(!matches!(first, Err(Stopped::Failed { .. })), "{first:?}");
     if first.is_ok() {
         assert!(signal("-STOP", &process));
-        assert!(matches!(went(&runner, "return [n]"), Err(Stopped::Late(_))));
+        assert!(matches!(went(&runner, "return n"), Err(Stopped::Late(_))));
     }
     let _ = std::fs::remove_file(&file);
 }
@@ -187,7 +182,7 @@ fn asking_never_waits_for_a_helper() {
     let since = Instant::now();
     let long = format!("return [1] /* {} */", "x".repeat(1 << 20));
     for id in 0..20 {
-        runner.ask(id, ask(&long));
+        runner.play(id, ask(&long));
         assert!(runner.answer().is_none());
     }
     drop(runner);
@@ -197,9 +192,7 @@ fn asking_never_waits_for_a_helper() {
 #[test]
 fn a_helper_that_says_too_much_is_ended() {
     let runner = Runner::new(shell("echo ready; exec tr '\\0' x < /dev/zero"), LONG);
-    let Err(Stopped::Failed { message, .. }) = went(&runner, "return []") else {
-        panic!("it didn't fail")
-    };
+    let (message, _) = why(went(&runner, "return n"));
     assert!(message.contains("more than 1 MB"), "{message}");
 }
 
@@ -248,36 +241,77 @@ fn a_helper_goes_when_dawai_is_killed() {
 
 #[test]
 fn nothing_is_remembered_and_the_same_seed_repeats() {
-    let runner = Runner::new(helper(), LONG);
     let mut counts = ask(
-        "return [++count, globalThis.kept = (globalThis.kept || 0) + 1, random(), Math.random()]",
+        "return [++count, globalThis.kept = (globalThis.kept || 0) + 1, random(), Math.random()].join(' ')",
     );
-    counts.code.insert_str(0, "let count = 0;");
-    let mut answers = vec![];
-    for (seed, n) in [(1, 1), (1, 1), (2, 1), (1, 2)] {
-        runner.ask(
-            0,
+    counts.code.insert_str(0, "let count = 0; ");
+    let runner = Runner::new(helper(), LONG);
+    let with = |seed, n| {
+        text(run(
+            &runner,
             Ask {
                 seed,
                 n,
                 ..counts.clone()
             },
-        );
-        answers.push(runner.wait(LONG).expect("an answer").went.expect("it runs"));
-    }
-    assert_eq!(answers[0], answers[1]);
-    assert!(
-        answers.iter().all(|x| x[0] == 1 && x[1] == 1),
-        "{answers:?}"
+        ))
+    };
+    let first = with(1, 1);
+    assert!(first.starts_with("1 1 0."), "{first}");
+    assert_eq!(with(1, 1), first);
+    // Another seed or loop has other chances, and two of the same loop differ.
+    let chances: Vec<String> = [first.clone(), with(2, 1), with(1, 2)]
+        .iter()
+        .flat_map(|x| x.split(' ').skip(2).map(String::from).collect::<Vec<_>>())
+        .collect();
+    let different: std::collections::HashSet<_> = chances.iter().collect();
+    assert_eq!(different.len(), 6, "{chances:?}");
+    // A new helper gives the same.
+    assert_eq!(
+        text(run(
+            &Runner::new(helper(), LONG),
+            Ask {
+                seed: 1,
+                n: 1,
+                ..counts.clone()
+            }
+        )),
+        first
     );
-    assert_ne!(answers[0][2], answers[2][2]);
-    assert_ne!(answers[0][2], answers[3][2]);
 }
 
+/// Every name there is, so that one added by a new version of the engine is looked at first.
 #[test]
-fn there_is_no_clock() {
+fn it_can_reach_nothing_else() {
     let runner = Runner::new(helper(), LONG);
-    let there = "return ['Date', 'performance', 'WeakRef', 'FinalizationRegistry', 'setTimeout', 'require', 'process', \
-                 'fetch', 'std', 'os'].filter(x => x in globalThis)";
-    assert_eq!(went(&runner, there), Ok(json!([])));
+    let names = text(went(
+        &runner,
+        "return Object.getOwnPropertyNames(globalThis).sort().join(' ')",
+    ));
+    assert_eq!(names, REACHES);
+    for attempt in [
+        "new Date()",
+        "Date.now()",
+        "performance.now()",
+        "require('fs')",
+        "fetch('http://localhost')",
+        "setTimeout(() => {}, 1)",
+        "import.meta.url",
+        "std.open('/etc/passwd')",
+    ] {
+        why(went(&runner, attempt));
+    }
+    // This one gives a promise, and nothing ever keeps it.
+    let imported =
+        "import('/etc/passwd').then(() => { throw 1 }, () => { throw 2 }); return 'nothing'";
+    assert_eq!(text(went(&runner, imported)), "nothing");
 }
+
+const REACHES: &str = "AggregateError Array ArrayBuffer AsyncDisposableStack Atomics BigInt BigInt64Array \
+    BigUint64Array Boolean DataView DisposableStack Error EvalError Float16Array Float32Array \
+    Float64Array Function Infinity Int16Array Int32Array Int8Array InternalError Iterator JSON \
+    Map Math NaN Number Object Promise Proxy RangeError ReferenceError Reflect RegExp Set \
+    SharedArrayBuffer String SuppressedError Symbol SyntaxError TypeError URIError Uint16Array \
+    Uint32Array Uint8Array Uint8ClampedArray WeakMap WeakSet decodeURI decodeURIComponent \
+    encodeURI encodeURIComponent escape eval globalThis isFinite isNaN loop parseFloat \
+    parseInt queueMicrotask undefined unescape";
