@@ -71,9 +71,11 @@ fn blocks(
 ) -> Vec<f32> {
     let def = find(id).unwrap();
     let mut runner = (def.one)(SampleRate(48_000.0));
-    let given: Vec<_> = (def.settings.iter())
-        .map(|s| Given::still(s.gets(Wide([s.start]))))
-        .collect();
+    let start = |s: &kit::describe::Setting| {
+        let set = def.test_with.iter().find(|set| set.0 == s.id);
+        Given::still(s.gets(Wide([set.map_or(s.start, |set| set.1())])))
+    };
+    let given: Vec<_> = def.settings.iter().map(start).collect();
     let mut values: Vec<_> = (def.list.iter().flat_map(|list| list.each))
         .map(|s| Cell::Number(s.start))
         .collect();
@@ -130,4 +132,34 @@ fn a_saw_outside_a_notes_box_carries_on_through_a_new_note() {
         })
     };
     assert!(saw(20) == saw(99));
+}
+
+#[test]
+fn a_stutter_keeps_to_the_beat_while_the_tempo_changes() {
+    // Steady, then slowing down for four seconds, then steady again. The sound says how many seconds have gone by.
+    let bpm = |b: usize| 140.0 - (b as f64 - 1000.0).clamp(0.0, 6000.0) / 100.0;
+    let mut beats = vec![]; // each sample's
+    let sound = blocks("stutter", 10_000, |b, io, _| {
+        let each = bpm(b) / 60.0 / 48_000.0;
+        let beat = beats.last().map_or(0.0, |last| last + each);
+        io.song = Clock { beat: [beat], each };
+        beats.extend((0..BLOCK).map(|i| beat + each * i as f64));
+        io.sound = std::array::from_fn(|i| Stereo::both(Wide([(b * BLOCK + i) as f32 / 48_000.0])));
+    });
+    let mut checked = 0;
+    for quarter in 1.. {
+        // Where a repeat is due, and 5 ms into it, once the step there is smoothed over.
+        let due = beats.partition_point(|beat| *beat < quarter as f64 / 4.0 - 1e-9);
+        let Some(heard) = sound.get(due + 240) else {
+            break;
+        };
+        let into = heard * 48_000.0;
+        assert!(
+            (into - 240.0).abs() < 1.1,
+            "at beat {} it's {into} samples into its slice",
+            quarter as f64 / 4.0
+        );
+        checked += 1;
+    }
+    assert!(checked > 40);
 }
