@@ -62,14 +62,15 @@ const agent = (page: Page, change: "land" | "wait" | "move") => page.evaluate((c
   change === "wait" ? { coming: [...s.coming, { id: "new", who: s.people[1]!, text: "Kick: swap", track: s.tracks[0]!.id, bar: 3 }] }
     : { coming: [], tracks: s.tracks.map((t, i) => (i ? t : { ...t, placed: change === "land" ? t.placed.slice(1) : t.placed.map((p) => ({ ...p, from: p.from + 4 })) })) }), change);
 
-test("no picture is out of date after a change while paused, whatever changed", { concurrency: 3 }, async (t) => {
+test("no picture is out of date after a change, whatever changed", { concurrency: 3 }, async (t) => {
   await Promise.all(["view=Song&examples&open=bass", "view=Song&examples&state=live&open=bass", "view=Clips&state=live&tab=notes", "view=Clips&tab=automation", "view=Sound&tab=fills", "view=Song&state=sevens&examples"].map((ask) => t.test(ask, async () => {
     const { page, faults } = await gallery.open(ask), song = ask.includes("Song"), ruler = page.locator(".ruler-strip");
-    await page.keyboard.press("Space");
     const wheel = (x: number, y: number, metaKey = false) => ruler.evaluate((e, w) => e.dispatchEvent(new WheelEvent("wheel", { ...w, bubbles: true, cancelable: true, clientX: e.getBoundingClientRect().left + 300 })), { deltaX: x, deltaY: y, metaKey });
     const seek = (beat: number) => page.evaluate((beat) => (window as unknown as { seek: (beat: number) => void }).seek(beat), beat);
     const changes: Record<string, () => Promise<unknown>> = {
-      "a jump": () => seek(40.5),
+      "a jump while it plays": () => seek(40.5),
+      "and as it plays on, before the next beat": () => seek(40.6), // nothing but the drawings hears of it
+      "paused": () => page.keyboard.press("Space"),
       "a jump within one beat": () => seek(40.7),
       ...(song && {
         "a click on the ruler": () => ruler.click({ position: { x: 200, y: 10 } }),
@@ -85,9 +86,15 @@ test("no picture is out of date after a change while paused, whatever changed", 
       "and removes one": () => agent(page, "land"),
       "something of a drawing's own": () => page.evaluate(() => { Object.assign(window, { nudged: 9 }); }),
       "another size": () => page.setViewportSize({ width: 1200, height: 800 }),
-      "a font that comes late": () => page.evaluate(() => { document.fonts.dispatchEvent(new Event("loadingdone")); }),
-      "hidden": () => page.addStyleTag({ content: ".view { display: none !important; }" }),
-      "and back": () => page.locator("style").last().evaluate((e) => e.remove()),
+      "a font that comes late, here one with empty letters": () => page.evaluate(() => {
+        CanvasRenderingContext2D.prototype.fillText = () => {};
+        document.fonts.dispatchEvent(new Event("loadingdone"));
+      }),
+      "hidden, and back": async () => {
+        const style = await page.addStyleTag({ content: ".view { display: none !important; }" });
+        await frames(page);
+        await style.evaluate((e) => (e as Element).remove());
+      },
     };
     assert.deepEqual(await stuck(page), [], "at first");
     for (const [name, change] of Object.entries(changes)) {
