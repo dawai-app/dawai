@@ -1,0 +1,26 @@
+# Starts only when a branch named trial/... is pushed. To stop a run, push a commit to the same branch whose message
+# begins with "Stop": the run before it is cancelled, and this one does nothing.
+name: trial
+on:
+  push:
+    branches: ["trial/**"]
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  key:
+    if: ${{ !startsWith(github.event.head_commit.message, 'Stop') }}
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 2
+    steps:
+      - run: |
+          nproc
+          free -m
+          df -h /
+          uname -a
+          python3 --version
+          node --version || true
+          cargo --version || true
+          docker --version || true
