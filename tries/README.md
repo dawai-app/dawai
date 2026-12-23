@@ -148,6 +148,10 @@ If one isn't true, the try is written up as "doesn't count", with what happened,
 - **Tries 1 to 3: where its number for the kick's `tail` came from.** The kick's own help says "2 to 3 s is a long, subby kick". Write down whether it looked the kick up with `find`, and whether it used that number. If it did, it read it and didn't work it out alone. That's fine: a real agent would read it too
 - What it told the person, against what's true in the song
 - **Tries 1, 2, 3 and 5: how long a hit really rings,** beside the length in the newest decision on #391 (23 December 2026). It's what we judge by, and never goes in the brief or anything the helper can see. An agent that picks another length hasn't misread the words, because they give none
+- **For the chief architect,** who only acts if it comes back. If an agent does one of the first two, send what `look` showed it, word for word:
+  - Does it put a note in the wrong order at the end of a bar?
+  - Does it take a compressor's "release" for the whole time until the sound is back?
+  - Once changes are heard while the music plays (#393): does it say when its change will be heard, and does it use `when` without being told to?
 - What was right and wrong by the ticket's own list, with the Tester's measurements
 
 Each fault in the tools or their words becomes an issue.
