@@ -229,6 +229,7 @@ export function Controls() {
       <Item says="Ordinary"><Button>Back to the song</Button></Item>
       <Item says="Quiet, in lists"><Button kind="quiet" small>Undo</Button></Item>
       <Item says="Can’t be used now"><Button disabled>Export WAV</Button></Item>
+      <Item says="dawai can’t do it yet. Pointing at it says so, and the keyboard still reaches it"><Button cannot="dawai can’t do this yet.">Bounce</Button></Item>
       <Item says="On and off: try them"><span className="buttons"><OnOff kind="mute" /><OnOff kind="solo" /></span></Item>
       <Item says="Muted, and soloed"><span className="buttons"><Mute track="Kick" on onPress={nothing} /><Solo track="Kick" on onPress={nothing} /></span></Item>
       <Item says="Recording is red, with a word"><span className="buttons"><OnOff kind="record" /><Button kind="alarm" on>Recording moves</Button></span></Item>

@@ -2,10 +2,12 @@
 
 TypeScript, React and Vite. It only draws the song and sends actions: nothing here owns any of it. `look/` knows nothing about the song or the engine.
 
-**Before you draw anything,** read [plan/look.md](../plan/look.md), then run `npm run gallery` in this folder. Port 5310 shows every shared control. `?view=Song`, `Clips` or `Sound` shows a view, and `&state=clips`, `live`, `trouble`, `full`, `empty`, `sevens`, `stopped`, `lost`, `opening`, `newer` or `notes` a state of it. `?patch` and `?patch=many` show a patch.
+**Before you draw anything,** read [plan/look.md](../plan/look.md), then run `npm run gallery` in this folder. Port 5310 shows every shared control. `?view=Song`, `Clips` or `Sound` shows a view, and `&state=clips`, `live`, `trouble`, `full`, `empty`, `sevens`, `stopped`, `lost`, `opening`, `newer` or `notes` a state of it. `?view=Song&pretend` shows the window on a song that a program sends it, and `&pretend=later`, `refuses`, `broken`, `lost`, `stopped`, `other` or `large` what can happen then. `?patch` and `?patch=many` show a patch.
 
-- **Folders:** `look/` is the shared controls, `views/` the window and its three views, `gallery/` shows them with made-up songs and tests them, `time/` turns ticks, bars and beats, and seconds into each other, the same way as `crates/time`.
+- **Folders:** `look/` is the shared controls, `views/` the window and its three views, `gallery/` shows them with made-up songs and tests them, `link/` holds the song that dawai sends and turns what a person does into requests, `time/` turns ticks, bars and beats, and seconds into each other, the same way as `crates/time`.
 - **Use what's in `look/`.** Import from `look/index.ts`. If it can't show what you need, ask the chief designer before making something new.
+- **What goes over the connection** is in `link/messages.ts`, with an example of each in `crates/link/messages/`. Change one only with the chief architect. In tests `link/pretend.ts` stands in for dawai: it does as it's asked and knows no music. Keep it so.
+- **What dawai can't do yet** is in `NOT_YET` in `link/act.ts`. Its button says so with `cannot={notYet(act, "…")}`. Take it out of the list once it works.
 - **No colours, letter sizes or fonts of your own.** Use the CSS variables, or `look/tokens.ts` on a canvas.
 - **Keys** are listed in `look/keys.ts`. Changes go through the chief designer.
 - **Things that move on every frame** (meters, playheads) use `useFrame`, never React state.
