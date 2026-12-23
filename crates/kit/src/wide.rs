@@ -119,6 +119,11 @@ impl<const V: usize> Wide<V> {
         (self * (std::f32::consts::LOG2_10 / 20.0)).pow2()
     }
 
+    /// A pitch in semitones as how many times a second it turns. 69 is 440 Hz.
+    pub fn to_hz(self) -> Self {
+        ((self - 69.0) / 12.0).pow2() * 440.0
+    }
+
     /// 2 to this power. Within 0.01 cents as a pitch, and quick for eight voices at once.
     pub fn pow2(self) -> Self {
         self.map(|x| {

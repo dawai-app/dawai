@@ -63,6 +63,48 @@ pub struct Heard {
     pub all_shown: Vec<[f32; SHOWS]>,
     /// The first sample of the block in which it said it had nothing left to play.
     pub finished: Option<usize>,
+    /// The beat it started from, and how many beats a sample lasts.
+    from: f64,
+    each: f64,
+    /// Samples in a second.
+    rate: f64,
+}
+
+impl Heard {
+    /// The left side between two beats of the song.
+    #[track_caller]
+    fn part(&self, from: f64, to: f64) -> &[f32] {
+        let sample = |beat: f64| ((beat - self.from) / self.each).round().max(0.0) as usize;
+        let part = sample(from)..sample(to).min(self.sound.len());
+        assert!(
+            part.len() > 1,
+            "nothing was played from beat {from} to {to}"
+        );
+        &self.sound[part]
+    }
+
+    /// How loud the left side is between two beats, as the ear adds it up: a steady level is itself, and a full tone 0.707.
+    #[track_caller]
+    pub fn loud(&self, from: f64, to: f64) -> f32 {
+        let part = self.part(from, to);
+        (part.iter().map(|x| x * x).sum::<f32>() / part.len() as f32).sqrt()
+    }
+
+    /// The pitch of the left side between two beats, from how often it rises through 0. Only for a sound that does so once
+    /// in each cycle.
+    #[track_caller]
+    pub fn hz(&self, from: f64, to: f64) -> f32 {
+        let part = self.part(from, to);
+        // Where between two samples it crosses, so that a short stretch is enough.
+        let rises: Vec<_> = (1..part.len())
+            .filter(|i| part[i - 1] < 0.0 && part[*i] >= 0.0)
+            .map(|i| i as f64 - (part[i] / (part[i] - part[i - 1])) as f64)
+            .collect();
+        let [first, .., last] = rises[..] else {
+            panic!("there's no tone from beat {from} to {to}")
+        };
+        (self.rate * (rises.len() - 1) as f64 / (last - first)) as f32
+    }
 }
 
 /// Within 0.01 of each other.
