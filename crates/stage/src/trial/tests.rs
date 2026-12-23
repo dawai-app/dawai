@@ -12,7 +12,7 @@ use std::collections::BTreeMap;
 use time::{BarBeat, Line, Ticks};
 
 /// As the chief architect settled it, and a note that's cut ahead of the playhead goes on.
-const SETTLED: Odd = Odd {
+pub const SETTLED: Odd = Odd {
     partway: false,
     carry: true,
     clip_as_it_is_now: false,
@@ -92,8 +92,8 @@ fn note_in(song: &mut Song, clip: Id, dice: &mut Dice, long: i64) -> Step {
     Step::make(song.new_id(Kind::Note), fields)
 }
 
-fn random_song(dice: &mut Dice) -> Song {
-    let mut song = Song::new(nodes::all_nodes());
+pub fn random_song(dice: &mut Dice) -> Song {
+    let mut song = Song::new(translator::nodes());
     let rows: Vec<Id> = (0..3).map(|_| song.new_id(Kind::Row)).collect();
     let row = |(n, id): (usize, &Id)| {
         Step::make(*id, [("name", "Row".into()), ("order", (n as f64).into())])
@@ -360,8 +360,21 @@ fn keep_once(jam: &mut Jam, dice: &mut Dice, odd: Odd, counts: &mut Counts) -> R
 
     let (a, b) = answer.heard;
     let add = answer.at - a;
+    // The real engine plays the song that was kept. That has to be what the judge says of it.
+    let real = super::real::notes(
+        &after,
+        &Default::default(),
+        (answer.at, None),
+        answer.until - answer.at,
+    );
     for (track, _) in before.of(Kind::Track) {
         let plays = play_back(&after, track, (answer.at, answer.until), odd.carry);
+        if moved(&real[&track].0, answer.at) != plays {
+            return Err(format!(
+                "{track}: the engine plays {:?}, and the judge {plays:?}",
+                real[&track].0
+            ));
+        }
         let sounded = jam.judge.part(track, a, b);
         let over = answer.over.get(&track).cloned().unwrap_or_default();
         for (x, y) in &over {
@@ -519,7 +532,7 @@ struct Small {
 
 /// One track: a long clip on the timeline with held notes, and a grid clip of two bars.
 fn small() -> Small {
-    let mut song = Song::new(nodes::all_nodes());
+    let mut song = Song::new(translator::nodes());
     let (track, mut steps) = song.new_track("Bass", 1, 1.0);
     let [row, clip, placed] = [Kind::Row, Kind::Clip, Kind::Clip].map(|kind| song.new_id(kind));
     let named = [("name", "Row".into()), ("order", 1.0.into())];
@@ -887,7 +900,7 @@ fn how_long_the_longest_takes() {
     use std::time::Instant;
     for busy in [false, true] {
         for edits in [0, 2_000] {
-            let mut song = Song::new(nodes::all_nodes());
+            let mut song = Song::new(translator::nodes());
             let row = song.new_id(Kind::Row);
             let named = [("name", "Row".into()), ("order", 1.0.into())];
             let mut steps = vec![Step::make(row, named)];

@@ -222,7 +222,8 @@ impl Walk {
             Plays::Nothing => push(from, to, first, None, false),
             Plays::Clip(clip, began) => {
                 let there = self.state.sound.get(clip).and_then(|r| {
-                    let mine = r.get("row").is_some() && r.owner() == Some(track);
+                    // As the translator does: it plays for as long as it's on this track.
+                    let mine = r.owner() == Some(track);
                     mine.then_some((ticks(r, "loop")?, ticks(r, "from")?))
                 });
                 let source = there.map(|(long, into)| self.source(track, clip, began - into, long));
@@ -432,7 +433,7 @@ pub fn heard(spans: &[Span], partway: bool, carry: bool) -> (Vec<Heard>, Vec<i64
                         break;
                     }
                     let end = zero + (n.at + n.len).min(s.long);
-                    if end > span.to {
+                    if end >= span.to {
                         on.push(((start, n.pitch), all.len()));
                     }
                     all.push(Heard {
@@ -446,7 +447,8 @@ pub fn heard(spans: &[Span], partway: bool, carry: bool) -> (Vec<Heard>, Vec<i64
                 zero += s.long;
             }
         }
-        on.retain(|(_, n)| all[*n].end > span.to);
+        // One that ends right here goes on if it turns out to be longer from here on.
+        on.retain(|(_, n)| all[*n].end >= span.to);
     }
     let last = spans.last().map_or(0, |s| s.to);
     for (_, n) in on {

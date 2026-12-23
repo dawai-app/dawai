@@ -5,3 +5,10 @@ edition.workspace = true
 [dependencies]
 song = { path = "../song" }
 time = { path = "../time" }
+
+# TRIAL (never into main): the real engine, to compare with.
+[dev-dependencies]
+engine = { path = "../engine" }
+kit = { path = "../kit" }
+nodes = { path = "../nodes" }
+translator = { path = "../translator" }

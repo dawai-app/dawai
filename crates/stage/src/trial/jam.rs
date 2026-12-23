@@ -10,9 +10,6 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 use time::Ticks;
 
-#[path = "../../../song/tests/common/mod.rs"]
-pub mod nodes;
-
 pub const RATE: f64 = 48_000.0;
 
 pub fn by(who: &str) -> By {
@@ -314,7 +311,7 @@ fn playing(
         Plays::Nothing => None,
         Plays::Clip(clip, began) => {
             let record = sound.get(*clip)?;
-            if record.get("row").is_none() || record.owner() != Some(track) {
+            if record.owner() != Some(track) {
                 return None;
             }
             Some((

@@ -185,6 +185,61 @@ impl Score {
     }
 }
 
+/// TRIAL (never into main): one note the engine begins, by the running clock.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TrialNote {
+    pub key: u8,
+    pub velocity: u8,
+    pub written: i64,
+    pub from: i64,
+    pub ends: i64,
+    /// How many samples have been played when it begins.
+    pub sample: i64,
+}
+
+/// TRIAL: every note the engine begins in so many ticks, block by block, found as [`Score::block`] finds them.
+pub fn trial_notes(
+    patterns: Vec<Pattern>,
+    time: &TimeMap,
+    start: crate::Start,
+    rate: f64,
+    ticks: i64,
+) -> Result<Vec<TrialNote>, String> {
+    let score = Score::new(patterns)?;
+    let course = crate::place::Course::new(start, time, rate)?;
+    let mut all: Vec<TrialNote> = vec![];
+    let (mut played, mut past) = (0, 0);
+    while past < ticks {
+        let place = course.block(played, time);
+        for (i, s) in place.stretches().iter().enumerate() {
+            if s.jumped_from.is_some() {
+                let at = s.ticks.0.0 + s.running;
+                all.iter_mut()
+                    .for_each(|note| note.ends = note.ends.min(at));
+            }
+            let mut begins = |note: Played| {
+                let begins = note.in_block(s, time, rate);
+                all.push(TrialNote {
+                    key: note.note.key,
+                    velocity: note.note.velocity,
+                    written: note.written.0 + s.running,
+                    from: note.from.0 + s.running,
+                    ends: note.ends.0 + s.running,
+                    sample: played + begins.sample as i64,
+                });
+            };
+            let afresh = s.jumped_from.is_some() || (i == 0 && place.starts.is_some());
+            if afresh {
+                score.sounding(s.ticks.0, &mut begins);
+            }
+            score.begin(s.ticks, afresh, &mut begins);
+            past = s.ticks.1.0 + s.running;
+        }
+        played += kit::BLOCK as i64;
+    }
+    Ok(all)
+}
+
 /// A note in one time round, by the song's ticks.
 struct Played {
     note: Note,
