@@ -278,6 +278,26 @@ fn what_someone_else_changed_is_refused_until_it_has_been_seen() {
     assert!(says.contains("is 2000 Hz. It was 400 Hz"), "{says}");
 }
 
+/// Names and bars are kept from step to step for as long as they stay the same.
+#[test]
+fn a_step_finds_names_and_bars_as_the_step_before_it_left_them() {
+    let mut desk = desk();
+    let says = desk.does(json!([
+        {"set": {"bass/filter.cutoff": "500 Hz"}},
+        {"set": {"bass.name": "Low"}},
+        {"set": {"low/filter.cutoff": "600 Hz"}},
+        {"add": "clip", "to": "low", "name": "First", "at": "101|1", "for": "1 bar"},
+        {"set": {"low/first.name": "Second", "song.signature": "3/4"}},
+        {"set": {"low/second.at": "201|1"}}
+    ]));
+    assert!(says.contains("Low/Filter.cutoff is 600 Hz"), "{says}");
+    let records = desk.song.made.song().records();
+    let mut clips = records.of(Kind::Clip);
+    let second = clips.find(|(id, _)| records.name(*id) == Some("Second"));
+    // 200 bars of three beats.
+    assert_eq!(second.unwrap().1.get("at"), Some(&quarters(600.0)));
+}
+
 #[test]
 fn two_agents_on_different_things_are_not_in_each_others_way() {
     let mut desk = desk();
