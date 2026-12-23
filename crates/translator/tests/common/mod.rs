@@ -44,7 +44,10 @@ impl Desk {
     /// Does it, and tells the translator.
     #[track_caller]
     pub fn edit(&mut self, steps: Vec<Step>) -> u64 {
-        let change = self.song.edit(steps, by()).unwrap_or_else(|no| panic!("{no}"));
+        let change = self
+            .song
+            .edit(steps, by())
+            .unwrap_or_else(|no| panic!("{no}"));
         let change = change.expect("it changes something");
         self.tell(change);
         change
@@ -52,7 +55,10 @@ impl Desk {
 
     #[track_caller]
     pub fn undo(&mut self, change: u64) -> u64 {
-        let undo = self.song.undo(change, by()).unwrap_or_else(|no| panic!("{no}"));
+        let undo = self
+            .song
+            .undo(change, by())
+            .unwrap_or_else(|no| panic!("{no}"));
         self.tell(undo);
         undo
     }
@@ -85,9 +91,16 @@ impl Desk {
     #[track_caller]
     pub fn node(&mut self, holder: Id, is: &str, set: Fields) -> Id {
         let id = self.song.new_id(Kind::Node);
-        let own = [("in", holder.into()), ("is", is.into()), ("name", is.into()), ("on", true.into())];
+        let own = [
+            ("in", holder.into()),
+            ("is", is.into()),
+            ("name", is.into()),
+            ("on", true.into()),
+        ];
         let own = own.map(|(name, value): (&str, Value)| (name.to_string(), value));
-        let set = set.iter().map(|(name, x)| (format!("set.{name}"), x.clone()));
+        let set = set
+            .iter()
+            .map(|(name, x)| (format!("set.{name}"), x.clone()));
         self.edit(vec![Step::make(id, own.into_iter().chain(set))]);
         id
     }
@@ -98,8 +111,13 @@ impl Desk {
         let own = [("in", of.into()), ("list", list.into())];
         let own = own.map(|(name, value): (&str, Value)| (name.to_string(), value));
         let order = order.map(|order| ("order".to_string(), order.into()));
-        let set = set.iter().map(|(name, x)| (format!("set.{name}"), x.clone()));
-        self.edit(vec![Step::make(id, own.into_iter().chain(order).chain(set))]);
+        let set = set
+            .iter()
+            .map(|(name, x)| (format!("set.{name}"), x.clone()));
+        self.edit(vec![Step::make(
+            id,
+            own.into_iter().chain(order).chain(set),
+        )]);
         id
     }
 
@@ -217,7 +235,10 @@ impl Desk {
         let records = self.song.records();
         let mut nodes = records.naming_of(Id::MAIN, Kind::Node);
         let limiter = nodes.find(|id| self.is(*id) == "limiter").unwrap();
-        let ends = [self.own(Id::MAIN, Part::Level), self.own(Id::MAIN, Part::Out)];
+        let ends = [
+            self.own(Id::MAIN, Part::Level),
+            self.own(Id::MAIN, Part::Out),
+        ];
         drop(nodes);
         self.edit(vec![Step::Remove(limiter)]);
         self.cable(ends[0], ends[1]);
@@ -244,7 +265,9 @@ impl Desk {
 pub fn hear(plan: Plan, start: Start, samples: usize) -> Vec<[f32; 2]> {
     let mut sound = Vec::with_capacity(samples);
     let ready = Ready::new(plan, RATE).unwrap_or_else(|no| panic!("{no}"));
-    let failed = render(ready, start, samples, |piece| sound.extend_from_slice(piece));
+    let failed = render(ready, start, samples, |piece| {
+        sound.extend_from_slice(piece)
+    });
     assert_eq!(failed.unwrap(), []);
     sound
 }
@@ -252,13 +275,18 @@ pub fn hear(plan: Plan, start: Start, samples: usize) -> Vec<[f32; 2]> {
 /// Every node of a plan, those in boxes too.
 pub fn all_nodes(plan: &Plan) -> Vec<&plan::Node> {
     let nodes = plan.tracks.iter().flat_map(|track| &track.nodes);
-    nodes.flat_map(|node| [node].into_iter().chain(&node.holds)).collect()
+    nodes
+        .flat_map(|node| [node].into_iter().chain(&node.holds))
+        .collect()
 }
 
 pub fn node(plan: &Plan, id: Id) -> &plan::Node {
     let id = translator::node_id(id);
     let nodes = all_nodes(plan);
-    nodes.into_iter().find(|node| node.id == id).expect("it's in the plan")
+    nodes
+        .into_iter()
+        .find(|node| node.id == id)
+        .expect("it's in the plan")
 }
 
 /// Everything in a plan, in words, so that two can be compared.
@@ -306,6 +334,35 @@ fn tell(node: &plan::Node, all: &mut String) {
 fn recording(audio: Option<&kit::Audio>) -> String {
     audio.map_or("nothing".into(), |a| {
         let ends = (a.sound.first(), a.sound.last());
-        format!("{} {} {:?} {:?} {} {ends:?}", a.rate, a.root, a.beats, a.loops, a.sound.len())
+        format!(
+            "{} {} {:?} {:?} {} {ends:?}",
+            a.rate,
+            a.root,
+            a.beats,
+            a.loops,
+            a.sound.len()
+        )
     })
+}
+
+pub fn setting<'a>(plan: &'a Plan, id: Id, setting: &str) -> Option<&'a Set> {
+    let all = &node(plan, id).set;
+    let mut found = all.iter().filter(|(name, _)| *name == setting);
+    found.next().map(|(_, set)| set)
+}
+
+#[track_caller]
+pub fn still(plan: &Plan, id: Id, name: &str) -> f32 {
+    let Some(Set::Still(x)) = setting(plan, id, name) else {
+        panic!("{name} isn't still");
+    };
+    *x
+}
+
+#[track_caller]
+pub fn curve<'a>(plan: &'a Plan, id: Id, name: &str) -> &'a engine::Curve {
+    let Some(Set::Curve(curve)) = setting(plan, id, name) else {
+        panic!("{name} has no curve");
+    };
+    curve
 }
