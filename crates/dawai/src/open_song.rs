@@ -3,6 +3,7 @@
 //! any of them.
 use crate::Render;
 use engine::{Player, Ready, Remote, Start, Why};
+use link::Someone;
 use song::{By, Fact, Id, Kind, Song, Step, Value};
 use stage::{Ask, Asked, Cancelled, Landed, Refused, Stage};
 use time::{BarBeat, Ticks, TimeMap};
@@ -10,6 +11,9 @@ use translator::{Playing, Recordings, Translator, song_id};
 
 #[cfg(test)]
 mod tests;
+
+/// The id of the person at this Mac.
+pub const YOU: &str = "p1";
 
 /// Samples a second, until a sound device says otherwise.
 pub const RATE: u32 = 48_000;
@@ -37,6 +41,7 @@ pub struct OpenSong {
     /// Something landed since it started playing, and what plays was made before that.
     unheard: bool,
     heard: Option<Heard>,
+    people: Vec<Someone>,
 }
 
 /// What's playing, or still ringing after a pause, and what of the song it was made from.
@@ -95,6 +100,21 @@ impl OpenSong {
             turn: 1,
             unheard: false,
             heard: None,
+            // Until people are kept with the song (#60), it starts with one: whoever is at this Mac.
+            people: vec![Someone {
+                id: YOU.into(),
+                name: "You".into(),
+                is_person: true,
+            }],
+        }
+    }
+
+    /// Someone works on it from now on, such as an agent that makes its first call. With an id that's there already, it
+    /// only gives them this name.
+    pub fn joins(&mut self, who: Someone) {
+        match self.people.iter_mut().find(|one| one.id == who.id) {
+            Some(one) => *one = who,
+            None => self.people.push(who),
         }
     }
 
@@ -364,6 +384,10 @@ impl link::Dawai for OpenSong {
             running: self.stage.now().running,
             unheard: self.unheard,
         }
+    }
+
+    fn people(&self) -> &[Someone] {
+        &self.people
     }
 }
 

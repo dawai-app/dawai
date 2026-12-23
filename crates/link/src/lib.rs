@@ -36,4 +36,6 @@ pub trait Dawai {
     fn pause(&mut self) -> Result<(), String>;
     fn jump(&mut self, to: Ticks) -> Result<(), String>;
     fn playback(&self) -> Playback;
+    /// Who works on the song, now or before. Windows are told when anyone joins.
+    fn people(&self) -> &[Someone];
 }

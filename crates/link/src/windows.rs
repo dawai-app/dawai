@@ -6,7 +6,7 @@
 use crate::line::Text;
 use crate::messages::{self, Answer, Now};
 use crate::steps::{self, MadeUp};
-use crate::{Dawai, Heard, Line, Someone};
+use crate::{Dawai, Heard, Line};
 use serde_json::{Map, Value as Json};
 use song::{By, Who};
 use stage::Ask;
@@ -38,7 +38,6 @@ pub struct Playback {
 pub struct Windows {
     /// New each time dawai starts.
     run: String,
-    people: Vec<Someone>,
     /// Who the edits of these windows are by.
     you: Who,
     nodes: Arc<Vec<u8>>,
@@ -73,12 +72,11 @@ impl Window {
 }
 
 impl Windows {
-    /// `people` has the person at this Mac first. `nodes` is from [`node_list`](crate::node_list).
-    pub fn new(run: String, people: Vec<Someone>, nodes: Vec<u8>) -> Windows {
+    /// `you` is the id of the person at this Mac. `nodes` is from [`node_list`](crate::node_list).
+    pub fn new(run: String, you: &str, nodes: Vec<u8>) -> Windows {
         Windows {
             run,
-            you: Who::new(&people[0].id),
-            people,
+            you: Who::new(you),
             nodes: Arc::new(nodes),
             number: 0,
             playback: Playback::default(),
@@ -208,13 +206,11 @@ impl Windows {
         let playback = dawai.playback();
         let has_changed = stage.song().since(self.number).next().is_some();
         let mut now = Now {
+            people: messages::people(dawai.people()),
             waiting: messages::waiting(&stage.waiting()),
             ..self.now.clone()
         };
-        if self.now == Now::default() {
-            now.people = messages::people(&self.people);
-            now.saving = messages::saving();
-        }
+        now.saving = messages::saving();
         if has_changed || now.next.is_null() {
             now.next = messages::next(stage.song().next_undo(&self.you));
         }

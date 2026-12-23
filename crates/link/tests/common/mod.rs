@@ -22,6 +22,15 @@ pub const FAULT: (&str, &str) = ("it has stopped", "Open it again");
 pub struct Program {
     pub stage: Stage,
     playback: Playback,
+    pub people: Vec<Someone>,
+}
+
+pub fn someone(id: &str, name: &str, is_person: bool) -> Someone {
+    Someone {
+        id: id.into(),
+        name: name.into(),
+        is_person,
+    }
 }
 
 impl Dawai for Program {
@@ -69,6 +78,9 @@ impl Dawai for Program {
             ..self.playback
         }
     }
+    fn people(&self) -> &[Someone] {
+        &self.people
+    }
 }
 
 type Job = Box<dyn FnOnce(&mut Program) + Send>;
@@ -92,18 +104,13 @@ impl Desk {
 
     pub fn with(song: Song) -> Desk {
         let (work, asked) = channel();
-        let people = [("p1", "Anna", true), ("a2", "Moss", false)];
-        let people = people.map(|(id, name, is_person)| Someone {
-            id: id.into(),
-            name: name.into(),
-            is_person,
-        });
         thread::spawn(move || {
             let nodes = link::node_list(song.records().nodes());
-            let mut windows = Windows::new("run 1".into(), people.into(), nodes);
+            let mut windows = Windows::new("run 1".into(), "p1", nodes);
             let mut program = Program {
                 stage: Stage::new(song, 48_000.0),
                 playback: Playback::default(),
+                people: vec![someone("p1", "Anna", true)],
             };
             let mut is_right = true;
             for work in asked {

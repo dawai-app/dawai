@@ -214,3 +214,15 @@ fn one_that_falls_too_far_behind_gets_the_whole_song_again() {
     let ask = slow.asks(adds(8));
     assert_eq!(slow.until(ask).last().unwrap()["answer"]["ask"], ask);
 }
+
+#[test]
+fn everyone_hears_who_joins() {
+    let desk = Desk::new();
+    let mut window = desk.window();
+    let whole = window.greet(SECRET, None).1;
+    assert_eq!(whole["people"].as_array().unwrap().len(), 1);
+    desk.does(|dawai| dawai.people.push(common::someone("a2", "Moss", false)));
+    let people = window.hears("people");
+    let moss = json!({"id": "a2", "name": "Moss", "person": false});
+    assert_eq!(people["people"][1], moss);
+}
