@@ -9,7 +9,8 @@ pub struct Person {
     pub name: String,
     /// The names they had before, oldest first. An agent's go on working.
     pub before: Vec<String>,
-    /// The oldest change an agent hasn't seen, or the number the next one gets if it has seen them all. 0 for a person.
+    /// The oldest change an agent hasn't seen, or the number the next one gets if it has seen them all. 0 if that isn't known,
+    /// and for a person.
     pub not_seen: u64,
 }
 
@@ -22,12 +23,12 @@ pub struct Person {
 /// let mut people = People::default();
 /// people.person(&Who::new("p1"), "Anna")?;
 /// let juniper = Who::new("a1");
-/// people.agent(&juniper, "Juniper", 415)?;
+/// people.agent(&juniper, "Juniper")?;
 ///
 /// // It asks for another name, and the old one goes on working.
 /// people.rename_agent(&juniper, "Bassist")?;
 /// assert_eq!(people.agent_called("Juniper").unwrap().name, "Bassist");
-/// assert!(people.agent(&Who::new("a2"), "Juniper", 420).is_err());
+/// assert!(people.agent(&Who::new("a2"), "Juniper").is_err());
 /// # Ok::<(), String>(())
 /// ```
 #[derive(Clone, Debug, Default)]
@@ -77,19 +78,19 @@ impl People {
         if !who.is_person() {
             return Err(format!("{who} isn't a person's id"));
         }
-        self.put(who, name, 0);
+        self.put(who, name);
         Ok(())
     }
 
-    /// Puts an agent in. `next` is the number the next change gets, so everything before its first look counts as seen.
-    /// One that's already there keeps what it has seen, and gets this name. Refused, with the reason, if someone else
+    /// Puts an agent in. What it has seen isn't known until [`People::has_seen`] says so. One that's already there keeps what
+    /// it has seen, and gets this name. Refused, with the reason, if someone else
     /// has it.
-    pub fn agent(&mut self, who: &Who, name: &str, next: u64) -> Result<(), String> {
+    pub fn agent(&mut self, who: &Who, name: &str) -> Result<(), String> {
         if !who.is_agent() {
             return Err(format!("{who} isn't an agent's id"));
         }
         self.is_free(who, name)?;
-        self.put(who, name, next);
+        self.put(who, name);
         Ok(())
     }
 
@@ -99,7 +100,7 @@ impl People {
         if !who.is_agent() || self.get(who).is_none() {
             return Err(format!("there's no agent {who} in this song"));
         }
-        self.put(who, name, 0);
+        self.put(who, name);
         Ok(())
     }
 
@@ -127,7 +128,7 @@ impl People {
     }
 
     /// Someone who's there keeps what they have seen.
-    fn put(&mut self, who: &Who, name: &str, not_seen: u64) {
+    fn put(&mut self, who: &Who, name: &str) {
         let name = name.to_string();
         match self.all.iter_mut().find(|person| person.who == *who) {
             Some(person) if person.name == name => return,
@@ -144,7 +145,7 @@ impl People {
                 who: who.clone(),
                 name,
                 before: vec![],
-                not_seen,
+                not_seen: 0,
             }),
         }
         self.edition += 1;
@@ -173,10 +174,10 @@ impl People {
     }
 
     /// Whoever changed the song and isn't here gets their id for a name, until they come back. What an agent had seen
-    /// isn't known either, so nothing from this number on counts as seen.
-    pub(crate) fn add_unknown(&mut self, who: &Who, not_seen: u64) {
+    /// isn't known either.
+    pub(crate) fn add_unknown(&mut self, who: &Who) {
         if self.get(who).is_none() {
-            self.put(who, who.id(), if who.is_person() { 0 } else { not_seen });
+            self.put(who, who.id());
         }
     }
 }
@@ -193,14 +194,14 @@ mod tests {
     fn old_names_go_on_working_and_nobody_else_takes_them() {
         let mut people = People::default();
         let [one, two] = ["a1", "a2"].map(Who::new);
-        people.agent(&one, "Juniper", 1).unwrap();
-        people.agent(&two, "Moss", 1).unwrap();
+        people.agent(&one, "Juniper").unwrap();
+        people.agent(&two, "Moss").unwrap();
         people.rename_agent(&one, "Bassist").unwrap();
         for name in ["Juniper", "Bassist"] {
             assert_eq!(named(&people, name), Some("a1"));
             people.rename_agent(&two, name).unwrap_err();
-            people.agent(&two, name, 9).unwrap_err();
-            people.agent(&Who::new("a3"), name, 9).unwrap_err();
+            people.agent(&two, name).unwrap_err();
+            people.agent(&Who::new("a3"), name).unwrap_err();
         }
         assert_eq!(people.get(&two).unwrap().name, "Moss");
         // Back to an old one, which it then only has once.
@@ -215,13 +216,13 @@ mod tests {
         let mut people = People::default();
         let (anna, one) = (Who::new("p1"), Who::new("a1"));
         people.person(&anna, "Anna").unwrap();
-        people.agent(&one, "Anna", 1).unwrap_err();
+        people.agent(&one, "Anna").unwrap_err();
         assert_eq!(named(&people, "Anna"), None);
         // But a person brings theirs along, and the agent keeps its own.
-        people.agent(&one, "Juniper", 1).unwrap();
+        people.agent(&one, "Juniper").unwrap();
         people.person(&anna, "Juniper").unwrap();
         people.person(&one, "Juniper").unwrap_err();
-        people.agent(&anna, "Fern", 1).unwrap_err();
+        people.agent(&anna, "Fern").unwrap_err();
         assert_eq!(named(&people, "Juniper"), Some("a1"));
         assert_eq!(people.get(&anna).unwrap().before, ["Anna"]);
         people.rename_agent(&anna, "Fern").unwrap_err();
@@ -232,13 +233,13 @@ mod tests {
         let mut people = People::default();
         let one = Who::new("a1");
         let seen = |people: &People| people.get(&Who::new("a1")).unwrap().not_seen;
-        people.agent(&one, "Juniper", 5).unwrap();
-        for (before, not_seen) in [(3, 5), (9, 9), (7, 9)] {
+        people.agent(&one, "Juniper").unwrap();
+        for (before, not_seen) in [(5, 5), (3, 5), (9, 9), (7, 9)] {
             people.has_seen(&one, before);
             assert_eq!(seen(&people), not_seen);
         }
         // Coming back isn't a first look.
-        people.agent(&one, "Juniper", 50).unwrap();
+        people.agent(&one, "Juniper").unwrap();
         assert_eq!(seen(&people), 9);
     }
 
@@ -247,14 +248,14 @@ mod tests {
     fn it_says_what_cant_wait() {
         let mut people = People::default();
         let one = Who::new("a1");
-        people.agent(&one, "Juniper", 5).unwrap();
+        people.agent(&one, "Juniper").unwrap();
         let first = people.edition();
         assert!(people.is_urgent_after(0));
         people.has_seen(&one, 6);
         assert!(people.edition() > first && !people.is_urgent_after(first));
         let second = people.edition();
         people.has_seen(&one, 6);
-        people.agent(&one, "Juniper", 7).unwrap();
+        people.agent(&one, "Juniper").unwrap();
         assert_eq!(people.edition(), second);
         people.rename_agent(&one, "Moss").unwrap();
         assert!(people.is_urgent_after(second));

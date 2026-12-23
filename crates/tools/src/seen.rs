@@ -62,9 +62,9 @@ impl Seen {
         self.say_forgotten = false;
     }
 
-    /// The number to keep. After [`Seen::forgotten`] it's too high: older changes may still be unseen.
-    pub fn listed(&self) -> u64 {
-        self.listed
+    /// The number to keep, for [`Seen::up_to`]. Nothing after [`Seen::forgotten`]: older changes may still be unseen.
+    pub fn to_keep(&self) -> Option<u64> {
+        (self.forgotten == 0).then_some(self.listed)
     }
 
     /// What there is to tell this agent, oldest first.

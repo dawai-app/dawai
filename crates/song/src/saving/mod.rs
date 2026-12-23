@@ -24,7 +24,7 @@
 //! # Ok(())
 //! # }
 //! ```
-use crate::aside::{Aside, Counts, LONGEST_WAIT, LOT, Numbers};
+use crate::aside::{Aside, Counts, LOT, Numbers};
 use crate::folders::{self, NotTaken};
 use crate::sentence::capital;
 use crate::{Change, Nodes, People, Song};
@@ -271,15 +271,6 @@ pub struct Saver {
     urgent: u64,
 }
 
-/// The people as they were handed over by then. This can be waited for on any thread, so whoever has the song doesn't
-/// have to.
-#[derive(Clone, Debug)]
-pub struct Handed {
-    shared: Arc<Shared>,
-    /// The last edition of theirs that can't wait.
-    urgent: u64,
-}
-
 #[derive(Debug, Default)]
 struct Shared {
     counts: Arc<Counts>,
@@ -372,14 +363,6 @@ impl Saver {
         self.shared.asked.notify_one();
     }
 
-    /// For whoever has to know that the people are on disk: a new agent has to be, before its first look is answered.
-    pub fn handed(&self, people: &People) -> Handed {
-        Handed {
-            shared: self.shared.clone(),
-            urgent: people.urgent(),
-        }
-    }
-
     /// Hands over every change since the last time. It costs next to nothing, also when there's none, and never waits
     /// for the disk. Call it with the song that this came with.
     pub fn save(&mut self, song: &Song) {
@@ -450,20 +433,6 @@ impl Drop for Saver {
         if self.thread.is_some() {
             self.finish(None);
         }
-    }
-}
-
-impl Handed {
-    /// Waits until they're on disk, a second at most, and not at all while they can't be written. The person is told of that
-    /// by [`Saver::state`]. Says whether they're there.
-    pub fn wait(&self) -> bool {
-        let work = self.shared.work();
-        let waits =
-            |work: &mut Work| work.people_saved < self.urgent && !work.people_failed && !work.stuck;
-        let done = &self.shared.done;
-        let waited = done.wait_timeout_while(work, LONGEST_WAIT, waits);
-        let (work, _) = waited.unwrap_or_else(PoisonError::into_inner);
-        work.people_saved >= self.urgent
     }
 }
 
@@ -844,28 +813,31 @@ mod tests {
         assert!(saver.shared.counts.waits());
     }
 
-    /// A new agent's first look waits for this. It isn't held up by a disk that fails.
+    /// Someone new and a new name are written at once, and what an agent has seen can wait.
     #[test]
-    fn someone_new_can_be_waited_for() {
+    fn a_new_name_cant_wait() {
         let fails = Arc::new(AtomicBool::new(false));
         let (_song, mut saver) = on(Fails(fails.clone()));
         let mut people = People::default();
         let one = Who::new("a1");
-        people.agent(&one, "Juniper", 1).unwrap();
+        people.agent(&one, "Juniper").unwrap();
         saver.save_people(&people);
-        // However slow the disk is.
-        while !saver.handed(&people).wait() {}
-        // What it has seen can wait.
+        assert_eq!(saver.wait().trouble, None);
+        assert_eq!(saver.shared.work().people_saved, people.edition());
+        fails.store(true, Ordering::SeqCst);
         people.has_seen(&one, 5);
         saver.save_people(&people);
-        assert!(saver.handed(&people).wait());
-        fails.store(true, Ordering::SeqCst);
+        assert_eq!(saver.wait().trouble, None);
         people.rename_agent(&one, "Moss").unwrap();
         saver.save_people(&people);
-        assert!(saver.wait().trouble.is_some());
-        assert!(!saver.handed(&people).wait());
+        while saver.state().trouble.is_none() {
+            thread::sleep(Duration::from_millis(5));
+        }
         fails.store(false, Ordering::SeqCst);
-        while !saver.handed(&people).wait() {
+        while saver.shared.work().people_saved < people.edition() {
+            thread::sleep(Duration::from_millis(5));
+        }
+        while saver.state().trouble.is_some() {
             thread::sleep(Duration::from_millis(5));
         }
     }

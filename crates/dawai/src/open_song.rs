@@ -6,9 +6,9 @@ use engine::{Player, Ready, Remote, Start, When, Why};
 use link::{Saving, Someone};
 use mac::{Speakers, State};
 use song::saving::{Opened, Saver};
-use song::{By, Fact, Id, Kind, Song, Step, Value, Who};
+use song::{By, Fact, Id, Kind, People, Song, Step, Value, Who};
 use stage::{Ask, Asked, Cancelled, Landed, Refused, Stage};
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet, VecDeque};
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 use time::{BarBeat, Ticks, TimeMap};
@@ -95,10 +95,13 @@ pub struct OpenSong {
     heard: Option<Heard>,
     /// What each agent has seen of the song.
     pub(crate) seen: HashMap<Who, tools::Seen>,
+    /// Everyone who has worked on it, as it's saved with the song.
+    pub(crate) known: People,
     /// A person pressed Play in the window. It only counts while the song plays, so not after a pause.
     aloud: bool,
     /// The sound device's rate, if the engine couldn't play at it.
     cant_play: Option<u32>,
+    /// The same for the windows, without those whose name nobody knows.
     people: Vec<Someone>,
     /// Only a song that's in a folder has one.
     saver: Option<Saver>,
@@ -201,19 +204,25 @@ impl OpenSong {
             turn: 1,
             heard: None,
             seen: HashMap::new(),
+            known: People::default(),
             aloud: false,
             cant_play: None,
-            // Until people are kept with the song (#60), it starts with one: whoever is at this Mac.
-            people: vec![Someone {
-                id: YOU.into(),
-                name: "You".into(),
-                is_person: true,
-            }],
+            people: vec![],
             agents: Err("dawai is still starting. Try again in a moment.".into()),
             saver: None,
             closed: None,
             notes: vec![],
         }
+        .with(People::default())
+    }
+
+    /// Whoever is at this Mac is always one of them.
+    fn with(mut self, people: People) -> OpenSong {
+        self.known = people;
+        let you = self.known.person(&Who::new(YOU), "You");
+        you.expect("it's a person's id");
+        self.tells_who_there_is();
+        self
     }
 
     /// A song from its folder. From here on everything that's done to it is saved there.
@@ -221,8 +230,14 @@ impl OpenSong {
         OpenSong {
             saver: Some(opened.saver),
             notes: opened.notes,
+            // An agent goes on from what it had seen. Of one that isn't here that isn't known.
+            seen: { opened.people.all().iter() }
+                .filter(|one| one.not_seen > 0)
+                .map(|one| (one.who.clone(), tools::Seen::up_to(one.not_seen - 1)))
+                .collect(),
             ..OpenSong::new(opened.song, moves)
         }
+        .with(opened.people)
     }
 
     /// Where agents connect, or why they can't, for a person who wants to connect one.
@@ -230,13 +245,46 @@ impl OpenSong {
         self.agents = at;
     }
 
-    /// Someone works on it from now on, such as an agent that makes its first call. With an id that's there already, it
-    /// only gives them this name.
-    pub fn joins(&mut self, who: Someone) {
-        match self.people.iter_mut().find(|one| one.id == who.id) {
-            Some(one) => *one = who,
-            None => self.people.push(who),
+    /// An agent works on it from now on, such as when it makes its first call. With an id that's there already, it only
+    /// gets this name. If someone else here has it, a number is added.
+    pub fn joins(&mut self, who: &Who, name: &str) {
+        let numbered = (2..100).map(|n| format!("{name} {n}"));
+        let mut names = std::iter::once(name.to_string()).chain(numbered);
+        names.any(|name| self.known.agent(who, &name).is_ok());
+        self.tells_who_there_is();
+    }
+
+    /// Gives a name to those of whom the song only has the id, if dawai knows one. The person hears of the others.
+    pub fn names(&mut self, known: &[tools::Someone]) {
+        let unnamed: Vec<Who> = self.known.unnamed().map(|one| one.who.clone()).collect();
+        for who in &unnamed {
+            if let Some(one) = known.iter().find(|one| one.who == *who) {
+                self.joins(who, &one.name);
+            }
         }
+        let left: Vec<&str> = self.known.unnamed().map(|one| one.who.id()).collect();
+        if !left.is_empty() {
+            self.notes.push(format!(
+                "Some changes in this song are by someone whose name dawai doesn't know: {}.",
+                left.join(", ")
+            ));
+        }
+    }
+
+    fn tells_who_there_is(&mut self) {
+        let unnamed: HashSet<&Who> = self.known.unnamed().map(|one| &one.who).collect();
+        let all = self.known.all().iter();
+        let named = all.filter(|one| !unnamed.contains(&one.who));
+        let people = named.map(|one| Someone {
+            id: one.who.id().into(),
+            // Someone else's song has another name for them.
+            name: match one.who.id() {
+                YOU => "You".into(),
+                _ => one.name.clone(),
+            },
+            is_person: one.who.is_person(),
+        });
+        self.people = people.collect();
     }
 
     /// For looking at the song, the copy that's sounding and what's waiting.
@@ -318,6 +366,8 @@ impl OpenSong {
     /// [`Owner`](crate::Owner).
     pub fn save_soon(&mut self) {
         if let Some(saver) = &mut self.saver {
+            // Someone new is on disk before their first change.
+            saver.save_people(&self.known);
             saver.save(self.stage.song());
         }
     }
@@ -365,9 +415,10 @@ impl OpenSong {
     /// Saves everything and lets go of the folder. The song isn't saved any more after this, and
     /// [`saving`](Self::saving) goes on saying how this went.
     pub fn close(&mut self) -> Result<(), String> {
-        let Some(saver) = self.saver.take() else {
+        let Some(mut saver) = self.saver.take() else {
             return Ok(());
         };
+        saver.save_people(&self.known);
         let went = saver.close(self.stage.song());
         let said = went.clone().err().map_or(Saving::Yes, Saving::Failing);
         self.closed = Some(said);

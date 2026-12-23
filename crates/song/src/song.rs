@@ -298,11 +298,6 @@ impl Song {
         self.edit_in(Some(group.into()), steps, by)
     }
 
-    /// The number that the next change, cue or landing gets. For an agent that has seen everything until now.
-    pub fn next_number(&self) -> u64 {
-        self.next_number
-    }
-
     /// The next number from the one count that changes, cues and landings share. Never given out
     /// again.
     pub fn new_number(&mut self) -> u64 {

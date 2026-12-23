@@ -464,7 +464,6 @@ fn killing_it_loses_nothing_that_was_saved() {
     }
 }
 
-/// The first look of a new agent is only answered once it's on disk.
 #[test]
 fn people_are_saved_with_the_song() {
     let place = Place::new();
@@ -473,12 +472,9 @@ fn people_are_saved_with_the_song() {
     let one = Who::new("agent 1");
     let on_disk = || fs::read_to_string(folder.join("people.json")).unwrap();
     assert!(!on_disk().contains("Juniper"));
-    opened.people.agent(&one, "Juniper", 1).unwrap();
+    opened.people.agent(&one, "Juniper").unwrap();
     opened.saver.save_people(&opened.people);
-    let handed = opened.saver.handed(&opened.people);
-    // Anyone can wait for it. A disk may take more than the second that waits.
-    let waits = std::thread::spawn(move || while !handed.wait() {});
-    waits.join().unwrap();
+    opened.saver.wait();
     assert!(on_disk().contains("Juniper"));
     rename(&mut opened.song, "One");
     // How far it has seen is written when the song is closed.

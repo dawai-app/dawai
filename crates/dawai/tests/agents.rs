@@ -142,9 +142,19 @@ fn what_an_agent_does_is_there_after_a_crash_and_can_still_be_undone() {
     assert_eq!(whole(&again).1, new);
 }
 
-/// What it had seen isn't kept, so nothing it does may rest on that: a person may have changed the same thing meanwhile.
 #[test]
-fn after_a_restart_an_agent_cant_change_a_persons_work_without_knowing() {
+fn after_a_restart_an_agent_goes_on_from_what_it_had_seen() {
+    changes_what_a_person_changed(false);
+}
+
+/// Such as in a song from before people were saved with it. Then nothing it does may rest on what it had seen.
+#[test]
+fn if_what_it_had_seen_is_lost_an_agent_has_to_look_again() {
+    changes_what_a_person_changed(true);
+}
+
+/// A person changes something, dawai is started again, and an agent that wasn't told changes the same thing.
+fn changes_what_a_person_changed(is_lost: bool) {
     let place = Place::new();
     let song = ["--songs", "songs"];
     let mut dawai = Dawai::keeps(&place, "data", &song);
@@ -170,16 +180,37 @@ fn after_a_restart_an_agent_cant_change_a_persons_work_without_knowing() {
     let last = window.until(ask).pop().expect("an answer");
     assert_eq!(last["is"], "change", "{last}");
     dawai.stops("TERM");
+    if is_lost {
+        let people = place.at("songs").join("First song.dawai/people.json");
+        fs::remove_file(people).expect("it's saved with the song");
+    }
 
     let again = Dawai::keeps(&place, "data", &song);
     let port = again.agents;
+    let cant_say = "dawai has been started again since you last looked, and can't say what others";
+    if !is_lost {
+        let text = look(port, &key, json!({"me": "Juniper", "at": ["Drums"]}));
+        assert!(!text.contains(cant_say), "{text}");
+    }
     let said = edit(port, "Low.name", "Deep");
+    if !is_lost {
+        let is_told =
+            said.starts_with("Someone else changed this") && said.contains(" the person: ");
+        assert!(is_told, "{said}");
+        let text = look(port, &key, json!({"me": "Juniper"}));
+        assert!(
+            !text.contains(cant_say) && text.contains("the person: "),
+            "{text}"
+        );
+        let said = edit(port, "Low.name", "Deep");
+        assert!(said.starts_with('#'), "{said}");
+        return;
+    }
     let looks_first = "dawai has been started again, and no longer knows what you have seen. ";
     assert!(said.starts_with(looks_first), "{said}");
     // Looking at something else isn't enough, and neither is the outline. It's told who did what.
     look(port, &key, json!({"me": "Juniper", "at": ["Drums"]}));
     let text = look(port, &key, json!({"me": "Juniper"}));
-    let cant_say = "dawai has been started again since you last looked, and can't say what others";
     assert!(text.contains(cant_say), "{text}");
     let said = edit(port, "Low.name", "Deep");
     assert!(

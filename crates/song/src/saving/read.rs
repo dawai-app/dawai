@@ -92,7 +92,7 @@ pub(super) fn read(disk: &mut impl Disk, nodes: Arc<Nodes>) -> Result<Read, Stri
     let mut everyone: Vec<Who> = everyone.into_iter().collect();
     everyone.sort();
     for who in &everyone {
-        people.add_unknown(who, fits.after + 1);
+        people.add_unknown(who);
     }
     let start = Start {
         records: records.clone(),

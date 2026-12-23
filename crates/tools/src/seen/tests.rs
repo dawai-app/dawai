@@ -140,7 +140,7 @@ fn two_agents_each_see_what_the_other_did() {
 #[test]
 fn an_agent_that_comes_back_after_a_restart_misses_nothing() {
     let mut told = told();
-    let kept = told.seen.listed();
+    let kept = told.seen.to_keep().unwrap();
     let filter = told.song.filter;
     // The thing was shown before the restart, but only the number is kept.
     let shown = Shown {

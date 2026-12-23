@@ -65,7 +65,7 @@ fn name_everyone(song: &Song, people: &mut People) {
         let name = format!("{who} by name");
         match who.is_person() {
             true => people.person(who, &name),
-            false => people.agent(who, &name, 1),
+            false => people.agent(who, &name),
         }
         .unwrap();
     }

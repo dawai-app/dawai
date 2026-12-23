@@ -20,32 +20,32 @@ fn with_people() -> (Song, People, Pretend) {
     let [anna, one, two] = ["person", "agent 1", "agent 2"].map(Who::new);
     let people = &mut steps.people;
     people.person(&anna, "Anna \"A\" \\ é\n").unwrap();
-    people.agent(&one, "Juniper", 1).unwrap();
+    people.agent(&one, "Juniper").unwrap();
     people.rename_agent(&one, "Moss").unwrap();
     people.rename_agent(&one, "Bassist").unwrap();
-    people.agent(&two, "Fern", 1).unwrap();
+    people.agent(&two, "Fern").unwrap();
     rename(&mut song, "One");
     let step = Step::set(Id::SONG, "name", "Two");
     song.edit(vec![step], by("agent 1")).unwrap();
-    people.has_seen(&two, song.next_number());
+    people.has_seen(&two, 3);
     let people = people.clone();
     (song.clone(), people, steps.close(&song).unwrap())
 }
 
 #[test]
 fn everyone_is_there_again() {
-    let (song, people, disk) = with_people();
+    let (_, people, disk) = with_people();
     let (_, steps, notes) = open(disk).unwrap();
     assert_eq!(notes, Vec::<String>::new());
     assert_eq!(steps.people, people);
     let one = steps.people.agent_called("Juniper").unwrap();
-    assert_eq!((&*one.name, one.not_seen), ("Bassist", 1));
+    assert_eq!((&*one.name, one.not_seen), ("Bassist", 0));
     assert_eq!(one.before, ["Juniper", "Moss"]);
     let two = steps.people.agent_called("Fern").unwrap();
-    assert_eq!(two.not_seen, song.next_number());
+    assert_eq!(two.not_seen, 3);
 }
 
-/// The song opens all the same. Whoever changed it is there by their id, and what isn't known counts as not seen.
+/// The song opens all the same. Whoever changed it is there by their id, and what they had seen isn't known.
 #[test]
 fn lost_people_dont_stop_the_song() {
     let (song, _, disk) = with_people();
@@ -78,11 +78,10 @@ fn lost_people_dont_stop_the_song() {
         let [anna, one] = ["person", "agent 1"].map(Who::new);
         assert_eq!(steps.people.all().len(), 2);
         assert_eq!(steps.people.get(&anna).unwrap().name, "person");
-        // It comes back, and isn't taken for someone new who has seen everything.
-        let next = opened.next_number();
-        steps.people.agent(&one, "Bassist", next).unwrap();
+        // It comes back, and isn't taken for someone who has seen everything.
+        steps.people.agent(&one, "Bassist").unwrap();
         let back = steps.people.get(&one).unwrap();
-        assert_eq!((back.not_seen, back.before.len()), (1, 0));
+        assert_eq!((back.not_seen, back.before.len()), (0, 0));
         let people = steps.people.clone();
         let (_, steps, notes) = open(steps.close(&opened).unwrap()).unwrap();
         assert_eq!(notes, Vec::<String>::new());
