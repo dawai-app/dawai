@@ -43,6 +43,10 @@ pub struct Clash {
     /// Where, in Hz: from the first to the second. Neighbouring bands are one clash, even on different
     /// beats. The range and the beats each cover the whole clash, so not every beat has all of the
     /// range.
+    ///
+    /// A window this short blurs a tone by up to about 47 Hz either way. So notes just outside the
+    /// range can count, and two low notes a few steps apart can be told as a clash: held tones of
+    /// 220 and 294 Hz are, at 227–286 Hz.
     pub hz: (f64, f64),
     /// When, in beats, each from the first up to, not including, the second. The first beat given is
     /// 1, and (2.5, 3.0) is the second half of the second. They're in quarters of a beat, in order,
