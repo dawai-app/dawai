@@ -4,12 +4,17 @@
 It builds the nodes twice, as they were in main where this branch began and as they are here, and compares what each
 says about itself. So there's no list to keep, and nothing is guessed from the text of a node file.
 """
-import json, os, shutil, subprocess, sys
+import json, os, re, shutil, subprocess, sys
 from pathlib import Path
 
 # Off until the first dawai that can save a song: until then changes are only shown. The pull request that lets dawai open
 # or save one turns this on (#326). Once it's on, never turn it off again: people's saved songs then rely on it.
 HELD = False
+
+# How it notices that dawai can open or save a song: all of that is in one module of the song crate, so dawai has to name it.
+SAVING = "saving"
+SONG = "crates/song/src/lib.rs"
+DAWAI = "crates/dawai/src"
 
 NODES = "crates/nodes/src/all"
 PRINTER = "crates/nodes/examples/what_songs_need.rs"
@@ -132,6 +137,26 @@ def changed_settings(where, kind, old, new):
             instead = "change the sound that uses the node" if kind == "setting" else "set it where the list is filled in"
             yield f"{where}: `{id}` starts at {now['start_in_words']} here, and at {was['start_in_words']} in main. Put it back. To start new songs elsewhere, {instead}."
 
+
+def code(path):
+    """What's in a Rust file without what comes after // on each line."""
+    return re.sub(r"//.*", "", path.read_text())
+
+
+def who_can_save():
+    """The files of dawai that name the module that opens and saves songs."""
+    song = Path(SONG)
+    if not song.is_file() or not re.search(rf"^\s*pub mod {SAVING}\b", code(song), re.M):
+        sys.exit(f"{SONG} has no `pub mod {SAVING}`, so this check can't tell whether dawai can open or save a song. If that moved or has another name, say so in SAVING at the top of this check.")
+    files = sorted(Path(DAWAI).rglob("*.rs"))
+    if not files:
+        sys.exit(f"There's no Rust in {DAWAI}, so this check can't tell whether dawai can open or save a song. If it moved, say so in DAWAI at the top of this check.")
+    return [str(f) for f in files if re.search(rf"\b{SAVING}\b", code(f))]
+
+
+# First of all, because it matters just as much when no node has changed.
+if not HELD and (files := who_can_save()):
+    sys.exit(f"dawai can open or save a song now (it uses `{SAVING}` in {', '.join(files)}), so what songs rely on in a node has to be held from here on. Set HELD = True at the top of checks/full/nodes-keep-old-songs, in this pull request. The rule is in plan/node-files.md.")
 
 here = ids(p.name for p in Path(NODES).glob("*"))
 if not here:
