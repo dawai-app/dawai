@@ -641,3 +641,18 @@ fn an_agent_that_cancels_a_persons_edit_brings_nothing_forward() {
     let line = waiting.iter().find(|w| w.number == undo).unwrap();
     assert_eq!(line.needs, [stops.number]);
 }
+
+#[test]
+fn an_edit_waits_for_the_copy_it_was_made_on() {
+    let mut t = tried();
+    t.stage.play_to(100);
+    // A note is to go at bar 20 and come back. What's done to it next is for the note that came back.
+    let remove = vec![Step::Remove(t.notes[0])];
+    let gone = t.stage.edit(remove, agent(When::AtBar(20)));
+    let gone = gone.unwrap().unwrap();
+    let back = t.stage.undo(gone.number, agent(When::AtBar(20))).unwrap();
+    let louder = vec![Step::set(t.notes[0], "vel", 120)];
+    let louder = t.stage.edit(louder, agent(When::Bar)).unwrap().unwrap();
+    assert_eq!(t.stage.play_to(5 * SAMPLES), []);
+    assert_eq!(t.waiting(&louder).needs, [gone.number, back.number]);
+}
