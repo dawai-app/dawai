@@ -65,7 +65,7 @@ For example, two bars of a clip written again:
 
 ## A new sound
 
-Sounds are built from nodes, the way a modular synth is. `find` with `{"for": []}` lists them all, and with `{"for": ["kick", "notes"]}` it gives the settings of those two. Look a node up before you use it for the first time.
+Sounds are built from nodes, the way a modular synth is. `find` without `for` lists them all. It takes any words, several searches at once: `{"for": ["kick", "movement"]}`. A node's exact name gives its settings. Look a node up before you use it for the first time. Before you say that dawai doesn't have something, search for what it does and not only for its name.
 
 **First take apart what's asked for,** whatever it is:
 
