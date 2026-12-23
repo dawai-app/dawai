@@ -121,7 +121,8 @@ fn some_bars(dawai: &mut dyn Dawai, asked: asked::Bars, called: Instant) -> Resu
     let master = names.name(Id::MAIN);
     let not_loaded = not_loaded(dawai, records, &tracks);
     // Where each of the bars ends, in seconds after the first begins: for how many there's time for.
-    let map = stage.time_map();
+    // By the song with every edit in it, as it's rendered. What sounds now can have another tempo.
+    let map = stage::time_map(records);
     let second = |at: Ticks| map.seconds(at).0;
     let (one, last) = bars;
     let ends = (one..=last.min(one + MOST_BARS)).filter_map(|bar| {
@@ -170,7 +171,7 @@ fn one_note(dawai: &mut dyn Dawai, asked: asked::Note, called: Instant) -> Resul
     let is_automated = recordings::is_automated(&names, track);
     let goes_nowhere = records.goes_nowhere(track);
     let not_loaded = not_loaded(dawai, records, &[track]);
-    let ends = stage.time_map().seconds(note.length).0;
+    let ends = stage::time_map(records).seconds(note.length).0;
     let to_hear = ToHear::Note {
         track,
         pitch: note.pitch,

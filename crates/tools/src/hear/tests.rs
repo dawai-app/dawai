@@ -334,3 +334,26 @@ fn a_node_that_breaks_on_the_way_is_named() {
         assert_eq!(said.matches(&once).count(), 1, "{said}");
     }
 }
+
+/// What's rendered has every edit in it, so the note is as long as it will be then.
+#[test]
+fn a_note_ends_by_the_tempo_that_waits_to_land() {
+    let mut dawai = pretend();
+    dawai.plays = Ok(vec![vec![36]]);
+    let records = dawai.stage().song().records();
+    let tempo = records.of(Kind::Tempo).next().unwrap().0;
+    let bpm = records.value(tempo, "bpm").unwrap().number().unwrap();
+    dawai.song.made.stage.play();
+    dawai.song.made.stage.play_to(36_000);
+    let ask = Ask::agent(crate::test_song::by("Juniper"));
+    let asked = dawai.edit(vec![Step::set(tempo, "bpm", bpm / 2.0)], ask);
+    assert_eq!(asked.unwrap().unwrap().landed, None);
+    // The pretend sound lasts half a second.
+    let beats = 0.25 / 60.0 * (bpm / 2.0);
+    let fields = json!({"what": ["bass"], "note": format!("C2 {beats}")});
+    let said = hears(&mut dawai, fields).unwrap();
+    assert!(
+        said.contains(" in, and rings for 250 ms after the note ends."),
+        "{said}"
+    );
+}
