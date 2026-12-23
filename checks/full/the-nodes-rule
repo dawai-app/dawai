@@ -7,6 +7,8 @@ REAL = Path.cwd()
 CHECK = "checks/full/nodes-keep-old-songs"
 NODES = "crates/nodes/src/all"
 PRINTER = "crates/nodes/examples/what_songs_need.rs"
+SONG = "crates/song/src/lib.rs"
+DAWAI = "crates/dawai/src"
 # The tests mostly wait for one small build after another, so they run in groups side by side, each in a folder of its
 # own. Those are in fixed places, so that what's built from outside is only built once in each.
 GROUP = os.environ.get("NODES_RULE_GROUP")
@@ -81,6 +83,10 @@ class Nodes(unittest.TestCase):
         shutil.copy(REAL / CHECK, WORK / CHECK)
         held(True)  # whichever way the real one is
         (WORK / ".gitignore").write_text("target/\n")
+        # A dawai that can't save, whatever the real one can.
+        shutil.rmtree(WORK / DAWAI)
+        (WORK / DAWAI).mkdir()
+        (WORK / DAWAI / "main.rs").write_text("fn main() {}\n")
         shutil.rmtree(WORK / NODES)
         (WORK / NODES).mkdir()
         (WORK / NODES / "tone.rs").write_text(TONE)
@@ -92,6 +98,8 @@ class Nodes(unittest.TestCase):
         git("checkout", "-q", "--force", "--detach", self.start)
         git("clean", "-q", "-d", "--force")
         self.main_is(self.start)
+        for tag in git("tag").splitlines():
+            git("tag", "-d", tag)
 
     def main_is(self, commit):
         git("update-ref", "refs/remotes/origin/main", commit)
@@ -125,6 +133,7 @@ class Nodes(unittest.TestCase):
             self.assertIn(word, said)
         if count:
             self.assertEqual(len(said.split("\n\nWhy:")[0].splitlines()), count, said)
+        return said
 
     def test_what_may_change(self):
         self.write("extra", TONE.replace('"tone"', '"extra"').replace("gives: Sound", "gives: Control"))
@@ -180,6 +189,37 @@ class Nodes(unittest.TestCase):
         git("checkout", "-q", "--", PRINTER)
         self.write("mine", TONE.replace('"tone"', '"mine"'))
         self.passes("All 3 nodes in main keep what songs rely on.")
+
+    def test_once_dawai_can_save_the_rule_has_to_be_held(self):
+        main = WORK / DAWAI / "main.rs"
+        same = "exactly as they are in main"
+        for uses in ("use song::saving;", "use song::{Song, saving::{self, Saver}};", "fn open() { song::saving::open(); }"):
+            held(False)
+            main.write_text(f"{uses}\nfn main() {{}}\n")
+            self.fails("Set HELD = True", f"it uses `saving` in {DAWAI}/main.rs")
+            held(True)
+            self.passes(same)
+        held(False)
+        main.write_text("/// Nothing is saved yet. use song::saving;\nfn main() { is_saving_time(); } // saving\n")
+        self.passes(same)
+        (WORK / DAWAI / "songs").mkdir()
+        (WORK / DAWAI / "songs/open.rs").write_text("use song::saving::Opened;\n")
+        self.fails("Set HELD = True", f"it uses `saving` in {DAWAI}/songs/open.rs")
+
+    def test_until_the_rule_is_held_it_has_to_know_whether_dawai_can_save(self):
+        song = WORK / SONG
+        text = song.read_text()
+        self.assertEqual(text.count("pub mod saving;"), 1)
+        for other in ("pub mod keeping;", "// pub mod saving;"):
+            held(False)
+            song.write_text(text.replace("pub mod saving;", other))
+            self.fails("has no `pub mod saving`, so this check can't tell")
+            held(True)
+            self.passes("exactly as they are in main")
+        song.write_text(text)
+        held(False)
+        shutil.rmtree(WORK / DAWAI)
+        self.fails(f"There's no Rust in {DAWAI}, so this check can't tell")
 
     def test_a_starting_value_that_only_a_build_can_know(self):
         self.change("tone", ("= 100.0", "= LONG"), ("node! {", "const LONG: f32 = 10.0 * 20.0;\nnode! {"))
@@ -287,6 +327,42 @@ class Nodes(unittest.TestCase):
         self.passes("All 3 nodes in main")
         self.main_is(older)
         self.fails("tone: `time` starts at 200 ms here, and at 100 ms in main.", count=1)
+
+    def test_a_node_is_held_from_the_first_copy_with_it(self):
+        git("tag", "copy-2026-01-01")
+        self.write("newer", TONE.replace('"tone"', '"newer"'))
+        self.change("tone", ("= 100.0", "= 200.0"))  # as if main had let it through
+        self.main_is(commit())
+        # Nobody has a song with this one, so it may still change, and that's said.
+        self.change("newer", ("= 100.0", "= 300.0"))
+        said = self.fails("tone: `time` starts at 200 ms here, and at 100 ms in copy-2026-01-01.", "Note: not compared, because no copy the owner has got them in: newer.", "copy-2026-01-01 is the newest copy that was handed to the owner")
+        self.assertNotIn("newer: ", said)
+        self.change("tone", ("= 200.0", "= 100.0"))
+        self.passes("All 3 nodes in copy-2026-01-01 keep", "no copy the owner has got them in: newer.")
+        (WORK / NODES / "newer.rs").unlink()
+        self.passes("no copy the owner has got them in: newer.")
+
+    def test_the_newest_copy_counts(self):
+        git("tag", "copy-2026-01-01")
+        self.write("newer", TONE.replace('"tone"', '"newer"'))
+        self.main_is(commit())
+        self.change("newer", ("= 100.0", "= 300.0"))
+        self.passes("no copy the owner has got them in: newer.")
+        git("tag", "copy-2026-01-02", "origin/main")
+        self.fails("newer: `time` starts at 300 ms here, and at 100 ms in copy-2026-01-02.")
+
+    def test_a_copy_from_after_this_branch_began_doesnt_count(self):
+        self.write("newer", TONE.replace('"tone"', '"newer"'))
+        self.main_is(commit())
+        git("tag", "copy-2026-01-01")
+        git("checkout", "-q", self.start)
+        self.write("mine", TONE.replace('"tone"', '"mine"'))
+        self.passes("All 3 nodes in main keep")
+
+    def test_with_no_copy_main_counts(self):
+        git("tag", "rehearsal-1")
+        self.change("tone", ("= 100.0", "= 200.0"))
+        self.fails("tone: `time` starts at 200 ms here, and at 100 ms in main.")
 
     def test_main_itself(self):
         self.passes("exactly as they are in main")

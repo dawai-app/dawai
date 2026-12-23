@@ -68,6 +68,6 @@ pub use plan::{
     Cable, CableId, Curve, CurvePattern, Entry, EntryValue, Goes, NodeId, Note, Pattern, Plan,
     Point, Set, Then, Track,
 };
-pub use player::{Player, render};
+pub use player::{Player, Render, render};
 pub use ready::Ready;
 pub use remote::{Failed, Remote, When, Why};

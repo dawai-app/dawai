@@ -243,7 +243,7 @@ fn the_song_is_told_about_every_node() {
 
     let cutoff = about(get("filter"), "cutoff");
     assert_eq!(cutoff.start, Some(1000.0.into()));
-    assert!(cutoff.fast && !about(get("filter"), "resonance").fast);
+    assert!(cutoff.fast && !about(get("compressor"), "ratio").fast);
     assert_eq!(cutoff.written.write(400.0), "400 Hz");
     assert_eq!(cutoff.amount_written.write(7.0), "+7 st");
     assert_eq!(about(get("sampler"), "tune").written.write(-3.0), "-3 st");

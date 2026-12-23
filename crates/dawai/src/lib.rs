@@ -3,6 +3,7 @@
 //! - [`OpenSong`] is the song, the sound of it, and everything that can be asked of them.
 //! - [`Render`] is all of it played from the start, on whichever thread.
 //! - [`Owner`] is the one thread that has it. Agents, the window, the clock and tests all ask through it, in turn.
+//! - [`songs`] is which song dawai opens when it starts, and where.
 //! - [`agents`] lets agents in, over MCP. What they can do is in the crate `tools`.
 //! - [`outside`] is how a test talks to a copy that's running, one line at a time.
 
@@ -19,13 +20,14 @@ pub mod outside;
 mod owner;
 pub mod ports;
 mod render;
+pub mod songs;
 mod test_song;
 
 pub use first_song::{FIRST, first_song};
 pub use kept::Kept;
 pub use open_song::{Health, Loudness, Moves, Off, OpenSong, RATE, Sounding, YOU};
 pub use owner::Owner;
-pub use render::{Render, Rendered};
+pub use render::{Render, Rendered, Rendering, Renders, What};
 pub use test_song::test_song;
 
 /// What's known of the app's windows, with none there yet. `run` is new each time dawai starts.
