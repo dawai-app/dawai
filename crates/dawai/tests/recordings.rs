@@ -33,6 +33,8 @@ impl Files {
 
     /// A second of one level.
     fn make(&self, name: &str) {
+        // What's there is never written over.
+        let _ = fs::remove_file(self.0.join(name));
         let mut wav = NewWav::create(&self.0.join(name), RATE).unwrap();
         wav.add(&vec![[0.25; 2]; RATE as usize]).unwrap();
         wav.finish().unwrap();
@@ -168,7 +170,10 @@ fn nothing_waits_for_a_slow_one_and_then_it_comes_in() {
     let files = Files::new();
     files.make("one.wav");
     let mut desk = Desk::default();
-    plays(&mut desk, "one.wav", 0.0);
+    // A note that began without its recording stays silent, and the next one has it.
+    for at in [0.0, 2.0] {
+        plays(&mut desk, "one.wav", at);
+    }
     let (go, waits) = channel::<()>();
     let find = files.find();
     let slow: Find = Box::new(move |file| {
@@ -191,7 +196,7 @@ fn nothing_waits_for_a_slow_one_and_then_it_comes_in() {
     assert!(owner.ask(|song| song.is_reading()).unwrap());
     go.send(()).unwrap();
     all_read(&owner);
-    let sound = go_on(BEAT / 2);
+    let sound = go_on(2 * BEAT + BEAT / 2 - 1_000);
     assert!(sound.last().unwrap()[0] > 0.05, "it never came in");
 }
 

@@ -195,7 +195,7 @@ fn playing_from_the_middle_of_a_held_note_plays_the_rest_of_its_recording() {
     let (track, _) = tone(&mut desk, "Long", 1.0, 16.0);
     // It gets louder all through, so how loud it is says how far into it this is.
     let rises = (0..480_000).map(|i| [i as f32 / 480_000.0; 2]);
-    desk.recordings.add("Long", RATE, rises.collect());
+    desk.recordings.add("Long", RATE, rises.collect::<Vec<_>>());
     let whole = desk.hear(0.0, 18 * BEAT);
     near(at(&whole, 9.0), 0.4);
     for from in [2.0, 9.0, 13.3] {
@@ -298,8 +298,14 @@ impl Chops {
         let row = self.in_a_row();
         let all = 0..4 * BEAT - 60;
         let far = |(a, b): (&[f32; 2], &[f32; 2])| (a[0] - b[0]).abs().max((a[1] - b[1]).abs());
-        let off = row[all.clone()].iter().zip(&self.whole[all.clone()]).map(far);
-        let loudest = self.whole[all].iter().flatten().fold(0.0f32, |most, x| most.max(x.abs()));
+        let off = row[all.clone()]
+            .iter()
+            .zip(&self.whole[all.clone()])
+            .map(far);
+        let loudest = self.whole[all]
+            .iter()
+            .flatten()
+            .fold(0.0f32, |most, x| most.max(x.abs()));
         assert!(loudest > 0.4, "{loudest}");
         off.fold(0.0, f32::max) / loudest
     }
@@ -380,5 +386,8 @@ fn slices_with_the_quickest_attack_are_too_loud_for_a_moment_at_a_cut() {
     chops = Chops::new(48_000);
     chops.desk.set(chops.kit, "set.until", "The end");
     let [quieter, louder] = chops.strays();
-    assert!(louder < 0.05 && quieter < 0.05, "with the usual one: {quieter} and {louder}");
+    assert!(
+        louder < 0.05 && quieter < 0.05,
+        "with the usual one: {quieter} and {louder}"
+    );
 }

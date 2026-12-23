@@ -941,13 +941,15 @@ fn a_sample_made_in_the_same_edit_can_be_cut_and_a_cut_takes_what_plays_the_slic
 }
 
 #[test]
-fn a_cut_that_is_refused_leaves_the_draft_as_it_was() {
+fn a_cut_of_a_sample_that_is_not_there_is_refused_with_its_edit() {
     let mut desk = Desk::new();
+    let before = desk.song.records().clone();
     let mut draft = desk.song.draft();
-    let before = draft.records().clone();
-    assert!(draft.cut("a999".parse().unwrap(), &[0]).is_err());
-    assert!(before == *draft.records());
-    assert!(draft.steps().is_empty());
+    // A draft looks at each step by itself. What a slice is in is looked at once the edit is whole.
+    draft.cut("a999".parse().unwrap(), &[0]).unwrap();
+    let (steps, _) = draft.done();
+    assert!(desk.song.edit(steps, by("anna")).is_err());
+    assert!(before == *desk.song.records());
 }
 
 #[test]
