@@ -1,24 +1,35 @@
 //! Landing what's due at one moment, and telling everyone it matters to.
 use crate::clock::time_map;
-use crate::landing::Done;
+use crate::landing::{Done, Lacks};
 use crate::{Landed, Place, Stage, Told};
 use song::{Fact, Kind, Who};
 use std::collections::BTreeSet;
 
 impl Stage {
-    pub(crate) fn settle_what_is_due(&mut self) -> Option<Landed> {
+    /// `held_too` if something has changed that can matter to what's held.
+    pub(crate) fn settle_what_is_due(&mut self, held_too: bool) -> Option<Landed> {
         let any = self.queue.values().any(|item| item.due);
-        if any { self.settle(self.now()).0 } else { None }
+        if any {
+            self.settle(self.now(), held_too).0
+        } else {
+            None
+        }
     }
 
     /// Lands everything that's due and can. The rest is told what it waits for.
-    pub(crate) fn settle(&mut self, at: Place) -> (Option<Landed>, Vec<Done>) {
+    pub(crate) fn settle(&mut self, at: Place, held_too: bool) -> (Option<Landed>, Vec<Done>) {
         let (mut cues, mut edits) = (vec![], BTreeSet::new());
         for (number, item) in self.queue.iter().filter(|(_, item)| item.due) {
             match item.cue {
                 Some(_) => cues.push(*number),
                 None => drop(edits.insert(*number)),
             }
+        }
+        // What's held was looked at before, and nothing simple changes the answer.
+        let mut fresh = edits.clone();
+        fresh.retain(|number| self.queue[number].lacks == Lacks::default());
+        if !held_too && fresh.iter().all(|number| self.landing.is_simple(*number)) {
+            edits = fresh;
         }
         let queue = &self.queue;
         let (done, forward) = self.landing.land(&edits, |number| queue[&number].person);

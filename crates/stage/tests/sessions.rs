@@ -22,7 +22,7 @@ type Counts = BTreeMap<String, u64>;
 
 /// Sessions that once found a fault the others hadn't. They're always tried.
 const FOUND: [u64; 10] = [
-    1_266, 1_520, 4_197, 7_160, 8_287, 8_514, 16_220, 17_631, 33_214,
+    1_266, 1_520, 4_197, 7_160, 8_287, 8_514, 16_220, 17_631, 25_872, 33_214,
 ];
 
 #[test]

@@ -186,7 +186,7 @@ impl Stage {
             for item in self.queue.values_mut() {
                 item.due |= item.moment.is_some_and(|moment| moment <= at);
             }
-            let (now, more) = self.settle(place);
+            let (now, more) = self.settle(place, false);
             landed.extend(now);
             done.extend(more);
         }
@@ -215,7 +215,7 @@ impl Stage {
             (item.moment, item.due) = (moment, moment.is_some_and(|at| at <= now));
             self.tell(&who, number, Told::Moved { from, to });
         }
-        self.settle_what_is_due()
+        self.settle_what_is_due(true)
     }
 
     /// A recording can't be heard any more, or has to be loaded again.

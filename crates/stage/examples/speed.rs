@@ -20,7 +20,7 @@ fn nodes() -> Arc<Nodes> {
     };
     let reel = Setting {
         id: "reel",
-        holds: Hold::Sample,
+        holds: Hold::Recording,
         start: None,
         ..level.clone()
     };
@@ -93,8 +93,8 @@ fn playing() -> (Stage, Vec<Id>, Vec<Id>) {
 }
 
 /// 50 agents' edits, which each bring in a recording that isn't loaded, play it, and move a note to where the next
-/// one's note is, so that they hang together.
-fn waiting(stage: &mut Stage, samplers: &[Id], notes: &[Id]) {
+/// one's note is, so that they hang together if `together`.
+fn waiting(stage: &mut Stage, samplers: &[Id], notes: &[Id], together: bool) {
     for n in (0..50).rev() {
         let sample = stage.make_steps(|song| song.new_id(Kind::Sample));
         let fields = [
@@ -104,7 +104,9 @@ fn waiting(stage: &mut Stage, samplers: &[Id], notes: &[Id]) {
             ("frames", 1_000i64.into()),
             ("rate", 48_000i64.into()),
         ];
-        let at = Value::Time(Ticks((n + 1) * 240 + if n == 49 { 7 } else { 0 }));
+        let at = Value::Time(Ticks(
+            (n + 1) * 240 + if n == 49 || !together { 7 } else { 0 },
+        ));
         let steps = vec![
             Step::make(sample, fields),
             Step::set(samplers[n as usize % 30], "set.reel", sample),
@@ -115,7 +117,7 @@ fn waiting(stage: &mut Stage, samplers: &[Id], notes: &[Id]) {
 }
 
 fn knob(stage: &mut Stage, samplers: &[Id], what: &str) {
-    let mut times: Vec<f64> = (0..200)
+    let mut times: Vec<f64> = (0..50)
         .map(|n| {
             let level = vec![Step::set(
                 samplers[20],
@@ -132,25 +134,25 @@ fn knob(stage: &mut Stage, samplers: &[Id], what: &str) {
     times.sort_by(f64::total_cmp);
     println!(
         "{what:70} usually {:.3} ms, at most {:.3} ms",
-        times[100], times[199]
+        times[25], times[49]
     );
 }
 
-fn main() {
+/// The same with 50 edits that wait, hanging together or each by itself.
+fn try_with(together: bool) {
     let (mut stage, samplers, notes) = playing();
     knob(&mut stage, &samplers, "a person's knob, nothing waiting");
-    waiting(&mut stage, &samplers, &notes);
+    waiting(&mut stage, &samplers, &notes, together);
     knob(
         &mut stage,
         &samplers,
         "and 50 agents' edits waiting for the next bar",
     );
-    let started = Instant::now();
-    stage.play_to(100_000);
-    let took = started.elapsed().as_secs_f64() * 1e3;
-    println!(
-        "{:70} {took:.3} ms",
-        "the bar comes, and none of their recordings is loaded"
+    took(
+        "the bar comes, and none of their recordings is loaded",
+        || {
+            stage.play_to(100_000);
+        },
     );
     assert!(stage.waiting().iter().all(|w| w.held));
     knob(
@@ -158,28 +160,52 @@ fn main() {
         &samplers,
         "and all 50 held for their recordings",
     );
-    // The place of the first note, which is only free once all 50 have moved up.
+    // The place of the first note, which is only free once it has moved up.
     let mine = vec![Step::set(notes[199], "at", Value::Time(Ticks(0)))];
-    let mine = stage.edit(mine, Ask::person(by("person"))).unwrap();
-    let line = mine
-        .unwrap()
-        .waiting
-        .map(|w| (w.needs.len(), w.loading.len()));
-    println!("a person's edit that needs others waits for (edits, recordings): {line:?}");
-    knob(
-        &mut stage,
-        &samplers,
-        "and a person's edit that needs those",
+    let mut line = None;
+    took(
+        "a person moves a note to where others are to make room",
+        || {
+            let mine = stage.edit(mine, Ask::person(by("person"))).unwrap();
+            line = mine.unwrap().waiting;
+        },
     );
-    let started = Instant::now();
-    for n in 0..50 {
-        stage.loaded(&format!("{n}.wav"));
-    }
-    stage.play_to(400_000);
-    let took = started.elapsed().as_secs_f64() * 1e3;
+    let line = line.unwrap();
     println!(
-        "{:70} {took:.3} ms",
-        "all their recordings load, one after another, and all land"
+        "  it waits for {} edits and {} recordings",
+        line.needs.len(),
+        line.loading.len()
+    );
+    took("a person moves another note, which lands", || {
+        let to = Value::Time(Ticks(199 * 240 + 3));
+        let other = vec![Step::set(notes[399], "at", to)];
+        let other = stage.edit(other, Ask::person(by("person"))).unwrap();
+        assert!(other.unwrap().landed.is_some());
+    });
+    took("one recording loads", || {
+        stage.loaded("49.wav");
+    });
+    took(
+        "the other 49 load, one after another, and everything lands",
+        || {
+            for n in 0..49 {
+                stage.loaded(&format!("{n}.wav"));
+            }
+            stage.play_to(400_000);
+        },
     );
     assert!(stage.waiting().is_empty() && stage.sound() == stage.song().records());
+}
+
+fn took(what: &str, work: impl FnOnce()) {
+    let started = Instant::now();
+    work();
+    println!("{what:70} {:.3} ms", started.elapsed().as_secs_f64() * 1e3);
+}
+
+fn main() {
+    println!("Each by itself:");
+    try_with(false);
+    println!("\nAll hanging together:");
+    try_with(true);
 }

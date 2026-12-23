@@ -93,7 +93,7 @@ impl Stage {
         }
         Ok(Cancelled {
             undo,
-            landed: self.settle_what_is_due(),
+            landed: self.settle_what_is_due(true),
         })
     }
 
@@ -158,9 +158,11 @@ impl Stage {
     }
 
     fn put_in_queue(&mut self, number: u64, item: Item) -> Asked {
+        let is_edit = item.cue.is_none();
         self.queue.insert(number, item);
         // Even if it isn't due itself, a person's that's held may need just this.
-        let landed = self.settle_what_is_due();
+        let held_too = is_edit && !self.landing.is_simple(number);
+        let landed = self.settle_what_is_due(held_too);
         let waits = self.queue.contains_key(&number);
         let waiting = waits.then(|| self.line(number, &self.landing.files_to_come()));
         Asked {

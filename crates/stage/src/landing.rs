@@ -25,6 +25,8 @@ pub(crate) struct Landing {
     /// The newest change in the song to make or remove each record.
     there: HashMap<Id, u64>,
     pending: BTreeMap<u64, Pending>,
+    /// What each held change needs, until something lands or is taken back.
+    needs: HashMap<u64, BTreeSet<u64>>,
     /// The recordings that are ready to be heard, by file.
     pub loaded: HashSet<Arc<str>>,
 }
@@ -269,6 +271,7 @@ impl Landing {
             landed: HashMap::new(),
             there: HashMap::new(),
             pending: BTreeMap::new(),
+            needs: HashMap::new(),
             loaded: HashSet::new(),
         }
     }
@@ -333,6 +336,7 @@ impl Landing {
         if facts.any(touches) {
             return false;
         }
+        self.needs.clear();
         let change = self.pending.remove(&number).expect("it was looked up");
         self.pending.remove(&undo);
         for (fact, on) in change.facts.iter().zip(&change.on).rev() {
@@ -395,6 +399,11 @@ impl Landing {
 
     /// As if it had never landed. The last to land goes first.
     pub fn take_back(&mut self, done: Done) {
+        self.needs.clear();
+        self.put_back(done);
+    }
+
+    fn put_back(&mut self, done: Done) {
         let facts = done.facts.into_iter().rev().map(Fact::reversed).collect();
         self.sound
             .apply(facts)
@@ -410,7 +419,7 @@ impl Landing {
 
     fn would(&mut self, set: &BTreeSet<u64>, unloaded_too: bool) -> Result<(), Stop> {
         let done = self.try_land(set, unloaded_too)?;
-        self.take_back(done);
+        self.put_back(done);
         Ok(())
     }
 
@@ -421,38 +430,41 @@ impl Landing {
         pool: &BTreeSet<u64>,
         unloaded_too: bool,
     ) -> Option<BTreeSet<u64>> {
-        let mut ready = pool.clone();
-        ready.insert(number);
-        if !unloaded_too {
-            let to_come = self.files_to_come();
-            ready.retain(|n| *n == number || to_come.get(n).is_none_or(BTreeSet::is_empty));
-        }
-        let mut found = self.follow_refusals(number, &ready, unloaded_too);
-        // One that needs a recording by itself may still take away the need for it.
-        if found.is_none() && !unloaded_too {
-            found = self.follow_refusals(number, pool, unloaded_too);
-        }
-        // A later one can change the same things again, so that together they need less than this one alone.
-        if found.is_none() {
-            let ids = self.pending[&number].facts.iter().map(Fact::id).collect();
-            let again = pool.iter().filter(|n| self.touches(**n, &ids));
-            let mut pairs = again
-                .map(|n| BTreeSet::from([number, *n]))
-                .collect::<Vec<_>>();
-            pairs.retain(|pair| self.would(pair, unloaded_too).is_ok());
-            found = pairs.into_iter().next();
-        }
+        let mut found = self.close_by(number, pool, unloaded_too);
         if found.is_none() {
             let all = pool.iter().chain([&number]).copied().collect();
-            found = self.without_what_cannot(number, all, unloaded_too, &mut HashSet::new());
-        }
-        if found.is_none() && !unloaded_too {
-            let set = self.needed(number, pool, true)?;
-            found = self.would(&set, false).ok().map(|()| set);
+            let tried = &mut HashSet::new();
+            found = self.without_what_cannot(Some(number), all, unloaded_too, tried);
         }
         let mut set = found?;
         self.leave_out_what_it_can(number, &mut set, unloaded_too);
         Some(set)
+    }
+
+    /// The quick part of that: it only looks at what refuses this one, and at what changes the same things again.
+    fn close_by(
+        &mut self,
+        number: u64,
+        pool: &BTreeSet<u64>,
+        unloaded_too: bool,
+    ) -> Option<BTreeSet<u64>> {
+        let mut found = None;
+        if !unloaded_too {
+            let to_come = self.files_to_come();
+            let ready = |n: &&u64| to_come.get(n).is_none_or(BTreeSet::is_empty);
+            let ready = pool.iter().filter(ready).copied().collect();
+            found = self.follow_refusals(number, &ready, unloaded_too);
+        }
+        // One that needs a recording by itself may still take away the need for it.
+        found = found.or_else(|| self.follow_refusals(number, pool, unloaded_too));
+        // A later one can change the same things again, so that together they need less than this one alone.
+        found.or_else(|| {
+            let ids = self.pending[&number].facts.iter().map(Fact::id).collect();
+            let again = pool.iter().filter(|n| self.touches(**n, &ids));
+            let pairs = again.map(|n| BTreeSet::from([number, *n]));
+            let mut pairs = pairs.collect::<Vec<_>>().into_iter();
+            pairs.find(|pair| self.would(pair, unloaded_too).is_ok())
+        })
     }
 
     /// Whatever refuses says what's in the way, and so which changes to look at.
@@ -486,18 +498,18 @@ impl Landing {
     /// and leaves out another, up to `TRIES` in all: looking at every way could take for ever.
     fn without_what_cannot(
         &mut self,
-        number: u64,
+        number: Option<u64>,
         set: BTreeSet<u64>,
         unloaded_too: bool,
         tried: &mut HashSet<BTreeSet<u64>>,
     ) -> Option<BTreeSet<u64>> {
-        if tried.len() == TRIES || !tried.insert(set.clone()) {
+        if set.is_empty() || tried.len() == TRIES || !tried.insert(set.clone()) {
             return None;
         }
         let Err(stop) = self.would(&set, unloaded_too) else {
             return Some(set);
         };
-        let others = || set.iter().rev().copied().filter(|n| *n != number);
+        let others = || set.iter().rev().copied().filter(|n| Some(*n) != number);
         let each_of = |ids: &HashSet<Id>| -> Vec<Vec<u64>> {
             let touching = others().filter(|n| self.touches(*n, ids));
             touching.map(|n| vec![n]).collect()
@@ -601,11 +613,21 @@ impl Landing {
                 .partition(|number| self.would(&[*number].into(), false).is_ok());
             // What can't land by itself looks for others while they're still there to land with. A person's can also
             // have what isn't due, once nothing that's due is left to help.
-            let mut found = { stuck.iter() }
-                .find_map(|number| Some((*number, self.needed(*number, &left, false)?)));
+            // One long search for any of what's due that fits. Mostly it finds at once that there's nothing.
+            let any = self.without_what_cannot(None, left.clone(), false, &mut HashSet::new());
+            let some = stuck.iter().filter(|_| any.is_some());
+            let mut found = { some }.find_map(|number| {
+                let mut set = self.close_by(*number, &left, false)?;
+                self.leave_out_what_it_can(*number, &mut set, false);
+                Some((*number, set))
+            });
             found = found.or_else(|| {
                 let first = *alone.first()?;
                 Some((first, [first].into()))
+            });
+            found = found.or_else(|| {
+                let set = any?;
+                Some((*set.first()?, set))
             });
             if found.is_none() {
                 let everything: BTreeSet<u64> = self.pending.keys().copied().collect();
@@ -621,16 +643,42 @@ impl Landing {
             forward.extend(set.difference(&left).map(|other| (*other, number)));
             left = left.difference(&set).copied().collect();
         }
+        if !done.is_empty() {
+            self.needs.clear();
+        }
         (done, forward)
+    }
+
+    /// Whether it lands by itself and can't make a difference to anything that's held: it only changes a number, a
+    /// name or the like. That's most of what people do, and it should take no time however much is held.
+    pub fn is_simple(&mut self, number: u64) -> bool {
+        let is_simple = |fact: &Fact| match fact {
+            Fact::Set {
+                id,
+                field,
+                was,
+                now,
+            } => {
+                let field = field.to_string();
+                let of_node = id.kind() == Kind::Node && field.starts_with("set.");
+                let names_none = [was, now].into_iter().flatten().all(|v| v.id().is_none());
+                names_none && (of_node || ["name", "colour"].contains(&field.as_str()))
+            }
+            _ => false,
+        };
+        self.pending[&number].facts.iter().all(is_simple)
+            && self.would(&[number].into(), false).is_ok()
     }
 
     /// Rule 5: what has to happen before this one can land.
     pub fn lacks(&mut self, number: u64) -> Lacks {
         let everything = self.pending.keys().copied().collect();
         // Everything waiting always fits, because that's the song.
-        let set = self
-            .needed(number, &everything, true)
+        let known = self.needs.get(&number).cloned();
+        let set = known
+            .or_else(|| self.needed(number, &everything, true))
             .expect("everything together is the song");
+        self.needs.insert(number, set.clone());
         let files = match self.together(&set) {
             Ok(together) => together
                 .not_loaded(&together.facts())
