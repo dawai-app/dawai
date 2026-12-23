@@ -60,6 +60,7 @@ For example, two bars of a clip written again:
  "steps": [{"notes": "bass/Verse", "bars": "1-2", "are": "1|1.5 F1 .5 v110\n1|2.5 F1 .5 v90\n1|4 Ab1 .5\n2|1.5 F1 .5 v110\n2|3 C2 .5\n2|4.5 Eb2 .5 v80"}]}
 ```
 
+- **If you don't know how something is done, ask `find` in your own words:** `{"for": ["duck the bass under the kick"]}`. It has a page with examples for each tool and each kind of step.
 - The names here are made up. Take the real ones from `look`. If several clips on a track have the same name, use the place, such as `bass@17`, or the id.
 - `say` is what the person reads in the log. Write what it does for the music, not which tool you used.
 - To move a whole part up or down, use a note tool and don't write the notes again: `{"shape": "bass/Verse", "with": "octave up"}`. `find` lists them. Leave drums alone: there, each note is another drum.
@@ -123,8 +124,7 @@ A sound that never changes gets tiring. A control moves a setting, and does noth
 - For a sound that's only heard at some bars, use a track of its own, with clips only there.
 - Several controls can move one setting. They add up, so an envelope can open a filter on each note while an LFO moves it slowly.
 - **A macro is one knob for the person to play with.** Give it a name that says what it does, and connect it to a few settings that change the sound clearly together: `{"add": "macro", "name": "Bite"}`, then `{"connect": "bite", "to": "idea/filter.cutoff", "by": "+24 st"}`. It starts at 0, where it changes nothing, so tell the person it's there and what it does. If the song has macros already, look first whether one of them does it.
-- To leave room for a drum, put a `compressor` on the other track and connect the drum's box to its `trigger`.
-- To share an effect, put it on a track of its own and send others there, both in the same edit.
+- To leave room for a drum, let it turn the other track down: see `trigger` in `find`. To share an effect between tracks, see `send`.
 
 ## When an edit is refused
 
