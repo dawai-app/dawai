@@ -289,3 +289,67 @@ fn a_late_plan_does_not_play_notes_from_before_the_loop_went_back() {
     assert_eq!(heard[10_016], [1.0, 1.0]);
     assert_eq!(heard[14_000 - 1], [3_984.0, 1.0]);
 }
+
+#[test]
+fn an_edit_that_comes_20_ms_late_plays_every_note_once_and_leaves_the_rest_alone() {
+    // One is held all along, one is in both plans and begins before the late one is taken, and one is new on the bar.
+    let held = note(0, 1_000, 48, 100);
+    let both = note(420, 200, 52, 100);
+    let new = note(400, 300, 60, 100);
+    for more in [0, 1] {
+        let hear = |taken: usize| {
+            let asks = [change(
+                taken,
+                build(&[], &[held, new, both], more),
+                When::At(9_990),
+            )];
+            play_on(build(&[], &[held, both], 0), START, &asks, 30_000)
+        };
+        let (on_time, late) = (hear(9_600), hear(10_976));
+        assert_eq!(on_time[..10_000], late[..10_000]);
+        for i in 10_976..30_000 {
+            let new_sounds = i < 17_500;
+            let (a, b) = (on_time[i], late[i]);
+            // As many voices. Each counts its samples, so all that may differ is that the new one began 976 later.
+            // From where it's let go it fades, up to where it's gone.
+            if !(17_500..17_700).contains(&i) {
+                assert_eq!(a[1], b[1], "{more}, sample {i}");
+                let behind = if new_sounds { 976.0 } else { 0.0 };
+                assert_eq!(a[0] - b[0], behind, "{more}, sample {i}");
+            }
+        }
+        assert_eq!(late[12_000][1], 3.0);
+    }
+}
+
+#[test]
+fn what_nodes_delay_does_not_count_as_coming_late() {
+    let build = |is: &str, notes: &[Note]| {
+        let mut w = Write::default();
+        let holds = w.notes_box(&[("release", still(1.0))]);
+        let count = w.inside(holds, "test_count_up", &[("on", still(1.0))]);
+        let late = w.node(is, &[]);
+        w.chain(&[count, holds, late]);
+        w.plays(once(notes.iter().copied()));
+        w.plan(tempo(120.0), late)
+    };
+    // Tick 400 is on sample 10_000.
+    let new = [note(400, 2_000, 60, 100)];
+    for is in ["limiter", "test_latest"] {
+        let late = Ready::new(build(is, &[]), RATE).unwrap().late();
+        assert!(late > 0);
+        let first = |taken: usize| {
+            // The edit lands where the song is heard to be, and the player is ahead of that.
+            let asks = [change(taken, build(is, &new), When::At(9_990))];
+            let heard = play_on(build(is, &[]), START, &asks, 30_000);
+            clicks(&heard).first().copied()
+        };
+        let blocks = |samples: usize| samples.next_multiple_of(kit::BLOCK);
+        let soon = blocks(9_990 + late + 100);
+        assert_eq!(first(soon), Some(soon + late), "{is}");
+        // 50 ms on top of the delay are allowed, and no more.
+        let last = blocks(10_000 + late + 2_400) - kit::BLOCK;
+        assert_eq!(first(last), Some(last + late), "{is}");
+        assert_eq!(first(last + 2 * kit::BLOCK), None, "{is}");
+    }
+}

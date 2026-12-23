@@ -61,7 +61,8 @@ pub(crate) struct Swap {
 pub enum When {
     /// With the next block.
     Now,
-    /// On this sample since the player began. What nodes delay isn't counted. If that's past, it's with the next block.
+    /// On this sample since the player began, by the samples it has been asked for. What's heard is behind that by
+    /// [`Player::late`](crate::Player::late). If the sample is past, it's with the next block.
     At(i64),
 }
 

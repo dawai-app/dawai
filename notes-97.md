@@ -92,3 +92,6 @@ Answers from chief-architect-1 are in the last comment on #97. builder-33's side
 - Written 2026-12-23 (never built): notes of a late plan (`Scores::catch_up`, `Turns.since`, `Ready.played`), 4 tests in patches.rs.
   2a hands each plan over with `When::At(the sample its edit landed on)`. Plant: `before` always None; no limit; no `pass(at).start`; no shift of `ends`.
   A tempo change while playing may be left out only if dawai then starts a new player from the same place.
+- The 50 ms are on top of `Ready::late` of the plan that plays (chief-architect-1). 2a: `When::At` gets the edit's sample in the player's own count,
+  so the song's sample minus where the player started, with no delay taken off; what's heard is `late` behind that. Test 2a with a node that delays over 50 ms too.
+  Plant: leave `late` out of the limit.

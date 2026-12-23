@@ -191,6 +191,7 @@ mod late {
     }
     late!(three "test_late" 3.0); // 144 samples: 4 blocks and a half
     late!(odd "test_later" 7.77); // 373
+    late!(long "test_latest" 80.0); // 3,840
 }
 
 /// How far through a cycle the song is at every sample on the left, and 10 on the right where it's told of a jump.
