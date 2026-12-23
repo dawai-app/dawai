@@ -1,0 +1,170 @@
+//! Two stages that are asked the same. One always works out the whole list at once. The other is interrupted halfway,
+//! at random. Whatever they do and answer has to be the same, and so does the list once both have finished it.
+use song::random::Dice;
+use song::{By, Id, Song, Step};
+use stage::{Ask, Asked, Cancelled, Landed, News, Refused, Stage, Told, Waiting};
+use std::ops::Deref;
+use time::Ticks;
+
+pub fn finish(stage: &mut Stage) {
+    while stage.work_on_the_list() {}
+}
+
+#[derive(Clone)]
+pub struct Both {
+    finished: Stage,
+    halfway: Stage,
+    /// Its own, so that the sessions stay what they were.
+    dice: Dice,
+    /// The second one still had some of the list to do when it was last asked for something.
+    pub interrupted: u64,
+    /// Something landed just then.
+    pub landed_halfway: u64,
+    has_more: bool,
+    /// What the second one has told since this was last asked.
+    told: Vec<News>,
+}
+
+/// Everything that's only looked at is the same in both.
+impl Deref for Both {
+    type Target = Stage;
+    fn deref(&self) -> &Stage {
+        &self.finished
+    }
+}
+
+/// What a held edit waits for can be told later, or not at all if it has changed again by then.
+fn but_waits(news: &[News]) -> Vec<&News> {
+    let waits = |n: &&News| !matches!(n.what, Told::Waits { .. });
+    news.iter().filter(waits).collect()
+}
+
+impl Both {
+    pub fn new(stage: Stage, seed: u64) -> Both {
+        Both {
+            halfway: stage.clone(),
+            finished: stage,
+            dice: Dice::new(seed),
+            interrupted: 0,
+            landed_halfway: 0,
+            has_more: false,
+            told: vec![],
+        }
+    }
+
+    fn both<T: PartialEq + std::fmt::Debug>(&mut self, ask: impl Fn(&mut Stage) -> T) -> T {
+        let sound = self.finished.song().since(0).count();
+        let answer = ask(&mut self.finished);
+        assert_eq!(ask(&mut self.halfway), answer, "after {sound} changes");
+        self.interrupted += u64::from(self.has_more);
+        finish(&mut self.finished);
+        self.has_more = match self.dice.whole(1, 4) {
+            // Not even one, so nothing may count on it.
+            1 => self.halfway.clone().work_on_the_list(),
+            2 => self.halfway.work_on_the_list(),
+            3 => (0..self.dice.whole(2, 5)).all(|_| self.halfway.work_on_the_list()),
+            _ => {
+                finish(&mut self.halfway);
+                assert_eq!(self.halfway.waiting(), self.finished.waiting());
+                false
+            }
+        };
+        self.told.extend(self.halfway.take_news());
+        answer
+    }
+
+    fn lands<T>(&mut self, was: bool, answer: T, landed: impl Fn(&T) -> bool) -> T {
+        self.landed_halfway += u64::from(was && landed(&answer));
+        answer
+    }
+
+    pub fn edit(&mut self, steps: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused> {
+        let was = self.has_more;
+        let answer = self.both(|stage| stage.edit(steps.clone(), ask.clone()));
+        self.lands(was, answer, |a| {
+            matches!(a, Ok(Some(asked)) if asked.landed.is_some())
+        })
+    }
+
+    pub fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
+        self.both(|stage| stage.undo(number, ask.clone()))
+    }
+
+    pub fn cancel(&mut self, number: u64, by: By) -> Result<Cancelled, Refused> {
+        self.both(|stage| stage.cancel(number, by.clone()))
+    }
+
+    pub fn cue(&mut self, title: &str, about: &[Id], ask: Ask) -> Result<Asked, Refused> {
+        self.both(|stage| stage.cue(title, about, ask.clone()))
+    }
+
+    pub fn loaded(&mut self, file: &str) -> Option<Landed> {
+        let was = self.has_more;
+        let answer = self.both(|stage| stage.loaded(file));
+        self.lands(was, answer, Option::is_some)
+    }
+
+    pub fn not_loaded(&mut self, file: &str) {
+        self.both(|stage| stage.not_loaded(file));
+    }
+
+    pub fn play_to(&mut self, sample: i64) -> Vec<Landed> {
+        let was = self.has_more;
+        let answer = self.both(|stage| stage.play_to(sample));
+        self.lands(was, answer, |landed| !landed.is_empty())
+    }
+
+    pub fn coming(&mut self, sample: i64) -> Vec<Landed> {
+        // Looking ahead doesn't count as doing anything, so no more of the list is worked out here.
+        let answer = self.finished.coming(sample);
+        assert_eq!(self.halfway.coming(sample), answer);
+        let mut twice = self.halfway.clone();
+        finish(&mut twice);
+        assert_eq!(twice.waiting(), self.finished.waiting(), "it was disturbed");
+        answer
+    }
+
+    pub fn play(&mut self) {
+        self.both(Stage::play);
+    }
+
+    pub fn pause(&mut self) {
+        self.both(Stage::pause);
+    }
+
+    pub fn jump(&mut self, to: Ticks) {
+        self.both(|stage| stage.jump(to));
+    }
+
+    pub fn go_round(&mut self, round: Option<(Ticks, Ticks)>) {
+        self.both(|stage| stage.go_round(round));
+    }
+
+    pub fn plays_from_grid(&mut self, track: Id, clip: Option<(Id, Ticks)>) {
+        self.both(|stage| stage.plays_from_grid(track, clip));
+    }
+
+    pub fn make_steps<T>(&mut self, make: impl FnOnce(&mut Song) -> T) -> T {
+        let made = self.finished.make_steps(make);
+        let song = self.finished.song().clone();
+        // So that both have given away the same ids.
+        self.halfway.make_steps(|its| *its = song);
+        made
+    }
+
+    pub fn take_news(&mut self) -> Vec<News> {
+        let news = self.finished.take_news();
+        let told = std::mem::take(&mut self.told);
+        assert_eq!(but_waits(&told), but_waits(&news));
+        news
+    }
+
+    /// The end of a session: nothing is left over in either.
+    pub fn is_the_same(&mut self) {
+        finish(&mut self.halfway);
+        let lists: [Vec<Waiting>; 2] = [self.halfway.waiting(), self.finished.waiting()];
+        assert_eq!(lists[0], lists[1]);
+        assert!(self.halfway.sound() == self.finished.sound());
+        assert!(self.halfway.song().records() == self.finished.song().records());
+    }
+}

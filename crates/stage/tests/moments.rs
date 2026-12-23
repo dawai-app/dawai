@@ -1,4 +1,5 @@
 //! When things land, in examples: at 120 beats a minute in 4/4, a bar is 3,840 ticks, two seconds and 96,000 samples.
+use common::both::finish;
 use common::{all_nodes, by};
 use song::{Id, Kind, Part, Song, Step, Value};
 use stage::{Ask, Asked, News, Stage, Told, Waiting, When};
@@ -92,7 +93,9 @@ impl Tried {
     }
 
     fn waiting(&self, asked: &Asked) -> Waiting {
-        let all = self.stage.waiting();
+        let mut stage = self.stage.clone();
+        finish(&mut stage);
+        let all = stage.waiting();
         all.into_iter().find(|w| w.number == asked.number).unwrap()
     }
 }
@@ -644,6 +647,7 @@ fn an_agent_that_cancels_a_persons_edit_brings_nothing_forward() {
     let landed = t.stage.play_to(5 * SAMPLES);
     let numbers = [&mine, &renames, &back, &uses].map(|asked| asked.number);
     assert_eq!(landed[0].edits, numbers);
+    finish(&mut t.stage);
     let waiting = t.stage.waiting();
     let line = waiting.iter().find(|w| w.number == undo).unwrap();
     assert_eq!(line.needs, [stops.number]);

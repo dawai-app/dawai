@@ -4,6 +4,7 @@
 //!
 //! 10 in the quick check, 28 in the full one and 50,000 in the deep one. `STAGE_SESSIONS=100000` for more of them,
 //! `STAGE_SEED=123` to start from one that failed.
+use common::both::Both;
 use common::moments::{Course, clips, is_silent, time_map};
 use common::{Plain, check, files_for, made_on, plain, replay};
 use song::random::{Dice, allowed, proposed};
@@ -67,8 +68,9 @@ fn many_sessions_go_right_and_try_everything() {
         "a cue landed",
         "ten minutes went by",
         "refused: gone by",
+        "landed with the list unfinished",
     ] {
-        assert!(total.contains_key(what), "no session had: {what}");
+        assert!(total.get(what).is_some_and(|n| *n > 0), "no session had: {what}");
     }
 }
 
@@ -122,7 +124,7 @@ struct Known {
 struct Session {
     known: RefCell<Option<Rc<Known>>>,
     dice: Dice,
-    stage: Stage,
+    stage: Both,
     start: Records,
     people: Vec<Who>,
     played: i64,
@@ -155,7 +157,7 @@ impl Session {
             // Seeds one apart would otherwise share most of their numbers.
             dice: Dice::new(seed.wrapping_mul(0xd1342543de82ef95)),
             start: song.records().clone(),
-            stage: Stage::new(song, RATE),
+            stage: Both::new(Stage::new(song, RATE), seed),
             people: ["person", "agent 1", "agent 2"].map(Who::new).to_vec(),
             played: 0,
             landed: BTreeSet::new(),
@@ -1079,6 +1081,13 @@ impl Session {
             self.all_landed(&landed, &mut Counts::new());
         }
         assert_eq!(self.stage.waiting(), [], "stuck");
+        self.stage.is_the_same();
+        for (what, n) in [
+            ("asked for something with the list unfinished", self.stage.interrupted),
+            ("landed with the list unfinished", self.stage.landed_halfway),
+        ] {
+            *counts.entry(what.into()).or_default() += n;
+        }
         assert!(self.stage.sound() == self.stage.song().records());
         let edits = self.stage.song().since(0).map(|c| c.number);
         let all: BTreeSet<u64> = self.landed.union(&self.gone).copied().collect();

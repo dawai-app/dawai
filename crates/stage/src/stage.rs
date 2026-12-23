@@ -46,6 +46,8 @@ pub struct Stage {
     pub(crate) unlisted: BTreeSet<u64>,
     /// How often that has begun again before it was finished.
     pub(crate) begun_again: usize,
+    /// How often it has been finished.
+    lists: u64,
 }
 
 /// One thing in the queue: an edit or a cue.
@@ -83,6 +85,7 @@ impl Stage {
             news: vec![],
             unlisted: BTreeSet::new(),
             begun_again: 0,
+            lists: 0,
         }
     }
 
@@ -268,8 +271,12 @@ impl Stage {
             landing.lacks(next);
             return true;
         }
+        if self.unlisted.is_empty() {
+            return false;
+        }
         // It's whole, so everybody is told at once.
         self.begun_again = 0;
+        self.lists += 1;
         for number in std::mem::take(&mut self.unlisted) {
             self.say_what_it_lacks(number);
             if self.landing.forget_old(number) {
@@ -285,6 +292,11 @@ impl Stage {
             Some(clip) => self.launched.insert(track, clip),
             None => self.launched.remove(&track),
         };
+    }
+
+    /// How often everything that held edits wait for has been worked out. When it's one more, there's a new whole list.
+    pub fn lists(&self) -> u64 {
+        self.lists
     }
 
     /// Everything that's waiting, the next to land first. What the held ones need is as it was when that was last
