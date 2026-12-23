@@ -29,7 +29,7 @@ export async function speed(browser: Browser, url: string, ask: string, enough =
   await page.goto(`${url}?${ask}`);
   await page.locator("main").waitFor();
   // Painting it all isn't our code, so it isn't counted. Unseen, it's not done at all.
-  if (!process.env.SEEN) await page.addStyleTag({ content: "html { visibility: hidden }" });
+  await page.addStyleTag({ content: "html { visibility: hidden }" });
   const devtools = await page.context().newCDPSession(page);
   await devtools.send("Performance.enable", { timeDomain: "threadTicks" });
   const used = async () => (await devtools.send("Performance.getMetrics")).metrics.find((m) => m.name === "ScriptDuration")!.value * 1000;
