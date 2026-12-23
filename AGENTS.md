@@ -4,7 +4,7 @@ Read [plan/README.md](plan/README.md) first. The plan files are the decisions: w
 
 **Checks.** Going over a time limit is a failure.
 - **The builder** runs `./check quick` until it passes, uses the change once for real, and then opens the pull request.
-- **The reviewer** runs `./check full`, once, before merging.
+- **The reviewer** runs `./check full` before merging, and again only if main moves meanwhile.
 - **The builder runs the full check first only if** the change touches `check` itself, or something that only the full check tries, such as a step in `checks/full`.
 
 **Getting in.** Every change goes through a pull request. Its reviewer merges it, never its builder, and nobody pushes to main.
