@@ -6,6 +6,7 @@ import { openGallery } from "./open.ts";
 /** The largest songs, and the most each may take. */
 export const LIMITS = {
   "view=Song&state=big": 4,
+  "view=Song&state=big&examples": 4, // with other epics' drawings over every track
   "view=Song&state=big&move=zoom": 8,
   "view=Song&state=big&move=scroll": 8,
   "view=Clips&state=long": 8,

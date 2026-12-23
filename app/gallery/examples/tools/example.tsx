@@ -1,0 +1,16 @@
+// A button that opens a form, and one that can't be used now.
+import { useState } from "react";
+import { Button, Field } from "../../../look/index.ts";
+import { tools } from "../../../views/slot.ts";
+
+export default tools({
+  order: 50,
+  name: "Example buttons",
+  buttons: () => [
+    { id: "form", name: "Example form", Form: ({ clip, close }) => {
+      const [to, set] = useState("1");
+      return <><p>For {clip?.name ?? "no clip"}</p><Field label="How much" value={to} onChange={set} /><Button small onPress={close}>Done</Button></>;
+    } },
+    { id: "off", name: "Example switched off", off: "The grid is off" },
+  ],
+});

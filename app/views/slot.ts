@@ -4,18 +4,19 @@
 // None of them owns any of the song: they read it and send actions. If one fails, it says so and the rest carry on.
 //
 // One rule for keys, scrolling and dragged things: what you take, call `preventDefault` on. What you leave goes on, keys and
-// dragged things to the window, scrolling to the page or the timeline. (Listen for `wheel` with `passive: false`, not `onWheel`.)
+// dragged things to the window, scrolling to the page or the timeline. You only hear of a scroll that began on you, and a box
+// that scrolls by itself needs nothing. Listen for `wheel` with `passive: false`, not with `onWheel`.
 import type { ReactNode } from "react";
-import type { Grid } from "./grid.tsx";
+import type { Snap } from "./grid.tsx";
 import type { Kept } from "./kept.ts";
 import type { Act, Clip, Now, Song, Track } from "./model.ts";
 import type { Stretch, Timeline } from "./timeline.ts";
 
 /** What every one of them gets, as one object, so more can be added without changing any. */
-export interface Part { song: Song; track: Track; now: Now; act: Act; grid: Grid; open: Open; kept: Kept }
+export interface Part extends Snap { song: Song; track: Track; now: Now; act: Act; open: Open; kept: Kept }
 
 /** Opens a tab at something in it, such as a box: from a lane, the mixer, the Sound view or another tab. What `at` holds is up
- *  to the tab. Each call counts, also for the same place again. */
+ *  to the tab: use the function its file exports for it, such as `openSound`. Each call counts, also for the same place again. */
 export type Open = (what: Opened) => void;
 export interface Opened { tab: string; track: string; at?: unknown }
 
@@ -29,34 +30,37 @@ interface Listed {
 export interface Tab extends Listed {
   name: (track: Track) => string; // such as "Steps" on drums and "Notes" on the rest
   row?: { order?: number; name?: string }; // where that's different in an open track
-  /** What `line` shows below Clips and Sound: the clip from end to end, or the song's bars round the playhead. */
-  by: "clip" | "song";
+  /** It's about the clip, so the editor says which one. */
+  ofClip?: boolean;
   Show: (p: TabPart) => ReactNode;
   /** Its tools: under its name in an open track, and above it below Clips and Sound. */
   Tools?: (p: TabPart) => ReactNode;
 }
 /** Another tab takes its place by taking it away, so one that isn't showing draws nothing. What it should find again when it's
- *  back, such as its zoom, it keeps with `useKept`: that's kept for each track, and it's the same in both places. */
+ *  back, such as its zoom, it keeps in `kept`: that's kept for each track, and it's the same in both places. */
 export interface TabPart extends Part {
-  /** Where a beat is. In an open track it's the window's `Timeline`. */
-  line: Stretch;
-  /** Where the playhead is, in the same beats as `line`. Read it while drawing. */
-  at: () => number;
-  /** The clip being looked at, and where it is on `line`. `into`: how far into its loop it starts. */
-  clip?: Clip;
-  from: number;
-  until: number;
-  into: number;
-  inSong: boolean; // in an open track
-  /** What it was last opened at. It's a new object each time. */
+  /** Along the song: the bars round the playhead, or in an open track the window's `Timeline`. */
+  inSong: Along;
+  /** Along the clip being looked at, if there is one: from end to end, or in an open track where it is in the song. */
+  inClip?: Along & {
+    clip: Clip;
+    id: string; // tells a track's clips apart, for what's kept for each
+    from: number; // where it starts on `line`
+    until: number; // and ends. In between it repeats
+    into: number; // how far into its loop it starts
+  };
+  openTrack: boolean; // it's a row of an open track, not below Clips or Sound
+  /** What it was opened at, once: use `useOpened`. */
   opened?: Opened;
 }
+/** `line`: where a beat is. `at`: where the playhead is, in the same beats. Read both while drawing. */
+export interface Along { line: Stretch; at: () => number }
 export const tab = (tab: Tab) => tab;
 
 /* ---- Lanes: more rows of an open track, for what has no tab ---- */
 
 /** `Show` gives any number of `LaneRow`s, from row.tsx, each with what's beside it. What they show needn't be this track's. */
-export interface Lanes extends Listed { Show: (p: LanePart) => ReactNode } // `order`: among the tabs' rows
+export interface Lanes extends Listed { name: string; Show: (p: LanePart) => ReactNode } // `order`: among the tabs' rows. `name`: said if it fails
 export interface LanePart extends Part { line: Timeline }
 export const lanes = (lanes: Lanes) => lanes;
 
@@ -73,20 +77,24 @@ export interface Over extends Listed {
 }
 export const over = (over: Over) => over;
 
-/* ---- A button beside the note tools ---- */
+/* ---- Buttons beside the note tools ---- */
 
-export interface Tool extends Listed {
+export interface Tools extends Listed { name: string; buttons: (p: ToolPart) => readonly ToolButton[] } // `name`: said if it fails
+export interface ToolButton {
+  id: string; // stays the same while its form is open
   name: string;
+  off?: string; // why it can't be used now, such as "The grid is off"
   /** What it does at once. */
-  press?: (p: ToolPart) => void;
+  press?: () => void;
   /** Or a small form it opens. It stays as it is while the song changes. Work that goes on after it's closed isn't kept in it. */
   Form?: (p: ToolPart & { close: () => void }) => ReactNode;
 }
 export interface ToolPart extends Part {
   clip?: Clip; // the one being looked at
-  stretch?: readonly [from: number, to: number]; // what's selected in it, in beats from where the clip's loop begins. None until #153
+  stretch?: readonly [from: number, to: number]; // what's selected in it, in beats from where its loop begins. None until #161
+  bars?: readonly [from: number, to: number]; // what's selected on the timeline, in the song's beats. None until #153
 }
-export const tool = (tool: Tool) => tool;
+export const tools = (tools: Tools) => tools;
 
 /* ---- All of them ---- */
 
@@ -95,7 +103,7 @@ export interface Slots {
   tabs: readonly (Tab & { id: string })[];
   lanes: readonly (Lanes & { id: string })[];
   over: readonly (Over & { id: string })[];
-  tools: readonly (Tool & { id: string })[];
+  tools: readonly (Tools & { id: string })[];
 }
 
 /** `files`: what's in each file, by its path. */

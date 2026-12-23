@@ -1,0 +1,31 @@
+// The buttons beside the note tools, and the small forms they open.
+import { createContext, useContext, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { Button, Popover } from "../look/index.ts";
+import { Guard } from "./row.tsx";
+import { forTrack, type Slots, type ToolButton, type ToolPart } from "./slot.ts";
+
+/** Which there are. The window says. */
+export const Tools = createContext<Slots["tools"]>([]);
+
+export const ToolButtons = (p: ToolPart) => forTrack(useContext(Tools), p.track).map((t) => <Guard key={t.id} small name={t.name}><Some p={p} buttons={t.buttons} /></Guard>);
+
+const Some = ({ p, buttons }: { p: ToolPart; buttons: Slots["tools"][number]["buttons"] }) => buttons(p).map((b) => (b.Form && !b.off
+  ? <Opens key={b.id} p={p} name={b.name} Form={b.Form} />
+  : <Button key={b.id} small disabled={!!b.off} title={b.off} onPress={b.press}>{b.name}</Button>));
+
+/** Its form is there only while it's open, so it starts afresh each time. */
+function Opens({ p, name, Form }: { p: ToolPart; name: string; Form: NonNullable<ToolButton["Form"]> }) {
+  const [open, set] = useState(false), at = useRef<HTMLSpanElement>(null), panel = () => at.current!.querySelector<HTMLElement>(":scope > .popover")!;
+  useEffect(() => {
+    // In it just before it opens, so there's something to give the keyboard to. Gone just after, when the button has it back.
+    const e = panel(), before = (t: ToggleEvent) => { if (t.target === e && t.newState === "open") flushSync(() => set(true)); }, after = (t: ToggleEvent) => { if (t.target === e && t.newState === "closed") set(false); };
+    e.addEventListener("beforetoggle", before);
+    e.addEventListener("toggle", after);
+    return () => {
+      e.removeEventListener("beforetoggle", before);
+      e.removeEventListener("toggle", after);
+    };
+  }, []);
+  return <span ref={at} className="opens"><Popover small label={name} button={name}>{open && <Guard small name={name}><Form {...p} close={() => panel().hidePopover()} /></Guard>}</Popover></span>;
+}

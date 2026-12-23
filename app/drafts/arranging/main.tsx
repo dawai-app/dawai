@@ -12,6 +12,8 @@ import type { Act, Now, Song } from "../../views/model.ts";
 import "../../views/views.css";
 import "./draft.css";
 import { ClipsView } from "../../views/views.tsx";
+import { Keeping } from "../../views/kept.ts";
+import { slots } from "../../views/slots.ts";
 import { GridMenu, type Grid } from "../../views/grid.tsx";
 import { Stretch } from "../../views/timeline.ts";
 import { Automation, Fills } from "./lanes.tsx";
@@ -56,6 +58,7 @@ function Page() {
 }
 const SONG_LINE = new Stretch(() => [], [0, 16]);
 SONG_LINE.wide = 800;
+const KEEPING = new Keeping();
 function Below({ all, beat, song, now, act }: { all: Bar[]; beat: () => number; song: Song; now: Now; act: Act }) {
   const id = ask.get("open") ?? "bass", track = tracks.find((t) => t.id === id)!, [grid, setGrid] = useState<Grid>({ by: "zoom", triplets: false });
   // In the grid a clip starts at nought, and its bars are its own.
@@ -69,7 +72,7 @@ function Below({ all, beat, song, now, act }: { all: Bar[]; beat: () => number; 
   const lane = { track, clip: first.clip, bars: own, range: (): [number, number] => [0, first.clip.long], beat: () => beat() % first.clip.long, grid, song: { bars: all, range: near, beat } };
   return (
     <>
-      <ClipsView song={shown} now={now} act={act} selected={id} onSelect={() => {}} tab="Notes" onTab={() => {}} openSlot={0} onSlot={() => {}} onBox={() => {}} tall={{ onTall: () => {} }} snap={{ grid, onGrid: setGrid }} />
+      <ClipsView part={{ song: shown, now, act, grid, onGrid: setGrid, open: () => {} }} keeping={KEEPING} selected={id} onSelect={() => {}} tabs={slots.tabs} tab="notes" onTab={() => {}} openSlot={0} onSlot={() => {}} tall={{ onTall: () => {} }} />
       {tab === "Automation" || tab === "Fills" ? <section className="editor mine below" aria-label={`${track.name} editor`} style={trackVars(track.colour)}><div className="bar">{extra}<span>{tab === "Fills" ? "In the song" : first.clip.name}</span><span className="gap" /><GridMenu grid={grid} onGrid={setGrid} line={SONG_LINE} /></div>{tab === "Fills" ? <Fills {...lane} {...lane.song} /> : <Automation {...lane} />}</section> : <NoteEditor track={track} clip={first.clip} first={first.notes} bars={own} range={() => [0, first.clip.long]} beat={() => beat() % first.clip.long} grid={grid} setGrid={setGrid} pickFirst={ask.has("notes") ? 2 : 0} panel={ask.get("panel") ?? undefined} extra={extra} />}
     </>
   );
