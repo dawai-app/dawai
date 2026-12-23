@@ -83,6 +83,7 @@ On paper that's within 1 hundredth of a semitone up to C8, at 44,100, 48,000 and
 - **A howl, and back:** `feedback` at 120 and noise for a second, `time` at 1, at 20 and at 500. For ten seconds it stays under 9 and doesn't go silent. Then `feedback` goes to 50 and the noise stops. Five seconds later (30 at 500 ms) it's under a thousandth, and after that a click sounds as it does in a new Delay, within a thousandth.
 - **It can't stick:** a steady 1 comes in for a second with `feedback` at 120, and then nothing, with `feedback` at 90. Two seconds later it's under a thousandth.
 - Both ends from above: it stays at 500 ms, and at 7 samples.
+- The correction goes by 20 Hz at the lowest: with `follow` on, `time` at 200 and the note C5, a click comes out about 102 ms later, within half a ms. Going by the 10 Hz that really ring, it would be about 107.
 - A note begins with an empty line and at its own distance, also when its voice played another note.
 
 A test that takes half a second or more goes in a longer twin, as checks/AGENTS.md says.
