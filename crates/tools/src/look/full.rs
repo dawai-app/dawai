@@ -5,7 +5,9 @@ use super::outline::{ends, mix, patch, waiting};
 use super::page::{Block, Line, Rest};
 use super::values::Reading;
 use crate::Refusal;
-use crate::about::{counted, entries, few, info, inside, listed, shown_name, time_in, timeline};
+use crate::about::{
+    counted, entries, few, info, inside, kind_name, listed, shown_name, time_in, timeline,
+};
 use crate::names::{Of, Thing};
 use crate::places::{Bars, Note, Rows, plain};
 use song::{Hold, Id, Kind, Record, Value};
@@ -28,13 +30,13 @@ pub fn full(reading: &Reading, asked: &str, bars: Option<&str>) -> Result<Vec<Bl
             let samples = song.of(Kind::Sample).map(|(id, _)| other(reading, id));
             some_or(samples.collect(), "The song has no samples.")
         }
-        "waiting" if reading.room.while_playing => vec![match &waiting(reading)[..] {
+        "waiting" if reading.while_playing() => vec![match &waiting(reading)[..] {
             [] => said(&word, "Nothing is waiting to land."),
             some => said(&word, &format!("Waiting to land:\n{}", some.join("\n"))),
         }],
         "log" | "players" | "waiting" => {
             let wrong = format!("look can't show \"{word}\" yet");
-            let also = match reading.room.while_playing {
+            let also = match reading.while_playing() {
                 true => "song, macros, samples or waiting",
                 false => "song, macros or samples",
             };
@@ -106,7 +108,7 @@ fn track(reading: &Reading, id: Id, bars: Option<&str>) -> Result<Vec<Block>, Re
             holders.push(node);
         }
     }
-    let stretch = bars.map(|text| reading.names.bars.read_stretch(text));
+    let stretch = bars.map(|text| reading.names.bars().read_stretch(text));
     let mut clips = timeline(song, id);
     match stretch.transpose()? {
         Some((from, to)) => clips.retain(|clip| {
@@ -131,11 +133,7 @@ fn node(reading: &Reading, id: Id) -> Block {
         let text = format!("{} isn't a node dawai knows.", reading.short(id));
         return said(&name, &text);
     };
-    let article = match info.id.starts_with(['a', 'e', 'i', 'o', 'u']) {
-        true => "an",
-        false => "a",
-    };
-    let mut text = format!("{}, {article} {}", reading.names.with_id(id), info.id);
+    let mut text = format!("{}, {}", reading.names.with_id(id), kind_name(info));
     let holder = song.get(id).and_then(Record::owner);
     if let Some(holder) = holder.filter(|holder| holder.kind() == Kind::Node) {
         text.push_str(&format!(" in {}", shown_name(song, holder)));
@@ -277,7 +275,7 @@ fn curve(reading: &Reading, id: Id, bars: Option<&str>) -> Result<Block, Refusal
     };
     let clip = record.and_then(Record::owner);
     let count = clip.map(|clip| Bars::of_clip(song, clip));
-    let count = count.as_ref().unwrap_or(&reading.names.bars);
+    let count = count.as_ref().unwrap_or(reading.names.bars());
     let stretch = bars.map(|text| count.read_stretch(text)).transpose()?;
     let setting = info(song, node).and_then(|info| info.setting(name));
     let points = song.naming_of(id, Kind::Point);
