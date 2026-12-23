@@ -4,6 +4,8 @@ What's new in dawai, newest first.
 
 ## 2026-12-23
 
+- For building dawai: a command now plays any sound part to a file, and tells how much work it costs, with clearer messages for mistakes in part files. ([#251](https://github.com/dawai-app/dawai/pull/251))
+- Bars can now have different lengths, such as a 7/8 bar in a song of 4/4, and the grid, ruler and position follow them. ([#205](https://github.com/dawai-app/dawai/pull/205))
 - For building dawai: the song now refuses what the plan says is not valid, and says why, and what is in the way. ([#245](https://github.com/dawai-app/dawai/pull/245))
 - For building dawai: the engine's changes to numbers, cables and failing nodes are in place, so a change lands on its beat and a broken node is switched off without stopping the rest. ([#248](https://github.com/dawai-app/dawai/pull/248))
 - For building dawai: a Gate node is in place, which lets a sound through only while it is loud enough. ([#252](https://github.com/dawai-app/dawai/pull/252))
