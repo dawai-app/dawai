@@ -292,9 +292,8 @@ fn a_minute_after_a_pause_the_device_is_closed_and_play_opens_it_again() {
     open.play_aloud().unwrap();
     ask(&device, 5_000);
     open.pause().unwrap();
-    for _ in 0..70 {
-        ask(&device, RATE as usize);
-    }
+    ask(&device, 10 * RATE as usize); // what still rings
+    ask(&device, 61 * RATE as usize);
     until("it's closed", || !device.is_playing());
     open.jump(Ticks(0)).unwrap();
     open.play_aloud().unwrap();
