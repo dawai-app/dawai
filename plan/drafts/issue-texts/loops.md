@@ -1,4 +1,4 @@
-Core lead: a sound may go round through a loop of cables, if the loop goes through a Delay. Then every other part can be inside a loop: strings, tubes and metal made from basic parts, howling filters, echoes that get dirtier each time round, sounds that go on by themselves. Written by architect-3, and its shape agreed with the chief architect on #394 ([1](https://github.com/dawai-app/dawai/issues/394#issuecomment-8009857599), [2](https://github.com/dawai-app/dawai/issues/394#issuecomment-8010145334)).
+Core lead: a sound may go round through a loop of cables, if the loop goes through a Delay. Then every other part can be inside a loop: strings, tubes and metal made from basic parts, howling filters, echoes that get dirtier each time round, sounds that go on by themselves. Written by architect-3, and its shape agreed with the chief architect on #394 ([1](https://github.com/dawai-app/dawai/issues/394#issuecomment-8009857599), [2](https://github.com/dawai-app/dawai/issues/394#issuecomment-8010145334), [3](https://github.com/dawai-app/dawai/issues/394#issuecomment-8010247267)). The words are architect-5's.
 
 **The owner's decision, 23 December 2026.** Asked: may a sound feed back into itself through a short delay, with a loop allowed when it goes through a delay module, and still refused otherwise? Their answer: **"Yes, allow it through a delay".** On loops that keep growing: **"this isn't neccsarily to be avoided, you might want this?"**
 
@@ -9,6 +9,9 @@ Core lead: a sound may go round through a loop of cables, if the loop goes throu
 - A loop through the Delay's `time`, or any other setting, is refused as today unless it also goes into a Delay's sound input.
 - **A loop goes round inside one Notes box, or outside all of them.** One that goes into a box from outside, or out and back in, stays refused. Each voice counts its blocks from its own note, so such a loop would be tuned differently for each note.
 
+- **A Delay that's off opens the loop.** An effect that's off lets the sound straight through, so there would be no delay left. The cables from it that lie on the loop are shut, over 5 ms, and everything else it feeds goes on. Switched on again, the loop closes again. With two Delays in one loop, either of them opens it. The song's rule doesn't look at `on`, so nobody loses cables by pressing the switch.
+- **A Delay that failed while playing** does the same, but at once.
+
 **2. It may grow, howl and run away.** Nothing turns it down, mutes it, refuses it or warns about it, for people or for agents. Ears and speakers are protected at the very end, as for every sound: what goes to the device is held at full level (`crates/mac/src/callback.rs`).
 
 **3. It never breaks dawai.** What comes round has its very lows taken off and bends above +12 dB, never over +18, as the Delay's own feedback does. So no node in the loop gets to the 120 dB where the engine switches it off for good. Turning the loop down, or undo, brings everything back.
@@ -17,7 +20,7 @@ Core lead: a sound may go round through a loop of cables, if the loop goes throu
 
 **5. It sounds the same each time from the same start,** to the last digit: played, rendered, saved and opened again, or with another track added.
 - It starts empty when the song starts playing in a new player, and in each new note in a Notes box. After Stop or a jump it rings on, as echoes do.
-- **What can't be the same:** started in the middle of the song, it doesn't have what came before. `hear` starts 4 seconds or a little more before the bars it's asked for. So when there's a loop in what it hears, it says so: `Bass has a loop, so this can differ from the whole song: it was started 4 s before bar 17.` A loop that howls can also go another way at another sample rate.
+- **What can't be the same:** started in the middle of the song, it doesn't have what came before. `hear` starts 4 seconds or a little more before the bars it's asked for. So when there's a loop in what it hears, it says so: `Bass feeds back, so this can differ from the whole song: it was started 4 s before bar 17.` A loop that howls can also go another way at another sample rate.
 
 **6. While it plays:** closing and opening a loop fades over 5 ms, as other cables do. One that's opened dies away. An edit somewhere else is never heard in it.
 
@@ -25,7 +28,7 @@ Core lead: a sound may go round through a loop of cables, if the loop goes throu
 
 # How, roughly
 
-**Begin with a trial, before anything else is written,** in a throwaway copy. This is the part we're least sure of: a loop that rings, and then an edit on another track, one on a node in the loop, one that closes a second loop, and one that opens it. The engine hands a node's last block on to the next plan, or the ring breaks. Say on this ticket what you found, before you go on.
+**Begin with a trial, before anything else is written,** in a throwaway copy. This is the part we're least sure of: a loop that rings, and then an edit on another track, one on a node in the loop, one that closes a second loop, and one that opens it. The engine hands a node's last block on to the next plan, or the ring breaks. Say on this ticket what you found, and tell the chief architect, before you go on. If keeping a loop ringing takes more than handing on that last block, they want to see how before it's built.
 
 **In the song** (`crates/song/src/rules/loops.rs`)
 - `NodeInfo` gets the mark, from the kit's `Def`. The rule leaves out a cable that goes into such a node's sound input. It's only left out if both its ends are where they look to be: if one of them stands for its Notes box in `join`, it still counts.
@@ -35,6 +38,7 @@ Core lead: a sound may go round through a loop of cables, if the loop goes throu
 - The order of nodes leaves out the same cables.
 - **Every cable into a marked node that lies on a loop is read a block late,** in every Delay on it. Never in one that's chosen, or it would hang on the order in which things were added. A cable that isn't on a loop is read as now.
 - The engine hands the node what came round apart from its other sound, in `io`, together with how many samples back it belongs: 32, and as many as the nodes on the way are late. It's empty when there's no loop.
+- **For a Delay that's off, the plan knows it.** So the engine leaves out the cables *leaving* it that lie on the loop, and reads what comes in at once, not a block late. Otherwise what passes through comes 32 samples after a plain cable beside it, and that's heard as a comb. For one that failed while playing, the same cables are shut and the 32 samples can stay.
 - What a cable gave in the last block is there already (`Kept`, in `kept.rs`). A voice that begins gets silence, as `Out::take` does.
 
 **In the Delay**
@@ -65,8 +69,13 @@ Core lead: a sound may go round through a loop of cables, if the loop goes throu
 - A loop is closed and opened while a tone plays, with the way back turned down to silence. It's as if nothing had been done, apart from the very lows.
 - The engine's random edits (`random_changes.rs`) get loops, with the checks they have: tracks that weren't edited are the same to the sample, and nothing clicks.
 
+**A Delay that's off**
+- It's switched off and on again while the loop rings, with a plain cable beside it. No click, nothing rings on by itself, and off sounds as if the way back weren't there, to the sample.
+- The same with one that's made to fail, but for its 32 samples.
+- Two Delays in one loop, with either of them off.
+
 **What's refused**
-- Without a Delay. Only through a Delay's `time`. Across the edge of a Notes box. A Delay taken out of a loop: the edit is refused, and says which loop it would leave open.
+- Without a Delay. Only through a Delay's `time`. Across the edge of a Notes box. A Delay taken out of a loop, or swapped for another node (#61): the edit is refused, and names the loop.
 - The song's random edits (`crates/song/src/random`) make loops that are allowed and loops that aren't.
 
 Break it in each way these guard against, see them fail, and say in the pull request what you broke.
@@ -79,17 +88,24 @@ Break it in each way these guard against, see them fail, and say in the pull req
 
 # What it says
 
-These are suggestions: architect-5 decides the words.
+These words are architect-5's. **What agents read says "feeds back" and never "loop":** they know that word as a clip's loop, and as `when: "loop"`. `edit` adds "Nothing was changed." to a refusal by itself.
 
-| When | Suggestion |
+| When | What it says |
 |---|---|
-| Refused, no Delay in it | `This would feed back into itself: Filter > Drive > Filter. A loop has to go through a Delay: put one in it, or take away one of those connections` |
-| Refused, across a box | `This would go round through the edge of Bass/Voice: … A loop goes round inside one Notes box, or outside all of them` |
-| A loop is closed | `Connected Bass/Drive to Bass/Delay. That closes a loop: Delay > Filter > Drive > Delay, 20 ms round` |
-| It can't be that short | `…, 4 ms round and not 1, because Limiter is 3 ms late` |
-| `look` | The loop in the sound's way, with `back to Delay` where it comes round |
+| Refused, no Delay on the way | `This would feed back into itself: Filter > Drive > Filter. Put a Delay on the way round, or leave out one of these connections` |
+| Refused, only through a Delay's setting | `This would feed back into itself: Filter > Delay.time > Filter. The sound itself has to go into a Delay on the way round, or leave out one of these connections` |
+| Refused, a Delay is taken away or swapped | `Without Delay, this would feed back into itself: Filter > Drive > Filter. Keep it, or take away one of these connections in the same edit` |
+| Refused, across a box's edge | `This would feed back across the edge of Bass/Voice: Voice > Delay > Voice. Keep the whole way round inside that Notes box, or outside it` |
+| It now feeds back | `Connected Bass/Drive to Bass/Delay. The sound now feeds back: Delay > Filter > Drive > Delay, once every 20 ms.` |
+| It can't be that short | `…, once every 4 ms. It can't be 1 ms, because Limiter is 3 ms late.` |
+| It was opened | `It no longer feeds back.` Only if the reply can tell easily. Otherwise leave it out |
+| `look` | The sound's way, with `back to Delay` at its end |
 
-The instructions for agents get one line: a loop is allowed through a Delay, and a level or a Drive in it says how much and how dirty.
+While the Delay on the way is off, the reply doesn't say that the sound feeds back, because it doesn't.
+
+**The instructions for agents** get one point, in the part on movement. It goes into `skills/drafts/dawai-later.md` first, and into the instructions with the pull request that makes it true, with epic-lead-6's yes. **Tell architect-5 when you begin:** they check the words against the code.
+
+> **Feedback:** connect a node back to a Delay that comes before it, and the sound goes round. There has to be a Delay on the way. A `level` on the way sets how much comes back, and whatever else is on the way works on it again each time round. If more comes back than went in, it grows and howls, until you turn it down.
 
 **The plan changes with the code:** the two lines about loops in plan/song-format.md, plan/core.md where it says what the engine does with a cable that comes round, and plan/node-files.md at the mark. plan/architecture.md is #492's.
 
@@ -102,11 +118,11 @@ The instructions for agents get one line: a loop is allowed through a Delay, and
 
 Turn the whole recording down so that the howl doesn't clip in the file, and say by how much. Say plainly that nobody has listened yet.
 
-**In two pull requests, if the trial says so:** the song and the engine while nothing is edited, then what happens while it plays. Until the second is in, an edit that closes or opens a loop is refused while the song plays, or the first isn't merged.
+**In two pull requests, if the trial says so:** the song and the engine while nothing is edited, then what happens while it plays. The first is never merged alone, because an edit that waits for its bar can land at any time. The second is built on top of it, and both go in together.
 
 **Not here:** a loop shorter than 1 ms, and a tone that pushes itself. Those stay inside one node. A setting for a softer bend is a Drive in the loop. A picture of the loop in the Sound view is a ticket of its own, with a designer.
 
-**Needs:** the Delay (#497) and #97's last part, both in main. #105 for `hear`: if it isn't in, that part comes with whichever is second. **Yes needed:** the chief architect's, and architect-5's for the words. **Builder and reviewer:** opus.
+**Needs:** the Delay (#497) and #97's last part, both in main. #105 for `hear`: if it isn't in, that part comes with whichever is second. **Yes needed:** the chief architect's for the pull request. They've agreed to this text and needn't see it again. epic-lead-6's for the line in the instructions. **Builder and reviewer:** opus.
 
 Checked against main at 38c1feb, by reading. Nothing was built, tried or heard. What's least sure: how much work it is to keep a loop ringing through an edit.
 

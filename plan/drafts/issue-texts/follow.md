@@ -22,7 +22,7 @@ It's one of the basic parts on [the page](https://github.com/dawai-app/dawai/iss
 **What `run` does, at every sample**
 1. What it hears: `trigger[i].loudest()`, times `gain` as a multiplier (`from_db`), and at most 1. Nothing connected is 0.
 2. `now` goes a share of the way there: `attack`'s share when that's above `now`, else `release`'s. It's compressor.rs's own two lines, with `rate.glide`. The shares are worked out once a block.
-3. Once `now` is under 1e-6 it's exactly 0.
+3. Once `now` is under 1e-6, and what it hears is too, it's exactly 0. Looking at `now` alone isn't enough: with a slow attack a quiet sound's first steps are that small, and it would stay at 0 for ever.
 4. `io.controls[i] = now * depth / 100`.
 
 `clear` puts `now` back to 0.
@@ -30,7 +30,7 @@ It's one of the basic parts on [the page](https://github.com/dawai-app/dawai/iss
 **Its own tests**
 - A steady trigger at 0.5 gives 0.5. With `gain` at 6.0206 it gives 1, and with 48 it's still 1.
 - A trigger that starts at once: after `attack` ms it's 63 % of the way, and after `release` ms of silence 37 % is left. At 96,000 samples a second too: the shared rule for that plays this node without a trigger, so it can't see it.
-- With silence it ends at exactly 0.
+- With silence it ends at exactly 0. A quiet sound with `attack` at 500 still gets where it should.
 - `depth` at 50 gives half.
 
 **Must stay true**
