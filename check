@@ -75,7 +75,9 @@ def worth_showing(step, output):
     file = Path("target/failed", *step.parts[1:-1], step.name + ".txt")
     file.parent.mkdir(parents=True, exist_ok=True)
     file.write_text(output)
-    named = [line for line in start if re.match(r"\s*not ok |test .* FAILED$", line)]
+    # Node 22 writes "not ok", Node 25 "✖" and each one twice, and Rust "FAILED".
+    failure = re.compile(r"\s*(not ok|✖) |test .* FAILED$")
+    named = list(dict.fromkeys(line.strip() for line in start if failure.match(line)))
     return [f"All {len(lines)} lines are in {file}. Copy it if you need it: the next failure writes over it.", *named[:40], "...", *end]
 
 

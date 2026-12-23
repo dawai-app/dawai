@@ -37,11 +37,12 @@ class Check(unittest.TestCase):
         self.assertIn("no good", said)
 
     def test_a_long_failure_names_the_tests_and_keeps_everything(self):
-        self.step("full/broken", "#!/bin/sh\necho first\necho 'not ok 3 - the ruler'\necho 'test a::b ... FAILED'\necho 'ok 4 - fine'\nseq 100 160\nexit 1\n")
+        self.step("full/broken", "#!/bin/sh\necho first\necho 'not ok 3 - the ruler'\necho '✖ a page (3ms)'\necho '  ✖ a page (3ms)'\necho 'test a::b ... FAILED'\necho 'ok 4 - fine'\nseq 100 160\nexit 1\n")
         code, said = self.check()
         self.assertEqual(code, 1)
         for shown in ("not ok 3 - the ruler", "test a::b ... FAILED", "160"):
             self.assertIn(shown, said)
+        self.assertEqual(said.count("✖ a page"), 1, said)
         for hidden in ("ok 4 - fine", "110"):
             self.assertNotIn(hidden, said)
         kept = (self.work / "target/failed/full/broken.txt").read_text()
