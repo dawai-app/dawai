@@ -1,7 +1,8 @@
 //! How long it takes to save and open a big song: `cargo run --release -p song --example saving -- <a new folder>`
-//! It has about 70,000 records and 20,000 changes. The folder is made, and left for you to look at.
-use song::saving::{Opened, make, open};
+//! It has about 70,000 records and 20,000 changes. The folder is made, and left for you to look at. It takes about 520 MB.
+use song::saving::{Ending, Opened, make, open};
 use song::*;
+use std::io::Read;
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
@@ -22,6 +23,7 @@ fn main() {
     let Opened {
         mut song,
         mut saver,
+        samples,
         ..
     } = make(folder, nodes()).unwrap();
     let mut steps = vec![];
@@ -67,6 +69,13 @@ fn main() {
     timed("get them on disk", || saver.wait());
     let step = Step::set(notes[0], "vel", 127i64);
     song.edit(vec![step], by()).unwrap();
+    let long = std::io::repeat(7).take(500_000_000);
+    let file = timed("put a recording of 500 MB in", || {
+        samples.add(long, Ending::Wav).unwrap()
+    });
+    timed("find it, and see that it's whole", || {
+        samples.find(&file).unwrap()
+    });
     timed("hand over one change", || saver.save(&song));
     timed("get it on disk", || saver.wait());
     timed("write the song, and close it", || {
