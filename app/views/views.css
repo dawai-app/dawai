@@ -80,6 +80,7 @@
 .ruler-strip { height: 38px; cursor: pointer; }
 .way-back { position: absolute; right: 0; top: 18px; padding: 0 5px; } /* over the bar numbers. The line at the edge is drawn */
 .way-back.left { right: auto; left: 0; }
+.way-back .button:focus-visible { outline-offset: -2px; } /* or it would cover the section's name */
 .way-back .button::before, .way-back .button::after { width: 5px; height: 5px; border: solid var(--dim); border-width: 0 1.5px 1.5px 0; }
 .way-back.left .button::before { content: ""; margin: 0 5px 0 2px; transform: rotate(135deg); }
 .way-back:not(.left) .button::after { content: ""; margin: 0 2px 0 5px; transform: rotate(-45deg); }
