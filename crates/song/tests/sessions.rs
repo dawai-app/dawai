@@ -336,8 +336,28 @@ impl Session {
 
     fn note_state(&mut self) {
         self.states.push(self.song.records().clone());
-        let newest = self.song.since(0).next_back().unwrap().number;
-        assert_eq!(newest, self.newest(), "numbers go up by one");
+        let newest = self.song.since(0).next_back().unwrap();
+        assert_eq!(newest.number, self.newest(), "numbers go up by one");
+        self.is_short(&newest.title, &newest.lines);
+        // And so are the words for it and the one before it together. One in four is still thousands.
+        if self.newest().is_multiple_of(4) {
+            let last: Vec<_> = self.song.since(self.newest().saturating_sub(2)).collect();
+            let facts: Vec<_> = last.iter().flat_map(|c| c.facts.clone()).collect();
+            let words = what_changed(self.song.records(), &facts);
+            self.is_short(&words.title, &words.lines);
+        }
+    }
+
+    /// Every change has words, and never too many.
+    fn is_short(&self, title: &str, lines: &[String]) {
+        assert!((1..=11).contains(&lines.len()), "{title}\n{lines:#?}");
+        let more = |line: &String| line.starts_with("and ") && line.ends_with(" more");
+        assert!(lines.len() < 11 || more(&lines[10]), "{lines:#?}");
+        for text in lines.iter().map(String::as_str).chain([title]) {
+            let length = text.chars().count();
+            assert!((1..=200).contains(&length), "{length}: {text}");
+            assert!(!text.contains(char::is_control), "{text:?}");
+        }
     }
 
     fn nothing_changed(&self) {
@@ -351,6 +371,9 @@ impl Session {
         let undo = self.song.cancel(number, by.clone()).unwrap();
         self.note_state();
         assert!(self.states[undo as usize] == self.states[number as usize - 1]);
+        let facts = [number, undo].map(|n| self.song.change(n).unwrap().facts.clone());
+        let words = what_changed(self.song.records(), &facts.concat());
+        assert_eq!(words.title, "changed nothing in the end");
         let redo = self.song.undo(undo, by).unwrap();
         self.note_state();
         assert!(self.states[redo as usize] == self.states[number as usize]);
@@ -669,7 +692,7 @@ impl Session {
                 })
             });
             let old = *stopped.unwrap();
-            // Only one change since then removed it and still counts, besides undos of undos.
+            // What removed it since then and still counts, besides undos of undos.
             let removed = self.song.since(old).filter(|c| {
                 let mut facts = c.facts.iter();
                 counts[c.number as usize]
@@ -677,17 +700,24 @@ impl Session {
                     && (c.undoes.is_empty() || c.undoes.iter().any(|n| *n < old))
             });
             let removed: Vec<u64> = removed.map(|c| c.number).collect();
-            assert_eq!(removed, [cause.change.unwrap()], "{refusal}");
-            let by = &self.song.change(removed[0]).unwrap().by;
+            // After undos of undos of older changes, several can count. It's gone because of the last.
+            let last = removed.last().copied();
+            assert_eq!(last, cause.change, "{refusal}");
+            let last = last.unwrap();
+            assert!(self.states[last as usize].get(id).is_none(), "{refusal}");
+            let by = &self.song.change(last).unwrap().by;
             assert_eq!(cause.who.as_ref(), Some(&by.who));
-            // As it was when it went: the same edit may have renamed it first.
-            let mut facts = self.song.change(removed[0]).unwrap().facts.iter();
-            let name = facts.find_map(|fact| match fact {
-                Fact::Gone(gone, record) if *gone == id => Some(record.get("name")),
-                _ => None,
-            });
-            let name = name.unwrap().and_then(Value::text);
-            assert_eq!(cause.name.as_deref(), name);
+            // As it was before that change, which may have renamed it first.
+            let before = self.states[last as usize - 1].get(id);
+            let name = before.and_then(|r| r.get("name")).and_then(Value::text);
+            let called = cause.name.as_deref().unwrap_or("");
+            // Long names are cut.
+            let start: String = name.unwrap_or("").chars().take(30).collect();
+            let shown = match start.trim() {
+                "" => "Untitled",
+                _ => &start,
+            };
+            assert!(name.is_none() || called.contains(shown), "{called}");
         }
     }
 

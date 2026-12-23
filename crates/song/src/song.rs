@@ -1,6 +1,6 @@
 use crate::history::History;
+use crate::sentence::{Words, cut, full_name, what_an_undo_changed, what_changed};
 use crate::value::Field;
-use crate::words::what_it_did;
 use crate::{Cause, Fact, Id, Kind, Nodes, Records, Refusal, Step, Value, Why, rules};
 use std::collections::HashMap;
 use std::fmt;
@@ -71,12 +71,23 @@ pub struct Change {
     pub by: By,
     /// An undo is never in one.
     pub group: Option<Group>,
-    /// One line for a person, such as `Filter: cutoff 800 → 1200`.
-    pub did: String,
+    /// What it did, in dawai's words, to go after a person's name: `changed Bass Cutoff from 400 Hz
+    /// to 900 Hz`. [`Change::shown_title`] is the one to show.
+    pub title: String,
+    /// One for each thing it changed, such as `Bass/Answer: 4 notes → 16`. At most ten, and then how
+    /// many more there are.
+    pub lines: Vec<String>,
     /// The changes this undoes, newest first. More than one when it undoes a group.
     pub undoes: Vec<u64>,
     /// In the order they were done.
     pub facts: Vec<Fact>,
+}
+
+impl Change {
+    /// The agent's own title if it gave one, and otherwise dawai's.
+    pub fn shown_title(&self) -> &str {
+        self.by.title.as_deref().unwrap_or(&self.title)
+    }
 }
 
 /// A song and everything that was done to it.
@@ -92,7 +103,7 @@ pub struct Change {
 /// let fields = [("name", "Bass".into()), ("colour", 4i64.into()), ("order", 3.0.into())];
 /// song.edit(vec![Step::make(bass, fields)], anna.clone())?;
 /// let change = song.edit(vec![Step::set(bass, "name", "Sub")], anna.clone())?.unwrap();
-/// assert_eq!(song.change(change).unwrap().did, r#"Bass: name "Bass" → "Sub""#);
+/// assert_eq!(song.change(change).unwrap().title, "renamed Bass to Sub");
 ///
 /// song.undo(change, anna.clone())?;
 /// assert_eq!(song.records().get(bass).unwrap().get("name"), Some(&"Bass".into()));
@@ -202,16 +213,12 @@ impl Song {
                 self.check_new(*id)?;
             }
         }
-        let asked = steps.iter().rev().find_map(|step| match step {
-            Step::Remove(id) => Some(*id),
-            _ => None,
-        });
         let facts = self.records.edit(steps);
         let facts = facts.map_err(|r| self.with_who(r, &[]))?;
         if facts.is_empty() {
             return Ok(None);
         }
-        let did = what_it_did(&self.records, &facts, asked);
+        let words = what_changed(&self.records, &facts);
         let number = self.new_number();
         let group = group.map(|name| {
             let key = (by.who.clone(), name.clone());
@@ -223,7 +230,7 @@ impl Song {
             last.place += 1;
             last.clone()
         });
-        self.log(number, by, group, did, vec![], facts);
+        self.log(number, by, group, words, vec![], facts);
         Ok(Some(number))
     }
 
@@ -261,9 +268,12 @@ impl Song {
             Ok(())
         });
         let facts = facts.map_err(|r| self.with_who(r, &undoes))?;
-        let did = self.what_undoing_did(&undoes);
+        let words = Words {
+            title: self.title_of_undoing(&undoes),
+            lines: what_an_undo_changed(&self.records, &facts),
+        };
         let number = self.new_number();
-        self.log(number, by, None, did, undoes, facts);
+        self.log(number, by, None, words, undoes, facts);
         Ok(number)
     }
 
@@ -311,7 +321,7 @@ impl Song {
         number: u64,
         by: By,
         group: Option<Group>,
-        did: String,
+        words: Words,
         undoes: Vec<u64>,
         facts: Vec<Fact>,
     ) {
@@ -319,7 +329,8 @@ impl Song {
             number,
             by,
             group,
-            did,
+            title: words.title,
+            lines: words.lines,
             undoes,
             facts,
         });
@@ -336,6 +347,16 @@ impl Song {
             if let Some((id, fields)) = fields {
                 self.say_who(cause, self.history.put_there(*id, fields, undoing));
             }
+        }
+        for cause in &mut refusal.causes {
+            let change = cause.change.and_then(|change| self.change(change));
+            let facts = change.map_or(&[][..], |change| &change.facts);
+            let field = cause.field.as_deref();
+            let name = cause
+                .id
+                .and_then(|id| full_name(&self.records, facts, id, field));
+            // The refused edit itself may have made what's in the way, and then the rule named it.
+            cause.name = name.or(cause.name.take());
         }
         refusal
     }
@@ -430,18 +451,21 @@ impl Song {
     }
 
     /// Undoing an undo says what's back, instead of "undid the undoing of the undoing".
-    fn what_undoing_did(&self, undoes: &[u64]) -> String {
+    fn title_of_undoing(&self, undoes: &[u64]) -> String {
         let (mut undoes, mut did) = (undoes, "undid");
         loop {
             let Some(change) = undoes.first().and_then(|n| self.change(*n)) else {
-                return did.into();
+                return format!("{did} an earlier change");
             };
+            let (number, title) = (change.number, change.shown_title());
             if undoes.len() > 1 {
                 let count = undoes.len();
-                return format!("{did} {count} changes, the last of them {}", change.did);
+                return cut(&format!(
+                    "{did} {count} changes, the last of them #{number}: {title}"
+                ));
             }
             if change.undoes.is_empty() {
-                return format!("{did} change {}: {}", change.number, change.did);
+                return cut(&format!("{did} #{number}: {title}"));
             }
             undoes = &change.undoes;
             did = if did == "undid" {

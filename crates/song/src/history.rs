@@ -1,5 +1,6 @@
 //! Who changed what, and whether a change can still be undone.
 use crate::records::Draft;
+use crate::sentence::Sides;
 use crate::value::Field;
 use crate::{Cause, Change, Fact, Id, Records, Refusal, Value, Why};
 use std::collections::HashMap;
@@ -242,7 +243,7 @@ impl History {
             let by = self.undone_by(number).unwrap_or(0);
             let wrong = format!("change {number} is already undone, by change {by}");
             let fix = format!("To bring it back, undo change {by}");
-            let cause = self.cause(draft.records, None, None, by);
+            let cause = self.cause(None, None, by);
             let refusal = Refusal::new(wrong, fix).why(Why::AlreadyUndone);
             return Err(refusal.caused_by(vec![cause]));
         }
@@ -264,7 +265,7 @@ impl History {
         let did = match first.why {
             Why::GoneSince if first.cause != first.id => {
                 let (id, kind) = (first.cause, first.cause.kind());
-                match self.cause(records, Some(id), None, change).name {
+                match self.called(records, id, change) {
                     Some(name) if !name.is_empty() => format!("removed the {kind} {name:?} ({id})"),
                     _ => format!("removed the {kind} {id}"),
                 }
@@ -287,7 +288,7 @@ impl History {
                 Why::AddedToSince => clash.uses,
                 _ => None,
             };
-            let cause = self.cause(records, Some(clash.cause), field, clash.change);
+            let cause = self.cause(Some(clash.cause), field, clash.change);
             if !causes.contains(&cause) {
                 causes.push(cause);
             }
@@ -295,20 +296,21 @@ impl History {
         Err(refusal.caused_by(causes))
     }
 
-    /// A change that's behind a refusal, and the thing it did that to.
-    fn cause(&self, records: &Records, id: Option<Id>, field: Option<Field>, change: u64) -> Cause {
+    /// The name something has, or had before this change removed it.
+    fn called(&self, records: &Records, id: Id, change: u64) -> Option<String> {
+        let facts = self.change(change).map_or(&[][..], |c| &c.facts);
+        let sides = Sides::new(records, facts);
+        let name = sides.get(sides.there(id), id)?.get("name")?.text();
+        name.map(str::to_string)
+    }
+
+    /// A change that's behind a refusal, and the thing it did that to. The song names it, once everything is
+    /// back as it was.
+    fn cause(&self, id: Option<Id>, field: Option<Field>, change: u64) -> Cause {
         let done = self.change(change);
-        // What it was called, if it isn't there any more.
-        let gone = |id| {
-            done?.facts.iter().find_map(|fact| match fact {
-                Fact::Gone(gone, record) if *gone == id => record.get("name")?.text(),
-                _ => None,
-            })
-        };
-        let name = id.and_then(|id| records.name(id).or_else(|| gone(id)));
         Cause {
             id,
-            name: name.map(str::to_string),
+            name: None,
             field: field.map(|field| field.to_string()),
             change: done.map(|c| c.number),
             who: done.map(|c| c.by.who.clone()),

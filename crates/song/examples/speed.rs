@@ -24,6 +24,8 @@ fn nodes() -> Arc<Nodes> {
             low: -120.0,
             high: 120.0,
         }),
+        written: Written::new(|x| format!("{x} Hz")),
+        amount_written: Written::new(|x| format!("{x} st")),
     });
     let node = |id, settings| NodeInfo {
         id,
@@ -186,6 +188,22 @@ fn main() {
             let change = song.edit(vec![Step::make(cable, fields)], by()).unwrap();
             black_box(song.undo(change.unwrap(), by()).unwrap());
         });
+        // Every note of the first clips, 1,000 in all.
+        let notes: Vec<Id> = song.records().of(Kind::Note).map(|(id, _)| id).collect();
+        let mut rounds: Vec<f64> = (0..100)
+            .map(|round| {
+                let set = |id: &Id| Step::set(*id, "vel", Value::Whole(1 + round % 127));
+                let steps = notes[..1000].iter().map(set).collect();
+                let start = Instant::now();
+                black_box(song.edit(steps, by()).unwrap());
+                start.elapsed().as_secs_f64() * 1e6
+            })
+            .collect();
+        rounds.sort_by(f64::total_cmp);
+        println!(
+            "  {:34} {:8.2} µs",
+            "change 1,000 notes in one edit", rounds[50]
+        );
         time("ask who last changed a field", |_| {
             black_box(song.last_changed(black_box(note), "at"));
         });

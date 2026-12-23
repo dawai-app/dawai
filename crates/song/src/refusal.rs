@@ -1,3 +1,4 @@
+use crate::sentence::full_name;
 use crate::value::Field;
 use crate::{Id, Records, Who};
 use std::fmt;
@@ -49,6 +50,8 @@ pub enum Why {
 pub struct Cause {
     /// What it is: the thing that was changed, or that's in the way.
     pub id: Option<Id>,
+    /// What a person calls it, with where it is: `Bass Cutoff`, or `"Answer" on Bass`. Nothing for a
+    /// point or a line of a list.
     pub name: Option<String>,
     /// The field it's about, such as `set.cutoff`. Nothing if it's the whole thing.
     pub field: Option<String>,
@@ -63,7 +66,7 @@ impl Cause {
     pub(crate) fn new(records: &Records, id: Id) -> Cause {
         Cause {
             id: Some(id),
-            name: records.name(id).map(str::to_string),
+            name: full_name(records, &[], id, None),
             field: None,
             change: None,
             who: None,

@@ -1,4 +1,5 @@
 use crate::places::{Places, place, placed_by};
+use crate::sentence::{Before, Sides};
 use crate::value::{Field, rounded};
 use crate::{Hold, Id, Kind, Nodes, Part, Refusal, Value, Why, lookup, rules};
 use std::borrow::Cow;
@@ -340,29 +341,19 @@ impl Records {
 
     /// The tracks that went somewhere, and don't any more because of what these facts removed.
     pub fn left_going_nowhere(&self, facts: &[Fact]) -> Vec<Id> {
-        let gone: HashMap<Id, &Record> = facts
-            .iter()
-            .filter_map(|fact| match fact {
-                Fact::Gone(id, record) => Some((*id, record)),
-                _ => None,
-            })
-            .collect();
-        let mut tracks = vec![];
-        for cable in gone.values() {
-            let Some(to) = cable.get("to").and_then(Value::id) else {
-                continue;
-            };
-            // The track it came from, even if it left from a node that's gone as well.
-            let mut from = cable_from(cable);
-            while let Some(id) = from.filter(|id| id.kind() == Kind::Node) {
-                let record = self.get(id).or(gone.get(&id).copied());
-                from = record.and_then(Record::owner);
-            }
-            let went = from.filter(|track| to.kind() == Kind::Track && to != *track);
-            tracks.extend(went.filter(|track| self.goes_nowhere(*track)));
+        let gone = facts.iter().filter_map(|fact| match fact {
+            Fact::Gone(id, record) if id.kind() == Kind::Cable => cable_from(record),
+            _ => None,
+        });
+        let mut from = gone.peekable();
+        if from.peek().is_none() {
+            return vec![];
         }
+        let sides = Sides::new(self, facts);
+        let mut tracks: Vec<Id> = from.filter_map(|id| sides.track(Before, id)).collect();
         tracks.sort();
         tracks.dedup();
+        tracks.retain(|track| self.goes_nowhere(*track) && sides.went_somewhere(*track));
         tracks
     }
 

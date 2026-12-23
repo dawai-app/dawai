@@ -61,7 +61,7 @@ fn a_refusal_says_where_what_and_how_to_fix_it() {
         ),
         (
             set("n6", "is", "nonsense"),
-            "n6.is: there's no node called \"nonsense\". It can be one of: plain, wobbler, sender, crate, tape.",
+            "n6.is: there's no node called \"nonsense\". It can be one of: plain, wobbler, knob, sender, crate, tape.",
         ),
         (
             set("n6", "is", "plain"),
@@ -142,10 +142,9 @@ fn removing_a_track_takes_everything_and_undo_brings_it_back() {
         .map(|(id, _)| id.to_string())
         .collect();
     assert_eq!(left, ["song", "b1", "g2", "main", "t7", "n8"]);
-    let did = &song.change(removed).unwrap().did;
     assert_eq!(
-        did,
-        "removed Bass, with 1 clip, 1 note, 1 node, 1 cable, 1 curve, 1 point"
+        song.change(removed).unwrap().lines,
+        ["deleted the track Bass, with 1 clip, 1 note, 1 node, 1 cable, 1 curve, 1 point"]
     );
 
     song.undo(removed, by("anna")).unwrap();
@@ -267,7 +266,7 @@ fn undo_is_refused_when_someone_changed_the_same_field_since() {
     );
     let cause = Cause {
         id: Some("n6".parse().unwrap()),
-        name: Some("Wobble".into()),
+        name: Some("Bass Speed".into()),
         field: Some("set.speed".into()),
         change: Some(theirs),
         who: Some(Who::new("agent")),
@@ -301,8 +300,8 @@ fn undoing_again_and_again_walks_back_and_then_forward() {
         assert!(
             song.change(redo)
                 .unwrap()
-                .did
-                .starts_with("brought back change")
+                .title
+                .starts_with("brought back #")
         );
     }
 }
@@ -508,8 +507,11 @@ fn a_removal_says_which_tracks_now_go_nowhere() {
     let change = song.change(change).unwrap();
     assert_eq!(song.records().left_going_nowhere(&change.facts), [pads]);
     assert_eq!(
-        change.did,
-        "removed Hall, with 1 node, 2 cables, 1 curve; Pads now goes nowhere"
+        change.lines,
+        [
+            "deleted the track Hall, with 1 node, 2 cables, 1 curve",
+            "Pads now goes nowhere"
+        ]
     );
 }
 
@@ -542,7 +544,7 @@ fn a_refusal_lists_whats_behind_it() {
     // The first ten of twelve.
     assert_eq!((refusal.causes.len(), refusal.causes_in_all), (10, 12));
     let first = &refusal.causes[0];
-    assert_eq!(first.name.as_deref(), Some("Riff0"));
+    assert_eq!(first.name.as_deref(), Some("\"Riff0\" on Keys"));
     assert_eq!(
         (first.change, first.who.clone()),
         (Some(3), Some(Who::new("agent")))

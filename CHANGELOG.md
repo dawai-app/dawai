@@ -4,6 +4,9 @@ What's new in dawai, newest first.
 
 ## 2026-12-23
 
+- For building dawai: one part of the full check runs its tests side by side, so it takes less time on the Mac. ([#231](https://github.com/dawai-app/dawai/pull/231))
+- For building dawai: every change to a song now has a plain sentence saying what it did, ready for the window and for saving. ([#226](https://github.com/dawai-app/dawai/pull/226))
+- For building dawai: measuring a sound now also gives its balance, brightness and width, with nothing shown on screen yet. ([#222](https://github.com/dawai-app/dawai/pull/222))
 - dawai can now read WAV, AIFF, FLAC, MP3 and M4A sound files, checked against their own decoded sound. ([#220](https://github.com/dawai-app/dawai/pull/220))
 - For building dawai: the look check no longer fails on a busy computer when nothing is wrong with the app. ([#219](https://github.com/dawai-app/dawai/pull/219))
 - For building dawai: the shared rules for sound parts now test gates properly, so a gate that holds or stays quiet is caught. ([#216](https://github.com/dawai-app/dawai/pull/216))

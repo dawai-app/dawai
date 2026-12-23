@@ -684,11 +684,14 @@ fn only_a_track_that_went_somewhere_now_goes_nowhere() {
     let bass: Id = "t30".parse().unwrap();
     let way_out = song.records().naming_of(bass, Kind::Cable).next().unwrap();
     let change = song.edit(vec![Step::Remove(way_out)], by("anna")).unwrap();
-    let did = |song: &Song, change| song.change(change).unwrap().did.clone();
-    assert!(did(&song, change.unwrap()).ends_with("; Bass now goes nowhere"));
+    let did = |song: &Song, change| song.change(change).unwrap().lines.clone();
+    assert_eq!(
+        did(&song, change.unwrap()).last().unwrap(),
+        "Bass now goes nowhere"
+    );
     // It was going nowhere already.
     let change = does(&mut song, &["-n60"]);
-    assert_eq!(did(&song, change), "removed Echo, with 1 cable");
+    assert_eq!(did(&song, change), ["deleted Echo from Bass, with 1 cable"]);
 }
 
 #[test]
@@ -717,7 +720,7 @@ fn an_undo_that_wouldnt_fit_says_whose_change_is_in_the_way() {
     );
     let cause = Cause {
         id: "c60".parse().ok(),
-        name: Some("Later".into()),
+        name: Some("\"Later\" on Bass".into()),
         field: Some("at".into()),
         change: Some(bobs),
         who: Some(Who::new("bob")),
@@ -823,4 +826,32 @@ fn a_node_that_moves_still_fits_with_what_comes_with_it() {
         ["w66", "w65", "n64", "n60"].map(|id| id.parse().unwrap())
     );
     does(&mut song, &["n64 in=t40"]);
+}
+
+#[test]
+fn whats_in_the_way_goes_by_its_full_name() {
+    let mut song = song();
+    let named = |refusal: Refusal| refusal.causes[0].name.clone().unwrap();
+    // A setting that someone has changed since.
+    does(&mut song, &["n60 in=t30 is=wobbler name=Filter on=yes"]);
+    let mine = does(&mut song, &["n60 set.speed=500.0"]);
+    let theirs = does(&mut song, &["n60 set.speed=600.0"]);
+    let refusal = song.undo(mine, by("anna")).unwrap_err();
+    assert_eq!(named(refusal), "Bass Filter Speed");
+    // Someone deleted the node, and with it the way to say what it's on.
+    let gone = does(&mut song, &["-n60"]);
+    let refusal = song.undo(theirs, by("anna")).unwrap_err();
+    assert_eq!(refusal.causes[0].change, Some(gone));
+    assert_eq!(named(refusal), "Bass Filter");
+    // A clip, and one that goes with its track.
+    let refusal = refuses(
+        &mut song,
+        &["c60 in=t30 name=New loop=4q from=0q at=20q for=4q"],
+        "c60.at: it overlaps \"Answer\" (c50), which goes from 16 to 32. Move or shorten one of them, in the same edit if you like.",
+    );
+    assert_eq!(named(refusal), "\"Answer\" on Bass");
+    let mine = does(&mut song, &["c50 name=Riff"]);
+    does(&mut song, &["-t30"]);
+    let refusal = song.undo(mine, by("anna")).unwrap_err();
+    assert_eq!(named(refusal), "\"Riff\" on Bass");
 }

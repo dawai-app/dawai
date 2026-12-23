@@ -1,6 +1,8 @@
 use crate::value::rounded;
 use crate::{Hold, Id, Kind, Step, Value};
 use std::collections::HashMap;
+use std::fmt;
+use std::sync::Arc;
 
 /// Which nodes exist. The song is handed this, and knows nothing else about them.
 #[derive(Debug, Default)]
@@ -89,6 +91,37 @@ pub struct Setting {
     pub fast: bool,
     /// What a cable's amount may be when it moves this. Nothing, if a cable can't.
     pub amount: Option<Hold>,
+    /// How a number is written, such as `400 Hz`. The song writes choices, switches and names itself.
+    pub written: Written,
+    /// How a cable's amount is written, such as `+7 st`.
+    pub amount_written: Written,
+}
+
+/// How a number is put in words. It's handed over, because the song doesn't know the units.
+#[derive(Clone)]
+pub struct Written(Arc<dyn Fn(f64) -> String + Send + Sync>);
+
+impl Written {
+    pub fn new(write: impl Fn(f64) -> String + Send + Sync + 'static) -> Written {
+        Written(Arc::new(write))
+    }
+
+    pub fn write(&self, x: f64) -> String {
+        (self.0)(x)
+    }
+}
+
+/// Just the number.
+impl Default for Written {
+    fn default() -> Written {
+        Written::new(|x| x.to_string())
+    }
+}
+
+impl fmt::Debug for Written {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        write!(f, "Written({})", self.write(1.0))
+    }
 }
 
 /// A setting that's a list. Each line of it is an entry record.

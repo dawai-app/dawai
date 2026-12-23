@@ -88,7 +88,7 @@ Some things are allowed but reported: notes beyond the end of a clip's loop, poi
 A change is a list of small facts: this field was X and is now Y, this record was made, this one was removed. It's all or nothing. Each has:
 
 - a number that's never reused, and who made it, by a permanent id. If a player made it, which player, and "who" is whoever started that player
-- the date, the bar, one line saying what it did, and the agent's own title if it gave one
+- the date, the bar, its words, which are a title and a line for each thing changed, and the agent's own title if it gave one
 - the group it belongs to and its place in it, if any, and the change it undoes, if it's an undo
 
 **Larger actions are built from these in `song`,** so the window and agents share them: put a node between two others, take one out and join the ends, swap one and keep what still fits, put a clip here and trim what's in the way, replace a stretch of notes or of a curve, copy things with everything in them, move a drum row to another note with its hits in every clip, swap a track's instrument and keep its effects.
