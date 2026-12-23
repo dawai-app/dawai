@@ -707,6 +707,18 @@ test("a Notes box chosen in Sound brings what's inside it into sight too, or sta
   assert.equal(hats.left, 20);
 });
 
+test("in a narrow window, cables to boxes out of sight are cut off with their row", async () => {
+  const { page } = await open("view=Sound&pretend=boxes");
+  await page.setViewportSize({ width: 960, height: 900 });
+  await settled(page);
+  const sound = page.locator(".sound"), side = page.locator(".side"), box = page.getByRole("group", { name: "Bass: sound" }).getByRole("button", { name: /^Compressor/ });
+  const edge = await sound.evaluate((e) => e.getBoundingClientRect().right), ends = () => page.locator(".sound .cable").evaluateAll((all) => Math.max(...all.map((e) => e.getBoundingClientRect().right)));
+  assert.ok((await box.boundingBox())!.x + 60 > edge && (await ends()) > edge, "one goes on past the edge");
+  const looks = async () => (await side.screenshot()).toString("base64"), now = await looks();
+  await page.addStyleTag({ content: ".sound .cables { visibility: hidden; }" });
+  assert.ok(now === (await looks()), "none of it shows over the panel beside it");
+});
+
 test("a box in a track's sound: its menu, its keys, and its panel", async () => {
   const { page } = await open("view=Sound");
   const boxes = page.getByRole("group", { name: "Bass: sound" }), box = (name: string) => boxes.getByRole("button", { name: new RegExp(`^${name}`) }), names = () => boxes.locator(".node > button b").allInnerTexts();

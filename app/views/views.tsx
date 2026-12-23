@@ -166,9 +166,10 @@ function SoundCables({ song, now, selected, macroAt }: { song: Song; now: Now; s
     const listened = song.tracks.filter((o) => song.tracks.some((t) => t.trigger === o.id));
     const measure = () => {
       const seen = scrolls.getBoundingClientRect(), found: Way[] = [];
+      svg.current!.style.clipPath = `inset(0 ${Math.max(0, innerWidth - seen.right)}px 0 0)`; // one to a box further right is cut off with its row
       const part = (track: string, what: string) => {
         const r = rows.querySelector(`[data-track="${CSS.escape(track)}"] ${what}`)?.getBoundingClientRect();
-        return r && r.top >= seen.top - 4 && r.bottom <= seen.bottom + 4 ? r : undefined; // scrolled away: no cable
+        return r && r.top >= seen.top - 4 && r.bottom <= seen.bottom + 4 && r.right > seen.left ? r : undefined; // scrolled away: no cable
       };
       // Each macro and each track that's listened to has its own place in the gap above a row.
       const users = new Map(song.tracks.map((t) => [t.id, [...song.macros.filter((m) => m.moves.some((v) => v.track === t.id)).map((m) => m.id), ...(t.trigger ? [t.trigger] : [])]]));
