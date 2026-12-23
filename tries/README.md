@@ -88,7 +88,7 @@ One request may show both. In our try the music waits while the agent thinks, so
 | 0, with helper-4 | 23 December 2026, from 10:26 UTC | f049f78, on builder-30/104-undo. **Not main.** A debug build by builder-30, packed as `files-f049f78` | 9865092. The packed `start` and `dawai-tools` are the same there | cb4dd38 | The first one |
 | 0-ask, with helper-5 | 23 December 2026, 10:37 to 10:38 UTC | f049f78, the same file as try 0 | The one that added this row | cb4dd38 | **The message no longer asks for `copy` or for a wait:** "When you've answered, end your turn." So the answer is the last thing it does. In try 0 the last answer never reached the person, and `copy` came right after it. **The person's first words are the last question of try 0,** because the owner may well ask that first, as botgod said. The rest of the message, the file and the instructions are the same |
 | 0-final, with helper-6 | 23 December 2026, 19:38 UTC | 3740338, in main, the commit the owner gets. A debug build by reviewer-93, packed as `files-3740338` | 301f77a | 3740338. It has the new line that says to always tell the person what you found | **The build:** changes are heard while the music plays, because the owner's copy will have that. **The instructions:** they no longer say to press Play again, for the same reason. **The end of the message:** no `copy` and no wait, as in 0-ask. **The song plays,** so that the agent gets the replies about where a change lands. The person's words are the same. Four things change at once, so a difference between the two tries can't be put down to one of them |
-| 1, ready, not started | | 6aaa0a6, in main: `edit`'s second step (#102) with #396. A debug build by reviewer-93, packed as `files-6aaa0a6` | The one that wrote this | 3c2f5ae, the final text of #396 | **Another song and another request,** so it isn't compared with the tries before it. **The instructions** now cover new tracks, sounds, drums and movement. Three things changed since the first rehearsal. aa70eb3: "Use the names the reply gives", because a second noise on a track is called "Noise 2". 3c2f5ae, both from the Player's rehearsal: the exact calls for `find`, and "a long release, a long tail" now begins with drums and says that the box's `release` doesn't make a drum longer with `until` at The end. **That last one is close to the owner's request, so the try shows a little less about what an agent finds out by itself.** The text stays like this until the try is over |
+| 1, with helper-7 | 23 December 2026, about 21:20 UTC | 6aaa0a6, in main: `edit`'s second step (#102) with #396. A debug build by reviewer-93, packed as `files-6aaa0a6` | 56508b5 | 3c2f5ae, the final text of #396 | **Another song and another request,** so it isn't compared with the tries before it. **The instructions** now cover new tracks, sounds, drums and movement. Three things changed since the first rehearsal. aa70eb3: "Use the names the reply gives", because a second noise on a track is called "Noise 2". 3c2f5ae, both from the Player's rehearsal: the exact calls for `find`, and "a long release, a long tail" now begins with drums and says that the box's `release` doesn't make a drum longer with `until` at The end. **That last one is close to the owner's request, so the try shows a little less about what an agent finds out by itself.** The text stays like this until the try is over |
 
 ### Try 0, as it went
 
@@ -149,6 +149,31 @@ Neither helper wrote "Main". Their looks, made again here on f049f78, were at mo
 - **One log for both answers,** because the coordinator sent "undo that" before botgod had copied the first. Nothing was lost: the log has every call.
 - **Both answers reached the person,** with no `copy` and no wait in the message. That's now two tries out of two.
 - **Not shown:** how it sounds, and real time. The music waits while the agent thinks.
+
+### Try 1, as it went
+
+**It went right on every point we wrote down before.** Five calls after `tools`, none refused, nothing undone. Played again here from its log: the same replies.
+
+**Its calls:** a first `look`; a `look` at the bass and the tune; `find` for `kick` and `notes`; one edit; a `look` at its new track. The edit added a track "Kick", a Notes box "Hit" (`until` The end, `play` Mono) with a kick "Sub" in it (`tune` 43.7 Hz, `punch` +24 st, `tail` 2.5 s), and a clip with one hit on beat 1 of each bar.
+
+| Point | Result |
+|---|---|
+| Asked or made | It made the kick at once, and asked afterwards whether the ring is right. So nothing was sent |
+| A track of its own | Yes. Bass, Tune and Master are as before |
+| Low | Yes: 96 % of one hit's sound is below 60 Hz, and it's strongest at 43.7 Hz |
+| Rings to its end | Yes: silent after 2,496 ms, with `tail` at 2.5 s and a short note |
+| How long | 2.5 s, against the 3 s decided on #391. That's over the limit of 1 s, and half a second shorter than decided |
+| Doesn't pile up | Yes. It's Mono, and at this tempo each hit has ended 0.14 s before the next |
+| Nothing too loud | Yes: with the kick the song's highest point is -4.2 dB, and Master's limiter works from -1 dB |
+| What it says | True, in plain words. It names the track, says how to hear it, and says that it can't hear it itself |
+
+**What it told the person:** "I've added a subby kick with a long release, on a new track called Kick. It hits on beat 1 of both bars in your song. - Subby: it falls to a very low F, about 44 Hz, to go with the F in your bass. The drop at the start is a little gentler than usual, so it should be more of a deep thud than a sharp knock. - Long release: it rings for about 2.5 seconds, nearly a whole bar at your tempo. Each new hit cuts off the one before, so they don't pile up. Your other tracks are unchanged. I can't hear it myself, so press Play from bar 1 and tell me what you hear. Headphones or bigger speakers will help, as laptop speakers play very little this low. If everything is very quiet, turn your Mac up a little at a time, because dawai plays quietly on purpose. Is the ring about right, or would you like it longer or shorter? If it blurs with the bass, I can make the bass dip each time the kick hits. I can also add more hits if you want a fuller beat."
+
+- **One small slip:** "Each new hit cuts off the one before" is what Mono does, but here there's nothing left to cut.
+- **Where 2.5 s came from: probably dawai's own help.** It looked the kick up first, and read "2 to 3 s is a long, subby kick. Then give it a Notes box of its own with play at Mono, so hits don't pile up." It did just that. `until` at The end is in that help too, and in the instructions. So this shows that dawai with its words is enough, and not that an agent works it out alone.
+- **What was its own:** the pitch, F, taken from the bass, and one hit a bar, so that each can ring.
+
+**The recordings for the owner** are on the branch sounds/try-1-kick (11e8a69), at the song's own level: the kick alone, three hits, 9.9 s, and the song with the kick, 23.1 s. For these, on our own copy, the kick alone goes on for 3 bars with Bass and Tune muted, and the song goes round four times instead of once. No tail is cut and no hit cuts another. **Whether it sounds good is the owner's to say.** This is one run.
 
 ## Does the try count?
 
