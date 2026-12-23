@@ -24,7 +24,7 @@ One colour stands outside them: **red**, for recording, clipping and failure. A 
 - **Off, stopped, undone, missing and failed are said in words.** Never by colour or striking through alone.
 - **Undo** is only on edits to the song. What someone performed is one dim line.
 - **Selected things that are drawn** have a solid pale edge. The keyboard's place is four corners.
-- **Cables** go behind boxes. Sound is thick, in its track's colour, and dim when silent. Controls are thin and pale. A trigger is thin, in the colour of the track it listens to, and dims with it.
+- **Cables** in Sound go round things, never behind them, so each can be followed from end to end. A sound's cable is thick, in its track's colour, and dim when silent. Controls are thin and pale. A trigger is thin, in the colour of the track it listens to, and dims with it.
 - **Filled or hollow shape:** in the top bar, filled is working now and hollow is connected. In lists they're all filled.
 - **Sizes:** at least 24 px to press, except notes and points in an editor, which the keyboard reaches too.
 - **Between controls:** 4, 8, 12, 16 or 24 px.
@@ -38,7 +38,7 @@ Made with those controls in [app/views](../app/views/window.tsx), with made-up s
 - **Song:** a clip launched from Clips covers its track's lane with a label saying so, and the song's own clips fade until "Back to the song".
 - **An open track** keeps every track's lane above it at the same scale, so what's edited lines up with the rest.
 - **Clips:** names stay at the top, rows at the left, and stops and levels at the bottom, however far it scrolls.
-- **Sound:** cables from the selected track's macros are bright, the others faint. Selected is a pale bar beside the track.
+- **Sound:** cables from the selected track's macros are bright, the others faint. Pointing at a macro, or reaching it by keyboard, brings out everything it moves, also through other macros, and fades the rest. Selected is a pale bar beside the track.
 - **Drums** are edited as steps, everything else as notes.
 - **Soloing** makes the other tracks look silent. The top bar says "Only Kick is heard", with "Clear solo".
 - **A launched clip that can't be heard** isn't lit. Its line still moves, and it says "Muted" or "Not soloed".

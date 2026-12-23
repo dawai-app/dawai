@@ -4,6 +4,11 @@ What's new in dawai, newest first.
 
 ## 2026-12-23
 
+- For building dawai: the first sound measuring is in place: loudness, peak, and whether a sound is silent, checked against the EBU's own test values. ([#188](https://github.com/dawai-app/dawai/pull/188))
+- For building dawai: the window has its own bars, beats and seconds maths, matched against the engine's, with nothing on screen yet. ([#193](https://github.com/dawai-app/dawai/pull/193))
+- For building dawai: the core's rules for ramps, hands on knobs, swapping plans, exports and numbers after a crash are settled on paper, not yet built. ([#114](https://github.com/dawai-app/dawai/pull/114))
+- There is a draft of how the live playing states will look, with made-up data. It isn't part of the app yet. ([#120](https://github.com/dawai-app/dawai/pull/120))
+- The Sound view draws its cables around other parts, and pointing at a macro shows what it moves. ([#96](https://github.com/dawai-app/dawai/pull/96))
 - For building dawai: the song format now says how undo, grouped changes, and slices work, with a throwaway model tested against random sessions. ([#79](https://github.com/dawai-app/dawai/pull/79))
 - For building dawai: the seven tools that connected agents use are settled on paper, and tried by fresh agents with a pretend dawai. ([#78](https://github.com/dawai-app/dawai/pull/78))
 - The window now has designs for a song that is opening, a song that can't be opened, and the sound having stopped. Only drawn so far, not yet connected to the sound. ([#82](https://github.com/dawai-app/dawai/pull/82))
