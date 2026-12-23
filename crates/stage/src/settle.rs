@@ -1,0 +1,84 @@
+//! Landing what's due at one moment, and telling everyone it matters to.
+use crate::clock::time_map;
+use crate::landing::Done;
+use crate::{Landed, Place, Stage, What};
+use song::{Fact, Kind, Who};
+use std::collections::BTreeSet;
+
+impl Stage {
+    pub(crate) fn settle_what_is_due(&mut self) -> Option<Landed> {
+        let any = self.queue.values().any(|item| item.due);
+        if any { self.settle(self.now()).0 } else { None }
+    }
+
+    /// Lands everything that's due and can. The rest is told what it waits for.
+    pub(crate) fn settle(&mut self, at: Place) -> (Option<Landed>, Vec<Done>) {
+        let (mut cues, mut edits) = (vec![], BTreeSet::new());
+        for (number, item) in self.queue.iter().filter(|(_, item)| item.due) {
+            match item.cue {
+                Some(_) => cues.push(*number),
+                None => drop(edits.insert(*number)),
+            }
+        }
+        let queue = &self.queue;
+        let (done, forward) = self.landing.land(&edits, |number| queue[&number].person);
+        for (number, because) in forward {
+            self.tell_both(number, because, What::CameForward { because });
+        }
+        for done in &done {
+            let undoes = |number: &u64| !self.change(*number).undoes.is_empty();
+            for because in done.numbers().filter(undoes).collect::<Vec<_>>() {
+                for early in self.landing.heard_early(&done.facts, because) {
+                    self.tell_both(early, because, What::HeardEarly { because });
+                }
+            }
+        }
+        let mut landed: Vec<u64> = done.iter().flat_map(Done::numbers).collect();
+        landed.sort();
+        self.note_landed(landed.iter().copied());
+        for number in landed.iter().chain(&cues) {
+            self.queue.remove(number);
+        }
+        for number in edits.iter().filter(|number| !landed.contains(number)) {
+            self.say_what_it_lacks(*number);
+        }
+        let facts: Vec<Fact> = done.iter().flat_map(|done| done.facts.clone()).collect();
+        let of_time = |fact: &Fact| matches!(fact.id().kind(), Kind::Tempo | Kind::Signature);
+        if facts.iter().any(of_time) {
+            let before = self.clock.clone();
+            self.clock.use_map(time_map(self.landing.sound()), at);
+            self.work_out_again(&before, at.running);
+        }
+        let nothing = landed.is_empty() && cues.is_empty();
+        let landed = (!nothing).then_some(Landed {
+            at,
+            edits: landed,
+            cues,
+            facts,
+        });
+        (landed, done)
+    }
+
+    fn say_what_it_lacks(&mut self, number: u64) {
+        let lacks = self.landing.lacks(number);
+        let item = self.queue.get_mut(&number).expect("it didn't land");
+        if item.lacks == lacks {
+            return;
+        }
+        item.lacks = lacks.clone();
+        let who = item.who.clone();
+        let waits = What::Waits {
+            needs: lacks.changes,
+            loading: lacks.files.into_iter().collect(),
+        };
+        self.tell(&who, number, waits);
+    }
+
+    /// Tells whoever made each of the two, once if that's the same one.
+    fn tell_both(&mut self, number: u64, because: u64, what: What) {
+        let who = |number| self.change(number).by.who.clone();
+        for who in BTreeSet::<Who>::from([who(number), who(because)]) {
+            self.tell(&who, number, what.clone());
+        }
+    }
+}

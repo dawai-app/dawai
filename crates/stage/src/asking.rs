@@ -1,0 +1,173 @@
+//! What a person or an agent can ask for: an edit, an undo, a cue, or taking back one that's waiting.
+use crate::about::{About, Heard, clip_of, clips_in};
+use crate::landing::Lacks;
+use crate::stage::Item;
+use crate::{Ask, Asked, Cancelled, Refused, Stage, What, When};
+use song::{By, Change, Fact, Id, Kind, Step};
+use std::collections::BTreeSet;
+use time::Ticks;
+
+impl Stage {
+    /// Changes the song, and lands that at its moment. `None` if everything was already as asked.
+    pub fn edit(&mut self, steps: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused> {
+        let clips = clips_in(self.song.records(), &steps);
+        let moment = self.moment_of_edit(ask.moment(), &clips)?;
+        let number = match &ask.group {
+            Some(group) => self.song.edit_group(group, steps, ask.by.clone())?,
+            None => self.song.edit(steps, ask.by.clone())?,
+        };
+        Ok(number.map(|number| self.add_edit(number, &ask, clips, moment)))
+    }
+
+    /// Undoes a change, landed or not, or its whole group. That's a change too, with a moment of its own.
+    pub fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
+        let clips = self.clips_of_change(number);
+        let moment = self.moment_of_edit(ask.moment(), &clips)?;
+        let undo = self.song.undo(number, ask.by.clone())?;
+        Ok(self.add_edit(undo, &ask, clips, moment))
+    }
+
+    /// Puts a cue in the queue: something about these tracks and clips that isn't an edit. All it does is come back in
+    /// [`Landed::cues`](crate::Landed::cues) at its moment. While playback is paused it waits, unless it's asked for
+    /// `now`.
+    pub fn cue(&mut self, title: &str, about: &[Id], ask: Ask) -> Result<Asked, Refused> {
+        let records = self.song.records();
+        let clips = about.iter().filter_map(|id| clip_of(records, *id));
+        let clips: Vec<Id> = clips.collect();
+        let asked = ask.moment();
+        let moment = self.work_out(asked, &clips)?;
+        let in_track = clips.iter().filter_map(|id| records.get(*id)?.owner());
+        let tracks = about.iter().copied().filter(|id| id.kind() == Kind::Track);
+        let tracks: BTreeSet<Id> = tracks.chain(in_track).collect();
+        let come = self.is_playing() && moment.is_some_and(|at| at <= self.now().running);
+        let item = Item {
+            who: ask.by.who,
+            person: ask.person,
+            asked,
+            cue: Some(title.into()),
+            tracks: tracks.into_iter().collect(),
+            clips,
+            moment,
+            due: asked == When::Now || come,
+            lacks: Lacks::default(),
+        };
+        let number = self.song.new_number();
+        Ok(self.put_in_queue(number, item))
+    }
+
+    /// Takes back one thing that's still waiting, and nothing else, even if it's in a group. Nothing that can be heard
+    /// changes. Refused if a later edit needs it.
+    pub fn cancel(&mut self, number: u64, by: By) -> Result<Cancelled, Refused> {
+        let Some(item) = self.queue.get(&number).cloned() else {
+            let wrong = format!("#{number} isn't waiting");
+            return Err(match self.song.change(number) {
+                Some(_) => Refused::stage(wrong + " any more", "Undo it instead"),
+                None => Refused::stage(wrong, "Look at the list of what is"),
+            });
+        };
+        let who = by.who.clone();
+        let mut undo = None;
+        if item.cue.is_some() {
+            self.queue.remove(&number);
+        } else {
+            let made = self.song.cancel(number, by)?;
+            undo = Some(made);
+            let change = self.song.change(made).expect("it was just made");
+            self.landing.add(change);
+            if self.landing.forget(number, made, self.song.since(number)) {
+                self.queue.remove(&number);
+                self.note_landed([number, made]);
+            } else {
+                // The same thing was changed again in between, so they land together when it would have.
+                let who = who.clone();
+                self.queue.insert(
+                    made,
+                    Item {
+                        who,
+                        ..item.clone()
+                    },
+                );
+            }
+        }
+        if item.who != who {
+            self.tell(&item.who, number, What::Cancelled { by: who });
+        }
+        Ok(Cancelled {
+            undo,
+            landed: self.settle_what_is_due(),
+        })
+    }
+
+    fn clips_of_change(&self, number: u64) -> Vec<Id> {
+        let Some(change) = self.song.change(number) else {
+            return vec![];
+        };
+        let all: Vec<&Change> = match &change.group {
+            Some(group) => {
+                let since = self.song.since(group.first - 1);
+                let first = |c: &Change| c.group.as_ref().map(|g| g.first);
+                since.filter(|c| first(c) == Some(group.first)).collect()
+            }
+            None => vec![change],
+        };
+        let ids = all.iter().flat_map(|c| &c.facts).map(Fact::id);
+        let clips = ids.filter_map(|id| clip_of(self.song.records(), id));
+        clips.collect::<BTreeSet<_>>().into_iter().collect()
+    }
+
+    /// While playback is paused, an edit lands at once.
+    fn moment_of_edit(&self, asked: When, clips: &[Id]) -> Result<Option<Ticks>, Refused> {
+        if self.is_playing() {
+            self.work_out(asked, clips)
+        } else {
+            Ok(Some(self.now().running))
+        }
+    }
+
+    fn add_edit(&mut self, number: u64, ask: &Ask, clips: Vec<Id>, moment: Option<Ticks>) -> Asked {
+        let now = self.now().running;
+        let change = self.song.change(number).expect("it was just made");
+        let about = About {
+            song: self.song.records(),
+            sound: self.landing.sound(),
+            facts: &change.facts,
+        };
+        let launched = |clip| {
+            let mut cues = self.queue.values().filter(|item| item.cue.is_some());
+            let mut playing = self.launched.values();
+            playing.any(|(playing, _)| *playing == clip) || cues.any(|c| c.clips.contains(&clip))
+        };
+        let before = Heard {
+            stretches: moment.map(|at| self.clock.stretches(now, at)),
+            launched: &launched,
+        };
+        // What nobody can hear before its moment doesn't have to wait for it.
+        let due = moment.is_some_and(|at| at <= now) || !about.heard(&before);
+        let item = Item {
+            who: ask.by.who.clone(),
+            person: ask.person,
+            asked: ask.moment(),
+            cue: None,
+            tracks: about.tracks(),
+            clips,
+            moment: if due { Some(now) } else { moment },
+            due,
+            lacks: Lacks::default(),
+        };
+        self.landing.add(change);
+        self.put_in_queue(number, item)
+    }
+
+    fn put_in_queue(&mut self, number: u64, item: Item) -> Asked {
+        let due = item.due;
+        self.queue.insert(number, item);
+        let landed = if due { self.settle(self.now()).0 } else { None };
+        let waits = self.queue.contains_key(&number);
+        let waiting = waits.then(|| self.line(number, &self.landing.files_to_come()));
+        Asked {
+            number,
+            landed,
+            waiting,
+        }
+    }
+}

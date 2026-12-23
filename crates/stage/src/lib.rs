@@ -1,2 +1,26 @@
 //! Who is here, when changes land, private tries, performing, running players and hearing.
 //! It never sees the engine: it asks the translator.
+//!
+//! So far it's when changes land. [`Stage`] has the song, which has every edit at once, and the sounding copy, which
+//! gets each one at its musical moment. "When changes land" in plan/core.md has the rules.
+//!
+//! - `clock` is the running clock: how much has been played, and where in the song that is.
+//! - `moments` works out when something lands, and works it out again when the song's course changes.
+//! - `landing` is what may land, and what that does to the sounding copy. It knows nothing of time.
+//! - `about` says which tracks and clips an edit is about, and whether it can be heard before its moment.
+//! - `asking`, `settle` and `stage` join those up, with the one queue.
+
+mod about;
+mod asking;
+mod clock;
+mod landing;
+mod moments;
+mod said;
+mod settle;
+mod stage;
+mod when;
+
+pub use clock::Place;
+pub use said::{Ask, Asked, Cancelled, Landed, News, Waiting, What};
+pub use stage::Stage;
+pub use when::{Refused, When};

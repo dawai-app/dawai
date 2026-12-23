@@ -1,0 +1,139 @@
+//! Which moment something lands on, and working that out again.
+use crate::clock::Clock;
+use crate::{Place, Refused, Stage, What, When};
+use song::{Id, Value};
+use std::num::NonZeroU32;
+use time::{BarBeat, Line, Ticks};
+
+/// As far ahead as bar lines are counted.
+const MOST_BARS: usize = 10_000;
+const FOUR: NonZeroU32 = NonZeroU32::MIN.saturating_add(3);
+
+impl Stage {
+    /// The moment something asked for now lands on. `None` if the song never gets there, because it's going round.
+    pub(crate) fn work_out(&self, asked: When, clips: &[Id]) -> Result<Option<Ticks>, Refused> {
+        let now = self.now();
+        let line = |line| Ok(Some(self.clock.next_line(line, now.running)));
+        match asked {
+            When::Now => Ok(Some(now.running)),
+            When::Beat => line(Line::Beat),
+            When::Bar => line(Line::Bar),
+            When::FourBars => line(Line::Bars(FOUR)),
+            When::Loop => {
+                let end = self.end_of_loop(clips, now);
+                end.map(Some).ok_or_else(|| {
+                    let wrong = "None of the clips this touches is playing";
+                    Refused::stage(wrong, "Ask for bar instead of loop")
+                })
+            }
+            When::AtBar(bar) => {
+                let start = BarBeat { bar, beat: 1.0 };
+                let start = self.clock.map().ticks_at_bar_beat(start);
+                let start = start.map_err(|e| {
+                    let wrong = e.to_string();
+                    Refused::stage(wrong.trim_end_matches('.'), "Ask for another bar")
+                })?;
+                if now.song > start {
+                    let next = self.clock.next_line(Line::Bar, now.running);
+                    let next = self.clock.map().bar_beat(self.clock.place(next).song).bar;
+                    let wrong = format!("Bar {bar} has already gone by");
+                    let fix = format!("The next one is bar {next}");
+                    return Err(Refused::stage(wrong, fix));
+                }
+                Ok(self.reaches(start, now.running))
+            }
+        }
+    }
+
+    /// The moment for something whose own has gone by while its recording was loading.
+    pub(crate) fn work_out_late(&self, asked: When, clips: &[Id]) -> Option<Ticks> {
+        let next_bar = || Some(self.clock.next_line(Line::Bar, self.now().running));
+        self.work_out(asked, clips).unwrap_or_else(|_| next_bar())
+    }
+
+    /// The first time the song is at or past a place.
+    fn reaches(&self, start: Ticks, running: Ticks) -> Option<Ticks> {
+        self.clock.find(running, |from, _| Some(from.max(start)))
+    }
+
+    /// Where the longest of these clips that's playing next comes to the end of its loop.
+    fn end_of_loop(&self, clips: &[Id], now: Place) -> Option<Ticks> {
+        let ends = clips.iter().filter_map(|clip| {
+            let record = self.sound().get(*clip)?;
+            let time = |field| record.get(field).and_then(Value::time).map(|t| t.0);
+            let (long, into) = (time("loop")?, time("from").unwrap_or(0));
+            // How much is left of a loop, once this much of the clip has been played.
+            let left = |played: i64| match (into + played).rem_euclid(long) {
+                0 if played > 0 => 0,
+                done => long - done,
+            };
+            let mut launched = self.launched.values();
+            if let Some((_, began)) = launched.find(|(playing, _)| playing == clip) {
+                let played = now.running.0 - began.0;
+                return (played >= 0).then(|| (long, Ticks(now.running.0 + left(played))));
+            }
+            if self.launched.contains_key(&record.owner()?) {
+                return None; // the grid plays over the timeline
+            }
+            let played = now.song.0 - time("at")?;
+            let rest = time("for")? - played;
+            if played < 0 || rest <= 0 {
+                return None;
+            }
+            // Going round starts it again, so that's an end too.
+            let end = Ticks(now.running.0 + left(played).min(rest));
+            let round = self.clock.next_round(now.running);
+            Some((long, round.map_or(end, |round| round.min(end))))
+        });
+        ends.max_by_key(|(long, _)| *long).map(|(_, end)| end)
+    }
+
+    /// Gives everything that's waiting its moment again, after the song's course has changed at this running tick.
+    pub(crate) fn work_out_again(&mut self, before: &Clock, running: Ticks) {
+        let now = self.clock.place(running);
+        let mut moved = vec![];
+        for (number, item) in self.queue.iter().filter(|(_, item)| !item.due) {
+            let bars_to_go = || bar_lines(before, running, item.moment.unwrap_or(running)).max(1);
+            let after = |bars: usize| {
+                let mut at = self.clock.next_line(Line::Bar, running);
+                for _ in 1..bars {
+                    at = self.clock.next_line(Line::Bar, Ticks(at.0 + 1));
+                }
+                at
+            };
+            let moment = match item.asked {
+                When::Now => Some(running),
+                When::Beat => Some(self.clock.next_line(Line::Beat, running)),
+                When::Bar | When::FourBars => Some(after(bars_to_go())),
+                When::Loop => {
+                    let end = self.end_of_loop(&item.clips, now);
+                    Some(end.unwrap_or_else(|| after(bars_to_go())))
+                }
+                When::AtBar(bar) => {
+                    let start = BarBeat { bar, beat: 1.0 };
+                    let start = self.clock.map().ticks_at_bar_beat(start).ok();
+                    start.and_then(|start| self.reaches(start, running))
+                }
+            };
+            let from = item.moment.map(|at| before.place(at));
+            let to = moment.map(|at| self.clock.place(at));
+            if from != to {
+                moved.push((*number, moment, What::Moved { from, to }));
+            }
+        }
+        for (number, moment, what) in moved {
+            let item = self.queue.get_mut(&number).expect("it's in the queue");
+            item.moment = moment;
+            let who = item.who.clone();
+            self.tell(&who, number, what);
+        }
+    }
+}
+
+/// How many bar lines there are from one running tick to another, with both counted.
+fn bar_lines(clock: &Clock, from: Ticks, to: Ticks) -> usize {
+    let first = clock.next_line(Line::Bar, from);
+    let next = |at: &Ticks| Some(clock.next_line(Line::Bar, Ticks(at.0 + 1)));
+    let lines = std::iter::successors(Some(first), next);
+    lines.take(MOST_BARS).take_while(|at| *at <= to).count()
+}
