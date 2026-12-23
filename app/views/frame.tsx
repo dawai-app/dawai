@@ -65,7 +65,7 @@ function About({ who }: { who: Person }) {
 
 export function Macros({ song, act, knobs }: { song: Song; act: Act; knobs: (id: string, element: HTMLElement | null) => void }) {
   const [ramp, set] = useState({ macro: song.macros[0]?.name ?? "", to: "90", over: "4" }), [recording, record] = useState(false), [renaming, rename] = useState<string>();
-  const box = useRef<HTMLDivElement>(null), [asked, ask] = useState(0);
+  const box = useRef<HTMLDivElement>(null), [asked, ask] = useState(0), off = notYet(act, "ramp");
   useEffect(() => {
     if (asked) box.current!.querySelector<HTMLInputElement>("input")!.select(); // "to", after "Ramp…" in a knob's menu
   }, [asked]);
@@ -76,16 +76,18 @@ export function Macros({ song, act, knobs }: { song: Song; act: Act; knobs: (id:
           <Knob name={m.name} size="large" value={m.value} live={m.live} text={m.text} movedBy={m.movedBy} ramp={m.ramp} start={0} onTurn={(v) => act.macro(m.id, v)}
             held={m.held ? { text: "Held", back: `Back to ${m.held}`, onBack: () => act.giveBack(m.id) } : undefined}
             onRename={renaming === m.id ? (name) => closes(name && name !== m.name ? act.renameMacro(m.id, name) : undefined, () => rename(undefined)) : undefined}
-            menu={[{ name: "Rename", keys: "⌘R", onPress: () => rename(m.id) }, { name: "Ramp…", onPress: () => { set({ ...ramp, macro: m.name }); ask((n) => n + 1); } }]} />
+            menu={[{ name: "Rename", keys: "⌘R", onPress: () => rename(m.id) }, { name: "Ramp…", cannot: off, onPress: () => { set({ ...ramp, macro: m.name }); ask((n) => n + 1); } }]} />
         </div>
       ))}
-      <div className="ramp-box" ref={box}>
+      {!song.macros.length && <p className="none">No macros yet.</p>}
+      {/* Neither is there until it works: most of what's in the box would look as if it did. */}
+      {!off && song.macros.length > 0 && <div className="ramp-box" ref={box}>
         <Heading>Ramp</Heading>
         <Menu label="What to ramp" options={song.macros.map((m) => m.name)} value={ramp.macro} onChoose={(macro) => set({ ...ramp, macro })} />
         <div className="pair"><Field label="to" unit="%" value={ramp.to} onChange={(to) => set({ ...ramp, to })} /><Field label="over" unit="bars" value={ramp.over} onChange={(over) => set({ ...ramp, over })} /></div>
-        <Button cannot={notYet(act, "ramp")}>Start</Button>
-      </div>
-      <Button kind="alarm" on={recording} cannot={notYet(act, "ramp")} onPress={() => record(!recording)}>{recording ? "Recording" : "Record moves"}</Button>
+        <Button>Start</Button>
+      </div>}
+      {!off && <Button kind="alarm" on={recording} onPress={() => record(!recording)}>{recording ? "Recording" : "Record moves"}</Button>}
     </>
   );
 }
@@ -94,8 +96,9 @@ const AHEAD = 8; // bars
 
 export const changeRow = (id: string) => `change-${id}`; // where a waiting change is in the Agents panel
 
-/** The next 8 bars, moving left. What agents and people have waiting sits where it will land. Pressing it shows its row. */
-export function Road({ song, now, onOpen }: { song: Song; now: Now; onOpen: (change: string) => void }) {
+/** The next 8 bars, moving left. What agents and people have waiting sits where it will land. Pressing it shows its row.
+ *  `unused`: nothing has waited here yet, so it says what it's for. */
+export function Road({ song, now, unused, onOpen }: { song: Song; now: Now; unused?: boolean; onOpen: (change: string) => void }) {
   const strip = useRef<HTMLDivElement>(null), arrows = useArrows<HTMLDivElement>("row");
   const [wide, measure] = useState(125); // one bar
   useLayoutEffect(() => {
@@ -141,6 +144,7 @@ export function Road({ song, now, onOpen }: { song: Song; now: Now; onOpen: (cha
         c.fillStyle = colours.ink;
         c.fillRect(0, 0, 2, h);
       }} />
+      {unused && <p className="for">What’s about to change shows up here, in the bar where it lands.</p>}
       <div role="group" aria-label="The next 8 bars" {...arrows}>
         {shown.filter((c) => c.line >= 0).map((c) => {
           const track = song.tracks.find((t) => t.id === c.track);

@@ -114,8 +114,9 @@ export type Saving = { saving: "never" } | { saving: "yes" } | { saving: "failin
 
 /** Everything, as it was after change `number`. `answers`: those this window hasn't had yet, refusals too. */
 export interface Whole { is: "whole"; number: number; song: Thing[]; people: Someone[]; waiting: Waiting[]; playback: Playback; saving: Saving; next: Next; answers: (Answer | Refused)[] }
-/** `answer`: only for the window that asked for it. `ids`: what its new things are called. */
-export interface Changed { is: "change"; change: Edit; answer?: { ask: number; ids?: Record<MadeUp, Id> } }
+/** `answer`: only for the window that asked for it. `ids`: what its new things are called. `together`: the words for the whole
+ *  group so far, if it was one move, such as a drag: from where it began to where it is now. Its own `title` is only its step. */
+export interface Changed { is: "change"; change: Edit; together?: string; answer?: { ask: number; ids?: Record<MadeUp, Id> } }
 /** What the person's own undo and redo would undo, by number. Neither if there's nothing. While a request is unanswered,
  *  the window waits with both: it may be about to change them. */
 export interface Next { undo?: number; redo?: number }
