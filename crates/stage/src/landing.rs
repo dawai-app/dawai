@@ -711,12 +711,7 @@ impl Landing {
 
     /// Puts what these do on the sounding copy instead of `on`, or changes nothing if they can't land together.
     /// Returns whether it did.
-    fn put_instead(
-        &mut self,
-        on: &mut Vec<Fact>,
-        set: &BTreeSet<u64>,
-        unloaded_too: bool,
-    ) -> bool {
+    fn put_instead(&mut self, on: &mut Vec<Fact>, set: &BTreeSet<u64>, unloaded_too: bool) -> bool {
         let Ok((facts, _)) = self.what_they_do(set, unloaded_too) else {
             return false;
         };
