@@ -2,7 +2,8 @@
 //! tempo, patches and what a box delays all change, in plans that come on time or late, for Poly, Mono and Legato and with
 //! choke groups. It doesn't hear tails.
 //!
-//! For a long run: `SESSIONS=4000 cargo test --release -p engine --test random_loops -- --nocapture`. `FROM` is the first seed.
+//! `checks/deep/engine-random-sessions` runs many more. `ENGINE_SEED` is the first and `ENGINE_SESSIONS` how many, for looking
+//! into one.
 mod common;
 use common::notes::*;
 use common::*;
@@ -414,8 +415,23 @@ fn session(seed: u64) -> Result<(usize, usize), String> {
 
 #[test]
 fn every_note_sounds_that_a_walk_over_every_tick_says() {
+    compares(0, 6);
+}
+
+#[test]
+#[ignore = "checks/full/tests-in-full runs it"]
+fn every_note_sounds_that_a_walk_over_every_tick_says_in_full() {
     let get = |name: &str, or: u64| std::env::var(name).map_or(or, |x| x.parse().unwrap());
-    let (from, count) = (get("FROM", 0), get("SESSIONS", 60));
+    let count = get("ENGINE_SESSIONS", 150);
+    let there = compares(get("ENGINE_SEED", 0), count);
+    assert!(
+        count < 60 || there > count / 6,
+        "too few new tempos came where the song goes back: {there}"
+    );
+}
+
+/// Says how often a new tempo came right where the song went back.
+fn compares(from: u64, count: u64) -> u64 {
     let (mut wrong, mut seen, mut there) = (vec![], 0, 0);
     for seed in from..from + count {
         match session(seed) {
@@ -424,15 +440,8 @@ fn every_note_sounds_that_a_walk_over_every_tick_says() {
         }
     }
     println!("{seen} moments compared, {there} new tempos where the song went back");
-    let told = &wrong[..wrong.len().min(3)];
-    assert!(
-        wrong.is_empty(),
-        "{} of {count}: {}",
-        wrong.len(),
-        told.join("\n")
-    );
-    assert!(
-        count < 60 || there as u64 > count / 6,
-        "too few came where it goes back: {there}"
-    );
+    let told = wrong[..wrong.len().min(3)].join("\n");
+    assert!(wrong.is_empty(), "{} of {count}: {told}", wrong.len());
+    assert!(seen > 0);
+    there as u64
 }

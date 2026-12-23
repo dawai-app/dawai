@@ -93,7 +93,18 @@ fn begin_and_end(sounds: &mut Vec<(Note, i64)>, notes: &[Note], from: i64, to: i
 
 #[test]
 fn random_edits_leave_what_a_plain_calculation_says() {
-    for seed in 1..=60 {
+    compares(0, 6);
+}
+
+#[test]
+#[ignore = "checks/full/tests-in-full runs it"]
+fn random_edits_leave_what_a_plain_calculation_says_in_full() {
+    let get = |name: &str, or: u64| std::env::var(name).map_or(or, |x| x.parse().unwrap());
+    compares(get("ENGINE_SEED", 0), get("ENGINE_SESSIONS", 60));
+}
+
+fn compares(from: u64, count: u64) {
+    for seed in from + 1..=from + count {
         let mut luck = Luck(0x9E37_79B9_7F4A_7C15_u64.wrapping_mul(seed));
         let mut notes: Vec<_> = (0..25).map(|_| some_note(&mut luck)).collect();
         edit(&mut notes, &mut luck);
