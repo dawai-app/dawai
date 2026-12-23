@@ -1,5 +1,5 @@
 //! WAVs we write, read again by the other half of this crate.
-use sound_files::{Kind, NewWav, SoundFile};
+use sound_files::{Format, Kind, NewWav, SoundFile};
 use std::fs;
 use std::io::ErrorKind;
 use std::ops::ControlFlow;
@@ -122,7 +122,7 @@ fn a_file_that_is_already_there_is_never_written_over() {
     // Nor one that came while it was being written.
     let wav = NewWav::create(&path, 48_000).unwrap();
     fs::write(&path, "mine").unwrap();
-    assert!(refused(wav.finish()));
+    assert!(refused(wav.finish().map(drop)));
     assert_eq!(fs::read_to_string(&path).unwrap(), "mine");
     assert_eq!(folder.names(), ["song.wav"]);
     // Nor a link, wherever it leads.
@@ -145,4 +145,130 @@ fn two_of_the_same_name_at_once_do_not_spoil_each_other() {
     one.finish().unwrap();
     assert!(two.finish().is_err());
     assert_eq!(read(&path).2[..], [[0.25; 2]; 100]);
+}
+
+/// Values that 24 bits can't say: far over 0 dB, the smallest there are, and everything between.
+fn floats() -> Vec<[f32; 2]> {
+    let odd = [
+        [1.0, -1.0],
+        [1.0 + f32::EPSILON, -8.5],
+        [f32::MAX, f32::MIN],
+        [f32::MIN_POSITIVE, -f32::MIN_POSITIVE],
+        // The smallest number there is.
+        [f32::from_bits(1), -0.0],
+        [0.1, 1.0 / 3.0],
+    ];
+    let more = (0..20_000).map(|i| {
+        let x = (i as f32 * 0.37).sin() * 3.0;
+        [x, x * x * 1e-7]
+    });
+    odd.into_iter().chain(more).collect()
+}
+
+fn bits(sound: &[[f32; 2]]) -> Vec<[u32; 2]> {
+    let bits = sound.iter().map(|frame| frame.map(f32::to_bits));
+    bits.collect()
+}
+
+#[test]
+fn in_32_bit_float_every_value_comes_back_bit_for_bit() {
+    let folder = Scratch::new();
+    let sound = floats();
+    let mut files = vec![];
+    for piece in [1, 32, 5_000] {
+        let path = folder.0.join(format!("{piece}.wav"));
+        let mut wav = NewWav::create_as(Format::Float32, &path, 44_100).unwrap();
+        for piece in sound.chunks(piece) {
+            wav.add(piece).unwrap();
+        }
+        // Much of it is over 0 dB, but nothing is held.
+        assert_eq!(wav.finish().unwrap(), 0);
+        let (rate, channels, back) = read(&path);
+        assert_eq!((rate, channels), (44_100, 2));
+        assert!(bits(&back) == bits(&sound), "pieces of {piece}");
+        files.push(fs::read(&path).unwrap());
+    }
+    assert!(files[0] == files[1] && files[1] == files[2]);
+}
+
+/// What the file says about itself, and its sound, without our reader: as the format is written down.
+#[test]
+fn a_32_bit_float_file_is_what_other_programs_expect() {
+    let folder = Scratch::new();
+    let path = folder.0.join("float.wav");
+    let sound = floats();
+    let mut wav = NewWav::create_as(Format::Float32, &path, 48_000).unwrap();
+    wav.add(&sound).unwrap();
+    wav.finish().unwrap();
+    let file = fs::read(&path).unwrap();
+    let two = |at: usize| u16::from_le_bytes(file[at..at + 2].try_into().unwrap());
+    let four = |at: usize| u32::from_le_bytes(file[at..at + 4].try_into().unwrap());
+    assert_eq!((&file[..4], &file[8..12]), (&b"RIFF"[..], &b"WAVE"[..]));
+    assert_eq!(four(4) as usize, file.len() - 8);
+    // Each part has a name, how long it is, and then what's in it.
+    let (mut at, mut about, mut data) = (12, None, None);
+    while at < file.len() {
+        let inside = at + 8;
+        match &file[at..at + 4] {
+            b"fmt " => about = Some(inside),
+            b"data" => data = Some((inside, four(at + 4) as usize)),
+            _ => {}
+        }
+        at = inside + four(at + 4) as usize;
+    }
+    let about = about.unwrap();
+    // The longer way to say it has what kind of numbers they are further on. 3 is floats.
+    let kind = match two(about) {
+        0xfffe => two(about + 24),
+        kind => kind,
+    };
+    assert_eq!((kind, two(about + 2), four(about + 4)), (3, 2, 48_000));
+    assert_eq!((four(about + 8), two(about + 12)), (48_000 * 8, 8));
+    assert_eq!(two(about + 14), 32);
+    let (from, long) = data.unwrap();
+    assert_eq!(long, sound.len() * 8);
+    let there = file[from..from + long].chunks_exact(4);
+    let there = there.map(|x| u32::from_le_bytes(x.try_into().unwrap()));
+    assert!(there.eq(sound.as_flattened().iter().map(|x| x.to_bits())));
+}
+
+#[test]
+fn in_32_bit_float_what_is_no_number_or_infinite_is_silent() {
+    let folder = Scratch::new();
+    let path = folder.0.join("odd.wav");
+    let mut wav = NewWav::create_as(Format::Float32, &path, 48_000).unwrap();
+    let (nan, all) = (f32::NAN, f32::INFINITY);
+    wav.add(&[[nan, 0.5], [all, -0.5], [0.25, -all]]).unwrap();
+    assert_eq!(wav.finish().unwrap(), 0);
+    let back = fs::read(&path).unwrap();
+    let values = back[back.len() - 24..].chunks_exact(4);
+    let values: Vec<f32> = values
+        .map(|x| f32::from_le_bytes(x.try_into().unwrap()))
+        .collect();
+    assert_eq!(values, [0.0, 0.5, 0.0, -0.5, 0.25, 0.0]);
+}
+
+#[test]
+fn in_24_bit_it_says_how_many_moments_were_over() {
+    let folder = Scratch::new();
+    let just = 1.0 + f32::EPSILON;
+    let sound = [
+        // Exactly 0 dB isn't over.
+        [1.0, -1.0],
+        [just, 0.0],
+        [0.0, -just],
+        // Both sides at once are one moment.
+        [2.0, -2.0],
+        [f32::INFINITY, 0.0],
+        [f32::NAN, 0.0],
+        [0.5, 0.5],
+    ];
+    for piece in [1, 7] {
+        let path = folder.0.join(format!("{piece}.wav"));
+        let mut wav = NewWav::create(&path, 48_000).unwrap();
+        for piece in sound.chunks(piece) {
+            wav.add(piece).unwrap();
+        }
+        assert_eq!(wav.finish().unwrap(), 4);
+    }
 }

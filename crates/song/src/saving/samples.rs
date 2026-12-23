@@ -3,7 +3,7 @@
 use super::SAMPLES;
 use super::disk::{Disk, Folder};
 use sha2::{Digest, Sha256};
-use std::fs::File;
+use std::fs::{self, File};
 use std::io::{self, ErrorKind, Read};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -61,7 +61,7 @@ pub enum Found {
     At(PathBuf),
     /// There's no such file in the song's folder.
     Missing,
-    /// There's a file, and something else is in it.
+    /// There's something else under its name: a file with something else in it, or no file at all.
     Changed,
 }
 
@@ -90,11 +90,13 @@ impl Samples {
         let mut found = Found::Missing;
         for name in Ending::ALL.map(|ending| name(its, ending)) {
             let path = self.folder.join(name);
-            let contents = match File::open(&path) {
+            // In a song from someone else it could also be a pipe that never answers, or a link to something without an end.
+            // Only a file is opened.
+            let is_file = match fs::metadata(&path) {
                 Err(e) if e.kind() == ErrorKind::NotFound => continue,
-                opened => opened?,
+                there => there?.is_file(),
             };
-            if read_through(contents, |_| Ok(()))? == its {
+            if is_file && read_through(File::open(&path)?, |_| Ok(()))? == its {
                 return Ok(Found::At(path));
             }
             found = Found::Changed;

@@ -2,11 +2,18 @@
 use super::in_time::{Broken, Shape};
 use crate::MOST;
 use crate::about::{counted, few};
-use measure::{Clash, Numbers};
+use measure::{Clash, Note, Numbers};
 use song::NoteNames;
 
 /// Under the numbers in every reply: an agent has no other place to learn what they mean.
 pub const MEANS: &str = "Balance is the share in 20-60, 60-250, 250-500, 500-2,000, 2,000-6,000 and over 6,000 Hz, in dB: 0 is all of the sound, -3 is half. Brightness is an average. Width: 0 % is mono, 50 % is one side only or two unrelated sides, 100 % is two opposite sides.";
+
+/// The same under some bars, where a note can tell more.
+pub fn means_for_bars() -> String {
+    let average = "Brightness is an average";
+    let more = format!("{average}: to see how it moves within a sound, use `note`");
+    MEANS.replace(average, &more)
+}
 
 /// One track, as it was heard by itself.
 #[derive(Clone, Debug)]
@@ -46,7 +53,7 @@ pub fn reply(
                 "\n{more} don't fit here, from {name} on. To hear them, name them in `what`."
             );
         }
-        format!("{text}{after}\n\n{MEANS}")
+        format!("{text}{after}\n\n{}", means_for_bars())
     };
     let mut shown = all.len();
     while shown > 0 && whole(shown).chars().count() >= MOST {
@@ -70,11 +77,15 @@ pub fn note(
     format!("{first}\n{tracks}\n{together}{shape}{after}\n\n{MEANS}")
 }
 
+/// One that falls by less than this stays about as loud.
+const FALLS: f64 = 1.0; // dB
+
 /// Under this, its windows are longer than the sound is.
 const SHORT: f64 = 0.17; // seconds
 
-/// `It's loudest 8 ms in, and rings for 240 ms after the note ends.` Nothing if it's never heard. `ends` is when the note does.
-pub fn shape(shape: &Shape, ends: f64) -> Option<String> {
+/// `It's loudest 8 ms in, and rings for 240 ms after the note ends.` Nothing if it's never heard. `ends` is when the note does, and
+/// `note` what's known of it while it's held.
+pub fn shape(shape: &Shape, ends: f64, note: &Note) -> Option<String> {
     let over = shape.over?;
     let loudest = long(shape.loudest);
     let after = over - ends;
@@ -92,10 +103,58 @@ pub fn shape(shape: &Shape, ends: f64) -> Option<String> {
         let over = long(over);
         format!("It's loudest {loudest} in, and over after {over}, before the note ends.")
     };
+    if let Some(falls) = note.falls.filter(|_| after > -0.001) {
+        line += &match falls.by >= FALLS {
+            true => format!(
+                " While it's held it settles {} dB below its loudest, and is halfway there {} in.",
+                tenths(falls.by),
+                long(falls.halfway)
+            ),
+            false => " After that it stays about as loud while it's held.".into(),
+        };
+    }
     if over < SHORT {
         line += " It's very short, so its brightness and balance are rough.";
     }
     Some(line)
+}
+
+/// Brightness that moves by less than this stays about the same.
+const STEADY: f64 = 1.15;
+/// If it starts this near its brightest, that's where it's brightest.
+const AS_BRIGHT: f64 = 0.98;
+/// This near a note it's that note, in cents.
+const IN_TUNE: f64 = 3.0;
+
+/// A line for the brightness and one for the pitch. Nothing for a silent note.
+pub fn moves(note: &Note, spelled: NoteNames) -> String {
+    let Some(moves) = note.brightness else {
+        return String::new();
+    };
+    let [start, top, settled] = [moves.start, moves.top, moves.settled].map(hertz);
+    let brightness = if moves.top <= moves.start.min(moves.settled) * STEADY {
+        format!("stays at about {settled}")
+    } else if moves.start >= moves.top * AS_BRIGHT {
+        format!("is {start} as it starts, which is its brightest, and {settled} once it settles")
+    } else {
+        let at = long(moves.top_at);
+        format!(
+            "is {start} as it starts, {top} at its brightest, {at} in, and {settled} once it settles"
+        )
+    };
+    let pitch = match note.pitch {
+        None => "It has no clear pitch, like most drums, noise and chords".into(),
+        Some(pitch) => {
+            let name = spelled.write(pitch.note.into());
+            let cents = whole(pitch.cents.abs());
+            match pitch.cents {
+                off if off.abs() <= IN_TUNE => format!("Its pitch is {name}"),
+                off if off > 0.0 => format!("Its pitch is {cents} cents above {name}"),
+                _ => format!("Its pitch is {cents} cents below {name}"),
+            }
+        }
+    };
+    format!("\nIts brightness {brightness}.\n{pitch}.")
 }
 
 /// `240 ms`, and from a second on `1.2 s`.
@@ -350,6 +409,98 @@ mod tests {
     }
 
     #[test]
+    fn a_notes_pitch_and_how_its_brightness_moves() {
+        let note = |cents: Option<f64>, [start, top, top_at, settled]: [f64; 4]| {
+            let note = Note {
+                pitch: cents.map(|cents| measure::Pitch { note: 53, cents }),
+                brightness: Some(measure::Moves {
+                    start,
+                    top,
+                    top_at,
+                    settled,
+                }),
+                ..Note::default()
+            };
+            moves(&note, NoteNames::default())
+        };
+        let opens = [500.0, 4_000.0, 0.09, 758.0];
+        for (numbers, says) in [
+            (
+                opens,
+                "is 500 Hz as it starts, 4 kHz at its brightest, 90 ms in, and 758 Hz once it settles.",
+            ),
+            (
+                [3_990.0, 4_000.0, 0.021, 758.0],
+                "is 4 kHz as it starts, which is its brightest, and 758 Hz once it settles.",
+            ),
+            ([480.0, 510.0, 0.2, 500.0], "stays at about 500 Hz."),
+        ] {
+            let said = note(Some(0.0), numbers);
+            assert_eq!(said, format!("\nIts brightness {says}\nIts pitch is F3."));
+        }
+        for (cents, says) in [
+            (Some(4.4), "Its pitch is 4 cents above F3."),
+            (Some(-13.0), "Its pitch is 13 cents below F3."),
+            (Some(-2.9), "Its pitch is F3."),
+            (
+                None,
+                "It has no clear pitch, like most drums, noise and chords.",
+            ),
+        ] {
+            let said = note(cents, opens);
+            assert!(said.ends_with(&format!("\n{says}")), "{said}");
+        }
+        assert_eq!(moves(&Note::default(), NoteNames::default()), "");
+        let flat = Note {
+            pitch: Some(measure::Pitch {
+                note: 54,
+                cents: 0.0,
+            }),
+            brightness: Some(measure::Moves {
+                start: 500.0,
+                top: 500.0,
+                top_at: 0.0,
+                settled: 500.0,
+            }),
+            ..Note::default()
+        };
+        let said = moves(&flat, NoteNames::of(Some("F minor")));
+        assert!(said.ends_with("Its pitch is Gb3."), "{said}");
+    }
+
+    #[test]
+    fn a_note_that_falls_while_its_held_says_how_far() {
+        let says = |by: Option<f64>, over: f64| {
+            let it = Shape {
+                loudest: 0.008,
+                over: Some(over),
+                still_sounds: false,
+                all: 3.0,
+            };
+            let falls = by.map(|by| measure::Falls { by, halfway: 0.06 });
+            let note = Note {
+                falls,
+                ..Note::default()
+            };
+            shape(&it, 1.0, &note).unwrap()
+        };
+        let first = "It's loudest 8 ms in, and rings for 240 ms after the note ends.";
+        assert_eq!(
+            says(Some(6.04), 1.24),
+            format!(
+                "{first} While it's held it settles 6 dB below its loudest, and is halfway there 60 ms in."
+            )
+        );
+        assert_eq!(
+            says(Some(0.9), 1.24),
+            format!("{first} After that it stays about as loud while it's held.")
+        );
+        // It's still rising, or it's over already.
+        assert_eq!(says(None, 1.24), first);
+        assert!(!says(Some(60.0), 0.48).contains("While it's held"));
+    }
+
+    #[test]
     fn only_the_whole_mix_clips() {
         let over = Numbers { over: 1, ..DRUMS };
         let mix = together("Master", &over);
@@ -381,7 +532,7 @@ mod tests {
         let some: Vec<Track> = (1..=30).map(track).collect();
         let said = reply(first, "Master", &DRUMS, &some, "", "");
         assert!(said.chars().count() < MOST, "{}", said.chars().count());
-        assert!(said.starts_with(first) && said.ends_with(MEANS));
+        assert!(said.starts_with(first) && said.ends_with(&means_for_bars()));
         assert!(said.contains("\nTrack number 30: ") && !said.contains("don't fit"));
 
         let many: Vec<Track> = (1..=120).map(track).collect();
@@ -393,7 +544,7 @@ mod tests {
             "",
             &missing(&["break".into()]),
         );
-        assert!(said.chars().count() < MOST && said.ends_with(MEANS));
+        assert!(said.chars().count() < MOST && said.ends_with(&means_for_bars()));
         let shown = said.matches("\nTrack number ").count();
         assert!(shown >= 30);
         let next = format!(
@@ -472,7 +623,7 @@ mod tests {
                 still_sounds,
                 all,
             };
-            shape(&it, 1.0).unwrap()
+            shape(&it, 1.0, &Note::default()).unwrap()
         };
         for (said, want) in [
             (
@@ -502,7 +653,7 @@ mod tests {
         ] {
             assert_eq!(said, want);
         }
-        assert_eq!(shape(&Shape::default(), 1.0), None);
+        assert_eq!(shape(&Shape::default(), 1.0, &Note::default()), None);
     }
 
     #[test]
