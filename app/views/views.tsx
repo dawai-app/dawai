@@ -267,12 +267,22 @@ function SoundCables({ song, now, selected, macroAt }: ViewProps & { macroAt: (i
   const playing = song.tracks.map((t) => (sounding(t, now.beat()) ? 1 : 0)).join(""); // measured again when it changes
 
   useEffect(() => {
-    const over = (e: Event) => point(song.macros.find((m) => macroAt(m.id)?.contains(e.target as Node) && (e.type === "pointerover" || (e.target as Element).matches(":focus-visible")))?.id);
+    const macro = (at: EventTarget | Element | null) => song.macros.find((m) => macroAt(m.id)?.contains(at as Node | null))?.id;
+    let under: string | undefined; // the pointer. Without one, the macro the keyboard is on.
+    const look = () => point(under ?? macro(document.querySelector(":focus-visible")));
+    const over = (e: PointerEvent) => { under = macro(e.target); look(); };
+    const out = (e: PointerEvent) => { if (!e.relatedTarget) { under = undefined; look(); } }; // it left the window
+    const focus = (e: FocusEvent) => { if (macro(e.target)) under = undefined; look(); };
+    const blur = (e: FocusEvent) => { if (!e.relatedTarget) point(under); };
     addEventListener("pointerover", over);
-    addEventListener("focusin", over);
+    addEventListener("pointerout", out);
+    addEventListener("focusin", focus);
+    addEventListener("focusout", blur);
     return () => {
       removeEventListener("pointerover", over);
-      removeEventListener("focusin", over);
+      removeEventListener("pointerout", out);
+      removeEventListener("focusin", focus);
+      removeEventListener("focusout", blur);
     };
   }, [song.macros, macroAt]);
 

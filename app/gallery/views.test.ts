@@ -162,17 +162,36 @@ test("a macro shows what it moves, also through another macro, when it's pointed
   await page.keyboard.press("Shift+Tab");
   assert.equal(await page.evaluate(() => document.activeElement?.getAttribute("aria-label")), "Energy");
   assert.equal(await become((b) => b === energy), energy);
+  // The mouse passes over something else, or over another macro and out of the window: the keyboard is still on Energy.
+  await page.mouse.move(720, 840);
+  assert.equal(await become((b) => b !== energy), energy);
+  const space = page.locator(".macros [aria-label=Space]");
+  await space.hover();
+  assert.notEqual(await become((b) => b !== energy), energy);
+  await space.dispatchEvent("pointerout", { bubbles: true });
+  assert.equal(await become((b) => b === energy), energy);
 });
 
-test("a waiting change near the end of the strip ends in “…”, inside the strip", async () => {
-  const { page } = await open("view=Song");
-  const label = page.locator(".road").getByRole("button", { name: /Chords: thin out/ });
-  await label.waitFor();
-  const cut = await label.evaluate((e) => {
-    const strip = e.closest(".road")!.getBoundingClientRect(), all = [e, ...e.querySelectorAll("*")] as HTMLElement[];
-    return { inside: e.getBoundingClientRect().right <= strip.right, dots: all.some((x) => x.scrollWidth > x.clientWidth && getComputedStyle(x).textOverflow === "ellipsis") };
-  });
-  assert.deepEqual(cut, { inside: true, dots: true });
+test("waiting changes: a long one ends in “…”, and none goes under another, whatever the window's width", async () => {
+  for (const [state, width] of [["usual", 1440], ["full", 1440], ["full", 1080], ["trouble", 1080]] as const) {
+    const { page } = await open(`view=Song&state=${state}`);
+    await page.setViewportSize({ width, height: 900 });
+    await page.locator(".landing").first().waitFor();
+    await page.waitForTimeout(100);
+    const { dots, over } = await page.locator(".road").evaluate((road) => {
+      const strip = road.getBoundingClientRect(), all = [...road.querySelectorAll<HTMLElement>(".waiting-label")], over: string[] = [];
+      const name = (e: Element) => e.textContent!, r = (e: Element) => e.getBoundingClientRect();
+      for (const a of all) {
+        if (r(a).right > strip.right) over.push(`${name(a)} past the end`);
+        for (const b of all) if (a !== b && r(a).left <= r(b).left && r(a).right > r(b).left && r(a).top < r(b).bottom && r(b).top < r(a).bottom) over.push(`${name(a)} under ${name(b)}`);
+      }
+      const dots = all.filter((e) => [e, ...e.querySelectorAll<HTMLElement>("*")].some((x) => x.scrollWidth > x.clientWidth && getComputedStyle(x).textOverflow === "ellipsis")).length;
+      return { dots, over };
+    });
+    assert.deepEqual(over, [], `${state} at ${width}`);
+    assert.ok(dots > 0, `${state} at ${width}: one that's cut`);
+    await page.context().close();
+  }
 });
 
 test("turning a macro turns the macro it moves", async () => {
