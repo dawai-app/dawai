@@ -32,8 +32,8 @@ pub(crate) struct Landing {
 /// Why some changes can't land together now.
 #[derive(Clone, Debug)]
 enum Stop {
-    /// This one has to land first.
-    Needs(u64),
+    /// `by` can only land after `on`.
+    Needs { by: u64, on: u64 },
     /// The sounding copy wouldn't be valid.
     Refused(Refusal),
     /// These use recordings that can't be heard yet.
@@ -121,14 +121,20 @@ impl<'a> Together<'a> {
                     }
                     // Rule 3: it's for this copy of the record, and no other.
                     if self.mark((id, None)) != *on || !self.net(id).there() {
-                        return Err(Stop::Needs(*on));
+                        return Err(Stop::Needs {
+                            by: number,
+                            on: *on,
+                        });
                     }
                     self.net(id).sets.insert(*field, now.clone());
                     self.marks.insert((id, Some(*field)), number);
                 }
                 Fact::Made(_, record) => {
                     if self.net(id).there() && !set.contains(on) {
-                        return Err(Stop::Needs(*on)); // the old one is still to go
+                        return Err(Stop::Needs {
+                            by: number,
+                            on: *on,
+                        }); // the old one is still to go
                     }
                     let net = self.net(id);
                     (net.stays, net.made) = (false, Some(record.clone()));
@@ -412,12 +418,8 @@ impl Landing {
             ready.retain(|n| *n == number || to_come.get(n).is_none_or(BTreeSet::is_empty));
         }
         let mut found = self.follow_refusals(number, &ready, unloaded_too);
-        // It may still be that a recording to come isn't used any more by the time all of them have landed.
-        for all in [&ready, pool] {
-            if found.is_none() {
-                let set = all.iter().chain([&number]).copied().collect();
-                found = self.would(&set, unloaded_too).ok().map(|()| set);
-            }
+        if found.is_none() {
+            found = self.without_what_cannot(number, pool, unloaded_too);
         }
         if found.is_none() && !unloaded_too {
             let set = self.needed(number, pool, true)?;
@@ -454,10 +456,38 @@ impl Landing {
         Some(set)
     }
 
+    /// Everything there is, less what can't come. It's how a recording that a later change takes away again stops
+    /// mattering, whatever else is waiting for its own reasons.
+    fn without_what_cannot(
+        &mut self,
+        number: u64,
+        pool: &BTreeSet<u64>,
+        unloaded_too: bool,
+    ) -> Option<BTreeSet<u64>> {
+        let mut set: BTreeSet<u64> = pool.iter().chain([&number]).copied().collect();
+        while let Err(stop) = self.would(&set, unloaded_too) {
+            let others = set.iter().rev().filter(|n| **n != number);
+            let leave: Vec<u64> = match &stop {
+                Stop::Needs { by, .. } => others.filter(|n| *n == by).copied().collect(),
+                Stop::Loading(ids) => others.filter(|n| self.touches(**n, ids)).copied().collect(),
+                Stop::Refused(refusal) => {
+                    let id = refusal.id.into_iter().collect();
+                    let mut touching = others.filter(|n| self.touches(**n, &id));
+                    touching.next().copied().into_iter().collect()
+                }
+            };
+            if leave.is_empty() {
+                return None;
+            }
+            set.retain(|n| !leave.contains(n));
+        }
+        Some(set)
+    }
+
     fn could_help(&self, stop: &Stop, set: &BTreeSet<u64>, pool: &BTreeSet<u64>) -> Vec<u64> {
         let others = pool.iter().filter(|number| !set.contains(number));
         match stop {
-            Stop::Needs(number) => others.filter(|n| *n == number).copied().collect(),
+            Stop::Needs { on, .. } => others.filter(|n| *n == on).copied().collect(),
             // Later ones can have put another recording there, or nothing.
             Stop::Loading(ids) => others.filter(|n| self.touches(**n, ids)).copied().collect(),
             Stop::Refused(refusal) => {

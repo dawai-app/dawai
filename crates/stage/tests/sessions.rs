@@ -20,6 +20,17 @@ const RATE: f64 = 48_000.0;
 /// What happened, to be sure the sessions really did everything.
 type Counts = BTreeMap<String, u64>;
 
+/// Sessions that once found a fault the others hadn't. They're always tried.
+const FOUND: [u64; 5] = [1_266, 1_520, 4_197, 17_631, 33_214];
+
+#[test]
+fn sessions_that_found_a_fault_stay_right() {
+    for seed in FOUND {
+        println!("STAGE_SEED={seed}");
+        Session::new(seed).run(&mut Counts::new());
+    }
+}
+
 #[test]
 fn once_everything_has_landed_the_sound_is_the_song() {
     let from_outside = |name, usual| {
@@ -56,7 +67,7 @@ fn once_everything_has_landed_the_sound_is_the_song() {
     for (what, n) in &total {
         println!("{n:10}  {what}");
     }
-    if end - first >= 300 {
+    if end - first >= 100 {
         for what in [
             "a person's brought forward 1",
             "a person's brought forward more",
@@ -534,6 +545,15 @@ impl Session {
         }
     }
 
+    /// Whether a change is later than another, or was undone and brought back later.
+    fn is_since(&self, number: u64, other: u64) -> bool {
+        let brings_back = |c: &&Change| {
+            let undone = c.undoes.iter().flat_map(|n| &self.change(*n).undoes);
+            c.number > other && undone.into_iter().any(|n| *n == number)
+        };
+        number > other || self.stage.song().since(other).any(|c| brings_back(&c))
+    }
+
     fn cancel(&mut self, counts: &mut Counts) {
         let waiting = self.stage.waiting();
         let Some(waiting) = self.dice.pick(waiting) else {
@@ -552,7 +572,7 @@ impl Session {
                     panic!("{refused}");
                 };
                 // It says which later edit needs it.
-                let later = |c: &Cause| c.change.is_some_and(|n| n > waiting.number);
+                let later = |c: &Cause| c.change.is_some_and(|n| self.is_since(n, waiting.number));
                 assert!(refusal.causes.iter().any(later), "{refusal}");
                 return count("cancelling refused");
             }
@@ -575,10 +595,8 @@ impl Session {
             self.gone.extend([waiting.number, undo]);
             self.when.push((self.played, undo));
             self.when.push((self.played, waiting.number));
-            // Others may have been held up by it. What they do is checked with every landing.
-            let others = cancelled.landed.as_ref().map_or(0, |l| l.edits.len());
             assert!(
-                others > 0 || *self.stage.sound() == before,
+                *self.stage.sound() == before,
                 "nothing heard changes: {:?}",
                 cancelled.landed
             );
@@ -892,6 +910,7 @@ impl Session {
     /// Whatever's still waiting after its moment really can't land, and the list says what it needs.
     fn nothing_waits_for_nothing(&self, counts: &mut Counts) {
         let waiting = self.stage.waiting();
+        let mut dice = Dice::new(self.played as u64);
         let mut held = vec![];
         for line in waiting.iter().filter(|w| w.lands.is_none()) {
             assert!(!line.is_cue || !line.held);
@@ -916,15 +935,19 @@ impl Session {
             for file in &line.loading {
                 assert!(!self.loaded.contains(&**file), "{file} is loaded");
             }
-            // No earlier one that's waiting would let a person's land by itself. A later one can by taking away
-            // what the person's was about, but that's no reason to bring it forward.
+            // Rule 1: nothing else that's waiting would let a person's land, not one of them and not a random few.
             if line.who == self.people[0] && !self.beside.contains(&line.number) {
-                let earlier = waiting
-                    .iter()
-                    .filter(|w| !w.is_cue && w.number < line.number);
-                for other in earlier.map(|w| w.number) {
-                    let ready = self.is_ready(&self.landed, &[line.number, other].into());
-                    assert!(!ready, "#{other} would let {line:?} land");
+                let others = waiting.iter().filter(|w| !w.is_cue).map(|w| w.number);
+                let others: Vec<u64> = others.filter(|n| *n != line.number).collect();
+                let mut groups: Vec<BTreeSet<u64>> = others.iter().map(|n| [*n].into()).collect();
+                for _ in 0..8 {
+                    let some = others.iter().copied().filter(|_| !dice.one_in(3));
+                    groups.push(some.collect());
+                }
+                for mut group in groups {
+                    group.insert(line.number);
+                    let ready = self.is_ready(&self.landed, &group);
+                    assert!(!ready, "{group:?} could have landed: {line:?}");
                 }
             }
             if line.loading.is_empty() {
