@@ -2,7 +2,9 @@
 use super::{Heard, RATE, Try, Wave};
 use crate::describe::{Gives, Setting, Unit};
 use crate::engine::{Cell, Given, Row, Runner, SHOWS, mix};
-use crate::{Audio, BLOCK, Clock, CountMemory, Io, Note, Sound, Stereo, TAU, Value, Which, Wide};
+use crate::{
+    Audio, BLOCK, Clock, CountMemory, Io, Note, SampleRate, Sound, Stereo, TAU, Value, Which, Wide,
+};
 use std::array::from_fn;
 use std::sync::OnceLock;
 
@@ -316,7 +318,11 @@ impl<'t> Playing<'t> {
         // By note, as the engine does, and not by which of the eight voices plays it.
         let note = self.split::<V>(block.first, 0.0, |v| v as f32 + 1.0).0;
         let other = self.of.random * 1000;
-        io.seed(note.map(|note| mix(note as u32 + other, (block.first / BLOCK as i64) as u32)));
+        let place = (block.first / BLOCK as i64) as u32;
+        io.seed(
+            note.map(|note| mix(note as u32 + other, place)),
+            SampleRate(self.of.rate as f32),
+        );
         if let Some((key, long)) = self.of.note {
             let age = self
                 .starts::<V>()

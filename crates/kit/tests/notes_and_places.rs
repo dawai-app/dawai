@@ -178,9 +178,9 @@ fn a_turn_is_never_1() {
 #[test]
 fn random_numbers_are_each_voices_own() {
     let mut io = Io::<3>::quiet();
-    io.seed([1, 2, 3]);
+    io.seed([1, 2, 3], SampleRate(48_000.0));
     let first = [io.random(), io.random()];
-    io.seed([9, 2, 8]);
+    io.seed([9, 2, 8], SampleRate(48_000.0));
     for _ in 0..5 {
         io.random_for(0);
     } // another voice takes some
@@ -286,4 +286,18 @@ fn a_test_can_have_other_random_numbers() {
     assert_eq!(random(&other), random(&other));
     assert_ne!(random(&other), random(&node));
     assert_ne!(random(&other), random(&node.random(2)));
+}
+
+#[test]
+fn noise_is_as_loud_at_every_pitch_whatever_the_rate() {
+    let mut io = Io::<3>::quiet();
+    let mut drawn = |rate, noise| {
+        io.seed([1, 2, 3], SampleRate(rate));
+        if noise { io.noise() } else { io.random() }
+    };
+    let usual = drawn(48_000.0, false);
+    assert_eq!(drawn(48_000.0, true), usual); // the same number
+    assert_eq!(drawn(96_000.0, false), usual); // `random` takes no notice
+    // Spread over twice as many pitches, so twice the power.
+    assert_eq!(drawn(96_000.0, true), usual * 2f32.sqrt());
 }

@@ -86,7 +86,7 @@ test_node!(everything: {
     for i in 0..BLOCK {
         me.kept = (me.kept + set.pitch.at(i) / me.rate.0).fract();
         let edge = match set.tone.at(i) { Tone::Dark => 1.0, Tone::Bright => 3.0 };
-        let mut own = (me.kept * TAU * edge).sin() * set.times.at(i) + io.random() * set.rough.at(i) / 100.0;
+        let mut own = (me.kept * TAU * edge).sin() * set.times.at(i) + io.noise() * set.rough.at(i) / 100.0;
         own = own * io.note.velocity * io.note.held.pick(1.0, 0.5) * io.note.number.above(set.key.at(i)).pick(2.0, 1.0);
         if let Some(tape) = set.tape {
             own += self::tape(io, i, tape, me.rate.0) * 4.0;
@@ -312,7 +312,7 @@ right_and_wrong!(hisses "hisses", hisses_at_48k "hisses_at_48k": {
     me.kept = io.started.pick(1.0, me.kept);
     for i in 0..BLOCK {
         me.kept = me.kept - me.kept * fall;
-        io.sound[i] = Stereo::both(io.random() * me.kept);
+        io.sound[i] = Stereo::both(io.noise() * me.kept);
     }
 });
 
@@ -429,22 +429,33 @@ right_and_wrong!(crushes "crushes", crushes_at_48k "crushes_at_48k": {
     }
 });
 
-// A hi-hat: noise with its highest part taken away, which dies away.
-right_and_wrong!(hat "hat", hat_at_48k "hat_at_48k": {
+/// A hi-hat: noise with its highest part taken away, which dies away. `kept` is the last of the noise, and `loud` how
+/// loud it is now.
+fn hat<const V: usize>(
+    [kept, loud]: [&mut kit::Wide<V>; 2],
+    io: &mut kit::Io<V>,
+    [cutoff, fall]: [kit::Wide<V>; 2],
+    rate: kit::SampleRate,
+    noise: fn(&mut kit::Io<V>) -> kit::Wide<V>,
+) {
+    let through = rate.glide(cutoff.map(|hz| 1000.0 / (kit::TAU * hz)));
+    let fall = rate.glide(fall);
+    *loud = io.started.pick(1.0, *loud);
+    for i in 0..kit::BLOCK {
+        *kept = *kept + (noise(io) - *kept) * through;
+        *loud = *loud - *loud * fall;
+        io.sound[i] = kit::Stereo::both(*kept * *loud);
+    }
+}
+
+right_and_wrong!(long_hat "long_hat", long_hat_at_48k "long_hat_at_48k": {
     takes: [notes], gives: Sound,
     settings: {
         cutoff: Hz(200.0..16000.0) = 3000.0, "What's higher than this is taken away.";
         fall: Ms(5.0..500.0) = 80.0, "How quickly it dies away.";
     }
 } |me, set, io, rate| {
-    let fall = rate.glide(set.fall.end());
-    me.line[1].left = io.started.pick(1.0, me.line[1].left);
-    for i in 0..BLOCK {
-        let through = rate.glide(set.cutoff.at(i).map(|hz| 1000.0 / (TAU * hz)));
-        me.kept = me.kept + (io.random() - me.kept) * through;
-        me.line[1].left = me.line[1].left - me.line[1].left * fall;
-        io.sound[i] = Stereo::both(me.kept * me.line[1].left);
-    }
+    hat([&mut me.kept, &mut me.line[0].left], io, [set.cutoff.end(), set.fall.end()], rate, |io| io.noise());
 });
 
 right_and_wrong!(short_hat "short_hat", short_hat_at_48k "short_hat_at_48k": {
@@ -454,14 +465,17 @@ right_and_wrong!(short_hat "short_hat", short_hat_at_48k "short_hat_at_48k": {
         fall: Ms(5.0..500.0) = 40.0, "How quickly it dies away.";
     }
 } |me, set, io, rate| {
-    let fall = rate.glide(set.fall.end());
-    me.line[1].left = io.started.pick(1.0, me.line[1].left);
-    for i in 0..BLOCK {
-        let through = rate.glide(set.cutoff.at(i).map(|hz| 1000.0 / (TAU * hz)));
-        me.kept = me.kept + (io.random() - me.kept) * through;
-        me.line[1].left = me.line[1].left - me.line[1].left * fall;
-        io.sound[i] = Stereo::both(me.kept * me.line[1].left);
+    hat([&mut me.kept, &mut me.line[0].left], io, [set.cutoff.end(), set.fall.end()], rate, |io| io.noise());
+});
+
+test_node!(quieter_hat: {
+    id: "quieter_hat", name: "Hat", about: "Makes its noise with `io.random()`, so it's quieter at a higher rate.", takes: [notes], gives: Sound,
+    settings: {
+        cutoff: Hz(200.0..16000.0) = 6000.0, "What's higher than this is taken away.";
+        fall: Ms(5.0..500.0) = 40.0, "How quickly it dies away.";
     }
+} |me, set, io| {
+    hat([&mut me.kept, &mut me.line[0].left], io, [set.cutoff.end(), set.fall.end()], me.rate, |io| io.random());
 });
 
 // A tone and noise together, so only part of it is noise.
@@ -473,7 +487,7 @@ right_and_wrong!(snare "snare", snare_at_48k "snare_at_48k": {
     let through = rate.glide(Wide::all(0.04));
     me.line[1].left = io.started.pick(1.0, me.line[1].left);
     for i in 0..BLOCK {
-        me.kept = me.kept + (io.random() - me.kept) * through;
+        me.kept = me.kept + (io.noise() - me.kept) * through;
         me.line[1].left = me.line[1].left - me.line[1].left * fall;
         me.line[2].left = (me.line[2].left + 190.0 / rate.0).fract();
         io.sound[i] = Stereo::both(((me.line[2].left * TAU).sin() * 0.3 + me.kept) * me.line[1].left);
@@ -529,7 +543,7 @@ fn a_node_that_goes_by_its_rate_is_left_alone() {
         "plays",
         "turns_down",
         "crushes",
-        "hat",
+        "long_hat",
         "short_hat",
         "snare",
         "glides",
@@ -563,8 +577,9 @@ fn every_way_to_have_a_rate_written_in_is_noticed() {
         ("plays_a_48k_recording", "Hz"),
         ("turns_down_at_48k", "quieter"),
         ("crushes_at_48k", "Hz"),
-        ("hat_at_48k", "quieter"),
+        ("long_hat_at_48k", "quieter"),
         ("short_hat_at_48k", "quieter"),
+        ("quieter_hat", "For noise that's heard, use `io.noise()`"),
         ("snare_at_48k", "quieter"),
         ("glides_at_48k", "it gives"),
         ("fades_in_240_samples", "when shut goes from off to on"),
