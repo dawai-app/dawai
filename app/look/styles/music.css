@@ -69,7 +69,7 @@
 .node.coming { background: var(--ground); outline: 1.5px dashed var(--ink); outline-offset: -1.5px; }
 .node.going { outline: 1.5px dashed var(--ink); outline-offset: -1.5px; }
 .node .knobs { max-width: 210px; flex-wrap: wrap; }
-.node > .button { justify-self: start; margin: -4px 0 6px 6px; }
+.node > .button { justify-self: start; margin: -4px 0 6px 3px; }
 .node .wait .mark { width: 10px; height: 10px; }
 .node .knobs { display: flex; gap: 2px; padding: 2px 6px 8px; }
 .node .knob .face .track { stroke: var(--ground); }

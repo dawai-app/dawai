@@ -4,7 +4,7 @@ import { Dawai, type Clock } from "../link/dawai.ts";
 import { Live } from "../link/live.tsx";
 import type { Fault, Step } from "../link/messages.ts";
 import { Pretend } from "../link/pretend.ts";
-import { NODES, boxed, large, small } from "../link/songs.ts";
+import { NODES, boxed, large, small, unjoined } from "../link/songs.ts";
 import type { View } from "../views/model.ts";
 
 const ask = new URLSearchParams(location.search), scene = ask.get("pretend");
@@ -14,6 +14,7 @@ const cutoff = (now: number): Step => ({ set: filter, field: "set.cutoff", now }
 const FAST: Clock = { now: () => performance.now() * 20, later: (run, after) => { const t = setTimeout(run, after / 20); return () => clearTimeout(t); } };
 
 const FAULT: Fault = { is: "fault", wrong: "The song can't be changed any more, because of a fault in dawai", fix: "Any music goes on until you quit dawai. Then open it again" }; // as in crates/link/messages
+const TAKEN = { wrong: "Agents can't connect right now: port 7373 is taken by another program. Quit that program, then quit dawai and open it again." }; // in crates/dawai, main.rs and ports.rs
 /** Ten seconds never go by, so it stays lost, however long it's looked at. */
 const LOST: Clock = { now: () => performance.now(), later: (run, after) => { const t = after < 10_000 ? setTimeout(run, after) : undefined; return () => clearTimeout(t); } };
 
@@ -22,6 +23,7 @@ const SCENES: Record<string, (p: Pretend) => void> = {
   later: (p) => { p.playback = { ...p.playback, playing: true }; p.whole(); setTimeout(() => { p.playback.unheard = true; p.say({ is: "playback", playback: p.playback }); p.by("a2", cutoff(900)); }, 100); }, // an agent's change while it plays
   refuses: (p) => { const say = p.answer; p.answer = (many) => { p.refusal = { wrong: "Moss is changing it right now", fix: "Try again in a moment" }; say.call(p, many); }; }, // whatever is asked for
   broken: (p) => { p.holding = p.forgets = true; document.addEventListener("pointerup", () => { p.cut(true); setTimeout(() => { p.holding = false; p.down = false; }, 1500); }, { once: true }); }, // let go of a knob
+  taken: (p) => { const say = p.answer; p.answer = (many) => { p.refusal = TAKEN; say.call(p, many); }; },
   lost: (p) => p.cut(true),
   away: (p) => p.cut(true), // for more than 10 seconds, which go by 20 times as fast
   fault: (p) => p.say(FAULT),
@@ -30,7 +32,7 @@ const SCENES: Record<string, (p: Pretend) => void> = {
 
 export function Pretending() {
   const [dawai] = useState(() => {
-    const p = new Pretend(scene === "large" ? large().song : scene === "boxes" ? boxed().song : song, NODES);
+    const p = new Pretend(scene === "large" ? large().song : scene === "boxes" ? boxed().song : scene === "unjoined" ? unjoined().song : song, NODES);
     p.playback.place = { at: 40.5, running: 40.5 };
     p.people = [p.people[0]!, ...AGENTS.slice(0, Number(ask.get("agents") ?? 1)).map((name, i) => ({ id: `a${i + 2}`, name, person: false }))];
     if (scene === "other") p.version = 2;
@@ -42,5 +44,5 @@ export function Pretending() {
     Object.assign(window, { pretend: p, dawai: d }); // for the tests
     return d;
   });
-  return <Live dawai={dawai} quit={ask.has("quit") ? "To quit dawai, press Control C in the Terminal window you started it from." : undefined} first={{ view: (ask.get("view") as View) ?? "Song", selected: ask.get("selected") ?? (scene === "boxes" ? boxed().bass : bass), open: ask.get("open") === "bass" ? bass : undefined }} />;
+  return <Live dawai={dawai} quit={ask.has("quit") ? "To quit dawai, press Control C in the Terminal window you started it from." : undefined} first={{ view: (ask.get("view") as View) ?? "Song", selected: ask.get("selected") ?? (scene === "boxes" ? boxed().bass : scene === "unjoined" ? unjoined().bass : bass), open: ask.get("open") === "bass" ? bass : undefined }} />;
 }
