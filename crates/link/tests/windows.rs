@@ -411,12 +411,19 @@ fn after_a_pause_a_window_hears_how_loud_an_echo_is_each_time() {
     assert_eq!(hears(), json!({"t10": [0.1, 0.0]}));
     // While it plays, it isn't silent only because nothing has been played since it was last asked.
     desk.does(|dawai| dawai.stage.play());
-    for (sample, loud) in [(4_800, 0.2), (4_800, 0.0), (9_600, 0.3), (14_400, 0.0)] {
+    // Each is read before the next: one that's too slow only gets the newest.
+    let plays_to = |sample, loud: f32| {
         desk.does(move |dawai| dawai.stage.play_to(sample).len());
         desk.sounds(&[(track, [loud; 2])]);
-    }
+    };
+    plays_to(4_800, 0.2);
     assert_eq!(hears(), json!({"t10": [0.2, 0.2]}));
+    plays_to(4_800, 0.0);
+    let ask = window.asks(json!({"is": "save"}));
+    window.until(ask); // so there's time for one to come
+    plays_to(9_600, 0.3);
     assert_eq!(hears(), json!({"t10": [0.3, 0.3]}));
+    plays_to(14_400, 0.0);
     assert_eq!(hears(), json!({}));
 }
 
