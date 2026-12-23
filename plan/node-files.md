@@ -364,7 +364,7 @@ This works for any node, with nothing to add for a new one. It writes four secon
 - Voices run in groups of eight, and a group with nothing sounding costs nothing. So the spare ones cost memory, and time only while they fade. On this Mac on 23 December, a saw through a filter that an envelope opens took 0.6 % of a core for up to 8 notes held and 4.8 % for 64, or 6.4 % with all eight spares always fading.
 - At `velocity` 100 %, a note's loudness is its velocity squared: -4.9 dB at 96, and -11.9 dB at 64.
 - **Starting partway through a held note plays the rest of it.** The sampler and both kinds of envelope are where they'd be by then, worked out from the settings they have at that moment, and the box brings the note in over 5 ms. One that would already have been let go stays silent.
-- `luck` comes from the box, so everything in it has the same for one note.
+- `luck` comes from the box, the key and where in the song the note is written. So everything in the box has the same for one note, and a clip that's cut in two sounds as it did.
 - A control in a box that moves something outside follows the newest note, and stays where it was once that note is over.
 
 ## A hand-made panel

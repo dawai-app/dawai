@@ -37,7 +37,8 @@ pub(crate) struct Begins {
     pub gone: f64,
     /// The same in seconds.
     pub since: f64,
-    /// Where its random numbers come from: which note it is, and where in the song it's written.
+    /// Where its random numbers come from: its key, and where in the song it's written. So a clip that's cut in
+    /// two sounds as it did.
     pub seed: u32,
 }
 
@@ -154,8 +155,8 @@ impl Played {
     }
 
     fn in_block(&self, s: &Stretch, time: &TimeMap, rate: f64) -> Begins {
-        let (id, at) = (self.note.id.0, self.written.0);
-        let seed = [id as u32, (id >> 32) as u32, at as u32, (at >> 32) as u32];
+        let at = self.written.0;
+        let seed = [self.note.key as u32, at as u32, (at >> 32) as u32];
         Begins {
             note: self.note,
             sample: s.sample_of(self.from, time, rate),

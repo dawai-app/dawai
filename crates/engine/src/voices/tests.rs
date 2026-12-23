@@ -1,5 +1,5 @@
 use super::*;
-use crate::plan::{Note, NoteId};
+use crate::plan::Note;
 use time::Ticks;
 
 const RULES: Rules = Rules {
@@ -12,7 +12,6 @@ const RULES: Rules = Rules {
 fn note(key: u8, sample: usize, ends: i64) -> Event {
     Event::Begins(Begins {
         note: Note {
-            id: NoteId(key as u64),
             at: Ticks(0),
             long: Ticks(1),
             key,

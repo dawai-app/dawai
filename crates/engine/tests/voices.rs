@@ -298,6 +298,13 @@ fn luck_belongs_to_the_note_and_the_box_and_random_numbers_to_the_node() {
         "{random:?}"
     );
     let (other, elsewhere) = (sound(1), sound(2));
+    // Two that begin together have their own too.
+    let one = |key| {
+        let one = once([note(10, 50, key, 100)]);
+        play(&[], &[("test_lucky", &[])], one, START, 1_000)[600]
+    };
+    let (low, high) = (one(60), one(61));
+    assert!(low[0] != high[0] && low[1] != high[1]);
     for i in at {
         assert!(
             heard[i][0] != elsewhere[i][0],
@@ -547,4 +554,36 @@ fn a_fast_control_in_a_box_is_exact_for_every_sample() {
             near(octaves, (i as f32 / 2_400.0).min(1.0), 2e-3);
         }
     }
+}
+
+#[test]
+fn a_clip_that_is_cut_in_two_sounds_the_same() {
+    // Its notes have luck, and noise that comes from where they are.
+    let sound = |patterns| play(&[], &[("test_lucky", &[])], patterns, START, 60_000);
+    let notes = [(0, 60), (300, 62), (700, 60), (1_100, 65), (1_500, 60)];
+    let notes = notes.map(|(at, key)| note(at, 200, key, 100));
+    let clip = |from, to, into, notes: &[Note]| Pattern {
+        from: Ticks(from),
+        to: Some(Ticks(to)),
+        round: Ticks(2_000),
+        into: Ticks(into),
+        notes: notes.to_vec().into(),
+    };
+    let whole = sound(vec![clip(100, 2_100, 0, &notes)]);
+    // Once with the second half still holding every note, and once with only its own.
+    let cut = sound(vec![
+        clip(100, 1_100, 0, &notes),
+        clip(1_100, 2_100, 1_000, &notes),
+    ]);
+    let own = notes[3..].iter().map(|n| Note {
+        at: Ticks(n.at.0 - 1_000),
+        ..*n
+    });
+    let own: Vec<_> = own.collect();
+    let kept = sound(vec![
+        clip(100, 1_100, 0, &notes[..3]),
+        clip(1_100, 2_100, 0, &own),
+    ]);
+    assert!(whole.iter().any(|x| x[0] > 0.0));
+    assert!(whole == cut && whole == kept);
 }
