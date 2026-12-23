@@ -68,5 +68,6 @@ Beside them: the agents' log and waiting changes, the sound browser, and masteri
 - A clip on the timeline is its own copy. Changing it doesn't change the one in the grid.
 - Clips can be copied either way between Song and Clips.
 - A launched clip takes over its track until someone presses "Back to the song".
+- A setting that a hand, a ramp or a player has moved stays where it is, with its automation off, until someone asks for it back. "Back to the song" brings back all of them.
 
 **What the design settles.** [The clickable design](design/index.html) settles the layout and where each feature lives. It doesn't settle colours, lettering or spacing: the chief designer does that. It uses a made-up song and makes no sound.
