@@ -10,7 +10,9 @@ use song::{Id, Kind, Part, Song, Step};
 use sound_files::NewWav;
 use stage::Ask;
 use std::fs;
+use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::channel;
 use std::thread::sleep;
@@ -39,6 +41,25 @@ impl Files {
         let mut wav = NewWav::create(&self.0.join(name), RATE).unwrap();
         wav.add(&vec![[0.25; 2]; RATE as usize]).unwrap();
         wav.finish().unwrap();
+    }
+
+    /// Saves this song in a folder of its own, with a second of sound as its recording.
+    fn keep(&self, name: &str, song: Song) -> PathBuf {
+        self.kept(name, song).0
+    }
+
+    /// What that recording is called. It comes from what's in it, so it's the same in any song.
+    fn fingerprint(&self) -> String {
+        self.kept("Empty", Song::new(translator::nodes())).1
+    }
+
+    fn kept(&self, name: &str, song: Song) -> (PathBuf, String) {
+        self.make("one.wav");
+        let folder = self.0.join(name);
+        let made = saving::make_from(&folder, song).unwrap();
+        let wav = fs::File::open(self.0.join("one.wav")).unwrap();
+        let file = made.samples.add(wav, Ending::Wav).unwrap();
+        (folder, file)
     }
 
     fn find(&self) -> Find {
@@ -254,40 +275,75 @@ fn an_edit_lands_once_it_is_certain_what_comes_of_its_recording() {
     }
 }
 
+/// Opens a song's folder, waits for its recordings, and gives what's said of them and the sound of it all.
+fn open_again(folder: &Path) -> (Json, Vec<[f32; 2]>) {
+    let opened: Opened = saving::open(folder, translator::nodes()).unwrap();
+    let find = find_in(opened.samples.clone());
+    let reader = Reader::start(Memory::new(LOTS), find).unwrap();
+    let make = move || OpenSong::opened(opened, Moves::Steps).read_by(reader);
+    let owner = Owner::start(dawai::windows("run".into()), make).unwrap();
+    all_read(&owner);
+    let (said, sound) = (how(&owner)["recordings"].clone(), render(&owner));
+    owner.ask(|song| song.close()).unwrap().unwrap();
+    (said, sound)
+}
+
 #[test]
 fn a_saved_song_finds_its_recordings_when_it_is_opened_again() {
     let files = Files::new();
-    files.make("one.wav");
-    let kept = |name: &str, song: Song| {
-        let folder = files.0.join(name);
-        let made = saving::make_from(&folder, song).unwrap();
-        let wav = fs::File::open(files.0.join("one.wav")).unwrap();
-        (made.samples.add(wav, Ending::Wav).unwrap(), folder)
-    };
-    // What a recording is called comes from what's in it, so it's the same in any song.
-    let (file, _) = kept("Empty", Song::new(translator::nodes()));
+    let file = files.fingerprint();
     let mut desk = Desk::default();
     plays(&mut desk, &file, 0.0);
-    let (_, folder) = kept("Song", desk.song);
+    let folder = files.keep("Song", desk.song);
 
-    let open_again = || {
-        let opened: Opened = saving::open(&folder, translator::nodes()).unwrap();
-        let find = find_in(opened.samples.clone());
-        let reader = Reader::start(Memory::new(LOTS), find).unwrap();
-        let make = move || OpenSong::opened(opened, Moves::Steps).read_by(reader);
-        let owner = Owner::start(dawai::windows("run".into()), make).unwrap();
-        all_read(&owner);
-        let said = how(&owner)["recordings"][0].clone();
-        let heard = loud(&render(&owner), 0);
-        owner.ask(|song| song.close()).unwrap().unwrap();
-        (said, heard)
-    };
-    let (said, heard) = open_again();
-    assert!(said["is"] == "loaded" && heard > 0.05, "{said}, {heard}");
+    let (said, sound) = open_again(&folder);
+    assert_eq!(said[0]["is"], "loaded");
+    assert!(loud(&sound, 0) > 0.05);
     // Someone put another sound in its place.
     fs::write(folder.join("samples").join(&file), "text").unwrap();
-    let (said, heard) = open_again();
-    assert_eq!((&said["is"], heard), (&"can't be read".into(), 0.0));
-    let says = said["says"].as_str().unwrap();
+    let (said, sound) = open_again(&folder);
+    assert_eq!(said[0]["is"], "can't be read");
+    assert_eq!(loud(&sound, 0), 0.0);
+    let says = said[0]["says"].as_str().unwrap();
     assert!(says.contains("isn't the recording this song had"), "{says}");
+}
+
+/// As it could be in a song from someone else. If either was opened, reading would never end, and `all_read` gives up.
+#[test]
+fn what_is_no_file_holds_up_no_other_recording() {
+    let files = Files::new();
+    let file = files.fingerprint();
+    let [pipe, endless] = ["0", "1"].map(|digit| format!("{}.wav", digit.repeat(64)));
+    let mut desk = Desk::default();
+    for (at, name) in [&pipe, &endless, &file].into_iter().enumerate() {
+        plays(&mut desk, name, at as f64 * 2.0);
+    }
+    let folder = files.keep("Song", desk.song);
+    let samples = folder.join("samples");
+    let made = Command::new("mkfifo").arg(samples.join(&pipe)).status();
+    assert!(made.unwrap().success());
+    symlink("/dev/zero", samples.join(&endless)).unwrap();
+
+    let (said, sound) = open_again(&folder);
+    let is = [0, 1, 2].map(|i| said[i]["is"].as_str().unwrap());
+    assert_eq!(is, ["can't be read", "can't be read", "loaded"]);
+    assert!(loud(&sound, 4) > 0.05);
+}
+
+/// Only for one who may not open it. Whoever may do everything can't try this.
+#[test]
+fn that_it_cannot_be_read_is_said_once() {
+    let files = Files::new();
+    let file = files.fingerprint();
+    let mut desk = Desk::default();
+    plays(&mut desk, &file, 0.0);
+    let folder = files.keep("Song", desk.song);
+    let path = folder.join("samples").join(&file);
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o000)).unwrap();
+    if fs::File::open(&path).is_ok() {
+        return;
+    }
+    let (said, _) = open_again(&folder);
+    let says = said[0]["says"].as_str().unwrap();
+    assert_eq!(says.matches("can't be read").count(), 1, "{says}");
 }
