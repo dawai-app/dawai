@@ -182,6 +182,21 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 | `shows` | Numbers it sends to its panel, each with a unit, a range and one line of help. The range says what a full meter is: a number outside it is drawn at the end. They can be dropped, and never go in the song. 8 at most |
 | `test_with` | What to set so that the shared tests hear it work, such as `hold` for a stutter |
 
+`list`, `shows` and `test_with` go below `settings`, in that order. None of the parts from `settings` on needs a comma after it. If one is in the wrong place, the build says which has to move, and where to. A stutter that's only heard while it holds ends like this:
+
+```rust
+    settings: {
+        hold: Switch = false, "Whether it repeats.";
+    }
+    shows: {
+        place: Percent(0.0..100.0), "How far through the slice it is.";
+    }
+    test_with: { hold: true }
+}
+```
+
+**`test_with` is for the node's own tests too,** not only the shared ones: `Try::node` starts with it already set. To test the node without it, set it back: `.set("hold", false)`.
+
 **Once a node is in main, what songs rely on never changes:** its id, what it `gives`, and its settings' ids, units and starting values. The same goes for the names of a choice and their order, and for a list's id and its values. A song stores only what was set, so an old song would sound different. To start new songs elsewhere, change the sound that uses the node. For anything else, add a new setting beside the old one.
 
 **Some things can only grow,** so that every value and cable in an old song still fits. A range can get wider, never narrower. But a `Level`'s lowest can't move at all, because it means off. An input or `fast` can be added, never taken away. `runs: Once` can be taken out, never added. New nodes, new settings and new choices at the end are fine.
@@ -235,6 +250,30 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 - **Not in the kit yet:** `Line` and reading a recording smoothly, which come with the first nodes that need them (#70). `Line` will be a stretch of past sound, for echoes. `ago` is the same whole number of samples for every voice. `between` has a distance for each voice, smooth between samples, for a chorus or a plucked string.
 - `io.show` sends a number to the panel. Inside a Notes box, the panel gets the newest note's.
 
+**What most nodes use** from `Wide`, `Stereo` and `SampleRate`:
+
+| Written | What it gives |
+|---|---|
+| `Wide::ZERO`, `Wide::ONE`, `Wide::all(x)` | The same number for every voice |
+| `a + b`, `a * 0.5`, `1.0 - a` | Maths on each voice's number, with another `Wide` or a plain number |
+| `a.max(b)`, `a.min(b)`, `a.abs()`, `a.sin()` | The same as for a plain number, for each voice |
+| `a.fract()` | The part after the point, from 0 up to 1. This is what keeps a cycle going round |
+| `a.above(b)`, `a.below(b)` | Yes or no for each voice: a `Which` |
+| `which.pick(yes, no)` | `yes` for the voices that are, `no` for the rest. Use it where you'd write `if` |
+| `a.clear(which)` | Puts these voices back to 0 |
+| `a.to_db()`, `a.from_db()` | How loud in dB, and dB as what to multiply by |
+| `a.pow2()` | 2 to this power: `(semitones / 12.0).pow2()` is what to multiply a pitch by |
+| `io.sound[i] * a`, `one + other` | Turns a sound up or down, and mixes two |
+| `Stereo::both(a)`, `Stereo::SILENCE` | The same on both sides, and nothing on either |
+| `sound.loudest()` | How far from silence the louder side is |
+| `sound.each(\|side, x\| ...)` | Does the same to each side. `side` is 0 for left and 1 for right |
+| `rate.samples(ms)` | How many samples last this many ms, as a whole number. `ms` is a plain number |
+| `rate.glide(ms)` | How much of the way to go in each sample, to move smoothly: `now = now + (want - now) * glide`. `ms` is a `Wide` |
+
+**`glide`'s time isn't when it arrives.** After that many ms it's about two thirds of the way there. After three times as long it's all but there. For something that has to end on time, count with `rate.samples(ms)`.
+
+The rest is in `crates/kit/src/wide.rs`.
+
 **Not allowed**
 - Using anything outside the kit, including other nodes and `std`. The build stops and says so. So tests are written straight in the file, with no `mod tests`. If two nodes need the same maths, it goes in `crates/kit/src/sound/`, with the chief architect's yes.
 - Reserving memory, waiting, or reading files in `run`. Every test fails if it reserves any.
@@ -253,11 +292,35 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 
 **Add one or two tests for what makes this node itself,** using `Try`: `.set`, `.note`, `.sound`, `.wave`, `.trigger`, `.trigger_wave`, `.moves`, `.then` (a step at a beat), `.entry`, `.no_sample`, `.jump_to`, `.bpm`. The shared tests can't know which way round things go: a compressor with its attack and release swapped passed them all. Break the node once to see your tests fail.
 
+**To test a time, count samples.** `Try` plays 48,000 of them a second, so 1 ms is 48. It plays 120 beats a minute, so a beat is half a second, or 24,000 samples. `.play(beats)` returns a `Heard`:
+
+| In it | What it is |
+|---|---|
+| `sound`, `right` | The left side and the right side, one number for every sample |
+| `control` | What a control gave, for every sample. One that isn't fast gives the same for a whole block |
+| `shown` | The last numbers it sent to its panel, in the order of `shows`. `all_shown` has them for every block |
+| `finished` | The first sample of the block where it set `io.finished`, if it did |
+
+**`assert_near` means within 0.01,** whatever is being compared. For a sound that's only 40 dB down, so it can't tell quiet from silent. For silence, compare with exactly 0: `assert!(heard.sound.iter().all(|x| *x == 0.0))`.
+
 To check one node:
 
 ```
 cargo test -p nodes --lib lfo:: && NODE=lfo cargo test -p nodes --test every_node
 ```
+
+## Hear it, and what it costs
+
+```
+cargo run --release -p nodes --example hear -- compressor threshold=-30 ratio=8
+```
+
+This works for any node, with nothing to add for a new one. It writes four seconds to `target/hear/compressor.wav`, and prints how many ns one voice takes for each sample, and eight together.
+
+- **Settings** are written `id=value`, with the number alone in the setting's own unit. A choice or a switch goes by its name: `shape=saw`, `hold=on`. Quote a name of several words: `"until=the end"`. Any you leave out are as `test_with` says, or where they start.
+- **What it's given** depends on what it `takes`: music, a kick on every beat of its trigger, four notes one after another, or all of them. A control moves a steady tone up and down, so you can hear it.
+- **The cost** is with its settings standing still. Without `--release` it means nothing, and the command says so. A busy computer makes it higher, so run it again if it surprises you.
+- The Notes box only holds other nodes, so by itself there's nothing to hear.
 
 ## Nodes that are part of the core
 

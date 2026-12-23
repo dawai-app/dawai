@@ -95,27 +95,33 @@ macro_rules! __bad_id {
 #[macro_export]
 macro_rules! __node_is_wrong {
     (@id id: $x:literal, $($rest:tt)*) => { $crate::__node_is_wrong!(@name $($rest)*); };
-    (@id $($rest:tt)*) => { $crate::__expected!("`id: \"lfo\",` first", $($rest)*); };
+    (@id $($rest:tt)*) => { $crate::__expected!(comma "`id: \"lfo\",` first", $($rest)*); };
     (@name name: $x:literal, $($rest:tt)*) => { $crate::__node_is_wrong!(@about $($rest)*); };
-    (@name $($rest:tt)*) => { $crate::__expected!("`name: \"LFO\",` after `id`", $($rest)*); };
+    (@name $($rest:tt)*) => { $crate::__expected!(comma "`name: \"LFO\",` after `id`", $($rest)*); };
     (@about about: $x:literal, $($rest:tt)*) => { $crate::__node_is_wrong!(@takes $($rest)*); };
-    (@about $($rest:tt)*) => { $crate::__expected!("`about: \"One line about it.\",` after `name`", $($rest)*); };
+    (@about $($rest:tt)*) => { $crate::__expected!(comma "`about: \"One line about it.\",` after `name`", $($rest)*); };
     (@takes takes: [$($x:ident),* $(,)?], $($rest:tt)*) => { $crate::__node_is_wrong!(@gives $($rest)*); };
-    (@takes $($rest:tt)*) => { $crate::__expected!("`takes: [sound],` after `about`, or `takes: [],` for nothing", $($rest)*); };
+    (@takes $($rest:tt)*) => { $crate::__expected!(comma "`takes: [sound],` after `about`, or `takes: [],` for nothing", $($rest)*); };
     (@gives gives: $x:ident $(($y:ident))?, $($rest:tt)*) => { $crate::__node_is_wrong!(@runs $($rest)*); };
-    (@gives $($rest:tt)*) => { $crate::__expected!("`gives: Sound,` after `takes`", $($rest)*); };
+    (@gives $($rest:tt)*) => { $crate::__expected!(comma "`gives: Sound,` after `takes`", $($rest)*); };
     (@runs runs: $x:ident, $($rest:tt)*) => { $crate::__node_is_wrong!(@delays $($rest)*); };
-    (@runs runs $($rest:tt)*) => { $crate::__expected!("it as `runs: Once,`", runs $($rest)*); };
+    (@runs runs $($rest:tt)*) => { $crate::__expected!(comma "it as `runs: Once,`", runs $($rest)*); };
     (@runs $($rest:tt)*) => { $crate::__node_is_wrong!(@delays $($rest)*); };
     (@delays delays: $x:literal ms, $($rest:tt)*) => { $crate::__node_is_wrong!(@only_sends $($rest)*); };
-    (@delays delays $($rest:tt)*) => { $crate::__expected!("it as `delays: 3.0 ms,`", delays $($rest)*); };
+    (@delays delays $($rest:tt)*) => { $crate::__expected!(comma "it as `delays: 3.0 ms,`", delays $($rest)*); };
     (@delays $($rest:tt)*) => { $crate::__node_is_wrong!(@only_sends $($rest)*); };
     (@only_sends only_sends: $x:literal, $($rest:tt)*) => { $crate::__node_is_wrong!(@holds_nodes $($rest)*); };
-    (@only_sends only_sends $($rest:tt)*) => { $crate::__expected!("it as `only_sends: true,`", only_sends $($rest)*); };
+    (@only_sends only_sends $($rest:tt)*) => { $crate::__expected!(comma "it as `only_sends: true,`", only_sends $($rest)*); };
     (@only_sends $($rest:tt)*) => { $crate::__node_is_wrong!(@holds_nodes $($rest)*); };
     (@holds_nodes holds_nodes $($rest:tt)*) => { compile_error!("`holds_nodes` is only for the Notes box, which is in the kit"); };
     (@holds_nodes $($rest:tt)*) => { $crate::__node_is_wrong!(@settings $($rest)*); };
     (@settings settings: { $($lines:tt)* } $(,)? $($rest:tt)*) => { $crate::__node_is_wrong!(@line [$($lines)*] @list $($rest)*); };
+    (@settings list $($rest:tt)*) => { $crate::__must_move!("list", "below `settings`"); };
+    (@settings shows $($rest:tt)*) => { $crate::__must_move!("shows", "below `settings`"); };
+    (@settings test_with $($rest:tt)*) => { $crate::__must_move!("test_with", "below `settings`"); };
+    (@settings runs $($rest:tt)*) => { $crate::__must_move!("runs", "to just after `gives`"); };
+    (@settings delays $($rest:tt)*) => { $crate::__must_move!("delays", "above `only_sends`"); };
+    (@settings settings $($rest:tt)*) => { $crate::__expected!("it as `settings: { ... }`", settings $($rest)*); };
     (@settings $($rest:tt)*) => {
         $crate::__expected!("`settings: { ... }` after `gives`, with only `runs`, `delays` and `only_sends` between them, in that order", $($rest)*);
     };
@@ -124,10 +130,22 @@ macro_rules! __node_is_wrong {
     (@list $($rest:tt)*) => { $crate::__node_is_wrong!(@shows $($rest)*); };
     (@shows shows: { $($x:ident: $y:ident($($r:tt)*), $z:literal;)* } $(,)? $($rest:tt)*) => { $crate::__node_is_wrong!(@test_with $($rest)*); };
     (@shows shows $($rest:tt)*) => { $crate::__expected!("it as `shows: { turned_down: Db(0.0..24.0), \"One line of help.\"; }`, each ending with `;`", shows $($rest)*); };
+    (@shows list $($rest:tt)*) => { compile_error!("`node!` has two of `list`. A node can have one"); };
     (@shows $($rest:tt)*) => { $crate::__node_is_wrong!(@test_with $($rest)*); };
-    (@test_with test_with: { $($x:ident: $y:expr),* $(,)? } $(,)? $($rest:tt)+) => { $crate::__expected!("nothing after `test_with`", $($rest)*); };
+    (@test_with test_with: { $($x:ident: $y:expr),* $(,)? } $(,)? $($rest:tt)+) => { $crate::__node_is_wrong!(@end $($rest)*); };
     (@test_with test_with $($rest:tt)*) => { $crate::__expected!("it as `test_with: { hold: true }`", test_with $($rest)*); };
-    (@test_with $($rest:tt)*) => {
+    (@test_with list $($rest:tt)*) => { $crate::__must_move!("list", "above `shows`"); };
+    (@test_with shows $($rest:tt)*) => { compile_error!("`node!` has two of `shows`. Put all the numbers in one"); };
+    (@test_with $($rest:tt)*) => { $crate::__node_is_wrong!(@end $($rest)*); };
+    // After the last part there is.
+    (@end list $($rest:tt)*) => { $crate::__must_move!("test_with", "to the end"); };
+    (@end shows $($rest:tt)*) => { $crate::__must_move!("test_with", "to the end"); };
+    (@end test_with $($rest:tt)*) => { compile_error!("`node!` has two of `test_with`. Put all it sets in one"); };
+    (@end settings $($rest:tt)*) => { compile_error!("`node!` has two of `settings`. Put them all in one"); };
+    (@end runs $($rest:tt)*) => { $crate::__must_move!("runs", "above `settings`"); };
+    (@end delays $($rest:tt)*) => { $crate::__must_move!("delays", "above `settings`"); };
+    (@end only_sends $($rest:tt)*) => { $crate::__must_move!("only_sends", "above `settings`"); };
+    (@end $($rest:tt)*) => {
         $crate::__expected!("only `list`, `shows` and `test_with` after `settings`, in that order", $($rest)*);
     };
 
@@ -165,23 +183,47 @@ macro_rules! __line_is_wrong {
     };
 }
 
+/// A part that's written well, but in the wrong place.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __must_move {
+    ($part:literal, $to:literal) => {
+        compile_error!(concat!(
+            "in `node!`, `",
+            $part,
+            "` is in the wrong place. Move it ",
+            $to,
+            ". After `gives`, the order is: runs, delays, only_sends, settings, list, shows, test_with. Only `settings` has to be there, as `settings: {}` if there are none"
+        ));
+    };
+}
+
+/// `comma` is for the parts above `settings`. Those from there on need none.
 #[doc(hidden)]
 #[macro_export]
 macro_rules! __expected {
-    ($what:literal, $found:tt $($rest:tt)*) => {
+    (comma $what:literal, $($found:tt)*) => {
+        $crate::__expected!(@ $what, "Each part above `settings` ends with a comma. The parts, in order, are in plan/node-files.md", $($found)*);
+    };
+    (@ $what:literal, $then:literal, $found:tt $($rest:tt)*) => {
         compile_error!(concat!(
             "`node!` expected ",
             $what,
             ", and found `",
             stringify!($found),
-            "`. Each part ends with a comma, and plan/node-files.md has them in order"
+            "`. ",
+            $then
         ));
     };
-    ($what:literal,) => {
+    (@ $what:literal, $then:literal,) => {
         compile_error!(concat!(
             "`node!` expected ",
             $what,
-            ". Each part ends with a comma, and plan/node-files.md has them in order"
+            ". ",
+            $then
         ));
+    };
+    ($what:literal, $($found:tt)*) => {
+        $crate::__expected!(@ $what, "The parts, in order, are in plan/node-files.md", $($found)*);
     };
 }
