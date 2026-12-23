@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """./check, tried on a scratch repository."""
-import json, os, re, shutil, subprocess, tempfile, unittest
+import json, os, re, shutil, subprocess, sys, tempfile, unittest
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 REAL = Path.cwd()
@@ -146,5 +147,79 @@ class Check(unittest.TestCase):
         self.assertEqual(code, 0, said)
         self.assertEqual(self.happened(), ["built", "ran"])
 
+    def test_another_rust_makes_it_a_first_build_again(self):
+        self.with_a_build()
+        for version in ("one", "two"):
+            self.step("build/rust", f"#!/bin/sh\necho {version}\n")
+            self.assertIn("fine, a first build", self.check()[1], version)
+        # What an install says on the way isn't part of the version, and it's shown.
+        self.step("build/rust", "#!/bin/sh\necho Installing Rust >&2\necho two\n")
+        said = self.check()[1]
+        self.assertIn("Installing Rust", said)
+        self.assertNotIn("a first build", said)
 
-unittest.main()
+    def test_getting_rust_goes_with_the_first_builds(self):
+        self.with_a_build()
+        self.step("build/rust", "#!/bin/sh\nsleep 1.1\necho one\n")
+        code, said = self.check()
+        self.assertEqual(code, 0, said)
+        self.assertRegex(said, r"took +1\.\d s, counts +0\.\d s  checks/build/rust\n")
+        self.assertRegex(said, r"first builds took 1\.\d s")
+        self.step("build/rust", "#!/bin/sh\necho no Rust today\nexit 1\n")
+        code, said = self.check()
+        self.assertEqual(code, 1)
+        self.assertIn("no Rust today", said)
+        self.assertIn("FAILED: checks/build/rust, so nothing was checked.", said)
+        self.assertEqual(self.happened(), ["built", "ran"])
+
+    def test_first_builds_take_no_clock_time_from_the_rest(self):
+        # 1.2 s of waiting is within twice the limit of 1 s, and two of them in one share aren't.
+        wait = "#!/bin/sh\nsleep 1.2\n"
+        self.with_a_build()
+        self.step("build/full/later", wait)
+        self.step("full/later", wait)
+        code, said = self.check()
+        self.assertEqual(code, 0, said)
+        # Now `later` is an ordinary build. It starts after a first build that waits as long, and its step waits no more.
+        self.step("build/full/fine", wait)
+        self.step("full/later", "#!/bin/sh\nexit 0\n")
+        code, said = self.check()
+        self.assertEqual(code, 0, said)
+        self.assertRegex(said, r"fine, a first build\n")
+        self.assertRegex(said, r"checks/build/full/later\n")
+
+    def test_first_builds_share_one_limit(self):
+        by_the_clock = "#!/bin/sh\nsleep 1.2\n", "too slow"
+        by_what_counts = "#!/usr/bin/env python3\nimport time\nwhile time.process_time() < 0.6: pass\n", "a first build took over its limit of 1 s"
+        for text, words in (by_the_clock, by_what_counts):
+            self.with_a_build(text)
+            self.step("build/full/later", text)
+            self.step("full/later", "#!/bin/sh\nexit 0\n")
+            code, said = self.check()
+            self.assertEqual(code, 1, said)
+            self.assertIn(words, said)
+            self.assertEqual(self.happened(), [])
+
+    def test_an_ordinary_build_that_fails_stops_everything_too(self):
+        self.with_a_build("#!/bin/sh\n[ ! -e broken ] || exit 1\n")
+        self.assertEqual(self.check()[0], 0)
+        (self.work / "broken").touch()
+        code, said = self.check()
+        self.assertEqual(code, 1)
+        self.assertNotIn("a first build", said)
+        self.assertIn("so nothing was checked", said)
+        self.assertEqual(self.happened(), ["ran"])
+
+
+def alone(test):
+    return test, unittest.TextTestRunner(stream=open(os.devnull, "w")).run(test)
+
+
+if len(sys.argv) > 1:
+    unittest.main()
+# They mostly wait, and each has a folder of its own, so four at a time.
+with ThreadPoolExecutor(4) as four:
+    done = list(four.map(alone, unittest.defaultTestLoader.loadTestsFromTestCase(Check)))
+wrong = [f"FAIL: {test}\n{why}" for test, result in done for _, why in result.failures + result.errors]
+print("\n".join([*wrong, f"Ran {sum(result.testsRun for _, result in done)} tests, and {len(wrong)} failed."]))
+sys.exit(bool(wrong) or not done)
