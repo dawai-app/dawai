@@ -1,11 +1,10 @@
 //! The song that's open: the stage has it, the translator puts what's sounding in the engine's words, and a player plays
 //! that. They're here together, in one struct with a method for each thing that can be asked, and nothing else changes
 //! any of them.
-use engine::{Player, Ready, Remote, Start, Why, render};
+use crate::Render;
+use engine::{Player, Ready, Remote, Start, Why};
 use song::{By, Id, Kind, Song, Step, Value};
-use sound_files::NewWav;
 use stage::{Ask, Asked, Cancelled, Landed, Refused, Stage};
-use std::path::Path;
 use time::{BarBeat, Ticks, TimeMap};
 use translator::{Playing, Recordings, Translator, song_id};
 
@@ -14,9 +13,6 @@ mod tests;
 
 /// Samples a second, until a sound device says otherwise.
 pub const RATE: u32 = 48_000;
-
-/// How long a render goes on after the last clip on the timeline, for what still rings.
-const TAIL: i64 = 2 * RATE as i64;
 
 /// What makes the song's clock go on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -80,12 +76,6 @@ pub struct Health {
     pub longest_wait: Option<f64>,
     /// How often memory was reserved on the audio thread.
     pub memory_reserved: Option<u64>,
-}
-
-#[derive(Clone, Debug, PartialEq)]
-pub struct Rendered {
-    pub samples: usize,
-    pub off: Vec<Off>,
 }
 
 impl OpenSong {
@@ -257,34 +247,11 @@ impl OpenSong {
         Ok(())
     }
 
-    /// Plays all of it from the start, without touching what's playing, and hands over the sound in pieces. It's the copy
-    /// that's sounding: what's still waiting to land isn't in it.
-    pub fn render(&mut self, take: impl FnMut(&[[f32; 2]])) -> Result<Rendered, String> {
-        let plan = self.plan()?;
+    /// All of it from the start, to be played or written to a file by whoever asks, on any thread. It touches nothing
+    /// that's playing. It's the copy that's sounding: what's still waiting to land isn't in it.
+    pub fn to_render(&mut self) -> Result<Render, String> {
         let last = self.timeline().into_iter().map(|(_, _, end)| end).max();
-        let end = plan.time.seconds(last.unwrap_or_default());
-        let samples = (end.nearest_sample(RATE.into()) + TAIL) as usize;
-        let ready = Ready::new(plan, RATE)?;
-        let failed = render(ready, Start::at(Ticks(0)), samples, take)?;
-        Ok(Rendered {
-            samples,
-            off: failed.into_iter().map(off).collect(),
-        })
-    }
-
-    /// The same, as a WAV. It refuses a file that's already there. `to` must be known to be ours: see
-    /// [`folder::ours`](crate::folder::ours).
-    pub fn render_to(&mut self, to: &Path) -> Result<Rendered, String> {
-        let couldnt = |e| format!("it couldn't write {}: {e}", to.display());
-        let mut wav = NewWav::create(to, RATE).map_err(couldnt)?;
-        let mut added = Ok(());
-        let rendered = self.render(|piece| {
-            if added.is_ok() {
-                added = wav.add(piece);
-            }
-        })?;
-        added.and_then(|()| wav.finish()).map_err(couldnt)?;
-        Ok(rendered)
+        Ok(Render::new(self.plan()?, last.unwrap_or_default()))
     }
 
     fn plan(&mut self) -> Result<engine::Plan, String> {
@@ -330,7 +297,7 @@ impl OpenSong {
     pub fn how_are_you(&mut self) -> Health {
         let off = self.heard.as_mut().map(|heard| {
             let new = std::iter::from_fn(|| heard.remote.failed());
-            heard.off.extend(new.map(off));
+            heard.off.extend(new.map(Off::from));
             heard.off.clone()
         });
         Health {
@@ -343,9 +310,11 @@ impl OpenSong {
     }
 }
 
-fn off(failed: engine::Failed) -> Off {
-    Off {
-        node: song_id(failed.node),
-        why: failed.why,
+impl From<engine::Failed> for Off {
+    fn from(failed: engine::Failed) -> Off {
+        Off {
+            node: song_id(failed.node),
+            why: failed.why,
+        }
     }
 }

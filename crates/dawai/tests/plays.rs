@@ -25,7 +25,9 @@ fn open(number: u32) -> OpenSong {
 
 fn rendered(open: &mut OpenSong) -> Vec<[f32; 2]> {
     let mut sound = vec![];
-    let went = open.render(|piece| sound.extend_from_slice(piece)).unwrap();
+    let render = open.to_render().unwrap();
+    let went = render.run(|piece| sound.extend_from_slice(piece));
+    let went = went.unwrap();
     assert_eq!((went.samples, went.off), (sound.len(), vec![]));
     sound
 }
@@ -118,6 +120,24 @@ fn what_is_done_while_it_plays_is_in_the_next_render() {
     assert!(rendered(&mut open) == rendered(&mut a_new_one_with(&song)));
 }
 
+/// So a long render needn't keep anybody waiting for the song.
+#[test]
+fn a_render_goes_on_elsewhere_while_the_song_is_changed() {
+    let mut open = open(1);
+    let before = rendered(&mut open);
+    let render = open.to_render().unwrap();
+    let level = own(&open, "Bass", Part::Level);
+    let quieter = Step::set(level, "set.level", -30.0);
+    open.edit(vec![quieter], person()).unwrap();
+    let elsewhere = std::thread::spawn(move || {
+        let mut sound = vec![];
+        render.run(|piece| sound.extend_from_slice(piece)).unwrap();
+        sound
+    });
+    assert!(rendered(&mut open) != before);
+    assert!(elsewhere.join().unwrap() == before);
+}
+
 #[test]
 fn an_edit_is_heard_from_the_next_start_or_jump() {
     let mut open = open(1);
@@ -201,6 +221,22 @@ fn a_new_tempo_while_it_plays_does_not_move_the_song() {
     assert_eq!(open.sounding().at, open.stage().now().song);
 }
 
+/// The same for the bars: it says those that are heard.
+#[test]
+fn a_new_signature_while_it_plays_does_not_move_the_bars() {
+    let mut open = open(1);
+    let records = open.stage().song().records();
+    let signature = records.of(Kind::Signature).next().unwrap().0;
+    open.play().unwrap();
+    open.jump(Ticks(3 * 960)).unwrap();
+    let step = Step::set(signature, "top", 3);
+    open.edit(vec![step], person()).unwrap();
+    let place = |open: &OpenSong| (open.sounding().place.bar, open.sounding().place.beat);
+    assert_eq!(place(&open), (1, 4.0));
+    open.jump(Ticks(3 * 960)).unwrap();
+    assert_eq!(place(&open), (2, 1.0));
+}
+
 #[test]
 fn it_says_what_is_sounding() {
     let mut open = open(1);
@@ -278,7 +314,7 @@ fn it_says_how_it_goes_and_what_it_cannot_know() {
         let off = open.how_are_you().off;
         assert_eq!(off.iter().map(|off| off.node).collect::<Vec<_>>(), [broken]);
     }
-    let went = open.render(|_| {}).unwrap();
+    let went = open.to_render().unwrap().run(|_| {}).unwrap();
     assert_eq!(went.off, open.how_are_you().off);
 }
 

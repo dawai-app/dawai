@@ -1,0 +1,8 @@
+#!/bin/sh
+# Many more random sessions of changing a song that's open than the quick level has: whatever lands, what plays is what a
+# new start would give. A failure prints the seed to run it again with.
+export DAWAI_SESSIONS=${DAWAI_SESSIONS:-5000}
+test=open_song::tests::whatever_makes_something_land_the_translator_is_told
+out=$(cargo test --quiet --locked --release -p dawai --lib -- --exact "$test" 2>&1) || { echo "$out"; exit 1; }
+# With another name for the test, cargo would run none and pass.
+case "$out" in *"1 passed"*) ;; *) echo "$out"; echo "The test wasn't found."; exit 1 ;; esac

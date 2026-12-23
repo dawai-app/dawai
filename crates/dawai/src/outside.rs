@@ -146,7 +146,7 @@ fn or_not_known(count: Option<impl Into<Value>>) -> Value {
 /// went, for whoever reads the answer or the command's output.
 pub fn render(song: &mut OpenSong, to: &Path) -> Result<Value, String> {
     let to = folder::ours(to)?;
-    let rendered = song.render_to(&to)?;
+    let rendered = song.to_render()?.write(&to)?;
     Ok(json!({
         "rendered": to.to_string_lossy(),
         "seconds": rendered.samples as f64 / f64::from(crate::RATE),
