@@ -35,7 +35,8 @@ export async function openGallery() {
     page.on("close", () => windows.delete(page));
     await page.addInitScript(() => {
       // Idle means nothing else is waiting to run. Twice, as drawing one thing can lead to measuring and drawing another.
-      const idle = () => new Promise<void>((done) => requestAnimationFrame(() => requestIdleCallback(() => done(), { timeout: 5000 })));
+      // On a busy computer that can take long. If it never comes, nothing may be looked at as if it had.
+      const idle = () => new Promise<void>((done, fail) => requestAnimationFrame(() => requestIdleCallback((at) => (at.didTimeout ? fail(new Error("The page never finished updating.")) : done()), { timeout: 30_000 })));
       Object.assign(window, { settled: async () => { await document.fonts.ready; await idle(); await idle(); } });
     });
     windows.set(page, seen);

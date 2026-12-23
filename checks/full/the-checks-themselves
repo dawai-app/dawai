@@ -77,16 +77,18 @@ class Check(unittest.TestCase):
         self.assertIn("over its limit", said)
 
     def test_waiting_within_twice_the_limit_passes_but_shows(self):
-        self.step("quick/dozy", "#!/bin/sh\nsleep 1.1\n")
+        # Nearly 3 s to spare, so that a busy computer doesn't make it too slow.
+        (self.work / "checks/limits.json").write_text(json.dumps({k: {"seconds": 3, "reason": "test"} for k in ("quick", "full", "deep", "build")}))
+        self.step("quick/dozy", "#!/bin/sh\nsleep 3.1\n")
         code, said = self.check()
         self.assertEqual(code, 0, said)
         step = re.search(r"took +([\d.]+) s, used +[\d.]+ s, counts +([\d.]+) s  checks/quick/dozy", said)
         self.assertIsNotNone(step, said)
-        self.assertGreaterEqual(float(step[1]), 1.1)
-        self.assertLess(float(step[2]), 1)
-        total = re.search(r"PASSED: .* took ([\d.]+) s, used [\d.]+ s, counts ([\d.]+) s of 1 s", said)
+        self.assertGreaterEqual(float(step[1]), 3.1)
+        self.assertLess(float(step[2]), 3)
+        total = re.search(r"PASSED: .* took ([\d.]+) s, used [\d.]+ s, counts ([\d.]+) s of 3 s", said)
         self.assertIsNotNone(total, said)
-        self.assertGreaterEqual(float(total[1]), 1.1)
+        self.assertGreaterEqual(float(total[1]), 3.1)
 
     def test_waiting_around_is_slow_too(self):
         self.step("quick/sleepy", "#!/bin/sh\nsleep 30\n")

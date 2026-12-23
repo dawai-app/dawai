@@ -415,7 +415,13 @@ const place = (page: Page) => page.evaluate(() => document.activeElement?.getAtt
 type Agent = { agent: (f: (song: Song) => Partial<Song>) => void };
 
 test("Keep: one press, a notice that can change it, and the keyboard comes back", async () => {
-  const { page, faults } = await open("view=Clips&state=live");
+  // Here the notice doesn't go by itself after ten seconds: on a busy computer that can be in the middle of this.
+  const { page, faults } = await gallery.own("view=Clips&state=live", async (page) => {
+    await page.addInitScript(() => {
+      const real = window.setTimeout;
+      window.setTimeout = ((f: () => void, ms = 0) => (ms < 10_000 ? real(f, ms) : 0)) as typeof setTimeout;
+    });
+  });
   await page.getByRole("button", { name: "Keep what I’m hearing" }).press("Enter");
   assert.equal(await place(page), "Keep what I’m hearing", "a notice never takes the keyboard");
   await page.getByRole("button", { name: "Change how much was kept" }).press("Enter");

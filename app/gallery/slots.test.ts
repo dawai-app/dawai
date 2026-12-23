@@ -33,7 +33,7 @@ const drop = (on: Locator, type: string, name?: string) => on.evaluate((e, [type
 
 test("a tab takes scrolling, keys and what's dropped on it, and finds its place again", async () => {
   const { page, faults } = await gallery.open("view=Song&examples&open=bass"), tab = page.getByRole("group", { name: "Example", exact: true }), says = (words: string) => tab.getByText(words).waitFor();
-  const scroll = await scroller(page), list = page.locator(".song"), top = () => list.evaluate((e) => e.scrollTop), goesTo = (to: number) => page.waitForFunction((to) => document.querySelector(".song")!.scrollTop === to, to, { timeout: 5000 }), whole = page.getByRole("button", { name: "Whole song" });
+  const scroll = await scroller(page), list = page.locator(".song"), top = () => list.evaluate((e) => e.scrollTop), goesTo = (to: number) => page.waitForFunction((to) => document.querySelector(".song")!.scrollTop === to, to), whole = page.getByRole("button", { name: "Whole song" });
   const start = () => page.locator(".ruler-strip").getAttribute("aria-valuetext"), wide = await start();
 
   // Opened from a lane: it's scrolled to, and told once.

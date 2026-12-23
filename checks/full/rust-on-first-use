@@ -15,6 +15,7 @@ for name in cargo rustc cargo-clippy rustfmt; do
   printf '#!/bin/bash\\n[ "$1" != fail ] || exit 7\\necho "real %s: $*"\\ncat\\n' $name > "$HOME/.cargo/bin/$name"
   chmod +x "$HOME/.cargo/bin/$name"
 done
+while [ -n "${INSTALL_WAITS_FOR:-}" ] && [ ! -e "$INSTALL_WAITS_FOR" ]; do sleep 0.05; done
 sleep "${INSTALL_TAKES:-0}"
 rm "$HOME/.rustup/half"
 """
@@ -58,6 +59,12 @@ class FirstUse(unittest.TestCase):
         file = self.home / "installs"
         return len(file.read_text().splitlines()) if file.exists() else 0
 
+    def until_it_installs(self):
+        since = time.monotonic()
+        while not (self.home / ".rustup/half").exists():
+            self.assertLess(time.monotonic() - since, 20, "it never began")
+            time.sleep(0.05)
+
     def test_setup_installs_nothing(self):
         for _ in range(2):
             self.assertIn("Ready", self.setup())
@@ -80,9 +87,11 @@ class FirstUse(unittest.TestCase):
 
     def test_two_first_calls_at_once_install_once(self):
         self.setup()
-        both = [self.start(name, "x", INSTALL_TAKES="1") for name in ("cargo", "rustc")]
-        time.sleep(0.3)
+        finish = self.work / "finish"
+        both = [self.start(name, "x", INSTALL_WAITS_FOR=str(finish)) for name in ("cargo", "rustc")]
+        self.until_it_installs()
         self.setup()  # and setup in the middle of it leaves it alone
+        finish.touch()
         for name, p in zip(("cargo", "rustc"), both):
             said, errors = p.communicate(timeout=20)
             self.assertEqual((p.returncode, said), (0, f"real {name}: x\n"), errors)
@@ -160,11 +169,12 @@ class FirstUse(unittest.TestCase):
 
     def test_a_slow_step_that_is_stopped_leaves_the_install_going(self):
         self.setup()
-        p = self.start("cargo", "x", INSTALL_TAKES="1")
-        while not self.installs():
-            time.sleep(0.05)
+        finish = self.work / "finish"
+        p = self.start("cargo", "x", INSTALL_WAITS_FOR=str(finish))
+        self.until_it_installs()
         os.killpg(p.pid, signal.SIGKILL)
-        p.communicate(timeout=0.5)  # so ./check needn't wait for the install
+        p.communicate(timeout=20)  # while it still installs, so ./check needn't wait for that
+        finish.touch()
         self.assertEqual(self.run_it("cargo", "x")[:2], (0, "real cargo: x\n"))
         self.assertEqual(self.installs(), 1)
 
