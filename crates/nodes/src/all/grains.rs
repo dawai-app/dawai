@@ -38,6 +38,7 @@ const NEW: [Piece; 2] = [
 /// Two pieces at a time for each voice, half a piece apart. As one fades out the other fades in by as much.
 pub struct State<const V: usize> {
     rate: SampleRate,
+    reader: Reader,
     pieces: [[Piece; 2]; V],
 }
 
@@ -47,6 +48,7 @@ impl<const V: usize> Node<V> for State<V> {
     fn new(rate: SampleRate) -> Self {
         State {
             rate,
+            reader: Reader::new(),
             pieces: [NEW; V],
         }
     }
@@ -74,7 +76,7 @@ impl<const V: usize> Node<V> for State<V> {
                     // Up for the first half and down for the second. The two always add up to 1.
                     let up = 1.0 - (piece.through * 2.0 - 1.0).abs();
                     let loud = up * up * (3.0 - 2.0 * up);
-                    let [left, right] = audio.read(at);
+                    let [left, right] = self.reader.read(audio, at, speed.0[v]);
                     sum = [sum[0] + left * loud, sum[1] + right * loud];
                     piece.at = Some(at + speed.0[v] as f64);
                     piece.through += each.0[v];
