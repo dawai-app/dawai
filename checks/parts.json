@@ -5,7 +5,7 @@
     "nodes":      { "uses": ["kit"], "outside": ["linkme"] },
     "measure":    { "uses": [], "outside": ["ebur128", "rustfft"] },
     "sound-files": { "uses": [], "outside": ["hound", "symphonia"] },
-    "players":    { "uses": ["time"], "outside": ["rquickjs"] },
+    "players":    { "uses": ["time"], "outside": ["rquickjs", "serde_json"] },
     "song":       { "uses": ["time"], "outside": [] },
     "note-tools": { "uses": ["song", "time"] },
     "engine":     { "uses": ["kit", "time"], "outside": ["rtrb"] },

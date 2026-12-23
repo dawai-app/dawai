@@ -1,14 +1,6 @@
-//! Does `rquickjs` stop code that never ends, and limit its memory? (#139)
-//!
-//! Each case needs a process of its own, because some can't be stopped any other way. From the top folder:
-//!
-//! cargo build --release -p players --example stops
-//! p=target/release/examples/stops; $p | xargs -P4 -I{} sh -c "echo {}; timeout -s KILL 3 $p {}"
-//!
-//! The limits here are 50 ms, 16 MB of memory and 256 KB of stack.
-use rquickjs::{Context, Runtime};
-use std::time::{Duration, Instant};
-const CASES: &[(&str, &str)] = &[
+//! Code that tries to get past the limits. Each is what goes inside `loop`.
+
+pub const ATTEMPTS: &[(&str, &str)] = &[
     ("loop", "while(true){}"),
     ("for_const", "for(;;);"),
     (
@@ -100,39 +92,34 @@ const CASES: &[(&str, &str)] = &[
         "iter_drop",
         "Iterator.from({next(){return {done:false}}}).toArray()",
     ),
+    // What's given back, and what fails while it's being explained
+    ("gives_huge_text", "return 'x'.repeat(8e6)"),
+    (
+        "gives_deep",
+        "let a=[]; for(let i=0;i<1e5;i++)a=[a]; return a",
+    ),
+    ("gives_circle", "const a=[]; a.push(a); return a"),
+    (
+        "gives_endless_proxy",
+        "return new Proxy([],{get:(t,k)=>k=='length'?2**53-1:0})",
+    ),
+    ("gives_endless_toJSON", "return {toJSON(){while(true){}}}"),
+    ("gives_big_number", "return 3n"),
+    (
+        "waits",
+        "Atomics.wait(new Int32Array(new SharedArrayBuffer(4)),0,0)",
+    ),
+    ("throws_null", "throw null"),
+    (
+        "message_never_ends",
+        "const e=new Error(); Object.defineProperty(e,'message',{get(){while(true){}}}); throw e",
+    ),
+    (
+        "stack_never_ends",
+        "const e=new Error(); Object.defineProperty(e,'stack',{get(){[].reverse.call({length:2**53-1})}}); throw e",
+    ),
+    (
+        "stack_maker_never_ends",
+        "Error.prepareStackTrace=()=>{while(true){}}; null.x",
+    ),
 ];
-fn main() {
-    let name = std::env::args().nth(1);
-    let Some(name) = name else {
-        for c in CASES {
-            println!("{}", c.0)
-        }
-        return;
-    };
-    let code = CASES.iter().find(|c| c.0 == name).unwrap().1;
-    let rt = Runtime::new().unwrap();
-    rt.set_memory_limit(16 << 20);
-    rt.set_max_stack_size(256 << 10);
-    let cx = Context::full(&rt).unwrap();
-    let start = Instant::now();
-    rt.set_interrupt_handler(Some(Box::new(move || {
-        start.elapsed() > Duration::from_millis(50)
-    })));
-    let said = cx.with(|c| match c.eval::<rquickjs::Value, _>(code) {
-        Ok(v) => format!("returned {}", v.type_name()),
-        Err(_) => {
-            let v = c.catch();
-            v.as_exception()
-                .and_then(|e| e.message())
-                .unwrap_or_else(|| format!("threw {v:?}"))
-        }
-    });
-    println!("{:>6} ms  {said}", start.elapsed().as_millis());
-    // The same runtime must work for the next call.
-    let start = Instant::now();
-    rt.set_interrupt_handler(Some(Box::new(move || {
-        start.elapsed() > Duration::from_millis(50)
-    })));
-    let again = cx.with(|c| c.eval::<i32, _>("[1,2,3].map(x=>x*2)[2]"));
-    println!("{:>6}     afterwards: {again:?}", "");
-}

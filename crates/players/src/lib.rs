@@ -1,1 +1,43 @@
 //! Runs a player's code within its limits. Plain data in, plain data out.
+//!
+//! The code runs in a helper: a process of its own, which can be ended from outside whatever it's doing. This crate is
+//! both ends of it: [`Runner`] in dawai, and [`help`] in the helper.
+//!
+//! **What stops a player,** first that applies:
+//! 1. The JavaScript engine's own limits on time and memory. They say which line it was.
+//! 2. A second thread in the helper ends the whole helper. Some of the engine's own functions never ask whether to
+//!    stop, and this is the only thing that ends those.
+//! 3. The runner kills the helper, when there's no answer long after that.
+//!
+//! The first two count the processor time used, so a busy computer never fails a good player. The third goes by the
+//! clock, so it only makes a player late.
+
+mod helper;
+mod runner;
+
+pub use helper::help;
+pub use runner::{Answer, Ask, Helper, Note, Runner, Stopped};
+
+/// The processor time a loop may use before the JavaScript engine is told to stop.
+const TIME_MS: i64 = 50;
+/// The processor time after which the helper ends itself.
+const ENDS_ITSELF_MS: i64 = 100;
+/// The memory a player may use, counting what it's given.
+const MEMORY: usize = 16 << 20;
+/// How deep calls may go, in bytes.
+const STACK: usize = 256 << 10;
+/// The most a loop may give back, in bytes of text. Both ends check it.
+const MOST_GIVEN: usize = 1 << 20;
+
+/// What the helper says when it has started.
+const READY: &str = "ready";
+/// What the helper ends with when it has ended itself.
+const ENDED_ITSELF: i32 = 75;
+
+fn too_long() -> String {
+    format!("It ran for more than {TIME_MS} ms. Look for a loop that never ends.")
+}
+
+fn too_much_given() -> String {
+    format!("It gave back more than {} MB.", MOST_GIVEN >> 20)
+}
