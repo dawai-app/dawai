@@ -100,10 +100,13 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere }:
     cancel: (id) => void row(`cancel ${id}`, dawai.ask("cancel", { number: Number(id) }), { name: "The change", done: "cancelled", doing: "cancelling" }),
     undo: (id) => {
       const h = dawai.known().happened.find((x) => String(x.change.edit) === id);
-      if (h) void row(`undo ${id}`, dawai.ask("undo", { number: h.undone?.by ?? h.redone ?? h.change.edit }), { name: h.change.called ?? h.change.title, done: h.undone ? "redone" : "undone", doing: h.undone ? "redoing" : "undoing" });
+      if (h) void row(`undo ${id}`, dawai.ask("undo", { number: h.undone?.by ?? h.redone ?? h.change.edit }), { name: h.together ?? h.change.called ?? h.change.title, done: h.undone ? "redone" : "undone", doing: h.undone ? "redoing" : "undoing" });
     },
     back: (which) => void dawai.back(which).then((o) => tell(o, { name: "Your last change", done: which === "undo" ? "undone" : "redone", doing: which === "undo" ? "undoing" : "redoing" })),
     closeRefusal: (id) => { refuse(`cancel ${id}`); refuse(`undo ${id}`); }, // the same number can be in both lists
-    launch: nothing, launchRow: nothing, backToSong: nothing, solo: nothing, clearSolo: nothing, seen: nothing, player: nothing, stopAgents: nothing, findSound: nothing, giveBack: nothing, keep: nothing, addTrack: nothing, startSound: nothing,
+    // Their buttons are off and say so. Only their keys get here.
+    solo: () => say({ id: "no solo", text: "dawai can’t solo tracks yet." }),
+    stopAgents: () => say({ id: "no stopping", text: `dawai can’t stop agents yet.${dawai.known().playback.playing ? " To stop the sound, press Pause." : ""}` }),
+    launch: nothing, launchRow: nothing, backToSong: nothing, clearSolo: nothing, seen: nothing, player: nothing, findSound: nothing, giveBack: nothing, keep: nothing, addTrack: nothing, startSound: nothing,
   };
 }
