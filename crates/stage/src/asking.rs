@@ -79,14 +79,13 @@ impl Stage {
                 self.note_landed([number, made]);
             } else {
                 // The same thing was changed again in between, so they land together when it would have.
-                let who = who.clone();
-                self.queue.insert(
-                    made,
-                    Item {
-                        who,
-                        ..item.clone()
-                    },
-                );
+                let undo = Item {
+                    who: who.clone(),
+                    // Taking back a person's doesn't let an agent bring anything forward.
+                    person: item.person && item.who == who,
+                    ..item.clone()
+                };
+                self.queue.insert(made, undo);
             }
         }
         if item.who != who {
