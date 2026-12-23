@@ -157,7 +157,7 @@ One numbered stream of edits, performing and landings, which the window, `look` 
 ## Built so it can be tested
 
 - The program runs with no window and no sound device, on a clock a test can step as fast as it likes.
-- The data folder and ports are given at launch, and none has a built-in value: `dawai --data <folder> --agents-port 0 --window-port 0`. Port 0 means any free one. It refuses `~/.dawai`, `dawai-safe-copies`, 8787 and 4173, and any port that's taken.
+- The data folder and ports are given at launch, and none has a built-in value: `dawai --data <folder> --agents-port 0 --window-port 0`. Port 0 means any free one. It refuses `~/.dawai`, `dawai-safe-copies`, 8787 and 4173, and any port that's taken. The check on folders is in `song`, so it also holds for songs.
 - **There are two ports,** one for agents and one for the window, each with a secret of its own. The `dawai` crate opens both and hands them on. Secrets never go on the command line, where any program can read them.
 - **One dawai uses a folder at a time.** It holds the system's lock on `running.json` in that folder, which the system lets go of even after a crash. When it's ready, it puts one line in that file and on standard output: `{"ready":true,"agents_port":40123,"window_port":40124}`. The file is how a window that's opened again finds the dawai that's still playing. It's only true while the lock is held, and only this user can read it.
 - **It stops when the system asks it to,** not when whoever started it goes away, so closing the terminal it was started from doesn't stop it. Once they're gone nobody reads what it prints, and that never ends it.
