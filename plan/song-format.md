@@ -22,7 +22,7 @@ Each record is one thing, such as a track or a note. It has an id, a kind and so
 
 "In" is what a record belongs to. **Removing something removes what's in it and what names it,** in one change that undo brings back whole. So a node takes its cables, curves and entries with it, a track takes everything of its own and other tracks' cables to it, and a row takes its clips. The one exception is a sample, which can't be removed while it's used.
 
-**A send goes with where it went.** When a removal takes the last cable out of a node that only sends sound on, such as a `feed`, that node goes too, in the same change. The list of nodes `song` is handed says which those are. Whoever asked is told which tracks now go nowhere.
+**A send goes with where it went.** When a removal takes the last cable out of a node that only sends sound on, such as a `feed`, that node goes too, in the same change. This is looked at once, when the whole change is put together, so a send that's disconnected and connected again keeps its level and curves. A `feed` with no cable out is valid and silent: undo and landing never remove one by this rule. Removing a `feed` itself joins nothing up. The list of nodes `song` is handed says which those are. Whoever asked is told which tracks now go nowhere.
 
 | Kind | Letter | Fields |
 |---|---|---|
@@ -106,19 +106,21 @@ A song is a folder, `Name.dawai`:
 | File | What's in it |
 |---|---|
 | `history.jsonl` | Every edit, one line each, added at the end. **This is written first** |
-| `people.json` | Everyone who has changed the song: permanent id, name, names they had before, and whether they're a person or an agent. For an agent, also the oldest change it hasn't seen |
-| `song.jsonl` | The song, one record a line. Its first line gives the format's version, the last edit it includes, and the next free number for changes and for ids |
+| `people.json` | Everyone who has changed the song, and every agent that has looked at it: permanent id, name, names they had before, and whether they're a person or an agent. For an agent, also the oldest change it hasn't seen, or the next number if it has seen them all |
+| `song.jsonl` | The song, one record a line. Its first line gives the format's version and the last edit it includes |
+| `numbers.json` | How far the counts are taken, for changes and for ids |
 | `samples/` | Audio, named by a fingerprint of its contents, so the same sound is stored once |
 
 - Each edit is on disk within a second. `song.jsonl` is written beside the old one, then swapped in.
-- Opening reads the song, then any later edits. A half-written last line is dropped. So a crash loses at most the last second, and never leaves the two out of step.
+- Opening reads the song, then any later edits. A half-written last line is cut off the file, so the next one doesn't run on from it. So a crash loses at most the last second, and never leaves the two out of step.
 - **The history is tidied now and then, never while adding to it.** A group's edits become one entry, and only the newest 20,000 entries are kept. **`song.jsonl` is saved first,** up to the last edit, so nothing that's dropped is needed to open the song. The new history is written beside the old one, then swapped in, so a crash leaves one or the other whole.
 - **The one entry goes where the group's last edit was,** keeps its number, and lists the numbers it stands for, so undoing any of them still finds it. It counts as one of the 20,000.
 - **Only edits that landed more than ten minutes ago are joined,** even if their group is still going. Nothing that's waiting, or landed since then, is joined or dropped. Keeping what was just heard needs to know when each one landed. `song` can't tell what has landed, so `stage` gives it one number: the oldest edit that's waiting or landed in the last ten minutes. Everything before that number can be tidied, and nothing from it on. Just after opening, everything can.
 - **Joining never changes what undo does.** If any edit from outside the group came in between, whoever made it, and touched the same records or ones that name them, the group is joined only up to there and again after it. An undo counts as outside. A change that was cancelled is never joined, and the group isn't joined across it, even if the cancelling was itself undone. The group may then stay as several entries, which still undo together.
 - **A group with a part dropped can't be undone,** and neither can any change in it. The message says it's too old. A gap in the group's own count shows that a part is missing.
 - **Who changed a field before the oldest edit kept isn't known.** It's shown as "earlier". To an agent that last looked before then, it counts as changed since.
-- **Numbers are set aside before they're used.** Cues and landings take numbers from the same count as changes, and private tries take ids, but neither is saved. So a line in the history says how far each count is taken, at least a thousand ahead, and is on disk before any of those are given out. Opening starts after that. Otherwise `#415` could mean two things to an agent that was here before a crash.
+- **Numbers are set aside before they're used.** Cues and landings take numbers from the same count as changes, and private tries take ids, but neither is saved. So `numbers.json` says how far each count is taken, at least a thousand ahead, and is on disk before any of those are given out. It's swapped in whole. Opening starts after it. Tidying never touches it, and it's still right if the history can't be read. If it's missing, opening starts a million after the largest number found anywhere. Otherwise `#415` could mean two things to an agent that was here before a crash.
+- **A new agent is on disk before its first look is answered.** Otherwise a crash would make it new again, and everything it had missed would count as seen.
 - If the history can't be read, the song still opens, and says so.
 - A song from a newer dawai is refused with a message, never half-opened.
 - A sample's file goes only when neither the song nor its history uses it.
