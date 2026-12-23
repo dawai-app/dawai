@@ -102,7 +102,8 @@ pub fn find(song: &Records, fields: &Map<String, Value>) -> Result<String, Refus
     if everything || !not_found.is_empty() {
         // The others get half of the reply if they need it.
         let others = parts.iter().map(|part| part.text.chars().count() + 1);
-        let room = ROOM.saturating_sub(others.sum()).max(ROOM / 2);
+        // 100 are for the line that says how many more there are, and what goes between the parts.
+        let room = ROOM.saturating_sub(others.sum()).max(ROOM / 2) - 100;
         let text = list(song, &things, &not_found, room);
         let ask = String::new();
         parts.insert(0, Part { ask, text });
@@ -340,7 +341,7 @@ mod tests {
     use crate::test_song::Made;
     use nodes as _;
     use serde_json::json;
-    use song::Kind;
+    use song::{Kind, Step};
 
     fn can_be_added(node: &About) -> bool {
         matches!(node.added, Added::ByAnyone | Added::ToTheSong)
@@ -348,7 +349,7 @@ mod tests {
 
     /// In a song with no samples.
     fn said(names: &[&str]) -> String {
-        in_song(Made::new().song(), json!({"for": names}))
+        in_song(Made::new().song().records(), json!({"for": names}))
     }
 
     fn in_song(song: &Records, fields: Value) -> String {
@@ -357,15 +358,18 @@ mod tests {
         text
     }
 
-    fn sample(made: &mut Made, name: &str, frames: i64, slices: i64) -> Id {
-        let fields = [
+    fn fields(name: &str, frames: i64) -> [(&'static str, song::Value); 5] {
+        [
             ("name", name.into()),
             ("file", "b.wav".into()),
             ("rate", 48_000i64.into()),
             ("frames", frames.into()),
             ("channels", 2i64.into()),
-        ];
-        let id = made.make(Kind::Sample, fields);
+        ]
+    }
+
+    fn sample(made: &mut Made, name: &str, frames: i64, slices: i64) -> Id {
+        let id = made.make(Kind::Sample, fields(name, frames));
         for n in 0..slices {
             let fields = [
                 ("in", id.into()),
@@ -413,7 +417,7 @@ It plays notes, so it goes in a Notes box (notes).
         let begins = "Nothing found for \"reverb\" or \"delay\". This is all there is. ";
         assert_eq!(two, format!("{begins}{list}"));
         assert_eq!(said(&["", "  "]), list);
-        assert_eq!(in_song(Made::new().song(), json!({})), list);
+        assert_eq!(in_song(Made::new().song().records(), json!({})), list);
         assert_eq!(said(&["saw", "reverb"]).matches("Sources:").count(), 1);
         for node in Found::every_node() {
             let listed = list.contains(&format!("\n  {}: ", node.id));
@@ -515,7 +519,7 @@ It plays notes, so it goes in a Notes box (notes).
         let holds = ("Notes box".to_string(), "notes");
         let made = Made::new();
         node.takes_notes = false;
-        let text = in_full(made.song(), &node, &holds);
+        let text = in_full(made.song().records(), &node, &holds);
         let says = "\nIt sounds all the time. Inside a Notes box, it sounds with each note.\n";
         assert!(
             text.contains(says) && !text.contains("It plays notes"),
@@ -523,14 +527,14 @@ It plays notes, so it goes in a Notes box (notes).
         );
         // One that never goes in a box doesn't sound with its notes.
         node.runs_once = true;
-        let text = in_full(made.song(), &node, &holds);
+        let text = in_full(made.song().records(), &node, &holds);
         assert!(
             text.contains("\nIt sounds all the time.\nIt can't go in a Notes box.\n"),
             "{text}"
         );
         node.runs_once = false;
         node.sort = Sort::Control;
-        let text = in_full(made.song(), &node, &holds);
+        let text = in_full(made.song().records(), &node, &holds);
         assert!(
             text.starts_with("saw, a control. ")
                 && !text.contains("all the time")
@@ -628,7 +632,7 @@ It plays notes, so it goes in a Notes box (notes).
     #[test]
     fn every_node_is_found_by_its_name_and_its_first_word() {
         let song = Made::new();
-        let things = Things::of(song.song());
+        let things = Things::of(song.song().records());
         for node in Found::every_node() {
             for name in [node.id, node.name] {
                 let found = things.search(name);
@@ -654,10 +658,13 @@ It plays notes, so it goes in a Notes box (notes).
     fn the_songs_samples_are_found_too() {
         let mut made = Made::new();
         let none = "The song has no samples.";
-        assert_eq!(in_song(made.song(), json!({"kind": "sample"})), none);
+        assert_eq!(
+            in_song(made.song().records(), json!({"kind": "sample"})),
+            none
+        );
         let zzz = json!({"kind": "sample", "for": ["zzz"]});
-        assert_eq!(in_song(made.song(), zzz), none);
-        let empty = in_song(made.song(), json!({}));
+        assert_eq!(in_song(made.song().records(), zzz), none);
+        let empty = in_song(made.song().records(), json!({}));
         assert!(!empty.contains("Samples"), "{empty}");
 
         let old = sample(&mut made, "Old break", 96_000, 8);
@@ -666,7 +673,7 @@ It plays notes, so it goes in a Notes box (notes).
         let samples = format!(
             "Samples in this song:\n  Old break ({old}): 2 s, 8 slices\n  Snap ({one}): 0.25 s, 1 slice\n  Snap ({other}): 10 s"
         );
-        let song = made.song();
+        let song = made.song().records();
         assert_eq!(in_song(song, json!({})), format!("{empty}\n{samples}"));
         assert_eq!(
             in_song(song, json!({"kind": "sample"})),
@@ -700,10 +707,18 @@ It plays notes, so it goes in a Notes box (notes).
     #[test]
     fn many_samples_are_cut_at_a_whole_one() {
         let mut made = Made::new();
-        for n in 0..400 {
-            sample(&mut made, &format!("Rain {n}"), 48_000, 0);
-        }
-        let song = made.song();
+        // In one edit, because the stage takes long over hundreds of them that wait for a recording.
+        let steps = made.stage.make_steps(|song| {
+            let one = |n| {
+                Step::make(
+                    song.new_id(Kind::Sample),
+                    fields(&format!("Rain {n}"), 48_000),
+                )
+            };
+            (0..400).map(one).collect()
+        });
+        made.edit(steps, "Robin");
+        let song = made.song().records();
         let found = in_song(song, json!({"for": ["rain"]}));
         assert_eq!(found.matches(", a sample: 1 s\n").count(), 10);
         let ends =
@@ -728,7 +743,7 @@ It plays notes, so it goes in a Notes box (notes).
         let refused = |names: Vec<String>| {
             let fields = json!({"for": names});
             let made = Made::new();
-            find(made.song(), fields.as_object().unwrap()).map_err(|no| no.to_string())
+            find(made.song().records(), fields.as_object().unwrap()).map_err(|no| no.to_string())
         };
         assert!(refused(vec!["saw".into(); SEARCHES]).is_ok());
         assert_eq!(

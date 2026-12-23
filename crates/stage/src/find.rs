@@ -397,7 +397,7 @@ mod tests {
             assert_eq!(ids(&all, asked), (true, gives), "{asked}");
         }
         assert_eq!(ids(&all, "???"), (false, vec![]));
-        assert_eq!(ids(&all, "free lfos").1, ["free_lfo", "a1", "lfo"]);
+        assert_eq!(ids(&all, "free lfos").1, ["free_lfo", "lfo", "a1"]);
     }
 
     #[test]
