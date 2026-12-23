@@ -8,7 +8,6 @@ In "Changing the song", the line "Change the tempo while it's paused, or when li
 
 ## Later
 
-- **`hear`:** replaces most of "You can't hear it".
 - **`cue`, once an agent can launch clips (#129):** launching a clip can bring back automation that a person had turned off by moving the knob. Say so before launching. `automation_on` turns it on again without launching anything.
 - **An agent's own Play, with `cue`** (decided by botgod for the owner, 23 December 2026). In the instructions: "Play works once the person has pressed Play themselves since dawai was opened. If they were the last to pause or stop, yours stays silent until they press Play again, and the reply says so. Then ask them to press Play, and don't keep trying." In the introduction, shorter: "If your Play is silent, ask the person to press Play, and don't keep trying."
 - **Once dawai also keeps what each agent has seen (the second part of #60, not #326),** this goes back into "When an edit is refused", after "Someone else changed the same thing": "**After dawai has restarted,** you may be refused once for something you had already seen. The reply shows it to you, so go on from there."

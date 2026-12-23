@@ -67,8 +67,8 @@ fn silent(sound: &[[f32; 2]]) -> bool {
 /// The whole test song. It takes a while, so it's done before a device is opened: that would count as stopped meanwhile.
 fn rendered() -> Vec<[f32; 2]> {
     let mut sound = vec![];
-    let mut open = OpenSong::new(test_song(1).unwrap(), Moves::Nothing);
-    let render = open.to_render().unwrap();
+    let open = OpenSong::new(test_song(1).unwrap(), Moves::Nothing);
+    let render = open.to_render();
     render.run(|piece| sound.extend_from_slice(piece)).unwrap();
     sound
 }
@@ -305,18 +305,46 @@ fn the_songs_thread_wakes_by_itself_while_it_plays() {
     });
 }
 
+/// How much silence the device is given before it's closed. It's only looked at now and then, so that can be more than it was
+/// left open for, and never less.
+fn until_its_closed(device: &Pretend) -> usize {
+    let (began, mut silence) = (Instant::now(), 0);
+    while let Some(sound) = device.ask_if_open(4_800, 2) {
+        assert!(
+            began.elapsed() < Duration::from_secs(20),
+            "it's never closed"
+        );
+        silence += sound.len() / 2;
+    }
+    silence
+}
+
 /// The device would otherwise be kept awake for as long as dawai is open.
 #[test]
-fn a_minute_after_a_pause_the_device_is_closed_and_play_opens_it_again() {
-    let song = rendered();
+fn a_minute_after_the_last_sound_the_device_is_closed() {
     let (device, mut open) = open(LOUD);
+    // Half a second has gone by already.
+    let silence = until_its_closed(&device);
+    assert!(silence > 59 * RATE as usize, "after {silence} samples");
+    until("it says so", || {
+        matches!(open.how_are_you().device, Some(State::Resting(_)))
+    });
+}
+
+/// With two seconds here, because a minute of a song takes a while to work out.
+#[test]
+fn some_time_after_a_pause_the_device_is_closed_and_play_opens_it_again() {
+    let song = rendered();
+    let device = Pretend::with(1, RATE);
+    device.world().settles = true;
+    let two = Some(Duration::from_secs(2));
+    let moves = Speakers::open_until(device.clone(), LOUD, two).unwrap();
+    let mut open = OpenSong::new(test_song(1).unwrap(), Moves::Speakers(moves));
     open.play_aloud().unwrap();
-    ask(&device, 5_000);
+    ask(&device, 17_000);
     open.pause().unwrap();
-    ask(&device, 10 * RATE as usize); // what still rings
-    ask(&device, 45 * RATE as usize); // this fails if it's closed already
-    // Another thread closes it, by the real clock. So how much silence that takes depends on how busy the computer is.
-    until("it's closed", || device.ask_if_open(4_800, 2).is_none());
+    let silence = until_its_closed(&device);
+    assert!(silence >= 2 * RATE as usize, "after {silence} samples");
     open.jump(Ticks(0)).unwrap();
     open.play_aloud().unwrap();
     until("it's open again", || device.is_playing());
