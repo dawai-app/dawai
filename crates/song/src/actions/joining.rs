@@ -98,7 +98,7 @@ impl<'a> Flow<'a> {
     }
 
     /// The cables that bring sound into it, wherever they come from.
-    pub fn into(&self, to: Id) -> impl Iterator<Item = (Id, &'a Record)> {
+    pub fn coming_into(&self, to: Id) -> impl Iterator<Item = (Id, &'a Record)> {
         let cables = self.records.naming_of(to, Kind::Cable);
         let cables = cables.filter_map(|id| Some((id, self.records.get(id)?)));
         cables.filter(move |(_, cable)| {
@@ -178,7 +178,7 @@ impl<'a> Flow<'a> {
             is_effect
                 && !own(*id)
                 && self
-                    .into(*id)
+                    .coming_into(*id)
                     .all(|(_, cable)| arrives.is_some() && from_in(cable))
         });
         let effects = effects.filter(|id| self.reaches(*id, end, None));
@@ -367,7 +367,7 @@ impl SongDraft<'_> {
             (Role::Effect, None) => {
                 let end = flow.end(Part::Mute);
                 let (input, end_input) = (flow.input(node), flow.input(end));
-                let all: Vec<Id> = flow.into(end).map(|(cable, _)| cable).collect();
+                let all: Vec<Id> = flow.coming_into(end).map(|(cable, _)| cable).collect();
                 debug_assert!(input.is_some() && end_input.is_some());
                 for cable in all {
                     self.turn(cable, node, input)?;
@@ -411,7 +411,7 @@ impl SongDraft<'_> {
                 let flow = Flow::new(records, holder);
                 let goes: Vec<Id> = flow.next(node).map(|(_, to)| to).collect();
                 let comes: Vec<Vec<(&str, Value)>> = flow
-                    .into(node)
+                    .coming_into(node)
                     .map(|(_, cable)| {
                         let start = ["from", "tap"].into_iter();
                         start
@@ -425,7 +425,7 @@ impl SongDraft<'_> {
                 {
                     let flow = Flow::new(draft.records(), holder);
                     let input = flow.input(to);
-                    let is_there = flow.into(to).any(|(_, cable)| {
+                    let is_there = flow.coming_into(to).any(|(_, cable)| {
                         ["from", "tap"].iter().all(|end| {
                             let ours = comes.iter().find(|(name, _)| name == end);
                             cable.get(end) == ours.map(|(_, value)| value)
