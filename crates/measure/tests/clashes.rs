@@ -339,14 +339,14 @@ fn neighbouring_bands_are_one_clash_and_others_arent() {
 #[test]
 fn the_last_moment_counts_like_any_other() {
     // The same clash just before the end, and with a silent beat after it.
-    let last = |beats| {
-        let song = Loop::new(48_000, 122.0, beats);
-        let mut sound = held(&song, 1_020.0, 0.0, 3.75, 5.0);
-        sound.truncate(song.sample(4.0) as usize);
-        song.clashes(&[&sound, &sound]).worst
-    };
-    assert_eq!(last(3).len(), 1);
-    assert_eq!(last(3), last(4));
+    let song = Loop::new(48_000, 122.0, 4);
+    let mut sound = held(&song, 1_020.0, 0.0, 3.75, 5.0);
+    sound.truncate(song.sample(4.0) as usize);
+    let cut = Loop::new(48_000, 122.0, 3);
+    let last = cut.clashes(&[&sound, &sound]).worst;
+    assert_eq!(last.len(), 1);
+    sound.resize(song.end() as usize, [0.0; 2]);
+    assert_eq!(song.clashes(&[&sound, &sound]).worst, last);
 }
 
 #[test]
@@ -438,6 +438,25 @@ fn neither_order_nor_pieces_nor_turning_it_all_up_changes_anything() {
             assert_eq!(got.beats, wanted.beats);
             assert!((got.db - wanted.db).abs() < 0.001);
         }
+    }
+}
+
+#[test]
+fn not_even_the_last_digits_depend_on_the_order() {
+    let song = Loop::new(48_000, 122.0, 1);
+    let parts = [0.0, -1.3, -2.9, -4.1, -7.7, -11.3, -13.9];
+    let mut sounds: Vec<Sound> = (parts.iter().enumerate())
+        .map(|(i, &db)| held(&song, 1_010.0 + 7.0 * i as f64, db, 1.0, 2.0))
+        .collect();
+    let mut worst = || {
+        sounds.rotate_left(1);
+        let found = song.clashes(&sounds.iter().collect::<Vec<_>>()).worst;
+        found.iter().map(|clash| clash.db).collect::<Vec<_>>()
+    };
+    let wanted = worst();
+    assert_eq!(wanted.len(), 3);
+    for _ in 1..parts.len() {
+        assert_eq!(worst(), wanted);
     }
 }
 
