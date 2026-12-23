@@ -2,7 +2,7 @@ import { useRef, useState, type CSSProperties, type RefObject } from "react";
 import { useFrame } from "../clock.ts";
 import { useDial, type Setting } from "../dial.ts";
 import { Mark, type Person } from "../who.tsx";
-import { Button } from "./basic.tsx";
+import { Button, useMenu, type MenuItem } from "./basic.tsx";
 
 /** What a meter reads now, 0 to 1. Read on every frame, so it never goes through React. */
 export type Meter = () => number;
@@ -22,20 +22,22 @@ export interface KnobProps extends Setting {
   size?: "small" | "normal" | "large"; // on a node, on its own, a macro
   centre?: boolean; // zero is in the middle
   ramp?: { to: number; text: string }; // "to 90 %, 3 bars left"
-  held?: { text: string; back: string; onBack: () => void }; // a hand keeps it from "Back to automation", or "the song"
+  held?: { text: string; back: string; onBack: () => void }; // "Held", with "Back to 35 %", or "Back to automation" when a curve moves it
   waiting?: { who: Person; text: string }; // "1.2 kHz at bar 25"
   changedBy?: Person; // for a moment, after someone else moved it
   pick?: "can" | "cannot"; // while choosing what to connect
+  menu?: MenuItem[]; // on Cmd+Enter or a right-click
 }
 
 /** Solid arc: where it was left. Thin arc: how far other things have moved it. The hand points at what's heard. */
 export function Knob(p: KnobProps) {
   const { size = "normal", value, live = value } = p;
   const dial = useDial(p, { along: "up", reach: 160 });
+  const { props: opens, menu } = useMenu(p.name, p.disabled ? undefined : p.menu);
   const note = p.held ? null : p.ramp?.text ?? p.waiting?.text ?? (p.movedBy && `moved by ${p.movedBy}`);
   return (
     <div className={`knob ${size}${dial.turning ? " turning" : ""}`} data-pick={p.pick} data-disabled={p.disabled || undefined}>
-      <div className="face" {...dial.props}>
+      <div className="face" {...dial.props} {...opens}>
         <svg viewBox="0 0 100 100" aria-hidden>
           <path className="track" d={arc(44, 0, 1)} />
           <path className="value" d={arc(44, p.centre ? 0.5 : 0, value)} />
@@ -51,6 +53,7 @@ export function Knob(p: KnobProps) {
       {dial.typing ? <Type setting={p} close={dial.stopTyping} /> : <span className="reads" aria-hidden>{p.text}</span>}
       {note && <span className="note">{note}</span>}
       {p.held && <><span className="note">{p.held.text}</span><Button small kind="quiet" label={`${p.held.back}: ${p.name}`} onPress={p.held.onBack}>{p.held.back}</Button></>}
+      {menu}
     </div>
   );
 }

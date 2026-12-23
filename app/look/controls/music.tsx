@@ -4,12 +4,13 @@ import { useDial } from "../dial.ts";
 import { Drawing, drawNotes, type Note } from "../draw.tsx";
 import { colours, trackPaint, trackVars } from "../tokens.ts";
 import { Mark, type Person } from "../who.tsx";
+import { useMenu, type MenuItem } from "./basic.tsx";
 
 /** Something that will happen, and who asked for it. */
 export interface Waiting { who: Person; text: string } // "Next bar", "Stops next bar"
 
 /** A clip in the grid. Filled: playing. Dashed: waiting. Bar under the name: open in the editor. */
-export function ClipTile({ name, track, trackName, notes = [], length = 4, pitches = [0, 12], playing, unheard, at, waiting, open, note, loading, problem, onPress }: {
+export function ClipTile({ name, track, trackName, notes = [], length = 4, pitches = [0, 12], playing, unheard, at, waiting, open, note, loading, problem, menu: items, onPress, onOpen }: {
   name?: string; // none: an empty slot
   track: number;
   trackName: string;
@@ -24,16 +25,19 @@ export function ClipTile({ name, track, trackName, notes = [], length = 4, pitch
   note?: string; // "Varied by a player"
   loading?: boolean;
   problem?: string; // "Sample missing"
+  menu?: MenuItem[]; // on Cmd+Enter or a right-click
   onPress: () => void;
+  onOpen?: () => void; // Option with a click or Enter: only opens it in the editor
 }) {
+  const { props: opens, menu } = useMenu(name ?? "", items);
   const paint = trackPaint(track)[playing && !unheard ? "lit" : "rest"], silent = playing && unheard;
   if (name === undefined) {
     return <button type="button" className="tile empty" data-item aria-label={`Empty slot on ${trackName}`} onClick={onPress}><span aria-hidden>+</span></button>;
   }
   const says = [playing && "playing", silent, waiting && `${waiting.text}, asked for by ${waiting.who.name}`, open && "open in the editor", loading && "loading", problem, note].filter(Boolean);
-  return (
+  return (<>
     <button type="button" className={"tile" + (playing && !unheard ? " playing" : "") + (waiting ? " waiting" : "") + (open ? " open" : "")} data-item
-      style={trackVars(track)} aria-label={[`${name}, ${trackName}`, ...says].join(", ")} onClick={onPress}>
+      style={trackVars(track)} aria-label={[`${name}, ${trackName}`, ...says].join(", ")} onClick={(e) => (e.altKey && onOpen ? onOpen() : onPress())} {...opens}>
       <span className="name"><span>{name}</span></span>
       <Drawing draw={(c, w, h) => {
         drawNotes(c, notes, { x: 0, y: 0, w, h }, [0, length], pitches, paint);
@@ -48,6 +52,16 @@ export function ClipTile({ name, track, trackName, notes = [], length = 4, pitch
         </span>
       )}
     </button>
+    {menu}
+  </>);
+}
+
+/** Stops a track at the next bar. Until then it's dashed and says so. Then it says "Stopped". */
+export function Stop({ track, waiting, stopped, onPress }: { track: string; waiting?: Waiting; stopped?: boolean; onPress: () => void }) {
+  const done = stopped && !waiting;
+  return (
+    <button type="button" className={"button small stop" + (waiting ? " waiting" : "") + (done ? " stopped" : "")} aria-disabled={done || undefined} onClick={done ? undefined : onPress}
+      aria-label={waiting ? `${waiting.text}: ${track}, asked for by ${waiting.who.name}` : `${done ? "Stopped" : "Stop"} ${track}`}>{waiting?.text ?? (done ? "Stopped" : "Stop")}</button>
   );
 }
 
@@ -67,10 +81,11 @@ export function Launch({ children, label, track, playing, unheard, waiting, onPr
   );
 }
 
-/** A change on its way, on the strip of the next 8 bars. In its track's colour, or none if it's for the whole song. */
-export function WaitingLabel({ who, text, track, onPress }: { who?: Person; text: string; track?: number; onPress?: () => void }) {
+/** A change on its way, on the strip of the next 8 bars. In its track's colour, or none if it's for the whole song.
+ *  `lasts`: it takes a while, such as a ramp, and fills the length it's given. */
+export function WaitingLabel({ who, text, track, lasts, onPress }: { who?: Person; text: string; track?: number; lasts?: boolean; onPress?: () => void }) {
   return (
-    <button type="button" className="waiting-label" data-item style={track === undefined ? undefined : trackVars(track)} aria-label={who ? `${who.name}: ${text}` : text} onClick={onPress}>
+    <button type="button" className={"waiting-label" + (lasts ? " lasts" : "")} data-item style={track === undefined ? undefined : trackVars(track)} aria-label={who ? `${who.name}: ${text}` : text} onClick={onPress}>
       {who && <Mark who={who} />}
       <span>{text}</span>
     </button>

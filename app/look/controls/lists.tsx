@@ -1,13 +1,48 @@
-import { Children, useEffect, useRef, useState, type ReactNode } from "react";
+import { Children, cloneElement, isValidElement, useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
 import { Who, type Person } from "../who.tsx";
 import { useArrows } from "./arrows.ts";
-import { Button } from "./basic.tsx";
+import { Button, Heading } from "./basic.tsx";
 
 /** Up and down go between rows, right and left to a row's own buttons. Empty: says so in `empty`. */
 export function List({ label, empty, children }: { label: string; empty?: string; children?: ReactNode }) {
   const arrows = useArrows<HTMLUListElement>("list");
   if (!Children.toArray(children).length) return <p className="none">{empty}</p>;
   return <ul className="list" aria-label={label} {...arrows}>{children}</ul>;
+}
+
+/** A heading inside a list, such as "Yesterday". The arrows pass it by. */
+export const Day = ({ children }: { children: ReactNode }) => <li className="day">{children}</li>;
+
+/** A list that changes by itself, under its heading. While the pointer or the keyboard is in use there, no row moves: one
+ *  that's gone stays, dim, and says `gone`. New ones wait behind a small "3 new" in the heading, where nothing is pushed
+ *  down. Ten seconds without a move lets them in. Each row needs a `key`. */
+export function LiveList({ heading, count, action, label, empty, gone, children }: {
+  heading: string;
+  count?: number;
+  action?: ReactNode; // a small Menu or button
+  label?: string; // when the heading isn't enough by itself
+  empty: string;
+  gone: string; // "No longer waiting"
+  children?: ReactNode;
+}) {
+  const now = Children.toArray(children).filter((e): e is ReactElement<Record<string, unknown>> => isValidElement(e));
+  const [held, hold] = useState(false), [, again] = useState(0), kept = useRef(now), timer = useRef(0), part = useRef<HTMLDivElement>(null);
+  const still = held && kept.current.length > 0, here = new Map(now.map((e) => [e.key, e])), fresh = still ? now.filter((e) => !kept.current.some((k) => k.key === e.key)).length : 0;
+  const shown = still ? kept.current.map((k) => here.get(k.key) ?? cloneElement(k, { past: true, when: gone, actions: [], children: undefined, refusal: undefined })) : now;
+  useLayoutEffect(() => { kept.current = still ? kept.current.map((k) => here.get(k.key) ?? k) : now; });
+  const free = () => { clearTimeout(timer.current); hold(false); };
+  const use = () => { hold(true); clearTimeout(timer.current); timer.current = window.setTimeout(() => hold(false), 10_000); };
+  useEffect(() => () => clearTimeout(timer.current), []);
+  return (
+    <div ref={part} onPointerMove={use} onPointerLeave={() => !part.current?.contains(document.activeElement) && free()}
+      onFocus={use} onKeyDown={use} onBlur={(e) => !part.current?.contains(e.relatedTarget) && !part.current?.matches(":hover") && free()}>
+      <Heading count={count} action={(fresh > 0 || action) && <span className="beside">
+        {fresh > 0 && <Button small label={`${fresh} new in ${heading}. Show`} onPress={() => { kept.current = now; again((n) => n + 1); }}>{fresh} new</Button>}
+        {action}
+      </span>}>{heading}</Heading>
+      <List label={label ?? heading} empty={empty}>{shown}</List>
+    </div>
+  );
 }
 
 export interface Action { name: string; label?: string; onPress: () => void; disabled?: boolean; main?: boolean } // `main`: the bright one
@@ -23,7 +58,7 @@ export function Row({ id, who, title, what, when, actions = [], past, flat, deta
   past?: boolean; // undone or stopped: dim, and `when` says which
   flat?: boolean; // all on one line, for a wide and low place such as the top of an editor
   details?: ReactNode; // shown when the row is opened
-  refusal?: { text: string; actions?: Action[]; onClose: () => void };
+  refusal?: RefusalProps;
   children?: ReactNode; // a second line of buttons
 }) {
   const [open, setOpen] = useState(false);
@@ -51,25 +86,65 @@ export function PastLine({ who, children }: { who: Person; children: ReactNode }
   return <li className="line past single" data-item tabIndex={-1}><Who who={who} /> <span>{children}</span></li>;
 }
 
+export interface RefusalProps {
+  text: string;
+  causes?: { text: string; onShow: () => void }[]; // when there are several. Three are shown, then "and 3 more"
+  actions?: Action[];
+  onClose: () => void;
+}
+
 /** Why something didn't happen, right beside it. It stays until it's closed. */
-export function Refusal({ text, actions = [], onClose }: { text: string; actions?: Action[]; onClose: () => void }) {
+export function Refusal({ text, causes = [], actions = [], onClose }: RefusalProps) {
   return (
     <div className="refusal" role="alert">
       <p>{text}</p>
+      {causes.length > 0 && <ul>
+        {causes.slice(0, 3).map((c) => <li key={c.text}><span>{c.text}</span><Button small label={`Show it: ${c.text}`} onPress={c.onShow}>Show it</Button></li>)}
+        {causes.length > 3 && <li className="dim">and {causes.length - 3} more</li>}
+      </ul>}
       <div className="buttons">
-        {actions.map((a) => <Button key={a.name} small onPress={a.onPress}>{a.name}</Button>)}
+        {actions.map((a) => <Button key={a.name} small label={a.label} onPress={a.onPress}>{a.name}</Button>)}
         <Button small kind="quiet" onPress={onClose}>Close</Button>
       </div>
     </div>
   );
 }
 
+export interface NoticeProps { children: ReactNode; actions?: Action[] }
+
 /** A short message at the bottom of the window, with room for one or two buttons. */
-export function Notice({ children, actions = [] }: { children: ReactNode; actions?: Action[] }) {
+export function Notice({ children, actions = [] }: NoticeProps) {
   return (
     <div className="notice" role="status">
       <span>{children}</span>
-      {actions.map((a) => <button key={a.name} type="button" onClick={a.onPress}>{a.name}</button>)}
+      {actions.map((a) => <button key={a.name} type="button" aria-label={a.label} onClick={a.onPress}>{a.name}</button>)}
+    </div>
+  );
+}
+
+export interface Message { id: string; text: string; actions?: Action[]; stays?: boolean } // `stays`: something failed, so it waits to be closed
+
+/** Where notices go: bottom middle, one at a time. A new one takes the place of the old. It goes after 10 seconds, but
+ *  not while it's pointed at or has the keyboard, and never takes the keyboard's place. */
+export function Notices({ message, onGone }: { message?: Message; onGone: () => void }) {
+  const place = useRef<HTMLDivElement>(null), before = useRef<HTMLElement | null>(null), [busy, setBusy] = useState(false), gone = useRef(onGone);
+  gone.current = onGone;
+  useEffect(() => {
+    if (!message || message.stays || busy) return;
+    const t = setTimeout(() => gone.current(), 10_000);
+    return () => clearTimeout(t);
+  }, [message?.id, busy]);
+  useEffect(() => {
+    if (message) return;
+    setBusy(false);
+    if (document.activeElement === document.body) before.current?.focus(); // it was on a button that's gone
+    before.current = null;
+  }, [message]);
+  const inside = () => !!place.current && (place.current.matches(":hover") || place.current.contains(document.activeElement));
+  return (
+    <div ref={place} className="notices" aria-live="polite" onPointerEnter={() => setBusy(true)} onPointerLeave={() => setBusy(inside())}
+      onFocus={(e) => { if (!place.current?.contains(e.relatedTarget)) before.current = e.relatedTarget as HTMLElement | null; setBusy(true); }} onBlur={() => setTimeout(() => setBusy(inside()))}>
+      {message && <Notice key={message.id} actions={[...(message.actions ?? []), ...(message.stays ? [{ name: "Close", onPress: onGone }] : [])]}>{message.text}</Notice>}
     </div>
   );
 }
