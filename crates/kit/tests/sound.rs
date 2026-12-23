@@ -52,6 +52,15 @@ fn a_saw_has_the_strengths_it_should_and_no_wrong_notes() {
 }
 
 #[test]
+fn a_high_saw_is_as_loud_as_a_low_one() {
+    // Its lowest tone, which is all that's left of it to hear. It only fades out just below half the sample rate.
+    for hz in [100.0, 4000.0, 8000.0, 11_000.0] {
+        let off = db(strength(&saw(hz, 48_000), hz as f64) * std::f64::consts::PI / 2.0);
+        assert!(off.abs() < 1.0, "at {hz} Hz it's {off:.2} dB out");
+    }
+}
+
+#[test]
 fn a_saw_that_is_too_high_is_silent() {
     let mut saw = Saw::<1>::new(SampleRate(48_000.0));
     saw.begin(Which::ALL, 0.3);
