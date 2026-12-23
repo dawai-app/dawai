@@ -13,7 +13,7 @@
   - A tempo change says "jump to it" or "glide to it", because that's what the song stores.
   - Undoing Record moves takes back the whole pass, on to off.
   - Touching fills join into one catch.
-  - "Back to the song" also gives back held settings, and so does undoing the move.
+  - Undoing the move also gives a held setting back. "Back to the song" doesn't: it's only about clips.
   - If someone removes what you're dragging, the drag ends and says who.
   - Master's settings are in every track's lane menu, so Master needs no row in Song. The owner's design has none.
   - A clip has a loop length but no loop start.
@@ -137,9 +137,10 @@ The same one in an open track and below Clips and Sound.
 - With one point the line is level, and dragging the point moves all of it.
 - **One notice per action.** If two sentences are true, they share it.
 - **A shared setting's line is grey,** not the track's colour, because it belongs to no track.
-- **What's moving it,** when it isn't the line, is said at the lane's top right, with its value: "Held by you", "Ramp by Moss", "Player: Hat variations". The line is then faint, and a level line shows the value. Beside it, and under the knob, is "Back to automation".
-- **It stays off** once a hand, a ramp or a player has moved the setting, also after they've finished, until someone asks for it back. No knob goes back by itself. The lane then says "Automation off: 1.6 kHz", with "Back to automation", and pointing at it says since whose. In a clip the song's line is faint too, and "The clip's line plays here" isn't said.
-- **The line can be drawn while it's off,** and that doesn't switch it on. The notice about a first line then ends "It's off until you press Back to automation."
+- **What's moving it,** when it isn't the line, is said at the lane's top right, with its value: "Held by you", "Ramp by Moss", "Player: Hat variations". The line is then faint, and a level line shows the value. Beside it, and under the knob, is "Turn back on".
+- **It stays off** once a hand, a ramp or a player has moved the setting, also after they've finished, until someone asks for it back. No knob goes back by itself. The lane then says "Automation off: 1.6 kHz", with "Turn back on", and pointing at it says since whose. In a clip the song's line is faint too, and "The clip's line plays here" isn't said.
+- **Launching a clip with its own line for the setting turns that line back on,** whoever launches it, also when it's launched again. "Automation off" or "Held by you" goes, and the line is bright again. Launching any other clip leaves it off.
+- **The line can be drawn while it's off,** and that doesn't switch it on. The notice about a first line then ends "It's off for now. Press Turn back on to hear it."
 - **A waiting change** is a dashed line, with the agent's row above the lane.
 - **Below Clips,** the Clip line shows the clip's own bars. The Song line shows the song's bars round the playhead.
 - **Any knob's menu** has "Show its automation".
@@ -222,7 +223,7 @@ What someone should see. Every one also needs: all of it by keyboard, one action
 
 **18. Drawing automation.** Draw a filter opening and hear it. Type a value for a point. Hold steps jump, and straight ones slide.
 
-**19. A clip's automation, and who's winning.** With both lines, the clip's plays, and the lane says so. Turn the knob: "Held by you", and "Back to automation" gives it back. Start a ramp, then a player: each is named, and once it's finished the lane says "Automation off".
+**19. A clip's automation, and who's winning.** With both lines, the clip's plays, and the lane says so. Turn the knob: "Held by you", and "Turn back on" gives it back. Start a ramp, then a player: each is named, and once it's finished the lane says "Automation off". Launch a clip with its own line, and that line is on again.
 
 **20. Record moves.** Record a sweep, play those bars again and hear it, then undo the whole pass in one step. *Paused:* it says to press Play.
 
