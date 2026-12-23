@@ -79,7 +79,11 @@ pub fn make(folder: &Path, nodes: Arc<Nodes>) -> Result<Opened, String> {
 /// so nobody can undo a part of it.
 pub fn make_from(folder: &Path, song: Song) -> Result<Opened, String> {
     let couldnt = |e: io::Error| {
-        let (why, _) = in_words(&e);
+        let why = match e.kind() {
+            // It has no folder of its own yet.
+            ErrorKind::PermissionDenied => "dawai isn't allowed to write there".into(),
+            _ => in_words(&e).0,
+        };
         format!("the song {} couldn't be made: {why}", folder.display())
     };
     let real = folders::ours(folder)?;
@@ -235,6 +239,8 @@ pub struct Saver {
     thread: Option<JoinHandle<()>>,
     /// The last change that was handed over.
     handed: u64,
+    /// The last change there was when it was opened.
+    opened: u64,
 }
 
 #[derive(Debug, Default)]
@@ -298,6 +304,7 @@ impl Saver {
             shared,
             thread: Some(thread),
             handed,
+            opened: handed,
         })
     }
 
@@ -342,8 +349,8 @@ impl Saver {
     pub fn close(mut self, song: &Song) -> Result<(), String> {
         self.save(song);
         let state = self.finish(Some(song.given()));
-        // If only something else couldn't be written, nothing is lost.
-        if state.saved >= self.handed {
+        // If only something else couldn't be written, nothing is lost. Nor if nobody did anything.
+        if state.saved >= self.handed || self.handed == self.opened {
             return Ok(());
         }
         let why = self.shared.work().why.take();
@@ -419,6 +426,10 @@ fn in_words(e: &io::Error) -> (String, &'static str) {
         ErrorKind::NotFound if is_ours => (
             e.to_string(),
             "Put it back there, and dawai saves again by itself.",
+        ),
+        ErrorKind::NotFound => (
+            "a file is gone from the song's folder".into(),
+            "Put it back, and dawai saves again by itself.",
         ),
         _ if is_ours => (e.to_string(), "dawai goes on trying by itself."),
         _ => (
@@ -595,11 +606,40 @@ mod tests {
         assert_eq!(saver.close(&song), Ok(()));
     }
 
+    /// A song with changes, where dawai can't write. That's told when it's opened. If nobody did anything, nothing is lost.
+    #[test]
+    fn only_what_was_done_since_it_was_opened_can_be_lost() {
+        for does in [false, true] {
+            let fails = Fails(Arc::new(AtomicBool::new(true)));
+            let mut song = Song::new(Arc::new(Nodes::new(vec![])));
+            let last = rename(&mut song, "Before");
+            let start = write::Start {
+                records: song.records().clone(),
+                last,
+                in_song: last,
+                history: 0,
+                mend: None,
+            };
+            let on_disk = Err(io::Error::other("the disk said no"));
+            let mut saver = Saver::start(Writer::new(fails, start), on_disk, &mut song).unwrap();
+            assert!(saver.state().trouble.is_some());
+            if does {
+                rename(&mut song, "Since");
+            }
+            saver.save(&song);
+            assert_eq!(saver.close(&song).is_err(), does);
+        }
+    }
+
     #[test]
     fn a_person_hears_what_to_do_about_it() {
         let full = "The disk is full. Make room, and dawai saves again by itself.";
         for (number, said) in [
             (28, full),
+            (
+                2,
+                "A file is gone from the song's folder. Put it back, and dawai saves again by itself.",
+            ),
             (
                 13,
                 "dawai isn't allowed to write in the song's folder. Allow it, and dawai saves again by itself.",
