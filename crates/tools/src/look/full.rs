@@ -5,7 +5,9 @@ use super::outline::{ends, mix, patch, waiting};
 use super::page::{Block, Line, Rest};
 use super::values::Reading;
 use crate::Refusal;
-use crate::about::{counted, entries, few, info, inside, listed, shown_name, time_in, timeline};
+use crate::about::{
+    counted, entries, few, info, inside, kind_name, listed, shown_name, time_in, timeline,
+};
 use crate::names::{Of, Thing};
 use crate::places::{Bars, Note, Rows, plain};
 use song::{Hold, Id, Kind, Record, Value};
@@ -131,11 +133,7 @@ fn node(reading: &Reading, id: Id) -> Block {
         let text = format!("{} isn't a node dawai knows.", reading.short(id));
         return said(&name, &text);
     };
-    let article = match info.id.starts_with(['a', 'e', 'i', 'o', 'u']) {
-        true => "an",
-        false => "a",
-    };
-    let mut text = format!("{}, {article} {}", reading.names.with_id(id), info.id);
+    let mut text = format!("{}, {}", reading.names.with_id(id), kind_name(info));
     let holder = song.get(id).and_then(Record::owner);
     if let Some(holder) = holder.filter(|holder| holder.kind() == Kind::Node) {
         text.push_str(&format!(" in {}", shown_name(song, holder)));

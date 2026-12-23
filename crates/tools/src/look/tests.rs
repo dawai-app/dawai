@@ -191,7 +191,8 @@ Bass/Answer, a clip on Bass at 1|1, for 8 bars. It goes round every 4 bars. It c
 fn all_of_a_node_and_a_setting() {
     let mut desk = desk();
     let node = no_ids(&desk.look(&["bass/filter"]));
-    let says = "Bass/Filter, a filter in Voice: kind Low, cutoff 1000 Hz [Energy moves it, +12 st at full]";
+    let says =
+        "Bass/Filter, Filter in Voice: kind Low, cutoff 1000 Hz [Energy moves it, +12 st at full]";
     assert_eq!(node, says);
     let setting = desk.look(&["bass/filter.cutoff"]);
     let says = "Bass/Filter.cutoff is 1000 Hz before anything moves it. Energy moves it, +12 st at full. \

@@ -3,7 +3,7 @@ use super::act::set_all;
 use super::step::{Fields, maybe, only, with_article};
 use super::{from_draft, lists, values};
 use crate::Refusal;
-use crate::about::{few, info, inside, shown_name, track_of};
+use crate::about::{capital, few, info, inside, kind_name, shown_name, track_of};
 use crate::look::values::Reading;
 use crate::names::{Of, Thing};
 use crate::places::plain;
@@ -73,16 +73,6 @@ fn can_add(records: &Records) -> String {
         of(Role::Source),
         of(Role::Effect),
         of(Role::Control)
-    )
-}
-
-/// What to call one that got no name: what the node itself says, as `find` has it, such as `Free LFO` or `Notes box`.
-fn usual_name(info: &NodeInfo) -> String {
-    let mut all = Found::every_node().into_iter();
-    let found = all.find(|node| node.id == info.id);
-    found.map_or_else(
-        || capital(&info.id.replace('_', " ")),
-        |node| node.name.to_string(),
     )
 }
 
@@ -266,7 +256,7 @@ fn place(
             return Err(Refusal::new(wrong, format!("Use \"to\": \"{on}\"")));
         }
     } else if is_control && info_of_new.plays_notes {
-        let word = plain(&usual_name(info_of_new));
+        let word = plain(&kind_name(info_of_new));
         let kind = capital(&with_article(&word));
         return Err(match boxes(reading, track).first() {
             Some(first) => Refusal::new(
@@ -307,7 +297,7 @@ fn one(
                 names.can_call(None, Some(track), name)?;
                 name.trim().to_string()
             }
-            None => names.free(track, &usual_name(kind)),
+            None => names.free(track, &kind_name(kind)),
         };
         let place = place(&reading, kind, &name, into, after)?;
         AddNode {
@@ -371,12 +361,6 @@ fn settings(draft: &mut SongDraft, node: Id, set: &Json) -> Result<(), Refusal> 
         from_draft(draft, |draft| set_all(draft, node, &fields))?;
     }
     Ok(())
-}
-
-fn capital(text: &str) -> String {
-    let mut letters = text.chars();
-    let first = letters.next().map(|first| first.to_ascii_uppercase());
-    first.into_iter().chain(letters).collect()
 }
 
 pub fn node(draft: &mut SongDraft, fields: &Fields) -> Result<String, Refusal> {
