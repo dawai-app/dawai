@@ -5,7 +5,7 @@ import { FRAME, layOut, type Place, type Size } from "../places.ts";
 import { Button, keyName } from "./basic.tsx";
 import { Grips, type BoardCable } from "./grips.tsx";
 import { Refusal } from "./lists.tsx";
-import { Box, Cable, cableMiddle, cablePath, type BoxProps, type Point } from "./music.tsx";
+import { Box, Cable, failed, cableMiddle, cablePath, type BoxProps, type Point } from "./music.tsx";
 
 export interface BoardBox extends Omit<BoxProps, "selected" | "onPress" | "onOpen"> {
   id: string;
@@ -18,7 +18,7 @@ export interface BoardBox extends Omit<BoxProps, "selected" | "onPress" | "onOpe
 export interface Move { id: string; x: number; y: number; in?: string }
 type Area = Place & Size;
 
-const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5], EDGE = 20, SMALL = 28, LINE = 16; // a box with only its name; how far down its sound goes in
+const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5], EDGE = 20, SMALL = 28, LINE = 16; // a box with only its name; how far down it its sound goes in
 const limit = (v: number, low: number, high: number) => Math.max(low, Math.min(high, v));
 const overlaps = (a: Area, b: Area) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 const holds = (r: Area, p: Point) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
@@ -38,7 +38,7 @@ export function Board({ label, boxes, cables, selected, cable, tools, onSelect, 
   onMove?: (moves: Move[]) => void; // once, when it's let go: one step to undo
 }) {
   const view = useRef<HTMLDivElement>(null), inner = useRef<HTMLDivElement>(null);
-  const [zoom, setZoom] = useState(1), [sizes, setSizes] = useState(new Map<string, Size>()), [, again] = useState(0);
+  const [zoom, setZoom] = useState(1), [sizes, setSizes] = useState(new Map<string, Size & { name: number }>()), [, again] = useState(0);
   const [drag, setDrag] = useState<{ ids: string[]; dx: number; dy: number; over?: string }>(), [band, setBand] = useState<Area>();
   const [refused, refuse] = useState<{ id: string; text: string }>(), [hover, point] = useState<string>();
   const scale = Math.max(1, zoom), shrink = Math.min(1, zoom), small = shrink < 1; // under 100 %, boxes come closer but letters don't shrink
@@ -49,7 +49,7 @@ export function Board({ label, boxes, cables, selected, cable, tools, onSelect, 
   useLayoutEffect(() => {
     if (small) return; // it's their size at 100 % that counts
     const measure = () => setSizes((was) => {
-      const next = new Map([...inner.current!.querySelectorAll<HTMLElement>("[data-place]:not([data-frame])")].map((e) => [e.dataset.place!, { w: e.offsetWidth, h: e.offsetHeight }]));
+      const next = new Map([...inner.current!.querySelectorAll<HTMLElement>("[data-place]:not([data-frame])")].map((e) => [e.dataset.place!, { w: e.offsetWidth, h: e.offsetHeight, name: e.querySelector("b")!.offsetWidth }]));
       return next.size === was.size && [...next].every(([id, s]) => was.get(id)?.w === s.w && was.get(id)?.h === s.h) ? was : next;
     });
     measure();
@@ -59,7 +59,7 @@ export function Board({ label, boxes, cables, selected, cable, tools, onSelect, 
   }, [boxes, small]);
   useLayoutEffect(() => again((n) => n + 1), [sizes, small]); // the knobs are there now, for cables to end at
 
-  const full = (id: string): Size => sizes.get(id) ?? { w: 110, h: 32 };
+  const full = (id: string) => sizes.get(id) ?? { w: 110, h: 32, name: 60 };
   const laid = useMemo(() => (boxes.some((b) => b.x === undefined) ? layOut(boxes, cables, full) : undefined), [boxes, cables, sizes]);
   const place = (b: BoardBox): Place => (b.x === undefined || b.y === undefined ? laid!.get(b.id)! : { x: b.x, y: b.y });
 
@@ -67,7 +67,12 @@ export function Board({ label, boxes, cables, selected, cable, tools, onSelect, 
   const rest = new Map<string, Area>();
   for (const b of boxes) {
     const at = place(b), s = full(b.id);
-    if (b.frame === undefined) rest.set(b.id, { x: at.x * shrink, y: at.y * shrink, ...(small ? { w: Math.max(44, s.w * shrink), h: SMALL } : s) });
+    if (b.frame === undefined) rest.set(b.id, { x: at.x * shrink, y: at.y * shrink, w: small ? Math.max(44, s.w * shrink) : s.w, h: small ? (failed(b.state) ? SMALL + 16 : SMALL) : s.h });
+  }
+  // Closer together, a name may use the room beside its box, up to the next one.
+  if (small) for (const b of boxes) {
+    const r = rest.get(b.id);
+    if (r) r.w = Math.max(r.w, Math.min(full(b.id).name + 17, ...[...rest.values()].filter((o) => o.x > r.x && o.y < r.y + r.h && r.y < o.y + o.h).map((o) => o.x - r.x - 10)));
   }
   for (const b of boxes) {
     if (b.frame === undefined) continue;

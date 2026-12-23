@@ -113,11 +113,13 @@ export interface BoxProps {
   children?: ReactNode;
 }
 
+export const failed = (state: string | undefined) => /fail|missing/i.test(state ?? "");
+
 export function Box({ name, hint, track, selected, state, progress, moved, waiting, coming, going, pick, menu: items, more, onPress, onOpen, children }: BoxProps) {
   const { props: opens, menu } = useMenu(name, items);
-  const failed = state && /fail|missing/i.test(state), loading = progress !== undefined, wait = coming ?? going ?? waiting;
+  const bad = failed(state), loading = progress !== undefined, wait = coming ?? going ?? waiting;
   return (<>
-    <div className={"node" + (selected ? " selected" : "") + (state ? " idle" : "") + (failed ? " failed" : "") + (coming ? " coming" : "") + (going ? " going" : "")} data-pick={pick}
+    <div className={"node" + (selected ? " selected" : "") + (state ? " idle" : "") + (bad ? " failed" : "") + (coming ? " coming" : "") + (going ? " going" : "")} data-pick={pick}
       style={track === undefined ? undefined : trackVars(track)}>
       <button type="button" data-item aria-pressed={selected} disabled={pick === "cannot"} title={hint} onClick={onPress} onDoubleClick={onOpen}
         onKeyDown={onOpen && ((e) => { if (keyName(e) === "↩") { e.preventDefault(); onOpen(); } })} {...opens}
@@ -139,14 +141,16 @@ export interface Point { x: number; y: number }
 
 /** A cable's path. Sound goes sideways. Controls (`down`) leave and arrive upright, or leave sideways when they go far. */
 export function cablePath(a: Point, b: Point, down = false) {
-  const [c, d] = pulls(a, b, down);
-  return `M${a.x} ${a.y}C${c.x} ${c.y} ${d.x} ${d.y} ${b.x} ${b.y}`;
+  const s = turns(a, b, down), [c, d] = pulls(s, b, down);
+  return `M${a.x} ${a.y}${s === a ? "" : `L${s.x} ${s.y}`}C${c.x} ${c.y} ${d.x} ${d.y} ${b.x} ${b.y}`;
 }
-/** Halfway along it. */
-export function cableMiddle(a: Point, b: Point, down = false): Point {
-  const [c, d] = pulls(a, b, down), half = (k: "x" | "y") => (a[k] + 3 * c[k] + 3 * d[k] + b[k]) / 8;
+/** Somewhere along it to press: the middle of where it bends. */
+export function cableMiddle(from: Point, b: Point, down = false): Point {
+  const a = Math.abs(from.y - b.y) < 4 ? from : turns(from, b, down), [c, d] = pulls(a, b, down), half = (k: "x" | "y") => (a[k] + 3 * c[k] + 3 * d[k] + b[k]) / 8;
   return { x: half("x"), y: half("y") };
 }
+/** Sound keeps to its own line until just before the box it goes to, so it doesn't pass behind what's in between. */
+const turns = (a: Point, b: Point, down: boolean) => (!down && b.x - a.x > 26 && Math.abs(b.y - a.y) > 1 ? { x: b.x - 26, y: a.y } : a);
 function pulls(a: Point, b: Point, down: boolean): [Point, Point] {
   const pull = Math.max(20, Math.abs(down ? b.y - a.y : b.x - a.x) * 0.5);
   if (!down) return [{ x: a.x + pull, y: a.y }, { x: b.x - pull, y: b.y }];

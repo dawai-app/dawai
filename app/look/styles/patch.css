@@ -10,7 +10,7 @@
 .board .at.moving { z-index: 3; }
 .board .at .node { min-width: 100%; }
 
-.frame-box { background: color-mix(in srgb, var(--ground) 88%, var(--ink)); border-radius: 5px; box-shadow: inset 0 0 0 1px var(--line); }
+.frame-box { background: var(--ground); border-radius: 5px; box-shadow: inset 0 0 0 1px var(--line); }
 .board .at.frame-box { z-index: -1; }
 .board .at.frame-box.moving { z-index: -1; }
 .frame-box .node, .frame-box .node.selected { background: none; box-shadow: none; }
@@ -18,7 +18,7 @@
 .frame-box.takes { box-shadow: none; outline: 1.5px dashed var(--ink); outline-offset: -1.5px; }
 .frame-box.waits { box-shadow: none; }
 .frame-box > .node > button { width: 100%; }
-.frame-box > p { padding: 2px 14px 14px; }
+.frame-box > p { padding: 2px 11px 11px; }
 
 .cables .near { fill: none; stroke: transparent; stroke-width: 14; pointer-events: stroke; cursor: pointer; }
 .grip { position: absolute; width: 24px; height: 24px; translate: -50% -50%; z-index: 0; background: none; border-radius: 12px; }
@@ -32,4 +32,6 @@
 .board.small .at:not(.frame-box) .node { display: grid; min-width: 0; }
 .board.small .node > button { min-height: 28px; padding: 2px 8px; font-size: var(--text-small); }
 .board.small .at:not(.frame-box) .node b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
-.board.small .node .state, .board.small .node .wait { display: none; }
+.board.small .node .wait, .board.small .node:not(.failed) .state { display: none; }
+.board.small .node .state { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 16px; }
+.board.small .frame-box > p { padding-left: 8px; }
