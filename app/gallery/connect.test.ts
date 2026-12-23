@@ -54,6 +54,26 @@ test("the button closes what it opened, and by keyboard it's reached, opened and
   await page.keyboard.press("Escape");
   await steps(page).waitFor({ state: "detached" });
   assert.equal(await button(page).evaluate((e) => e === document.activeElement), true);
+  await page.keyboard.press("Enter");
+  await steps(page).getByRole("listitem").first().waitFor();
+  await button(page).focus();
+  await page.keyboard.press("Enter");
+  await steps(page).waitFor({ state: "detached" });
+});
+
+test("a screen reader presses the button without a key or a pointer: it opens and closes, also after Escape", async () => {
+  const { page } = await open(), press = () => button(page).evaluate((e) => (e as HTMLElement).click());
+  for (let i = 0; i < 2; i++) {
+    await press();
+    await steps(page).getByRole("listitem").first().waitFor();
+    await page.keyboard.press("Tab"); // a key in the panel says nothing about the button
+    await page.keyboard.press("Escape");
+    await steps(page).waitFor({ state: "detached" });
+  }
+  await press();
+  await steps(page).getByRole("listitem").first().waitFor();
+  await press();
+  await steps(page).waitFor({ state: "detached" });
 });
 
 test("an agent comes while the steps are open: they stay, and all the rest is as for another one", async () => {
