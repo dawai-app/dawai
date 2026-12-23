@@ -1,6 +1,6 @@
 //! Which moment something lands on, and working that out again.
 use crate::clock::Clock;
-use crate::{Place, Refused, Stage, What, When};
+use crate::{Place, Refused, Stage, Told, When};
 use song::{Id, Value};
 use std::num::NonZeroU32;
 use time::{BarBeat, Line, Ticks};
@@ -118,7 +118,7 @@ impl Stage {
             let from = item.moment.map(|at| before.place(at));
             let to = moment.map(|at| self.clock.place(at));
             if from != to {
-                moved.push((*number, moment, What::Moved { from, to }));
+                moved.push((*number, moment, Told::Moved { from, to }));
             }
         }
         for (number, moment, what) in moved {

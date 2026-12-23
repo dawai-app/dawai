@@ -1,7 +1,7 @@
 //! Landing what's due at one moment, and telling everyone it matters to.
 use crate::clock::time_map;
 use crate::landing::Done;
-use crate::{Landed, Place, Stage, What};
+use crate::{Landed, Place, Stage, Told};
 use song::{Fact, Kind, Who};
 use std::collections::BTreeSet;
 
@@ -23,13 +23,13 @@ impl Stage {
         let queue = &self.queue;
         let (done, forward) = self.landing.land(&edits, |number| queue[&number].person);
         for (number, because) in forward {
-            self.tell_both(number, because, What::CameForward { because });
+            self.tell_both(number, because, Told::CameForward { because });
         }
         for done in &done {
             let undoes = |number: &u64| !self.change(*number).undoes.is_empty();
             for because in done.numbers().filter(undoes).collect::<Vec<_>>() {
                 for early in self.landing.heard_early(&done.facts, because) {
-                    self.tell_both(early, because, What::HeardEarly { because });
+                    self.tell_both(early, because, Told::HeardEarly { because });
                 }
             }
         }
@@ -67,7 +67,7 @@ impl Stage {
         }
         item.lacks = lacks.clone();
         let who = item.who.clone();
-        let waits = What::Waits {
+        let waits = Told::Waits {
             needs: lacks.changes,
             loading: lacks.files.into_iter().collect(),
         };
@@ -75,7 +75,7 @@ impl Stage {
     }
 
     /// Tells whoever made each of the two, once if that's the same one.
-    fn tell_both(&mut self, number: u64, because: u64, what: What) {
+    fn tell_both(&mut self, number: u64, because: u64, what: Told) {
         let who = |number| self.change(number).by.who.clone();
         for who in BTreeSet::<Who>::from([who(number), who(because)]) {
             self.tell(&who, number, what.clone());

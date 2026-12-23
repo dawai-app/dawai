@@ -85,6 +85,8 @@ pub struct Waiting {
     /// When it lands. Nothing if its moment has come and it needs something else first, or if the song is going round
     /// a stretch that never gets there.
     pub lands: Option<Place>,
+    /// Its moment has come, and it lands as soon as what it needs is there.
+    pub held: bool,
     /// The changes that have to land first.
     pub needs: Vec<u64>,
     /// The recordings that have to be loaded first.
@@ -96,11 +98,11 @@ pub struct Waiting {
 pub struct News {
     pub to: Who,
     pub number: u64,
-    pub what: What,
+    pub what: Told,
 }
 
 #[derive(Clone, Debug, PartialEq)]
-pub enum What {
+pub enum Told {
     /// Its moment was worked out again.
     Moved {
         from: Option<Place>,

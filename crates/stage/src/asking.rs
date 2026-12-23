@@ -2,7 +2,7 @@
 use crate::about::{About, Heard, clip_of, clips_in};
 use crate::landing::Lacks;
 use crate::stage::Item;
-use crate::{Ask, Asked, Cancelled, Refused, Stage, What, When};
+use crate::{Ask, Asked, Cancelled, Refused, Stage, Told, When};
 use song::{By, Change, Fact, Id, Kind, Step};
 use std::collections::BTreeSet;
 use time::Ticks;
@@ -90,7 +90,7 @@ impl Stage {
             }
         }
         if item.who != who {
-            self.tell(&item.who, number, What::Cancelled { by: who });
+            self.tell(&item.who, number, Told::Cancelled { by: who });
         }
         Ok(Cancelled {
             undo,
@@ -159,9 +159,9 @@ impl Stage {
     }
 
     fn put_in_queue(&mut self, number: u64, item: Item) -> Asked {
-        let due = item.due;
         self.queue.insert(number, item);
-        let landed = if due { self.settle(self.now()).0 } else { None };
+        // Even if it isn't due itself, a person's that's held may need just this.
+        let landed = self.settle_what_is_due();
         let waits = self.queue.contains_key(&number);
         let waiting = waits.then(|| self.line(number, &self.landing.files_to_come()));
         Asked {

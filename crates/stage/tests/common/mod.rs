@@ -1,0 +1,119 @@
+//! Made-up nodes from the song's own tests, and a simple way to work out what should be sounding.
+#![allow(dead_code)] // each test file uses some of it
+use song::random::edit_seen_whole;
+use song::{Change, Fact, Id, Kind, Records, Song, Step, Value};
+use std::collections::{BTreeMap, BTreeSet};
+
+#[path = "../../../song/tests/common/mod.rs"]
+pub mod song_tests;
+pub use song_tests::*;
+
+pub type Plain = BTreeMap<Id, BTreeMap<String, Value>>;
+
+pub fn plain(records: &Records) -> Plain {
+    let fields = |record: &song::Record| {
+        let fields = record.fields().map(|(f, v)| (f.to_string(), v.clone()));
+        fields.collect()
+    };
+    records.iter().map(|(id, r)| (id, fields(r))).collect()
+}
+
+/// What sounds once exactly these changes have landed, whatever order they came in. For each record, the newest of them
+/// to make or remove it decides, and then everything set on that copy since. `Err` if one of them can't be there yet.
+pub fn replay<'a>(
+    start: &Records,
+    landed: impl Iterator<Item = &'a Change>,
+    made_on: &BTreeMap<u64, Vec<u64>>,
+) -> Result<Plain, String> {
+    let mut of = BTreeMap::<Id, Vec<_>>::new();
+    for change in landed {
+        for (fact, on) in change.facts.iter().zip(&made_on[&change.number]) {
+            of.entry(fact.id())
+                .or_default()
+                .push((change.number, fact, *on));
+        }
+    }
+    let mut song = plain(start);
+    for (id, facts) in of {
+        let decides = |f: &(u64, &Fact, u64)| !matches!(f.1, Fact::Set { .. });
+        let newest = facts.iter().rposition(decides);
+        let mut copy = 0;
+        if let Some(newest) = newest {
+            let (number, fact, _) = facts[newest];
+            copy = number;
+            song.remove(&id);
+            if let Fact::Made(_, record) = fact {
+                let fields = record.fields().map(|(f, v)| (f.to_string(), v.clone()));
+                song.insert(id, fields.collect());
+            }
+        }
+        for (number, fact, on) in &facts[newest.map_or(0, |n| n + 1)..] {
+            let Fact::Set { field, now, .. } = fact else {
+                unreachable!()
+            };
+            let record = song.get_mut(&id).filter(|_| copy == *on);
+            let record = record.ok_or(format!("#{number}: not this copy of {id}"))?;
+            match now {
+                Some(now) => record.insert(field.to_string(), now.clone()),
+                None => record.remove(&field.to_string()),
+            };
+        }
+    }
+    Ok(song)
+}
+
+/// Whether this is a valid song, by looking at all of it.
+pub fn check(song: &Plain, start: &Records) -> Result<(), String> {
+    let mut steps = vec![];
+    let there = plain(start);
+    let named = song.values().flat_map(|fields| fields.values());
+    if let Some(id) = named
+        .filter_map(Value::id)
+        .find(|id| !song.contains_key(id))
+    {
+        return Err(format!("there's no {id}"));
+    }
+    // A sample's slices are checked against its lists, so samples go first.
+    let ids = song.keys().filter(|id| id.kind() == Kind::Sample);
+    let ids = ids.chain(song.keys().filter(|id| id.kind() != Kind::Sample));
+    for id in ids {
+        let fields = song[id].iter();
+        match there.get(id) {
+            Some(old) => {
+                let gone = old.keys().filter(|name| !song[id].contains_key(*name));
+                steps.extend(gone.map(|name| Step::clear(*id, name.clone())));
+                steps.extend(fields.map(|(name, v)| Step::set(*id, name.clone(), v.clone())));
+            }
+            None => steps.push(Step::make(*id, fields.map(|(f, v)| (f.clone(), v.clone())))),
+        }
+    }
+    // Such as the first tempo, once another is at the start.
+    let gone = there.keys().filter(|id| !song.contains_key(id));
+    steps.extend(gone.map(|id| Step::Remove(*id)));
+    edit_seen_whole(start, steps).map_err(|refusal| refusal.to_string())
+}
+
+/// The files of the samples in it, and of nothing else.
+pub fn files(song: &Plain) -> BTreeSet<String> {
+    let samples = song.iter().filter(|(id, _)| id.kind() == Kind::Sample);
+    let files = samples.filter_map(|(_, r)| r.get("file")?.text());
+    files.map(String::from).collect()
+}
+
+/// For each fact of each change, which copy of the record it was made on: the last change before it to make or remove
+/// that. What was cancelled never was, so `gone` is left out.
+pub fn made_on(song: &Song, gone: &BTreeSet<u64>) -> BTreeMap<u64, Vec<u64>> {
+    let mut copies: BTreeMap<Id, u64> = BTreeMap::new();
+    let changes = song.since(0).filter(|c| !gone.contains(&c.number));
+    let each = changes.map(|change| {
+        let on = change.facts.iter().map(|fact| {
+            let on = copies.get(&fact.id()).copied().unwrap_or(0);
+            if !matches!(fact, Fact::Set { .. }) {
+                copies.insert(fact.id(), change.number);
+            }
+            on
+        });
+        (change.number, on.collect())
+    });
+    each.collect()
+}

@@ -1,6 +1,6 @@
 use crate::clock::Clock;
 use crate::landing::{Done, Lacks, Landing};
-use crate::{Landed, News, Place, Waiting, What, When};
+use crate::{Landed, News, Place, Told, Waiting, When};
 use song::{Change, Id, Records, Song, Who};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
@@ -213,7 +213,7 @@ impl Stage {
             let who = item.who.clone();
             let item = self.queue.get_mut(&number).expect("it's in the queue");
             (item.moment, item.due) = (moment, moment.is_some_and(|at| at <= now));
-            self.tell(&who, number, What::Moved { from, to });
+            self.tell(&who, number, Told::Moved { from, to });
         }
         self.settle_what_is_due()
     }
@@ -254,6 +254,7 @@ impl Stage {
             is_cue: item.cue.is_some(),
             asked: item.asked,
             lands: moment.map(|at| self.clock.place(at)),
+            held: item.due,
             needs: item.lacks.changes.clone(),
             loading: loading.into_iter().collect(),
         }
@@ -282,7 +283,7 @@ impl Stage {
         self.recent.extend(numbers.into_iter().map(|n| (played, n)));
     }
 
-    pub(crate) fn tell(&mut self, to: &Who, number: u64, what: What) {
+    pub(crate) fn tell(&mut self, to: &Who, number: u64, what: Told) {
         let to = to.clone();
         self.news.push(News { to, number, what });
     }

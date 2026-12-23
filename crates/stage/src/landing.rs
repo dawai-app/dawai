@@ -136,30 +136,43 @@ impl Together<'_> {
         Ok(())
     }
 
+    /// What to do to the sounding copy, from what's there now to where it ends up.
     fn facts(&self) -> Vec<Fact> {
         let mut facts = vec![];
         for (id, net) in &self.nets {
             let id = *id;
             let sounding = self.landing.sound.get(id);
+            let mut now: BTreeMap<Field, Option<Value>> = BTreeMap::new();
             let mut before = sounding;
-            if !net.stays {
-                let same = net.made.is_some() && net.made.as_ref() == sounding;
-                if let Some(old) = sounding.filter(|_| !same) {
+            match (sounding, &net.made) {
+                _ if net.stays => {}
+                (None, None) => continue,
+                (Some(old), None) => {
                     facts.push(Fact::Gone(id, old.clone()));
+                    continue;
                 }
-                if let Some(new) = net.made.as_ref().filter(|_| !same) {
+                (None, Some(new)) => {
                     facts.push(Fact::Made(id, new.clone()));
+                    before = Some(new);
                 }
-                before = net.made.as_ref();
+                // Removed and brought back in one go, so what sounds goes on, with whatever is different.
+                (Some(old), Some(new)) => {
+                    now.extend(old.fields().map(|(name, _)| (name, None)));
+                    now.extend(
+                        new.fields()
+                            .map(|(name, value)| (name, Some(value.clone()))),
+                    );
+                }
             }
-            for (name, now) in &net.sets {
-                let was = before.and_then(|record| field(record, *name)).cloned();
-                if was != *now {
+            now.extend(net.sets.clone());
+            for (name, now) in now {
+                let was = before.and_then(|record| field(record, name)).cloned();
+                if was != now {
                     facts.push(Fact::Set {
                         id,
-                        field: *name,
+                        field: name,
                         was,
-                        now: now.clone(),
+                        now,
                     });
                 }
             }
@@ -241,17 +254,25 @@ impl Landing {
 
     /// A change the song has just made. They come in the order they were made.
     pub fn add(&mut self, change: &Change) {
-        let mut on = vec![];
-        for fact in &change.facts {
-            on.push(self.there.get(&fact.id()).copied().unwrap_or(0));
-            if !matches!(fact, Fact::Set { .. }) {
-                self.there.insert(fact.id(), change.number);
+        let settles = change.facts.iter().enumerate();
+        let settles = settles.filter(|(_, fact)| !matches!(fact, Fact::Set { .. }));
+        let last: HashMap<Id, usize> = settles.map(|(n, fact)| (fact.id(), n)).collect();
+        let (mut facts, mut on) = (vec![], vec![]);
+        for (n, fact) in change.facts.iter().enumerate() {
+            let id = fact.id();
+            let copy = self.there.get(&id).copied().unwrap_or(0);
+            let sets = matches!(fact, Fact::Set { .. });
+            if !sets {
+                self.there.insert(id, change.number);
+            }
+            // What's set on something this same change then removes doesn't need it to be there.
+            if !sets || last.get(&id).is_none_or(|last| *last < n) {
+                facts.push(fact.clone());
+                on.push(copy);
             }
         }
-        let facts = change.facts.clone();
         self.pending.insert(change.number, Pending { facts, on });
     }
-
 
     /// A change that's still to land and the newest one, which undid it, are as if they had never been. Only if
     /// nothing in between touched the same things: `since` is every change after the first of the two.
@@ -364,17 +385,41 @@ impl Landing {
         pool: &BTreeSet<u64>,
         unloaded_too: bool,
     ) -> Option<BTreeSet<u64>> {
+        let mut ready = pool.clone();
+        ready.insert(number);
+        if !unloaded_too {
+            let to_come = self.files_to_come();
+            ready.retain(|n| *n == number || to_come.get(n).is_none_or(BTreeSet::is_empty));
+        }
+        let mut found = self.follow_refusals(number, &ready, unloaded_too);
+        // It may still be that a recording to come isn't used any more by the time all of them have landed.
+        for all in [&ready, pool] {
+            if found.is_none() {
+                let set = all.iter().chain([&number]).copied().collect();
+                found = self.would(&set, unloaded_too).ok().map(|()| set);
+            }
+        }
+        if found.is_none() && !unloaded_too {
+            let set = self.needed(number, pool, true)?;
+            found = self.would(&set, false).ok().map(|()| set);
+        }
+        let mut set = found?;
+        self.leave_out_what_it_can(number, &mut set, unloaded_too);
+        Some(set)
+    }
+
+    /// Whatever refuses says what's in the way, and so which changes to look at.
+    fn follow_refusals(
+        &mut self,
+        number: u64,
+        pool: &BTreeSet<u64>,
+        unloaded_too: bool,
+    ) -> Option<BTreeSet<u64>> {
         let mut set = BTreeSet::from([number]);
-        let mut found = false;
-        // Whatever refuses says what's in the way, and so which changes to look at.
-        loop {
-            let Err(stop) = self.would(&set, unloaded_too) else {
-                found = true;
-                break;
-            };
+        while let Err(stop) = self.would(&set, unloaded_too) {
             let more = self.could_help(&stop, &set, pool);
             if more.is_empty() {
-                break;
+                return None;
             }
             // Often one of them is enough, and then the others can wait.
             let one = more.iter().find(|one| {
@@ -386,12 +431,6 @@ impl Landing {
                 None => set.extend(more),
             }
         }
-        if !found {
-            set = pool.clone();
-            set.insert(number);
-            self.would(&set, unloaded_too).ok()?;
-        }
-        self.leave_out_what_it_can(number, &mut set, unloaded_too);
         Some(set)
     }
 

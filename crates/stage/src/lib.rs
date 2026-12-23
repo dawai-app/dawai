@@ -21,6 +21,6 @@ mod stage;
 mod when;
 
 pub use clock::Place;
-pub use said::{Ask, Asked, Cancelled, Landed, News, Waiting, What};
+pub use said::{Ask, Asked, Cancelled, Landed, News, Told, Waiting};
 pub use stage::Stage;
 pub use when::{Refused, When};

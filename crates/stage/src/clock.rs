@@ -3,7 +3,7 @@ use song::{Id, Kind, Records, Value};
 use time::{Line, SignatureChange, TempoChange, Ticks, TimeMap};
 
 /// One exact place while playing.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Place {
     /// Ticks played since the stage was made. This never goes back, whatever the song does.
     pub running: Ticks,
