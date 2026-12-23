@@ -16,7 +16,7 @@ import "./views.css";
 
 const NOTHING = () => {};
 
-export function Window({ trouble, none = false, fault, quit, saved = "yes", saveAsked = 0, unheard = false, said = [], onSaid = NOTHING, onDrop, slots = ours, first = {}, ...live }: {
+export function Window({ trouble, none = false, fault, quit, saved = "yes", saveAsked = 0, onWhyNotSaved, unheard = false, said = [], onSaid = NOTHING, onDrop, slots = ours, first = {}, ...live }: {
   song: Song;
   now: Now;
   act: Act;
@@ -26,6 +26,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   fault?: Fault; // what dawai says about it, with that trouble
   saved?: Saved; // the song, when dawai stops
   saveAsked?: number; // one more each time "Not saved" is to say why
+  onWhyNotSaved?: () => void; // it has said so
   unheard?: boolean; // something was changed that's only heard from the next Play
   said?: Said[]; // the notices at the bottom, oldest first
   onSaid?: (id: string) => void; // it's over: take that one away
@@ -165,7 +166,7 @@ export function Window({ trouble, none = false, fault, quit, saved = "yes", save
   const shared = { part, keeping, selected, onSelect: select, opened }, editor = { tabs: slots.tabs, tab, onTab: setTab, tall: { tall, onTall: setTall } };
   return (
     <Tools value={slots.tools}><Frame
-      top={<TopBar song={song} now={now} view={view} act={act} trouble={trouble} none={none} saved={saved} quit={quit} saveAsked={saveAsked} unheard={unheard} onView={setView} changing={changing} onChanging={change} agents={agents} connecting={connecting} onConnecting={connect} />}
+      top={<TopBar song={song} now={now} view={view} act={act} trouble={trouble} none={none} saved={saved} quit={quit} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} unheard={unheard} onView={setView} changing={changing} onChanging={change} agents={agents} connecting={connecting} onConnecting={connect} />}
       macros={!none && <Macros song={song} act={act} knobs={(id, e) => macros.current.set(id, e)} />}
       road={trouble ? <SoundTrouble trouble={trouble} none={none} act={act} saved={saved} fault={fault} quit={quit} /> : <Road song={song} now={now} onOpen={(change) => { setPanel("Agents"); want({ change }); }} />}
       side={!none && <AgentsPanel song={song} act={act} agents={agents} onConnect={() => connect(true)} />}

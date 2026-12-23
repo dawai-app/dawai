@@ -182,8 +182,9 @@ test("a change made while it plays: said once after each Play, whose it is, and 
 });
 
 test("not saved: always there, and its panel says what that means", async () => {
-  for (const scene of ["", "stopped", "away", "other"]) {
+  for (const [scene, says] of [["", ""], ["stopped", "dawai has stopped"], ["away", "Can’t reach dawai"], ["other", "dawai was updated while it was running"]] as const) {
     const { page } = await open(scene);
+    if (says) await page.getByText(says, { exact: true }).waitFor(); // it comes a moment later, and what's open could close then
     await page.getByRole("button", { name: "Not saved" }).click();
     await page.getByText("dawai can’t save yet. When dawai stops, everything you and agents did here is gone.").waitFor();
     await gallery.done(page);
@@ -220,6 +221,34 @@ test("a double-click and the drag after it are two changes to take back", async 
   await reads("0 %");
   await page.keyboard.press("Control+z");
   await reads("35 %");
+});
+
+test("the connection breaks while someone goes through the window by keyboard: they don't start again from the top", async () => {
+  // One that stays and is off, and one that goes.
+  for (const [name, back] of [["Mute Bass", true], ["Keep what I’m hearing", false]] as const) {
+    const { page } = await open(), at = page.getByRole("button", { name, exact: true }), lost = page.getByText("Reconnecting to the sound…");
+    await at.focus();
+    // All that Tab gets to from there on, in the order it's on the page.
+    const next = await at.evaluateHandle((from) => { const all = [...document.querySelectorAll<HTMLElement>("button, input, select, textarea, [tabindex]")]; return all.slice(all.indexOf(from as HTMLElement) + 1); });
+    await pretend(page, (p) => p.cut(true));
+    await lost.waitFor();
+    await page.keyboard.press("Tab");
+    const went = await page.evaluate((next) => { const now = document.activeElement as HTMLElement; return { on: next.includes(now), first: next.find((e) => e.isConnected && e.tabIndex >= 0 && !e.closest("[inert]") && e.checkVisibility({ visibilityProperty: true })) === now, is: now.outerHTML.slice(0, 160) }; }, next);
+    assert.deepEqual([went.on, went.first], [true, true], `${name}: ${went.is}`);
+    // Without another key, it's where it was once dawai is back.
+    const again = (await open()).page, there = again.getByRole("button", { name, exact: true });
+    await there.focus();
+    await pretend(again, (p) => p.cut(true));
+    await again.getByText("Reconnecting to the sound…").waitFor();
+    await pretend(again, (p) => { p.down = false; });
+    await again.getByText("Reconnecting to the sound…").waitFor({ state: "detached" });
+    if (back) assert.equal(await there.evaluate((e) => e === document.activeElement), true, name);
+    await again.keyboard.press("Tab");
+    // Those that went come back as new ones, so there it's the first of them, and not the top of the page.
+    await again.getByRole("button", { name: back ? "Solo Bass" : "Stop agents", exact: true }).and(again.locator(":focus")).waitFor();
+    await gallery.done(page);
+    await gallery.done(again);
+  }
 });
 
 test("the connection breaks during a drag: one notice, and the knob is as dawai has it", async () => {
@@ -267,7 +296,7 @@ test("what the window says about dawai is read aloud, and fits in the smallest w
 
 test("another version, or a fault in dawai: no song, and nothing that says there isn't one", async () => {
   // The fault's title is in dawai's own words.
-  for (const [scene, says] of [["fault", "The song can't be changed any more, because of a fault in dawai"], ["other", "dawai was updated while it was running"], ["fault", "Any music goes on until you quit dawai. Then open it again. This song wasn’t saved, so everything you and agents did is gone."]] as const) {
+  for (const [scene, says] of [["fault", "The song can’t be changed any more, because of a fault in dawai"], ["other", "dawai was updated while it was running"], ["fault", "Any music goes on until you quit dawai. Then open it again. This song wasn’t saved, so everything you and agents did is gone."]] as const) {
     const { page } = await open(scene);
     await page.getByText(says).waitFor();
     for (const gone of [page.getByText("No tracks yet"), page.getByText("No players yet."), page.getByRole("timer"), page.locator(".people .name")]) assert.equal(await gone.count(), 0);
@@ -358,6 +387,23 @@ test("saving fails by itself: said once, in red as long as it lasts, and it goes
   await says(page, "Your last changes couldn’t be saved. The disk is full.");
   await pretend(page, (p) => p.say({ is: "saving", saving: (p.saving = { saving: "yes" }) }));
   await notice.waitFor({ state: "detached" });
+});
+
+test("the “Not saved” panel opens: the message that says the same goes, and doesn't come back when it closes", async () => {
+  for (const by of ["Cmd S", "pressing it"]) {
+    const { page } = await open("failing"), notice = page.locator(".notice"), button = page.getByRole("button", { name: "Not saved" }), panel = page.getByRole("dialog", { name: "Not saved" });
+    await notice.getByRole("button", { name: "Close" }).focus();
+    if (by === "Cmd S") await cmdS(page); else await button.click();
+    await panel.getByText(PANEL).waitFor();
+    await notice.waitFor({ state: "detached" });
+    await panel.locator(":focus").waitFor(); // the keyboard, which was on the message
+    await page.keyboard.press("Escape");
+    await panel.waitFor({ state: "hidden" });
+    await frames(page);
+    assert.equal(await notice.count(), 0);
+    assert.equal(await button.evaluate((e) => e === document.activeElement), true, by);
+    await gallery.done(page);
+  }
 });
 
 test("Cmd S is refused before dawai has said that saving fails: it still says why", async () => {

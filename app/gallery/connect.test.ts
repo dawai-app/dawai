@@ -91,7 +91,7 @@ test("while dawai can't be reached the button stays, and the steps say why they 
 });
 
 test("agents can't connect at all: dawai's own words, and no steps", async () => {
-  const { page } = await open("=taken&agents=0"), why = steps(page).getByText("Agents can't connect right now, because something else on this Mac is using dawai's address. Quit it, then start dawai again.");
+  const { page } = await open("=taken&agents=0"), why = steps(page).getByText("Agents can’t connect right now, because something else on this Mac is using dawai’s address. Quit it, then start dawai again.");
   await button(page).click();
   await why.waitFor();
   assert.equal(await steps(page).getByRole("listitem").count(), 0);
