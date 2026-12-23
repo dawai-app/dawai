@@ -1,7 +1,8 @@
 //! Which lines of the list nobody has to wait for, because nothing will be heard of them.
 use crate::Stage;
 use crate::landing::ByRecord;
-use crate::moments::moves_moments;
+use crate::moments::{can_move, moves_moments};
+use crate::stage::Item;
 use song::{Fact, Field, Id};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use time::Ticks;
@@ -40,7 +41,7 @@ struct Lands {
     /// Not before this.
     from: Ticks,
     /// At the latest. `None` if that isn't known, such as for one that waits for a recording, for an undo that a rule
-    /// could refuse, or while the moments can move.
+    /// could refuse, or if the moments can move before that.
     to: Option<Ticks>,
 }
 
@@ -104,14 +105,20 @@ impl Stage {
             }
         }
         let (all, files) = (self.landing.by_record(), self.landing.files_to_come());
-        // Then what's undone can come before its undo.
-        let moments_can_move = all.keys().any(|id| moves_moments(*id));
+        let moving = all.iter().filter(|(id, _)| moves_moments(**id));
+        let moving = moving.flat_map(|(id, all)| all.iter().map(|number| (*number, *id)));
+        let mut moving: Vec<(Ticks, u64, Id)> = moving
+            .filter_map(|(number, id)| Some((self.own_moment(&self.queue[&number])?, number, id)))
+            .collect();
+        moving.sort();
         // Each only counts on older ones.
         for number in self.queue.keys() {
             let after = self.landing.comes_after(*number, &all);
             let waits = files.get(number).is_some_and(|files| !files.is_empty());
-            let lands =
-                self.when_it_lands(*number, &after, waits || moments_can_move, &all, &coming.lands);
+            let own = self.own_moments(*number, &moving);
+            let lands = own.and_then(|own| {
+                self.when_it_lands(*number, own, &after, waits, &all, &coming.lands)
+            });
             let mut needs = after.clone();
             for older in after {
                 needs.extend(coming.needs.get(&older).into_iter().flatten());
@@ -141,22 +148,48 @@ impl Stage {
         unheard
     }
 
+    /// The moment it has by itself, whatever it waits for.
+    fn own_moment(&self, item: &Item) -> Option<Ticks> {
+        if item.due {
+            Some(self.now().running)
+        } else {
+            item.moment
+        }
+    }
+
+    /// The same, but as early and as late as it can become. When a new signature or tempo lands first, it's worked out
+    /// again.
+    fn own_moments(&self, number: u64, moving: &[(Ticks, u64, Id)]) -> Option<Lands> {
+        let item = &self.queue[&number];
+        let own = self.own_moment(item);
+        let can_move = |(_, other, id): &&(Ticks, u64, Id)| {
+            *other != number && !item.due && can_move(item.asked, *id)
+        };
+        let first = moving.iter().find(can_move).map(|(at, ..)| *at);
+        match first {
+            Some(first) if own.is_none_or(|own| own > first) => Some(Lands {
+                from: first,
+                to: None,
+            }),
+            _ => own.map(|own| Lands {
+                from: own,
+                to: Some(own),
+            }),
+        }
+    }
+
     /// `lands` has every older one. `None` if the song doesn't get there.
     fn when_it_lands(
         &self,
         number: u64,
+        own: Lands,
         after: &BTreeSet<u64>,
         can_be_late: bool,
         all: &ByRecord,
         lands: &BTreeMap<u64, Option<Lands>>,
     ) -> Option<Lands> {
         let item = &self.queue[&number];
-        let own = if item.due {
-            self.now().running
-        } else {
-            item.moment?
-        };
-        let mut from = own;
+        let mut from = own.from;
         for older in after {
             from = from.max((*lands.get(older)?)?.from);
         }
@@ -182,7 +215,7 @@ impl Stage {
         let latest = |needs: &BTreeSet<u64>| {
             let each = needs.iter().map(|n| (*lands.get(n)?)?.to);
             let each = each.collect::<Option<Vec<Ticks>>>()?;
-            each.into_iter().chain([own]).max()
+            each.into_iter().chain([own.to?]).max()
         };
         let to = (!is_unknown).then(|| latest(&needs)).flatten();
         Some(Lands { from, to })
