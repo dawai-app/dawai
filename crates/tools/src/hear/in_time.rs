@@ -385,6 +385,17 @@ mod tests {
         assert_eq!((nothing.over, nothing.still_sounds), (None, false));
     }
 
+    /// It creeps up by half a percent, which nobody hears.
+    #[test]
+    fn a_steady_tone_is_loudest_when_it_first_gets_there() {
+        let mut sound = tone(48_000);
+        for (at, sample) in sound.iter_mut().enumerate() {
+            *sample = sample.map(|x| x * (1.0 + at as f32 / 48_000.0 * 0.005));
+        }
+        let (shape, _) = shape(sound, 512);
+        assert!(shape.loudest < 0.011, "{shape:?}");
+    }
+
     #[test]
     fn neither_end_of_a_whole_note_is_faded() {
         for at in [0, 47_999] {

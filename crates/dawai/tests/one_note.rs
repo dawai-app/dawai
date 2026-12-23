@@ -1,6 +1,6 @@
 //! One note by itself through one track.
 use dawai::{Moves, OpenSong, RATE, What, test_song};
-use song::{By, Id, Kind, Step, Value, Who};
+use song::{By, Id, Kind, Part, Step, Value, Who};
 use stage::Ask;
 use time::Ticks;
 
@@ -97,8 +97,8 @@ fn nothing_else_in_the_song_is_in_it() {
     // Something written on both tracks, and the filter closed by automation.
     let clips = open.stage().song().records().of(Kind::Clip);
     let mut steps: Vec<Step> = clips.map(|(id, _)| Step::Remove(id)).skip(1).collect();
-    let id = |kind, n: u64| Id::new(kind, 900_000 + n);
-    let (curve, point) = (id(Kind::Curve, 0), id(Kind::Point, 1));
+    let (curve, point) =
+        open.make_steps(|song| (song.new_id(Kind::Curve), song.new_id(Kind::Point)));
     let fields: [(&str, Value); 2] = [
         ("node", node(&open, "filter").into()),
         ("setting", "cutoff".into()),
@@ -111,6 +111,24 @@ fn nothing_else_in_the_song_is_in_it() {
         ("then", "hold".into()),
     ];
     steps.push(Step::make(point, fields));
+    // And noise on the other track that sounds all the time, with no note.
+    let tune = track(&open, "Tune");
+    let mute = open.stage().song().records().own_node(tune, Part::Mute);
+    let (noise, cable) =
+        open.make_steps(|song| (song.new_id(Kind::Node), song.new_id(Kind::Cable)));
+    let fields: [(&str, Value); 4] = [
+        ("in", tune.into()),
+        ("is", "noise".into()),
+        ("name", "Noise".into()),
+        ("on", true.into()),
+    ];
+    steps.push(Step::make(noise, fields));
+    let fields: [(&str, Value); 3] = [
+        ("from", noise.into()),
+        ("to", mute.unwrap().into()),
+        ("into", "sound".into()),
+    ];
+    steps.push(Step::make(cable, fields));
     edit(&mut open, steps);
     let after = hears(&open, 36, 100);
     assert!(after.mix == before.mix && after.track == before.track);
