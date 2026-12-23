@@ -2,20 +2,18 @@
 //! which it needs and takes what has arrived. Everything here that's called from the song's thread is quick.
 //!
 //! It says of each one whether it's loading, loaded, missing, can't be read or doesn't fit in memory.
+use crate::memory::{BYTES_A_FRAME, Full, Memory};
 use song::{Kind, Records};
 use sound_files::{SoundFile, Unreadable};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::io::ErrorKind;
 use std::ops::ControlFlow;
 use std::path::PathBuf;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
-
-/// Left and right, 4 bytes each.
-const BYTES_A_FRAME: u64 = 8;
 
 /// From what a sample has in `file` to where that file is, or nothing if it isn't there. An error is a sentence on why the one
 /// that's there can't be used, such as that it isn't the recording the song had. It's asked on the reader's thread, so it can
@@ -30,12 +28,7 @@ pub enum State {
     Missing,
     /// With the reader's reason, a sentence for a person.
     CantBeRead(String),
-    /// In bytes: what it needs, with its slices, and what the others used of what there is.
-    DoesntFit {
-        needs: u64,
-        used: u64,
-        limit: u64,
-    },
+    DoesntFit(Full),
 }
 
 /// What it says after the name of a recording: `is missing`.
@@ -47,7 +40,7 @@ impl fmt::Display for State {
             State::Loaded => write!(f, "is loaded"),
             State::Missing => write!(f, "is missing"),
             State::CantBeRead(why) => write!(f, "can't be read: {why}"),
-            State::DoesntFit { needs, used, limit } => write!(
+            State::DoesntFit(Full { needs, used, limit }) => write!(
                 f,
                 "doesn't fit in memory: it needs {} MB, and the other recordings use {} of {} MB",
                 mb(needs),
@@ -71,63 +64,14 @@ pub struct Reader {
     ask: Sender<String>,
     read: Receiver<(String, Result<Arrived, State>)>,
     states: BTreeMap<String, State>,
-    memory: Arc<Mutex<Memory>>,
+    memory: Memory,
     stops: Arc<AtomicBool>,
 }
 
-/// What the recordings take, in bytes.
-struct Memory {
-    limit: u64,
-    /// Each that's loaded or being read, without its slices.
-    sounds: BTreeMap<String, u64>,
-    /// Each slice is a copy. This is what those of each file take, also of files that aren't loaded.
-    slices: BTreeMap<String, u64>,
-}
-
-impl Memory {
-    fn of_slices(&self, file: &str) -> u64 {
-        self.slices.get(file).copied().unwrap_or(0)
-    }
-
-    fn used(&self) -> u64 {
-        let each = self.sounds.iter();
-        let each = each.map(|(file, sound)| sound.saturating_add(self.of_slices(file)));
-        each.fold(0, u64::saturating_add)
-    }
-
-    /// Asked before a file is read, from its length.
-    fn take(&mut self, file: &str, frames: u64) -> Result<(), State> {
-        let sound = frames.saturating_mul(BYTES_A_FRAME);
-        let needs = sound.saturating_add(self.of_slices(file));
-        let (used, limit) = (self.used(), self.limit);
-        if used.saturating_add(needs) > limit {
-            return Err(State::DoesntFit { needs, used, limit });
-        }
-        self.sounds.insert(file.into(), sound);
-        Ok(())
-    }
-}
-
-/// Nothing in it is half done if a thread that had it is gone.
-fn lock(memory: &Mutex<Memory>) -> MutexGuard<'_, Memory> {
-    memory.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
 impl Reader {
-    /// `limit` is how many bytes all of them together can take. `wake` is called after each one, on the reader's thread, when
-    /// there's something for [`arrived`](Self::arrived).
-    pub fn start(
-        limit: u64,
-        find: Find,
-        wake: impl Fn() + Send + 'static,
-    ) -> Result<Reader, String> {
+    pub fn start(memory: Memory, find: Find) -> Result<Reader, String> {
         let (ask, asked) = channel::<String>();
         let (tell, read) = channel();
-        let memory = Arc::new(Mutex::new(Memory {
-            limit,
-            sounds: BTreeMap::new(),
-            slices: BTreeMap::new(),
-        }));
         let stops = Arc::new(AtomicBool::new(false));
         let (its_memory, its_stops) = (memory.clone(), stops.clone());
         let work = move || {
@@ -136,7 +80,6 @@ impl Reader {
                 if its_stops.load(Ordering::Relaxed) || tell.send((file, done)).is_err() {
                     return;
                 }
-                wake();
             }
         };
         let thread = thread::Builder::new().name("recordings".into());
@@ -154,50 +97,59 @@ impl Reader {
     /// Reads whatever this song needs that isn't here yet. For the song with all its edits, also those that haven't landed:
     /// they may be waiting for just that. Say it again whenever a sample or a slice has changed.
     ///
-    /// Nothing is refused for more slices of what's loaded already. But they count for what's read after that.
+    /// They're read in the order the song has them, and one that doesn't fit doesn't stop those after it.
     pub fn needs(&mut self, song: &Records) {
-        let slices = files(song);
+        let (files, slices) = files(song);
         // If one that couldn't be had is wanted again later, it's looked for again.
         self.states.retain(|file, state| {
-            slices.contains_key(file) || matches!(state, State::Loading | State::Loaded)
+            files.contains(file) || matches!(state, State::Loading | State::Loaded)
         });
-        let new: Vec<String> = slices
-            .keys()
-            .filter(|file| !self.states.contains_key(*file))
-            .cloned()
-            .collect();
-        lock(&self.memory).slices = slices;
-        for file in new {
+        self.memory.slices_take(slices);
+        for file in files {
+            if self.states.contains_key(&file) {
+                continue;
+            }
             // The thread only ends when this does.
             let _ = self.ask.send(file.clone());
             self.states.insert(file, State::Loading);
         }
     }
 
+    /// This one is here already, from elsewhere, such as a file that was just imported. So it isn't read again. Whoever has
+    /// it has taken room for it in the same [`Memory`].
+    pub fn is_here(&mut self, file: &str) {
+        self.states.insert(file.into(), State::Loaded);
+    }
+
     /// All that has been read since this was last asked.
     pub fn arrived(&mut self) -> Vec<Arrived> {
-        let mut all = vec![];
-        for (file, done) in self.read.try_iter() {
-            let state = match done {
-                Ok(arrived) => {
-                    all.push(arrived);
-                    State::Loaded
-                }
-                Err(state) => state,
-            };
-            self.states.insert(file, state);
+        let all: Vec<_> = self.read.try_iter().collect();
+        all.into_iter()
+            .filter_map(|one| self.is_done(one))
+            .collect()
+    }
+
+    fn is_done(&mut self, (file, done): (String, Result<Arrived, State>)) -> Option<Arrived> {
+        // It came from elsewhere while it was being looked for.
+        if self.states.get(&file) == Some(&State::Loaded) {
+            return None;
         }
-        all
+        let (state, arrived) = match done {
+            Ok(arrived) => (State::Loaded, Some(arrived)),
+            Err(state) => (state, None),
+        };
+        self.states.insert(file, state);
+        arrived
+    }
+
+    /// Whether there's something to look for in [`arrived`](Self::arrived), now or soon.
+    pub fn is_reading(&self) -> bool {
+        self.states.values().any(|state| *state == State::Loading)
     }
 
     /// Each recording by its file, as of the last [`arrived`](Self::arrived).
     pub fn states(&self) -> &BTreeMap<String, State> {
         &self.states
-    }
-
-    /// How many bytes they take now.
-    pub fn used(&self) -> u64 {
-        lock(&self.memory).used()
     }
 }
 
@@ -207,13 +159,17 @@ impl Drop for Reader {
     }
 }
 
-/// Every file that a sample of this song plays, and what the slices of it take.
-fn files(song: &Records) -> BTreeMap<String, u64> {
-    let mut all: BTreeMap<String, u64> = BTreeMap::new();
+/// Every file that a sample of this song plays, each once, in the song's order. And what the slices of each take, in bytes.
+fn files(song: &Records) -> (Vec<String>, BTreeMap<String, u64>) {
+    let (mut files, mut all) = (vec![], BTreeMap::<String, u64>::new());
+    let mut met = BTreeSet::new();
     for (id, sample) in song.of(Kind::Sample) {
         let Some(file) = sample.get("file").and_then(|file| file.text()) else {
             continue;
         };
+        if met.insert(file.to_string()) {
+            files.push(file.to_string());
+        }
         let whole = |name| {
             let value = sample.get(name).and_then(|value| value.whole());
             value.and_then(|n| u64::try_from(n).ok()).unwrap_or(0)
@@ -229,26 +185,29 @@ fn files(song: &Records) -> BTreeMap<String, u64> {
         let bytes = all.entry(file.to_string()).or_default();
         *bytes = bytes.saturating_add(frames.saturating_mul(BYTES_A_FRAME));
     }
-    all
+    (files, all)
 }
 
 fn read_one(
     file: &str,
     find: &Find,
-    memory: &Mutex<Memory>,
+    memory: &Memory,
     stops: &AtomicBool,
 ) -> Result<Arrived, State> {
     let path = find(file).map_err(State::CantBeRead)?;
     let path = path.ok_or(State::Missing)?;
     let found = SoundFile::open(&path).map_err(|why| cant(&why))?;
     let rate = found.rate;
-    lock(memory).take(file, found.frames)?;
+    let took = memory.take(file, found.frames);
+    let took = took.map_err(State::DoesntFit)?;
     let sound = found.read(|_| match stops.load(Ordering::Relaxed) {
         true => ControlFlow::Break(()),
         false => ControlFlow::Continue(()),
     });
     let sound = sound.map_err(|why| {
-        lock(memory).sounds.remove(file);
+        if took {
+            memory.give_back(file);
+        }
         cant(&why)
     })?;
     Ok(Arrived {

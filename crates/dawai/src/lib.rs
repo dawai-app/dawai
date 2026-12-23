@@ -3,7 +3,7 @@
 //! - [`OpenSong`] is the song, the sound of it, and everything that can be asked of them.
 //! - [`Render`] is all of it played from the start, on whichever thread.
 //! - [`Owner`] is the one thread that has it. Agents, the window, the clock and tests all ask through it, in turn.
-//! - [`recordings`] reads the recordings of a song, beside everything else.
+//! - [`recordings`] reads the recordings of a song, beside everything else, and [`memory`] counts what they take.
 //! - [`agents`] lets agents in, over MCP. What they can do is in the crate `tools`.
 //! - [`outside`] is how a test talks to a copy that's running, one line at a time.
 
@@ -15,6 +15,7 @@ mod first_song;
 pub mod folder;
 mod kept;
 pub mod launch;
+pub mod memory;
 mod open_song;
 pub mod outside;
 mod owner;
