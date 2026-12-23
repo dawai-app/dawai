@@ -72,7 +72,7 @@ Each try has a new helper. Try 3's first words are mine: #391 only says "a beat 
 |---|---|---|---|---|---|
 | 0, with helper-4 | 23 December 2026, from 10:26 UTC | f049f78, on builder-30/104-undo. **Not main.** A debug build by builder-30, packed as `files-f049f78` | 9865092. The packed `start` and `dawai-tools` are the same there | cb4dd38 | The first one |
 | 0-ask, with helper-5 | 23 December 2026, 10:37 to 10:38 UTC | f049f78, the same file as try 0 | The one that added this row | cb4dd38 | **The message no longer asks for `copy` or for a wait:** "When you've answered, end your turn." So the answer is the last thing it does. In try 0 the last answer never reached the person, and `copy` came right after it. **The person's first words are the last question of try 0,** because the owner may well ask that first, as botgod said. The rest of the message, the file and the instructions are the same |
-| 0-final, ready, not started | | 3740338, in main, the commit the owner gets. A debug build by reviewer-93, packed as `files-3740338` | The one that wrote this | 3740338. It has the new line that says to always tell the person what you found | **The build:** changes are heard while the music plays, because the owner's copy will have that. **The instructions:** they no longer say to press Play again, for the same reason. **The end of the message:** no `copy` and no wait, as in 0-ask. **The song plays,** so that the agent gets the replies about where a change lands. The person's words are the same. Four things change at once, so a difference between the two tries can't be put down to one of them |
+| 0-final, with helper-6 | 23 December 2026, 19:38 UTC | 3740338, in main, the commit the owner gets. A debug build by reviewer-93, packed as `files-3740338` | 301f77a | 3740338. It has the new line that says to always tell the person what you found | **The build:** changes are heard while the music plays, because the owner's copy will have that. **The instructions:** they no longer say to press Play again, for the same reason. **The end of the message:** no `copy` and no wait, as in 0-ask. **The song plays,** so that the agent gets the replies about where a change lands. The person's words are the same. Four things change at once, so a difference between the two tries can't be put down to one of them |
 
 ### Try 0, as it went
 
@@ -118,6 +118,21 @@ The last question goes to a new helper, as try 0-ask.
 - Values in some replies have an ordinary space before their unit.
 
 Neither helper wrote "Main". Their looks, made again here on f049f78, were at most 4,345 characters, and none was shortened. So I expect both tries would have gone the same way on main.
+
+### Try 0-final, as it went
+
+**It went right by the list above.** Played again here from its log on the same file: 4 calls, all with the same replies.
+
+| The person | The agent's calls | dawai's reply | What it told the person |
+|---|---|---|---|
+| make the bass darker | `tools`, a first `look`, a `look` at the bass, and one edit: `bass/filter.cutoff` to 80 Hz | "#201 lands at bar 15, in 0.67 s. Bass/Filter.cutoff is 80 Hz. It was 140 Hz. …" | "I've made the bass darker by lowering its filter cutoff from 140 Hz to 80 Hz. That should take the bright edge off each note and leave more of the low end. The notes, rhythm and level are the same. The change came in at bar 15, so you should be hearing it now. I can't hear it myself, so is that dark enough, or too much? The bass may also seem a little quieter with less of its top. If so, I can bring its level up slightly, or I can undo the change if you liked it better before." |
+| undo that | `undo` | "#202 lands at bar 16, in 0.57 s. undid #201 … Bass Cutoff: 80 Hz → 140 Hz" | "Done. The bass is back to how it was, with its filter cutoff at 140 Hz again. That came in at bar 16, and nothing else changed. If you'd still like it darker, was that too much, or the wrong kind of dark? I could try a smaller step, or leave the tone alone and soften just the bright "pluck" at the start of each note." |
+
+- **The song:** a different file after the edit, and after the undo the same file as before.
+- **When it's heard:** it named both bars rightly, and didn't say to press Play again. It said "came in" of a change that dawai said was about to land in 0.67 s. That's fair by the time it's read. **To watch:** the same words would be wrong for a change that waits longer, such as with `"when": "4 bars"`. It didn't use `when`.
+- **One log for both answers,** because the coordinator sent "undo that" before botgod had copied the first. Nothing was lost: the log has every call.
+- **Both answers reached the person,** with no `copy` and no wait in the message. That's now two tries out of two.
+- **Not shown:** how it sounds, and real time. The music waits while the agent thinks.
 
 ## Does the try count?
 
