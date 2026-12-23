@@ -15,7 +15,7 @@ For [dawai/SKILL.md](../dawai/SKILL.md), which is what ships. Each part goes in 
 > An empty track is silent. Add the track, something that makes sound, and its notes in one edit:
 >
 > ```json
-> {"me": "Juniper", "say": "a soft pad under the chorus",
+> {"me": "your name", "say": "a soft pad under the chorus",
 >  "steps": [{"add": "track", "name": "Pad"},
 >            {"add": "node", "is": "notes", "name": "voice", "to": "pad", "set": {"attack": "400 ms", "release": "900 ms"},
 >             "inside": [{"is": "saw", "name": "low", "set": {"tune": "-0.08 st", "level": "-18 dB"}},
@@ -40,7 +40,7 @@ For [dawai/SKILL.md](../dawai/SKILL.md), which is what ships. Each part goes in 
 > A sound that never changes gets tiring. A control can move a setting:
 >
 > ```json
-> {"me": "Juniper", "say": "the pad slowly opens and closes",
+> {"me": "your name", "say": "the pad slowly opens and closes",
 >  "steps": [{"add": "node", "is": "lfo", "name": "slow", "to": "pad", "set": {"cycle": "32 beats"}},
 >            {"connect": "pad/slow", "to": "pad/filter.cutoff", "by": "+9 st"}]}
 > ```
