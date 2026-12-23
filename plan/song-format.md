@@ -131,9 +131,17 @@ A change is a list of small facts: this field was X and is now Y, this record wa
 - The point before the stretch is a `hold`, so the value stays there until the first new point. At the very start there's no tick before, so no point goes in.
 - The last new point holds until the end of the stretch. A new point exactly at the end goes one tick before it, so a line can cross the whole stretch.
 - With no new points, the value from before the stretch holds through it. If there was no curve, nothing happens.
+- A point that would change nothing isn't put in: before the stretch if the value is held there already, and at its end if it's the last new value anyway.
+- **Only recording can let the last value go on.** Whoever asks for that gets it if the setting had no curve there before this group of edits, only the group has changed it since, no point comes after the stretch, and the history still goes back to the group's first edit. If not, the value from before comes back at the end, as always, and the answer says so. It's never refused: a recording mustn't be lost over this.
+- It can also take many values, and makes few points of them.
 - **With no curve before, the value outside is the stored one,** and the new curve now holds it there, so turning the knob later is hidden. In a clip, a new curve also covers the arrangement's for the whole clip: there, the value outside can change. Whoever asked is told.
 
 **A jump in a curve** is a `hold` point one tick before the new value, because two points can't share a time.
+
+- **A point put or moved onto another takes its place.** If whoever asks wants a jump, the one that was there goes one tick earlier and holds, and the new one goes on as that did. If there's a jump there already, it takes the place of the end it's nearer to along the setting's scale. At the very start there's no tick before, so it always takes its place.
+- **Both ends move along together** when one goes to another time. A new value is only for the one that's moved. If a jump comes to the very start, its earlier end goes.
+- If its later end is removed, the earlier one goes on as that did.
+- **A curve goes with its last point.** Whoever asked is told which settings got a curve or lost one, and what each follows now: the arrangement's curve, or the stored value.
 
 **A few points from many values,** for recording a knob and for Keep, is made here too. The list of nodes says each setting's scale: evenly, by times, or never, for what can only be set.
 

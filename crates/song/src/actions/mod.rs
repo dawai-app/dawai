@@ -4,11 +4,15 @@
 //!
 //! An action only knows ids. Its names come from whoever calls it, and [`Records::free_name`] finds ones.
 mod copy;
+mod curves;
 mod joining;
 mod outcome;
 mod swap;
 
 pub use copy::{CopyNode, CopyTrack};
+pub use curves::{
+    Automated, CurveOf, Ends, MovePoint, PutPoints, ReplaceStretch, Stretched, Unautomated,
+};
 pub use joining::{AddNode, Added, Place};
 pub use outcome::Outcome;
 pub use swap::{Cleared, Swap, SwapInstrument, Swapped};

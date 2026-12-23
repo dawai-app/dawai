@@ -1,6 +1,7 @@
 //! What a whole edit did, as data: the song before it against the song after it, never step by step.
-use super::Cleared;
+use super::curves::automation;
 use super::joining::Flow;
+use super::{Automated, Cleared, Unautomated};
 use crate::{Fact, Id, Kind, Part, Record, Records, Value, lookup};
 use std::collections::BTreeSet;
 
@@ -32,6 +33,10 @@ pub struct Outcome {
     /// What stayed with the first one when a track was copied: its players, and cables by which its controls or its
     /// sound move, trigger or feed something outside it.
     pub left_out: Vec<Id>,
+    /// Each curve for a setting that had none there before, and whether it covers the arrangement's. Not those of new nodes.
+    pub automated: Vec<Automated>,
+    /// Each setting that had a curve somewhere and has none there now, and what it follows instead.
+    pub unautomated: Vec<Unautomated>,
 }
 
 /// What an edit touched that an outcome asks about. So it takes as long as the edit is large, and not the song.
@@ -154,6 +159,7 @@ impl Outcome {
         };
         let mut go_nowhere = records.left_going_nowhere(facts);
         go_nowhere.retain(|id| !touched.made.contains(id));
+        let (automated, unautomated) = automation(records, facts);
         Outcome {
             made: touched.made.iter().copied().collect(),
             gone: touched.gone.iter().copied().collect(),
@@ -165,6 +171,8 @@ impl Outcome {
                 .filter(|id| is_unheard(records, *id))
                 .collect(),
             go_nowhere,
+            automated,
+            unautomated,
             ..Outcome::default()
         }
     }
