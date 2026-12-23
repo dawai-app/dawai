@@ -106,12 +106,12 @@ pub struct Curve {
     pub points: Arc<[Point]>,
     /// Curves that go round in one stretch of the song each, and are heard there instead of `points`. In order, and none
     /// starts before the last one has ended.
-    pub rounds: Vec<CurveRound>,
+    pub patterns: Vec<CurvePattern>,
 }
 
 /// A curve that goes round, as the notes of a [`Pattern`] do.
 #[derive(Clone, Debug)]
-pub struct CurveRound {
+pub struct CurvePattern {
     /// Where in the song it begins, and where it ends if it does.
     pub from: Ticks,
     pub to: Option<Ticks>,

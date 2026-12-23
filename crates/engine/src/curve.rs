@@ -1,6 +1,6 @@
 //! What a curve is at any place in the song, and where it may step. Those that go round are found from where the song is,
 //! as notes are, so they're never written out, however long they go on.
-use crate::plan::{Curve, CurveRound, Point, Then};
+use crate::plan::{Curve, CurvePattern, Point, Then};
 use kit::describe::{Moves, Setting};
 use time::Ticks;
 
@@ -9,7 +9,7 @@ mod tests;
 
 const NEVER: Ticks = Ticks(i64::MAX);
 
-impl CurveRound {
+impl CurvePattern {
     fn to_or_never(&self) -> Ticks {
         self.to.unwrap_or(NEVER)
     }
@@ -35,8 +35,8 @@ impl CurveRound {
 /// A curve's value at a place in ticks, once everything before `end` has been reached.
 pub(crate) fn value(of: &Setting, curve: &Curve, end: Ticks, place: f64) -> f32 {
     let last = Ticks(end.0 - 1);
-    let round = (curve.rounds).partition_point(|round| round.to_or_never() <= last);
-    match curve.rounds.get(round).filter(|round| round.from <= last) {
+    let round = (curve.patterns).partition_point(|round| round.to_or_never() <= last);
+    match curve.patterns.get(round).filter(|round| round.from <= last) {
         Some(round) => {
             let began = round.began(last);
             let end = Ticks(end.0 - began);
@@ -84,8 +84,8 @@ pub(crate) fn marks(curve: &Curve, (start, end): (Ticks, Ticks), mut take: impl 
     while from < end {
         let point = curve.points.get(first_from(&curve.points, from));
         let mut next = point.map_or(NEVER, |p| p.at);
-        let round = (curve.rounds).partition_point(|round| round.to_or_never() < from);
-        if let Some(round) = curve.rounds.get(round) {
+        let round = (curve.patterns).partition_point(|round| round.to_or_never() < from);
+        if let Some(round) = curve.patterns.get(round) {
             next = next.min(if round.from < from {
                 round.next_mark(from)
             } else {
@@ -103,12 +103,12 @@ pub(crate) fn marks(curve: &Curve, (start, end): (Ticks, Ticks), mut take: impl 
 pub(crate) fn check(setting: &Setting, curve: &Curve) -> Result<(), String> {
     let id = setting.id;
     check_points(setting, &curve.points)?;
-    for (i, round) in curve.rounds.iter().enumerate() {
+    for (i, round) in curve.patterns.iter().enumerate() {
         let wrong = |what: &str| Err(format!("{id} has a curve from tick {} on that {what}", round.from.0));
         if round.to.is_some_and(|to| to <= round.from) {
             return wrong("ends before it begins");
         }
-        let next = curve.rounds.get(i + 1);
+        let next = curve.patterns.get(i + 1);
         if next.is_some_and(|next| next.from < round.to_or_never()) {
             return wrong("goes on after the next one begins");
         }

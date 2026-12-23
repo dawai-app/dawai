@@ -63,7 +63,7 @@ mod wiring;
 
 pub use place::Start;
 pub use plan::{
-    Cable, CableId, Curve, CurveRound, Entry, EntryValue, Goes, NodeId, Note, NoteId, Pattern,
+    Cable, CableId, Curve, CurvePattern, Entry, EntryValue, Goes, NodeId, Note, NoteId, Pattern,
     Plan, Point, Set, Then, Track,
 };
 pub use player::{Player, render};

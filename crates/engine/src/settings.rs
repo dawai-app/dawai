@@ -140,8 +140,8 @@ impl Moving {
             _ if !self.movers.is_empty() => self.of.highest,
             Set::Still(x) => *x,
             Set::Curve(curve) => {
-                let rounds = curve.rounds.iter().flat_map(|round| round.points.iter());
-                let all = curve.points.iter().chain(rounds);
+                let patterns = curve.patterns.iter().flat_map(|round| round.points.iter());
+                let all = curve.points.iter().chain(patterns);
                 all.fold(self.of.lowest, |most, p| most.max(p.value))
             }
             Set::Sample(_) => 0.0,

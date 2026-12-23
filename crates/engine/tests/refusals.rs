@@ -87,7 +87,7 @@ fn settings_and_lists_are_checked() {
     }
     // Curves that go round: from where, to where, how long, how far in, and their points.
     type Rounds<'a> = &'a [(i64, i64, i64, i64, &'a [(i64, f32)])];
-    let rounds: [(Rounds, &str); 6] = [
+    let patterns: [(Rounds, &str); 6] = [
         (&[(0, 9, 9, 0, &[])], "empty curve"),
         (&[(0, 9, 9, 0, &[(0, 99.0)])], "cycle goes from"),
         (&[(9, 9, 9, 0, &[(0, 1.0)])], "from tick 9 on that ends before it begins"),
@@ -98,14 +98,14 @@ fn settings_and_lists_are_checked() {
             "goes on after the next one begins",
         ),
     ];
-    for (rounds, words) in rounds {
+    for (patterns, words) in patterns {
         let points = |points: &[_]| match line(points) {
             Set::Curve(curve) => curve.points,
             _ => unreachable!(),
         };
         let round = |&(from, to, round, into, all): &(i64, i64, i64, i64, &[(i64, f32)])| {
             let [from, to, round, into] = [from, to, round, into].map(time::Ticks);
-            CurveRound {
+            CurvePattern {
                 from,
                 to: Some(to),
                 round,
@@ -115,7 +115,7 @@ fn settings_and_lists_are_checked() {
         };
         let curve = Curve {
             points: points(&[(0, 1.0)]),
-            rounds: rounds.iter().map(round).collect(),
+            patterns: patterns.iter().map(round).collect(),
         };
         let said = refused(|w| {
             w.node("lfo", &[("cycle", Set::Curve(curve))]);

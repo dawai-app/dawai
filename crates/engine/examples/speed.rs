@@ -64,7 +64,7 @@ fn plan(tracks: u64) -> Plan {
         });
         let curve = Curve {
             points: points.collect(),
-            rounds: vec![],
+            patterns: vec![],
         };
         nodes[4].set = vec![("level", Set::Curve(curve))];
         all.push(Track {

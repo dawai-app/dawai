@@ -38,10 +38,10 @@ impl Dice {
 
     fn curve(&mut self) -> Curve {
         let points = self.points(60);
-        let (mut rounds, mut from) = (vec![], self.whole(-5, 20));
+        let (mut patterns, mut from) = (vec![], self.whole(-5, 20));
         for _ in 0..self.whole(0, 3) {
             let to = from + self.whole(1, 30);
-            rounds.push(CurveRound {
+            patterns.push(CurvePattern {
                 from: Ticks(from),
                 to: Some(Ticks(to)),
                 round: Ticks(self.whole(1, 12)),
@@ -50,17 +50,17 @@ impl Dice {
             });
             from = to + self.whole(0, 1) * self.whole(0, 9);
         }
-        if let Some(last) = rounds.last_mut().filter(|_| self.whole(0, 2) == 0) {
+        if let Some(last) = patterns.last_mut().filter(|_| self.whole(0, 2) == 0) {
             last.to = None;
         }
-        Curve { points, rounds }
+        Curve { points, patterns }
     }
 }
 
 /// What it is at a tick, by looking at every round and every point.
 fn slowly(curve: &Curve, at: i64) -> f32 {
-    let playing = |r: &&CurveRound| r.from.0 <= at && r.to.is_none_or(|to| at < to.0);
-    let (points, at) = match curve.rounds.iter().find(playing) {
+    let playing = |r: &&CurvePattern| r.from.0 <= at && r.to.is_none_or(|to| at < to.0);
+    let (points, at) = match curve.patterns.iter().find(playing) {
         Some(r) => (&r.points, (at - r.from.0 + r.into.0) % r.round.0),
         None => (&curve.points, at),
     };
@@ -106,7 +106,7 @@ fn a_very_long_one_costs_nothing_to_find() {
         .into();
     let curve = Curve {
         points: points.clone(),
-        rounds: vec![CurveRound {
+        patterns: vec![CurvePattern {
             from: Ticks(0),
             to: None,
             round: Ticks(2),

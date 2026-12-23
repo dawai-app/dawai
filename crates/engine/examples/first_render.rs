@@ -256,7 +256,7 @@ fn holds(points: impl Iterator<Item = (i64, f32)>) -> Set {
         .collect();
     Set::Curve(Curve {
         points,
-        rounds: vec![],
+        patterns: vec![],
     })
 }
 
@@ -280,7 +280,7 @@ fn line(points: &[(i64, f32)]) -> Set {
     });
     Set::Curve(Curve {
         points: points.collect(),
-        rounds: vec![],
+        patterns: vec![],
     })
 }
 

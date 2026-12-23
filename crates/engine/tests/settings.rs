@@ -536,7 +536,7 @@ fn round_and_round(points: &[(i64, f32)], then: Then, to: Option<i64>, into: i64
     else {
         unreachable!()
     };
-    around.rounds = vec![CurveRound {
+    around.patterns = vec![CurvePattern {
         from: Ticks(1_920),
         to: to.map(Ticks),
         round: Ticks(960),
@@ -555,7 +555,7 @@ fn written_out(points: &[(i64, f32, Then)]) -> Set {
     };
     Set::Curve(Curve {
         points: points.iter().map(point).collect(),
-        rounds: vec![],
+        patterns: vec![],
     })
 }
 
