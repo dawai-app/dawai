@@ -25,7 +25,10 @@ const RATE: f64 = 48_000.0;
 type Counts = BTreeMap<String, u64>;
 
 const MISSED: &str = "a person's could have landed with a few others";
-/// Sessions that once found a fault the others hadn't.
+/// Sessions that once found a fault the others hadn't. A new rule in `song`, or a new random edit, changes what a seed gives, so
+/// they can stop trying what they're here for, and nobody is told. That happened to 4197, 8287, 16220 and 33214 with #425
+/// (#469). What a session found needs a small test of its own: for those it's in moments.rs. 33214 found a mistake in the
+/// test here, so there's nothing for it.
 const FOUND: [u64; 12] = [
     1_266, 1_520, 4_197, 7_160, 8_287, 8_514, 16_220, 17_631, 25_872, 33_214, 100_142, 102_808,
 ];
