@@ -4,6 +4,8 @@ What's new in dawai, newest first.
 
 ## 2026-12-23
 
+- For building dawai: the shared rules for sound parts now test gates properly, so a gate that holds or stays quiet is caught. ([#216](https://github.com/dawai-app/dawai/pull/216))
+- For building dawai: the seven nodes every track needs are in place, including the Notes box, checked by tests and a real tone run. ([#215](https://github.com/dawai-app/dawai/pull/215))
 - For building dawai: a check now fails if a change to a node would quietly change songs already saved. ([#214](https://github.com/dawai-app/dawai/pull/214))
 - For building dawai: when a check fails, it now names the tests that failed, so the cause is easier to find. ([#208](https://github.com/dawai-app/dawai/pull/208))
 - For building dawai: the song itself is in place, with its changes, undo and a record of who changed what, tested on random sessions. ([#202](https://github.com/dawai-app/dawai/pull/202))

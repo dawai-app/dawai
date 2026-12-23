@@ -195,6 +195,17 @@ test_node!(late: {
     }
 });
 
+test_node!(late_with_a_trace: {
+    id: "late_with_a_trace", name: "Trace", about: "Is late, but for a trace of its sound.", takes: [sound], gives: Sound, settings: {}
+} |me, set, io| {
+    for x in &mut io.sound {
+        let dry = *x;
+        std::mem::swap(&mut me.line[me.at], x);
+        me.at = (me.at + 1) % me.line.len();
+        *x = Stereo { left: x.left + dry.left * 0.001, right: x.right + dry.right * 0.001 };
+    }
+});
+
 test_node!(haunted: {
     id: "haunted", name: "Haunted", about: "Remembers the last note.", takes: [notes], gives: Sound, settings: {}
 } |me, set, io| {
@@ -205,6 +216,15 @@ test_node!(haunted: {
 test_node!(crowd: {
     id: "crowd", name: "Crowd", about: "Uses the first note for all.", takes: [notes], gives: Sound, settings: {}
 } |me, set, io| { io.sound = [Stereo::both(io.note.held.pick(0.5, 0.0) * io.note.held.0[0] as u8 as f32); BLOCK]; });
+
+// Caught only if another note is loud while the one that's heard is quiet.
+test_node!(one_gate: {
+    id: "one_gate", name: "One gate", about: "Any loud note lets every note through.", takes: [sound, notes], gives: Sound, settings: {}
+} |me, set, io| {
+    for x in &mut io.sound {
+        *x = *x * if x.loudest().above(0.02).any() { 1.0 } else { 0.0 };
+    }
+});
 
 test_node!(lonely: {
     id: "lonely", name: "Lonely", about: "Counts its voices.", takes: [], gives: Sound, settings: {}
@@ -260,6 +280,16 @@ fn other_ways_to_break_a_rule_are_noticed_too() {
             "`holds_nodes` is only for the Notes box",
         ),
         ("one_note_never_changes_another", "ends_all", "when it ends"),
+        (
+            "it_is_as_late_as_it_says",
+            "late_with_a_trace",
+            "1.00 ms late, and `delays` says 0 ms",
+        ),
+        (
+            "one_note_never_changes_another",
+            "one_gate",
+            "how another sounds",
+        ),
         (
             "a_reused_voice_is_like_a_new_one",
             "over_already",
