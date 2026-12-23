@@ -11,9 +11,21 @@ export interface Run { notes: Note[]; from: number; until: number; every: number
 /** Where the first time through starts, which can be before the run does. Its edges cut what comes too early. */
 const start = (r: Run) => r.from - (r.into ?? 0);
 
-/** What to draw. `edge`: pixels left empty at both ends of each run. Keep `runs` the same array until something in it
+const cut = new WeakMap<Note[], { every: number; notes: Note[] }>();
+/** The notes of a loop that long, as they're heard: each ends where the loop does, and none starts after it. It's the same
+ *  list until the notes or the loop change. */
+export function heard(notes: Note[], every: number) {
+  const was = cut.get(notes);
+  if (was?.every === every) return was.notes;
+  const fits = notes.every((n) => n.at + n.long <= every);
+  const now = fits ? notes : notes.filter((n) => n.at < every).map((n) => (n.at + n.long <= every ? n : { ...n, long: every - n.at }));
+  cut.set(notes, { every, notes: now });
+  return now;
+}
+
+/** What to draw. `tallest`: how high a note gets at most, in pixels, 12 without it. `edge`: pixels left empty at both ends of each run. Keep `runs` the same array until something in it
  *  changes: that's how it's known. */
-export interface Notes { runs: readonly Run[]; area: Area; view: readonly [number, number]; edge: number; note: string; lit?: { run: number; note: string } }
+export interface Notes { runs: readonly Run[]; area: Area; view: readonly [number, number]; edge: number; tallest?: number; note: string; lit?: { run: number; note: string } }
 
 const FEW = 4000; // in one frame: up to here drawNotes is quick enough, and the GPU is never started
 const EACH = 8, ACROSS = 1024; // numbers for each note, and how many notes are in a row of the texture they're kept in
@@ -28,6 +40,7 @@ uniform vec3 size; // of the whole canvas, and where this picture starts in it
 uniform float dot; // one CSS pixel
 uniform float wide; // this picture
 uniform float edge;
+uniform float tallest;
 uniform vec4 rest, lit;
 flat out vec4 box, ink;
 flat out vec2 ends;
@@ -38,7 +51,7 @@ void main() {
   vec4 a = texelFetch(notes, where, 0); // starts, lasts, how far down its middle is (0 to 1), how many rows
   vec4 b = texelFetch(notes, where + ivec2(1, 0), 0); // loudness, its run's start and end, which run
   float x = area.x + (a.x - view.x) * view.y, y = area.y + a.z * area.w;
-  float tall = max(2. * dot, min(area.w / a.w * .8, 12. * dot));
+  float tall = max(2. * dot, min(area.w / a.w * .8, tallest));
   box = vec4(x, y - tall / 2., x + max(2. * dot, a.y * view.y - dot), y + tall / 2.);
   ends = vec2(max(0., area.x + (b.y - view.x) * view.y) + edge, min(wide, area.x + (b.z - view.x) * view.y) - edge);
   ink = vec4(b.w == lit.w ? lit.rgb : rest.rgb, 1.) * (.6 + .4 * b.x);
@@ -99,7 +112,7 @@ function count(runs: readonly Run[]) {
   let n = counts.get(runs);
   if (n === undefined) {
     n = 0;
-    for (const r of runs) for (let loop = start(r); loop < r.until; loop += r.every) n += r.notes.length;
+    for (const r of runs) for (let loop = start(r); loop < r.until; loop += r.every) n += heard(r.notes, r.every).length;
     counts.set(runs, n);
   }
   return n;
@@ -112,7 +125,7 @@ function send({ gl, kept }: Gpu, runs: readonly Run[]) {
   const all = new Float32Array(Math.ceil(count(runs) / ACROSS) * ACROSS * EACH);
   let n = 0;
   runs.forEach((r, run) => {
-    const { notes, from, until, every, pitches: [low, high] } = r;
+    const { from, until, every, pitches: [low, high] } = r, notes = heard(r.notes, every);
     const rows = high - low + 1;
     for (let loop = start(r); loop < until; loop += every) {
       for (const k of notes) {
@@ -192,7 +205,7 @@ function drawSome(on: Gpu, some: Job[], tall: number): Drawn {
   gl.scissor(0, 0, canvas.width, canvas.height);
   gl.clear(gl.COLOR_BUFFER_BIT);
   let top = 0;
-  const tops = some.map(({ canvas: mine, notes: { runs, area, view: [from, to], edge, note, lit } }) => {
+  const tops = some.map(({ canvas: mine, notes: { runs, area, view: [from, to], edge, tallest = 12, note, lit } }) => {
     const d = devicePixelRatio || 1, { texture, count } = send(on, runs);
     gl.bindTexture(gl.TEXTURE_2D, texture);
     gl.scissor(0, canvas.height - top - mine.height, mine.width, mine.height);
@@ -202,6 +215,7 @@ function drawSome(on: Gpu, some: Job[], tall: number): Drawn {
     gl.uniform1f(at("dot"), d);
     gl.uniform1f(at("wide"), mine.width);
     gl.uniform1f(at("edge"), edge * d);
+    gl.uniform1f(at("tallest"), tallest * d);
     gl.uniform4f(at("rest"), ...rgb(note), 0);
     gl.uniform4f(at("lit"), ...rgb(lit?.note ?? note), lit?.run ?? -1);
     gl.drawArrays(gl.TRIANGLES, 0, count * 6);
@@ -211,7 +225,7 @@ function drawSome(on: Gpu, some: Job[], tall: number): Drawn {
   return { all: canvas.transferToImageBitmap(), tops }; // taken once: a canvas on the GPU is copied each time another one draws it
 }
 
-function oneByOne(c: CanvasRenderingContext2D, { runs, area, view: [from, to], edge, note, lit }: Notes) {
+function oneByOne(c: CanvasRenderingContext2D, { runs, area, view: [from, to], edge, tallest, note, lit }: Notes) {
   const beat = area.w / (to - from);
   runs.forEach((r, i) => {
     const l = Math.max(0, area.x + (r.from - from) * beat) + edge, right = Math.min(area.x + area.w, area.x + (r.until - from) * beat) - edge;
@@ -220,9 +234,8 @@ function oneByOne(c: CanvasRenderingContext2D, { runs, area, view: [from, to], e
     c.beginPath();
     c.roundRect(l, area.y - 9, right - l, area.h + 18, 3); // as the clip itself: a plain rectangle's edges get rounded to whole dots
     c.clip();
-    for (let loop = start(r); loop < Math.min(r.until, to); loop += r.every) {
-      if (loop + r.every > from) drawNotes(c, r.notes, area, [from - loop, to - loop], r.pitches, { fill: "", text: "", note: i === lit?.run ? lit.note : note });
-    }
+    const notes = heard(r.notes, r.every), first = start(r) + Math.max(0, Math.floor((from - start(r)) / r.every)) * r.every;
+    for (let loop = first; loop < Math.min(r.until, to); loop += r.every) drawNotes(c, notes, area, [from - loop, to - loop], r.pitches, { fill: "", text: "", note: i === lit?.run ? lit.note : note }, tallest);
     c.restore();
   });
 }

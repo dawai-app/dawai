@@ -3,7 +3,7 @@
 import type { Message, Meter, Note, Person } from "../look/index.ts";
 import type { TimeMap } from "../time/map.ts";
 
-export interface Clip { name: string; beats: number; notes: Note[]; problem?: string; loading?: boolean; note?: string; bar?: { length: number; beat: number } } // `bar`: 4/4 without it
+export interface Clip { name: string; beats: number; notes: Note[]; problem?: string; loading?: boolean; note?: string; bar?: { length: number; beat: number } } // `bar`: the song's first signature without it
 /** A clip on the timeline, in beats. `into`: how far into its loop it starts, less than one loop. `waiting`: it isn't there
  *  yet, because someone's change that adds it hasn't landed. */
 export interface Placed { clip: Clip; from: number; beats: number; into?: number; waiting?: boolean }
@@ -16,6 +16,7 @@ export interface Track {
   name: string;
   colour: number;
   rows?: string[]; // a drum track's row names, top first. Without them it's a piano roll
+  noNotes?: boolean; // nothing in its sound plays notes. One that failed or is still loading counts as playing them
   clips: (Clip | undefined)[]; // the grid, top first
   placed: Placed[]; // the timeline
   launched?: number | "stopped"; // instead of the timeline, until "Back to the song"
