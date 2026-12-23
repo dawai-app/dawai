@@ -138,6 +138,7 @@ fn a_change_says_who_made_it_and_at_which_bar() {
     let call = Call {
         by: &me,
         name: "Juniper",
+        is_new: true,
         fields: &fields,
         here: &[],
         dawai: &mut dawai,

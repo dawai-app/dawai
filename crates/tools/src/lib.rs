@@ -6,12 +6,14 @@
 //! - `mcp` reads and writes the messages of the Model Context Protocol.
 //! - `words` has what agents are told, from tools.json, and refuses fields that aren't there.
 //! - [`Agents`] knows who's asking.
+//! - `bell` wakes a `look` that waits for something to change.
 //! - A tool then does it, on the thread that has the song. Each has a file of its own.
 //!
 //! **To add a tool:** its words and fields in tools.json, a function that takes a [`Call`], and a line in `TOOLS`.
 
 mod about;
 mod agents;
+mod bell;
 mod door;
 mod edit;
 mod find;
@@ -32,6 +34,7 @@ mod undo;
 mod words;
 
 pub use agents::{Agents, Someone};
+pub use bell::Bell;
 pub use door::{Door, Within, open};
 pub use edit::edit;
 pub use find::find;
@@ -67,7 +70,7 @@ pub trait Dawai {
     ) -> Result<Option<stage::Asked>, stage::Refused>;
     /// Undoes a change, as the stage does. What it lands is heard like any other.
     fn undo(&mut self, number: u64, ask: stage::Ask) -> Result<stage::Asked, stage::Refused>;
-    /// Hands over what an agent has seen of this song. `None` if it never looked at it before.
+    /// Hands over what an agent has seen of this song. `None` if it hasn't looked at it since dawai was started.
     fn take_seen(&mut self, who: &Who) -> Option<Seen>;
     /// And back, once a tool is done with it.
     fn keep_seen(&mut self, who: &Who, seen: Seen);
@@ -86,6 +89,8 @@ pub struct Call<'a> {
     /// The agent that's asking. Its changes are by this.
     pub by: &'a Who,
     pub name: &'a str,
+    /// Whether it has only just got its name, so there's nothing it could have seen before.
+    pub is_new: bool,
     /// What it passed, without `me`. The fields are ones tools.json has, and of the right type.
     pub fields: &'a Map<String, Value>,
     /// Every agent that called in the last ten minutes, by name.

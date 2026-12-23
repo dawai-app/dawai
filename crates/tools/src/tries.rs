@@ -78,6 +78,7 @@ impl Pretend {
         let mut call = Call {
             by: &who(name),
             name,
+            is_new: true,
             fields: &fields,
             here: &[],
             dawai: self,
