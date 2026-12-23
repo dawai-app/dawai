@@ -24,7 +24,7 @@ pub(crate) const TRACK: TrackNodes = TrackNodes {
 pub fn nodes() -> Arc<Nodes> {
     let all = describe::nodes().into_iter().map(info).collect();
     let nodes = Nodes::new(all).with_track(TRACK);
-    Arc::new(nodes.with_final_mix("limiter", "Limiter"))
+    Arc::new(nodes.with_final_mix("limiter", "Limiter", "push"))
 }
 
 fn info(def: &'static Def) -> NodeInfo {

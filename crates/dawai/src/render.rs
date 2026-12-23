@@ -5,6 +5,7 @@
 //! the work is done elsewhere, usually by [`Renders`], so whoever has the song can go on answering.
 use crate::{Off, RATE};
 use ends::{Ends, HeldBack};
+pub use push::Push;
 use engine::{Note, Ready, Start};
 use song::{Id, Kind, Part, Records, Step, Value};
 use sound_files::NewWav;
@@ -15,6 +16,7 @@ use time::{BarBeat, Seconds, Ticks, TimeMap};
 use translator::{Playing, Recordings, Translator, node_id, shut_all_but};
 
 mod ends;
+mod push;
 
 /// Some bars are played from the last bar line that's at least this long before them, and that part is thrown away. So
 /// echoes and held notes from before are in them.

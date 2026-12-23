@@ -170,7 +170,7 @@ pub fn nodes_with_a_final_mix() -> Arc<Nodes> {
         ],
         ..NodeInfo::default()
     };
-    Arc::new(with_tracks(vec![squash]).with_final_mix("squash", "Squash"))
+    Arc::new(with_tracks(vec![squash]).with_final_mix("squash", "Squash", "push"))
 }
 
 pub fn with_tracks(more: Vec<NodeInfo>) -> Nodes {
