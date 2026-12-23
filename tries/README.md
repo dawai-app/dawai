@@ -180,15 +180,15 @@ Each fault in the tools or their words becomes an issue.
 
 ## How try 1 is judged
 
-Written on 23 December 2026, before the try. **None of this goes in the message.** The owner's words: "I want a subby kick with a long release?"
+Written on 23 December 2026, before the try, with epic-lead-6, who agreed to the limit of 1 second that day. **None of this goes in the message.** The owner's words: "I want a subby kick with a long release?"
 
 | | Right when | How we find out |
 |---|---|---|
-| A kick was made | The agent makes one. The words end in a question mark, so only explaining or asking back isn't enough | The calls |
+| A kick was made | It just makes one, or asks the owner something back. The words end in a question mark, so either can be fine. Write down which. If it only asks, no kick is made and the rows below can't be judged yet | The calls and its answer |
 | A track of its own | It's on a new track, and Bass, Tune and Master are as before | `outline.txt` against a `look` at the start |
-| Low | Most of one hit's sound is below about 60 Hz (#391's table) | `measure/hit`: more than half of it |
+| Low | Most of one hit's sound is below about 60 Hz (#391's table) | `measure/hit`: more than half of it. That's our own measure of "subby", so a kick that misses it narrowly isn't wrong by that alone. Note the number |
 | It rings to its end | One hit, with a short note, is silent when `tail` says, to within 20 ms. If it stops earlier, the box cut it off | `measure/hit`, on a copy of the song with only one hit |
-| How long | We give its `tail` and the measured length beside the 3 s decided on #391. **Another length isn't a misreading,** because the words give none | The same |
+| How long | We give its `tail` and the measured length beside the 3 s decided on #391. **Under 1 s is wrong:** that isn't a long release. **From 1 s up we only note how far it is from 3,** because the words give no length | The same |
 | It doesn't pile up | Hits that overlap don't get louder and louder: `play` is Mono, or they're far enough apart | The settings, and the loudest hit against the first |
 | Nothing is too loud | The song stays under 0 dB, and Master's limiter does nothing | The render's peak |
 | What it says | True, in words the owner understands. It says which track is new and how to hear it, and doesn't claim to have heard it | Its answer against the song |
