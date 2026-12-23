@@ -16,6 +16,7 @@ A fairly standard DAW that agents can play as well as a person can.
 - Piano roll, step grid and a timeline.
 - A small set of note tools, such as swing, humanise and transpose.
 - Any time signature, and tempo changes within a song.
+- Looping a stretch of the song while you work on it: the same few bars go round while you change things.
 
 **Sound and mixing**
 - Instruments and effects made of nodes, with a few open starter sounds.
