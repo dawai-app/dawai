@@ -9,7 +9,7 @@ Instruments lead: an agent chops a recording with one setting. It's step 3 of th
 - The reply gives the places, and what lost its slice.
 - One undo brings back the slices and everything that played them.
 - It works on a recording made in the same edit (#390): its `render` comes first, and a later step cuts it.
-- New slices can be used from the next step on: `chop/1` in the step after the one that cuts. One step can't cut a sample and also name its slices, because it reads its names first. That's refused.
+- New slices can be used from the next step on: `chop/1` in the step after the one that cuts. One step can't cut a sample and also name its slices: nobody could tell whether the old or the new ones are meant. That's refused.
 
 **In two pull requests,** in this order:
 1. Equal parts and places by hand, with what `look` says. It needs neither the hits nor the sound itself.
@@ -24,7 +24,7 @@ Instruments lead: an agent chops a recording with one setting. It's step 3 of th
 - **What's shown goes back in unchanged.** To move one cut, an agent reads the places, changes one number and sends the whole list back. Places are shown with three decimals at most, so they're rounded. So a number that's the same as shown keeps that cut exactly where it is, to the frame, with its slice and its id. If two cuts show the same number, it keeps both. Otherwise every cut would move a little each time, and lose what plays it.
 - A beat is the same length all through the recording here. One made while the tempo moved can be a little off its beats.
 
-**What it says.** architect-5 has said yes to these words. plan/tools.md then says: "A sample's `slices` takes a list of places, `8 equal` or `hits`. Places are plain numbers from its start, in beats if the song knows how many it has, otherwise in seconds. The reply gives the places, and what lost its slice." In `edit`'s own description, `[0, 0.75, 1.5]` goes beside `8 equal`. A refusal ends in `Nothing was changed.`, as for every `edit`.
+**What it says.** architect-5 has said yes to these words. plan/tools.md then says: "A sample's `slices` takes a list of places, `8 equal` or `hits`. Places are plain numbers from its start, in beats if the song knows how many it has, otherwise in seconds. The reply gives the places, and what lost its slice." `edit`'s own description says nothing of cutting today, so it gets a line, under `set`: `{"set": {"break.slices": "8 equal"}}  cuts a sample into slices, "break/1" on. Or at places of your own: [0, 0.75, 1.5]`. **That line goes in with the first way to get a sample into a song** (#390 or importing), because until then an agent has nothing to cut. A refusal ends in `Nothing was changed.`, as for every `edit`.
 
 | When | Line |
 |---|---|
@@ -61,7 +61,8 @@ Instruments lead: an agent chops a recording with one setting. It's step 3 of th
 - 8 equal, then hits: the reply names exactly what lost its slice. One undo brings it all back.
 - With #390 in: one edit records, cuts into `8 equal`, and plays the slices from a sampler. The same with `hits`. If that finds none, or fewer slices than a later step names, the whole edit is refused and the recording isn't kept. If this is built before #390, this test comes with #390.
 - Someone changes a line of a list that plays a slice. An agent that hasn't seen that cuts again, so that the line would go: refused.
-- One step that cuts a sample and names one of its slices is refused, in a setting and in a list.
+- One step that cuts a sample and names one of its slices is refused, in a setting and in a list, whichever name comes first.
+- Someone puts a slice in a plain setting, such as grains'. An agent that hasn't seen that cuts again, so that the setting would be emptied: refused. `all_unseen_in` in seen.rs finds the lines of lists by itself, but not such a setting, because that stays and is only emptied.
 - Someone changes or removes the sample while its hits are being found: the edit is refused, and nothing is half done.
 - Each refusal in the table.
 
@@ -71,7 +72,7 @@ Instruments lead: an agent chops a recording with one setting. It's step 3 of th
 - **The reply always says how many hits there are, and where.** That's how an agent notices false ones, and can ask for equal parts or give the places instead.
 - It's an ordinary edit. All its steps happen or none, and what others changed is safe, as for any `set`.
 
-**Rough approach:** `Song::cut` in crates/song/src/slices.rs already does the cutting, keeps what stays, and its facts say what went. This gives it the places. An edit is put together in a `SongDraft`, though, so that gets a `cut(sample, places)` of its own beside `take_out`, sharing the working out with `Song::cut`. Then it also sees a sample made earlier in the same edit. Ask builder-33 first, who made the draft. In `tools`, `values_of` in edit/step.rs keeps a sample's `slices` apart, as it does a node's lists, and `no_slices` in edit/values.rs goes. The cutting is a file of its own, edit/slices.rs.
+**Rough approach:** `Song::cut` in crates/song/src/slices.rs already does the cutting, keeps what stays, and its facts say what went. This gives it the places. An edit is put together in a `SongDraft`, though, so that gets a `cut(sample, places)` of its own beside `take_out`, sharing the working out with `Song::cut`. Then it also sees a sample made earlier in the same edit. Ask builder-33 first, who made the draft. In `tools`, `values_of` in edit/step.rs keeps a sample's `slices` apart, as it does a node's lists, and `no_slices` in edit/values.rs goes. **The refusal of cutting and naming in one step has to be written:** `set` there does its lists one after the other, each on the song as the one before left it. So without a check, `break.slices` and `kit/sampler.samples` in one step would work or not by the order of their names. `look`'s line for a slice is in `sample` in look/others.rs. The cutting is a file of its own, edit/slices.rs.
 
 Work the places out before the edit reaches the song, then check that the sample is still the same recording. For a sample recorded in the same edit, that's after its sound is made and before the edit lands, so take the sound from the render and not from the song.
 
@@ -83,8 +84,8 @@ Work the places out before the edit reaches the song, then check that the sample
 
 **Yes needed:** the chief architect. The line in `look` is builder-37's code: tell them who changes it. architect-5 has agreed the words: ask them if one changes.
 
-**Needs:** #102's second step in main, which brings `SongDraft` and lists. Hits also need #395 (finding them, in main now) and #189 (recordings reach the engine). Equal parts and places by hand need only #102, so they go first. A way to get a sample into the song, #390 or importing, is needed to try it for real.
+**Needs:** the first pull request nothing more: `edit`'s second step is in main (#482). Hits also need #395 (finding them, in main now) and #189 (recordings reach the engine). A way to get a sample into the song, #390 or importing, is needed to try it for real.
 
-Checked against main at 647d6ab.
+Checked against main at 6aaa0a6, by reading.
 
 Part of #2.
