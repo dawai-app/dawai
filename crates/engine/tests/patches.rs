@@ -57,6 +57,28 @@ fn in_mono_and_legato_a_note_of_the_new_patch_ends_the_old_one() {
 }
 
 #[test]
+fn a_hit_in_the_new_patch_chokes_the_old_one() {
+    let notes = [note(0, 2_000, 46, 100), note(500, 1_000, 42, 100)];
+    let build = |more| {
+        let mut plan = build(&[], &notes, more);
+        for (id, key) in [(1, 46.0), (2, 42.0)] {
+            let values = vec![
+                EntryValue::Text("Hat".into()),
+                EntryValue::Number(key),
+                EntryValue::Number(3.0),
+            ];
+            plan.tracks[0].nodes[0].list.push(Entry { id, values });
+        }
+        plan
+    };
+    let asks = [change(9_000, build(1), When::At(10_000))];
+    let heard = play_on(build(0), START, &asks, 20_000);
+    assert_eq!(heard[12_000][1], 1.0);
+    // Only the closed one is left, 400 samples old.
+    assert_eq!(heard[12_900], [401.0, 1.0]);
+}
+
+#[test]
 fn four_old_patches_ring_and_then_the_oldest_fades() {
     // A new note after every change, all held to the end.
     let notes: Vec<_> = (0..7)
