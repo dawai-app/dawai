@@ -142,7 +142,7 @@ Two planted faults, both of the kind nobody would notice: the folder is asked ab
 - **A Mac can ask the person first** before an app may read in some folders, such as Downloads. dawai then waits, and so does whoever else waits for slow work. The agent gets its answer after 50 seconds at the latest. Which folders that is about depends on what the owner says. The Tester tries it then.
 - The memory of a recording that's taken out of the song isn't given back until #487's third part, or until dawai is opened again.
 
-**Not here:** dropping a file into the window (a ticket of its own, with a designer), another recording in place of one that's there, picking a missing one again, `acid` (#485), and guessing a note from the sound.
+**Not here:** dropping a file into the window (a ticket of its own, with a designer; for a short sound its Notes box gets `attack` at 0.1 ms and `until` at The end, or a drum loses its edge), another recording in place of one that's there, picking a missing one again, `acid` (#485), and guessing a note from the sound.
 
 **How it goes in:** two pull requests, or one if they're ready together. First piece 1 with the note. Then 2 and 3 together, so the step is never there without the function that guards it.
 

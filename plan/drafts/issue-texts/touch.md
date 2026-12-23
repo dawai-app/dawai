@@ -31,7 +31,7 @@ It needs no `State` of its own and no `clear`: see multiply.rs. Glides are alrea
 - **The own lines of three nodes change here too,** so that agents find them by the words they search with. That's a commit of its own, and nothing else in those files changes:
   - `compressor.rs`: "Squashes a sound: turns it down when it, or its trigger, gets loud. With another track as its trigger, that's pumping."
   - `stutter.rs`: "While it's held, repeats the last slice of sound in time with the song, like a glitch."
-  - `sampler.rs`: "Plays recordings, whole or chopped into slices, at the pitch of the note." The same words stand in `crates/link/messages/dawai-nodes.json`, which a test compares
+  - `sampler.rs`, two: its own line, "Plays recordings, whole or chopped into slices, at the pitch of the note." And the help of `sample`: "The recording. One that begins with a hit keeps its edge if the Notes box's attack is at its shortest." Both of the sampler's also stand in `crates/link/messages/dawai-nodes.json`, which a test compares
 - List every id, unit, range and starting value in the pull request. Once the owner has a copy of dawai with this in it, they can never change.
 
 **Checks**
