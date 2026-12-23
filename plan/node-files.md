@@ -316,7 +316,7 @@ The rest is in `crates/kit/src/wide.rs`.
 - a control that moves by itself has a `depth`
 - with three entries in its list, each one matters
 - it has the same pitch, length and level at 96,000 samples a second as at 48,000
-- turning a number setting, or a tempo that glides or steps by 30, makes no click. A low tone goes in, and in no 2 ms may there be much more above 5,000 Hz than with nothing moving. What's 60 dB under the tone doesn't count. Choices and switches aren't tried.
+- turning or dragging a number setting, or a tempo that glides or steps by 30, makes no click. A low tone goes in, and in no 2 ms may there be much more above 5,000 Hz than with nothing moving. What's 60 dB under the tone doesn't count. It can't notice a click in something bright, such as a saw, unless it's louder than the saw's own highs, or a control that jumps. Choices and switches aren't tried. A drum has to sound for at least a third of a second: if yours is shorter, give it a longer one in `test_with`.
 
 **What the one about the rate can't notice:** a time shorter than about 3 ms or longer than the 1 s test, a small difference in pitch or level (under 3 dB around any pitch), anything only above about 6 kHz, and most of what a node's own random numbers hide. It plays no more than one setting away from the starting values. So test a time or a pitch that matters at another rate yourself, with `.rate(96_000.0)`.
 

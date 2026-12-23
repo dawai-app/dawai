@@ -91,7 +91,7 @@ rules! {
     turning_makes_no_click
 }
 
-/// Both ways, further, and with a tempo that glides.
+/// Both ways, further, dragged, with a tempo that glides, and at another rate too.
 #[test]
 #[ignore = "checks/full/tests-in-full runs it"]
 fn turning_makes_no_click_in_full_for_every_node() {

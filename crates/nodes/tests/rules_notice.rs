@@ -166,6 +166,26 @@ fn a_node_that_jumps_to_a_new_setting_is_noticed() {
     );
 }
 
+/// It's right when it's turned once. Only a knob that's dragged gives it a new value in the middle of a fade.
+#[test]
+fn a_fade_that_starts_again_is_noticed() {
+    let node = find("starts_again").unwrap();
+    let rule = RULES.iter().find(|rule| rule.0 == "turning_makes_no_click");
+    assert_eq!(broken(rule.unwrap().1, node), None);
+    let said = broken(rules::turning_makes_no_click_in_full, node).unwrap_or_default();
+    assert!(
+        said.contains("it clicks when far is dragged from"),
+        "{said}"
+    );
+}
+
+#[test]
+fn a_level_read_once_in_a_block_is_noticed() {
+    let rule = RULES.iter().find(|rule| rule.0 == "turning_makes_no_click");
+    let said = broken(rule.unwrap().1, find("by_the_block").unwrap()).unwrap_or_default();
+    assert!(said.contains("it clicks when level goes from"), "{said}");
+}
+
 /// The way an echo should do it: every turn of the tempo is left alone.
 #[test]
 fn an_echo_that_counts_the_beats_does_not_click() {
@@ -202,6 +222,75 @@ test_node!(jumper: {
         *x = *x * me.kept;
     }
 });
+
+test_node!(by_the_block: {
+    id: "by_the_block", name: "By the block", about: "Turns the sound down.", takes: [sound], gives: Sound,
+    settings: { level: Level(-60.0..6.0) = 0.0, "How loud it is."; }
+} |me, set, io| {
+    for x in &mut io.sound {
+        *x = *x * set.level.end();
+    }
+});
+
+// A slow fade of its own to each new value. When one comes before the last fade is done, it goes on from where that was going,
+// and not from where it is.
+mod starts_again {
+    use kit::*;
+    node! {
+        id: "starts_again", name: "Starts again", about: "Turns the sound down slowly.",
+        takes: [sound], gives: Sound,
+        settings: { far: Percent(0.0..100.0) = 50.0, "How loud it is."; }
+    }
+
+    pub struct State<const V: usize> {
+        /// What it goes from and to, and how much of the way it has gone, from 0 to 1.
+        from: Wide<V>,
+        to: Wide<V>,
+        gone: Wide<V>,
+        each: f32,
+        /// What `far` was at the end of the last block.
+        was: Wide<V>,
+        new: Which<V>,
+    }
+
+    impl<const V: usize> Node<V> for State<V> {
+        type Settings<'a> = Settings<'a, V>;
+
+        fn new(rate: SampleRate) -> Self {
+            State {
+                from: Wide::ZERO,
+                to: Wide::ZERO,
+                gone: Wide::ZERO,
+                each: 1.0 / rate.samples(20.0) as f32,
+                was: Wide::ZERO,
+                new: Which::ALL,
+            }
+        }
+
+        fn run(&mut self, set: &Settings<V>, io: &mut Io<V>) {
+            let far = set.far.end() / 100.0;
+            for v in 0..V {
+                let far = far.0[v];
+                if self.new.0[v] {
+                    (self.from.0[v], self.to.0[v], self.gone.0[v]) = (far, far, 1.0);
+                } else if far == self.was.0[v] && far != self.to.0[v] {
+                    (self.from.0[v], self.to.0[v], self.gone.0[v]) = (self.to.0[v], far, 0.0);
+                }
+            }
+            (self.was, self.new) = (far, Which::NONE);
+            for x in &mut io.sound {
+                self.gone = (self.gone + self.each).min(1.0);
+                *x = *x * (self.from + (self.to - self.from) * self.gone);
+            }
+        }
+
+        fn clear(&mut self, which: Which<V>) {
+            for v in 0..V {
+                self.new.0[v] |= which.0[v];
+            }
+        }
+    }
+}
 
 mod echo_by_the_beat {
     use kit::*;
