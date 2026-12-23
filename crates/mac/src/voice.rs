@@ -1,0 +1,263 @@
+//! What plays: the player that was handed over last. It outlives any device, so the song goes on with its echoes when
+//! only the device changes.
+//!
+//! Players come in on one line and go back on another, and neither side ever waits for the other. So the audio thread
+//! never frees one.
+use engine::Player;
+use kit::BLOCK;
+use rtrb::{Consumer, Producer, PushError, RingBuffer};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering::Relaxed};
+use std::time::Duration;
+
+/// How many can be on their way at once. They're taken with each callback, and freed ten times a second.
+const WAITING: usize = 64;
+/// How long the one before fades when another takes over, so that nothing clicks. The new one begins whole. And how long
+/// it takes to turn one's sound on or off while it plays.
+const FADES: Duration = Duration::from_millis(5);
+
+/// A player on its way to the device.
+pub(crate) struct Handed {
+    player: Player,
+    /// It can only play on a device with this many samples a second.
+    rate: u32,
+    /// Its first block, and how much of that hasn't been handed over.
+    first: [[f32; 2]; BLOCK],
+    kept: usize,
+    heard: Arc<AtomicI64>,
+    /// Whether anyone may hear it, and how far that has got: from 0 to 1.
+    aloud: Arc<AtomicBool>,
+    loud: f32,
+}
+
+impl Handed {
+    /// Its first block is played here. So whatever playing touches for the first time is touched on this thread, and not
+    /// on the audio thread at the first beat (#318).
+    fn new(mut player: Player, rate: u32, aloud: bool) -> Handed {
+        let mut first = [[0.0; 2]; BLOCK];
+        player.fill(&mut first);
+        Handed {
+            player,
+            rate,
+            first,
+            kept: BLOCK,
+            heard: Arc::default(),
+            aloud: Arc::new(AtomicBool::new(aloud)),
+            loud: if aloud { 1.0 } else { 0.0 },
+        }
+    }
+
+    fn fill(&mut self, to: &mut [[f32; 2]]) {
+        let kept = self.kept.min(to.len());
+        let (now, later) = to.split_at_mut(kept);
+        now.copy_from_slice(&self.first[BLOCK - self.kept..][..kept]);
+        self.kept -= kept;
+        self.player.fill(later);
+        self.heard.fetch_add(to.len() as i64, Relaxed);
+    }
+
+    /// Adds what may be heard of what it gave to what the device gets. `stays` if it goes on after this, and otherwise it
+    /// fades to nothing.
+    fn add(&mut self, sound: &[[f32; 2]], heard: &mut [[f32; 2]], stays: bool) {
+        let step = 1.0 / (FADES.as_secs_f32() * self.rate as f32);
+        let aloud = stays && self.aloud.load(Relaxed);
+        for (to, from) in heard.iter_mut().zip(sound) {
+            // One that begins aloud is whole from its first sample.
+            self.loud = match aloud {
+                true => (self.loud + step).min(1.0),
+                false => (self.loud - step).max(0.0),
+            };
+            if self.loud > 0.0 {
+                // What isn't sound mustn't spoil the other one.
+                let part = |x: f32| if x.is_finite() { x * self.loud } else { 0.0 };
+                *to = [to[0] + part(from[0]), to[1] + part(from[1])];
+            }
+        }
+    }
+
+    fn has_begun(&self) -> bool {
+        self.heard.load(Relaxed) > 0
+    }
+}
+
+/// One player that was handed over, seen from the other side.
+pub struct Heard {
+    samples: Arc<AtomicI64>,
+    aloud: Arc<AtomicBool>,
+}
+
+impl Heard {
+    /// How much of it the device has been given, in samples of the rate it was made for. It stands still while there's no
+    /// device, and until a new one runs evenly. The player itself is up to a block further.
+    pub fn samples(&self) -> i64 {
+        self.samples.load(Relaxed)
+    }
+
+    /// Whether anyone may hear it. A device that's muted stays silent whatever this says.
+    pub fn is_aloud(&self) -> bool {
+        self.aloud.load(Relaxed)
+    }
+
+    /// Turns its sound on while it plays.
+    pub fn let_it_be_heard(&self) {
+        self.aloud.store(true, Relaxed);
+    }
+}
+
+/// Hands players over, and takes them back. Keep it on any thread but the audio one.
+pub struct Hands {
+    next: Producer<Box<Handed>>,
+    old: Consumer<Box<Handed>>,
+    rest: Arc<Rest>,
+}
+
+impl Hands {
+    /// From the next callback on this one plays, and the one before fades out in 5 ms. If another is still fading then, it
+    /// waits for that first. `rate` is what it was made for. On a device with another rate it waits in silence, until one is
+    /// handed over that fits. Unless it's `aloud`, it plays and is measured, and nobody hears it.
+    pub fn play(&mut self, player: Player, rate: u32, aloud: bool) -> Result<Heard, String> {
+        self.tidy();
+        let handed = Box::new(Handed::new(player, rate, aloud));
+        let heard = Heard {
+            samples: handed.heard.clone(),
+            aloud: handed.aloud.clone(),
+        };
+        let full = |_| "the sound device hasn't kept up with what it was asked to play";
+        self.next.push(handed).map_err(full)?;
+        self.rest.now.store(false, Relaxed);
+        Ok(heard)
+    }
+
+    /// The song stands still. What still rings goes on, and a minute after the last sound the device is closed.
+    pub fn rest(&self) {
+        self.rest.new.store(true, Relaxed);
+        self.rest.now.store(true, Relaxed);
+    }
+
+    /// Frees the players that are done with. An echo can have many megabytes.
+    pub fn tidy(&mut self) {
+        while self.old.pop().is_ok() {}
+    }
+}
+
+/// Whether anybody needs the device.
+pub(crate) struct Rest {
+    now: AtomicBool,
+    /// It was paused, and that hasn't been seen yet.
+    new: AtomicBool,
+}
+
+impl Rest {
+    pub fn is_on(&self) -> bool {
+        self.now.load(Relaxed)
+    }
+
+    /// Whether the song was paused since this was last asked.
+    pub fn is_new(&self) -> bool {
+        self.new.swap(false, Relaxed)
+    }
+}
+
+pub(crate) struct Voice {
+    now: Option<Box<Handed>>,
+    /// The one before, while it fades.
+    leaves: Option<Box<Handed>>,
+    next: Consumer<Box<Handed>>,
+    old: Producer<Box<Handed>>,
+}
+
+pub(crate) fn connect() -> (Voice, Hands, Arc<Rest>) {
+    let (hand, next) = RingBuffer::new(WAITING);
+    // Room for all of those, for the one that plays and for the one that leaves.
+    let (give, old) = RingBuffer::new(WAITING + 2);
+    // Nothing plays yet.
+    let rest = Arc::new(Rest {
+        now: AtomicBool::new(true),
+        new: AtomicBool::new(false),
+    });
+    let voice = Voice {
+        now: None,
+        leaves: None,
+        next,
+        old: give,
+    };
+    let hands = Hands {
+        next: hand,
+        old,
+        rest: rest.clone(),
+    };
+    (voice, hands, rest)
+}
+
+impl Voice {
+    /// Takes over whatever was handed over last, on a device with this rate. What it replaces fades out, if the device has
+    /// been `playing`. While that only gets silence yet, nobody has heard it there, so nothing has to fade.
+    ///
+    /// Only one fades at a time. If what plays has only just replaced another, the next one waits for that, 5 ms at most.
+    pub fn take(&mut self, rate: u32, playing: bool) {
+        if !playing && let Some(left) = self.leaves.take() {
+            self.give_back(left);
+        }
+        // Each can send one back, and the one that leaves needs a place too.
+        while self.old.slots() >= 2 {
+            let was = self.now.as_ref().filter(|_| playing);
+            let fades =
+                was.is_some_and(|was| was.has_begun() && was.rate == rate && was.loud > 0.0);
+            if fades && self.leaves.is_some() {
+                break;
+            }
+            let Ok(new) = self.next.pop() else { break };
+            match self.now.replace(new) {
+                Some(was) if fades => self.leaves = Some(was),
+                Some(was) => self.give_back(was),
+                None => {}
+            }
+        }
+    }
+
+    /// There's always room, because it's looked at first. If there weren't, it would be kept and not freed here.
+    fn give_back(&mut self, old: Box<Handed>) {
+        if let Err(PushError::Full(old)) = self.old.push(old) {
+            self.leaves = Some(old);
+        }
+    }
+
+    /// Whether there's something to play on a device with this rate.
+    pub fn plays(&self, rate: u32) -> bool {
+        self.now.as_ref().is_some_and(|now| now.rate == rate)
+    }
+
+    /// Whether what plays now goes on from a place where it has been heard before.
+    pub fn goes_on(&self) -> bool {
+        self.now.as_ref().is_some_and(|now| now.has_begun())
+    }
+
+    /// The next part of it, if it [`plays`](Voice::plays): its own sound, and in `heard` what may be heard of it, with the end of the one before. Both are
+    /// as long as each other, and `spare` at least that long.
+    pub fn fill(
+        &mut self,
+        rate: u32,
+        sound: &mut [[f32; 2]],
+        heard: &mut [[f32; 2]],
+        spare: &mut [[f32; 2]],
+    ) {
+        heard.fill([0.0; 2]);
+        if let Some(now) = &mut self.now {
+            now.fill(sound);
+            now.add(sound, heard, true);
+        }
+        if let Some(mut left) = self.leaves.take() {
+            if left.loud > 0.0 && left.rate == rate {
+                let spare = &mut spare[..heard.len()];
+                left.fill(spare);
+                left.add(spare, heard, false);
+            } else {
+                left.loud = 0.0;
+            }
+            match left.loud > 0.0 {
+                true => self.leaves = Some(left),
+                false => self.give_back(left),
+            }
+        }
+    }
+}

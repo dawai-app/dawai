@@ -3,6 +3,7 @@ import { Blank } from "../../look/index.ts";
 import { ToolButtons } from "../buttons.tsx";
 import { GridMenu } from "../grid.tsx";
 import { Roll } from "../roll.tsx";
+import { notYet } from "../model.ts";
 import { tab, type TabPart } from "../slot.ts";
 
 export default tab({
@@ -14,8 +15,8 @@ export default tab({
 });
 
 /** In place of the notes: nothing plays them, or there's no clip. */
-function None({ track, openTrack }: Pick<TabPart, "track" | "openTrack">) {
-  const [title, more] = track.noNotes ? ["This track has nothing that plays notes.", "Add a sound from Sounds."] : ["No clip yet"];
-  if (openTrack) return <div className="lane"><p className="none inside">{more ? `${title} ${more}` : "No clip here."}</p></div>;
-  return <div className="lane"><Blank title={title!} action={more ? undefined : { name: "Add a clip", onPress: () => {} }}>{more}</Blank></div>;
+function None({ track, openTrack, act }: Pick<TabPart, "track" | "openTrack" | "act">) {
+  const title = track.noNotes ? "This track has nothing that plays notes." : "No clip yet";
+  if (openTrack) return <div className="lane"><p className="none inside">{track.noNotes ? title : "No clip here."}</p></div>;
+  return <div className="lane"><Blank title={title} action={track.noNotes ? undefined : { name: "Add a clip", cannot: notYet(act, "addClip"), onPress: () => {} }} /></div>;
 }

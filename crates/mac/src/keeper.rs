@@ -1,10 +1,10 @@
 //! Keeps the song playing whatever happens to the sound device.
-use crate::callback::{Callback, Hush, Out};
+use crate::callback::{Callback, Home, Hush, Out};
 use crate::counts::Counts;
-use engine::{Failed, Player, Ready, Remote, Start};
-use std::iter::from_fn;
-use std::sync::Arc;
+use crate::voice::{Hands, Rest, connect};
 use std::sync::atomic::Ordering::Relaxed;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 // These count looks, and `Speakers` looks ten times a second.
 
@@ -16,6 +16,10 @@ const NEVER_BEGAN: u32 = 50;
 const REFUSED: u32 = 10;
 /// The last two are twice as long each time in a row that nothing came of it, but no more often than this.
 const DOUBLED: u32 = 3;
+
+/// How long the device stays open, on silence, when the song is paused and nothing rings any more. Play is instant until
+/// then.
+const RESTS: Duration = Duration::from_secs(60);
 
 /// A device, and how many samples a second it plays now.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,23 +42,40 @@ pub trait Devices {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum State {
-    /// It's open, and the song hasn't begun: it hasn't asked for sound yet, or doesn't run evenly yet.
+    /// It's open, and no song can begin yet: it hasn't asked for sound, or doesn't run evenly yet.
     Starting(Device),
+    /// It runs, and whatever is handed over is played at once.
     Playing(Device),
+    /// It's closed, because nothing has played for a while. It's opened again for the next Play.
+    Resting(Device),
     /// There's no sound device. The song goes on once there is.
     NoDevice,
-    /// It couldn't be opened, or the plan couldn't be made for it. It's tried again without being asked.
+    /// It couldn't be opened. It's tried again without being asked.
     Failed(String),
 }
 
-/// Has the song played by whichever device is in use, as long as somebody keeps calling [`look`](Keeper::look).
-pub struct Keeper<D: Devices, M> {
+impl State {
+    /// The device that plays, or that would.
+    pub fn device(&self) -> Option<Device> {
+        match self {
+            State::Starting(device) | State::Playing(device) | State::Resting(device) => {
+                Some(*device)
+            }
+            State::NoDevice | State::Failed(_) => None,
+        }
+    }
+}
+
+/// Keeps the right device open, as long as somebody keeps calling [`look`](Keeper::look).
+pub struct Keeper<D: Devices> {
     devices: D,
-    make: M,
-    /// Where to go on from.
-    start: Start,
     out: Out,
     counts: Arc<Counts>,
+    /// What plays, while no device has it.
+    home: Home,
+    rest: Arc<Rest>,
+    /// It was closed because nothing played.
+    resting: bool,
     open: Option<Open<D::Playing>>,
     /// The device that couldn't be opened, and why.
     refused: Option<(Device, String)>,
@@ -63,38 +84,38 @@ pub struct Keeper<D: Devices, M> {
     quiet: u32,
     /// How many times in a row nothing came of opening this device.
     in_vain: u32,
-    failed: Vec<Failed>,
     hush: Arc<Hush>,
 }
 
 struct Open<P> {
     device: Device,
-    remote: Remote,
     /// It has asked for sound.
     began: bool,
     playing: P,
 }
 
-impl<D: Devices, M: FnMut(u32) -> Result<Ready, String>> Keeper<D, M> {
-    /// `make` gets the plan ready for a sample rate. It's called again each time a device is opened.
-    pub fn new(devices: D, make: M, start: Start, out: Out, counts: Arc<Counts>) -> Self {
-        Keeper {
+impl<D: Devices> Keeper<D> {
+    /// [`Hands`] is for handing it something to play.
+    pub fn new(devices: D, out: Out, counts: Arc<Counts>) -> (Self, Hands) {
+        let (voice, hands, rest) = connect();
+        let keeper = Keeper {
             devices,
-            make,
-            start,
             out,
             counts,
+            home: Arc::new(Mutex::new(Some(voice))),
+            rest,
+            resting: false,
             open: None,
             refused: None,
             callbacks: 0,
             quiet: 0,
             in_vain: 0,
-            failed: vec![],
             hush: Arc::default(),
-        }
+        };
+        (keeper, hands)
     }
 
-    /// Looks whether the song is playing on the right device, and sees to it if it isn't.
+    /// Looks whether the right device is open, and sees to it if it isn't.
     pub fn look(&mut self) -> State {
         let current = self.devices.current();
         let callbacks = self.counts.callbacks();
@@ -102,8 +123,19 @@ impl<D: Devices, M: FnMut(u32) -> Result<Ready, String>> Keeper<D, M> {
         self.callbacks = callbacks;
         self.quiet = if came { 0 } else { self.quiet + 1 };
 
+        if self.rest.is_new() {
+            self.counts.heard_now();
+        }
+        self.resting &= self.rest.is_on();
+        if self.open.is_some() && self.rest.is_on() && self.counts.quiet() >= RESTS {
+            self.close();
+            self.resting = true;
+        }
+        if self.resting {
+            return current.map_or(State::NoDevice, State::Resting);
+        }
+
         if let Some(open) = &mut self.open {
-            self.failed.extend(from_fn(|| open.remote.failed()));
             if came {
                 (open.began, self.in_vain) = (true, 0);
             }
@@ -153,11 +185,6 @@ impl<D: Devices, M: FnMut(u32) -> Result<Ready, String>> Keeper<D, M> {
         }
     }
 
-    /// The nodes that went wrong and were switched off, since this was last asked.
-    pub fn failed(&mut self) -> Vec<Failed> {
-        std::mem::take(&mut self.failed)
-    }
-
     /// Asks for silence before the end, without a click. Keep calling this until it says there's nothing left to hear.
     /// From then on nothing is heard, and `look` isn't needed any more.
     pub fn hush(&mut self) -> bool {
@@ -167,13 +194,15 @@ impl<D: Devices, M: FnMut(u32) -> Result<Ready, String>> Keeper<D, M> {
     }
 
     fn open(&mut self, device: Device) -> Result<Open<D::Playing>, String> {
-        let ready = (self.make)(device.rate)?;
-        let (player, remote) = Player::new(ready, self.start)?;
-        let (counts, hush) = (self.counts.clone(), self.hush.clone());
-        let callback = Callback::new(player, self.out, device.rate, counts, hush);
+        let voice = {
+            let mut home = self.home.lock().unwrap_or_else(PoisonError::into_inner);
+            home.take()
+                .ok_or("the device before this one still plays")?
+        };
+        let (home, counts, hush) = (self.home.clone(), self.counts.clone(), self.hush.clone());
+        let callback = Callback::new(voice, home, self.out, device.rate, counts, hush);
         Ok(Open {
             device,
-            remote,
             began: false,
             playing: self.devices.open(device, callback)?,
         })
@@ -181,14 +210,7 @@ impl<D: Devices, M: FnMut(u32) -> Result<Ready, String>> Keeper<D, M> {
 
     fn close(&mut self) {
         let Some(open) = self.open.take() else { return };
-        let mut remote = open.remote;
-        // First, so that nothing plays on after its place is read.
         drop(open.playing);
-        // While it waited, only the first block was played, and nobody heard it.
-        if !self.counts.is_waiting() {
-            self.start = remote.place();
-        }
-        self.failed.extend(from_fn(|| remote.failed()));
         // The last of its callbacks may be newer than this look, and the next device hasn't begun by them.
         self.callbacks = self.counts.callbacks();
     }
