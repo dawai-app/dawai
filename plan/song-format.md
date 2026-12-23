@@ -7,9 +7,9 @@ What a song is made of, how it changes, and how it's saved. The chief architect 
 Each record is one thing, such as a track or a note. It has an id, a kind and some fields. That's all a song is, so undo, saving, copying and checking are each written once.
 
 ```
-{"id":"t3","kind":"track","name":"Bass","colour":4,"order":3}
-{"id":"n12","kind":"node","in":"t3","is":"filter","name":"Filter","on":true,"set":{"cutoff":800,"resonance":20}}
-{"id":"w20","kind":"cable","from":"n40","to":"n12","into":"cutoff","amount":7}
+{"id":"t3","kind":"track","name":"Bass","colour":4,"order":3.0}
+{"id":"n12","kind":"node","in":"t3","is":"filter","name":"Filter","on":true,"set":{"cutoff":800.0,"resonance":20.0}}
+{"id":"w20","kind":"cable","from":"n40","to":"n12","into":"cutoff","amount":7.0}
 {"id":"c31","kind":"clip","in":"t3","name":"Answer","loop":16,"from":0,"row":"r1"}
 {"id":"x204","kind":"note","in":"c31","at":2.5,"pitch":44,"len":0.5,"vel":96}
 ```
@@ -46,6 +46,7 @@ Each record is one thing, such as a track or a note. It has an id, a kind and so
 
 - **Times are in quarter notes in the file,** such as `2.5`. In memory they're whole ticks, 960 to a quarter note. Three decimals always read back as the same tick.
 - **Settings are in their real unit:** 800 Hz is 800. A cable's amount is in the unit its target is moved by, so 7 on a cutoff is 7 semitones. [node-files.md](node-files.md) lists the units.
+- **In a file, `800.0` is a number and `800` is a count.** So a line of the history says what it holds even if the node it's about is gone. A field that holds something else than usual says what, such as `{"id":"a3"}` for the recording in a setting. When a song is read, a whole number is also taken where only a number fits.
 - Settings, amounts and curve values are rounded to six significant digits as they come in, so what's shown is what's stored. Times, counts and seeds are whole numbers and never rounded.
 - **Every song has a tempo and a signature at the start,** which can be changed but not removed. There's at most one of each at any time.
 - A curve holds its first value before its first point, and its last value after its last. The song ends where its last timeline clip ends.
@@ -125,13 +126,18 @@ A song is a folder, `Name.dawai`:
 
 | File | What's in it |
 |---|---|
-| `history.jsonl` | Every edit, one line each, added at the end. **This is written first** |
+| `history.jsonl` | Every edit, one line each, added at the end. **This is written first.** Its first line gives the format's version and the edit it starts after |
 | `people.json` | Everyone who has changed the song, and every agent that has looked at it: permanent id, name, names they had before, and whether they're a person or an agent. For an agent, also the oldest change it hasn't seen, or the next number if it has seen them all |
-| `song.jsonl` | The song, one record a line. Its first line gives the format's version and the last edit it includes |
+| `song.jsonl` | The song, one record a line. Its first line gives the format's version, the last edit it includes and how many records follow, so a file that lost its end is noticed |
 | `numbers.json` | How far the counts are taken, for changes and for ids |
+| `in-use` | Nothing. Whoever holds the system's lock on it has the song open. The other files are swapped for new ones, so a lock on those would protect nothing |
 | `samples/` | Audio, named by a fingerprint of its contents, so the same sound is stored once |
 
-- Each edit is on disk within a second. `song.jsonl` is written beside the old one, then swapped in.
+- Each edit is on disk within a second. `song.jsonl` is written beside the old one, then swapped in. That's once a minute at most, and when the song is closed: the history keeps the edits safe, and `song.jsonl` only makes opening quick.
+- **Saving has a thread and a copy of the song of its own,** so editing never waits for it. If the disk is full or can't be written to, the person is told for as long as that lasts. It's tried again every second, and nothing is lost while the song stays open. If only `song.jsonl` doesn't fit, its half-written copy goes, so that the history has the room, and it's tried again after a minute. A folder that can't be written to still opens. If the folder is moved while the song is open, nothing is written to what's there instead.
+- **One dawai has a song open at a time.** A second one is refused. On a disk that can't lock, it opens and says that it isn't protected.
+- **The other app's folders are refused** before anything is made or written, however they're spelled or linked to. It's one check, in `song`, for songs and for dawai's own files.
+- **A new song is made under another name,** and gets its own once it's all there.
 - Opening reads the song, then any later edits. A half-written last line is cut off the file, so the next one doesn't run on from it. So a crash loses at most the last second, and never leaves the two out of step.
 - **The history is tidied now and then, never while adding to it.** A group's edits become one entry, and only the newest 20,000 entries are kept. **`song.jsonl` is saved first,** up to the last edit, so nothing that's dropped is needed to open the song. The new history is written beside the old one, then swapped in, so a crash leaves one or the other whole.
 - **The one entry goes where the group's last edit was,** keeps its number, and lists the numbers it stands for, so undoing any of them still finds it. It counts as one of the 20,000.
@@ -139,10 +145,13 @@ A song is a folder, `Name.dawai`:
 - **Joining never changes what undo does.** If any edit from outside the group came in between, whoever made it, and touched the same records or ones that name them, the group is joined only up to there and again after it. An undo counts as outside. A change that was cancelled is never joined, and the group isn't joined across it, even if the cancelling was itself undone. The group may then stay as several entries, which still undo together.
 - **A group with a part dropped can't be undone,** and neither can any change in it. The message says it's too old. A gap in the group's own count shows that a part is missing.
 - **Who changed a field before the oldest edit kept isn't known.** It's shown as "earlier". To an agent that last looked before then, it counts as changed since.
-- **Numbers are set aside before they're used.** Cues and landings take numbers from the same count as changes, and private tries take ids, but neither is saved. So `numbers.json` says how far each count is taken, at least a thousand ahead, and is on disk before any of those are given out. It's swapped in whole. Opening starts after it. Tidying never touches it, and it's still right if the history can't be read. If it's missing, opening starts a million after the largest number found anywhere. Otherwise `#415` could mean two things to an agent that was here before a crash.
+- **Numbers are set aside before they're used.** Cues and landings take numbers from the same count as changes, and private tries take ids, but neither is saved. So `numbers.json` says how far each count is taken, at least a thousand ahead, and is on disk before any of those are given out. It's swapped in whole. Opening starts after it. Ids are taken 100,000 ahead and the next lot is asked for when half are left, so a big paste doesn't wait. If they still run out it waits for the disk, a second at most. It goes on without if the disk is failing, as nothing is being saved then. Closing writes how far they really got, so they only jump after a crash. Tidying never touches it, and it's still right if the history can't be read. If it's missing, opening starts a million after the largest number found anywhere. Otherwise `#415` could mean two things to an agent that was here before a crash.
 - **A new agent is on disk before its first look is answered.** Otherwise a crash would make it new again, and everything it had missed would count as seen.
-- If the history can't be read, the song still opens, and says so.
-- A song from a newer dawai is refused with a message, never half-opened.
+- **What a crash left isn't trusted to be on disk.** It can be read, and even be called synced, and still be gone after a power cut. So if the history has edits that `song.jsonl` hasn't got yet, opening writes the history anew and swaps it in, before anything counts as saved.
+- **Each edit in the history gives the one before it,** so a missing piece is noticed. Opening also goes back through the history from the song as it was saved. What doesn't fit isn't this song's history. Tidying writes these anew.
+- If the history can't be read, the song still opens, and says so. The newest part that fits is kept, and what's older is too old to undo. Edits that `song.jsonl` hasn't got yet are done first. The file as it was found stays beside the new one, as `history-unread-1.jsonl`, and is never written over.
+- **An undo's line says which group it ended,** because cancelling a group's only edit doesn't end it.
+- A song from a newer dawai is refused with a message, never half-opened. So is one with a node, a kind or a setting that this dawai doesn't know, also if that's only in edits that `song.jsonl` hasn't got yet.
 - **A missing recording that turns up again** goes back by itself if its contents are the same, with no edit. A different one in its place is an edit, after asking.
 - A sample's file goes only when neither the song nor its history uses it.
 - A new setting on an old node has to start at a value that keeps old songs sounding the same. This starts with the first dawai given to the owner that can save a song. Until then nodes may still change, as [node-files.md](node-files.md) says.
@@ -162,4 +171,4 @@ A song is a folder, `Name.dawai`:
 
 - The reviewer tried joining groups in a small model of their own: 60,000 random sessions with two people, notes and clips. An earlier wording made 2,486 undos fail that should have worked, and 87 give a different song. With the rules above for edits in between and for cancelling, there were none of either.
 
-**Not tried:** the ten minutes, dropping old entries, when a group ends, rounding, the history file and crashes, samples, entries, players, and the rules about Notes boxes and clip curves.
+**Not tried there:** the ten minutes, dropping old entries, when a group ends, rounding, samples, entries, players, and the rules about Notes boxes and clip curves.
