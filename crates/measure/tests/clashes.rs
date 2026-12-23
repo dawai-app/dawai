@@ -297,6 +297,71 @@ fn a_much_quieter_track_doesnt_clash() {
     assert_eq!(song.clashes(&[&kick, &quiet]).worst, []);
 }
 
+/// One plain tone at a level in dB, held from one beat to another.
+fn held(song: &Loop, hz: f64, db: f64, from: f64, to: f64) -> Sound {
+    let level = 0.5 * 10f64.powf(db / 20.0);
+    song.play(&[(from, to - from, hz)], |t, _, hz| level * sine(hz * t))
+}
+
+#[test]
+fn what_they_share_must_be_within_15_db_of_the_loudest() {
+    // The loudest comes last, so what counted at first may not count in the end.
+    let song = Loop::new(48_000, 122.0, 4);
+    let loud = held(&song, 3_200.0, 0.0, 3.0, 5.0);
+    let shared = |db| {
+        let quiet = held(&song, 1_020.0, db, 1.0, 3.0);
+        song.clashes(&[&quiet, &loud, &quiet]).worst
+    };
+    let near = shared(-14.8);
+    assert_eq!(near.len(), 1);
+    assert_eq!(near[0].tracks, [0, 2]);
+    assert!((near[0].db + 14.8).abs() < 0.1, "{near:?}");
+    assert_eq!(shared(-15.2), []);
+}
+
+#[test]
+fn neighbouring_bands_are_one_clash_and_others_arent() {
+    let song = Loop::new(48_000, 122.0, 2);
+    // In 907–1,143, 1,143–1,440 and 3,629–4,572 Hz.
+    let mut sound = held(&song, 1_020.0, 0.0, 1.0, 3.0);
+    for (hz, db) in [(1_280.0, -2.0), (4_000.0, -4.0)] {
+        for (sum, more) in sound.iter_mut().zip(held(&song, hz, db, 1.0, 3.0)) {
+            *sum = [sum[0] + more[0], sum[1] + more[1]];
+        }
+    }
+    let found = song.clashes(&[&sound, &sound]).worst;
+    let hz: Vec<_> = (found.iter())
+        .map(|clash| (clash.hz.0.round(), clash.hz.1.round()))
+        .collect();
+    assert_eq!(hz, [(907.0, 1_440.0), (3_629.0, 4_572.0)]);
+}
+
+#[test]
+fn the_last_moment_counts_like_any_other() {
+    // The same clash just before the end, and with a silent beat after it.
+    let last = |beats| {
+        let song = Loop::new(48_000, 122.0, beats);
+        let mut sound = held(&song, 1_020.0, 0.0, 3.75, 5.0);
+        sound.truncate(song.sample(4.0) as usize);
+        song.clashes(&[&sound, &sound]).worst
+    };
+    assert_eq!(last(3).len(), 1);
+    assert_eq!(last(3), last(4));
+}
+
+#[test]
+fn a_slower_tempo_doesnt_count_for_more() {
+    // Two beats at 60 bpm and then four at 174, with a clash in each: the second is louder.
+    let mut song = Loop::new(48_000, 60.0, 2);
+    song.beats.extend([60.0 / 174.0; 4]);
+    let slow = held(&song, 1_020.0, -2.0, 1.0, 3.0);
+    let fast = held(&song, 1_020.0, 0.0, 3.0, 7.0);
+    let found = song.clashes(&[&slow, &slow, &fast, &fast]).worst;
+    assert_eq!(found[0].tracks, [2, 3]);
+    assert_eq!(found[1].tracks, [0, 1]);
+    assert!((found[0].db - found[1].db - 2.0).abs() < 0.1, "{found:?}");
+}
+
 #[test]
 fn beats_can_change_length_partway() {
     // Three beats at 90 bpm and then five at 174.
@@ -310,7 +375,7 @@ fn beats_can_change_length_partway() {
     assert_eq!(starts(&found.worst[0]), on);
 }
 
-/// Six tracks with more than three clashes among them.
+/// Tracks with more than three clashes among them.
 fn crowd(song: &Loop) -> Vec<Sound> {
     let long = |hz: f64, level: f64, from: f64| {
         song.play(&[(from, 1.0, hz)], move |t, _, hz| level * sine(hz * t))
@@ -324,6 +389,10 @@ fn crowd(song: &Loop) -> Vec<Sound> {
         long(333.0, 0.20, 3.0),
         long(505.0, 0.18, 4.0),
         long(510.0, 0.15, 4.0),
+        // Too quiet to clash, but they count towards the loudest place.
+        long(990.0, 0.031, 1.0),
+        long(1_003.0, 0.037, 1.0),
+        long(1_020.0, 0.043, 1.0),
     ]
 }
 

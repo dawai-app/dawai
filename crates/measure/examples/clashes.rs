@@ -1,17 +1,11 @@
 //! How long looking for clashes takes: 30 tracks, none of them ever silent, over 8 bars and
-//! over a song of 5 minutes.
+//! over a minute. A song of 5 minutes takes 5 times as long as that.
 //! `cargo run --release -p measure --example clashes`
 use measure::ClashMeter;
 use std::time::Instant;
 
 fn main() {
-    for (rate, bpm, bars) in [
-        (44_100, 122.0, 8),
-        (48_000, 122.0, 8),
-        (48_000, 60.0, 8),
-        (96_000, 122.0, 8),
-        (48_000, 122.0, 152),
-    ] {
+    for (rate, bpm, bars) in [(48_000, 122.0, 8), (96_000, 122.0, 8), (48_000, 120.0, 30)] {
         let beat = 60.0 / bpm * rate as f64;
         let beats: Vec<u64> = (0..bars * 4).map(|i| (i as f64 * beat) as u64).collect();
         let end = ((bars * 4) as f64 * beat) as u64;
