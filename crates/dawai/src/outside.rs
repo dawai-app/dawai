@@ -195,10 +195,11 @@ fn or_not_known(count: Option<impl Into<Value>>) -> Value {
 /// went, for whoever reads the answer or the command's output.
 pub fn render(song: &mut OpenSong, to: &Path) -> Result<Value, String> {
     let to = song::folders::ours(to)?;
-    let rendered = song.to_render()?.write(&to)?;
+    let rendered = song.to_render().write(&to)?;
     Ok(json!({
         "rendered": to.to_string_lossy(),
         "seconds": rendered.samples as f64 / f64::from(crate::RATE),
+        "still_sounding": rendered.still_sounding,
         "switched_off": switched_off(song, &rendered.off),
     }))
 }
