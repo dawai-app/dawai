@@ -179,7 +179,10 @@ impl Wiring {
         }
         let order = nodes.in_order(&knots, first)?;
         let late = lateness(&knots, &order);
-        let done = late.iter().zip(&knots).map(|(late, knot)| late + knot.delays);
+        let done = late
+            .iter()
+            .zip(&knots)
+            .map(|(late, knot)| late + knot.delays);
         self.delays[is_in] = done.max().unwrap_or(0);
         self.late[first..first + holds].copy_from_slice(&late);
         self.inside[is_in] = order.into_iter().map(|i| i + first).collect();

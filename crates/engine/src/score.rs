@@ -44,7 +44,14 @@ impl Score {
         for (i, pattern) in patterns.iter().enumerate() {
             check(pattern, patterns.get(i + 1))?;
         }
-        let longest = |pattern: &Pattern| pattern.notes.iter().map(|n| n.long).max().unwrap_or_default();
+        let longest = |pattern: &Pattern| {
+            pattern
+                .notes
+                .iter()
+                .map(|n| n.long)
+                .max()
+                .unwrap_or_default()
+        };
         Ok(Score {
             longest: patterns.iter().map(longest).collect(),
             patterns,
@@ -72,7 +79,9 @@ impl Score {
 
     /// The notes that are held at this tick and began before it.
     fn sounding(&self, at: Ticks, take: &mut impl FnMut(Played)) {
-        let i = self.patterns.partition_point(|pattern| pattern.to_or_never() <= at);
+        let i = self
+            .patterns
+            .partition_point(|pattern| pattern.to_or_never() <= at);
         // One that begins right here is found with the notes that do.
         if let Some(pattern) = self.patterns.get(i).filter(|pattern| pattern.from < at) {
             self.held(pattern, self.longest[i], at, take);

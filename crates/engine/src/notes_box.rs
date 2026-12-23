@@ -4,12 +4,12 @@ use crate::loudness::Shape;
 use crate::out::Out;
 use crate::place::Place;
 use crate::plan::{CableId, Entry, NodeId};
-use crate::wiring::Comes;
 use crate::remote::Failed;
 use crate::score::Score;
 use crate::settings::{Mover, Moving};
 use crate::spare::Spare;
 use crate::voices::{Rules, Voices};
+use crate::wiring::Comes;
 use eight::{Eight, Group, Leave};
 use kit::describe::Def;
 use kit::{BLOCK, SampleRate, Sound, Stereo, Wide};
@@ -258,7 +258,10 @@ impl Own {
         Shape {
             attack: at(self.attack),
             decay: at(self.decay),
-            sustain: (settings[self.sustain].start() / 100.0, at(self.sustain) / 100.0),
+            sustain: (
+                settings[self.sustain].start() / 100.0,
+                at(self.sustain) / 100.0,
+            ),
             release: at(self.release),
         }
     }
