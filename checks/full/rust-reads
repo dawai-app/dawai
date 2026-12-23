@@ -46,7 +46,8 @@ for line in build.stdout.splitlines():
 # A file that's read while a test runs isn't in those lists. It would have to start from the crate's folder and leave it.
 for source in Path("crates").glob("**/*.rs"):
     text = source.read_text()
-    for path in re.findall(r'"/?((?:\.\./){2,}[^"]*)"', text):
+    # From a folder in the crate it takes two steps up, and from the crate's own folder one.
+    for path in {p for up in (r'"((?:\.\./){2,}[^"]*)"', r'"/((?:\.\./)+[^"]*)"', r'join\(\s*"((?:\.\./)+[^"]*)"') for p in re.findall(up, text)}:
         if not re.search(r"include(_str|_bytes)?!\(\s*\"" + re.escape(path), text) and f'path = "{path}"' not in text:
             wrong.add(f"{source} has \"{path}\", which may leave its crate. Read files in its own folder.")
 if not programs:
@@ -55,7 +56,7 @@ for name, rule in rules.items():
     for file in rule.get("reads", []):
         if file not in seen[name]:
             wrong.add(f"{name} doesn't read {file} any more. Take it out of checks/parts.json.")
-        if file not in Path("checks/quick/rust-test").read_text().split("\n")[1]:
+        if not file.startswith("crates/") and file not in Path("checks/quick/rust-test").read_text().split("\n")[1]:
             wrong.add(f"{file} isn't in the first line of checks/quick/rust-test.")
 if wrong:
     sys.exit("\n".join(sorted(wrong)))

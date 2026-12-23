@@ -293,10 +293,23 @@ class OnlyWhatAChangeReaches(InASmallWorkspace):
         should = [("crates/leaf/src/lib.rs", "leaf"), ("crates/middle/src/new.rs", "middle top"), ("crates/base/src/lib.rs", "base middle top"),
                   ("plan/node-files.md", "middle top"), ("app/a.ts\ncrates/leaf/src/lib.rs", "leaf"), ("Cargo.lock", "all"), ("Cargo.toml", "all"),
                   ("crates/leaf/Cargo.toml", "all"), ("crates/gone/src/lib.rs", "all"), (".cargo/config.toml", "all"), ("app/a.ts", "all")]
-        # Only the part that chooses, all in one go: starting the whole step for each takes seconds.
+        self.assertEqual(list(zip([changed for changed, _ in should], self.reaches([changed for changed, _ in should]))), should)
+
+    def reaches(self, changes):
+        """Only the part that chooses, all in one go: starting the whole step for each takes seconds."""
         ask = 'import json, sys; __file__ = "checks/quick/rust-test"; exec(open(__file__).read().split("\\ncommand = ")[0]); print(json.dumps([(only := reached(c.split("\\n"))) and " ".join(sorted(only)) or "all" for c in sys.argv[1:]]))'
-        said = json.loads(self.run_it("python3", "-c", ask, *(changed for changed, _ in should)))
-        self.assertEqual(list(zip([changed for changed, _ in should], said)), should)
+        return json.loads(self.run_it("python3", "-c", ask, *changes))
+
+    def test_a_file_that_others_read_reaches_all_of_them_and_its_own_crate(self):
+        self.write("checks/parts.json", json.dumps({"crates": {"middle": {"reads": ["plan/node-files.md", "crates/leaf/words.txt"]}, "leaf": {"reads": ["plan/node-files.md"]}}}))
+        self.assertEqual(self.reaches(["plan/node-files.md", "crates/leaf/words.txt", "crates/leaf/Cargo.toml"]), ["leaf middle top", "leaf middle top", "all"])
+
+    def test_very_many_changes_test_everything(self):
+        self.pretend_cargo()
+        for n in range(1100):
+            self.write(f"crates/leaf/src/{'long' * 25}{n}.rs", "")
+        self.run_it("./check", "quick")
+        self.assertEqual((self.work / "asked").read_text().strip(), "all")
 
     def test_removed_moved_and_new_files_committed_or_not(self):
         self.pretend_cargo()

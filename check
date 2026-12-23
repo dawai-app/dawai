@@ -104,8 +104,9 @@ limit = limits[args.level]["seconds"]
 changed = changed_files() if args.level == "quick" else None
 # For a step that can do less when little changed. Without it, it does everything.
 os.environ.pop("CHANGED_FILES", None)
-if changed:
-    os.environ["CHANGED_FILES"] = "\n".join(changed)
+known = "\n".join(changed or [])
+if 0 < len(os.fsencode(known)) < 100_000:  # Linux takes no more than 128 KB
+    os.environ["CHANGED_FILES"] = known
 todo = [step for step in steps(args.level) if args.level != "quick" or affected(step, changed)]
 times, used, failed, counted, took, started = {}, {}, [], 0.0, 0.0, time.monotonic()
 

@@ -18,19 +18,21 @@ def reached(changed):
     packages = json.loads(read.stdout)["packages"]
     folders = {os.path.relpath(Path(p["manifest_path"]).parent): p["name"] for p in packages}
     # What a crate reads outside its own folder. checks/full/rust-reads finds any that aren't said there.
-    elsewhere = {file: name for name, rule in json.loads(Path("checks/parts.json").read_text())["crates"].items() for file in rule.get("reads", [])}
+    readers = {}
+    for name, rule in json.loads(Path("checks/parts.json").read_text())["crates"].items():
+        for file in rule.get("reads", []):
+            readers.setdefault(file, set()).add(name)
     ours = [pattern.strip() for pattern in Path(__file__).read_text().split("\n")[1].split("affects:", 1)[1].split(",")]
     found = set()
     for file in changed:
         if not any(fnmatch.fnmatch(file, pattern) for pattern in ours):
             continue  # such as the app's
         inside = [name for folder, name in folders.items() if file.startswith(folder + "/")]
-        if file in elsewhere:
-            found.add(elsewhere[file])
-        elif len(inside) == 1 and not file.endswith("/Cargo.toml"):  # that can change what outside packages are built with
-            found.add(inside[0])
-        else:
+        reading = readers.get(file, set())
+        # A Cargo.toml can change what outside packages are built with.
+        if len(inside) > 1 or file.endswith("/Cargo.toml") or not (inside or reading):
             return None
+        found.update(inside, reading)
     if not found:
         return None
     while True:
