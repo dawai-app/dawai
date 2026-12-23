@@ -1,0 +1,543 @@
+//! What a change did, in words: a title and a line for each thing changed.
+//!
+//! One maker for every change. It only knows the kinds of record and what the list of nodes says, so
+//! a new node gets its words for free. A new kind may need a word or two in `made` and `subject`.
+use crate::value::Field;
+use crate::{Fact, Id, KINDS, Kind, Records};
+use std::collections::HashSet;
+
+mod items;
+mod names;
+use items::{Did, Item, Items, Small};
+use names::Side::{self, After, Before};
+use names::{capital, cut_at, in_words};
+
+const LONGEST: usize = 200;
+const MOST_LINES: usize = 10;
+
+/// What a change did, for a person or an agent. No title or line is over 200 characters.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Words {
+    /// It goes after a person's name: `changed Bass Cutoff from 400 Hz to 900 Hz`.
+    pub title: String,
+    /// Such as `Bass/Answer: 4 notes → 16`. At most ten, and then how many more there are.
+    pub lines: Vec<String>,
+}
+
+/// Puts facts in words, from them and the song just after them. The facts can be those of several
+/// changes, one after the other: only what's different in the end is told.
+pub fn what_changed(records: &Records, facts: &[Fact]) -> Words {
+    let items = Items::new(records, facts, false);
+    let title = match &items.all[..] {
+        [] => "changed nothing in the end".into(),
+        [one] => items.title(one),
+        several => items.title_of_several(several),
+    };
+    Words {
+        title: cut(&title),
+        lines: items.lines(facts),
+    }
+}
+
+/// The lines for an undo. Its title is about what it undoes, and what it brings back isn't a copy,
+/// even if there's another just like it.
+pub(crate) fn what_an_undo_changed(records: &Records, facts: &[Fact]) -> Vec<String> {
+    Items::new(records, facts, true).lines(facts)
+}
+
+pub(crate) fn cut(text: &str) -> String {
+    cut_at(text, LONGEST)
+}
+
+impl Items<'_> {
+    fn title(&self, item: &Item) -> String {
+        let sides = &self.sides;
+        match *item {
+            Item::Made(id) => self.made(After, id),
+            Item::Gone(id) => self.made(Before, id),
+            Item::Field(id, field) => self.field_title(id, field),
+            Item::Moved(id) => self.moved(id),
+            Item::Rewired(id) => {
+                let [was, is] = [Before, After].map(|side| sides.ends(side, id));
+                let instead = if was[0] == is[0] {
+                    was[1].clone()
+                } else {
+                    was.join(" to ")
+                };
+                format!("connected {} instead of {instead}", is.join(" to "))
+            }
+            Item::Swapped(id) => {
+                let is = sides.get(After, id).and_then(|r| r.get("is")?.text());
+                let is = capital(&in_words(is.unwrap_or("another")));
+                format!("swapped {} for {is}", sides.subject(Before, id))
+            }
+            Item::Small(small) => self.small_title(&small),
+        }
+    }
+
+    /// `added Phaser to Bass`, or `deleted Phaser from Bass`.
+    fn made(&self, side: Side, id: Id) -> String {
+        let sides = &self.sides;
+        let (did, to) = match side {
+            After => ("added", "to"),
+            Before => ("deleted", "from"),
+        };
+        let name = || sides.name(side, id);
+        let on_track = |what: String| match sides.track(side, id) {
+            Some(track) => format!("{did} {what} {to} {}", sides.name(side, track)),
+            None => format!("{did} {what}"),
+        };
+        match id.kind() {
+            Kind::Clip => match self.copied_from(side, id) {
+                Some(old) => {
+                    let old = sides.subject(After, old);
+                    format!("copied {old} to {}", self.clip_place(After, id))
+                }
+                None => on_track(format!("the clip \"{}\"", name())),
+            },
+            Kind::Node => on_track(name()),
+            Kind::Cable => {
+                let [from, to] = sides.ends(side, id);
+                match side {
+                    After => format!("connected {from} to {to}"),
+                    Before => format!("disconnected {from} from {to}"),
+                }
+            }
+            Kind::Tempo | Kind::Signature | Kind::Section => {
+                let what = match id.kind() {
+                    Kind::Tempo => format!("a tempo of {}", self.own(side, id, "bpm")),
+                    Kind::Signature => format!("the signature {}", self.own(side, id, "top")),
+                    _ => format!("the section {}", name()),
+                };
+                format!("{did} {what} at {}", self.own(side, id, "at"))
+            }
+            Kind::Track => format!("{did} the track {}", name()),
+            _ => format!("{did} {}", sides.subject(side, id)),
+        }
+    }
+
+    fn own(&self, side: Side, id: Id, name: &'static str) -> String {
+        self.value(side, id, Field::own(name))
+            .unwrap_or("nothing".into())
+    }
+
+    /// A signature is one value: `7/8`.
+    fn value(&self, side: Side, id: Id, field: Field) -> Option<String> {
+        if field.is("top") || field.is("bottom") {
+            let (top, bottom) = self.sides.beats(side, id)?;
+            return Some(format!("{top}/{bottom}"));
+        }
+        self.sides.value(side, id, field)
+    }
+
+    fn field_title(&self, id: Id, field: Field) -> String {
+        let sides = &self.sides;
+        let subject = || sides.subject(After, id);
+        let [was, is] = [Before, After].map(|side| self.value(side, id, field));
+        let what = match (id.kind(), field.name) {
+            _ if field.setting => sides.setting_name(After, id, field.name),
+            (Kind::Node, "on") => subject(),
+            (kind, "name") => {
+                let old = match kind {
+                    Kind::Song | Kind::Track | Kind::Clip | Kind::Node => sides.subject(Before, id),
+                    _ => sides.name(Before, id),
+                };
+                let new = sides.name(After, id);
+                return match kind {
+                    Kind::Clip => format!("renamed {old} to \"{new}\""),
+                    _ => format!("renamed {old} to {new}"),
+                };
+            }
+            // The numbers behind an order or a colour say nothing, and code is too long to show.
+            (kind, "order") => return order_changed(kind),
+            (_, "colour") => return format!("changed the colour of {}", subject()),
+            (Kind::Tempo, "then") => return self.tempo_moves(id),
+            (_, "code") => return format!("changed the code of {}", subject()),
+            (Kind::Tempo, "bpm") | (Kind::Signature, _) => subject(),
+            (Kind::Cable, "amount") => {
+                let [from, to] = sides.ends(After, id);
+                format!("how far {from} moves {to}")
+            }
+            _ => format!("the {} of {}", field_words(field.name), subject()),
+        };
+        if let (true, Some(is)) = (sides.is_switch(After, id, field), &is) {
+            return format!("turned {what} {is}");
+        }
+        match (was, is) {
+            (Some(was), Some(is)) if was != is => format!("changed {what} from {was} to {is}"),
+            (_, Some(is)) => format!("set {what} to {is}"),
+            (_, None) => format!("cleared {what}"),
+        }
+    }
+
+    /// `made the tempo glide from bar 1 to bar 5`: whether it moves on the way to the next one.
+    fn tempo_moves(&self, id: Id) -> String {
+        let sides = &self.sides;
+        let start = self.own(After, id, "at");
+        let at = |id| sides.time(After, id, "at");
+        let all = sides.now().of(Kind::Tempo).map(|(id, _)| id);
+        let next = all
+            .filter(|other| at(*other) > at(id))
+            .min_by_key(|id| at(*id));
+        let Some(next) = next.map(|next| self.own(After, next, "at")) else {
+            return format!("changed how the tempo moves after {start}");
+        };
+        match self.own(After, id, "then").as_str() {
+            "line" => format!("made the tempo glide from {start} to {next}"),
+            _ => format!("made the tempo jump at {next}"),
+        }
+    }
+
+    /// `bar 29`, or `row Verse` in the grid.
+    fn clip_place(&self, side: Side, clip: Id) -> String {
+        self.value(side, clip, Field::own("at")).unwrap_or_else(|| {
+            let row = self.sides.named(side, clip, "row");
+            let row = row.map(|row| self.sides.name(side, row));
+            format!("row {}", row.unwrap_or("Untitled".into()))
+        })
+    }
+
+    fn moved(&self, id: Id) -> String {
+        let sides = &self.sides;
+        let place = |side| match id.kind() {
+            Kind::Clip => self.clip_place(side, id),
+            Kind::Node => String::new(),
+            _ => self.own(side, id, "at"),
+        };
+        let [was, is] = [Before, After].map(place);
+        let [old, new] = [Before, After].map(|side| sides.owner(side, id));
+        if old == new {
+            let what = match id.kind() {
+                Kind::Node => return format!("moved {} in the patch", sides.subject(After, id)),
+                Kind::Tempo => format!("the tempo of {}", self.own(After, id, "bpm")),
+                Kind::Signature => format!("the signature {}", self.own(After, id, "top")),
+                _ => sides.subject(After, id),
+            };
+            return format!("moved {what} from {was} to {is}");
+        }
+        let name = match id.kind() {
+            Kind::Clip => format!("\"{}\"", sides.name(After, id)),
+            _ => sides.name(After, id),
+        };
+        // A track, a box, or the song itself.
+        let [old, new] = [(Before, old), (After, new)].map(|(side, holder)| {
+            let holder = holder.unwrap_or(Id::SONG);
+            sides.subject(side, holder)
+        });
+        if was == is {
+            return format!("moved {name} from {old} to {new}");
+        }
+        format!("moved {name} from {was} on {old} to {is} on {new}")
+    }
+
+    /// `changed 12 notes in "Answer" on Bass`, or `changed the automation of Bass Cutoff in bars
+    /// 17–24`.
+    fn small_title(&self, small: &Small) -> String {
+        let sides = &self.sides;
+        let side = sides.there(small.of);
+        let of = sides.subject(side, small.of);
+        let did = self.did(small).words().0;
+        if small.of.kind() != Kind::Curve {
+            return match small.list {
+                Some(list) => format!("changed the {} of {of}", in_words(list)),
+                None => format!("{did} {} in {of}", counted(small.weight(), "note")),
+            };
+        }
+        let clip = sides.owner(side, small.of);
+        let bars = small.times.map(|(first, last)| {
+            // A stretch starts one tick after what holds the value before it, and ends one tick
+            // before what holds the value after it.
+            let first = sides.bar_number(side, clip, first + 1);
+            match sides.bar_number(side, clip, (last - 1).max(0)) {
+                last if last > first => format!("bars {first}–{last}"),
+                _ => format!("bar {first}"),
+            }
+        });
+        let clip = clip.map(|clip| sides.subject(side, clip));
+        let places: Vec<_> = bars.into_iter().chain(clip).collect();
+        let what = match self.did(small) {
+            Did::Added => format!("automation to {}", sides.curve_name(side, small.of)),
+            _ => of,
+        };
+        match places.is_empty() {
+            true => format!("{did} {what}"),
+            false => format!("{did} {what} in {}", places.join(" of ")),
+        }
+    }
+}
+
+/// The lines.
+impl Items<'_> {
+    fn lines(&self, facts: &[Fact]) -> Vec<String> {
+        let silent = self.now_silent(facts);
+        let most = MOST_LINES - silent.iter().len();
+        let lines = self.all.iter().take(most).map(|item| self.line(item));
+        let mut lines: Vec<_> = lines.chain(silent).map(|line| cut(&line)).collect();
+        if self.all.is_empty() {
+            lines.push("Everything is as it was".into());
+        }
+        if self.all.len() > most {
+            lines.push(format!("and {} more", self.all.len() - most));
+        }
+        lines
+    }
+
+    fn line(&self, item: &Item) -> String {
+        let sides = &self.sides;
+        match *item {
+            Item::Made(id) | Item::Gone(id) => {
+                let (title, by) = (self.title(item), self.by_amount(id));
+                format!("{title}{by}{}", self.came_along(id))
+            }
+            Item::Rewired(id) => format!("{}{}", self.title(item), self.by_amount(id)),
+            Item::Field(id, field) if id.kind() == Kind::Tempo && field.is("then") => {
+                self.tempo_moves(id)
+            }
+            Item::Field(id, field)
+                if field.setting || !["name", "order", "code"].contains(&field.name) =>
+            {
+                let [was, is] = [Before, After].map(|side| self.value(side, id, field));
+                let what = match (id.kind(), field.name) {
+                    _ if field.setting => sides.setting_name(After, id, field.name),
+                    (Kind::Node, "on") | (Kind::Tempo, "bpm") | (Kind::Signature, _) => {
+                        sides.label(After, id)
+                    }
+                    (Kind::Cable, "amount") => sides.ends(After, id).join(" to "),
+                    _ => format!("{} {}", sides.label(After, id), field_words(field.name)),
+                };
+                format!("{what}: {}", from_to(was, is))
+            }
+            Item::Field(id, _) if item.reorders().is_some() => {
+                format!("{}: moved in the order", sides.label(After, id))
+            }
+            Item::Small(small) => self.small_line(&small),
+            _ => self.title(item),
+        }
+    }
+
+    /// `, by +7 st`: how far a cable moves a setting.
+    fn by_amount(&self, id: Id) -> String {
+        let amount = self.value(self.sides.there(id), id, Field::own("amount"));
+        amount.map_or(String::new(), |amount| format!(", by {amount}"))
+    }
+
+    /// `, with 1 clip, 8 notes`: what was made or deleted along with something.
+    fn came_along(&self, id: Id) -> String {
+        let mut counts = vec![0; KINDS.len()];
+        for one in self.came_along_with(id) {
+            counts[one.kind() as usize] += 1;
+        }
+        let some = KINDS.iter().zip(counts).filter(|(_, n)| *n > 0);
+        let words: Vec<_> = some.map(|(kind, n)| counted(n, kind.name)).collect();
+        match words.is_empty() {
+            true => String::new(),
+            false => format!(", with {}", words.join(", ")),
+        }
+    }
+
+    fn small_line(&self, small: &Small) -> String {
+        let side = self.sides.there(small.of);
+        let mut label = self.sides.label(side, small.of);
+        if let Some(list) = small.list {
+            label = format!("{label} {}", in_words(list));
+        }
+        let noun = match small.kind {
+            Kind::Entry => "line",
+            kind => kind.info().name,
+        };
+        if small.added + small.deleted == 0 {
+            return match (small.changed, small.one) {
+                (1, Some(one)) => format!("{label}{}", self.one_small(one)),
+                (0, _) => format!("{label}: {}", self.did(small).words().0),
+                (n, _) => format!("{label}: {} changed", counted(n, noun)),
+            };
+        }
+        let mut parts = vec![];
+        if small.added == small.deleted {
+            parts.push(format!("{} replaced", counted(small.added, noun)));
+        } else {
+            let now = self.how_many(small);
+            let was = (now + small.deleted).saturating_sub(small.added);
+            parts.push(format!("{} → {now}", counted(was, noun)));
+        }
+        if small.changed > 0 {
+            parts.push(format!("{} changed", small.changed));
+        }
+        format!("{label}: {}", parts.join(", "))
+    }
+
+    /// The only small thing that changed: `, C2 at bar 1, beat 3: velocity 96 → 50`.
+    fn one_small(&self, id: Id) -> String {
+        let changes = self.changed_fields(id).into_iter().map(|field| {
+            let [was, is] = [Before, After].map(|side| self.value(side, id, field));
+            let name = match (field.setting, field.name) {
+                (true, name) => in_words(name),
+                (false, "at") => "start".into(),
+                (false, name) => field_words(name).into(),
+            };
+            format!("{name} {}", from_to(was, is))
+        });
+        let changes = changes.collect::<Vec<_>>().join(", ");
+        match id.kind() {
+            Kind::Entry => format!(": {changes}"),
+            _ => format!(", {}: {changes}", self.sides.small_thing(Before, id)),
+        }
+    }
+
+    /// `Pads now goes nowhere`: the tracks this left with no way out.
+    fn now_silent(&self, facts: &[Fact]) -> Option<String> {
+        if !facts.iter().any(|fact| matches!(fact, Fact::Gone(..))) {
+            return None;
+        }
+        let mut tracks = self.sides.now().left_going_nowhere(facts);
+        tracks.retain(|track| self.sides.went_somewhere(*track));
+        let verb = if tracks.len() == 1 { "goes" } else { "go" };
+        let names: Vec<_> = tracks.iter().map(|t| self.sides.name(After, *t)).collect();
+        (!names.is_empty()).then(|| format!("{} now {verb} nowhere", listed(names)))
+    }
+}
+
+/// Several things.
+impl Items<'_> {
+    /// Names the smallest thing that holds them all, or the tracks they're on.
+    fn title_of_several(&self, items: &[Item]) -> String {
+        let sides = &self.sides;
+        let sorts: Vec<_> = items.iter().map(|item| self.sort(item)).collect();
+        let (did, noun) = sorts[0];
+        let same_did = sorts.iter().all(|(other, _)| *other == did);
+        let same = same_did && sorts.iter().all(|(_, other)| *other == noun);
+        if let Some(kind) = items[0].reorders()
+            && items.iter().all(|item| item.reorders() == Some(kind))
+        {
+            return order_changed(kind);
+        }
+        let things = match (same, noun) {
+            (true, "automation") => {
+                let settings = counted(items.len(), "setting");
+                match did {
+                    Did::Added => format!("automation to {settings}"),
+                    _ => format!("the automation of {settings}"),
+                }
+            }
+            (true, noun) => counted(items.iter().map(Item::weight).sum(), noun),
+            (false, _) => counted(items.len(), "thing"),
+        };
+        let did = if same_did { did } else { Did::Changed };
+        let (verb, to) = did.words();
+        let within: Vec<_> = items.iter().map(|item| self.within(item)).collect();
+        let mut holders = within[0].iter();
+        if let Some(all) = holders.find(|id| within.iter().all(|w| w.contains(id))) {
+            let to = match (all.kind(), noun) {
+                (Kind::Clip, _) => "in",
+                (_, "automation") if same => "on",
+                _ => to,
+            };
+            let all = sides.subject(sides.there(*all), *all);
+            return format!("{verb} {things} {to} {all}");
+        }
+        let mut tracks: Vec<Id> = vec![];
+        let mut seen = HashSet::new();
+        for within in &within {
+            match within.last() {
+                Some(track) if track.kind() == Kind::Track => {
+                    if seen.insert(*track) {
+                        tracks.push(*track);
+                    }
+                }
+                _ if same => return format!("{verb} {things}"),
+                _ => return format!("{verb} {things} in the song"),
+            }
+        }
+        let whole = same && noun == "track";
+        let verb = if whole { verb } else { "changed" };
+        let count = counted(tracks.len(), "track");
+        if tracks.len() > 3 {
+            return format!("{verb} {count}");
+        }
+        let names = tracks.iter().map(|t| sides.name(sides.there(*t), *t));
+        format!("{verb} {count}: {}", listed(names.collect()))
+    }
+
+    /// What was done, and to what kind of thing.
+    fn sort(&self, item: &Item) -> (Did, &'static str) {
+        let noun = match item.id().kind() {
+            Kind::Cable => "connection",
+            kind => kind.info().name,
+        };
+        match item {
+            Item::Made(_) => (Did::Added, noun),
+            Item::Gone(_) => (Did::Deleted, noun),
+            Item::Field(..) => (Did::Changed, "setting"),
+            Item::Moved(_) => (Did::Moved, noun),
+            Item::Rewired(_) | Item::Swapped(_) => (Did::Changed, noun),
+            Item::Small(small) => match small.kind {
+                Kind::Note => (self.did(small), "note"),
+                Kind::Point => (self.did(small), "automation"),
+                _ => (Did::Changed, "setting"),
+            },
+        }
+    }
+}
+
+impl Did {
+    /// And the word before what it was done to.
+    fn words(self) -> (&'static str, &'static str) {
+        match self {
+            Did::Added => ("added", "to"),
+            Did::Changed => ("changed", "on"),
+            Did::Deleted => ("deleted", "from"),
+            Did::Moved => ("moved", "on"),
+        }
+    }
+}
+
+fn order_changed(kind: Kind) -> String {
+    format!("changed the order of the {kind}s")
+}
+
+fn from_to(was: Option<String>, is: Option<String>) -> String {
+    let [was, is] = [was, is].map(|value| value.unwrap_or("nothing".into()));
+    if was == is {
+        return is;
+    }
+    format!("{was} → {is}")
+}
+
+/// What a field is called, where its own name wouldn't say.
+fn field_words(name: &'static str) -> &'static str {
+    match name {
+        "aim" => "loudness target",
+        "beats" => "length in beats",
+        "bpm" => "tempo",
+        "by" => "owner",
+        "file" => "recording",
+        "for" | "len" => "length",
+        "from" => "start",
+        "loop_from" => "loop start",
+        "loop_to" => "loop end",
+        "on" => "target",
+        "rate" => "sample rate",
+        "root" => "root note",
+        "then" => "until the next",
+        "top" | "bottom" => "signature",
+        "vel" => "velocity",
+        name => name,
+    }
+}
+
+fn counted(n: usize, noun: &str) -> String {
+    match (n, noun.strip_suffix('y')) {
+        (1, _) => format!("1 {noun}"),
+        (_, Some(start)) => format!("{n} {start}ies"),
+        _ => format!("{n} {noun}s"),
+    }
+}
+
+/// `Bass, Hats and Kick`.
+fn listed(mut names: Vec<String>) -> String {
+    let last = names.pop().unwrap_or_default();
+    match names.is_empty() {
+        true => last,
+        false => format!("{} and {last}", names.join(", ")),
+    }
+}
