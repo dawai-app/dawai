@@ -239,6 +239,32 @@ It also gets darker as it fades: what's above 1 kHz falls by 25 dB in the first 
 
 **What this doesn't show:** whether it sounds good, or like a real string. The traits only tell "roughly". This is one run.
 
+### Pad, as it went
+
+**"Make me a wide pad that slowly changes." With helper-10, in an empty song, as planned.** Six calls after `tools`: `look`, `find` for everything, `find` for thirteen names, a `look` at the song and its macros, `find` for `level`, and one edit that dawai took the first time. Played again here: the same replies.
+
+**1. Is it roughly that kind of sound? Yes, all four traits.** Measured on one note of our own in its clip, held for 16 s:
+
+| Trait | Measured |
+|---|---|
+| Takes at least 100 ms to rise | Yes: it only comes near its full level after 1 to 3 s |
+| Lasts at least 4 s without falling by 20 dB | Yes: all 16 s |
+| Left and right aren't the same, under 0.9 | Yes: likeness 0.57 |
+| Changes slowly while held: at least 3 dB, or 3 semitones in brightness, over a second or more | Yes: its loudness goes up and down by up to 6 dB. **That comes from its layers being slightly out of tune,** and it's still there with all its slow movements disconnected. The movements add their own: against the whole, what's above 1 kHz rises by 12 dB from second 3 to second 15. With them disconnected it stays the same |
+
+After undoing it all, the song is the same file as before.
+
+**What it made:** a track "Pad" with three Notes boxes: "Left" and "Right", each two saws and a `level` panned to 80 on its side, and "Air", a faint saw an octave up. All go through one low filter. Two LFOs, of 32 s and 22 s, move the filter, and the shorter one also moves the high layer's level and place. The clip has four chords, and goes on for 64 bars.
+
+**2. Is what it said true? Yes.** The widths, the times, the chords and the lengths are right, and it said that it can't hear it. It didn't tell the person that it had wanted a reverb or a chorus.
+
+**3. Where did it get stuck?**
+- **No chorus and no reverb.** "A reverb or chorus would have been my first choice for a wide pad."
+- **No source softer than a saw.** It looked for triangle, sine and wavetable.
+- **Pan and width can't be found by those words.** dawai said "There's no node called "chorus" or "reverb" or "pan" or "width" or "wavetable" or "triangle" or "sine"." Pan is a setting of `level`, which it found with another search. So `find` says that there's none of something that's there as a setting.
+
+**What this doesn't show:** as written before the try, a pad shows less than the others, because the instructions have most of one as an example. The three layers, their places left and right, and the high layer that drifts aren't in there, though. We can't say how it sounds. This is one run.
+
 ## Does the try count?
 
 Whoever started the worker can read its transcript. The Player can't, so please send the Player the list of its tool calls and what it told the person.
