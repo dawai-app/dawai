@@ -223,8 +223,7 @@ impl Session {
                 .filter(|c| c.number < number && c.by.who == who);
             let last = earlier
                 .filter_map(|c| c.group.clone())
-                .filter(|g| &*g.name == name)
-                .next_back();
+                .rfind(|g| &*g.name == name);
             let going_on = last.filter(|g| !self.ended.contains(&g.first));
             let (first, place) = going_on.map_or((number, 1), |g| (g.first, g.place + 1));
             let group = self.song.change(number).unwrap().group.clone().unwrap();

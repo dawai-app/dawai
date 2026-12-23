@@ -346,10 +346,11 @@ fn check_holder(records: &Records, id: Id, field: Field, holder: Id) -> Result<(
         let fix = "Put it in the song, a track, or a node that holds others";
         return Err(Refusal::new(wrong, fix).at(id, field));
     }
-    // Go up from there. Coming to something twice means there's no way out.
-    let (mut above, mut seen) = (holder, HashSet::from([id]));
-    while above.kind() == Kind::Node {
-        if !seen.insert(above) {
+    // Go up from there. If something above goes round in a circle without this, that's for the
+    // check on one of those: whatever closed the circle is being checked too.
+    let (mut above, mut seen) = (holder, HashSet::new());
+    while above.kind() == Kind::Node && seen.insert(above) {
+        if above == id {
             let wrong = format!("{id} would end up inside itself");
             let fix = "Put it in something that isn't in it";
             return Err(Refusal::new(wrong, fix).at(id, field));

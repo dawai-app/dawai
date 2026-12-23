@@ -591,3 +591,26 @@ fn a_refusal_lists_whats_behind_it() {
     let cause = &refusal.unwrap_err().causes[0];
     assert_eq!((cause.id, cause.change), ("b1".parse().ok(), None));
 }
+
+#[test]
+fn a_box_cant_go_inside_itself() {
+    let mut song = song();
+    let [outer, inner, plain] = [Kind::Node; 3].map(|k| song.new_id(k));
+    let steps = vec![
+        make(outer, "in=t3 is=crate name=Outer on=yes"),
+        make(inner, "in=n7 is=crate name=Inner on=yes"),
+        make(plain, "in=n8 is=plain name=Plain on=yes"),
+    ];
+    song.edit(steps, by("anna")).unwrap();
+    assert_eq!(
+        refusal(&mut song, set("n7", "in", "n8")),
+        "n7.in: n7 would end up inside itself. Put it in something that isn't in it."
+    );
+    // What's only in the box isn't blamed, even if it was changed as well.
+    let steps = vec![set("n9", "name", "Changed"), set("n8", "in", "n8")];
+    assert_eq!(song.edit(steps, by("anna")).unwrap_err().id, Some(inner));
+    assert_eq!(
+        refusal(&mut song, set("n7", "in", "n9")),
+        "n7.in: n9 isn't a node that holds other nodes. Put it in the song, a track, or a node that holds others."
+    );
+}
