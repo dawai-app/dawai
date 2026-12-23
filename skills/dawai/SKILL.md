@@ -96,6 +96,7 @@ Add the track, something that makes sound, and its notes in one edit. A new trac
 - **A Notes box plays the notes on its track.** What makes sound from notes goes inside it, and so does what should happen to each note by itself, such as an envelope on a filter. Effects for the whole track go after the box.
 - **Start quiet:** -18 to -12 dB for a sound that plays chords. Several sources add up, and so do the notes of a chord.
 - The reply gives the order sound goes in. Read it: is that what you meant?
+- **Use the names the reply gives.** No two parts of a track share a name. So a second `noise` on it, also one in another box, is called `Noise 2`, and `drums/noise` still means the first. Names of your own, such as `Hat noise`, keep them apart.
 - If the wrong thing was built, `undo` it, or `remove` the part and add another.
 - A sampler or grains needs a recording. Use one the song has, or build the sound from other nodes.
 
