@@ -133,7 +133,8 @@ const SAID: Record<string, Said> = {
 };
 
 export function Views() {
-  const [song, set] = useState(() => moved(make())), [playing, play] = useState(true), [said, say] = useState<Said | undefined>(SAID[ask.get("said") ?? ""]);
+  const [song, set] = useState(() => moved(make())), [playing, play] = useState(true), [said, setSaid] = useState<Said[]>(() => [SAID[ask.get("said") ?? ""] ?? []].flat());
+  const unsay = useCallback((id: string) => setSaid((all) => all.filter((m) => m.id !== id)), []), say = useCallback((m: Said) => setSaid((all) => [...all.filter((o) => o.id !== m.id), m]), []);
   // Where it was when it last started, stopped or was sent somewhere.
   const place = useRef({ beat: state === "sevens" ? 43.2 : still ? 81.3 : 80, since: performance.now(), moving: !still });
   const end = useRef(startOf(song, song.bars + 1));
@@ -162,7 +163,7 @@ export function Views() {
       box: (id, box, does) => {
         let before: Song | undefined;
         set((o) => { before ??= o; return changeBox(o, id, box, does); });
-        if (does === "remove") say({ id: `removed ${box}`, text: "Removed it", actions: [{ name: "Undo", onPress: () => { if (before) set(before); say(undefined); } }] });
+        if (does === "remove") say({ id: `removed ${box}`, text: "Removed it", actions: [{ name: "Undo", onPress: () => { if (before) set(before); unsay(`removed ${box}`); } }] });
       },
       renameMacro: (id, name) => set((o) => ({ ...o, macros: o.macros.map((m) => (m.id === id ? { ...m, name } : m)) })),
       giveBack: (id) => set((o) => moved({ ...o, macros: o.macros.map((m) => (m.id === id ? { ...m, held: undefined, value: m.id === "energy" ? 0.35 : m.value } : m)) })),
@@ -181,9 +182,9 @@ export function Views() {
   }, []);
   const [trouble, setTrouble] = useState(TROUBLE.find((t) => t === state));
   // For the tests: lose the sound partway through something, see what still reaches the song, and be an agent.
-  Object.assign(window, { cutSound: (to?: (typeof TROUBLE)[number]) => setTrouble(to), reached: () => reached.current, say, agent: (f: (song: Song) => Partial<Song>) => set((o) => ({ ...o, ...f(o) })) });
+  Object.assign(window, { cutSound: (to?: (typeof TROUBLE)[number]) => setTrouble(to), reached: () => reached.current, say, unsay, agent: (f: (song: Song) => Partial<Song>) => set((o) => ({ ...o, ...f(o) })) });
   act.startSound = () => { setTrouble("starting"); if (!still) setTimeout(() => setTrouble(undefined), 1500); };
   if (state === "opening") return <Opening name="Rain song" done={0.6} text="12 of 20" />;
   if (state === "newer") return <CouldNotOpen name="Rain song" why="It was made with a newer dawai than this one. Update dawai to open it. The song hasn’t been changed." actions={[{ name: "Open another song", onPress() {} }, { name: "Show it in Finder", onPress() {} }]} />;
-  return <Window trouble={trouble} said={said} onSaid={() => say(undefined)} song={song} now={now} act={act} first={{ view: (ask.get("view") as View) ?? "Song", selected: song.tracks.some((t) => t.id === "bass") ? "bass" : song.tracks[8]?.id, open: ask.get("open") ?? undefined, tab: (ask.get("tab") as Tab) ?? "Notes" }} />;
+  return <Window trouble={trouble} said={said} onSaid={unsay} song={song} now={now} act={act} first={{ view: (ask.get("view") as View) ?? "Song", selected: song.tracks.some((t) => t.id === "bass") ? "bass" : song.tracks[8]?.id, open: ask.get("open") ?? undefined, tab: (ask.get("tab") as Tab) ?? "Notes" }} />;
 }

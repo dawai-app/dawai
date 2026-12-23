@@ -8,13 +8,13 @@ import "./views.css";
 
 const NOTHING = () => {};
 
-export function Window({ trouble, said, onSaid = NOTHING, first = {}, ...live }: {
+export function Window({ trouble, said = [], onSaid = NOTHING, first = {}, ...live }: {
   song: Song;
   now: Now;
   act: Act;
   trouble?: Trouble; // the song stays, to look at, as if at rest
-  said?: Said; // what the notice at the bottom says
-  onSaid?: () => void; // it's over: take it away
+  said?: Said[]; // the notices at the bottom, oldest first
+  onSaid?: (id: string) => void; // it's over: take that one away
   first?: { view?: View; selected?: string; tab?: Tab; open?: string }; // where it starts
 }) {
   const [view, setView] = useState<View>(first.view ?? "Song"), [tab, setTab] = useState<Tab>(first.tab ?? "Notes");
@@ -97,7 +97,7 @@ export function Window({ trouble, said, onSaid = NOTHING, first = {}, ...live }:
       macros={<Macros song={song} act={act} knobs={(id, e) => macros.current.set(id, e)} />}
       road={trouble ? <SoundTrouble trouble={trouble} act={act} /> : <Road song={song} now={now} onOpen={(change) => { setPanel("Agents"); want({ change }); }} />}
       side={<AgentsPanel song={song} act={act} />}
-      notices={<Notices onGone={onSaid} message={said && { ...said, actions: [...(said.actions ?? []), ...(said.kept && !trouble ? [{ name: "Change", label: "Change how much was kept", onPress: () => { onSaid(); change(true); } }] : [])] }} />}
+      notices={<Notices onGone={onSaid} messages={said.map((m) => ({ ...m, actions: [...(m.actions ?? []), ...(m.kept && !trouble ? [{ name: "Change", label: "Change how much was kept", onPress: () => { onSaid(m.id); change(true); } }] : [])] }))} />}
       panel={panel}
       onPanel={setPanel}
       off={!!trouble}

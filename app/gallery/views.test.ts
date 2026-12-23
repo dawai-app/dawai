@@ -371,11 +371,16 @@ test("a notice goes after ten seconds, but not while it has the keyboard, and ne
   assert.equal(await failure.count(), 1);
   await failed.getByRole("button", { name: "Close" }).press("Enter");
   assert.equal(await failure.count(), 0);
-  const say = (m?: object) => failed.evaluate((m) => (window as unknown as { say: (m?: object) => void }).say(m), m), busy = failed.getByText("The Mac is very busy");
-  await say({ id: "busy", stays: true, text: "The Mac is very busy" });
+  type Says = { say: (m: object) => void; unsay: (id: string) => void };
+  const say = (m: object) => failed.evaluate((m) => (window as unknown as Says).say(m), m), busy = failed.getByText("The Mac is very busy");
+  await say({ id: "busy", stays: true, text: "The Mac is very busy: Pad takes the most" });
   await busy.waitFor();
-  await say(undefined);
-  await busy.waitFor({ state: "detached" }); // it's over, so it goes by itself
+  await say({ id: "other", text: "Something else" });
+  await say({ id: "busy", stays: true, text: "The Mac is very busy: Choir takes the most" });
+  await failed.getByText("Choir takes the most").waitFor(); // it says what's true now
+  await failed.evaluate(() => (window as unknown as Says).unsay("busy"));
+  await busy.waitFor({ state: "detached" }); // over, so it goes, also after another one came
+  assert.equal(await failed.getByText("Something else").count(), 1);
   await failed.close();
 });
 
@@ -389,6 +394,11 @@ test("a notice that takes another's place gives the keyboard back, and still goe
   await page.waitForFunction(() => document.activeElement?.textContent === "Keep what I’m hearing");
   await page.clock.runFor(11000);
   assert.equal(await notice.count(), 0);
+  await page.locator(".view").click({ position: { x: 3, y: 3 } }); // on nothing
+  await page.evaluate(() => (window as unknown as { say: (m: object) => void }).say({ id: "later", text: "Put the last word in", actions: [] }));
+  await notice.waitFor();
+  await page.clock.runFor(11000);
+  assert.equal(await page.evaluate(() => document.activeElement === document.body), true, "a later one doesn't bring it back there");
   await page.context().close();
 });
 
