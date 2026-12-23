@@ -32,13 +32,16 @@ pub struct Render {
 pub enum What {
     /// All of the timeline from its start, and on until what rings has died away: 2 to 30 seconds after the last clip.
     Song,
-    /// From one place on the timeline to before another, exactly as it is in the middle of the song.
+    /// From one place on the timeline to before another, as when a person presses Play a little before it. That's what a
+    /// render of the whole song has there too, except for what depends on where playing began: how far a Free LFO is in its
+    /// round, which noise there is outside a Notes box, and an echo from longer ago than the run-in.
     Bars {
         from: Ticks,
         to: Ticks,
         /// Each of these is handed over by itself too, after its level.
         tracks: Vec<Id>,
-        /// Only these are in the final mix. The others play too, so that a bass still ducks, but nobody hears them.
+        /// Only these are in the final mix. The others play too, so that a bass still ducks, but nobody hears them. It's
+        /// refused if there are none.
         only_these: bool,
     },
 }
@@ -76,6 +79,9 @@ impl Render {
                 ref tracks,
                 only_these,
             } => {
+                if only_these && tracks.is_empty() {
+                    return Err("it isn't said which tracks to hear".into());
+                }
                 if from < Ticks(0) || to <= from {
                     return Err("there's nothing between those two places".into());
                 }

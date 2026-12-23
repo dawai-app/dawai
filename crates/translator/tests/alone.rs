@@ -211,3 +211,39 @@ fn a_node_that_sends_from_inside_a_track_counts_as_the_track() {
     assert!(!shut.contains(&cable_id(feeds[0])));
     assert!(shut.contains(&cable_id(feeds[1])));
 }
+
+/// What leaves a track before its mute has cables of its own, copied from those into the mute.
+#[test]
+fn what_goes_straight_into_a_groups_mute_is_shut_for_what_leaves_before_it_too() {
+    let mut desk = Desk::default();
+    desk.no_limiter();
+    let [kick, bass, group, reverb] =
+        ["Kick", "Bass", "Group", "Reverb"].map(|name| desk.track(name));
+    let mute = desk.own(group, Part::Mute);
+    let tone =
+        |desk: &mut Desk, track, tune: f64| desk.node(track, "saw", &[("tune", tune.into())]);
+    let thud = tone(&mut desk, kick, -24.0);
+    desk.cable(thud, mute);
+    desk.cable(bass, group);
+    desk.join(group, "raw", reverb, "sound", None);
+    let main = way(&desk, group, Id::MAIN);
+    desk.edit(vec![song::Step::Remove(main)]);
+
+    let loudest = |desk: &mut Desk, tracks: &[Id]| {
+        let shut = shut_all_but(desk.song.records(), tracks);
+        let ready = Ready::new(desk.plan(), RATE).unwrap();
+        let mut render = Render::new(ready, Start::at(Ticks(0)), &[], &shut).unwrap();
+        let heard = render.next(512);
+        heard[0].iter().fold(0.0f32, |most, x| most.max(x[0].abs()))
+    };
+    assert!(loudest(&mut desk, &[]) > 0.01, "the kick is in the reverb");
+    assert_eq!(loudest(&mut desk, &[bass]), 0.0, "the bass plays nothing");
+    assert!(loudest(&mut desk, &[kick]) > 0.01);
+    let own = tone(&mut desk, bass, -12.0);
+    let mute = desk.own(bass, Part::Mute);
+    desk.cable(own, mute);
+    assert!(
+        loudest(&mut desk, &[bass]) > 0.01,
+        "it's heard through both"
+    );
+}
