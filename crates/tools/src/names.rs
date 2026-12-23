@@ -15,6 +15,9 @@ mod tests;
 /// These go by the bar they start at, such as `section@33`.
 const BY_BAR: [Kind; 3] = [Kind::Section, Kind::Tempo, Kind::Signature];
 
+/// The words `at` takes besides names. Something in the song that's called one of these goes by its id.
+const WORDS: [&str; 5] = ["macros", "samples", "players", "waiting", "log"];
+
 /// Something in the song, and which part of it if the name said.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Thing {
@@ -415,5 +418,6 @@ fn can_be_said(name: &str) -> bool {
     let marks = name.contains(['/', '.', '@', '|']) || name.contains(char::is_control);
     let name = plain(name);
     let word = BY_BAR.iter().any(|kind| kind.info().name == name);
+    let word = word || WORDS.contains(&name.as_str());
     !marks && !word && !name.is_empty() && name.parse::<Id>().is_err()
 }

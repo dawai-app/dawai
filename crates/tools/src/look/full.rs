@@ -89,10 +89,11 @@ fn track(reading: &Reading, id: Id, bars: Option<&str>) -> Result<Vec<Block>, Re
             .is_some_and(|node| node.get("own").is_some())
     };
     let own = inside(song, id, Kind::Node).filter(is_own);
+    let joins = reading.sound_from(id);
     let mut blocks = vec![Block {
         name: reading.names.name(id),
         head: text.join("\n  "),
-        shows: own.chain([id]).collect(),
+        shows: own.chain([id]).chain(joins).collect(),
         ..Block::default()
     }];
     let mut holders = vec![id];
@@ -176,10 +177,13 @@ fn node(reading: &Reading, id: Id) -> Block {
             });
         }
     }
+    // Where its sound comes from and goes to is only said of its track.
+    let cables = song.naming_of(id, Kind::Cable);
+    let cables = cables.filter(|cable| !reading.is_sound(*cable));
     Block {
         name,
         head: text,
-        shows: song.naming_of(id, Kind::Cable).chain([id]).collect(),
+        shows: cables.chain([id]).collect(),
         lines,
         ..Block::default()
     }
@@ -255,6 +259,7 @@ fn clip(reading: &Reading, id: Id, bars: Option<&str>) -> Result<Vec<Block>, Ref
         noun: Some("note"),
         shows_field: None,
         last_bar: notes.last().map_or(1, |(note, _)| count.bar(note.at)),
+        bars: bars.map(|bars| bars.trim().to_string()),
     }];
     for curve in song.naming_of(id, Kind::Curve) {
         blocks.push(self::curve(reading, curve, bars)?);
@@ -302,6 +307,7 @@ fn curve(reading: &Reading, id: Id, bars: Option<&str>) -> Result<Block, Refusal
         noun: Some("point"),
         shows_field: None,
         last_bar: points.last().map_or(1, |(at, _)| count.bar(*at)),
+        bars: bars.map(|bars| bars.trim().to_string()),
     })
 }
 

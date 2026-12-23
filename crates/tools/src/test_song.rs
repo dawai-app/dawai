@@ -98,6 +98,14 @@ fn nodes() -> Arc<Nodes> {
             &["sound", "trigger"],
             vec![number("amount", [0.0, 100.0], 50.0, "%")],
         ),
+        node(
+            "sampler",
+            &[],
+            vec![Setting {
+                start: None,
+                ..setting("recording", Hold::Recording, "".into(), "")
+            }],
+        ),
         NodeInfo {
             only_sends_on: true,
             runs_once: true,

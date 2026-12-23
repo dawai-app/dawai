@@ -116,6 +116,14 @@ pub fn listed(names: &[String]) -> String {
     }
 }
 
+/// Cut to this many characters, with `…` in place of what's left out.
+pub fn shortened(text: &str, most: usize) -> String {
+    match text.char_indices().nth(most) {
+        None => text.to_string(),
+        Some(_) => text.chars().take(most - 1).chain(['…']).collect(),
+    }
+}
+
 /// `1 clip` or `3 clips`.
 pub fn counted(n: usize, noun: &str) -> String {
     let many = if n == 1 { "" } else { "s" };
