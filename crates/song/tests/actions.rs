@@ -1,7 +1,7 @@
 //! Actions, seen by what the sound goes through afterwards. "How nodes are joined" in plan/tools.md has the rules.
-use common::desk::{Desk, node};
+use common::desk::{Desk, is_the_whole_outcome, lost, node};
 use common::{by, with_tracks};
-use song::random::Dice;
+use song::random::{Dice, allowed};
 use song::*;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -724,4 +724,63 @@ fn a_draft_that_is_given_up_leaves_nothing() {
     assert!(before != *draft.records());
     drop(draft);
     assert!(before == *desk.song.records() && desk.song.records().lookups_are_right());
+}
+
+#[test]
+fn an_outcome_misses_nothing_the_edit_did_further_on() {
+    outcomes(40);
+}
+
+#[test]
+#[ignore = "checks/full/tests-in-full runs it"]
+fn an_outcome_misses_nothing_the_edit_did_further_on_in_full() {
+    outcomes(1_000);
+}
+
+fn outcomes(songs: u64) {
+    let mut found = [0; 3];
+    for seed in 0..songs {
+        let mut dice = Dice::new(seed);
+        let mut song = Song::new(nodes());
+        for n in 0..60 {
+            let mut ahead = song.clone();
+            let mut steps = vec![];
+            for _ in 0..dice.whole(1, 3) {
+                let more = allowed(&mut ahead, &mut dice);
+                ahead.edit(more.clone(), by("anna")).unwrap();
+                steps.extend(more);
+            }
+            let before = song.records().clone();
+            let mut draft = song.draft();
+            for step in &steps {
+                draft.step(step.clone()).unwrap();
+            }
+            let (steps, outcome) = draft.done();
+            // Each was allowed by itself. One change can't always do all of it, and then the next goes on from the first.
+            if song.edit(steps, by("anna")).is_err() {
+                song = ahead;
+                continue;
+            }
+            let which = format!("seed {seed}, edit {n}");
+            let all = lost(&before, song.records());
+            for (found, some) in found.iter_mut().zip(&all) {
+                *found += usize::from(!some.is_empty());
+            }
+            let says = [
+                &outcome.go_nowhere,
+                &outcome.lost_trigger,
+                &outcome.move_nothing,
+            ];
+            assert_eq!(says.map(Vec::clone), all, "{which}");
+            is_the_whole_outcome(&outcome, &before, song.records());
+        }
+    }
+    // Or it would have compared next to nothing. A lost trigger comes about once in a hundred songs, and has a plain example
+    // above.
+    let [nowhere, trigger, nothing] = found;
+    let is_long = songs >= 1_000;
+    assert!(
+        nowhere > 0 && nothing > 0 && (trigger > 0 || !is_long),
+        "{found:?}"
+    );
 }
