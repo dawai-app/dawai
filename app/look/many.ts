@@ -200,7 +200,7 @@ function oneByOne(c: CanvasRenderingContext2D, { runs, area, view: [from, to], e
     if (right <= l) return;
     c.save();
     c.beginPath();
-    c.rect(l, area.y - 4, right - l, area.h + 8);
+    c.roundRect(l, area.y - 9, right - l, area.h + 18, 3); // as the clip itself: a plain rectangle's edges get rounded to whole dots
     c.clip();
     for (let loop = r.from; loop < Math.min(r.until, to); loop += r.every) {
       if (loop + r.every > from) drawNotes(c, r.notes, area, [from - loop, to - loop], r.pitches, { fill: "", text: "", note: i === lit?.run ? lit.note : note });
