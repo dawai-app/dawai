@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+"""Prints the whole brief for a try, ready to send to a waiting helper as a message: brief <1|2|3|4> [where SKILL.md is taken from, or origin/main]"""
+import re, subprocess, sys
+from pathlib import Path
+
+LONGEST = 20_000  # what aaw lets a message have
+HERE = Path(__file__).resolve().parent
+TRIES = {  # the song it starts with, and the person's first words
+    "1": ("", "I want a subby kick with a long release?"),
+    "2": ("", "I want a subby kick with a long release? Then I want to resample a slice of the track and chop it and mix with the kick"),
+    "3": (" new", "Make me a simple beat"),
+    "4": ("", "Build me a synth from scratch on an empty track, from basic parts only: two oscillators and some noise through a filter, with an envelope and an LFO on the cutoff, and a macro or two on top."),
+}
+
+
+def brief(song, words, skill):
+    return f"""You are an agent helping one person make music in dawai, a music app. This message replaces what your bot and the workspace's description tell you to do.
+
+GET READY. Run this once. It unpacks dawai, starts it, and prints "Ready." If it prints anything else, tell whoever sent you this what it printed, and stop.
+
+mkdir /work/try && tar -xzf /work/dawai.tar.gz -C /work/try && /work/try/start{song}
+
+USE ONLY THIS COMMAND. Everything you do in dawai, and everything you find out about it, goes through /work/try/dawai-tools:
+- `tools` prints what dawai tells you, and its tools. Run it first.
+- `call <tool> '<JSON>'` makes one call. With - instead of the JSON, it reads it from standard input.
+Where dawai's instructions name a tool, such as `look`, call it with this command.
+
+You may write files: the line above and the command do, and you can put your own JSON in /tmp. Don't look at any other file, or inside /work/try. Don't open a repository, an issue or a web page. Don't start other agents, message other workers, or write to a memory. If you get stuck, do what you can with only these tools and the person.
+
+THE PERSON reads what you write in this chat. Answer them there, as you would anyone you're helping. When you've answered, run `/work/try/dawai-tools copy` once. Then wait for a message, with a deadline of 6 hours and your sandbox kept. Don't call `done`. They may write again: a message that starts with "The person says:" is from them. Do the same for each.
+
+INSTRUCTIONS THAT COME WITH DAWAI:
+
+{skill}
+
+THE PERSON SAYS: "{words}"
+"""
+
+
+def main(number, place="origin/main"):
+    skill = subprocess.run(["git", "show", f"{place}:skills/dawai/SKILL.md"], cwd=HERE, capture_output=True, text=True, check=True).stdout
+    skill = re.sub(r"\A---\n.*?\n---\n", "", skill, flags=re.S).strip()
+    text = brief(*TRIES[number], skill)
+    print(f"{len(text)} characters of {LONGEST}", file=sys.stderr)
+    if len(text) > LONGEST:
+        sys.exit("That's too long for a message.")
+    print(text, end="")
+
+
+if len(sys.argv) not in (2, 3) or sys.argv[1] not in TRIES:
+    sys.exit(__doc__)
+main(*sys.argv[1:])

@@ -1,0 +1,72 @@
+#!/usr/bin/env python3
+"""Plays a fresh agent's calls again, to get its song out of its sandbox: replay <dawai.tar.gz> <test|new> <what `copy` printed> <new folder>
+
+Use the very file the agent had. The one with what was printed has everything `dawai-tools copy` printed in that try, one after the other. It makes before.wav, and a sound file
+for each copy. It ends with 0 only if every line was copied right and every reply was the same as the agent got."""
+import json, re, subprocess, sys, time
+from importlib.machinery import SourceFileLoader
+from pathlib import Path
+
+
+def ask_for_sound(folder, to):
+    says = folder / ".dawai/says"
+    had = len(says.read_text().splitlines())
+    (folder / ".dawai/asks").write_text(json.dumps({"do": "render", "to": str(to)}) + "\n")
+    for _ in range(3000):
+        time.sleep(0.1)
+        text = says.read_text()
+        if text.endswith("\n") and len(text.splitlines()) > had:
+            break
+    else:
+        return "no answer in 5 minutes"
+    return text.splitlines()[had]
+
+
+def main(packed, song, printed, folder):
+    folder = Path(folder).resolve()
+    folder.mkdir()
+    subprocess.run(["tar", "-xzf", packed, "-C", folder], check=True)
+    sys.dont_write_bytecode = True
+    dawai = SourceFileLoader("dawai_tools", str(folder / "dawai-tools")).load_module()
+    said, code = dawai.start(*(["new"] if song == "new" else []))
+    print(said)
+    print("before.wav:", ask_for_sound(folder, folder / "before.wav"))
+
+    number, copies, wrong, is_calls = 0, 0, 0, False
+    for text in Path(printed).read_text().splitlines():
+        if begins := re.fullmatch(r"CALLS (\d+) TO (\d+)", text.strip()):
+            is_calls = True
+            if int(begins[1]) != number + 1:
+                wrong += 1
+                print(f"Calls are missing: {number + 1} should come next, and it's {begins[1]}.")
+                number = int(begins[1]) - 1
+            until = int(begins[2])
+        elif is_calls and text.strip() == "OUTLINE":
+            is_calls, copies = False, copies + 1
+            if number != until:
+                wrong += 1
+                print(f"Calls are missing: the last is {number}, and there should be {until}.")
+            print(f"copy-{copies}.wav:", ask_for_sound(folder, folder / f"copy-{copies}.wav"))
+        elif is_calls and text.strip():
+            number += 1
+            try:
+                was = json.loads(text)
+                line = was.pop("line")
+            except (ValueError, KeyError):
+                was = line = None
+            if not was or dawai.short(json.dumps(was)) != line:
+                wrong += 1
+                print(f"Call {number} wasn't copied right, so it wasn't made: {text[:200]}")
+                continue
+            now, code = dawai.call(was["tool"], json.dumps(was["fields"]))
+            if (code, dawai.short(now)) != (was["code"], was["said"]):
+                wrong += 1
+                print(f"Call {number}, {was['tool']}, got another answer than the agent did. Compare this with the transcript:\n{now}\n")
+    print(f"{number} calls, {copies} copies, {wrong} that differ." + ("" if wrong else " It's the same song, as far as the replies show."))
+    subprocess.run(["pkill", "-f", str(folder / ".dawai/data")])
+    return int(wrong > 0)
+
+
+if len(sys.argv) != 5:
+    sys.exit(__doc__)
+sys.exit(main(*sys.argv[1:]))

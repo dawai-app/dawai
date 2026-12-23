@@ -1,146 +1,108 @@
 #!/usr/bin/env python3
-"""Reaches dawai's tools over MCP.
-
-  dawai-tools tools               what dawai tells an agent that connects, and its tools
-  dawai-tools call <tool> <JSON>  makes one call and prints the reply. With - for the JSON, it's read from standard input
-
-It ends with 0 for a reply, 1 for a refusal and 2 if the call never got an answer."""
-import datetime, http.client, json, os, sys, time, urllib.parse
+"""dawai-tools tools               what dawai tells an agent that connects, and its tools
+dawai-tools call <tool> <JSON>  makes one call and prints the reply. With - for the JSON, it reads standard input
+dawai-tools copy                prints the calls made since the last copy, and the song's outline"""
+import hashlib, http.client, json, os, subprocess, sys, time
 from pathlib import Path
 
-HERE = Path(__file__).resolve().parent
-ADDRESS, LOG = HERE / ".address", HERE / ".log.jsonl"
-VERSION = "2025-11-25"
-WAITS = 60  # seconds. dawai promises an answer within 50.
+PROGRAM = Path(__file__).resolve().with_name("dawai")
+HERE = PROGRAM.with_name(".dawai")
+LOG, KEY, SAYS, DONE = HERE / "log", HERE / "data/agents-key", HERE / "says", HERE / "copied"
 
 
-class Broken(Exception):
-    """The call got no answer. Its words are this command's own, and never have the address in them."""
+class NoAnswer(Exception): pass
 
 
-class Dawai:
-    def __init__(self):
-        try:
-            url = urllib.parse.urlsplit(ADDRESS.read_text().strip())
-            self.host, self.port, self.path = url.hostname, url.port, url.path
-            self.key = [part for part in url.path.split("/") if part][-1]
-        except (OSError, ValueError, IndexError):
-            raise Broken("dawai's address isn't there. Has it been started?") from None
-        self.headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
-        self.asked = 0
-        hello = {"protocolVersion": VERSION, "capabilities": {}, "clientInfo": {"name": "agent", "version": "1"}}
-        self.hello = self.result("initialize", hello)
-        self.headers["MCP-Protocol-Version"] = self.hello.get("protocolVersion", VERSION)
-        self.send({"jsonrpc": "2.0", "method": "notifications/initialized"})
-
-    def hide(self, text):
-        return text.replace(self.key, "[key]")
-
-    def ask(self, method, params):
-        """The whole answer: it has a `result` or an `error`."""
-        self.asked += 1
-        answer = self.send({"jsonrpc": "2.0", "id": self.asked, "method": method, "params": params}, self.asked)
-        if answer is None:
-            raise Broken("dawai closed the connection without an answer.")
-        return answer
-
-    def result(self, method, params):
-        answer = self.ask(method, params)
-        if "result" not in answer:
-            raise Broken("dawai refused to connect: " + self.hide(json.dumps(answer.get("error"), ensure_ascii=False)))
-        return answer["result"]
-
-    def send(self, message, wants=None):
-        line = http.client.HTTPConnection(self.host, self.port, timeout=WAITS)
-        try:
-            line.request("POST", self.path, json.dumps(message).encode(), self.headers)
-            reply = line.getresponse()
-            if reply.status >= 300:
-                said = self.hide(reply.read().decode("utf-8", "replace"))
-                raise Broken(f"dawai answered with HTTP {reply.status}. {said}".strip())
-            if session := reply.getheader("Mcp-Session-Id"):
-                self.headers["Mcp-Session-Id"] = session
-            if wants is None:
-                return None
-            is_stream = reply.getheader("Content-Type", "").startswith("text/event-stream")
-            for found in events(reply) if is_stream else [json.loads(reply.read())]:
-                if found.get("id") == wants and ("result" in found or "error" in found):
-                    return found
-            return None
-        except TimeoutError:
-            raise Broken(f"dawai didn't answer within {WAITS} seconds.") from None
-        except (OSError, http.client.HTTPException) as e:
-            raise Broken(f"dawai can't be reached ({type(e).__name__}).") from None
-        except ValueError:
-            raise Broken("dawai's answer wasn't JSON.") from None
-        finally:
-            line.close()
+def start(*song):
+    (HERE / "data").mkdir(parents=True)
+    os.mkfifo(HERE / "asks")
+    asks = os.open(HERE / "asks", os.O_RDWR)  # for writing too, so that dawai's input never closes
+    how = [PROGRAM, "--data", HERE / "data", "--agents-port", "0", "--window-port", "0", "--stepped"]
+    how += [] if song else ["--test-song", "1"]
+    subprocess.Popen(how, stdin=asks, stdout=SAYS.open("w"), stderr=(HERE / "wrong").open("w"), start_new_session=True)
+    for _ in range(100):
+        time.sleep(0.1)
+        if "\n" in SAYS.read_text():
+            connect()
+            return "Ready.", 0
+    raise NoAnswer("dawai didn't start. " + (HERE / "wrong").read_text()[:500])
 
 
-def events(reply):
-    data = []
-    for line in reply:
-        line = line.decode().rstrip("\r\n")
-        if line.startswith("data:"):
-            data.append(line[5:].removeprefix(" "))
-        elif not line and data:
-            yield json.loads("\n".join(data))
-            data = []
-
-
-def show_tools(dawai):
-    said, more = [dawai.hello.get("instructions", "")], {}
-    while True:
-        page = dawai.result("tools/list", more)
-        for tool in page["tools"]:
-            fields = json.dumps(tool.get("inputSchema"), indent=1, ensure_ascii=False)
-            said.append(f"## {tool['name']}\n\n{tool.get('description', '')}\n\n{fields}")
-        if not page.get("nextCursor"):
-            return "\n\n".join(said), 0
-        more = {"cursor": page["nextCursor"]}
-
-
-def call(dawai, tool, fields):
-    answer = dawai.ask("tools/call", {"name": tool, "arguments": fields})
-    if "error" in answer:
-        return answer["error"].get("message", ""), 1
-    result = answer["result"]
-    parts = [p["text"] if p.get("type") == "text" else json.dumps(p, ensure_ascii=False) for p in result.get("content", [])]
-    return "\n".join(parts), int(bool(result.get("isError")))
-
-
-def main(words):
-    began, clock = datetime.datetime.now(datetime.timezone.utc), time.monotonic()
-    if words == ["tools"]:
-        work = show_tools
-    elif len(words) == 3 and words[0] == "call":
-        text = sys.stdin.read() if words[2] == "-" else words[2]
-        try:
-            fields = json.loads(text)
-        except ValueError as e:
-            wrong = f"That isn't JSON, so nothing was sent: {e}"
-            fields, work = text, lambda _: (wrong, 2)
-        else:
-            work = lambda dawai: call(dawai, words[1], fields)
-    else:
-        print(__doc__)
-        return 2
-    hide = lambda text: text
+def send(method, params, version=None, id=1):
     try:
-        dawai = Dawai()
-        hide = dawai.hide
-        said, code = work(dawai)
-    except Broken as e:
+        port = json.loads(SAYS.open().readline())["agents_port"]
+        line = http.client.HTTPConnection("127.0.0.1", port, timeout=60)
+        headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream"}
+        headers |= {"MCP-Protocol-Version": version} if version else {}
+        body = {"jsonrpc": "2.0", "method": method, "params": params} | ({"id": id} if id else {})
+        line.request("POST", "/mcp/" + KEY.read_text().strip(), json.dumps(body).encode(), headers)
+        reply = line.getresponse()
+        text = reply.read().decode()
+        if reply.status >= 300:
+            raise NoAnswer(f"dawai answered with HTTP {reply.status}. {text}")
+        if "event-stream" in reply.getheader("Content-Type", ""):
+            text = [x[5:] for x in text.splitlines() if x.startswith("data:")][-1]
+        return json.loads(text) if id else None
+    except (OSError, http.client.HTTPException, ValueError, IndexError) as e:
+        raise NoAnswer(f"dawai didn't answer ({type(e).__name__}).") from None
+
+
+def connect():
+    hello = send("initialize", {"protocolVersion": "2025-11-25", "capabilities": {}, "clientInfo": {"name": "agent", "version": "1"}})["result"]
+    send("notifications/initialized", {}, hello["protocolVersion"], None)
+    return hello
+
+
+def tools():
+    hello = connect()
+    said = [hello["instructions"]]
+    for tool in send("tools/list", {}, hello["protocolVersion"])["result"]["tools"]:
+        said += ["## " + tool["name"], tool["description"], json.dumps(tool["inputSchema"], ensure_ascii=False)]
+    return "\n\n".join(said), 0
+
+
+def call(tool, text):
+    try:
+        fields = dict(json.loads(sys.stdin.read() if text == "-" else text))
+    except (ValueError, TypeError) as e:
+        return f"That isn't a JSON object, so nothing was sent: {e}", 2
+    try:
+        answer = send("tools/call", {"name": tool, "arguments": fields}, connect()["protocolVersion"])
+        result = answer.get("result") or {"content": [{"text": answer["error"]["message"]}], "isError": True}
+        said, code = "\n".join(part["text"] for part in result["content"]), int(result.get("isError", False))
+    except NoAnswer as e:
         said, code = str(e), 2
-    said = hide(said)
-    entry = {"at": began.isoformat(timespec="milliseconds"), "seconds": round(time.monotonic() - clock, 3), "asked": words[0]}
-    if words[0] == "call":
-        entry |= {"tool": words[1], "fields": fields}
-    entry |= {"ended": ["reply", "refusal", "no answer"][code], "said": said}
-    with open(os.open(LOG, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600), "a") as log:
-        log.write(hide(json.dumps(entry, ensure_ascii=False)) + "\n")
-    print(said)
+    entry = {"tool": tool, "fields": fields, "code": code, "said": short(said)}
+    with LOG.open("a") as log:
+        print(json.dumps(entry | {"line": short(json.dumps(entry))}, ensure_ascii=False), file=log)
+    return said, code
+
+
+def short(text):
+    return hashlib.sha256(text.encode()).hexdigest()[:8]
+
+
+def copy():
+    read = lambda file: file.read_text().splitlines() if file.exists() else []
+    names = [x["fields"]["me"] for x in map(json.loads, read(LOG)) if "me" in x["fields"]]
+    outline, _ = call("look", json.dumps({"me": names[-1]} if names else {}))
+    lines, since = read(LOG), len(read(DONE))
+    DONE.write_text("\n".join(lines))
+    return "\n".join([f"CALLS {since + 1} TO {len(lines)}", *lines[since:], "OUTLINE", outline]), 0
+
+
+def main(name="", *more):
+    does = {"tools 0": tools, "call 2": call, "copy 0": copy, "start 0": start, "start 1": start}.get(f"{name} {len(more)}")
+    try:
+        said, code = does(*more) if does else (__doc__, 2)
+    except NoAnswer as e:
+        said, code = str(e), 2
+    key = KEY.read_text().strip() if KEY.exists() else "[key]"
+    if name == "copy" and (key in said or "[key]" in said):
+        said, code = "Not printed: dawai's key is in it.", 2
+    print(said.replace(key, "[key]"))
     return code
 
 
-sys.exit(main(sys.argv[1:]))
+if __name__ == "__main__":
+    sys.exit(main(*sys.argv[1:]))
