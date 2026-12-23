@@ -393,7 +393,8 @@ impl<'t> Playing<'t> {
         );
         // The first sample of the block in which a note that isn't there from the start begins.
         let block_long = BLOCK as i64;
-        let begins = (self.of.begins).map(|beat| self.lands(beat).div_euclid(block_long) * block_long);
+        let begins =
+            (self.of.begins).map(|beat| self.lands(beat).div_euclid(block_long) * block_long);
         if begins.is_some_and(|begins| block.first < begins) {
             return io;
         }
