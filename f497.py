@@ -1,0 +1,22 @@
+# Run with NODE=delay.
+ROOT='/work/dawai'; FILE='crates/nodes/src/all/delay.rs'; TEST=['-p','nodes','--lib','--','delay::','every_node::']
+F=[('nothing planted',[]),
+('no correction',[('let shift = from_shift + (to_shift - from_shift) * gone;','let shift = (from_shift + (to_shift - from_shift) * gone) * 0.0;')]),
+('correction by the note, not by what rings',[('in_tune(self.rate, wanted(BLOCK - 1), hollow, to_share, cut)','in_tune(self.rate, self.rate.0 / pitch.end().to_hz(), hollow, to_share, cut)')]),
+('hollow is not an octave lower',[('hollow.pick(0.5, 1.0)','hollow.pick(1.0, 1.0)')]),
+('no lowest for the correction',[('.max(20.0 * TAU / rate.0)','.max(0.0001 * TAU / rate.0)')]),
+('no limit',[('unless_tiny(limit(toned * feedback), 1e-9)','unless_tiny(toned * feedback, 1e-9)')]),
+('no low cut',[('let low = self.lows[side] + (x - self.lows[side]) * cut;','let low = (self.lows[side] + (x - self.lows[side]) * cut) * 0.0;')]),
+('it never gets exactly there',[('let near = left.abs().below(MOVES);','let near = left.abs().below(-1.0);')]),
+('it jumps to its distance',[('const MOVES: f32 = 0.5;','const MOVES: f32 = 1e9;')]),
+('it moves twice as quickly',[('const MOVES: f32 = 0.5;','const MOVES: f32 = 1.0;')]),
+('a sample too late',[('self.line.finely(self.distance - 1.0)','self.line.finely(self.distance)')]),
+('it reads with between',[('self.line.finely(','self.line.between(')]),
+('tone takes a little at the top',[('const TOP: f32 = 20_000.0;','const TOP: f32 = 21_000.0;')]),
+('the nearest is 8',[('const NEAREST: f32 = 7.0;','const NEAREST: f32 = 8.0;')]),
+('follow counts outside a box',[('let plays = io.note.velocity.above(0.0);','let plays = io.note.velocity.above(-1.0);')]),
+('what is no number goes in',[('.each(|_, x| number(x))','.each(|_, x| x)')]),
+('a used voice keeps its distance',[('        self.distance.clear(which);\n','')]),
+('a used voice keeps its sound',[('        self.line.clear(which);\n','')]),
+('a used voice keeps its filters',[('            side.clear(which);\n','            side.clear(Which::NONE);\n')]),
+]
