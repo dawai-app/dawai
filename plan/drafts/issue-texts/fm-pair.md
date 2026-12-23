@@ -14,7 +14,7 @@ Instruments lead: two sines, one shaping the other, for bells, electric pianos a
 | `bite_decay` | Ms, 1 to 20000 | 600 | How long the bite takes to fade away after the note begins. |
 | `level` | Level, -60 to 6, `fast` | -6 | How loud it is. |
 
-- About, for `find` and the panel: "Two tones, one shaping the other: from a plain sine to bells, electric pianos and metal."
+- About, for `find` and the panel: "Two tones, one shaping the other: from a plain sine to bright, hollow and metallic."
 - **It stays in tune however strong the bite,** because the second tone moves the first one's place in its cycle, not its pitch.
 - A harder note isn't brighter by itself. Touch (#125), connected to `bite`, does that.
 

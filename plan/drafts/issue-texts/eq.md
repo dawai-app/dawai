@@ -19,7 +19,7 @@ Instruments lead: an EQ, to give each part its own place from low to high.
 | `high` | Db, -15 to 15 | 0 | Turns the highs up or down: everything above high_at. |
 | `high_at` | Hz, 1000 to 20000 | 8000 | Where the highs begin. Right there it's half as many dB. |
 
-- About, for `find` and the panel: "Turns parts of a sound up or down, from low to high. A new one changes nothing."
+- About, for `find` and the panel: "An equalizer: cuts or boosts parts of a sound, from bass to treble. A new one changes nothing."
 - **A new one gives exactly what came in,** to the last digit.
 - **A cut undoes the same boost.**
 - `test_with: { low: 6.0, low_mid: 6.0, high_mid: 6.0, high: 6.0 }`, or the other settings do nothing in the shared tests. `Try::node("eq")` starts like that too, so set all four back to 0 in your own tests.

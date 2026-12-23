@@ -28,6 +28,10 @@ It needs no `State` of its own and no `clear`: see multiply.rs. Glides are alrea
 **Must stay true**
 - One new file, `crates/nodes/src/all/touch.rs`. Nothing else is edited but one line of a test, which lists everything that can be added: the answer to `reverb` in `crates/dawai/tests/edits.rs`. Put `touch` there under Controls, in the order of the alphabet. The node uses only the kit.
 - `run` reserves no memory, waits for nothing and adds up no beats of its own.
+- **The own lines of three nodes change here too,** so that agents find them by the words they search with. That's a commit of its own, and nothing else in those files changes:
+  - `compressor.rs`: "Squashes a sound: turns it down when it, or its trigger, gets loud. With another track as its trigger, that's pumping."
+  - `stutter.rs`: "While it's held, repeats the last slice of sound in time with the song, like a glitch."
+  - `sampler.rs`: "Plays recordings, whole or chopped into slices, at the pitch of the note." The same words stand in `crates/link/messages/dawai-nodes.json`, which a test compares
 - List every id, unit, range and starting value in the pull request. Once the owner has a copy of dawai with this in it, they can never change.
 
 **Checks**

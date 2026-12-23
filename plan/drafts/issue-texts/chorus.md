@@ -15,7 +15,7 @@ Instruments lead: a chorus, which makes one sound seem like several. With a shor
 | `feedback` | Percent, -90 to 90 | 0 | How much goes round again. It makes the sound ring. |
 | `mix` | Percent, 0 to 100 | 50 | How much of the copy is heard, against the sound as it came. |
 
-- About, for `find` and the panel: "Adds a copy of the sound that sways a little in time and pitch, so that one sounds like several, and wide."
+- About, for `find` and the panel: "Adds a slightly detuned copy that sways, so that one sound is thicker and wider, like several."
 
 **What `run` does**
 

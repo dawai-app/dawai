@@ -12,7 +12,7 @@ Instruments lead: a phaser, the sweeping, hollow sound on the design's Bass.
 | `feedback` | Percent, -90 to 90 | 0 | How much goes round again. Above 0 % it rings between the dips, and below 0 % the dips get narrow. |
 | `mix` | Percent, 0 to 100 | 100 | How much of it is heard, against the sound as it came. |
 
-- About, for `find` and the panel: "Takes narrow dips out of a sound. Moving them makes it sweep."
+- About, for `find` and the panel: "Takes narrow dips out of a sound. Moving them makes it sweep and swirl."
 - It doesn't move by itself, so it has no time in it and no tempo touches it.
 
 **What `run` does, at every sample**
