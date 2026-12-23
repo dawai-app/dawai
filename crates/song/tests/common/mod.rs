@@ -13,6 +13,17 @@ fn setting(
         holds,
         start: Some(start.into()),
         amount,
+        written: Written::default(),
+        amount_written: Written::new(|x| format!("{x:+}")),
+    }
+}
+
+/// A setting with a unit, which the song only knows from what it's handed.
+fn in_unit(unit: &'static str, amount: &'static str, setting: Setting) -> Setting {
+    Setting {
+        written: Written::new(move |x| format!("{x} {unit}")),
+        amount_written: Written::new(move |x| format!("{x:+} {amount}")),
+        ..setting
     }
 }
 
@@ -22,6 +33,8 @@ fn recording(id: &'static str) -> Setting {
         holds: Hold::Names(&[Kind::Sample]),
         start: None,
         amount: None,
+        written: Written::default(),
+        amount_written: Written::default(),
     }
 }
 
@@ -38,12 +51,25 @@ pub fn nodes() -> Arc<Nodes> {
             inputs: vec!["sound", "trigger"],
             settings: vec![
                 // The ends as a 32-bit program would give them.
-                setting("speed", number(f64::from(0.1f32), 20_000.0), 800.0, steps),
+                in_unit(
+                    "Hz",
+                    "st",
+                    setting("speed", number(f64::from(0.1f32), 20_000.0), 800.0, steps),
+                ),
                 setting("depth", number(0.0, 100.0), 20.0, steps),
                 setting("shape", Hold::Choice(&["round", "square"]), "round", None),
                 setting("count", Hold::Whole { low: 1, high: 8 }, 3i64, steps),
                 setting("hold", Hold::Switch, false, None),
             ],
+            ..NodeInfo::default()
+        },
+        NodeInfo {
+            id: "knob",
+            settings: vec![in_unit(
+                "%",
+                "%",
+                setting("turned_up", number(0.0, 100.0), 35.0, None),
+            )],
             ..NodeInfo::default()
         },
         NodeInfo {
@@ -86,6 +112,7 @@ pub fn nodes() -> Arc<Nodes> {
             settings: vec![
                 recording("reel"),
                 setting("level", number(-60.0, 12.0), 0.0, steps),
+                setting("turned_down", Hold::Switch, false, None),
             ],
             lists: vec![List {
                 id: "reels",

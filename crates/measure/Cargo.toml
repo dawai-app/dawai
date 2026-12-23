@@ -4,3 +4,4 @@ edition.workspace = true
 
 [dependencies]
 ebur128 = "0.1"
+rustfft = "6"
