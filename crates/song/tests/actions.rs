@@ -462,16 +462,20 @@ fn a_track_goes_to_another_once() {
 }
 
 #[test]
-fn a_control_moves_a_setting_by_one_cable() {
+fn a_control_that_moved_the_node_moves_nothing_then() {
     let mut desk = Desk::new();
     let track = desk.track("Bass");
     desk.adds(Place::In(track), "hum", "Hum");
     let filter = desk.adds(Place::In(track), "wobbler", "Filter");
     let sway = desk.adds(Place::In(track), "sway", "Sway");
-    let (cable, _) = desk.does(|draft| draft.control(sway, filter, "speed", 12.0));
-    let (again, outcome) = desk.does(|draft| draft.control(sway, filter, "speed", 7.0));
-    assert_eq!((again, outcome.made), (cable, vec![]));
-    assert_eq!(desk.song.records().value(cable, "amount"), Some(7.0.into()));
+    let ends = [
+        ("from", Value::Id(sway)),
+        ("to", filter.into()),
+        ("into", "speed".into()),
+        ("amount", 12.0.into()),
+    ];
+    let cable = Step::make(desk.song.new_id(Kind::Cable), ends);
+    desk.does(|draft| draft.step(cable));
     let (_, outcome) = desk.does(|draft| draft.take_out(filter));
     assert_eq!(outcome.move_nothing, [sway]);
     // One in the song itself.

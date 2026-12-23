@@ -343,29 +343,6 @@ impl SongDraft<'_> {
         self.step(Step::make(id, fields))
     }
 
-    /// Has a control move a setting by this much, or changes how much if it does already.
-    pub fn control(&mut self, from: Id, to: Id, setting: &str, amount: f64) -> Result<Id, Refusal> {
-        let records = self.records();
-        let mut there = records.cables_from(from).filter(|(_, cable)| {
-            let into = cable.get("into").and_then(Value::text);
-            cable.get("to").and_then(Value::id) == Some(to) && into == Some(setting)
-        });
-        let there = there.next().map(|(id, _)| id);
-        if let Some(cable) = there {
-            self.step(Step::set(cable, "amount", amount))?;
-            return Ok(cable);
-        }
-        let cable = self.new_id(Kind::Cable);
-        let ends = [
-            ("from", Value::Id(from)),
-            ("to", to.into()),
-            ("into", setting.into()),
-            ("amount", amount.into()),
-        ];
-        self.step(Step::make(cable, ends))?;
-        Ok(cable)
-    }
-
     fn own(&self, track: Id, part: Part) -> Option<Id> {
         self.records().own_node(track, part)
     }
