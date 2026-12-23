@@ -520,6 +520,7 @@ We also write down whether each agent used `hear`, and whether it changed anythi
 **What's there now and wasn't in the first round:** Tone (sine, triangle, square), Multiply, Room and Drive, macros, curves along the song, swapping a sound for another, `hear` for bars and for one note, and new instructions. **Still not there:** a short tuned delay with feedback or any other echo, a chorus, and something random that can move a setting.
 
 **Not in it: the full search (#549),** and we don't wait for it. So `find` still knows only the names of nodes. "square" and "pan" will still not be found, though they're settings of `tone` and `level`. A refusal like that says nothing new.
+**The same goes for Room and Drive:** `find` doesn't lead to Room by "reverb" or to Drive by "distortion". It says that there's none and prints the whole list, and both are in there. **To watch in all eight:** whether the agent finds them in that list, and whether one says that dawai has no reverb or no distortion although it has. That would be untrue, and we note it as that, with dawai's reply as the reason.
 
 **After the round,** one summary on #6 beside the first round's: what got better, what didn't, how many first edits were refused, and what's still missing.
 
