@@ -95,6 +95,15 @@ test("each change makes again only what it touched", () => {
   assert.deepEqual([moved.from, moved.clip.notes === placed[0]!.clip.notes], [1, true], "a clip that only moves keeps its notes");
 });
 
+test("a clip that hasn't landed is waiting, until it has", () => {
+  const { song, first } = large(), held = new Held();
+  held.whole(song);
+  const views = new Shown(held, NODES), waits = (...ids: Id[]) => { const { tracks } = views.music(new Set(ids)); return tracks.flatMap((t) => t.placed.filter((p) => p.waiting).map((p) => p.clip.id)); };
+  assert.deepEqual([waits(), waits(first.clip), waits(first.clip), waits()], [[], [first.clip], [first.clip], []]);
+  const was = views.music();
+  assert.equal(views.music(new Set()), was);
+});
+
 test("a note put in another clip, and a track removed", () => {
   const { song, first } = large(), { now, did } = shown(song), to = now().tracks[1]!.placed[0]!.clip;
   did({ set: first.note, field: "in", was: first.clip, now: to.id as Id });

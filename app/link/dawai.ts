@@ -238,7 +238,12 @@ export class Dawai {
     const all = this.#pending.filter((p) => p.ask === undefined);
     this.#held.drop(...all.map((p) => p.key));
     if (this.#known.state === "on") this.#tell({ state: "lost" });
-    all.forEach((p) => this.#finish(p, { is: "not made" }));
+    for (const p of all) {
+      const same = p.group && this.#pending.find((o) => o.ask !== undefined && o.group === p.group); // the rest of a drag has one end with what was sent of it
+      if (!same) { this.#finish(p, { is: "not made" }); continue; }
+      this.#pending = this.#pending.filter((o) => o !== p);
+      void same.until.then(p.done);
+    }
   }
   #calm() { this.#cancel.forEach((off) => off()); this.#cancel = []; }
 
@@ -349,7 +354,7 @@ export class Dawai {
   }
 
   #tell(what: Partial<Known>) {
-    const music = "music" in what ? undefined : this.#shown && this.#known.state !== "other" && (this.#ready || this.#known.music) ? this.#shown.music() : undefined, now = { ...this.#known, ...what, music };
+    const music = "music" in what ? undefined : this.#shown && this.#known.state !== "other" && (this.#ready || this.#known.music) ? this.#shown.music(new Set((what.waiting ?? this.#known.waiting).flatMap((w) => w.makes ?? []))) : undefined, now = { ...this.#known, ...what, music };
     if (music && this.#known.music && music.time !== this.#known.music.time) this.#from = { place: this.#place(), since: this.#clock.now(), off: 0 }; // from here on it goes by the new tempo
     if ((Object.keys(now) as (keyof Known)[]).every((k) => now[k] === this.#known[k])) return;
     this.#known = now;

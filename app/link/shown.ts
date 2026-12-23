@@ -18,6 +18,8 @@ const byTime = (a: { at: number }, b: { at: number }) => a.at - b.at;
 /** The list as it was if it still has the same things in it. */
 const kept = <T>(was: T[] | undefined, now: T[]) => (was && was.length === now.length && was.every((x, i) => x === now[i]) ? was : now);
 
+const NONE: ReadonlySet<Ref> = new Set();
+
 export class Shown {
   readonly #held: Held;
   readonly #nodes: ReadonlyMap<string, NodeInfo>;
@@ -26,6 +28,7 @@ export class Shown {
   readonly #placed = new Map<Ref, Placed>();
   readonly #tracks = new Map<Ref, Track>();
   #song: Music | undefined;
+  #waiting: ReadonlySet<Ref> = NONE; // the clips that haven't landed
 
   constructor(held: Held, nodes: readonly NodeInfo[]) {
     this.#held = held;
@@ -33,9 +36,11 @@ export class Shown {
     held.changes(); // it all has to be made anyway
   }
 
-  /** The same object as last time if nothing in it has changed. */
-  music(): Music {
-    const changes = this.#held.changes(), stale = new Set<Ref>(), has = new Set<Kind>(), first = !this.#song;
+  /** The same object as last time if nothing in it has changed. `waiting`: what's new and hasn't landed yet. */
+  music(waiting: ReadonlySet<Ref> = NONE): Music {
+    const changes = new Map(this.#held.changes()), stale = new Set<Ref>(), has = new Set<Kind>(), first = !this.#song;
+    for (const id of [...waiting, ...this.#waiting]) if (waiting.has(id) !== this.#waiting.has(id) && !changes.has(id)) changes.set(id, this.#held.get(id));
+    this.#waiting = waiting;
     if (!first && !changes.size) return this.#song!;
     /** Everything a record is part of, up to its track. It's looked up as it was, too: it may have moved, or be gone. */
     const touch = (id: Ref, x = this.#held.get(id)) => {
@@ -116,7 +121,7 @@ export class Shown {
 
   #place(c: Of<"clip">): Placed {
     let p = this.#placed.get(c.id);
-    if (!p) this.#placed.set(c.id, (p = { clip: this.#clip(c), from: c.at!, beats: c.for!, into: c.from % c.loop })); // it can start past its loop: whole loops of it don't count
+    if (!p) this.#placed.set(c.id, (p = { clip: this.#clip(c), from: c.at!, beats: c.for!, into: c.from % c.loop, ...(this.#waiting.has(c.id) && { waiting: true }) })); // it can start past its loop: whole loops of it don't count
     return p;
   }
 

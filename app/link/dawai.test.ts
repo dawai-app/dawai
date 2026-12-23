@@ -212,11 +212,19 @@ test("what waits to be sent when the connection is lost for longer is never sent
   void dawai.edit(set(50), "drag 1"); const last = dawai.edit(set(51), "drag 1");
   pretend.cut(true);
   await time.pass(500);
-  assert.deepEqual([await outcome(last), shown()], ["not made", [50]]);
+  assert.deepEqual([await outcome(last), shown()], ["waiting", [50]], "the drag's end is what becomes of what was sent");
   pretend.down = false;
   await time.pass(2000);
   pretend.answer();
-  assert.deepEqual([turns(), shown()], [[50], [50]]);
+  assert.deepEqual([turns(), shown(), await outcome(last)], [[50], [50], "done"]);
+});
+
+test("something else that waits to be sent then wasn't made", async () => {
+  const { pretend, time, dawai, turns, shown } = await start({ holding: true });
+  void dawai.edit(set(50), "drag 1"); void dawai.edit(set(51), "drag 1"); const other = dawai.edit(set(70));
+  pretend.cut(true);
+  await time.pass(500);
+  assert.deepEqual([await outcome(other), turns(), shown()], ["not made", [50], [50]]);
 });
 
 test("dawai stopped and started again: everything is new, and nothing old is asked for", async () => {

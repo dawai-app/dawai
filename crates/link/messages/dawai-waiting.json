@@ -22,7 +22,8 @@
       "asked": "bar",
       "held": true,
       "needs": [412],
-      "loading": ["9f3a.wav"]
+      "loading": ["9f3a.wav"],
+      "makes": ["c61"]
     }
   ]
 }

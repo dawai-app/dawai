@@ -99,6 +99,7 @@ export interface Waiting {
   held: boolean; // its moment has come, and it lands as soon as what it needs is there
   needs: number[]; // what has to land first
   loading: string[]; // the recordings it waits for
+  makes?: Id[]; // what will be new once it has landed. The notes of a new clip aren't in it
 }
 
 /** In quarter notes. `at` is where in the song. `running` is how much has been played in all, which never goes back. */
