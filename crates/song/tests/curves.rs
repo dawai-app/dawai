@@ -308,6 +308,7 @@ fn whoever_asks_is_told_which_settings_got_a_curve_or_lost_one() {
         ("name", "Answer".into()),
         ("at", Value::Time(Ticks(0))),
         ("for", Value::Time(Ticks(960))),
+        ("from", Value::Time(Ticks(0))),
         ("loop", Value::Time(Ticks(960))),
     ];
     let steps = vec![Step::make(clip, fields)];
