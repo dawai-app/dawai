@@ -9,6 +9,8 @@ use time::Ticks;
 
 #[path = "../../mac/tests/common/mod.rs"]
 mod common;
+#[path = "../../link/tests/common/window.rs"]
+mod window;
 
 const RATE: u32 = 48_000;
 /// The test song has 91 beats a minute.
@@ -276,7 +278,10 @@ fn the_songs_thread_wakes_by_itself_while_it_plays() {
     let device = Pretend::with(1, RATE);
     device.world().settles = true;
     let moves = speakers(&device, LOUD);
-    let owner = Owner::start(|| OpenSong::new(test_song(1).unwrap(), moves)).unwrap();
+    let owner = Owner::start(dawai::windows("run".into()), || {
+        OpenSong::new(test_song(1).unwrap(), moves)
+    })
+    .unwrap();
     ask(&device, 24_000);
     owner.ask(OpenSong::play_aloud).unwrap().unwrap();
     assert!(!silent(&ask(&device, 5_000)));
@@ -321,12 +326,34 @@ fn whoever_starts_it_is_told_if_nothing_can_be_heard() {
     assert_eq!(Moves::Steps.silent_because(), None);
 }
 
+/// Nothing looks at the song any more, but what plays goes on until dawai stops.
+#[test]
+fn the_music_goes_on_after_a_fault_on_the_songs_thread() {
+    let device = Pretend::with(1, RATE);
+    device.world().settles = true;
+    let moves = speakers(&device, LOUD);
+    let make = || OpenSong::new(test_song(1).unwrap(), moves);
+    let owner = Owner::start(dawai::windows("run".into()), make).unwrap();
+    owner.ask(OpenSong::play_aloud).unwrap().unwrap();
+    ask(&device, 12_000);
+    assert!(
+        owner
+            .ask(|_| -> () { panic!("a fault, for a test") })
+            .is_err()
+    );
+    std::thread::sleep(Duration::from_millis(300));
+    assert!(!silent(&ask(&device, 5_000)));
+}
+
 #[test]
 fn stopping_while_it_plays_fades_out_and_closes_the_device() {
     let device = Pretend::with(1, RATE);
     device.world().settles = true;
     let moves = speakers(&device, LOUD);
-    let owner = Owner::start(|| OpenSong::new(test_song(1).unwrap(), moves)).unwrap();
+    let owner = Owner::start(dawai::windows("run".into()), || {
+        OpenSong::new(test_song(1).unwrap(), moves)
+    })
+    .unwrap();
     owner.ask(OpenSong::play_aloud).unwrap().unwrap();
     ask(&device, 12_000);
     let asks = device.clone();
@@ -352,6 +379,46 @@ fn stopping_while_it_plays_fades_out_and_closes_the_device() {
     let last = &heard[heard.len() - 256..];
     assert!(last.iter().all(|x| *x == 0.0), "it was cut off");
     drop(other);
+}
+
+/// The owner's Play comes this way, and a test's or an agent's doesn't.
+#[test]
+fn play_from_a_window_is_heard_and_from_anywhere_else_it_isnt() {
+    let device = Pretend::with(1, RATE);
+    device.world().settles = true;
+    let moves = speakers(&device, LOUD);
+    let make = || OpenSong::new(test_song(1).unwrap(), moves);
+    let owner = Owner::start(dawai::windows("run".into()), make).unwrap();
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (secret, pages) = ("secret".to_string(), vec![]);
+    let hears = owner.clone();
+    let door = link::Door { secret, pages };
+    link::open(listener, door, move |heard| hears.window(heard)).unwrap();
+    let mut window = window::Window::at(port, None).unwrap();
+    window.greet("secret", None);
+    ask(&device, 12_000);
+
+    let line = r#"{"do":"play"}"#;
+    let said = owner
+        .ask(|song| dawai::outside::answer(song, line))
+        .unwrap();
+    assert!(said.contains(r#""heard":false"#), "{said}");
+    assert!(silent(&ask(&device, 5_000)));
+    let muted = &window.hears("playback")["playback"];
+    assert_eq!(
+        (&muted["playing"], &muted["heard"]),
+        (&true.into(), &false.into())
+    );
+
+    let asked = window.asks(serde_json::json!({"is": "play"}));
+    let heard = &window.until(asked)[0]["playback"];
+    assert_eq!(
+        (&heard["playing"], &heard["heard"]),
+        (&true.into(), &true.into())
+    );
+    until("the window's Play is heard", || !silent(&ask(&device, 480)));
+    assert!(owner.ask(|song| song.sounding().is_heard).unwrap());
 }
 
 /// What dawai gives the device if it's started without a word about that.
