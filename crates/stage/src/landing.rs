@@ -473,21 +473,19 @@ impl Landing {
     ) -> Option<BTreeSet<u64>> {
         let mut set: BTreeSet<u64> = pool.iter().chain([&number]).copied().collect();
         while let Err(stop) = self.would(&set, unloaded_too) {
-            let others = || set.iter().rev().filter(|n| **n != number);
-            let touching = |ids: &HashSet<Id>| -> Vec<u64> {
-                let all = others().filter(|n| self.touches(**n, ids));
-                all.copied().collect()
-            };
+            let others = || set.iter().rev().copied().filter(|n| *n != number);
+            let newest_of = |ids: &HashSet<Id>| others().find(|n| self.touches(*n, ids));
             let leave: Vec<u64> = match &stop {
-                Stop::Needs { by, .. } => others().filter(|n| *n == by).copied().collect(),
+                Stop::Needs { by, .. } => others().filter(|n| n == by).collect(),
                 // What brings the recording in goes before what only uses it, which may be fine with the one before.
-                Stop::Loading { users, samples } => match touching(samples) {
-                    none if none.is_empty() => touching(users),
-                    bring => bring,
-                },
+                Stop::Loading { users, samples } => {
+                    let bring: Vec<u64> = others().filter(|n| self.brings(*n, samples)).collect();
+                    let uses = || newest_of(users).into_iter().collect();
+                    if bring.is_empty() { uses() } else { bring }
+                }
                 Stop::Refused(refusal) => {
-                    let all = touching(&refusal.id.into_iter().collect());
-                    all.into_iter().take(1).collect()
+                    let ids = refusal.id.into_iter().collect();
+                    newest_of(&ids).into_iter().collect()
                 }
             };
             if leave.is_empty() {
@@ -515,6 +513,19 @@ impl Landing {
                     .collect()
             }
         }
+    }
+
+    /// Whether a change makes one of these samples, or gives it another recording.
+    fn brings(&self, number: u64, samples: &HashSet<Id>) -> bool {
+        let facts = &self.pending[&number].facts;
+        facts.iter().any(|fact| {
+            let brings = match fact {
+                Fact::Made(..) => true,
+                Fact::Set { field, .. } => field.to_string() == "file",
+                Fact::Gone(..) => false,
+            };
+            brings && samples.contains(&fact.id())
+        })
     }
 
     fn touches(&self, number: u64, ids: &HashSet<Id>) -> bool {
