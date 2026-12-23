@@ -15,7 +15,7 @@ function Position({ song, now }: { song: Song; now: Now }) {
   return <span ref={ref} className="position" aria-label="Position" role="timer" />;
 }
 
-export function TopBar({ song, now, view, act, trouble, none, saved, quit, saveAsked, unheard, changing, onView, onChanging }: { song: Song; now: Now; view: View; act: Act; trouble?: Trouble; none: boolean; saved: Saved; quit?: string; saveAsked: number; unheard: boolean; changing: boolean; onView: (view: View) => void; onChanging: (on: boolean) => void }) {
+export function TopBar({ song, now, view, act, trouble, none, saved, quit, saveAsked, onWhyNotSaved, unheard, changing, onView, onChanging }: { song: Song; now: Now; view: View; act: Act; trouble?: Trouble; none: boolean; saved: Saved; quit?: string; saveAsked: number; onWhyNotSaved?: () => void; unheard: boolean; changing: boolean; onView: (view: View) => void; onChanging: (on: boolean) => void }) {
   const keep = useRef<HTMLSpanElement>(null);
   const solo = song.tracks.filter((t) => t.soloed), away = song.tracks.some((t) => t.launched !== undefined);
   const off = !!trouble;
@@ -27,7 +27,7 @@ export function TopBar({ song, now, view, act, trouble, none, saved, quit, saveA
       {!none && <Popover kind="quiet" button={<span className="facts"><span>{song.tempo} bpm</span><span>{song.metre}</span><span>{song.key}</span></span>} hint={`Tempo, signature and key: ${song.tempo} bpm ${song.metre} ${song.key}`} label="Tempo, signature and key">
         <dl className="facts-panel"><dt>Tempo</dt><dd>{song.tempo} bpm</dd><dt>Signature</dt><dd>{song.metre}</dd><dt>Key</dt><dd>{song.key}</dd></dl>
       </Popover>}
-      {saved !== "yes" && <NotSaved saved={saved} quit={quit} asked={saveAsked} />}
+      {saved !== "yes" && <NotSaved saved={saved} quit={quit} asked={saveAsked} onOpen={onWhyNotSaved} />}
       <Choices tabs label="View" options={["Song", "Clips", "Sound"] as const} keys={["1", "2", "3"]} value={view} onChoose={onView} />
       {away && !off && <Button onPress={act.backToSong}>Back to the song</Button>}
       {solo.length > 0 && !off && <span className="solo-note"><b title={heard}>{heard}</b><Button onPress={act.clearSolo}>Clear solo</Button></span>}
@@ -46,18 +46,24 @@ export function TopBar({ song, now, view, act, trouble, none, saved, quit, saveA
 const NOT_SAVED = "dawai can’t save yet. When dawai stops, everything you and agents did here is gone. Closing this window doesn’t stop it.";
 
 /** It stays whatever else goes, also when the sound has stopped. */
-function NotSaved({ saved, quit, asked }: { saved: Exclude<Saved, "yes">; quit?: string; asked: number }) {
+function NotSaved({ saved, quit, asked, onOpen }: { saved: Exclude<Saved, "yes">; quit?: string; asked: number; onOpen?: () => void }) {
   const at = useRef<HTMLSpanElement>(null), failing = saved !== "never", was = useRef(asked);
   // Cmd S while saving fails.
   useEffect(() => {
     if (asked === was.current) return;
     was.current = asked;
-    const panel = at.current!.querySelector<HTMLElement>("[popover]")!;
-    if (!panel.matches(":popover-open")) (panel.showPopover as (o: { source: HTMLElement }) => void)({ source: at.current!.querySelector("button")! });
+    const panel = at.current!.querySelector<HTMLElement>("[popover]")!, button = at.current!.querySelector("button")!;
+    if (document.activeElement?.closest(".notice")) button.focus(); // the message goes, and this is where the keyboard is once the panel closes
+    if (!panel.matches(":popover-open")) (panel.showPopover as (o: { source: HTMLElement }) => void)({ source: button });
   }, [asked]);
+  useEffect(() => {
+    const panel = at.current!.querySelector<HTMLElement>("[popover]")!, look = (e: Event) => { if ((e as ToggleEvent).newState === "open") onOpen?.(); };
+    panel.addEventListener("toggle", look);
+    return () => panel.removeEventListener("toggle", look);
+  }, [onOpen]);
   return (
     <span ref={at}><Popover kind="quiet" button={<span className={"not-saved" + (failing ? " failed" : "")}>Not saved</span>} label="Not saved">
-      <p className="says">{failing ? `${saved.failing} If you quit dawai now, your last changes are gone.` : <>{NOT_SAVED} {quit}</>}</p>
+      <p className="says" tabIndex={-1}>{failing ? `${saved.failing} If you quit dawai now, your last changes are gone.` : <>{NOT_SAVED} {quit}</>}</p>
     </Popover></span>
   );
 }

@@ -5,7 +5,7 @@ import { barAt } from "../views/bars.ts";
 import { placedAt, type Change, type Now, type Said, type Trouble } from "../views/model.ts";
 import { CouldNotStart, Reaching } from "../views/opening.tsx";
 import { Window } from "../views/window.tsx";
-import { acting, sentence } from "./act.ts";
+import { acting, curly, sentence } from "./act.ts";
 import type { Dawai, Known } from "./dawai.ts";
 import { comingOf, peopleOf, songOf } from "./now.ts";
 import { savedAs, useSaving } from "./saving.ts";
@@ -34,16 +34,16 @@ export function Live({ dawai, quit, stuck, again, onFirst, first }: { dawai: Daw
   }), [dawai, playback.playing]);
 
   useHeardLater(known, who, say);
-  const saveAsked = useSaving(dawai, known, say, unsay);
+  const { saveAsked, onWhyNotSaved } = useSaving(dawai, known, say, unsay);
 
   // Nothing else in the window says the song's name.
   const name = known.state === "opening" ? "" : music?.name;
   useEffect(() => { document.title = (!stuck && name) || "dawai"; }, [name, stuck]);
 
-  const fault = useMemo(() => known.fault && { title: known.fault.wrong, text: sentence(known.fault.fix).trim() }, [known.fault]);
+  const fault = useMemo(() => known.fault && { title: curly(known.fault.wrong), text: sentence(known.fault.fix).trim() }, [known.fault]);
   if (stuck) return <CouldNotStart why={sentence(stuck.wrong).trim()} first={stuck.first ? onFirst : undefined} again={again} />;
   if (known.state === "opening") return <NotYet there={known.there} quit={quit} />;
-  return <Window none={!music} fault={fault} quit={quit} song={song} now={now} act={act} trouble={troubleOf(known)} saved={savedAs(known.saving)} saveAsked={saveAsked} unheard={playback.unheard} said={said} onSaid={unsay} first={first} />;
+  return <Window none={!music} fault={fault} quit={quit} song={song} now={now} act={act} trouble={troubleOf(known)} saved={savedAs(known.saving)} saveAsked={saveAsked} onWhyNotSaved={onWhyNotSaved} unheard={playback.unheard} said={said} onSaid={unsay} first={first} />;
 }
 
 /** Before the first song: nothing for a blink, then that it's opening, and after ten seconds that something is wrong.

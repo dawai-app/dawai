@@ -1,16 +1,16 @@
 // What the window says about saving: Cmd S, a save that fails, and what was kept when dawai starts again by itself.
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { LAST_LOST, kept, type Said, type Saved } from "../views/model.ts";
-import { reason } from "./act.ts";
+import { curly, reason } from "./act.ts";
 import type { Dawai, Known } from "./dawai.ts";
 import type { Saving } from "./messages.ts";
 
-export const savedAs = (s: Saving): Saved => (s.saving === "failing" ? { failing: s.why } : s.saving);
+export const savedAs = (s: Saving): Saved => (s.saving === "failing" ? { failing: curly(s.why) } : s.saving);
 
 const HERE = ["on", "lost", "away"]; // in any other state the message in the window says what's lost
 const NO_ANSWER = "dawai didn’t answer, so this window can’t tell whether your song was saved.";
 
-/** Gives back a number that's one more each time "Not saved" is to show why. */
+/** `saveAsked`: one more each time "Not saved" is to show why. `onWhyNotSaved`: it has, so the message saying the same goes. */
 export function useSaving(dawai: Dawai, known: Known, say: (m: Said) => void, unsay: (id: string) => void) {
   const [asked, ask] = useState(0), waiting = useRef(false); // for the answer to Cmd S
   const { state, saving, restarted } = known, failing = HERE.includes(state) && saving.saving === "failing";
@@ -18,7 +18,7 @@ export function useSaving(dawai: Dawai, known: Known, say: (m: Said) => void, un
   useEffect(() => {
     if (!failing) return unsay("not saved");
     const { saving } = dawai.known();
-    if (!waiting.current && saving.saving === "failing") say({ id: "not saved", text: `Your last changes couldn’t be saved. ${saving.why}`, stays: true }); // Cmd S opens the panel, which says it too
+    if (!waiting.current && saving.saving === "failing") say({ id: "not saved", text: `Your last changes couldn’t be saved. ${curly(saving.why)}`, stays: true }); // Cmd S opens the panel, which says it too
   }, [failing]);
 
   useEffect(() => {
@@ -58,5 +58,5 @@ export function useSaving(dawai: Dawai, known: Known, say: (m: Said) => void, un
     return () => removeEventListener("keydown", key, true);
   }, [dawai, say, unsay]);
 
-  return asked;
+  return { saveAsked: asked, onWhyNotSaved: useCallback(() => unsay("not saved"), [unsay]) };
 }

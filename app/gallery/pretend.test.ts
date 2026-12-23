@@ -267,7 +267,7 @@ test("what the window says about dawai is read aloud, and fits in the smallest w
 
 test("another version, or a fault in dawai: no song, and nothing that says there isn't one", async () => {
   // The fault's title is in dawai's own words.
-  for (const [scene, says] of [["fault", "The song can't be changed any more, because of a fault in dawai"], ["other", "dawai was updated while it was running"], ["fault", "Any music goes on until you quit dawai. Then open it again. This song wasn’t saved, so everything you and agents did is gone."]] as const) {
+  for (const [scene, says] of [["fault", "The song can’t be changed any more, because of a fault in dawai"], ["other", "dawai was updated while it was running"], ["fault", "Any music goes on until you quit dawai. Then open it again. This song wasn’t saved, so everything you and agents did is gone."]] as const) {
     const { page } = await open(scene);
     await page.getByText(says).waitFor();
     for (const gone of [page.getByText("No tracks yet"), page.getByText("No players yet."), page.getByRole("timer"), page.locator(".people .name")]) assert.equal(await gone.count(), 0);
@@ -358,6 +358,23 @@ test("saving fails by itself: said once, in red as long as it lasts, and it goes
   await says(page, "Your last changes couldn’t be saved. The disk is full.");
   await pretend(page, (p) => p.say({ is: "saving", saving: (p.saving = { saving: "yes" }) }));
   await notice.waitFor({ state: "detached" });
+});
+
+test("the “Not saved” panel opens: the message that says the same goes, and doesn't come back when it closes", async () => {
+  for (const by of ["Cmd S", "pressing it"]) {
+    const { page } = await open("failing"), notice = page.locator(".notice"), button = page.getByRole("button", { name: "Not saved" }), panel = page.getByRole("dialog", { name: "Not saved" });
+    await notice.getByRole("button", { name: "Close" }).focus();
+    if (by === "Cmd S") await cmdS(page); else await button.click();
+    await panel.getByText(PANEL).waitFor();
+    await notice.waitFor({ state: "detached" });
+    await panel.locator(":focus").waitFor(); // the keyboard, which was on the message
+    await page.keyboard.press("Escape");
+    await panel.waitFor({ state: "hidden" });
+    await frames(page);
+    assert.equal(await notice.count(), 0);
+    assert.equal(await button.evaluate((e) => e === document.activeElement), true, by);
+    await gallery.done(page);
+  }
 });
 
 test("Cmd S is refused before dawai has said that saving fails: it still says why", async () => {
