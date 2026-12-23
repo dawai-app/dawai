@@ -30,7 +30,7 @@ Exactly what each tool accepts and returns. The ideas are in [agents.md](agents.
 | `bass` | a track, a macro, a player or a row |
 | `bass/filter` | a node on a track, wherever it is in the patch |
 | `break/3` | the third slice of a sample |
-| `bass/Answer` | a clip. If several share the name, the one in the grid |
+| `bass/Answer` | a clip. If several share the name, the one in the grid, once clips can be launched. Until then it's refused, and all of them are listed |
 | `bass@17` | the timeline clip that starts in bar 17, or else the one playing there. `bass@17\|3` if two start in that bar |
 | `section@33`, `tempo@33`, `signature@33` | the one that starts at that bar |
 | `bass/filter.cutoff`, `bass.level`, `song.key` | a setting. A macro's name alone is its knob: `energy`. `song.tempo` is the tempo at the start, and the reply says if there are others |

@@ -227,8 +227,13 @@ impl<'a> Names<'a> {
         }
     }
 
-    /// Of several with one name. Among clips it's the one in the grid.
+    /// Of several with one name.
     fn the_one(&self, ids: &[Id]) -> Option<Id> {
+        self.the_one_if(ids, CLIPS_LAUNCH)
+    }
+
+    /// Among clips it's the one in the grid, if they can be launched.
+    fn the_one_if(&self, ids: &[Id], clips_launch: bool) -> Option<Id> {
         if let [one] = ids {
             return Some(*one);
         }
@@ -239,7 +244,7 @@ impl<'a> Names<'a> {
         let mut grid = ids.iter().filter(in_grid);
         let one = grid.next().filter(|_| grid.next().is_none());
         let clips = ids.iter().all(|id| id.kind() == Kind::Clip);
-        one.copied().filter(|_| clips)
+        one.copied().filter(|_| clips && clips_launch)
     }
 
     /// `break/3`: the third slice.

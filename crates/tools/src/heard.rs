@@ -12,6 +12,8 @@ mod tests;
 /// for `edit` and `undo`: a field that isn't there is refused before a tool sees it.
 pub const WHILE_PLAYING: bool = false;
 
+const LONGEST_TITLE: usize = 200;
+
 /// `#417 lands at bar 13, in 1.42 s.`
 pub fn first_line(dawai: &dyn Dawai, asked: &Asked) -> String {
     line(dawai, asked, WHILE_PLAYING)
@@ -67,7 +69,7 @@ pub fn ask(call: &Call, title: Option<&str>) -> Result<Ask, Refusal> {
     let at = call.dawai.playback().at;
     let bar = call.dawai.stage().time_map().bar_beat(at).bar;
     let by = By {
-        title: title.map(str::to_string),
+        title: title.and_then(titled),
         ..By::new(call.by, date, bar)
     };
     let ask = Ask::agent(by);
@@ -75,6 +77,19 @@ pub fn ask(call: &Call, title: Option<&str>) -> Result<Ask, Refusal> {
         Some(when) => ask.at(when),
         None => ask,
     })
+}
+
+/// What an agent says it did, as others can read it: on one line, or it could pass for several, and as long as dawai's own
+/// titles are at most. Without a word in it dawai's own is better.
+fn titled(said: &str) -> Option<String> {
+    let is_space = |c: char| c.is_whitespace() || c.is_control();
+    let words = said.split(is_space).filter(|word| !word.is_empty());
+    let line = words.collect::<Vec<_>>().join(" ");
+    if line.chars().count() > LONGEST_TITLE {
+        let short: String = line.chars().take(LONGEST_TITLE - 1).collect();
+        return Some(short + "…");
+    }
+    Some(line).filter(|line| !line.is_empty())
 }
 
 fn moment(when: Option<&str>) -> Result<Option<When>, Refusal> {
