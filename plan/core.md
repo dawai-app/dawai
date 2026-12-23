@@ -156,7 +156,10 @@ One numbered stream of edits, performing and landings, which the window, `look` 
 ## Built so it can be tested
 
 - The program runs with no window and no sound device, on a clock a test can step as fast as it likes.
-- The data folder and ports are given at launch. Port 0 means any free one. It refuses `~/.dawai`, 8787 and 4173.
+- The data folder and ports are given at launch, and none has a built-in value: `dawai --data <folder> --agents-port 0 --window-port 0`. Port 0 means any free one. It refuses `~/.dawai`, `dawai-safe-copies`, 8787 and 4173, and any port that's taken.
+- **There are two ports,** one for agents and one for the window, each with a secret of its own. The `dawai` crate opens both and hands them on. Secrets never go on the command line, where any program can read them.
+- **One dawai uses a folder at a time.** It holds the system's lock on `running.json` in that folder, which the system lets go of even after a crash. When it's ready, it puts one line in that file and on standard output: `{"ready":true,"agents_port":40123,"window_port":40124}`. The file is how a window that's opened again finds the dawai that's still playing. It's only true while the lock is held, and only this user can read it.
+- **It stops when the system asks it to,** not when whoever started it goes away, so closing the terminal it was started from doesn't stop it. Once they're gone nobody reads what it prints, and that never ends it.
 - On the Mac there's a muted mode: the real sound callback runs, and silence comes out. What's measured is the sound before the mute.
 - **When the sound device or its rate changes, or it stops because the Mac slept,** dawai makes the plan again and goes on from the same place in the song. It looks ten times a second. A device that has played counts as stopped after a second. One that hasn't begun yet gets five, because Bluetooth headphones are slow, and longer each time it fails. With no device, it waits for one.
 - **dawai never changes the Mac's own sound settings:** not the volume, the device, or the device's rate or format. It asks for 128 samples at a time, for itself only, and takes whatever number comes.
