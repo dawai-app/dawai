@@ -14,6 +14,10 @@ const Some = ({ p, buttons }: { p: ToolPart; buttons: Slots["tools"][number]["bu
   ? <Guard key={b.id} small name={b.name}><Opens p={p} name={b.name} Form={b.Form} /></Guard>
   : <Button key={b.id} small disabled={!!b.off} title={b.off} onPress={b.press}>{b.name}</Button>));
 
+/** `buttons` is asked again whenever the song changes, and may answer with a new function each time. To React that would be
+ *  another form, and what was typed would be gone. So it's always this one, which calls it. */
+const Drawn = ({ by, p }: { by: NonNullable<ToolButton["Form"]>; p: Parameters<typeof by>[0] }) => by(p);
+
 /** Its form is there only while it's open, so it starts afresh each time. */
 function Opens({ p, name, Form }: { p: ToolPart; name: string; Form: NonNullable<ToolButton["Form"]> }) {
   const [open, set] = useState(false), at = useRef<HTMLSpanElement>(null), panel = () => at.current!.querySelector<HTMLElement>(":scope > .popover")!;
@@ -27,5 +31,5 @@ function Opens({ p, name, Form }: { p: ToolPart; name: string; Form: NonNullable
       e.removeEventListener("toggle", after);
     };
   }, []);
-  return <span ref={at} className="opens"><Popover small label={name} button={name}>{open && <Form {...p} close={() => panel().hidePopover()} />}</Popover></span>;
+  return <span ref={at} className="opens"><Popover small label={name} button={name}>{open && <Drawn by={Form} p={{ ...p, close: () => panel().hidePopover() }} />}</Popover></span>;
 }

@@ -47,7 +47,12 @@ export function SongView({ slots, part, keeping, selected, onSelect, opened, ope
 function SongTrack({ slots, part, open, selected, opened, onSelect, onOpen }: { slots: Slots; part: (slot: string) => LanePart; open?: OpenTrack; selected: boolean; opened: TabPart["opened"]; onSelect: () => void; onOpen: (at?: number) => void }) {
   const p = part("over"), { track: t, now, act, line } = p, playing = typeof t.launched === "number" ? t.launched : -1, arrows = useArrows<HTMLDivElement>("row");
   return (
-    <section className={"song-track" + (open ? " open" : "") + (selected ? " selected" : "")} style={trackVars(t.colour)} aria-label={t.name}>
+    <section className={"song-track" + (open ? " open" : "") + (selected ? " selected" : "")} style={trackVars(t.colour)} aria-label={t.name}
+      onClick={(e) => { if (!(e.target as Element).closest(".head")) onSelect(); }} // by keyboard, the name does
+      onDoubleClick={(e) => {
+        const lane = (e.target as Element).closest(".timeline"), clip = lane && clipThere(t, line.beatAt(e.clientX - lane.getBoundingClientRect().left));
+        if (clip) onOpen(clip.from);
+      }}>
       <div className="pair-row">
         <div className="head">
           <button type="button" className="track-name" aria-expanded={!!open} aria-current={selected || undefined} onClick={() => onOpen()}>{t.name}</button>
@@ -59,11 +64,11 @@ function SongTrack({ slots, part, open, selected, opened, onSelect, onOpen }: { 
             <span className="two"><Mute track={t.name} on={!!t.muted} onPress={() => act.mute(t.id)} /><Solo track={t.name} on={!!t.soloed} onPress={() => act.solo(t.id)} /></span>
           </div>
         </div>
-        <div className="timeline" onClick={onSelect} onDoubleClick={(e) => { const clip = clipThere(t, line.beatAt(e.clientX - e.currentTarget.getBoundingClientRect().left)); if (clip) onOpen(clip.from); }}>
+        <div className="timeline">
           <Lane part={p} over={slots.over} />
         </div>
       </div>
-      {open && <Inside slots={slots} part={part} at={open.at} opened={opened} onSelect={onSelect} />}
+      {open && <Inside slots={slots} part={part} at={open.at} opened={opened} />}
     </section>
   );
 }
@@ -71,7 +76,7 @@ function SongTrack({ slots, part, open, selected, opened, onSelect, onOpen }: { 
 const clipThere = (t: Track, beat: number): Placed | undefined => t.placed.find((p) => beat >= p.from && beat < p.from + p.beats);
 
 /** The rows of an open track: every tab, and the lanes among them. */
-function Inside({ slots, part, at, opened, onSelect }: { slots: Slots; part: (slot: string) => LanePart; at?: number; opened: TabPart["opened"]; onSelect: () => void }) {
+function Inside({ slots, part, at, opened }: { slots: Slots; part: (slot: string) => LanePart; at?: number; opened: TabPart["opened"] }) {
   const { track: t, now, line } = part("over"), end = useSeen(line, () => line.end), box = useRef<HTMLDivElement>(null);
   // The clip it was opened at, whenever that's in sight. Otherwise what's playing.
   const asked = t.placed.find((p) => p.from === at), seen = useSeen(line, () => !!asked && asked.from < line.view[1] && asked.from + asked.beats > line.view[0]);
@@ -89,5 +94,5 @@ function Inside({ slots, part, at, opened, onSelect }: { slots: Slots; part: (sl
     } })),
     ...forTrack(slots.lanes, t).map((lanes) => ({ order: lanes.order, id: `lanes/${lanes.id}`, show: () => <Guard name={lanes.name}><lanes.Show {...part(`lanes/${lanes.id}`)} /></Guard> })),
   ].sort((a, b) => a.order - b.order);
-  return <div className="inside" ref={box} onClick={onSelect}>{rows.map((r) => <div key={r.id} data-tab={r.id} className="row-of">{r.show()}</div>)}</div>;
+  return <div className="inside" ref={box}>{rows.map((r) => <div key={r.id} data-tab={r.id} className="row-of">{r.show()}</div>)}</div>;
 }

@@ -92,6 +92,8 @@
 .inside { padding-bottom: 12px; }
 .inside h3 { font-size: var(--text-body); padding: 4px 0 6px 18px; }
 .inside .tools { padding-left: 18px; gap: 4px; }
+.row-head { padding-left: 18px; }
+.row-head h3, .row-head .tools { padding-left: 0; }
 .inside .lane { height: 72px; }
 .inside .lane.notes { height: 210px; }
 .inside .lane.fills { height: 80px; }

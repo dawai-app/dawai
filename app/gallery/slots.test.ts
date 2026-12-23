@@ -10,21 +10,25 @@ before(async () => { gallery = await openGallery(); });
 afterEach(() => gallery.closePages());
 after(() => gallery.close());
 
-/** Real scrolling at the middle of something, `every` milliseconds by the events' own clock, so a slow computer changes nothing. */
+/** Real scrolling at the middle of something. How long after the last (in seconds) goes by the events' own clock, so a slow
+ *  computer changes nothing. */
 async function scroller(page: Page) {
   const devtools = await page.context().newCDPSession(page);
-  let time = Date.now() / 1000;
-  return async (on: Locator | { x: number; y: number }, by: { x?: number; y?: number; cmd?: boolean }, times = 1, pause = 0) => {
+  let time = Date.now() / 1000, sent = 0;
+  await page.evaluate(() => { let n = 0; addEventListener("wheel", () => { Object.assign(window, { heard: ++n }); }, { capture: true, passive: true }); });
+  return async (on: Locator | { x: number; y: number }, by: { x?: number; y?: number; cmd?: boolean }, later = 0.016) => {
     const box = "x" in on ? { ...on, width: 0, height: 0 } : (await on.boundingBox())!;
-    time += pause;
-    for (let i = 0; i < times; i++) await devtools.send("Input.dispatchMouseEvent", { type: "mouseWheel", x: box.x + box.width / 2, y: box.y + box.height / 2, deltaX: by.x ?? 0, deltaY: by.y ?? 0, modifiers: by.cmd ? 4 : 0, timestamp: (time += 0.016) });
-    await settled(page);
+    // For two seconds after it scrolls by itself, Chrome calls nothing idle and doesn't answer this. So it isn't waited for,
+    // and neither is `settled`: the page has heard of it, and drawn three frames.
+    void devtools.send("Input.dispatchMouseEvent", { type: "mouseWheel", x: box.x + box.width / 2, y: box.y + box.height / 2, deltaX: by.x ?? 0, deltaY: by.y ?? 0, modifiers: by.cmd ? 4 : 0, timestamp: (time += later) }).catch(() => {});
+    await page.waitForFunction((n) => (window as unknown as { heard?: number }).heard === n, ++sent);
+    await page.evaluate(async () => { for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame); });
   };
 }
 
 test("a tab takes scrolling, keys and what's dropped on it, and finds its place again", async () => {
-  const { page, faults } = await gallery.open("view=Song&state=full&examples&open=t0"), tab = page.getByRole("group", { name: "Example", exact: true }), says = (words: string) => tab.getByText(words).waitFor();
-  const scroll = await scroller(page), list = page.locator(".song"), top = () => list.evaluate((e) => e.scrollTop), whole = page.getByRole("button", { name: "Whole song" });
+  const { page, faults } = await gallery.open("view=Song&examples&open=bass"), tab = page.getByRole("group", { name: "Example", exact: true }), says = (words: string) => tab.getByText(words).waitFor();
+  const scroll = await scroller(page), list = page.locator(".song"), top = () => list.evaluate((e) => e.scrollTop), goesTo = (to: number) => page.waitForFunction((to) => document.querySelector(".song")!.scrollTop === to, to, { timeout: 5000 }), whole = page.getByRole("button", { name: "Whole song" });
   const start = () => page.locator(".ruler-strip").getAttribute("aria-valuetext"), wide = await start();
 
   // Opened from a lane: it's scrolled to, and told once.
@@ -34,37 +38,42 @@ test("a tab takes scrolling, keys and what's dropped on it, and finds its place 
   await says("opened 2 times");
 
   // It scrolls itself as far as it goes, and then the page.
-  await tab.evaluate((e) => e.scrollIntoView({ block: "center" }));
+  await tab.evaluate((e) => e.scrollIntoView({ block: "end" }));
   const was = await top();
-  await scroll(tab, { y: 100 }, 5);
+  await scroll(tab, { y: 500 });
   await says("Scrolled 500");
   assert.equal(await top(), was);
-  await scroll(tab, { y: 100 }, 6, 1);
+  await scroll(tab, { y: 500 });
   await says("Scrolled 1000");
-  assert.equal(await top(), was + 100);
+  assert.equal(await top(), was);
+  await scroll(tab, { y: 100 });
+  await goesTo(was + 100);
   // One that began on the page stays the page's, also over the tab, which could still go back.
   const box = (await tab.boundingBox())!, view = (await list.boundingBox())!, page0 = await top();
-  await scroll({ x: view.x + 40, y: box.y - 20 }, { y: -20 }, 1, 1);
-  await scroll({ x: box.x + 200, y: box.y + 40 }, { y: -20 }, 2);
+  await scroll({ x: view.x + 40, y: box.y - 20 }, { y: -20 }, 1);
+  await goesTo(page0 - 20);
+  await scroll({ x: box.x + 200, y: box.y + 40 }, { y: -40 });
+  await goesTo(page0 - 60);
   await says("Scrolled 1000");
-  assert.equal(await top(), page0 - 60);
+  const shown = () => page.locator(".song-track.open .timeline canvas").evaluate((e: HTMLCanvasElement) => e.toDataURL()), before = await shown();
   // What it leaves: zooming and sideways are the timeline's.
-  await scroll(tab, { x: 200 }, 1, 1);
+  await scroll(tab, { x: 200 }, 1);
   assert.equal(await top(), page0 - 60);
-  await scroll(tab, { y: 400, cmd: true }, 8, 1);
+  assert.notEqual(await shown(), before);
+  await page.keyboard.press("0");
   await whole.waitFor({ state: "detached" });
-  await scroll(tab, { y: -100, cmd: true }, 2, 1);
+  await scroll(tab, { y: -100, cmd: true }, 1);
   await whole.waitFor();
   assert.equal(await start(), wide, "the playhead stayed");
 
   // Its own keys, while it has the keyboard.
-  const muted = () => page.getByRole("button", { name: /^Mute / }).evaluateAll((all) => all.filter((e) => e.getAttribute("aria-pressed") === "true").length), before = await muted();
+  const muted = () => page.getByRole("button", { name: /^Mute / }).evaluateAll((all) => all.filter((e) => e.getAttribute("aria-pressed") === "true").length), were = await muted();
   await tab.focus();
   await page.keyboard.press("m");
   await says("pressed m");
   await page.keyboard.press("1");
   await says("pressed 1");
-  assert.equal(await muted(), before);
+  assert.equal(await muted(), were);
   await page.keyboard.press("2"); // not one of them
   await page.locator(".clips").waitFor();
   await page.locator(".editor").getByRole("tab", { name: "Example" }).click();
@@ -110,14 +119,18 @@ test("parts that fail say so, are reported once, and spoil nothing else", async 
   const lane = (name: string) => page.getByRole("img", { name: new RegExp(`^${name} on the timeline`) });
   assert.match((await lane("Kick").getAttribute("aria-label"))!, /Broken failed$/);
   assert.doesNotMatch((await lane("Hats").getAttribute("aria-label"))!, /failed/);
-  // Kick has the failing drawing and Hats hasn't. Both have the other examples, and the playhead.
-  const looks = (track: string) => page.locator(`section[aria-label="${track}"] .timeline canvas`).evaluate((e: HTMLCanvasElement) => {
-    const c = e.getContext("2d")!, { width: w, height: h } = e, at = (x: number, y: number) => [...c.getImageData(x, y, 1, 1).data].join();
-    return { mid: Array.from({ length: w }, (_, x) => at(x, h - 3)).filter((v) => v === at(Math.round(w / 2), h - 3)).length > 0, ink: [...c.getImageData(0, 1, w, 1).data].filter((v, i) => i % 4 === 0 && v > 200).length, red: [...c.getImageData(w - 60, 0, 60, h).data].filter((v, i, all) => i % 4 === 0 && v > 240 && all[i + 1]! < 120).length };
-  });
-  const [kick, hats] = [await looks("Kick"), await looks("Hats")];
-  assert.equal(kick.ink, hats.ink, "the marks and the playhead are on both");
-  assert.ok(kick.red > 100 && hats.red === 0, "only Kick says that something failed");
+  // Kick has the failing drawing. Against itself without it, every dot is the same but for the label.
+  const { page: well } = await gallery.open("view=Song&examples&open=bass");
+  const dots = (page: Page, track: string) => page.locator(`section[aria-label="${track}"] .timeline canvas`).evaluate((e: HTMLCanvasElement) => [...e.getContext("2d")!.getImageData(0, 0, e.width, e.height).data]);
+  const apart = async (track: string) => {
+    const [a, b] = [await dots(page, track), await dots(well, track)], wide = a.length / 4 / 60, at = new Set<number>();
+    a.forEach((v, i) => { if (v !== b[i]) at.add(i >> 2); });
+    return { many: at.size, elsewhere: [...at].filter((i) => i % wide < wide - 120 || Math.floor(i / wide) < 42 || Math.floor(i / wide) >= 58).length };
+  };
+  assert.deepEqual(await apart("Hats"), { many: 0, elsewhere: 0 });
+  const kick = await apart("Kick");
+  assert.ok(kick.many > 500, "Kick says that something failed");
+  assert.equal(kick.elsewhere, 0, "and nothing else about it changed");
   const row = page.locator('[data-tab="example"]').getByRole("button", { name: "Try again" });
   await row.press("Enter");
   await page.getByText("Example couldn’t be shown.").waitFor();

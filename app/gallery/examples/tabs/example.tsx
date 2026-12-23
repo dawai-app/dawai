@@ -27,7 +27,7 @@ function Example(p: TabPart) {
       onKeyDown={(e) => { if (!"1m".includes(e.key)) return; e.preventDefault(); say(`pressed ${e.key}`); }}
       onDragOver={(e) => { if (sound(e.dataTransfer)) e.preventDefault(); }}
       onDrop={(e) => { if (!sound(e.dataTransfer)) return; e.preventDefault(); say("took a sound"); }}>
-      <p className="inside">Scrolled <b ref={reads} />, {said}, opened {opened} times</p>
+      <p className="inside"><span>Scrolled <b ref={reads} />, {said}, opened {opened} times</span></p>
     </div>
   );
 }

@@ -4,7 +4,7 @@ import { Blank, Button } from "../look/index.ts";
 
 /** What's beside it on the left, and what's drawn along the song. */
 export const LaneRow = ({ name, head, children }: { name: string; head?: ReactNode; children: ReactNode }) => (
-  <div className="pair-row"><div>{head ?? <h3>{name}</h3>}</div><Guard name={name}>{children}</Guard></div>
+  <div className="pair-row"><div className="row-head">{head ?? <h3>{name}</h3>}</div><Guard name={name}>{children}</Guard></div>
 );
 
 /** If what's in it fails, it says so and the rest carries on. `small`: among buttons. */
