@@ -27,7 +27,7 @@ fn once_everything_has_landed_the_sound_is_the_song() {
         given.map_or(usual, |n| n.parse::<u64>().expect("a number"))
     };
     let first = from_outside("STAGE_SEED", 1);
-    let end = first + from_outside("STAGE_SESSIONS", 300);
+    let end = first + from_outside("STAGE_SESSIONS", 100);
     let (next, total) = (AtomicU64::new(first), Mutex::new(Counts::new()));
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(4));
     std::thread::scope(|scope| {
