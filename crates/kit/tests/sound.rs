@@ -184,6 +184,16 @@ fn peaks_between_samples_are_found_on_either_side() {
             let most = gaps[0].max(gaps[1]).0[0];
             assert!((most - 1.0).abs() < 0.02, "it found {most}");
         }
+        // One loud sample by itself, with less to either side of it.
+        let mut sound = [Stereo::SILENCE; BLOCK];
+        let loud = if left_is_loud {
+            &mut sound[10].left
+        } else {
+            &mut sound[10].right
+        };
+        *loud = Wide::ONE;
+        let found = Peaks::<1>::new().next(&sound);
+        assert_eq!(found[10 + Peaks::<1>::LATE], Wide::ONE);
     }
 }
 
