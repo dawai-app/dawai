@@ -14,6 +14,13 @@
 .facts-panel dd { margin: 0; }
 .topbar .not-saved { color: var(--ink); }
 .topbar .says { margin: 0; max-width: 300px; white-space: normal; }
+.connect { position: relative; flex: none; display: flex; }
+.connect .words { position: absolute; visibility: hidden; white-space: nowrap; }
+.steps { width: 420px; max-width: calc(100vw - 40px); max-height: calc(100vh - 90px); overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.popover:has(> .steps) { max-width: none; }
+.steps ol { display: grid; gap: 12px; margin: 0; padding: 0 0 0 20px; }
+.steps li > * { margin: 0 0 8px; }
+.steps li > :last-child, .steps > p { margin: 0; }
 .solo-note { display: flex; align-items: center; gap: 10px; min-width: 160px; }
 .solo-note b { overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 1320px) { .facts span:not(:first-child) { display: none; } }

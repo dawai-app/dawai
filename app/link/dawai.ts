@@ -2,7 +2,7 @@
 // connection breaks. messages.ts says what goes over it. It knows no React and no browser, so tests can be dawai.
 import { TICKS_PER_QUARTER } from "../time/map.ts";
 import { Held, needs, renamed } from "./held.ts";
-import { VERSION, type Ask, type AskName, type Asks, type Droppable, type Fault, type FromDawai, type Hello, type HelloAgain, type MadeUp, type NodeInfo, type Next, type Place, type Playback, type Refused, type Saving, type Someone, type Step, type Waiting, type Whole } from "./messages.ts";
+import { VERSION, type Answer, type Ask, type AskName, type Asks, type Droppable, type Fault, type FromDawai, type Hello, type HelloAgain, type MadeUp, type NodeInfo, type Next, type Place, type Playback, type Refused, type Saving, type Someone, type Step, type Waiting, type Whole } from "./messages.ts";
 import type { Edit, Id } from "./records.ts";
 import { Shown, type Music } from "./shown.ts";
 
@@ -18,9 +18,11 @@ const REAL: Clock = { now: () => performance.now(), later: (run, after) => { con
 /** `opening`: it hasn't had a song yet. `other`: dawai is another version, and nothing here works with it. `stopped`: it said
  *  so itself. `away`: it has been gone for so long that it probably has. `fault`: it's there, but its song has stopped for good. */
 export type State = "opening" | "on" | "lost" | "away" | "stopped" | "fault" | "other";
+/** Where agents connect, and the part of it that nobody should see. */
+export interface Address { address: string; key: string }
 /** What became of a request. `not made`: the connection broke before it got there. `unknown`: it broke, and nobody can say.
  *  `along`: how many later ones went with it, because they were about something new in it. */
-export type Outcome = { is: "done" } | { is: "nothing" } | { is: "refused"; why: Refused; along: number } | { is: "not made" } | { is: "unknown" } | { is: "went along" } | { is: "gone" };
+export type Outcome = { is: "done"; address?: Address } | { is: "nothing" } | { is: "refused"; why: Refused; along: number } | { is: "not made" } | { is: "unknown" } | { is: "went along" } | { is: "gone" };
 /** `redone`: the change that brought it back. To undo it again is to undo that one. */
 export interface Happened { change: Edit; undone?: { by: number; who: string }; redone?: number }
 
@@ -48,6 +50,8 @@ const KEPT = 200; // of what happened
 
 /** Something asked for that has no answer yet. `ask` is its number once it's sent. `letGo`: when the hand that does it lets go. */
 interface Pending { key: number; ask?: number; steps?: Step[]; mine?: "undo" | "redo"; group?: string; letGo?: Promise<void>; plain?: Ask; done: (what: Outcome) => void; until: Promise<Outcome> }
+
+const addressIn = ({ address, key }: Answer): Address | undefined => (address && key ? { address, key } : undefined);
 
 export class Dawai {
   readonly #connect: Connect;
@@ -196,13 +200,13 @@ export class Dawai {
   }
 
   /** An answer: what was asked is in the song by now, or was refused. The song itself has been told already. */
-  #settle(ask: number, refused?: Refused, ids: Record<MadeUp, Id> = {}) {
+  #settle(ask: number, refused?: Refused, ids: Record<MadeUp, Id> = {}, address?: Address) {
     this.#answered = ask;
     const p = [...this.#pending, ...this.#plain].find((o) => o.ask === ask);
     if (!p) return;
     if (!refused) {
       if (Object.keys(ids).length) for (const o of this.#pending) if (o !== p && o.steps) o.steps = o.steps.map((s) => renamed(s, ids));
-      this.#finish(p, { is: "done" });
+      this.#finish(p, { is: "done", ...(address && { address }) });
     } else {
       // What was still to be sent about its new things can't be done either.
       const lost = new Set(made(p.steps)), along: Pending[] = [];
@@ -306,7 +310,7 @@ export class Dawai {
       case "next": return this.#tell({ next: m.next });
       case "answer":
         this.#held.drop(this.#keyOf(m.ask)); // it was already as asked
-        this.#settle(m.ask, undefined, m.ids);
+        this.#settle(m.ask, undefined, m.ids, addressIn(m));
         this.#tell({});
         return this.#send();
       case "refused": this.#settle(m.ask, m); this.#tell({}); return this.#send();
@@ -365,7 +369,7 @@ export class Dawai {
 
   #whole(m: Whole) {
     this.#held.whole(m.song, m.answers.map((a) => ({ ask: this.#keyOf(a.ask), ids: "ids" in a ? a.ids : undefined })));
-    for (const a of m.answers) this.#settle(a.ask, a.is === "refused" ? a : undefined, "ids" in a ? a.ids : undefined);
+    for (const a of m.answers) this.#settle(a.ask, a.is === "refused" ? a : undefined, "ids" in a ? a.ids : undefined, a.is === "answer" ? addressIn(a) : undefined);
     this.#calm();
     this.#broken = false;
     this.#retry = RETRY;

@@ -10,12 +10,13 @@ import { TimeMap } from "../time/map.ts";
 /** Before there's a song, or without one. */
 export const NO_MUSIC: Music = { name: "", bars: 0, time: new TimeMap([{ at: 0, top: 4, bottom: 4 }], [{ at: 0, bpm: 120, glides: false }]), tempo: 120, metre: "4/4", key: "No key", sections: [], tracks: [], macros: [] };
 
-/** You are the circle, and each agent has the next shape, in the order dawai gives them. */
+/** You are the circle, and each agent has the next shape, in the order dawai gives them. It doesn't say yet whether one is
+ *  working, so none is shown as working. */
 export function peopleOf({ people, you }: Pick<Known, "people" | "you">): ReadonlyMap<string, Person> {
   let shape = 0;
-  return new Map(people.map((p) => [p.id, p.id === you ? { name: "You", shape: 0 } : { name: p.name, shape: ++shape }]));
+  return new Map(people.map((p) => [p.id, p.id === you ? { name: "You", shape: 0 } : { name: p.name, shape: ++shape, is: "here" }]));
 }
-const SOMEONE: Person = { name: "Someone", shape: 1 };
+const SOMEONE: Person = { name: "Someone", shape: 1, is: "here" };
 
 /** Why there's no telling when something lands, or that it's about to. */
 const later = (w: Waiting) => (w.loading.length ? "once its sound has loaded" : w.needs.length ? "after what it needs" : w.held ? "any moment" : "when it can");

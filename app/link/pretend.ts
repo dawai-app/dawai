@@ -4,7 +4,7 @@ import type { Connect, Hears, Line } from "./dawai.ts";
 import type { Ask, FromDawai, FromWindow, HelloAgain, MadeUp, NodeInfo, Playback, Refused, Step, WindowHello, Whole } from "./messages.ts";
 import type { Edit, Fact, Id, Kind, Thing } from "./records.ts";
 
-const TAKES = ["edit", "undo", "cancel", "play", "pause", "jump"];
+const TAKES = ["edit", "undo", "cancel", "play", "pause", "jump", "address"];
 const LETTERS: Partial<Record<Kind, string>> = { note: "x", clip: "c", track: "t", node: "n", cable: "w" };
 
 export class Pretend {
@@ -17,6 +17,8 @@ export class Pretend {
   /** It can't be reached. */
   down = false;
   secret = "secret";
+  /** In the address for agents. */
+  key = "k3y-nobody-sees";
   /** What the window finds it to be, if that's another one. */
   told: string | undefined;
   /** How many more connections break after `hello`, before the song. */
@@ -128,7 +130,7 @@ export class Pretend {
       this.say({ is: "playback", playback: this.playback });
     }
     if (m.is === "cancel") this.say({ is: "waiting", waiting: (this.waiting = this.waiting.filter((w) => w.number !== m.number)) });
-    this.say(done({ is: "answer", ask: m.ask }));
+    this.say(done({ is: "answer", ask: m.ask, ...(m.is === "address" && { address: `http://127.0.0.1:7373/mcp/${this.key}`, key: this.key }) }));
   }
 
   /** Someone else does something. */

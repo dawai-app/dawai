@@ -111,6 +111,7 @@ export interface Act {
   keep: (bars?: number) => void; // without a number, the core says how many
   addTrack: () => void;
   startSound: () => void; // after it stopped
+  connect?: () => Promise<{ address: string; key: string } | undefined>; // where agents connect, and the part of that to hide. Nothing if dawai doesn't answer. Without it there's no way to connect one yet
 }
 
 /** What dawai can't do yet is off, and says so. */
