@@ -75,11 +75,21 @@ fn wrong_note(sound: &[f32], hz: usize, rate: usize) -> f64 {
 
 #[test]
 fn high_notes_get_fewer_wrong_notes() {
-    // `cargo test -p kit --test clip high_notes -- --nocapture` shows the table.
-    for rate in [48_000, 96_000] {
+    fewer_wrong_notes(&[48_000], &[12.0], &[2093]);
+}
+
+#[test]
+#[ignore = "checks/full/tests-in-full runs it"]
+fn high_notes_get_fewer_wrong_notes_in_full() {
+    fewer_wrong_notes(&[48_000, 96_000], &[12.0, 24.0], &[1047, 2093, 4186]);
+}
+
+/// `cargo test -p kit --test clip high_notes -- --nocapture --include-ignored` shows the table.
+fn fewer_wrong_notes(rates: &[usize], pushes: &[f64], notes: &[usize]) {
+    for &rate in rates {
         for how in ALL {
-            for pushed in [12.0, 24.0] {
-                for (n, hz) in [1047, 2093, 4186].into_iter().enumerate() {
+            for &pushed in pushes {
+                for &hz in notes {
                     let loud = 10f64.powf(pushed / 20.0);
                     let sound = || sine(hz as f64, rate, loud);
                     let plain = sound().map(|x| how.plain(x as f64) as f32);
@@ -97,7 +107,8 @@ fn high_notes_get_fewer_wrong_notes() {
                             Hard => [-55.0, -47.0, -29.0],
                             Fold => [-95.0, -94.0, -12.0],
                         };
-                        assert!(ours < most[n], "{how:?} at {hz} Hz: {ours:.1} dB");
+                        let n = [1047, 2093, 4186].iter().position(|one| *one == hz);
+                        assert!(ours < most[n.unwrap()], "{how:?} at {hz} Hz: {ours:.1} dB");
                     }
                 }
             }
@@ -112,7 +123,10 @@ fn a_quiet_sound_goes_through_as_it_came() {
             for hz in [100.0, 1000.0, 3000.0, 5000.0, 8000.0, 10_000.0] {
                 let sound = through(how, sine(hz, rate, 0.05));
                 let off = db(strength(&sound[4..], hz) / 0.05);
-                assert!(off.abs() < 0.5, "{how:?}: {hz} Hz is {off:.2} dB out at {rate}");
+                assert!(
+                    off.abs() < 0.5,
+                    "{how:?}: {hz} Hz is {off:.2} dB out at {rate}"
+                );
             }
         }
     }
@@ -124,7 +138,9 @@ fn it_never_goes_past_the_top() {
         ("a loud tone", |i| (i as f32 * 0.31).sin() * 40.0),
         ("noise", |i| noise(i) * 5.0),
         ("jumps", |i| if i / 7 % 2 == 0 { 3.0 } else { -3.0 }),
-        ("one side to the other", |i| if i % 2 == 0 { 1000.0 } else { -1000.0 }),
+        ("one side to the other", |i| {
+            if i % 2 == 0 { 1000.0 } else { -1000.0 }
+        }),
     ];
     for how in ALL {
         for (what, sound) in sounds {
@@ -163,7 +179,10 @@ fn it_is_the_average_of_its_curve() {
                 let small = (0..1000).map(|k| how.plain(a + (b - a) * (k as f64 + 0.5) / 1000.0));
                 let wants = small.sum::<f64>() / 1000.0;
                 let far = (out[i] as f64 - wants).abs();
-                assert!(far < 2e-4, "{how:?} is {far} out at {a}, going up by {each}");
+                assert!(
+                    far < 2e-4,
+                    "{how:?} is {far} out at {a}, going up by {each}"
+                );
             }
         }
     }
@@ -176,7 +195,10 @@ fn a_steady_sound_is_the_curve_itself() {
             let out = through(how, (0..20).map(|_| x as f32));
             let wants = how.plain(x);
             let is = out[19] as f64;
-            assert!((is - wants).abs() < 2e-5, "{how:?} gives {is} for {x}, not {wants}");
+            assert!(
+                (is - wants).abs() < 2e-5,
+                "{how:?} gives {is} for {x}, not {wants}"
+            );
         }
     }
 }
@@ -192,7 +214,11 @@ fn folding_comes_back_down() {
 #[test]
 fn silence_stays_silence_and_down_is_the_same_as_up() {
     for how in ALL {
-        assert!(through(how, (0..1000).map(|_| 0.0)).iter().all(|x| *x == 0.0));
+        assert!(
+            through(how, (0..1000).map(|_| 0.0))
+                .iter()
+                .all(|x| *x == 0.0)
+        );
         let up = through(how, (0..5000).map(|i| noise(i) * 4.0));
         let down = through(how, (0..5000).map(|i| noise(i) * -4.0));
         // Folding goes by the sine of whole turns, which rounds a little differently on either side of 0.

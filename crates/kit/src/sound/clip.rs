@@ -62,11 +62,7 @@ impl<const V: usize> Clip<V> {
     }
 
     /// Switching between the three makes no difference to what's remembered.
-    fn average(
-        &mut self,
-        x: Stereo<V>,
-        curve: impl Fn(Wide<V>, Wide<V>) -> Wide<V>,
-    ) -> Stereo<V> {
+    fn average(&mut self, x: Stereo<V>, curve: impl Fn(Wide<V>, Wide<V>) -> Wide<V>) -> Stereo<V> {
         x.each(|side, x| {
             let new = self.bright[side].next(x);
             let old = replace(&mut self.last[side], new);
@@ -80,12 +76,7 @@ impl<const V: usize> Clip<V> {
 const SAME: f32 = 1e-9;
 
 /// `sum` is what the curve adds up to from `a` to `b`. When they're the same it's nothing by nothing, so it takes `there`.
-fn share<const V: usize>(
-    sum: Wide<V>,
-    a: Wide<V>,
-    b: Wide<V>,
-    there: Wide<V>,
-) -> Wide<V> {
+fn share<const V: usize>(sum: Wide<V>, a: Wide<V>, b: Wide<V>, there: Wide<V>) -> Wide<V> {
     let far = b - a;
     let same = far.abs().below(SAME);
     same.pick(there, sum / same.pick(1.0, far))
