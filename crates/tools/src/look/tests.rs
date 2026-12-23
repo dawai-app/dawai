@@ -71,7 +71,7 @@ fn read_with(
     let asked = Asked {
         at: at.iter().map(|name| name.to_string()).collect(),
         bars: bars.map(str::to_string),
-        earlier: Earlier::Look,
+        is_first: false,
     };
     let reply = read(&room, &who("me"), seen, &asked)?;
     assert!(

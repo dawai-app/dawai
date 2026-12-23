@@ -17,6 +17,8 @@ pub struct Seen {
     fields: HashMap<(Id, String), u64>,
     /// Up to this change it isn't known what the agent has been told, so there only what a reply shows counts as seen.
     forgotten: u64,
+    /// Whether the agent still has to be told so.
+    say_forgotten: bool,
 }
 
 /// What a reply showed, as it is in the song.
@@ -38,6 +40,7 @@ impl Seen {
     pub fn forgotten(song: &Song) -> Seen {
         Seen {
             forgotten: newest(song),
+            say_forgotten: true,
             ..Seen::from_now(song)
         }
     }
@@ -50,7 +53,16 @@ impl Seen {
         }
     }
 
-    /// The number to keep.
+    /// Whether an outline still has to say that nobody knows what others changed before dawai was started again.
+    pub fn has_to_say_forgotten(&self) -> bool {
+        self.say_forgotten
+    }
+
+    pub fn has_said_forgotten(&mut self) {
+        self.say_forgotten = false;
+    }
+
+    /// The number to keep. After [`Seen::forgotten`] it's too high: older changes may still be unseen.
     pub fn listed(&self) -> u64 {
         self.listed
     }

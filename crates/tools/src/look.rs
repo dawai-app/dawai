@@ -42,18 +42,8 @@ pub struct Room<'a> {
 pub struct Asked {
     pub at: Vec<String>,
     pub bars: Option<String>,
-    pub earlier: Earlier,
-}
-
-/// What there is to compare with, for saying what others changed.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Earlier {
-    #[default]
-    Look,
-    /// It's this agent's first look ever.
-    New,
-    /// It was here before dawai was started again, and what it had seen wasn't kept.
-    Forgotten,
+    /// Whether this is the agent's first look ever, so there's nothing to compare with.
+    pub is_first: bool,
 }
 
 pub fn look(call: &mut Call) -> Result<String, Refusal> {
@@ -63,12 +53,8 @@ pub fn look(call: &mut Call) -> Result<String, Refusal> {
     let at = at.map(str::to_string).collect();
     let bars = text("bars").map(str::to_string);
     let seen = call.dawai.take_seen(call.by);
-    let earlier = match (&seen, call.is_new) {
-        (Some(_), _) => Earlier::Look,
-        (None, true) => Earlier::New,
-        (None, false) => Earlier::Forgotten,
-    };
-    let asked = Asked { at, bars, earlier };
+    let is_first = seen.is_none() && call.is_new;
+    let asked = Asked { at, bars, is_first };
     let song = call.dawai.stage().song();
     let mut seen = seen.unwrap_or_else(|| match call.is_new {
         // Everything from before its first look counts as seen.
@@ -98,12 +84,13 @@ pub fn read(room: &Room, me: &Who, seen: &mut Seen, asked: &Asked) -> Result<Str
         let stretch = bars.map(|bars| reading.names.bars().read_stretch(bars));
         let stretch = stretch.transpose()?;
         let news = outline::news(room, seen, me);
-        let text = outline::outline(room, &reading, me, &news, asked.earlier, stretch);
+        let text = outline::outline(room, &reading, me, &news, asked.is_first, stretch);
         match news.up_to {
             _ if news.is_whole => seen.has_listed_all(song),
             Some(number) => seen.has_listed(number),
             None => {}
         }
+        seen.has_said_forgotten();
         return Ok(plain_spaces(&text));
     }
     if asked.at.len() > MOST {

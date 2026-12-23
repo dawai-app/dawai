@@ -1,7 +1,7 @@
 //! The outline: the whole song in one reply, so that an agent that has nothing else knows what's here.
+use super::Room;
 use super::page::{LONGEST, quoted};
 use super::values::Reading;
-use super::{Earlier, Room};
 use crate::about::{
     MOST_LISTED, counted, few, in_order, info, inside, listed, shortened, shown_name, time_in,
     timeline, title_of,
@@ -42,6 +42,8 @@ pub struct News {
     text: String,
     pub up_to: Option<u64>,
     pub is_whole: bool,
+    /// There's more that can't be told: what it had seen before dawai was started again wasn't kept.
+    forgotten: bool,
 }
 
 pub fn news(room: &Room, seen: &Seen, me: &Who) -> News {
@@ -68,6 +70,7 @@ pub fn news(room: &Room, seen: &Seen, me: &Who) -> News {
         text: lines.join("\n"),
         up_to,
         is_whole: left == 0,
+        forgotten: seen.has_to_say_forgotten(),
     }
 }
 
@@ -101,25 +104,22 @@ pub fn outline(
     reading: &Reading,
     me: &Who,
     news: &News,
-    earlier: Earlier,
+    is_first: bool,
     bars: Option<(Ticks, Ticks)>,
 ) -> String {
     let head = head(room, reading, me).into_iter();
     let head: Vec<String> = head.map(|line| shortened(&line, ONE_LINE)).collect();
     let mut start = vec![head.join("\n")];
+    if news.forgotten {
+        start.push(FORGOTTEN.into());
+    }
     if !news.text.is_empty() {
         start.push(format!(
             "Changed by others since you last looked:\n{}",
             news.text
         ));
-    } else {
-        match earlier {
-            Earlier::Look => {
-                start.push("Nobody else has changed anything since you last looked.".into())
-            }
-            Earlier::Forgotten => start.push(FORGOTTEN.into()),
-            Earlier::New => {}
-        }
+    } else if !is_first && !news.forgotten {
+        start.push("Nobody else has changed anything since you last looked.".into());
     }
     let waiting = waiting(reading);
     if !waiting.is_empty() {

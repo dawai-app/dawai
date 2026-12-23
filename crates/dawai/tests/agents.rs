@@ -177,7 +177,9 @@ fn after_a_restart_an_agent_cant_change_a_persons_work_without_knowing() {
     assert!(said.starts_with(looks_first), "{said}");
     // Looking at something else isn't enough, and neither is the outline. It's told who did what.
     look(port, &key, json!({"me": "Juniper", "at": ["Drums"]}));
-    look(port, &key, json!({"me": "Juniper"}));
+    let text = look(port, &key, json!({"me": "Juniper"}));
+    let cant_say = "dawai has been started again since you last looked, and can't say what others";
+    assert!(text.contains(cant_say), "{text}");
     let said = edit(port, "Low.name", "Deep");
     assert!(
         said.starts_with("Someone else changed this") && said.contains(" the person: "),

@@ -561,6 +561,9 @@ fn an_agent_from_before_a_restart_has_to_look_before_it_edits() {
     // It can't be told what others changed, and is told that once.
     let forgotten = "\n\ndawai has been started again since you last looked, and can't say what others changed before that. \
                      Look at what you'll change in full before you change it.\n\n";
+    // Also if it looks at one thing first, which says nothing of the rest.
+    let (text, is_error) = look(&desk, json!({"me": "Juniper", "at": ["song"]}));
+    assert!(!is_error && !text.contains("started again"), "{text}");
     let (text, _) = look(&desk, json!({"me": "Juniper"}));
     assert!(
         text.contains(forgotten) && !text.contains("Nobody else"),

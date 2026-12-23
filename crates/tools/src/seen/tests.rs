@@ -178,9 +178,9 @@ fn an_undo_by_someone_else_is_news_too() {
 fn what_was_forgotten_counts_as_seen_only_once_its_shown() {
     let mut told = told();
     let (filter, answer) = (told.song.filter, told.song.answer);
+    told.song.made.set(filter, "set.kind", "High", "me");
     let old = told.song.made.set(filter, CUTOFF, 400.0, "Robin");
     let name = told.song.made.set(answer, "name", "Hook", "Robin");
-    told.song.made.set(filter, "set.kind", "High", "me");
     told.seen = Seen::forgotten(told.song.made.song());
     // Nobody knows what of it would be news, and its own is its own.
     assert!(told.news().is_empty());
