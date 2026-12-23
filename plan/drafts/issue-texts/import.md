@@ -140,7 +140,7 @@ They're in main already, and only what they say of themselves changes. No sound 
 - `sampler.rs`, the help of `sample`: "The recording. If it begins right on its hit, set the Notes box's attack to 0.1 ms, or the hit loses its edge. Keep it at 1 ms for slices played one after another, so that they join without a bump."
 - `compressor.rs`, its own line: "Squashes a sound: turns it down when it, or its trigger, gets loud. With another track as its trigger, that's pumping."
 - `stutter.rs`, its own line: "While it's held, repeats the last slice of sound in time with the song, like a glitch."
-- `drive.rs`, the help of `amount`: "How hard the sound is pushed into it. That also makes it louder, by about 6 to 9 dB from 12 dB to 36 dB: take level down for that. With Crush, how coarse it gets, and hardly louder."
+- `drive.rs`, the help of `amount`: "How hard the sound is pushed into it. That also makes it louder: turning this up from 12 dB to 36 dB adds about 6 to 9 dB, so take level down as you do. With Crush, it's how coarse the sound gets, and hardly louder."
 
 What the sampler says also stands in `crates/link/messages/dawai-nodes.json`, which a test compares.
 
