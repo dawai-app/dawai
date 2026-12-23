@@ -18,6 +18,8 @@ mod moments;
 mod said;
 mod settle;
 mod stage;
+#[cfg(test)]
+mod trial;
 mod when;
 
 pub use clock::Place;

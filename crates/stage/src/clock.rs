@@ -242,6 +242,35 @@ impl Clock {
             .unwrap_or(running)
     }
 
+    /// TRIAL: every pass there is from one running tick to another: from, to, how much to add to a place in the song to
+    /// get the running tick, and whether it goes back to begin.
+    pub fn passes(&self, from: Ticks, to: Ticks) -> Vec<(i64, i64, i64, bool)> {
+        let mut number = self.pass_of(from).number;
+        let mut all = vec![];
+        loop {
+            let pass = self.pass(number);
+            let end = pass.running.0.saturating_add(pass.to.0 - pass.from.0);
+            let (start, stop) = (pass.running.0.max(from.0), end.min(to.0));
+            if start >= to.0 {
+                return all;
+            }
+            if start < stop {
+                let back = number > 0 && pass.running.0 >= from.0;
+                all.push((start, stop, pass.running.0 - pass.from.0, back));
+            }
+            if self.goes_round().is_none() {
+                return all;
+            }
+            number += 1;
+        }
+    }
+
+    /// TRIAL: whether the song has just gone back at this running tick.
+    pub fn goes_back_at(&self, running: Ticks) -> bool {
+        let pass = self.pass_of(running);
+        pass.number > 0 && pass.running == running
+    }
+
     /// The stretches of the song played from one running tick to another. Going round many times gives each once.
     pub fn stretches(&self, from: Ticks, to: Ticks) -> Vec<(Ticks, Ticks)> {
         let first = self.pass_of(from).number;

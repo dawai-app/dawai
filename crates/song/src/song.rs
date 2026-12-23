@@ -259,6 +259,14 @@ impl Song {
         self.undo_all(&[number], by)
     }
 
+    /// TRIAL: the song as it would be with this change taken back. Nothing changes.
+    pub fn taken_back(&self, number: u64) -> Result<Records, Refusal> {
+        let mut records = self.records.clone();
+        let facts = records.change(|draft| self.history.undo(draft, &[number]).map(|_| ()));
+        facts.map_err(|r| self.with_who(r, &[number]))?;
+        Ok(records)
+    }
+
     fn undo_all(&mut self, targets: &[u64], by: By) -> Result<u64, Refusal> {
         self.check_by(&by)?;
         let mut undoes = vec![];
