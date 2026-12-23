@@ -3,7 +3,8 @@
 //! `SAVING_SESSIONS=300 SAVING_EVERY=1` for more songs, and a crash at every byte. `SAVING_SEED=12` to start from one that
 //! failed. `SAVING_MADE=1` to have them all begin with a song that was made before it was saved, not only every second one.
 //! `SAVING_EVERY=97 SAVING_ENDS=1` for the same songs as at every byte, much sooner: at every byte near where a line or a
-//! file begins or ends, and one in 97 between.
+//! file begins or ends, and one in 97 between. With `SAVING_EVERY=1`, `SAVING_PARTS=40 SAVING_PART=0` is only the first
+//! of 40 parts of the crashes, so that a run of hours can go on where it was stopped. The parts together are the whole.
 use common::disk::{Failed, Left, Pretend, Says};
 use common::{all_nodes, by, make, nodes_with_a_final_mix, set};
 use song::random::{Dice, allowed};
@@ -329,8 +330,11 @@ fn near_ends() -> bool {
 /// Every place a crash could stop this disk at, or one byte in so many.
 fn crash_everywhere(work: &Work, disk: &mut Pretend, every: usize) -> Count {
     let mut count = Count::default();
+    let parts = asked("SAVING_PARTS", 1) as usize;
+    let part = asked("SAVING_PART", 0) as usize;
+    assert!(part < parts, "the first part is 0");
     for (n, moment) in disk.moments.take().unwrap().into_iter().enumerate() {
-        if n % (every / 300 + 1) == 0 {
+        if n % (every / 300 + 1) == 0 && n % parts == part {
             count.crashes += killed_and_then_a_crash(work, moment.killed());
         }
         let unsure = moment.unsure();
@@ -349,8 +353,9 @@ fn crash_everywhere(work: &Work, disk: &mut Pretend, every: usize) -> Count {
             }
         }
         count.left_out += (unsure + 1 - bytes.len()) * moment.ways();
+        bytes.retain(|byte| byte % parts == part);
         let mut left: Vec<_> = bytes.iter().map(|n| (Left::Part(*n), false)).collect();
-        if unsure > 0 {
+        if unsure > 0 && part == 0 {
             left.extend([(Left::Empty, true), (Left::SecondHalf, true)]);
         }
         for (left, torn) in left {
@@ -462,6 +467,8 @@ fn round(
 
 fn sessions(every: usize, usual: Range<u64>, fails: fn(u64, usize) -> Range<usize>) {
     let every = asked("SAVING_EVERY", every as u64) as usize;
+    let whole = every == 1 || asked("SAVING_PARTS", 1) == 1;
+    assert!(whole, "further apart, the parts would leave some out");
     let first = asked("SAVING_SEED", usual.start);
     let end = first + asked("SAVING_SESSIONS", usual.end - usual.start);
     let next = AtomicU64::new(first);

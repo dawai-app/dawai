@@ -75,7 +75,8 @@ fn what_an_edit_is_about_is_what_looking_at_all_of_it_says() {
             for fact in &all {
                 let had: Vec<_> = about.versions(fact.id()).collect();
                 assert_eq!(had, plain.versions(fact.id()), "{which}: {fact:?}");
-                again += usize::from(had.len() > 3);
+                let in_it = about.had.iter().filter(|(id, _)| *id == fact.id());
+                again += usize::from(in_it.count() > 1);
             }
 
             // Anything else can be heard whatever clips do.
