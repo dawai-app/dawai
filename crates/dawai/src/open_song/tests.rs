@@ -87,7 +87,10 @@ fn session(seed: u64, counts: &mut Counts) {
                     continue;
                 };
                 let sound = vec![[0.1; 2]; dice.whole(1, 2_000) as usize];
-                ("a recording that's loaded", open.loaded(&file, RATE, sound))
+                (
+                    "a recording that's loaded",
+                    open.loaded(vec![(&file, RATE, sound)]),
+                )
             }
             17 => {
                 open.pause().unwrap();
@@ -196,7 +199,8 @@ fn a_recording_that_was_in_the_song_from_the_start_can_be_loaded() {
     song.edit(steps, by()).unwrap();
     let mut open = OpenSong::new(song, Moves::Steps);
     let before = told(&open.plan().unwrap());
-    assert_eq!(open.loaded("kick.wav", RATE, vec![[0.5; 2]; 100]), None);
+    let kick = ("kick.wav", RATE, vec![[0.5; 2]; 100]);
+    assert_eq!(open.loaded(vec![kick]), None);
     assert!(told(&open.plan().unwrap()) != before);
 }
 

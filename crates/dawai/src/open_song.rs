@@ -124,12 +124,27 @@ impl OpenSong {
         Ok(cancelled)
     }
 
-    /// A recording can be heard from now on. `file` is what its sample has in `file`, and `sound` is left and right.
-    pub fn loaded(&mut self, file: &str, rate: u32, sound: Vec<[f32; 2]>) -> Option<Landed> {
-        self.recordings.add(file, rate, sound);
-        let landed = self.stage.loaded(file);
+    /// These recordings can be heard from now on: what each one's sample has in `file`, its rate, and its sound, left and
+    /// right.
+    ///
+    /// While the list of what's held isn't finished, this can take some hundred milliseconds: see [`Stage::loaded`]. So
+    /// whoever reads recordings hands over all that have arrived at once, and asks for this after
+    /// [`work_on_the_list`](Self::work_on_the_list) says there's no more. But it doesn't wait for ever: after twice as many
+    /// pieces as there are held edits, it asks anyway.
+    pub fn loaded(&mut self, new: Vec<(&str, u32, Vec<[f32; 2]>)>) -> Option<Landed> {
+        let files: Vec<&str> = new.iter().map(|(file, ..)| *file).collect();
+        for (file, rate, sound) in new {
+            self.recordings.add(file, rate, sound);
+        }
+        let landed = self.stage.loaded(&files);
         self.has_landed(landed.as_ref());
         landed
+    }
+
+    /// One piece of working out what everything that's held waits for, as [`Stage::work_on_the_list`]. Nothing lands by it.
+    /// Says whether there's more.
+    pub fn work_on_the_list(&mut self) -> bool {
+        self.stage.work_on_the_list()
     }
 
     /// The copy that's sounding has changed, whatever made it do so. Everything that lands comes through here, or the

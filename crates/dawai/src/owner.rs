@@ -1,10 +1,23 @@
 //! The one thread that has the song. Whoever wants something of it asks here, and is answered in turn. So there's one
-//! order for everything, and nothing to lock.
+//! order for everything, and nothing to lock. When nobody asks anything, it works out what held edits wait for.
 use crate::OpenSong;
-use std::sync::mpsc::{Sender, channel};
+use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
 use std::thread;
 
 type Job = Box<dyn FnOnce(&mut OpenSong) + Send>;
+
+/// What was asked next, or `Some(None)` if that's nothing and there's `more` to do meanwhile. `None` once nobody is left to
+/// ask.
+fn next(asked: &Receiver<Job>, more: bool) -> Option<Option<Job>> {
+    if !more {
+        return asked.recv().ok().map(Some);
+    }
+    match asked.try_recv() {
+        Ok(job) => Some(Some(job)),
+        Err(TryRecvError::Empty) => Some(None),
+        Err(TryRecvError::Disconnected) => None,
+    }
+}
 
 /// Asks the thread that has the song. A clone asks the same one. The song is closed when the last of them is gone.
 #[derive(Clone)]
@@ -16,10 +29,18 @@ impl Owner {
         let (ask, asked) = channel::<Job>();
         let own = move || {
             let mut song = make();
-            for job in asked {
-                job(&mut song);
-                // Whatever that was, this is the one place to look at what's new in the song and hand it on to be saved,
-                // with `stage().song().since(number)` (#60).
+            let mut more = true;
+            while let Some(job) = next(&asked, more) {
+                // Whatever is due on the song's clock has to go first, here and before the piece below, once this thread
+                // moves the clock by itself (#97). Each of the two can take some 20 ms.
+                if let Some(job) = job {
+                    job(&mut song);
+                    // Whatever that was, this is the one place to look at what's new in the song and hand it on to be
+                    // saved, with `stage().song().since(number)` (#60).
+                }
+                // One piece after every request, even if the next is there already. Or while they never stop, there would
+                // never be a whole list.
+                more = song.work_on_the_list();
             }
         };
         let thread = thread::Builder::new().name("song".into());
@@ -40,5 +61,91 @@ impl Owner {
         let gone = "the song has stopped because of a fault in dawai";
         self.0.send(job).map_err(|_| gone)?;
         Ok(told.recv().map_err(|_| gone)?)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Moves, RATE, test_song};
+    use song::{By, Kind, Step, Value, Who};
+    use stage::{Ask, When};
+    use std::time::Duration;
+
+    const HELD: usize = 5;
+
+    /// The song's thread, right after the bar came for some edits whose recordings aren't loaded.
+    fn with_held_edits() -> Owner {
+        let owner = Owner::start(|| OpenSong::new(test_song(1).unwrap(), Moves::Steps)).unwrap();
+        let hold = |open: &mut OpenSong| {
+            open.play().unwrap();
+            open.go_on(100, |_| {}).unwrap();
+            for n in 0..HELD {
+                let sample = open.make_steps(|song| song.new_id(Kind::Sample));
+                let fields: [(&str, Value); 5] = [
+                    ("name", "Kick".into()),
+                    ("file", format!("{n}.wav").as_str().into()),
+                    ("rate", 48_000i64.into()),
+                    ("frames", 100i64.into()),
+                    ("channels", 1i64.into()),
+                ];
+                let ask = Ask::agent(By::new(&Who::new("a1"), 0, 1)).at(When::AtBar(2));
+                open.edit(vec![Step::make(sample, fields)], ask).unwrap();
+            }
+            assert_eq!(open.stage().lists(), 0);
+            open.go_on(4 * RATE as usize, |_| {}).unwrap();
+            let waiting = open.stage().waiting();
+            assert_eq!(waiting.len(), HELD);
+            assert!(waiting.iter().all(|line| line.held && !line.worked_out));
+        };
+        owner.ask(hold).unwrap();
+        owner
+    }
+
+    /// Whether every held edit now says what it waits for.
+    fn has_a_whole_list(open: &mut OpenSong) -> bool {
+        let waiting = open.stage().waiting();
+        waiting
+            .iter()
+            .all(|line| line.worked_out && line.loading.len() == 1)
+    }
+
+    #[test]
+    fn it_works_out_what_edits_wait_for_while_nobody_asks() {
+        // A busy Mac can need longer than the first time, but it's only asked once each time.
+        let waits = [30, 300, 3_000].map(Duration::from_millis);
+        let whole = waits.into_iter().any(|wait| {
+            let owner = with_held_edits();
+            thread::sleep(wait);
+            owner.ask(has_a_whole_list).unwrap()
+        });
+        assert!(whole, "nobody asked, and still there's no list");
+    }
+
+    #[test]
+    fn requests_that_never_stop_dont_hold_the_list_up() {
+        let owner = with_held_edits();
+        // All of them are there before the first is looked at, so it's never idle in between.
+        let (go, wait) = channel::<()>();
+        let first: Job = Box::new(move |_| drop(wait.recv()));
+        owner.0.send(first).unwrap();
+        let (tell, told) = channel();
+        for _ in 0..HELD + 4 {
+            let tell = tell.clone();
+            let look: Job = Box::new(move |song| tell.send(has_a_whole_list(song)).unwrap());
+            owner.0.send(look).unwrap();
+        }
+        go.send(()).unwrap();
+        drop(tell);
+        assert_eq!(told.iter().last(), Some(true));
+    }
+
+    #[test]
+    fn it_ends_when_nobody_is_left_even_with_more_to_do() {
+        let (ask, asked) = channel::<Job>();
+        assert!(matches!(next(&asked, true), Some(None)));
+        drop(ask);
+        assert!(next(&asked, true).is_none());
+        assert!(next(&asked, false).is_none());
     }
 }
