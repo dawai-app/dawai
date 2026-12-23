@@ -3,7 +3,6 @@ import { chromium } from "playwright";
 import { problems } from "../../look/check-screen.ts";
 
 const to = process.argv[2] ?? "/tmp", browser = await chromium.launch();
-// The check doesn't know a panel is on top (#110), so "can't tell" and "partially obscured" are left out while one is open.
 /** A page of its own for each part, so they can run side by side. */
 async function part(ask: string, wide = 1440) {
   const page = await browser.newPage({ viewport: { width: wide, height: 900 } });
@@ -15,7 +14,7 @@ async function part(ask: string, wide = 1440) {
   const notice = async () => ((await page.locator(".notice").count()) ? page.locator(".notice").innerText().then((t) => t.replace(/\s+/g, " ")) : "no notice");
   return { page, words, shot, press, notice };
 }
-const check = async (ask: string, wide?: number) => { const { page, shot } = await part(ask, wide), p = (await problems(page)).filter((x) => !(ask.includes("times") && (x.startsWith("Can't tell") || x.includes("partially obscured")))); console.log(ask, wide ?? "", p.length ? [...new Set(p)].slice(0, 6) : "fine"); await shot(ask.replace(/\W+/g, "-") + (wide ?? "")); await page.close(); };
+const check = async (ask: string, wide?: number) => { const { page, shot } = await part(ask, wide), p = await problems(page); console.log(ask, wide ?? "", p.length ? [...new Set(p)].slice(0, 6) : "fine"); await shot(ask.replace(/\W+/g, "-") + (wide ?? "")); await page.close(); };
 
 async function panel() {
   const { page, words, shot, press, notice } = await part("times");

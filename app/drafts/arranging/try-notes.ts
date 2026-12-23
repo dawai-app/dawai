@@ -9,7 +9,9 @@ const lane = page.locator(".lane.notes.edit"), shot = (name: string) => page.scr
 const count = async () => (await lane.getAttribute("aria-label"))!.split(".")[0], says = () => lane.locator(".spoken").textContent();
 const press = async (...keys: string[]) => { for (const k of keys) await page.keyboard.press(k); await page.waitForTimeout(40); };
 
-for (const ask of ["open=bass&notes", "open=kick", "open=bass&agent=waiting", "open=kick&agent=waiting", "open=hats&agent=waiting", "open=chords&agent=waiting", "open=lead&agent=waiting", "open=dust&agent=waiting", "open=bass&agent=landed", "view=Clips&open=bass", "view=Clips&open=kick"]) {
+// With a tool's panel open in Song, the check says "Can't tell" about its heading. That's the check: axe fails on a panel
+// inside something that scrolls, once the check has hidden the rest. The same heading passes in the tempo panel.
+for (const ask of ["open=bass&notes", "open=kick", "open=bass&agent=waiting", "open=kick&agent=waiting", "open=hats&agent=waiting", "open=chords&agent=waiting", "open=lead&agent=waiting", "open=dust&agent=waiting", "open=bass&agent=landed", "open=kick&panel=Swing", "open=bass&panel=Transpose", "view=Clips&open=bass&panel=Swing", "view=Clips&open=bass", "view=Clips&open=kick"]) {
   await open(ask);
   const p = await problems(page);
   console.log(ask, p.length ? [...new Set(p)].slice(0, 5) : "fine");
