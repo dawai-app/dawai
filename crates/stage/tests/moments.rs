@@ -1077,19 +1077,25 @@ fn a_clip_moved_and_undone_twice_is_listed_until_the_second_undo_lands() {
     assert_eq!(hears(&t), left);
 }
 
-/// A new signature lands first, and then bar 5 comes before the undo that's for four bars from now.
+/// Both are for bar 5. A new signature lands first, with two beats in a bar. Then bar 5 is on beat 8, and the undo, which
+/// waits for four more bars, is on beat 10.
 #[test]
 fn an_edit_is_listed_while_a_new_signature_can_move_its_bar() {
     let mut t = tried();
     t.stage.play_to(100);
-    let edit = t.turn(-3.0, agent(When::AtBar(6))).number;
+    let edit = t.turn(-3.0, agent(When::AtBar(5))).number;
     let undo = t.stage.undo(edit, agent(When::FourBars)).unwrap().number;
     assert_eq!(hears(&t), [(edit, true, true), (undo, false, true)]);
-    let longer = Step::set(Id::new(Kind::Signature, 2), "top", 5i64);
-    t.agents(vec![longer], agent(When::Bar));
+    let shorter = Step::set(Id::new(Kind::Signature, 2), "top", 2i64);
+    let shorter = t.agents(vec![shorter], agent(When::Bar));
     let listed = hears(&t);
     assert_eq!(listed[0], (edit, false, false));
     assert_eq!(listed[1], (undo, false, false));
+    // It's heard: from beat 8 until the undo.
+    let landed = t.stage.play_to(2 * SAMPLES + 1);
+    let numbers: Vec<_> = landed.iter().flat_map(|one| one.edits.clone()).collect();
+    assert_eq!(numbers, [shorter, edit]);
+    assert_eq!(t.sounding(), Some((-3.0).into()));
 }
 
 /// The clip's loop gets shorter. That moves nothing yet, but a new tempo does: then the loop ends before the undo's bar.
