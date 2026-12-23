@@ -28,13 +28,14 @@ The keys are in [keys.ts](../../app/look/keys.ts), the same for clips, notes, po
 - **Click** selects, and Shift-click adds. A click on empty space clears the selection.
 - **Dragging:** a draft is drawn over the song. Escape drops it, and letting go makes one edit. Option while dragging copies.
 - **Snapping** is to the Grid. Cmd while dragging ignores it. A note moved only up or down keeps its timing. In a group, the one you hold snaps and the rest keep their distance.
-- **Grid menu:** Follow the zoom, 1 bar, 1/2, 1/4, 1/8, 1/16, 1/32, Off, and a "Triplets" tick. Following the zoom goes no finer than 1/16. It's beside "Whole song" in Song, and at the end of the note tools everywhere. It's one choice for all views. Its button says what's in use: "Grid: 1/16".
+- **Grid menu:** Follow the zoom, 1 bar, 1/2, 1/4, 1/8, 1/16, 1/32, Off, and a "Triplets" tick. Following the zoom goes no finer than 1/16. In Song it's beside the ruler, with "Whole song" after it, and keeps one width, so neither moves under the pointer (#277). It's also at the end of the note tools everywhere. It's one choice for all views. Its button says what's in use: "Grid: 1/16".
 
 ## The timeline
 
 - **Zoom:** pinch, Cmd-scroll, or + and −. 0 or "Whole song" shows everything: the last clip and its 8 empty bars, and any more the playhead has reached. "Whole song" shows whenever you're zoomed in, not only with a track open.
 - **Scroll:** sideways and down. The ruler and track names stay put. There are always 8 empty bars after the last clip, for the next one. Playing carries on in silence past them, and 8 more come each time the playhead reaches the last one, so the whole song isn't drawn smaller at every bar. They go when the playhead comes back.
 - **Following:** while playing, the page turns with the playhead, but never during a drag. It starts with the bar that's playing. Scrolling away, zooming in on something else or editing stops it, until F or Play.
+- **The way back (#277):** whenever the playhead is out of view, playing or paused, a small button sits at the ruler's edge on the side it went: "‹ Bar 17" or "Bar 17 ›", with a line in the playhead's colour at the edge. It does what F does. Pointing at it says "Follow the playhead (F)". The ruler ignores the second click of a double click, so the music never jumps.
 - **Bars** can differ in length, and a short bar is drawn short. Bar numbers thin out before they touch.
 - **The ruler:** click to jump to the start of that bar. While playing it waits for the next bar: a dashed line with "Next bar" at the target, and "jump to bar 33" in About to land, with Cancel. A second click replaces the first. Paused, it's at once.
 - **Clicking a lane never jumps.**
@@ -169,7 +170,7 @@ What someone should see. Every one also needs: all of it by keyboard, one action
 - *Empty:* "No tracks yet". *Very full:* 30 tracks and 300 bars scroll smoothly, and no numbers touch. *Loading, failed:* the window's own screens. *Agent:* it adds a signature change, and the lines move while your view stays where it was.
 
 **2. Clips on the timeline.** Each clip shows its name, notes and repeats. The sounding ones are lit and nothing else is.
-- *Empty:* only bar lines. *Very full:* 1,000 clips, and names shorten rather than overlap. *Loading, or a missing sample:* the clip says so in words. *Agent:* a waiting clip has a dashed edge until it lands.
+- *Empty:* only bar lines. *Very full:* 1,000 clips, and names shorten rather than overlap. *Loading:* the clip says so in plain words. *A missing sample (#277):* "Sample missing" in dark words on red, as in Clips, never faded. When the words don't fit, a red square with "!", and pointing at it says it in full. *Agent:* a waiting clip has a dashed edge until it lands.
 
 **3. Move, copy and delete clips.** Drag a clip into the middle of a longer one: the long one is in two parts, and both keep their pattern. One undo restores it. Escape halfway changes nothing.
 - *Empty lane:* drops anywhere. *Very full:* 200 selected clips move together. *Failed:* the notice names any automation left out. *Agent:* it removes the clip you're dragging, the drag ends, and it says who.
@@ -219,7 +220,7 @@ What someone should see. Every one also needs: all of it by keyboard, one action
 
 Answered on 23 December 2026.
 
-- **Yes, for our builders in app/views:** the clicks in Song, an open track's header keeping its height, "Whole song" with the Grid menu beside it, "Add a track", the track menu button, and a dashed edge on a timeline clip that's waiting to land.
+- **Yes, for our builders in app/views:** the clicks in Song, an open track's header keeping its height, the Grid menu with "Whole song" after it, "Add a track", the track menu button, and a dashed edge on a timeline clip that's waiting to land.
 - **Yes, and the chief designer builds it:** the panel below Clips and Sound at 344 px, bar lines of any length in `drawGrid`, the ruler and the position, the held state and give-back button ([#111](https://github.com/dawai-app/dawai/issues/111)), and one top bar button for tempo, signature and key. We fill its panel.
 - **To show:** `Row` at the top of an editor, for an agent's change.
 - **Shared with instruments:** how a line and its points look, and their keys. Not the control itself.
