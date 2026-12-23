@@ -1,4 +1,5 @@
 //! What a whole edit did, as data: the song before it against the song after it, never step by step.
+use super::Cleared;
 use super::joining::Flow;
 use crate::{Fact, Id, Kind, Part, Record, Records, Value, lookup};
 use std::collections::BTreeSet;
@@ -23,6 +24,14 @@ pub struct Outcome {
     pub lost_trigger: Vec<Id>,
     /// Controls that moved something before, and don't now.
     pub move_nothing: Vec<Id>,
+    /// What a swapped node had that the new one has no place for. Each was there before the edit, so its names are in the song
+    /// as it was then.
+    pub cleared: Vec<Cleared>,
+    /// Each track or node that was copied, and its copy, if that's still there. Not what's in them.
+    pub copied: Vec<(Id, Id)>,
+    /// What stayed with the first one when a track was copied: its players, and cables by which its controls or its
+    /// sound move, trigger or feed something outside it.
+    pub left_out: Vec<Id>,
 }
 
 /// What an edit touched that an outcome asks about. So it takes as long as the edit is large, and not the song.

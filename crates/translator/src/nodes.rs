@@ -84,6 +84,7 @@ fn setting(s: &'static describe::Setting) -> Setting {
         id: s.id,
         holds,
         start,
+        unit: s.unit.word(),
         fast: s.fast,
         amount: amount(s),
         written: Written::new(|x| s.written(x as f32)).and_read(|text| s.read(text)),

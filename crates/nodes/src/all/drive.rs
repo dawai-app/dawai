@@ -4,11 +4,11 @@ choices!(Shape: Soft, Hard, Fold, Crush);
 
 node! {
     id: "drive", name: "Drive",
-    about: "Bends a sound until it's warmer, dirtier or broken. In a Notes box each note is bent by itself, and after one all of them together.",
+    about: "Distortion: bends a sound until it's warmer, dirtier or broken. In a Notes box each note is bent by itself, and after one all of them together.",
     takes: [sound],
     gives: Sound,
     settings: {
-        shape:  Choice(Shape) = Shape::Soft, "How it bends the sound. Soft rounds the tops off, Hard cuts them off, Fold turns them back down, and Crush makes it coarser, not louder, and adds false pitches.";
+        shape:  Choice(Shape) = Shape::Soft, "How it bends the sound. Soft rounds the tops off, Hard cuts them off, Fold turns them back down, and Crush, a bitcrusher, makes it coarser, not louder, and adds false pitches.";
         amount: Db(0.0..36.0) fast  = 12.0,    "How hard the sound is pushed into it. With Crush, how coarse it gets.";
         tone:   Hz(200.0..20000.0)  = 20000.0, "Takes the highs off afterwards. At the top it does nothing.";
         mix:    Percent(0.0..100.0) = 100.0,   "How much of the bent sound is heard, against the sound as it came.";

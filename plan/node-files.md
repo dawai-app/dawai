@@ -25,7 +25,7 @@ choices!(Shape: Sine, Triangle, Saw, Square);
 
 node! {
     id: "lfo", name: "LFO",
-    about: "Moves a setting up and down in a repeating shape.",
+    about: "Moves a setting up and down in a repeating shape. In a Notes box it starts again with each note. On a track it goes on, the same for every note.",
     takes: [],
     gives: Control,
     settings: {
@@ -251,7 +251,7 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 - **A voice ends by itself:** the Notes box fades it once the note is let go. A node with nothing left to play sets `io.finished`. **A node that's sure to get there while the note is held says so with `io.will_finish`,** from the voice's first block on, as the sampler does for a recording that doesn't loop. It's off unless it's set. The box needs it for `until` at `The end`.
 - **Place.** `io.age.turn(cycle)` is how far through a cycle it is since the note began, or in the song outside a box. `io.song` is always the song. A cycle that may change length keeps a `Turning`, as the LFO does. **Never add up beats yourself:** that LFO was 109 ms out after an hour.
 - **A time in beats moves smoothly.** Turning it, or gliding the tempo, makes no click and no cut, and what already rings goes on.
-  - **For a distance back in time, such as an echo's, it's counted in beats that have gone by.** The kit does the counting, with a tool that comes with #430, and such a node waits for that. Never work the distance out from the tempo of the moment: that crackles.
+  - **For a distance back in time, such as an echo's, it's counted in beats that have gone by.** The kit does the counting: keep a `Passed`, and ask it with `line.back(&passed.ago(beats, i))`. Every repeat then lands on its beat, whatever the tempo did meanwhile. It goes on when the song stands still, and a jump doesn't touch it. A `time` that's turned is still the node's own to move slowly. Never work the distance out from the tempo of the moment: that crackles.
   - For a cycle, keep a `Turning`.
   - For something that starts again on the beat, smooth over the step, as the stutter does.
 - `io.random()` gives a number for each voice, and `io.random_for(v)` for one. They're the same every time for the same node, note and place, and one note never changes another's. Nothing else may be random. **Use it for choices and movement,** such as scatter or drift.
@@ -298,6 +298,7 @@ The rest is in `crates/kit/src/wide.rs`.
 | `Clip::new()`, then `clip.soft(sound)`, `clip.hard(sound)` or `clip.fold(sound)` at every sample | Pushes a sound too hard, for a drive. Turn it up first. `soft` rounds the tops off, `hard` cuts them off, and with `fold` what goes over the top comes back down. None ever passes 1, and a quiet sound goes through as it came. It comes out one and a half samples late. Clear it in `clear` |
 | `Edge::new(rate, hz, peak)` | Where a filter splits, and how high it peaks there: 0.707 is flat. Make it at every sample if it moves, or once if several filters share it |
 | `Line::new(samples)`, then `line.push(sound)` at every sample | The last stretch of a sound, for echoes. `line.ago(n)` is the same whole number of samples back for every voice. `line.between(n)` has a distance for each voice, smooth between samples, for a chorus. `line.finely(n)` keeps the highs too, for what goes round many times, such as a plucked string: 6 samples back at the nearest, and it costs more. Clear it in `clear` |
+| `Passed::new(rate, 4.0)` for up to 4 beats, then `passed.next(io)` once in every block and `passed.ago(beats, i)` at a sample | How long ago something was in beats, for `line.back`. Make the line with `Line::new(passed.longest())`: that's enough at the slowest tempo there is. There's nothing to clear |
 | `Peaks::new()`, then `peaks.next(&io.sound)` once a block | How loud the sound gets, its peaks between samples too. The answers are `LATE` samples late. [limiter.rs](../crates/nodes/src/all/limiter.rs) uses it |
 | `Filter::new()`, then `filter.next(sound, &edge)` at every sample | Gives `low`, `band` and `high` together, for an EQ, an echo or a room. However quickly its edge moves, it can't run away. Clear it in `clear`. [filter.rs](../crates/nodes/src/all/filter.rs) uses it |
 
@@ -323,7 +324,7 @@ The rest is in `crates/kit/src/wide.rs`.
 
 **What the last one can't notice:** a time shorter than about 3 ms or longer than the 1 s test, a small difference in pitch or level (under 3 dB around any pitch), anything only above about 6 kHz, and most of what a node's own random numbers hide. It plays no more than one setting away from the starting values. So test a time or a pitch that matters at another rate yourself, with `.rate(96_000.0)`.
 
-**Add one or two tests for what makes this node itself,** using `Try`: `.set`, `.note`, `.sound`, `.wave`, `.trigger`, `.trigger_wave`, `.moves`, `.then` (a step at a beat), `.entry`, `.no_sample`, `.recording` (your own in place of the test one, such as a short slice), `.glides_from`, `.partway` (the song starts partway through the note), `.note_begins` (outside a Notes box, and the note begins at this beat, with the node already running), `.jump_to`, `.bpm`, `.rate`. The shared tests can't know which way round things go: a compressor with its attack and release swapped passed them all. Break the node once to see your tests fail.
+**Add one or two tests for what makes this node itself,** using `Try`: `.set`, `.note`, `.sound`, `.wave`, `.trigger`, `.trigger_wave`, `.moves`, `.then` (a step at a beat), `.entry`, `.no_sample`, `.recording` (your own in place of the test one, such as a short slice), `.glides_from`, `.partway` (the song starts partway through the note), `.note_begins` (outside a Notes box, and the note begins at this beat, with the node already running), `.jump_to`, `.bpm`, `.bpm_to` (the tempo glides from one beat to another, or steps), `.rate`. The shared tests can't know which way round things go: a compressor with its attack and release swapped passed them all. Break the node once to see your tests fail.
 
 **To test a time, count samples.** `Try` plays 48,000 of them a second unless the test says otherwise, with `.rate`, so 1 ms is 48. It plays 120 beats a minute, so a beat is half a second, or 24,000 samples. `.play(beats)` returns a `Heard`:
 

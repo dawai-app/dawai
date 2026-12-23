@@ -1,7 +1,7 @@
 //! Lets agents in, and does for the tools what they need of the song.
 use crate::folder::Folder;
 use crate::{OpenSong, Owner, RATE, Rendering, What, YOU};
-use song::{Id, Song, Step, Who};
+use song::{Id, Records, Song, Step, Who};
 use stage::{Ask, Asked, Refused, Stage};
 use std::io;
 use std::net::TcpListener;
@@ -146,18 +146,31 @@ impl tools::Dawai for OpenSong {
     }
 
     fn render(&mut self, what: ToHear, listens: Listens) -> Result<(), String> {
-        let ToHear {
-            from,
-            to,
-            tracks,
-            only_these,
-        } = what;
-        let render = self.to_hear(What::Bars {
-            from,
-            to,
-            tracks,
-            only_these,
-        });
+        let what = match what {
+            ToHear::Bars {
+                from,
+                to,
+                tracks,
+                only_these,
+            } => What::Bars {
+                from,
+                to,
+                tracks,
+                only_these,
+            },
+            ToHear::Note {
+                track,
+                pitch,
+                velocity,
+                long,
+            } => What::Note {
+                track,
+                pitch,
+                velocity,
+                long,
+            },
+        };
+        let render = self.to_hear(what);
         self.renders()?.ask(move || match render.begin() {
             Ok(mut rendering) => listens(Ok(&mut rendering)),
             Err(why) => listens(Err(why)),
@@ -187,6 +200,18 @@ impl Sound for Rendering {
 
     fn piece(&mut self) -> Option<&[Vec<[f32; 2]>]> {
         self.next()
+    }
+
+    fn still_sounding(&self) -> bool {
+        self.still_sounding()
+    }
+
+    fn broken(&mut self) -> Vec<Id> {
+        self.off().iter().map(|off| off.node).collect()
+    }
+
+    fn song(&self) -> &Records {
+        self.song()
     }
 
     fn pitches(&self) -> Vec<Vec<i64>> {

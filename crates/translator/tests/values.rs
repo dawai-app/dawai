@@ -507,17 +507,14 @@ fn the_ends_of_every_range_can_be_kept_in_a_song_and_played() {
     engine::Ready::new(plan, RATE).map(drop).unwrap();
 }
 
-/// `song` takes any node with an input for one that sound goes through, unless it holds nodes.
+/// Only sound goes through a node. One that just listens to a trigger is no effect.
 #[test]
-fn a_trigger_never_comes_without_sound() {
-    use kit::describe::Input;
-    for def in kit::describe::nodes() {
-        let is_fine = def.takes(Input::Sound) || !def.takes(Input::Trigger);
-        assert!(is_fine, "{} takes a trigger and no sound", def.id);
-    }
+fn a_trigger_alone_is_not_taken_for_sound() {
     let all = translator::nodes();
     let of = |id: &str| all.get(id).unwrap();
     assert!(of("filter").takes_sound() && !of("saw").takes_sound());
+    assert!(of("compressor").takes_sound());
+    assert!(!of("follow").takes_sound() && !of("random").takes_sound());
     assert!(!of("notes").takes_sound(), "only from inside it");
     assert!(of("saw").plays_notes && of("envelope").plays_notes && !of("lfo").plays_notes);
 }

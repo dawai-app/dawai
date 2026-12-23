@@ -83,8 +83,8 @@ pub fn role(info: &NodeInfo) -> Role {
     }
 }
 
-/// `sources: grains, kick and saw. Effects: …`: everything an agent can put on a track.
-fn can_add(records: &Records) -> String {
+/// `grains, kick, saw`: everything of one sort that an agent can put on a track.
+pub fn all_that_are(records: &Records, wanted: Role) -> String {
     let nodes = records.nodes();
     let own = |info: &NodeInfo| {
         let part = nodes.part(info.id);
@@ -94,20 +94,25 @@ fn can_add(records: &Records) -> String {
     let all = all.filter(|info| !own(info) && !info.only_sends_on && info.id != MACRO);
     let mut all: Vec<&NodeInfo> = all.collect();
     all.sort_by_key(|info| info.id);
-    let of = |wanted| {
-        let some = all.iter().filter(|info| role(info) == wanted);
-        some.map(|info| info.id).collect::<Vec<_>>().join(", ")
-    };
+    let some = all.iter().filter(|info| role(info) == wanted);
+    some.map(|info| info.id).collect::<Vec<_>>().join(", ")
+}
+
+fn can_add(records: &Records) -> String {
     format!(
         "You can add sources: {}. Effects: {}. Controls: {}",
-        of(Role::Source),
-        of(Role::Effect),
-        of(Role::Control)
+        all_that_are(records, Role::Source),
+        all_that_are(records, Role::Effect),
+        all_that_are(records, Role::Control)
     )
 }
 
 /// The node that `is` means, if an agent can add it.
-fn kind_of<'a>(records: &'a Records, is: Option<&str>, on: &str) -> Result<&'a NodeInfo, Refusal> {
+pub fn kind_of<'a>(
+    records: &'a Records,
+    is: Option<&str>,
+    on: &str,
+) -> Result<&'a NodeInfo, Refusal> {
     let Some(is) = is else {
         return Err(Refusal::new("A new node needs \"is\"", can_add(records)));
     };
@@ -343,7 +348,7 @@ fn one(draft: &mut Making, fields: &Fields, into: Id, after: Option<&str>) -> Re
 }
 
 /// The `set` of a new node: its settings and lists, by their names alone.
-fn settings(draft: &mut Making, node: Id, set: &Json) -> Result<(), Refusal> {
+pub fn settings(draft: &mut Making, node: Id, set: &Json) -> Result<(), Refusal> {
     let Some(all) = set.as_object() else {
         let fix = "Use {\"cutoff\": \"400 Hz\"}";
         return Err(Refusal::new("\"set\" takes names and values", fix));
@@ -387,6 +392,40 @@ fn settings(draft: &mut Making, node: Id, set: &Json) -> Result<(), Refusal> {
     Ok(())
 }
 
+/// What's to go in a new Notes box. Nothing else can have it.
+pub fn within(fields: &Fields, holds: bool) -> Result<Vec<Json>, Refusal> {
+    match fields.get("inside") {
+        None | Some(Json::Null) => Ok(vec![]),
+        Some(_) if !holds => {
+            let fix = "Use \"is\": \"notes\"";
+            Err(Refusal::new("Only a Notes box can have \"inside\"", fix))
+        }
+        Some(Json::Array(all)) => Ok(all.clone()),
+        Some(_) => {
+            let fix = "Use \"inside\": [{\"is\": \"saw\"}, {\"is\": \"filter\"}]";
+            Err(Refusal::new("\"inside\" takes a list of nodes", fix))
+        }
+    }
+}
+
+/// Puts these in a box, one after the other.
+pub fn fill(draft: &mut Making, holder: Id, within: &[Json]) -> Result<Vec<Id>, Refusal> {
+    let mut inside = vec![];
+    for each in within {
+        let none = Map::new();
+        let each = each.as_object().unwrap_or(&none);
+        let odd = each.iter().filter(|(_, value)| !value.is_null());
+        let mut odd = odd.filter(|(name, _)| !["is", "name", "set"].contains(&name.as_str()));
+        if let Some((odd, _)) = odd.next() {
+            let odd: String = odd.chars().take(40).collect();
+            let wrong = format!("A node in \"inside\" has no \"{odd}\"");
+            return Err(Refusal::new(wrong, "It has is, name and set"));
+        }
+        inside.push(one(draft, each, holder, None)?.node);
+    }
+    Ok(inside)
+}
+
 pub fn node(draft: &mut Making, fields: &Fields) -> Result<String, Refusal> {
     only(
         fields,
@@ -404,33 +443,9 @@ pub fn node(draft: &mut Making, fields: &Fields) -> Result<String, Refusal> {
         };
         (holder(&reading, to)?, kind.holds_nodes)
     };
-    let none = vec![];
-    let within = match fields.get("inside") {
-        None | Some(Json::Null) => &none,
-        Some(_) if !holds => {
-            let fix = "Use \"is\": \"notes\"";
-            return Err(Refusal::new("Only a Notes box can have \"inside\"", fix));
-        }
-        Some(Json::Array(all)) => all,
-        Some(_) => {
-            let fix = "Use \"inside\": [{\"is\": \"saw\"}, {\"is\": \"filter\"}]";
-            return Err(Refusal::new("\"inside\" takes a list of nodes", fix));
-        }
-    };
+    let within = within(fields, holds)?;
     let new = one(draft, fields, to, maybe(fields, "after")?)?;
-    let mut inside = vec![];
-    for each in within {
-        let none = Map::new();
-        let each = each.as_object().unwrap_or(&none);
-        let odd = each.iter().filter(|(_, value)| !value.is_null());
-        let mut odd = odd.filter(|(name, _)| !["is", "name", "set"].contains(&name.as_str()));
-        if let Some((odd, _)) = odd.next() {
-            let odd: String = odd.chars().take(40).collect();
-            let wrong = format!("A node in \"inside\" has no \"{odd}\"");
-            return Err(Refusal::new(wrong, "It has is, name and set"));
-        }
-        inside.push(one(draft, each, new.node, None)?.node);
-    }
+    let inside = fill(draft, new.node, &within)?;
     let reading = draft.reading();
     let name = reading.names.with_id(new.node);
     Ok(match (new.around, holds, inside.is_empty()) {

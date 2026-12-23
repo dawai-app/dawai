@@ -1,4 +1,5 @@
 //! What a step does, once it's read: the plain steps it's made of, and what the reply says about it.
+use super::curve;
 use super::from_song;
 use super::notes::Diff;
 use super::slices::Cut;
@@ -19,6 +20,7 @@ pub enum Act {
         diff: Diff,
     },
     Add(NewClip),
+    Curve(curve::Diff),
     /// A sample, into slices.
     Cut(Cut),
     /// Something whose words were clear at once.
@@ -115,6 +117,7 @@ impl Act {
                     ..clip
                 }));
             }
+            Act::Curve(diff) => diff.put(draft)?,
             Act::Cut(_) | Act::Said(_) => {}
         }
         Ok(self)
@@ -158,6 +161,12 @@ impl Act {
             Act::Add(clip) => {
                 let there = clip.id.filter(|id| song.get(*id).is_some());
                 there.map(|id| added(reading, id)).into_iter().collect()
+            }
+            Act::Curve(diff) => {
+                let line = diff.line(reading);
+                let line =
+                    line.map(|line| line + &diff.changed_clip().map_or(String::new(), silent));
+                line.into_iter().collect()
             }
             Act::Cut(cut) => cut.lines(reading),
             Act::Said(says) => vec![says.clone()],
@@ -219,7 +228,7 @@ fn set_line(reading: &Reading, change: &Change) -> String {
         if !automated.is_empty() {
             let places = few(&automated);
             line.push_str(&format!(
-                ". It's automated in {places}, and those points are heard there instead"
+                ". It's automated in {places}, and those points are heard there instead. To change those, use `curve`"
             ));
         }
     }

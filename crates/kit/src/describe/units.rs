@@ -36,6 +36,26 @@ pub enum Moves {
 }
 
 impl Unit {
+    /// One plain word for it, the same everywhere.
+    pub const fn word(self) -> &'static str {
+        match self {
+            Unit::Hz => "hz",
+            Unit::Semitones => "semitones",
+            Unit::Db => "db",
+            Unit::Level => "level",
+            Unit::Percent => "percent",
+            Unit::Ms => "ms",
+            Unit::Beats => "beats",
+            Unit::Ratio => "ratio",
+            Unit::Count => "count",
+            Unit::Pitch => "pitch",
+            Unit::Choice => "choice",
+            Unit::Switch => "switch",
+            Unit::Sample => "sample",
+            Unit::Text => "text",
+        }
+    }
+
     pub const fn moves(self) -> Moves {
         match self {
             Unit::Hz => Moves::BySemitones,
