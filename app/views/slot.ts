@@ -41,7 +41,8 @@ export interface Tab extends Listed {
 export interface TabPart extends Part {
   /** Along the song: the bars round the playhead, or in an open track the window's `Timeline`. */
   inSong: Along;
-  /** Along the clip being looked at, if there is one: from end to end, or in an open track where it is in the song. */
+  /** Along the clip being looked at, if there is one: from end to end, or in an open track where it is in the song. Below Clips
+   *  and Sound the tab says how wide `line` is, with `useWide` on what it draws in, so it can keep room beside it. */
   inClip?: Along & {
     clip: Clip;
     id: string; // tells a track's clips apart, for what's kept for each

@@ -115,10 +115,15 @@ pub struct World {
     pub refuses: Option<&'static str>,
     /// It asks once more while it's being closed, as a real one may.
     pub asks_as_it_stops: bool,
+    /// It gives its clock from the first time it asks, so the song waits until it runs evenly. Otherwise it gives none
+    /// that first time, and then nothing says how it runs, so the song begins at once.
+    pub settles: bool,
     /// Every device that was opened, or that refused.
     pub tried: Vec<Device>,
     /// The device that's playing, and how many samples it has played.
     playing: Option<(Callback, f64)>,
+    /// It has asked since it was opened.
+    asked: bool,
 }
 
 pub struct Playing(Pretend);
@@ -148,6 +153,7 @@ impl Devices for Pretend {
         }
         assert_eq!(world.device, Some(device), "that one isn't in use");
         assert!(world.playing.is_none(), "two at once");
+        world.asked = false;
         world.playing = Some((callback, 0.0));
         drop(world);
         Ok(Playing(self.clone()))
@@ -181,9 +187,11 @@ impl Pretend {
     /// The device asks for this many samples. What was in its memory before is noise.
     pub fn ask(&self, samples: usize, channels: usize) -> Vec<f32> {
         let mut world = self.world();
+        let tells = world.settles || world.asked;
+        world.asked = true;
         let (callback, clock) = world.playing.as_mut().expect("no device is playing");
         let mut sound = vec![0.9; samples * channels];
-        callback.fill(&mut sound, channels, Some(*clock));
+        callback.fill(&mut sound, channels, tells.then_some(*clock));
         *clock += samples as f64;
         sound
     }
