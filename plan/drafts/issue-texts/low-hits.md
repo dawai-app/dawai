@@ -1,6 +1,6 @@
 Instruments lead: finding the hits (#465) takes the waves of a low, buzzing sound for hits of their own. Then `"hits"` chops a held bass note into pieces. This makes such a sound give only the hits it has.
 
-**Why it happens.** At 41 Hz a wave comes every 24 ms, and each one is a small, sharp rise. #465 asks whether a hit stands out from the 22 ms before it, which is less than one such wave. With two saws a little out of tune, the waves also line up now and then, and that looks like something new.
+**Why it happens.** At 41 Hz a wave comes every 24 ms, and each one is a small, sharp rise. #465's close look asks whether 2 ms are louder than the 8 ms before them, and nearly every such wave is. With two saws a little out of tune, the waves also line up now and then, and that looks like something new.
 
 **Done when,** in `crates/measure/src/hits.rs`:
 - Held or swelling saws from 41 to 110 Hz, alone, in pairs and in chords, give no extra hits, in at least the share of tries below.
@@ -60,6 +60,6 @@ The look for a hidden kick stays as it is. **The numbers were chosen on the same
 
 **When:** after #403 (Slices) and before #182 (timing). Until then somebody who chops a bass line sees in the reply how many hits were found, and can ask for equal parts instead.
 
-Read against #465 at b49ce92, with main at 9f42f8c.
+Read against #465 at b49ce92 (only its tests have changed since, up to 059bc68), with main at 9f42f8c.
 
 Part of #2.
