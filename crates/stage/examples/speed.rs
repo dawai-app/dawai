@@ -1,0 +1,190 @@
+//! What an edit costs while others wait. `cargo run --release -p stage --example speed`
+use song::*;
+use stage::{Ask, Stage, When};
+use std::sync::Arc;
+use std::time::Instant;
+use time::Ticks;
+
+fn nodes() -> Arc<Nodes> {
+    let level = Setting {
+        id: "level",
+        holds: Hold::Number {
+            low: -60.0,
+            high: 12.0,
+        },
+        start: Some(0.0.into()),
+        fast: false,
+        amount: None,
+        written: Written::new(|x| format!("{x} dB")),
+        amount_written: Written::new(|x| format!("{x} dB")),
+    };
+    let reel = Setting {
+        id: "reel",
+        holds: Hold::Sample,
+        start: None,
+        ..level.clone()
+    };
+    let node = |id, settings| NodeInfo {
+        id,
+        gives_sound: true,
+        inputs: vec!["sound"],
+        settings,
+        ..NodeInfo::default()
+    };
+    let mut all = vec![node("sampler", vec![level.clone(), reel])];
+    all.extend(["in", "mute", "level", "out"].map(|id| node(id, vec![level.clone()])));
+    Arc::new(Nodes::new(all).with_track(TrackNodes {
+        arrives: "in",
+        mute: "mute",
+        level: "level",
+        leaves: "out",
+    }))
+}
+
+fn by(who: &str) -> By {
+    By::new(&Who::new(who), 0, 1)
+}
+
+/// 30 tracks with a sampler and a clip of 200 notes each, playing.
+fn playing() -> (Stage, Vec<Id>, Vec<Id>) {
+    let mut song = Song::new(nodes());
+    let (mut steps, mut samplers, mut notes) = (vec![], vec![], vec![]);
+    let time = |n: i64| Value::Time(Ticks(n));
+    for t in 0..30 {
+        let (track, new) = song.new_track("Track", 1, f64::from(t));
+        steps.extend(new);
+        let sampler = song.new_id(Kind::Node);
+        let fields = [
+            ("in", track.into()),
+            ("is", "sampler".into()),
+            ("name", "Sampler".into()),
+            ("on", true.into()),
+        ];
+        steps.push(Step::make(sampler, fields));
+        samplers.push(sampler);
+        let clip = song.new_id(Kind::Clip);
+        let fields = [
+            ("in", track.into()),
+            ("name", "Clip".into()),
+            ("loop", time(200 * 240)),
+            ("from", time(0)),
+            ("at", time(0)),
+            ("for", time(400 * 240)),
+        ];
+        steps.push(Step::make(clip, fields));
+        for n in 0..200 {
+            let note = song.new_id(Kind::Note);
+            let fields = [
+                ("in", clip.into()),
+                ("at", time(n * 240)),
+                ("pitch", 60i64.into()),
+                ("len", time(120)),
+                ("vel", 100i64.into()),
+            ];
+            steps.push(Step::make(note, fields));
+            notes.push(note);
+        }
+    }
+    song.edit(steps, by("person")).unwrap();
+    let mut stage = Stage::new(song, 48_000.0);
+    stage.play();
+    stage.play_to(100);
+    (stage, samplers, notes)
+}
+
+/// 50 agents' edits, which each bring in a recording that isn't loaded, play it, and move a note to where the next
+/// one's note is, so that they hang together.
+fn waiting(stage: &mut Stage, samplers: &[Id], notes: &[Id]) {
+    for n in (0..50).rev() {
+        let sample = stage.make_steps(|song| song.new_id(Kind::Sample));
+        let fields = [
+            ("name", "Recording".into()),
+            ("file", format!("{n}.wav").as_str().into()),
+            ("channels", 2i64.into()),
+            ("frames", 1_000i64.into()),
+            ("rate", 48_000i64.into()),
+        ];
+        let at = Value::Time(Ticks((n + 1) * 240 + if n == 49 { 7 } else { 0 }));
+        let steps = vec![
+            Step::make(sample, fields),
+            Step::set(samplers[n as usize % 30], "set.reel", sample),
+            Step::set(notes[n as usize], "at", at),
+        ];
+        stage.edit(steps, Ask::agent(by("agent"))).unwrap();
+    }
+}
+
+fn knob(stage: &mut Stage, samplers: &[Id], what: &str) {
+    let mut times: Vec<f64> = (0..200)
+        .map(|n| {
+            let level = vec![Step::set(
+                samplers[20],
+                "set.level",
+                -f64::from(n % 50) - 1.0,
+            )];
+            let started = Instant::now();
+            let asked = stage.edit(level, Ask::person(by("person"))).unwrap();
+            let took = started.elapsed().as_secs_f64() * 1e3;
+            assert!(asked.unwrap().landed.is_some());
+            took
+        })
+        .collect();
+    times.sort_by(f64::total_cmp);
+    println!(
+        "{what:70} usually {:.3} ms, at most {:.3} ms",
+        times[100], times[199]
+    );
+}
+
+fn main() {
+    let (mut stage, samplers, notes) = playing();
+    knob(&mut stage, &samplers, "a person's knob, nothing waiting");
+    waiting(&mut stage, &samplers, &notes);
+    knob(
+        &mut stage,
+        &samplers,
+        "and 50 agents' edits waiting for the next bar",
+    );
+    let started = Instant::now();
+    stage.play_to(100_000);
+    let took = started.elapsed().as_secs_f64() * 1e3;
+    println!(
+        "{:70} {took:.3} ms",
+        "the bar comes, and none of their recordings is loaded"
+    );
+    assert!(stage.waiting().iter().all(|w| w.held));
+    knob(
+        &mut stage,
+        &samplers,
+        "and all 50 held for their recordings",
+    );
+    // A person's edit that needs all 50.
+    let mine = vec![Step::set(notes[0], "at", Value::Time(Ticks(0)))];
+    let mine = stage.edit(mine, Ask::person(by("person"))).unwrap();
+    let mine = mine.or_else(|| {
+        let to = vec![Step::set(notes[199], "at", Value::Time(Ticks(240)))];
+        stage.edit(to, Ask::person(by("person"))).unwrap()
+    });
+    let line = mine
+        .unwrap()
+        .waiting
+        .map(|w| (w.needs.len(), w.loading.len()));
+    println!("a person's edit that needs others waits for (edits, recordings): {line:?}");
+    knob(
+        &mut stage,
+        &samplers,
+        "and a person's edit that needs those",
+    );
+    let _ = When::Now;
+    let started = Instant::now();
+    for n in 0..50 {
+        stage.loaded(&format!("{n}.wav"));
+    }
+    stage.play_to(400_000);
+    let took = started.elapsed().as_secs_f64() * 1e3;
+    println!(
+        "{:70} {took:.3} ms",
+        "all their recordings load, one after another, and all land"
+    );
+    assert!(stage.waiting().is_empty() && stage.sound() == stage.song().records());
+}
