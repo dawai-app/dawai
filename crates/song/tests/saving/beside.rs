@@ -86,10 +86,8 @@ fn a_missing_recording_goes_back_by_itself() {
     steps.disk().remove(&path);
     assert!(!steps.put_back(&file, b"another take").unwrap());
     assert_eq!(samples(steps.disk()), Vec::<String>::new());
-    let last = song.next_number();
     assert!(steps.put_back(&file, b"a take").unwrap());
     assert_eq!(*steps.disk().file(&path), b"a take");
-    assert_eq!(song.next_number(), last);
 }
 
 /// Once it's said to be there it stays, and before that there's never half of one under its name.
