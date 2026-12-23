@@ -132,8 +132,15 @@ export type Trouble = "lost" | "away" | "starting" | "ended" | "stopped" | "othe
 /** What dawai says is wrong, and what to do. */
 export interface Fault { title: string; text: string }
 
-/** Whether the song is kept when dawai stops. `failing`: not right now, and why. */
-export type Saved = "yes" | "never" | { failing: string };
+/** Whether the song is kept when dawai stops. `failing`: not right now, and why. `unsaid`: dawai
+ *  hasn't told this window, so it says nothing about it. */
+export type Saved = "yes" | "never" | "unsaid" | { failing: string };
+/** One of three words for it, or none. */
+export const kept = (saved: Saved, yes: string, never: string, failing: string) => (saved === "yes" ? yes : saved === "never" ? never : saved === "unsaid" ? "" : failing);
+/** What's left of the song once dawai has stopped. */
+export const LOST = "This song wasn’t saved, so everything you and agents did is gone.", LAST_LOST = "Your last changes couldn’t be saved, and are gone.";
+/** Saving worked when the window last heard of it, but nobody said how it ended. */
+export const MAYBE = "Your song is saved, except perhaps your last changes.";
 
 /** A track's sound on one line, as Sound shows it: every box that's joined up, in order. With several Notes boxes, only they and
  *  the track's effects are there, and what's in each one is its `inside`. `at`: its place in `nodes`. */

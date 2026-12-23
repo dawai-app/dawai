@@ -37,11 +37,12 @@ export interface Known {
   people: readonly Someone[];
   waiting: readonly Waiting[];
   playback: Playback;
-  saving: Saving;
+  saving?: Saving; // nothing until this dawai has said it
   next: Next;
   happened: readonly Happened[]; // since this window opened, newest first
   last?: Edit; // the newest change
   fault?: Pick<Fault, "wrong" | "fix">;
+  before?: Saving; // whether the song was kept, in the dawai that ran before the last restart
   restarted: number; // how many times dawai was found to have started again, without this window having said that it stopped
 }
 
@@ -70,8 +71,8 @@ export class Dawai {
   #answered = 0; // the last answer it got
   #asks = 0;
   #keys = 0;
-  #pending: Pending[] = []; // edits, in order
-  #plain: Pending[] = []; // the rest: they don't wait for edits
+  #pending: Pending[] = []; // edits, undos and saves, in order
+  #plain: Pending[] = []; // the rest: they don't wait for those
   #under = new Set<Pending>(); // refused, but still shown, because a hand is on it
   #jump: { at: number; made: Pending } | undefined; // the newest place asked for, while an earlier one has no answer
   #retry = RETRY;
@@ -82,7 +83,7 @@ export class Dawai {
   constructor(connect: Connect, clock = REAL) {
     this.#connect = connect;
     this.#clock = clock;
-    this.#known = { state: "opening", nodes: [], you: "", there: false, takes: new Set(), people: [], waiting: [], playback: { playing: false, turn: 0, place: { at: 0, running: 0 }, unheard: false }, saving: { saving: "never" }, next: {}, happened: [], restarted: 0 };
+    this.#known = { state: "opening", nodes: [], you: "", there: false, takes: new Set(), people: [], waiting: [], playback: { playing: false, turn: 0, place: { at: 0, running: 0 }, unheard: false }, next: {}, happened: [], restarted: 0 };
     this.#open();
   }
 
@@ -123,7 +124,8 @@ export class Dawai {
     return p.until;
   }
 
-  /** The rest: at once, whatever else is waiting for an answer. */
+  /** The rest: at once, whatever else is waiting for an answer. Only a save comes after all that was asked before it, or "saved"
+   *  would be said about a song without the last change. */
   ask<A extends Exclude<AskName, "edit">>(is: A, more: Asks[A]): Promise<Outcome> {
     if (!this.#ready && this.#known.state !== "on") return Promise.resolve({ is: "not made" });
     const before = is === "jump" && this.#plain.find((p) => p.plain!.is === "jump");
@@ -135,6 +137,11 @@ export class Dawai {
       const made = this.#jump?.made ?? this.#add([], {});
       this.#jump = { at: (more as Asks["jump"]).at, made };
       return made.until;
+    }
+    if (is === "save") {
+      const p = this.#add(this.#pending, { plain: { is, ask: 0 } as Ask });
+      this.#send();
+      return p.until;
     }
     const p = this.#add(this.#plain, { plain: { is, ask: 0, ...more } as Ask });
     if (this.#ready) this.#put(p, { ...p.plain!, ask: ++this.#asks }); // otherwise when it's back, if that's soon
@@ -173,8 +180,9 @@ export class Dawai {
       if (p.steps) {
         if (needs(p.steps).size || (p.group && before.some((o) => o.group === p.group))) return;
         this.#put(p, { is: "edit", ask: ++this.#asks, steps: p.steps, ...(p.group && { group: p.group }) });
-      } else {
-        if (before.length || this.#plain.length) return;
+      } else if (!p.mine) this.#put(p, { ...p.plain!, ask: ++this.#asks }); // dawai does them in this order too
+      else {
+        if (before.some((o) => o.steps || o.mine) || this.#plain.length) return;
         const number = this.#known.next[p.mine!];
         if (number === undefined) this.#finish(p, { is: "nothing" });
         else this.#put(p, { is: "undo", ask: ++this.#asks, number });
@@ -327,6 +335,7 @@ export class Dawai {
   }
 
   #other() {
+    this.#tell({ saving: undefined }); // what an earlier one said isn't about this one
     this.#nothing("other");
     this.close();
   }
@@ -371,7 +380,7 @@ export class Dawai {
     // What was to come after one that's gone now may be about its new things, and never can be sent.
     for (const p of [...this.#pending]) if (p.steps && p.ask === undefined && [...needs(p.steps)].some((id) => !this.#pending.some((o) => made(o.steps).includes(id)))) { this.#held.drop(p.key); this.#finish(p, { is: "went along" }); }
     if (!was || again || !m.back) { this.#answered = 0; this.#asks = again ? 0 : this.#asks; }
-    this.#tell({ there: true, you: m.you, takes: new Set(m.takes), ...(again && { restarted: this.#known.restarted + Number(this.#known.state !== "stopped" && this.#known.state !== "fault"), happened: [], last: undefined }) });
+    this.#tell({ there: true, you: m.you, takes: new Set(m.takes), ...((!was || again) && { saving: undefined }), ...(again && { before: this.#known.saving ?? this.#known.before, restarted: this.#known.restarted + Number(this.#known.state !== "stopped" && this.#known.state !== "fault"), happened: [], last: undefined }) });
   }
 
   #whole(m: Whole) {

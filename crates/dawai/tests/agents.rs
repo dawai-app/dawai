@@ -47,8 +47,13 @@ fn post(port: u16, key: &str, more: &str, body: &Value) -> (u16, String) {
 
 /// Calls `look`, and gives what the agent reads.
 fn look(port: u16, key: &str, fields: Value) -> String {
+    call(port, key, "look", fields)
+}
+
+/// The same for any tool.
+fn call(port: u16, key: &str, tool: &str, fields: Value) -> String {
     let call = json!({"jsonrpc": "2.0", "id": 1, "method": "tools/call",
-        "params": {"name": "look", "arguments": fields}});
+        "params": {"name": tool, "arguments": fields}});
     let (status, body) = post(port, key, "", &call);
     assert_eq!(status, 200, "{body}");
     let reply: Value = serde_json::from_str(&body).expect("JSON");
@@ -83,6 +88,57 @@ fn an_agent_is_the_same_one_after_dawai_started_again() {
     let now = list(&place);
     assert_eq!(now["agents"][0], was["agents"][0]);
     assert_eq!(now["agents"].as_array().map(Vec::len), Some(2));
+}
+
+/// What an agent does is saved like what a person does, also while it plays, and it's still its own after a crash.
+#[test]
+fn what_an_agent_does_is_there_after_a_crash_and_can_still_be_undone() {
+    let place = Place::new();
+    let song = ["--songs", "songs"];
+    let whole = |dawai: &Dawai| {
+        let mut window = Window::at(dawai.window, None).expect("it's let in");
+        let (_, whole) = window.greet(&secret(&place), None);
+        (window, whole["song"].clone())
+    };
+    let mut dawai = Dawai::keeps(&place, "data", &song);
+    let (port, key) = (dawai.agents, key(&place));
+    look(port, &key, json!({}));
+    let does = |port: u16, tool: &str, mut fields: Value| {
+        fields["me"] = "Juniper".into();
+        let said = call(port, &key, tool, fields);
+        assert!(said.starts_with('#'), "{said}");
+    };
+    let level = |db: &str| json!({"steps": [{"set": {"Bass.level": db}}]});
+    let (mut window, new) = whole(&dawai);
+    does(port, "edit", level("-9 dB"));
+    let first = whole(&dawai).1;
+    assert_ne!(first, new);
+
+    // While it plays: one that lands, one that's undone, and one that's still waiting when it crashes.
+    let ask = window.asks(json!({"is": "play"}));
+    window.until(ask);
+    does(port, "edit", level("-11 dB"));
+    let go_on = r#"{"do":"go on","samples":200000}"#;
+    dawai.does(go_on);
+    does(port, "edit", level("-13 dB"));
+    dawai.does(go_on);
+    does(port, "undo", json!({}));
+    dawai.does(go_on);
+    does(port, "edit", json!({"steps": [{"set": {"Bass.pan": 20}}]}));
+    let before = whole(&dawai).1;
+    assert_ne!(before, first);
+    let ask = window.asks(json!({"is": "save"}));
+    assert_eq!(window.until(ask).pop().expect("an answer")["is"], "answer");
+    dawai.dies();
+
+    let again = Dawai::keeps(&place, "data", &song);
+    assert_eq!(whole(&again).1, before);
+    let text = look(again.agents, &key, json!({"me": "Juniper"}));
+    assert!(text.starts_with("You are Juniper, as before."), "{text}");
+    for _ in 0..3 {
+        does(again.agents, "undo", json!({}));
+    }
+    assert_eq!(whole(&again).1, new);
 }
 
 #[test]

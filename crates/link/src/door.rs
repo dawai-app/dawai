@@ -197,7 +197,13 @@ struct Reads {
 
 impl Read for Reads {
     fn read(&mut self, to: &mut [u8]) -> io::Result<usize> {
-        self.from.read(to)
+        loop {
+            match self.from.read(to) {
+                // Nothing is wrong. It happens on a socket with a time limit, such as when the computer sleeps.
+                Err(e) if e.kind() == io::ErrorKind::Interrupted => {}
+                read => return read,
+            }
+        }
     }
 }
 

@@ -1,8 +1,7 @@
 //! The song that opens the first time: the one the owner heard first and liked, made by the song's own steps. The
 //! instruments architect worked out its settings, on #380.
 //!
-//! Until dawai can save songs (#326), it's made again each time and nobody keeps it. After that it's written once, into the
-//! person's folder of songs, so changing it here only changes what new people get. It has no
+//! It's written once, into the person's folder of songs. So changing it here only changes what new people get. It has no
 //! recordings, and no automation: until #108, turning a knob that automation moves would do nothing.
 use song::{By, Id, Kind, Part, Song, Step, Value, Who};
 use time::Ticks;
