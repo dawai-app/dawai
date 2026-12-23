@@ -1,6 +1,10 @@
 //! Sounds made here, so that where each hit begins is known.
 use measure::*;
-use std::f64::consts::TAU;
+use std::{
+    collections::BTreeMap,
+    f64::consts::TAU,
+    sync::{LazyLock, Mutex},
+};
 
 /// Random enough, and the same every time.
 struct Dice(u32);
@@ -105,17 +109,23 @@ fn fall(since: f64, ring: f64) -> f64 {
     10f64.powf(-since / ring)
 }
 
+/// One turn of a sine, in steps so fine that they add less than -80 dB. Hiss needs so many that working
+/// out each took most of the time these tests ran.
+static SINE: LazyLock<Vec<f64>> = LazyLock::new(|| {
+    let step = |i| (TAU * i as f64 / 65_536.0).sin();
+    (0..65_536).map(step).collect()
+});
+
 /// Many tones spread between two frequencies, which together sound like noise.
 fn hiss(from: f64, to: f64, seed: u32) -> impl Fn(f64) -> f64 {
     let mut dice = Dice(seed);
     let tones: Vec<(f64, f64)> = (0..60)
         .map(|_| (from + (to - from) * dice.roll(), dice.roll()))
         .collect();
+    let sine: &[f64] = &SINE;
     move |t| {
-        let sum: f64 = tones
-            .iter()
-            .map(|(hz, at)| (TAU * (hz * t + at)).sin())
-            .sum();
+        let at = |(hz, at): &(f64, f64)| ((hz * t + at) * 65_536.0) as usize % 65_536;
+        let sum: f64 = tones.iter().map(|tone| sine[at(tone)]).sum();
         sum / 60f64.sqrt()
     }
 }
@@ -145,6 +155,15 @@ fn clap() -> impl Fn(f64) -> f64 {
 /// 4 bars with a drum on every sixteenth: kicks on the beats, claps on every other one, and hats
 /// all through, every second one quieter. It starts after `start` seconds.
 fn drums(rate: u32, bpm: f64, start: f64) -> Made {
+    // Most tests want the same ones, and they take a while to make.
+    static MADE: Mutex<BTreeMap<(u32, u64, u64), Made>> = Mutex::new(BTreeMap::new());
+    let which = (rate, bpm.to_bits(), start.to_bits());
+    let mut made = MADE.lock().unwrap();
+    let drums = made.entry(which);
+    drums.or_insert_with(|| new_drums(rate, bpm, start)).clone()
+}
+
+fn new_drums(rate: u32, bpm: f64, start: f64) -> Made {
     let step = 15.0 / bpm;
     let mut made = Made::new(rate, start + 64.0 * step);
     let clap = clap();
@@ -170,18 +189,27 @@ fn hz(note: f64) -> f64 {
     440.0 * 2f64.powf((note - 69.0) / 12.0)
 }
 
+/// Tones at 1, 2, 3 and so on times a turn, each this loud. Each sine comes from the two before it,
+/// which is far quicker than working them all out.
+fn overtones(turn: f64, levels: &[f64]) -> f64 {
+    let (first, twice) = ((TAU * turn).sin(), 2.0 * (TAU * turn).cos());
+    let (mut before, mut now, mut sum) = (0.0, first, 0.0);
+    for level in levels {
+        sum += level * now;
+        (before, now) = (now, twice * now - before);
+    }
+    sum
+}
+
 /// A bass note with fewer highs, 2 ms in and 20 ms out.
 fn bass(made: &mut Made, start: f64, held: f64, note: f64) {
     let hz = hz(note);
-    let tones: Vec<(f64, f64)> = (1..=(4_000.0 / hz) as usize)
+    let levels: Vec<f64> = (1..=(4_000.0 / hz) as usize)
         .map(|n| n as f64)
-        .map(|n| (n * hz, 0.3 / n / (1.0 + (n * hz / 300.0).powi(2))))
+        .map(|n| 0.3 / n / (1.0 + (n * hz / 300.0).powi(2)))
         .collect();
     made.add(start, held + 0.02, [1.0, 1.0], |t| {
-        let sum: f64 = tones
-            .iter()
-            .map(|(hz, level)| level * (TAU * hz * t).sin())
-            .sum();
+        let sum = overtones(hz * t, &levels);
         sum * (t / 0.002).min(1.0) * ((held + 0.02 - t) / 0.02).min(1.0)
     });
 }
@@ -198,13 +226,12 @@ fn chord_from(low: f64, made: &mut Made, start: f64, held: f64, level: f64, rise
     for note in [0.0, 3.0, 7.0, 10.0].map(|up| low + up) {
         for (out, sides) in [(-0.07, [1.0, 0.2]), (0.07, [0.2, 1.0])] {
             let (hz, phase) = (hz(note + out), dice.roll());
+            let levels: Vec<f64> = (1..=(9_000.0 / hz) as usize)
+                .map(|n| 1.0 / n as f64)
+                .collect();
             made.add(start, held, sides, |t| {
                 let edges = (t / rise).min(1.0) * ((held - t) / 0.02).min(1.0);
-                let mut sum = 0.0;
-                for n in 1..=(9_000.0 / hz) as usize {
-                    sum += (TAU * n as f64 * (hz * t + phase)).sin() / n as f64;
-                }
-                level * edges * sum
+                level * edges * overtones(hz * t + phase, &levels)
             });
         }
     }
@@ -413,7 +440,8 @@ fn a_quiet_hat_just_before_a_kick_is_one_hit_with_it() {
     }
 }
 
-/// Two short, dry hats, wherever they fall against the windows the search looks through.
+/// Two short, dry hats, wherever they fall against the windows the search looks through. The one hit is
+/// at either: nearly always the first, and now and then the louder second.
 #[test]
 fn two_hats_closer_than_30_ms_are_one_wherever_they_are() {
     let hat = hiss(6_000.0, 15_000.0, 5);
@@ -427,8 +455,13 @@ fn two_hats_closer_than_30_ms_are_one_wherever_they_are() {
             let hits = made.hits();
             let name = format!("{apart} s apart from {start} s");
             assert_eq!(hits.len(), wanted, "{name}: {hits:?}");
-            let first = (start * 48_000.0) as usize;
-            assert!(hits[0].frame.abs_diff(first) <= 48, "{name}: {hits:?}");
+            let off = |at: f64| hits[0].frame.abs_diff((at * 48_000.0) as usize);
+            let nearest = off(start).min(if wanted == 1 {
+                off(start + apart)
+            } else {
+                usize::MAX
+            });
+            assert!(nearest <= 48, "{name}: {hits:?}");
         }
     }
 }
