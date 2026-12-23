@@ -246,7 +246,7 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 
 **Add one or two tests for what makes this node itself,** using `Try`: `.set`, `.note`, `.sound`, `.wave`, `.trigger`, `.moves`, `.then` (a step at a beat), `.entry`, `.no_sample`, `.jump_to`, `.bpm`. The shared tests can't know which way round things go: a compressor with its attack and release swapped passed them all. Break the node once to see your tests fail.
 
-To check one node, in about 3 s even with 150 of them:
+To check one node:
 
 ```
 cargo test -p nodes --lib lfo:: && NODE=lfo cargo test -p nodes --test every_node
@@ -275,6 +275,7 @@ The panel made from the description always works. If a node deserves better, add
 
 - The real engine. `Try` runs one node at a time.
 - Finding every node in an optimised build on the Mac. It works in the sandbox, and `./check full` tests it wherever it runs.
+- Checking one changed node within 5 s, once there are 150. On a very busy Mac it took 4.6 to 9.4 s, nearly all of it building.
 - **Speed.** A voice of five stereo nodes, its filter moved every sample, took 11.5 ns a sample in the sandbox: about 1,800 voices on one core. The filter was the dearest, at 4.9 ns. The real compressor takes 5.6 ns. Quicker shared maths in the kit should cut that.
 - The real engine calling `clear`. Glides, voices that are taken, choke groups, and starting on the exact sample.
 - A tempo change in the middle of a stutter, and a click where its slice changes. Both are left to the real node.
