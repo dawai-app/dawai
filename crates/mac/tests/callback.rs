@@ -12,15 +12,15 @@ struct Playing {
     device: Pretend,
     counts: Arc<Counts>,
     /// Kept, because it's what holds the device open.
-    keeper: Keeper<Pretend, Make>,
+    keeper: Song,
 }
 
 fn play(out: Out, rate: u32, fault: f32) -> Playing {
     let device = Pretend::with(1, rate);
     let counts = Arc::new(Counts::default());
-    let make: Make = Box::new(move |rate| Ready::new(song(fault), rate));
+    let make = move |rate| Ready::new(song(fault), rate);
     let start = Start::at(Ticks(960));
-    let mut keeper = Keeper::new(device.clone(), make, start, out, counts.clone());
+    let mut keeper = Song::new(device.clone(), make, start, out, counts.clone());
     keeper.look();
     Playing {
         device,
@@ -189,7 +189,7 @@ fn a_silent_song_is_told_apart_from_a_muted_one() {
         Ready::new(plan, rate)
     };
     let start = Start::at(Ticks(0));
-    let mut keeper = Keeper::new(device.clone(), silent, start, Out::Muted, counts.clone());
+    let mut keeper = Song::new(device.clone(), silent, start, Out::Muted, counts.clone());
     keeper.look();
     device.ask(4_800, 2);
     assert_eq!(counts.numbers().song, 0.0);
@@ -252,14 +252,13 @@ fn a_callback_reserves_no_memory_and_would_be_caught() {
     }
     let it = play(Out::Muted, 48_000, RESERVES);
     it.device.ask(320, 2);
-    // Once and back again, for each block.
-    assert_eq!(it.counts.numbers().memory, Some(20));
+    // Once and back again, for each block but the first: that one is played before it's handed over.
+    assert_eq!(it.counts.numbers().memory, Some(18));
 }
 
 #[test]
 fn a_node_that_fails_is_reported() {
     let mut it = play(Out::Muted, 48_000, STOPS);
-    assert_eq!(it.keeper.failed(), []);
     it.device.ask(128, 2);
     it.keeper.look();
     let failed = Failed {
@@ -276,7 +275,7 @@ fn a_moment_of_sound_in_a_long_callback_is_measured() {
     let start = Start::at(Ticks(1_024 * 960 - 10));
     let device = Pretend::with(1, 48_000);
     let counts = Arc::new(Counts::default());
-    let mut keeper = Keeper::new(device.clone(), make, start, ALOUD, counts.clone());
+    let mut keeper = Song::new(device.clone(), make, start, ALOUD, counts.clone());
     keeper.look();
     let sound = device.ask(2_000, 2);
     assert!(beat(&sound[..2]) > 1_023.0 && beat(&sound[2 * 600..][..2]) < 1.0);

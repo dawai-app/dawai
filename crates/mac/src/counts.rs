@@ -2,6 +2,9 @@
 use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering::Relaxed};
 use std::time::Duration;
 
+/// -100 dB. An echo gets ever quieter, and nobody hears it below this.
+const SILENT: f32 = 0.000_01;
+
 /// Only one callback runs at a time, so only one thread writes most of these. They can be read at any moment, each by
 /// itself.
 #[derive(Default)]
@@ -13,7 +16,11 @@ pub struct Counts {
     dropouts: AtomicU64,
     /// A device is open, and the song waits for it to run evenly.
     waiting: AtomicBool,
-    /// Those of the dropouts and overloads that came while it waited.
+    /// Something plays, and isn't waiting.
+    plays: AtomicBool,
+    /// How long the song has been silent, in billionths of a second.
+    quiet: AtomicU64,
+    /// Those of the dropouts and overloads that came while nothing played.
     early_dropouts: AtomicU64,
     early_overloads: AtomicU64,
     /// Whether the device tells us of overloads at all.
@@ -42,8 +49,8 @@ pub struct Numbers {
     /// How often the Mac itself said that sound didn't come in time. The same fault can be in both. Nothing if it
     /// doesn't say.
     pub overloads: Option<u64>,
-    /// Those of the dropouts and overloads that came before the song began. Nobody can hear them, because the device
-    /// was only getting silence.
+    /// Those of the dropouts and overloads that came before a song began, or with none to play. Nobody can hear them,
+    /// because the device was only getting silence.
     pub early_dropouts: u64,
     pub early_overloads: Option<u64>,
     /// How many callbacks took longer than the sound they gave lasts.
@@ -86,7 +93,7 @@ impl Counts {
 
     /// It does say so. Fine on any thread.
     pub fn overload(&self) {
-        let early = self.waiting.load(Relaxed);
+        let early = !self.plays.load(Relaxed);
         self.early_overloads.fetch_add(early as u64, Relaxed);
         self.overloads.fetch_add(1, Relaxed);
     }
@@ -102,6 +109,8 @@ impl Counts {
     /// A device is about to be opened, and the song waits for it.
     pub(crate) fn waits(&self) {
         self.waiting.store(true, Relaxed);
+        self.plays.store(false, Relaxed);
+        self.heard_now();
     }
 
     pub(crate) fn begins(&self) {
@@ -110,6 +119,21 @@ impl Counts {
 
     pub(crate) fn is_waiting(&self) -> bool {
         self.waiting.load(Relaxed)
+    }
+
+    /// Whether a song is playing on the device from now on.
+    pub(crate) fn plays(&self, plays: bool) {
+        self.plays.store(plays, Relaxed);
+    }
+
+    /// How long it's been since there was anything to hear, muted or not.
+    pub(crate) fn quiet(&self) -> Duration {
+        Duration::from_nanos(self.quiet.load(Relaxed))
+    }
+
+    /// As if there had been something just now.
+    pub(crate) fn heard_now(&self) {
+        self.quiet.store(0, Relaxed);
     }
 
     pub(crate) fn callbacks(&self) -> u64 {
@@ -125,6 +149,11 @@ impl Counts {
         let over = done.took > done.allowed;
         self.over_time.fetch_add(over as u64, Relaxed);
         self.memory.fetch_add(done.memory, Relaxed);
+        if done.song > SILENT {
+            self.heard_now();
+        } else {
+            self.quiet.fetch_add(billionths(done.allowed), Relaxed);
+        }
         louder(&self.song, done.song);
         louder(&self.out, done.out);
         let (most, had) = apart(self.longest.load(Relaxed));

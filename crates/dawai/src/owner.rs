@@ -1,14 +1,30 @@
 //! The one thread that has the song. Whoever wants something of it asks here, and is answered in turn. So there's one
 //! order for everything, and nothing to lock. When nobody asks anything, it works out what held edits wait for.
 use crate::OpenSong;
-use std::sync::mpsc::{Receiver, Sender, TryRecvError, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError, channel};
 use std::thread;
+use std::time::Duration;
+
+/// How often it looks how far the sound has got, while a song plays.
+const WAKES: Duration = Duration::from_millis(10);
+
+/// How long stopping waits for the song's thread at most.
+const STOPS: Duration = Duration::from_secs(2);
 
 type Job = Box<dyn FnOnce(&mut OpenSong) + Send>;
 
 /// What was asked next, or `Some(None)` if that's nothing and there's `more` to do meanwhile. `None` once nobody is left to
 /// ask.
-fn next(asked: &Receiver<Job>, more: bool) -> Option<Option<Job>> {
+///
+/// While the song's clock `moves` by itself, it waits no longer than [`WAKES`].
+fn next(asked: &Receiver<Job>, more: bool, moves: bool) -> Option<Option<Job>> {
+    if !more && moves {
+        return match asked.recv_timeout(WAKES) {
+            Ok(job) => Some(Some(job)),
+            Err(RecvTimeoutError::Timeout) => Some(None),
+            Err(RecvTimeoutError::Disconnected) => None,
+        };
+    }
     if !more {
         return asked.recv().ok().map(Some);
     }
@@ -30,14 +46,16 @@ impl Owner {
         let own = move || {
             let mut song = make();
             let mut more = true;
-            while let Some(job) = next(&asked, more) {
-                // Whatever is due on the song's clock has to go first, here and before the piece below, once this thread
-                // moves the clock by itself (#97). Each of the two can take some 20 ms.
+            while let Some(job) = next(&asked, more, song.moves_by_itself()) {
+                // Whatever is due on the song's clock goes first, here and before the piece below. Each of the two can take
+                // some 20 ms.
+                song.wake();
                 if let Some(job) = job {
                     job(&mut song);
                     // Whatever that was, this is the one place to look at what's new in the song and hand it on to be
                     // saved, with `stage().song().since(number)` (#60).
                 }
+                song.wake();
                 // One piece after every request, even if the next is there already. Or while they never stop, there would
                 // never be a whole list.
                 more = song.work_on_the_list();
@@ -62,6 +80,19 @@ impl Owner {
         self.0.send(job).map_err(|_| gone)?;
         Ok(told.recv().map_err(|_| gone)?)
     }
+
+    /// For when dawai stops: what plays fades out, once everything asked before is done. Something that hangs mustn't keep
+    /// dawai from stopping, so it doesn't wait for ever.
+    pub fn stop(&self) {
+        let (tell, told) = channel();
+        let close: Job = Box::new(move |song| {
+            song.close_speakers();
+            let _ = tell.send(());
+        });
+        if self.0.send(close).is_ok() {
+            let _ = told.recv_timeout(STOPS);
+        }
+    }
 }
 
 #[cfg(test)]
@@ -70,7 +101,6 @@ mod tests {
     use crate::{Moves, RATE, test_song};
     use song::{By, Kind, Step, Value, Who};
     use stage::{Ask, When};
-    use std::time::Duration;
 
     const HELD: usize = 5;
 
@@ -157,9 +187,10 @@ mod tests {
     #[test]
     fn it_ends_when_nobody_is_left_even_with_more_to_do() {
         let (ask, asked) = channel::<Job>();
-        assert!(matches!(next(&asked, true), Some(None)));
+        assert!(matches!(next(&asked, true, false), Some(None)));
         drop(ask);
-        assert!(next(&asked, true).is_none());
-        assert!(next(&asked, false).is_none());
+        assert!(next(&asked, true, false).is_none());
+        assert!(next(&asked, false, false).is_none());
+        assert!(next(&asked, false, true).is_none());
     }
 }
