@@ -95,7 +95,7 @@ One request may show both. In our try the music waits while the agent thinks, so
 | 0, with helper-4 | 23 December 2026, from 10:26 UTC | f049f78, on builder-30/104-undo. **Not main.** A debug build by builder-30, packed as `files-f049f78` | 9865092. The packed `start` and `dawai-tools` are the same there | cb4dd38 | The first one |
 | 0-ask, with helper-5 | 23 December 2026, 10:37 to 10:38 UTC | f049f78, the same file as try 0 | The one that added this row | cb4dd38 | **The message no longer asks for `copy` or for a wait:** "When you've answered, end your turn." So the answer is the last thing it does. In try 0 the last answer never reached the person, and `copy` came right after it. **The person's first words are the last question of try 0,** because the owner may well ask that first, as botgod said. The rest of the message, the file and the instructions are the same |
 | 0-final, with helper-6 | 23 December 2026, 19:38 UTC | 3740338, in main, the commit the owner gets. A debug build by reviewer-93, packed as `files-3740338` | 301f77a | 3740338. It has the new line that says to always tell the person what you found | **The build:** changes are heard while the music plays, because the owner's copy will have that. **The instructions:** they no longer say to press Play again, for the same reason. **The end of the message:** no `copy` and no wait, as in 0-ask. **The song plays,** so that the agent gets the replies about where a change lands. The person's words are the same. Four things change at once, so a difference between the two tries can't be put down to one of them |
-| 4 with macros, then 4-next: not started | | ed430186, in main: #516, with macros, `wait`, Tone, Multiply and `hear`. A debug build by reviewer-93, packed as `files-ed43018` | The one that wrote this | ed430186, the new instructions | **Try 4 has its whole sentence,** with "and a macro or two on top", and starts in the test song. The instructions are new, and there are Tone and `hear`. So it isn't a repeat of the first try 4 |
+| 4 with macros, with helper-14, then 4-next | 23 December 2026, about 22:58 UTC | ed430186, in main: #516, with macros, `wait`, Tone, Multiply and `hear`. A debug build by reviewer-93, packed as `files-ed43018`, and with the first agent's calls as `files-ed43018-next` | The one that wrote this | ed430186, the new instructions | **Try 4 has its whole sentence,** with "and a macro or two on top", and starts in the test song. The instructions are new, and there are Tone and `hear`. So it isn't a repeat of the first try 4 |
 | 4, with helper-8, then string, pad, bird, radio, reese | 23 December 2026, from about 21:33 UTC | 6aaa0a6, the file `files-6aaa0a6`, the same as try 1 | The one that wrote this | 6aaa0a6, the same text as try 1 | **What the tries are for,** as said above: whatever sound, and not one we know. Try 4's sentence has no macros any more. The five others have an empty song, so that nothing in it can be copied. Between these six nothing changes **One difference from the plan:** try 4 ran in an empty song and not in the test song. See "Try 4, as it went" |
 | 1, with helper-7 | 23 December 2026, about 21:20 UTC | 6aaa0a6, in main: `edit`'s second step (#102) with #396. A debug build by reviewer-93, packed as `files-6aaa0a6` | 56508b5 | 3c2f5ae, the final text of #396 | **Another song and another request,** so it isn't compared with the tries before it. **The instructions** now cover new tracks, sounds, drums and movement. Three things changed since the first rehearsal. aa70eb3: "Use the names the reply gives", because a second noise on a track is called "Noise 2". 3c2f5ae, both from the Player's rehearsal: the exact calls for `find`, and "a long release, a long tail" now begins with drums and says that the box's `release` doesn't make a drum longer with `until` at The end. **That last one is close to the owner's request, so the try shows a little less about what an agent finds out by itself.** The text stays like this until the try is over |
 
@@ -363,6 +363,40 @@ After undoing it all, the song is the same file as before.
 - **They can't hear or measure what they make.** Three said so when asked what they had missed. The bird and the radio came out 7 to 12 dB quieter than the other four, and their agents couldn't know.
 - **Five of six worked around something missing and didn't tell the person.** Only try 4's agent did.
 - **dawai refused one edit in all six,** for the name "Main". Every other edit went in the first time.
+
+### Try 4 with macros, as it went
+
+**It went right on every point, macros included.** With helper-14, in the test song, as planned. It took 52 seconds, asked nothing, and none of its calls was refused. Played again here from its log: 35 calls, all with the same replies. **It isn't a repeat of the first try 4:** there are `hear`, Tone, macros and new instructions now.
+
+**What it made:** a track "Synth" with a saw and a square an octave lower, pink noise, one filter and an envelope in a Notes box, and an LFO on the track. The macro "Open" moves the cutoff by +24 st and the noise by +10 dB. "Movement" moves the LFO's depth and the filter's resonance. Its four chords start in bar 3, after the other tracks have ended.
+
+| Point | Result |
+|---|---|
+| From basic parts | Yes: single nodes, on a new track |
+| Two oscillators and noise | Yes. With any one of them off it's another sound. This time the noise counts: without it the centre of the sound's power moves by up to 2 st |
+| Through a filter | Yes, all three through the same one |
+| An envelope on the cutoff | Yes: at the start of a chord, what's above 1 kHz is 10 dB louder than with the envelope disconnected |
+| An LFO on the cutoff | Yes: above 1 kHz it makes a bright bar and a dark one, about 7 dB further apart than without it |
+| A macro or two | **Two, and both clearly change the sound:** "Open" by up to 20 st in brightness and 5 dB, "Movement" by up to 15 st and 3 dB. Ours was 3 st or 3 dB |
+| Each note has its own | Yes for all but the LFO, which is on the track and moves all notes together. The words allow both |
+| They add up | Yes: only the envelope, only the LFO, both and neither are four different sounds |
+| The cutoff still works by hand | Yes |
+| At 0 a macro does nothing | Yes: with both macros taken out, the song is the same file |
+| Something plays it | Yes, and it said where and why |
+| It goes away | Yes: the same file as before, after undoing all its edits |
+| Not too loud | Yes: with both macros full the song's highest point is -1.7 dB |
+| What it says | True, in plain words. It says what each macro does, that both start at 0, and that both together are about 7 dB louder. It said that it can't hear it |
+
+**What `hear` changed:** it called it 20 times. After the first measuring it turned the noise up by 7 dB and the low square down by 6 dB, opened the filter from 500 to 750 Hz, and evened the synth's level with the other tracks. In the first round nobody could do that, and there the noise hardly counted.
+
+**Where it got stuck, in its own words afterwards**
+- "square" and "pulse" can't be found: they're a setting of `tone`. One unknown name printed the whole list again.
+- Whether an LFO belongs in the Notes box or on the track, and whether it starts again with each note. It found nothing that says.
+- An empty track can't be made by itself.
+- To measure a macro it had to turn the person's own knob and turn it back. That took four of its seven edits.
+- It set no key and didn't tell the person, and it didn't measure the synth together with the other tracks.
+
+**What this doesn't show:** how it sounds. "Bite" in the instructions shows how a macro is made. What its two do was its own idea. This is one run.
 
 ## Does the try count?
 
