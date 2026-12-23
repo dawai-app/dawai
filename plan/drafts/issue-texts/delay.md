@@ -56,7 +56,7 @@ It's one of the basic parts on [the page](https://github.com/dawai-app/dawai/iss
 
 **The pieces of 4**
 - **Low cut:** `low += (x - low) * share`, and `x - low` goes on. The share is `rate.glide` of 31.83 ms, which is 5 Hz. Without it a loop can stick at one fixed value, which is silence for good.
-- **`tone`:** the same step with `rate.glide` of `159155 / tone` ms, and `low` goes on. From 16,000 to 20,000 Hz, blend that share up to 1, so at the top nothing is taken.
+- **`tone`:** the same step with `rate.glide` of `159.155 / tone` ms, and `low` goes on. From 16,000 to 20,000 Hz, blend that share up to 1, so at the top nothing is taken.
 - **0.9999:** so that at 100 % nothing swells by itself. It's 0.0009 dB down each time.
 - **The limit:** up to 4 (+12 dB) nothing changes. Above that, `8 - 16 / x`, and the same with the other sign. It joins on smoothly and never gets past 8 (+18 dB). It's only there so numbers can't run off to infinity, which would make the engine switch the node off for good. A howl settles under it by itself: at 120 % at about +15 dB, with only its tops rounded.
 - Once what goes round is under 1e-9, make it exactly 0.
@@ -81,6 +81,7 @@ On paper that's within 1 hundredth of a semitone up to C8, at 44,100, 48,000 and
 - **At its time:** with `feedback` at 50, a click comes out exactly at `time`, at 10 ms, and again each `time` after that, half as loud but for a very little. At 96,000 too. With `feedback` at 0 a loud sound comes through exactly.
 - **Turning `time` never clicks:** a loud 100 Hz tone, `feedback` 0, and `time` from 10 to 500 and back. No step from one sample to the next is over 1.6 times the tone's own largest.
 - **The ends:** it stops at 500 ms and at 7 samples. With `follow` on, `time` at 200 and the note C5, a click comes out about 102 ms later, within half a ms, because the correction goes by 20 Hz at the lowest.
+- **As loud as what came in:** at the starting values, noise comes out within 2 dB of how it went in.
 
 What takes half a second or more goes in a longer twin, as checks/AGENTS.md says.
 
