@@ -63,8 +63,8 @@ pub fn first_song(song: &mut Song) -> Result<(), String> {
 
     let kick = kick(&mut to)?;
     // Each track, with the bars it plays in: from the start of one to the start of another.
-    let tracks = [
-        (kick, four_to_the_floor(), &[(1, 33), (41, 61)][..]),
+    let tracks: [(Id, Plays, &[(i32, i32)]); 6] = [
+        (kick, four_to_the_floor(), &[(1, 33), (41, 61)]),
         (
             drums(&mut to, &knobs)?,
             hats_and_claps(),
@@ -83,11 +83,12 @@ pub fn first_song(song: &mut Song) -> Result<(), String> {
         }
     }
     // Clips can't be launched yet, but there's something to see there.
-    for (order, name, play) in [
-        (1.0, "Start", &[0, 2][..]),
+    let rows: [(f64, &str, &[usize]); 3] = [
+        (1.0, "Start", &[0, 2]),
         (2.0, "Main", &[0, 1, 2, 3, 4, 5]),
         (3.0, "Quiet", &[3, 4]),
-    ] {
+    ];
+    for (order, name, play) in rows {
         let row = to.make(Kind::Row, &[("name", name.into()), ("order", order.into())])?;
         for (track, plays, _) in play.iter().filter_map(|n| tracks.get(*n)) {
             to.clip(*track, plays, &[("row", row.into())])?;
