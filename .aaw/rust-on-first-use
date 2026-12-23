@@ -17,6 +17,7 @@ download='
   echo "Getting $1"
   curl -sSf --connect-timeout 20 --speed-limit 1000 --speed-time 30 --retry 3 "$1" -o "$2"
   chmod +x "$2"
+  export RUSTUP_INIT_SKIP_PATH_CHECK=yes # or it takes the stand-ins for another Rust, and says so
   "$2" -y -q --no-modify-path --profile minimal -c clippy -c rustfmt
 '
 
