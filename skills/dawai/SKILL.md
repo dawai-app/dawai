@@ -67,7 +67,7 @@ Turn a few things at once, on the next line of every four bars:
  "steps": [{"set": {"tune/filter.cutoff": "900 Hz", "tune.level": "-9 dB"}}]}
 ```
 
-- The names here are made up. Take the real ones from `look`.
+- The names here are made up. Take the real ones from `look`. If several clips on a track have the same name, use the place, such as `bass@17`, or the id.
 - `say` is what the person reads in the log. Write what it does for the music, not which tool you used.
 - To add to a clip, use `"also"` instead of `"are"`. To take notes out, use `"without"`.
 - To make a clip last longer or move it, use a step such as `{"set": {"bass@17.for": "32 bars"}}` or `{"set": {"bass@17.at": "33|1"}}`.
