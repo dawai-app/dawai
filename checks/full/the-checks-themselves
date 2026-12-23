@@ -80,11 +80,11 @@ class Check(unittest.TestCase):
         self.step("quick/dozy", "#!/bin/sh\nsleep 1.1\n")
         code, said = self.check()
         self.assertEqual(code, 0, said)
-        step = re.search(r"took +([\d.]+) s, counts +([\d.]+) s  checks/quick/dozy", said)
+        step = re.search(r"took +([\d.]+) s, used +[\d.]+ s, counts +([\d.]+) s  checks/quick/dozy", said)
         self.assertIsNotNone(step, said)
         self.assertGreaterEqual(float(step[1]), 1.1)
         self.assertLess(float(step[2]), 1)
-        total = re.search(r"PASSED: .* took ([\d.]+) s, counts ([\d.]+) s of 1 s", said)
+        total = re.search(r"PASSED: .* took ([\d.]+) s, used [\d.]+ s, counts ([\d.]+) s of 1 s", said)
         self.assertIsNotNone(total, said)
         self.assertGreaterEqual(float(total[1]), 1.1)
 
@@ -123,7 +123,7 @@ class Check(unittest.TestCase):
         code, said = self.check()
         self.assertEqual(code, 0, said)
         self.assertRegex(said, r"(?s)counts +0\.6 s  checks/build/full/fine, a first build\n.*counts +0\.6 s  checks/full/fine\n")
-        self.assertIn("first builds took 0.7 s, counting 0.6 s of 1 s", said)
+        self.assertIn("first builds took 0.7 s, used 0.6 s, counting 0.6 s of 1 s", said)
         # The second time it's no first build, so it counts with the rest, and it's too much.
         code, said = self.check()
         self.assertEqual(code, 1, said)
@@ -181,12 +181,23 @@ class Check(unittest.TestCase):
         self.assertIn("Installing Rust", said)
         self.assertNotIn("a first build", said)
 
+    def test_work_done_side_by_side_shows_on_a_quiet_machine_too(self):
+        self.pretend(build__full__fine=(0.2, 0.9), full__fine=(0.3, 0.8), full__more=(0.1, 0.5))
+        code, said = self.check()
+        self.assertEqual(code, 0, said)
+        self.assertRegex(said, r"took +0\.3 s, used +0\.8 s, counts +0\.3 s  checks/full/fine\n")
+        self.assertIn("took 0.4 s, used 1.3 s, counts 0.4 s of 1 s.\nOn a busy machine it could count 1.3 s, 0.3 s over its limit.\n", said)
+        self.assertIn("first builds took 0.2 s, used 0.9 s, counting 0.2 s of 1 s", said)
+        # Steps that do one thing at a time count the same everywhere.
+        self.pretend(build__full__fine=(0.1, 0.1), full__fine=(0.3, 0.3), full__more=(0.1, 0.1))
+        self.assertIn("used 0.4 s, counts 0.4 s of 1 s.\nOn a busy machine it could count 0.4 s.\n", self.check()[1])
+
     def test_getting_rust_goes_with_the_first_builds(self):
         self.pretend(build__rust=(1.1, 0.2), build__full__fine=(0.1, 0.1), full__fine=(0.1, 0.1))
         code, said = self.check()
         self.assertEqual(code, 0, said)
-        self.assertRegex(said, r"took +1\.1 s, counts +0\.2 s  checks/build/rust\n")
-        self.assertIn("first builds took 1.2 s, counting 0.3 s of 1 s", said)
+        self.assertRegex(said, r"took +1\.1 s, used +0\.2 s, counts +0\.2 s  checks/build/rust\n")
+        self.assertIn("first builds took 1.2 s, used 0.3 s, counting 0.3 s of 1 s", said)
 
     def test_failing_to_get_rust_stops_everything(self):
         self.with_a_build()
