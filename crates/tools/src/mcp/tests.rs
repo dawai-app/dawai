@@ -1,5 +1,5 @@
 use super::*;
-use crate::{Dawai, Job, Playback, Someone};
+use crate::{Dawai, Job, Playback, Seen, Someone};
 use song::{Nodes, Song, Who};
 use stage::Stage;
 use std::sync::{Arc, Mutex};
@@ -35,6 +35,12 @@ impl Dawai for Stand {
             is_person: false,
         });
     }
+
+    fn take_seen(&mut self, _: &Who) -> Option<Seen> {
+        None
+    }
+
+    fn keep_seen(&mut self, _: &Who, _: Seen) {}
 }
 
 fn desk() -> (Desk, Arc<Mutex<Stand>>) {
@@ -294,8 +300,9 @@ fn a_message_that_isnt_right_is_refused_with_the_protocols_numbers() {
 fn a_look_gives_a_name_and_the_song_hears_of_it_once() {
     let (desk, stand) = desk();
     let (text, is_error) = look(&desk, json!({}));
-    let begins = "You are Juniper. Pass that as `me` in every call.\n\nThe song has 1 track. Nothing is playing.";
+    let begins = "You are Juniper. Pass that as `me` in every call.\n\n";
     assert!(text.starts_with(begins) && !is_error, "{text}");
+    assert!(text.contains("Its timeline is empty"), "{text}");
     let (text, _) = look(&desk, json!({"me": "Juniper"}));
     assert!(
         text.starts_with("You are Juniper, as before.\n\n"),

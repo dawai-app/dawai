@@ -5,7 +5,7 @@ use song::Who;
 use stage::Stage;
 use std::io;
 use std::net::TcpListener;
-use tools::{Agents, Door, Key, Playback, Someone};
+use tools::{Agents, Door, Key, Playback, Seen, Someone};
 
 /// The key in the address. It stays the same, so that an agent's app has to be told only once.
 pub const KEY: &str = "agents-key";
@@ -101,4 +101,13 @@ impl tools::Dawai for OpenSong {
 
     /// Nobody has to know yet. The window does, once it's connected (#303).
     fn joins(&mut self, _: &Who, _: &str) {}
+
+    /// Once songs are opened (#326), an agent the song knows starts from the number that's kept with it.
+    fn take_seen(&mut self, who: &Who) -> Option<Seen> {
+        self.seen.remove(who)
+    }
+
+    fn keep_seen(&mut self, who: &Who, seen: Seen) {
+        self.seen.insert(who.clone(), seen);
+    }
 }

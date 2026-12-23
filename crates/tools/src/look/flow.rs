@@ -1,0 +1,142 @@
+//! The way sound goes through a track or a Notes box, as text.
+use super::values::Reading;
+use crate::about::{info, inside, shown_name};
+use song::{Id, Kind, Part, Record, Value};
+use std::collections::HashSet;
+
+/// What a track sends to another one.
+pub struct Send {
+    pub node: Id,
+    pub to: Id,
+    /// `before`, if it leaves the track there and not after its level.
+    pub tap: Option<&'static str>,
+}
+
+impl Reading<'_> {
+    /// `Voices (n8) → Filter (n12) → level`. Sources that stand side by side are one line each, up to where they meet.
+    pub fn flow(&self, holder: Id) -> Vec<String> {
+        let nodes: HashSet<Id> = inside(self.song, holder, Kind::Node).collect();
+        let mut left = vec![];
+        for (_, cable) in self.song.of(Kind::Cable) {
+            let id = |field| cable.get(field).and_then(Value::id);
+            let (Some(from), Some(to)) = (id("from"), id("to")) else {
+                continue;
+            };
+            let into = cable.get("into").and_then(Value::text).unwrap_or_default();
+            let sound = into != "trigger" && !self.is_setting(to, into);
+            let here = nodes.contains(&from) && (nodes.contains(&to) || to == holder);
+            // A send branches off, and has a line of its own.
+            if here && sound && !self.is_send(to) {
+                left.push((from, to));
+            }
+        }
+        let own = |part| self.song.own_node(holder, part);
+        let arrives = self.arrives(holder);
+        let mut chains = vec![];
+        // There are no loops, so there's always one that nothing left goes into.
+        while let Some((start, _)) = left
+            .iter()
+            .find(|(from, _)| left.iter().all(|(_, to)| to != from))
+            .copied()
+        {
+            let mut chain = vec![start];
+            while let Some(next) = left.iter().position(|(from, _)| Some(from) == chain.last()) {
+                chain.push(left.remove(next).1);
+            }
+            // Every track has a way in. It's only worth a line if something comes in there.
+            if own(Part::In) == Some(start) && !arrives {
+                continue;
+            }
+            let shown = chain.into_iter().filter_map(|id| {
+                if id == holder {
+                    return Some("out".into());
+                }
+                if [Part::Mute, Part::Out].map(own).contains(&Some(id)) {
+                    return None;
+                }
+                if own(Part::In) == Some(id) {
+                    return Some("in".into());
+                }
+                if own(Part::Level) == Some(id) {
+                    return Some("level".into());
+                }
+                Some(self.node_in_flow(id))
+            });
+            chains.push(shown.collect::<Vec<String>>().join(" → "));
+        }
+        chains
+    }
+
+    fn node_in_flow(&self, id: Id) -> String {
+        let off = self.song.value(id, "on") == Some(Value::Switch(false));
+        let off = if off { ", switched off" } else { "" };
+        format!("{} ({id}{off})", shown_name(self.song, id))
+    }
+
+    fn is_setting(&self, node: Id, into: &str) -> bool {
+        info(self.song, node).is_some_and(|info| info.setting(into).is_some())
+    }
+
+    fn is_send(&self, node: Id) -> bool {
+        info(self.song, node).is_some_and(|info| info.only_sends_on)
+    }
+
+    /// Whether another track's sound comes into this one.
+    fn arrives(&self, track: Id) -> bool {
+        let mut cables = self.song.naming_of(track, Kind::Cable);
+        track.kind() == Kind::Track
+            && cables.any(|cable| {
+                let cable = self.song.get(cable);
+                cable.and_then(|cable| cable.get("to")?.id()) == Some(track)
+            })
+    }
+
+    /// The tracks that this one's whole sound goes to.
+    pub fn goes_to(&self, track: Id) -> Vec<Id> {
+        let cables = self.song.naming_of(track, Kind::Cable);
+        let cables = cables.filter_map(|cable| self.song.get(cable));
+        let to = cables.filter_map(|cable| {
+            let from = cable.get("from")?.id()?;
+            let to = cable.get("to")?.id()?;
+            (from == track && to.kind() == Kind::Track).then_some(to)
+        });
+        to.collect()
+    }
+
+    pub fn sends(&self, track: Id) -> Vec<Send> {
+        let nodes = inside(self.song, track, Kind::Node).filter(|id| self.is_send(*id));
+        let mut sends = vec![];
+        for node in nodes {
+            let cables = self.song.naming_of(node, Kind::Cable);
+            let cables: Vec<&Record> = cables.filter_map(|id| self.song.get(id)).collect();
+            let id = |cable: &Record, field| cable.get(field).and_then(Value::id);
+            let taps = cables.iter().filter(|cable| id(cable, "to") == Some(node));
+            let mut taps = taps.filter_map(|cable| cable.get("tap")?.text());
+            let tap = taps.any(|tap| tap == "before").then_some("before");
+            for cable in cables
+                .iter()
+                .filter(|cable| id(cable, "from") == Some(node))
+            {
+                if let Some(to) = id(cable, "to") {
+                    sends.push(Send { node, to, tap });
+                }
+            }
+        }
+        sends
+    }
+
+    /// Sound that goes nowhere, and controls that move nothing.
+    pub fn unused(&self, holder: Id) -> Vec<Id> {
+        let nodes = inside(self.song, holder, Kind::Node);
+        let unused = nodes.filter(|id| {
+            let mut cables = self.song.naming_of(*id, Kind::Cable);
+            let own = self.song.get(*id).is_some_and(|n| n.get("own").is_some());
+            let goes_on = cables.any(|cable| {
+                let cable = self.song.get(cable);
+                cable.and_then(|cable| cable.get("from")?.id()) == Some(*id)
+            });
+            !own && !goes_on
+        });
+        unused.collect()
+    }
+}
