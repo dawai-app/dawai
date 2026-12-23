@@ -54,6 +54,14 @@
 .lane canvas { position: absolute; inset: 0; }
 .lane .inside { padding: 14px; }
 .tools { display: flex; flex-wrap: wrap; gap: 6px; }
+/* The note editor. The strip is left of the first beat: below Clips inside the lane, and in an open track beside it. */
+.notes .rows { height: 100%; overflow: hidden auto; overflow-anchor: none; scrollbar-width: none; } /* or the browser scrolls it when its height changes */
+.notes .rows:focus-visible { outline-offset: -2px; }
+.notes .stays { position: sticky; top: 0; height: 100%; }
+.notes .strip-rows { position: absolute; inset: 0 auto 0 0; width: calc(var(--strip) - 2px); overflow: hidden; }
+.notes .strip-rows > div > div { display: flex; align-items: center; padding: 0 4px 0 7px; background: var(--raised); border: solid var(--well); border-width: 1px 0; font-size: var(--text-small); line-height: 14px; }
+.notes .strip-rows span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; text-overflow: ellipsis; } /* two lines at most */
+.notes .area { position: absolute; inset: 0 0 0 var(--strip); }
 .editor { position: relative; flex: none; height: 344px; display: flex; flex-direction: column; gap: 8px; padding: 10px 0 12px; margin-top: 10px; border-top: 1px solid var(--line); }
 .editor .bar { display: flex; align-items: center; gap: 12px; min-height: 28px; }
 .editor .bar .track-name { color: var(--track); min-width: 60px; }
@@ -109,8 +117,10 @@
 .inside .tools { padding-left: 18px; gap: 4px; }
 .row-head { padding-left: 18px; }
 .row-head h3, .row-head .tools { padding-left: 0; }
+.inside .lane.notes { margin-left: calc(-1 * var(--strip)); }
+.row-of:has(.lane.notes) .row-head { padding-right: 26px; } /* room for the strip */
+.row-of:has(.lane.drums) .row-head { padding-right: 52px; }
 .inside .lane { height: 72px; }
-.inside .lane.notes { height: 210px; }
 .inside .lane.fills { height: 80px; }
 .inside .lane.patch, .inside .lane.box-panel { height: auto; max-height: 270px; overflow: auto; }
 

@@ -3,7 +3,7 @@
 import type { Message, Meter, Note, Person } from "../look/index.ts";
 import type { TimeMap } from "../time/map.ts";
 
-export interface Clip { name: string; beats: number; notes: Note[]; problem?: string; loading?: boolean; note?: string; bar?: { length: number; beat: number } } // `bar`: 4/4 without it
+export interface Clip { name: string; beats: number; notes: Note[]; problem?: string; loading?: boolean; note?: string; bar?: { length: number; beat: number } } // `bar`: the song's first signature without it
 /** A clip on the timeline, in beats. `into`: how far into its loop it starts, less than one loop. `waiting`: it isn't there
  *  yet, because someone's change that adds it hasn't landed. */
 export interface Placed { clip: Clip; from: number; beats: number; into?: number; waiting?: boolean }
@@ -16,6 +16,7 @@ export interface Track {
   name: string;
   colour: number;
   rows?: string[]; // a drum track's row names, top first. Without them it's a piano roll
+  noNotes?: boolean; // nothing in its sound plays notes. One that failed or is still loading counts as playing them
   clips: (Clip | undefined)[]; // the grid, top first
   placed: Placed[]; // the timeline
   launched?: number | "stopped"; // instead of the timeline, until "Back to the song"
@@ -105,6 +106,12 @@ export const unheard = (t: Track) => (t.muted ? "muted" : t.hushed ? "not soloed
 
 /** The clip the timeline has at a beat, unless it's still waiting to land. */
 export const placedAt = (t: Track, beat: number) => t.placed.find((p) => !p.waiting && beat >= p.from && beat < p.from + p.beats);
+
+/** The clip in sight that's under the playhead, or else the nearest to it. */
+export function nearest(t: Track, beat: number, [left, right]: readonly [number, number]) {
+  const far = (p: Placed) => Math.max(p.from - beat, beat - p.from - p.beats, 0), seen = t.placed.filter((p) => !p.waiting && p.from < right && p.from + p.beats > left);
+  return seen.reduce<Placed | undefined>((best, p) => (!best || far(p) < far(best) || (far(p) === far(best) && p.from > best.from) ? p : best), undefined);
+}
 
 export const sounding = (t: Track, beat: number) => {
   if (t.muted || t.hushed || t.launched === "stopped") return undefined;
