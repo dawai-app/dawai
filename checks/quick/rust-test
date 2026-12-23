@@ -1,17 +1,19 @@
 #!/usr/bin/env python3
-# affects: crates/**, Cargo.toml, Cargo.lock, .cargo/**, rust-toolchain*, plan/node-files.md, checks/only/*, checks/parts.json, checks/quick/rust-test
+# affects: crates/**, Cargo.toml, Cargo.lock, .cargo/**, rust-toolchain*, plan/node-files.md, checks/only/*, checks/parts.json, checks/programs.py, checks/quick/rust-test
 """Every Rust test passes.
 
 In `./check quick`, only the tests that the change can reach: those of the crates it changes, and of every crate that uses
 one of them, in its tests too. Everything is still built as for all tests, because asking cargo for some crates can give
 outside packages other features, and build them again.
 
-cargo runs one test program after another, and most of them wait for one slow test. So cargo only builds them here, and
-they run a few at a time. The examples in the crates' own words are left to cargo.
+The test programs run a few at a time: see checks/programs.py. The examples in the crates' own words are left to cargo.
 """
-import fnmatch, json, os, re, signal, subprocess, sys
-from concurrent.futures import ThreadPoolExecutor
+import fnmatch, json, os, subprocess, sys
 from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, "checks")
+from programs import Program, built, run_all
 
 AT_ONCE = 3  # each runs its own tests side by side as well
 
@@ -48,50 +50,25 @@ def reached(changed):
         found |= more
 
 
-command = ["cargo", "test", "--locked", "--workspace"]
+command = ["cargo", "test", "--quiet", "--locked", "--workspace"]
 if sys.argv[1:]:  # checks/build has this built first
-    os.execvp(command[0], [*command, "--quiet", *sys.argv[1:]])
+    os.execvp(command[0], [*command, *sys.argv[1:]])
 known = os.environ.get("CHANGED_FILES")  # ./check quick says which, when it knows
 only = reached(known.split("\n")) if known else None
 
-built = subprocess.run([*command, "--no-run", "--message-format=json-render-diagnostics"], stdout=subprocess.PIPE, text=True)
-if built.returncode:
-    sys.exit(built.returncode)
-programs = []
-for made in map(json.loads, filter(None, built.stdout.splitlines())):
-    if made["reason"] == "compiler-artifact" and made["executable"] and made["profile"]["test"]:
-        folder = Path(made["manifest_path"]).parent
-        crate = re.search(r'^name *= *"(.+?)"', (folder / "Cargo.toml").read_text(), re.M)[1]
-        if only is None or crate in only:
-            programs.append((f"{crate}, {os.path.relpath(made['target']['src_path'], folder)}", crate, [made["executable"], "--quiet"], folder))
-missed = (only or set()) - {crate for _, crate, _, _ in programs}
+programs = [program for program in built() if only is None or program.crate in only]
+missed = (only or set()) - {program.crate for program in programs}
 if missed or not programs:
     sys.exit(f"The tests of {', '.join(sorted(missed)) or 'every crate'} didn't run.")
-words = [*command, "--doc", "--quiet"]
 env = dict(os.environ)
 if only is not None:
     env |= {"ONLY": " ".join(sorted(only)), "RUSTDOC": str(Path("checks/only/rustdoc").absolute())}
+here = Path.cwd()
+words = Program("the examples in the crates' words", "", here, here, [*command, "--doc"], env)
 
-
-def run(program):
-    name, crate, start, folder = program
-    # cargo tells a test program which crate it's of, and starts it in that crate's folder.
-    its = env if crate is None else {**os.environ, "CARGO_MANIFEST_DIR": str(folder), "CARGO_PKG_NAME": crate}
-    went = subprocess.run(start, cwd=folder, env=its, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
-    if went.returncode < 0:
-        return f"was stopped by {signal.Signals(-went.returncode).name}", went.stdout
-    if went.returncode:
-        return f"ended with {went.returncode}", went.stdout
-    # One that ends by itself halfway says nothing, and nobody would notice.
-    return None if crate is None or "test result: ok." in went.stdout else "ended before its tests were done", went.stdout
-
-
-with ThreadPoolExecutor(AT_ONCE) as side_by_side:
-    everything = [("the examples in the crates' words", None, words, Path.cwd()), *programs]
-    went = list(zip((name for name, *_ in everything), side_by_side.map(run, everything)))
-if failed := [(name, why, said) for name, (why, said) in went if why]:
-    print(*[f"{name}:\n{said}" for name, _, said in failed], sep="\n")
-    sys.exit("\n".join(f"{name} {why}." for name, why, _ in failed))
-ran = sum(int(n) for _, (_, said) in went for n in re.findall(r"^test result: ok\. (\d+) passed", said, re.M))
+went = run_all([words, *programs], AT_ONCE)
 which = f"only {', '.join(sorted(only))}: the crates this change can reach. ./check full tests all" if only else "every crate"
-print(f"Note: tested {which}. {ran} tests passed, in {len(programs)} programs and the crates' words.")
+passed, ignored = (sum(each.count(what) for each in went) for what in ("passed", "ignored"))
+print(f"Note: tested {which}. {passed} tests passed and {ignored} were left for later, in {len(programs)} programs and the crates' words.")
+most = sorted(went, key=lambda each: -each.processor)[:5]
+print(f"Note: most processor time: {'; '.join(f'{each.name} {each.processor:.1f} s' for each in most)}.")
