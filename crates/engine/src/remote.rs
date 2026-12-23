@@ -59,10 +59,11 @@ pub(crate) struct Swap {
 /// When another plan takes over.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum When {
-    /// With the next block.
+    /// As soon as it can: after the plans that were asked for before it, and once the one that plays has taken over
+    /// everywhere. A node that runs late gets there later. When nothing is on its way, it's with the next block.
     Now,
     /// On this sample since the player began, by the samples it has been asked for. What's heard is behind that by
-    /// [`Player::late`](crate::Player::late). If the sample is past, it's with the next block.
+    /// [`Player::late`](crate::Player::late). If the sample is past, it's as soon as it can.
     At(i64),
 }
 

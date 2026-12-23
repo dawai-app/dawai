@@ -206,6 +206,10 @@ impl Player {
             if !node.on {
                 node.round.go(&mut io);
                 out.take(&io, first);
+                // A box that's off has nothing left to ring.
+                if node.leaves && !node.told && matches!(node.does, Does::Holds(_)) {
+                    node.told = self.line.over.push(node.serial).is_ok();
+                }
                 continue;
             }
             for setting in &mut node.settings {

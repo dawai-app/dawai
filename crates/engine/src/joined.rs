@@ -3,7 +3,7 @@
 use crate::known::Patches;
 use crate::plan::{CableId, Goes, Node, NodeId};
 use crate::wiring::Nodes;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 
 #[cfg(test)]
 mod tests;
@@ -65,6 +65,18 @@ pub(crate) struct Known {
     pub at: usize,
 }
 
+impl Known {
+    /// Of a node that's new.
+    fn new(serial: u64) -> Self {
+        Known {
+            serial,
+            leaves: false,
+            room: 0.0,
+            at: 0,
+        }
+    }
+}
+
 /// The nodes of the new plan, and after them those that leave.
 pub(crate) struct Joined {
     pub nodes: Nodes,
@@ -75,6 +87,8 @@ pub(crate) struct Joined {
     pub leaving: usize,
     /// Which track of the plan before each track is, if any of its nodes was there already.
     pub played: Vec<Option<usize>>,
+    /// The nodes that go on.
+    on: HashSet<NodeId>,
 }
 
 impl Described {
@@ -117,9 +131,9 @@ impl Described {
         self.nodes.boxes[i].is_none() && heard[i]
     }
 
-    /// Puts the nodes of a new plan together with those that leave. `on` are the ones that go on.
+    /// The nodes of a new plan, and which of those here they are. Those that leave are added by [`Described::leave`], once
+    /// it's known how late the new ones run.
     pub fn join(&mut self, tracks: Vec<Vec<Node>>, cables: &[crate::plan::Cable]) -> Joined {
-        let count = tracks.len();
         let on = {
             let before = self.whole();
             let olds = self.lines.iter().filter_map(|line| self.cable(line));
@@ -161,18 +175,51 @@ impl Described {
                 (None, Some(is_in)) => each[is_in],
                 (None, None) => {
                     self.serial += 1;
-                    Known {
-                        serial: self.serial,
-                        leaves: false,
-                        room: 0.0,
-                        at: 0,
-                    }
+                    Known::new(self.serial)
                 }
             };
             each.push(known);
         }
-        let leaving = nodes.all.len();
-        let tracks: HashMap<_, _> = (nodes.all.iter().zip(&nodes.tracks))
+        Joined {
+            leaving: nodes.all.len(),
+            nodes,
+            each,
+            was,
+            played,
+            on,
+        }
+    }
+
+    /// Adds what leaves. `late` is how many samples late each node of the new plan runs. A box that runs later or earlier
+    /// than before is another one: it would play some samples of the song twice or never, and their notes with them.
+    pub fn leave(&mut self, joined: &mut Joined, late: &[usize]) {
+        let Joined {
+            nodes,
+            each,
+            was,
+            leaving,
+            played,
+            on,
+        } = joined;
+        for (i, late) in late.iter().enumerate() {
+            let moves = nodes.all[i].is.holds_nodes
+                && nodes.boxes[i].is_none()
+                && was[i].is_some_and(|was| self.late[was] != *late);
+            if !moves {
+                continue;
+            }
+            on.remove(&nodes.all[i].id);
+            self.serial += 1;
+            let holds = nodes.boxes[i + 1..].iter();
+            let holds = holds.take_while(|is_in| **is_in == Some(i)).count();
+            for node in i..=i + holds {
+                was[node] = None;
+                each[node] = Known::new(self.serial);
+            }
+        }
+        // What leaves without a track goes after all of them.
+        let count = played.len();
+        let tracks: HashMap<_, _> = (nodes.all[..*leaving].iter().zip(&nodes.tracks))
             .map(|(node, track)| (node.id, *track))
             .collect();
         let mut heard = vec![false; self.each.len()];
@@ -195,13 +242,6 @@ impl Described {
                 leaves: true,
                 ..self.each[i]
             });
-        }
-        Joined {
-            nodes,
-            each,
-            was,
-            leaving,
-            played,
         }
     }
 

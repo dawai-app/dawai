@@ -5,6 +5,7 @@ use super::{Before, Player, times};
 use crate::place::Both;
 use crate::ready::{Does, Playing, Ready};
 use crate::remote::{Knob, Swap};
+use crate::score::Scores;
 use kit::{BLOCK, Stereo};
 
 /// A note that began before a late plan was taken is played after all if it's no more than this late. That's on top of
@@ -56,7 +57,9 @@ impl Player {
                 node.begin_afresh();
                 continue;
             };
-            node.go_on_as(old, swap.tempo);
+            // One that runs later or earlier gets to what's ahead at another time too.
+            let moves = now.latenesses[node.place] != was.latenesses[old.place];
+            node.go_on_as(old, swap.tempo || moves);
             // Right after what a box gives come the controls that leave it.
             let outs = now.outs[node.out..].iter_mut();
             let outs = outs.zip(&mut was.outs[old.out..]);
@@ -84,6 +87,27 @@ impl Player {
                     let last = || old[old.len() - 1].standing();
                     old.get(i + 1).copied().unwrap_or_else(last)
                 };
+            }
+        }
+        for node in &mut now.nodes {
+            let (Some(newest), Some(i)) = (&mut node.newest, node.was) else {
+                continue;
+            };
+            let old = &was.nodes[i];
+            let late = now.latenesses[node.place] as i64;
+            let by = late - was.latenesses[old.place] as i64;
+            if by != 0 {
+                let scores = Scores {
+                    was: Some(&was.scores[old.track]),
+                    before: None,
+                    now: &now.scores[node.track],
+                    afresh: false,
+                };
+                let block = |before: i64| {
+                    let ahead = self.played - late - before;
+                    (ahead < self.stops).then(|| self.way.block(ahead, time))
+                };
+                newest.moves(by, scores, block, time, now.rate as f64);
             }
         }
         // The other end is told, if it still listens.
@@ -185,11 +209,12 @@ fn hold(ready: &mut Ready, knob: &Knob) {
 }
 
 impl Playing {
-    /// It goes on from `old`, which gets what isn't needed any more, and what's only needed from the moment on.
-    fn go_on_as(&mut self, old: &mut Playing, tempo: bool) {
+    /// It goes on from `old`, which gets what isn't needed any more, and what's only needed from the moment on. `again` is
+    /// whether the song gets to what's ahead at another time than before.
+    fn go_on_as(&mut self, old: &mut Playing, again: bool) {
         std::mem::swap(&mut self.does, &mut old.does);
         if let (Does::Holds(notes), Does::GoesOn(Some(parts))) = (&mut self.does, &mut old.does) {
-            notes.go_on_as(parts, tempo);
+            notes.go_on_as(parts, again);
         }
         std::mem::swap(&mut self.round, &mut old.round);
         std::mem::swap(&mut self.newest, &mut old.newest);
@@ -197,7 +222,7 @@ impl Playing {
         std::mem::swap(&mut self.settings, &mut old.settings);
         for (setting, next) in self.settings.iter_mut().zip(&mut old.settings) {
             setting.go_on_as(next);
-            if tempo {
+            if again {
                 setting.look_again();
             }
         }

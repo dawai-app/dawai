@@ -27,6 +27,17 @@ pub(crate) enum Event {
     Begins(Begins),
 }
 
+impl Event {
+    /// The sample of the block it happens on.
+    pub fn sample(&self) -> usize {
+        match self {
+            Event::Back(sample) => *sample,
+            Event::Turns(turned) => turned.sample,
+            Event::Begins(begins) => begins.sample,
+        }
+    }
+}
+
 /// The moment from which another plan is heard, and what its ticks are counted from there.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Turned {

@@ -357,3 +357,20 @@ fn what_nodes_delay_does_not_count_as_coming_late() {
         assert_eq!(first(last + 2 * kit::BLOCK), None, "{is}");
     }
 }
+
+#[test]
+fn a_box_that_is_switched_off_and_on_does_not_push_out_one_that_rings() {
+    let notes = [note(0, 2_000, 60, 100)];
+    let on = build(&[], &notes, 0);
+    let mut off = on.clone();
+    off.tracks[0].nodes[0].on = false;
+    // Each switch leaves a box behind. All but the first have nothing to ring.
+    let asks: Vec<_> = (1..=12)
+        .map(|i| {
+            let next = if i % 2 == 0 { on.clone() } else { off.clone() };
+            change(5_000 + i * 1_000, next, When::Now)
+        })
+        .collect();
+    let heard = play_on(on.clone(), START, &asks, 20_000);
+    assert_eq!(heard[19_000], [19_001.0, 1.0]);
+}

@@ -146,7 +146,7 @@ impl Ready {
             let ids = all.flat_map(|node| [node].into_iter().chain(&node.holds));
             by_id(ids)?;
         }
-        let joined = before.join(nodes, &cables);
+        let mut joined = before.join(nodes, &cables);
         let nodes = &joined.nodes;
         let place = by_id(&nodes.all[..joined.leaving])?;
         check_boxes(nodes)?;
@@ -162,7 +162,8 @@ impl Ready {
             return Err(format!("{} gives no sound to hear", name(node)));
         }
 
-        let mut wiring = Wiring::new(&joined, &cables, &ends, heard, before, samples)?;
+        let mut wiring = Wiring::new(&mut joined, &cables, &ends, heard, before, samples)?;
+        let nodes = &joined.nodes;
         let mut latenesses = wiring.late.clone();
         latenesses.sort_unstable();
         latenesses.dedup();

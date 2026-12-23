@@ -13,9 +13,11 @@ const START: Start = Start {
 /// At 120 beats a minute, in samples.
 const TICK: usize = 25;
 
-/// Everything happens on a grid this wide, in ticks: notes begin on it, end 7 after it, and plans take over 17 after it. So
-/// 30 after it all is calm.
+/// Everything happens on a grid this wide, in ticks: notes begin on it, end 7 after it, and plans take over 10 after it. So
+/// 36 after it all is calm, also where something delays the sound by 15.
 const GRID: i64 = 40;
+const MOMENT: i64 = 10;
+const CALM: i64 = 36;
 const LONG: i64 = 60;
 
 struct Luck(u64);
@@ -51,8 +53,9 @@ fn edit(notes: &mut Vec<Note>, luck: &mut Luck) {
 }
 
 /// A box in which every voice gives 1 on the right, and a node beside it that gives what it's set to on the left. `more`
-/// makes it another patch, and `idle` nodes come and go beside it.
-fn build(notes: &[Note], x: f32, more: usize, idle: usize) -> (Plan, NodeId) {
+/// makes it another patch, `idle` nodes come and go beside it, and with `later` something late moves the box, so that it
+/// runs as late.
+fn build(notes: &[Note], x: f32, more: usize, idle: usize, later: bool) -> (Plan, NodeId) {
     let mut w = Write::default();
     let set = [("release", Set::Still(1.0)), ("voices", Set::Still(56.0))];
     let holds = w.notes_box(&set);
@@ -73,6 +76,12 @@ fn build(notes: &[Note], x: f32, more: usize, idle: usize) -> (Plan, NodeId) {
         let level = w.node("level", &[]);
         w.chain(&[probe, level]);
     }
+    if later {
+        let late = w.node("test_later", &[]);
+        let follow = w.node("test_follow", &[]);
+        w.chain(&[probe, late, follow]);
+        w.cable(follow, holds, Goes::Setting("release", 0.0));
+    }
     (w.plan(tempo(120.0), mix), probe)
 }
 
@@ -88,16 +97,18 @@ fn random_edits_leave_what_a_plain_calculation_says() {
         let mut luck = Luck(0x9E37_79B9_7F4A_7C15_u64.wrapping_mul(seed));
         let mut notes: Vec<_> = (0..25).map(|_| some_note(&mut luck)).collect();
         edit(&mut notes, &mut luck);
-        let (mut x, mut more) = (500.0, 0);
-        let (plan, probe) = build(&notes, x, more, 0);
+        let (mut x, mut more, mut later) = (500.0, 0, false);
+        // How often its box has got another patch. No more than four old ones ring.
+        let mut patches = 0;
+        let (plan, probe) = build(&notes, x, more, 0, later);
         let (mut player, mut remote) = Player::new(Ready::new(plan, RATE).unwrap(), START).unwrap();
         // What each plan is, and the tick it takes over on.
         let mut sounds = vec![];
         let mut done = 0;
         let mut told = String::new();
         for grid in 0..LONG {
-            let calm = grid * GRID + 30;
-            let moment = grid * GRID + 17;
+            let calm = grid * GRID + CALM;
+            let moment = grid * GRID + MOMENT;
             let mut sound = vec![[0.0; 2]; GRID as usize * TICK];
             // Not every time, and early enough to be there: the grid's first 5 ticks are 125 samples.
             let what = luck.below(6);
@@ -105,14 +116,19 @@ fn random_edits_leave_what_a_plain_calculation_says() {
                 let mut next = notes.clone();
                 edit(&mut next, &mut luck);
                 x = 100.0 + luck.below(900) as f32;
-                // No more than four old ones ring.
-                more += (more < 4 && luck.below(4) == 0) as usize;
+                if patches < 4 && luck.below(3) == 0 {
+                    patches += 1;
+                    match luck.below(2) {
+                        0 => more += 1,
+                        _ => later = !later,
+                    }
+                }
                 next
             });
             if let Some(next) = &next {
                 let idle = luck.below(3) as usize;
                 let sample = moment * TICK as i64 - luck.below(TICK as u64) as i64;
-                let plan = build(next, x, more, idle).0;
+                let plan = build(next, x, more, idle, later).0;
                 remote.change(plan, When::At(sample), &[]).unwrap();
                 told = format!("{told} change@{moment}");
             }
@@ -141,7 +157,7 @@ fn random_edits_leave_what_a_plain_calculation_says() {
                 });
             }
             done = moment;
-            let heard = sound[30 * TICK];
+            let heard = sound[CALM as usize * TICK];
             let expected = [x, sounds.len() as f32];
             assert_eq!(heard, expected, "seed {seed}, tick {calm}:{told}");
         }

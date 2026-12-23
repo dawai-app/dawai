@@ -121,7 +121,7 @@ impl Nodes {
 impl Wiring {
     /// `ends` are where each of the plan's cables comes from and goes, and `heard` is the node for the speakers.
     pub fn new(
-        joined: &Joined,
+        joined: &mut Joined,
         cables: &[Cable],
         ends: &[(usize, usize)],
         heard: usize,
@@ -129,6 +129,7 @@ impl Wiring {
         rate: SampleRate,
     ) -> Result<Wiring, String> {
         let nodes = &joined.nodes;
+        // First the plan alone, so that what leaves makes nothing in it later.
         let count = nodes.all.len();
         let own = |node: &Node| rate.samples(node.is.delays);
         let mut wiring = Wiring {
@@ -145,18 +146,27 @@ impl Wiring {
             fades: vec![],
             heard: vec![],
         };
-        // First the plan alone, so that what leaves makes nothing in it later.
-        wiring.order_boxes(nodes, ends, 0..joined.leaving)?;
+        wiring.order_boxes(nodes, ends, 0..count)?;
         let outside = cables.iter().zip(ends);
         let outside = outside.filter(|(cable, ends)| !nodes.stays(**ends, cable.into));
-        let mut knots = wiring.knots(nodes, outside.map(|(_, ends)| *ends));
-        knots.truncate(joined.leaving);
+        let knots = wiring.knots(nodes, outside.map(|(_, ends)| *ends));
         let mut order = nodes.in_order(&knots, 0)?;
         order.retain(|&i| nodes.boxes[i].is_none());
         let late = lateness(&knots, &order);
-        for (i, own) in wiring.late[..joined.leaving].iter_mut().enumerate() {
+        for (i, own) in wiring.late.iter_mut().enumerate() {
             *own += late[nodes.outermost(i)];
         }
+        // Now that it's known how late they run, it's clear which boxes go on, and so what leaves.
+        before.leave(joined, &wiring.late);
+        let nodes = &joined.nodes;
+        let count = nodes.all.len();
+        wiring.inside.resize(count, vec![]);
+        wiring.late.resize(count, 0);
+        (wiring.delays).extend(nodes.all[joined.leaving..].iter().map(own));
+        wiring.wires.resize(count, vec![]);
+        wiring.longest_wait.resize(count, 0);
+        wiring.longest_inside.resize(count, 0);
+        wiring.leaves.resize(count, false);
         let lines = wiring.waits(nodes, cables, ends, heard);
         wiring.lines = before.add_old(joined, &order, lines);
 
