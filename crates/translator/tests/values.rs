@@ -303,7 +303,12 @@ fn every_value_reads_back_from_its_words() {
                 same(false.into(), "off");
                 same(true.into(), "on");
             }
-            Hold::Text { .. } => same("Kick, 2".into(), "Kick, 2"),
+            // A name is kept just as it's written.
+            Hold::Text { .. } => {
+                for name in ["Kick, 2", "Kick,\u{a0}2"] {
+                    assert_eq!(setting.read(name), Ok(name.into()));
+                }
+            }
             _ => assert!(setting.read("C4").is_err()),
         }
     }
