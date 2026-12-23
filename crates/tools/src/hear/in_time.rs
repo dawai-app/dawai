@@ -1,9 +1,10 @@
 //! Measures a sound while it's rendered: everything that's listened to at once, a short piece of each at a time.
 use super::Sound;
 use crate::names::Names;
-use measure::{Meter, Numbers};
+use measure::{ClashMeter, Clashes, Meter, Numbers};
 use song::{Id, Kind, Records};
 use std::time::{Duration, Instant};
+use time::{TICKS_PER_QUARTER, Ticks, TimeMap};
 
 /// A stretch that's cut out of a song begins and ends in the middle of its sound. That would be a click, with its own peak
 /// and brightness, so this much of each end is faded. It's only in the numbers: what's rendered isn't changed.
@@ -43,6 +44,32 @@ pub struct Heard {
     /// How the last of those tracks comes and goes.
     pub last: Shape,
     pub broken: Vec<Broken>,
+    /// Where tracks clash. Nothing if it wasn't looked for.
+    pub clashes: Option<Clashes>,
+}
+
+/// Which tracks are compared for clashes, and what says where the beats are.
+pub struct Among {
+    /// Which of the tracks, from 0 for the first one after the final mix.
+    pub tracks: Vec<usize>,
+    pub map: TimeMap,
+    pub from: Ticks,
+    pub to: Ticks,
+}
+
+impl Among {
+    /// It's told the sample of every quarter note from `from` on, in every signature, counted as the render counts.
+    fn meter(&self, rate: u32, samples: usize) -> Option<ClashMeter> {
+        if self.tracks.len() < 2 {
+            return None;
+        }
+        let sample = |at| self.map.seconds(at).nearest_sample(f64::from(rate));
+        let first = sample(self.from);
+        let quarters = (self.from.0..self.to.0).step_by(TICKS_PER_QUARTER as usize);
+        let beats = quarters.map(|at| (sample(Ticks(at)) - first) as u64);
+        let beats: Vec<u64> = beats.take_while(|&at| at < samples as u64).collect();
+        ClashMeter::new(rate, self.tracks.len(), &beats, samples as u64).ok()
+    }
 }
 
 /// A node that broke while it was played, and was switched off from then on.
@@ -81,6 +108,7 @@ pub struct Shape {
 pub fn all(
     sound: &mut dyn Sound,
     cut: Cut,
+    among: Option<&Among>,
     called: Instant,
     most: Duration,
 ) -> Result<Heard, Stopped> {
@@ -98,6 +126,10 @@ pub fn all(
         samples: sound.samples(),
         cut,
     };
+    let mut clashes = among.and_then(|among| {
+        let meter = among.meter(rate, fade.samples)?;
+        Some((&among.tracks, meter))
+    });
     let mut comes_and_goes = ComesAndGoes::default();
     let (mut done, mut faded) = (0, vec![]);
     while let Some(pieces) = sound.piece() {
@@ -105,14 +137,21 @@ pub fn all(
             meters.push(new()?);
         }
         let long = pieces.first().map_or(0, Vec::len);
-        for (meter, piece) in meters.iter_mut().zip(pieces) {
-            match fade.reaches(done, long) {
-                false => meter.add(piece),
+        for (place, (meter, piece)) in meters.iter_mut().zip(pieces).enumerate() {
+            let heard = match fade.reaches(done, long) {
+                false => piece,
                 true => {
                     faded.clear();
                     let each = piece.iter().zip(done..);
                     faded.extend(each.map(|(sample, at)| sample.map(|x| x * fade.at(at))));
-                    meter.add(&faded);
+                    &faded
+                }
+            };
+            meter.add(heard);
+            if let Some((tracks, meter)) = &mut clashes {
+                // The first place is the final mix.
+                if let Some(track) = tracks.iter().position(|&track| track + 1 == place) {
+                    meter.add(track, heard);
                 }
             }
         }
@@ -138,6 +177,7 @@ pub fn all(
     Ok(Heard {
         numbers: meters.into_iter().map(Meter::finish).collect(),
         pitches,
+        clashes: clashes.map(|(_, meter)| meter.finish()),
         last: Shape {
             loudest: seconds(comes_and_goes.loudest()),
             over: (over > 0).then(|| seconds(over)),
@@ -292,7 +332,7 @@ mod tests {
             start: !is_start,
             end: true,
         };
-        let heard = all(&mut sound, cut, Instant::now(), most).unwrap();
+        let heard = all(&mut sound, cut, None, Instant::now(), most).unwrap();
         assert_eq!(heard.pitches, [[36]]);
         heard.numbers
     }
@@ -310,7 +350,14 @@ mod tests {
             done: 0,
             pieces: vec![vec![]; 2],
         };
-        let heard = all(&mut sound, WHOLE, Instant::now(), Duration::from_secs(45)).unwrap();
+        let heard = all(
+            &mut sound,
+            WHOLE,
+            None,
+            Instant::now(),
+            Duration::from_secs(45),
+        )
+        .unwrap();
         (heard.last, heard.numbers[1].peak.unwrap_or(-1_000.0))
     }
 
@@ -425,7 +472,7 @@ mod tests {
             pieces: vec![vec![]; 2],
         };
         let long_ago = Instant::now() - Duration::from_millis(5);
-        let went = all(&mut sound, WHOLE, long_ago, Duration::from_millis(1));
+        let went = all(&mut sound, WHOLE, None, long_ago, Duration::from_millis(1));
         assert_eq!(went.unwrap_err(), Stopped::Busy);
         assert_eq!(sound.done, 0);
     }

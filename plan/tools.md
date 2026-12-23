@@ -263,7 +263,7 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 | | The first version | Added later |
 |---|---|---|
 | Each track | loudness, peak, brightness, width, balance, notes and their range, why it's silent | notes on a kick |
-| Together | loudness, peak, clipping, brightness, width, balance | clashes between tracks and at which beats, timing |
+| Together | loudness, peak, clipping, brightness, width, balance, clashes between tracks and at which beats | timing |
 | One note | the same as for a track, when it's loudest, how long it rings | which recording plays, pitch, brightness as it starts, at its brightest and once it settles |
 
 - **Edits that are still waiting to land are in it,** and the first line says which. So an agent can edit and then hear what it did.
