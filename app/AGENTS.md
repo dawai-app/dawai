@@ -9,8 +9,9 @@ TypeScript, React and Vite. It only draws the song and sends actions: nothing he
 - **No colours, letter sizes or fonts of your own.** Use the CSS variables, or `look/tokens.ts` on a canvas.
 - **Keys** are listed in `look/keys.ts`. Changes go through the chief designer.
 - **Things that move on every frame** (meters, playheads) use `useFrame`, never React state.
+- **Where a beat is** comes from the timeline object in `views/timeline.ts`, for everything along the song: `x`, `beatAt`, `view` and `bars()`. Read it while drawing. The window keeps the one for Song.
 - **Draw only what changed.** A `Drawing` with `when` keeps its picture until something in that list changes. What moves goes in `over`, and a lot of notes in `notes`. `npm run speed` times the largest songs, `state=big` in Song and `state=long` in Clips.
-- **Each screen has a test** that calls `problems(page)` from `look/check-screen.ts` in every state: empty, loading, very full, failed, and an agent changing it. Use `settled(page)` between doing something and looking, never a fixed wait. Close its pages when it's done, or they go on drawing under the next one.
+- **Each screen has a test** that calls `problems(page)` from `look/check-screen.ts` in every state: empty, loading, very full, failed, and an agent changing it. Use `settled(page)` between doing something and looking, never a fixed wait. Open its pages with `theGallery()` from `gallery/open.ts`, which uses a browser window again when a test is done with it. A test that changes the window for good, such as its clock, asks for its `own`. One with tests inside it calls `done` in each.
 - **Look at a screenshot** of what you made, and put it in the pull request.
 - **Mock-ups** go in `drafts/<epic>/`, made with the real controls. Delete each one when its screen is built.
 - **Changed how a shared control looks?** Run `npm run pictures` and include the new pictures.

@@ -1,7 +1,5 @@
 /* Only what the mock-ups add to app/views. It moves there when the screens are built. */
 .arrange .ruler { z-index: 4; }
-.corner-tools { display: flex; gap: 4px; align-items: start; padding-top: 6px; }
-.arrange .corner-tools .button { padding: 0 8px; }
 .arrange .head.two-rows { grid-template-columns: minmax(0, 1fr) 24px auto; grid-template-rows: 24px 24px; gap: 3px 4px; align-content: center; }
 .arrange .head .launches { gap: 2px; }
 .arrange .head .launches > * { min-width: 24px; height: 24px; }

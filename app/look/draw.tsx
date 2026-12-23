@@ -93,7 +93,7 @@ function fit(e: HTMLCanvasElement, w: number, h: number) {
 }
 
 /** Notes from beat `from` to beat `to`. `pitches`: lowest and highest to fit. Quieter notes are fainter. `tallest`: in pixels. */
-export function drawNotes(c: CanvasRenderingContext2D, notes: Note[], a: Area, [from, to]: [number, number], [low, high]: [number, number], paint: Paint, tallest = 12) {
+export function drawNotes(c: CanvasRenderingContext2D, notes: Note[], a: Area, [from, to]: readonly [number, number], [low, high]: [number, number], paint: Paint, tallest = 12) {
   const beat = a.w / (to - from), row = a.h / (high - low + 1), tall = Math.max(2, Math.min(row * 0.8, tallest));
   c.fillStyle = paint.note;
   for (const n of notes) {

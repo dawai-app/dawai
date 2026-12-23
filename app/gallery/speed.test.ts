@@ -9,8 +9,9 @@ test("the largest songs", async (t) => {
   t.after(() => gallery.close());
 
   for (const [ask, limit] of Object.entries(LIMITS)) await t.test(`${ask}: under ${limit} ms of our own code a frame`, async () => {
-    const { best, each, sent } = await speed(gallery.browser, gallery.url, ask, limit, 12);
+    const { best, each, sent, drawn } = await speed(gallery.browser, gallery.url, ask, limit, 12);
     assert.ok(best < limit, `${best.toFixed(1)} ms at best, of ${each.map((n) => n.toFixed(1)).join(", ")}`);
+    assert.ok(drawn > 1, `only ${drawn.toFixed(1)} pictures drawn in every frame, so there was nothing to time`);
     // Standing still, pictures are kept. When another clip sounds in every lane at once, that's 30 in one frame.
     if (!ask.includes("move")) assert.ok(sent < 2, `${sent.toFixed(1)} pictures drawn again in every frame`);
   });

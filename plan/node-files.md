@@ -2,7 +2,7 @@
 
 A node is anything that makes, changes or controls sound. **Each one is a single file in the nodes folder,** `crates/nodes/src/all/`. The file is named after the node's `id`. Nothing else has to be edited: no list, panel, tool or save code. Copy the example nearest to what you want.
 
-The chief architect settled this. The kit is `crates/kit`. The two nodes on this page are the real ones, and a test checks they match. In the table, a file in `crates/nodes` is real too. The rest still run against a throwaway stand-in for the kit, until the real ones replace them (#70).
+The chief architect settled this. The kit is `crates/kit`. The two nodes on this page are the real ones, and a test checks they match. So are the files in the table.
 
 | To write | Start from |
 |---|---|
@@ -12,9 +12,9 @@ The chief architect settled this. The kit is `crates/kit`. The two nodes on this
 | A control that has to be right for every sample | [envelope.rs](../crates/nodes/src/all/envelope.rs) |
 | An effect with a setting that moves fast | [filter.rs](../crates/nodes/src/all/filter.rs) |
 | Something that plays recordings, with a list | [sampler.rs](../crates/nodes/src/all/sampler.rs) |
-| Something with one recording, and its own random numbers | [grains.rs](evidence/experiments/example-nodes/nodes/src/all/grains.rs) |
+| Something with one recording, and its own random numbers | [grains.rs](../crates/nodes/src/all/grains.rs) |
 | An effect that makes the sound late | [limiter.rs](../crates/nodes/src/all/limiter.rs) |
-| An effect with a switch drawn on the timeline | [stutter.rs](evidence/experiments/example-nodes/nodes/src/all/stutter.rs) |
+| An effect with a switch drawn on the timeline | [stutter.rs](../crates/nodes/src/all/stutter.rs) |
 
 ## A control: the LFO
 
@@ -248,7 +248,7 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 - `io.random()` gives a number for each voice, and `io.random_for(v)` for one. They're the same every time for the same node, note and place, and one note never changes another's. Nothing else may be random. **Use it for choices and movement,** such as scatter or drift.
 - **`io.noise()` is for noise that's heard,** such as a hi-hat's: ask at least once for every sample, and again for each side if they should differ. Made with `io.random()`, noise is 3 dB quieter at 96,000 samples a second, because it's spread over twice as many pitches.
 - `io.trigger` is empty when nothing is connected. The node decides what to do then.
-- **A recording is read with `audio.read(at)`,** where `at` is a place in its own samples, as an `f64`. It's smooth between samples, exact on one, and silent outside the recording. `audio.read_round(at, loop)` does the same inside a loop. [sampler.rs](../crates/nodes/src/all/sampler.rs) uses both. Work out speeds and levels for all voices at once, before going through them one by one: that halved what the sampler costs.
+- **A recording is read with a `Reader`,** made in `new`. `reader.read(audio, at, speed)` gives left and right, where `at` is a place in the recording's own samples, as an `f64`, and `speed` is how many of them each step goes on by. It adds no wrong notes: what would be too high to play is taken out first. On a whole sample, at a speed of 1, it's exactly that sample, and outside the recording it's silent. `reader.read_round(audio, at, speed, loop)` does the same for a recording with a loop: `at` goes on past the loop's end, and `Reader::back_round` brings it back when that can't be heard. [sampler.rs](../crates/nodes/src/all/sampler.rs) uses both. Work out speeds and levels for all voices at once, before going through them one by one: that halved what the sampler costs.
 - `io.show` sends a number to the panel. Inside a Notes box, the panel gets the newest note's.
 
 **What most nodes use** from `Wide`, `Stereo` and `SampleRate`:
@@ -367,7 +367,6 @@ The panel made from the description always works. If a node deserves better, add
 - The real engine. `Try` runs one node at a time.
 - Finding every node in an optimised build on the Mac. It works in the sandbox, and `./check full` tests it wherever it runs.
 - Checking one changed node within 5 s, once there are 150. On a very busy Mac it took 4.6 to 9.4 s, nearly all of it building.
-- **Speed.** A voice of five stereo nodes, its filter moved every sample, took 11.5 ns a sample in the sandbox: about 1,800 voices on one core. The filter was the dearest, at 4.9 ns. The real nodes, for each of eight voices on 23 December: filter 3.2 ns, where the throwaway one took 4.8 in the same minute, saw 3.7 (from 2.0, for fewer wrong notes high up), envelope 1.3, sampler 6.4, compressor 5.6. The limiter, which runs once, takes 16.8.
+- **Speed.** A voice of five stereo nodes, its filter moved every sample, took 11.5 ns a sample in the sandbox: about 1,800 voices on one core. The filter was the dearest, at 4.9 ns. The real nodes, for each of eight voices on 23 December: filter 3.2 ns, where the throwaway one took 4.8 in the same minute, saw 3.7 (from 2.0, for fewer wrong notes high up), envelope 1.3, sampler 12 to 14 (9.8 for one voice by itself), or up to about 6 more in a loop of under 50 samples, compressor 5.6, grains 26 (it reads its recording twice). The limiter, which runs once, takes 16.8, and the stutter 3.8 while it's held.
 - The real engine calling `clear`. Glides, voices that are taken, choke groups, and starting on the exact sample.
-- A tempo change in the middle of a stutter, and a click where its slice changes. Both are left to the real node.
 - A drawn shape, for a custom LFO. A list should hold it.

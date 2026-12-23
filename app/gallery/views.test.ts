@@ -1,15 +1,12 @@
 // The keys and the mouse in Song, Clips and Sound. Whether every state of them can be read is in states.test.ts.
 import assert from "node:assert/strict";
-import { after, afterEach, before, test } from "node:test";
+import { test } from "node:test";
 import type { Locator, Page } from "playwright";
 import { problems } from "../look/check-screen.ts";
 import type { Song } from "../views/model.ts";
-import { openGallery, settled } from "./open.ts";
+import { settled, theGallery } from "./open.ts";
 
-let gallery: Awaited<ReturnType<typeof openGallery>>;
-before(async () => { gallery = await openGallery(); });
-afterEach(() => gallery.closePages());
-after(() => gallery.close());
+const gallery = theGallery();
 const open = (ask: string) => gallery.open(ask);
 
 const shows = (page: Page) => page.getByRole("tab", { selected: true }).first().textContent();
@@ -243,8 +240,32 @@ test("the ruler: a bar, a beat, a section, the ends, and a click", async () => {
   await page.waitForFunction(() => document.querySelector(".position")?.textContent === "11.1");
   const box = (await ruler.boundingBox())!;
   await page.mouse.click(box.x + box.width / 2 + 2, box.y + 10);
-  await page.waitForFunction(() => document.querySelector(".position")?.textContent?.startsWith("33."));
-  assert.match((await at.textContent())!, /^33\./);
+  await page.waitForFunction(() => document.querySelector(".position")?.textContent?.startsWith("37.")); // of 72: the song's 64, and 8 empty ones
+  assert.equal(await at.textContent(), "37.1");
+  await page.mouse.click(box.x + box.width - 5, box.y + 10);
+  await page.waitForFunction(() => document.querySelector(".position")?.textContent === "72.1"); // an empty one. Then 8 more come
+  await page.waitForFunction(() => document.querySelector(".ruler-strip")?.getAttribute("aria-valuemax") === "80");
+  await ruler.focus();
+  await reads("PageUp", "72.1");
+  await reads("ArrowRight", "73.1");
+  await reads("End", "64.1");
+});
+
+test("the ruler: zoomed in to less than a bar, a click brings the start of that bar into view", async () => {
+  const { page } = await open("view=Song"), ruler = page.getByRole("slider", { name: "Place in the song" });
+  await page.keyboard.press("Space"); // paused, so nothing turns the page by itself
+  await page.getByRole("button", { name: "Play", exact: true }).waitFor();
+  for (let i = 0; i < 14; i++) await page.keyboard.press("+");
+  /** Where the playhead's pale line is, from 0 to 1. Not there: -1. */
+  const playhead = async () => { await settled(page); return ruler.locator("canvas").evaluate((c: HTMLCanvasElement) => {
+    const row = c.getContext("2d")!.getImageData(0, c.height - 1, c.width, 1).data, at = [...Array(c.width).keys()].find((i) => row[i * 4]! > 200 && row[i * 4 + 3]! > 250);
+    return at === undefined ? -1 : at / c.width;
+  }); };
+  assert.ok((await playhead()) > 0.1, "it's in view, partway into bar 21, which starts further left");
+  await ruler.click();
+  await page.waitForFunction(() => document.querySelector(".position")?.textContent === "21.1");
+  const at = await playhead();
+  assert.ok(at >= 0 && at < 0.02, `the playhead is at ${at}`);
 });
 
 test("the ruler and the position in a song that goes to 7/8 and back", async () => {
@@ -266,6 +287,64 @@ test("the ruler and the position in a song that goes to 7/8 and back", async () 
     assert.equal((await page.getByRole("slider", { name: "Place in the song" }).getAttribute("aria-valuetext"))!.split(",")[0], `Bar ${to.split(".")[0]}`, to);
   }
   await reads("End", "64.1");
+});
+
+test("Song: zoom where the pointer is, scroll, and it's all still there after a visit to Clips", async () => {
+  const { page, faults } = await open("view=Song&state=sevens"), whole = page.getByRole("button", { name: "Whole song" }), grid = (says: string) => page.getByRole("button", { name: `Grid: ${says}`, exact: true });
+  const ruler = page.getByRole("slider", { name: "Place in the song" }), box = (await ruler.boundingBox())!, name = page.getByRole("button", { name: "Bass", exact: true }), side = (await name.boundingBox())!;
+  /** The bar that's drawn a good way along the ruler. */
+  const x = box.x + box.width * 0.6, bar = async () => { await page.mouse.click(x, box.y + 10); await settled(page); return parseInt((await page.locator(".position").textContent())!); };
+  assert.equal(await whole.count(), 0);
+  const was = await bar();
+  await page.keyboard.down("Meta");
+  await page.mouse.wheel(0, -400);
+  await page.keyboard.up("Meta");
+  await whole.waitFor();
+  assert.equal(await bar(), was, "what's under the pointer stays there");
+  await page.mouse.wheel(600, 0);
+  await settled(page);
+  const further = await bar();
+  assert.ok(further > was, `${further} after ${was}`);
+  assert.deepEqual([await ruler.boundingBox(), await name.boundingBox()], [box, side], "the ruler and the names stay put");
+  assert.deepEqual(await problems(page), []);
+
+  await page.locator(".corner-tools").getByRole("button", { name: /^Grid/ }).click();
+  await page.keyboard.press("0"); // the menu's, so nothing
+  await page.getByRole("menuitemcheckbox", { name: "1/8" }).click();
+  await grid("1/8").waitFor();
+  await page.keyboard.press("2");
+  await page.locator(".editor").getByRole("button", { name: "Grid: 1/8", exact: true }).waitFor();
+  await page.keyboard.press("1");
+  await whole.waitFor();
+  assert.equal(await bar(), further);
+
+  await name.click();
+  await page.locator(".song-track.open").waitFor();
+  await whole.focus();
+  await page.keyboard.press("0");
+  await whole.waitFor({ state: "detached" });
+  assert.equal(await grid("1/8").evaluate((e) => e === document.activeElement), true, "the keyboard keeps a place");
+  assert.equal(await page.locator(".song-track.open").count(), 1, "the track stays open");
+  await page.keyboard.press("+");
+  await whole.waitFor();
+  assert.deepEqual(faults, []);
+});
+
+test("the editor: the Grid button's name stays still when another clip is shown", async () => {
+  const { page, faults } = await open("view=Clips"), editor = page.locator(".editor"), clip = (name: string) => page.locator(".tile", { hasText: name });
+  // Every change of what the button says, also one that's gone again before it's drawn.
+  const said = await page.evaluateHandle(() => {
+    const all: string[] = [];
+    new MutationObserver((changes) => changes.forEach((c) => c.oldValue!.startsWith("Grid: ") && all.push(c.oldValue!))).observe(document.body, { subtree: true, characterData: true, characterDataOldValue: true });
+    return all;
+  });
+  for (const name of ["Toms", "Whole phrase", "Stabs", "Toms"]) {
+    await clip(name).press("Alt+Enter");
+    await editor.locator(".bar", { hasText: name }).waitFor();
+    await settled(page);
+    assert.deepEqual(await said.jsonValue(), [], name);
+  }
+  assert.deepEqual(faults, []);
 });
 
 const cut = (page: Page, to?: string) => page.evaluate((t) => (window as unknown as { cutSound: (t?: string) => void }).cutSound(t), to);
@@ -351,7 +430,7 @@ test("Keep: one press, a notice that can change it, and the keyboard comes back"
 });
 
 test("a notice goes after ten seconds, but not while it has the keyboard, and never when something failed", async () => {
-  const { page } = await open("view=Clips"), notice = page.getByText(/^Put the last/), keep = page.getByRole("button", { name: "Keep what I’m hearing" });
+  const { page } = await gallery.own("view=Clips"), notice = page.getByText(/^Put the last/), keep = page.getByRole("button", { name: "Keep what I’m hearing" });
   await page.clock.install();
   await keep.press("Enter");
   await notice.waitFor();
@@ -365,9 +444,7 @@ test("a notice goes after ten seconds, but not while it has the keyboard, and ne
   assert.equal(await notice.count(), 0);
 
   // Its clock has to be there before the page is, or a timer it starts at once isn't moved on.
-  const failed = await gallery.browser.newPage();
-  await failed.clock.install();
-  await failed.goto(`${gallery.url}?still&view=Clips&said=failed`);
+  const { page: failed } = await gallery.own("view=Clips&said=failed", (page) => page.clock.install());
   const failure = failed.getByText("couldn’t be exported"), kept = failed.getByText(/^Put the last/);
   await failure.waitFor();
   await failed.getByRole("button", { name: "Keep what I’m hearing" }).press("Enter");
@@ -388,11 +465,10 @@ test("a notice goes after ten seconds, but not while it has the keyboard, and ne
   await failed.evaluate(() => (window as unknown as Says).unsay("busy"));
   await busy.waitFor({ state: "detached" }); // over, so it goes, also after another one came
   assert.equal(await failed.getByText("Something else").count(), 1);
-  await failed.close();
 });
 
 test("a notice that takes another's place gives the keyboard back, and still goes by itself", async () => {
-  const { page } = await open("view=Clips"), notice = page.getByText(/^Put the last/), keep = page.getByRole("button", { name: "Keep what I’m hearing" });
+  const { page } = await gallery.own("view=Clips"), notice = page.getByText(/^Put the last/), keep = page.getByRole("button", { name: "Keep what I’m hearing" });
   await page.clock.install();
   await keep.press("Enter");
   await page.getByRole("button", { name: "Undo", exact: true }).last().focus();
@@ -406,7 +482,6 @@ test("a notice that takes another's place gives the keyboard back, and still goe
   await notice.waitFor();
   await page.clock.runFor(11000);
   assert.equal(await page.evaluate(() => document.activeElement === document.body), true, "a later one doesn't bring it back there");
-  await page.context().close();
 });
 
 test("the sound stops while Change is open, and comes back: the window is still there", async () => {
@@ -420,7 +495,6 @@ test("the sound stops while Change is open, and comes back: the window is still 
   await page.getByRole("button", { name: "Keep what I’m hearing" }).waitFor();
   assert.equal(await page.getByRole("dialog", { name: "Change how much was kept" }).count(), 0);
   assert.deepEqual(faults, []);
-  await page.context().close();
 });
 
 test("a ramp that's under way ends at its bar", async () => {
@@ -430,7 +504,6 @@ test("a ramp that's under way ends at its bar", async () => {
     return e.getBoundingClientRect().right - (road.left + ((6 - into) / 8) * road.width);
   });
   assert.ok(Math.abs(off) < 5, `${off} px off`);
-  await page.context().close();
 });
 
 test("a clip: Option Enter, Option-click and its menu open it without launching", async () => {
@@ -504,7 +577,6 @@ test("a list in use: what's gone keeps its words, and “new” hands the keyboa
   await page.evaluate(() => (window as unknown as Agent).agent((s) => ({ coming: [{ ...s.coming[0]!, id: "new", text: "Kick: half time", bar: 1 }, ...s.coming] })));
   await page.getByRole("button", { name: "1 new in About to land. Show" }).press("Enter");
   await page.waitForFunction(() => document.activeElement?.matches("li") && document.activeElement.textContent!.includes("half time"));
-  await page.context().close();
 });
 
 test("stopping a track says when, and a stopped one can't be stopped again", async () => {
@@ -547,5 +619,4 @@ test("a box in a track's sound: its menu, its keys, and its panel", async () => 
   assert.ok(await page.evaluate(() => !!document.activeElement?.closest(".row-nodes")), "and after removing one");
   await page.getByRole("button", { name: "Undo", exact: true }).last().click();
   assert.deepEqual(await names(), before);
-  await page.context().close();
 });
