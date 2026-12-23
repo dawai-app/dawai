@@ -199,9 +199,16 @@ class Nodes(unittest.TestCase):
         self.assertIn(field, text)
         path.write_text(text.replace(field, ""))
 
-    def test_silence_that_stops_being_silent(self):
-        self.change("tone", ("Level(-60.0..6.0)", "Level(-80.0..6.0)"))
-        self.fails("`level` starts at -60 dB here, and at off in main.", count=1)
+    def test_the_lowest_of_a_level_means_off(self):
+        self.change("tone", ("Level(-60.0..6.0) = -60.0", "Level(-80.0..12.0) = -60.0"))
+        self.fails("tone: the lowest of `level` is -80 dB here, and -60 dB in main. Put it back: the lowest of a Level means off", count=1)
+        self.change("tone", ("Level(-80.0..12.0) = -60.0", "Level(-60.0..12.0) = -60.0"))
+        self.passes("All 2 nodes in main")
+        # Up as well as down.
+        self.write("tone", TONE.replace("Level(-60.0..6.0) = -60.0", "Level(-60.0..6.0) = 0.0"))
+        self.main_is(commit())
+        self.change("tone", ("Level(-60.0", "Level(-50.0"))
+        self.fails("tone: the lowest of `level` is -50 dB here, and -60 dB in main.", count=1)
 
     def test_a_list(self):
         self.change("player", ("Forwards, Backwards", "Backwards, Forwards"), ("sample: Sample", "sound: Sample"), ("= 0.0, \"Turns", "= 1.0, \"Turns"))

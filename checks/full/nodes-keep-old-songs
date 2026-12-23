@@ -115,14 +115,16 @@ def changed_settings(where, kind, old, new):
         names = was["choices"]
         if now["choices"][: len(names)] != names:
             yield f"{where}: the choices of `{id}` are {', '.join(now['choices'])} here, and {', '.join(names)} in main. Put those back, with the same names in the same order. New ones go at the end."
-        # The range of a choice is how many it has, and that's been said.
-        if not names and (now["lowest"] > was["lowest"] or now["highest"] < was["highest"]):
+        if was["unit"] == "Level" and now["lowest"] != was["lowest"]:
+            yield f"{where}: the lowest of `{id}` is {now['lowest']:g} dB here, and {was['lowest']:g} dB in main. Put it back: the lowest of a Level means off, so a song that has it off now wouldn't have it off any more."
+        # Not for a choice: its range is how many it has, and that's been said.
+        elif not names and (now["lowest"] > was["lowest"] or now["highest"] < was["highest"]):
             yield f"{where}: `{id}` goes from {now['range_in_words']} here, and from {was['range_in_words']} in main. Make it at least as wide as that: a song may have a value that's now outside it."
         if was["fast"] and not now["fast"]:
             yield f"{where}: `{id}` is `fast` in main, and it isn't here. Put it back: a song may have a sound moving it."
         # A choice by its name: its number also changes when the choices do, and that's been said.
         start = "start_in_words" if names else "start"
-        if (now[start], now["silent"]) != (was[start], was["silent"]):
+        if now[start] != was[start]:
             instead = "change the sound that uses the node" if kind == "setting" else "set it where the list is filled in"
             yield f"{where}: `{id}` starts at {now['start_in_words']} here, and at {was['start_in_words']} in main. Put it back. To start new songs elsewhere, {instead}."
 

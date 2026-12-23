@@ -3,7 +3,7 @@
 //!
 //! Something more to compare? Print it here, then compare it there. Never stop printing something: main's copy still
 //! does, so the check would fail.
-use kit::describe::{Def, Gives, Setting, Unit, nodes};
+use kit::describe::{Def, Gives, Setting, nodes};
 use nodes as _;
 
 fn main() {
@@ -54,11 +54,9 @@ fn one(s: &Setting) -> String {
         fast,
         ..
     } = s;
-    // A `Level` at its lowest is silent. So the same number can mean something else once the range is wider.
-    let silent = *unit == Unit::Level && start <= lowest;
     let start_in_words = s.written(*start);
     let range_in_words = format!("{} to {}", unit.written(*lowest), unit.written(*highest));
     format!(
-        "{{\"id\": {id:?}, \"unit\": \"{unit:?}\", \"lowest\": {lowest:?}, \"highest\": {highest:?}, \"range_in_words\": {range_in_words:?}, \"start\": {start:?}, \"silent\": {silent}, \"start_in_words\": {start_in_words:?}, \"choices\": {choices:?}, \"fast\": {fast}}}"
+        "{{\"id\": {id:?}, \"unit\": \"{unit:?}\", \"lowest\": {lowest:?}, \"highest\": {highest:?}, \"range_in_words\": {range_in_words:?}, \"start\": {start:?}, \"start_in_words\": {start_in_words:?}, \"choices\": {choices:?}, \"fast\": {fast}}}"
     )
 }
