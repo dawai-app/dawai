@@ -121,7 +121,7 @@ The first version has `steps`, `say` and `when`, and these steps: `set`, `notes`
 | `add: "track"` | `name`, `sound` | `sound` is one from `find`, with its nodes. **It's refused if nothing would come out of it at the end of the edit:** no source reaches its own `out`, and no other track goes into it. A person may make an empty one |
 | `add: "clip"` | `to`, `name`, `loop`, `notes`, and `row` and `signature`, or `at` and `for` | `over: true` replaces what's in the way |
 | `add: "node"` | `is`, `to`, `name`, `after`, `set`, `inside` | See [how nodes are joined](#how-nodes-are-joined). `is` can also be the name of an effect that comes with dawai and is made of several nodes. The reply lists them |
-| `add: "sample"` | `name`, and `file`, or `render` with `bars` and `tail` | `render` takes any name `hear` does. `tail` is `cut`, `keep` to let it ring on, or `wrap` to fold it onto the start, for a loop. Without it, `cut`. The reply comes when it's made, and nothing is in the song before then. One that would take over 50 seconds is refused |
+| `add: "sample"` | `name`, and `file`, or `render` with `bars` and `tail` | See [recording the song](#recording-the-song). The reply comes when it's made, and nothing is in the song before then. One that would take over 50 seconds is refused |
 | `add: "player"` | `name`, `to`, `code` | It's tried for two loops first, and refused if it fails |
 | `add: "macro"` | `name` | One knob, in the song itself. Its name alone is its value. Removing it takes its connections and its automation |
 | `add: "row"`, `"section"`, `"tempo"`, `"signature"` | `name`, `at`, `bpm`, `then`, `is`, as they need | |
@@ -187,6 +187,25 @@ A node that takes sound is an effect. One that doesn't, such as a saw, a sampler
 - Connecting a send that's already there changes its level or `tap`. Without `by` it keeps its level. Removing the last way out of a send removes its `feed` too. The reply says which tracks now go nowhere.
 - A new track goes to `main`. To put tracks through a group, send them to it at `0 dB` and disconnect them from `main`.
 - **A trigger can come from one Notes box,** such as `drums/kick`. A row inside a box can't be a trigger, and the refusal says so. dawai's own drum kits have a box for each drum, so the kick is always there to use.
+
+### Recording the song
+
+`add: "sample"` with `render` turns some bars of the timeline into a recording the song can use.
+
+| `render` | Where the sound is taken | |
+|---|---|---|
+| A track, or a list of them | What arrives at Master, before anything on it | The others play too, unheard, by the same rule as solo. Groups, and their share of a shared reverb, are in it |
+| `main` | As it leaves Master | The whole song, finished. Played in the song it goes through Master again. The reply says so while something on Master is switched on besides its own mute and level |
+
+- **This is the one difference from `hear`,** which measures everything together as it leaves Master. A recording goes back into the song, so it would pass Master's limiter twice.
+- `bars` always has to be given. In `hear` it can be left out.
+- **It hears the song as it was before the edit,** with what's still waiting to land. So in the first version its step has to come first in the edit, and later steps can use the recording. Anywhere else it's refused, and so is a second recording in the same edit.
+- **Nothing is rounded or cut off.** Tracks by themselves can go over 0 dB before Master's limiter, so the recording is kept as 32-bit float, and it's exactly what was playing.
+- **Refused in `render`:** `main` together with other names, and naming only tracks that go nowhere, because nothing of them reaches Master. If only some of them go nowhere, the reply says which.
+- Whether someone else changed the same thing is looked at again when the recording is ready. If the edit is refused then, nothing is left behind.
+- **Silence is refused,** with the reason. Something very faint is recorded, and the reply says how faint. If only some of the named tracks give nothing, the reply says which.
+- `tail` is `cut`, `keep` to let it ring on, or `wrap` to fold it onto the start, for a loop. Without it, `cut`.
+- **The first version** records tracks and `main`, with `cut` only. Clips, rows and nodes come later, as in `hear`. So does recording in a private try, which then hears the try and not the song. Until then `render` with `try` is refused.
 
 ### Private tries
 
