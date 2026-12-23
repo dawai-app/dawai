@@ -100,3 +100,74 @@ impl<const V: usize> Loudness<V> {
         }))
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const SHAPE: Shape = Shape {
+        attack: 10.0,
+        decay: 100.0,
+        sustain: 0.5,
+        release: 50.0,
+    };
+
+    /// One voice from its start, let go after so many samples.
+    fn play(shape: Shape, held: usize, long: usize, rate: f32) -> (Vec<f32>, Option<usize>) {
+        let (mut loud, mut all, mut over) = (Loudness::<1>::new(), vec![], None);
+        for i in (0..long).step_by(BLOCK) {
+            let (begins, held) = (Which([i == 0]), Which([i < held]));
+            let block = loud.block(begins, held, shape, SampleRate(rate));
+            all.extend(block.map(|x| x.0[0]));
+            if loud.over().0[0] {
+                over.get_or_insert(i + BLOCK);
+            }
+        }
+        (all, over)
+    }
+
+    #[test]
+    fn it_rises_falls_rests_and_fades_when_it_says() {
+        for (rate, ms) in [(48_000.0, 48), (96_000.0, 96)] {
+            let (heard, over) = play(SHAPE, 200 * ms, 300 * ms, rate);
+            let at = |time: usize| heard[time * ms - 1];
+            assert!((at(5) - 0.5).abs() < 0.01 && (at(10) - 1.0).abs() < 0.01);
+            assert!(at(105) > 0.5 && (0.55..0.7).contains(&at(60)), "{}", at(60));
+            assert!(heard[112 * ms..200 * ms].iter().all(|x| (x - 0.5).abs() < 1e-5));
+            assert!(at(245) > 0.0 && (0.05..0.2).contains(&at(225)));
+            assert_eq!(at(252), 0.0);
+            let over = over.unwrap();
+            assert!((250 * ms..252 * ms).contains(&over), "{over}");
+            let most = heard.windows(2).map(|w| (w[1] - w[0]).abs()).fold(0.0, f32::max);
+            assert!(most < 1.01 / (10 * ms) as f32, "it jumped by {most}");
+        }
+    }
+
+    #[test]
+    fn let_go_while_it_rises_or_falls_it_fades_from_there() {
+        for held in [2, 30] {
+            let (heard, _) = play(SHAPE, held * 48, 6_000, 48_000.0);
+            let from = heard[(held * 48).next_multiple_of(BLOCK) - 1];
+            assert!(from < 0.95);
+            let after = &heard[(held * 48).next_multiple_of(BLOCK)..];
+            assert!(after[0] < from && after[0] > from * 0.99);
+            assert!(after.windows(2).all(|w| w[1] <= w[0]));
+            assert_eq!(after[50 * 48 + 2], 0.0);
+        }
+    }
+
+    #[test]
+    fn a_voice_that_begins_again_owes_nothing_to_what_it_did() {
+        let mut loud = Loudness::<2>::new();
+        let both = [Which([true, false]), Which([false, true])];
+        let play = |loud: &mut Loudness<2>, begins, held| {
+            loud.forget(begins);
+            loud.block(begins, held, SHAPE, SampleRate(48_000.0))
+        };
+        let first = play(&mut loud, both[0], both[0]);
+        let silent = play(&mut loud, both[1], Which::ALL);
+        assert_eq!(first.map(|x| x.0[0]), silent.map(|x| x.0[1]));
+        let again = play(&mut loud, both[0], both[0]);
+        assert_eq!(first.map(|x| x.0[0]), again.map(|x| x.0[0]));
+    }
+}

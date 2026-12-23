@@ -112,3 +112,50 @@ fn a_rate_no_device_has_is_refused() {
     let tone = w.node("test_tone", &[]);
     assert!(Ready::new(w.plan(tempo(120.0), tone), 0).is_err());
 }
+
+#[test]
+fn a_notes_box_says_what_cannot_go_in_it() {
+    let said = refused(|w| {
+        let notes = w.notes_box(&[]);
+        w.inside(notes, "limiter", &[]);
+        notes
+    });
+    assert_eq!(said, "Limiter (node 2) can't go inside a Notes box");
+    let said = refused(|w| {
+        let level = w.node("level", &[]);
+        w.inside(level, "saw", &[]);
+        level
+    });
+    assert_eq!(said, "Level (node 1) can't hold other nodes");
+    let said = refused(|w| {
+        let notes = w.notes_box(&[]);
+        let (saw, out) = (w.inside(notes, "saw", &[]), w.node("out", &[]));
+        w.chain(&[saw, out]);
+        out
+    });
+    assert!(said.contains("can only leave through that box"), "{said}");
+    let said = refused(|w| {
+        let notes = w.notes_box(&[]);
+        w.inside(notes, "saw", &[])
+    });
+    assert!(said.contains("hear the box instead"), "{said}");
+    // What leaves a box can't come back into it.
+    let said = refused(|w| {
+        let notes = w.notes_box(&[]);
+        let (saw, lfo) = (w.inside(notes, "saw", &[]), w.inside(notes, "lfo", &[]));
+        let knob = w.node("macro", &[]);
+        w.chain(&[saw, notes]);
+        w.cable(lfo, knob, Goes::Setting("value", 10.0));
+        w.cable(knob, saw, Goes::Setting("level", 1.0));
+        notes
+    });
+    let round = "Notes box (node 1) > Macro (node 4) > Notes box (node 1)";
+    assert!(said.ends_with(round), "{said}");
+    let said = refused(|w| {
+        let notes = w.notes_box(&[]);
+        let lfo = w.inside(notes, "lfo", &[]);
+        w.cable(lfo, notes, Goes::Setting("glide", 2.0));
+        notes
+    });
+    assert!(said.ends_with("Notes box (node 1) > Notes box (node 1)"), "{said}");
+}
