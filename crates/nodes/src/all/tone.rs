@@ -4,7 +4,7 @@ choices!(Wave: Sine, Triangle, Square);
 
 node! {
     id: "tone", name: "Tone",
-    about: "A plain tone at the pitch of the note: a sine, a triangle or a square. One can shape another for FM.",
+    about: "A plain tone at the pitch of the note: a sine, a triangle, or a square whose width can move. For FM, connect one tone to the phase of another.",
     takes: [notes],
     gives: Sound,
     settings: {
