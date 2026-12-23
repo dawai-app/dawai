@@ -113,8 +113,8 @@ kinds! {
     }
     Player "player" "y" {
         must("name", NAME),
-        must("on", Names(&[Kind::Clip, Kind::Track, Kind::Node, Kind::Song])),
-        may_if(If::Names("on", Kind::Node), "setting", SettingOf("on")),
+        must("on", Names(&[Kind::Clip, Kind::Node, Kind::Song])),
+        only_if(If::Names("on", Kind::Node), "setting", SettingOf("on")),
         must("code", CODE),
         must("seed", COUNT),
         must("by", NAME),
@@ -264,8 +264,6 @@ pub enum Needed {
     },
     /// Needed if this is so, and refused if not.
     OnlyIf(If),
-    /// Allowed if this is so, and refused if not.
-    MayIf(If),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -366,8 +364,4 @@ const fn together(
 
 const fn only_if(so: If, name: &'static str, holds: Hold) -> FieldInfo {
     field(name, holds, Needed::OnlyIf(so))
-}
-
-const fn may_if(so: If, name: &'static str, holds: Hold) -> FieldInfo {
-    field(name, holds, Needed::MayIf(so))
 }

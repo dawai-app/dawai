@@ -88,7 +88,7 @@ fn one_refused(records: &Records, new: u64, gone: &[Id], dice: &mut Dice) -> Opt
             on_record("two places, or half a pair", id, step)
         }
         7 => match info.needed {
-            Needed::OnlyIf(so) | Needed::MayIf(so) if !is_so(records, &record, so) => {
+            Needed::OnlyIf(so) if !is_so(records, &record, so) => {
                 let how = "a field that doesn't go with it";
                 on_field(how, info.name, Some(1.0.into()))
             }

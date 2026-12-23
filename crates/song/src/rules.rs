@@ -33,7 +33,11 @@ pub(crate) fn check(records: &Records, facts: &[Fact]) -> Result<(), Refusal> {
     ids.sort();
     ids.dedup();
     ids.into_iter().try_for_each(|id| touched(records, id))?;
-    facts.iter().try_for_each(|fact| starts(records, fact))
+    // The newest first: with two at one time, that's the one that shouldn't have come.
+    facts
+        .iter()
+        .rev()
+        .try_for_each(|fact| starts(records, fact))
 }
 
 pub(crate) fn check_all(records: &Records) -> Result<(), Refusal> {
@@ -140,7 +144,7 @@ fn check_needed(
             }
         }
         Needed::Together { .. } => Ok(()),
-        Needed::OnlyIf(so) | Needed::MayIf(so) => {
+        Needed::OnlyIf(so) => {
             let holds = is_so(records, record, so);
             let when = match so {
                 If::Names(other, kind) => format!("when '{other}' is a {kind}"),
@@ -149,7 +153,7 @@ fn check_needed(
             if there && !holds {
                 let wrong = format!("a {kind} only has '{field}' {when}");
                 refuse(wrong, "Leave it out")
-            } else if !there && holds && matches!(needed, Needed::OnlyIf(_)) {
+            } else if !there && holds {
                 let wrong = format!("a {kind} needs '{field}' {when}");
                 refuse(wrong, "Give it a value")
             } else {
@@ -344,13 +348,24 @@ fn check_holder(records: &Records, id: Id, field: Field, holder: Id) -> Result<(
 /// Some kinds always have one at the start of the song, and never two at one time.
 fn starts(records: &Records, fact: &Fact) -> Result<(), Refusal> {
     let id = fact.id();
-    let moved = !matches!(fact, Fact::Set { field, .. } if !field.is("at"));
-    if !id.kind().info().one_at_the_start || !moved {
+    if !id.kind().info().one_at_the_start {
         return Ok(());
     }
-    no_other_at_its_time(records, id)?;
-    one_at_the_start(records, id.kind()).map_err(|refusal| refusal.on(id))
+    let (moved, was) = match fact {
+        Fact::Set { field, was, .. } => (field.is("at"), was.as_ref()),
+        Fact::Made(..) => (true, None),
+        Fact::Gone(_, record) => (true, record.get("at")),
+    };
+    if moved {
+        no_other_at_its_time(records, id)?;
+        if was == Some(&START) {
+            one_at_the_start(records, id.kind()).map_err(|refusal| refusal.on(id))?;
+        }
+    }
+    Ok(())
 }
+
+const START: Value = Value::Time(Ticks(0));
 
 fn no_other_at_its_time(records: &Records, id: Id) -> Result<(), Refusal> {
     let kind = id.kind();
@@ -370,9 +385,8 @@ fn no_other_at_its_time(records: &Records, id: Id) -> Result<(), Refusal> {
 }
 
 fn one_at_the_start(records: &Records, kind: Kind) -> Result<(), Refusal> {
-    let start = Value::Time(Ticks(0));
     let mut all = records.of(kind);
-    if !kind.info().one_at_the_start || all.any(|(_, r)| r.get("at") == Some(&start)) {
+    if !kind.info().one_at_the_start || all.any(|(_, r)| r.get("at") == Some(&START)) {
         return Ok(());
     }
     let wrong = format!("a song always has a {kind} at the start");

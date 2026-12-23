@@ -1,0 +1,435 @@
+//! One example of each rule, with the words a person or an agent reads.
+use song::*;
+use time::Ticks;
+
+mod common;
+
+/// A song with a track (t3), a clip in it (c4), a note in that (x5) and a wobbler node (n6).
+fn song() -> Song {
+    let mut song = Song::new(common::nodes());
+    let ids = [Kind::Track, Kind::Clip, Kind::Note, Kind::Node].map(|kind| song.new_id(kind));
+    let [track, clip, note, node] = ids;
+    let steps = vec![
+        make(track, "name=Bass colour=4 order=1.0"),
+        make(clip, "in=t3 name=Answer loop=16q from=0q at=0q for=16q"),
+        make(note, "in=c4 at=2.5q pitch=44 len=0.5q vel=96"),
+        make(node, "in=t3 is=wobbler name=Wobble on=yes set.speed=800.0"),
+    ];
+    song.edit(steps, by("anna")).unwrap();
+    song
+}
+
+fn by(who: &str) -> By {
+    By::new(&Who::new(who), 0, 1)
+}
+
+/// `16q` is a time in quarter notes, `4` a whole number, `4.0` a number, `t3` an id.
+fn value(text: &str) -> Value {
+    if let Some(quarters) = text.strip_suffix('q') {
+        return Ticks::from_quarters(quarters.parse().unwrap()).into();
+    }
+    let whole = text.parse().map(Value::Whole).ok();
+    let number = || text.parse().map(Value::Number).ok();
+    let id = || text.parse().map(Value::Id).ok();
+    match text {
+        "yes" => true.into(),
+        "no" => false.into(),
+        _ => whole.or_else(number).or_else(id).unwrap_or(text.into()),
+    }
+}
+
+fn make(id: Id, fields: &str) -> Step {
+    let fields = fields.split(' ').map(|field| {
+        let (name, text) = field.split_once('=').unwrap();
+        (name.to_string(), value(text))
+    });
+    Step::make(id, fields)
+}
+
+fn set(id: &str, field: &'static str, to: &str) -> Step {
+    Step::set(id.parse().unwrap(), field, value(to))
+}
+
+fn refusal(song: &mut Song, step: Step) -> String {
+    let before = song.records().clone();
+    let refusal = song.edit(vec![step], by("anna")).unwrap_err();
+    assert!(before == *song.records());
+    refusal.to_string()
+}
+
+#[test]
+fn a_refusal_says_where_what_and_how_to_fix_it() {
+    let mut song = song();
+    for (step, words) in [
+        (
+            set("x5", "velocity", "96"),
+            "x5.velocity: a note has no 'velocity'. It can be one of: in, at, pitch, len, vel.",
+        ),
+        (
+            set("x5", "vel", "140"),
+            "x5.vel: it can't be 140. It can be a whole number from 1 to 127.",
+        ),
+        (
+            set("x5", "in", "c99"),
+            "x5.in: there's no c99. Name one that's there, or make it in the same edit.",
+        ),
+        (
+            set("x5", "in", "t3"),
+            "x5.in: it can't be t3, a track. It can be a clip.",
+        ),
+        (
+            set("x5", "len", "0q"),
+            "x5.len: it can't be 0. It's a length of time, above 0 and up to 10000000.",
+        ),
+        (
+            set("n6", "set.wibble", "1.0"),
+            "n6.set.wibble: \"wobbler\" has no such setting. It can be one of: speed, depth, shape, count, hold.",
+        ),
+        (
+            set("n6", "set.speed", "30000.0"),
+            "n6.set.speed: it can't be 30000. It can be a number from 0.1 to 20000.",
+        ),
+        (
+            set("n6", "is", "nonsense"),
+            "n6.is: there's no node called \"nonsense\". It can be one of: plain, wobbler, crate, tape.",
+        ),
+        (
+            set("n6", "is", "plain"),
+            "n6.set.speed: \"plain\" has no such setting. Leave it out: there's nothing to choose from.",
+        ),
+        (
+            set("c4", "row", "r9"),
+            "c4: a clip has to be in exactly one place. Give it only row, or only at and for.",
+        ),
+        (
+            set("c4", "top", "4"),
+            "c4.top: 'top' only goes with 'row'. Leave it out, or give both.",
+        ),
+        (
+            Step::Remove(Id::MAIN),
+            "main: the final mix can't be removed. Change its fields instead.",
+        ),
+        (
+            Step::Remove("b1".parse().unwrap()),
+            "b1: a song always has a tempo at the start. Change that one's other fields instead of moving or removing it.",
+        ),
+        (
+            Step::Remove("x99".parse().unwrap()),
+            "x99: there's no x99. Look at the song again for what's there.",
+        ),
+    ] {
+        assert_eq!(refusal(&mut song, step), words);
+    }
+    let cable = song.new_id(Kind::Cable);
+    for (fields, words) in [
+        (
+            "from=t3 to=n6 into=trigger",
+            "w7.tap: a cable needs 'tap' when 'from' is a track. Give it a value.",
+        ),
+        (
+            "from=t3 tap=raw to=n6 into=trigger amount=7.0",
+            "w7.amount: a cable only has 'amount' when 'into' is a setting, not an input. Leave it out.",
+        ),
+        (
+            "from=t3 tap=raw to=n6 into=shape amount=7.0",
+            "w7.into: no cable can go into \"shape\" there. It can be one of: sound, trigger, speed, depth, count.",
+        ),
+    ] {
+        assert_eq!(refusal(&mut song, make(cable, fields)), words);
+    }
+}
+
+#[test]
+fn removing_a_track_takes_everything_and_undo_brings_it_back() {
+    let mut song = song();
+    let [other, node, cable, curve, point] = [
+        Kind::Track,
+        Kind::Node,
+        Kind::Cable,
+        Kind::Curve,
+        Kind::Point,
+    ]
+    .map(|k| song.new_id(k));
+    let steps = vec![
+        make(other, "name=Pads colour=1 order=2.0"),
+        make(node, "in=t7 is=wobbler name=Pump on=yes"),
+        make(cable, "from=t3 tap=raw to=n8 into=trigger"),
+        make(curve, "in=c4 node=n8 setting=depth"),
+        make(point, "in=v10 at=0q value=50.0 then=line"),
+    ];
+    song.edit(steps, by("agent")).unwrap();
+    let before = song.records().clone();
+
+    let bass = "t3".parse().unwrap();
+    let removed = song
+        .edit(vec![Step::Remove(bass)], by("anna"))
+        .unwrap()
+        .unwrap();
+    // The other track and its node stay. The cable to it and the clip's curve for it don't.
+    let left: Vec<_> = song
+        .records()
+        .iter()
+        .map(|(id, _)| id.to_string())
+        .collect();
+    assert_eq!(left, ["song", "b1", "g2", "main", "t7", "n8"]);
+    let did = &song.change(removed).unwrap().did;
+    assert_eq!(
+        did,
+        "removed Bass, with 1 clip, 1 note, 1 node, 1 cable, 1 curve, 1 point"
+    );
+
+    song.undo(removed, by("anna")).unwrap();
+    assert!(before == *song.records());
+}
+
+#[test]
+fn a_sample_stays_while_its_used() {
+    let mut song = song();
+    let [sample, slice, tape] = [Kind::Sample, Kind::Entry, Kind::Node].map(|k| song.new_id(k));
+    let steps = vec![
+        make(
+            sample,
+            "name=Break file=ab12.wav rate=44100 frames=1000 channels=2",
+        ),
+        make(slice, "in=a7 list=slices set.at=999"),
+        make(tape, "in=t3 is=tape name=Tape on=yes set.reel=a7"),
+    ];
+    song.edit(steps, by("anna")).unwrap();
+    assert_eq!(
+        refusal(&mut song, set("i8", "set.at", "1000")),
+        "i8.set.at: it can't be 1000. It can be a whole number from 0 to 999."
+    );
+    // Making the sample shorter would leave the slice outside it.
+    assert_eq!(
+        refusal(&mut song, set("a7", "frames", "500")),
+        "i8.set.at: it can't be 999. It can be a whole number from 0 to 499."
+    );
+    assert_eq!(
+        refusal(&mut song, Step::Remove(sample)),
+        "a7: it can't go while it's used by n9. Remove or change those too, in the same edit if you like."
+    );
+    // Not used any more, it takes its slices with it.
+    let steps = vec![Step::Remove(sample), Step::clear(tape, "set.reel")];
+    song.edit(steps, by("anna")).unwrap();
+    assert!(song.records().get(slice).is_none());
+}
+
+#[test]
+fn a_switch_has_no_line_through_it() {
+    let mut song = song();
+    let [curve, point] = [Kind::Curve, Kind::Point].map(|k| song.new_id(k));
+    let steps = |then| {
+        vec![
+            make(curve, "node=n6 setting=hold"),
+            make(point, &format!("in=v7 at=0q value=yes then={then}")),
+        ]
+    };
+    let refusal = song
+        .edit(steps("line"), by("anna"))
+        .unwrap_err()
+        .to_string();
+    assert_eq!(
+        refusal,
+        "p8.then: it can't be \"line\". It can only be hold."
+    );
+    song.edit(steps("hold"), by("anna")).unwrap();
+    // A curve can't turn to a setting that its points don't fit.
+    let refusal = song
+        .edit(vec![set("v7", "setting", "depth")], by("anna"))
+        .unwrap_err();
+    assert_eq!(refusal.id, Some(point));
+}
+
+#[test]
+fn settings_are_rounded_and_times_are_not() {
+    let mut song = song();
+    let [x5, n6] = ["x5", "n6"].map(|id| id.parse::<Id>().unwrap());
+    let steps = vec![
+        Step::set(n6, "set.speed", 1234.5678),
+        Step::set(x5, "at", Ticks(1_234_567)),
+    ];
+    song.edit(steps, by("anna")).unwrap();
+    assert_eq!(song.records().value(n6, "set.speed"), Some(1234.57.into()));
+    assert_eq!(
+        song.records().value(x5, "at"),
+        Some(Ticks(1_234_567).into())
+    );
+    // The same once rounded, so nothing changes and there's nothing to undo.
+    let again = song.edit(vec![Step::set(n6, "set.speed", 1234.5681)], by("anna"));
+    assert_eq!(again, Ok(None));
+    // There's always room between two tracks.
+    let bass = "t3".parse().unwrap();
+    song.edit(vec![Step::set(bass, "order", 1.000_000_001)], by("anna"))
+        .unwrap();
+    assert_eq!(
+        song.records().value(bass, "order"),
+        Some(1.000_000_001.into())
+    );
+    // A setting nobody has set is where it starts.
+    song.edit(vec![Step::clear(n6, "set.speed")], by("anna"))
+        .unwrap();
+    assert_eq!(song.records().get(n6).unwrap().get("set.speed"), None);
+    assert_eq!(song.records().value(n6, "set.speed"), Some(800.0.into()));
+}
+
+fn turn(song: &mut Song, field: &'static str, to: f64, who: &str) -> u64 {
+    let node = "n6".parse().unwrap();
+    song.edit(vec![Step::set(node, field, to)], by(who))
+        .unwrap()
+        .unwrap()
+}
+
+fn speed(song: &Song) -> f64 {
+    let value = song.records().value("n6".parse().unwrap(), "set.speed");
+    value.unwrap().number().unwrap()
+}
+
+#[test]
+fn undo_is_refused_when_someone_changed_the_same_field_since() {
+    let mut song = song();
+    let first = turn(&mut song, "set.speed", 900.0, "anna");
+    turn(&mut song, "set.depth", 50.0, "agent"); // another field of the same node
+    let theirs = turn(&mut song, "set.speed", 700.0, "agent");
+    let refusal = song.undo(first, by("anna")).unwrap_err();
+    assert_eq!(
+        refusal.to_string(),
+        "n6.set.speed: change 4 has changed it since. Undo change 4 first."
+    );
+    assert_eq!(refusal.in_the_way, Some(theirs));
+    song.undo(theirs, by("anna")).unwrap();
+    song.undo(first, by("anna")).unwrap();
+    assert_eq!(speed(&song), 800.0);
+}
+
+#[test]
+fn undoing_again_and_again_walks_back_and_then_forward() {
+    let mut song = song();
+    let turns = [900.0, 1000.0, 1100.0].map(|to| turn(&mut song, "set.speed", to, "anna"));
+    let mut undos = vec![];
+    for (change, now) in turns.into_iter().rev().zip([1000.0, 900.0, 800.0]) {
+        undos.push(song.undo(change, by("anna")).unwrap());
+        assert_eq!(speed(&song), now);
+    }
+    let refusal = song.undo(turns[2], by("anna")).unwrap_err().to_string();
+    assert_eq!(
+        refusal,
+        "change 4 is already undone, by change 5. To bring it back, undo change 5."
+    );
+    for (undo, now) in undos.into_iter().rev().zip([900.0, 1000.0, 1100.0]) {
+        let redo = song.undo(undo, by("anna")).unwrap();
+        assert_eq!(speed(&song), now);
+        assert!(
+            song.change(redo)
+                .unwrap()
+                .did
+                .starts_with("brought back change")
+        );
+    }
+}
+
+#[test]
+fn undo_doesnt_take_what_others_put_in_since() {
+    let mut song = song();
+    let note = song.new_id(Kind::Note);
+    let step = make(note, "in=c4 at=0q pitch=40 len=1q vel=90");
+    song.edit(vec![step], by("agent")).unwrap();
+    let refusal = song.undo(1, by("anna")).unwrap_err().to_string();
+    assert_eq!(
+        refusal,
+        "c4: change 2 has made x7 use it since. Undo change 2 first."
+    );
+}
+
+#[test]
+fn a_group_belongs_to_one_person_and_ends_when_its_undone() {
+    let mut song = song();
+    let fill = |song: &mut Song, field: &'static str, to: f64, who: &str| {
+        let step = Step::set("n6".parse().unwrap(), field, to);
+        let number = song
+            .edit_group("fills", vec![step], by(who))
+            .unwrap()
+            .unwrap();
+        let group = song.change(number).unwrap().group.clone().unwrap();
+        (number, group.first, group.place)
+    };
+    assert_eq!(fill(&mut song, "set.speed", 900.0, "one"), (2, 2, 1));
+    assert_eq!(fill(&mut song, "set.depth", 30.0, "two"), (3, 3, 1));
+    assert_eq!(fill(&mut song, "set.speed", 1000.0, "one"), (4, 2, 2));
+    // Undoing either of its changes undoes both, and nothing of the other's.
+    let undo = song.undo(2, by("anna")).unwrap();
+    assert_eq!(song.change(undo).unwrap().undoes, [4, 2]);
+    assert_eq!(speed(&song), 800.0);
+    assert_eq!(song.undone_by(3), None);
+    // The name starts a new group.
+    assert_eq!(fill(&mut song, "set.speed", 500.0, "one"), (6, 6, 1));
+    assert_eq!(fill(&mut song, "set.speed", 600.0, "one"), (7, 6, 2));
+    // Cancelling takes back only one, and the group goes on.
+    song.cancel(7, by("anna")).unwrap();
+    assert_eq!(speed(&song), 500.0);
+    assert_eq!(fill(&mut song, "x", 20.0, "one"), (9, 6, 3));
+    let undo = song.undo(6, by("anna")).unwrap();
+    assert_eq!(song.change(undo).unwrap().undoes, [9, 6]);
+}
+
+#[test]
+fn a_change_made_by_a_player_says_which() {
+    let mut song = song();
+    let player = song.new_id(Kind::Player);
+    let fields = "name=Vary on=c4 code=loop seed=1 by=anna";
+    song.edit(vec![make(player, fields)], by("anna")).unwrap();
+    let vary = |player| By {
+        player: Some(player),
+        ..by("anna")
+    };
+    let step = || vec![set("x5", "vel", "50")];
+    let change = song.edit(step(), vary(player)).unwrap().unwrap();
+    let last = song.last_changed("x5".parse().unwrap(), "vel").unwrap();
+    assert_eq!((last.number, last.by.player), (change, Some(player)));
+    let refusal = song.edit(step(), vary("y99".parse().unwrap())).unwrap_err();
+    assert_eq!(refusal.wrong, "there's no player y99");
+}
+
+#[test]
+fn a_copy_refuses_a_change_that_doesnt_start_from_what_it_has() {
+    let mut song = song();
+    let change = turn(&mut song, "set.speed", 900.0, "anna");
+    let facts = song.change(change).unwrap().facts.clone();
+    let mut sounding = Records::new(common::nodes());
+    assert!(sounding.apply(facts.clone()).is_err()); // it has no n6 yet
+    assert!(sounding == Records::new(common::nodes()));
+    sounding
+        .apply(song.change(1).unwrap().facts.clone())
+        .unwrap();
+    sounding.apply(facts.clone()).unwrap();
+    assert!(sounding == *song.records());
+    assert!(sounding.apply(facts).is_err()); // it's been done
+}
+
+#[test]
+fn ids_read_back_and_only_one_way() {
+    for kind in KINDS {
+        let same = KINDS
+            .iter()
+            .filter(|k| k.letter == kind.letter || k.name == kind.name);
+        assert_eq!(same.count(), 1, "{}", kind.name);
+        let id = Id::new(kind.kind, 12);
+        if kind.kind != Kind::Song {
+            assert_eq!(id.to_string().parse(), Ok(id));
+        }
+    }
+    assert_eq!("main".parse(), Ok(Id::MAIN));
+    assert_eq!("song".parse(), Ok(Id::SONG));
+    for wrong in [
+        "",
+        "t",
+        "t0",
+        "t03",
+        "t+3",
+        "q3",
+        "é3",
+        "song1",
+        "t99999999999999999999",
+    ] {
+        assert!(wrong.parse::<Id>().is_err(), "{wrong}");
+    }
+}

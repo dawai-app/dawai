@@ -165,7 +165,7 @@ fn others_depend_on(kind: Kind, name: &str) -> bool {
     kind.info().fields.iter().any(|f| {
         let needs = match f.needed {
             Needed::Together { all, beside } => all.contains(&name) || beside == Some(name),
-            Needed::OnlyIf(so) | Needed::MayIf(so) => match so {
+            Needed::OnlyIf(so) => match so {
                 If::Names(field, _) => field == name,
                 If::Moves { node, input } => node == name || input == name,
             },
@@ -191,7 +191,6 @@ fn content(records: &Records, id: Id, dice: &mut Dice) -> Option<Record> {
                 beside.is_none_or(|b| record.get(b).is_some()) && dice.one_in(2)
             }
             Needed::OnlyIf(so) => is_so(records, &record, so),
-            Needed::MayIf(so) => is_so(records, &record, so) && dice.one_in(2),
         };
         if !wanted {
             continue;

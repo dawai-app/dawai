@@ -113,6 +113,9 @@ dependencies = [
 [[package]]
 name = "song"
 version = "0.0.0"
+dependencies = [
+ "time",
+]
 
 [[package]]
 name = "stage"

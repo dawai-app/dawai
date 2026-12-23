@@ -1,6 +1,7 @@
 use crate::history::History;
 use crate::words::what_it_did;
 use crate::{Fact, Id, Kind, Nodes, Records, Refusal, Step, rules};
+use std::collections::HashMap;
 use std::fmt;
 use std::sync::Arc;
 
@@ -24,9 +25,16 @@ impl fmt::Display for Who {
     }
 }
 
-/// Several changes that are undone as one. It belongs to whoever makes its first change.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Group(u64);
+/// Several changes by one person that are undone as one.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Group {
+    /// The number of its first change. A name can be used again later, for another group.
+    pub first: u64,
+    /// What whoever made it calls it.
+    pub name: Arc<str>,
+    /// Which one of the group this is, from 1. A gap means that part of the group is missing.
+    pub place: u64,
+}
 
 /// Who made a change, when, and why.
 #[derive(Clone, Debug, PartialEq)]
@@ -40,7 +48,6 @@ pub struct By {
     pub bar: i64,
     /// What an agent calls it, in its own words.
     pub title: Option<String>,
-    pub group: Option<Group>,
 }
 
 impl By {
@@ -51,7 +58,6 @@ impl By {
             date,
             bar,
             title: None,
-            group: None,
         }
     }
 }
@@ -62,6 +68,8 @@ pub struct Change {
     /// Never used twice.
     pub number: u64,
     pub by: By,
+    /// An undo is never in one.
+    pub group: Option<Group>,
     /// One line for a person, such as `Filter: cutoff 800 → 1200`.
     pub did: String,
     /// The changes this undoes, newest first. More than one when it undoes a group.
@@ -103,7 +111,8 @@ pub struct Song {
     first_new: u64,
     next_id: u64,
     next_change: u64,
-    next_group: u64,
+    /// The group each person's next change with a name goes in: the last change in it so far.
+    groups: HashMap<(Who, Arc<str>), Group>,
 }
 
 impl Song {
@@ -117,7 +126,7 @@ impl Song {
             first_new: next,
             next_id: next,
             next_change: 1,
-            next_group: 1,
+            groups: HashMap::new(),
         }
     }
 
@@ -133,14 +142,29 @@ impl Song {
         id
     }
 
-    pub fn new_group(&mut self) -> Group {
-        self.next_group += 1;
-        Group(self.next_group - 1)
-    }
-
     /// Does every step or none, and returns the change's number. `None` if everything was already
     /// as asked, so there's nothing to undo.
     pub fn edit(&mut self, steps: Vec<Step>, by: By) -> Result<Option<u64>, Refusal> {
+        self.edit_in(None, steps, by)
+    }
+
+    /// The same, as part of a group. It's this person's own group, even if someone else uses the
+    /// same name. Undoing a group ends it, and the name then starts a new one.
+    pub fn edit_group(
+        &mut self,
+        group: &str,
+        steps: Vec<Step>,
+        by: By,
+    ) -> Result<Option<u64>, Refusal> {
+        self.edit_in(Some(group.into()), steps, by)
+    }
+
+    fn edit_in(
+        &mut self,
+        group: Option<Arc<str>>,
+        steps: Vec<Step>,
+        by: By,
+    ) -> Result<Option<u64>, Refusal> {
         self.check_by(&by)?;
         for step in &steps {
             if let Step::Make { id, .. } = step {
@@ -152,24 +176,62 @@ impl Song {
             return Ok(None);
         }
         let did = what_it_did(&self.records, &facts);
-        Ok(Some(self.log(by, did, vec![], facts)))
+        let number = self.next_change;
+        let group = group.map(|name| {
+            let key = (by.who.clone(), name.clone());
+            let last = self.groups.entry(key).or_insert(Group {
+                first: number,
+                name,
+                place: 0,
+            });
+            last.place += 1;
+            last.clone()
+        });
+        self.log(by, group, did, vec![], facts);
+        Ok(Some(number))
     }
 
     /// Undoes a change by making a new one, and returns its number. If the change is in a group,
-    /// everything in that group is undone. Undoing an undo is a redo.
+    /// this undoes everything in the group that isn't undone yet, and ends the group. Undoing an
+    /// undo is a redo.
     ///
     /// Refused if anyone has changed the same thing since, unless that has been undone too, or if
     /// the song wouldn't be valid.
     pub fn undo(&mut self, number: u64, by: By) -> Result<u64, Refusal> {
+        let group = self.history.with_its_group(number).to_vec();
+        let targets = if group.is_empty() {
+            vec![number]
+        } else {
+            group
+        };
+        let undo = self.undo_all(&targets, by)?;
+        let first = targets[0];
+        self.groups.retain(|_, group| group.first != first);
+        Ok(undo)
+    }
+
+    /// Undoes just this change, and leaves the rest of its group as it is. For cancelling one that
+    /// hasn't been heard yet.
+    pub fn cancel(&mut self, number: u64, by: By) -> Result<u64, Refusal> {
+        self.undo_all(&[number], by)
+    }
+
+    fn undo_all(&mut self, targets: &[u64], by: By) -> Result<u64, Refusal> {
         self.check_by(&by)?;
         let mut undoes = vec![];
         let history = &self.history;
         let facts = self.records.change(|draft| {
-            undoes = history.undo(draft, number)?;
+            undoes = history.undo(draft, targets)?;
             Ok(())
         })?;
         let did = self.what_undoing_did(&undoes);
-        Ok(self.log(by, did, undoes, facts))
+        Ok(self.log(by, None, did, undoes, facts))
+    }
+
+    /// The first change of the group that this person's next change with this name goes in.
+    pub fn group(&self, who: &Who, name: &str) -> Option<u64> {
+        let group = self.groups.get(&(who.clone(), name.into()));
+        group.map(|g| g.first)
     }
 
     pub fn change(&self, number: u64) -> Option<&Change> {
@@ -205,12 +267,20 @@ impl Song {
         self.history.undone_by(number)
     }
 
-    fn log(&mut self, by: By, did: String, undoes: Vec<u64>, facts: Vec<Fact>) -> u64 {
+    fn log(
+        &mut self,
+        by: By,
+        group: Option<Group>,
+        did: String,
+        undoes: Vec<u64>,
+        facts: Vec<Fact>,
+    ) -> u64 {
         let number = self.next_change;
         self.next_change += 1;
         self.history.add(Change {
             number,
             by,
+            group,
             did,
             undoes,
             facts,
@@ -225,20 +295,7 @@ impl Song {
             let wrong = format!("there's no player {player}");
             return Err(Refusal::new(wrong, "Name one that's in the song"));
         }
-        let Some(group) = by.group else {
-            return Ok(());
-        };
-        let fix = "Start a new group for your own changes";
-        if group.0 >= self.next_group {
-            return Err(Refusal::new("there's no such group", fix));
-        }
-        match self.history.owner(group) {
-            Some(owner) if *owner != by.who => {
-                let wrong = format!("that group belongs to {owner}");
-                Err(Refusal::new(wrong, fix))
-            }
-            _ => Ok(()),
-        }
+        Ok(())
     }
 
     /// Ids are never used again, even after an undo.
