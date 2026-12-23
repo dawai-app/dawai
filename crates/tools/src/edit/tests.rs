@@ -367,7 +367,7 @@ fn a_long_list_of_changes_can_be_got_past_in_the_end() {
 #[test]
 fn a_refusal_says_what_to_do_instead() {
     let mut desk = desk();
-    let there_is = "An edit can set, write notes, connect, disconnect, and add or remove a track, a node, a macro or a clip. Nothing was changed.";
+    let there_is = "An edit can set, write notes, draw a curve, connect, disconnect, and add or remove a track, a node, a macro or a clip. Nothing was changed.";
     for (step, says) in [
         (json!({"add": "sample", "name": "Lead"}), format!("dawai can't add a sample yet. {there_is}")),
         (json!({"remove": "section@5"}), format!("dawai can't remove a section yet. {there_is}")),
