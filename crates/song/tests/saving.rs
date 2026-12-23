@@ -425,8 +425,9 @@ fn a_full_disk_leaves_what_was_there() {
 fn a_nearly_full_disk_still_takes_edits() {
     let (_, disk) = closed(5);
     let (mut song, mut steps, _) = open(disk).unwrap();
+    let more = steps.disk().file("song.jsonl").len() - 1;
     let used = steps.disk().used();
-    steps.disk().room = Some(used + 1_500);
+    steps.disk().room = Some(used + more);
     for name in ["One", "Two", "Three", "Four"] {
         let change = rename(&mut song, name);
         steps.add(&song).unwrap();

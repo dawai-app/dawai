@@ -54,10 +54,14 @@ pub(super) fn read(disk: &mut impl Disk, nodes: Arc<Nodes>) -> Result<Read, Stri
         [first, .., last] => first.at.start..last.at.end,
         [only] => only.at.clone(),
     };
-    let mend = (!whole).then(|| {
+    // Whoever wrote what came after the song may have been stopped, or failed, before that was on disk. It can be read,
+    // and the system can even say that it's synced, and it's still gone after a power cut. So it's written again.
+    let sure = whole && keep.is_empty() || changes_end(&history.lines[keep.clone()]) == Some(last);
+    let mend = (!(whole && sure)).then(|| {
         let mut new = history_starts(fits.after);
         new.extend(&file.as_deref().unwrap_or_default()[lines.clone()]);
-        Mend { old: file, new }
+        let old = file.filter(|_| !whole);
+        Mend { old, new, whole }
     });
     let changes: Vec<Change> = {
         let kept = history.lines.into_iter().skip(keep.start).take(keep.len());
@@ -76,6 +80,12 @@ pub(super) fn read(disk: &mut impl Disk, nodes: Arc<Nodes>) -> Result<Read, Stri
         start,
         notes,
     })
+}
+
+/// The last change in these lines.
+fn changes_end(lines: &[WrittenLine]) -> Option<u64> {
+    let (_, change) = lines.last()?.read.as_ref().ok()?;
+    Some(change.number)
 }
 
 const LAST: Numbers = Numbers {

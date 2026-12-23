@@ -10,7 +10,7 @@ use super::text::{put_change, put_record};
 use super::{HISTORY, NUMBERS, SONG, VERSION};
 use crate::aside::Numbers;
 use crate::{Change, Records};
-use std::io::{self, Write};
+use std::io::{self, ErrorKind, Write};
 use std::sync::Arc;
 
 /// What the files hold as they were found or made.
@@ -26,12 +26,14 @@ pub(super) struct Start {
     pub mend: Option<Mend>,
 }
 
-/// A history that isn't right, or not all of it.
+/// A history that isn't right, or that may not all be on disk.
 pub(super) struct Mend {
     /// What was there, to be kept beside the new one. Nothing, if there was no file.
     pub old: Option<Vec<u8>>,
     /// All of the new one.
     pub new: Vec<u8>,
+    /// It has everything the old one had.
+    pub whole: bool,
 }
 
 /// Has a copy of the song of its own, so whoever edits never has to wait for it.
@@ -118,8 +120,16 @@ impl<D: Disk> Writer<D> {
         if let Some(old) = &mend.old {
             keep_beside(&mut self.disk, old)?;
         }
-        swap_in(&mut self.disk, HISTORY, &mend.new)?;
-        self.now.history = mend.new.len() as u64;
+        match swap_in(&mut self.disk, HISTORY, &mend.new) {
+            // There's no room for it twice. What's there is most likely fine, and more can still be added to it.
+            Err(e) if mend.whole && e.kind() == ErrorKind::StorageFull => {
+                self.disk.sync(HISTORY)?;
+            }
+            done => {
+                done?;
+                self.now.history = mend.new.len() as u64;
+            }
+        }
         self.now.mend = None;
         self.synced = true;
         Ok(())
