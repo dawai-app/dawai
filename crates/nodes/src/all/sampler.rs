@@ -24,14 +24,15 @@ node! {
 struct Playing {
     /// Which entry of the list.
     entry: u32,
-    /// How far into the recording, in its own samples.
+    /// Where in the recording it began, and where it is now, in the recording's own samples. With a loop, it may be a
+    /// little past the loop's end.
+    began: f64,
     at: f64,
-    /// It has been round the recording's loop.
-    looped: bool,
 }
 
 pub struct State<const V: usize> {
     rate: f32,
+    reader: Reader,
     voices: [Option<Playing>; V],
 }
 
@@ -41,6 +42,7 @@ impl<const V: usize> Node<V> for State<V> {
     fn new(rate: SampleRate) -> Self {
         State {
             rate: rate.0,
+            reader: Reader::new(),
             voices: [None; V],
         }
     }
@@ -57,10 +59,12 @@ impl<const V: usize> Node<V> for State<V> {
                 let entry = (set.samples.iter()).find(|e| e.lowest <= key && key <= e.highest);
                 self.voices[v] = entry.and_then(|entry| {
                     let long = entry.sample?.sound.len() as f64;
+                    // On a whole sample, so that at its own speed it comes out just as it is.
+                    let began = (long * set.start.at(0).0[v] as f64 / 100.0).floor();
                     Some(Playing {
                         entry: entry.id,
-                        at: long * set.start.at(0).0[v] as f64 / 100.0,
-                        looped: false,
+                        began,
+                        at: began,
                     })
                 });
             }
@@ -92,29 +96,22 @@ impl<const V: usize> Node<V> for State<V> {
             // It keeps going round its loop, also once the note is let go, until the Notes box has faded it. Many recordings
             // loop right up to their end, and would stop at once otherwise.
             let round = audio.loops.filter(|(from, to)| from < to && *to <= end);
+            // A note may also begin after the loop, and then never gets to it.
+            let round = round.filter(|(_, to)| now.began < *to as f64);
             for i in 0..BLOCK {
+                let speed = speeds[i].0[v];
                 let [left, right] = match round {
-                    // The last two samples lead into the loop's start, and not on to what follows it.
-                    Some((from, to))
-                        if now.looped || (to as f64 - 2.0..to as f64).contains(&now.at) =>
-                    {
-                        audio.read_round(now.at, (from, to))
-                    }
-                    _ => audio.read(now.at),
+                    Some(round) => self.reader.read_round(audio, now.at, speed, round),
+                    None => self.reader.read(audio, now.at, speed),
                 };
                 io.sound[i].left.0[v] = left * levels[i].0[v];
                 io.sound[i].right.0[v] = right * levels[i].0[v];
-                let next = now.at + speeds[i].0[v] as f64;
-                now.at = match round {
-                    // Only when it gets there: a note may also begin after the loop.
-                    Some((from, to)) if now.at < to as f64 && next >= to as f64 => {
-                        now.looped = true;
-                        from as f64 + (next - to as f64) % (to - from) as f64
-                    }
-                    _ => next,
-                };
+                now.at += speed as f64;
+                if let Some(round) = round {
+                    now.at = Reader::back_round(now.at, round);
+                }
             }
-            io.finished.0[v] = now.at >= end as f64;
+            io.finished.0[v] = round.is_none() && now.at >= end as f64;
         }
     }
 
@@ -200,13 +197,22 @@ fn goes_round_its_loop_for_as_long_as_it_plays() {
     // At another pitch it's still one tone, in time after going round 250 times. This one is nothing but its loop, so there's
     // nothing before it to lean on.
     let all = Try::node("sampler").recording(made(100, Some((0, 100)), tone));
-    let higher = all.note(58.3, 1.0).play(1.0).sound;
     let speed = 2f64.powf(1.3 / 12.0) / 100.0;
-    for (i, x) in higher.iter().enumerate() {
-        let wants = (i as f64 * speed * TAU as f64).sin() as f32;
-        // A step where it goes round would show from the start. Later on, a hair of pitch adds up.
-        let near = if i < 1000 { 1e-3 } else { 0.02 };
-        assert!((x - wants).abs() < near, "at {i} it's {x}, not {wants}");
+    for (which, higher) in [("only a loop", all), ("with a tail", sampler.clone())] {
+        let heard = higher.note(58.3, 1.0).play(1.0);
+        // Also when the recording ends where its loop does, it never stops by itself.
+        assert_eq!(heard.finished, None, "{which}");
+        let higher = heard.sound;
+        // It begins out of silence, which takes 12 samples to settle.
+        for (i, x) in higher.iter().enumerate().skip(12) {
+            let wants = (i as f64 * speed * TAU as f64).sin() as f32;
+            // A step where it goes round would show from the first time on. Later, a hair of pitch adds up.
+            let near = if i < 1500 { 1e-3 } else { 0.02 };
+            assert!(
+                (x - wants).abs() < near,
+                "{which}: at {i} it's {x}, not {wants}"
+            );
+        }
     }
     // A note that begins after the loop never goes back to it.
     let after = sampler.set("start", 90.0).play(1.0);
@@ -222,11 +228,53 @@ fn a_note_is_silent_when_its_recording_is_still_loading() {
 
 #[test]
 fn start_is_how_far_in_a_note_begins() {
-    let sampler = Try::node("sampler").recording(made(1000, None, |i| i as f32 / 1000.0));
-    assert_eq!(
-        sampler.set("start", 25.0).play(0.5).sound[..2],
-        [0.25, 0.251]
-    );
+    // A quarter of 1,001 samples isn't a whole number. It begins on one all the same, so they come out just as they are.
+    for long in [1000, 1001] {
+        let sampler = Try::node("sampler").recording(made(long, None, |i| i as f32 / 1000.0));
+        assert_eq!(
+            sampler.set("start", 25.0).play(0.5).sound[..2],
+            [0.25, 0.251]
+        );
+    }
+}
+
+#[test]
+fn what_is_too_high_to_play_is_taken_out() {
+    // An octave up, 15,000 Hz would be 30,000, and would come back as a wrong note as loud as itself.
+    let tone = |i: usize| (i as f32 * 0.3125 * TAU).sin();
+    // The short loop is always read as a loop, and holds five whole cycles.
+    for loops in [None, Some((32, 48))] {
+        let sampler = Try::node("sampler").recording(made(20_000, loops, tone));
+        let heard = sampler.set("tune", 12.0).play(0.3);
+        assert!(heard.loud(0.01, 0.3) < 0.05, "{loops:?}");
+    }
+}
+
+#[test]
+fn a_loop_of_any_length_is_the_same_as_having_it_written_out() {
+    // Before the loop, in it and after it are all quite different, so anything read from the wrong side shows.
+    let random = |i: usize| (i as f32 * 12.9898).sin() * 0.9;
+    for long in [1, 2, 5, 11, 12, 13, 23, 24, 25, 60] {
+        let (from, to) = (50, 50 + long);
+        let looped = made(150, Some((from, to)), random);
+        let written = made(9_000, None, move |i| {
+            random(if i < to { i } else { from + (i - from) % long })
+        });
+        for tune in [0.0, -7.3, 4.1, 26.0] {
+            let [looped, written] = [&looped, &written].map(|audio| {
+                let sampler = Try::node("sampler").recording(audio.clone());
+                sampler.set("tune", tune).play(0.07).sound
+            });
+            for (i, (x, wants)) in looped.iter().zip(&written).enumerate() {
+                // At its own speed it's the same to the last digit.
+                let near = if tune == 0.0 { 0.0 } else { 1e-3 };
+                assert!(
+                    (x - wants).abs() <= near,
+                    "a loop of {long}, tuned by {tune}: at {i} it's {x}, not {wants}"
+                );
+            }
+        }
+    }
 }
 
 #[test]
