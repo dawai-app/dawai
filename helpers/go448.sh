@@ -22,7 +22,7 @@ assert s.count(a)==1; open(f,'w').write(s.replace(a,a+'\n    if reading.song.ite
 P
   step panic-look checks/deep/look-random-songs; step panic-agents checks/deep/agents-random-songs; git checkout -q crates/tools/src/look/outline.rs
   grep -h "this song" $O/panic-look.txt | tail -1; grep -h "this song" $O/panic-agents.txt | tail -1;;
-faults) step mine python3 /work/faults/undo.py; step theirs95 python3 /work/trial/trial-edit-undo/plant.py /work/dawai; step look37 python3 /work/faults448/look37.py; step plant93 python3 /work/faults448/plant93.py /work/dawai;;
+faults) step mine python3 /work/faults/undo.py; step theirs95 python3 /work/faults448/plant95.py /work/dawai; step look37 python3 /work/faults448/look37.py; step plant93 python3 /work/faults448/plant93.py /work/dawai;;
 timing) cat /work/timing.rs >>crates/tools/src/edit/tests.rs; step timing cargo test --locked --release -p tools --lib -- --ignored --exact edit::tests::zz_how_long_the_longest_edits_take --nocapture; git checkout -q crates/tools/src/edit/tests.rs;;
 esac
 clean; echo "ended $1 at $(date +%T)" >>$S; tail -20 $S
