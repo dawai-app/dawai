@@ -42,6 +42,8 @@ pub struct Try {
     note: Option<(f32, f64)>,
     /// Which pitch the note slides from.
     glides_from: Option<f32>,
+    /// How many beats of the note have gone by when it begins to sound.
+    partway: f64,
     others: Option<f64>,
     /// For how many beats its voice played another note first.
     reused: Option<f64>,
@@ -67,6 +69,8 @@ pub struct Heard {
     pub all_shown: Vec<[f32; SHOWS]>,
     /// The first sample of the block in which it said it had nothing left to play.
     pub finished: Option<usize>,
+    /// Whether it said in every block that it will finish by itself, or had finished.
+    pub will_finish: bool,
     /// The beat it started from, and how many beats a sample lasts.
     from: f64,
     each: f64,
@@ -157,6 +161,7 @@ impl Try {
             trigger: None,
             note: def.takes(Input::Notes).then_some((57.0, f64::MAX)),
             glides_from: None,
+            partway: 0.0,
             others: None,
             reused: None,
             alone: false,
@@ -355,6 +360,14 @@ impl Try {
     pub fn glides_from(&self, pitch: f32) -> Self {
         Try {
             glides_from: Some(pitch),
+            ..self.clone()
+        }
+    }
+
+    /// The song starts this many beats into the note, and plays the rest of it.
+    pub fn partway(&self, beats: f64) -> Self {
+        Try {
+            partway: beats,
             ..self.clone()
         }
     }

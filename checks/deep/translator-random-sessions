@@ -1,0 +1,4 @@
+#!/bin/sh
+# Many more random songs put into plans and played than the quick level has. A failure prints the seed to run it again
+# with.
+TRANSLATOR_SESSIONS=${TRANSLATOR_SESSIONS:-20000} exec cargo test --quiet --locked --release -p translator --test sessions

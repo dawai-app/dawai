@@ -98,6 +98,12 @@ impl<const V: usize> Node<V> for State<V> {
             let round = audio.loops.filter(|(from, to)| from < to && *to <= end);
             // A note may also begin after the loop, and then never gets to it.
             let round = round.filter(|(_, to)| now.began < *to as f64);
+            if io.started.0[v] && io.note.since[v] > 0.0 {
+                // It begins partway through its note, so it's that far into the recording, at the speed it has now. A glide
+                // before this can't be known.
+                let gone = io.note.since[v] * self.rate as f64 * speeds[0].0[v] as f64;
+                now.at = (now.began + gone).round();
+            }
             for i in 0..BLOCK {
                 let speed = speeds[i].0[v];
                 let [left, right] = match round {
@@ -112,6 +118,7 @@ impl<const V: usize> Node<V> for State<V> {
                 }
             }
             io.finished.0[v] = round.is_none() && now.at >= end as f64;
+            io.will_finish.0[v] = round.is_none();
         }
     }
 
@@ -180,6 +187,7 @@ fn a_slice_plays_exactly_as_it_is_and_nothing_after_it() {
     let after = heard.sound[1000..].iter().chain(&heard.right[1000..]);
     assert!(after.copied().all(|x| x == 0.0));
     assert_eq!(heard.finished, Some(992)); // the block its last sample is in
+    assert!(heard.will_finish);
 }
 
 #[test]
@@ -191,6 +199,7 @@ fn goes_round_its_loop_for_as_long_as_it_plays() {
     });
     let sampler = Try::node("sampler").recording(looped);
     let heard = sampler.note(57.0, 1.0).play(2.0);
+    assert!(!heard.will_finish);
     // Let go halfway: one tone all through, with nothing of the tail and no step where it goes round.
     assert!((0..48_000).all(|i| (heard.sound[i] - tone(i % 100)).abs() < 1e-4));
     assert_eq!(heard.finished, None);
@@ -217,6 +226,7 @@ fn goes_round_its_loop_for_as_long_as_it_plays() {
     // A note that begins after the loop never goes back to it.
     let after = sampler.set("start", 90.0).play(1.0);
     assert!(after.sound[..139].iter().all(|x| *x == 0.25) && after.finished == Some(128));
+    assert!(after.will_finish);
     // Nor does one that begins just where the loop ends: here halfway through, at sample 50.
     let ends = made(100, Some((20, 50)), |i| if i < 50 { 0.9 } else { 0.25 });
     let after = Try::node("sampler").recording(ends).set("start", 50.0);
@@ -289,4 +299,45 @@ fn a_loop_shorter_than_one_step_is_still_gone_round() {
     let heard = sampler.set("tune", 48.0).play(1.0);
     assert!(heard.sound[4..].iter().all(|x| *x == 0.5));
     assert_eq!(heard.finished, None);
+}
+
+#[test]
+fn partway_through_a_note_it_is_that_far_into_the_recording() {
+    // Slow enough that a sample too far or too few is hardly seen, and never the same twice.
+    let part = |i: usize| (i as f32 * 0.001).sin() * 0.5 + i as f32 / 100_000.0;
+    let sampler = Try::node("sampler").note(60.0, 50.0);
+    for (loops, start) in [(None, 0.0), (None, 20.0), (Some((9_000, 21_000)), 0.0)] {
+        let sampler = sampler
+            .recording(made(40_000, loops, part))
+            .set("start", start);
+        for tune in [-3.0, 0.0, 7.0] {
+            let sampler = sampler.set("tune", tune);
+            let whole = sampler.play(4.0);
+            for beats in [0.013, 0.5, 1.9, 3.1] {
+                let rest = sampler.partway(beats).play(0.5);
+                let from = (beats * 24_000.0) as usize;
+                // It comes in at once, which takes a few samples to settle at another speed. Where it goes round its loop
+                // the two may do so a sample apart.
+                let far =
+                    (12..10_000).filter(|i| (rest.sound[*i] - whole.sound[from + i]).abs() > 3e-3);
+                let far = far.count();
+                assert!(
+                    far < 40,
+                    "{loops:?}, {start}, {tune}, {beats} beats in: {far} are wrong"
+                );
+            }
+        }
+    }
+    // On a whole sample, so at its own speed it's still just as it is. The others in its eight begin at their start.
+    let own = sampler.recording(made(40_000, None, part)).note(57.0, 50.0);
+    for sampler in [own.clone(), own.others_start(0.0)] {
+        let rest = sampler.partway(0.013_02).play(0.1).sound;
+        assert!((0..2_000).all(|i| rest[i] == part(312 + i)));
+    }
+    // Past the end there's nothing left to play.
+    let after = sampler
+        .recording(made(1_000, None, part))
+        .partway(1.0)
+        .play(0.5);
+    assert!(after.sound.iter().all(|x| *x == 0.0) && after.finished == Some(0));
 }

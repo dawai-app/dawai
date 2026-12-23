@@ -330,6 +330,53 @@ test("Song: zoom where the pointer is, scroll, and it's all still there after a 
   assert.deepEqual(faults, []);
 });
 
+test("Song: the way back to the playhead, and a double click that never reaches what's behind it", async () => {
+  const { page, faults } = await open("view=Song"), ruler = page.getByRole("slider", { name: "Place in the song" }), back = page.getByRole("button", { name: /^Follow the playhead, bar \d+$/ }), whole = page.getByRole("button", { name: "Whole song" });
+  const has = (e: Locator) => e.evaluate((e) => e === document.activeElement), place = () => page.locator(".position").textContent(), twice = async (e: Locator) => { const b = (await e.boundingBox())!; await page.mouse.dblclick(b.x + b.width / 2, b.y + b.height / 2); await settled(page); };
+  const grid = page.locator(".corner-tools").getByRole("button", { name: /^Grid/ }), at = await grid.boundingBox(), was = await place(), box = (await ruler.boundingBox())!;
+  const wheel = async (by: number) => { await page.mouse.move(box.x + 300, box.y + 10); await page.mouse.wheel(by, 0); await settled(page); };
+  for (let i = 0; i < 4; i++) await page.keyboard.press("+");
+  await whole.waitFor();
+  assert.deepEqual(await grid.boundingBox(), at, "the Grid never moves");
+  assert.equal(await back.count(), 0);
+  await wheel(3000);
+  assert.ok((await back.boundingBox())!.x < box.x + 10, "it went to the left");
+  assert.deepEqual(await problems(page), []);
+  await twice(back);
+  assert.deepEqual([await back.count(), await place(), await has(ruler)], [0, was, true], "the music stays where it was");
+  // By keyboard, and at the other side.
+  await wheel(-3000);
+  const b = (await back.boundingBox())!;
+  assert.ok(b.x + b.width > box.x + box.width - 10, "it went to the right");
+  await ruler.focus();
+  await page.keyboard.press("Tab");
+  assert.equal(await has(back), true);
+  await page.keyboard.press("Enter");
+  await back.waitFor({ state: "detached" });
+  assert.equal(await has(ruler), true);
+  // It follows again.
+  await page.evaluate(() => (window as unknown as { seek: (beat: number) => void }).seek(200));
+  await settled(page);
+  assert.equal(await back.count(), 0);
+  await grid.focus();
+  await page.keyboard.press("Tab");
+  assert.equal(await has(whole), true);
+  await page.keyboard.press("Enter");
+  await whole.waitFor({ state: "detached" });
+  assert.equal(await has(grid), true, "the keyboard goes to the Grid, also when it came from there");
+  await ruler.focus();
+  await page.keyboard.press("+");
+  await whole.waitFor();
+  await twice(whole);
+  assert.deepEqual([await whole.count(), await page.locator(":popover-open").count(), await place()], [0, 0, "51.1"]);
+  // What's wrong with a clip, in full.
+  await page.evaluate(() => (window as unknown as { agent: (f: (s: Song) => Partial<Song>) => void }).agent((s) => ({ tracks: s.tracks.map((t) => ({ ...t, placed: t.placed.map((p) => ({ ...p, clip: { ...p.clip, problem: "Sample missing" } })) })) })));
+  const lane = page.locator("section[aria-label=Kick] .timeline"), l = (await lane.boundingBox())!;
+  await page.mouse.move(l.x + l.width * 0.25, l.y + 20);
+  assert.equal(await lane.getAttribute("title"), "Four floor: Sample missing");
+  assert.deepEqual(faults, []);
+});
+
 test("the editor: the Grid button's name stays still when another clip is shown", async () => {
   const { page, faults } = await open("view=Clips"), editor = page.locator(".editor"), clip = (name: string) => page.locator(".tile", { hasText: name });
   // Every change of what the button says, also one that's gone again before it's drawn.

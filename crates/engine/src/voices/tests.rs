@@ -1,5 +1,5 @@
 use super::*;
-use crate::plan::{Note, NoteId};
+use crate::plan::Note;
 use time::Ticks;
 
 const RULES: Rules = Rules {
@@ -7,12 +7,14 @@ const RULES: Rules = Rules {
     lowest: 0.0,
     highest: 127.0,
     velocity: 1.0,
+    play: Play::Poly,
+    glide: 0.0,
+    to_the_end: false,
 };
 
 fn note(key: u8, sample: usize, ends: i64) -> Event {
     Event::Begins(Begins {
         note: Note {
-            id: NoteId(key as u64),
             at: Ticks(0),
             long: Ticks(1),
             key,
@@ -20,7 +22,9 @@ fn note(key: u8, sample: usize, ends: i64) -> Event {
         },
         sample,
         ends,
+        written: Ticks(0),
         gone: 0.0,
+        since: 0.0,
         seed: 0,
     })
 }
@@ -144,6 +148,22 @@ fn in_a_late_box_one_is_only_silent_once_its_sound_has_left() {
 }
 
 #[test]
+fn a_voice_knows_which_note_it_plays() {
+    let mut voices = Voices::new(2, 240);
+    let Event::Begins(begins) = note(64, 3, 9_000) else {
+        unreachable!()
+    };
+    let written = Ticks(-70);
+    voices.take(
+        Event::Begins(Begins { written, ..begins }),
+        &RULES,
+        (0.0, 0.0),
+    );
+    let voice = &voices.all[voices.newest().unwrap()];
+    assert_eq!((voice.key, voice.written), (64.0, written));
+}
+
+#[test]
 fn fewer_voices_take_more_away_at_the_next_note() {
     let mut voices = Voices::new(8, 240);
     let eight = Rules { voices: 8, ..RULES };
@@ -162,6 +182,7 @@ fn only_notes_in_the_range_play_and_velocity_is_squared() {
         highest: 61.0,
         velocity: 0.5,
         voices: 8,
+        ..RULES
     };
     let mut voices = Voices::new(8, 240);
     for key in [59, 60, 61, 62] {
@@ -176,8 +197,8 @@ fn only_notes_in_the_range_play_and_velocity_is_squared() {
     let voice = voices.all[voices.newest().unwrap()];
     let square = (64.0f32 / 127.0).powi(2);
     assert_eq!(voice.velocity, 64.0 / 127.0);
-    assert!((voice.loud - (0.5 + 0.5 * square)).abs() < 1e-6);
-    assert_eq!(voices.all[0].loud, 1.0);
+    assert!((voice.loud.to - (0.5 + 0.5 * square)).abs() < 1e-6);
+    assert_eq!(voices.all[0].loud.to, 1.0);
 }
 
 #[test]
