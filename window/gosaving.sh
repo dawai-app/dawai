@@ -5,5 +5,5 @@ quick) (cd app; npx tsc --noEmit -p . | c; node --test --test-reporter=spec 'loo
 screen) (cd app; node --test --test-concurrency=1 --test-reporter=spec 'gallery/*.test.ts' 2>&1 | grep -E "$F" | c);;
 slow) bash /work/shots/slowrun.sh 4 "saving|saved|Cmd S|start|button closes" gallery/connect.test.ts gallery/pretend.test.ts;;
 pictures) (cd app; node /work/shots/savingshots.ts 2>&1 | c);;
-faults) (cd /work/shots; python3 faultssave.py u; python3 faultssave.py b 1 25 26);;
+faults) (cd /work/shots; python3 faultssave.py u; python3 faultssave.py b 0 1 3 10 11 25 26);;
 esac; done; echo "== done $(date +%T)"
