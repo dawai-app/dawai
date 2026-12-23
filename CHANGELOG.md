@@ -4,6 +4,8 @@ What's new in dawai, newest first.
 
 ## 2026-12-23
 
+- The sampler and limiter sound parts are in place, and nobody has listened to them yet. ([#270](https://github.com/dawai-app/dawai/pull/270))
+- For building dawai: the first check in a new copy has more time before it counts as too slow. ([#271](https://github.com/dawai-app/dawai/pull/271))
 - In the patch, you can connect two boxes by dragging from one box's edge to the other, and it says why when a connection is not allowed. ([#259](https://github.com/dawai-app/dawai/pull/259))
 - For building dawai: the look check does about a third less work, and the full check shows how much processor time each step uses. ([#266](https://github.com/dawai-app/dawai/pull/266))
 - The Song and Clips views draw smoothly even for a full-size song, with 30 tracks, 300 bars and 50,000 notes. ([#261](https://github.com/dawai-app/dawai/pull/261))
