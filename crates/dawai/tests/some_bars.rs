@@ -63,7 +63,12 @@ fn is_silent(sound: &[[f32; 2]]) -> bool {
 
 #[test]
 fn bars_from_the_middle_are_cut_out_of_the_whole_song() {
-    let open = open();
+    let mut open = open();
+    // Two bars long, so it goes on through the start of what's heard.
+    let clip = open.stage().song().records().of(Kind::Clip).last();
+    let later = Step::set(clip.unwrap().0, "at", Ticks(2 * BAR));
+    let by = By::new(&Who::new("p1"), 0, 1);
+    open.edit(vec![later], Ask::person(by)).unwrap();
     let heard = all(open.to_hear(bars(4, 4, &[], false)));
     let whole = whole(&open);
     let (from, to) = (sample(&open, 4), sample(&open, 5));

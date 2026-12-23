@@ -166,7 +166,7 @@ fn asked_for_nothing_it_gives_nothing_and_goes_on_from_there() {
     let whole = hear(plan.clone(), START, 1_000);
     let mut render = Render::new(ready(plan), START, &[], &[]).unwrap();
     render.skip(100);
-    assert_eq!(render.next(0), [vec![]]);
+    assert_eq!(render.next(0), [Vec::<[f32; 2]>::new()]);
     assert!(render.next(900)[0] == whole[100..612]);
 }
 

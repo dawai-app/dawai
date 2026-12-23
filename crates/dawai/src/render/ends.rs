@@ -83,12 +83,13 @@ mod tests {
         most: usize,
         sound: impl Fn(usize) -> [f32; N],
     ) -> (Vec<Vec<[f32; 2]>>, bool) {
+        let sound = &sound;
         let mut ends = Ends::once_quiet(CLIPS);
         let mut all = vec![vec![]; N];
         let mut done = 0;
         while done < ends.at() {
             let now = most.min(ends.at() - done);
-            let piece = |place: usize| (done..done + now).map(|at| [0.0, sound(at)[place]]);
+            let piece = |place: usize| (done..done + now).map(move |at| [0.0, sound(at)[place]]);
             let mut pieces: Vec<Vec<_>> = (0..N).map(|place| piece(place).collect()).collect();
             ends.hears(done, &mut pieces);
             for (all, piece) in all.iter_mut().zip(pieces) {

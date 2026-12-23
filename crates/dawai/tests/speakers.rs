@@ -67,7 +67,7 @@ fn silent(sound: &[[f32; 2]]) -> bool {
 /// The whole test song. It takes a while, so it's done before a device is opened: that would count as stopped meanwhile.
 fn rendered() -> Vec<[f32; 2]> {
     let mut sound = vec![];
-    let mut open = OpenSong::new(test_song(1).unwrap(), Moves::Nothing);
+    let open = OpenSong::new(test_song(1).unwrap(), Moves::Nothing);
     let render = open.to_render();
     render.run(|piece| sound.extend_from_slice(piece)).unwrap();
     sound
