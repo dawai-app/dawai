@@ -16,7 +16,7 @@ function Fills({ track, line, at }: { track: Track } & Along) {
   const paint = trackPaint(track.colour);
   return (
     <div className="lane fills">
-      <Drawing label={`Stutter fills: ${track.fills.length || "none"}`} draw={(c, w, h) => {
+      <Drawing label={`Stutter fills: ${track.fills.length || "none"}`} moves={() => [at(), ...line.moves()]} draw={(c, w, h) => {
         const { beat } = line, row = h / 4, now = at();
         c.fillStyle = colours.ink;
         for (let r = 0; r < 4; r += 2) {

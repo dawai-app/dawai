@@ -219,7 +219,7 @@ fn a_line_right_after_a_step_is_not_late() {
     let Set::Curve(held) = curve(&points, Then::Hold) else {
         unreachable!()
     };
-    line.points.splice(0..0, held.points);
+    line.points = held.points.iter().chain(&*line.points).copied().collect();
     let probe = w.node("test_semitones", &[("x", Set::Curve(line))]);
     let heard = set(w, probe, 48_000);
     for (i, x) in heard.iter().enumerate().skip(24_000 + 240 + 32) {

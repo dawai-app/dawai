@@ -21,7 +21,7 @@ Each is a crate in `crates/`. A check fails if one uses something that isn't in 
 | `stage` | Who is here, when changes land, private tries, performing, hearing | song, translator, measure, sound-files, players, note-tools, time |
 | `tools` | The seven tools: text in, text out | stage, song, time |
 | `link` | The window's connection | stage, song, time |
-| `mac` | The Mac's sound device | engine |
+| `mac` | The Mac's sound device | engine, kit, time |
 | `dawai` | The program, which joins them up | anything |
 
 - **Only `translator` knows both the song and the engine.** `song` learns which nodes exist through a list the translator hands it.
@@ -39,7 +39,9 @@ Each is a crate in `crates/`. A check fails if one uses something that isn't in 
 - Both what was asked and the moment it works out to are kept. The moment is worked out again after a jump, when playback starts, and when tempo or a signature changes, and whoever asked is told.
 - `bar 33` means the first time the song is at or past bar 33. The others keep their number of bars to go.
 - Asking for a bar that has already gone by is refused, and the reply offers the next one.
-- An edit that touches nothing sounding, or is made while playback is paused, lands at once.
+- An edit that touches nothing sounding, or is made while playback is paused, lands at once. **"Nothing sounding" means nothing it touches is heard between now and its moment,** as things stand when it's asked for: names, colours, orders, and clips that don't play before then, with their notes and curves. If one part of an edit can be heard, all of it waits. So does what isn't certain: nodes, cables, tempo, the arrangement's curves, and a clip that a waiting cue is about.
+- **After a jump,** `beat` is the next beat. `bar` and `4 bars` keep the number of bar lines still to go, and landing right on a line counts as the first. `loop` is that clip's next loop end if it still plays there, and otherwise keeps its bar lines to go.
+- **While the song goes round a stretch that never reaches it,** `bar 33` has no moment, and the list says so. If there's no bar line in the stretch at all, going back counts as one.
 - **Cues while paused:** a person's launch starts the music, from a bar line. An agent's launch, and any ramp, waits for Play. Stopping, giving back and moving the position happen at once.
 - **Launching a clip whose recordings are still loading** waits for them, and says so. In a row, only that track waits.
 
@@ -55,8 +57,16 @@ Each is a crate in `crates/`. A check fails if one uses something that isn't in 
 4. What's due lands one change at a time where it can. **What's left lands together, checked once at the end.** Two changes can each need the other gone first, and would otherwise wait for ever.
 5. If that still isn't valid, they need something that isn't due yet, so they wait for it. The list says for what. For example, adding B→A waits if removing A→B hasn't landed.
 6. A change that uses a new sample waits until it's loaded, and says so. This one can hold up a person too: there's nothing to hear yet.
+   - **Loaded late:** an agent's change then lands on the next line of the kind it asked for, never partway through a bar. `now` means once it's loaded, and a bar that has gone by becomes the next bar. A person's lands once it's loaded. Whoever asked is told the new moment.
+   - A person's change that needs an agent's, whose sample isn't loaded, waits too if nothing else makes room. The list names the sample.
+   - What else makes room is looked for among everything that's waiting, but only so many ways (100), as trying all of them could take for ever. In a rare tangle a person's change then waits for its sample, as the list says, although a few others could have let it land.
+
+**Undo can bring an agent's change forward too.** An agent's value for a knob is waiting, a person turns the same knob, and then undoes that. Undo gives back what the song had, which is the agent's value, so it's heard before its moment. Both are told, with the number of the agent's change.
 
 **Cancelling a waiting edit is undoing it,** recorded as done by whoever cancelled. It takes back that one edit, even if it's in a group, so nothing already heard changes. If a later waiting edit needs it, cancelling is refused, and says which. Cancelling a cue just removes it.
+
+- The edit and its undo both leave the queue, and neither ever lands. So the copy that's sounding is still the right one for later changes: remove a note, cancel that, and the note can be moved.
+- If the same thing was changed again in between, and that was undone, the two land together at the edit's own moment instead.
 
 **Launching a clip that a waiting change is still making** brings that whole change forward to the launch.
 
@@ -136,7 +146,7 @@ One numbered stream of edits, performing and landings, which the window, `look` 
 - It gives each track's peak and energy at its `out`, with the time in the sound they belong to, about 60 times a second. The window draws meters from them, and any can be dropped.
 - **At the end of the song** it plays on in silence until someone stops it, so launched clips and later edits carry on. An export ends with the last timeline clip, and what's still ringing.
 - A note that's sounding ends when an edit removes it, moves it, or shortens it to before now, with its box's ordinary release.
-- Notes end at the end of their clip or loop. Starting partway through a held note plays the rest of it. On stop or a jump, notes are let go and echoes ring out.
+- Notes end at the end of their clip or loop. Starting partway through a held note plays the rest of it. On stop or a jump, notes are let go and echoes ring out. Once stopped, the song stands still and the engine goes on running, so whatever still rings is heard.
 - **There's one offline render,** through the same code. It takes the song or a try, what plays, where to listen (many places in one pass), the sample rate, a run-in and what to do with the tail. It hands sound over in pieces, gives the notes each track played, reports progress and can be cancelled. Export, stems, `hear` and "turn into a sample" all use it.
 - A source that's switched off is silent. An effect that's switched off lets the sound through.
 - **Recordings are held in memory,** up to a quarter of the Mac's. One that won't fit is refused, and the message says how much is used. The processor only gets a warning: nothing is refused for it.
@@ -146,8 +156,19 @@ One numbered stream of edits, performing and landings, which the window, `look` 
 ## Built so it can be tested
 
 - The program runs with no window and no sound device, on a clock a test can step as fast as it likes.
-- The data folder and ports are given at launch. Port 0 means any free one. It refuses `~/.dawai`, 8787 and 4173.
+- The data folder and ports are given at launch, and none has a built-in value: `dawai --data <folder> --agents-port 0 --window-port 0`. Port 0 means any free one. It refuses `~/.dawai`, `dawai-safe-copies`, 8787 and 4173, and any port that's taken.
+- **There are two ports,** one for agents and one for the window, each with a secret of its own. The `dawai` crate opens both and hands them on. Secrets never go on the command line, where any program can read them.
+- **One dawai uses a folder at a time.** It holds the system's lock on `running.json` in that folder, which the system lets go of even after a crash. When it's ready, it puts one line in that file and on standard output: `{"ready":true,"agents_port":40123,"window_port":40124}`. The file is how a window that's opened again finds the dawai that's still playing. It's only true while the lock is held, and only this user can read it.
+- **It stops when the system asks it to,** not when whoever started it goes away, so closing the terminal it was started from doesn't stop it. Once they're gone nobody reads what it prints, and that never ends it.
+- **For tests, `--stepped` stops the song's clock,** and it only goes on when it's told to. dawai then takes one JSON request a line on standard input, after the ready line, and answers each with one line: play, pause, go on by so many samples, render to a file, what's sounding, has everything landed, how are you. There are no edits: those come from agents and the window. A line it doesn't understand changes nothing. When standard input closes it runs on. Without `--stepped` it never reads it, and with no sound device it then refuses to play.
+- **What isn't known is never 0.** Without a sound device the answer to "how are you" says that dropouts, the longest wait and memory reserved are not known. Until songs are saved, it says that too.
+- **One command makes a sound file and stops:** `dawai render --test-song 1 --to song.wav`. It opens no folder or port, and refuses a file that's there already or a place in another app's folders. It ends 2 seconds after the last clip on the timeline. `--test-song <number>` is a small built-in song for tests, a different one for each number, until songs can be opened (#326).
+- **The song has one owner:** a struct with the stage, the translator and the player, on a thread of its own. Agents, the window, the clock and tests ask it in turn. Rendering is the same as playing, sample for sample.
 - On the Mac there's a muted mode: the real sound callback runs, and silence comes out. What's measured is the sound before the mute.
+- **When the sound device or its rate changes, or it stops because the Mac slept,** dawai makes the plan again and goes on from the same place in the song. It looks ten times a second. A device that has played counts as stopped after a second. One that hasn't begun yet gets five, because Bluetooth headphones are slow, and longer each time it fails. With no device, it waits for one.
+- **A device that's just been opened gets silence first,** and the song waits, until it has run for a quarter of a second without a fault, or for 2 seconds at most. On the Mac, sound sometimes came late in the first half second (#318). Its first block is played during the silence and kept, so that what playing touches for the first time isn't touched on the first beat. The song then begins whole. Faults before it are counted apart. A device that can't say how it runs gets the song at once.
+- **dawai never changes the Mac's own sound settings:** not the volume, the device, or the device's rate or format. It asks for 128 samples at a time, for itself only, and takes whatever number comes.
+- **What goes to the device is never louder than the song's own level,** and never over what a device can play, whatever a node gives. It's held there before it's turned down, so a quiet setting stays quiet.
 - It counts dropouts, the longest callback against what's allowed, nodes switched off, and memory reserved on the audio thread, and these can be read while it plays.
 - A random valid edit, and a random one that must be refused, can be made from the descriptions alone.
 - Two songs can be compared exactly. "Has everything landed?" and "what's sounding now?" can be asked.
@@ -157,6 +178,7 @@ One numbered stream of edits, performing and landings, which the window, `look` 
 
 ## Not proven yet
 
+- Sound on a real Mac when headphones are pulled out, the sample rate changes, the Mac sleeps and wakes, Bluetooth headphones are slow to begin, or there's no sound device. All five were only tried with a pretend device (#99).
 - Landing with real sound: the test had no engine.
 - Whether a quarter of the Mac's memory is a good limit for recordings.
 - Fading nodes and cables in and out, and old notes finishing beside new ones.

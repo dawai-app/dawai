@@ -11,7 +11,7 @@ const NARROW = 28; // pixels: a clip narrower than this has no name
 const REPEATS = 20; // pixels: closer together than this, repeats have no mark
 
 /** What a clip on the timeline says besides its name, if anything. */
-const says = (clip: Clip) => clip.problem ?? (clip.loading ? "Loading" : undefined);
+export const says = (clip: Clip) => clip.problem ?? (clip.loading ? "Loading" : undefined);
 
 /** A track's clips on the timeline, and every drawing over them. They're kept until they change, or another one sounds. */
 export function Lane({ part, over }: { part: LanePart; over: Slots["over"] }) {
@@ -48,19 +48,27 @@ export function Lane({ part, over }: { part: LanePart; over: Slots["over"] }) {
             c.fillStyle = ink;
             if (wide > NARROW) {
               c.fillText(fit(c, p.clip.name, wide - 12), from + 7, 15);
-              if (words) c.fillText(fit(c, words, wide - 12), from + 7, 36);
+              if (words && !p.clip.problem && c.measureText(words).width <= wide - 12) c.fillText(words, from + 7, 36); // whole or not at all
             }
             if (p.clip.beats * line.beat >= REPEATS) drawRepeats(c, p, line, h);
-            if (!p.waiting) continue;
-            c.strokeStyle = paint.colour;
-            c.lineWidth = 1.5;
-            c.setLineDash([4, 3]);
-            c.strokeRect(l + 0.5, 2.5, r - l - 1, h - 5);
-            c.setLineDash([]);
+            if (p.waiting) {
+              c.strokeStyle = paint.colour;
+              c.lineWidth = 1.5;
+              c.setLineDash([4, 3]);
+              c.strokeRect(l + 0.5, 2.5, r - l - 1, h - 5);
+              c.setLineDash([]);
+            }
+            if (!p.clip.problem) continue;
+            c.save();
+            c.globalAlpha = 1; // also where the clips are faded
+            const tight = wide < 32; // no room for the space beside it
+            drawWrong(c, p.clip.problem, 22, tight ? { left: from, room: wide } : { left: from + 7, room: wide - 14 });
+            c.restore();
           }
           c.globalAlpha = 1;
           drawings.still(c, w, h);
         }}
+        moves={() => [now.beat(), ...line.moves(), ...drawings.moves()]}
         over={(c, w, h) => { drawings.moving(c, w, h); drawPlayhead(c, line.x(now.beat()), 0, h); }} />
   );
 }
@@ -100,19 +108,22 @@ function useOver(over: Slots["over"], part: LanePart) {
     else failed.add(layer);
   };
   const all = forTrack(over, part.track), [words, say] = useState("");
+  const lists = (layer: string, list: (o: (typeof all)[number]) => readonly unknown[] | undefined) => all.flatMap((o) => {
+    let found: readonly unknown[] = [];
+    run(`${o.id} ${layer}`, (who) => attempt(who, () => { found = list(o) ?? []; }));
+    return [o.id, found.length, ...found];
+  });
   return {
     words, // for a screen reader
-    when: () => all.flatMap((o) => {
-      let list: readonly unknown[] = [];
-      if (o.still) run(`${o.id} when`, (who) => attempt(who, () => { list = o.still!.when(part); }));
-      return [o.id, list.length, ...list];
-    }),
+    when: () => lists("when", (o) => o.still?.when(part)),
+    // One that failed is tried again on every frame.
+    moves: () => [...lists("moves", (o) => o.moves?.(part)), part.kept.changes, failed.size ? {} : undefined],
     still: (c: CanvasRenderingContext2D, w: number, h: number) => all.forEach((o) => o.still && run(`${o.id} still`, (who) => apart(c, who, () => o.still!.draw(c, w, h, part)))),
     moving: (c: CanvasRenderingContext2D, w: number, h: number) => {
       all.forEach((o) => o.moving && run(`${o.id} moving`, (who) => apart(c, who, () => o.moving!(c, w, h, part))));
-      const names = all.filter((o) => ["when", "still", "moving"].some((l) => failed.has(`${o.id} ${l}`))).map((o) => o.name);
+      const names = all.filter((o) => ["when", "still", "moves", "moving"].some((l) => failed.has(`${o.id} ${l}`))).map((o) => o.name);
       const words = names.length ? `${names[0]}${names.length > 1 ? ` and ${names.length - 1} more` : ""} failed` : "";
-      if (words) apart(c, failed, () => drawWrong(c, words, w - 4, h - 2));
+      if (words) apart(c, failed, () => drawWrong(c, words, h - 21, { right: w - 4 }));
       say(words);
     },
   };

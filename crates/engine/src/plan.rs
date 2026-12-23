@@ -18,6 +18,36 @@ pub struct Plan {
 #[derive(Default)]
 pub struct Track {
     pub nodes: Vec<Node>,
+    /// The notes of every node here that takes notes, and of every box. In order, and none starts before the last one
+    /// has ended.
+    pub plays: Vec<Pattern>,
+}
+
+/// Notes that go round in one stretch of the song.
+#[derive(Clone, Debug)]
+pub struct Pattern {
+    /// Where in the song it begins, and where it ends if it does. Notes still held there are let go.
+    pub from: Ticks,
+    pub to: Option<Ticks>,
+    /// How long it is before the notes come again. A note still held then is let go.
+    pub round: Ticks,
+    /// How far into that it begins.
+    pub into: Ticks,
+    /// In order of `at`. They're shared, so that a new plan needn't copy those that stay the same.
+    pub notes: Arc<[Note]>,
+}
+
+/// It's known by its track, its key and where in the song it's written to begin. Its luck comes from the last two and its
+/// box.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Note {
+    /// Counted from the start of the round. One that's past its end is never played.
+    pub at: Ticks,
+    pub long: Ticks,
+    /// From 0 to 127. 60 is C4.
+    pub key: u8,
+    /// How hard it's played, from 1 to 127.
+    pub velocity: u8,
 }
 
 /// The same node has the same id in every plan. Its random numbers come from it.
@@ -37,6 +67,9 @@ pub struct Node {
     pub set: Vec<(&'static str, Set)>,
     /// The entries of its list, if it has one.
     pub list: Vec<Entry>,
+    /// For a Notes box: the nodes it runs once for each note. Their cables are in the plan with all the others. Sound
+    /// that goes from one of them into the box itself is where a voice leaves.
+    pub holds: Vec<Node>,
 }
 
 impl Node {
@@ -48,6 +81,7 @@ impl Node {
             on: true,
             set: vec![],
             list: vec![],
+            holds: vec![],
         }
     }
 }
@@ -66,7 +100,24 @@ pub enum Set {
 pub struct Curve {
     /// In order, no two at one place, and at least one. Before the first it has the first one's value, and after the
     /// last the last one's.
-    pub points: Vec<Point>,
+    pub points: Arc<[Point]>,
+    /// Curves that go round in one stretch of the song each, and are heard there instead of `points`. In order, and none
+    /// starts before the last one has ended.
+    pub patterns: Vec<CurvePattern>,
+}
+
+/// A curve that goes round, as the notes of a [`Pattern`] do.
+#[derive(Clone, Debug)]
+pub struct CurvePattern {
+    /// Where in the song it begins, and where it ends if it does.
+    pub from: Ticks,
+    pub to: Option<Ticks>,
+    /// How long it is before the curve comes again.
+    pub round: Ticks,
+    /// How far into that it begins.
+    pub into: Ticks,
+    /// As in [`Curve`], but counted from the start of the round. A line to one that's past its end is cut off there.
+    pub points: Arc<[Point]>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

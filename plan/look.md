@@ -13,7 +13,7 @@ They hold on every screen, so a person learns them once.
 | **Shape** | who | You are a circle. Each agent gets the next shape: triangle, square, diamond. The name is always beside it |
 | **Dashes** | it hasn't happened yet | Waiting changes, queued clips, the rest of a ramp, a cable being drawn |
 
-One colour stands outside them: **red**, for recording, clipping and failure. A word always says which.
+One colour stands outside them: **red**, for recording, clipping and failure. A word always says which, or "!" where there's no room for it.
 
 ## Everything else
 
@@ -49,8 +49,11 @@ A check fails when text is hard to read or under 12 px, when something is too sm
 Made with those controls in [app/views](../app/views/window.tsx), with made-up songs until the core is there. What's where is [the owner's design](design/index.html).
 
 - **Song:** a clip launched from Clips covers its track's lane with a label saying so, and the song's own clips fade until "Back to the song".
-- **An open track** keeps every track's lane above it at the same scale, so what's edited lines up with the rest.
-- **Song is zoomed and scrolled** under its names and ruler, which stay put. "Whole song" shows while there's more to see, beside the Grid. There are always 8 empty bars after the end, and the playhead turns the page. A clip that runs past the edge has no corners there, and a small mark at its foot is where it repeats. One that's waiting to land has a dashed edge.
+- **The selected track** has a pale bar beside it, as in Sound.
+- **Something wrong on a track's lane,** such as a missing sample, is dark words on red, never faded. Where the words don't fit, "!" on red stands for them, and in a very narrow clip plain red. Pointing at the clip, or hearing it read, gives the words.
+- **An open track** keeps every track's lane above it at the same scale, so what's edited lines up with the rest. Its notes row shows one clip, in its own place: the one the track was opened at while that's in sight, then one playing from Clips, then the one in sight nearest the playhead. Otherwise it says "No clip here.", even when Clips has some.
+- **The note editor** has its keys or drum names left of the first beat, so they never cover a note. What's outside the clip is dimmed, and a line shows where it repeats. A note is cut where its loop ends, in the lanes too, as it's heard. Long drum names take two lines. Up to nine drums show whole in an open track, and with more, half a row shows there's more.
+- **Song is zoomed and scrolled** under its names and ruler, which stay put. The Grid is beside the ruler and never moves, and "Whole song" shows after it while there's more to see. While the playhead is out of view, "‹ Bar 17" or "Bar 17 ›" at the ruler's edge leads back to it. There are always 8 empty bars after the end, and the playhead turns the page. A clip that runs past the edge has no corners there, and a small mark at its foot is where it repeats. One that's waiting to land has a dashed edge.
 - **Clips:** names stay at the top, rows at the left, and stops and levels at the bottom, however far it scrolls.
 - **Sound:** cables from the selected track's macros are bright, the others faint. Pointing at a macro, or reaching it by keyboard, brings out everything it moves, also through other macros, and fades the rest. Selected is a pale bar beside the track.
 - **Bars can differ in length.** The lines, numbers and position follow the song's own bars. Every fourth bar since the last change of signature has the strongest line. The next 8 bars are drawn equally wide, whatever their length.

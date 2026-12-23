@@ -6,6 +6,8 @@ use kit::describe::find;
 use nodes as _;
 use time::*;
 
+pub mod notes;
+
 /// Fails a test that reserves memory where it may not.
 #[global_allocator]
 static MEMORY: kit::CountMemory = kit::CountMemory;
@@ -494,8 +496,15 @@ impl Write {
     }
 
     pub fn find(&mut self, id: NodeId) -> &mut plan::Node {
-        let mut nodes = self.tracks.iter_mut().flat_map(|t| &mut t.nodes);
-        nodes.find(|n| n.id == id).unwrap()
+        for node in self.tracks.iter_mut().flat_map(|t| &mut t.nodes) {
+            if node.id == id {
+                return node;
+            }
+            if let Some(inside) = node.holds.iter_mut().find(|n| n.id == id) {
+                return inside;
+            }
+        }
+        panic!("there's no node {}", id.0)
     }
 
     pub fn cable(&mut self, from: NodeId, to: NodeId, into: Goes) -> CableId {
@@ -570,6 +579,29 @@ pub fn curve(points: &[(i64, f32)], then: Then) -> Set {
     };
     Set::Curve(Curve {
         points: points.iter().map(point).collect(),
+        patterns: vec![],
+    })
+}
+
+/// At `still`, but for where these play: from where, to where if they end, how long a round is, how far into it they
+/// begin, and their points.
+pub type Around<'a> = (i64, Option<i64>, i64, i64, &'a [(i64, f32)]);
+
+pub fn around(still: f32, then: Then, patterns: &[Around]) -> Set {
+    let points = |points: &[(i64, f32)], then| match curve(points, then) {
+        Set::Curve(curve) => curve.points,
+        _ => unreachable!(),
+    };
+    let pattern = |&(from, to, round, into, all): &Around| CurvePattern {
+        from: Ticks(from),
+        to: to.map(Ticks),
+        round: Ticks(round),
+        into: Ticks(into),
+        points: points(all, then),
+    };
+    Set::Curve(Curve {
+        points: points(&[(0, still)], Then::Hold),
+        patterns: patterns.iter().map(pattern).collect(),
     })
 }
 
