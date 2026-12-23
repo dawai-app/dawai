@@ -283,3 +283,22 @@ fn the_songs_thread_wakes_by_itself_while_it_plays() {
         is_new && device.is_playing() && !silent(&ask(&device, 4_410))
     });
 }
+
+/// The device would otherwise be kept awake for as long as dawai is open.
+#[test]
+fn a_minute_after_a_pause_the_device_is_closed_and_play_opens_it_again() {
+    let (device, mut open) = open(LOUD);
+    let song = rendered(&mut open);
+    open.play_aloud().unwrap();
+    ask(&device, 5_000);
+    open.pause().unwrap();
+    for _ in 0..70 {
+        ask(&device, RATE as usize);
+    }
+    until("it's closed", || !device.is_playing());
+    open.jump(Ticks(0)).unwrap();
+    open.play_aloud().unwrap();
+    until("it's open again", || device.is_playing());
+    assert!(silent(&ask(&device, 12_000)), "until it runs evenly");
+    assert!(ask(&device, 5_000)[..] == song[..5_000]);
+}

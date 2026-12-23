@@ -35,7 +35,7 @@ pub struct OpenSong {
     /// How many samples the stage's clock has gone on. It stands still while paused.
     played: i64,
     heard: Option<Heard>,
-    /// A person pressed Play in the window, and it hasn't been paused since.
+    /// A person pressed Play in the window. It only counts while the song plays, so not after a pause.
     aloud: bool,
     /// The sound device's rate, if the engine couldn't play at it.
     cant_play: Option<u32>,
@@ -225,6 +225,7 @@ impl OpenSong {
         if let Some(why) = why {
             return Err(format!("it can't play: {why}"));
         }
+        // Whatever stopped it before, or kept it from starting, an agent's Play after that is muted.
         self.aloud = aloud || self.aloud && self.stage.is_playing();
         if let Some(PlayedBy::Device(heard)) = self.heard.as_ref().map(|heard| &heard.by)
             && self.stage.is_playing()
@@ -249,7 +250,6 @@ impl OpenSong {
             let at = heard.place();
             heard.remote.stop()?;
             self.stage.pause();
-            self.aloud = false;
             if let Moves::Speakers(speakers) = &self.moves {
                 speakers.rest();
             }

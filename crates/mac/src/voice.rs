@@ -227,7 +227,7 @@ impl Voice {
         self.now.as_ref().is_some_and(|now| now.has_begun())
     }
 
-    /// The next part of it: its own sound, and in `heard` what may be heard of it, with the end of the one before. Both are
+    /// The next part of it, if it [`plays`](Voice::plays): its own sound, and in `heard` what may be heard of it, with the end of the one before. Both are
     /// as long as each other, and `spare` at least that long.
     pub fn fill(
         &mut self,
@@ -237,12 +237,9 @@ impl Voice {
         spare: &mut [[f32; 2]],
     ) {
         heard.fill([0.0; 2]);
-        match &mut self.now {
-            Some(now) if now.rate == rate => {
-                now.fill(sound);
-                now.add(sound, heard, true);
-            }
-            _ => sound.fill([0.0; 2]),
+        if let Some(now) = &mut self.now {
+            now.fill(sound);
+            now.add(sound, heard, true);
         }
         if let Some(mut left) = self.leaves.take() {
             if left.loud > 0.0 && left.rate == rate {
