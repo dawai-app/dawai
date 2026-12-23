@@ -254,7 +254,10 @@ fn holds(points: impl Iterator<Item = (i64, f32)>) -> Set {
             then: Then::Hold,
         })
         .collect();
-    Set::Curve(Curve { points })
+    Set::Curve(Curve {
+        points,
+        patterns: vec![],
+    })
 }
 
 /// A switch that changes at each of these steps. One that's never reached keeps it still until the first.
@@ -277,6 +280,7 @@ fn line(points: &[(i64, f32)]) -> Set {
     });
     Set::Curve(Curve {
         points: points.collect(),
+        patterns: vec![],
     })
 }
 
