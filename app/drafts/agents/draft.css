@@ -21,3 +21,6 @@ html, body, #root { height: auto; overflow: visible; }
 .pop-of .list { width: 100%; }
 .pop-of .list .button { width: 100%; justify-content: start; text-align: left; background: none !important; }
 .heading .buttons { flex-wrap: nowrap; white-space: nowrap; }
+.several { width: 100%; }
+.cause { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.cause span { flex: 1; min-width: 0; }

@@ -36,6 +36,16 @@ const Log = ({ who = "Everyone", alone, fresh, empty, children }: { who?: string
   </section>
 );
 
+/** What `Refusal` needs: a line and a button for each cause. */
+const Several = () => (
+  <div className="refusal several" role="alert">
+    <p>Not undone. 6 things changed after it.</p>
+    {["Bass Cutoff, by Pico at 12:43", "Bass Drive, by you at 12:44", "Bass level, by Pico at 12:46"].map((t) => <div key={t} className="cause"><span>{t}</span><Button small label={`Show ${t}`}>Show it</Button></div>)}
+    <p className="dim">and 3 more</p>
+    <div className="buttons"><Button small kind="quiet">Close</Button></div>
+  </div>
+);
+
 const answer = <Row key="a" who={moss} what="made the bass answer the kick" when="bars 17–32" actions={undo("made the bass answer the kick")} />;
 const offbeat = <Row key="b" who={pico} what="wrote “Offbeat” for Hats" when="Clips" actions={undo("wrote “Offbeat” for Hats")} />;
 const cutoff = <Row key="c" who={you} what="changed Bass Cutoff from 900 Hz to 400 Hz" actions={undo("changed Bass Cutoff")} />;
@@ -89,7 +99,7 @@ function Board() {
 
       <h2>Connecting an agent</h2>
       <div className="states">
-        <State name="Before the first agent: the panel" says="Its button opens the same steps as the one in the top bar."><Panel><div className="steps"><p>No agent has used dawai yet.</p><span className="buttons"><Button>Connect an agent</Button></span></div><section><Heading>About to land</Heading><List label="About to land" empty="Nothing is waiting to land." /></section><section><Heading>Players running</Heading><List label="Players running" empty="No players running." /></section><Log alone empty="Changes to the song show up here, and any of them can be undone." /></Panel></State>
+        <State name="Before the first agent: the panel" says="Its button opens the same steps as the one in the top bar."><Panel><div className="steps"><p>No agent has used dawai yet.</p><span className="buttons"><Button>Connect an agent</Button></span></div><section><Heading>About to land</Heading><List label="About to land" empty="Nothing is waiting to land." /></section><section><Heading>Players</Heading><List label="Players" empty="No players running." /></section><Log alone empty="Changes to the song show up here, and any of them can be undone." /></Panel></State>
         <State name="The steps" says="From either button."><Pop><First /></Pop></State>
         <State name="Another one, from the +" says="Claude Code is set up once for every session, so the command is only for a first time."><Pop><Heading>Connect another agent</Heading><p>Start another Claude Code session and ask for something, such as “add some hats in dawai”.</p><p className="dim">Each session gets its own name. To bring one back, tell it “you’re Moss in dawai”.</p><span className="buttons"><Button small>Set up Claude Code</Button><Button small>Other apps and the key</Button></span></Pop></State>
         <State name="Copied, nobody after a minute" says="Stays until an agent arrives."><Pop><Heading>No agent yet</Heading><p>Agents show up once they use dawai. If Claude Code was already open, start it again. Then ask it to “look at my dawai song”.</p><Command /><span className="buttons"><Button small>Other apps and the key</Button></span></Pop></State>
@@ -106,9 +116,10 @@ function Board() {
         <State name="Undone and cancelled" says="Each stays where it was. A cancelled edit can be redone, a cancelled launch can’t."><Panel><Log><Row past who={moss} what="made the bass answer the kick" when="undone by you" actions={undo("made the bass answer the kick", "Redo")} /><Row past who={moss} what="swapped Bass to “Rolling”" when="cancelled by you" actions={undo("swapped Bass to “Rolling”", "Redo")} /><PastLine who={you}>cancelled Pico’s launch of “Sparse”</PastLine>{cutoff}</Log></Panel></State>
         <State name="A line opened" says="Click or Enter. What changed is worked out by dawai, not taken from the agent’s words."><Panel><Opened><Log><Row who={moss} what="made the bass answer the kick" when="bars 17–32" actions={undo("made the bass answer the kick")} details={<><p>changed 28 notes in “Answer” on Bass: 12 removed, 16 added</p><p className="dim">Today at 12:41</p><span className="buttons"><Button small>Show in the song</Button></span></>} />{offbeat}{cutoff}</Log></Opened></Panel></State>
         <State name="New lines while you’re in the list" says="Held back while the pointer or keyboard is in it, so Undo never moves under your hand. The button lets them in."><Panel><Log fresh={3}>{answer}{offbeat}{cutoff}</Log></Panel></State>
-        <State name="Not undone: changed since" says="Nothing is undone. The button goes to the later line."><Panel><Log><Row who={pico} what="changed Bass Cutoff from 400 Hz to 420 Hz" actions={undo("changed Bass Cutoff")} />{answer}<Row who={you} what="changed Bass Cutoff from 900 Hz to 400 Hz" actions={undo("changed Bass Cutoff")} refusal={{ text: "Not undone. Pico changed Bass Cutoff after this, at 12:43.", actions: [{ name: "Show Pico’s change", onPress: nothing }], onClose: nothing }} /></Log></Panel></State>
-        <State name="Not undone: several things" says="Lists three, then “and 4 more”."><Panel><Log>{answer}<Row who={moss} what="made the bass darker" actions={undo("made the bass darker")} refusal={{ text: "Not undone. These changed after it: Bass Cutoff (Pico, 12:43), Bass Drive (You, 12:44).", actions: [{ name: "Show the latest", onPress: nothing }], onClose: nothing }} /></Log></Panel></State>
-        <State name="Not undone: it’s gone"><Panel><Log><Row who={you} what="deleted the track Dust" actions={undo("deleted the track Dust")} /><Row who={moss} what="built Dust from your rain recording" actions={undo("built Dust")} refusal={{ text: "Not undone. The track Dust was deleted after this, at 12:43.", actions: [{ name: "Show the deletion", onPress: nothing }], onClose: nothing }} /></Log></Panel></State>
+        <State name="Not undone: changed since" says="Nothing is undone. The button goes to the later line."><Panel><Log><Row who={pico} what="changed Bass Cutoff from 400 Hz to 420 Hz" actions={undo("changed Bass Cutoff")} />{answer}<Row who={you} what="changed Bass Cutoff from 900 Hz to 400 Hz" actions={undo("changed Bass Cutoff")} refusal={{ text: "Not undone. Pico changed Bass Cutoff after this, at 12:43.", actions: [{ name: "Show it", label: "Show Pico’s change to Bass Cutoff", onPress: nothing }], onClose: nothing }} /></Log></Panel></State>
+        <State name="Not undone: several things" says="Up to three, each with its own button, then “and 4 more”. Refusal needs this from the look."><Panel><Log>{answer}<Row who={moss} what="made the bass darker" actions={undo("made the bass darker")}><Several /></Row></Log></Panel></State>
+        <State name="Not undone: it’s gone"><Panel><Log><Row who={you} what="deleted the track Dust" actions={undo("deleted the track Dust")} /><Row who={moss} what="built Dust from your rain recording" actions={undo("built Dust")} refusal={{ text: "Not undone. The track Dust was deleted after this, at 12:43.", actions: [{ name: "Show it", label: "Show the deletion of Dust", onPress: nothing }], onClose: nothing }} /></Log></Panel></State>
+        <State name="Not undone: something’s in the way" says="The song wouldn’t be valid. “Show it” goes to what’s in the way in the song, not to a line."><Panel><Log><Row who={you} what="deleted “Chop” from Voice" when="bars 25–28" actions={undo("deleted “Chop” from Voice")} refusal={{ text: "Not undone. “Breath” is now in bars 25–28 on Voice, where this would go back.", actions: [{ name: "Show it", label: "Show “Breath” in the song", onPress: nothing }], onClose: nothing }} />{offbeat}</Log></Panel></State>
         <State name="Not undone: too old" says="A finished piece of repeated work counts as one."><Panel><Log><Row who={moss} what="added the track Dust" actions={undo("added the track Dust")} refusal={{ text: "Not undone. It’s too old: the song keeps about its last 20,000 changes.", onClose: nothing }} /></Log></Panel></State>
         <State name="One person’s changes" says="From the menu, or from “Show its changes”."><Panel><Log who="Moss">{answer}{dust}</Log></Panel></State>
         <State name="One person, nothing found"><Panel><Log who="Pico" empty="Pico hasn’t changed anything yet." /><span className="buttons"><Button small>Show everyone</Button></span></Panel></State>
@@ -120,7 +131,7 @@ function Board() {
       <div className="notices">
         <Notice actions={[{ name: "Redo", onPress: nothing }]}>Undone: changed Bass Cutoff from 900 Hz to 400 Hz</Notice>
         <Notice actions={[{ name: "Undo", onPress: nothing }]}>Redone: changed Bass Cutoff from 900 Hz to 400 Hz</Notice>
-        <Notice actions={[{ name: "Show Pico’s change", onPress: nothing }]}>Not undone: Pico changed Bass Cutoff after you. Press ⌘Z again for your change before it.</Notice>
+        <Notice actions={[{ name: "Show it", label: "Show Pico’s change to Bass Cutoff", onPress: nothing }]}>Not undone: Pico changed Bass Cutoff after you. Press ⌘Z again for your change before it.</Notice>
         <Notice>You have nothing left to undo. Agents’ changes are undone in the Agents panel.</Notice>
         <Notice>You have nothing to redo.</Notice>
         <Notice>Moss is here.</Notice>
