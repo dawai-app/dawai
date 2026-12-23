@@ -1,6 +1,6 @@
 //! What an agent has seen of what others did, so that it's told of everything once, and never changes something without
 //! knowing that someone else has.
-use song::{Change, Id, Song, Who};
+use song::{Change, Id, Kind, Song, Value, Who};
 use std::collections::HashMap;
 
 #[cfg(test)]
@@ -130,7 +130,8 @@ impl Seen {
         changes.max_by_key(|change| change.number)
     }
 
-    /// Each of them, with the field it's about. That's an empty one for having made the record.
+    /// Each of them, with the field it's about. That's an empty one for having made the record. A setting that plays a slice
+    /// counts too: it would be emptied.
     pub fn all_unseen_in<'a>(
         &self,
         song: &'a Song,
@@ -138,6 +139,18 @@ impl Seen {
         id: Id,
     ) -> Vec<((Id, String), &'a Change)> {
         let mut unseen = vec![];
+        if song.records().is_slice(id) {
+            for node in song.records().naming_of(id, Kind::Node) {
+                let fields = song.records().get(node).into_iter();
+                let fields = fields.flat_map(|node| node.fields());
+                let plays = fields.filter(|(_, value)| **value == Value::Id(id));
+                for field in plays.map(|(field, _)| field.to_string()) {
+                    if let Some(change) = self.unseen(song, me, node, &field) {
+                        unseen.push(((node, field), change));
+                    }
+                }
+            }
+        }
         for id in song.records().taken_with(id) {
             let record = song.records().get(id).into_iter();
             let fields = record.flat_map(|record| record.fields());

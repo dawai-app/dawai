@@ -225,7 +225,7 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 
 - **A range in `Hz`, `Ms`, `Beats` or `Ratio` can't start at 0,** because doubling 0 goes nowhere. The build stops and says so. For "none", start at something too short to notice, such as 0.1 ms.
 - The kit rounds a `Count` after everything that moves it, so a node only gets whole numbers. So a `Count` can't be `fast`, and the build says so.
-- A `Sample` can be a setting or be in a list. Either way it's `None` while nothing is chosen or it's still loading: be silent. It's a whole recording or one slice of one, and the node can't tell which. It has its `sound`, its `rate`, the note it was recorded at (`root`), how many `beats` it lasts if that's known, and which samples it `loops` from and to, if any. A slice has no loop.
+- A `Sample` can be a setting or be in a list. Either way it's `None` while nothing is chosen or it's still loading: be silent. It's a whole recording or one slice of one, and the node can't tell which. It has its `sound`, its `rate`, the note it was recorded at (`root`), how many `beats` it lasts if that's known, and which samples it `loops` from and to, if any. A slice has no loop. A slice's `sound` goes on for up to 1 ms past its `beats`, to fade out, so the two don't give its exact speed.
 - **A cable's amount can be as much as from one end of the range to the other,** either way: ±120 st for 20 Hz to 20 kHz. So when a range grows, the amounts in old songs still fit.
 - Knobs, ramps, straight lines in automation and cables all follow the scale. So a ramp from 100 Hz to 6,400 Hz passes 800 Hz halfway.
 - A setting whose range crosses zero has its centre there.
@@ -254,6 +254,7 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
   - For a cycle, keep a `Turning`.
   - For something that starts again on the beat, smooth over the step, as the stutter does.
 - `io.random()` gives a number for each voice, and `io.random_for(v)` for one. They're the same every time for the same node, note and place, and one note never changes another's. Nothing else may be random. **Use it for choices and movement,** such as scatter or drift.
+- **`io.random_at(v, count)` is for what counts by the song or the note,** such as a new value on each beat. The same count always gives the same number, wherever the song is started from, where `io.random()` goes by the block. For a second number at the same count, use twice the count, and twice the count and one more.
 - **`io.noise()` is for noise that's heard,** such as a hi-hat's: ask at least once for every sample, and again for each side if they should differ. Made with `io.random()`, noise is 3 dB quieter at 96,000 samples a second, because it's spread over twice as many pitches.
 - `io.trigger` is empty when nothing is connected. The node decides what to do then.
 - **A recording is read with a `Reader`,** made in `new`. `reader.read(audio, at, speed)` gives left and right, where `at` is a place in the recording's own samples, as an `f64`, and `speed` is how many of them each step goes on by. It adds no wrong notes: what would be too high to play is taken out first. On a whole sample, at a speed of 1, it's exactly that sample, and outside the recording it's silent. `reader.read_round(audio, at, speed, loop)` does the same for a recording with a loop: `at` goes on past the loop's end, and `Reader::back_round` brings it back when that can't be heard. [sampler.rs](../crates/nodes/src/all/sampler.rs) uses both. Work out speeds and levels for all voices at once, before going through them one by one: that halved what the sampler costs.
@@ -292,7 +293,8 @@ The rest is in `crates/kit/src/wide.rs`.
 | `Sine::new(rate)`, then `sine.next(hz, ahead)` | A sine. `ahead` pushes it that many turns on in its cycle at each sample, or back, and 0.0 leaves it alone. With another wave there, that one shapes it and it stays in tune. `begin` is as the saw's |
 | `Triangle::new(rate)`, then `triangle.next(hz, ahead)` | A triangle without harsh wrong notes, in step with the sine. Like the saw it's one sample late |
 | `Square::new(rate)`, then `square.next(hz, width, ahead)` | A square that's high for `width` of its cycle, which can move at every sample. Always 0 on average, so a narrow one reaches further up than down: `2 - 2 * width` and `-2 * width`. One sample late too |
-| `x.sin_turn()` | The sine of so many whole turns: 0.25 gives 1. Much quicker than `x.sin()`, and within 5 millionths |
+| `x.sin_turn()` | The sine of so many whole turns: 0.25 gives 1. Much quicker than `x.sin()`, and within 5 millionths up to a few turns. It's less exact further on |
+| `Clip::new()`, then `clip.soft(sound)`, `clip.hard(sound)` or `clip.fold(sound)` at every sample | Pushes a sound too hard, for a drive. Turn it up first. `soft` rounds the tops off, `hard` cuts them off, and with `fold` what goes over the top comes back down. None ever passes 1, and a quiet sound goes through as it came. It comes out one and a half samples late. Clear it in `clear` |
 | `Edge::new(rate, hz, peak)` | Where a filter splits, and how high it peaks there: 0.707 is flat. Make it at every sample if it moves, or once if several filters share it |
 | `Line::new(samples)`, then `line.push(sound)` at every sample | The last stretch of a sound, for echoes. `line.ago(n)` is the same whole number of samples back for every voice. `line.between(n)` has a distance for each voice, smooth between samples, for a chorus or a plucked string. Clear it in `clear` |
 | `Peaks::new()`, then `peaks.next(&io.sound)` once a block | How loud the sound gets, its peaks between samples too. The answers are `LATE` samples late. [limiter.rs](../crates/nodes/src/all/limiter.rs) uses it |
@@ -315,6 +317,8 @@ The rest is in `crates/kit/src/wide.rs`.
 - a control that moves by itself has a `depth`
 - with three entries in its list, each one matters
 - it has the same pitch, length and level at 96,000 samples a second as at 48,000.
+
+**What does nothing at first is tried again in use:** with music on its trigger and every other `fast` setting moved, with each of its choices, and then in a Notes box. That's for settings and inputs, not for a list. If a setting only counts with certain choices, its help has to name one of them, such as "With Hit: how loud its trigger must be." If it only counts in a Notes box, its help has "in a Notes box" in it.
 
 **What the last one can't notice:** a time shorter than about 3 ms or longer than the 1 s test, a small difference in pitch or level (under 3 dB around any pitch), anything only above about 6 kHz, and most of what a node's own random numbers hide. It plays no more than one setting away from the starting values. So test a time or a pitch that matters at another rate yourself, with `.rate(96_000.0)`.
 
