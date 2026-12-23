@@ -2,7 +2,7 @@
   "crates": {
     "time":       { "uses": [] },
     "kit":        { "uses": [], "outside": ["linkme"] },
-    "nodes":      { "uses": ["kit"], "outside": ["linkme"] },
+    "nodes":      { "uses": ["kit"], "outside": ["linkme"], "reads": ["plan/node-files.md"] },
     "measure":    { "uses": [], "outside": ["ebur128", "rustfft"] },
     "sound-files": { "uses": [], "outside": ["hound", "symphonia"] },
     "players":    { "uses": ["time"], "outside": ["rquickjs", "serde_json"] },
@@ -13,7 +13,7 @@
     "stage":      { "uses": ["song", "translator", "measure", "sound-files", "players", "note-tools", "time"] },
     "tools":      { "uses": ["stage", "song", "time"] },
     "link":       { "uses": ["stage", "song", "time"] },
-    "mac":        { "uses": ["engine"] },
+    "mac":        { "uses": ["engine", "kit", "time"], "outside": ["coreaudio-rs", "objc2-core-audio"] },
     "dawai":      { "uses": "anything" }
   },
   "tests may also use": ["nodes"]
