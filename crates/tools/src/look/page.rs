@@ -11,7 +11,7 @@ const FOR_THE_REST: usize = 1_300;
 const MOST_NAMES: usize = 900;
 
 /// One thing in full: a line about it, and then a line for each thing in it.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Block {
     /// What `at` calls it.
     pub name: String,
@@ -27,7 +27,7 @@ pub struct Block {
     pub last_bar: i64,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Line {
     pub text: String,
     pub shows: Vec<Id>,

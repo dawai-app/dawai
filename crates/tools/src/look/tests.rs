@@ -623,3 +623,15 @@ fn sources_side_by_side_all_go_on_to_the_level() {
         assert_eq!(keys.matches(&line).count(), 1, "{line} in {keys}");
     }
 }
+
+#[test]
+fn what_is_asked_for_twice_is_shown_once() {
+    let mut desk = desk();
+    let track = desk.look(&["bass"]);
+    let again = desk.look(&["bass", "Bass", "bass/filter", "bass/answer", "bass"]);
+    assert_eq!(again, track);
+    // The other way round it's only the order that differs.
+    let first = desk.look(&["bass/answer", "bass"]);
+    assert_eq!(first.matches("Bass/Answer (").count(), 1, "{first}");
+    assert!(first.starts_with("Bass/Answer ("), "{first}");
+}
