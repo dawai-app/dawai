@@ -25,10 +25,9 @@ const RATE: f64 = 48_000.0;
 type Counts = BTreeMap<String, u64>;
 
 const MISSED: &str = "a person's could have landed with a few others";
-/// Sessions that once found a fault the others hadn't, and still try the same as then, as far as their counts show. A new rule in
-/// `song`, or a new random edit, changes what a seed gives, and then it stops trying that without anyone being told. So what a
-/// session found needs a small test of its own. Four are gone from here since #425 (#469): 4197, 8287 and 16220 have one in
-/// moments.rs, and 33214 had found a mistake in the test here.
+/// Sessions that once found a fault the others hadn't. A new rule in `song`, or a new random edit, changes what a seed gives, and
+/// nobody is told. So these may no longer try what they once found, most of all since #61's actions are among the random edits:
+/// #469 looks at them one by one. What a session finds needs a small test of its own. 4197, 8287 and 16220 have one in moments.rs.
 const FOUND: [u64; 8] = [1_266, 1_520, 7_160, 8_514, 17_631, 25_872, 100_142, 102_808];
 
 fn from_outside(name: &str, usual: u64) -> u64 {
