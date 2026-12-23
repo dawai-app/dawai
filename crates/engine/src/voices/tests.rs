@@ -7,6 +7,9 @@ const RULES: Rules = Rules {
     lowest: 0.0,
     highest: 127.0,
     velocity: 1.0,
+    play: Play::Poly,
+    glide: 0.0,
+    to_the_end: false,
 };
 
 fn note(key: u8, sample: usize, ends: i64) -> Event {
@@ -179,6 +182,7 @@ fn only_notes_in_the_range_play_and_velocity_is_squared() {
         highest: 61.0,
         velocity: 0.5,
         voices: 8,
+        ..RULES
     };
     let mut voices = Voices::new(8, 240);
     for key in [59, 60, 61, 62] {
@@ -193,8 +197,8 @@ fn only_notes_in_the_range_play_and_velocity_is_squared() {
     let voice = voices.all[voices.newest().unwrap()];
     let square = (64.0f32 / 127.0).powi(2);
     assert_eq!(voice.velocity, 64.0 / 127.0);
-    assert!((voice.loud - (0.5 + 0.5 * square)).abs() < 1e-6);
-    assert_eq!(voices.all[0].loud, 1.0);
+    assert!((voice.loud.to - (0.5 + 0.5 * square)).abs() < 1e-6);
+    assert_eq!(voices.all[0].loud.to, 1.0);
 }
 
 #[test]

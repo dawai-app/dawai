@@ -188,6 +188,9 @@ pub struct Io<'a, const V: usize> {
     pub song: Clock<V>,
     /// Set by a node that has nothing left to play, such as a sampler at the end of its recording.
     pub finished: Which<V>,
+    /// Set by a node that makes sound, in every block, for the voices whose sound will end by itself: a recording that
+    /// doesn't loop, but no saw. A Notes box that plays to the end of the sound asks for it.
+    pub will_finish: Which<V>,
     #[doc(hidden)]
     pub shown: [Wide<V>; SHOWS],
     seed: [u32; V],
@@ -246,6 +249,7 @@ impl<const V: usize> Io<'_, V> {
             age: clock,
             song: clock,
             finished: Which::NONE,
+            will_finish: Which::NONE,
             shown: [Wide::ZERO; SHOWS],
             seed: [0; V],
             drawn: [0; V],

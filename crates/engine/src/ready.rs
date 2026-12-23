@@ -2,6 +2,7 @@
 use crate::curve;
 use crate::gate::Gate;
 use crate::newest::Newest;
+use crate::notes_box::chokes::{Chokes, groups, range};
 use crate::notes_box::{Inside, NotesBox, Own, Parts, Shared};
 use crate::out::Out;
 use crate::plan::{Cable, CableId, Entry, EntryValue, Goes, Node, NodeId, Plan, Set};
@@ -35,6 +36,8 @@ pub struct Ready {
     pub(crate) most: [usize; 3],
     /// How many nodes there are, those in boxes too.
     pub(crate) count: usize,
+    /// Every Notes box with choke groups.
+    pub(crate) chokes: Vec<Chokes>,
 }
 
 /// A node that's ready to play.
@@ -113,7 +116,9 @@ impl Ready {
             rate: samples,
             outs: Vec::with_capacity(count),
             most: [0; 3],
+            chokes: vec![],
         };
+        make.chokes = make.chokes()?;
         let made: Vec<_> = (order.iter().map(|&at| make.playing(at))).collect::<Result<_, _>>()?;
         let heard = order.iter().position(|&at| at == heard);
         Ok(Ready {
@@ -127,6 +132,7 @@ impl Ready {
             gates,
             most: make.most,
             count,
+            chokes: make.chokes,
         })
     }
 
@@ -147,9 +153,58 @@ struct Make {
     rate: SampleRate,
     outs: Vec<Out>,
     most: [usize; 3],
+    chokes: Vec<Chokes>,
 }
 
 impl Make {
+    /// The boxes with choke groups. One that's off plays nothing, so it chokes nothing.
+    fn chokes(&self) -> Result<Vec<Chokes>, String> {
+        let mut all = vec![];
+        for (at, node) in self.nodes.iter().enumerate() {
+            let Some(node) = node.as_ref().filter(|n| n.is.holds_nodes && n.on) else {
+                continue;
+            };
+            let groups = groups(node)?;
+            if groups == [0; 128] {
+                continue;
+            }
+            let settings = settings(node, &self.wiring.wires[at], self.rate)?.into_iter();
+            let settings = settings.map(|(moving, _)| moving).collect();
+            if let Some((lowest, highest)) = range(&Own::new(node.is)?, settings) {
+                all.push(Chokes {
+                    track: self.tracks[at],
+                    groups,
+                    lowest,
+                    highest,
+                    place: self.place(at),
+                });
+            }
+        }
+        Ok(all)
+    }
+
+    /// The nodes in a box that make sound and take none in, and whose sound leaves it.
+    fn sources(&self, at: usize) -> Vec<bool> {
+        let inside = &self.wiring.inside[at];
+        let from = |to: usize, inside: bool| {
+            let wires = self.wiring.wires[to].iter();
+            wires.filter(move |w| w.inside == inside && w.into == Goes::Sound)
+        };
+        let mut leaves = vec![false; inside.len()];
+        // A box's cable counts what's in it in the order it runs. So from the last to the first, each knows by then.
+        from(at, true).for_each(|w| leaves[w.comes.from] = true);
+        for (i, &node) in inside.iter().enumerate().rev() {
+            if leaves[i] {
+                from(node, true).for_each(|w| leaves[w.comes.from] = true);
+            }
+        }
+        for (i, &node) in inside.iter().enumerate() {
+            let takes = |node: &Node| node.is.takes(Input::Sound);
+            leaves[i] &= !self.nodes[node].as_ref().is_some_and(takes);
+        }
+        leaves
+    }
+
     fn take(&mut self, at: usize) -> Result<Node, String> {
         let node = self.nodes[at].take().ok_or("a node is in order twice")?;
         let values = node.list.iter().map(|entry| entry.values.len()).sum();
@@ -186,6 +241,7 @@ impl Make {
         let mut newest = None;
         let does = if node.is.holds_nodes {
             let most = settings[Own::new(node.is)?.voices].most();
+            let keys = groups(&node)?;
             let parts = Parts {
                 is: node.is,
                 seed,
@@ -196,6 +252,15 @@ impl Make {
                 late: self.wiring.delays[at] / BLOCK,
                 leaves: vec![],
                 most: most.round() as usize,
+                keys,
+                beside: {
+                    let on_track = |i: &usize| self.chokes[*i].track == self.tracks[at];
+                    // Nothing can choke its voices when none of its own keys has a group.
+                    let any = keys.iter().any(|group| *group > 0);
+                    (0..self.chokes.len())
+                        .filter(|i| any && on_track(i))
+                        .collect()
+                },
             };
             Does::Holds(Box::new(self.holds(at, parts)?))
         } else {
@@ -220,6 +285,7 @@ impl Make {
 
     /// The nodes in a box, and the box around them.
     fn holds(&mut self, at: usize, mut parts: Parts) -> Result<NotesBox, String> {
+        let sources = self.sources(at);
         for (i, inside) in self.wiring.inside[at].clone().into_iter().enumerate() {
             let node = self.take(inside)?;
             if self.wiring.leaves[inside] {
@@ -235,6 +301,7 @@ impl Make {
                 seed: seed(node.id),
                 place: self.place(inside),
                 late: (self.wiring.late[inside] - self.wiring.late[at]) / BLOCK,
+                source: sources[i],
                 sounds: [false, true].map(|inside| comes(wires, Goes::Sound, inside)),
                 triggers: [false, true].map(|inside| comes(wires, Goes::Trigger, inside)),
                 settings: shared.map(|(moving, by)| Shared::new(moving, by)).collect(),

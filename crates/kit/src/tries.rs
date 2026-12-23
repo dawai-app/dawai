@@ -69,6 +69,8 @@ pub struct Heard {
     pub all_shown: Vec<[f32; SHOWS]>,
     /// The first sample of the block in which it said it had nothing left to play.
     pub finished: Option<usize>,
+    /// Whether it said in every block that it will finish by itself, or had finished.
+    pub will_finish: bool,
     /// The beat it started from, and how many beats a sample lasts.
     from: f64,
     each: f64,
