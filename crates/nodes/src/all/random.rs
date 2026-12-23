@@ -118,7 +118,13 @@ impl<const V: usize> Node<V> for State<V> {
                 };
                 if first || due {
                     // Asked for even when `random` is 0, so that turning it up doesn't change which numbers come.
-                    let number = io.random_for(v); // the one place a value's number is taken
+                    // On the beat and once a note, the number belongs to the beat or the note, so it's the same wherever
+                    // the song is started. The other two count their own time.
+                    let number = match when {
+                        When::Beat => io.random_at(v, self.count[v] as i64),
+                        When::Note => io.random_at(v, 0),
+                        When::Pace | When::Hit => io.random_for(v),
+                    };
                     let random = number * set.random.at(i).0[v] / 100.0;
                     let goal = (set.value.at(i).0[v] / 100.0 + random).clamp(-1.0, 1.0);
                     self.goal[v] = goal;
@@ -201,12 +207,12 @@ fn a_steady_pace_takes_a_value_every_so_often_to_the_sample() {
 
 /// An uneven pace of 10 a second for so long.
 #[cfg(test)]
-fn uneven_for(seconds: f64, rate: f64, per_second: std::ops::Range<f64>) {
+fn uneven_for(seconds: f64, rate: f64, low: f64, high: f64) {
     let node = Try::node("random").set("when", When::Pace);
     let node = node.set("pace", 10.0).set("uneven", 100.0);
     let takes = takes(&node.rate(rate).play(seconds * 2.0).control);
     let came = takes.len() as f64 / seconds;
-    assert!(per_second.contains(&came), "{came} a second");
+    assert!((low..high).contains(&came), "{came} a second");
     let gaps = takes.windows(2).map(|w| (w[1] - w[0]) as f64 / rate);
     let (shortest, longest) = gaps.fold((f64::MAX, 0.0), |(a, b), gap| (gap.min(a), gap.max(b)));
     assert!(
@@ -217,14 +223,14 @@ fn uneven_for(seconds: f64, rate: f64, per_second: std::ops::Range<f64>) {
 
 #[test]
 fn an_uneven_pace_has_short_and_long_gaps() {
-    uneven_for(5.0, 48_000.0, 7.0..13.0);
+    uneven_for(5.0, 48_000.0, 7.0, 13.0);
 }
 
 #[test]
 #[ignore = "checks/full/tests-in-full runs it"]
 fn an_uneven_pace_has_short_and_long_gaps_in_full() {
     for rate in [48_000.0, 96_000.0] {
-        uneven_for(60.0, rate, 8.0..12.0);
+        uneven_for(60.0, rate, 8.0, 12.0);
     }
 }
 
@@ -233,7 +239,7 @@ fn a_long_sound_is_one_hit_and_two_short_ones_are_two() {
     let node = Try::node("random").set("when", When::Hit);
     // A low tone that begins after a tenth of a second.
     let low = |t: f64| {
-        let tone = (t * 60.0 * std::f64::consts::TAU).cos() as f32;
+        let tone = (t * 60.0 * f64::from(TAU)).cos() as f32;
         if t < 0.1 { 0.0 } else { tone }
     };
     assert_eq!(takes(&node.trigger_wave(low).play(2.0).control).len(), 1);
@@ -243,6 +249,23 @@ fn a_long_sound_is_one_hit_and_two_short_ones_are_two() {
     };
     let takes = takes(&node.trigger_wave(two).play(1.0).control);
     assert_eq!(takes, [4_800, 10_080]);
+}
+
+#[test]
+fn started_from_another_beat_it_gives_those_beats_their_values() {
+    let node = Try::node("random").set("every", 1.0);
+    let whole = node.play(6.0).control;
+    // On a beat, in the middle of one, and in the middle of a block of 32.
+    for from in [2.0, 2.37, 2.0 + 16.0 / 24_000.0] {
+        let part = node.jump_to(from).play(3.0).control;
+        let at = (from * 24_000.0_f64).round() as usize;
+        // It slides over its first few samples where a beat begins.
+        for n in 5..part.len() {
+            if (at + n) % 24_000 >= 5 {
+                assert_eq!(part[n], whole[at + n], "from beat {from}, sample {n}");
+            }
+        }
+    }
 }
 
 #[test]
