@@ -1,4 +1,4 @@
-Instruments lead: the shared rules try a node in use before they call a setting useless. Every node is held to them, and one of them says that each setting has to change something. But some settings only count in use: with a certain choice, with a sound on the trigger, while something moves another setting, or in a Notes box. Today a node like that fails though it's right. Three that come next need this: Delay (60 in the list on #2), Follow (61) and Random (62).
+Instruments lead: the shared rules try a node in use before they call a setting useless. Every node is held to them, and one of them says that each setting has to change something. But some settings only count in use: with a certain choice, with a sound on the trigger, while something moves another setting, or in a Notes box. Today a node like that fails though it's right. Three that come next need this: Delay (#497), Follow (#498) and Random (#499).
 
 **Read first:** `crates/nodes/tests/rules/mod.rs`, `crates/nodes/tests/rules_notice.rs` and crates/nodes/AGENTS.md.
 

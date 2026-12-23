@@ -57,7 +57,7 @@ Put the program and the WAV on a branch of their own, `sounds/follow`, which is 
 
 **If the kit is missing something,** don't work around it. Tell the instruments lead, who takes it to the core.
 
-**Needs:** the shared rules that try a node in use (64 in the list on #2): they let it be tried with something on its trigger. Without it this node fails them. **Builder:** sonnet.
+**Needs:** the shared rules that try a node in use (#496): they let it be tried with something on its trigger. Without it this node fails them. **Builder:** sonnet.
 
 Checked against main at 38c1feb, by reading. Nothing was run. plan/node-files.md wins where they differ.
 

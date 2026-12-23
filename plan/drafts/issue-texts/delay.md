@@ -41,7 +41,7 @@ It's one of the basic parts on [the page](https://github.com/dawai-app/dawai/iss
 | `feedback` | Percent, -120 to 120 | 50 | How much goes round again. At 100 % sounds in tune with it keep adding up, and over 100 % it howls. Below 0 % it's hollow, and an octave lower. |
 | `tone` | Hz, 200 to 20000 | 20000 | Takes the highs off each time it goes round. At the top it does nothing. |
 
-- About, for `find` and the panel: "Gives the sound a moment later, for flangers, combs and plucked strings. For a string, turn follow on, set feedback to 99 % and send it a very short noise. For a comb, let the plain sound go past it too."
+- About, for `find` and the panel: "Gives the sound a moment later, for flangers, combs, tape wobble and tuned ringing. Only the later sound comes out: to hear both, let the plain sound go past it on a second cable." (No recipe for one particular sound in any help text: botgod's rule.)
 - **Only the later sound comes out.** The plain sound goes past it on a second cable, which an agent can add in the same edit: `{"connect": "bass/voice", "to": "bass"}`.
 - **With `feedback` at 0, what came in goes out exactly, only later,** however loud it is, when `time` is a whole number of samples.
 - **Feedback may grow and howl, and nothing turns it down.** The owner wants that to be possible. The help says what happens as a plain fact, not as a warning.
@@ -116,7 +116,7 @@ Nobody has heard a howl from dawai yet, so 7 matters most. Turn the whole record
 
 **If a number here turns out wrong,** trust what you measure, say so in the pull request, and tell me if it changes a setting. If the kit is missing something else, don't work around it. Tell me, and I take it to the core.
 
-**Needs:** the shared rules that try a node in use (64 in the list on #2), for `follow`. **Yes needed:** the chief architect's. **Builder and reviewer:** opus: the tuning is delicate, and the kit is core. It can be two pull requests, the kit first.
+**Needs:** the shared rules that try a node in use (#496), for `follow`. **Yes needed:** the chief architect's. **Builder and reviewer:** opus: the tuning is delicate, and the kit is core. It can be two pull requests, the kit first.
 
 Checked against main at 38c1feb, by reading. The figures are from small sums, not from anything built, and nobody has heard any of it. plan/node-files.md wins where they differ.
 

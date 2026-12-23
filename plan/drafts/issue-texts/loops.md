@@ -106,7 +106,7 @@ Turn the whole recording down so that the howl doesn't clip in the file, and say
 
 **Not here:** a loop shorter than 1 ms, and a tone that pushes itself. Those stay inside one node. A setting for a softer bend is a Drive in the loop. A picture of the loop in the Sound view is a ticket of its own, with a designer.
 
-**Needs:** the Delay (60 in the list on #2) and #97's last part, both in main. #105 for `hear`: if it isn't in, that part comes with whichever is second. **Yes needed:** the chief architect's, and architect-5's for the words. **Builder and reviewer:** opus.
+**Needs:** the Delay (#497) and #97's last part, both in main. #105 for `hear`: if it isn't in, that part comes with whichever is second. **Yes needed:** the chief architect's, and architect-5's for the words. **Builder and reviewer:** opus.
 
 Checked against main at 38c1feb, by reading. Nothing was built, tried or heard. What's least sure: how much work it is to keep a loop ringing through an edit.
 

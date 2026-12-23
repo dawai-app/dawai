@@ -65,12 +65,12 @@ The long ones, a minute or 1,000 values, go in longer twins as checks/AGENTS.md 
 - `NODE=random cargo test -p nodes --lib -- random:: every_node::`, then `./check quick`. The reviewer runs the full check, in its merging turn.
 - Break the node and see its tests fail: leave out the 20 ms, put the same gap everywhere at `uneven` 100, and count the beat from the block's start only. Say in the pull request what you broke.
 - What it costs to run: `cargo run --release -p nodes --example hear -- random`.
-- **Once in dawai itself, through an agent's tools: a broken radio.** A track with a sound, a Level after it, and a Random that moves its `level` by +120 dB, with `when` at Pace, `pace` 4, `uneven` 100, `value` 70 and `slide` 2. Then it drops out about once in seven values. Say what the replies were, and what you'd change in the help after using it.
+- **Once in dawai itself, through an agent's tools: irregular dropouts.** A track with a sound, a Level after it, and a Random that moves its `level` by +120 dB, with `when` at Pace, `pace` 4, `uneven` 100, `value` 70 and `slide` 2. Then it drops out about once in seven values. Say what the replies were, and what you'd change in the help after using it.
 
 **Something to listen to:** one WAV, with a list in the pull request of what begins at which second. `Try` plays one node at a time, so give what one makes to the next, as `git show origin/sounds/noise:crates/nodes/examples/noise_recording.rs` does:
 1. A held saw chord through the filter with its resonance at 60 %, and `cutoff` moved by 24 semitones: `every` at 0.25.
 2. The same with `slide` at 80 ms, then with `every` at 4 and `slide` at 2,000.
-3. The broken radio from above.
+3. The irregular dropouts from above.
 4. A saw whose `tune` steps through an LFO's shape in eighths: `random` at 0, and the LFO on `value`.
 5. The first one again, on the hits of a drum loop.
 
@@ -83,7 +83,7 @@ Put the program and the WAV on a branch of their own, `sounds/random`, which is 
 
 **If the kit is missing something,** don't work around it. Tell the instruments lead, who takes it to the core.
 
-**Needs:** the shared rules that try a node in use (64 in the list on #2): with each of its choices, and with something on its trigger. A setting that needs a choice has to name it in its help, as these do. Without it this node fails them. **Builder:** sonnet. **Reviewer:** opus.
+**Needs:** the shared rules that try a node in use (#496): with each of its choices, and with something on its trigger. A setting that needs a choice has to name it in its help, as these do. Without it this node fails them. **Builder:** sonnet. **Reviewer:** opus.
 
 Checked against main at 38c1feb, by reading. Nothing was run. plan/node-files.md wins where they differ.
 
