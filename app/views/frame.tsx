@@ -32,7 +32,7 @@ export function TopBar({ song, now, view, act, off, changing, onView, onChanging
       <Names people={song.people} about={(who) => <About who={who} />} />
       {!off && <Button onPress={act.stopAgents}>Stop agents</Button>}
       {!off && <span ref={keep}><Button onPress={() => act.keep()}>Keep what I’m hearing</Button></span>}
-      {!off && changing && <PanelUnder under={keep.current!.querySelector("button")!} label="Change how much was kept" onClose={() => onChanging(false)}>
+      {!off && changing && keep.current && <PanelUnder under={keep.current.querySelector("button")!} label="Change how much was kept" onClose={() => onChanging(false)}>
         <Heading>Keep the last</Heading>
         <span className="buttons">{[4, 8, 16].map((n) => <Button key={n} onPress={() => { act.keep(n); onChanging(false); }}>{n} bars</Button>)}</span>
       </PanelUnder>}

@@ -28,8 +28,15 @@ export function LiveList({ heading, count, action, label, empty, gone, children 
   const now = Children.toArray(children).filter((e): e is ReactElement<Record<string, unknown>> => isValidElement(e));
   const [held, hold] = useState(false), [, again] = useState(0), kept = useRef(now), timer = useRef(0), part = useRef<HTMLDivElement>(null);
   const still = held && kept.current.length > 0, here = new Map(now.map((e) => [e.key, e])), fresh = still ? now.filter((e) => !kept.current.some((k) => k.key === e.key)).length : 0;
-  const shown = still ? kept.current.map((k) => here.get(k.key) ?? cloneElement(k, { past: true, when: gone, actions: [], children: undefined, refusal: undefined })) : now;
+  const shown = still ? kept.current.map((k) => here.get(k.key) ?? cloneElement(k, k.type === PastLine ? { gone } : { past: true, when: gone, actions: [], children: undefined, refusal: undefined })) : now;
   useLayoutEffect(() => { kept.current = still ? kept.current.map((k) => here.get(k.key) ?? k) : now; });
+  // "3 new" goes when it's pressed. The keyboard then goes on to the first of them.
+  const to = useRef<number>(undefined);
+  useEffect(() => {
+    if (to.current === undefined) return;
+    if (document.activeElement === document.body) [...part.current!.querySelectorAll<HTMLElement>(".list > li")].slice(to.current).find((e) => e.matches("[data-item]"))?.focus();
+    to.current = undefined;
+  });
   const free = () => { clearTimeout(timer.current); hold(false); };
   const use = () => { hold(true); clearTimeout(timer.current); timer.current = window.setTimeout(() => hold(false), 10_000); };
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -37,7 +44,7 @@ export function LiveList({ heading, count, action, label, empty, gone, children 
     <div ref={part} onPointerMove={use} onPointerLeave={() => !part.current?.contains(document.activeElement) && free()}
       onFocus={use} onKeyDown={use} onBlur={(e) => !part.current?.contains(e.relatedTarget) && !part.current?.matches(":hover") && free()}>
       <Heading count={count} action={(fresh > 0 || action) && <span className="beside">
-        {fresh > 0 && <Button small label={`${fresh} new in ${heading}. Show`} onPress={() => { kept.current = now; again((n) => n + 1); }}>{fresh} new</Button>}
+        {fresh > 0 && <Button small label={`${fresh} new in ${heading}. Show`} onPress={() => { to.current = now.findIndex((e) => !kept.current.some((k) => k.key === e.key)); kept.current = now; again((n) => n + 1); }}>{fresh} new</Button>}
         {action}
       </span>}>{heading}</Heading>
       <List label={label ?? heading} empty={empty}>{shown}</List>
@@ -82,8 +89,8 @@ export function Row({ id, who, title, what, when, actions = [], past, flat, deta
 }
 
 /** Something performed, which can't be undone: one dim line. */
-export function PastLine({ who, children }: { who: Person; children: ReactNode }) {
-  return <li className="line past single" data-item tabIndex={-1}><Who who={who} /> <span>{children}</span></li>;
+export function PastLine({ who, gone, children }: { who: Person; gone?: string; children: ReactNode }) { // `gone`: from `LiveList`
+  return <li className="line past single" data-item tabIndex={-1}><Who who={who} /> <span>{children}</span>{gone && <span className="when">{gone}</span>}</li>;
 }
 
 /** One line with controls in it: a drum's row, or one of a sampler's recordings. The controls stand in the same places on
@@ -149,29 +156,42 @@ export function Notice({ children, actions = [] }: NoticeProps) {
   );
 }
 
-export interface Message { id: string; text: string; actions?: Action[]; stays?: boolean } // `stays`: something failed, so it waits to be closed
+export interface Message { id: string; text: string; actions?: Action[]; stays?: boolean } // `stays`: something failed or is wrong, so it waits to be closed, or taken away
 
-/** Where notices go: bottom middle, one at a time. A new one takes the place of the old. It goes after 10 seconds, but
- *  not while it's pointed at or has the keyboard, and never takes the keyboard's place. */
+/** Where notices go: bottom middle. A new one takes the place of the old. It goes after 10 seconds, but not while it's
+ *  pointed at or has the keyboard, and never takes the keyboard's place. One about a failure stays until it's closed, so
+ *  the next one goes under it. */
 export function Notices({ message, onGone }: { message?: Message; onGone: () => void }) {
-  const place = useRef<HTMLDivElement>(null), before = useRef<HTMLElement | null>(null), [busy, setBusy] = useState(false), gone = useRef(onGone);
+  const [failures, setFailures] = useState<Message[]>([]), [busy, setBusy] = useState(false), gone = useRef(onGone);
+  const place = useRef<HTMLDivElement>(null), before = useRef<HTMLElement | null>(null); // what had the keyboard before
   gone.current = onGone;
+  if (message?.stays && !failures.some((f) => f.id === message.id)) setFailures([...failures, message]);
+  const passing = message?.stays ? undefined : message, shown = [...failures.slice(-3), ...(passing ? [passing] : [])];
+  const inside = () => !!place.current && (place.current.matches(":hover") || place.current.contains(document.activeElement));
+  const close = (id: string) => {
+    setFailures((all) => all.filter((f) => f.id !== id));
+    if (message?.id === id) onGone();
+  };
+  const last = useRef(message);
+  useEffect(() => { // taken away by whoever said it, such as when the Mac isn't busy any more. When another one follows, it stays
+    const was = last.current;
+    last.current = message;
+    if (was?.stays && !message) setFailures((all) => all.filter((f) => f.id !== was.id));
+  }, [message]);
   useEffect(() => {
-    if (!message || message.stays || busy) return;
+    if (!passing || busy) return;
     const t = setTimeout(() => gone.current(), 10_000);
     return () => clearTimeout(t);
-  }, [message?.id, busy]);
-  useEffect(() => {
-    if (message) return;
-    setBusy(false);
-    if (document.activeElement === document.body) before.current?.focus(); // it was on a button that's gone
-    before.current = null;
-  }, [message]);
-  const inside = () => !!place.current && (place.current.matches(":hover") || place.current.contains(document.activeElement));
+  }, [passing?.id, busy]);
+  useEffect(() => { // the keyboard was on a button that's gone
+    if (document.activeElement === document.body) before.current?.focus();
+    setBusy(inside());
+  }, [shown.map((m) => m.id).join()]);
   return (
     <div ref={place} className="notices" aria-live="polite" onPointerEnter={() => setBusy(true)} onPointerLeave={() => setBusy(inside())}
-      onFocus={(e) => { if (!place.current?.contains(e.relatedTarget)) before.current = e.relatedTarget as HTMLElement | null; setBusy(true); }} onBlur={() => setTimeout(() => setBusy(inside()))}>
-      {message && <Notice key={message.id} actions={[...(message.actions ?? []), ...(message.stays ? [{ name: "Close", onPress: onGone }] : [])]}>{message.text}</Notice>}
+      onFocus={(e) => { if (!place.current?.contains(e.relatedTarget)) before.current = e.relatedTarget as HTMLElement | null; setBusy(true); }}
+      onBlur={(e) => { const was = e.target; setTimeout(() => { setBusy(inside()); if (was.isConnected && !place.current?.contains(document.activeElement)) before.current = null; }); }}>
+      {shown.map((m) => <Notice key={m.id} actions={[...(m.actions ?? []), ...(m.stays ? [{ name: "Close", onPress: () => close(m.id) }] : [])]}>{m.text}</Notice>)}
     </div>
   );
 }

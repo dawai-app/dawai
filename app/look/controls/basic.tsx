@@ -256,6 +256,7 @@ export function Rename({ label, name, onDone }: { label: string; name: string; o
     const wrong = onDone(to?.trim() || undefined);
     left.current = !wrong;
     setProblem(wrong || undefined);
+    if (wrong && !byKey) requestAnimationFrame(() => box.current?.querySelector("input")?.focus()); // to put it right, or to leave with one more click
     if (wrong || !byKey) return;
     const around = box.current?.parentElement; // the keyboard goes back to where it was, or to the name that stands here again
     requestAnimationFrame(() => {

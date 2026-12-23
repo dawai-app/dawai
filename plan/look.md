@@ -28,13 +28,13 @@ One colour stands outside them: **red**, for recording, clipping and failure. A 
 - **Filled or hollow shape:** in the top bar, filled is working now, and hollow is here: heard from in the last ten minutes, or with something waiting or running. In lists they're all filled.
 - **Tempo, signature and key** are one button in the top bar. When it's narrow it shows only the tempo, and its panel still has all three.
 - **Names in the top bar** open a panel about that person. When there's little room they give way before any button does, into "2 more".
-- **Notices** are at the bottom, in the middle, one at a time, and say what happened with one or two buttons. They go after ten seconds, but not while pointed at or reached by keyboard, and never take the keyboard's place. When something failed, the notice stays until it's closed.
+- **Notices** are at the bottom, in the middle, and say what happened with one or two buttons. A new one takes the place of the old. They go after ten seconds, but not while pointed at or reached by keyboard, and never take the keyboard's place. When something failed, the notice stays until it's closed, and the next one goes under it.
 - **A refusal** is said where the person did it, and stays until it's closed. With several causes it shows three, each with "Show it", then "and 3 more".
 - **Lists that change by themselves** hold still while they're used. A row that's gone stays, dim, and says "No longer waiting". New ones wait behind "3 new" in the heading. Leaving the list, or ten seconds without a move, lets them in.
 - **Held:** a knob a hand has taken from the song says "Held", with the way back under it: "Back to 35 %" or "Back to automation".
 - **Menus** open with a right-click or Cmd Enter. While the thing has the keyboard, the keys its menu shows work without opening it.
-- **Shapes,** such as an envelope, a filter or an EQ: bright is what's heard now, and a faint line is where you left it. There's a point for each thing to move, and what it says is under it. The points are the sound's own, so none can be added. Every setting is also a knob below, so nothing depends on dragging. Automation is drawn the same way, and there points can be added.
-- **Cuts in a sample** are quiet lines, and the one in use is bright. However close together they are, the nearest to the pointer is taken.
+- **Shapes,** such as an envelope, a filter or an EQ: bright is what's heard now, and a faint line is where you left it. There's a point for each thing to move, and what it says is under it. The points are the sound's own, so none can be added. Every setting is also a knob below, so nothing depends on dragging. Automation is drawn the same way, and there points can be added (#167).
+- **Cuts in a sample** are quiet lines, and the one in use is bright. However close together they are, the nearest to the pointer is taken. Only a handle's name lies over them.
 - **The editor's top edge** can be dragged, or moved by keyboard. The view above it always keeps some room. Double-click puts it back.
 - **A box in the Sound view** can be opened, renamed, switched off, duplicated and removed there. Connecting and moving it are for the patch, where there's room to see it.
 - **Lines with controls,** such as a drum's rows, have each control at the same place on every line, with its name once at the top.

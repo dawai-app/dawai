@@ -26,6 +26,7 @@ export function Window({ trouble, said, onSaid = NOTHING, first = {}, ...live }:
     if (wanted) document.getElementById(changeRow(wanted.change))?.focus({ focusVisible: true } as FocusOptions);
   }, [wanted]);
   const [changing, change] = useState(false); // how much was kept
+  useEffect(() => { if (trouble) change(false); }, [trouble]); // its button is gone
   const macros = useRef(new Map<string, HTMLElement | null>());
   const macroAt = useCallback((id: string) => macros.current.get(id), []);
 

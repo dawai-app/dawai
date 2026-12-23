@@ -357,11 +357,63 @@ test("a notice goes after ten seconds, but not while it has the keyboard, and ne
   await page.clock.runFor(11000);
   assert.equal(await notice.count(), 0);
 
-  const failed = await open("view=Clips&said=failed");
-  await failed.page.clock.install();
-  await failed.page.clock.runFor(60000);
-  await failed.page.getByRole("button", { name: "Close" }).press("Enter");
-  assert.equal(await failed.page.getByText("couldn’t be exported").count(), 0);
+  // Its clock has to be there before the page is, or a timer it starts at once isn't moved on.
+  const failed = await gallery.browser.newPage();
+  await failed.clock.install();
+  await failed.goto(`${gallery.url}?still&view=Clips&said=failed`);
+  const failure = failed.getByText("couldn’t be exported"), kept = failed.getByText(/^Put the last/);
+  await failure.waitFor();
+  await failed.getByRole("button", { name: "Keep what I’m hearing" }).press("Enter");
+  await kept.waitFor();
+  assert.equal(await failure.count(), 1, "the next one doesn't take its place");
+  await failed.clock.runFor(60000);
+  assert.equal(await kept.count(), 0);
+  assert.equal(await failure.count(), 1);
+  await failed.getByRole("button", { name: "Close" }).press("Enter");
+  assert.equal(await failure.count(), 0);
+  const say = (m?: object) => failed.evaluate((m) => (window as unknown as { say: (m?: object) => void }).say(m), m), busy = failed.getByText("The Mac is very busy");
+  await say({ id: "busy", stays: true, text: "The Mac is very busy" });
+  await busy.waitFor();
+  await say(undefined);
+  await busy.waitFor({ state: "detached" }); // it's over, so it goes by itself
+  await failed.close();
+});
+
+test("a notice that takes another's place gives the keyboard back, and still goes by itself", async () => {
+  const { page } = await open("view=Clips"), notice = page.getByText(/^Put the last/), keep = page.getByRole("button", { name: "Keep what I’m hearing" });
+  await page.clock.install();
+  await keep.press("Enter");
+  await page.getByRole("button", { name: "Undo", exact: true }).last().focus();
+  await page.evaluate(() => (window as unknown as { say: (m: object) => void }).say({ id: "next", text: "Put the last word in", actions: [] }));
+  await page.getByText("Put the last word in").waitFor();
+  await page.waitForFunction(() => document.activeElement?.textContent === "Keep what I’m hearing");
+  await page.clock.runFor(11000);
+  assert.equal(await notice.count(), 0);
+  await page.context().close();
+});
+
+test("the sound stops while Change is open, and comes back: the window is still there", async () => {
+  const { page, faults } = await open("view=Clips"), cut = (to?: string) => page.evaluate((to) => (window as unknown as { cutSound: (to?: string) => void }).cutSound(to), to);
+  await page.getByRole("button", { name: "Keep what I’m hearing" }).press("Enter");
+  await page.getByRole("button", { name: "Change how much was kept" }).press("Enter");
+  await page.getByRole("dialog", { name: "Change how much was kept" }).waitFor();
+  await cut("stopped");
+  await settled(page);
+  await cut();
+  await page.getByRole("button", { name: "Keep what I’m hearing" }).waitFor();
+  assert.equal(await page.getByRole("dialog", { name: "Change how much was kept" }).count(), 0);
+  assert.deepEqual(faults, []);
+  await page.context().close();
+});
+
+test("a ramp that's under way ends at its bar", async () => {
+  const { page } = await open("view=Clips&state=live");
+  const off = await page.locator(".landing.lasts").first().evaluate((e) => {
+    const road = e.closest(".road")!.getBoundingClientRect(), into = parseFloat(getComputedStyle(e).getPropertyValue("--into"));
+    return e.getBoundingClientRect().right - (road.left + ((6 - into) / 8) * road.width);
+  });
+  assert.ok(Math.abs(off) < 5, `${off} px off`);
+  await page.context().close();
 });
 
 test("a clip: Option Enter, Option-click and its menu open it without launching", async () => {
@@ -422,6 +474,20 @@ test("a list in use stays still while an agent changes it", async () => {
   await page.getByRole("button", { name: "Stop agents" }).focus();
   await page.waitForFunction(() => !document.body.innerText.includes("No longer waiting"));
   assert.match((await rows())[0]!, /half time/);
+});
+
+test("a list in use: what's gone keeps its words, and “new” hands the keyboard on", async () => {
+  const { page } = await open("view=Song"), happened = page.getByRole("list", { name: "What’s happened" }), part = page.getByRole("list", { name: "About to land" });
+  await happened.getByRole("listitem").first().focus();
+  await page.evaluate(() => (window as unknown as Agent).agent((s) => ({ happened: s.happened.slice(1) })));
+  await page.waitForFunction(() => /No longer listed/.test(document.body.innerText));
+  assert.match(await happened.getByRole("listitem").first().innerText(), /launched row 1 at bar 18[^]*No longer listed/);
+
+  await part.getByRole("button", { name: /^Cancel: Hats/ }).focus();
+  await page.evaluate(() => (window as unknown as Agent).agent((s) => ({ coming: [{ ...s.coming[0]!, id: "new", text: "Kick: half time", bar: 1 }, ...s.coming] })));
+  await page.getByRole("button", { name: "1 new in About to land. Show" }).press("Enter");
+  await page.waitForFunction(() => document.activeElement?.matches("li") && document.activeElement.textContent!.includes("half time"));
+  await page.context().close();
 });
 
 test("stopping a track says when, and a stopped one can't be stopped again", async () => {

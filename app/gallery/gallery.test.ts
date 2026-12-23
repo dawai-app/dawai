@@ -124,6 +124,17 @@ test("lines with controls: the name chooses the line or can be changed, and each
   assert.equal(await rows.getByRole("button", { name: /^Remove/ }).count(), 2);
 });
 
+test("a taken name, then a click elsewhere: it asks once more, and the next click leaves the old name", async () => {
+  await page.getByRole("button", { name: "Low", exact: true }).press("Enter");
+  const name = page.getByRole("textbox", { name: "Track name" }), away = page.getByRole("heading", { name: "Colour", exact: true });
+  await name.fill("Kick");
+  await away.click();
+  await page.getByRole("alert").filter({ hasText: "There’s a Kick already." }).waitFor();
+  await page.waitForFunction(() => document.activeElement?.matches("input.rename"));
+  await away.click();
+  await page.getByRole("button", { name: "Low", exact: true }).waitFor();
+});
+
 test("a list: keeps its place when a button changes, and remembers where it was clicked", async () => {
   const name = () => page.evaluate(() => document.activeElement?.getAttribute("aria-label") ?? document.activeElement?.textContent ?? "");
   await page.getByRole("button", { name: "Start: Drifting grains" }).focus();
