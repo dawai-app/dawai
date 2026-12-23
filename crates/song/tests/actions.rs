@@ -490,11 +490,17 @@ fn what_cannot_be_is_refused_with_the_reason() {
     let sway = desk.adds(Place::In(track), "sway", "Sway");
     let own = |part| desk.song.records().own_node(track, part).unwrap();
     let [out, level] = [Part::Out, Part::Level].map(own);
+    let hall = desk.track("Hall");
+    let feed = desk
+        .does(|draft| draft.send(send(track, hall, Some(0.0))))
+        .0;
+    let feed = feed.unwrap();
     for (place, is, on, says) in [
         (Place::After(hum), "sway", hum, "gives no sound"),
         (Place::After(sway), "wobbler", sway, "gives no sound"),
         (Place::After(out), "wobbler", out, "nothing comes after it"),
         (Place::After(track), "wobbler", track, "isn't a node"),
+        (Place::After(feed), "wobbler", feed, "to another track"),
         (Place::In(hum), "wobbler", hum, "no node can be in"),
         (Place::In(Id::SONG), "hum", Id::SONG, "no node can be in"),
         (Place::In(track), "swell", track, "has to be in the box"),
@@ -534,7 +540,7 @@ fn a_draft_can_be_half_done() {
     draft.step(Step::set(two, "in", one)).unwrap();
     draft.step(Step::set(signature, "bottom", 0i64)).unwrap();
     assert_eq!(draft.records().track_of(one), None);
-    assert_eq!(draft.free_name(one, "Filter"), "Filter");
+    assert_eq!(draft.records().free_name(one, "Filter"), "Filter");
     let odd = draft.step(Step::set(one, "size", 1.0)).unwrap_err();
     assert_eq!((odd.id, odd.name), (Some(one), None));
     draft
@@ -578,21 +584,37 @@ fn an_empty_box_makes_no_sound() {
 }
 
 #[test]
-fn names_are_free_on_the_whole_track() {
+fn names_are_free_among_all_that_share_them() {
     let mut desk = Desk::new();
     let track = desk.track("Bass");
     let added = desk
         .does(|draft| draft.add_node(node(Place::In(track), "horn", "Saw")))
         .0;
     let around = added.around.unwrap();
-    let draft = desk.song.draft();
-    assert_eq!(draft.free_name(track, "Filter"), "Filter");
-    // Also what's in a box, whichever way it's asked.
-    for holder in [track, around] {
-        assert_eq!(draft.free_name(holder, "saw"), "saw 2");
-        assert_eq!(draft.free_name(holder, "Box"), "Box 2");
+    let [clip, row, macro_] =
+        [Kind::Clip, Kind::Row, Kind::Node].map(|kind| desk.song.new_id(kind));
+    let steps = vec![
+        common::make(
+            clip,
+            &format!("in={track} name=Riff loop=4q from=0q at=0q for=4q"),
+        ),
+        common::make(row, "name=Drop order=1.0"),
+        common::make(macro_, "in=song is=hand name=Energy on=yes"),
+    ];
+    desk.song.edit(steps, by("anna")).unwrap();
+    let records = desk.song.records();
+    assert_eq!(records.free_name(track, "Filter"), "Filter");
+    // A track's clips, and what's in a box there, whichever way it's asked.
+    for on in [track, around, clip] {
+        assert_eq!(records.free_name(on, " saw"), " saw 2");
+        assert_eq!(records.free_name(on, "Box"), "Box 2");
+        assert_eq!(records.free_name(on, "riff"), "riff 2");
+        assert_eq!(records.free_name(on, "Drop"), "Drop", "that's the song's");
     }
-    assert_eq!(draft.free_name(Id::SONG, "Bass"), "Bass 2");
+    for taken in ["Bass", "Drop", "energy"] {
+        assert_eq!(records.free_name(Id::SONG, taken), format!("{taken} 2"));
+    }
+    assert_eq!(records.free_name(Id::SONG, "Riff"), "Riff");
 }
 
 /// Whatever is added after whatever: what was there still goes through the same, but for the effect that was put in.
@@ -663,4 +685,134 @@ fn nothing_that_was_there_is_heard_differently() {
             }
         }
     }
+}
+
+/// A track and a send to it, in one edit and one undo.
+#[test]
+fn a_new_track_and_a_send_to_it_are_one_edit() {
+    let mut desk = Desk::new();
+    let keys = desk.track("Keys");
+    let (hall, outcome) = desk.does(|draft| {
+        let add = AddTrack {
+            name: "Hall".into(),
+            ..AddTrack::default()
+        };
+        let hall = draft.add_track(add)?;
+        draft.send(send(keys, hall, Some(-12.0)))?;
+        Ok(hall)
+    });
+    // `does` has seen that one undo takes both. And something goes into the new track, so it isn't silent.
+    assert!(outcome.made.contains(&hall) && outcome.silent.is_empty());
+}
+
+/// A node that takes sound from one place on its track and gives it to another, by plain steps.
+fn between(desk: &mut Desk, name: &str, from: Option<Id>, to: Id) -> Id {
+    let holder = desk.song.records().get(to).unwrap().owner().unwrap();
+    let node = desk.song.new_id(Kind::Node);
+    let mut steps = vec![common::make(
+        node,
+        &format!("in={holder} is=wobbler name={name} on=yes"),
+    )];
+    for (from, to) in from
+        .map(|from| (from, node))
+        .into_iter()
+        .chain([(node, to)])
+    {
+        let cable = desk.song.new_id(Kind::Cable);
+        steps.push(common::make(
+            cable,
+            &format!("from={from} to={to} into=sound"),
+        ));
+    }
+    desk.song.edit(steps, by("anna")).unwrap();
+    node
+}
+
+#[test]
+fn a_source_after_one_whose_sound_goes_two_ways_is_added_once() {
+    let mut desk = Desk::new();
+    let track = desk.track("Bass");
+    let hum = desk.adds(Place::In(track), "hum", "Hum");
+    let [_, two] = ["One", "Two"].map(|name| desk.adds(Place::In(track), "wobbler", name));
+    between(&mut desk, "Side", Some(hum), two);
+    let beside = desk.adds(Place::After(hum), "hum", "Beside");
+    assert_eq!(desk.ways(beside), ["Beside > Two > Mute > Level > Out"]);
+    // After the level only the way out is left.
+    let level = desk.song.records().own_node(track, Part::Level).unwrap();
+    let late = desk.adds(Place::After(level), "hum", "Late");
+    assert_eq!(desk.ways(late), ["Late > Out"]);
+}
+
+#[test]
+fn what_comes_in_counts_and_an_effect_without_a_source_doesnt_then() {
+    let mut desk = Desk::new();
+    let [keys, hall] = ["Keys", "Hall"].map(|name| desk.track(name));
+    desk.adds(Place::In(hall), "wobbler", "Echo");
+    let own = |part| desk.song.records().own_node(hall, part).unwrap();
+    let mute = own(Part::Mute);
+    // Nothing goes into this one. Without anything coming in it would count as well, and they only meet at the mute.
+    between(&mut desk, "Spare", None, mute);
+    desk.does(|draft| draft.send(send(keys, hall, Some(0.0))));
+    let hum = desk.adds(Place::In(hall), "hum", "Hum");
+    assert_eq!(desk.ways(hum), ["Hum > Echo > Mute > Level > Out"]);
+}
+
+#[test]
+fn the_outcome_is_before_against_after() {
+    let mut desk = Desk::new();
+    let track = desk.track("Bass");
+    // What's made and taken away again on the way was never there, nor was its box.
+    let horn = || node(Place::In(track), "horn", "Saw");
+    let (_, outcome) = desk.does(|draft| {
+        let added = draft.add_node(horn())?;
+        draft.take_out(added.around.unwrap())?;
+        let added = draft.add_node(horn())?;
+        draft.take_out(added.node)
+    });
+    assert!(
+        outcome.boxes.is_empty() && outcome.gone.is_empty(),
+        "{outcome:?}"
+    );
+    assert_eq!(
+        outcome
+            .made
+            .iter()
+            .filter(|id| id.kind() == Kind::Node)
+            .count(),
+        1
+    );
+
+    // A new one that nothing takes the sound of.
+    let spare = desk.song.new_id(Kind::Node);
+    let step = common::make(spare, &format!("in={track} is=hum name=Spare on=yes"));
+    assert_eq!(desk.does(|draft| draft.step(step)).1.unheard, [spare]);
+
+    // A trigger that goes with where it came from.
+    let kick = desk.adds(Place::In(track), "hum", "Kick");
+    let duck = desk.adds(Place::In(track), "wobbler", "Duck");
+    let cable = desk.song.new_id(Kind::Cable);
+    let step = common::make(cable, &format!("from={kick} to={duck} into=trigger"));
+    assert!(
+        desk.does(|draft| draft.step(step))
+            .1
+            .lost_trigger
+            .is_empty()
+    );
+    let (_, outcome) = desk.does(|draft| draft.take_out(kick));
+    assert_eq!(outcome.lost_trigger, [duck]);
+}
+
+#[test]
+fn a_draft_that_is_given_up_leaves_nothing() {
+    let mut desk = Desk::new();
+    let track = desk.track("Bass");
+    let before = desk.song.records().clone();
+    let mut draft = desk.song.draft();
+    draft
+        .add_node(node(Place::In(track), "horn", "Saw"))
+        .unwrap();
+    draft.step(Step::set(track, "name", "Other")).unwrap();
+    assert!(before != *draft.records());
+    drop(draft);
+    assert!(before == *desk.song.records() && desk.song.records().lookups_are_right());
 }

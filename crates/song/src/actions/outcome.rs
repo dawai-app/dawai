@@ -11,7 +11,7 @@ pub struct Outcome {
     pub made: Vec<Id>,
     /// Everything that's gone, also what went along with something else.
     pub gone: Vec<Id>,
-    /// Each new box that was put round a node, and that node.
+    /// Each new box that was put round a new node, and that node, if both are still there like that.
     pub boxes: Vec<(Id, Id)>,
     /// New tracks that nothing comes out of: no source on them reaches their way out, and no other track goes into them.
     pub silent: Vec<Id>,
