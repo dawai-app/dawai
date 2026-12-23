@@ -78,7 +78,7 @@ export function Mixer() {
     const change = (by: Partial<Track>) => set((all) => all.map((o) => (o.name === t.name ? { ...o, ...by } : o)));
     const quiet = solo.length > 0 && !solo.some((o) => way(tracks, o.name, t.name) || way(tracks, t.name, o.name));
     return {
-      t, i,
+      t, i, quiet,
       level: (along: "up" | "right") => <Level along={along} name={`${t.name} level`} value={t.level} text={dB(t.level) + (t.peak ? `, peaks at ${t.peak}` : "")} start={0.85} muted={t.muted} meter={() => (quiet ? 0 : t.sounds)} onTurn={(level) => change({ level })} />,
       goes: <Goes t={t} all={tracks} change={change} />,
       pan: <Amount name={`${t.name} pan`} value={t.pan} text={side(t.pan)} showText={false} onTurn={(pan) => change({ pan })} />,
@@ -113,7 +113,7 @@ export function Mixer() {
         </section>
         <section>
           <Heading>Sound: the end of a track</Heading>
-          {some.map((p) => <div key={p.t.name} className="sound-end" style={trackVars(p.i)}><i /><div className="end">{p.t.muted ? <Mute track={p.t.name} on onPress={p.unmute} /> : p.level("right")}{p.goes}</div></div>)}
+          {some.map((p) => <div key={p.t.name} className={"sound-end" + (p.t.muted || p.quiet ? " silent" : "")} style={trackVars(p.i)}><i /><div className="end"><div className={p.t.muted ? "both" : undefined}>{p.t.muted && <Mute track={p.t.name} on onPress={p.unmute} />}{p.level("right")}</div>{p.goes}</div></div>)}
         </section>
       </div>}
       {solo.length > 0 && <section>

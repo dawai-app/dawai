@@ -14,7 +14,7 @@ function Loudness() {
       <Heading>Loudness</Heading>
       <div className="pair"><span aria-hidden>Aim for</span><Menu label="Aim for" options={AIMS} value={aim} onChoose={setAim} /></div>
       {aim === "Another number" && <Field label="Loudness to aim for" unit="LUFS" value={number} onChange={setNumber} />}
-      <div className="pair"><span>Whole song</span>{known ? <span><b>{short ? "−9.8" : "−10.8"} LUFS</b> <span className="dim">{is("stale") ? "before a change" : `${short ? "0.8" : "1.8"} quieter`}</span></span> : <span className="dim">Not measured yet</span>}</div>
+      <div className="pair"><span>Whole song</span>{known ? <span><b>{short ? "−9.8" : "−10.8"} LUFS</b> <span className="dim">{is("stale") ? "before a change" : `${short ? "0.8" : "1.8"} below the aim`}</span></span> : <span className="dim">Not measured yet</span>}</div>
       <div className="pair"><span>Right now</span><span>−11.2 LUFS</span></div>
       <Heading action={is("no-limiter") ? undefined : <Choices label="Limiter" options={["On", "Off"] as const} value={off ? "Off" : "On"} onChoose={nothing} />}>Limiter</Heading>
       {is("no-limiter") ? <><p>There’s no limiter on Master, so loud moments can clip.</p><span><Button>Add a limiter</Button></span></> : <>
