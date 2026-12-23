@@ -7,6 +7,35 @@ use std::sync::Arc;
 
 mod common;
 
+/// The same words in another order, which no real node has yet, and a range whose ends are just outside it once they.re rounded to six digits.
+macro_rules! odd {
+    ($name:ident, $id:literal, $($word:ident),*) => {
+        mod $name {
+            use kit::*;
+            choices!(Way: Up, Down);
+            choices!(Other: $($word),*);
+            node! {
+                id: $id, name: "Odd", about: "Only for tests.", takes: [], gives: Sound,
+                settings: {
+                    way:   Choice(Way) = Way::Up, "One way.";
+                    other: Choice(Other) = Other::Up, "Another.";
+                    fine:  Percent(0.1234561..98.76546) = 50.0, "Odd ends.";
+                }
+            }
+            pub struct State<const V: usize>;
+            impl<const V: usize> Node<V> for State<V> {
+                type Settings<'a> = Settings<'a, V>;
+                fn new(_: SampleRate) -> Self {
+                    State
+                }
+                fn run(&mut self, _: &Settings<V>, _: &mut Io<V>) {}
+            }
+        }
+    };
+}
+odd!(odd_one, "test_odd_one", Down, Up);
+odd!(odd_two, "test_odd_two", Up, Down);
+
 #[test]
 fn switches_and_choices_are_numbers_and_so_they_are_on_a_curve() {
     let mut desk = Desk::default();
@@ -34,6 +63,24 @@ fn switches_and_choices_are_numbers_and_so_they_are_on_a_curve() {
     assert_eq!(values(stutter, "hold"), [1.0, 0.0]);
     assert_eq!(values(filter, "kind"), [which("Low"), which("High")]);
     assert!(!node(&plan, filter).on);
+}
+
+#[test]
+fn a_curve_that_goes_to_another_setting_or_node_has_that_ones_numbers() {
+    let mut desk = Desk::default();
+    let track = desk.track("Track");
+    let odd = desk.node(track, "test_odd_one", &[]);
+    let points = [(0.0, "Up", "hold"), (1.0, "Down", "hold")];
+    let line = desk.curve(None, odd, "way", &points);
+    let values = |desk: &mut Desk, setting| {
+        let points = curve(&desk.plan(), odd, setting).points.clone();
+        points.iter().map(|p| p.value).collect::<Vec<_>>()
+    };
+    assert_eq!(values(&mut desk, "way"), [0.0, 1.0]);
+    desk.set(line, "setting", "other");
+    assert_eq!(values(&mut desk, "other"), [1.0, 0.0]);
+    desk.set(odd, "is", "test_odd_two");
+    assert_eq!(values(&mut desk, "other"), [0.0, 1.0]);
 }
 
 /// Every frame says where it is.
@@ -100,6 +147,20 @@ fn a_recording_is_played_as_the_song_says() {
     let moved = b.sound().unwrap();
     assert_eq!(moved.root, 60.0);
     assert!(Arc::ptr_eq(&moved.sound, &whole.sound));
+    b.desk.set(b.sample, "beats", 8.0);
+    assert_eq!(b.sound().unwrap().beats, Some(8.0));
+    b.desk.set(b.sample, "loop_to", 80i64);
+    assert_eq!(b.sound().unwrap().loops, Some((10, 80)));
+    // Another file under the same name, just as long.
+    let other = vec![[0.5; 2]; 100];
+    b.desk.recordings.add("break.wav", RATE, other.clone());
+    assert_eq!(b.sound().unwrap().sound[..], other[..]);
+    // A longer one plays as far as the song says, and one that ends before the loop begins has none.
+    b.desk.recordings.add("break.wav", RATE, counting(120));
+    assert_eq!(b.sound().unwrap().sound.len(), 100);
+    b.desk.recordings.add("break.wav", RATE, counting(5));
+    let short = b.sound().unwrap();
+    assert_eq!((short.sound.len(), short.loops), (5, None));
 }
 
 #[test]

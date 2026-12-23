@@ -104,7 +104,12 @@ fn main() -> Result<(), String> {
     for i in 0..5 {
         for (what, id, field, to) in [
             ("after a note", last.0, "pitch", Value::Whole(50 + i)),
-            ("after a knob", last.1, "set.cutoff", (600 + i).into()),
+            (
+                "after a knob",
+                last.1,
+                "set.cutoff",
+                (600.0 + i as f64).into(),
+            ),
         ] {
             let edit = song.edit(vec![Step::set(id, field, to)], by());
             let change = edit.map_err(|no| no.to_string())?.ok_or("a change")?;

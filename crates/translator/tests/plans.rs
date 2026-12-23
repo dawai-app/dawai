@@ -191,6 +191,17 @@ fn a_clips_curve_goes_over_the_arrangements_and_that_over_what_is_stored() {
     assert_eq!(values(&both.points), [100.0, 5000.0]);
     assert_eq!(both.patterns.len(), 1);
 
+    // They're in the order of their clips, and not in the one they were made in.
+    let before = desk.clip(bass, 0.0, 2.0, 2.0, 0.0);
+    let first = desk.curve(Some(before), filter, "cutoff", &[(0.0, 90.0, "hold")]);
+    let plan = desk.plan();
+    let from = curve(&plan, filter, "cutoff")
+        .patterns
+        .iter()
+        .map(|p| p.from);
+    assert_eq!(from.collect::<Vec<_>>(), [beats(0.0), beats(4.0)]);
+    desk.edit(vec![Step::Remove(first)]);
+
     // One without any points is no curve.
     for curve in [inside, outside] {
         let points = desk.song.records().naming_of(curve, Kind::Point);
