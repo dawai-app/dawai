@@ -163,3 +163,24 @@ fn a_stutter_keeps_to_the_beat_while_the_tempo_changes() {
     }
     assert!(checked > 40);
 }
+
+#[test]
+fn a_stutter_catches_new_sound_when_the_song_jumps() {
+    // Held all along, with the song going back to its start after 1,000 blocks.
+    let sound = blocks("stutter", 2_000, |b, io, _| {
+        let each = 90.0 / 60.0 / 48_000.0;
+        io.jumped = b == 0 || b == 1_000;
+        io.song = Clock {
+            beat: [(b % 1_000 * BLOCK) as f64 * each],
+            each,
+        };
+        io.sound = std::array::from_fn(|i| Stereo::both(Wide([(b * BLOCK + i) as f32])));
+    });
+    // A quarter of a beat is 8,000 samples. After the jump that much comes as it is, and then again.
+    let jump = 1_000 * BLOCK;
+    for i in 240..8_000 {
+        assert_eq!(sound[8_000 + i], i as f32);
+        assert_eq!(sound[jump + i], (jump + i) as f32);
+        assert_eq!(sound[jump + 8_000 + i], (jump + i) as f32);
+    }
+}

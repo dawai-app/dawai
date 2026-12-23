@@ -169,6 +169,31 @@ fn a_new_slice_begins_when_it_is_due_and_keeps_the_caught_sound() {
 }
 
 #[test]
+fn a_new_slice_counts_only_once_it_gets_there() {
+    // From 4 beats down to half a beat, it passes lengths that would end the slice at an odd moment.
+    let fill = seconds().then(1.0, "hold", true).set("slice", 4.0);
+    // It slides there from beat 2 to beat 2.4.
+    let slides = |t: f64| -((t - 1.0) / 0.2).clamp(0.0, 1.0) as f32;
+    let heard = fill.moves("slice", 8.0, slides).play(4.0).sound;
+    let at = |beat: f64| (beat * 24_000.0) as usize;
+    for beat in [2.5, 3.0, 3.5] {
+        let caught = |i: usize| ((24_000 + i) as f64 / 48_000.0) as f32;
+        assert!(
+            (SMOOTHED..at(0.5)).all(|i| heard[at(beat) + i] == caught(i)),
+            "from beat {beat}"
+        );
+    }
+}
+
+#[test]
+fn catches_the_longest_slice_at_the_slowest_tempo() {
+    let fill = seconds().set("hold", true).set("slice", 4.0).bpm(20.0);
+    let heard = fill.play(8.0).sound;
+    let slice = 12 * 48_000;
+    assert!((SMOOTHED..slice).all(|i| heard[slice + i] == (i as f64 / 48_000.0) as f32));
+}
+
+#[test]
 fn never_clicks_where_it_jumps() {
     // A low tone that's caught, repeated, repeated faster and let go wherever that falls.
     let tone = |t: f64| (t * 97.0 * TAU as f64).sin() as f32;

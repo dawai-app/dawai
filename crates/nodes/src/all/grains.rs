@@ -71,7 +71,9 @@ impl<const V: usize> Node<V> for State<V> {
                     let at = *piece.at.get_or_insert_with(|| {
                         // This voice's own random number, so other notes never change this one.
                         let near = place.0[v] + io.random_for(v) * scatter.0[v];
-                        long * near.clamp(0.0, 100.0) as f64 / 100.0
+                        // All of it inside the recording, or it would end in silence.
+                        let last = (long - (speed.0[v] / each.0[v]) as f64).max(0.0);
+                        (long * near as f64 / 100.0).clamp(0.0, last)
                     });
                     // Up for the first half and down for the second. The two always add up to 1.
                     let up = 1.0 - (piece.through * 2.0 - 1.0).abs();
@@ -163,4 +165,50 @@ fn what_is_too_high_to_play_is_taken_out() {
     let loud = |key| grains.note(key, 4.0).play(1.0).loud(0.0, 1.0);
     assert!(loud(57.0) > 0.4, "{}", loud(57.0));
     assert!(loud(69.0) < 0.05, "{}", loud(69.0));
+}
+
+#[test]
+fn never_runs_off_the_recording() {
+    // The same all through, and something else on the right.
+    let steady = Audio {
+        rate: 48_000.0,
+        root: 57.0,
+        beats: None,
+        loops: None,
+        sound: vec![[0.5, -0.25]; 48_000].into(),
+    };
+    let grains = Try::node("grains").recording(steady).set("level", 0.0);
+    for (place, scatter) in [(0.0, 50.0), (100.0, 0.0), (100.0, 50.0)] {
+        let grains = grains.set("place", place).set("scatter", scatter);
+        for key in [57.0, 64.0] {
+            let heard = grains.note(key, 4.0).play(4.0);
+            for (left, right) in heard.sound.iter().zip(&heard.right) {
+                // At the very ends of a recording it's a little out, because beyond them there's silence.
+                assert!(
+                    (left - 0.5).abs() < 0.06 && (right + 0.25).abs() < 0.03,
+                    "at {place} %, scattered by {scatter}: {left} and {right}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn size_is_how_long_each_piece_is() {
+    // Each sample says how far in it is, so while one piece is heard alone it goes up by one step a sample.
+    let ramp = Audio {
+        rate: 48_000.0,
+        root: 57.0,
+        beats: None,
+        loops: None,
+        sound: (0..48_000).map(|i| [i as f32 / 48_000.0; 2]).collect(),
+    };
+    let grains = Try::node("grains").recording(ramp).set("level", 0.0);
+    let grains = grains.set("place", 50.0).set("scatter", 40.0);
+    let heard = grains.set("size", 100.0).play(4.0).sound;
+    let step = |i: usize| ((heard[i + 10] - heard[i - 10]) * 48_000.0 / 20.0 - 1.0).abs();
+    // A piece is 4,800 samples, and another is at its loudest every 2,400. Halfway between, one gives way to the next.
+    let alone = (1..19).map(|n| step(n * 2_400)).fold(0.0, f32::max);
+    let between = (1..19).map(|n| step(n * 2_400 + 1_200)).sum::<f32>() / 18.0;
+    assert!(alone < 0.5 && between > 3.0, "{alone} and {between}");
 }
