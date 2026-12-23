@@ -1,0 +1,97 @@
+// What the three views need to be drawn, in plain words. They own none of it: whoever connects them to the core turns
+// the song into this, and turns `Act` into the same actions agents send.
+import type { Meter, Note, Person } from "../look/index.ts";
+
+export interface Clip { name: string; beats: number; notes: Note[]; problem?: string; loading?: boolean; note?: string }
+export interface Placed { clip: Clip; from: number; beats: number } // on the timeline, in beats
+export interface Setting { name: string; value: number; live?: number; text: string; movedBy?: string }
+export interface Node { name: string; settings: Setting[]; state?: string; progress?: number }
+export interface Control extends Node { moves: { node: number; setting: number } } // an LFO or envelope in the patch
+
+export interface Track {
+  id: string;
+  name: string;
+  colour: number;
+  rows?: string[]; // a drum track's row names, top first. Without them it's a piano roll
+  clips: (Clip | undefined)[]; // the grid, top first
+  placed: Placed[]; // the timeline
+  launched?: number | "stopped"; // instead of the timeline, until "Back to the song"
+  waiting?: { slot: number | "stop"; who: Person; text: string };
+  level: number;
+  levelText: string;
+  muted?: boolean;
+  soloed?: boolean;
+  hushed?: boolean; // silent because another track is soloed
+  clipped?: boolean;
+  trigger?: string; // the track its compressor listens to
+  nodes: Node[]; // sound goes through them in this order
+  controls: Control[];
+  automation?: { name: string; points: [beat: number, value: number][] };
+  fills: { from: number; beats: number; rate: 0 | 1 | 2 | 3 }[];
+}
+
+export interface Macro extends Setting { id: string; moves: { track: string; node: number }[]; movesMacros: string[]; ramp?: { to: number; text: string } }
+export interface Change { id: string; who: Person; text: string; track?: string; bar: number } // about to land, counted in bars from now
+export interface Event { id: string; who: Person; text: string; when: string; edit: boolean; undone?: string }
+export interface Player { id: string; who: Person; text: string; when: string; running: boolean }
+
+export interface Song {
+  name: string;
+  bars: number;
+  beatsInBar: number;
+  tempo: number;
+  metre: string;
+  key: string;
+  sections: { name: string; bar: number; bars: number }[];
+  tracks: Track[];
+  macros: Macro[];
+  coming: Change[];
+  happened: Event[];
+  players: Player[];
+  people: Person[];
+}
+
+/** What moves on every frame. Read from here while drawing, never through React. */
+export interface Now {
+  playing: boolean;
+  beat: () => number; // in the song
+  clipAt: (track: Track, clip: Clip) => number; // how far through a playing clip, 0 to 1
+  meter: (track: string) => Meter;
+}
+
+export type View = "Song" | "Clips" | "Sound";
+export type Tab = "Notes" | "Sound" | "Automation" | "Fills";
+
+/** Everything a person can do from the three views. */
+export interface Act {
+  play: () => void;
+  seek: (beat: number) => void;
+  launch: (track: string, slot: number | "stop") => void;
+  launchRow: (row: number | "stop") => void;
+  backToSong: () => void;
+  level: (track: string, value: number) => void;
+  mute: (track: string) => void;
+  solo: (track: string) => void;
+  clearSolo: () => void;
+  seen: (track: string) => void;
+  macro: (id: string, value: number) => void;
+  setting: (track: string, node: number, setting: number, value: number, control?: boolean) => void;
+  cancel: (change: string) => void;
+  undo: (event: string) => void;
+  player: (id: string) => void;
+  stopAgents: () => void;
+  keep: (bars: number) => void;
+  addTrack: () => void;
+}
+
+export const sounding = (t: Track, beat: number) => {
+  if (t.muted || t.hushed || t.launched === "stopped") return undefined;
+  return typeof t.launched === "number" ? t.clips[t.launched] : t.placed.find((p) => beat >= p.from && beat < p.from + p.beats)?.clip;
+};
+
+export function pitches(t: Track, notes: Note[]): [number, number] {
+  if (t.rows) return [0, t.rows.length - 1];
+  const all = notes.map((n) => n.pitch), low = Math.min(...all, 60), high = Math.max(...all, low);
+  const spare = Math.max(0, 11 - (high - low)); // never less than an octave, so a drone isn't one fat bar
+  return [low - Math.floor(spare / 2), high + Math.ceil(spare / 2)];
+}

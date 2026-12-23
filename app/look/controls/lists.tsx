@@ -13,7 +13,8 @@ export function List({ label, empty, children }: { label: string; empty?: string
 export interface Action { name: string; label?: string; onPress: () => void; disabled?: boolean }
 
 /** One thing someone did, will do or keeps running, or one sound to pick. Two lines: who, when and buttons, then what. */
-export function Row({ who, title, what, when, actions = [], past, details, refusal, children }: {
+export function Row({ id, who, title, what, when, actions = [], past, details, refusal, children }: {
+  id?: string; // so something else can send the keyboard here
   who?: Person;
   title?: string; // instead of `who`
   what?: ReactNode;
@@ -27,7 +28,7 @@ export function Row({ who, title, what, when, actions = [], past, details, refus
   const [open, setOpen] = useState(false);
   const press = (a: Action, i: number) => <Button key={i} small kind="quiet" label={a.label} disabled={a.disabled} onPress={a.onPress}>{a.name}</Button>;
   return (
-    <li className={"line" + (past ? " past" : "") + (open ? " opened" : "")} data-item tabIndex={-1}
+    <li id={id} className={"line" + (past ? " past" : "") + (open ? " opened" : "")} data-item tabIndex={-1}
       onKeyDown={(e) => { if (details && e.key === "Enter" && e.target === e.currentTarget) setOpen(!open); }}
       onClick={(e) => { if (details && !(e.target as HTMLElement).closest("button")) setOpen(!open); }}>
       <div className="top">
