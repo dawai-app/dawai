@@ -158,9 +158,9 @@ fn punch_starts_it_higher_and_it_falls_quickly() {
 /// about 16 samples late, and up to 0.3 off.
 #[test]
 fn a_sound_moves_tune_at_every_sample() {
-    use std::f64::consts::TAU;
+    let tau = f64::from(TAU);
     for rate in [48_000.0, 96_000.0] {
-        let sway = |t: f64| (t * 90.0 * TAU).sin();
+        let sway = move |t: f64| (t * 90.0 * tau).sin();
         let kick = Try::node("kick").rate(rate).set("tail", 1000.0);
         let kick = kick.set("level", 0.0).set("tune", 200.0);
         let heard = kick.moves("tune", 12.0, move |t| sway(t) as f32).play(0.5);
@@ -168,7 +168,7 @@ fn a_sound_moves_tune_at_every_sample() {
         for (i, x) in heard.sound.iter().enumerate() {
             let t = i as f64 / rate;
             let ring = (1.0 - t).powi(2);
-            let wanted = (turn * TAU).sin() * ring;
+            let wanted = (turn * tau).sin() * ring;
             let off = (f64::from(*x) - wanted).abs();
             assert!(off < 0.01, "at {t} s, {rate} a second: {x}, not {wanted}");
             let above = 30.0 * (-t * 1000.0 / f64::from(FALL_MS)).exp();

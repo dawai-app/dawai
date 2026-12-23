@@ -93,7 +93,7 @@ fn pan_only_turns_the_other_side_down() {
 /// Both are worked out here from what each should be at that sample, over a thousand times a second and past both ends.
 #[test]
 fn a_sound_moves_both_at_every_sample() {
-    let turn = |t: f64, hz: f64| (t * hz * std::f64::consts::TAU).sin();
+    let turn = |t: f64, hz: f64| (t * hz * f64::from(TAU)).sin();
     let track = Try::node("level").stereo(move |t| [turn(t, 210.0) as f32, turn(t, 330.0) as f32]);
     let track = |id: &str, from: f32, by: f32| {
         let moved = track.set(id, from);
@@ -133,7 +133,7 @@ fn a_sound_moves_both_at_every_sample() {
     }
     let right = |moved: f64| {
         let pan = (20.0 + 130.0 * moved).clamp(-100.0, 100.0);
-        [pan, -pan].map(|away| (away.max(0.0) / 100.0 * std::f64::consts::FRAC_PI_2).cos())
+        [pan, -pan].map(|away| (away.max(0.0) / 100.0 * f64::from(PI / 2.0)).cos())
     };
     compare(&track("pan", 20.0, 130.0), &right, "pan");
 }

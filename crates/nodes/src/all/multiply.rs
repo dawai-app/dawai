@@ -31,7 +31,7 @@ impl<const V: usize> Node<V> for State<V> {
 /// A tone at this pitch, at a time in seconds.
 #[cfg(test)]
 fn sine(t: f64, hz: f64) -> f32 {
-    (t * hz * std::f64::consts::TAU).sin() as f32
+    (t * hz * f64::from(TAU)).sin() as f32
 }
 
 /// Two tones that aren't alike, one on each side.
