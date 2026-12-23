@@ -36,11 +36,11 @@ impl Dawai for Pretend {
     fn keep_seen(&mut self, _: &Who, _: Seen) {}
 }
 
-/// Half a second into the song, which has two seconds to a bar.
+/// Three quarters of a second into the song, which has two seconds to a bar.
 fn playing() -> Pretend {
     let mut song = small();
     song.made.stage.play();
-    song.made.stage.play_to(24_000);
+    song.made.stage.play_to(36_000);
     Pretend {
         song,
         playing: true,
@@ -71,8 +71,8 @@ impl Pretend {
 fn while_it_plays_the_line_says_when_it_lands() {
     let mut dawai = playing();
     for (when, says) in [
-        (When::AtBar(3), "lands at bar 3, in 3.5 s."),
-        (When::Beat, "lands at 1|3, in 0.5 s."),
+        (When::AtBar(3), "lands at bar 3, in 3.25 s."),
+        (When::Beat, "lands at 1|3, in 0.25 s."),
     ] {
         let asked = dawai.darker(when);
         let line = line(&dawai, &asked, true);

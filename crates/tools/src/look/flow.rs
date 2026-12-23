@@ -47,6 +47,10 @@ impl Reading<'_> {
             while let Some(next) = left.iter().position(|(from, _)| Some(from) == chain.last()) {
                 chain.push(left.remove(next).1);
             }
+            // Nothing comes into it.
+            if own(Part::Mute) == Some(start) {
+                continue;
+            }
             // Where it meets another line in the mute, the level is what comes next.
             let meets = chain.last().copied() == own(Part::Mute);
             let meets = meets.then(|| "level".to_string());
