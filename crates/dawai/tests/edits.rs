@@ -351,7 +351,7 @@ fn a_reverb_track_is_fine_with_its_send() {
         says.starts_with("Bass doesn't go to Echo any more. Its send went with it"),
         "{says}"
     );
-    let back = "Bass goes nowhere now, so nobody hears it. {\"connect\": \"bass\", \"to\": \"main\"} puts it back";
+    let back = "Bass goes nowhere now, so nobody hears it. {\"connect\": \"bass\", \"to\": \"Master\"} puts it back";
     assert!(says.lines().any(|line| line == back), "{says}");
     let says = desk.does(json!([{"connect": "bass", "to": "main"}]));
     assert_eq!(says.lines().next(), Some("Bass goes to Master"));

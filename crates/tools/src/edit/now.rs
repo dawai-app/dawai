@@ -195,7 +195,7 @@ fn worth_knowing(
             let there = sent_to(reading, *from, *to);
             lines.push(format!(
                 "{name} still goes to {main} as well. If {there} is a group, {{\"disconnect\": \"{}\", \"from\": \
-                 \"main\"}} takes it off {main}",
+                 \"{main}\"}} takes it off {main}",
                 plain(&name)
             ));
         }
@@ -203,8 +203,9 @@ fn worth_knowing(
     for track in &outcome.go_nowhere {
         let name = names.name(*track);
         lines.push(format!(
-            "{name} goes nowhere now, so nobody hears it. {{\"connect\": \"{}\", \"to\": \"main\"}} puts it back",
-            plain(&name)
+            "{name} goes nowhere now, so nobody hears it. {{\"connect\": \"{}\", \"to\": \"{}\"}} puts it back",
+            plain(&name),
+            names.name(Id::MAIN)
         ));
     }
     for node in &outcome.lost_trigger {

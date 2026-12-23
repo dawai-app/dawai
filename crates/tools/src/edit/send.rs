@@ -61,11 +61,8 @@ pub fn send(
     if !cables(reading, from, to, None).is_empty() {
         if by.is_some() {
             let wrong = format!("{from_name} already goes to {to_name} in full");
-            let there = match to {
-                Id::MAIN => "main".into(),
-                _ => plain(&to_name),
-            };
-            let from = plain(&from_name);
+            // By its name: `main` can be something else's name too.
+            let (from, there) = (plain(&from_name), plain(&to_name));
             let fix = format!("Set {from}.level, or disconnect it from {there} first");
             return Err(Refusal::new(wrong, fix));
         }
