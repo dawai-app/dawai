@@ -70,7 +70,7 @@ fn following_the_changes_gives_the_song() {
                 let samples = dawai.stage.song().records().of(Kind::Sample);
                 let files = samples.filter_map(|(_, sample)| sample.get("file")?.text());
                 for file in files.map(String::from).collect::<Vec<_>>() {
-                    dawai.stage.loaded(&file);
+                    dawai.stage.loaded(&[&file]);
                 }
                 let newest = dawai.stage.song().since(0).next_back();
                 let newest = newest.map_or(0, |change| change.number);
