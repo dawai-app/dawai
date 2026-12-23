@@ -43,7 +43,7 @@
           "low": 0,
           "high": 100,
           "start": 10,
-          "fast": false,
+          "fast": true,
           "automates": true
         }
       ]
