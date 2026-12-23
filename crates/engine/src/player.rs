@@ -323,6 +323,7 @@ fn io<'a>(place: &Place, seed: u32, rate: SampleRate) -> Io<'a, 1> {
         each,
     };
     io.age = io.song;
+    io.pace = place.each;
     let sample = place.sample as u64;
     let here = mix(mix(seed, sample as u32), (sample >> 32) as u32);
     io.seed([seed], [here], rate);

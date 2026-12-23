@@ -156,6 +156,7 @@ faulty! {
 }
 
 kit::choices!(Kind: One, Two);
+kit::choices!(Side: Low, High);
 
 test_node!(misnamed: {
     id: "another_name", name: "Name", about: "Its file has another name.", takes: [], gives: Sound, settings: {}
@@ -741,6 +742,16 @@ fn what_does_nothing_in_use_either_is_noticed() {
             "many is `fast`, but isn't used at every sample",
         ),
         (
+            moved,
+            "with_one_slowly",
+            "many is `fast`, but isn't used at every sample",
+        ),
+        (
+            settings,
+            "with_two_of_three",
+            "many only does something with Two, and its help doesn't say so",
+        ),
+        (
             inputs,
             "deaf_to_its_trigger",
             "it takes Trigger, and that does nothing",
@@ -845,6 +856,34 @@ test_node!(with_two_slowly: {
 } |me, set, io| {
     let many = if set.kind.end() == Kind::One { Wide::all(0.2) } else { set.many.at(0) / 100.0 };
     io.sound = [Stereo::both(many); BLOCK];
+});
+
+// Its first choice looks at it once a block, and the second at every sample.
+test_node!(with_one_slowly: {
+    id: "with_one_slowly", name: "Slowly", about: "Looks at its setting once a block, with one choice.", takes: [], gives: Sound,
+    settings: {
+        kind: Choice(Kind) = Kind::One, "Which.";
+        many: Percent(0.0..100.0) fast = 50.0, "With Two: how loud it is.";
+    }
+} |me, set, io| {
+    for i in 0..BLOCK {
+        let at = if set.kind.at(i) == Kind::One { 0 } else { i };
+        io.sound[i] = Stereo::both(set.many.at(at) / 100.0);
+    }
+});
+
+// It has another choice, that has nothing to do with it. That one's name in the help is no use.
+test_node!(with_two_of_three: {
+    id: "with_two_of_three", name: "Two choices", about: "Has two settings that are a choice.", takes: [], gives: Sound,
+    settings: {
+        side: Choice(Side) = Side::Low, "Another.";
+        kind: Choice(Kind) = Kind::One, "Which.";
+        many: Percent(0.0..100.0) = 50.0, "How loud it is, Low or High.";
+    }
+} |me, set, io| {
+    let side = if set.side.end() == Side::Low { 0.5 } else { 1.0 };
+    let many = if set.kind.end() == Kind::One { Wide::all(0.2) } else { set.many.end() / 100.0 };
+    io.sound = [Stereo::both(many * side); BLOCK];
 });
 
 test_node!(deaf_to_its_trigger: {

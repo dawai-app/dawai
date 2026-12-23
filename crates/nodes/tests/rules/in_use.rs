@@ -18,34 +18,41 @@ pub fn matters(def: &Def, tried: Tried, does: impl Fn(&Try) -> bool, nothing: &s
     }
 }
 
-/// The same, for what has already done nothing in the first. A setting that needs a certain choice or a Notes box has to
-/// have that in its help, or nobody would find out.
-pub fn matters_in_use(def: &Def, tried: Tried, does: impl Fn(&Try) -> bool, nothing: &str) {
+/// The same, for what has already done nothing in the first. It gives the first setup in which it does something. A setting
+/// that needs a certain choice or a Notes box has to have that in its help, or nobody would find out.
+pub fn matters_in_use(def: &Def, tried: Tried, does: impl Fn(&Try) -> bool, nothing: &str) -> Try {
     // A node that takes notes is in a box every time.
     let goes_in_a_box = def.runs == Runs::Either && !def.takes(Input::Notes);
     for in_a_box in [false, true] {
         if in_a_box && !goes_in_a_box {
             continue;
         }
-        let ways = with_each_choice(def, tried, in_use(def, tried, in_a_box));
-        let Tried::Setting(s) = tried else {
-            if ways.iter().any(|(_, base)| does(base)) {
-                return;
+        let mut first = None;
+        let mut unsaid = None;
+        for choices in with_each_choice(def, tried, in_use(def, tried, in_a_box)) {
+            let works: Vec<_> = choices.iter().filter(|(_, base)| does(base)).collect();
+            let Some((name, base)) = works.first() else {
+                continue;
+            };
+            first.get_or_insert_with(|| base.clone());
+            // A choice that has nothing to do with it needn't be named: then all of them work.
+            if works.len() < choices.len()
+                && let Tried::Setting(s) = tried
+                && !works.iter().any(|(choice, _)| has(s.help, choice))
+            {
+                unsaid.get_or_insert(*name);
             }
-            continue;
+        }
+        let Some(first) = first else { continue };
+        let Tried::Setting(s) = tried else {
+            return first;
         };
-        let works: Vec<_> = ways.iter().filter(|(_, base)| does(base)).collect();
-        let Some((first, _)) = works.first() else {
-            continue;
-        };
-        let needs_no_choice = works.len() == ways.len();
-        let says_which = needs_no_choice || works.iter().any(|(choice, _)| has(s.help, choice));
         let says_box = !in_a_box || s.help.to_lowercase().contains("in a notes box");
-        let when = match (says_box, says_which) {
-            (true, true) => return,
-            (true, false) => format!("with {first}"),
-            (false, true) => "in a Notes box".into(),
-            (false, false) => format!("in a Notes box with {first}"),
+        let when = match (says_box, unsaid) {
+            (true, None) => return first,
+            (true, Some(choice)) => format!("with {choice}"),
+            (false, None) => "in a Notes box".into(),
+            (false, Some(choice)) => format!("in a Notes box with {choice}"),
         };
         panic!(
             "{} only does something {when}, and its help doesn't say so",
@@ -75,16 +82,19 @@ fn in_use(def: &Def, tried: Tried, in_a_box: bool) -> Try {
     new
 }
 
-/// Once with each choice that the node has, and that choice's name. Without any it's as it was, with no name.
-fn with_each_choice<'a>(def: &'a Def, tried: Tried, base: Try) -> Vec<(&'a str, Try)> {
+/// For each setting that's a choice: once with each of its choices, and that choice's name. Without any it's once, as it was.
+fn with_each_choice(def: &Def, tried: Tried, base: Try) -> Vec<Vec<(&'static str, Try)>> {
     let choices = def.settings.iter();
     let choices = choices.filter(|s| s.unit == Unit::Choice && !is(tried, s));
-    let ways: Vec<_> = choices
-        .flat_map(|s| (0..).zip(s.choices).map(move |(i, name)| (s, i, *name)))
-        .map(|(s, i, name)| (name, base.set(s.id, i as f32)))
+    let ways: Vec<Vec<_>> = choices
+        .map(|s| {
+            let each = (0..).zip(s.choices);
+            each.map(|(i, name)| (*name, base.set(s.id, i as f32)))
+                .collect()
+        })
         .collect();
     if ways.is_empty() {
-        vec![("", base)]
+        vec![vec![("", base)]]
     } else {
         ways
     }
