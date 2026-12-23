@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# affects: crates/**, Cargo.toml, Cargo.lock, checks/parts.json, checks/quick/rust-test, checks/quick/rust-reads
 """A crate reads no file outside its own folder and those of the crates it uses, unless checks/parts.json says so in "reads".
 
 Otherwise a change to that file would run no test of that crate in ./check quick.
