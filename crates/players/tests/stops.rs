@@ -4,6 +4,7 @@ mod attempts;
 mod common;
 
 use std::ffi::OsString;
+use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::thread::{scope, sleep};
@@ -12,6 +13,7 @@ use std::time::{Duration, Instant};
 use attempts::ATTEMPTS;
 use common::{HELPER, LONG, ask, helper, number, run, text, went, why};
 use players::{Ask, Helper, Runner, Stopped};
+use serde_json::json;
 
 /// A helper started by the shell, which can do something first.
 fn shell(script: &str) -> Helper {
@@ -242,29 +244,43 @@ fn a_helper_that_cant_start_makes_players_late_and_says_why() {
     }
 }
 
-/// The helper is stuck inside one of the engine's own functions, or has nothing to do.
+/// Losing dawai closes both of its pipes, which is all a helper can notice. This one is stuck by then, inside one of the
+/// engine's own functions, and nobody is left to kill it.
 #[test]
-fn a_helper_goes_when_dawai_is_killed() {
-    for code in ["[].reverse.call({length: 2**53-1})", "return []"] {
-        let code = format!("function loop() {{ {code} }}");
-        // The small dawai's helper is the only child it has.
-        let mut dawai = Command::new(HELPER)
-            .args(["ask", &code])
-            .spawn()
-            .expect("it starts");
-        let mut helper = String::new();
-        soon("it has a helper", || {
-            let children = Command::new("pgrep")
-                .args(["-P", &dawai.id().to_string()])
-                .output()
-                .expect("pgrep runs");
-            helper = String::from_utf8_lossy(&children.stdout).trim().into();
-            !helper.is_empty()
-        });
-        dawai.kill().expect("it's killed");
-        dawai.wait().expect("it's gone");
-        soon("the helper goes too", || !signal("-0", &helper));
-    }
+fn a_stuck_helper_ends_itself_when_dawai_is_gone() {
+    let mut command = Command::new(HELPER);
+    let mut helper = command
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("it starts");
+    let code = "function loop() { [].reverse.call({length: 2**53-1}) }";
+    let ask = json!({ "code": code, "seed": 1, "given": { "n": 1, "tracks": [] } });
+    writeln!(helper.stdin.take().expect("a pipe"), "{ask}").expect("it's sent");
+    drop(helper.stdout.take());
+    let mut ended = None;
+    soon("the helper goes", || {
+        ended = helper.try_wait().expect("it can be asked");
+        ended.is_some()
+    });
+    // What it ends with when it has ended itself.
+    assert_eq!(ended.and_then(|how| how.code()), Some(75));
+}
+
+#[test]
+fn a_helper_with_nothing_to_do_goes_when_dawai_is_killed() {
+    let file = file("idle");
+    // This one is a small dawai, whose helper writes down which process it is.
+    let mut dawai = Command::new(HELPER)
+        .arg("ask")
+        .arg(&file)
+        .spawn()
+        .expect("it starts");
+    let helper = process_in(&file);
+    dawai.kill().expect("it's killed");
+    dawai.wait().expect("it's gone");
+    soon("the helper goes too", || !signal("-0", &helper));
+    let _ = std::fs::remove_file(&file);
 }
 
 #[test]
