@@ -22,9 +22,15 @@ impl Start {
 }
 
 /// Turns how many samples have been played into where the song is.
+#[derive(Clone, Copy, Debug)]
 pub(crate) struct Course {
     rate: f64,
     at: Ticks,
+    /// How many samples had been played when it began, and the running tick then. The song's own start has 0 for both.
+    began: i64,
+    ran: i64,
+    /// It took over from another one while the song went on, so nothing starts here.
+    goes_on: bool,
     /// The song's sample that's played first.
     first: i64,
     round: Option<Round>,
@@ -32,6 +38,7 @@ pub(crate) struct Course {
 
 /// Going round. Each time starts on the sample nearest to where it should, so the times are up to one sample longer or
 /// shorter than each other, and never drift.
+#[derive(Clone, Copy, Debug)]
 struct Round {
     from: Ticks,
     to: Ticks,
@@ -58,8 +65,31 @@ pub(crate) struct Place {
     pub each: f64,
     /// The song's sample at the start of the block, by the same rule.
     pub sample: i64,
-    stretches: [Stretch; 2],
+    /// Another plan takes over somewhere in this block.
+    pub turns: Option<Turns>,
+    stretches: [Stretch; 3],
     count: usize,
+}
+
+/// Where in a block another plan takes over: its notes and settings are heard from here on. The stretches from here on
+/// are marked as `new`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Turns {
+    pub sample: usize,
+    pub tick: Ticks,
+}
+
+/// Two things of which the first belongs to the plan that played before, and the second to the one that plays now.
+#[derive(Clone, Copy)]
+pub(crate) struct Both<T> {
+    pub was: T,
+    pub now: T,
+}
+
+impl<T: Copy> Both<T> {
+    pub fn of(&self, s: &Stretch) -> T {
+        if s.new { self.now } else { self.was }
+    }
 }
 
 /// Part of a block with no jump inside it.
@@ -78,6 +108,8 @@ pub(crate) struct Stretch {
     pub jumped_from: Option<Ticks>,
     /// What to add to a tick here to get the running one: how many have been played since the start, which never goes back.
     pub running: i64,
+    /// It belongs to the plan that plays now. If not, to the one before it, whose last samples these are.
+    pub new: bool,
 }
 
 /// One time through the song, or through what goes round.
@@ -114,6 +146,7 @@ impl Place {
             jumped: false,
             beat: self.beat + self.each * long,
             sample: self.sample + BLOCK as i64,
+            turns: None,
             count: 0,
             ..*self
         }
@@ -167,20 +200,43 @@ impl Course {
         Ok(Course {
             rate,
             at: start.at,
+            began: 0,
+            ran: 0,
+            goes_on: false,
             first: first(start.at),
             round,
         })
     }
 
+    /// The same song going on from the tick it has got to once this many samples have been played, but by another tempo
+    /// map. What goes round still does, between the same ticks.
+    pub fn go_on(&self, played: i64, was: &TimeMap, now: &TimeMap) -> Result<Course, String> {
+        let at = self.tick(played, was);
+        let round = self.round.as_ref().map(|round| (round.from, round.to));
+        let course = Course::new(Start { at, round }, now, self.rate)?;
+        Ok(Course {
+            began: played,
+            ran: self.running(played) + at.0,
+            goes_on: true,
+            ..course
+        })
+    }
+
+    /// What to add to the tick that's played then to get the running one.
+    pub fn running(&self, played: i64) -> i64 {
+        self.pass(played.max(self.began)).running
+    }
+
     /// The block that starts once this many samples have been played. Below 0 it's before the start.
     pub fn block(&self, played: i64, time: &TimeMap) -> Place {
         let end = played + BLOCK as i64;
-        let mut stretches = [Stretch::default(); 2];
-        let (mut count, mut jumped) = (0, (played..end).contains(&0));
-        let mut from = played.max(0);
+        let mut stretches = [Stretch::default(); 3];
+        let starts = !self.goes_on && (played..end).contains(&self.began);
+        let (mut count, mut jumped) = (0, starts);
+        let mut from = played.max(self.began);
         let mut pass = self.pass(from);
         // Two are enough: going round takes longer than a block.
-        while from < end && count < stretches.len() {
+        while from < end && count < 2 {
             if count > 0 {
                 pass = self.pass(from);
             }
@@ -199,12 +255,13 @@ impl Course {
         let sample = after - BLOCK as i64;
         let start = beat(sample);
         Place {
-            starts: (played <= 0).then_some(self.at),
+            starts: (!self.goes_on && played <= self.began).then_some(self.at),
             stands: false,
             jumped,
             beat: start,
             each: (beat(after) - start) / BLOCK as f64,
             sample,
+            turns: None,
             stretches,
             count,
         }
@@ -212,7 +269,7 @@ impl Course {
 
     /// The first tick that's on or after a sample, going round as the blocks do. Before the start it's the start.
     pub fn tick(&self, played: i64, time: &TimeMap) -> Ticks {
-        let played = played.max(0);
+        let played = played.max(self.began);
         let pass = self.pass(played);
         let (lowest, highest) = pass.ticks;
         let tick = time.first_tick(pass.song(played), self.rate).max(lowest);
@@ -243,23 +300,25 @@ impl Course {
             last: (time.ticks_at_seconds(last).0).clamp(lowest.0 as f64, highest.0 as f64),
             jumped_from: (pass.back && begins).then_some(highest),
             running: pass.running,
+            new: false,
         }
     }
 
     /// The time through the song that this sample is in.
     fn pass(&self, played: i64) -> Pass {
         let once = Pass {
-            start: 0,
+            start: self.began,
             end: i64::MAX,
             sample: self.first,
             ticks: (self.at, Ticks(i64::MAX)),
             back: false,
-            running: -self.at.0,
+            running: self.ran - self.at.0,
         };
         let Some(round) = &self.round else {
             return once;
         };
-        let start = |times: i64| (round.until + times as f64 * round.long).round() as i64;
+        let start =
+            |times: i64| self.began + (round.until + times as f64 * round.long).round() as i64;
         if played < start(0) {
             return Pass {
                 end: start(0),
@@ -268,7 +327,8 @@ impl Course {
             };
         }
         // How often it had already gone back before this pass. Rounding can put it one out either way.
-        let mut times = ((played as f64 - round.until) / round.long).floor() as i64;
+        let since = (played - self.began) as f64;
+        let mut times = ((since - round.until) / round.long).floor() as i64;
         if start(times) > played {
             times -= 1;
         }
@@ -281,7 +341,178 @@ impl Course {
             sample: round.first,
             ticks: (round.from, round.to),
             back: true,
-            running: round.to.0 - self.at.0 + times * (round.to.0 - round.from.0) - round.from.0,
+            running: self.ran + round.to.0 - self.at.0 + times * (round.to.0 - round.from.0)
+                - round.from.0,
+        }
+    }
+}
+
+/// The course of a song whose plan is changed while it plays.
+pub(crate) struct Way {
+    now: Course,
+    turn: Option<Turn>,
+}
+
+/// Where another plan takes over.
+#[derive(Clone, Copy)]
+struct Turn {
+    /// How many samples have been played by then, and the song's tick there.
+    at: i64,
+    tick: Ticks,
+    /// The course from there on, if its tempo map is another one.
+    then: Option<Course>,
+}
+
+impl Way {
+    pub fn new(course: Course) -> Self {
+        Way {
+            now: course,
+            turn: None,
+        }
+    }
+
+    /// Another plan takes over once this many samples have been played. `tempo` is whether its tempo map is another one.
+    pub fn turn(&mut self, at: i64, tempo: bool, time: Both<&TimeMap>) {
+        let then = tempo.then(|| self.now.go_on(at, time.was, time.now));
+        self.turn = Some(Turn {
+            at,
+            tick: self.now.tick(at, time.was),
+            // What goes round can be too short at the new tempo. Then it goes on without going round.
+            then: then.map(|then| then.unwrap_or_else(|_| self.now.once(at, time))),
+        });
+    }
+
+    /// The plan before is heard nowhere any more.
+    pub fn over(&mut self) {
+        if let Some(then) = self.turn.take().and_then(|turn| turn.then) {
+            self.now = then;
+        }
+    }
+
+    /// The block that starts once this many samples have been played.
+    pub fn block(&self, played: i64, time: Both<&TimeMap>) -> Place {
+        let Some(turn) = &self.turn else {
+            return self.now.block(played, time.now).all_new();
+        };
+        if turn.at >= played + BLOCK as i64 {
+            return self.now.block(played, time.was);
+        }
+        let then = match &turn.then {
+            Some(then) => then.block(played, time.now),
+            None => self.now.block(played, time.was),
+        };
+        if turn.at < played {
+            return then.all_new();
+        }
+        let sample = (turn.at - played) as usize;
+        let mut place = Place {
+            turns: Some(Turns {
+                sample,
+                tick: turn.tick,
+            }),
+            count: 0,
+            jumped: false,
+            ..then
+        };
+        let was = self.now.block(played, time.was);
+        for s in was.stretches() {
+            if s.first < sample {
+                place.add(s.until(sample, turn.tick, &self.now, played, time.was));
+            }
+        }
+        for s in then.stretches() {
+            if s.end > sample {
+                place.add(Stretch {
+                    new: true,
+                    ..s.from(sample, turn.tick)
+                });
+            }
+        }
+        place.jumped =
+            then.starts.is_some() || (place.stretches().iter()).any(|s| s.jumped_from.is_some());
+        place
+    }
+
+    /// As [`Course::tick`].
+    pub fn tick(&self, played: i64, time: Both<&TimeMap>) -> Ticks {
+        match &self.turn {
+            Some(turn) if played < turn.at => self.now.tick(played, time.was),
+            Some(Turn {
+                then: Some(then), ..
+            }) => then.tick(played, time.now),
+            _ => self.now.tick(played, time.now),
+        }
+    }
+}
+
+impl Course {
+    /// Going on without going round.
+    fn once(&self, played: i64, time: Both<&TimeMap>) -> Course {
+        let at = self.tick(played, time.was);
+        Course {
+            at,
+            began: played,
+            ran: self.running(played) + at.0,
+            goes_on: true,
+            first: time.now.seconds(at).nearest_sample(self.rate),
+            round: None,
+            rate: self.rate,
+        }
+    }
+}
+
+impl Place {
+    fn all_new(mut self) -> Place {
+        self.stretches.iter_mut().for_each(|s| s.new = true);
+        self
+    }
+
+    fn add(&mut self, stretch: Stretch) {
+        if let Some(room) = self.stretches.get_mut(self.count) {
+            *room = stretch;
+            self.count += 1;
+        }
+    }
+}
+
+impl Stretch {
+    /// Its part before this sample of the block, which is where this tick is.
+    fn until(
+        &self,
+        sample: usize,
+        tick: Ticks,
+        course: &Course,
+        played: i64,
+        time: &TimeMap,
+    ) -> Stretch {
+        if self.end <= sample {
+            return *self;
+        }
+        let last = course
+            .pass(played + self.first as i64)
+            .song(played + sample as i64 - 1);
+        let last = time
+            .ticks_at_seconds(Seconds::of_sample(last, course.rate))
+            .0;
+        Stretch {
+            end: sample,
+            ticks: (self.ticks.0, tick.max(self.ticks.0)),
+            last: last.clamp(self.ticks.0.0 as f64, self.ticks.1.0 as f64),
+            ..*self
+        }
+    }
+
+    /// Its part from there on. If it begins right there, it's all of it, with the jump it begins with.
+    fn from(&self, sample: usize, tick: Ticks) -> Stretch {
+        if self.first >= sample {
+            return *self;
+        }
+        Stretch {
+            first: sample,
+            sample: self.sample + (sample - self.first) as i64,
+            ticks: (tick.min(self.ticks.1), self.ticks.1),
+            jumped_from: None,
+            ..*self
         }
     }
 }
