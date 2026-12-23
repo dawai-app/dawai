@@ -98,9 +98,14 @@ impl Place {
 impl Stretch {
     /// Which sample of the block a tick in this stretch is heard on.
     pub fn sample_of(&self, tick: Ticks, time: &TimeMap, rate: f64) -> usize {
-        let after = time.seconds(tick).nearest_sample(rate) - self.sample;
         // A time round that's a sample short plays its last tick on its last sample.
-        (self.first as i64 + after).clamp(self.first as i64, self.end as i64 - 1) as usize
+        let at = self.sample_past(tick, time, rate);
+        at.clamp(self.first as i64, self.end as i64 - 1) as usize
+    }
+
+    /// The same for a tick after this stretch, if the song goes on to it. It's counted from the start of the block too.
+    pub fn sample_past(&self, tick: Ticks, time: &TimeMap, rate: f64) -> i64 {
+        self.first as i64 + time.seconds(tick).nearest_sample(rate) - self.sample
     }
 }
 
