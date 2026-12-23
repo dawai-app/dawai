@@ -205,7 +205,7 @@ fn plain(status: u16, text: &str) -> Reply {
 }
 
 impl Request {
-    fn all<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a str> {
+    fn all<'a>(&'a self, name: &str) -> impl Iterator<Item = &'a str> {
         self.headers
             .iter()
             .filter(move |(is, _)| is == name)
@@ -213,7 +213,7 @@ impl Request {
     }
 
     /// Two that differ could mean one thing here and another elsewhere.
-    fn one(&self, name: &str) -> Result<Option<&str>, Stopped> {
+    fn one<'a>(&'a self, name: &str) -> Result<Option<&'a str>, Stopped> {
         let mut all = self.all(name);
         let first = all.next();
         match all.next() {
