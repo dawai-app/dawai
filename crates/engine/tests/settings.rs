@@ -287,6 +287,20 @@ fn a_step_arrives_whatever_else_moves_the_setting() {
 }
 
 #[test]
+fn a_step_right_after_another_begins_where_that_one_ended_when_a_sound_moves_it_too() {
+    let mut w = Write::default();
+    let points = [(0, 100.0), (961, 500.0), (965, 100.0)];
+    let probe = w.node("test_hz_fast", &[("x", curve(&points, Then::Hold))]);
+    let sine = w.node("test_tone", &[]);
+    w.cable(sine, probe, Goes::Setting("x", 1e-6)); // too little to notice
+    let heard = set(w, probe, 48_000);
+    near(heard[BLOCK_OF_STEP - 1], 500.0, 0.01);
+    near(heard[BLOCK_OF_STEP + 96], 100.0, 0.01);
+    let most = most(&heard);
+    assert!(most < 400.0 / 96.0 * 1.02, "it went {most} at once");
+}
+
+#[test]
 fn two_steps_in_one_block_are_one_from_the_first_to_the_last() {
     let mut w = Write::default();
     // Samples 24,000 and 24,025.
