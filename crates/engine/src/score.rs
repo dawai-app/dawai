@@ -1,6 +1,6 @@
 //! Which notes begin in a block, and on which samples. Every note is found from where the song is, so none is lost
 //! between two blocks or played twice, however long a loop has gone round.
-use crate::place::{Place, Stretch};
+use crate::place::{Both, Place, Stretch, Turns};
 use crate::plan::{Note, Pattern};
 use kit::engine::mix;
 use time::{TICKS_PER_QUARTER, Ticks, TimeMap};
@@ -22,7 +22,136 @@ pub(crate) struct Score {
 pub(crate) enum Event {
     /// The song goes back at this sample, or has stopped. Every note is let go.
     Back(usize),
+    /// Another plan takes over. Every note that sounds asks it when it ends now, with [`Turned::ends`].
+    Turns(Turned),
     Begins(Begins),
+}
+
+impl Event {
+    /// The sample of the block it happens on.
+    pub fn sample(&self) -> usize {
+        match self {
+            Event::Back(sample) => *sample,
+            Event::Turns(turned) => turned.sample,
+            Event::Begins(begins) => begins.sample,
+        }
+    }
+}
+
+/// The moment from which another plan is heard, and what its ticks are counted from there.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Turned {
+    pub sample: usize,
+    tick: Ticks,
+    stretch: Stretch,
+}
+
+/// What a node plays from: the notes of its track, and in the block where another plan takes over, also those before that.
+#[derive(Clone, Copy)]
+pub(crate) struct Scores<'a> {
+    pub was: Option<&'a Score>,
+    pub now: &'a Score,
+    /// What the track played from before this plan. A node that's new to the track has this too, but no `was`.
+    pub before: Option<&'a Score>,
+    /// The track begins afresh where the plan takes over, as with a launch. Its notes are let go there, and what's held
+    /// plays the rest.
+    pub afresh: bool,
+}
+
+impl Scores<'_> {
+    /// Everything that happens in a block.
+    pub fn block(
+        &self,
+        place: &Place,
+        time: Both<&TimeMap>,
+        rate: f64,
+        mut take: impl FnMut(Event),
+    ) {
+        if place.stands {
+            take(Event::Back(0));
+        }
+        let mut turns = place.turns;
+        for (i, s) in place.stretches().iter().enumerate() {
+            let mut afresh = i == 0 && place.starts.is_some();
+            if s.jumped_from.is_some() {
+                take(Event::Back(s.first));
+                afresh = true;
+            }
+            if let Some(turns) = turns.take_if(|_| s.new) {
+                if self.afresh {
+                    take(Event::Back(s.first));
+                    afresh = true;
+                } else if !afresh {
+                    take(Event::Turns(Turned {
+                        sample: turns.sample,
+                        tick: turns.tick,
+                        stretch: *s,
+                    }));
+                    self.catch_up(&turns, s, (time.now, rate), &mut take);
+                }
+            }
+            let Some(score) = (if s.new { Some(self.now) } else { self.was }) else {
+                continue;
+            };
+            let time = time.of(s);
+            let mut begins = |played: Played| {
+                take(Event::Begins(played.in_block(s, time, rate)));
+            };
+            // Nothing before it is still sounding.
+            if afresh {
+                score.sounding(s.ticks.0, &mut begins);
+            }
+            score.begin(s.ticks, afresh, &mut begins);
+        }
+    }
+
+    /// The plan came late. Notes it brought that have begun since the moment it was meant for begin now, whole.
+    fn catch_up(
+        &self,
+        turns: &Turns,
+        s: &Stretch,
+        (time, rate): (&TimeMap, f64),
+        take: &mut impl FnMut(Event),
+    ) {
+        if turns.since >= turns.tick {
+            return;
+        }
+        (self.now).begin((turns.since, turns.tick), false, &mut |played| {
+            let (key, right_after) = (played.note.key, Ticks(played.from.0 + 1));
+            let has = |score: &Score| score.ends(key, played.written, right_after).is_some();
+            if self.before.is_some_and(has) {
+                return;
+            }
+            let mut begins = played.in_block(s, time, rate);
+            begins.sample = turns.sample;
+            let now = turns.sample as i64;
+            if begins.ends <= now {
+                // It's over already. A short hit still counts, so it's as long as it's written.
+                begins.ends += now - s.sample_past(played.from, time, rate);
+            }
+            take(Event::Begins(begins));
+        });
+    }
+}
+
+/// When a sounding note ends by another plan.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) enum Ends {
+    /// Counted from the start of the block. It may have gone by.
+    At(i64),
+    /// The note isn't there any more.
+    Gone,
+}
+
+impl Turned {
+    /// The note that's known by its key and the running tick it was written on.
+    pub fn ends(&self, score: &Score, key: u8, written: Ticks, time: &TimeMap, rate: f64) -> Ends {
+        let written = Ticks(written.0 - self.stretch.running);
+        match score.ends(key, written, self.tick) {
+            Some(ends) => Ends::At(self.stretch.sample_past(ends, time, rate)),
+            None => Ends::Gone,
+        }
+    }
 }
 
 /// A note that begins to sound.
@@ -33,6 +162,8 @@ pub(crate) struct Begins {
     pub sample: usize,
     /// The sample it's let go on, counted from the start of the block.
     pub ends: i64,
+    /// It's a note of the plan that plays now, not of the one before.
+    pub new: bool,
     /// The running tick it's written to begin on. With its key, that says which note it is.
     pub written: Ticks,
     /// How many beats of it have gone by already, when the song starts partway through it.
@@ -63,25 +194,19 @@ impl Score {
         })
     }
 
-    /// Everything that happens in a block.
-    pub fn block(&self, place: &Place, time: &TimeMap, rate: f64, mut take: impl FnMut(Event)) {
-        if place.stands {
-            take(Event::Back(0));
-        }
-        for (i, s) in place.stretches().iter().enumerate() {
-            if s.jumped_from.is_some() {
-                take(Event::Back(s.first));
-            }
-            let mut begins = |played: Played| {
-                take(Event::Begins(played.in_block(s, time, rate)));
-            };
-            // Nothing before it is still sounding.
-            let afresh = s.jumped_from.is_some() || (i == 0 && place.starts.is_some());
-            if afresh {
-                self.sounding(s.ticks.0, &mut begins);
-            }
-            self.begin(s.ticks, afresh, &mut begins);
-        }
+    /// When the note with this key ends that's written on this tick, if there is one. It was sounding right before `at`.
+    fn ends(&self, key: u8, written: Ticks, at: Ticks) -> Option<Ticks> {
+        let before = Ticks(at.0 - 1);
+        // In a clip that was trimmed into the note, it's written before the clip begins. So first where the song is.
+        let there = [before, written].map(|tick| {
+            let i = (self.patterns).partition_point(|pattern| pattern.to_or_never() <= tick);
+            let pattern = self.patterns.get(i).filter(|p| p.from <= tick)?;
+            let (round, _) = pattern.round_at(tick);
+            let note = pattern.written(round, written, key)?;
+            Some((i, Played::new(pattern, round, note, None)))
+        });
+        let (i, played) = there.into_iter().flatten().next()?;
+        Some(self.goes_on(i, played).ends)
     }
 
     /// The notes that are held at this tick and began before it.
@@ -127,13 +252,7 @@ impl Score {
     fn same(&self, i: usize, at: Ticks, played: &Played) -> Option<Ticks> {
         let pattern = &self.patterns[i];
         let (round, _) = pattern.round_at(at);
-        // Straight to where it's written, because a clip can have thousands of notes and be cut in hundreds of pieces.
-        let written = Ticks(played.written.0 - pattern.began(round));
-        let first = pattern.notes.partition_point(|n| n.at < written);
-        let there = pattern.notes[first..]
-            .iter()
-            .take_while(|n| n.at == written);
-        let same = there.filter(|n| n.key == played.note.key);
+        let same = pattern.at_tick(round, played.written, played.note.key);
         let ends = same.map(|n| Played::new(pattern, round, *n, Some(at)).ends);
         ends.filter(|ends| *ends > at).last()
     }
@@ -214,6 +333,7 @@ impl Played {
             note: self.note,
             sample: s.sample_of(self.from, time, rate),
             ends: s.sample_past(self.ends, time, rate),
+            new: s.new,
             written: Ticks(self.written.0 + s.running),
             gone: (self.from.0 - self.written.0) as f64 / TICKS_PER_QUARTER as f64,
             since: time.seconds(self.from).0 - time.seconds(self.written).0,
@@ -231,6 +351,24 @@ impl Pattern {
     fn round_at(&self, at: Ticks) -> (i64, i64) {
         let into = at.0 - self.from.0 + self.into.0;
         (into.div_euclid(self.round.0), into.rem_euclid(self.round.0))
+    }
+
+    /// The notes with this key that are written on this tick, by the song's ticks. It goes straight there, because a clip
+    /// can have thousands of notes and be cut in hundreds of pieces.
+    fn at_tick(&self, round: i64, written: Ticks, key: u8) -> impl Iterator<Item = &Note> {
+        let written = Ticks(written.0 - self.began(round));
+        let first = self.notes.partition_point(|n| n.at < written);
+        let there = self.notes[first..].iter();
+        there
+            .take_while(move |n| n.at == written)
+            .filter(move |n| n.key == key)
+    }
+
+    /// The longest of them.
+    fn written(&self, round: i64, written: Ticks, key: u8) -> Option<Note> {
+        self.at_tick(round, written, key)
+            .max_by_key(|n| n.long)
+            .copied()
     }
 
     /// The tick this time round begins on, by the song's ticks.

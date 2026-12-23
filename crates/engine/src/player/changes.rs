@@ -1,0 +1,262 @@
+//! Another plan takes over while the song plays. What's in both goes on with everything it has. Its place, its cables and
+//! its order are new from the block that has the moment in it, and what sets it changes on the exact sample, for each node
+//! once it has got there: one that's late gets there later.
+use super::{Before, Player, times};
+use crate::place::Both;
+use crate::ready::{Does, Playing, Ready};
+use crate::remote::{Knob, Swap};
+use crate::score::Scores;
+use kit::{BLOCK, Stereo};
+
+/// A note that began before a late plan was taken is played after all if it's no more than this late. That's on top of
+/// what the nodes delay, because whoever makes the plan goes by what's heard, and the player is that far ahead of it.
+const LATE_MS: i64 = 50;
+
+impl Player {
+    /// Someone turns a knob. That counts for the plan it's meant for, whether that one plays or waits.
+    pub(super) fn turn(&mut self, knob: &Knob) {
+        if knob.plan != self.number {
+            let mut waiting = self.waiting.iter_mut();
+            if let Some(swap) = waiting.find(|swap| swap.number == knob.plan) {
+                hold(&mut swap.ready, knob);
+            }
+            return;
+        }
+        // If this plan hasn't set it yet, it's still held once it does.
+        let was = self.ready.nodes.get(knob.node).and_then(|node| node.was);
+        if let (Some(before), Some(was)) = (&mut self.before, was)
+            && let Some(node) = before.swap.ready.nodes.get_mut(was)
+            && let Some(setting) = node.setting(knob.inside, knob.setting)
+        {
+            setting.hold(knob.value);
+        }
+        hold(&mut self.ready, knob);
+    }
+
+    /// The next plan, if it's time for it. The one before has to be over everywhere.
+    pub(super) fn next_plan(&mut self) -> Option<Box<Swap>> {
+        let next = self.waiting.front().filter(|_| self.before.is_none())?;
+        let now = next.at.is_none_or(|at| at < self.played + BLOCK as i64);
+        if now { self.waiting.pop_front() } else { None }
+    }
+
+    /// Another plan takes over somewhere in the block that comes next.
+    pub(super) fn take_over(&mut self, mut swap: Box<Swap>) {
+        let at = swap.at.map_or(self.played, |at| at.max(self.played));
+        // If it comes late, this is where notes that have gone by since then are still played from.
+        let longest = self.ready.rate as i64 * LATE_MS / 1_000 + self.ready.late as i64;
+        let asked = swap.at.unwrap_or(at).max(at - longest);
+        std::mem::swap(&mut self.ready, &mut swap.ready);
+        std::mem::swap(&mut self.spare, &mut swap.spare);
+        std::mem::swap(&mut self.eight, &mut swap.eight);
+        std::mem::swap(&mut self.places, &mut swap.places);
+        self.number = swap.number;
+        let (now, was) = (&mut self.ready, &mut swap.ready);
+        for node in &mut now.nodes {
+            let Some(old) = node.was.map(|i| &mut was.nodes[i]) else {
+                node.begin_afresh();
+                continue;
+            };
+            // One that runs later or earlier gets to what's ahead at another time too.
+            let moves = now.latenesses[node.place] != was.latenesses[old.place];
+            node.go_on_as(old, swap.tempo || moves);
+            // Right after what a box gives come the controls that leave it.
+            let outs = now.outs[node.out..].iter_mut();
+            let outs = outs.zip(&mut was.outs[old.out..]);
+            for (out, old) in outs.take(1 + node.leaving()) {
+                out.go_on_from(old);
+            }
+        }
+        now.chokes.iter_mut().for_each(|c| c.begin_afresh());
+        carry_gates(now, was);
+
+        let time = Both {
+            was: &was.time,
+            now: &now.time,
+        };
+        self.way.turn(at, asked, swap.tempo, time);
+        for (late, places) in now.latenesses.iter().zip(&mut self.places) {
+            // Where it stood still already, it goes on doing so.
+            let same = was.latenesses.iter().position(|was| was == late);
+            let old = &swap.places[same.unwrap_or(0)];
+            for (i, place) in places.iter_mut().enumerate() {
+                let ahead = self.played - *late as i64 + (i * BLOCK) as i64;
+                *place = if ahead < self.stops {
+                    self.way.block(ahead, time)
+                } else {
+                    let last = || old[old.len() - 1].standing();
+                    old.get(i + 1).copied().unwrap_or_else(last)
+                };
+            }
+        }
+        for node in &mut now.nodes {
+            let (Some(newest), Some(i)) = (&mut node.newest, node.was) else {
+                continue;
+            };
+            let old = &was.nodes[i];
+            let late = now.latenesses[node.place] as i64;
+            let by = late - was.latenesses[old.place] as i64;
+            if by != 0 {
+                let scores = Scores {
+                    was: Some(&was.scores[old.track]),
+                    before: None,
+                    now: &now.scores[node.track],
+                    afresh: false,
+                };
+                let block = |before: i64| {
+                    let ahead = self.played - late - before;
+                    (ahead < self.stops).then(|| self.way.block(ahead, time))
+                };
+                newest.moves(by, scores, block, time, now.rate as f64);
+            }
+        }
+        // The other end is told, if it still listens.
+        let _ = self.line.landed.push((swap.number, at));
+        self.before = Some(Before { swap, at });
+    }
+
+    /// Where every lateness is in the next block, when no other plan takes over in it.
+    pub(super) fn go_on(&mut self) {
+        let time = times(&self.ready, &self.before);
+        for (late, places) in self.ready.latenesses.iter().zip(&mut self.places) {
+            // Only the last is new. The others move up.
+            let last = places.len() - 1;
+            let before = places[last];
+            places.rotate_left(1);
+            let ahead = self.played - *late as i64 + (last * BLOCK) as i64;
+            places[last] = if ahead >= self.stops {
+                before.standing()
+            } else {
+                self.way.block(ahead, time)
+            };
+        }
+    }
+
+    /// The nodes that have the moment in their next block are set by the new plan from there on.
+    pub(super) fn set_by_plan(&mut self) {
+        let Some(before) = &mut self.before else {
+            return;
+        };
+        let (late, played, at) = (&self.ready.latenesses, self.played, before.at);
+        let turns = |place: usize| {
+            let starts = played - late[place] as i64;
+            (starts..starts + BLOCK as i64).contains(&at)
+        };
+        if !(0..late.len()).any(turns) {
+            return;
+        }
+        for node in self.ready.nodes.iter_mut().filter(|node| !node.leaves) {
+            if let Some(was) = node.was {
+                node.turn(&mut before.swap.ready.nodes[was], turns);
+            }
+        }
+    }
+
+    /// Hands back the plan before, once everything has passed the moment.
+    pub(super) fn let_go(&mut self) {
+        let latest = self.ready.latenesses.last().copied().unwrap_or(0) as i64;
+        let passed = self.played - latest;
+        let Some(Before { swap, at }) = self.before.take_if(|before| before.at < passed) else {
+            return;
+        };
+        // It mustn't be freed here. Without room it waits for the next block.
+        if let Err(rtrb::PushError::Full(swap)) = self.line.back.push(swap) {
+            self.before = Some(Before { swap, at });
+            return;
+        }
+        self.way.over();
+        self.ready.nodes.iter_mut().for_each(|node| node.was = None);
+    }
+}
+
+/// How open every cable is goes on from where it was.
+fn carry_gates(now: &mut Ready, was: &Ready) {
+    // Both are in the order of their ids.
+    let mut old = was.gates.iter().peekable();
+    for (id, gate) in &mut now.gates {
+        while old.next_if(|(old, _)| *old < *id).is_some() {}
+        match old.peek() {
+            Some((same, was)) if *same == *id => *gate = *was,
+            _ => gate.begin(),
+        }
+    }
+    for &(fade, from, wait) in &now.tails {
+        let mut last = [Stereo::SILENCE; BLOCK];
+        was.outs[was.nodes[from].out].add_to(&mut last, wait);
+        now.fades[fade].tail = Some(last[BLOCK - 1]);
+    }
+    for fade in &mut now.fades {
+        if let Some(old) = was.fades.iter().find(|old| old.serial == fade.serial) {
+            fade.gate.go_on_from(&old.gate);
+            fade.tail = fade.tail.and(old.tail).or(fade.tail);
+        }
+    }
+}
+
+fn hold(ready: &mut Ready, knob: &Knob) {
+    let Some(node) = ready.nodes.get_mut(knob.node) else {
+        return;
+    };
+    let Some(setting) = node.setting(knob.inside, knob.setting) else {
+        return;
+    };
+    setting.hold(knob.value);
+    let id = setting.of.id;
+    if knob.inside.is_none() {
+        let own = ready.chokes.iter_mut().filter(|c| c.of == knob.node);
+        own.for_each(|chokes| chokes.hold(id, knob.value));
+    }
+}
+
+impl Playing {
+    /// It goes on from `old`, which gets what isn't needed any more, and what's only needed from the moment on. `again` is
+    /// whether the song gets to what's ahead at another time than before.
+    fn go_on_as(&mut self, old: &mut Playing, again: bool) {
+        std::mem::swap(&mut self.does, &mut old.does);
+        if let (Does::Holds(notes), Does::GoesOn(Some(parts))) = (&mut self.does, &mut old.does) {
+            notes.go_on_as(parts, again);
+        }
+        std::mem::swap(&mut self.round, &mut old.round);
+        std::mem::swap(&mut self.newest, &mut old.newest);
+        std::mem::swap(&mut self.list, &mut old.list);
+        std::mem::swap(&mut self.settings, &mut old.settings);
+        for (setting, next) in self.settings.iter_mut().zip(&mut old.settings) {
+            setting.go_on_as(next);
+            if again {
+                setting.look_again();
+            }
+        }
+        // One that has failed stays off.
+        (self.on, self.first) = (old.on, old.first);
+        self.told = old.told;
+    }
+
+    /// `next` has what sets it from the moment on. `turns` are the places that have the moment in their next block.
+    fn turn(&mut self, next: &mut Playing, turns: impl Fn(usize) -> bool) {
+        if turns(self.place) {
+            for (setting, next) in self.settings.iter_mut().zip(&mut next.settings) {
+                setting.turn(next);
+            }
+            std::mem::swap(&mut self.list, &mut next.list);
+        }
+        if let (Does::Holds(notes), Does::GoesOn(Some(parts))) = (&mut self.does, &mut next.does) {
+            notes.turn(parts, turns);
+        }
+    }
+
+    /// It's new in a song that's playing already.
+    fn begin_afresh(&mut self) {
+        self.settings.iter_mut().for_each(|s| s.begin_afresh());
+        if let Does::Holds(notes) = &mut self.does {
+            notes.begin_afresh();
+        }
+    }
+
+    /// How many controls leave it.
+    fn leaving(&self) -> usize {
+        match &self.does {
+            Does::Holds(notes) => notes.leaving(),
+            _ => 0,
+        }
+    }
+}

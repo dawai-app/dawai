@@ -4,6 +4,7 @@ use kit::describe::Def;
 use std::sync::Arc;
 use time::{Ticks, TimeMap};
 
+#[derive(Clone)]
 pub struct Plan {
     pub time: TimeMap,
     pub tracks: Vec<Track>,
@@ -15,7 +16,7 @@ pub struct Plan {
 
 /// Nodes that belong together. They run next to each other where the cables allow it. A node that belongs to no track,
 /// such as a macro for the whole song, goes in a track of its own.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Track {
     pub nodes: Vec<Node>,
     /// The notes of every node here that takes notes, and of every box. In order, and none starts before the last one
@@ -57,6 +58,7 @@ pub struct NodeId(pub u64);
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct CableId(pub u64);
 
+#[derive(Clone)]
 pub struct Node {
     pub id: NodeId,
     pub is: &'static Def,
@@ -135,6 +137,7 @@ pub enum Then {
     Line,
 }
 
+#[derive(Clone)]
 pub struct Entry {
     /// Stays the same while other entries come and go.
     pub id: u32,
@@ -142,6 +145,7 @@ pub struct Entry {
     pub values: Vec<EntryValue>,
 }
 
+#[derive(Clone)]
 pub enum EntryValue {
     /// In its own unit, a switch as 0 or 1, or which choice.
     Number(f32),
