@@ -24,6 +24,7 @@ One colour stands outside them: **red**, for recording, clipping and failure. A 
 - **Off, stopped, undone, missing and failed are said in words.** Never by colour or striking through alone.
 - **Undo** is only on edits to the song. What someone performed is one dim line.
 - **Selected things that are drawn** have a solid pale edge. The keyboard's place is four corners.
+- **Text in a panel that's only there to be read** has no frame when the keyboard comes to it, or it would look like a field.
 - **Cables** in Sound go round things, never behind them, so each can be followed from end to end. A sound's cable is thick, in its track's colour, and dim when silent. Controls are thin and pale. A trigger is thin, in the colour of the track it listens to, and dims with it.
 - **Filled or hollow shape:** in the top bar, filled is working now, and hollow is here: heard from in the last ten minutes, or with something waiting or running. In lists they're all filled.
 - **Tempo, signature and key** are one button in the top bar. When it's narrow it shows only the tempo, and its panel still has all three.

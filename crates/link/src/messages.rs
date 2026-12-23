@@ -1,7 +1,7 @@
 //! What dawai says, one function for each message. Records and changes are written by the song, which has the one writer
 //! for them.
 use crate::steps::{MadeUp, Wrong};
-use crate::{Playback, VERSION};
+use crate::{Address, Playback, VERSION};
 use kit::describe::{self, Def, Gives, Input, Moves, Unit};
 use serde_json::{Value as Json, json};
 use song::saving::text::{put_change, put_record};
@@ -196,8 +196,8 @@ fn ids(all: &[Id]) -> Json {
     all.iter().map(Id::to_string).collect()
 }
 
-/// What became of a request.
-#[derive(Clone, Debug)]
+/// What became of a request. It doesn't print itself, because the address for agents can be in it.
+#[derive(Clone)]
 pub struct Answer {
     pub ask: u64,
     /// The change it made, if it made one. The answer goes inside that.
@@ -229,6 +229,15 @@ impl Answer {
             number: None,
             by_itself,
         }
+    }
+
+    pub fn address(ask: u64, at: &Address) -> Answer {
+        let mut by_itself =
+            json!({"is": "answer", "ask": ask, "address": at.address, "key": at.key});
+        if at.is_new {
+            by_itself["new_key"] = true.into();
+        }
+        Answer::no(ask, by_itself)
     }
 
     pub fn refused(ask: u64, why: &Refused, new: &MadeUp) -> Answer {
@@ -569,6 +578,11 @@ mod tests {
             is_heard: true,
         };
         let undo = MadeUp::new();
+        let address = Address {
+            address: "http://127.0.0.1:7373/mcp/0a1b2c3d".into(),
+            key: "0a1b2c3d".into(),
+            is_new: true,
+        };
         let refused = stage::Refused::Stage {
             wrong: "412 isn't waiting any more".into(),
             fix: "Undo it instead".into(),
@@ -592,6 +606,10 @@ mod tests {
             ),
             ("dawai-stopping", json(stopping())),
             ("dawai-answer", json(Answer::done(6, None, &undo).text())),
+            (
+                "dawai-answer-address",
+                json(Answer::address(9, &address).text()),
+            ),
             (
                 "dawai-refused-plain",
                 json(Answer::refused(5, &refused, &undo).text()),

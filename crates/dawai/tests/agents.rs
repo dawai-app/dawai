@@ -109,6 +109,46 @@ fn the_window_hears_of_an_agent_that_joins() {
     assert_eq!(list(&place)["agents"].as_array().map(Vec::len), Some(1));
 }
 
+/// A window that has heard everything that comes first.
+fn window(place: &Place, port: u16) -> Window {
+    let running = fs::read_to_string(place.at("data").join("running.json")).expect("it's there");
+    let running: Value = serde_json::from_str(&running).expect("one line");
+    let secret = running["window_secret"].as_str().expect("a secret");
+    let mut window = Window::at(port, None).expect("it's let in");
+    window.greet(secret, None);
+    window
+}
+
+/// The address and the key as the window gets them, and whether it's told that the key is new.
+fn address(place: &Place, dawai: &Dawai) -> ([String; 2], bool) {
+    let mut window = window(place, dawai.window);
+    let ask = window.asks(json!({"is": "address"}));
+    let answer = window.until(ask).remove(0);
+    let both = ["address", "key"].map(|name| answer[name].as_str().expect(name).into());
+    (both, answer["new_key"] == true)
+}
+
+#[test]
+fn the_address_the_window_gets_lets_an_agent_in_also_after_a_restart() {
+    let place = Place::new();
+    let mut dawai = Dawai::start(&place, "data", (0, 0));
+    let ([before, secret], is_new) = address(&place, &dawai);
+    assert!(!is_new, "there was no key before");
+    let port = dawai.agents;
+    assert!(
+        before == format!("http://127.0.0.1:{port}/mcp/{secret}"),
+        "it's not where agents connect"
+    );
+    look(port, &secret, json!({}));
+    dawai.stops("TERM");
+    // On the same port, as the owner's always is.
+    let again = Dawai::start(&place, "data", (port, 0));
+    let ([now, _], is_new) = address(&place, &again);
+    assert!(now == before && !is_new, "it has changed");
+    let text = look(port, &secret, json!({"me": "juniper"}));
+    assert!(text.starts_with("You are Juniper, as before."), "{text}");
+}
+
 #[test]
 fn only_this_user_can_read_the_key_and_dawai_never_says_it() {
     let place = Place::new();
@@ -194,6 +234,7 @@ fn damaged_files_dont_keep_agents_out() {
         let dawai = Dawai::start(&place, "data", (0, 0));
         let text = look(dawai.agents, &key(&place), json!({"me": "Moss"}));
         assert!(text.starts_with("You are Moss. "), "{text}");
+        assert!(address(&place, &dawai).1, "it doesn't say the key is new");
         let aside = fs::read(data.join(format!("{LIST}.damaged"))).expect("it's there");
         assert_eq!(aside, damaged_list);
     }
@@ -214,6 +255,12 @@ fn if_its_files_cant_be_read_it_starts_without_agents() {
             why.ends_with(". Put that right, then quit dawai and open it again."),
             "{why}"
         );
+        // Whoever wants to connect one reads it in the window.
+        let mut window = window(&place, dawai.window);
+        let ask = window.asks(json!({"is": "address"}));
+        let answer = window.until(ask).remove(0);
+        let words = format!("Agents can't connect right now: {why}");
+        assert!(answer["wrong"] == words, "it doesn't say why");
         dawai.stops("TERM");
     }
 }

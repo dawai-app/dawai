@@ -21,7 +21,7 @@ const ANSWERS: usize = 100;
 const GONE: usize = 20;
 
 /// What can be asked for.
-const TAKES: [&str; 6] = ["edit", "undo", "cancel", "play", "pause", "jump"];
+const TAKES: [&str; 7] = ["edit", "undo", "cancel", "play", "pause", "jump", "address"];
 
 /// Where the song is heard, and what's true of that.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
@@ -358,6 +358,10 @@ impl Windows {
             ("jump", _) => match ask.get("at").and_then(Json::as_f64) {
                 Some(at) => plain(dawai.jump(Ticks::from_quarters(at))),
                 None => Answer::cannot(number, "it doesn't say where to"),
+            },
+            ("address", _) => match dawai.address() {
+                Ok(address) => Answer::address(number, address),
+                Err(why) => Answer::cannot(number, why),
             },
             (what, _) => {
                 let why = format!("this dawai doesn't know how to do \"{what}\"");
