@@ -99,3 +99,71 @@ fn a_filters_bands_add_up_to_what_came_in() {
         assert!((all.left.0[0] - x).abs() < 1e-5);
     }
 }
+
+#[test]
+fn a_line_goes_back_as_far_as_it_says_with_its_own_distance_for_each_voice() {
+    let wave = |i: f32| (i * 0.05).sin();
+    let mut line = Line::<2>::new(300);
+    for i in 0..1000 {
+        line.push(Stereo::both(Wide::all(wave(i as f32))));
+    }
+    assert_eq!(line.ago(0).left.0, [wave(999.0); 2]);
+    assert_eq!(line.ago(300).right.0, [wave(699.0); 2]);
+    let near = |x: f32, i: f32| assert!((x - wave(i)).abs() < 1e-3, "{x} isn't what it was at {i}");
+    let [a, b] = line.between(Wide([100.5, 7.25])).left.0;
+    near(a, 999.0 - 100.5);
+    near(b, 999.0 - 7.25);
+    // One voice forgets, and the other doesn't notice.
+    line.clear(Which([true, false]));
+    assert_eq!(line.ago(5).left.0, [0.0, wave(994.0)]);
+    line.push(Stereo::both(Wide::all(0.5)));
+    assert_eq!(line.ago(0).left.0, [0.5; 2]);
+    assert_eq!(line.ago(1).left.0, [0.0, wave(999.0)]);
+    let [a, b] = line.between(Wide([50.0, 50.0])).left.0;
+    assert_eq!(a, 0.0);
+    near(b, 1000.0 - 50.0);
+}
+
+#[test]
+fn a_recording_is_read_smoothly_and_is_silent_outside_itself() {
+    let wave = |i: f64| (i * 0.05).sin() as f32;
+    let recording = Audio {
+        rate: 48_000.0,
+        root: 60.0,
+        beats: None,
+        loops: None,
+        sound: (0..1000).map(|i| [wave(i as f64), 1.0]).collect(),
+    };
+    assert_eq!(recording.read(123.0), [wave(123.0), 1.0]);
+    assert!((recording.read(123.4)[0] - wave(123.4)).abs() < 1e-4);
+    for outside in [-3.0, 1001.0, -1e12, 1e12] {
+        assert_eq!(recording.read(outside), [0.0; 2]);
+    }
+    // Round a loop, the last sample leads to the first of it.
+    let halfway = recording.read_round(199.5, (100, 200))[0];
+    let [a, b] = [199.0, 100.0].map(wave);
+    assert!(
+        (halfway - (a + b) / 2.0).abs() < 0.1,
+        "{halfway} isn't between {a} and {b}"
+    );
+    assert_eq!(
+        recording.read_round(250.0, (100, 200)),
+        recording.read(150.0)
+    );
+}
+
+#[test]
+fn peaks_between_samples_are_found() {
+    // A tone at a quarter of the rate, whose samples all fall 3 dB below its top.
+    let mut peaks = Peaks::<1>::new();
+    let mut found = [Wide::ZERO; BLOCK];
+    for b in 0..4 {
+        let turn = |i: usize| ((b * BLOCK + i) as f32 / 4.0 + 0.125) * kit::TAU;
+        found = peaks.next(&std::array::from_fn(|i| {
+            Stereo::both(Wide([turn(i).sin()]))
+        }));
+    }
+    for found in found {
+        assert!((found.0[0] - 1.0).abs() < 0.02, "it found {}", found.0[0]);
+    }
+}
