@@ -50,9 +50,8 @@ fn a_window_sees_the_song_changes_it_and_plays_it() {
     assert_eq!(change["did"][0]["now"], 900.0);
     let title = change["title"].as_str().unwrap();
     assert!(title.contains(" to 900"), "{title}");
-    // It's only heard once it's played again.
-    let playback = all.iter().find(|m| m["is"] == "playback");
-    assert_eq!(playback.expect("it's said")["playback"]["unheard"], true);
+    // It's heard at once, so no window says that it's only heard from the next Play.
+    assert!(all.iter().all(|m| m["is"] != "playback"), "{all:?}");
 
     // The song goes on, and is where it was when it's paused.
     dawai.does(r#"{"do":"go on","samples":48000}"#);
