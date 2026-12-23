@@ -176,7 +176,12 @@ fn try_with(together: bool) {
         },
     );
     list(&mut stage);
-    assert!(stage.waiting().iter().all(|w| w.held && !w.loading.is_empty()));
+    assert!(
+        stage
+            .waiting()
+            .iter()
+            .all(|w| w.held && !w.loading.is_empty())
+    );
     knob(
         &mut stage,
         &samplers,
@@ -229,9 +234,12 @@ fn try_with(together: bool) {
         between.iter().copied().fold(0.0, f64::max)
     );
     move_another(&mut stage, 3);
-    took("one recording loads before any of the list is worked out", || {
-        stage.loaded(&["49.wav"]);
-    });
+    took(
+        "one recording loads before any of the list is worked out",
+        || {
+            stage.loaded(&["49.wav"]);
+        },
+    );
     list(&mut stage);
     took(
         "the other 49 load, one after another, and everything lands",

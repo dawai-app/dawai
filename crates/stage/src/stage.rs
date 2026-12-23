@@ -219,7 +219,9 @@ impl Stage {
     /// held edit of an agent's that's left, which can take some hundred milliseconds when many hang together. So tell
     /// it about recordings after [`Stage::work_on_the_list`], and about all that have arrived at once.
     pub fn loaded(&mut self, files: &[&str]) -> Option<Landed> {
-        let is_new = files.iter().any(|file| !self.landing.loaded.contains(*file));
+        let is_new = files
+            .iter()
+            .any(|file| !self.landing.loaded.contains(*file));
         let mut late = vec![];
         for (number, item) in &mut self.queue {
             let can_be_late = !item.person && self.clock.playing && item.asked != When::Now;

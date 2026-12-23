@@ -429,7 +429,8 @@ impl Landing {
     }
 
     fn pass(&mut self) {
-        self.looks.retain(|number, _| self.pending.contains_key(number));
+        self.looks
+            .retain(|number, _| self.pending.contains_key(number));
         self.looks.values_mut().for_each(|look| look.passed = true);
     }
 
@@ -793,8 +794,8 @@ impl Landing {
             self.ask(number, false);
         }
         let look = &self.looks[&number];
-        let set = look.found.clone().unwrap_or_else(|| {
-            let newest = look.newest;
+        let (found, newest) = (look.found.clone(), look.newest);
+        let set = found.unwrap_or_else(|| {
             let then = self.pending.range(..=newest).map(|(n, _)| *n).collect();
             // Everything waiting always fits, because that's the song.
             let set = self.needed(number, &then, true).or_else(|| {

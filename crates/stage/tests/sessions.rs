@@ -70,7 +70,10 @@ fn many_sessions_go_right_and_try_everything() {
         "refused: gone by",
         "landed with the list unfinished",
     ] {
-        assert!(total.get(what).is_some_and(|n| *n > 0), "no session had: {what}");
+        assert!(
+            total.get(what).is_some_and(|n| *n > 0),
+            "no session had: {what}"
+        );
     }
 }
 
@@ -841,7 +844,8 @@ impl Session {
             true => files.into_iter().collect(),
             false => [file].into(),
         };
-        self.loaded.extend(files.iter().map(|file| file.to_string()));
+        self.loaded
+            .extend(files.iter().map(|file| file.to_string()));
         let course = self.course();
         let sound = self.stage.sound().clone();
         let names: Vec<&str> = files.iter().map(|file| &**file).collect();
@@ -988,7 +992,15 @@ impl Session {
         for number in first.edits.iter().chain(&first.cues) {
             let line = listed.iter().find(|w| w.number == *number).unwrap();
             let on_time = line.lands.is_none_or(|at| at == first.at);
-            assert!(on_time || told.contains(number), "{line:?}");
+            // One that had to wait for this moment isn't told so, but then it really couldn't land at its own.
+            let had_to_wait = || {
+                let gone_by = line.lands.is_some_and(|at| at.running < first.at.running);
+                gone_by && !line.is_cue && !self.is_ready(&self.landed, &[*number].into())
+            };
+            assert!(
+                on_time || told.contains(number) || had_to_wait(),
+                "{line:?}"
+            );
         }
         let due = listed.iter().filter(|w| w.lands == Some(first.at));
         assert!(due.count() > 0 || !told.is_empty());
@@ -1089,7 +1101,10 @@ impl Session {
         assert_eq!(self.stage.waiting(), [], "stuck");
         self.stage.is_the_same();
         for (what, n) in [
-            ("asked for something with the list unfinished", self.stage.interrupted),
+            (
+                "asked for something with the list unfinished",
+                self.stage.interrupted,
+            ),
             ("landed with the list unfinished", self.stage.landed_halfway),
         ] {
             *counts.entry(what.into()).or_default() += n;

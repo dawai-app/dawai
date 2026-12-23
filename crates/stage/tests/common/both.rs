@@ -70,7 +70,10 @@ impl Both {
         finish(&mut self.finished);
         self.has_more = match self.dice.whole(1, 4) {
             // Not even one, so nothing may count on it.
-            1 => self.halfway.clone().work_on_the_list(),
+            1 => {
+                let mut one_more = self.halfway.clone();
+                one_more.work_on_the_list() || one_more.lists() > self.halfway.lists()
+            }
             2 => self.halfway.work_on_the_list(),
             3 => (0..self.dice.whole(2, 5)).all(|_| self.halfway.work_on_the_list()),
             _ => {
@@ -127,9 +130,11 @@ impl Both {
     pub fn edit(&mut self, steps: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused> {
         let was = self.has_more;
         let answer = self.both(|stage| stage.edit(steps.clone(), ask.clone()));
-        self.lands(was, answer, |a| {
-            matches!(a, Ok(Some(asked)) if asked.landed.is_some())
-        })
+        self.lands(
+            was,
+            answer,
+            |a| matches!(a, Ok(Some(asked)) if asked.landed.is_some()),
+        )
     }
 
     pub fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
@@ -146,7 +151,8 @@ impl Both {
 
     pub fn loaded(&mut self, files: &[&str]) -> Option<Landed> {
         let was = self.has_more;
-        self.loaded.extend(files.iter().map(|file| Arc::from(*file)));
+        self.loaded
+            .extend(files.iter().map(|file| Arc::from(*file)));
         let answer = self.both(|stage| stage.loaded(files));
         self.lands(was, answer, Option::is_some)
     }

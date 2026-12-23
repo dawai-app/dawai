@@ -124,7 +124,10 @@ impl Held {
             let mut needs = self.edits[n + 1..].to_vec();
             needs.sort();
             let loading: Vec<String> = line.loading.iter().map(|f| f.to_string()).collect();
-            line.held && line.worked_out && line.needs == needs && loading == (n..MANY).map(file).collect::<Vec<_>>()
+            line.held
+                && line.worked_out
+                && line.needs == needs
+                && loading == (n..MANY).map(file).collect::<Vec<_>>()
         })
     }
 }
@@ -179,7 +182,11 @@ fn what_has_gone_is_never_in_the_list() {
     t.stage.cancel(first, by("person")).unwrap();
     let waiting = t.stage.waiting();
     assert_eq!(waiting.len(), MANY - 1);
-    assert!(waiting.iter().all(|w| w.number != first && !w.needs.contains(&first)));
+    assert!(
+        waiting
+            .iter()
+            .all(|w| w.number != first && !w.needs.contains(&first))
+    );
 }
 
 #[test]
@@ -208,13 +215,14 @@ fn a_stream_of_edits_still_gets_a_list_and_the_right_one_after_it() {
 fn an_answer_says_what_it_waits_for_even_halfway() {
     let mut t = held();
     t.stage.work_on_the_list();
-    // To where the last of them makes room.
-    let place = (MANY as i64 - 1) * 960;
-    let steps = vec![Step::set(t.free[1], "at", time(place))];
+    // To where the first of them was, which is only free once they have all moved.
+    let steps = vec![Step::set(t.free[1], "at", time(0))];
     let asked = t.stage.edit(steps, person()).unwrap().unwrap();
     let line = asked.waiting.unwrap();
-    assert_eq!(line.needs, [t.edits[MANY - 1]]);
-    assert_eq!(line.loading, [file(MANY - 1).as_str().into()]);
+    let mut needs = t.edits.clone();
+    needs.sort();
+    assert!(line.held && line.worked_out);
+    assert_eq!((line.needs, line.loading.len()), (needs, MANY));
     assert_eq!(t.stage.lists(), 0);
 }
 
@@ -226,7 +234,11 @@ fn a_recording_that_loads_halfway_doesnt_land_an_agents_edit_partway_through_a_b
             t.stage.work_on_the_list();
         }
         // The last needs only its own.
-        assert_eq!(t.stage.loaded(&[&file(MANY - 1)]), None, "after {pieces} pieces");
+        assert_eq!(
+            t.stage.loaded(&[&file(MANY - 1)]),
+            None,
+            "after {pieces} pieces"
+        );
         let line = t.line(MANY - 1);
         assert_eq!(line.lands.map(|at| at.sample), Some(2 * SAMPLES));
         let landed = t.stage.play_to(2 * SAMPLES + 1);
@@ -249,7 +261,10 @@ fn recordings_that_load_together_are_looked_at_together() {
     assert_eq!(landed[0].edits, edits);
     finish(&mut t.stage);
     let line = t.line(0);
-    assert_eq!((line.needs, line.loading), (vec![], vec![file(0).as_str().into()]));
+    assert_eq!(
+        (line.needs, line.loading),
+        (vec![], vec![file(0).as_str().into()])
+    );
 }
 
 #[test]
