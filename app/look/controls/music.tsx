@@ -110,7 +110,7 @@ export interface BoxProps {
   going?: Waiting; // someone will remove it: "Goes at bar 25"
   pick?: "can" | "cannot";
   menu?: MenuItem[]; // on Cmd+Enter or a right-click
-  more?: number; // settings that aren't shown here. Pressing "4 more" opens it
+  more?: number; // settings that aren't shown here. Pressing "4 more" opens it, or "4 settings" when none is shown
   onPress?: () => void;
   onRename?: (name: string | undefined) => string | void | Promise<string | void>; // while it's being renamed where it stands. Answer with what's wrong, if anything
   onOpen?: () => void; // double-click, Enter or "4 more"
@@ -135,7 +135,7 @@ export function Box({ name, hint, track, selected, state, progress, moved, waiti
         {wait && <span className={"wait" + (coming || going ? " plain" : "")}><Mark who={wait.who} />{wait.text}</span>}
       </button>}
       {children && <div className="knobs">{children}</div>}
-      {!!more && <Button small kind="quiet" label={`${more} more settings of ${name}`} onPress={onOpen}>{more} more</Button>}
+      {!!more && <Button small kind="quiet" label={`${more} ${children ? "more settings" : more === 1 ? "setting" : "settings"} of ${name}`} onPress={onOpen}>{more} {children ? "more" : more === 1 ? "setting" : "settings"}</Button>}
     </div>
     {menu}
   </>);
