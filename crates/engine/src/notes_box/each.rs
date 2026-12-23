@@ -91,6 +91,10 @@ impl Each {
         // A slow control is taken to have been where it is when the note began.
         let was = starts.pick(now, self.by);
         self.by = now;
+        if let Some(sample) = went.turned {
+            let to = of.moved(Wide::all(went.set.0), was + went.by.0);
+            self.slide.turn(Which::ALL, sample, to);
+        }
         if starts.any() {
             let by = along(went.by, into) + was;
             self.slide
