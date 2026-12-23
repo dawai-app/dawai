@@ -64,6 +64,15 @@ fn a_second_step_goes_on_from_where_the_first_had_got_to() {
 }
 
 #[test]
+fn a_new_note_begins_at_its_value_even_during_a_slide() {
+    let mut slide = slide("x", 48_000.0);
+    after(&mut slide, 1.0, 41.0, 2);
+    slide.begin(Which::ALL, Wide([5.0]));
+    slide.next(Wide([5.0]));
+    assert_eq!((slide.from().0, slide.to().0), ([5.0], [5.0]));
+}
+
+#[test]
 fn it_stays_in_range_while_what_moves_it_changes() {
     let mut slide = slide("x", 48_000.0);
     // Down from the top, and then a cable brings it up again at once.

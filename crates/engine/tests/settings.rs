@@ -84,6 +84,18 @@ fn it_begins_at_its_value_wherever_the_song_starts() {
     }
 }
 
+#[test]
+fn starting_right_on_a_step_begins_at_its_value_when_a_sound_moves_it_too() {
+    let mut w = Write::default();
+    let points = [(0, 100.0), (960, 1_600.0)];
+    let probe = w.node("test_hz_fast", &[("x", curve(&points, Then::Hold))]);
+    let sine = w.node("test_tone", &[]);
+    w.cable(sine, probe, Goes::Setting("x", 1e-6)); // too little to notice
+    for x in w.hear(tempo(120.0), probe, Start::at(Ticks(960)), 320) {
+        near(x[0], 1_600.0, 0.01);
+    }
+}
+
 /// Changes from one value to the other in the middle of a block: tick 961 is sample 24,025.
 fn step(is: &str, from: f32, to: f32) -> Vec<f32> {
     let mut w = Write::default();
