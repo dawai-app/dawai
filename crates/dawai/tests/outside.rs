@@ -70,12 +70,14 @@ fn a_file_is_only_made_where_it_may_be() {
 /// Two copies at once, each with a different song. One stops and is started again while the other goes on.
 #[test]
 fn two_copies_play_a_song_each() {
+    // The fastest, so they're the shortest.
+    const SONGS: [u32; 2] = [98, 99];
     let place = Place::new();
-    let [first, second] = [1, 2].map(|song| alone(&place, song));
+    let [first, second] = SONGS.map(|song| alone(&place, song));
     assert!(first != second);
 
-    let mut one = Dawai::stepped(&place, "one", 1);
-    let mut two = Dawai::stepped(&place, "two", 2);
+    let mut one = Dawai::stepped(&place, "one", SONGS[0]);
+    let mut two = Dawai::stepped(&place, "two", SONGS[1]);
     for each in [&mut one, &mut two] {
         assert_eq!(each.does(r#"{"do":"what's sounding"}"#)["playing"], false);
         each.does(r#"{"do":"play"}"#);
@@ -95,11 +97,11 @@ fn two_copies_play_a_song_each() {
     assert_eq!(names, ["Bass", "Tune"]);
 
     // It's a song from the start again: nothing is saved yet.
-    let mut one = Dawai::stepped(&place, "one", 1);
+    let mut one = Dawai::stepped(&place, "one", SONGS[0]);
     one.does(&render_to(&place.at("again.wav")));
     let now = one.does(r#"{"do":"what's sounding"}"#);
     assert_eq!((&now["bar"], &now["beat"]), (&json!(1), &json!(1.0)));
-    two.does(r#"{"do":"go on","samples":200000}"#);
+    two.does(r#"{"do":"go on","samples":100000}"#);
     let after = two.does(r#"{"do":"what's sounding"}"#);
     assert!(after["bar"].as_i64() > before["bar"].as_i64(), "{after}");
     two.does(&render_to(&place.at("two.wav")));
@@ -136,9 +138,13 @@ fn it_answers_every_line_and_a_wrong_one_changes_nothing() {
         "ok": true,
         "saved": false,
         "switched_off": [],
+        "device": "none is used",
         "dropouts": "not known",
+        "overloads": "not known",
         "longest_wait": "not known",
         "memory_reserved": "not known",
+        "level_db": "not known",
+        "loudest_db": "not known",
     });
     assert_eq!(dawai.does(r#"{"do":"how are you"}"#), how);
     dawai.does(r#"{"do":"pause"}"#);

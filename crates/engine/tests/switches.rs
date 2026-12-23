@@ -24,10 +24,24 @@ const BEFORE: usize = 300;
 
 #[test]
 fn a_kick_on_the_beat_of_a_mute_is_whole_or_silent_from_its_first_sample() {
+    // The first in a block, the last, and some between.
+    a_kick_at(&[0, 1, 11, 15, 16, 25, 28, 31]);
+}
+
+#[test]
+#[ignore = "checks/full/tests-in-full runs it"]
+fn a_kick_on_the_beat_of_a_mute_is_whole_or_silent_from_its_first_sample_in_full() {
+    a_kick_at(&Vec::from_iter(0..32));
+}
+
+/// At each of these samples of a block.
+fn a_kick_at(samples: &[i64]) {
     let start = Start::at(Ticks(0));
     for late in ["in", "limiter", "test_later"] {
-        // A tick is 25 samples, so these are at 32 different places in a block. The second kick is on the change.
-        for at in 960..992 {
+        for sample in samples {
+            // A tick is 25 samples and a block 32, so nine ticks later is one sample further in. The second kick is on
+            // the change.
+            let at = 960 + sample * 9 % 32;
             let first = at as usize * 25;
             let hits = [480, at];
             let hear = |mute| kicks(&hits, late, mute, start, 30_000);

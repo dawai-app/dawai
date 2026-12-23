@@ -67,6 +67,11 @@ pub(crate) fn full_name(
     }
 }
 
+/// What a person calls a setting: `turned_down` as `Turned down`.
+pub fn name_of_setting(id: &str) -> String {
+    capital(&in_words(id))
+}
+
 pub(crate) fn cut(text: &str) -> String {
     cut_at(text, LONGEST)
 }

@@ -10,6 +10,8 @@
 //!
 //! Either way the song waits, in silence, until the device has run evenly for a quarter of a second.
 //!
+//! With `--press-play` it begins the song again every second, and says how long that took to be handed to the device.
+//!
 //! It fails if the device never asked for sound, the song was silent, or something got out while it was muted.
 #![allow(clippy::needless_range_loop)] // as nodes are written
 use engine::*;
@@ -176,12 +178,13 @@ fn song() -> Result<Plan, String> {
     })
 }
 
-/// How long to play, and whether it may be heard. Anything it doesn't know is refused, so a slip never plays aloud.
-fn asked() -> Result<(Duration, Out), String> {
-    let (mut seconds, mut aloud, mut louder) = (20, false, None);
+/// How long to play, whether it may be heard, and whether it begins again and again. Anything it doesn't know is refused, so a slip never plays aloud.
+fn asked() -> Result<(Duration, Out, bool), String> {
+    let (mut seconds, mut aloud, mut louder, mut presses) = (20, false, None, false);
     for word in std::env::args().skip(1) {
         match (word.as_str(), word.parse()) {
             ("--play-aloud", _) => aloud = true,
+            ("--press-play", _) => presses = true,
             ("--louder", _) if louder.is_none() => louder = Some(-12.0),
             ("--full-level", _) if louder.is_none() => louder = Some(0.0),
             ("--louder" | "--full-level", _) => {
@@ -205,7 +208,7 @@ fn asked() -> Result<(Duration, Out), String> {
             rises: Duration::from_secs(1),
         },
     };
-    Ok((Duration::from_secs(seconds), out))
+    Ok((Duration::from_secs(seconds), out, presses))
 }
 
 static STOP: AtomicBool = AtomicBool::new(false);
@@ -227,19 +230,74 @@ fn stop_on_ctrl_c() {
     unsafe { signal(CTRL_C, stop as extern "C" fn(i32) as usize) };
 }
 
+/// Whoever has the song makes its players. This one starts at once, and makes another when the device's rate changes.
+struct Song {
+    start: Start,
+    now: Option<(Remote, Heard, u32)>,
+    failed: Vec<Failed>,
+    /// For each time Play was pressed with the device running: until the player was made, and until the device was given
+    /// its first sample.
+    plays: Vec<(Duration, Duration)>,
+}
+
+impl Song {
+    /// From the start again, with a new player, as dawai does.
+    fn press_play(&mut self, speakers: &mut Speakers, from: Start) -> Result<(), String> {
+        let Some(State::Playing(Device { rate, .. })) = speakers.state() else {
+            return Ok(());
+        };
+        let pressed = Instant::now();
+        let (player, remote) = Player::new(Ready::new(song()?, rate)?, from)?;
+        let made = pressed.elapsed();
+        let heard = speakers.play(player, rate, true)?;
+        while heard.samples() == 0 && pressed.elapsed() < Duration::from_secs(1) {
+            std::thread::sleep(Duration::from_micros(100));
+        }
+        self.plays.push((made, pressed.elapsed()));
+        self.now = Some((remote, heard, rate));
+        Ok(())
+    }
+
+    fn fits(&mut self, speakers: &mut Speakers) -> Result<(), String> {
+        speakers.tidy();
+        if let Some((remote, heard, _)) = &mut self.now {
+            self.failed.extend(std::iter::from_fn(|| remote.failed()));
+            if heard.samples() > 0 {
+                self.start = remote.place();
+            }
+        }
+        let device = speakers.state().and_then(|state| state.device());
+        let made_for = self.now.as_ref().map(|(_, _, rate)| *rate);
+        if let Some(Device { rate, .. }) = device
+            && made_for != Some(rate)
+        {
+            let (player, remote) = Player::new(Ready::new(song()?, rate)?, self.start)?;
+            // Whether anyone hears it is up to the speakers, which are muted unless they're asked not to be.
+            self.now = Some((remote, speakers.play(player, rate, true)?, rate));
+        }
+        Ok(())
+    }
+}
+
 fn main() -> Result<(), String> {
-    let (long, out) = asked()?;
+    let (long, out, presses) = asked()?;
     println!("speakers: {out:?} for {} s, on {DEVICE}", long.as_secs());
     stop_on_ctrl_c();
     let start = Start {
         at: Ticks(0),
         round: Some((Ticks(0), Ticks(STEPS * STEP))),
     };
-    let make = |rate| Ready::new(song()?, rate);
-    let speakers = Speakers::play(devices()?, make, start, out)?;
+    let mut speakers = Speakers::open(devices()?, out)?;
+    let mut song = Song {
+        start,
+        now: None,
+        failed: vec![],
+        plays: vec![],
+    };
     let began = Instant::now();
     let mut state = None;
     let mut faults = (0, 0);
+    let mut pressed = began;
     while began.elapsed() < long && !STOP.load(Relaxed) {
         // The callback only counts. When each one came is worked out here, so it's right to about 20 ms.
         let n = speakers.numbers();
@@ -250,6 +308,11 @@ fn main() -> Result<(), String> {
             println!("{at:6.2} s: {dropouts} dropouts and {overloads} overloads more");
             faults = now;
         }
+        song.fits(&mut speakers)?;
+        if presses && pressed.elapsed() >= Duration::from_secs(1) {
+            pressed = Instant::now();
+            song.press_play(&mut speakers, start)?;
+        }
         let now = speakers.state();
         if now != state {
             if let Some(now) = &now {
@@ -259,7 +322,8 @@ fn main() -> Result<(), String> {
         }
         std::thread::sleep(Duration::from_millis(20));
     }
-    let (ran, n, failed) = (began.elapsed(), speakers.numbers(), speakers.failed());
+    let (ran, n, failed) = (began.elapsed(), speakers.numbers(), song.failed);
+    let plays = song.plays;
     drop(speakers); // it fades out first
     if STOP.load(Relaxed) {
         println!("Stopped by Ctrl-C.");
@@ -283,6 +347,16 @@ fn main() -> Result<(), String> {
         n.early_dropouts,
         known(n.early_overloads)
     );
+    if presses {
+        let longest = |which: fn(&(Duration, Duration)) -> Duration| {
+            ms(plays.iter().map(which).max().unwrap_or_default())
+        };
+        let (made, given) = (longest(|play| play.0), longest(|play| play.1));
+        println!(
+            "Play was pressed:   {} times. Longest until the device had it: {given:.1} ms, {made:.1} ms of that to make the player",
+            plays.len()
+        );
+    }
     println!("over time:          {}", n.over_time);
     if let Some(Longest { took, allowed }) = n.longest {
         let (took, allowed) = (ms(took), ms(allowed));
