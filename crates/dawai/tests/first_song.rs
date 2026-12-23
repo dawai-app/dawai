@@ -12,7 +12,7 @@ const ALL_PLAY: f64 = 96.0;
 
 fn new() -> Song {
     let mut song = Song::new(translator::nodes());
-    first_song(&mut song).unwrap();
+    first_song(&mut song, FIRST).unwrap();
     song
 }
 

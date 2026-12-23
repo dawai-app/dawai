@@ -33,7 +33,7 @@ use std::time::Duration;
 
 use dawai::launch::Opens;
 use dawai::songs::{self, Couldnt, Found};
-use dawai::{Moves, OpenSong, Owner, first_song, folder, launch, outside, ports, test_song};
+use dawai::{FIRST, Moves, OpenSong, Owner, first_song, folder, launch, outside, ports, test_song};
 use link::Door;
 use mac::Out;
 use serde_json::json;
@@ -109,7 +109,7 @@ fn render() -> Result<(), String> {
         Some(number) => test_song(number)?,
         None => {
             let mut song = Song::new(translator::nodes());
-            first_song(&mut song)?;
+            first_song(&mut song, FIRST)?;
             song
         }
     };

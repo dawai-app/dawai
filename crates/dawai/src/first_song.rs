@@ -34,13 +34,13 @@ struct Knobs {
 }
 
 /// Puts it in a new song. It's 64 bars, which is two minutes.
-pub fn first_song(song: &mut Song) -> Result<(), String> {
+pub fn first_song(song: &mut Song, name: &str) -> Result<(), String> {
     let mut to = Making { song };
     let tempo = to.song.records().of(Kind::Tempo).map(|(id, _)| id).next();
     let tempo = tempo.ok_or("a new song has a tempo")?;
     to.edit(vec![
         Step::set(tempo, "bpm", BPM),
-        Step::set(Id::SONG, "name", FIRST),
+        Step::set(Id::SONG, "name", name),
     ])?;
     for (name, bar) in [
         ("Start", 1),

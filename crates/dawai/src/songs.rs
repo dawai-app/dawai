@@ -17,6 +17,9 @@ pub const LAST: &str = "last-song.json";
 /// What a song's folder ends with.
 const ENDS: &str = "dawai";
 
+/// How many of our first song there can be beside each other. Each but the last can't be opened, so it's never many.
+const MOST_FIRST: usize = 20;
+
 /// What dawai is asked to open.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Asked {
@@ -37,7 +40,7 @@ pub struct Found {
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Couldnt {
-    /// The song that was open last can't be opened. Nothing else was tried.
+    /// The song that was open last can't be opened. Nothing else was tried. [`Asked::First`] is the way out.
     Last(String),
     Open(String),
 }
@@ -59,9 +62,17 @@ pub fn open(asked: &Asked, own: &Path) -> Result<Found, Couldnt> {
             };
             (opened, folder)
         }
-        Asked::First(songs) => first(songs)?,
+        Asked::First(songs) => first_that_opens(&folders::ours(songs)?)?,
         Asked::Last(songs) => match last(own).map_err(Couldnt::Last)? {
-            None => first(songs)?,
+            None => {
+                let songs = folders::ours(songs)?;
+                // It's there and can't be opened, so there's the same way out as for the last one.
+                let is_there = songs.join(format!("{FIRST}.{ENDS}")).exists();
+                first(&songs, FIRST).map_err(|why| match is_there {
+                    true => Couldnt::Last(why),
+                    false => Couldnt::Open(why),
+                })?
+            }
             Some(folder) => (open_last(&folder).map_err(Couldnt::Last)?, folder),
         },
     };
@@ -116,24 +127,36 @@ fn remember(own: &Path, song: &Path) -> io::Result<()> {
 }
 
 /// Our first song in the person's folder of songs. It's made there once, and from then on it's theirs.
-fn first(songs: &Path) -> Result<(Opened, PathBuf), String> {
-    let songs = folders::ours(songs)?;
-    let there = songs.join(format!("{FIRST}.{ENDS}"));
+fn first(songs: &Path, name: &str) -> Result<(Opened, PathBuf), String> {
+    let there = songs.join(format!("{name}.{ENDS}"));
     if there.symlink_metadata().is_err() {
-        make_first(&songs, &there)?;
+        make_first(songs, name, &there)?;
     }
     Ok((saving::open(&there, translator::nodes())?, there))
 }
 
+/// The same, for someone who has to get to a song. One that's there and can't be opened is left exactly as it is, and
+/// there's another beside it, such as "First song 2".
+fn first_that_opens(songs: &Path) -> Result<(Opened, PathBuf), String> {
+    let mut found = first(songs, FIRST);
+    for n in 2..=MOST_FIRST {
+        if found.is_ok() {
+            break;
+        }
+        found = first(songs, &format!("{FIRST} {n}"));
+    }
+    found
+}
+
 /// It gets its name once all of it is there and on the disk, so a crash never leaves a part of it to be opened later.
-fn make_first(songs: &Path, there: &Path) -> Result<(), String> {
-    let half = songs.join(format!(".{FIRST}.{}.new", std::process::id()));
+fn make_first(songs: &Path, name: &str, there: &Path) -> Result<(), String> {
+    let half = songs.join(format!(".{name}.{}.new", std::process::id()));
     let Opened {
         mut song,
         mut saver,
         ..
     } = saving::make(&half, translator::nodes())?;
-    let made = first_song(&mut song).and_then(|()| {
+    let made = first_song(&mut song, name).and_then(|()| {
         saver.save(&song);
         saver.close(&song)
     });
@@ -143,6 +166,6 @@ fn make_first(songs: &Path, there: &Path) -> Result<(), String> {
     });
     named.map_err(|why| {
         let _ = fs::remove_dir_all(&half); // only what was just made here
-        format!("{FIRST} couldn't be made in {}: {why}", songs.display())
+        format!("{name} couldn't be made in {}: {why}", songs.display())
     })
 }

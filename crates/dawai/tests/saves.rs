@@ -142,6 +142,34 @@ fn a_last_song_that_cant_be_opened_is_named() {
     assert_eq!(opens(&place, &SONGS), FIRST);
 }
 
+/// Then there's a fresh one beside it, and what's broken stays exactly as it was.
+#[test]
+fn a_first_song_that_cant_be_opened_is_never_written_over() {
+    let place = Place::new();
+    let first = Asked::First(place.at("songs"));
+    let last = Asked::Last(place.at("songs"));
+    let own = place.at("");
+    let broken = place.at("songs").join(format!("{FIRST}.dawai"));
+    fs::create_dir_all(&broken).expect("a folder");
+    fs::write(broken.join("song.jsonl"), "broken").expect("a file");
+    // Nothing was ever open, and still it says so, and makes nothing.
+    match songs::open(&last, &own) {
+        Err(Couldnt::Last(why)) => assert!(why.contains(FIRST), "{why}"),
+        other => panic!("{other:?}"),
+    }
+    for _ in 0..2 {
+        // The second time, the one made before is opened.
+        let found = songs::open(&first, &own).expect("there's another");
+        let name = format!("{FIRST} 2");
+        assert!(found.folder.ends_with(format!("{name}.dawai")));
+        assert_eq!(found.opened.song.records().name(Id::SONG), Some(&*name));
+    }
+    let left = fs::read_to_string(broken.join("song.jsonl")).expect("it's there");
+    assert_eq!(left, "broken");
+    let all = fs::read_dir(place.at("songs")).expect("a folder");
+    assert_eq!(all.count(), 2);
+}
+
 /// Killed while edits come in as fast as they're answered.
 #[test]
 fn after_a_crash_at_most_the_last_second_is_lost() {

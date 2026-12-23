@@ -365,7 +365,7 @@ fn stopping_while_it_plays_fades_out_and_closes_the_device() {
     std::thread::sleep(Duration::from_millis(50));
     // Another part of dawai can still hold on to the song's thread.
     let other = owner.clone();
-    owner.stop();
+    assert_eq!(owner.stop(), Ok(()));
     assert!(!device.is_playing());
     let heard = hears.join().unwrap();
     assert!(heard.iter().any(|x| x.abs() > 0.01), "it played");
