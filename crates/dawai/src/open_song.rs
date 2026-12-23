@@ -366,24 +366,29 @@ impl OpenSong {
 
     /// Goes on to what the device has been given by now, and lands what's due on the way. However late it's called, nothing
     /// is skipped. It comes before anything else that's asked or done, because each of those can take some 20 ms.
+    /// Says whether there's anything new, apart from the time.
     ///
     /// **For #97:** plans are handed over from here, so the stage then has to run a little ahead of the sound.
     /// `heard.since` and `heard.rate` turn one count into the other.
-    pub fn wake(&mut self) {
+    pub fn wake(&mut self) -> bool {
         if !self.moves_by_itself() {
-            return;
+            return false;
         }
-        let Some(heard) = &self.heard else { return };
+        let Some(heard) = &self.heard else {
+            return false;
+        };
         if let PlayedBy::Device(device) = &heard.by {
             let samples = i128::from(device.samples()) * i128::from(RATE) / i128::from(heard.rate);
             // It never goes back: the stage's clock can't.
             self.played = self.played.max(heard.since + samples as i64);
         }
+        let mut news = false;
         for landed in self.stage.play_to(self.played) {
             self.has_landed(Some(&landed));
+            news = true;
         }
         let (Moves::Speakers(speakers), Some(heard)) = (&mut self.moves, &self.heard) else {
-            return;
+            return news;
         };
         speakers.tidy();
         // It waits in silence on a device with another rate, until there's a player for that.
@@ -398,7 +403,9 @@ impl OpenSong {
                 // Making a plan takes a while, so it isn't tried again and again.
                 Err(_) => Some(device.rate),
             };
+            news = true;
         }
+        news
     }
 
     /// The samples a second of a player that's made now.

@@ -9,6 +9,8 @@ use time::Ticks;
 
 #[path = "../../mac/tests/common/mod.rs"]
 mod common;
+#[path = "../../link/tests/common/window.rs"]
+mod window;
 
 const RATE: u32 = 48_000;
 /// The test song has 91 beats a minute.
@@ -345,7 +347,10 @@ fn stopping_while_it_plays_fades_out_and_closes_the_device() {
     let device = Pretend::with(1, RATE);
     device.world().settles = true;
     let moves = speakers(&device, LOUD);
-    let owner = Owner::start(dawai::windows("run".into()), || OpenSong::new(test_song(1).unwrap(), moves)).unwrap();
+    let owner = Owner::start(dawai::windows("run".into()), || {
+        OpenSong::new(test_song(1).unwrap(), moves)
+    })
+    .unwrap();
     owner.ask(OpenSong::play_aloud).unwrap().unwrap();
     ask(&device, 12_000);
     let asks = device.clone();
@@ -367,4 +372,34 @@ fn stopping_while_it_plays_fades_out_and_closes_the_device() {
     let last = &heard[heard.len() - 256..];
     assert!(last.iter().all(|x| *x == 0.0), "it was cut off");
     drop(other);
+}
+
+/// The owner's Play comes this way, and a test's or an agent's doesn't.
+#[test]
+fn play_from_a_window_is_heard_and_from_anywhere_else_it_isnt() {
+    let device = Pretend::with(1, RATE);
+    device.world().settles = true;
+    let moves = speakers(&device, LOUD);
+    let make = || OpenSong::new(test_song(1).unwrap(), moves);
+    let owner = Owner::start(dawai::windows("run".into()), make).unwrap();
+    let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let (secret, pages) = ("secret".to_string(), vec![]);
+    let hears = owner.clone();
+    let door = link::Door { secret, pages };
+    link::open(listener, door, move |heard| hears.window(heard)).unwrap();
+    let mut window = window::Window::at(port, None).unwrap();
+    window.greet("secret", None);
+    ask(&device, 12_000);
+
+    let line = r#"{"do":"play"}"#;
+    let said = owner
+        .ask(|song| dawai::outside::answer(song, line))
+        .unwrap();
+    assert!(said.contains(r#""heard":false"#), "{said}");
+    assert!(silent(&ask(&device, 5_000)));
+
+    window.asks(serde_json::json!({"is": "play"}));
+    until("the window's Play is heard", || !silent(&ask(&device, 480)));
+    assert!(owner.ask(|song| song.sounding().is_heard).unwrap());
 }
