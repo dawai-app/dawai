@@ -383,7 +383,7 @@ fn what_is_only_tried_is_said_after_what_waits() {
             "Your step changes nothing, so this is the song as it is.",
         ),
         (
-            json!([down, same]),
+            json!([same, {"set": {"bass.mute": "off"}}]),
             "Your steps change nothing, so this is the song as it is.",
         ),
     ] {
