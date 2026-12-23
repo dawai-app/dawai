@@ -20,6 +20,8 @@ struct Pending {
 #[derive(Clone, Debug)]
 pub(crate) struct Landing {
     sound: Records,
+    /// While something is tried on the sounding copy: what was really there, for each record it touched.
+    really: HashMap<Id, Option<Record>>,
     /// The newest change to land on each thing.
     landed: HashMap<Spot, u64>,
     /// The newest change in the song to make or remove each record.
@@ -123,7 +125,7 @@ impl<'a> Together<'a> {
     }
 
     fn net(&mut self, id: Id) -> &mut Net {
-        let stays = self.landing.sound.get(id).is_some();
+        let stays = self.landing.sounding(id).is_some();
         self.nets.entry(id).or_insert(Net {
             stays,
             made: None,
@@ -190,7 +192,7 @@ impl<'a> Together<'a> {
         let mut facts = vec![];
         for (id, net) in &self.nets {
             let id = *id;
-            let sounding = self.landing.sound.get(id);
+            let sounding = self.landing.sounding(id);
             let mut now: BTreeMap<Field, Option<Value>> = BTreeMap::new();
             let mut before = sounding;
             match (sounding, &net.made) {
@@ -231,7 +233,7 @@ impl<'a> Together<'a> {
 
     /// What a field would hold once they've landed.
     fn value(&self, id: Id, name: &str) -> Option<Value> {
-        let sounding = self.landing.sound.get(id);
+        let sounding = self.landing.sounding(id);
         let Some(net) = self.nets.get(&id) else {
             return sounding?.get(name).cloned();
         };
@@ -293,6 +295,7 @@ impl Landing {
     pub fn new(sound: Records) -> Landing {
         Landing {
             sound,
+            really: HashMap::new(),
             landed: HashMap::new(),
             there: HashMap::new(),
             pending: BTreeMap::new(),
@@ -303,6 +306,13 @@ impl Landing {
 
     pub fn sound(&self) -> &Records {
         &self.sound
+    }
+
+    fn sounding(&self, id: Id) -> Option<&Record> {
+        match self.really.get(&id) {
+            Some(really) => really.as_ref(),
+            None => self.sound.get(id),
+        }
     }
 
     /// A change the song has just made. They come in the order they were made.
@@ -391,18 +401,7 @@ impl Landing {
 
     /// Lands all of them at once, or none.
     fn try_land(&mut self, set: &BTreeSet<u64>, unloaded_too: bool) -> Result<Done, Stop> {
-        let together = self.together(set)?;
-        let facts = together.facts();
-        let (mut users, mut samples) = (HashSet::new(), HashSet::new());
-        for fact in facts.iter().filter(|_| !unloaded_too) {
-            let missing = together.not_loaded(std::slice::from_ref(fact));
-            users.extend((!missing.is_empty()).then_some(fact.id()));
-            samples.extend(missing.into_keys());
-        }
-        if !users.is_empty() {
-            return Err(Stop::Loading { users, samples });
-        }
-        let marks = together.marks;
+        let (facts, marks) = self.what_they_do(set, unloaded_too)?;
         if !facts.is_empty() {
             self.sound.apply(facts.clone()).map_err(Stop::Refused)?;
         }
@@ -420,6 +419,27 @@ impl Landing {
             changes: changes.collect(),
             marks,
         })
+    }
+
+    /// What all of them do to the sounding copy, and what they leave their marks on. The song's own rules haven't
+    /// looked at it yet.
+    fn what_they_do(
+        &self,
+        set: &BTreeSet<u64>,
+        unloaded_too: bool,
+    ) -> Result<(Vec<Fact>, HashMap<Spot, u64>), Stop> {
+        let together = self.together(set)?;
+        let facts = together.facts();
+        let (mut users, mut samples) = (HashSet::new(), HashSet::new());
+        for fact in facts.iter().filter(|_| !unloaded_too) {
+            let missing = together.not_loaded(std::slice::from_ref(fact));
+            users.extend((!missing.is_empty()).then_some(fact.id()));
+            samples.extend(missing.into_keys());
+        }
+        if !users.is_empty() {
+            return Err(Stop::Loading { users, samples });
+        }
+        Ok((facts, together.marks))
     }
 
     /// As if it had never landed. The last to land goes first.
@@ -651,15 +671,27 @@ impl Landing {
         facts.iter().any(|fact| ids.contains(&fact.id()))
     }
 
-    /// Takes out big pieces first, so a long list doesn't take long.
+    /// Takes out big pieces first, so a long list doesn't take long. They can all land together. So all of them are
+    /// put on the sounding copy, and each try only changes what's different without that piece.
     fn leave_out_what_it_can(&mut self, number: u64, set: &mut BTreeSet<u64>, unloaded_too: bool) {
         let mut size = set.len() / 2;
+        if size == 0 {
+            return;
+        }
+        let mut tried = vec![];
+        let mut on = vec![];
+        let fits = self.put_instead(&mut on, set, unloaded_too);
+        assert!(fits, "they can land together");
         while size > 0 {
             let before = set.len();
             let others: Vec<u64> = set.iter().copied().filter(|n| *n != number).collect();
             for piece in others.chunks(size) {
                 let less = set.iter().filter(|n| !piece.contains(n)).copied().collect();
-                if self.would(&less, unloaded_too).is_ok() {
+                let fits = self.put_instead(&mut on, &less, unloaded_too);
+                if cfg!(debug_assertions) {
+                    tried.push((less.clone(), fits));
+                }
+                if fits {
                     *set = less;
                 }
             }
@@ -668,6 +700,49 @@ impl Landing {
                 size /= 2;
             }
         }
+        let off = on.into_iter().rev().map(Fact::reversed).collect();
+        self.sound.apply(off).expect("it was valid before");
+        self.really.clear();
+        // Trying each from nothing has to say the same.
+        for (less, fits) in tried {
+            assert_eq!(self.would(&less, unloaded_too).is_ok(), fits, "{less:?}");
+        }
+    }
+
+    /// Puts what these do on the sounding copy instead of `on`, or changes nothing if they can't land together.
+    /// Returns whether it did.
+    fn put_instead(
+        &mut self,
+        on: &mut Vec<Fact>,
+        set: &BTreeSet<u64>,
+        unloaded_too: bool,
+    ) -> bool {
+        let Ok((facts, _)) = self.what_they_do(set, unloaded_too) else {
+            return false;
+        };
+        // What's done to one record depends on no other, so whatever is the same in both can stay.
+        let mut differ: BTreeMap<Id, (Vec<&Fact>, Vec<&Fact>)> = BTreeMap::new();
+        for fact in on.iter() {
+            differ.entry(fact.id()).or_default().0.push(fact);
+        }
+        for fact in &facts {
+            differ.entry(fact.id()).or_default().1.push(fact);
+        }
+        differ.retain(|_, (off, new)| off != new);
+        let off = differ.values().flat_map(|(off, _)| off.iter().rev());
+        let off = off.map(|fact| (*fact).clone().reversed());
+        let new = differ.values().flat_map(|(_, new)| new);
+        let change: Vec<Fact> = off.chain(new.map(|fact| (*fact).clone())).collect();
+        for id in differ.keys() {
+            if !self.really.contains_key(id) {
+                self.really.insert(*id, self.sound.get(*id).cloned());
+            }
+        }
+        let fits = change.is_empty() || self.sound.apply(change).is_ok();
+        if fits {
+            *on = facts;
+        }
+        fits
     }
 
     /// What's kept of the work on what's held, to put back after looking ahead.
