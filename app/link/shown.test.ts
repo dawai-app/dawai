@@ -105,6 +105,15 @@ test("two that play side by side in a Notes box are apart, and what they both go
   assert.deepEqual(apart(), [[notes, false], [two, false], [one, false], [filter, false], [drive, false]], "one into the other");
 });
 
+test("what comes after a box stands right after it, and what plays beside it comes later", () => {
+  const w = new Writing(), chord = w.track("Chord", 1), box = plain(w, chord.track, "notes"), made = (is: string, name: string) => w.node(box, is, { name });
+  const [leftSaw, rightSaw, left, right, filter, low, high] = [made("sampler", "Left saw"), made("sampler", "Right saw"), made("level", "Left"), made("level", "Right"), made("filter", "Filter"), made("filter", "Low"), made("filter", "High")] as [Id, Id, Id, Id, Id, Id, Id];
+  w.cable(rightSaw, right); w.cable(leftSaw, left); w.cable(right, filter); w.cable(left, filter); w.cable(filter, high); w.cable(filter, low); w.cable(low, box, "out"); w.cable(high, box, "out"); w.cable(box, chord.mute);
+  const [, ...inside] = shown(w.song).now().tracks[0]!.nodes;
+  assert.deepEqual(inside.map((n) => n.name), ["Left saw", "Left", "Right saw", "Right", "Filter", "Low", "High"], "and one that goes into several has them in their order");
+  assert.deepEqual(inside.filter((n) => n.apart).map((n) => n.name), ["Right saw", "High"]);
+});
+
 test("drums: each row by its note, in its order", () => {
   const w = new Writing(), { track } = w.track("Kit", 1), box = w.node(track, "notes");
   const row = (name: string, note: number, order: number) => w.add("entry", "i", { in: box, list: "rows", order, set: { name, note } });

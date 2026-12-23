@@ -185,10 +185,13 @@ export class Shown {
   #along(nodes: Of<"node">[], into: Map<Ref, Of<"cable">[]>, from: Map<Ref, Of<"cable">[]>) {
     const byId = new Map(nodes.map((n) => [n.id as Ref, n])), left = new Map(nodes.map((n) => [n.id as Ref, (into.get(n.id) ?? []).filter((w) => byId.has(w.from)).length]));
     const out: Of<"node">[] = [], number = (id: Ref) => Number(/\d+$/.exec(id)?.[0] ?? Infinity);
-    const ready = nodes.filter((n) => !left.get(n.id)).sort((a, b) => number(a.id) - number(b.id));
+    const inTurn = (some: Of<"node">[]) => some.sort((a, b) => number(a.id) - number(b.id)), ready = inTurn(nodes.filter((n) => !left.get(n.id)));
     for (let n = ready.shift(); n; n = ready.shift()) {
       out.push(n);
-      for (const w of from.get(n.id) ?? []) if (left.has(w.to)) { left.set(w.to, left.get(w.to)! - 1); if (!left.get(w.to)) ready.push(byId.get(w.to)!); }
+      // What comes after it stands right after it, before anything that only plays beside it.
+      const next: Of<"node">[] = [];
+      for (const w of from.get(n.id) ?? []) if (left.has(w.to)) { left.set(w.to, left.get(w.to)! - 1); if (!left.get(w.to)) next.push(byId.get(w.to)!); }
+      ready.unshift(...inTurn(next));
     }
     return out;
   }
