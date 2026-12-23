@@ -23,6 +23,7 @@ dawai can't measure the sound for you yet either. You know the notes, the settin
 - `look` gives you a name. Pass it as `me` in every call. Where an example here says `"your name"`, put that name. If you've been here before, ask for the name you had.
 - Read the tempo, the key and the signature. Then look at the tracks you'll change, and the ones that play with them, in full: `{"me": "your name", "at": ["bass", "tune/Verse"]}`.
 - Look again before each new job. The person has probably changed something since.
+- With `{"me": "your name", "wait": 50}`, `look` waits up to 50 seconds for someone else to change something, and says what. Use it when you were asked to follow along, or when you work with other agents. Say first that you're waiting: in many apps the person can't write to you meanwhile.
 
 ## Follow what's asked
 
