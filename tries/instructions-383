@@ -184,6 +184,13 @@ try:
             call("The pad, as it is now", "look", {"me": one, "at": [pad]}, has=("Left", "Right"))
         if "song.key" in text:
             edit("The song's key", {"set": {"song.key": "F minor"}})
+        if "**Along the song:**" in text:
+            cutoff = f"{pad}/filter.cutoff"
+            edit("A curve along the song", {"curve": cutoff, "are": "17|1 500 Hz\n25|1 3 kHz\n33|1 500 Hz"}, has=("0 points → 3", "until 17|1", "from 33|1 on"))
+            call("Its points, before changing it", "look", {"me": one, "at": [cutoff]}, has=("17|1", "25|1", "33|1"))
+            edit("All its points again, with one more", {"curve": cutoff, "are": "17|1 500 Hz\n25|1 3 kHz\n29|1 2 kHz\n33|1 500 Hz"}, has=("3 points → 4, with 1 added",))
+            edit("set says that the curve is heard there instead", {"set": {cutoff: "900 Hz"}}, has=("To change those, use `curve`",))
+            edit("Without points there's no curve any more", {"curve": cutoff, "are": ""}, has=("no curve in the song any more",))
         if "A macro is one knob" in text:
             edit("A macro on two things, starting at 0", {"add": "macro", "name": "Bite"}, {"connect": "bite", "to": f"{pad}/filter.cutoff", "by": "+24 st"}, {"connect": "bite", "to": f"{pad}/voice.release", "by": "x2"}, has=("Added the macro Bite", "Bite is at 0 %"))
             edit("Its name alone is its value", {"set": {"bite": "40 %"}}, has=("Bite is 40 %",))
