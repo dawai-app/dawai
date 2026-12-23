@@ -7,10 +7,10 @@ Instruments lead: the metal in hi-hats, cymbals and cowbells: six square tones t
 
 | Setting | Unit and range | Starts at | Help |
 |---|---|---|---|
-| `tune` | Semitones, -24 to 24 | 0 | Moves the metal's own pitches up or down. Which note is played makes no difference |
-| `tone` | Hz, 200 to 16000 | 7000 | Takes away what's below this. High is a thin hat, low is a cowbell or a gong |
-| `decay` | Ms, 5 to 5000 | 60 | How long it rings. 60 ms is a closed hat, 400 ms an open one, 2 s a cymbal |
-| `level` | Level, -60 to 6, `fast` | -6 | How loud it is |
+| `tune` | Semitones, -24 to 24 | 0 | Moves the metal's own pitches up or down. Which note is played makes no difference. |
+| `tone` | Hz, 200 to 16000 | 7000 | Takes away what's below this. High is a thin hat, low is a cowbell or a gong. |
+| `decay` | Ms, 5 to 5000 | 60 | How long it rings. 60 ms is a closed hat, 400 ms an open one, 2 s a cymbal. |
+| `level` | Level, -60 to 6, `fast` | -6 | How loud it is. |
 
 - About, for `find` and the panel: "Ringing metal for hi-hats, cymbals and cowbells. In its Notes box, set until to The end, or a short note cuts it off."
 - **It ends by itself, exactly when `decay` says,** without a click, however short the note is.
@@ -33,27 +33,19 @@ Instruments lead: the metal in hi-hats, cymbals and cowbells: six square tones t
   The square root of `0.4 * pitches / tone * (0.78 - tone / 26000)` is within about 1 dB of that, where `pitches` is all six added up, 2,742 Hz, moved by `tune`. Divide 0.25 by it, and turn the sound up by that before the fade and `level`. Once a block is enough, sliding to the next. If what you measure differs, trust that. Say how high the peaks go at the starting values, and aim lower than 0.25 if they pass full level.
 
 **Its own tests**
-- After `decay` there's nothing left, to the sample, at 60 ms and at 2 s, and at 96,000 samples a second too. It says it's finished in that block. Halfway it's about 12 dB down.
-- With `tone` at 200, all six pitches are in it, and `tune` at 12 puts each an octave up. Playing another key moves nothing.
-- With `tone` at 7,000, each of the six pitches is at least 40 dB under the whole. On paper it's 65.
-- As loud within 3 dB with `tone` at 1,000, 3,000, 7,000 and 12,000.
-- Two notes with other `luck` differ, and are equally loud within 1 dB. `Try` gives every note the same `luck`, 0.5, so run the node as the kick's `a_hit_on_top_of_another_does_not_click` does, and set `io.note.luck` there.
-- Coming into a note partway, it's as far through its fade as it would be by then, as the kick's test has it. Its tones can begin anywhere.
-- Outside a Notes box, a hit that cuts off the last one makes no larger step there than the hit makes by itself. The kick's test looks for a smooth sound, so it can't be copied as it is.
-
-A test that takes half a second or more goes in a longer twin, as checks/AGENTS.md says.
+- **It ends when `decay` says:** nothing is left after it, to the sample, at 60 ms and at 2 s, and at 96,000 samples a second too. It says it's finished in that block. The kick's `it_is_silent_when_tail_says_without_a_click` does this.
+- **It's the metal it should be:** with `tone` at 200, all six pitches are in it, and `tune` at 12 puts each an octave up. Playing another key moves nothing.
+- **As loud** within 3 dB with `tone` at 1,000, 3,000, 7,000 and 12,000. At the starting values its peaks stay under full level.
 
 **Must stay true**
-- One new file in `crates/nodes/src/all/`. Nothing else is edited but one line of a test, which lists everything that can be added: the answer to `reverb` in `crates/dawai/tests/edits.rs`. Put the new id there under sources, in the order of the alphabet. The node uses only the kit.
+- One new file, `crates/nodes/src/all/metal_noise.rs`. Nothing else is edited but one line of a test, which lists everything that can be added: the answer to `reverb` in `crates/dawai/tests/edits.rs`. Put `metal_noise` there under sources, in the order of the alphabet. The node uses only the kit.
 - `run` reserves no memory, waits for nothing and adds up no beats of its own.
-- Starting values and ids are chosen with care: once dawai can save songs (#326), they can never change. List every id, unit, range and starting value in the pull request, as #264 did.
-- `./check full` stays within its limit.
+- List every id, unit, range and starting value in the pull request. Once the owner has a copy of dawai with this in it, they can never change.
 
-**Checks that prove it**
-- `NODE=metal_noise cargo test -p nodes --lib -- metal_noise:: every_node::`, which is the shared rules and the tests above.
-- Break the node once in each way they guard against, see them fail, and say in the pull request what you broke.
-- What it costs to run, which `cargo run --release -p nodes --example hear -- metal_noise` prints. Six squares are the most of it: by #476's numbers about 30 ns a sample for each of eight voices. If it's far more, look why.
-- Format it with `rustfmt --edition 2024 crates/nodes/src/all/metal_noise.rs`.
+**Checks**
+- `NODE=metal_noise cargo test -p nodes --lib -- metal_noise:: every_node::`, then `./check quick`. The reviewer runs the full check, in its merging turn.
+- No planted faults, and no more tests than these: the shared rules do the rest.
+- What it costs: `cargo run --release -p nodes --example hear -- metal_noise`. Six squares are the most of it: by #476's numbers about 30 ns a sample for each of eight voices. If it's far more, look why.
 
 **Something to listen to:** one WAV, with a list in the pull request of what begins at which second:
 1. A closed hat (60 ms), an open one (400 ms) and a cymbal (2 s), alone.
@@ -67,8 +59,8 @@ A test that takes half a second or more goes in a longer twin, as checks/AGENTS.
 
 **Not here:** choking an open hat with a closed one. The Notes box does that, and the hats that come with dawai (25) set it.
 
-**Needs:** nothing more. The waves (#123) are in main.
+**Needs:** nothing. **Builder:** sonnet.
 
-Checked against main at 5e0c3b5, by reading. The numbers are from sums on paper: nothing was run. plan/node-files.md wins where they differ.
+Checked against main at 5a16033, by reading. Nothing was run. This text is newer than any comment below, and plan/node-files.md wins where they differ. The numbers are from sums on paper.
 
 Part of #2.
