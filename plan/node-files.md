@@ -250,7 +250,7 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 - **A voice ends by itself:** the Notes box fades it once the note is let go. A node with nothing left to play sets `io.finished`. **A node that's sure to get there while the note is held says so with `io.will_finish`,** from the voice's first block on, as the sampler does for a recording that doesn't loop. It's off unless it's set. The box needs it for `until` at `The end`.
 - **Place.** `io.age.turn(cycle)` is how far through a cycle it is since the note began, or in the song outside a box. `io.song` is always the song. A cycle that may change length keeps a `Turning`, as the LFO does. **Never add up beats yourself:** that LFO was 109 ms out after an hour.
 - **A time in beats moves smoothly.** Turning it, or gliding the tempo, makes no click and no cut, and what already rings goes on.
-  - **For a distance back in time, such as an echo's, count the beats that have gone by.** Never work it out from the tempo of the moment: that crackles. The kit gets a tool for it with #430.
+  - **For a distance back in time, such as an echo's, it's counted in beats that have gone by.** The kit does the counting, with a tool that comes with #430, and such a node waits for that. Never work the distance out from the tempo of the moment: that crackles.
   - For a cycle, keep a `Turning`.
   - For something that starts again on the beat, smooth over the step, as the stutter does.
 - `io.random()` gives a number for each voice, and `io.random_for(v)` for one. They're the same every time for the same node, note and place, and one note never changes another's. Nothing else may be random. **Use it for choices and movement,** such as scatter or drift.
