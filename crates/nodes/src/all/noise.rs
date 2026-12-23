@@ -1,0 +1,212 @@
+use kit::*;
+
+choices!(Kind: White, Pink, Crackle);
+
+node! {
+    id: "noise", name: "Noise",
+    about: "Hiss for claps, snares, hats and wind, or the crackle of an old record.",
+    takes: [],
+    gives: Sound,
+    settings: {
+        kind:  Choice(Kind)           = Kind::White, "White is bright, pink is softer, crackle is scattered clicks.";
+        level: Level(-60.0..6.0) fast = -12.0,       "How loud it is.";
+    }
+}
+
+/// Pink noise is white noise through these, each a gentle step down in turn, between the first pitch of its pair and the
+/// second, in Hz. Together they fall 3 dB an octave, within 0.3 dB from 25 Hz to 16 kHz at 48,000 and 96,000 samples a
+/// second.
+const STEPS: [(f32, f32); 4] = [
+    (11.4, 35.4),
+    (94.0, 235.6),
+    (531.0, 1156.0),
+    (3036.0, 10_555.0),
+];
+/// What that's turned down by, so that pink is as strong as white.
+const PINK: f32 = 0.5614;
+/// How many clicks a second crackle has on each side, on average.
+const CLICKS: f32 = 10.0;
+/// How quickly a click dies: after this long about a third of it is left.
+const CLICK_MS: f32 = 0.08;
+/// The smallest a click is, where the largest is 1. Most are small.
+const FAINTEST: f32 = 0.1;
+
+pub struct State<const V: usize> {
+    /// For each step: how much of what came out stays in it, and how much of what went in.
+    steps: [(f32, f32); 4],
+    /// What each step carries to the next sample, for each side.
+    carried: [[Wide<V>; 4]; 2],
+    /// What's left of the last click, for each side.
+    click: [Wide<V>; 2],
+    /// What's left of a click one sample on, as a share.
+    dies: f32,
+    /// How likely a click is to begin at any one sample.
+    chance: f32,
+}
+
+impl<const V: usize> Node<V> for State<V> {
+    type Settings<'a> = Settings<'a, V>;
+
+    fn new(rate: SampleRate) -> Self {
+        let stays = |hz: f32| (-TAU * hz / rate.0).exp();
+        State {
+            steps: STEPS.map(|(from, to)| (stays(from), stays(to))),
+            carried: [[Wide::ZERO; 4]; 2],
+            click: [Wide::ZERO; 2],
+            dies: 1.0 - rate.glide(Wide::<1>::all(CLICK_MS)).0[0],
+            chance: CLICKS / rate.0,
+        }
+    }
+
+    fn run(&mut self, set: &Settings<V>, io: &mut Io<V>) {
+        for i in 0..BLOCK {
+            let (kind, level) = (set.kind.at(i), set.level.at(i));
+            // Each side asks for its own, so the two are never the same.
+            let mut sides = [Wide::ZERO; 2];
+            for (side, out) in sides.iter_mut().enumerate() {
+                *out = match kind {
+                    Kind::White => io.noise(),
+                    Kind::Pink => self.pink(side, io.noise()),
+                    Kind::Crackle => self.crackle(side, io),
+                };
+            }
+            let [left, right] = sides;
+            io.sound[i] = Stereo { left, right } * level;
+        }
+    }
+
+    fn clear(&mut self, which: Which<V>) {
+        for carried in self.carried.iter_mut().flatten() {
+            carried.clear(which);
+        }
+        for click in &mut self.click {
+            click.clear(which);
+        }
+    }
+}
+
+impl<const V: usize> State<V> {
+    fn pink(&mut self, side: usize, white: Wide<V>) -> Wide<V> {
+        let mut x = white;
+        for (carried, (before, after)) in self.carried[side].iter_mut().zip(self.steps) {
+            let out = x + *carried;
+            *carried = out * before - x * after;
+            x = out;
+        }
+        x * PINK
+    }
+
+    fn crackle(&mut self, side: usize, io: &mut Io<V>) -> Wide<V> {
+        let draw = io.random();
+        let click = &mut self.click[side];
+        *click = click.abs().above(1e-6).pick(*click * self.dies, 0.0);
+        for v in 0..V {
+            if draw.0[v].abs() < self.chance {
+                // Which way it goes and how big it is. Squared, so that big ones are rare.
+                let big = io.random_for(v);
+                click.0[v] = (FAINTEST + (1.0 - FAINTEST) * big * big).copysign(big);
+            }
+        }
+        *click
+    }
+}
+
+/// How strong a sound is in each of the eight octaves around 63 Hz to 8 kHz: for every Hz of it, so that white noise is
+/// the same in all of them. It's measured at eight pitches in each, a tenth of a second at a time.
+#[cfg(test)]
+fn octaves(sound: &[f32], rate: f64) -> [f64; 8] {
+    let piece = (rate / 10.0) as usize;
+    let at = |hz: f64| {
+        let turn = 2.0 * (hz / rate * f64::from(TAU)).cos();
+        let strength = |piece: &[f32]| {
+            let (mut one, mut two) = (0.0, 0.0);
+            for x in piece {
+                (one, two) = (f64::from(*x) + turn * one - two, one);
+            }
+            one * one + two * two - turn * one * two
+        };
+        let pieces = sound.chunks_exact(piece);
+        let many = pieces.len() as f64;
+        pieces.map(strength).sum::<f64>() / many / (rate * rate)
+    };
+    let mut each = [0.0; 8];
+    for (octave, strength) in each.iter_mut().enumerate() {
+        let middle = 62.5 * f64::powi(2.0, octave as i32);
+        *strength = (0..8)
+            .map(|k| at(middle * f64::powf(2.0, (f64::from(k) - 3.5) / 8.0)))
+            .sum();
+    }
+    each
+}
+
+#[test]
+fn pink_falls_3_db_an_octave_and_white_is_level() {
+    let mut whites = vec![];
+    for rate in [48_000.0, 96_000.0] {
+        let noise = Try::node("noise").rate(rate).set("level", 0.0);
+        for (kind, falls) in [(Kind::White, 0.0), (Kind::Pink, 3.01)] {
+            let heard = noise.set("kind", kind).play(20.0);
+            for side in [&heard.sound, &heard.right] {
+                let each = octaves(side, rate);
+                let db = |from: usize, to: usize| 10.0 * (each[from] / each[to]).log10();
+                for i in 1..8 {
+                    let fell = db(i - 1, i);
+                    assert!(
+                        (fell - falls).abs() < 0.8,
+                        "{fell} dB, not {falls}, at {rate}"
+                    );
+                }
+                let fell = db(0, 7);
+                assert!(
+                    (fell - 7.0 * falls).abs() < 1.0,
+                    "{fell} dB over seven, at {rate}"
+                );
+                if falls == 0.0 {
+                    whites.push(each[4]);
+                }
+            }
+        }
+    }
+    // As strong at every pitch at one rate as at the other.
+    let apart = 10.0 * (whites[2] / whites[0]).log10();
+    assert!(apart.abs() < 0.5, "{apart} dB");
+}
+
+#[test]
+fn pink_is_as_loud_as_white() {
+    let noise = Try::node("noise").set("level", 0.0);
+    let white = noise.play(20.0).loud(0.0, 20.0);
+    let pink = noise.set("kind", Kind::Pink).play(20.0).loud(0.0, 20.0);
+    assert!((pink / white - 1.0).abs() < 0.1, "{pink} beside {white}");
+}
+
+#[test]
+fn crackle_has_as_many_clicks_a_second_at_both_rates() {
+    for rate in [48_000.0, 96_000.0] {
+        let crackle = Try::node("noise").rate(rate).set("kind", Kind::Crackle);
+        let heard = crackle.set("level", 0.0).play(120.0);
+        for side in [&heard.sound, &heard.right] {
+            // A click is where it gets further from silence: between clicks it only dies away.
+            let clicks = side.windows(2).filter(|w| w[1].abs() > w[0].abs()).count();
+            let a_second = clicks as f64 / 60.0;
+            assert!((9.0..11.0).contains(&a_second), "{a_second} at {rate}");
+            let most = side.iter().fold(0f32, |most, x| most.max(x.abs()));
+            assert!((0.8..=1.0).contains(&most), "{most}");
+        }
+    }
+}
+
+#[test]
+fn the_two_sides_are_their_own_and_every_render_is_the_same() {
+    for kind in [Kind::White, Kind::Pink, Kind::Crackle] {
+        let noise = Try::node("noise").set("kind", kind);
+        let heard = noise.play(8.0);
+        let sum = |a: &[f32], b: &[f32]| a.iter().zip(b).map(|(a, b)| a * b).sum::<f32>();
+        let alike = sum(&heard.sound, &heard.right)
+            / (sum(&heard.sound, &heard.sound) * sum(&heard.right, &heard.right)).sqrt();
+        assert!(alike.abs() < 0.1, "the sides are {alike} alike");
+        let again = noise.play(8.0);
+        assert!(again.sound == heard.sound && again.right == heard.right);
+        assert!(noise.random(1).play(8.0).sound != heard.sound);
+    }
+}
