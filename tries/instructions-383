@@ -7,7 +7,7 @@ DAWAI_ADDRESS=<address with the key> instructions-383 <SKILL.md>
 The same on a dawai that's already running, a fresh one, without what needs Play. It changes that song.
 
 The address and the key are never printed. It needs only Python 3. Never merged."""
-import builtins, http.client, json, os, re, shutil, subprocess, sys, tempfile
+import builtins, http.client, json, os, re, shutil, subprocess, sys, tempfile, threading, time
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -170,6 +170,21 @@ try:
             edit("REFUSAL: a macro as a node", {"add": "node", "is": "macro", "to": pad}, refused=True, has=('"add": "macro"',))
             edit("Taking it away takes its connections too", {"remove": "bite"}, has=("Removed",))
             call("The pad is as it was before it", "look", {"me": one, "at": [pad]}, hasnt=("Bite",))
+        if '"wait": 50' in text and "wait" in tools["look"]["inputSchema"]["properties"]:
+            call("The second agent looks at the pad", "look", {"me": two, "at": [pad]})
+            call("The first agent looks, so that nothing is news to it", "look", {"me": one})
+            theirs = {"me": two, "say": "the pad to the left", "steps": [{"set": {f"{pad}.pan": "-30 %"}}]}
+            answers, began = [], time.monotonic()
+            soon = threading.Timer(1, lambda: answers.append((time.monotonic() - began, send("tools/call", {"name": "edit", "arguments": theirs}))))
+            soon.start()
+            call("wait: the second agent moves the pad a second later", "look", {"me": one, "wait": 50}, has=("Changed by others since you last looked", two, "the pad to the left"))
+            took = time.monotonic() - began
+            soon.join()
+            print(f"It waited {took:.1f} seconds.")
+            if not answers or (answers[0][1].get("result") or {"isError": True}).get("isError"):
+                wrong.append(f"{count}. the second agent's edit was refused: {answers}")
+            elif not answers[0][0] <= took < 30:
+                wrong.append(f"{count}. it waited {took:.1f} seconds, and the other's edit was sent after {answers[0][0]:.1f}")
         if "find" in tools:
             call("find lists every node", "find", {"for": []}, has=("kick", "lfo", "noise"))
             call("find with kick says how to let it ring", "find", {"for": ["kick"]}, has=("The end",))
