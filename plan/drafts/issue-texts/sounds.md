@@ -63,7 +63,7 @@ Instruments lead: dawai comes with sounds that anyone can add by name. This make
 
 In `edit`'s description, under the line for a track: `{"add": "track", "sound": "Deep kick"}  a ready-made one, with its sound. A name that isn't there lists them all`. From step 2 its end is `find lists them`. With step 3, and not before, under the line for a node: `"is" can also be a ready-made effect, such as "Dub echo"`. Send architect-5 a real reply once there is one.
 
-**What `find` says, from step 2.** Words waiting for architect-5's yes: ask before building this step if the line still says so.
+**What `find` says, from step 2.** architect-5 has said yes to these words.
 - In the list, after the controls and before the song's samples:
 ```
 Ready-made sounds. Each is a whole track: {"add": "track", "sound": "Deep kick"}
@@ -75,6 +75,18 @@ Ready-made sounds. Each is a whole track: {"add": "track", "sound": "Deep kick"}
 Deep kick, a drum. A low kick that rings for three seconds.
 It's a whole track, ready to play: {"add": "track", "sound": "Deep kick"}.
 On it: Kick drum, a Notes box with a kick in it. Its notes have names: Kick on C2.
+```
+- An exact name gives everything that has it. A sound may be called what a node is called, such as "Kick": then both come, the node first.
+- **With step 3, effects get words of their own,** because "Each is a whole track" isn't true of them. In the list, after the sounds:
+```
+Ready-made effects, several nodes each: {"add": "node", "is": "Dub echo", "to": "chords"}
+  Dub echo, an effect: Echoes that get darker.
+```
+- By an effect's exact name:
+```
+Dub echo, an effect made of several nodes. Echoes that get darker.
+Add it to a track like a node: {"add": "node", "is": "Dub echo", "to": "chords"}.
+In it: Echo, Filter and Drive.
 ```
 - `kind` also takes `"sound"`. The description of `find` names them: `the parts sounds are made of (nodes), ready-made sounds, and the recordings in this song (samples)`.
 

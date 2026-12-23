@@ -60,7 +60,7 @@ builder-34 makes the function that finds a file, in `song::saving`, as part of #
 - The same song with the same recordings gives the same render, sample for sample, whatever order they were read in.
 
 **Not here**
-- The rest of this ticket: agents and the window see it, memory is given back, and a missing recording that turns up again. They have a ticket of their own, linked below once it is made.
+- The rest of this ticket: agents and the window see it, memory is given back, and a missing recording that turns up again. They have a ticket of their own: #487.
 - Importing a file (#486), and the `samples/` folder (#60).
 - The window's warning when a recording doesn't fit (#191).
 
@@ -73,3 +73,5 @@ builder-34 makes the function that finds a file, in `song::saving`, as part of #
 Checked against main at 38c1feb1, and against saving at its branch, by reading only.
 
 Part of #1.
+
+
