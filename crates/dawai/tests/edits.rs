@@ -617,7 +617,7 @@ fn what_is_refused_says_what_to_do() {
         ),
         (
             connect("bass", "main", json!("-6 dB")),
-            "Bass already goes to Master in full. Set bass.level, or disconnect it from main first",
+            "Bass already goes to Master in full. Set bass.level, or disconnect it from master first",
         ),
         (
             connect("drums", "bass/compressor", none.clone()),
