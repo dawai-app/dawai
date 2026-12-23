@@ -2,7 +2,7 @@
 
 Read [plan/README.md](plan/README.md) first. The plan files are the decisions: when something changes, change them in place.
 
-**Checks.** `./check quick` while you build, and `./check full` before you open a pull request. Going over a time limit is a failure. Before you write a test, read checks/AGENTS.md.
+**Checks.** `./check quick` while you build, and `./check full` before you open a pull request. Going over a time limit is a failure.
 
 **Getting in.** Every change goes through a pull request. Its reviewer merges it, never its builder, and nobody pushes to main.
 
@@ -30,6 +30,6 @@ The pull request's title and description become the commit message, so keep them
 
 **When a rule is wrong** or slows you down, tell your parent which one, what it cost and what you'd do instead. Keep to it until it changes.
 
-**This file stays short:** only what everyone needs. What matters in one folder goes in that folder's AGENTS.md. Read it before you change anything there: the shell won't show it to you.
+**This file stays short:** only what everyone needs. What matters in one folder goes in that folder's AGENTS.md. Read it before you change anything there: the shell won't show it to you. Before you write a test, read checks/AGENTS.md.
 
 **Leave alone:** another app on this Mac uses `~/.dawai`, ports 8787 and 4173, and the folder `dawai-safe-copies`.
