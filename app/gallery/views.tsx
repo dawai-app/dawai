@@ -142,7 +142,7 @@ function make(): Song {
     ] };
   }
   if (state === "boxes") { // three Notes boxes on one track. Something failed in one, and something is off in another
-    const box = (name: string): Node => ({ ...n(name), holds: true }), inside = (name: string, x: Node, state?: string): Node => ({ ...x, id: `${name}-${x.id}`, inside: name.toLowerCase(), ...(state && { state }) }), sampler = n("Sampler", s("Pitch", 0.5, "0 st")), filter = n("Filter", s("Cutoff", 0.7, "2.6 kHz"));
+    const box = (name: string): Node => ({ ...n(name), holds: true, ...(name !== "Clap" && { apart: true }) }), inside = (name: string, x: Node, state?: string): Node => ({ ...x, id: `${name}-${x.id}`, inside: name.toLowerCase(), ...(state && { state }) }), sampler = n("Sampler", s("Pitch", 0.5, "0 st")), filter = n("Filter", s("Cutoff", 0.7, "2.6 kHz"));
     return { ...base, tracks: change(usual, { perc: { nodes: [box("Clap"), inside("Clap", sampler, "Sample missing"), inside("Clap", filter), box("Tom"), inside("Tom", sampler), inside("Tom", filter, "Off"), box("Shaker"), inside("Shaker", sampler), usual[2]!.nodes[1]!], controls: [{ ...n("Envelope", s("Decay", 0.4, "325 ms")), moves: { node: 2, setting: 0 } }] } }),
       macros: base.macros.map((m) => (m.id === "space" ? { ...m, moves: [{ track: "perc", node: 4 }, { track: "perc", node: 5 }, { track: "perc", node: 8 }] } : m)) };
   }

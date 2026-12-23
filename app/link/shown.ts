@@ -160,7 +160,13 @@ export class Shown {
     const heard = inOrder.filter((n) => info(n)?.gives !== "control"), boxes = heard.filter((n) => info(n)?.holds && !boxOf.has(n.id));
     // Several boxes called "Notes box" tell nobody anything, so each goes by the first thing in it that's heard.
     const called = (n: Of<"node">) => { const first = boxes.length > 1 && boxes.includes(n) && !isNamed(n, info(n)) && heard.find((x) => boxOf.get(x.id) === n.id); return nameOf(first || n, info(first || n)); };
-    const nodes = kept(was?.nodes, heard.map((n) => this.#node(n, was?.nodes, { name: called(n), ...(info(n)?.holds && { holds: true }), ...(boxOf.has(n.id) && { inside: boxOf.get(n.id)! }) })));
+    /** Whether nothing goes from the one before into this one: not from it, nor from a Notes box that it's in. */
+    const apart = (n: Of<"node">, i: number) => {
+      if (!i || n.in === heard[i - 1]!.id) return false;
+      for (let x: Of<"node"> | undefined = heard[i - 1]; x; x = heard.find((y) => y.id === x!.in)) if (into.get(n.id)?.some((w) => w.from === x!.id)) return false;
+      return true;
+    };
+    const nodes = kept(was?.nodes, heard.map((n, i) => this.#node(n, was?.nodes, { name: called(n), ...(info(n)?.holds && { holds: true }), ...(boxOf.has(n.id) && { inside: boxOf.get(n.id)! }), ...(apart(n, i) && { apart: true }) })));
     const controls: Control[] = inOrder.flatMap((n) => {
       if (info(n)?.gives !== "control" || n.is === "macro") return [];
       // Under the first of what it moves.

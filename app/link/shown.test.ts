@@ -87,6 +87,15 @@ test("several Notes boxes: in Sound each is one box, with a name of its own", ()
   assert.deepEqual(track.controls.map((k) => k.moves), [{ node: 5, setting: 1 }], "from outside the box");
 });
 
+test("two that play side by side in a Notes box are apart, and what they both go into isn't", () => {
+  const w = new Writing(), bass = w.track("Bass", 1), notes = plain(w, bass.track, "notes"), one = plain(w, notes, "sampler"), two = plain(w, notes, "sampler"), filter = plain(w, notes, "filter"), drive = plain(w, bass.track, "compressor");
+  w.cable(one, filter); const joined = w.cable(two, filter); w.cable(filter, notes, "out"); w.cable(notes, drive); w.cable(drive, bass.mute);
+  const { now, did } = shown(w.song), apart = () => now().tracks[0]!.nodes.map((n) => [n.id, !!n.apart]);
+  assert.deepEqual(apart(), [[notes, false], [one, false], [two, true], [filter, false], [drive, false]]);
+  did({ set: joined, field: "to", was: filter, now: one });
+  assert.deepEqual(apart(), [[notes, false], [two, false], [one, false], [filter, false], [drive, false]], "one into the other");
+});
+
 test("drums: each row by its note, in its order", () => {
   const w = new Writing(), { track } = w.track("Kit", 1), box = w.node(track, "notes");
   const row = (name: string, note: number, order: number) => w.add("entry", "i", { in: box, list: "rows", order, set: { name, note } });

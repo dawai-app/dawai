@@ -649,6 +649,24 @@ test("several Notes boxes: Sound has each once, and the tab has what's inside th
   assert.equal(await patch.getByRole("slider", { name: "Mix" }).getAttribute("aria-valuetext") === "25 %", false);
 });
 
+test("a box chosen in Sound is in sight in the tab, and one chosen in the tab stays where it is", async () => {
+  const { page } = await open("view=Sound&state=boxes"), row = page.getByRole("group", { name: "Perc: sound" }), patch = page.locator(".patch"), scrolled = () => patch.evaluate((e) => e.scrollLeft);
+  const inSight = (name: string) => patch.getByRole("button", { name, exact: true }).evaluate((e) => { const box = e.closest("[data-part]")!.getBoundingClientRect(), lane = e.closest(".patch")!.getBoundingClientRect(); return box.left >= lane.left && box.right <= lane.right; });
+  await row.getByRole("button", { name: "Clap" }).click();
+  assert.deepEqual([await scrolled(), await inSight("Clap"), await inSight("Room")], [0, true, false]);
+  await row.getByRole("button", { name: "Room" }).click();
+  assert.equal(await inSight("Room"), true);
+  // Half out of sight, a click on it in the tab leaves it there. Choosing it in Sound again brings it back.
+  await patch.evaluate((e) => { e.scrollLeft -= 60; });
+  const at = await scrolled(), edge = await patch.getByRole("button", { name: "Room", exact: true }).boundingBox();
+  await page.mouse.click(edge!.x + 8, edge!.y + 8);
+  assert.deepEqual([await patch.getByRole("button", { name: "Room", exact: true }).getAttribute("aria-pressed"), await scrolled(), await inSight("Room")], ["true", at, false]);
+  await row.getByRole("button", { name: "Room" }).click();
+  assert.equal(await inSight("Room"), true);
+  await row.getByRole("button", { name: "Clap" }).click();
+  assert.equal(await inSight("Clap"), true);
+});
+
 test("a box in a track's sound: its menu, its keys, and its panel", async () => {
   const { page } = await open("view=Sound");
   const boxes = page.getByRole("group", { name: "Bass: sound" }), box = (name: string) => boxes.getByRole("button", { name: new RegExp(`^${name}`) }), names = () => boxes.locator(".node > button b").allInnerTexts();

@@ -8,8 +8,9 @@ export interface Clip { id?: string; name: string; beats: number; notes: Note[];
  *  yet, because someone's change that adds it hasn't landed. */
 export interface Placed { clip: Clip; from: number; beats: number; into?: number; waiting?: boolean }
 export interface Setting { name: string; value: number; live?: number; text: string; movedBy?: string }
-/** `holds`: it's a Notes box, and what's inside comes right after it. `inside`: the Notes box it's in, by its id. */
-export interface Node { id: string; name: string; settings: Setting[]; state?: string; progress?: number; holds?: boolean; inside?: string }
+/** `holds`: it's a Notes box, and what's inside comes right after it. `inside`: the Notes box it's in, by its id.
+ *  `apart`: no sound comes to it from the one before, such as a second saw beside the first. */
+export interface Node { id: string; name: string; settings: Setting[]; state?: string; progress?: number; holds?: boolean; inside?: string; apart?: boolean }
 export interface Control extends Node { moves: { node: number; setting: number } } // an LFO or envelope in the patch
 
 /** Which note plays it. A clip's notes keep their own, on drums too. */
