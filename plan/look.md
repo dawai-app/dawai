@@ -50,6 +50,7 @@ Made with those controls in [app/views](../app/views/window.tsx), with made-up s
 
 - **Song:** a clip launched from Clips covers its track's lane with a label saying so, and the song's own clips fade until "Back to the song".
 - **An open track** keeps every track's lane above it at the same scale, so what's edited lines up with the rest.
+- **Song is zoomed and scrolled** under its names and ruler, which stay put. "Whole song" shows while there's more to see, beside the Grid. There are always 8 empty bars after the end, and the playhead turns the page. A clip that runs past the edge has no corners there, and a small mark at its foot is where it repeats. One that's waiting to land has a dashed edge.
 - **Clips:** names stay at the top, rows at the left, and stops and levels at the bottom, however far it scrolls.
 - **Sound:** cables from the selected track's macros are bright, the others faint. Pointing at a macro, or reaching it by keyboard, brings out everything it moves, also through other macros, and fades the rest. Selected is a pale bar beside the track.
 - **Bars can differ in length.** The lines, numbers and position follow the song's own bars. Every fourth bar since the last change of signature has the strongest line. The next 8 bars are drawn equally wide, whatever their length.

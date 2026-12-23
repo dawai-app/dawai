@@ -12,14 +12,14 @@ export interface BarStart {
 }
 
 /** Bars that are all alike, for something with no place in the song, such as a clip in the grid. */
-export const evenBars = ([from, to]: [number, number], length = 4, beat = 1): BarStart[] => {
+export const evenBars = ([from, to]: readonly [number, number], length = 4, beat = 1): BarStart[] => {
   const first = Math.floor(from / length);
   return Array.from({ length: Math.ceil(to / length) - first }, (_, i) => ({ bar: first + i + 1, at: (first + i) * length, length, beat, since: first + i }));
 };
 
 /** Lines at each bar, beat and part of a beat, thinning out as they get close. Every fourth bar since the signature
  *  last changed is strongest. `bars` is every bar with any of itself between `from` and `to`. */
-export function drawGrid(c: CanvasRenderingContext2D, a: Area, [from, to]: [number, number], bars: readonly BarStart[]) {
+export function drawGrid(c: CanvasRenderingContext2D, a: Area, [from, to]: readonly [number, number], bars: readonly BarStart[]) {
   const quarter = a.w / (to - from), line = (at: number, strength: number) => {
     if (at < from || at > to) return;
     c.globalAlpha = strength;

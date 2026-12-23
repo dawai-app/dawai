@@ -4,7 +4,9 @@ import type { Message, Meter, Note, Person } from "../look/index.ts";
 import type { TimeMap } from "../time/map.ts";
 
 export interface Clip { name: string; beats: number; notes: Note[]; problem?: string; loading?: boolean; note?: string; bar?: { length: number; beat: number } } // `bar`: 4/4 without it
-export interface Placed { clip: Clip; from: number; beats: number } // on the timeline, in beats
+/** A clip on the timeline, in beats. `into`: how far into its loop it starts, less than one loop. `waiting`: it isn't there
+ *  yet, because someone's change that adds it hasn't landed. */
+export interface Placed { clip: Clip; from: number; beats: number; into?: number; waiting?: boolean }
 export interface Setting { name: string; value: number; live?: number; text: string; movedBy?: string }
 export interface Node { id: string; name: string; settings: Setting[]; state?: string; progress?: number }
 export interface Control extends Node { moves: { node: number; setting: number } } // an LFO or envelope in the patch
@@ -103,9 +105,12 @@ export type Trouble = "lost" | "starting" | "stopped";
 /** Why a track can't be heard, whatever is playing on it. */
 export const unheard = (t: Track) => (t.muted ? "muted" : t.hushed ? "not soloed" : undefined);
 
+/** The clip the timeline has at a beat, unless it's still waiting to land. */
+export const placedAt = (t: Track, beat: number) => t.placed.find((p) => !p.waiting && beat >= p.from && beat < p.from + p.beats);
+
 export const sounding = (t: Track, beat: number) => {
   if (t.muted || t.hushed || t.launched === "stopped") return undefined;
-  return typeof t.launched === "number" ? t.clips[t.launched] : t.placed.find((p) => beat >= p.from && beat < p.from + p.beats)?.clip;
+  return typeof t.launched === "number" ? t.clips[t.launched] : placedAt(t, beat)?.clip;
 };
 
 export function pitches(t: Pick<Track, "rows">, notes: Note[]): [number, number] {

@@ -34,7 +34,7 @@ The keys are in [keys.ts](../../app/look/keys.ts), the same for clips, notes, po
 
 - **Zoom:** pinch, Cmd-scroll, or + and −. 0 or "Whole song" shows everything: the last clip and its 8 empty bars, and any more the playhead has reached. "Whole song" shows whenever you're zoomed in, not only with a track open.
 - **Scroll:** sideways and down. The ruler and track names stay put. There are always 8 empty bars after the last clip, for the next one. Playing carries on in silence past them, and 8 more come each time the playhead reaches the last one, so the whole song isn't drawn smaller at every bar. They go when the playhead comes back.
-- **Following:** while playing, the page turns with the playhead, but never during a drag. Scrolling away or editing stops it, until F or Play.
+- **Following:** while playing, the page turns with the playhead, but never during a drag. It starts with the bar that's playing. Scrolling away, zooming in on something else or editing stops it, until F or Play.
 - **Bars** can differ in length, and a short bar is drawn short. Bar numbers thin out before they touch.
 - **The ruler:** click to jump to the start of that bar. While playing it waits for the next bar: a dashed line with "Next bar" at the target, and "jump to bar 33" in About to land, with Cancel. A second click replaces the first. Paused, it's at once.
 - **Clicking a lane never jumps.**
@@ -228,7 +228,7 @@ Answered on 23 December 2026.
 
 In `app/drafts/arranging/`, with the real controls:
 
-1. **The timeline: drawn.** In `app/`, run `npx vite --config drafts/arranging/vite.config.ts` and open port 5313. `?state=` takes `usual`, `picked`, `drag`, `waiting`, `full` or `empty`. Clicking, dragging, trimming, splitting, zooming and the keys work. Drag-selecting bars, paste and editing sections don't yet.
+1. **The timeline: drawn, and partly built.** Zoom, scroll, following, the empty bars and the Grid menu are the real ones, from `app/views` (#151). In `app/`, run `npx vite --config drafts/arranging/vite.config.ts` and open port 5313. `?state=` takes `usual`, `picked`, `drag`, `waiting`, `full` or `empty`. Clicking, dragging, trimming, splitting, zooming and the keys work. Drag-selecting bars, paste and editing sections don't yet.
 2. **The note editor: drawn.** Same page, with `?open=bass` or `?open=kick` in Song, and `?view=Clips&open=bass` below Clips. Add `&agent=waiting` or `&agent=landed`. Adding, moving, stretching, selecting, painting, velocity, the tools and the keys work. Copy, paste and a new clip from an empty place don't yet.
 3. **Automation, recording and fills: drawn.** Same page, with `?open=bass&auto=` and `usual`, `clip`, `held`, `recording`, `recorded`, `ramp`, `player`, `waiting` or `empty`. Below Clips, add `&view=Clips&tab=Automation` or `&tab=Fills`. Points, jumps, freehand, typing a value, fills and the keys work. Real recording doesn't: it's a picture. A slice that isn't one of the four rows isn't drawn.
 4. **Tracks and the top bar: drawn.** Same page. Point at a track for its menu, or drag its name. `&times` opens the panel for tempo, signature and key, `&nokey` has none, `&at=70` puts the playhead in the glide. Click or drag a mark in the ruler. Sounds opening beside a new track isn't drawn: that panel belongs to instruments.
