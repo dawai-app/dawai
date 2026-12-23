@@ -86,3 +86,21 @@ Electron with GPU drawing scrolled a 2,000-clip timeline at 120 frames a second.
 ## Node files as they'll be written ([code](experiments/example-nodes/))
 
 The two examples in [node-files.md](../node-files.md) build and pass their tests: 53 lines for the LFO and 51 for the compressor, tests included. Three deliberate faults, tried once by hand, were all noticed: an LFO that ignores jumps, an LFO that ignores a setting, and a compressor that ignores its trigger.
+
+## The fuller node kit ([code](experiments/example-nodes/))
+
+22 December 2026, in the sandbox. Six more nodes were added to those two: a saw, an envelope, a filter, a sampler, a limiter and a stutter, 49 to 76 lines each with tests. The LFO and compressor are now 54 and 56.
+
+| Measured | Result |
+|---|---|
+| Edit one node, all tests pass | 0.6 s |
+| Five stereo nodes, eight voices together, filter moved every sample | 12.3 ns per voice per sample |
+| Of which: envelope, LFO, each saw, filter | 1.5, 0.2, 2.9, 4.8 ns |
+
+This isn't comparable with the voice at the top of this page: that one was mono, on the Mac, and built for its processor.
+
+**Twelve deliberate faults.** The tests noticed ten. A fill starting up to a block early, and a list value that did nothing, got past them. A check was added for each, and both are now noticed.
+
+**What the review found** by writing two more nodes from the page alone. An echo worked first time. A granular player didn't: it had no recording to test with, and its random numbers changed when another note started. The LFO here added up beats and was 109 ms out after an hour. A reused filter or envelope still held the last note. The kit now answers each of these, with a ninth node, `grains`, and shared tests for a reused voice and for notes that disturb each other.
+
+**Ten more faults** were tried against those tests, and one is refused by the build. The tests noticed seven of the other nine at first. The two misses came from the stand-in doing things the engine wouldn't, and were fixed. All 22 are now noticed. The voice above took 11.5 ns on the second run: the same, within what the sandbox varies.

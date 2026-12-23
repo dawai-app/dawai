@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# affects: app/**
+# The app's types, and that every colour in the look is readable.
+set -euo pipefail
+cd app
+[ -d node_modules ] || { echo "Run .aaw/setup.sh first: the app's packages aren't installed."; exit 1; }
+npx tsc
+node --test 'look/*.test.ts'

@@ -1,0 +1,3 @@
+[package]
+name = "translator"
+edition.workspace = true

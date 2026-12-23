@@ -1,0 +1,133 @@
+// What every screen in dawai must pass. Call it from a screen's own test, in each state worth checking.
+import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
+import type { Page } from "playwright";
+
+const axe = readFileSync(createRequire(import.meta.url).resolve("axe-core/axe.min.js"), "utf8");
+const PRESSABLE = ["button", "input", "select", "textarea", "a[href]", "summary", "[tabindex]", "[contenteditable=true]",
+  ...["button", "link", "slider", "checkbox", "switch", "radio", "tab", "option", "menuitem", "menuitemcheckbox", "menuitemradio", "spinbutton", "textbox", "combobox"].map((r) => `[role=${r}]`)].join();
+
+/** Everything wrong with the page as it stands, in words. Empty when it's fine. */
+export async function problems(page: Page): Promise<string[]> {
+  return [...(await readable(page)), ...(await pressable(page)), ...(await reachable(page))];
+}
+
+/** Contrast, names for screen readers, and lettering of at least 12 px. */
+async function readable(page: Page) {
+  await page.evaluate(axe);
+  return page.evaluate(async () => {
+    interface Fault { html: string; element: HTMLElement; any: { message: string; data?: { messageKey?: string } }[] }
+    interface Ran { violations: { id: string; help: string; nodes: Fault[] }[]; incomplete: { id: string; help: string; nodes: Fault[] }[] }
+    const { axe } = window as unknown as { axe: { run: (where: unknown, options: object) => Promise<Ran> } };
+    const run = async (where: unknown) => {
+      const all = await axe.run(where, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"], elementRef: true });
+      // Lettering whose contrast it can't work out is a fault too. A tick or a cross isn't lettering.
+      const unsure = all.incomplete.filter((v) => v.id === "color-contrast").map((v) => ({ ...v, help: "Can't tell whether this is readable" }));
+      return [...all.violations, ...unsure].flatMap((v) => v.nodes.map((n) => ({ n, key: n.any[0]?.data?.messageKey ?? "", says: `${v.help}: ${n.html.slice(0, 140)} ${n.any[0]?.message ?? ""}` })))
+        .filter((f) => !["shortTextContent", "nonBmp"].includes(f.key));
+    };
+    // Parts that are switched off can still be read, but axe passes over them. So they're on while it looks.
+    const off = [...document.querySelectorAll("[inert]")];
+    off.forEach((e) => e.removeAttribute("inert"));
+    const hidden = (f: { key: string }) => /outsideViewport|bgOverlap|bscur/.test(f.key);
+    const first = await run(document), found = first.filter((f) => !hidden(f)).map((f) => f.says), moved = new Map<Element, [number, number]>();
+    // Scrolled away, or under something that stays put while the rest scrolls: judge it where it shows. Each is
+    // brought to the middle in turn, unless it could already be judged beside an earlier one.
+    let left = [...new Set(first.filter(hidden).map((f) => f.n.element))];
+    while (left.length) {
+      const middle = left[0]!;
+      for (let x = middle.parentElement; x; x = x.parentElement) if (!moved.has(x)) moved.set(x, [x.scrollLeft, x.scrollTop]);
+      middle.scrollIntoView({ block: "center", inline: "center" });
+      const here = left.filter((e) => { const r = e.getBoundingClientRect(); return e === middle || (r.top >= 0 && r.left >= 0 && r.bottom <= innerHeight && r.right <= innerWidth); });
+      const again = await run(here);
+      found.push(...again.filter((f) => !hidden(f) || f.n.element === middle).map((f) => f.says));
+      const later = new Set(again.filter(hidden).map((f) => f.n.element));
+      left = left.filter((e) => e !== middle && (!here.includes(e) || later.has(e)));
+    }
+    off.forEach((e) => e.setAttribute("inert", ""));
+    moved.forEach(([x, y], e) => e.scrollTo(x, y));
+    const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+    while (walk.nextNode()) {
+      const e = walk.currentNode.parentElement!;
+      if (!walk.currentNode.nodeValue!.trim() || e.matches("script, style")) continue;
+      const size = parseFloat(getComputedStyle(e).fontSize);
+      if (size < 12) found.push(`Lettering of ${size} px: ${walk.currentNode.nodeValue!.trim()}`);
+    }
+    return found;
+  });
+}
+
+/** Everything that can be pressed is at least 24 px each way, and nothing is pressable by mouse alone. */
+async function pressable(page: Page) {
+  return page.evaluate((PRESSABLE) => {
+    const found: string[] = [], shown = (e: Element) => e.checkVisibility({ visibilityProperty: true });
+    for (const e of document.querySelectorAll<HTMLElement>(PRESSABLE)) {
+      if (!shown(e)) continue;
+      const { width, height } = (e.matches("input, textarea") ? e.closest(".box, label") ?? e : e).getBoundingClientRect();
+      if (width < 23.5 || height < 23.5) found.push(`Too small to press, ${Math.round(width)} × ${Math.round(height)}: ${e.outerHTML.slice(0, 140)}`);
+    }
+    for (const e of document.querySelectorAll<HTMLElement>("body *")) {
+      if (Object.keys(e).some((k) => k.startsWith("__reactContainer$"))) continue; // React listens here for everything inside
+      const props = (e as unknown as Record<string, Record<string, unknown>>)[Object.keys(e).find((k) => k.startsWith("__reactProps$")) ?? ""];
+      const hand = getComputedStyle(e).cursor === "pointer" && getComputedStyle(e.parentElement!).cursor !== "pointer";
+      const pressed = hand || e.onclick || props?.onClick || props?.onPointerDown || props?.onMouseDown;
+      if (pressed && shown(e) && !e.closest(PRESSABLE + ", label") && !e.querySelector(PRESSABLE)) found.push(`Only the mouse can press: ${e.outerHTML.slice(0, 140)}`);
+    }
+    return found;
+  }, PRESSABLE);
+}
+
+/** Goes through the page with Tab, from the top: everything that can be pressed is reached, and shows it. In a group
+ *  with arrow keys (`useArrows`), one of its items has to be: the arrows do the rest. */
+async function reachable(page: Page) {
+  const total = await page.evaluate((PRESSABLE) => {
+    const top = document.createElement("span");
+    top.tabIndex = -1;
+    top.id = "check-top";
+    document.body.prepend(top);
+    top.focus();
+    const all = [...(document.querySelector("dialog:modal") ?? document).querySelectorAll<HTMLElement>(PRESSABLE)];
+    const shown = all.filter((e) => e !== top && e.checkVisibility({ visibilityProperty: true }) && !(e as HTMLButtonElement).disabled && !e.closest("[inert]")); // switched off on purpose
+    // How each looks without focus, and what's around it, to compare with later.
+    const looks = new Map<Element, string>();
+    const outline = (e: Element) => { const s = getComputedStyle(e); return s.outlineStyle === "none" ? "" : `${s.outlineStyle} ${s.outlineWidth} ${s.outlineColor} ${s.outlineOffset}`; };
+    for (const e of shown) {
+      e.dataset.tried = "no";
+      for (let x: Element | null = e; x && !looks.has(x); x = x.parentElement) looks.set(x, outline(x));
+    }
+    Object.assign(window, { checkLooks: looks, checkOutline: outline });
+    return shown.length;
+  }, PRESSABLE);
+  const found: string[] = [];
+  for (let i = 0; i <= total; i++) {
+    await page.keyboard.press("Tab");
+    const said = await page.evaluate(() => {
+      const { checkLooks: looks, checkOutline: outline } = window as unknown as { checkLooks: Map<Element, string>; checkOutline: (e: Element) => string };
+      const e = document.activeElement as HTMLElement | null;
+      if (!e || e === document.body || e.dataset.tried === "yes") return "end";
+      e.dataset.tried = "yes";
+      for (let x: HTMLElement | null = e; x; x = x.parentElement) {
+        const now = outline(x);
+        if (now && now !== looks.get(x) && parseFloat(getComputedStyle(x).outlineWidth) >= 1.5) return "";
+      }
+      return `Focus doesn't show on: ${e.outerHTML.slice(0, 140)}`;
+    });
+    if (said === "end") break;
+    if (said) found.push(said);
+  }
+  const missed = await page.evaluate(() => {
+    const groups = new Set<Element>(), said: string[] = [];
+    for (const e of document.querySelectorAll<HTMLElement>("[data-tried=no]")) {
+      const item = e.closest("[data-item]"), group = item?.closest<HTMLElement>("[data-arrows]");
+      if (!group || (e !== item && group.dataset.arrows !== "list")) said.push(`Tab never reaches: ${e.outerHTML.slice(0, 140)}`);
+      else if (!group.querySelector("[data-item][data-tried=yes]") && !groups.has(group)) {
+        groups.add(group);
+        said.push(`Tab never reaches anything in: ${group.outerHTML.slice(0, 140)}`);
+      }
+    }
+    document.querySelectorAll<HTMLElement>("[data-tried]").forEach((e) => delete e.dataset.tried);
+    document.getElementById("check-top")?.remove();
+    return said;
+  });
+  return [...found, ...missed];
+}
