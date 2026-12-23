@@ -13,6 +13,9 @@ const cutoff = (now: number): Step => ({ set: filter, field: "set.cutoff", now }
 
 const FAST: Clock = { now: () => performance.now() * 20, later: (run, after) => { const t = setTimeout(run, after / 20); return () => clearTimeout(t); } };
 
+/** Ten seconds never go by, so it stays lost, however long it's looked at. */
+const LOST: Clock = { now: () => performance.now(), later: (run, after) => { const t = after < 10_000 ? setTimeout(run, after) : undefined; return () => clearTimeout(t); } };
+
 /** What's different in each, once the window is connected. */
 const SCENES: Record<string, (p: Pretend) => void> = {
   later: (p) => { p.playback = { ...p.playback, playing: true }; p.whole(); setTimeout(() => { p.playback.unheard = true; p.say({ is: "playback", playback: p.playback }); p.by("a2", cutoff(900)); }, 100); }, // an agent's change while it plays
@@ -30,7 +33,7 @@ export function Pretending() {
     p.people = [p.people[0]!, ...AGENTS.slice(0, Number(ask.get("agents") ?? 1)).map((name, i) => ({ id: `a${i + 2}`, name, person: false }))];
     if (scene === "other") p.version = 2;
     p.delay = 30;
-    const d = new Dawai(p.connect, scene === "away" ? FAST : undefined);
+    const d = new Dawai(p.connect, { away: FAST, lost: LOST }[scene ?? ""]);
     const off = d.watch(() => { if (d.known().state === "on") { off(); setTimeout(() => SCENES[scene ?? ""]?.(p)); } });
     Object.assign(window, { pretend: p, dawai: d }); // for the tests
     return d;
