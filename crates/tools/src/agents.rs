@@ -83,11 +83,11 @@ impl Agents {
         !self.all().is_empty()
     }
 
-    /// The names of those that called in the last ten minutes.
-    pub(crate) fn here(&self, now: Instant) -> Vec<String> {
+    /// Those that called in the last ten minutes, with the name dawai's own list has.
+    pub(crate) fn here(&self, now: Instant) -> Vec<Asker> {
         let all = self.all();
         let here = all.iter().filter(|agent| agent.lately(now).is_some());
-        here.map(|agent| agent.name.clone()).collect()
+        here.map(Agent::asker).collect()
     }
 
     /// For a `look`: the agent with this name, or a new one with it, or a new one with a free name. It's on disk before
@@ -101,8 +101,8 @@ impl Agents {
         let mut all = self.all();
         let name = match me {
             Some(me) => {
-                if let Some((at, ago)) = self.back(&mut all, me, people, now)? {
-                    return Ok((all[at].asker(), Came::Back(ago)));
+                if let Some((asker, ago)) = self.back(&mut all, me, people, now)? {
+                    return Ok((asker, Came::Back(ago)));
                 }
                 a_name(me, people)?
             }
@@ -121,7 +121,8 @@ impl Agents {
             called: Some(now),
         };
         let asker = agent.asker();
-        self.add(&mut all, agent)?;
+        let new = all.iter().cloned().chain([agent]).collect();
+        self.save(&mut all, new)?;
         Ok((asker, Came::New))
     }
 
@@ -133,8 +134,8 @@ impl Agents {
         now: Instant,
     ) -> Result<Asker, Refusal> {
         let mut all = self.all();
-        if let Some((at, _)) = self.back(&mut all, me, people, now)? {
-            return Ok(all[at].asker());
+        if let Some((asker, _)) = self.back(&mut all, me, people, now)? {
+            return Ok(asker);
         }
         a_name(me, people)?;
         Err(Refusal::new(
@@ -143,65 +144,82 @@ impl Agents {
         ))
     }
 
-    /// Finds the one with this name and notes that it called. One that's only in the song joins the list. Gives its place
-    /// there, and how long ago it called before this.
+    /// Finds the one with this name and notes that it called. Gives how long ago it called before this. One that's in the
+    /// song has the name it has there: it may have got another on another Mac.
     fn back(
         &self,
         all: &mut Vec<Agent>,
         me: &str,
         people: &[Someone],
         now: Instant,
-    ) -> Result<Option<(usize, Option<Duration>)>, Refusal> {
+    ) -> Result<Option<(Asker, Option<Duration>)>, Refusal> {
         let me = me.trim();
-        let in_song = || people.iter().filter(|one| !one.is_person);
-        let song = in_song().find(|one| has(&one.name, &one.before, |name| name == me));
-        let song = song
-            .or_else(|| in_song().find(|one| has(&one.name, &one.before, |name| same(name, me))));
-        let place = |all: &[Agent], is: &dyn Fn(&Agent) -> bool| all.iter().position(is);
-        let at = match song {
-            Some(song) => match place(all, &|agent| agent.who == song.who) {
-                Some(at) => at,
-                None => {
-                    let agent = Agent {
-                        who: song.who.clone(),
-                        name: song.name.clone(),
-                        before: song.before.clone(),
-                        called: None,
-                    };
-                    self.add(all, agent)?;
-                    all.len() - 1
-                }
+        let song = by_name(people.iter().filter(|one| !one.is_person), me, |one| {
+            (&one.name, &one.before)
+        });
+        let who = match song {
+            Some(song) => song.who.clone(),
+            None => match by_name(all.iter(), me, |agent| (&agent.name, &agent.before)) {
+                Some(agent) => agent.who.clone(),
+                None => return Ok(None),
             },
-            None => {
-                let exact = place(all, &|agent| {
-                    has(&agent.name, &agent.before, |name| name == me)
-                });
-                let about = || {
-                    place(all, &|agent| {
-                        has(&agent.name, &agent.before, |name| same(name, me))
-                    })
-                };
-                let Some(at) = exact.or_else(about) else {
-                    return Ok(None);
-                };
-                at
-            }
         };
-        let ago = all[at].lately(now);
-        all[at].called = Some(now);
-        Ok(Some((at, ago)))
+        let song = people.iter().find(|one| one.who == who);
+        if let Some(song) = song {
+            let was_there = all.iter().any(|agent| agent.who == who);
+            let learnt = self.learn(all, song);
+            // One that's on disk already comes in, also with a full disk. Its new names are tried again next time.
+            if !was_there {
+                learnt?;
+            }
+        }
+        let agent = all.iter_mut().find(|agent| agent.who == who);
+        let agent = agent.expect("it's on the list, or has just joined it");
+        let ago = agent.lately(now);
+        agent.called = Some(now);
+        let mut asker = agent.asker();
+        if let Some(song) = song {
+            asker.name.clone_from(&song.name);
+        }
+        Ok(Some((asker, ago)))
     }
 
-    /// On disk first. If that fails, it isn't on the list either.
-    fn add(&self, all: &mut Vec<Agent>, agent: Agent) -> Result<(), Refusal> {
-        all.push(agent);
-        (self.keep)(&written(all)).map_err(|e| {
-            all.pop();
+    /// Takes in an agent that's in the song, or the names it has there and lacks here. So those work in other songs too.
+    /// A name that another agent on the list has stays with that one.
+    fn learn(&self, all: &mut Vec<Agent>, song: &Someone) -> Result<(), Refusal> {
+        let mut new = all.clone();
+        match new.iter().position(|agent| agent.who == song.who) {
+            Some(at) => {
+                for name in song.before.iter().chain([&song.name]) {
+                    let is_there = |one: &Agent| has(&one.name, &one.before, |old| same(old, name));
+                    if !new.iter().any(is_there) {
+                        new[at].before.push(name.clone());
+                    }
+                }
+                if new[at].before.len() == all[at].before.len() {
+                    return Ok(());
+                }
+            }
+            None => new.push(Agent {
+                who: song.who.clone(),
+                name: song.name.clone(),
+                before: song.before.clone(),
+                called: None,
+            }),
+        }
+        self.save(all, new)
+    }
+
+    /// On disk first. If that fails, the list stays as it was.
+    fn save(&self, all: &mut Vec<Agent>, new: Vec<Agent>) -> Result<(), Refusal> {
+        (self.keep)(&written(&new)).map_err(|e| {
             Refusal::new(
                 format!("dawai couldn't save your name: {e}"),
                 "Try again. If it goes on, tell the person: the disk may be full",
             )
-        })
+        })?;
+        *all = new;
+        Ok(())
     }
 
     /// A fault while it was held can't have left it half changed.
@@ -223,6 +241,21 @@ impl Agent {
         let ago = now.saturating_duration_since(self.called?);
         (ago < HERE).then_some(ago)
     }
+}
+
+/// Capitals only matter if that tells two apart.
+fn by_name<'a, T>(
+    all: impl Iterator<Item = &'a T> + Clone,
+    me: &str,
+    names: impl Fn(&'a T) -> (&'a String, &'a Vec<String>),
+) -> Option<&'a T> {
+    let find = |is: &dyn Fn(&str) -> bool| {
+        all.clone().find(|one| {
+            let (name, before) = names(one);
+            has(name, before, is)
+        })
+    };
+    find(&|name| name == me).or_else(|| find(&|name| same(name, me)))
 }
 
 fn has(name: &str, before: &[String], is: impl Fn(&str) -> bool) -> bool {

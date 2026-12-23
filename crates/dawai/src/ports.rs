@@ -19,21 +19,21 @@ pub fn allowed(port: u16) -> Result<(), String> {
     Ok(())
 }
 
-/// Port 0 means any free one. One that's taken is refused, with only the reason: whoever asked for it is going to look
-/// there.
+/// Port 0 means any free one. One that's taken is refused, with what to do first, for whoever
+/// calls this to go on from: whoever asked for the port is going to look there.
 pub fn open(port: u16) -> Result<TcpListener, String> {
     allowed(port)?;
     if port == 0 {
         return any_free(|port| allowed(port).is_ok());
     }
-    let taken = || format!("port {port} is taken by another program");
+    let taken = || format!("port {port} is taken by another program. Stop that one");
     let at = SocketAddrV4::new(Ipv4Addr::LOCALHOST, port);
     if somebody_answers(at) {
         return Err(taken());
     }
     TcpListener::bind(at).map_err(|e| match e.kind() {
         ErrorKind::AddrInUse => taken(),
-        _ => format!("port {port} couldn't be opened: {e}"),
+        _ => format!("port {port} couldn't be opened: {e}. Put that right"),
     })
 }
 

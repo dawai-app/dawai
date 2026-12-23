@@ -19,10 +19,10 @@ impl Kept {
         Kept { folder, name }
     }
 
-    /// Nothing, if it was never written.
-    pub fn read(&self) -> io::Result<Option<String>> {
+    /// Nothing, if it was never written. It may be damaged, and then not even be text.
+    pub fn read(&self) -> io::Result<Option<Vec<u8>>> {
         let path = self.path();
-        match fs::read_to_string(&path) {
+        match fs::read(&path) {
             Ok(text) => {
                 // Such as after a copy back from somewhere else.
                 fs::set_permissions(&path, Permissions::from_mode(ONLY_THIS_USER))?;

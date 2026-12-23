@@ -10,7 +10,7 @@ import { Timeline } from "../views/timeline.ts";
 import { Window } from "../views/window.tsx";
 import { withExamples } from "./examples/index.ts";
 import { big, long, mover } from "./big.ts";
-import { bass, chords, drums, hats, kick, moss, pico, still, tune, you } from "./song.ts";
+import { bass, chords, drums, hats, kick, moss, pico, rowsOf, still, tune, you } from "./song.ts";
 
 const TROUBLE = ["lost", "starting", "stopped"] as const;
 const ask = new URLSearchParams(location.search), state = ask.get("state") ?? "usual";
@@ -52,11 +52,11 @@ const wobble = (seed: number): [number, number][] => Array.from({ length: 17 }, 
 const pad = tune("0,8,15.5 0,11,15.5 0,15,15.5 0,18,15.5");
 const usual: Track[] = [
   track("kick", "Kick", 0, [clip("Four floor", 4, kick), clip("Broken", 4, drums("x.....x...x.....", "....o.......o...")), clip("Half time", 4, drums("x.......x.......", "........o......."))],
-    [[0, 9, 24], [0, 41, 20], [2, 61, 4]], [n("Kick drum", s("Tune", 0.3, "58 Hz"), s("Punch", 0.6, "60 %")), n("Clipper", s("Drive", 0.3, "+3 dB"))], { rows: ["Kick", "Rim"], level: 0.82, levelText: "−0.5 dB" }),
+    [[0, 9, 24], [0, 41, 20], [2, 61, 4]], [n("Kick drum", s("Tune", 0.3, "58 Hz"), s("Punch", 0.6, "60 %")), n("Clipper", s("Drive", 0.3, "+3 dB"))], { rows: rowsOf("Kick", "Rim"), level: 0.82, levelText: "−0.5 dB" }),
   track("hats", "Hats", 1, [clip("Offbeat", 4, drums("o.o.o.o.o.o.o.o.", "..x...x...x...x.")), clip("Sixteens", 4, hats), clip("Sparse", 4, drums("....o.......o...", "..............x."))],
-    [[2, 5, 12], [1, 17, 16], [1, 41, 16], [2, 57, 6]], [n("Metal noise", s("Tone", 0.75, "3.6 kHz")), n("Filter", s("Cutoff", 0.7, "2.6 kHz", 0.79))], { rows: ["Closed", "Open"], level: 0.55 }),
+    [[2, 5, 12], [1, 17, 16], [1, 41, 16], [2, 57, 6]], [n("Metal noise", s("Tone", 0.75, "3.6 kHz")), n("Filter", s("Cutoff", 0.7, "2.6 kHz", 0.79))], { rows: rowsOf("Closed", "Open"), level: 0.55 }),
   track("perc", "Perc", 2, [clip("Backbeat", 4, drums("....x.......x...", "..........o..o..", "o.oo.ooo.oo.ooo.")), clip("Toms", 4, drums("....x.......x...", "..x..x....x..x.x", "................")), clip("Shaker only", 4, drums("................", "................", "oxooxoxooxooxoxo"))],
-    [[0, 13, 20], [1, 37, 4], [0, 41, 18]], [n("Sampler", s("Pitch", 0.5, "0 st")), n("Room", s("Mix", 0.25, "25 %"))], { rows: ["Clap", "Tom", "Shaker"], level: 0.58, fills: [{ from: 79, beats: 1, rate: 3 }] }),
+    [[0, 13, 20], [1, 37, 4], [0, 41, 18]], [n("Sampler", s("Pitch", 0.5, "0 st")), n("Room", s("Mix", 0.25, "25 %"))], { rows: rowsOf("Clap", "Tom", "Shaker"), level: 0.58, fills: [{ from: 79, beats: 1, rate: 3 }] }),
   track("bass", "Bass", 3, [clip("Answer", 16, bass), clip("Rolling", 16, tune(Array.from({ length: 24 }, (_, i) => `${(i + Math.floor(i / 3) + 1) / 2},${i % 6 === 5 ? 6 : 3},.4`).join(" "))), clip("Long notes", 16, tune("0,3,3.5 4,1,3.5 8,6,3.5 12,8,3.5"))],
     [[2, 9, 8], [0, 17, 16], [1, 41, 16]],
     [n("Saw", s("Shape", 0.6, "60 %"), s("Width", 0.35, "35 %")), n("Filter", s("Cutoff", 0.34, "420 Hz", 0.5), s("Reso", 0.45, "45 %")), n("Drive", s("Amount", 0.3, "+4 dB", 0.44)), n("Phaser", s("Centre", 0.5, "800 Hz"), s("Depth", 0.6, "60 %")), n("Compressor", s("Threshold", 0.4, "−16 dB"), s("Ratio", 0.5, "5.5:1"))],
@@ -133,12 +133,12 @@ function make(): Song {
     const empty = clip("Empty", 16, []), more = { ...kit, name: "More" };
     return { ...base, coming: [], tracks: [
       { ...usual[3]!, clips: [loop], placed: [{ clip: loop, from: 66, beats: 26, into: 3 }], fills: [] },
-      { ...usual[0]!, rows: names, clips: [kit], placed: [{ clip: kit, from: 64, beats: 32 }] },
+      { ...usual[0]!, rows: rowsOf(...names), clips: [kit], placed: [{ clip: kit, from: 64, beats: 32 }] },
       { ...usual[2]!, clips: [clip("Strays", 4, [...usual[2]!.clips[0]!.notes, { at: 1, long: 0.25, pitch: 7, loud: 1 }, { at: 2.5, long: 0.25, pitch: 40, loud: 0.6 }])], placed: [] },
       { ...usual[4]!, clips: [empty], placed: [{ clip: empty, from: 112, beats: 16 }] },
       { ...usual[5]!, clips: [], placed: [] },
       { ...usual[7]!, noNotes: true },
-      { ...usual[1]!, rows: [...names, "High tom", "Percussion", "Hand clap, big room"], clips: [kit], placed: [{ clip: kit, from: 64, beats: 8 }, { clip: more, from: 104, beats: 32 }] },
+      { ...usual[1]!, rows: rowsOf(...names, "High tom", "Percussion", "Hand clap, big room"), clips: [kit], placed: [{ clip: kit, from: 64, beats: 8 }, { clip: more, from: 104, beats: 32 }] },
     ] };
   }
   if (state === "big") return { ...base, ...big() };
@@ -229,5 +229,5 @@ export function Views() {
   act.startSound = () => { setTrouble("starting"); if (!still) setTimeout(() => setTrouble(undefined), 1500); };
   if (state === "opening") return <Opening name="Rain song" done={0.6} text="12 of 20" />;
   if (state === "newer") return <CouldNotOpen name="Rain song" why="It was made with a newer dawai than this one. Update dawai to open it. The song hasn’t been changed." actions={[{ name: "Open another song", onPress() {} }, { name: "Show it in Finder", onPress() {} }]} />;
-  return <Window slots={ask.has("examples") ? withExamples : undefined} onDrop={(e) => say({ id: "dropped", text: `Dropped on the window: ${[...e.dataTransfer!.files].map((f) => f.name).join(", ")}` })} trouble={trouble} said={said} onSaid={unsay} song={song} now={now} act={act} first={{ view: (ask.get("view") as View) ?? "Song", selected: ask.get("selected") ?? (song.tracks.some((t) => t.id === "bass") ? "bass" : song.tracks[8]?.id), open: ask.get("open") ?? undefined, line, tab: ask.get("tab")?.toLowerCase() }} />;
+  return <Window slots={ask.has("examples") ? withExamples : undefined} onDrop={(e) => say({ id: "dropped", text: `Dropped on the window: ${[...e.dataTransfer!.files].map((f) => f.name).join(", ")}` })} trouble={trouble} saved={ask.has("unsaved") ? "never" : "yes"} said={said} onSaid={unsay} song={song} now={now} act={act} first={{ view: (ask.get("view") as View) ?? "Song", selected: ask.get("selected") ?? (song.tracks.some((t) => t.id === "bass") ? "bass" : song.tracks[8]?.id), open: ask.get("open") ?? undefined, line, tab: ask.get("tab")?.toLowerCase() }} />;
 }
