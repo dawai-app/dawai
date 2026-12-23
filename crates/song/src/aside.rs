@@ -95,6 +95,11 @@ impl Counts {
         self.moved.notify_all();
     }
 
+    #[cfg(test)]
+    pub fn waits(&self) -> bool {
+        !self.known().without
+    }
+
     /// It isn't failing any more, so what isn't set aside is waited for again.
     pub fn works_again(&self) {
         self.known().without = false;

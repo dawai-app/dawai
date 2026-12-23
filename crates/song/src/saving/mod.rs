@@ -444,3 +444,69 @@ fn keep_saving(mut writer: Writer<impl Disk>, shared: &Shared) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{By, Id, Step, Who};
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    /// It keeps nothing, and fails for as long as it's told to.
+    struct Fails(Arc<AtomicBool>);
+
+    impl Fails {
+        fn step(&self) -> io::Result<()> {
+            match self.0.load(Ordering::SeqCst) {
+                true => Err(io::Error::other("the disk said no")),
+                false => Ok(()),
+            }
+        }
+    }
+
+    impl Disk for Fails {
+        fn read(&mut self, _: &str) -> io::Result<Option<Vec<u8>>> {
+            Ok(None)
+        }
+        fn write(&mut self, _: &str, _: &[u8]) -> io::Result<()> {
+            self.step()
+        }
+        fn add(&mut self, _: &str, _: u64, _: &[u8]) -> io::Result<()> {
+            self.step()
+        }
+        fn sync(&mut self, _: &str) -> io::Result<()> {
+            self.step()
+        }
+        fn rename(&mut self, _: &str, _: &str) -> io::Result<()> {
+            self.step()
+        }
+        fn remove(&mut self, _: &str) -> io::Result<()> {
+            self.step()
+        }
+        fn sync_names(&mut self) -> io::Result<()> {
+            self.step()
+        }
+    }
+
+    /// While the disk fails nothing waits for it. Once it works, numbers that aren't set aside are waited for again.
+    #[test]
+    fn numbers_are_waited_for_again_after_trouble() {
+        let fails = Arc::new(AtomicBool::new(false));
+        let mut song = Song::new(Arc::new(Nodes::new(vec![])));
+        let numbers = song.given().plus(LOT);
+        let disk = Fails(fails.clone());
+        let writer = Writer::make(disk, song.records().clone(), numbers).unwrap();
+        let mut saver = Saver::start(writer, Ok(numbers), &mut song).unwrap();
+        fails.store(true, Ordering::SeqCst);
+        let step = Step::set(Id::SONG, "name", "One");
+        let by = By::new(&Who::new("p1"), 0, 1);
+        song.edit(vec![step], by).unwrap();
+        saver.save(&song);
+        assert!(saver.wait().trouble.is_some());
+        assert!(!saver.shared.counts.waits());
+        fails.store(false, Ordering::SeqCst);
+        while saver.state().trouble.is_some() {
+            thread::sleep(Duration::from_millis(5));
+        }
+        assert!(saver.shared.counts.waits());
+    }
+}
