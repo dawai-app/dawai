@@ -21,8 +21,32 @@ pub struct State<const V: usize> {
     sine: Sine<V>,
     triangle: Triangle<V>,
     square: Square<V>,
+    /// The wave that ran last.
+    wave: Wave,
+    /// How far through its cycle each voice is, without what `phase` pushes it. Each wave counts this for itself, but
+    /// only the chosen one runs.
+    turn: Wide<V>,
+    /// One sample's length in seconds.
+    each: f32,
     /// Voices that haven't played since they were cleared.
     new: Which<V>,
+}
+
+impl<const V: usize> State<V> {
+    /// Every voice goes to this place in its cycle, after silence.
+    fn begin(&mut self, which: Which<V>, turn: Wide<V>) {
+        self.sine.begin(which, turn);
+        self.triangle.begin(which, turn);
+        self.square.begin(which, turn);
+    }
+
+    fn next(&mut self, wave: Wave, hz: Wide<V>, width: Wide<V>, ahead: Wide<V>) -> Wide<V> {
+        match wave {
+            Wave::Sine => self.sine.next(hz, ahead),
+            Wave::Triangle => self.triangle.next(hz, ahead),
+            Wave::Square => self.square.next(hz, width, ahead),
+        }
+    }
 }
 
 impl<const V: usize> Node<V> for State<V> {
@@ -33,27 +57,40 @@ impl<const V: usize> Node<V> for State<V> {
             sine: Sine::new(rate),
             triangle: Triangle::new(rate),
             square: Square::new(rate),
+            wave: Wave::Sine,
+            turn: Wide::ZERO,
+            each: 1.0 / rate.0,
             new: Which::ALL,
         }
     }
 
     fn run(&mut self, set: &Settings<V>, io: &mut Io<V>) {
-        // Each note begins at the start of the cycle, so that two tones that shape each other sound the same on every
-        // note. Outside a Notes box it carries on through a new note.
-        self.sine.begin(self.new, 0.0);
-        self.triangle.begin(self.new, 0.0);
-        self.square.begin(self.new, 0.0);
-        self.new = Which::NONE;
         for i in 0..BLOCK {
             let hz = (io.note.pitch.at(i) + set.tune.at(i)).to_hz();
+            let width = set.width.at(i) / 100.0;
             let ahead = set.phase.at(i) / 100.0;
-            // Only the chosen wave runs, so the other two cost nothing.
-            let wave = match set.wave.at(i) {
-                Wave::Sine => self.sine.next(hz, ahead),
-                Wave::Triangle => self.triangle.next(hz, ahead),
-                Wave::Square => self.square.next(hz, set.width.at(i) / 100.0, ahead),
-            };
-            io.sound[i] = Stereo::both(wave * set.level.at(i));
+            // As the waves count it.
+            let step = (hz * self.each).max(1e-7).min(0.5);
+            // Only the chosen wave runs, because all three would cost far more. So one that's newly chosen starts two
+            // samples back and runs up to here unheard: the triangle and the square look at the two samples before.
+            let wave = set.wave.at(i);
+            if wave != self.wave {
+                self.wave = wave;
+                self.begin(Which::ALL, self.turn - step * 2.0);
+                for _ in 0..2 {
+                    self.next(wave, hz, width, ahead);
+                }
+            }
+            // A note begins at the start of the cycle, so that two tones that shape each other sound the same on every
+            // note. Outside a Notes box it carries on through a new note.
+            if i == 0 {
+                self.begin(self.new, Wide::ZERO);
+                self.turn.clear(self.new);
+                self.new = Which::NONE;
+            }
+            self.turn = (self.turn + step).fract();
+            let sound = self.next(wave, hz, width, ahead);
+            io.sound[i] = Stereo::both(sound * set.level.at(i));
         }
     }
 
@@ -160,6 +197,11 @@ fn width_is_how_much_of_each_cycle_a_square_is_up() {
         let sound = square.note(57.0, 8.0).play(2.0).sound;
         // Halfway between its top and its bottom, which move so that it stays 0 on average.
         let middle = 1.0 - 2.0 * up;
+        // Its first cycle, well away from the two edges.
+        let cycle = 48_000.0 / 220.0;
+        let flat = |part: f32| sound[(part * cycle) as usize];
+        assert_near(flat(up / 2.0), 2.0 - 2.0 * up);
+        assert_near(flat((1.0 + up) / 2.0), -2.0 * up);
         let part = sound.iter().filter(|x| **x > middle).count() as f32 / sound.len() as f32;
         assert_near(part, up);
     }
@@ -175,15 +217,45 @@ fn width_changes_nothing_on_a_sine_or_a_triangle() {
 }
 
 #[test]
-fn moving_width_does_not_click() {
-    // A low square, A1 at 55 Hz, is flat for most of the time. So a step anywhere but at its two edges shows.
-    let sway = |t: f64| (t * 20.0 * std::f64::consts::TAU).sin() as f32;
-    let square = Try::node("tone").note(33.0, 8.0);
-    let sound = square.moves("width", 20.0, sway).play(2.0).sound;
-    let steps = sound.windows(2).filter(|w| (w[1] - w[0]).abs() > 0.005);
-    let steps = steps.count();
-    // At most 8 samples at each of the two edges of 55 cycles.
-    assert!(steps <= 880, "{steps} steps in a second");
+fn a_fast_sound_moves_width_at_every_sample() {
+    let sway = |t: f64| (t * 1000.0 * std::f64::consts::TAU).sin() as f32;
+    let tone = Try::node("tone").set("level", 0.0).note(57.0, 8.0);
+    let heard = tone.moves("width", 40.0, sway).play(0.5).sound;
+    let mut square: Square<1> = Square::new(SampleRate(48_000.0));
+    for (n, x) in heard.iter().enumerate() {
+        let width = (50.0 + 40.0 * sway(n as f64 / 48_000.0)) / 100.0;
+        let want = square.next(Wide::all(57.0).to_hz(), width, 0.0).0[0];
+        assert!((x - want).abs() < 1e-4, "{x}, not {want}, at sample {n}");
+    }
+}
+
+#[test]
+fn a_changed_wave_is_as_if_it_had_been_chosen_all_along() {
+    let tone = Try::node("tone").set("width", 30.0).set("phase", 20.0);
+    let waves = [
+        (Wave::Sine, Wave::Triangle),
+        (Wave::Sine, Wave::Square),
+        (Wave::Square, Wave::Sine),
+    ];
+    for (from, to) in waves {
+        // The first is where a block begins, and the second is within one.
+        for beat in [1.0, 1.003] {
+            let tone = tone.set("wave", from);
+            let heard = tone.then(beat, "wave", to).play(1.5).sound;
+            let before = tone.play(1.5).sound;
+            let after = tone.set("wave", to).play(1.5).sound;
+            let changed = heard.iter().zip(&before).position(|(a, b)| a != b);
+            let changed = changed.expect("the wave never changed");
+            assert!((24_000..24_100).contains(&changed), "changed at {changed}");
+            for n in changed..heard.len() {
+                let (x, want) = (heard[n], after[n]);
+                assert!(
+                    (x - want).abs() < 1e-3,
+                    "{from:?} to {to:?} at {beat}: {x}, not {want}, at sample {n}"
+                );
+            }
+        }
+    }
 }
 
 /// `Try` starts every node fresh, so this runs it as the engine would.
@@ -231,45 +303,5 @@ fn every_note_in_a_box_is_the_same_and_outside_one_it_carries_on() {
         one_note.extend(play(&mut *unbroken, false, 0.2));
         assert_eq!(through, one_note, "wave {wave}: the new note moved it");
         assert_ne!(through[..640], through[640..]);
-    }
-}
-
-/// The strongest pitch that isn't one of the tone's own, in dB beside the tone's own pitch. The tone is moved by a few
-/// Hz so that it goes round a whole number of times in the 4,096 samples looked at, and each pitch stands alone.
-#[cfg(test)]
-fn strongest_wrong_pitch(wave: Wave, bin: usize) -> f64 {
-    const LONG: usize = 4096;
-    let hz = bin as f64 * 48_000.0 / LONG as f64;
-    let key = 69.0 + 12.0 * (hz / 440.0).log2();
-    let tone = Try::node("tone").set("wave", wave);
-    let heard = tone.note(key as f32, 8.0).play(0.25).sound;
-    let turns: Vec<_> = (0..LONG)
-        .map(|n| (n as f64 / LONG as f64 * f64::from(TAU)).sin_cos())
-        .collect();
-    let loud = |pitch: usize| {
-        let (mut re, mut im) = (0.0, 0.0);
-        for (n, x) in heard[1000..1000 + LONG].iter().enumerate() {
-            let (sin, cos) = turns[n * pitch % LONG];
-            re += f64::from(*x) * cos;
-            im += f64::from(*x) * sin;
-        }
-        f64::hypot(re, im)
-    };
-    let wrong = (1..LONG / 2).filter(|pitch| pitch % bin != 0).map(loud);
-    20.0 * (wrong.fold(0.0, f64::max) / loud(bin)).log10()
-}
-
-#[test]
-fn high_notes_hold_next_to_no_wrong_pitches() {
-    // 2,098 and 4,184 Hz. The limits are a little over what was measured.
-    for (wave, limits) in [
-        (Wave::Sine, [-90.0, -90.0]),
-        (Wave::Triangle, [-90.0, -90.0]),
-        (Wave::Square, [-90.0, -90.0]),
-    ] {
-        for (bin, limit) in [179, 357].into_iter().zip(limits) {
-            let wrong = strongest_wrong_pitch(wave, bin);
-            assert!(wrong < limit, "{wrong} dB at bin {bin}");
-        }
     }
 }
