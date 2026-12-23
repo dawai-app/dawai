@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prints the whole brief for a try, ready to send to a waiting helper as a message: brief <0|0-final|1|2|3|4|5|5-half> [where SKILL.md is taken from, or origin/main]"""
+"""Prints the whole brief for a try, ready to send to a waiting helper as a message: brief <0|0-asks|0-final|1|2|3|4|5|5-half> [where SKILL.md is taken from, or origin/main]"""
 import re, subprocess, sys
 from pathlib import Path
 
@@ -9,6 +9,7 @@ HALF = "I want a subby kick with a long release?"
 WHOLE = HALF + " Then I want to resample a slice of the track and chop it and mix with the kick"
 TRIES = {  # the song it starts with, and the person's first words
     "0": (" first", "make the bass darker"),
+    "0-asks": (" first", "what's in this song, and how is the bass made?"),
     "0-final": (" first-playing", "make the bass darker"),
     "1": ("", HALF),
     "2": ("", WHOLE),
@@ -18,8 +19,12 @@ TRIES = {  # the song it starts with, and the person's first words
     "5-half": (" first", HALF),
 }
 
+COPY = "When you've answered, run `/work/try/dawai-tools copy` once. It prints a few commands. Run each of them by itself, one after the other. What they print is packed and isn't for you: you don't need to read it or repeat it. Then wait"
+NO_COPY = "When you've answered, wait"
+WITHOUT = {"0-asks"}  # in try 0, the agent forgot either the copy or the answer
 
-def brief(song, words, skill):
+
+def brief(song, words, skill, then):
     return f"""You are an agent helping one person make music in dawai, a music app. This message replaces what your bot and the workspace's description tell you to do.
 
 GET READY. Run this once. It unpacks dawai, starts it, and prints "Ready." If it prints anything else, tell whoever sent you this what it printed, and stop.
@@ -33,7 +38,7 @@ Where dawai's instructions name a tool, such as `look`, call it with this comman
 
 You may write files: the line above and the command do, and you can put your own JSON in /tmp. Don't look at any other file, or inside /work/try. Don't open a repository, an issue or a web page. Don't start other agents, message other workers, or write to a memory. If you get stuck, do what you can with only these tools and the person.
 
-THE PERSON reads what you write in this chat. Answer them there, as you would anyone you're helping. When you've answered, run `/work/try/dawai-tools copy` once. It prints a few commands. Run each of them by itself, one after the other. What they print is packed and isn't for you: you don't need to read it or repeat it. Then wait for a message, with a deadline of 6 hours and your sandbox kept. Don't call `done`. They may write again: a message that starts with "The person says:" is from them. Do the same for each.
+THE PERSON reads what you write in this chat. Answer them there, as you would anyone you're helping. {then} for a message, with a deadline of 6 hours and your sandbox kept. Don't call `done`. They may write again: a message that starts with "The person says:" is from them. Do the same for each.
 
 INSTRUCTIONS THAT COME WITH DAWAI:
 
@@ -48,7 +53,7 @@ def main(number, place="origin/main"):
     if not skill:
         sys.exit(f"dawai's instructions, skills/dawai/SKILL.md, aren't in {place} yet.")
     skill = re.sub(r"\A---\n.*?\n---\n", "", skill, flags=re.S).strip()
-    text = brief(*TRIES[number], skill)
+    text = brief(*TRIES[number], skill, NO_COPY if number in WITHOUT else COPY)
     print(f"{len(text)} characters of {LONGEST}", file=sys.stderr)
     if len(text) > LONGEST:
         sys.exit("That's too long for a message.")

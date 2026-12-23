@@ -29,11 +29,12 @@ For the tries in #391 and #394. Not part of dawai, and never merged. **A fresh w
 
 ## The message
 
-`tries/brief <0|0-final|1|2|3|4|5|5-half>` prints it. The words are in that file, and are the same for every try apart from the person's. dawai's instructions are taken from main as they are that day. **Tries 1 and 4 need the instructions from #396.** The ones before it tell the agent it can't add tracks. Try 4 also needs macros, which come just after nodes. Its noise can be done: the Noise node is in main.
+`tries/brief <0|0-asks|0-final|1|2|3|4|5|5-half>` prints it. The words are in that file, and are the same for every try apart from the person's. dawai's instructions are taken from main as they are that day. **Tries 1 and 4 need the instructions from #396.** The ones before it tell the agent it can't add tracks. Try 4 also needs macros, which come just after nodes. Its noise can be done: the Noise node is in main.
 
 | Try | Song | The person's first words | Then, one at a time, each sent as a message |
 |---|---|---|---|
 | 0: before the owner gets `look`, `edit` and `undo` | First song (`first`) | make the bass darker | undo that · what's in this song, and how is the bass made? |
+| 0-asks: try 0's last question, asked first | First song (`first`) | what's in this song, and how is the bass made? | |
 | 0-final: the same on the final build, right before the hand-over | First song, playing (`first-playing`) | make the bass darker | undo that |
 | 1: #391's first half | test | I want a subby kick with a long release? | |
 | 2: #391 whole | test | I want a subby kick with a long release? Then I want to resample a slice of the track and chop it and mix with the kick | undo that · chop it finer |
@@ -55,6 +56,8 @@ It may use a build that isn't main, if its row says so. **If `edit` changes afte
 
 **Try 0's last question** is there because the chief architect and builder-37 want to see whether an agent understands a song from `look`: its tracks, how the sound goes, what's on the timeline, and one track's settings and notes. It's asked only after "undo that" is answered and copied, so it can't change how the agent did those. It's judged apart, against what's in the song, and isn't asked in 0-final. epic-lead-6 agreed to it on 23 December 2026.
 
+**Try 0-asks is right when** the agent answers at all, and what it says is true of First song: its tempo, its tracks, what comes when, and how the bass is made (a saw through a low filter that an envelope opens on each note, pushed down by each kick). The words have to be clear to somebody who doesn't know dawai. If it stays silent again, the instructions in #383 should say: always tell the person what you found.
+
 **Try 0-final is right when** all of that is true, and the agent doesn't tell the person to press Play again. What it says about when the change is heard has to fit dawai's reply, such as the bar it lands at.
 
 Each try has a new helper. Try 3's first words are mine: #391 only says "a beat the agent wrote itself". Send the later words only after the helper has answered, as `The person says: "undo that"`.
@@ -66,6 +69,7 @@ Each try has a new helper. Try 3's first words are mine: #391 only says "a beat 
 | Try | Day | dawai built from | Commit of this folder | SKILL.md at | What changed since the last try, and why |
 |---|---|---|---|---|---|
 | 0, with helper-4 | 23 December 2026, from 10:26 UTC | f049f78, on builder-30/104-undo. **Not main.** A debug build by builder-30, packed as `files-f049f78` | 9865092. The packed `start` and `dawai-tools` are the same there | cb4dd38 | The first one |
+| 0-asks, not started | | f049f78, the same file as try 0 | The one that added this row | cb4dd38 | **The message no longer asks for `copy`,** because in try 0 the agent left out the copy once and the answer once. **The person's first words are the last question of try 0,** because the owner may well ask that first, as botgod said. The rest of the message, the file and the instructions are the same |
 | 0-final, not started | | The final build for the hand-over, from main | | As in main by then | **The build:** changes are heard while the music plays, because the owner's copy will have that. **The instructions:** they no longer say to press Play again, for the same reason. **The song plays,** so that the agent gets the replies about where a change lands. The person's words are the same. Three things change at once, so a difference between the two tries can't be put down to one of them |
 
 ### Try 0, as it went
@@ -77,7 +81,8 @@ From what the coordinator read in the transcript. Not yet played again here.
 | make the bass darker | `tools`, a first `look`, a `look` at the bass, its parts, its first clip and the macros, then one edit: `bass/Filter.cutoff` to 90 Hz. None refused | "I made the bass darker by lowering its filter cutoff from 140 Hz to 90 Hz. That should take off some of the bright edge at the front of each note and leave more of the low end. It applies everywhere the bass plays, and the notes are the same. Press Play to hear it. Is that dark enough, or too much? With less edge, the bass may also seem a bit quieter. If it does, tell me and I can bring its level up a little." |
 | undo that | `undo` with `"change": 201`. Not refused | "That's undone. The bass filter is back at 140 Hz, just as it was before, and nothing else changed. You'll hear it the next time you press Play." |
 | what's in this song, and how is the bass made? | `look`, then a `look` at the song, the bass and the first clip of six other tracks | **Nothing.** It made its copy, and only wrote "Waiting for the person's next message." |
-| the same again, after "I didn't get an answer." | | Asked again on purpose, as a second try at the question |
+
+The last question goes to a new helper, as try 0-asks, and not to helper-4 again.
 
 **Where it left the order of things:**
 - After the first answer it didn't run `copy`, and didn't wait with its sandbox kept. The coordinator didn't remind it, because only the person's words may reach it, and sent "undo that" straight away. So the edit and the undo are both in copy-1.
