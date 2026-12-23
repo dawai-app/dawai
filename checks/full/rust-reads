@@ -1,0 +1,56 @@
+#!/usr/bin/env python3
+"""A crate reads no file outside its own folder, unless checks/parts.json says so in "reads".
+
+Otherwise a change to that file would run no test of that crate in ./check quick.
+"""
+import json, os, re, subprocess, sys
+from pathlib import Path
+
+rules = json.loads(Path("checks/parts.json").read_text())["crates"]
+read = subprocess.run(["cargo", "metadata", "--no-deps", "--format-version", "1"], stdout=subprocess.PIPE, text=True)
+if read.returncode:
+    sys.exit("cargo couldn't read the crates.")
+named = {p["manifest_path"]: p["name"] for p in json.loads(read.stdout)["packages"]}
+build = subprocess.run(["cargo", "test", "--quiet", "--locked", "--workspace", "--no-run", "--message-format=json"], stdout=subprocess.PIPE, text=True)
+if build.returncode:
+    sys.exit("The tests can't be built.")
+wrong, seen = set(), {name: set() for name in rules}
+programs = 0
+
+
+def outside(name, folder, file):
+    file = os.path.relpath(os.path.realpath(file))
+    if file.startswith((folder + "/", "target/")):
+        return
+    seen.setdefault(name, set()).add(file)
+    if file not in rules.get(name, {}).get("reads", []):
+        wrong.add(f"{name} reads {file}. Add it to \"reads\" in checks/parts.json, and to the first line of checks/quick/rust-test.")
+
+
+for line in build.stdout.splitlines():
+    said = json.loads(line)
+    if said["reason"] != "compiler-artifact" or said.get("manifest_path") not in named:
+        continue
+    folder, name = os.path.relpath(Path(said["manifest_path"]).parent), named[said["manifest_path"]]
+    # Beside what it builds, the compiler lists every file it read, also with include_str!.
+    lists = {file for made in said["filenames"] for file in (Path(made).with_suffix(".d"), Path(made).parent / (Path(made).stem.removeprefix("lib") + ".d")) if file.is_file()}
+    for file in lists:
+        programs += 1
+        for source in re.findall(r"^((?:\\ |[^:\n])+):$", file.read_text(), re.M):
+            outside(name, folder, source.replace("\\ ", " "))
+# A file that's read while a test runs isn't in those lists. It would have to start from the crate's folder and leave it.
+for source in Path("crates").glob("**/*.rs"):
+    text = source.read_text()
+    for path in re.findall(r'"/?((?:\.\./){2,}[^"]*)"', text):
+        if not re.search(r"include(_str|_bytes)?!\(\s*\"" + re.escape(path), text) and f'path = "{path}"' not in text:
+            wrong.add(f"{source} has \"{path}\", which may leave its crate. Read files in its own folder.")
+if not programs:
+    sys.exit("No list of what the compiler read was found, so nothing was checked.")
+for name, rule in rules.items():
+    for file in rule.get("reads", []):
+        if file not in seen[name]:
+            wrong.add(f"{name} doesn't read {file} any more. Take it out of checks/parts.json.")
+        if file not in Path("checks/quick/rust-test").read_text().split("\n")[1]:
+            wrong.add(f"{file} isn't in the first line of checks/quick/rust-test.")
+if wrong:
+    sys.exit("\n".join(sorted(wrong)))

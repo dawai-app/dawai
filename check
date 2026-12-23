@@ -32,9 +32,9 @@ def changed_files():
     base = subprocess.run(["git", "merge-base", "HEAD", "origin/main"], capture_output=True, text=True)
     if base.returncode:
         return None
-    diff = subprocess.check_output(["git", "diff", "--name-only", base.stdout.strip()], text=True)
-    new = subprocess.check_output(["git", "ls-files", "--others", "--exclude-standard"], text=True)
-    return (diff + new).split("\n")[:-1]
+    diff = subprocess.check_output(["git", "diff", "--name-only", "--no-renames", "-z", base.stdout.strip()], text=True)  # a moved file changes both places
+    new = subprocess.check_output(["git", "ls-files", "--others", "--exclude-standard", "-z"], text=True)
+    return (diff + new).split("\0")[:-1]
 
 
 def affected(step, changed):
@@ -102,6 +102,10 @@ args = args.parse_args()
 limits = json.loads(Path("checks/limits.json").read_text())
 limit = limits[args.level]["seconds"]
 changed = changed_files() if args.level == "quick" else None
+# For a step that can do less when little changed. Without it, it does everything.
+os.environ.pop("CHANGED_FILES", None)
+if changed:
+    os.environ["CHANGED_FILES"] = "\n".join(changed)
 todo = [step for step in steps(args.level) if args.level != "quick" or affected(step, changed)]
 times, used, failed, counted, took, started = {}, {}, [], 0.0, 0.0, time.monotonic()
 
@@ -118,6 +122,8 @@ def measured(step, limit, since, note="", errors=subprocess.STDOUT):
     if result != "passed":
         failed.append(str(step))
         print("\n".join("    " + line for line in worth_showing(step, output)), flush=True)
+    elif notes := [line for line in output.splitlines() if line.startswith("Note: ")]:
+        print("\n".join("    " + line for line in notes), flush=True)
     return result, seconds, clock, output
 
 

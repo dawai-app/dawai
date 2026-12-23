@@ -2,7 +2,7 @@
   "crates": {
     "time":       { "uses": [] },
     "kit":        { "uses": [], "outside": ["linkme"] },
-    "nodes":      { "uses": ["kit"], "outside": ["linkme"] },
+    "nodes":      { "uses": ["kit"], "outside": ["linkme"], "reads": ["plan/node-files.md"] },
     "measure":    { "uses": [], "outside": ["ebur128", "rustfft"] },
     "sound-files": { "uses": [], "outside": ["hound", "symphonia"] },
     "players":    { "uses": ["time"], "outside": ["rquickjs", "serde_json"] },
