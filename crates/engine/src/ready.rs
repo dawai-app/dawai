@@ -79,6 +79,8 @@ pub(crate) struct Playing {
     pub seed: u32,
     /// Its next block is its first.
     pub first: bool,
+    /// The other thread knows that it has fallen silent.
+    pub told: bool,
 }
 
 pub(crate) enum Does {
@@ -211,7 +213,14 @@ impl Ready {
             each[at].at = i;
             each[at].room = make.known[at].room;
         }
+        let mut places = vec![0; count];
+        for inside in &make.wiring.inside {
+            for (place, &node) in inside.iter().enumerate() {
+                places[node] = place;
+            }
+        }
         let described = Described {
+            places,
             nodes,
             each,
             late: std::mem::take(&mut make.wiring.late),
@@ -403,6 +412,7 @@ impl Make {
             newest,
             seed,
             first: true,
+            told: false,
         })
     }
 

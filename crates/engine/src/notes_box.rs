@@ -276,6 +276,11 @@ impl NotesBox {
         Some(&mut setting.moving)
     }
 
+    /// How many controls leave it.
+    pub fn leaving(&self) -> usize {
+        self.leaving.len()
+    }
+
     /// No voice plays any more.
     pub fn is_silent(&self) -> bool {
         !self.voices.all.iter().any(|v| v.on) && self.rest.iter().all(|x| *x == [0.0; 2])

@@ -47,6 +47,8 @@ pub(crate) struct Described {
     /// How many samples late each node runs.
     pub late: Vec<usize>,
     pub each: Vec<Known>,
+    /// For one in a box, which it is of those in there, in the order they run.
+    pub places: Vec<usize>,
     /// The next number for a node or a fade. None is given twice.
     pub serial: u64,
 }

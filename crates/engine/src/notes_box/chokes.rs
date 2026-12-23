@@ -31,6 +31,11 @@ impl Chokes {
         self.highest.next(places, time, rate.0 as f64, outs);
     }
 
+    pub fn begin_afresh(&mut self) {
+        self.lowest.begin_afresh();
+        self.highest.begin_afresh();
+    }
+
     /// Someone turns a knob of the box.
     pub fn hold(&mut self, setting: &str, x: f32) {
         let own = [&mut self.lowest, &mut self.highest].into_iter();

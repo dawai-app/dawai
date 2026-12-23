@@ -484,7 +484,7 @@ impl Course {
 }
 
 impl Place {
-    fn all_new(mut self) -> Place {
+    pub fn all_new(mut self) -> Place {
         self.stretches.iter_mut().for_each(|s| s.new = true);
         self
     }
