@@ -3,6 +3,7 @@
 //!
 //! It says of each one whether it's loading, loaded, missing, can't be read or doesn't fit in memory.
 use crate::memory::{BYTES_A_FRAME, Full, Memory};
+use song::saving::{Found, Samples};
 use song::{Kind, Records};
 use sound_files::{SoundFile, Unreadable};
 use std::collections::{BTreeMap, BTreeSet};
@@ -19,6 +20,16 @@ use std::thread;
 /// that's there can't be used, such as that it isn't the recording the song had. It's asked on the reader's thread, so it can
 /// look at the disk and take its time.
 pub type Find = Box<dyn Fn(&str) -> Result<Option<PathBuf>, String> + Send>;
+
+/// Looks in the folder of a song that's open.
+pub fn find_in(samples: Samples) -> Find {
+    Box::new(move |file| match samples.find(file) {
+        Ok(Found::At(path)) => Ok(Some(path)),
+        Ok(Found::Missing) => Ok(None),
+        Ok(Found::Changed) => Err("The file isn't the recording this song had.".into()),
+        Err(e) => Err(format!("The file can't be read: {e}.")),
+    })
+}
 
 /// How far it is with a recording.
 #[derive(Clone, Debug, PartialEq, Eq)]

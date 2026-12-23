@@ -2,9 +2,10 @@
 use common::{BEAT, Desk, RATE, by};
 use dawai::memory::Memory;
 use dawai::outside;
-use dawai::recordings::{Find, Reader, State};
+use dawai::recordings::{Find, Reader, State, find_in};
 use dawai::{Moves, OpenSong, Owner};
 use serde_json::Value as Json;
+use song::saving::{self, Ending, Opened};
 use song::{Id, Kind, Part, Song, Step};
 use sound_files::NewWav;
 use stage::Ask;
@@ -251,4 +252,42 @@ fn an_edit_lands_once_it_is_certain_what_comes_of_its_recording() {
         };
         owner.ask(after).unwrap();
     }
+}
+
+#[test]
+fn a_saved_song_finds_its_recordings_when_it_is_opened_again() {
+    let files = Files::new();
+    files.make("one.wav");
+    let kept = |name: &str, song: Song| {
+        let folder = files.0.join(name);
+        let made = saving::make_from(&folder, song).unwrap();
+        let wav = fs::File::open(files.0.join("one.wav")).unwrap();
+        (made.samples.add(wav, Ending::Wav).unwrap(), folder)
+    };
+    // What a recording is called comes from what's in it, so it's the same in any song.
+    let (file, _) = kept("Empty", Song::new(translator::nodes()));
+    let mut desk = Desk::default();
+    plays(&mut desk, &file, 0.0);
+    let (_, folder) = kept("Song", desk.song);
+
+    let open_again = || {
+        let opened: Opened = saving::open(&folder, translator::nodes()).unwrap();
+        let find = find_in(opened.samples.clone());
+        let reader = Reader::start(Memory::new(LOTS), find).unwrap();
+        let make = move || OpenSong::opened(opened, Moves::Steps).read_by(reader);
+        let owner = Owner::start(dawai::windows("run".into()), make).unwrap();
+        all_read(&owner);
+        let said = how(&owner)["recordings"][0].clone();
+        let heard = loud(&render(&owner), 0);
+        owner.ask(|song| song.close()).unwrap().unwrap();
+        (said, heard)
+    };
+    let (said, heard) = open_again();
+    assert!(said["is"] == "loaded" && heard > 0.05, "{said}, {heard}");
+    // Someone put another sound in its place.
+    fs::write(folder.join("samples").join(&file), "text").unwrap();
+    let (said, heard) = open_again();
+    assert_eq!((&said["is"], heard), (&"can't be read".into(), 0.0));
+    let says = said["says"].as_str().unwrap();
+    assert!(says.contains("isn't the recording this song had"), "{says}");
 }
