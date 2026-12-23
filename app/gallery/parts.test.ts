@@ -53,20 +53,21 @@ test("what a tab keeps is there when it's back, for each track by itself", () =>
   assert.deepEqual([keeping.of("sound", "lead").get("zoom", 1), keeping.of("notes", "bass").get("zoom", 1)], [1, 1]);
 });
 
-test("where a clip's beats are: kept while it's edited, and new when its length or its bars change", () => {
+test("where a clip's beats are: always the same one for a clip, whatever is edited", () => {
   const keeping = new Keeping(), first = clip("Answer"), line = keeping.clip(song(8), track("bass", first), first);
   line.wide = 800;
   line.show(4, 8);
   const edited = { ...first, name: "Reply", notes: [{ at: 0, long: 1, pitch: 40, loud: 1 }] };
   assert.equal(keeping.clip(song(8), track("bass", edited), edited), line, "the same place in the grid");
   assert.notEqual(keeping.clip(song(8), track("lead", edited), edited), line, "another track");
-  const longer = clip("Answer", 32), other = keeping.clip(song(8), track("bass", longer), longer);
+  const longer = clip("Answer", 32);
+  assert.equal(keeping.clip(song(8), track("bass", longer), longer), line, "it keeps its zoom");
+  const other = keeping.clip(song(8), track("lead", longer), longer);
   assert.deepEqual([other.view, other.wide], [[0, 32], 800], "as wide as the last from the start");
-  assert.deepEqual(keeping.clip(song(8), track("bass", first), first).view, [4, 8]);
   const odd = clip("Answer", 16, { bar: { length: 3.5, beat: 0.5 } });
-  assert.equal(keeping.clip(song(8), track("bass", odd), odd).bars()[1]!.at, 3.5);
+  assert.equal(keeping.clip(song(8), track("odd", odd), odd).bars()[1]!.at, 3.5);
   const sevens = song(8, new TimeMap([{ at: 0, top: 7, bottom: 8 }, { at: 3360 * 4, top: 4, bottom: 4 }], [{ at: 0, bpm: 120, glides: false }]));
-  assert.equal(keeping.clip(sevens, track("bass", first), first).bars()[1]!.at, 3.5, "without bars of its own it has the song's first");
+  assert.equal(keeping.clip(sevens, track("sevens", first), first).bars()[1]!.at, 3.5, "without bars of its own it has the song's first");
 });
 
 test("the song's bars round the playhead: 16 at a time, and a tab can look elsewhere until the next 16", () => {

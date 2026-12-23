@@ -5,8 +5,10 @@ import { boxOf, type Grid } from "./grid.tsx";
 import type { Kept } from "./kept.ts";
 import type { Track } from "./model.ts";
 import { boxes, firstTop, many, mostRows, repeats, rowHigh, rowsOf } from "./rows.ts";
+import { drawNumbers } from "./ruler.tsx";
+import { useScrolling } from "./scroll.ts";
 import type { TabPart } from "./slot.ts";
-import { useWide } from "./timeline.ts";
+import { useWide, Zooming } from "./timeline.ts";
 
 const NONE: Note[] = [];
 const KEYS = 34, NAMES = 60; // pixels: the strip left of the first beat, with a piano's keys or the drums' names
@@ -21,7 +23,7 @@ export function Roll({ track, grid, kept, openTrack, inSong, inClip, opened: giv
   const { line, at } = inClip ?? inSong, { clip, id, from = 0, until = 0, into = 0, heard: sounds } = inClip ?? {}, every = clip?.beats ?? 1, own = clip?.notes ?? NONE;
   const rows = useMemo(() => rowsOf(track.rows, own), [track.rows, own]), { names, low, high } = rows, count = many(rows);
   const most = useMemo(() => (given ? Math.max(given.most, mostRows(track)) : count), [given, track.rows, track.clips, track.placed, count]); // so a drum is as high in every clip, and no higher once there are fewer
-  const box = useRef<HTMLDivElement>(null), area = useRef<HTMLDivElement>(null), list = useRef<HTMLDivElement>(null), top = useRef(0);
+  const box = useRef<HTMLDivElement>(null), area = useRef<HTMLDivElement>(null), list = useRef<HTMLDivElement>(null), around = useRef<HTMLDivElement>(null), top = useRef(0);
   const [tall, measure] = useState(0), row = rowHigh(rows, tall, most), all = row * count;
   useLayoutEffect(() => {
     const look = () => measure(box.current!.clientHeight), watch = new ResizeObserver(look);
@@ -30,6 +32,7 @@ export function Roll({ track, grid, kept, openTrack, inSong, inClip, opened: giv
     return () => watch.disconnect();
   }, []);
   useWide(area, ...(openTrack ? [] : [line])); // in an open track it's the song's, which the ruler measures
+  useScrolling(around, !openTrack && line instanceof Zooming ? line : undefined, () => area.current!.getBoundingClientRect().left, true); // and Song scrolls it there
   // Each clip is where it was left. Only a person moves it, so not when its notes change.
   // Where there's no clip, the rows stay as they are.
   const place = id === undefined ? undefined : `top ${id}`, opened = useRef(false);
@@ -46,8 +49,9 @@ export function Roll({ track, grid, kept, openTrack, inSong, inClip, opened: giv
 
   const paint = trackPaint(track.colour), runs = useMemo((): Run[] => [{ notes: rows.notes, from, until, every, into, pitches: [low, high] }], [rows, from, until, every, into]);
   const notes = (w: number) => ({ x: 0, y: -top.current, w, h: all }), tallest = row * FULL, step = () => (names ? boxOf(grid) : 0);
-  return (
-    <div className={"lane notes" + (names ? " drums" : "")} style={{ "--strip": `${names ? NAMES : KEYS}px`, height: given?.high } as CSSProperties}>
+  const strip = { "--strip": `${names ? NAMES : KEYS}px` } as CSSProperties;
+  const lane = (
+    <div className={"lane notes" + (names ? " drums" : "")} style={{ ...strip, height: given?.high }}>
       <div ref={box} className={"rows" + (clip ? "" : " empty")} role="group" tabIndex={0} aria-label={`${clip?.name ?? "No clip"}, ${names ? "steps" : "notes"}`} onScroll={(e) => { top.current = e.currentTarget.scrollTop; if (place) kept.put(place, top.current); }}>
         <div className="stays">
           <div className="strip-rows">
@@ -78,7 +82,6 @@ export function Roll({ track, grid, kept, openTrack, inSong, inClip, opened: giv
                 if (every * beat >= REPEATS) for (const b of repeats({ from, until, into, every }, view)) c.fillRect(Math.round(line.x(b)), 0, 1, h);
                 c.globalAlpha = 1;
                 put(c);
-                if (!openTrack) return;
                 c.fillStyle = colours.ground; // there's nothing to edit outside the clip
                 c.globalAlpha = 0.7;
                 const l = Math.max(0, Math.min(w, line.x(from))), r = Math.max(0, Math.min(w, line.x(until)));
@@ -105,6 +108,13 @@ export function Roll({ track, grid, kept, openTrack, inSong, inClip, opened: giv
         </div>
         <div style={{ height: Math.max(0, all - tall) }} />
       </div>
+    </div>
+  );
+  if (openTrack) return lane; // the ruler above the song has the numbers
+  return (
+    <div ref={around} className="with-numbers" style={strip}>
+      <div className="numbers"><Drawing moves={() => line.moves()} draw={(c, w) => drawNumbers(c, w, line, 13, line.bars().filter((b) => b.at < until - 0.001))} /></div>
+      {lane}
     </div>
   );
 }
