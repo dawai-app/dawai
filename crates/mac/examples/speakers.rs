@@ -6,7 +6,7 @@
 //! a Mac it plays on a pretend device. Ctrl-C stops it early.
 //!
 //! Only `--play-aloud` makes it heard. It's then quiet, 24 dB below the song's own level, and takes a second to get
-//! there. `--louder` after it is 12 dB below, and `--full-level` is the song's own level. Nothing goes above that.
+//! there. The song waits until the device has run evenly for a quarter of a second. `--louder` after it is 12 dB below, and `--full-level` is the song's own level. Nothing goes above that.
 //!
 //! It fails if the device never asked for sound, the song was silent, or something got out while it was muted.
 #![allow(clippy::needless_range_loop)] // as nodes are written
@@ -264,6 +264,11 @@ fn main() -> Result<(), String> {
         "overloads:          {} (what the Mac itself counted)",
         known(n.overloads)
     );
+    println!(
+        "before the song:    {} of those dropouts and {} of those overloads, in silence",
+        n.early_dropouts,
+        known(n.early_overloads)
+    );
     println!("over time:          {}", n.over_time);
     if let Some(Longest { took, allowed }) = n.longest {
         let (took, allowed) = (ms(took), ms(allowed));
@@ -277,6 +282,9 @@ fn main() -> Result<(), String> {
 
     match () {
         _ if n.callbacks == 0 => Err("the device never asked for sound".into()),
+        _ if n.song == 0.0 && matches!(state, Some(State::Starting(_))) => {
+            Err("the song hadn't begun yet: the device wasn't running evenly".into())
+        }
         _ if n.song == 0.0 => Err("the song itself was silent".into()),
         _ if out == Out::Muted && n.out != 0.0 => Err("sound got out while it was muted".into()),
         _ => Ok(()),

@@ -38,7 +38,7 @@ pub trait Devices {
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum State {
-    /// It's open, and hasn't asked for sound yet.
+    /// It's open, and the song hasn't begun: it hasn't asked for sound yet, or doesn't run evenly yet.
     Starting(Device),
     Playing(Device),
     /// There's no sound device. The song goes on once there is.
@@ -107,11 +107,13 @@ impl<D: Devices, M: FnMut(u32) -> Result<Ready, String>> Keeper<D, M> {
             if came {
                 (open.began, self.in_vain) = (true, 0);
             }
-            let (state, patience) = if open.began {
-                (State::Playing(open.device), STOPPED)
-            } else {
-                let longer = self.in_vain.min(DOUBLED);
-                (State::Starting(open.device), NEVER_BEGAN << longer)
+            let patience = match open.began {
+                true => STOPPED,
+                false => NEVER_BEGAN << self.in_vain.min(DOUBLED),
+            };
+            let state = match open.began && !self.counts.is_waiting() {
+                true => State::Playing(open.device),
+                false => State::Starting(open.device),
             };
             if current != Some(open.device) {
                 self.in_vain = 0;
