@@ -69,8 +69,12 @@ fn song(random: &mut Random, most: i64, gap: i64) -> Song {
 
 #[test]
 fn there_and_back_is_the_same_position() {
+    there_and_back(1_000);
+}
+
+fn there_and_back(songs: usize) {
     let random = &mut Random(1);
-    for n in 0..5_000 {
+    for n in 0..songs {
         // Some songs have changes a few ticks apart, and some last for days.
         let song = song(random, 30, [50, 5_000, 200_000, 50_000_000][n % 4]);
         let map = &song.map;
@@ -102,8 +106,12 @@ fn there_and_back_is_the_same_position() {
 
 #[test]
 fn a_sample_there_and_back_is_the_same_sample() {
+    a_sample_there_and_back(400);
+}
+
+fn a_sample_there_and_back(songs: usize) {
     let random = &mut Random(2);
-    for n in 0..2_000 {
+    for n in 0..songs {
         let song = song(random, 30, [500, 200_000, 5_000_000][n % 3]);
         let rate = [44_100.0, 48_000.0, 192_000.0][n % 3];
         let last = song.map.seconds(Ticks(song.length)).nearest_sample(rate);
@@ -122,6 +130,10 @@ fn a_sample_there_and_back_is_the_same_sample() {
 /// Asks each block of samples afresh what's in it, as the engine does.
 #[test]
 fn playing_in_blocks_finds_every_line_once() {
+    playing_in_blocks(20);
+}
+
+fn playing_in_blocks(songs: usize) {
     let random = &mut Random(5);
     let steady = |bpm| {
         let signature = SignatureChange {
@@ -137,7 +149,7 @@ fn playing_in_blocks_finds_every_line_once() {
         TimeMap::new(&[signature], &[tempo]).unwrap()
     };
     let mut maps = vec![(steady(133.7), 960 * 1_000), (steady(97.0), 960 * 1_000)];
-    for _ in 0..100 {
+    for _ in 0..songs {
         let song = song(random, 10, 3_000);
         maps.push((song.map, song.length));
     }
@@ -174,8 +186,12 @@ fn playing_in_blocks_finds_every_line_once() {
 /// The first tick of any sample is the first one that rounds to it or later, at any sample rate.
 #[test]
 fn the_first_tick_of_a_sample_is_the_first_that_rounds_to_it() {
+    the_first_tick(400);
+}
+
+fn the_first_tick(songs: usize) {
     let random = &mut Random(6);
-    for n in 0..2_000 {
+    for n in 0..songs {
         let song = song(random, 30, [5, 500, 5_000_000][n % 3]);
         let rate = [48_000.0, 44_100.0, 192_000.0, 1_000.0][n % 4];
         let sample_of = |tick| song.map.seconds(Ticks(tick)).nearest_sample(rate);
@@ -233,8 +249,12 @@ fn count_out(song: &Song) -> Vec<Beat> {
 
 #[test]
 fn bars_beats_and_lines_match_counting_them_out() {
+    counting_out(200);
+}
+
+fn counting_out(songs: usize) {
     let random = &mut Random(3);
-    for _ in 0..1_000 {
+    for _ in 0..songs {
         let song = song(random, 8, 20_000);
         let beats = count_out(&song);
         let every = random.whole(1, 9);
@@ -278,8 +298,12 @@ fn bars_beats_and_lines_match_counting_them_out() {
 /// Adds up the time in tenths of a tick, from nothing but what a tempo means.
 #[test]
 fn seconds_match_adding_up_every_tick() {
+    adding_up(60);
+}
+
+fn adding_up(songs: usize) {
     let random = &mut Random(4);
-    for _ in 0..300 {
+    for _ in 0..songs {
         let song = song(random, 8, 1_000);
         let mut seconds = 0.0;
         for (i, tempo) in song.tempos.iter().enumerate() {
@@ -303,4 +327,15 @@ fn seconds_match_adding_up_every_tick() {
             }
         }
     }
+}
+
+#[test]
+#[ignore = "checks/full/tests-in-full runs it"]
+fn all_of_these_in_full() {
+    there_and_back(5_000);
+    a_sample_there_and_back(2_000);
+    playing_in_blocks(100);
+    the_first_tick(2_000);
+    counting_out(1_000);
+    adding_up(300);
 }
