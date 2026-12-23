@@ -141,6 +141,11 @@ pub(crate) fn moves_moments(id: Id) -> bool {
     matches!(id.kind(), Kind::Tempo | Kind::Signature)
 }
 
+/// Whether that can give something that asked for this another moment. A new tempo leaves the bars where they are.
+pub(crate) fn can_move(asked: When, by: Id) -> bool {
+    by.kind() == Kind::Signature || asked == When::Loop && moves_moments(by)
+}
+
 /// How many bar lines there are from one running tick to another, with both counted.
 fn bar_lines(clock: &Clock, from: Ticks, to: Ticks) -> usize {
     let first = clock.next_line(Line::Bar, from);
