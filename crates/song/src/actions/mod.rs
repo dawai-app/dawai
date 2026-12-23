@@ -36,7 +36,7 @@ pub struct AddTrack {
 
 /// Sends a track's sound to another track.
 #[derive(Clone, Debug)]
-pub struct Send {
+pub struct AddSend {
     pub from: Id,
     pub to: Id,
     /// Of the `feed`. Without one it's where that starts, or as it was if the send is there already.
@@ -138,12 +138,17 @@ impl SongDraft<'_> {
                     .filter_map(|(id, _)| records.name(id)),
             );
         }
-        let mut next: Vec<Id> = vec![records.track_of(holder).unwrap_or(holder)];
-        while let Some(at) = next.pop() {
+        // In a draft, boxes can be in each other, so each is only looked in once.
+        let mut all: Vec<Id> = vec![records.track_of(holder).unwrap_or(holder)];
+        let mut looked_in = 0;
+        while let Some(&at) = all.get(looked_in) {
+            looked_in += 1;
             let nodes = records.naming_of(at, Kind::Node);
             for node in nodes.filter(|id| records.get(*id).and_then(|r| r.owner()) == Some(at)) {
-                taken.extend(records.name(node));
-                next.push(node);
+                if !all.contains(&node) {
+                    taken.extend(records.name(node));
+                    all.push(node);
+                }
             }
         }
         let is_taken = |name: &str| {
@@ -228,12 +233,12 @@ impl SongDraft<'_> {
 
     /// Sends a track to another, or changes the send that's there. To the final mix without a level, it's the plain cable a new
     /// track has. Gives the `feed`, if there is one.
-    pub fn send(&mut self, send: Send) -> Result<Option<Id>, Refusal> {
+    pub fn send(&mut self, send: AddSend) -> Result<Option<Id>, Refusal> {
         self.whole(|draft| draft.send_in(send))
     }
 
-    fn send_in(&mut self, send: Send) -> Result<Option<Id>, Refusal> {
-        let Send { from, to, .. } = send;
+    fn send_in(&mut self, send: AddSend) -> Result<Option<Id>, Refusal> {
+        let AddSend { from, to, .. } = send;
         for track in [from, to] {
             if track.kind() != Kind::Track || self.records().get(track).is_none() {
                 let wrong = format!("there's no track {track}");

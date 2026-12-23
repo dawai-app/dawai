@@ -198,6 +198,7 @@ fn a_source_goes_through_what_everything_goes_through() {
     let mut desk = Desk::new();
     let track = desk.track("Bass");
     let low = desk.adds(Place::In(track), "hum", "Low");
+    assert_eq!(desk.ways(low), ["Low > Mute > Level > Out"]);
     desk.adds(Place::In(track), "wobbler", "Filter");
     assert_eq!(desk.ways(low), ["Low > Filter > Mute > Level > Out"]);
     let high = desk.adds(Place::In(track), "hum", "High");
@@ -298,7 +299,7 @@ fn a_track_that_another_goes_into_has_a_source() {
         desk.ways(arrives),
         ["In > Dark > Echo > Mute > Level > Out"]
     );
-    let send = Send {
+    let send = AddSend {
         from: keys,
         to: hall,
         level: Some(-12.0),
@@ -377,8 +378,8 @@ fn around_the_final_mixs_own_limiter() {
     assert_eq!(desk.ways(level), ["Level > Before > Last > Out"]);
 }
 
-fn send(from: Id, to: Id, level: Option<f64>) -> Send {
-    Send {
+fn send(from: Id, to: Id, level: Option<f64>) -> AddSend {
+    AddSend {
         from,
         to,
         level,
@@ -406,7 +407,7 @@ fn a_track_goes_to_another_once() {
         .does(|draft| draft.send(send(keys, hall, Some(-6.0))))
         .0;
     assert_eq!(again, Some(feed));
-    let before = Send {
+    let before = AddSend {
         tap: Some("before"),
         ..send(keys, hall, None)
     };
