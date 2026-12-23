@@ -94,6 +94,17 @@ impl Change {
     }
 }
 
+/// What an undo did, for whoever wants to name the changes: its title has no numbers.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Undid {
+    /// It undid an undo, so something is back.
+    pub is_back: bool,
+    /// The changes that are gone or back, the oldest first.
+    pub changes: Vec<u64>,
+    /// What they did, as the title says it after the colon.
+    pub words: String,
+}
+
 /// A song and everything that was done to it.
 ///
 /// ```
@@ -334,13 +345,17 @@ impl Song {
     fn undo_all(&mut self, targets: &[u64], ends: Option<u64>, by: By) -> Result<u64, Refusal> {
         self.check_by(&by)?;
         let mut undoes = vec![];
+        // The words for a drag are made from the song as the drag left it: that's now, if this undoes it, and after this if
+        // it brings it back.
+        let still = targets.iter().filter(|n| self.undone_by(**n).is_none());
+        let as_it_is = self.as_one(&self.really(&still.copied().collect::<Vec<_>>()).1);
         let history = &self.history;
         let facts = self.records.change(|draft| {
             undoes = history.undo(draft, targets)?;
             Ok(())
         });
         let facts = facts.map_err(|r| self.with_who(r, &undoes))?;
-        let title = self.title_of_undoing(&undoes);
+        let title = self.title_of_undoing(&undoes, as_it_is);
         let lines = what_an_undo_changed(&self.records, &facts);
         let number = self.new_number();
         self.groups.retain(|_, group| Some(group.first) != ends);
@@ -519,29 +534,92 @@ impl Song {
         Err(Refusal::new(wrong, "Take a new id for it").on(id))
     }
 
-    /// Undoing an undo says what's back, instead of "undid the undoing of the undoing".
-    fn title_of_undoing(&self, undoes: &[u64]) -> String {
-        let (mut undoes, mut did) = (undoes, "undid");
-        loop {
-            let Some(change) = undoes.first().and_then(|n| self.change(*n)) else {
-                return format!("{did} an earlier change");
-            };
-            let (number, title) = (change.number, change.shown_title());
-            if undoes.len() > 1 {
-                let count = undoes.len();
-                return cut(&format!(
-                    "{did} {count} changes, the last of them #{number}: {title}"
-                ));
-            }
-            if change.undoes.is_empty() {
-                return cut(&format!("{did} #{number}: {title}"));
-            }
-            undoes = &change.undoes;
-            did = if did == "undid" {
-                "brought back"
-            } else {
-                "undid"
-            };
+    /// What an undo really did: not that it undid an undo, but that something is back. `None` for any other change.
+    pub fn undid(&self, change: &Change) -> Option<Undid> {
+        if change.undoes.is_empty() {
+            return None;
         }
+        let (is_back, changes) = self.really(&change.undoes);
+        let words = change.title.split_once(": ").map_or("", |(_, words)| words);
+        Some(Undid {
+            is_back,
+            changes,
+            words: words.into(),
+        })
+    }
+
+    /// Whether undoing these brings something back, and the changes it's about in the end, the oldest first.
+    fn really(&self, undoes: &[u64]) -> (bool, Vec<u64>) {
+        let (mut undoes, mut is_back) = (undoes, false);
+        while let [one] = undoes
+            && let Some(change) = self.change(*one)
+            && !change.undoes.is_empty()
+        {
+            undoes = &change.undoes;
+            is_back = !is_back;
+        }
+        let mut changes = undoes.to_vec();
+        changes.sort();
+        (is_back, changes)
+    }
+
+    /// The words for several changes that were one move, such as a drag: they all set the same field. From how it was before
+    /// the first to how it was after the last, and the song has to be as it was then. Nothing if they weren't, if it ended
+    /// where it began, or if someone gave one a title of their own.
+    fn as_one(&self, changes: &[u64]) -> Option<String> {
+        let all: Option<Vec<&Change>> = changes.iter().map(|n| self.change(*n)).collect();
+        let all = all.filter(|all| all.len() > 1 && all.iter().all(|c| c.by.title.is_none()))?;
+        let mut facts = all.iter().flat_map(|change| &change.facts);
+        let Fact::Set {
+            id,
+            field,
+            was,
+            now,
+        } = facts.next()?
+        else {
+            return None;
+        };
+        let mut last = now;
+        for fact in facts {
+            match fact {
+                Fact::Set {
+                    id: of,
+                    field: its,
+                    now,
+                    ..
+                } if (of, its) == (id, field) => last = now,
+                _ => return None,
+            }
+        }
+        let one = Fact::Set {
+            id: *id,
+            field: *field,
+            was: was.clone(),
+            now: last.clone(),
+        };
+        (was != last).then(|| what_changed(&self.records, &[one]).title)
+    }
+
+    /// Undoing an undo says what's back, instead of "undid the undoing of the undoing". There are no numbers in it: those are in
+    /// [`Song::undid`].
+    fn title_of_undoing(&self, undoes: &[u64], as_it_was: Option<String>) -> String {
+        let (is_back, changes) = self.really(undoes);
+        let did = if is_back { "brought back" } else { "undid" };
+        let as_one = if is_back {
+            self.as_one(&changes)
+        } else {
+            as_it_was
+        };
+        if let Some(words) = as_one {
+            return cut(&format!("{did}: {words}"));
+        }
+        let Some(last) = changes.last().and_then(|n| self.change(*n)) else {
+            return format!("{did} an earlier change");
+        };
+        let title = last.shown_title();
+        cut(&match changes.len() {
+            1 => format!("{did}: {title}"),
+            count => format!("{did} {count} changes, the last: {title}"),
+        })
     }
 }
