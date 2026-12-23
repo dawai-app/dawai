@@ -198,7 +198,7 @@ fn what_a_person_has_turned_since_is_not_waiting() {
     assert_eq!(bpm(&desk), Some(90.0.into()));
     assert_eq!(listed(&desk), []);
     // And its bar changes nothing.
-    desk.does(|dawai| drop(dawai.stage.play_to(500_000)));
+    desk.does(|dawai| drop(dawai.stage.play_to(600_000)));
     assert_eq!((bpm(&desk), listed(&desk)), (Some(90.0.into()), vec![]));
 }
 
