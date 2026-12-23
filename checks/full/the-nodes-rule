@@ -294,4 +294,4 @@ def side_by_side(groups):
 
 if GROUP or len(sys.argv) > 1:
     unittest.main()
-sys.exit(side_by_side(min(3, int(os.environ.get("CHECK_JOBS", 3)))))
+sys.exit(side_by_side(max(1, min(3, int(os.environ.get("CHECK_JOBS", 3))))))
