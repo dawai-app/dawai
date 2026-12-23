@@ -22,17 +22,16 @@ const LINES_MS: [f32; 8] = [61.3, 68.9, 76.1, 84.7, 93.7, 103.9, 113.3, 127.1];
 const SMALLEST: f32 = 2.321_928;
 /// When `size` turns, each line fades from its old length to its new one. Sliding there would bend what's ringing, a little
 /// more on every trip through the line, and by octaves in the end. A fade doesn't touch the pitch.
-const TURN_MS: f32 = 10.0;
-/// A little is lost in each fade, so they come this far apart. While somebody turns `size`, it follows five times a second.
-const APART_MS: f32 = 200.0;
+const TURN_MS: f32 = 5.0;
+/// A little is lost in each fade, so they come this far apart. While somebody turns `size`, it follows in steps.
+const APART_MS: f32 = 400.0;
 
 /// Each line sways a little by itself, so a pitch that fits it now doesn't in a moment: how far in ms, and how often in
-/// a second. Each one after the first is faster by `FASTER`, and begins `FURTHER` of a turn on. That puts the eight an
-/// eighth of a turn apart, so they never all bend the pitch the same way.
+/// a second. They go in four pairs, each pair faster than the one before by `FASTER`. The two of a pair are always half a turn
+/// apart, so when one bends the pitch up, the other bends it down.
 const SWAY_MS: f32 = 0.333;
 const SWAYS_HZ: f32 = 0.7;
-const FASTER: f32 = 0.13;
-const FURTHER: f32 = 0.375;
+const FASTER: f32 = 0.26;
 
 /// Before the lines, the sound is spread out over a few ms, or a drum would come back as separate knocks.
 const SPREAD_MS: [f32; 4] = [3.3, 5.3, 8.3, 12.7];
@@ -238,9 +237,10 @@ impl<const V: usize> State<V> {
         let scale = self.scale * (1.0 - now.turned) + self.next * now.turned;
         let mut kept = Wide::ZERO;
         for j in 0..8 {
-            let speed = SWAYS_HZ * (1.0 + FASTER * j as f32);
+            let speed = SWAYS_HZ * (1.0 + FASTER * (j / 2) as f32);
             self.sways[j] = (self.sways[j] + speed * BLOCK as f32 / self.rate.0).fract();
-            let sway = ((self.sways[j] + FURTHER * j as f32) * TAU).sin() * SWAY_MS;
+            let begins = (j / 2) as f32 / 8.0 + (j % 2) as f32 / 2.0;
+            let sway = ((self.sways[j] + begins) * TAU).sin() * SWAY_MS;
             now.far[j] = (self.scale * LINES_MS[j] + sway) * ms;
             now.next[j] = (self.next * LINES_MS[j] + sway) * ms;
             // A new length is there from the first sample of its fade.
@@ -410,9 +410,10 @@ fn it_fades_by_60_db_in_as_long_as_decay_says() {
         } else {
             decay / 2.0
         };
-        // The tones stop at 0.1 s. A tenth of a second later the shortest one is over already.
+        // The tones stop at 0.1 s, and the last of them comes out of the longest line at about 0.13. By 0.2 s the shortest
+        // decay would be over.
         let (from, lasts) = if decay < 0.2 {
-            (0.12, 0.03)
+            (0.14, 0.03)
         } else {
             (0.2, (decay * 0.1).max(0.06))
         };
@@ -558,7 +559,8 @@ fn turning_size_and_wait_never_clicks_or_cuts() {
 #[test]
 fn a_new_wait_is_reached_in_the_middle_of_a_block_without_a_click() {
     // At 44,100 a fade is 1,323 samples, which is no whole number of blocks. The two waits are half a cycle apart, so a
-    // single sample from the old one is as far off as it can be.
+    // single sample from the old one is as far off as it can be. It starts a quarter of a cycle after 2 s, so that both are
+    // at their furthest from 0 when the fade ends.
     let slow = |t: f64| (t * 50.0 * TAU as f64).sin() as f32;
     let room = bare().set("wait", 10.0).rate(44_100.0).wave(slow);
     let steepest = |heard: &Heard| {
@@ -566,7 +568,7 @@ fn a_new_wait_is_reached_in_the_middle_of_a_block_without_a_click() {
         steps.fold(0f32, |most, w| most.max((w[1] - w[0]).abs()))
     };
     let usual = steepest(&room.play(6.0));
-    let most = steepest(&room.then(4.0, "wait", 20.0).play(6.0));
+    let most = steepest(&room.then(4.01, "wait", 20.0).play(6.0));
     assert!(most < usual * 1.6, "steps of {most}, not {usual}");
 }
 
@@ -591,8 +593,9 @@ fn turning_size_leaves_what_rings_at_its_pitch() {
         });
         both.0.hypot(both.1) * 2.0 / part.len() as f64
     };
-    // A sixth of a semitone either way is 4 Hz, and the lines' own sway is in there.
-    let near: f64 = (436..=444).map(|hz| strength(hz as f64).powi(2)).sum();
+    // The smallest lines hold about 18 ms each, and so short a piece of a tone is spread over some 50 Hz. Sliding would have
+    // moved it past 520 Hz by now.
+    let near: f64 = (410..=470).map(|hz| strength(hz as f64).powi(2)).sum();
     let all: f64 = (300..=900).map(|hz| strength(hz as f64).powi(2)).sum();
     assert!(near > all * 0.8, "only {near} of {all} is still at 440 Hz");
 }
