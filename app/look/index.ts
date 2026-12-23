@@ -20,6 +20,7 @@ export * from "./controls/lists.tsx";
 export * from "./controls/music.tsx";
 export * from "./controls/people.tsx";
 export * from "./controls/shape.tsx";
+export * from "./controls/wire.tsx";
 export * from "./dial.ts";
 export * from "./draw.tsx";
 export * from "./grid.ts";
