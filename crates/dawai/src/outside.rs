@@ -12,6 +12,7 @@
 //!
 //! Each answer has `ok`. If that's false, `why` says why, and nothing has changed. There are no edits here: those come
 //! from agents and the window.
+use crate::recordings;
 use crate::{Health, Loudness, Off, OpenSong, Owner};
 use engine::Why;
 use link::Saving;
@@ -135,6 +136,7 @@ fn carry_out(song: &mut OpenSong, request: Request) -> Result<Value, String> {
                 saving,
                 notes,
                 off,
+                recordings,
                 refused,
                 device,
                 dropouts,
@@ -152,6 +154,7 @@ fn carry_out(song: &mut OpenSong, request: Request) -> Result<Value, String> {
                 },
                 "notes": notes,
                 "switched_off": switched_off(song, &off),
+                "recordings": of_samples(song.stage().song().records(), &recordings),
                 "cant_be_heard": refused,
                 "device": match device {
                     None => "none is used".into(),
@@ -192,15 +195,35 @@ fn or_not_known(count: Option<impl Into<Value>>) -> Value {
 }
 
 /// Makes the file, unless it would be in one of the other app's folders or there's something there already. Says how it
-/// went, for whoever reads the answer or the command's output.
+/// went, for whoever reads the answer or the command's output. It doesn't wait for recordings, and says which it did without.
 pub fn render(song: &mut OpenSong, to: &Path) -> Result<Value, String> {
     let to = song::folders::ours(to)?;
+    let without = of_samples(song.stage().sound(), &song.without());
     let rendered = song.to_render()?.write(&to)?;
     Ok(json!({
         "rendered": to.to_string_lossy(),
         "seconds": rendered.samples as f64 / f64::from(crate::RATE),
         "switched_off": switched_off(song, &rendered.off),
+        "without": without,
     }))
+}
+
+/// Never by its file, which is a long fingerprint.
+fn of_samples(song: &song::Records, all: &[(song::Id, recordings::State)]) -> Value {
+    use recordings::State;
+    let each = all.iter().map(|(id, state)| {
+        let is = match state {
+            State::Loading => "loading",
+            State::Loaded => "loaded",
+            State::Missing => "missing",
+            State::CantBeRead(_) => "can't be read",
+            State::DoesntFit(_) => "doesn't fit",
+        };
+        let name = song.name(*id);
+        let says = format!("{} {state}", name.unwrap_or("A sample"));
+        json!({ "id": id.to_string(), "name": name, "is": is, "says": says })
+    });
+    each.collect()
 }
 
 fn switched_off(song: &OpenSong, off: &[Off]) -> Vec<Value> {

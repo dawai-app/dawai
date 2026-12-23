@@ -121,25 +121,28 @@ impl Reader {
         self.states.insert(file.into(), State::Loaded);
     }
 
-    /// All that has been read since this was last asked.
-    pub fn arrived(&mut self) -> Vec<Arrived> {
+    /// All that's done since this was last asked. One that can't come is only its file: [`states`](Self::states) says why.
+    pub fn arrived(&mut self) -> Vec<Result<Arrived, String>> {
         let all: Vec<_> = self.read.try_iter().collect();
         all.into_iter()
             .filter_map(|one| self.is_done(one))
             .collect()
     }
 
-    fn is_done(&mut self, (file, done): (String, Result<Arrived, State>)) -> Option<Arrived> {
+    fn is_done(
+        &mut self,
+        (file, done): (String, Result<Arrived, State>),
+    ) -> Option<Result<Arrived, String>> {
         // It came from elsewhere while it was being looked for.
         if self.states.get(&file) == Some(&State::Loaded) {
             return None;
         }
-        let (state, arrived) = match done {
-            Ok(arrived) => (State::Loaded, Some(arrived)),
-            Err(state) => (state, None),
+        let (state, done) = match done {
+            Ok(arrived) => (State::Loaded, Ok(arrived)),
+            Err(state) => (state, Err(file.clone())),
         };
         self.states.insert(file, state);
-        arrived
+        Some(done)
     }
 
     /// Whether there's something to look for in [`arrived`](Self::arrived), now or soon.

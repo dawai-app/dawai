@@ -17,6 +17,7 @@ mod callback;
 mod core_audio;
 mod counts;
 mod keeper;
+mod memory;
 mod speakers;
 mod voice;
 
@@ -25,5 +26,6 @@ pub use callback::{Callback, Out};
 pub use core_audio::CoreAudio;
 pub use counts::{Counts, Longest, Numbers};
 pub use keeper::{Device, Devices, Keeper, State};
+pub use memory::memory;
 pub use speakers::Speakers;
 pub use voice::{Hands, Heard};

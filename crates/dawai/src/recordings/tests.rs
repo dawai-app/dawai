@@ -75,7 +75,7 @@ impl Desk {
         let mut all = vec![];
         for _ in 0..done {
             let one = self.reader.read.recv().unwrap();
-            all.extend(self.reader.is_done(one));
+            all.extend(self.reader.is_done(one).and_then(Result::ok));
         }
         all
     }

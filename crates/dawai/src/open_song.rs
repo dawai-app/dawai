@@ -2,6 +2,7 @@
 //! that. They're here together, in one struct with a method for each thing that can be asked, and nothing else changes
 //! any of them.
 use crate::Render;
+use crate::recordings::{self, Arrived, Reader};
 use engine::{Player, Ready, Remote, Start, When, Why};
 use link::{Saving, Someone};
 use mac::{Speakers, State};
@@ -9,6 +10,7 @@ use song::saving::{Opened, Saver};
 use song::{By, Fact, Id, Kind, Song, Step, Value, Who};
 use stage::{Ask, Asked, Cancelled, Landed, Refused, Stage};
 use std::collections::{HashMap, VecDeque};
+use std::sync::Arc;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
 use time::{BarBeat, Ticks, TimeMap};
@@ -85,6 +87,13 @@ pub struct OpenSong {
     /// For the copy that's sounding, so it follows `stage.sound()` and is told everything that lands.
     translator: Translator,
     recordings: Recordings,
+    /// Reads the recordings it needs. Without one, only those come in that it's given with [`loaded`](Self::loaded).
+    reader: Option<Reader>,
+    /// The song's newest change when it was last seen which recordings it needs.
+    looked: Option<u64>,
+    /// What the reader is done with and isn't handed over yet, and how many pieces of the list were worked on since.
+    arrived: Vec<Result<Arrived, String>>,
+    pieces: usize,
     moves: Moves,
     /// How many samples the stage's clock has gone on. It stands still while paused.
     played: i64,
@@ -171,6 +180,8 @@ pub struct Health {
     pub notes: Vec<String>,
     /// Nodes that are switched off since it last started playing, because they went wrong.
     pub off: Vec<Off>,
+    /// How far it is with the recording of each sample.
+    pub recordings: Vec<(Id, recordings::State)>,
     /// Why what landed last isn't heard, if the engine refused it. What plays goes on as it was.
     pub refused: Option<String>,
     /// The sound device: whether there is one, and whether it runs.
@@ -193,6 +204,10 @@ impl OpenSong {
             stage: Stage::new(song, RATE.into()),
             translator: Translator::default(),
             recordings: Recordings::default(),
+            reader: None,
+            looked: None,
+            arrived: vec![],
+            pieces: 0,
             moves,
             played: 0,
             turn: 1,
@@ -219,6 +234,14 @@ impl OpenSong {
             saver: Some(opened.saver),
             notes: opened.notes,
             ..OpenSong::new(opened.song, moves)
+        }
+    }
+
+    /// From here on this reads the recordings that the song needs, now and after every change.
+    pub fn read_by(self, reader: Reader) -> OpenSong {
+        OpenSong {
+            reader: Some(reader),
+            ..self
         }
     }
 
@@ -278,9 +301,13 @@ impl OpenSong {
     /// whoever reads recordings hands over all that have arrived at once, and asks for this after
     /// [`work_on_the_list`](Self::work_on_the_list) says there's no more. But it doesn't wait for ever: after twice as many
     /// pieces as there are held edits, it asks anyway.
-    pub fn loaded(&mut self, new: Vec<(&str, u32, Vec<[f32; 2]>)>) -> Option<Landed> {
+    pub fn loaded<S: Into<Arc<[[f32; 2]]>>>(&mut self, new: Vec<(&str, u32, S)>) -> Option<Landed> {
         let files: Vec<&str> = new.iter().map(|(file, ..)| *file).collect();
         for (file, rate, sound) in new {
+            // It may have come from elsewhere, and then it needn't be read.
+            if let Some(reader) = &mut self.reader {
+                reader.is_here(file);
+            }
             self.recordings.add(file, rate, sound);
         }
         let landed = self.stage.loaded(&files);
@@ -291,6 +318,102 @@ impl OpenSong {
         }
         self.hand_over_what_landed();
         landed
+    }
+
+    /// These recordings can't come: they're missing, can't be read or don't fit. So what waits for them lands without them,
+    /// by the same rules as for one that's loaded, and it's silent. If one turns up later, [`loaded`](Self::loaded) makes it
+    /// heard. Call it only once that's certain.
+    pub fn cant_come(&mut self, files: &[&str]) -> Option<Landed> {
+        let landed = self.stage.loaded(files);
+        self.has_landed(landed.as_ref());
+        self.hand_over_what_landed();
+        landed
+    }
+
+    /// Has the recordings read that the song needs and that nobody has asked for yet. It doesn't wait, and only looks if the
+    /// song has changed. Like saving, it comes after everything that's done, in one place.
+    pub fn read_soon(&mut self) {
+        let newest = Some(self.newest());
+        if let Some(reader) = &mut self.reader
+            && self.looked != newest
+        {
+            self.looked = newest;
+            reader.needs(self.stage.song().records());
+        }
+    }
+
+    /// Whether a recording is being read, or is on its way from there, so it's worth looking often.
+    pub fn is_reading(&self) -> bool {
+        !self.arrived.is_empty() || self.reader.as_ref().is_some_and(Reader::is_reading)
+    }
+
+    /// Makes heard what has been read, once that's quick: see [`loaded`](Self::loaded). Call it after each
+    /// [`work_on_the_list`](Self::work_on_the_list), with what that said. Says whether anything came of it.
+    pub fn take_what_was_read(&mut self, more: bool) -> bool {
+        let Some(reader) = &mut self.reader else {
+            return false;
+        };
+        self.arrived.extend(reader.arrived());
+        if self.arrived.is_empty() {
+            return false;
+        }
+        self.pieces += 1;
+        if more {
+            let waiting = self.stage.waiting();
+            let held = waiting.iter().filter(|line| line.held).count();
+            if self.pieces <= 2 * held {
+                return false;
+            }
+        }
+        self.pieces = 0;
+        let (mut new, mut cant) = (vec![], vec![]);
+        for one in std::mem::take(&mut self.arrived) {
+            match one {
+                Ok(one) => new.push(one),
+                Err(file) => cant.push(file),
+            }
+        }
+        if !new.is_empty() {
+            let new = new
+                .iter()
+                .map(|one| (&*one.file, one.rate, one.sound.clone()));
+            self.loaded(new.collect());
+        }
+        if !cant.is_empty() {
+            self.cant_come(&cant.iter().map(String::as_str).collect::<Vec<_>>());
+        }
+        true
+    }
+
+    /// How far it is with each sample's recording: of the song with everything in it, also what hasn't landed.
+    pub fn recordings(&self) -> Vec<(Id, recordings::State)> {
+        self.recordings_of(self.stage.song().records())
+    }
+
+    /// The samples that a render has to do without if it's made now, and why.
+    pub fn without(&self) -> Vec<(Id, recordings::State)> {
+        let mut all = self.recordings_of(self.stage.sound());
+        all.retain(|(_, state)| *state != recordings::State::Loaded);
+        all
+    }
+
+    fn recordings_of(&self, song: &song::Records) -> Vec<(Id, recordings::State)> {
+        use recordings::State;
+        let states = self.reader.as_ref().map(Reader::states);
+        let each = song.of(Kind::Sample).filter_map(|(id, sample)| {
+            let file = sample.get("file")?.text()?;
+            let is_on_its_way = || self.arrived.iter().flatten().any(|one| one.file == file);
+            let state = match states.and_then(|states| states.get(file)) {
+                _ if self.recordings.has(file) => State::Loaded,
+                Some(State::Loaded) if is_on_its_way() => State::Loading,
+                Some(state) => state.clone(),
+                // It has only just come into the song.
+                None if self.reader.is_some() => State::Loading,
+                None => State::Missing,
+            };
+            Some((id, state))
+        });
+        each.collect()
     }
 
     /// One piece of working out what everything that's held waits for, as [`Stage::work_on_the_list`]. Nothing lands by it.
@@ -327,9 +450,14 @@ impl OpenSong {
         }
     }
 
-    fn is_saved(&self) -> bool {
+    /// The number of the song's newest change.
+    fn newest(&self) -> u64 {
         let newest = self.stage.song().since(0).next_back();
-        let newest = newest.map_or(0, |change| change.number);
+        newest.map_or(0, |change| change.number)
+    }
+
+    fn is_saved(&self) -> bool {
+        let newest = self.newest();
         (self.saver.as_ref()).is_some_and(|saver| saver.state().saved >= newest)
     }
 
@@ -362,6 +490,8 @@ impl OpenSong {
     /// Saves everything and lets go of the folder. The song isn't saved any more after this, and
     /// [`saving`](Self::saving) goes on saying how this went.
     pub fn close(&mut self) -> Result<(), String> {
+        // It stops in the middle of a file.
+        self.reader = None;
         let Some(saver) = self.saver.take() else {
             return Ok(());
         };
@@ -765,6 +895,7 @@ impl OpenSong {
                 self.notes.iter().cloned().chain(warning).collect()
             },
             off: off.unwrap_or_default(),
+            recordings: self.recordings(),
             refused: self.heard.as_ref().and_then(|heard| heard.refused.clone()),
             device: speakers.and_then(Speakers::state),
             dropouts: numbers.map(|n| n.dropouts.saturating_sub(n.early_dropouts)),
