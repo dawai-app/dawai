@@ -224,7 +224,7 @@ fn a_second_one_on_the_same_folder_is_refused_and_told_where_the_first_is() {
         let file = place.at("data/running.json");
         assert!(why.contains(&*file.to_string_lossy()), "{why}");
         // Being refused didn't spoil it for whoever looks there next.
-        assert_eq!(fs::read_to_string(file).expect("it's there"), first.said);
+        assert!(first.said_in(&fs::read_to_string(file).expect("it's there")));
     }
     first.stops("TERM");
 }
@@ -238,7 +238,7 @@ fn what_it_said_is_in_the_folder_while_it_runs_and_only_this_user_can_read_it() 
     fs::set_permissions(&file, fs::Permissions::from_mode(0o644)).expect("it's ours");
 
     let mut dawai = Dawai::start(&place, "data", (0, 0));
-    assert_eq!(fs::read_to_string(&file).expect("it's there"), dawai.said);
+    assert!(dawai.said_in(&fs::read_to_string(&file).expect("it's there")));
     let mode = fs::metadata(&file)
         .expect("it's there")
         .permissions()
@@ -290,7 +290,7 @@ fn after_a_crash_the_folder_is_free() {
     Dawai::start(&place, "data", (0, 0)).dies();
     let mut second = Dawai::start(&place, "data", (0, 0));
     let said = fs::read_to_string(place.at("data/running.json")).expect("it's there");
-    assert_eq!(said, second.said);
+    assert!(second.said_in(&said), "{said}");
     second.stops("TERM");
 }
 

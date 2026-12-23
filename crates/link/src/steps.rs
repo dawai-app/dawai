@@ -122,3 +122,111 @@ fn find(name: &str, new: &MadeUp) -> Result<Id, Wrong> {
         wrong(format!("there's nothing called \"{name}\""), fix)
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    use time::Ticks;
+
+    fn example(name: &str) -> Json {
+        let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/messages");
+        let text = std::fs::read_to_string(format!("{folder}/{name}.json"));
+        serde_json::from_str(&text.expect(name)).expect(name)
+    }
+
+    fn read_all(steps: &Json) -> Result<(Vec<Step>, MadeUp), Wrong> {
+        let mut last = 59;
+        let new_id = |kind| {
+            last += 1;
+            Id::new(kind, last)
+        };
+        read(steps.as_array().unwrap().clone(), new_id)
+    }
+
+    #[test]
+    fn the_edits_in_the_examples_are_understood() {
+        let id = |id: &str| id.parse::<Id>().unwrap();
+        let quarters = |x| song::Value::Time(Ticks::from_quarters(x));
+        let sorted = |step: Step| match step {
+            Step::Make { id, mut fields } => {
+                fields.sort_by(|a, b| a.0.cmp(&b.0));
+                Step::Make { id, fields }
+            }
+            step => step,
+        };
+        let edits = [
+            (
+                "window-edit",
+                vec![
+                    Step::make(
+                        id("c60"),
+                        [
+                            ("at", quarters(96.0)),
+                            ("for", quarters(16.0)),
+                            ("from", quarters(0.0)),
+                            ("in", id("t10").into()),
+                            ("loop", quarters(8.0)),
+                            ("name", "Reply".into()),
+                        ],
+                    ),
+                    Step::make(
+                        id("x61"),
+                        [
+                            ("at", quarters(0.0)),
+                            ("in", id("c60").into()),
+                            ("len", quarters(1.0)),
+                            ("pitch", 46i64.into()),
+                            ("vel", 100i64.into()),
+                        ],
+                    ),
+                    Step::set(id("x33"), "pitch", 45i64),
+                    Step::Remove(id("x34")),
+                ],
+            ),
+            (
+                "window-edit-drag",
+                vec![Step::set(id("n21"), "set.cutoff", 900i64)],
+            ),
+            (
+                "window-edit-clear",
+                vec![Step::clear(id("n21"), "set.cutoff")],
+            ),
+        ];
+        for (name, want) in edits {
+            let (steps, new) = read_all(&example(name)["steps"]).expect(name);
+            let steps: Vec<_> = steps.into_iter().map(sorted).collect();
+            assert_eq!(steps, want, "{name}");
+            assert_eq!(new.len(), if name == "window-edit" { 2 } else { 0 });
+        }
+    }
+
+    #[test]
+    fn a_made_up_name_only_counts_where_a_record_is_named() {
+        let steps = json!([
+            {"make": {"id": "?rain", "kind": "sample", "name": "?rain", "file": "a.wav"}},
+            {"make": {"id": "?node", "kind": "node", "in": "t3", "set": {"sample": {"id": "?rain"}, "words": "?rain"}}},
+            {"set": "n4", "field": "set.sample", "now": {"id": "?rain"}},
+        ]);
+        let (steps, new) = read_all(&steps).unwrap();
+        let rain = song::Value::Id(new["?rain"]);
+        let Step::Make { fields, .. } = &steps[0] else {
+            panic!("{steps:?}");
+        };
+        assert!(fields.contains(&("name".into(), "?rain".into())));
+        let Step::Make { fields, .. } = &steps[1] else {
+            panic!("{steps:?}");
+        };
+        assert!(fields.contains(&("set.sample".into(), rain.clone())));
+        assert!(fields.contains(&("set.words".into(), "?rain".into())));
+        let node = "n4".parse().unwrap();
+        assert_eq!(steps[2], Step::set(node, "set.sample", rain));
+        // Two can't have the same name, and one that nobody made isn't there.
+        for wrong in [
+            json!([{"make": {"id": "?a", "kind": "clip"}}, {"make": {"id": "?a", "kind": "note"}}]),
+            json!([{"set": "n4", "field": "set.sample", "now": {"id": "?b"}}]),
+        ] {
+            assert!(read_all(&wrong).is_err(), "{wrong}");
+        }
+    }
+}

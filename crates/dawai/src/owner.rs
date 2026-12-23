@@ -104,3 +104,41 @@ fn after_a_fault(windows: &mut Windows, asked: &Receiver<Work>) {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Moves, test_song};
+    use link::Door;
+    use serde_json::json;
+    use std::net::{Ipv4Addr, TcpListener};
+    use window::Window;
+
+    #[path = "../../../link/tests/common/window.rs"]
+    mod window;
+
+    #[test]
+    fn windows_hear_of_a_fault_and_are_still_answered() {
+        let song = test_song(1).unwrap();
+        let make = || OpenSong::new(song, Moves::Steps);
+        let owner = Owner::start(crate::windows("run".into()), make).unwrap();
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (secret, pages) = ("secret".to_string(), vec![]);
+        let hears = owner.clone();
+        link::open(listener, Door { secret, pages }, move |heard| {
+            hears.window(heard)
+        })
+        .unwrap();
+        let mut window = Window::at(port, None).unwrap();
+        window.greet("secret", None);
+
+        let fault = owner.ask(|_| -> () { panic!("a fault, for a test") });
+        assert_eq!(fault, Err(GONE.into()));
+        assert!(window.hears("fault")["wrong"].is_string());
+        let ask = window.asks(json!({"is": "play"}));
+        assert_eq!(window.hears("refused")["ask"], ask);
+        owner.stop();
+        window.hears("stopping");
+    }
+}
