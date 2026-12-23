@@ -37,6 +37,18 @@ test("lettering that's scrolled away is judged where it shows, and the page is p
   assert.match(await says(scrolls("#ccc")), /contrast.*Line number 5/);
 });
 
+test("an open panel is judged by itself, and so is what it covers", async () => {
+  const found = await says(`<p>Under it, and it can be read</p><button>Also under it</button><button popovertarget="p">Open</button><div popover id="p" style="inset: 0 auto auto 0; margin: 0; width: 400px; height: 200px; background: #223"><p style="color: #fff">Fine</p></div>`);
+  assert.equal(found, "");
+  await page.getByRole("button", { name: "Open" }).click();
+  assert.deepEqual(await problems(page), []);
+  await page.locator("[popover] p").evaluate((e) => (e.style.color = "#334"));
+  assert.match((await problems(page)).join(), /contrast/i);
+  await page.locator("[popover] p").evaluate((e) => (e.style.color = "#fff"));
+  await page.locator("p").first().evaluate((e) => (e.style.color = "#eee"));
+  assert.match((await problems(page)).join(), /contrast.*Under it/i);
+});
+
 test("a part that's switched off needn't be reached, but has to be readable", async () => {
   const off = (colour: string) => `<button>On</button><div inert style="color: ${colour}"><button style="color: inherit; background: #fff">Off</button> Some words to read</div>`;
   assert.equal(await says(off("#555")), "");

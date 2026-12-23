@@ -2,6 +2,19 @@
 .mark.here, .mark.quiet { fill: none; }
 .mark.quiet { stroke: var(--dim); }
 .who { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+/* Names in the top bar take the room that's left. The ones that don't fit are kept, unseen, so they can be measured. */
+.people { flex: 1 1 0; min-width: 68px; display: flex; justify-content: flex-end; gap: 2px; position: relative; }
+.people .no-room { position: absolute; visibility: hidden; }
+.people .popover { visibility: visible; position-visibility: always; } /* also when its name has just given way */
+.widest { display: grid; justify-items: center; font-variant-numeric: tabular-nums; }
+.widest > * { grid-area: 1 / 1; }
+.widest > i { visibility: hidden; font-style: normal; }
+.people .button.quiet { padding: 0 8px; }
+.people .button.quiet:has(.who) { color: var(--ink); }
+.name-list { display: grid; min-width: 150px; margin: -8px -10px; }
+.name-list .button.quiet { width: 100%; justify-content: flex-start; background: none; }
+.name-list .button.quiet:hover, .name-list .button.quiet:focus-visible { background: var(--lifted); }
+.about { display: grid; gap: 6px; justify-items: start; max-width: 250px; white-space: normal; }
 
 /* clips */
 .tile { position: relative; display: grid; grid-template-rows: 22px minmax(0, 1fr) auto; width: 100%; height: 100%; min-height: 58px; padding: 3px 7px 6px; background: var(--rest); text-align: left; overflow: hidden; }
