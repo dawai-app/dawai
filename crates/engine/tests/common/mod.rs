@@ -6,6 +6,8 @@ use kit::describe::find;
 use nodes as _;
 use time::*;
 
+pub mod notes;
+
 /// Fails a test that reserves memory where it may not.
 #[global_allocator]
 static MEMORY: kit::CountMemory = kit::CountMemory;
@@ -494,8 +496,15 @@ impl Write {
     }
 
     pub fn find(&mut self, id: NodeId) -> &mut plan::Node {
-        let mut nodes = self.tracks.iter_mut().flat_map(|t| &mut t.nodes);
-        nodes.find(|n| n.id == id).unwrap()
+        for node in self.tracks.iter_mut().flat_map(|t| &mut t.nodes) {
+            if node.id == id {
+                return node;
+            }
+            if let Some(inside) = node.holds.iter_mut().find(|n| n.id == id) {
+                return inside;
+            }
+        }
+        panic!("there's no node {}", id.0)
     }
 
     pub fn cable(&mut self, from: NodeId, to: NodeId, into: Goes) -> CableId {
