@@ -1,0 +1,3 @@
+[package]
+name = "sound-files"
+edition.workspace = true
