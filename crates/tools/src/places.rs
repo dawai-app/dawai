@@ -12,7 +12,7 @@ mod tests;
 pub const VELOCITY: i64 = 96;
 
 /// How bars and beats are counted: along the timeline, or from the start of a clip.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Bars {
     map: TimeMap,
     top: i64,
@@ -75,6 +75,11 @@ impl Bars {
     /// The number of the bar this is in.
     pub fn bar(&self, at: Ticks) -> i64 {
         self.map.bar_beat(at).bar
+    }
+
+    /// Where the bar with this number begins. Nothing if there can't be one.
+    pub fn start_of(&self, bar: i64) -> Option<Ticks> {
+        self.map.ticks_at_bar_beat(BarBeat { bar, beat: 1.0 }).ok()
     }
 
     /// `17|3.5`.

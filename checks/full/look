@@ -3,5 +3,14 @@
 set -euo pipefail
 cd app
 [ -d node_modules ] || { echo "Run .aaw/setup.sh first: the app's packages aren't installed."; exit 1; }
+<<<<<<< HEAD
 # By itself Node leaves one processor free, so with two, as on GitHub, only one file would run at a time.
 node --test --test-concurrency="$(node -p 'Math.max(2, os.availableParallelism() - 1)')" 'gallery/*.test.ts'
+=======
+# The gallery is built once for all the tests: each file has its own browser, and would build it again.
+DAWAI_GALLERY="$(mktemp -d)"
+export DAWAI_GALLERY
+trap 'rm -rf "$DAWAI_GALLERY"' EXIT
+npx vite build --config gallery/vite.config.ts --outDir "$DAWAI_GALLERY" --logLevel error
+node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./gallery/times.ts --test-reporter-destination=stdout 'gallery/*.test.ts'
+>>>>>>> origin/main

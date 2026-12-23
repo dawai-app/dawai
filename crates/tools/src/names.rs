@@ -8,6 +8,7 @@ use crate::places::{Bars, plain};
 use song::{Id, Kind, Part, Record, Records};
 use std::cell::OnceCell;
 use std::collections::HashMap;
+use std::rc::Rc;
 use time::Ticks;
 
 #[cfg(test)]
@@ -20,23 +21,27 @@ const BY_BAR: [Kind; 3] = [Kind::Section, Kind::Tempo, Kind::Signature];
 /// timeline doesn't mean that one, and whatever is said about it says that nobody hears it.
 const CLIPS_LAUNCH: bool = false;
 
-/// These mean something of their own in one tool or another, so an agent can't call anything by them.
-const DAWAIS_WORDS: [&str; 14] = [
-    "song",
-    "main",
-    "in",
-    "out",
-    "set",
-    "macros",
-    "samples",
-    "players",
-    "waiting",
-    "log",
-    "section",
-    "tempo",
-    "signature",
-    "none",
+/// These mean something of their own in one tool or another, so an agent can't call anything by them that goes by its name
+/// alone. What's on a track is always written with its track, so there it's only [`ON_EVERY_TRACK`].
+const DAWAIS_WORDS: [(&str, &str); 14] = [
+    ("song", "the whole song"),
+    ("main", "the final mix"),
+    ("in", "where sound comes into a track"),
+    ("out", "where a track's sound leaves"),
+    ("set", "changing a setting"),
+    ("macros", "all the song's macros"),
+    ("samples", "all the song's samples"),
+    ("players", "all the song's players"),
+    ("waiting", "what's waiting to land"),
+    ("log", "the list of changes"),
+    ("section", "a section of the song"),
+    ("tempo", "the song's tempo"),
+    ("signature", "the song's time signature"),
+    ("none", "an empty setting"),
 ];
+
+/// Every track has nodes of its own that are called this, and `after` takes these for them.
+const ON_EVERY_TRACK: [&str; 2] = ["in", "out"];
 
 /// The words `at` takes besides names. Something in the song that's called one of these goes by its id.
 const WORDS: [&str; 5] = ["macros", "samples", "players", "waiting", "log"];
@@ -74,31 +79,48 @@ pub fn unheard_clip<'a>(record: impl Fn(Id) -> Option<&'a Record>, id: Id) -> Op
 /// By the track something is on, or nothing if it goes by its name alone, and the name in small letters.
 type ByName = HashMap<(Option<Id>, String), Vec<Id>>;
 
-/// Every name in a song, to look things up in. An edit reads the song again after each of its steps, so the names and the
-/// bars are only worked out once something asks for them.
+/// What takes long to work out about a song's names, once something asks for it. An edit hands it on from each of its steps to
+/// the next, for as long as they change none of it.
+#[derive(Clone, Default)]
+pub struct Known {
+    bars: Rc<OnceCell<Bars>>,
+    all: Rc<OnceCell<ByName>>,
+}
+
+/// Every name in a song, to look things up in.
 pub struct Names<'a> {
     pub records: &'a Records,
-    bars: OnceCell<Bars>,
-    all: OnceCell<ByName>,
+    known: Known,
 }
 
 /// From a name to the thing.
 impl<'a> Names<'a> {
     pub fn new(records: &'a Records) -> Names<'a> {
-        Names {
-            records,
-            bars: OnceCell::new(),
-            all: OnceCell::new(),
-        }
+        Names::knowing(records, &Known::default())
+    }
+
+    /// With what's known of the same song already, or of one that has the same names, tempos and signatures.
+    pub fn knowing(records: &'a Records, known: &Known) -> Names<'a> {
+        let known = known.clone();
+        Names { records, known }
+    }
+
+    /// Whether what's known is what working it out again gives.
+    #[cfg(test)]
+    pub fn are_right(&self) -> bool {
+        let new = Names::new(self.records);
+        let bars = self.known.bars.get();
+        let all = self.known.all.get();
+        bars.is_none_or(|bars| bars == new.bars()) && all.is_none_or(|all| all == new.all())
     }
 
     /// The timeline's.
     pub fn bars(&self) -> &Bars {
-        self.bars.get_or_init(|| Bars::of_song(self.records))
+        self.known.bars.get_or_init(|| Bars::of_song(self.records))
     }
 
     fn all(&self) -> &ByName {
-        self.all.get_or_init(|| {
+        self.known.all.get_or_init(|| {
             let mut all = ByName::new();
             let alone = [Kind::Track, Kind::Row, Kind::Sample, Kind::Player];
             for kind in alone.into_iter().chain([Kind::Node, Kind::Clip]) {
@@ -192,7 +214,9 @@ impl<'a> Names<'a> {
         let main = plain(name);
         let is_too = |id: &Id| {
             let kind = id.kind();
-            let counts = kind == Kind::Track || !is_before && kind != Kind::Song;
+            // What's on a track is never called by its name alone.
+            let alone = kind != Kind::Song && track_of(self.records, *id).is_none();
+            let counts = kind == Kind::Track || !is_before && alone;
             counts && *id != Id::MAIN && self.records.name(*id).is_some_and(|n| plain(n) == main)
         };
         let others: Vec<Id> = self
@@ -400,13 +424,21 @@ impl<'a> Names<'a> {
             let wrong = "A name can't have / . @ or | in it";
             return Err(Refusal::new(wrong, "Use letters, numbers and spaces"));
         }
-        if said.parse::<Id>().is_ok() && !DAWAIS_WORDS.contains(&said.as_str()) {
-            let wrong = format!("\"{name}\" looks like an id");
-            return Err(Refusal::new(wrong, "Use another name"));
+        // Something new that needs no name gets one.
+        let fix = match (is, on) {
+            (None, Some(_)) => "Use another name, or leave it out and dawai picks one",
+            _ => "Use another name",
+        };
+        let word = DAWAIS_WORDS.iter().find(|(word, _)| *word == said);
+        let is_fine = on.is_some() && !ON_EVERY_TRACK.contains(&said.as_str());
+        if let Some((_, means)) = word.filter(|_| !is_fine) {
+            let wrong = format!("\"{name}\" already means {means} in dawai");
+            return Err(Refusal::new(wrong, fix));
         }
-        if DAWAIS_WORDS.contains(&said.as_str()) {
-            let wrong = format!("\"{name}\" means something else in dawai");
-            return Err(Refusal::new(wrong, "Use another name"));
+        if word.is_none() && said.parse::<Id>().is_ok() {
+            let wrong =
+                format!("\"{name}\" looks like one of dawai's own ids, a letter and a number");
+            return Err(Refusal::new(wrong, fix));
         }
         let taken = self.called(on, name).iter().find(|id| Some(**id) != is);
         let Some(taken) = taken.copied() else {
@@ -425,11 +457,6 @@ impl<'a> Names<'a> {
         let wrong = match on {
             Some(track) => format!("{} already has {known}", shown_name(self.records, track)),
             None => format!("There's already {known}"),
-        };
-        // Something new that needs no name gets one.
-        let fix = match (is, on) {
-            (None, Some(_)) => "Use another name, or leave it out and dawai picks one",
-            _ => "Use another name",
         };
         Err(Refusal::new(wrong, fix))
     }
@@ -510,7 +537,10 @@ impl Names<'_> {
     fn name_of(&self, id: Id) -> Option<String> {
         let track = track_of(self.records, id).filter(|track| *track != id);
         // Only if it finds this and nothing else.
-        let own = self.records.name(id).filter(|name| can_be_said(name));
+        let own = self.records.name(id).filter(|name| match track {
+            Some(_) => can_be_said_on_a_track(name),
+            None => can_be_said(name),
+        });
         let own = own.filter(|name| self.the_one(self.called(track, name)) == Some(id));
         let at = || time_in(self.records, id, "at");
         match id.kind() {
@@ -589,9 +619,20 @@ fn could_be(name: &str, things: usize) -> String {
 
 /// Whether a name can be written before a `/`, a `.` or an `@` and mean what has it.
 fn can_be_said(name: &str) -> bool {
+    let word = plain(name);
+    let is_word = BY_BAR.iter().any(|kind| kind.info().name == word);
+    let is_word = is_word || WORDS.contains(&word.as_str());
+    !is_word && word.parse::<Id>().is_err() && has_no_marks(name)
+}
+
+/// The same for what comes after a track and a `/`. There a word is only a name.
+fn can_be_said_on_a_track(name: &str) -> bool {
+    let word = plain(name);
+    let is_word = DAWAIS_WORDS.iter().any(|(one, _)| *one == word);
+    (is_word || word.parse::<Id>().is_err()) && has_no_marks(name)
+}
+
+fn has_no_marks(name: &str) -> bool {
     let marks = name.contains(['/', '.', '@', '|']) || name.contains(char::is_control);
-    let name = plain(name);
-    let word = BY_BAR.iter().any(|kind| kind.info().name == name);
-    let word = word || WORDS.contains(&name.as_str());
-    !marks && !word && !name.is_empty() && name.parse::<Id>().is_err()
+    !marks && !plain(name).is_empty()
 }

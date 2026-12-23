@@ -33,7 +33,7 @@ Each part knows as little as possible about the others. The engine has never hea
 - **Adding** pushes it up or down, in musical amounts such as "+7 semitones". Any number of things can add at once.
 - Turning a knob is an edit that can be undone. If automation is moving that knob, the hand takes over without changing the automation, unless recording is on.
 
-**4. Macros are ordinary nodes.** So a macro can move a macro, which moves an LFO, which moves a filter, with no special code. Loops are refused, and the message says where the loop is.
+**4. Macros are ordinary nodes.** So a macro can move a macro, which moves an LFO, which moves a filter, with no special code. Loops are refused, unless they go through a Delay. The message says where the loop is.
 
 ```
 automation ──sets──▶ energy ──adds──▶ dirt ──adds──▶ filter cutoff

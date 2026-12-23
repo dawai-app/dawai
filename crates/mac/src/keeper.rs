@@ -74,6 +74,8 @@ pub struct Keeper<D: Devices> {
     /// What plays, while no device has it.
     home: Home,
     rest: Arc<Rest>,
+    /// A minute, unless a test says otherwise.
+    pub rests: Duration,
     /// It was closed because nothing played.
     resting: bool,
     open: Option<Open<D::Playing>>,
@@ -104,6 +106,7 @@ impl<D: Devices> Keeper<D> {
             counts,
             home: Arc::new(Mutex::new(Some(voice))),
             rest,
+            rests: RESTS,
             resting: false,
             open: None,
             refused: None,
@@ -127,7 +130,7 @@ impl<D: Devices> Keeper<D> {
             self.counts.heard_now();
         }
         self.resting &= self.rest.is_on();
-        if self.open.is_some() && self.rest.is_on() && self.counts.quiet() >= RESTS {
+        if self.open.is_some() && self.rest.is_on() && self.counts.quiet() >= self.rests {
             self.close();
             self.resting = true;
         }
