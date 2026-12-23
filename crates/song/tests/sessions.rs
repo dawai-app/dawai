@@ -2,8 +2,8 @@
 //! what undo should do.
 //!
 //! `SONG_SESSIONS=100000` for more of them, `SONG_SEED=123` to start from one that failed.
-use common::fits::{Plain, after, broken};
 use common::disk::Pretend;
+use common::fits::{Plain, after, broken};
 use song::random::{Dice, allowed, apply_seen_whole, edit_seen_whole, proposed, refused};
 use song::saving::testing::Steps;
 use song::*;

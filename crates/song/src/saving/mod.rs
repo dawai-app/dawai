@@ -279,7 +279,8 @@ impl Saver {
     pub fn state(&self) -> State {
         let mut state = self.shared.work().state.clone();
         if self.thread.as_ref().is_some_and(JoinHandle::is_finished) {
-            let why = "Saving has stopped, because of a mistake in dawai. Nothing more is being saved.";
+            let why =
+                "Saving has stopped, because of a mistake in dawai. Nothing more is being saved.";
             state.trouble = Some(why.into());
         }
         state
@@ -322,7 +323,8 @@ impl Saver {
         if let Some(thread) = self.thread.take()
             && thread.join().is_err()
         {
-            self.shared.failed(&io::Error::other("a mistake in dawai stopped it"));
+            self.shared
+                .failed(&io::Error::other("a mistake in dawai stopped it"));
         }
         self.shared.counts.go_without();
         self.shared.work().state.clone()

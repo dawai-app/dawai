@@ -129,7 +129,13 @@ fn read_song(reader: &Reader, nodes: Arc<Nodes>, all: &[u8]) -> Result<(Records,
         Err(NotRead::Newer) => return Err(NotRead::Newer.into()),
         Err(NotRead::Damaged(why)) => return Err(wrong(0, why)),
     };
-    let mut read = || Ok((start.number("last")?, start.number("records")?, start.is_done()?));
+    let mut read = || {
+        Ok((
+            start.number("last")?,
+            start.number("records")?,
+            start.is_done()?,
+        ))
+    };
     let (last, count, ()) = read().map_err(|why| wrong(0, why))?;
     let mut saved = vec![];
     for (n, line) in lines.filter(|(_, line)| !line.is_empty()) {
@@ -207,7 +213,9 @@ impl Written {
         let facts = self.changes().flat_map(|(_, change)| &change.facts);
         let ids = facts.map(Fact::id).chain(records.iter().map(|(id, _)| id));
         let after = self.after.as_ref().ok().copied();
-        let numbers = self.changes().map(|(after, change)| after.max(change.number));
+        let numbers = self
+            .changes()
+            .map(|(after, change)| after.max(change.number));
         Numbers {
             changes: numbers.chain(after).max().unwrap_or(0),
             ids: ids.map(Id::number).max().unwrap_or(0),
@@ -258,7 +266,11 @@ impl Written {
             after: before,
             // Losing only its first line loses nothing, but it has to have one.
             whole: !older && !newer && self.after.is_ok(),
-            lost: Lost::Some { older, newer, newest },
+            lost: Lost::Some {
+                older,
+                newer,
+                newest,
+            },
         }
     }
 }

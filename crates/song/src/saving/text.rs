@@ -122,7 +122,9 @@ fn read_said(said: Map<String, Json>) -> Result<Value, String> {
         ("number", json) => json.as_f64().map(Value::from),
         ("switch", json) => json.as_bool().map(Value::from),
         ("text", json) => json.as_str().map(Value::from),
-        ("id", json) => json.as_str().and_then(|id| Some(Value::Id(id.parse().ok()?))),
+        ("id", json) => json
+            .as_str()
+            .and_then(|id| Some(Value::Id(id.parse().ok()?))),
         _ => None,
     };
     value.ok_or_else(|| format!("{} isn't a value", Json::Object(said)))
@@ -194,13 +196,19 @@ impl Reader {
                         let field = self.setting(&name);
                         let field = field.ok_or_else(|| unknown(&format!("a setting {name:?}")))?;
                         let value = read_value(Usual::Plain, value);
-                        record.put(field, Some(value.map_err(|e| format!("{id}.{field}: {e}"))?));
+                        record.put(
+                            field,
+                            Some(value.map_err(|e| format!("{id}.{field}: {e}"))?),
+                        );
                     }
                 }
                 value => {
                     let field = self.field(id.kind(), &name)?;
                     let value = read_value(usual(id.kind(), field), value);
-                    record.put(field, Some(value.map_err(|e| format!("{id}.{field}: {e}"))?));
+                    record.put(
+                        field,
+                        Some(value.map_err(|e| format!("{id}.{field}: {e}"))?),
+                    );
                 }
             }
         }
@@ -211,17 +219,23 @@ impl Reader {
         let mut json = Line::new(json)?;
         if let Some(record) = json.0.remove("made") {
             json.is_done()?;
-            return self.record(record).map(|(id, record)| Fact::Made(id, record));
+            return self
+                .record(record)
+                .map(|(id, record)| Fact::Made(id, record));
         }
         if let Some(record) = json.0.remove("gone") {
             json.is_done()?;
-            return self.record(record).map(|(id, record)| Fact::Gone(id, record));
+            return self
+                .record(record)
+                .map(|(id, record)| Fact::Gone(id, record));
         }
         let id = json.id("set")?;
         let field = self.field(id.kind(), &json.text("field")?)?;
         let mut value = |name| {
             let value = json.0.remove(name);
-            value.map(|value| read_value(usual(id.kind(), field), value)).transpose()
+            value
+                .map(|value| read_value(usual(id.kind(), field), value))
+                .transpose()
         };
         let (was, now) = (value("was")?, value("now")?);
         json.is_done()?;
@@ -288,7 +302,11 @@ fn as_text(json: Json) -> Result<String, String> {
 /// One change, with the number of the one before it, so a missing piece is noticed.
 pub(super) fn put_change(out: &mut Vec<u8>, after: u64, change: &Change) {
     let by = &change.by;
-    put!(out, "{{\"edit\":{},\"after\":{after},\"who\":", change.number);
+    put!(
+        out,
+        "{{\"edit\":{},\"after\":{after},\"who\":",
+        change.number
+    );
     put_text(out, by.who.id());
     if let Some(player) = by.player {
         put!(out, ",\"player\":\"{player}\"");
@@ -415,4 +433,3 @@ impl Line {
 pub(super) fn read_record(reader: &Reader, line: &[u8]) -> Result<(Id, Record), String> {
     reader.record(serde_json::from_slice(line).map_err(|e| e.to_string())?)
 }
-

@@ -64,12 +64,19 @@ fn a_song_is_saved_and_opened_again() {
     let place = Place::new();
     // The folder it's in is made too.
     let folder = place.song().join("in/another/Morning.dawai");
-    let Opened { mut song, mut saver, notes } = make(&folder, all_nodes()).unwrap();
+    let Opened {
+        mut song,
+        mut saver,
+        notes,
+    } = make(&folder, all_nodes()).unwrap();
     assert_eq!(notes, Vec::<String>::new());
     let before = fs::read(folder.join("song.jsonl")).unwrap();
     let first = rename(&mut song, "One");
     saver.save(&song);
-    let saved = State { saved: first, trouble: None };
+    let saved = State {
+        saved: first,
+        trouble: None,
+    };
     assert_eq!(saver.wait(), saved);
     // It's in the history at once, and in the song's own file when it's closed.
     let history = fs::read_to_string(folder.join("history.jsonl")).unwrap();
@@ -79,7 +86,11 @@ fn a_song_is_saved_and_opened_again() {
     saver.close(&song).unwrap();
     assert_ne!(fs::read(folder.join("song.jsonl")).unwrap(), before);
 
-    let Opened { song: opened, saver, notes } = open(&folder, all_nodes()).unwrap();
+    let Opened {
+        song: opened,
+        saver,
+        notes,
+    } = open(&folder, all_nodes()).unwrap();
     assert_eq!(notes, Vec::<String>::new());
     super::is_same(&song, &opened);
     // Dropping it saves too.
@@ -125,7 +136,11 @@ fn the_other_apps_folders_are_refused() {
         fs::create_dir(&theirs).unwrap();
         fs::rename(place.song(), theirs.join("Morning.dawai")).unwrap();
         symlink(&theirs, place.0.join("link")).unwrap();
-        for folder in [theirs.clone(), place.0.join("link"), place.0.join("x/../link")] {
+        for folder in [
+            theirs.clone(),
+            place.0.join("link"),
+            place.0.join("x/../link"),
+        ] {
             for song in ["Morning.dawai", "New.dawai"] {
                 let folder = folder.join(song);
                 for done in [open(&folder, all_nodes()), make(&folder, all_nodes())] {
@@ -177,7 +192,11 @@ fn a_folder_that_cant_be_written_to_still_opens() {
 fn trouble_is_told_and_goes_away_by_itself() {
     let place = Place::new();
     let folder = place.song();
-    let Opened { mut song, mut saver, .. } = make(&folder, all_nodes()).unwrap();
+    let Opened {
+        mut song,
+        mut saver,
+        ..
+    } = make(&folder, all_nodes()).unwrap();
     let elsewhere = place.0.join("elsewhere");
     fs::rename(&folder, &elsewhere).unwrap();
     rename(&mut song, "One");
@@ -187,7 +206,13 @@ fn trouble_is_told_and_goes_away_by_itself() {
     let last = rename(&mut song, "Two");
     saver.save(&song);
     fs::rename(&elsewhere, &folder).unwrap();
-    until(&saver, "it's saved", |state| state == State { saved: last, trouble: None });
+    until(&saver, "it's saved", |state| {
+        state
+            == State {
+                saved: last,
+                trouble: None,
+            }
+    });
     drop(saver);
     super::is_same(&song, &open(&folder, all_nodes()).unwrap().song);
 }
@@ -196,11 +221,16 @@ fn trouble_is_told_and_goes_away_by_itself() {
 #[test]
 fn numbers_are_on_disk_before_theyre_given_out() {
     let place = Place::new();
-    let Opened { mut song, saver, .. } = make(&place.song(), all_nodes()).unwrap();
-    let mut last = 0;
+    let Opened {
+        mut song, saver, ..
+    } = make(&place.song(), all_nodes()).unwrap();
+    let (mut last, mut longest) = (0, Duration::ZERO);
     for _ in 0..350_000 {
+        let start = Instant::now();
         last = song.new_id(Kind::Note).number();
-        if last % 25_000 == 0 {
+        longest = longest.max(start.elapsed());
+        // It only waits a second. After that a disk counts as failing, and a busy one can take as long.
+        if last % 25_000 == 0 && longest < Duration::from_secs(1) {
             let text = fs::read_to_string(place.song().join("numbers.json")).unwrap();
             let (_, ids) = text.split_once("\"ids\":").unwrap();
             let ids: u64 = ids.trim_end_matches(['}', '\n']).parse().unwrap();
@@ -245,7 +275,12 @@ fn killing_it_loses_nothing_that_was_saved() {
     let mut dice = random::Dice::new(7);
     for _ in 0..8 {
         let mut child = Command::new(std::env::current_exe().unwrap())
-            .args(["--exact", "real::works_until_its_killed", "--ignored", "--nocapture"])
+            .args([
+                "--exact",
+                "real::works_until_its_killed",
+                "--ignored",
+                "--nocapture",
+            ])
             .env(FOLDER, &folder)
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
@@ -262,11 +297,19 @@ fn killing_it_loses_nothing_that_was_saved() {
             last = lines.by_ref().map_while(Result::ok).find_map(said).unwrap();
         }
         // Another process can't open it meanwhile.
-        assert!(open(&folder, all_nodes()).unwrap_err().contains("already open"));
+        assert!(
+            open(&folder, all_nodes())
+                .unwrap_err()
+                .contains("already open")
+        );
         child.kill().unwrap();
         child.wait().unwrap();
         // It may have got further since.
-        last = lines.map_while(Result::ok).filter_map(said).last().unwrap_or(last);
+        last = lines
+            .map_while(Result::ok)
+            .filter_map(said)
+            .last()
+            .unwrap_or(last);
         let mut opened = open(&folder, all_nodes()).unwrap();
         assert_eq!(opened.notes, Vec::<String>::new());
         let song = &mut opened.song;

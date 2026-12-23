@@ -19,7 +19,11 @@ fn main() {
     let folder = Path::new(&folder);
     let nodes = || Arc::new(Nodes::new(vec![]));
     let by = || By::new(&Who::new("p1"), 0, 1);
-    let Opened { mut song, mut saver, .. } = make(folder, nodes()).unwrap();
+    let Opened {
+        mut song,
+        mut saver,
+        ..
+    } = make(folder, nodes()).unwrap();
     let mut steps = vec![];
     let mut notes = vec![];
     for n in 0..30 {
@@ -65,7 +69,9 @@ fn main() {
     song.edit(vec![step], by()).unwrap();
     timed("hand over one change", || saver.save(&song));
     timed("get it on disk", || saver.wait());
-    timed("write the song, and close it", || saver.close(&song).unwrap());
+    timed("write the song, and close it", || {
+        saver.close(&song).unwrap()
+    });
     let opened = timed("open it", || open(folder, nodes()).unwrap());
     assert!(opened.song.records() == song.records());
     assert!(opened.song.since(0).eq(song.since(0)));

@@ -178,7 +178,8 @@ impl Song {
         }
         // One that can't be undone any more doesn't go on.
         let history = &song.history;
-        song.groups.retain(|_, group| history.has_all_of(group.first));
+        song.groups
+            .retain(|_, group| history.has_all_of(group.first));
         song
     }
 
@@ -330,12 +331,7 @@ impl Song {
         self.undo_all(&[number], None, by)
     }
 
-    fn undo_all(
-        &mut self,
-        targets: &[u64],
-        ends: Option<u64>,
-        by: By,
-    ) -> Result<u64, Refusal> {
+    fn undo_all(&mut self, targets: &[u64], ends: Option<u64>, by: By) -> Result<u64, Refusal> {
         self.check_by(&by)?;
         let mut undoes = vec![];
         let history = &self.history;

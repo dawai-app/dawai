@@ -372,7 +372,11 @@ fn a_full_disk_leaves_what_was_there() {
         steps.disk().room = Some(room);
         let done = steps.add(&song).and_then(|()| steps.write_song());
         // Whether it fit or not, the song opens.
-        let (found, ..) = open(Pretend { room: None, ..steps.disk().clone() }).unwrap();
+        let (found, ..) = open(Pretend {
+            room: None,
+            ..steps.disk().clone()
+        })
+        .unwrap();
         if steps.saved() > before {
             assert!(found.records() == song.records());
         } else {
@@ -562,16 +566,27 @@ fn a_whole_number_is_taken_where_only_a_number_fits() {
     let cable = song.new_id(Kind::Cable);
     let (curve, point) = (song.new_id(Kind::Curve), song.new_id(Kind::Point));
     let made = vec![
-        make(node, "in=main is=wobbler name=W on=yes set.speed=800.0 set.count=4"),
+        make(
+            node,
+            "in=main is=wobbler name=W on=yes set.speed=800.0 set.count=4",
+        ),
         make(hand, "in=main is=hand name=H on=yes"),
-        make(cable, &format!("from={hand} to={node} into=speed amount=7.0")),
+        make(
+            cable,
+            &format!("from={hand} to={node} into=speed amount=7.0"),
+        ),
         make(curve, &format!("node={node} setting=depth")),
         make(point, &format!("in={curve} at=0q value=50.0 then=hold")),
     ];
     song.edit(made, by("person")).unwrap();
     let mut disk = steps.close(&song).unwrap();
     let text = String::from_utf8(disk.file("song.jsonl").clone()).unwrap();
-    for number in ["\"speed\":800", "\"amount\":7", "\"value\":50", "\"bpm\":120"] {
+    for number in [
+        "\"speed\":800",
+        "\"amount\":7",
+        "\"value\":50",
+        "\"bpm\":120",
+    ] {
         let whole = text.replace(&format!("{number}.0"), number);
         assert_ne!(whole, text, "{number}");
         *disk.file("song.jsonl") = whole.into_bytes();
@@ -600,7 +615,8 @@ fn numbers_only_jump_after_a_crash() {
     let mut song = Song::new(all_nodes());
     let mut steps = Steps::make(Pretend::default(), &song).unwrap();
     let last = song.new_id(Kind::Note).number();
-    song.edit(vec![set("song", "name", "One")], by("person")).unwrap();
+    song.edit(vec![set("song", "name", "One")], by("person"))
+        .unwrap();
     steps.add(&song).unwrap();
     let crashed = steps.disk().clone();
     let (mut opened, ..) = open(steps.close(&song).unwrap()).unwrap();

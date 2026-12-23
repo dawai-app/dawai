@@ -114,7 +114,9 @@ impl<D: Disk> Writer<D> {
                 let did = self.now.records.apply(change.facts.clone());
                 did.map_err(|refusal| {
                     let number = change.number;
-                    io::Error::other(format!("change {number} doesn't fit what's saved: {refusal}"))
+                    io::Error::other(format!(
+                        "change {number} doesn't fit what's saved: {refusal}"
+                    ))
                 })?;
                 self.done = change.number;
             }
