@@ -44,6 +44,18 @@ impl<const V: usize> Node<V> for State<V> {
         let fall = self.rate.glide(falls / FALLS_IN);
         // Outside a Notes box, a new note rises from wherever the last one left it.
         self.rising = self.rising.or(io.started).and(held);
+        for v in (0..V).filter(|v| io.started.0[*v] && io.note.since[*v] > 0.0) {
+            // It begins partway through its note, so it starts where it would be by then.
+            let gone = (io.note.since[v] * 1000.0) as f32 - set.attack.end().0[v];
+            self.rising.0[v] &= gone < 0.0;
+            self.now.0[v] = if gone < 0.0 {
+                1.0 + gone / set.attack.end().0[v]
+            } else {
+                let rest = set.sustain.at(0).0[v] / 100.0;
+                let left = (-gone * FALLS_IN / set.decay.end().0[v]).exp();
+                (rest - BEYOND + (1.0 - rest + BEYOND) * left).max(rest)
+            };
+        }
         for i in 0..BLOCK {
             let rest = held.pick(set.sustain.at(i) / 100.0, 0.0);
             let falling = self.now + (rest - BEYOND - self.now) * fall;
@@ -107,4 +119,28 @@ fn a_note_let_go_while_it_rises_falls_from_there() {
     assert_near(heard[11_999], 0.25);
     assert!(heard[12_500] < 0.25);
     assert_eq!(heard[23_900], 0.0);
+}
+
+#[test]
+fn partway_through_a_note_it_is_where_it_would_be() {
+    let envelope = Try::node("envelope").note(60.0, 5.0);
+    let envelope = envelope.set("attack", 200.0).set("decay", 900.0);
+    let envelope = envelope.set("sustain", 30.0);
+    let whole = envelope.play(6.1).control;
+    // While it rises, at the top, while it falls and once it rests. A beat is 24,000 samples.
+    for beats in [0.1, 0.4, 0.6, 1.5, 3.0] {
+        let rest = envelope.partway(beats).play(6.0 - beats).control;
+        let from = (beats * 24_000.0) as usize;
+        for (i, x) in rest.iter().enumerate().step_by(7) {
+            // Rounding can put the block it's let go in one further on.
+            let within = if from + i < 120_000 { 1e-3 } else { 4e-3 };
+            if (from + i).abs_diff(120_000) > 32 {
+                let wants = whole[from + i];
+                assert!(
+                    (x - wants).abs() < within,
+                    "{beats} beats in, at {i}: {x}, not {wants}"
+                );
+            }
+        }
+    }
 }
