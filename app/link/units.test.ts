@@ -13,7 +13,7 @@ test("each value reads as it does in the core, and its knob points the same way"
   assert.equal(all.length, 12, "every unit but a recording and words, which have no number");
   for (const { values, ...s } of all) for (const v of values) {
     assert.equal(written(s, v.value), v.written, `${s.unit} ${v.value}`);
-    assert.ok(Math.abs(place(s, v.value) - v.place) < 1e-5, `${s.unit} ${v.value} is at ${place(s, v.value)}, not ${v.place}`);
+    assert.ok(Math.abs(place(s, v.value) - v.place) < 2e-5, `${s.unit} ${v.value} is at ${place(s, v.value)}, not ${v.place}`);
   }
 });
 

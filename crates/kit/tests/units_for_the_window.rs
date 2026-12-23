@@ -107,9 +107,10 @@ fn examples() -> String {
         for (k, value) in values.iter().enumerate() {
             let (written, place) = (setting.written(*value), setting.place(*value));
             let end = if k + 1 < values.len() { "," } else { "" };
+            // The last digits of a logarithm can differ between two computers.
             writeln!(
                 all,
-                "    {{\"value\": {value}, \"written\": {written:?}, \"place\": {place}}}{end}"
+                "    {{\"value\": {value}, \"written\": {written:?}, \"place\": {place:.5}}}{end}"
             )
             .unwrap();
         }
