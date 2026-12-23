@@ -79,7 +79,7 @@ Turn a few things at once, on the next line of every four bars:
 
 ## A new sound
 
-Sounds are built from nodes, the way a modular synth is. `find` with no names lists them all, and with a name it gives that node's settings. Look a node up before you use it for the first time.
+Sounds are built from nodes, the way a modular synth is. `find` with `{"for": []}` lists them all, and with `{"for": ["kick", "notes"]}` it gives the settings of those two. Look a node up before you use it for the first time.
 
 Add the track, something that makes sound, and its notes in one edit. A new track that nothing sounds on is refused.
 
@@ -169,7 +169,7 @@ Rules of thumb, for when you have nothing better to go on. What the person wants
 | darker, warmer, further away | a lower cutoff, or lower notes |
 | brighter, closer | a higher cutoff |
 | deep, subby | low notes, or a low `tune` on a drum, and little above them: a lower cutoff |
-| a long release, a long tail | a longer `release` on the Notes box. For a drum, a longer ring on the drum itself, with `until` at `The end` |
+| a long release, a long tail | for a drum, a longer ring on the drum itself, with `until` at `The end`: the box's `release` doesn't make it longer then. For anything else, a longer `release` on the Notes box |
 | tighter | shorter notes, a shorter `release`, or a drum that rings less |
 | softer, dreamier | longer notes, a longer `attack` and `release`, lower velocities |
 | too busy | fewer notes, before you turn anything down |
