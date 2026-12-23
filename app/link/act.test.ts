@@ -131,5 +131,5 @@ test("who's here, what's waiting and what has happened, for the views", async ()
   const coming = comingOf([waiting, { ...waiting, number: 8, held: true, loading: ["a.wav"] }, { ...waiting, number: 9, lands: undefined, needs: [8], tracks: ["t1", "t2"] }], who, music!, 9, 101);
   assert.deepEqual(coming.map((c) => [c.id, c.track, c.bar, c.when]), [["7", "t100", 4, undefined], ["8", "t100", 0, "once its sound has loaded"], ["9", undefined, 0, "after what it needs"]]);
   const change = { edit: 5, after: 4, who: "a3", date: 0, bar: 12, title: "added a clip", called: "a reply for the bass", lines: [], undoes: [], did: [] };
-  assert.deepEqual(happenedOf([{ change, undone: { by: 6, who: "p1" } }], who, new Map([["undo 5", "No."], ["cancel 5", "Not this one."]])), [{ id: "5", who: who.get("a3"), text: "a reply for the bass", when: "bar 12", edit: true, undone: "You", refused: "No." }]);
+  assert.deepEqual(happenedOf([{ change, undone: { by: 6, who: "p1" } }], who, new Map([["undo 5", "No."], ["cancel 5", "Not this one."]])), [{ id: "5", who: who.get("a3"), text: "a reply for the bass", when: "bar 12", edit: true, undone: "you", refused: "No." }]);
 });

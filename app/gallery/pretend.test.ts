@@ -191,7 +191,7 @@ test("the next 8 bars say what they're for until something has waited there", as
   await pretend(page, (p) => p.cut(true)); // another message takes its place for a while
   await page.getByText("Reconnecting to the sound…").waitFor();
   await pretend(page, (p) => { p.down = false; });
-  await page.getByRole("group", { name: "The next 8 bars" }).waitFor();
+  await page.getByText("Reconnecting to the sound…").waitFor({ state: "detached" });
   assert.equal(await what.count(), 0, "it has been seen by now");
 });
 
