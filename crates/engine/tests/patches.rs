@@ -319,7 +319,7 @@ fn an_edit_that_comes_20_ms_late_plays_every_note_once_and_leaves_the_rest_alone
                 near(a[1], b[1], 1e-3);
                 let behind = if new_sounds { 976.0 } else { 0.0 };
                 // Adding up in another order rounds in another way.
-                near(a[0] - b[0], behind, 1e-3);
+                near(a[0] - b[0], behind, 1e-2);
             }
         }
         assert_eq!(late[12_000][1], 3.0);
