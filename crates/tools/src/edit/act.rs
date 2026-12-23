@@ -5,9 +5,10 @@ use super::values::{self, Fields};
 use crate::Refusal;
 use crate::about::{counted, few, info, time_in};
 use crate::look::values::Reading;
-use crate::names::{Of, Thing};
+use crate::names::{Of, Thing, unheard_clip};
 use crate::places::{Bars, Note};
 use song::{Id, Kind, Step, Value, Why};
+use std::collections::HashSet;
 use time::Ticks;
 
 pub enum Act {
@@ -114,13 +115,27 @@ impl Act {
         (act, steps)
     }
 
-    /// What it did, in the song as it is after the whole edit.
-    pub fn lines(&self, reading: &Reading) -> Vec<String> {
+    /// What it did, in the song as it is after the whole edit. `told` are the clips that were already said not to be heard.
+    pub fn lines(&self, reading: &Reading, told: &mut HashSet<Id>) -> Vec<String> {
         let song = reading.song;
+        let mut silent = |id: Id| match unheard_clip(|id| song.get(id), id) {
+            Some(clip) if told.insert(clip) => {
+                let place = reading.names.clip_place(clip);
+                format!(". It's {place}, so it isn't heard until clips can be launched")
+            }
+            _ => String::new(),
+        };
         match self {
             Act::Set(changes) => {
                 let still = changes.iter().filter(|c| song.get(c.thing.id).is_some());
-                still.map(|change| set_line(reading, change)).collect()
+                let mut line = |change: &Change| {
+                    let line = set_line(reading, change);
+                    match change.same {
+                        true => line,
+                        false => line + &silent(change.thing.id),
+                    }
+                };
+                still.map(&mut line).collect()
             }
             Act::Notes { clip, .. } if song.get(*clip).is_none() => vec![],
             Act::Notes { clip, diff } => {
@@ -129,7 +144,11 @@ impl Act {
                     true => format!("{name} had just those notes already"),
                     false => format!("{name}: {}", diff.written()),
                 };
-                vec![format!("{says}{}", never_heard(reading, *clip))]
+                let mut line = says + &never_heard(reading, *clip);
+                if !diff.is_nothing() {
+                    line.push_str(&silent(*clip));
+                }
+                vec![line]
             }
             Act::Add(clip) => {
                 let there = clip.id.filter(|id| song.get(*id).is_some());

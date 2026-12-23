@@ -15,6 +15,10 @@ mod tests;
 /// These go by the bar they start at, such as `section@33`.
 const BY_BAR: [Kind; 3] = [Kind::Section, Kind::Tempo, Kind::Signature];
 
+/// Whether a clip in the grid can be launched, and so heard. Until it can (`cue`), a name it shares with clips on the
+/// timeline doesn't mean that one, and whatever is said about it says that nobody hears it.
+const CLIPS_LAUNCH: bool = false;
+
 /// These mean something of their own in one tool or another, so an agent can't call anything by them.
 const DAWAIS_WORDS: [&str; 14] = [
     "song",
@@ -51,6 +55,16 @@ pub enum Of {
     List(&'static str),
     /// `top` and `bottom` together.
     Signature,
+}
+
+/// The clip in the grid that this is, or belongs to, while those can't be heard. `record` is what there is of each.
+pub fn unheard_clip<'a>(record: impl Fn(Id) -> Option<&'a Record>, id: Id) -> Option<Id> {
+    let mut at = id;
+    while at.kind() != Kind::Clip {
+        at = record(at)?.owner()?;
+    }
+    let in_grid = record(at)?.get("row").is_some();
+    Some(at).filter(|_| in_grid && !CLIPS_LAUNCH)
 }
 
 /// Every name in a song, to look things up in. Made once for a call.
@@ -167,7 +181,13 @@ impl<'a> Names<'a> {
             None => id.kind().info().name,
         };
         let place = match id.kind() {
-            Kind::Clip => format!(" {}", self.clip_place(id)),
+            Kind::Clip => {
+                let place = self.clip_place(id);
+                match unheard_clip(|id| self.records.get(id), id) {
+                    Some(_) => format!(" {place}, not heard until clips can be launched"),
+                    None => format!(" {place}"),
+                }
+            }
             Kind::Node => match self.records.get(id).and_then(Record::owner) {
                 Some(of) if of.kind() == Kind::Node => {
                     format!(" in {}", shown_name(self.records, of))

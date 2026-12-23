@@ -2,7 +2,7 @@ use super::*;
 use crate::test_song::{Small, by, quarters, small, who};
 use crate::{Dawai, Playback, Seen, Someone};
 use serde_json::{Map, json};
-use song::{Id, Kind, Step};
+use song::{By, Id, Kind, Step};
 use stage::{Ask, Asked, Stage};
 
 /// A paused song. Robin made it, `me` is an agent that has looked, and Fern is another.
@@ -272,4 +272,103 @@ fn more_than_can_be_listed_says_so() {
         let ends = "\n  and 2 more\nThat's more than can be listed here. To change how it is now, use `edit`.";
         assert!(said.ends_with(ends), "{said}");
     }
+}
+
+impl Pretend {
+    /// A clip of the agent's own, and the change that made it.
+    fn clip(&mut self) -> (Id, u64) {
+        let bass = self.song.bass;
+        let clip = self.new_id(Kind::Clip);
+        let fields = [
+            ("in", bass.into()),
+            ("name", "Breath".into()),
+            ("at", quarters(64.0)),
+            ("for", quarters(16.0)),
+            ("loop", quarters(16.0)),
+            ("from", quarters(0.0)),
+        ];
+        let made = self.song.made.edit(vec![Step::make(clip, fields)], "me");
+        (clip, made.number)
+    }
+
+    fn notes(&mut self, clip: Id, at: &[i32], name: &str) -> (Vec<Id>, u64) {
+        let ids: Vec<Id> = at.iter().map(|_| self.new_id(Kind::Note)).collect();
+        let make = |(id, at): (&Id, &i32)| {
+            let fields = [
+                ("in", clip.into()),
+                ("at", quarters((*at).into())),
+                ("pitch", 40i64.into()),
+                ("len", quarters(0.5)),
+                ("vel", 96i64.into()),
+            ];
+            Step::make(*id, fields)
+        };
+        let steps = ids.iter().zip(at).map(make).collect();
+        let made = self.song.made.edit(steps, name);
+        (ids, made.number)
+    }
+}
+
+#[test]
+fn with_several_in_the_way_it_says_which_goes_first_and_each_change_once() {
+    let mut song = Pretend::new();
+    let (clip, mine) = song.clip();
+    let (_, two) = song.notes(clip, &[0, 1], "me");
+    let (_, last) = song.notes(clip, &[2], "me");
+    let said = song.undoes(json!({"change": mine}));
+    // Two notes, and one line.
+    assert_eq!(said.matches(&format!("\n  #{two} ")).count(), 1, "{said}");
+    let ends = format!("\nUndo #{last} first: {{\"change\": {last}}}.");
+    assert!(said.ends_with(&ends), "{said}");
+    // It works, in that order.
+    for number in [last, two, mine] {
+        let said = song.undoes(json!({"change": number}));
+        assert!(said.contains(&format!("\nundid #{number}: ")), "{said}");
+    }
+    assert!(song.song.made.song().records().get(clip).is_none());
+
+    // One of somebody else's is enough for another way.
+    let (clip, mine) = song.clip();
+    song.notes(clip, &[0], "Robin");
+    song.notes(clip, &[1], "me");
+    let said = song.undoes(json!({"change": mine}));
+    let ends = "\nNot all of that is yours to undo. To change how it is now, use `edit`.";
+    assert!(said.ends_with(ends), "{said}");
+}
+
+/// What somebody calls their change doesn't say what's in the way.
+#[test]
+fn a_refusal_says_in_dawais_words_what_was_changed_since() {
+    let mut song = Pretend::new();
+    song.cutoff(900.0, "me");
+    let step = Step::set(song.song.filter, "set.cutoff", 1200.0);
+    let theirs = By {
+        title: Some("a bit warmer".into()),
+        ..by("Fern")
+    };
+    let edit = song.song.made.stage.edit(vec![step], Ask::agent(theirs));
+    let number = edit.unwrap().unwrap().number;
+    let said = song.undoes(json!({}));
+    assert!(
+        said.contains(&format!("\n  #{number} Fern: changed ")) && !said.contains("warmer"),
+        "{said}"
+    );
+}
+
+#[test]
+fn only_what_a_refusal_names_counts_as_seen() {
+    let mut song = Pretend::new();
+    let (clip, mine) = song.clip();
+    let (notes, named) = song.notes(clip, &[0], "Robin");
+    let later = song.song.made.set(notes[0], "vel", 50i64, "Fern");
+    let said = song.undoes(json!({"change": mine}));
+    assert!(said.contains(&format!("\n  #{named} Robin: ")), "{said}");
+    let unseen = |song: &Pretend, field| {
+        let seen = song.seen.as_ref().unwrap();
+        let change = seen.unseen(song.song.made.song(), &who("me"), notes[0], field);
+        change.map(|change| change.number)
+    };
+    let names_later = said.contains(&format!("\n  #{later} "));
+    assert_eq!(unseen(&song, "vel").is_none(), names_later, "{said}");
+    assert_eq!(unseen(&song, "pitch"), None);
 }

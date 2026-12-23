@@ -604,3 +604,29 @@ fn a_refusal_quotes_only_some_of_something_long() {
         assert!(end.is_none_or(|end| no.contains(end)), "{no}");
     }
 }
+
+#[test]
+fn a_clip_in_the_grid_can_be_changed_and_says_once_that_nobody_hears_it() {
+    let mut desk = desk();
+    let said = desk.does(json!([
+        {"notes": "bass/idea", "also": "1|2 C2 .5"},
+        {"set": {"bass/idea.loop": "2 bars", "bass.level": -3}},
+    ]));
+    let silent = ". It's in Row 1, so it isn't heard until clips can be launched";
+    assert_eq!(said.matches(silent).count(), 1, "{said}");
+    let first = said.lines().next().unwrap();
+    assert!(
+        first.starts_with("Bass/Idea: ") && first.ends_with(silent),
+        "{said}"
+    );
+    let said = desk.does(json!([{"set": {"bass/idea.loop": "1 bar"}}]));
+    assert!(said.ends_with(silent), "{said}");
+    // Nothing is new, or it's on the timeline.
+    for steps in [
+        json!([{"set": {"bass/idea.loop": "1 bar"}}]),
+        json!([{"notes": "bass/answer", "also": "1|2 C2 .5"}]),
+    ] {
+        let said = desk.does(steps);
+        assert!(!said.contains("launched"), "{said}");
+    }
+}

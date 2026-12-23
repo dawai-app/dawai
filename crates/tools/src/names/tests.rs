@@ -133,14 +133,29 @@ fn clips_with_one_name() {
     );
     let names = Names::new(made.song().records());
     assert_eq!(names.name(later), "Bass@9");
-    // Once one is in the grid, that's the one.
+    // One in the grid too. Nobody can hear it yet, so the name doesn't mean that one.
     made.edit(vec![Step::Remove(song.idea)], "Robin");
     let grid = made.grid_clip(song.bass, "Hook", song.row);
     made.set(grid, "name", "Answer", "Robin");
-    assert_eq!(found(made, "bass/answer"), grid);
+    let no = refused(made, "bass/answer");
+    assert!(no.contains("could be 3 things"), "{no}");
+    for says in [
+        format!("the clip Answer ({}) at 1|1", song.answer),
+        format!("the clip Answer ({later}) at 9|1"),
+        format!("the clip Answer ({grid}) in Row 1, not heard until clips can be launched"),
+    ] {
+        assert!(no.contains(&says), "{no}");
+    }
     let names = Names::new(made.song().records());
-    assert_eq!(names.name(grid), "Bass/Answer");
+    assert_eq!(names.name(grid), grid.to_string());
     assert_eq!(names.name(song.answer), "Bass@1");
+    for clip in [song.answer, later, grid] {
+        assert_eq!(found(made, &names.name(clip)), clip);
+    }
+    // Once clips can be launched, it's the one in the grid.
+    let all = [song.answer, later, grid];
+    assert_eq!(names.the_one_if(&all, true), Some(grid));
+    assert_eq!(names.the_one_if(&all[..2], true), None);
 }
 
 #[test]

@@ -11,6 +11,7 @@ use crate::{Call, Refusal, heard};
 use serde_json::Value as Json;
 use song::{Id, Records, Step};
 use stage::Refused;
+use std::collections::HashSet;
 
 mod act;
 mod notes;
@@ -101,7 +102,8 @@ fn work(call: &mut Call) -> Result<String, Refusal> {
         None => "It was all like that already, so nothing was changed.".into(),
     };
     let lines = with_reading(call, None, |reading| {
-        let lines = acts.iter().flat_map(|act| act.lines(reading));
+        let mut told = HashSet::new();
+        let lines = acts.iter().flat_map(|act| act.lines(reading, &mut told));
         lines.collect::<Vec<String>>()
     });
     Ok(plain_spaces(&short(first, &lines)))

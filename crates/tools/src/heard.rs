@@ -1,6 +1,7 @@
 //! When a change is heard, for every tool that makes one: what an agent asks for, and the first line it reads back.
+use crate::names::unheard_clip;
 use crate::{Call, Dawai, Refusal};
-use song::By;
+use song::{By, Fact, Id, Record, Records};
 use stage::{Ask, Asked, When};
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -28,7 +29,28 @@ fn line(dawai: &dyn Dawai, asked: &Asked, while_playing: bool) -> String {
     if while_playing {
         return landing(dawai, asked);
     }
+    let song = dawai.stage().song();
+    let facts = song.change(number).map(|change| change.facts.as_slice());
+    if is_unheard(song.records(), facts.unwrap_or_default()) {
+        return format!("#{number} is in the song.");
+    }
     format!("#{number} is in the song. It's heard the next time Play is pressed.")
+}
+
+/// Whether all of it is in clips that nobody can hear, so that the next Play makes no difference.
+fn is_unheard(records: &Records, facts: &[Fact]) -> bool {
+    let gone = |id: Id| -> Option<&Record> {
+        facts.iter().find_map(|fact| match fact {
+            Fact::Gone(gone, record) if *gone == id => Some(record),
+            _ => None,
+        })
+    };
+    let record = |id: Id| records.get(id).or_else(|| gone(id));
+    // One that was put there from the timeline isn't heard where it was.
+    let moved = |fact: &Fact| matches!(fact, Fact::Set { field, .. } if field.to_string() == "row");
+    let mut facts = facts.iter().peekable();
+    facts.peek().is_some()
+        && facts.all(|fact| !moved(fact) && unheard_clip(record, fact.id()).is_some())
 }
 
 fn landing(dawai: &dyn Dawai, asked: &Asked) -> String {

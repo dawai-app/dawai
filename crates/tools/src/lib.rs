@@ -25,6 +25,8 @@ mod refusal;
 mod seen;
 #[cfg(test)]
 mod test_song;
+#[cfg(test)]
+mod tries;
 mod undo;
 mod words;
 
