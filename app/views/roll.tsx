@@ -18,8 +18,8 @@ const black = (pitch: number) => [1, 3, 6, 8, 10].includes(pitch % 12);
 
 /** The clip's notes, repeated from `from` until `until`. The rows scroll in a box of their own. What's drawn stays put in it
  *  and is drawn from where it's scrolled to, so the notes and what's beside them are always at the same place.
- *  `opened`: how many pixels high an open track was made, for how many rows. There, a place without a clip has only the keys. */
-export function Roll({ track, grid, kept, openTrack, inSong, inClip, opened: given }: { track: Track; grid: Grid; kept: Kept; openTrack: boolean; opened?: { high: number; most: number } } & Pick<TabPart, "inSong" | "inClip">) {
+ *  `sized`: how many pixels high an open track was made, for how many rows. There, a place without a clip has only the keys. */
+export function Roll({ track, grid, kept, openTrack, inSong, inClip, sized: given }: { track: Track; grid: Grid; kept: Kept; openTrack: boolean; sized?: { high: number; most: number } } & Pick<TabPart, "inSong" | "inClip">) {
   const { line, at } = inClip ?? inSong, { clip, id, from = 0, until = 0, into = 0, heard: sounds } = inClip ?? {}, every = clip?.beats ?? 1, own = clip?.notes ?? NONE;
   const rows = useMemo(() => rowsOf(track.rows, own), [track.rows, own]), { names, low, high } = rows, count = many(rows);
   const most = useMemo(() => (given ? Math.max(given.most, mostRows(track)) : count), [given, track.rows, track.clips, track.placed, count]); // so a drum is as high in every clip, and no higher once there are fewer

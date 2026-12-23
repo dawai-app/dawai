@@ -19,9 +19,9 @@ export default tab({
 /** As high as the track's largest clip needs, and it stays so until the track is closed: whatever clip is in sight, and
  *  whatever anyone changes, the page below doesn't move. Only a first sound that plays notes makes it higher. */
 function InOpenTrack(p: TabPart) {
-  const { track } = p, [opened, stay] = useState<{ high: number; most: number }>();
-  if (!opened && !track.noNotes) { const most = mostRows(track); stay({ high: openHigh(rowsOf(track.rows, []), most), most }); }
-  return track.noNotes ? <div className="lane" style={{ height: opened?.high }}><p className="none inside">{NOTHING}</p></div> : <Roll {...p} opened={opened} />;
+  const { track } = p, [sized, stay] = useState<{ high: number; most: number }>();
+  if (!sized && !track.noNotes) { const most = mostRows(track); stay({ high: openHigh(rowsOf(track.rows, []), most), most }); }
+  return track.noNotes ? <div className="lane" style={{ height: sized?.high }}><p className="none inside">{NOTHING}</p></div> : <Roll {...p} sized={sized} />;
 }
 
 const NOTHING = "This track has nothing that plays notes.";

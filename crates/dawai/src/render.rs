@@ -4,7 +4,7 @@
 //! [`OpenSong`](crate::OpenSong) hands over a [`Render`], and that's quick, because it's only a copy of what's written. All
 //! the work is done elsewhere, usually by [`Renders`], so whoever has the song can go on answering.
 use crate::{Off, RATE};
-use ends::Ends;
+use ends::{Ends, HeldBack};
 use engine::{Note, Ready, Start};
 use song::{Id, Kind, Part, Records, Step, Value};
 use sound_files::NewWav;
@@ -98,7 +98,7 @@ impl Render {
                 (
                     Ticks(0),
                     Ticks(0),
-                    Ends::once_quiet(clips, SONG_RINGS),
+                    Ends::once_echoes_are_over(clips, SONG_RINGS),
                     vec![],
                     &[][..],
                 )
@@ -158,11 +158,14 @@ impl Render {
         })
     }
 
-    /// Plays all of it and hands over the final mix in pieces.
+    /// Plays all of it and hands over the final mix in pieces. A song is played on for a while after it ends, in case a slow echo
+    /// comes, and that part is only handed over if one does.
     pub fn run(self, mut take: impl FnMut(&[[f32; 2]])) -> Result<Rendered, String> {
         let mut rendering = self.begin()?;
-        while let Some(pieces) = rendering.next() {
-            pieces.first().into_iter().for_each(|mix| take(mix));
+        let mut held = HeldBack::default();
+        while let Some([mix, ..]) = rendering.next() {
+            let mix = mix.clone();
+            held.add(&mix, rendering.past_the_end(), &mut take);
         }
         Ok(rendering.finish())
     }
@@ -189,7 +192,7 @@ impl Rendering {
     /// moment of what's [`still_sounding`](Rendered::still_sounding): whoever measures a piece cut out of a song does that.
     #[allow(clippy::should_implement_trait)] // what it gives is lent
     pub fn next(&mut self) -> Option<&[Vec<[f32; 2]>]> {
-        let left = self.ends.at() - self.done;
+        let left = self.ends.plays_to() - self.done;
         if left == 0 {
             return None;
         }
@@ -199,9 +202,14 @@ impl Rendering {
         Some(pieces)
     }
 
+    /// How many of the samples it has given come after the end, as far as is known now. With bars and a note there are none.
+    fn past_the_end(&self) -> usize {
+        self.done.saturating_sub(self.ends.at())
+    }
+
     /// How many samples it has given, and how many there are. That can become more while the whole song rings out.
     pub fn how_far(&self) -> (usize, usize) {
-        (self.done, self.ends.at())
+        (self.done, self.ends.plays_to())
     }
 
     /// Whether something was still heard within the last 2 seconds, and it's stopped all the same.
@@ -230,7 +238,7 @@ impl Rendering {
     pub fn finish(mut self) -> Rendered {
         Rendered {
             off: self.off().to_vec(),
-            samples: self.done,
+            samples: self.done - self.past_the_end(),
             still_sounding: self.still_sounding(),
         }
     }
