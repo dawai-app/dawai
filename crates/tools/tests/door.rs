@@ -6,6 +6,7 @@ use stage::Stage;
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
+use std::thread;
 use std::time::{Duration, Instant};
 use time::Ticks;
 use tools::{Agents, Dawai, Door, Job, Key, Playback, Someone};
@@ -272,13 +273,18 @@ fn too_many_connections_are_refused_until_there_is_room() {
 
 /// It has 5 seconds for the head of a request, and 10 for the message.
 #[test]
-#[ignore = "it waits 15 seconds: checks/full/tests-in-full"]
+#[ignore = "it waits 10 seconds: checks/full/tests-in-full"]
 fn half_a_request_is_given_up_on_in_full() {
     let there = open();
     let head = format!("{LINE} HTTP/1.1\r\n{HOST}Content-Length: 9\r\n\r\nhalf");
-    for (half, seconds) in [("POST /mcp/", 5), (head.as_str(), 10)] {
+    let gives_up = |half: &str, seconds| {
         let since = Instant::now();
         assert_eq!(there.sends(half).0, 408);
         assert!(since.elapsed() >= Duration::from_secs(seconds));
-    }
+    };
+    // Side by side, because the full check waits for it.
+    thread::scope(|both| {
+        both.spawn(|| gives_up("POST /mcp/", 5));
+        both.spawn(|| gives_up(&head, 10));
+    });
 }
