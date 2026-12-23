@@ -95,6 +95,13 @@ A change is a list of small facts: this field was X and is now Y, this record wa
 
 **Larger actions are built from these in `song`,** so the window and agents share them: put a node between two others, take one out and join the ends, swap one and keep what still fits, put a clip here and trim what's in the way, replace a stretch of notes or of a curve, copy things with everything in them, move a drum row to another note with its hits in every clip, swap a track's instrument and keep its effects.
 
+**An edit that uses them is put together in a draft:** plain steps and actions, done in turn, each on the song as the ones before left it. What comes out is one list of plain steps, so it's one change and one undo, and landing and saving know nothing of actions. Whether the song is valid is looked at once, at the end, so on the way a draft may be what no song can be. It's put back when it's done or given up, and nothing has changed until the steps are carried out. Ids it gave out are used up.
+
+- **`song` only knows ids.** Names for new things come from whoever asks. `song` finds a free one: the name itself, or with the next free number among everything on that track.
+- **What the edit did comes back as data,** the song before all of it against the song after: what's new and what's gone, which box was put round which node, new tracks that nothing comes out of, nodes whose sound goes nowhere, tracks that go nowhere now, nodes that lost their trigger, and controls that move nothing now.
+- **There so far:** add a track, send a track to another, add a node, and take one out and join its ends. [tools.md](tools.md#how-nodes-are-joined) says where a new node goes. Taking one out joins whatever came into it to wherever it went, and never makes a cable that's there already.
+- A new track gets the first colour no other track has. When there's no number left between two tracks for another one, they all get new ones in the same change.
+
 **Replacing a stretch of a curve changes nothing outside it.** A curve keeps its first and last values for ever, so a point goes in one tick before the stretch and one at its end, with the value that was there. A line that's cut follows the unit's scale. That's so even if there was no curve before.
 
 - The point before the stretch is a `hold`, so the value stays there until the first new point. At the very start there's no tick before, so no point goes in.

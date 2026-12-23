@@ -466,6 +466,7 @@ fn starting_to_use_a_recording_that_is_not_loaded_waits() {
 
 #[test]
 fn a_persons_edit_that_waits_lands_as_soon_as_another_makes_room() {
+    // As session 16220 once found: a later edit that changes the same thing again wasn't tried.
     let mut t = tried();
     t.stage.play_to(3 * SAMPLES + 100);
     let moves = |id, at| Step::set(id, "at", time(at));
@@ -487,6 +488,32 @@ fn a_persons_edit_that_waits_lands_as_soon_as_another_makes_room() {
     let again = vec![moves(t.notes[1], 2_880)];
     let again = t.stage.edit(again, agent(When::FourBars)).unwrap().unwrap();
     assert_eq!(again.landed.unwrap().edits, [held.number, again.number]);
+}
+
+/// As session 8287 once found. An edit that only changes something else about a recording was taken for one that brings it in,
+/// and left out with that. So a person waited for nothing.
+#[test]
+fn an_edit_about_a_recording_is_not_taken_for_what_brings_it_in() {
+    let mut t = tried();
+    let (kick, make) = sample(&mut t, "kick.wav");
+    t.stage.loaded(&["kick.wav"]);
+    t.stage.edit(vec![make], person()).unwrap().unwrap();
+    t.stage.play_to(3 * SAMPLES + 100);
+    // One gives it another file, which isn't loaded.
+    let swaps = vec![Step::set(kick, "file", "other.wav")];
+    let swaps = t.stage.edit(swaps, agent(When::Bar)).unwrap().unwrap();
+    // Another only says what its note is, and clears a place.
+    let moves = |id, at| Step::set(id, "at", time(at));
+    let clears = vec![Step::set(kick, "root", 60.0), moves(t.notes[1], 1_920)];
+    let clears = t.stage.edit(clears, agent(When::FourBars));
+    let clears = clears.unwrap().unwrap();
+    let mine = vec![moves(t.notes[0], 960)];
+    let mine = t.stage.edit(mine, person()).unwrap().unwrap();
+    assert_eq!(mine.landed.unwrap().edits, [clears.number, mine.number]);
+    // The other file is still waited for, by nobody else.
+    let waiting = t.stage.waiting();
+    let numbers: Vec<_> = waiting.iter().map(|one| one.number).collect();
+    assert_eq!(numbers, [swaps.number]);
 }
 
 #[test]
@@ -586,7 +613,7 @@ fn a_recording_a_new_thing_no_longer_uses_when_it_lands_is_not_waited_for() {
 
 #[test]
 fn a_person_waits_for_no_recording_that_a_later_edit_takes_away_again() {
-    // As in session 4197, which `sessions.rs` keeps as well.
+    // As in session 4197.
     let mut t = tried();
     t.stage.play_to(100);
     let (kick, make) = sample(&mut t, "kick.wav");

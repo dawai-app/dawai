@@ -1,6 +1,6 @@
 use super::*;
 use crate::{Dawai, Job, Playback, Seen, Someone};
-use song::{Id, Kind, Nodes, Song, Step, Who};
+use song::{Nodes, Song, Step, Who};
 use stage::{Ask, Asked, Refused, Stage};
 use std::sync::{Arc, Mutex};
 use time::Ticks;
@@ -36,8 +36,8 @@ impl Dawai for Stand {
         });
     }
 
-    fn new_id(&mut self, kind: Kind) -> Id {
-        self.stage.make_steps(|song| song.new_id(kind))
+    fn draft(&mut self, make: &mut dyn FnMut(&mut Song)) {
+        self.stage.make_steps(make)
     }
 
     fn edit(&mut self, steps: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused> {
@@ -381,6 +381,62 @@ fn a_song_that_has_stopped_is_a_refusal_too() {
         "the song has stopped. Ask the person to quit dawai and open it again."
     );
     assert!(is_error);
+    // What needs no song still answers.
+    let fields = json!({"for": ["saw"], "me": "Fern"});
+    let params = json!({"name": "find", "arguments": fields});
+    let (_, body) = ask(&desk, &Head::default(), "tools/call", params);
+    let result = &body["result"];
+    let text = result["content"][0]["text"].as_str().unwrap();
+    assert!(
+        text.starts_with("saw, a source.") && result["isError"] == false,
+        "{text}"
+    );
+}
+
+/// All the way in, because what's checked first can keep a tool from ever saying its own words.
+#[test]
+fn find_answers_anyone_and_an_agent_reads_why_it_was_refused() {
+    let (desk, _) = desk();
+    for (fields, begins, refused) in [
+        (
+            json!({"for": []}),
+            "Give a name to see its settings.",
+            false,
+        ),
+        (
+            json!({"for": ["zzz"]}),
+            "There's no node called \"zzz\".",
+            false,
+        ),
+        (
+            json!({"for": [], "me": "Fern"}),
+            "Give a name to see its settings.",
+            false,
+        ),
+        (
+            json!({}),
+            "`find` needs `for`. Pass `for`: Names, such as",
+            true,
+        ),
+        (
+            json!({"for": "saw"}),
+            "`for` isn't a list. Pass a list for `for`.",
+            true,
+        ),
+        (
+            json!({"for": [1]}),
+            "`for[0]` isn't text. Pass text for `for[0]`.",
+            true,
+        ),
+    ] {
+        let params = json!({"name": "find", "arguments": fields});
+        let (_, body) = ask(&desk, &Head::default(), "tools/call", params);
+        let result = &body["result"];
+        let text = result["content"][0]["text"].as_str().unwrap();
+        assert!(text.starts_with(begins), "{text}");
+        assert_eq!(result["isError"], refused);
+    }
+    assert!(!desk.agents.any());
 }
 
 /// All the way in, because what's checked first can keep a tool from ever saying its own words.
@@ -433,10 +489,10 @@ fn an_agent_reads_what_an_edit_can_do_when_it_asks_for_more() {
         let text = result["content"][0]["text"].as_str().unwrap().to_string();
         (text, result["isError"] == true)
     };
-    let steps = json!([{"add": "track", "name": "Bass"}]);
+    let steps = json!([{"add": "sample", "name": "Break"}]);
     let (text, is_error) = edit(json!({"me": "Juniper", "steps": steps}));
-    let says = "dawai can't add a track yet. An edit can set, write notes, add a clip or remove a clip. \
-                Nothing was changed.";
+    let says = "dawai can't add a sample yet. An edit can set, write notes, connect, disconnect, and add or remove a \
+                track, a node or a clip. Nothing was changed.";
     assert!(is_error && text.ends_with(says), "{text}");
     let steps = json!([{"set": {"song.tempo": 124}}]);
     let (text, is_error) = edit(json!({"me": "Juniper", "steps": steps}));
