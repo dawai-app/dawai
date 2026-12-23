@@ -1615,3 +1615,31 @@ fn two_that_changed_alike_keep_the_songs_words_once_one_is_gone() {
     let line = "open. One Cutoff: 300 Hz → 500 Hz; Two Cutoff: 300 Hz → 500 Hz";
     assert!(says.contains(line), "{says}");
 }
+
+#[test]
+fn a_node_can_be_added_switched_off() {
+    let mut desk = Desk::new();
+    desk.does(json!([
+        {"add": "track", "name": "Lead"},
+        {"add": "node", "is": "notes", "name": "Voice", "to": "lead", "inside": [
+            {"is": "saw"}, {"is": "filter", "name": "Dull", "set": {"on": "off"}}]},
+        {"add": "node", "is": "filter", "to": "lead", "set": {"on": "off", "cutoff": "400 Hz"}}
+    ]));
+    for name in ["lead/filter", "lead/dull"] {
+        let says = desk.call("Juniper", look, json!({"at": [name]})).unwrap();
+        assert!(says.contains(", switched off"), "{says}");
+    }
+}
+
+#[test]
+fn a_name_in_set_wins_over_the_one_beside_it() {
+    let mut desk = Desk::new();
+    let says = desk.does(json!([
+        {"add": "track", "name": "Lead"},
+        {"add": "node", "is": "notes", "name": "Voice", "to": "lead", "set": {"name": "Reed"}, "inside": [{"is": "saw"}]}
+    ]));
+    assert!(
+        says.contains("Lead/Reed") && !says.contains("Lead/Voice"),
+        "{says}"
+    );
+}
