@@ -11,6 +11,7 @@ mod names;
 use items::{Did, Item, Items, Small};
 pub(crate) use names::Side::{self, After, Before};
 pub(crate) use names::Sides;
+pub(crate) use names::short;
 use names::{capital, cut_at, in_words};
 
 const LONGEST: usize = 200;

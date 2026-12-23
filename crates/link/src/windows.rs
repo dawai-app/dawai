@@ -277,6 +277,22 @@ impl Windows {
         }
     }
 
+    /// How often windows are told where the song is while it plays. They move it on by themselves in between.
+    pub const EVERY: Duration = Duration::from_millis(33);
+
+    /// Whether anyone wants to know where the song is.
+    pub fn want_places(&self) -> bool {
+        !self.places.is_empty()
+    }
+
+    /// Where it's heard now. It's only for while it plays: when that changes, [`Windows::look`] says exactly where.
+    pub fn tell_place(&self, dawai: &impl Dawai) {
+        let text = Text::new(messages::place_now(&dawai.playback()).into());
+        for (_, to) in &self.places {
+            to.newest(text.clone());
+        }
+    }
+
     /// It's too far behind to be told each thing, so it gets the whole song instead.
     fn start_again(&mut self, window: usize, dawai: &impl Dawai) {
         let it = &self.windows[window];

@@ -300,6 +300,14 @@ fn a_refusal_says_what_the_thing_is_called() {
     let refusal = song.edit(steps, by("anna")).unwrap_err();
     assert_eq!(refusal.id, Some(clip));
     assert_eq!(refusal.name.as_deref(), Some("\"Reply\" on Bass"));
+    // Nobody has looked at how long that is.
+    let long = "x".repeat(100_000);
+    let clip = song.new_id(Kind::Clip);
+    let steps = vec![make(
+        clip,
+        &format!("in=t3 name={long} loop=4q from=0q at=8q for=4q"),
+    )];
+    assert!(name(&mut song, steps).unwrap().len() < 100);
     // A name that's refused with the rest never was its name.
     let steps = vec![set("t3", "name", "Sub"), set("t3", "colour", "13")];
     assert_eq!(name(&mut song, steps).as_deref(), Some("Bass"));

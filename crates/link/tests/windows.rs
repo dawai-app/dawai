@@ -201,26 +201,36 @@ fn one_that_falls_too_far_behind_gets_the_whole_song_again() {
     let mut slow = desk.window();
     slow.greet(SECRET, None);
     // It asks for something and reads nothing, while an agent writes about 25 MB. Nobody waits for it.
-    const ROUNDS: i64 = 80;
+    const ROUNDS: u64 = 120;
+    let player = desk.does(|dawai| {
+        let id = dawai.stage.make_steps(|song| song.new_id(Kind::Player));
+        let fields: [(&str, song::Value); 5] = [
+            ("name", "Long".into()),
+            ("on", song::Id::SONG.into()),
+            ("code", "".into()),
+            ("seed", 1i64.into()),
+            ("by", "Moss".into()),
+        ];
+        let steps = vec![Step::make(id, fields)];
+        dawai.stage.edit(steps, Ask::agent(agent())).unwrap();
+        id
+    });
     let mut asks = 0;
     for round in 0..ROUNDS {
-        if round == 20 {
+        if round == 30 {
             // By now far more waits than the system takes by itself, so the answer is thrown away with the rest.
             asks = slow.asks(adds(4));
-            while desk.does(|dawai| dawai.stage.song().since(0).count()) < 21 {}
+            while desk.does(|dawai| dawai.stage.song().since(0).count()) < 32 {}
         }
         desk.does(move |dawai| {
-            let steps = (0..1_000).map(|n| {
-                let id = dawai.stage.make_steps(|song| song.new_id(Kind::Section));
-                let at = time::Ticks(100_000 + round * 1_000 + n);
-                Step::make(id, [("name", "x".repeat(200).into()), ("at", at.into())])
-            });
-            let steps: Vec<Step> = steps.collect();
+            // What was there and what's there now: 200 KB for each change.
+            let code = format!("{round}").repeat(99_000 / format!("{round}").len());
+            let steps = vec![Step::set(player, "code", code)];
             dawai.stage.edit(steps, Ask::agent(agent())).unwrap();
         });
     }
     let (mut wholes, mut answered, mut number) = (0, 0, 0);
-    while number < 1 + ROUNDS as u64 {
+    while number < 2 + ROUNDS {
         let next = slow.hear().expect("it's still connected");
         match next["is"].as_str().unwrap() {
             "whole" => {
