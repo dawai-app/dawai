@@ -3,7 +3,7 @@
 //! the order they were made.
 //!
 //! `STAGE_SESSIONS=100000` for more of them, `STAGE_SEED=123` to start from one that failed.
-use common::moments::{Course, clips, is_silent};
+use common::moments::{Course, clips, is_silent, time_map};
 use common::{Plain, check, files_for, made_on, plain, replay};
 use song::random::{Dice, allowed, proposed};
 use song::*;
@@ -513,6 +513,7 @@ impl Session {
             assert_eq!(sound.get(id), expected.get(id), "{id}\n{}", about());
         }
         self.stage.sound().check().unwrap();
+        assert!(*self.stage.time_map() == time_map(self.stage.sound()));
         check(&sound, &self.start).unwrap();
     }
 
@@ -726,6 +727,21 @@ impl Session {
         {
             self.stage.not_loaded(&file);
             self.loaded.remove(&file);
+            // Something can start to use it just then.
+            let records = self.stage.song().records();
+            let file = Value::from(file.as_str());
+            let sample = records
+                .of(Kind::Sample)
+                .find(|s| s.1.get("file") == Some(&file));
+            let sample = sample.map(|(id, _)| id);
+            let tapes = records
+                .of(Kind::Node)
+                .filter(|n| n.1.get("is") == Some(&"tape".into()));
+            let tape = self.dice.pick(tapes.map(|(id, _)| id).collect::<Vec<_>>());
+            if let (Some(sample), Some(tape)) = (sample, tape) {
+                let ask = self.ask();
+                self.asks(vec![Step::set(tape, "set.reel", sample)], ask, counts);
+            }
             return;
         }
         let waiting = self.stage.waiting();
@@ -735,7 +751,26 @@ impl Session {
             return;
         };
         self.loaded.insert(file.to_string());
+        let course = self.course();
         let landed = self.stage.loaded(&file);
+        // An agent's that only waited for this doesn't land partway through a bar, unless a person's needs it.
+        let mine = |w: &&Waiting| w.held && w.who != self.people[0] && w.needs.is_empty();
+        let mine = waiting
+            .iter()
+            .filter(mine)
+            .filter(|w| w.loading == [file.clone()]);
+        let news = self.stage.clone().take_news();
+        let forward = |n: &News| matches!(n.what, Told::CameForward { .. });
+        for line in mine.filter(|w| w.asked != When::Now && self.stage.is_playing()) {
+            let lands = landed.iter().any(|l| l.edits.contains(&line.number));
+            let came = news.iter().any(|n| n.number == line.number && forward(n));
+            let Some(about) = self.clips.get(&line.number).filter(|_| lands && !came) else {
+                continue;
+            };
+            let next = |when| course.moment(when, None, about, self.stage.sound(), &self.launched);
+            let moment = next(line.asked).or(next(When::Bar)).unwrap();
+            assert_eq!(moment.map(|at| at.0), Some(course.running), "{line:?}");
+        }
         self.landed_now(landed.as_ref(), counts);
         for news in self.stage.take_news() {
             if let Told::Moved { from: None, to } = news.what {

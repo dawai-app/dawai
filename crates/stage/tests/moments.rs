@@ -424,3 +424,68 @@ fn history_is_kept_for_ten_minutes_of_playing() {
     t.stage.play_to(4 * ten);
     assert_eq!(t.stage.oldest_to_keep(), Some(waits.number));
 }
+
+/// A sample in the song that isn't loaded, and the steps to make it.
+fn sample(t: &mut Tried, file: &str) -> (Id, Step) {
+    let id = t.stage.make_steps(|song| song.new_id(Kind::Sample));
+    let numbers = [("rate", 48_000), ("frames", 100), ("channels", 1)];
+    let numbers = numbers.map(|(name, n): (_, i64)| (name, n.into()));
+    let names = [("name", "Kick".into()), ("file", file.into())];
+    (id, Step::make(id, names.into_iter().chain(numbers)))
+}
+
+#[test]
+fn starting_to_use_a_recording_that_is_not_loaded_waits() {
+    let mut t = tried();
+    let (kick, make) = sample(&mut t, "kick.wav");
+    let tape = t.stage.make_steps(|song| song.new_id(Kind::Node));
+    let fields = [
+        ("in", t.track.into()),
+        ("is", "tape".into()),
+        ("name", "Tape".into()),
+        ("on", true.into()),
+    ];
+    t.stage.loaded("kick.wav");
+    let made = t.stage.edit(vec![make, Step::make(tape, fields)], person());
+    assert!(made.unwrap().unwrap().landed.is_some());
+    // It's in the song, but has to be loaded again.
+    t.stage.not_loaded("kick.wav");
+    let plays = vec![Step::set(tape, "set.reel", kick)];
+    let asked = t.stage.edit(plays, person()).unwrap().unwrap();
+    assert_eq!(asked.waiting.unwrap().loading, ["kick.wav".into()]);
+    assert_eq!(t.stage.loaded("kick.wav").unwrap().edits, [asked.number]);
+}
+
+#[test]
+fn a_persons_edit_that_waits_lands_as_soon_as_another_makes_room() {
+    let mut t = tried();
+    t.stage.play_to(3 * SAMPLES + 100);
+    let moves = |id, at| Step::set(id, "at", time(at));
+    // An agent clears the place, but its edit also brings a recording that isn't loaded.
+    let (_, make) = sample(&mut t, "kick.wav");
+    let clears = vec![moves(t.notes[1], 1_920), make];
+    let clears = t.stage.edit(clears, agent(When::Bar)).unwrap().unwrap();
+    let held = t
+        .stage
+        .edit(vec![moves(t.notes[0], 960)], person())
+        .unwrap()
+        .unwrap();
+    let line = held.waiting.unwrap();
+    assert_eq!(
+        (&line.needs[..], line.loading.len()),
+        (&[clears.number][..], 1)
+    );
+    // Another agent moves that note as well, for later, and nothing about it has to be loaded.
+    let again = vec![moves(t.notes[1], 2_880)];
+    let again = t.stage.edit(again, agent(When::FourBars)).unwrap().unwrap();
+    assert_eq!(again.landed.unwrap().edits, [held.number, again.number]);
+}
+
+#[test]
+fn the_loop_of_what_goes_with_a_removal_counts() {
+    let mut t = tried();
+    t.stage.play_to(2 * SAMPLES + 1_000);
+    let remove = vec![Step::Remove(t.track)];
+    let asked = t.stage.edit(remove, agent(When::Loop)).unwrap().unwrap();
+    assert_eq!(t.lands(&asked), Some((4 * BAR, 4 * SAMPLES)));
+}

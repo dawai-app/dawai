@@ -4,9 +4,26 @@ use song::{Fact, Id, Kind, Record, Records, Song, Step, Value};
 use stage::{Stage, When};
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::NonZeroU32;
-use time::{BarBeat, Line, Ticks, TimeMap};
+use time::{BarBeat, Line, SignatureChange, TempoChange, Ticks, TimeMap};
 
 type Launched = BTreeMap<Id, (Id, Ticks)>;
+
+/// The tempos and signatures of a song.
+pub fn time_map(song: &Records) -> TimeMap {
+    let at = |r: &Record| r.get("at").unwrap().time().unwrap();
+    let whole = |r: &Record, field| r.get(field).unwrap().whole().unwrap() as u32;
+    let signatures = song.of(Kind::Signature).map(|(_, r)| SignatureChange {
+        at: at(r),
+        top: whole(r, "top"),
+        bottom: whole(r, "bottom"),
+    });
+    let tempos = song.of(Kind::Tempo).map(|(_, r)| TempoChange {
+        at: at(r),
+        bpm: r.get("bpm").unwrap().number().unwrap(),
+        glides: r.get("then") == Some(&"line".into()),
+    });
+    TimeMap::new(&signatures.collect::<Vec<_>>(), &tempos.collect::<Vec<_>>()).unwrap()
+}
 
 /// Where playing is, and which way it goes from there.
 #[derive(Clone, Debug)]
