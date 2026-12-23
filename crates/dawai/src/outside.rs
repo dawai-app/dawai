@@ -137,6 +137,8 @@ fn carry_out(song: &mut OpenSong, request: Request) -> Result<Value, String> {
                 overloads,
                 longest_wait,
                 memory_reserved,
+                level,
+                loudest,
             } = song.how_are_you();
             json!({
                 "saved": is_saved,
@@ -153,6 +155,16 @@ fn carry_out(song: &mut OpenSong, request: Request) -> Result<Value, String> {
                 "overloads": or_not_known(overloads),
                 "longest_wait": or_not_known(longest_wait),
                 "memory_reserved": or_not_known(memory_reserved),
+                "level_db": match level {
+                    None => "not known".into(),
+                    Some(None) => "muted".into(),
+                    Some(Some(db)) => json!(db),
+                },
+                // Before that level, and before what's over 0 is held to it.
+                "loudest_db": match loudest {
+                    Some(db) if db == f32::NEG_INFINITY => "silent so far".into(),
+                    loudest => or_not_known(loudest),
+                },
             })
         }
     })
