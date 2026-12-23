@@ -4,3 +4,7 @@ members = ["crates/*"]
 
 [workspace.package]
 edition = "2024"
+
+# The tests measure minutes of sound, which takes over 30 s when this isn't optimised.
+[profile.dev.package.ebur128]
+opt-level = 3
