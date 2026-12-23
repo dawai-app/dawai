@@ -90,6 +90,7 @@ impl Eight {
         io.note.velocity = Wide(self.voices.map(|v| v.velocity));
         io.note.held = self.held(node.late);
         io.note.luck = self.luck;
+        io.note.since = self.voices.map(|v| v.since);
         io.started = self.starts(node.late);
         io.beats = (self.each * BLOCK as f64) as f32;
         let late = self.each * (node.late * BLOCK) as f64;
@@ -204,7 +205,8 @@ impl Group {
     pub fn leave(&mut self, eight: &Eight, leave: &Leave, heard: &mut [[f32; 2]; 2 * BLOCK]) {
         self.loudness.forget(eight.new);
         let (starts, held) = (eight.starts(leave.late), eight.held(leave.late));
-        let mut loud = self.loudness.block(starts, held, leave.shape, leave.rate);
+        let begins = (starts, eight.voices.map(|v| v.since));
+        let mut loud = (self.loudness).block(begins, held, leave.shape, leave.rate);
         let each = Wide(eight.voices.map(|v| v.loud));
         let fades = eight.voices.iter().any(|v| v.on && v.is_taken());
         for (i, loud) in loud.iter_mut().enumerate() {

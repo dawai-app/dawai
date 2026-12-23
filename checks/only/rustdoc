@@ -1,0 +1,3 @@
+#!/bin/sh
+# The same for the examples in a crate's own words, which rustdoc builds and runs.
+case " $ONLY " in *" $CARGO_PKG_NAME "*) exec rustdoc "$@" ;; esac
