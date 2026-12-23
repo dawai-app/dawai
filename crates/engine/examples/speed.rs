@@ -62,8 +62,11 @@ fn plan(tracks: u64) -> Plan {
             value: -(beat as f32 % 7.0),
             then: Then::Line,
         });
-        let points = points.collect();
-        nodes[4].set = vec![("level", Set::Curve(Curve { points }))];
+        let curve = Curve {
+            points: points.collect(),
+            patterns: vec![],
+        };
+        nodes[4].set = vec![("level", Set::Curve(curve))];
         all.push(Track {
             nodes,
             plays: vec![],

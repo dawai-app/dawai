@@ -100,7 +100,24 @@ pub enum Set {
 pub struct Curve {
     /// In order, no two at one place, and at least one. Before the first it has the first one's value, and after the
     /// last the last one's.
-    pub points: Vec<Point>,
+    pub points: Arc<[Point]>,
+    /// Curves that go round in one stretch of the song each, and are heard there instead of `points`. In order, and none
+    /// starts before the last one has ended.
+    pub patterns: Vec<CurvePattern>,
+}
+
+/// A curve that goes round, as the notes of a [`Pattern`] do.
+#[derive(Clone, Debug)]
+pub struct CurvePattern {
+    /// Where in the song it begins, and where it ends if it does.
+    pub from: Ticks,
+    pub to: Option<Ticks>,
+    /// How long it is before the curve comes again.
+    pub round: Ticks,
+    /// How far into that it begins.
+    pub into: Ticks,
+    /// As in [`Curve`], but counted from the start of the round. A line to one that's past its end is cut off there.
+    pub points: Arc<[Point]>,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]

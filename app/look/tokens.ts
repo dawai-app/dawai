@@ -11,7 +11,7 @@ export const colours = {
   ink: "#f3eede", // text, and the playhead
   dim: "#a9bbb1", // text that can wait
   dark: "#10130f", // text and notes on a bright colour
-  alarm: "#ff6c72", // recording, clipping, failed. Always with a word beside it
+  alarm: "#ff6c72", // recording, clipping, failed. Always with a word beside it, or "!" where there's no room
 } as const;
 
 /** Track colours, in the order new tracks get them: the first eight are the easiest to tell apart. */

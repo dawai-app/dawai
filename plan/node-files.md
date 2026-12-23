@@ -224,6 +224,7 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 - **A range in `Hz`, `Ms`, `Beats` or `Ratio` can't start at 0,** because doubling 0 goes nowhere. The build stops and says so. For "none", start at something too short to notice, such as 0.1 ms.
 - The kit rounds a `Count` after everything that moves it, so a node only gets whole numbers. So a `Count` can't be `fast`, and the build says so.
 - A `Sample` can be a setting or be in a list. Either way it's `None` while nothing is chosen or it's still loading: be silent. It's a whole recording or one slice of one, and the node can't tell which. It has its `sound`, its `rate`, the note it was recorded at (`root`), how many `beats` it lasts if that's known, and which samples it `loops` from and to, if any. A slice has no loop.
+- **A cable's amount can be as much as from one end of the range to the other,** either way: ±120 st for 20 Hz to 20 kHz. So when a range grows, the amounts in old songs still fit.
 - Knobs, ramps, straight lines in automation and cables all follow the scale. So a ramp from 100 Hz to 6,400 Hz passes 800 Hz halfway.
 - A setting whose range crosses zero has its centre there.
 - Values are written with up to six digits, as songs keep them, so what's shown is what's stored.
