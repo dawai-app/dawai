@@ -29,6 +29,7 @@ fn a_helper_left_behind_doesnt_keep_the_folder() {
         .args(["--exact", "a_helper_left_behind_doesnt_keep_the_folder"])
         .arg("--nocapture")
         .env(STANDS_IN, place.at("data"))
+        .env("HOME", place.at(""))
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .spawn()
@@ -45,7 +46,10 @@ fn a_helper_left_behind_doesnt_keep_the_folder() {
 
     first.dies();
     let mut second = Dawai::start(&place, "data", (0, 0));
-    assert!(send("0", helper.0), "the helper has gone, so this showed nothing");
+    assert!(
+        send("0", helper.0),
+        "the helper has gone, so this showed nothing"
+    );
     second.stops("TERM");
 }
 

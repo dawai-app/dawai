@@ -200,7 +200,10 @@ fn what_it_said_is_in_the_folder_while_it_runs_and_only_this_user_can_read_it() 
 
     let mut dawai = Dawai::start(&place, "data", (0, 0));
     assert_eq!(fs::read_to_string(&file).expect("it's there"), dawai.said);
-    let mode = fs::metadata(&file).expect("it's there").permissions().mode();
+    let mode = fs::metadata(&file)
+        .expect("it's there")
+        .permissions()
+        .mode();
     assert_eq!(mode & 0o777, 0o600);
     dawai.stops("TERM");
     assert_eq!(fs::read_to_string(&file).expect("it's there"), "");

@@ -6,8 +6,7 @@ use std::path::PathBuf;
 
 use crate::ports;
 
-const HOW: &str =
-    "Start it with: dawai --data <folder> --agents-port <port> --window-port <port>. Port 0 means any free one.";
+const HOW: &str = "Start it with: dawai --data <folder> --agents-port <port> --window-port <port>. Port 0 means any free one.";
 
 #[derive(Debug)]
 pub struct Launch {
@@ -57,9 +56,9 @@ pub fn read(words: impl IntoIterator<Item = OsString>) -> Result<Launch, String>
 
 fn port(name: &str, value: OsString) -> Result<u16, String> {
     let value = value.to_string_lossy();
-    let port = value
-        .parse()
-        .map_err(|_| format!("{name} should be a number from 0 to 65535, not \"{value}\". {HOW}"))?;
+    let port = value.parse().map_err(|_| {
+        format!("{name} should be a number from 0 to 65535, not \"{value}\". {HOW}")
+    })?;
     ports::allowed(port)?;
     Ok(port)
 }
@@ -87,7 +86,11 @@ mod tests {
     fn whatever_is_missing_is_named() {
         for name in ["--data", "--agents-port", "--window-port"] {
             let mut words = vec![];
-            for (other, value) in [("--data", "/a"), ("--agents-port", "0"), ("--window-port", "0")] {
+            for (other, value) in [
+                ("--data", "/a"),
+                ("--agents-port", "0"),
+                ("--window-port", "0"),
+            ] {
                 if other != name {
                     words.extend([other, value]);
                 }
@@ -101,13 +104,28 @@ mod tests {
     fn what_makes_no_sense_is_refused() {
         let rest = "--agents-port 0 --window-port 0";
         for (words, says) in [
-            (format!("--data /a --data /b {rest}"), "--data is there twice"),
+            (
+                format!("--data /a --data /b {rest}"),
+                "--data is there twice",
+            ),
             (format!("{rest} --data"), "--data has nothing after it"),
             (format!("--data  {rest}"), "--data has nothing after it"),
-            (format!("--data /a {rest} --loud yes"), "doesn't know \"--loud\""),
-            ("--data /a --agents-port 0 --window-port 65536".into(), "--window-port should be a number"),
-            ("--data /a --agents-port -1 --window-port 0".into(), "--agents-port should be a number"),
-            ("--data /a --agents-port 5000 --window-port 5000".into(), "can't both have port 5000"),
+            (
+                format!("--data /a {rest} --loud yes"),
+                "doesn't know \"--loud\"",
+            ),
+            (
+                "--data /a --agents-port 0 --window-port 65536".into(),
+                "--window-port should be a number",
+            ),
+            (
+                "--data /a --agents-port -1 --window-port 0".into(),
+                "--agents-port should be a number",
+            ),
+            (
+                "--data /a --agents-port 5000 --window-port 5000".into(),
+                "can't both have port 5000",
+            ),
         ] {
             let why = refused(&words);
             assert!(why.contains(says), "{words}: {why}");
@@ -123,7 +141,10 @@ mod tests {
                 format!("--data /a --agents-port 0 --window-port {port}"),
             ] {
                 let why = refused(&words);
-                assert!(why.contains(&format!("port {port} belongs to another app")), "{why}");
+                assert!(
+                    why.contains(&format!("port {port} belongs to another app")),
+                    "{why}"
+                );
             }
         }
     }

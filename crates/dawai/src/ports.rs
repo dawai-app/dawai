@@ -26,7 +26,9 @@ pub fn open(port: u16) -> Result<TcpListener, String> {
         return any_free(|port| allowed(port).is_ok());
     }
     let taken = || {
-        format!("port {port} is taken by another program. Stop that one, or give another port, or 0 for any free one.")
+        format!(
+            "port {port} is taken by another program. Stop that one, or give another port, or 0 for any free one."
+        )
     };
     let at = SocketAddrV4::new(Ipv4Addr::LOCALHOST, port);
     if somebody_answers(at) {

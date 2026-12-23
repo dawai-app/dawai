@@ -151,7 +151,11 @@ impl Dawai {
     /// Takes the ports from what it said. False if that isn't the line that says it's ready.
     pub fn hears(&mut self, said: &str) -> bool {
         let line: serde_json::Value = serde_json::from_str(said).unwrap_or_default();
-        let port = |name: &str| line[name].as_u64().and_then(|port| u16::try_from(port).ok());
+        let port = |name: &str| {
+            line[name]
+                .as_u64()
+                .and_then(|port| u16::try_from(port).ok())
+        };
         let (Some(agents), Some(window)) = (port("agents_port"), port("window_port")) else {
             return false;
         };
