@@ -8,3 +8,10 @@ ok 4 a_crash_anywhere_leaves_the_song_whole 40763 crashes, finished in 136.70s
 ok 4 a_disk_that_fails_loses_nothing 44965 crashes, finished in 143.59s
 ok 5 a_crash_anywhere_leaves_the_song_whole 42590 crashes, finished in 174.95s
 ok 14 a_crash_anywhere_leaves_the_song_whole 42675 crashes, finished in 208.79s
+# two processors since about 08:48. Pauses, UTC:
+# frozen 08:52:36
+# on 08:57:52
+# frozen 08:58:36
+# on 09:04:04
+# frozen 09:05:13
+# on 09:09:17

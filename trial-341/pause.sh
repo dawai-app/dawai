@@ -1,4 +1,5 @@
 #!/bin/bash
 # pause.sh STOP|CONT: freezes both halves of the crash trial where they are, or lets them go on.
 for f in /tmp/trial/session*; do S=$(cat $f); pkill -$1 -s $S; done; sleep 1
+echo "# $([ "$1" = STOP ] && echo frozen || echo on) $(date -u +%H:%M:%S)" >> /tmp/trial/every_byte.log
 for f in /tmp/trial/session*; do ps -o pid,stat,ni,time,rss,args -s $(cat $f) | grep -v 'COMMAND' | cut -c1-110; done
