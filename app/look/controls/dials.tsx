@@ -106,7 +106,8 @@ function useMeter(ref: RefObject<HTMLElement | null>, meter: Meter | undefined) 
   });
 }
 
-/** A track's level and what's sounding, in one. The colour is the sound, the pale handle is the level. */
+/** A track's level and what's sounding, in one. The colour is the sound, the pale handle is the level. Without a `meter`
+ *  nobody knows what's sounding, so it's a line and not an empty well, which would say that nothing is. */
 export function Level({ along = "up", meter, muted, clipped, onSeen, ...s }: Setting & {
   along?: "up" | "right";
   meter?: Meter;
@@ -118,7 +119,7 @@ export function Level({ along = "up", meter, muted, clipped, onSeen, ...s }: Set
   const dial = useDial(s, { along, reach: "itself" });
   useMeter(ref, muted ? undefined : meter);
   return (
-    <div className={`level ${along}${muted ? " muted" : ""}${dial.turning ? " turning" : ""}`}>
+    <div className={`level ${along}${meter ? "" : " unmetered"}${muted ? " muted" : ""}${dial.turning ? " turning" : ""}`}>
       <div ref={ref} className="slot" style={{ "--at": s.value, "--live": s.live ?? s.value } as CSSProperties} {...dial.props}>
         <span className="well">{!muted && <><i className="fill" /><i className="peak" /></>}</span>
         {s.live !== undefined && Math.abs(s.live - s.value) > 0.004 && <i className="moved" />}
