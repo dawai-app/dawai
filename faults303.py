@@ -35,7 +35,7 @@ F=[('held','an answered request stays laid over','link/held.ts','this.#asked = t
 ('dawai','a guess is said as certain','link/dawai.ts','this.#tell({ state: "away" })','this.#tell({ state: "stopped" })'),
 ('dawai','later edits of a refused thing are sent','link/dawai.ts','along.forEach((o) => this.#finish(o, { is: "went along" }));',''),
 ('act','mute only ever mutes','link/act.ts','now: n.set?.mute !== true','now: true'),
-('act','redo undoes the first change again','link/act.ts','h.undone?.by ?? h.change.edit','h.change.edit'),
+('act','redo undoes the first change again','link/act.ts','h.undone?.by ?? h.redone ?? h.change.edit','h.redone ?? h.change.edit'),
 ('act','two notices for one drag','link/act.ts','broken = [...each.values()];',''),
 ('act','a reason twice','link/act.ts','if (!elsewhere()) return reason(o.why);',''),
 ('dawai','an old secret is another version','link/dawai.ts','if (m.version !== VERSION) return this.#other();','return this.#other();'),
