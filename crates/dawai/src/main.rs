@@ -8,7 +8,8 @@
 //! `{"ready":true,"agents_port":40123,"window_port":40124,"song":"/songs/First song.dawai","notes":[]}`
 //!
 //! If nothing could be heard, because it's muted or there's no sound device, a sentence on the error stream says so
-//! before that.
+//! before that. And so does one if it plays quieter than the song, which it does unless `--louder` or `--full-level` is
+//! given.
 //!
 //! With `--stepped` there's no sound device, and the song's clock only moves when it's told to, on standard input: see
 //! [`outside`]. With `--muted` the device gets silence whoever presses Play, and it takes the same requests. With
@@ -30,7 +31,6 @@
 use std::fs::File;
 use std::io::{Read, Write};
 use std::process::ExitCode;
-use std::time::Duration;
 
 use dawai::launch::Opens;
 use dawai::songs::{self, Couldnt, Found};
@@ -72,12 +72,6 @@ impl From<String> for Ended {
 /// So that what's reserved on the audio thread is counted.
 #[global_allocator]
 static MEMORY: kit::CountMemory = kit::CountMemory;
-
-/// The song at its own level. Its first beat is whole, because it fades in during the silence before it.
-const ALOUD: Out = Out::Aloud {
-    db: 0.0,
-    rises: Duration::ZERO,
-};
 
 fn main() -> ExitCode {
     // Before anything else, so that a helper never opens a song, a port or a sound device.
@@ -137,10 +131,15 @@ fn run() -> Result<(), Ended> {
     let moves = if asked.stepped {
         Moves::Steps
     } else {
-        speakers(if asked.muted { Out::Muted } else { ALOUD })
+        speakers(asked.out())
     };
-    if let Some(why) = moves.silent_because() {
-        say(std::io::stderr(), &why);
+    let quieter = || {
+        asked
+            .quieter()
+            .filter(|_| matches!(moves, Moves::Speakers(_)))
+    };
+    if let Some(said) = moves.silent_because().or_else(quieter) {
+        say(std::io::stderr(), &said);
     }
     let windows = dawai::windows(new_secret(6)?);
     let mut ready = format!(

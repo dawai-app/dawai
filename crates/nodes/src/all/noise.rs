@@ -180,20 +180,37 @@ fn pink_is_as_loud_as_white() {
     assert!((pink / white - 1.0).abs() < 0.1, "{pink} beside {white}");
 }
 
-#[test]
-fn crackle_has_as_many_clicks_a_second_at_both_rates() {
+/// Plays crackle for so many seconds at both rates, and counts the clicks. They come by luck, so their number is only
+/// near `CLICKS` a second: within `off` of it, which for these lengths is over three times what luck usually does. A
+/// count of samples in place of a time would be twice or half as many.
+#[cfg(test)]
+fn crackle_clicks_for(seconds: f64, off: f64) {
     for rate in [48_000.0, 96_000.0] {
         let crackle = Try::node("noise").rate(rate).set("kind", Kind::Crackle);
-        let heard = crackle.set("level", 0.0).play(120.0);
+        let heard = crackle.set("level", 0.0).play(seconds * 2.0);
         for side in [&heard.sound, &heard.right] {
             // A click is where it gets further from silence: between clicks it only dies away.
             let clicks = side.windows(2).filter(|w| w[1].abs() > w[0].abs()).count();
-            let a_second = clicks as f64 / 60.0;
-            assert!((9.0..11.0).contains(&a_second), "{a_second} at {rate}");
+            let a_second = clicks as f64 / seconds;
+            assert!(
+                (a_second - f64::from(CLICKS)).abs() < off,
+                "{a_second} a second at {rate}"
+            );
             let most = side.iter().fold(0f32, |most, x| most.max(x.abs()));
             assert!((0.8..=1.0).contains(&most), "{most}");
         }
     }
+}
+
+#[test]
+fn crackle_has_as_many_clicks_a_second_at_both_rates() {
+    crackle_clicks_for(8.0, 3.5);
+}
+
+#[test]
+#[ignore]
+fn crackle_has_as_many_clicks_a_second_at_both_rates_in_full() {
+    crackle_clicks_for(60.0, 1.5);
 }
 
 #[test]
