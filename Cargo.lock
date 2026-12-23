@@ -149,6 +149,7 @@ dependencies = [
  "sound-files",
  "stage",
  "time",
+ "tools",
  "translator",
  "tungstenite",
 ]
@@ -899,6 +900,13 @@ dependencies = [
 [[package]]
 name = "tools"
 version = "0.0.0"
+dependencies = [
+ "httparse",
+ "serde_json",
+ "song",
+ "stage",
+ "time",
+]
 
 [[package]]
 name = "translator"

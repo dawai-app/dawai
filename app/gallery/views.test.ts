@@ -150,7 +150,7 @@ test("a name opens a panel about that person, also from “more”, by keyboard"
   await page.getByRole("dialog", { name: "Also here" }).locator(":focus").waitFor();
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("Enter");
-  await page.getByRole("dialog", { name: "Juniper" }).getByText("Here, but not doing").waitFor();
+  await page.getByRole("dialog", { name: "Juniper" }).getByText("Juniper has used dawai since you opened it. dawai can’t say yet what it’s doing.").waitFor();
   await settled(page);
   assert.match((await focused(page)).name, /Juniper/, "the keyboard stays where it was");
   await page.keyboard.press("Escape");

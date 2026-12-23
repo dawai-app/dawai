@@ -1,0 +1,163 @@
+// Connecting an agent: the button, the steps, the key that never shows, and what changes when one comes.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Page } from "playwright";
+import { problems } from "../look/check-screen.ts";
+import type { Pretend } from "../link/pretend.ts";
+import { settled, theGallery } from "./open.ts";
+
+const gallery = theGallery();
+const open = (more = "&agents=0") => gallery.open(`view=Song&pretend${more}`);
+const pretend = <T>(page: Page, f: (p: Pretend) => T) => page.evaluate(`(${f})(window.pretend)`) as Promise<T>;
+const button = (page: Page) => page.locator(".topbar").getByRole("button", { name: "Connect an agent" });
+const steps = (page: Page, another = false) => page.getByRole("dialog", { name: another ? "Connect another agent" : "Connect an agent" });
+const framed = (page: Page) => page.evaluate(() => getComputedStyle(document.activeElement!).outlineStyle);
+const comes = (page: Page) => pretend(page, (p) => { p.people = [...p.people, { id: "a9", name: "Moss", person: false }]; p.say({ is: "people", people: p.people }); });
+const KEY = "k3y-nobody-sees", ADDRESS = `http://127.0.0.1:7373/mcp/${KEY}`, DOTS = ADDRESS.replace(KEY, "••••••••");
+
+test("both buttons open the steps. What's shown has dots, and what's copied is the real thing", async () => {
+  const { page, faults } = await open();
+  await page.evaluate(() => { navigator.clipboard.writeText = async (text) => { (window as unknown as { copied: string }).copied = text; }; });
+  await page.locator(".side").getByText("No agent has used dawai since you opened it.").waitFor();
+  assert.equal((await pretend(page, (p) => p.heard.map((m) => m.is as string))).includes("address"), false, "the key isn't here until it's wanted");
+  for (const from of [page.locator(".side").getByRole("button", { name: "Connect an agent" }), button(page)]) {
+    await from.click();
+    const panel = steps(page);
+    for (const [i, start] of ["claude mcp add --scope user --transport http dawai ", ""].entries()) {
+      await panel.getByText(start + DOTS, { exact: true }).waitFor();
+      await panel.getByRole("button", { name: "Copy", exact: true }).first().click(); // the one before says "Copied"
+      assert.equal(await page.evaluate(() => (window as unknown as { copied: string }).copied), start + ADDRESS, String(i));
+    }
+    assert.equal((await page.content()).includes(KEY), false, "the key is nowhere on the page");
+    assert.deepEqual(await problems(page), []);
+    await page.keyboard.press("Escape");
+    await panel.waitFor({ state: "detached" });
+  }
+  assert.deepEqual(faults, []);
+});
+
+test("the button closes what it opened, and by keyboard it's reached, opened and left again", async () => {
+  const { page } = await open();
+  await button(page).click();
+  await steps(page).getByRole("listitem").first().waitFor();
+  await button(page).click();
+  await settled(page);
+  assert.equal(await steps(page).count(), 0);
+  await button(page).focus();
+  await page.keyboard.press("Enter");
+  await steps(page).getByRole("listitem").first().waitFor();
+  await steps(page).locator(":focus").waitFor();
+  assert.equal(await framed(page), "none", "it's only text");
+  await page.keyboard.press("Tab");
+  await steps(page).getByRole("button", { name: "Copy", exact: true }).first().locator(":scope:focus").waitFor();
+  assert.equal(await framed(page), "solid");
+  await page.keyboard.press("Escape");
+  await steps(page).waitFor({ state: "detached" });
+  assert.equal(await button(page).evaluate((e) => e === document.activeElement), true);
+});
+
+test("an agent comes while the steps are open: they stay, and all the rest is as for another one", async () => {
+  const { page } = await open();
+  assert.equal(await button(page).innerText(), "Connect an agent");
+  await button(page).click();
+  await steps(page).getByText(DOTS, { exact: true }).waitFor();
+  await comes(page);
+  await page.locator(".notice", { hasText: "Moss is here." }).waitFor();
+  await steps(page, true).getByText(DOTS, { exact: true }).waitFor();
+  assert.equal(await steps(page, true).getByRole("heading").innerText(), "Connect another agent");
+  assert.equal(await button(page).innerText(), "+");
+  assert.equal(await page.locator(".side").getByText("No agent has used dawai").count() + await page.locator(".side").getByRole("button", { name: "Connect an agent" }).count(), 0);
+  await page.keyboard.press("Escape");
+  await page.locator(".people").getByRole("button", { name: "Moss" }).click();
+  await page.getByText("Moss has used dawai since you opened it. dawai can’t say yet what it’s doing.").waitFor();
+  assert.equal(await page.locator(".people .mark.working").count(), 1, "only you");
+});
+
+test("those who were here already aren't said to come, not after a break either", async () => {
+  const { page } = await open("&agents=2");
+  await page.locator(".people").getByRole("button", { name: "Pico" }).waitFor();
+  await pretend(page, (p) => p.cut());
+  await page.waitForFunction(() => (window as unknown as { pretend: Pretend }).pretend.heard.filter((m) => m.is === "hello").length === 2);
+  await settled(page);
+  assert.equal(await page.locator(".notice").count(), 0);
+});
+
+test("while dawai can't be reached the button stays, and the steps say why they aren't there. Then they are", async () => {
+  const { page } = await open();
+  await pretend(page, (p) => p.cut(true));
+  await page.getByText("Reconnecting to the sound…").waitFor();
+  await button(page).click();
+  const why = steps(page).getByText("This needs the part of dawai that plays, and it isn’t answering. The steps will be here once it’s back.");
+  await why.waitFor();
+  assert.equal(await steps(page).getByRole("listitem").count(), 0);
+  await pretend(page, (p) => { p.down = false; });
+  await steps(page).getByText(DOTS, { exact: true }).waitFor();
+  assert.equal(await why.count(), 0);
+});
+
+test("a break too short to be called one, just as the steps open: they still come", async () => {
+  const { page } = await open();
+  await pretend(page, (p) => { p.holding = p.forgets = true; });
+  await button(page).click();
+  await page.waitForFunction(() => (window as unknown as { pretend: Pretend }).pretend.heard.some((m) => m.is === "address"));
+  await pretend(page, (p) => { p.holding = false; p.cut(); });
+  await steps(page).getByText(DOTS, { exact: true }).waitFor();
+});
+
+test("the old key was damaged: the steps say who has to do them again, and otherwise nothing", async () => {
+  const { page } = await open(), why = steps(page).getByText("The old key was damaged, so there’s a new one. Do step 1 again in each app you connected before, then start that app again.");
+  await page.evaluate(() => { navigator.clipboard.writeText = async (text) => { (window as unknown as { copied: string }).copied = text; }; });
+  await button(page).click();
+  await steps(page).getByText(DOTS, { exact: true }).waitFor();
+  assert.equal(await why.count(), 0);
+  await steps(page).getByText("Once is enough").waitFor();
+  await page.keyboard.press("Escape");
+  await pretend(page, (p) => { p.newKey = true; });
+  await button(page).click();
+  await why.waitFor();
+  await steps(page).getByText("add this as an MCP server, or replace dawai’s old address with it").waitFor();
+  assert.equal(await steps(page).getByText("Once is enough").count(), 0);
+  // Claude Code refuses a name it has already, so the old one goes first.
+  const command = "claude mcp remove --scope user dawai; claude mcp add --scope user --transport http dawai ";
+  await steps(page).getByText(command + DOTS, { exact: true }).waitFor();
+  await steps(page).getByRole("button", { name: "Copy", exact: true }).first().click();
+  assert.equal(await page.evaluate(() => (window as unknown as { copied: string }).copied), command + ADDRESS);
+});
+
+test("agents can't connect at all: dawai's own words, and no steps", async () => {
+  const { page } = await open("=taken&agents=0"), why = steps(page).getByText("Agents can’t connect right now: port 7373 is taken by another program. Quit that program, then quit dawai and open it again.");
+  await button(page).click();
+  await why.waitFor();
+  assert.equal(await steps(page).getByRole("listitem").count(), 0);
+  assert.equal(await steps(page).getByText("isn’t answering").count(), 0);
+});
+
+test("a low window: the steps scroll in their panel. A narrow one: only the sign, and nothing runs over", async () => {
+  const { page } = await open();
+  await page.setViewportSize({ width: 1080, height: 330 });
+  await button(page).click();
+  await steps(page).getByRole("listitem").first().waitFor();
+  const { below, scrolls } = await steps(page).evaluate((e) => { const s = e.querySelector(".steps")!; return { below: e.getBoundingClientRect().bottom - innerHeight, scrolls: s.scrollHeight > s.clientHeight }; });
+  assert.ok(below <= 0 && scrolls, `${below} ${scrolls}`);
+  await page.keyboard.press("Escape");
+  // As little room as there can be: what else can be in the top bar takes it.
+  await page.setViewportSize({ width: 1080, height: 900 });
+  const wide = (px: number) => page.locator(".topbar").evaluate((e, px) => { e.querySelector(".test-room")?.remove(); e.querySelector(".people")!.insertAdjacentHTML("beforebegin", `<i class="test-room" style="flex:none;width:${px}px"></i>`); }, px);
+  const room = await page.locator(".people").evaluate((e) => e.clientWidth), seen: string[] = [];
+  for (const left of [200, 90, 60, 90, 200]) {
+    await wide(room - left);
+    await settled(page);
+    seen.push(await button(page).innerText());
+    const over = await page.locator(".topbar").evaluate((bar) => { const at = [...bar.children].filter((e) => !e.matches("[popover]")).map((e) => e.getBoundingClientRect()); return at.some((r, i) => i > 0 && r.left < at[i - 1]!.right - 0.5); });
+    assert.equal(over, false, `${left} pixels for the names`);
+  }
+  assert.deepEqual([seen[0], seen[2], seen[4]], ["Connect an agent", "+", "Connect an agent"]);
+  assert.equal(seen[1], seen[3], "the same, whichever way it got there");
+});
+
+test("dawai that can't say its address yet: nothing about connecting", async () => {
+  const { page } = await open();
+  await pretend(page, (p) => { p.takes = p.takes.filter((t) => t !== "address"); p.cut(); });
+  await button(page).waitFor({ state: "detached" });
+  assert.equal(await page.getByText("No agent has used dawai").count(), 0);
+});

@@ -1,0 +1,129 @@
+//! Lets agents in, and does for the tools what they need of the song.
+use crate::folder::Folder;
+use crate::{OpenSong, Owner, YOU};
+use song::Who;
+use stage::Stage;
+use std::io;
+use std::net::TcpListener;
+use tools::{Agents, Door, Key, Playback, Someone, Within};
+
+/// The key in the address. It stays the same, so that an agent's app has to be told only once.
+pub const KEY: &str = "agents-key";
+/// Every agent that ever connected, by its id and names.
+pub const AGENTS: &str = "agents.json";
+
+/// Starts letting agents in. Gives what had to be put right first, to tell whoever started dawai. An error is the reason
+/// why there are no agents now.
+pub fn open(folder: &Folder, listener: TcpListener, owner: Owner) -> Result<Vec<String>, String> {
+    let couldnt = |what: &str, e: io::Error| format!("it couldn't {what}: {e}");
+    let mut said = vec![];
+
+    let kept = folder.keeps(KEY);
+    let saved = kept
+        .read()
+        .map_err(|e| couldnt("read the key for agents", e))?;
+    let is_there = saved.is_some();
+    let text = saved.and_then(|saved| String::from_utf8(saved).ok());
+    let mut is_new = false;
+    let key = match text.as_deref().and_then(Key::saved) {
+        Some(key) => key,
+        None => {
+            if is_there {
+                is_new = true;
+                said.push(
+                    "the key for agents was damaged, so there's a new one. Connect them again."
+                        .into(),
+                );
+            }
+            let key = Key::new().map_err(|e| couldnt("make a key for agents", e))?;
+            let written = kept.write(&format!("{}\n", key.secret()));
+            written.map_err(|e| couldnt("save the key for agents", e))?;
+            key
+        }
+    };
+
+    let kept = folder.keeps(AGENTS);
+    let read = kept
+        .read()
+        .map_err(|e| couldnt("read which agents there are", e))?;
+    // It's looked at before it's handed over, because `kept` goes with it.
+    let right = read.map(|read| {
+        let text = String::from_utf8(read).map_err(|_| "it isn't text")?;
+        Agents::new(Some(&text), |_| Ok(()))?;
+        Ok(text)
+    });
+    let read = match right.transpose() {
+        Ok(read) => read,
+        // Their ids are in the songs they worked on too, so there they come back as who they were.
+        Err(why) => {
+            let why: String = why;
+            kept.set_aside()
+                .map_err(|e| couldnt("set the damaged list of agents aside", e))?;
+            said.push(format!(
+                "the list of agents was damaged ({why}), so it's now {AGENTS}.damaged."
+            ));
+            None
+        }
+    };
+    let agents = Agents::new(read.as_deref(), move |text| kept.write(text))?;
+
+    let port = listener.local_addr();
+    let port = port
+        .map_err(|e| couldnt("tell which port it has", e))?
+        .port();
+    let at = link::Address {
+        address: format!("http://127.0.0.1:{port}/mcp/{}", key.secret()),
+        key: key.secret().into(),
+        is_new,
+    };
+    let song = owner.clone();
+    let ask = move |job: tools::Job| owner.ask(move |song| job(song));
+    let door = Door {
+        key,
+        agents,
+        ask: Box::new(ask),
+        within: Within::default(),
+    };
+    tools::open(listener, door).map_err(|e| couldnt("let agents in", e))?;
+    song.ask(move |song| song.lets_agents_in(Ok(at)))?;
+    Ok(said)
+}
+
+impl tools::Dawai for OpenSong {
+    fn stage(&self) -> &Stage {
+        self.stage()
+    }
+
+    fn playback(&self) -> Playback {
+        let now = self.sounding();
+        Playback {
+            is_playing: now.is_playing,
+            at: now.at,
+        }
+    }
+
+    /// Whoever is at this Mac is "the person" here. An agent reads this name, so it can't be "You", as in the window.
+    fn people(&self) -> Vec<Someone> {
+        let people = link::Dawai::people(self).iter();
+        let named = |one: &link::Someone| match one.id.as_str() {
+            YOU => "the person".into(),
+            _ => one.name.clone(),
+        };
+        let people = people.map(|one| Someone {
+            who: Who::new(&one.id),
+            name: named(one),
+            before: vec![],
+            is_person: one.is_person,
+        });
+        people.collect()
+    }
+
+    /// The windows hear of it like of anything else that's new, once this is done.
+    fn joins(&mut self, who: &Who, name: &str) {
+        self.joins(link::Someone {
+            id: who.id().into(),
+            name: name.into(),
+            is_person: false,
+        });
+    }
+}
