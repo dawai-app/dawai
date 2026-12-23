@@ -102,7 +102,7 @@ impl Dawai for Pretend {
         Err("nothing slow is done here".into())
     }
 
-    fn render(&mut self, what: ToHear, listens: Listens) -> Result<(), String> {
+    fn render(&mut self, song: Records, what: ToHear, listens: Listens) -> Result<(), String> {
         self.was_asked = Some(what);
         if self.is_broken {
             return Ok(());
@@ -114,7 +114,7 @@ impl Dawai for Pretend {
                 silent: self.silent.clone(),
                 pieces: vec![],
                 broken: self.broken.clone(),
-                song: self.stage().song().records().clone(),
+                song,
             })),
             Err(why) => listens(Err(why)),
         }
@@ -399,4 +399,42 @@ fn a_note_ends_by_the_tempo_that_waits_to_land() {
         said.contains(" in, and rings for 250 ms after the note ends."),
         "{said}"
     );
+}
+
+#[test]
+fn what_is_only_tried_is_said_after_what_waits() {
+    let mut dawai = pretend();
+    dawai.song.made.stage.play();
+    dawai.song.made.stage.play_to(36_000);
+    let level = dawai.song.made.own(dawai.song.bass, Part::Level);
+    let ask = Ask::agent(crate::test_song::by("Juniper"));
+    let steps = vec![Step::set(level, "set.level", -3.0)];
+    let one = dawai.edit(steps, ask).unwrap().unwrap().number;
+    let down = json!({"set": {"bass.level": "-9 dB"}});
+    let same = json!({"set": {"bass.level": "-3 dB"}});
+    for (steps, says) in [
+        (
+            json!([down]),
+            "Your step is in it too, but not in the song.",
+        ),
+        (
+            json!([down, {"set": {"pads.level": "-9 dB"}}]),
+            "Your 2 steps are in it too, but not in the song.",
+        ),
+        (
+            json!([same]),
+            "Your step changes nothing, so this is the song as it is.",
+        ),
+        (
+            json!([same, {"set": {"bass.mute": "off"}}]),
+            "Your steps change nothing, so this is the song as it is.",
+        ),
+    ] {
+        let said = hears(&mut dawai, json!({"bars": "2", "steps": steps})).unwrap();
+        let first = format!(
+            "Bar 2 of the song after #{one}. #{one} hasn't landed yet, and is in it. {says}"
+        );
+        assert_eq!(said.lines().next(), Some(&first[..]));
+        assert_eq!(last(&dawai), one);
+    }
 }

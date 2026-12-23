@@ -1,7 +1,7 @@
 //! `hear` with real sound, as an agent's calls from the outside.
 use dawai::{Moves, OpenSong, test_song};
 use serde_json::{Value as Json, json};
-use song::{By, Id, Kind, Part, Step, Value, Who};
+use song::{By, Id, Kind, Part, Records, Step, Value, Who};
 use stage::Ask;
 use time::Ticks;
 use tools::{Call, Refusal, edit, look};
@@ -445,4 +445,127 @@ fn clashes_are_placed_by_a_tempo_that_still_waits_to_land() {
     let clash = line(&said, "Bass and Tune");
     assert!(clash.contains(" at 1|3 to "), "{said}");
     assert!(clash.contains(", 2|3 to "), "{said}");
+}
+
+/// Everything a person could see of the song: what's in it, what was done to it, and what's still to land.
+fn all_of(desk: &Desk) -> (Records, Option<u64>, usize) {
+    let stage = desk.song.stage();
+    let newest = stage.song().since(0).next_back();
+    let newest = newest.map(|change| change.number);
+    (
+        stage.song().records().clone(),
+        newest,
+        stage.waiting().len(),
+    )
+}
+
+/// Words such as `n46` or `c12`.
+fn ids(said: &str) -> Vec<&str> {
+    let words = said.split(|c: char| !c.is_ascii_alphanumeric());
+    let is_id = |word: &&str| {
+        let mut letters = word.chars();
+        let first = letters.next().is_some_and(|c| c.is_ascii_lowercase());
+        first && word.len() > 1 && letters.all(|c| c.is_ascii_digit())
+    };
+    words.filter(is_id).collect()
+}
+
+#[test]
+fn steps_are_measured_and_nothing_changes() {
+    let mut desk = Desk::new();
+    let macro_on_a_filter = json!({"steps": [
+        {"add": "node", "is": "filter", "name": "Tone", "to": "bass", "set": {"cutoff": "200 Hz"}},
+        {"add": "macro", "name": "Bite"},
+        {"connect": "bite", "to": "bass/tone.cutoff", "by": "+48 st"}
+    ]});
+    desk.with_call(macro_on_a_filter, edit).unwrap();
+    let before = all_of(&desk);
+    for what in [
+        json!({"bars": "1-2"}),
+        json!({"what": ["bass"], "note": "C2 1 v100"}),
+    ] {
+        let as_it_is = desk.hears(what.clone());
+        let mut tried = what.clone();
+        tried["steps"] = json!([{"set": {"bite": "100 %"}}]);
+        let tried = desk.hears(tried);
+        let first = tried.lines().next().unwrap();
+        assert!(
+            first.ends_with(" Your step is in it too, but not in the song."),
+            "{tried}"
+        );
+        let [closed, open] =
+            [&as_it_is, &tried].map(|said| number(line(said, "Bass"), "brightness "));
+        assert!(open > closed * 1.5, "{as_it_is}\n\n{tried}");
+        assert!(before == all_of(&desk));
+        assert_eq!(desk.hears(what), as_it_is);
+    }
+}
+
+#[test]
+fn a_track_that_is_only_tried_is_heard_by_its_name() {
+    let mut desk = Desk::new();
+    let before = all_of(&desk);
+    let steps = json!([
+        {"add": "track", "name": "Lead"},
+        {"add": "node", "is": "notes", "name": "Voice", "to": "lead", "inside": [{"is": "saw"}]},
+        {"add": "clip", "to": "lead", "name": "Line", "at": "9|1", "loop": "1 bar", "for": "2 bars", "notes": "1|1 C4 2"}
+    ]);
+    let said = desk.hears(json!({"bars": "9", "what": ["lead"], "steps": steps}));
+    assert!(line(&said, "Lead").contains(", 1 note C4"), "{said}");
+    assert!(number(line(&said, "Lead"), "loudness ") > -40.0, "{said}");
+    let says = " Your 3 steps are in it too, but not in the song.";
+    assert!(said.lines().next().unwrap().ends_with(says), "{said}");
+    assert_eq!(ids(&said), [""; 0], "{said}");
+    assert!(before == all_of(&desk));
+}
+
+/// The song only looks at all of an edit once its steps are done, so an agent could otherwise measure what it can't make.
+#[test]
+fn what_an_edit_would_be_refused_for_is_refused_in_the_same_words() {
+    let mut desk = Desk::new();
+    let clip = |name| json!({"add": "clip", "to": "bass", "name": name, "at": "17|1", "loop": "1 bar", "for": "2 bars", "notes": "1|1 C2 1"});
+    let before = all_of(&desk);
+    for (steps, wrong) in [
+        (
+            json!([{"set": {"bass.level": "-6 dB"}}, {"set": {"bass.nothing": 1}}]),
+            "Step 2: ",
+        ),
+        (json!([clip("One"), clip("Two")]), "There's no room"),
+        (
+            json!([{"connect": "bass", "to": "tune", "by": "-12 dB"}, {"connect": "tune", "to": "bass", "by": "-12 dB"}]),
+            "That goes round in a circle",
+        ),
+        (json!([]), "`steps` is empty"),
+    ] {
+        let tried = json!({"bars": "17", "steps": steps});
+        let no = desk.with_call(tried, |call| tools::hear(call).map(|_| ()));
+        let no = no.unwrap_err();
+        assert!(no.contains(wrong), "{no}");
+        let edits = desk.with_call(json!({"steps": steps}), edit).unwrap_err();
+        // Each takes new ids, and says one where a name could mean two things.
+        let plain = |said: &str| {
+            let ids = ids(said).into_iter();
+            ids.fold(said.to_string(), |said, id| said.replace(id, "id"))
+        };
+        assert_eq!(plain(&edits), plain(&no) + " Nothing was changed.");
+        assert!(before == all_of(&desk));
+    }
+}
+
+/// Nothing of theirs is written over by measuring. The agent still hasn't seen it, so the edit itself waits for that.
+#[test]
+fn what_someone_else_changed_is_only_in_the_way_of_the_edit() {
+    let mut desk = Desk::new();
+    let records = desk.song.stage().song().records();
+    let mut tracks = records.of(Kind::Track).map(|(id, _)| id);
+    let bass = tracks.find(|id| records.name(*id) == Some("Bass"));
+    let level = records.own_node(bass.unwrap(), Part::Level).unwrap();
+    drop(tracks);
+    let theirs = Ask::agent(By::new(&Who::new("Marlow"), 0, 1));
+    let turned = vec![Step::set(level, "set.level", -3.0)];
+    desk.song.edit(turned, theirs).unwrap();
+    let steps = json!([{"set": {"bass.level": "-20 dB"}}]);
+    desk.hears(json!({"bars": "1", "steps": steps}));
+    let no = desk.with_call(json!({"steps": steps}), edit).unwrap_err();
+    assert!(no.contains("Marlow"), "{no}");
 }
