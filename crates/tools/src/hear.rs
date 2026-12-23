@@ -135,7 +135,13 @@ fn some_bars(dawai: &mut dyn Dawai, asked: asked::Bars, called: Instant) -> Resu
     let ends: Vec<f64> = ends.collect();
     // Before a list of all its beats is made, which for millions of bars takes hundreds of megabytes.
     if last - one >= MOST_BARS {
-        return Err(too_long(bars, &ends, f64::INFINITY));
+        let some = written(one, one + 7);
+        return Err(Refusal::new(
+            "That's more than hear can do at once",
+            format!(
+                "Ask for fewer bars, such as \"{some}\". If that's still too much, it says how many fit"
+            ),
+        ));
     }
     let clashing = Clashing {
         tracks: compared(records, &tracks),

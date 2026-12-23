@@ -204,7 +204,10 @@ fn a_reverb_doesnt_clash_with_what_goes_into_it() {
 fn millions_of_bars_are_refused_before_anything_is_played() {
     let mut dawai = pretend();
     let said = hears(&mut dawai, json!({"bars": "1-9999999"})).unwrap_err();
-    assert!(said.contains(" would take too long."), "{said}");
+    assert_eq!(
+        said,
+        "That's more than hear can do at once. Ask for fewer bars, such as \"1-8\". If that's still too much, it says how many fit."
+    );
     assert_eq!(dawai.was_asked, None);
 }
 
