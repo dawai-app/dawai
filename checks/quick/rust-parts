@@ -3,7 +3,7 @@
 """Each of our crates depends only on what checks/parts.json allows.
 
 "uses" is which of our crates it may depend on. "outside" is which outside crates; without it, any.
-Tests may use a little more of ours, and any outside crate.
+Tests may use a little more of ours, and any outside crate. "reads" is for checks/full/rust-reads.
 """
 import json, subprocess, sys
 from pathlib import Path
