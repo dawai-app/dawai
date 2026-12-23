@@ -202,7 +202,7 @@ fn drum(note: i64) -> Vec<(&'static str, Value)> {
 fn kick(to: &mut Making) -> Result<Id, String> {
     let track = to.track("Kick", 1, &[("level", (-1.0).into())])?;
     let the_box = [drum(36), vec![("until", "The end".into())]].concat();
-    let the_box = to.node(track, "notes", "Kick", &the_box)?;
+    let the_box = to.node(track, "notes", "Kick drum", &the_box)?;
     // The second is three times as high and much softer, so it can also be heard on small speakers.
     for (name, tune, level) in [("Kick", 47.0, -4.0), ("Bite", 141.0, -21.6)] {
         let tone = [
@@ -254,7 +254,7 @@ fn drums(to: &mut Making, knobs: &Knobs) -> Result<Id, String> {
     }
 
     let set = [drum(39), shape(125.0, 60.0)].concat();
-    let clap = to.node(track, "notes", "Clap", &set)?;
+    let clap = to.node(track, "notes", "Clap drum", &set)?;
     let band = [
         ("kind", "Band".into()),
         ("cutoff", 1_600.0.into()),
@@ -285,7 +285,7 @@ fn drums(to: &mut Making, knobs: &Knobs) -> Result<Id, String> {
 fn bass(to: &mut Making, knobs: &Knobs, kick: Id) -> Result<Id, String> {
     let track = to.track("Bass", 5, &[])?;
     let one = [("play", "Mono".into()), ("release", 40.0.into())];
-    let voice = to.node(track, "notes", "Voice", &one)?;
+    let voice = to.node(track, "notes", "Bass synth", &one)?;
     let filter = to.opens(voice, 140.0, 26.0)?;
     let saw = to.node(voice, "saw", "Saw", &[("level", (-9.0).into())])?;
     to.sound(saw, filter, "sound")?;
@@ -296,21 +296,28 @@ fn bass(to: &mut Making, knobs: &Knobs, kick: Id) -> Result<Id, String> {
 
 fn chord(to: &mut Making, knobs: &Knobs, kick: Id) -> Result<Id, String> {
     let track = to.track("Chord", 7, &[("level", (-3.0).into())])?;
-    stabs(to, track, 60.0, knobs, kick)?;
+    stabs(to, track, "Chord synth", 60.0, knobs, kick)?;
     Ok(track)
 }
 
 /// The same sound as the chord, wider.
 fn echo(to: &mut Making, knobs: &Knobs, kick: Id) -> Result<Id, String> {
     let track = to.track("Echo", 8, &[("level", (-4.5).into())])?;
-    stabs(to, track, 90.0, knobs, kick)?;
+    stabs(to, track, "Echo synth", 90.0, knobs, kick)?;
     Ok(track)
 }
 
 /// Two saws a little apart in pitch, this far to each side.
-fn stabs(to: &mut Making, track: Id, wide: f64, knobs: &Knobs, kick: Id) -> Result<(), String> {
+fn stabs(
+    to: &mut Making,
+    track: Id,
+    name: &str,
+    wide: f64,
+    knobs: &Knobs,
+    kick: Id,
+) -> Result<(), String> {
     let short = [("release", 90.0.into()), ("voices", 8i64.into())];
-    let voices = to.node(track, "notes", "Voices", &short)?;
+    let voices = to.node(track, "notes", name, &short)?;
     let filter = to.opens(voices, 320.0, 30.0)?;
     for (side, name) in [(-1.0, "Left"), (1.0, "Right")] {
         let saw = [("tune", (0.07 * side).into()), ("level", (-12.0).into())];
@@ -328,8 +335,8 @@ fn stabs(to: &mut Making, track: Id, wide: f64, knobs: &Knobs, kick: Id) -> Resu
 fn metal(to: &mut Making) -> Result<Id, String> {
     let track = to.track("Metal", 10, &[("pan", 35.0.into())])?;
     for (name, note, tones) in [
-        ("Metal", 60, [523.0, 1_187.0, 1_733.0]),
-        ("Metal, higher", 63, [622.0, 1_412.0, 2_000.0]),
+        ("Metal bar", 60, [523.0, 1_187.0, 1_733.0]),
+        ("Higher metal bar", 63, [622.0, 1_412.0, 2_000.0]),
     ] {
         let set = [drum(note), vec![("until", "The end".into())]].concat();
         let the_box = to.node(track, "notes", name, &set)?;
