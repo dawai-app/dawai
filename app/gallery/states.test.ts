@@ -42,6 +42,24 @@ test("the top bar: names give way, and nothing runs over, from the smallest wind
   }));
 });
 
+test("names: at every width they settle at once, and nothing sticks out", async () => {
+  const { page } = await open("");
+  const wrong = await page.locator(".people").first().evaluate(async (row) => {
+    const box = row.parentElement!, frame = () => new Promise(requestAnimationFrame), found: string[] = [];
+    const now = () => [...row.children].filter((e) => !e.classList.contains("no-room")).map((e) => e.querySelector("button")!.innerText).join();
+    for (let w = 68; w < 250; w++) {
+      box.style.width = `${w}px`;
+      await frame();
+      await frame();
+      const was = now(), out = [...row.children].some((e) => !e.classList.contains("no-room") && e.getBoundingClientRect().left < row.getBoundingClientRect().left - 0.5);
+      await frame();
+      if (out || now() !== was) found.push(`${w}: ${was}, then ${now()}${out ? ", sticks out" : ""}`);
+    }
+    return found;
+  });
+  assert.deepEqual(wrong, []);
+});
+
 test("waiting changes: a long one ends in “…”, and none goes under another, whatever the window's width", async () => {
   for (const [state, width] of [["usual", 1440], ["full", 1440], ["full", 1080], ["trouble", 1080]] as const) {
     const { page } = await open(`view=Song&state=${state}`);
