@@ -116,6 +116,8 @@ impl Unit {
         let end = text.find(|c: char| c.is_ascii_alphabetic() || c == '%' || c == ':');
         let (number, unit) = text.split_at(end.unwrap_or(text.len()));
         let times = match (self, unit) {
+            // To a musician "1/16" is a note, which is a quarter of a beat. So it isn't guessed.
+            (Unit::Beats, "") if number.contains('/') => return None,
             (_, "") => 1.0,
             (Unit::Hz, "hz") => 1.0,
             (Unit::Hz, "khz" | "k") => 1000.0,
