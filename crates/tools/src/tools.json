@@ -85,20 +85,25 @@
     },
     {
       "name": "find",
-      "description": "Look up nodes, the parts that make, shape or move sound. A node's name gives its settings, with ranges and starting values. Several at once are fine. An empty list gives all of them.",
+      "description": "Look up the parts sounds are made of (nodes), and the recordings in this song (samples). Search in any words, several searches at once. A node's exact name gives its settings, with ranges and starting values. Without \"for\" it lists everything.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
-        "required": [
-          "for"
-        ],
         "properties": {
           "for": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "Names, such as [\"filter\", \"saw\"]. An empty list gives every node"
+            "description": "What to look for, such as [\"filter\", \"something for vibrato\"]. Leave it out for everything"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "node",
+              "sample"
+            ],
+            "description": "Only these: \"node\" or \"sample\""
           },
           "me": {
             "type": "string",

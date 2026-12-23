@@ -42,7 +42,7 @@ pub use refusal::Refusal;
 pub use seen::{Seen, Shown};
 
 use serde_json::{Map, Value};
-use song::{Song, Step, Who};
+use song::{Records, Song, Step, Who};
 use stage::Stage;
 use time::Ticks;
 
@@ -109,8 +109,8 @@ impl Call<'_> {
 enum Tool {
     /// Needs to know who's asking, and has the song.
     WithSong(fn(&mut Call) -> Result<String, Refusal>),
-    /// Is the same for everyone, whatever the song is. It's handed the fields, without `me`.
-    ForAnyone(fn(&Map<String, Value>) -> Result<String, Refusal>),
+    /// Works without knowing who's asking, and only reads the song. It's handed the fields, without `me`.
+    ForAnyone(fn(&Records, &Map<String, Value>) -> Result<String, Refusal>),
 }
 
 /// The most characters in a reply.

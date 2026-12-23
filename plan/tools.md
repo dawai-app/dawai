@@ -91,13 +91,11 @@ The first version has `at`, with `waiting` in it, and `bars`. `players`, `log`, 
 
 | Accepts | |
 |---|---|
-| `for` | A list of searches, in any words |
-| `kind` | `sound`, `node`, `note tool`, `sample` or `help` |
+| `for` | A list of searches, in any words. Without it, everything is listed |
+| `kind` | `sound`, `node`, `note tool`, `sample` or `help`. The first version has `node` and `sample` |
 
 - The exact name of a node gives all its settings, with ranges, starting values and choices.
 - **Every tool and every kind of step has a help page with an example that works.** A check runs each example. When something isn't found, the reply lists what there is.
-
-The first version has `for`, with whole names of nodes or an empty list, which gives all the nodes that `edit` can add. The rest comes with #43.
 
 ## `edit`
 

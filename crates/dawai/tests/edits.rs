@@ -907,8 +907,8 @@ fn a_source_without_notes_is_said_to_sound_all_the_time() {
 }
 
 /// What `find` lists, by id.
-fn listed() -> Vec<String> {
-    let list = find(json!({"for": []}).as_object().unwrap()).unwrap();
+fn listed(desk: &Desk) -> Vec<String> {
+    let list = find(desk.records(), json!({"for": []}).as_object().unwrap()).unwrap();
     let lines = list.lines().filter_map(|line| line.strip_prefix("  "));
     let ids = lines.filter_map(|line| Some(line.split_once(':')?.0.into()));
     ids.collect()
@@ -917,7 +917,7 @@ fn listed() -> Vec<String> {
 /// By its name as well as its id, because `find` takes both. Without a name of its own, that's what it's called.
 #[test]
 fn a_node_can_be_added_by_the_name_find_knows_it_by() {
-    let listed = listed();
+    let listed = listed(&Desk::new());
     assert!(!listed.is_empty());
     for node in stage::Found::every_node() {
         if !listed.iter().any(|id| id == node.id) {
@@ -944,7 +944,7 @@ fn a_node_can_be_added_by_the_name_find_knows_it_by() {
 #[test]
 fn find_lists_what_edit_can_add() {
     let mut desk = Desk::new();
-    let mut listed = listed();
+    let mut listed = listed(&desk);
     let no = desk.refuses(json!([{"add": "node", "is": "nothing", "to": "master"}]));
     let (_, all) = no.split_once("You can add ").unwrap();
     let all = all.strip_suffix(". Nothing was changed.").unwrap();
