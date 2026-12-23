@@ -39,7 +39,7 @@ export function long(): Track[] {
   return Array.from({ length: TRACKS }, (_, i) => track(i, Array.from({ length: 8 }, (_, k) => clip(`Take ${k + 1}`, 256, 2000, roll, i % 4 ? undefined : 4)), [], { launched: 0 }));
 }
 
-/** What moves while it's drawn: `zoom` goes in and out, `scroll` goes along at one size. */
+/** Which beats Song shows: `zoom` goes in and out, `scroll` goes along at one size, and `part` stays between two beats. */
 export function showing(move: string | null): (() => [number, number]) | undefined {
   const all = BARS * 4;
   let step = 0, last = -1;
@@ -51,5 +51,6 @@ export function showing(move: string | null): (() => [number, number]) | undefin
   };
   if (move === "zoom") return () => { const wide = all * (0.55 + 0.45 * Math.cos(next() / 20)), from = (all - wide) * 0.4; return [from, from + wide]; };
   if (move === "scroll") return () => { const from = all * 0.25 * (1 + Math.sin(next() / 40)); return [from, from + all / 2]; };
+  if (move === "part") return () => [130.3, 371.9];
   return undefined;
 }

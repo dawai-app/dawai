@@ -1,7 +1,7 @@
 // Drawing shared by every view: notes, grid lines and the playhead. All of it takes plain numbers.
 import { useEffect, useRef } from "react";
 import { useFrame } from "./clock.ts";
-import { withNotes, type Notes, type Put } from "./many.ts";
+import { gpuLost, withNotes, type Notes, type Put } from "./many.ts";
 import { colours, type Paint } from "./tokens.ts";
 
 export interface Note { at: number; long: number; pitch: number; loud: number }
@@ -28,11 +28,12 @@ export function Drawing({ draw, when, over, notes, className, label }: {
   label?: string; // leave it out when the words beside it already say it
 }) {
   const ref = useRef<HTMLCanvasElement>(null), last = useRef<readonly unknown[]>(undefined), kept = useRef<HTMLCanvasElement>(undefined);
+  const again = useRef(() => { last.current = undefined; }).current; // the GPU was taken away and came back, with the canvas empty
   useEffect(() => {
-    const e = ref.current!, again = () => { last.current = undefined; };
+    const e = ref.current!;
     measure(e);
     sizes.observe(e);
-    e.addEventListener("contextrestored", again); // the GPU was taken away and came back, with the canvas empty
+    e.addEventListener("contextrestored", again);
     return () => {
       sizes.unobserve(e);
       e.removeEventListener("contextrestored", again);
@@ -54,11 +55,15 @@ export function Drawing({ draw, when, over, notes, className, label }: {
       over(c, w, h);
     };
     if (when) {
-      const now = [w, h, d, fonts, !over, ...when()], was = last.current;
+      const now = [w, h, d, fonts, gpuLost(), !over, ...when()], was = last.current;
       if (was?.length === now.length && now.every((v, i) => Object.is(v, was[i]))) return finish();
       last.current = now;
     }
-    const on = over ? (kept.current ??= document.createElement("canvas")) : e, k = over ? on.getContext("2d")! : c;
+    if (over && !kept.current) {
+      kept.current = document.createElement("canvas");
+      kept.current.addEventListener("contextrestored", again);
+    }
+    const on = over ? kept.current! : e, k = over ? on.getContext("2d")! : c;
     if (over) fit(on, w * d, h * d);
     const paint = (put: Put) => {
       k.setTransform(d, 0, 0, d, 0, 0);

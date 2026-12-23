@@ -7,7 +7,8 @@ import { drawNotes, type Area, type Note } from "./draw.tsx";
 /** A clip's notes on a timeline: from beat `from` until `until`, again every `every` beats. `pitches`: lowest and highest to fit. */
 export interface Run { notes: Note[]; from: number; until: number; every: number; pitches: [number, number] }
 
-/** What to draw. `edge`: pixels left empty at both ends of each run. Keep `runs` the same array until something in it changes: that's how it's known. */
+/** What to draw. `edge`: pixels left empty at both ends of each run. Keep `runs` the same array until something in it
+ *  changes: that's how it's known. */
 export interface Notes { runs: readonly Run[]; area: Area; view: [number, number]; edge: number; note: string; lit?: { run: number; note: string } }
 
 const FEW = 4000; // in one frame: up to here drawNotes is quick enough, and the GPU is never started
@@ -29,7 +30,7 @@ flat out vec2 ends;
 void main() {
   // Six corners for each note, read from the texture: drawing them as instances is slow when they're this small.
   int n = gl_VertexID / 6, corner = int[6](0, 1, 2, 2, 1, 3)[gl_VertexID % 6];
-  ivec2 where = ivec2(n % 1024 * 2, n / 1024);
+  ivec2 where = ivec2(n % ${ACROSS} * 2, n / ${ACROSS});
   vec4 a = texelFetch(notes, where, 0); // starts, lasts, how far down its middle is (0 to 1), how many rows
   vec4 b = texelFetch(notes, where + ivec2(1, 0), 0); // loudness, its run's start and end, which run
   float x = area.x + (a.x - view.x) * view.y, y = area.y + a.z * area.w;
@@ -55,12 +56,14 @@ void main() {
   colour = ink * over.x * over.y * inside;
 }`;
 
-interface Gpu { gl: WebGL2RenderingContext; canvas: HTMLCanvasElement; at: (name: string) => WebGLUniformLocation | null; kept: WeakMap<readonly Run[], { texture: WebGLTexture; count: number }> }
-let gpu: Gpu | undefined, tried = false;
+interface Gpu { gl: WebGL2RenderingContext; canvas: OffscreenCanvas; at: (name: string) => WebGLUniformLocation | null; kept: WeakMap<readonly Run[], { texture: WebGLTexture; count: number }> }
+let gpu: Gpu | undefined, tryAt = 0, losses = 0;
+/** Changes when the GPU is taken away: what was drawn just then may have no notes in it. */
+export const gpuLost = () => losses;
 
 function start(): Gpu | undefined {
-  const canvas = document.createElement("canvas"), gl = canvas.getContext("webgl2", { antialias: false, depth: false });
-  if (!gl) return undefined;
+  const canvas = new OffscreenCanvas(1, 1), gl = canvas.getContext("webgl2", { antialias: false, depth: false });
+  if (!gl) return undefined; // none now, but there may be later
   const program = gl.createProgram();
   for (const [kind, text] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, FRAGMENT]] as const) {
     const shader = gl.createShader(kind)!;
@@ -70,15 +73,18 @@ function start(): Gpu | undefined {
   }
   gl.linkProgram(program);
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-    if (!gl.isContextLost()) reportError(new Error(`Notes can't be drawn on the GPU: ${gl.getProgramInfoLog(program)}`));
+    if (!gl.isContextLost()) {
+      tryAt = Infinity; // it never will
+      reportError(new Error(`Notes can't be drawn on the GPU: ${gl.getProgramInfoLog(program)}`));
+    }
     return undefined;
   }
   gl.useProgram(program);
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   gl.enable(gl.SCISSOR_TEST);
-  // The Mac can take the GPU away, after sleep for one. The pictures already drawn stay, and the next one starts again.
-  canvas.addEventListener("webglcontextlost", () => { gpu = undefined; tried = false; }, { once: true });
+  // The Mac can take the GPU away, after sleep for one. Then everything is drawn again, on a new one.
+  canvas.addEventListener("webglcontextlost", () => { gpu = undefined; tryAt = 0; losses++; }, { once: true });
   const places = new Map<string, WebGLUniformLocation | null>();
   const at = (name: string) => { if (!places.has(name)) places.set(name, gl.getUniformLocation(program, name)); return places.get(name)!; };
   return { gl, canvas, at, kept: new WeakMap() };
@@ -141,7 +147,10 @@ function drawAll() {
   const todo = jobs;
   jobs = [];
   const few = todo.reduce((sum, j) => sum + count(j.notes.runs), 0) <= FEW;
-  if (!few && !tried) { tried = true; gpu = start(); }
+  if (!few && !gpu && performance.now() >= tryAt) {
+    tryAt = performance.now() + 10_000;
+    gpu = start();
+  }
   if (few || !gpu) return todo.forEach(({ notes, paint }) => paint((c) => oneByOne(c, notes)));
   while (todo.length) {
     let n = 0, tall = 0;
@@ -174,12 +183,14 @@ function drawSome(on: Gpu, some: Job[], tall: number) {
     top += mine.height;
     return top - mine.height;
   });
-  some.forEach(({ canvas: { width, height }, paint }, i) => paint((c) => { // only now, so the GPU's picture is taken once
+  const all = canvas.transferToImageBitmap(); // once: a canvas on the GPU is copied each time another one draws it
+  some.forEach(({ canvas: { width, height }, paint }, i) => paint((c) => {
     c.save();
     c.setTransform(1, 0, 0, 1, 0, 0);
-    c.drawImage(canvas, 0, tops[i]!, width, height, 0, 0, width, height);
+    c.drawImage(all, 0, tops[i]!, width, height, 0, 0, width, height);
     c.restore();
   }));
+  all.close();
 }
 
 function oneByOne(c: CanvasRenderingContext2D, { runs, area, view: [from, to], edge, note, lit }: Notes) {
