@@ -68,7 +68,8 @@ pub(crate) fn check(records: &Records, facts: &[Fact]) -> Result<(), Refusal> {
     // only depends on it. A slice comes right after its sample, before the nodes that play it.
     let order = |id: &Id| {
         let owner = || records.get(*id).and_then(Record::owner);
-        let slice = id.kind() == Kind::Entry && owner().is_none_or(|of| of.kind() != Kind::Node);
+        let slice = id.kind() == Kind::Entry
+            && owner().is_none_or(|of| of.kind() != Kind::Node || records.get(of).is_none());
         (if slice { Kind::Sample } else { id.kind() }, slice, *id)
     };
     let mut seen = HashSet::new();

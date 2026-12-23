@@ -542,6 +542,12 @@ fn slices_are_inside_their_sample_and_apart() {
         &["i65 set.reel=i66"],
         "i65.set.reel: it can't be i66, an entry. It can be a sample, or a slice of one.",
     );
+    // A slice that goes wrong in the edit that uses it: that's told, and not that it can't be played.
+    let refusal = song.edit(
+        vec![set("n64", "set.reel", "i61"), set("i61", "in", "n999")],
+        by("anna"),
+    );
+    assert_eq!(refusal.unwrap_err().id, "i61".parse().ok());
 }
 
 #[test]
