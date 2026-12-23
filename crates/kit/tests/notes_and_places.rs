@@ -50,6 +50,36 @@ mod listener {
     }
 }
 
+/// Gives its first random number that belongs to a count.
+mod counted {
+    use kit::*;
+
+    node! {
+        id: "counted", name: "Counted", about: "Gives a random number.", takes: [], gives: Control, settings: {}
+    }
+
+    pub struct State<const V: usize>;
+
+    impl<const V: usize> Node<V> for State<V> {
+        type Settings<'a> = Settings<'a, V>;
+
+        fn new(_: SampleRate) -> Self {
+            State
+        }
+
+        fn run(&mut self, _: &Settings<V>, io: &mut Io<V>) {
+            io.control = Wide(std::array::from_fn(|v| io.random_at(v, 0)));
+        }
+    }
+}
+
+/// Otherwise a node that begins with one would always begin at its lowest in a test.
+#[test]
+fn the_first_random_number_in_a_try_is_not_at_an_end() {
+    let first = Try::node("counted").play(0.1).control[0];
+    assert!(first.abs() < 0.999, "{first}");
+}
+
 #[test]
 fn a_note_in_a_box_has_its_own_age_and_never_jumps() {
     let heard = Try::node("listener")
