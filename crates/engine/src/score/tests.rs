@@ -327,3 +327,31 @@ fn a_mistake_in_the_notes_is_refused() {
         assert!(said.contains(words), "{said}");
     }
 }
+
+#[test]
+fn a_note_goes_on_through_a_cut_beside_a_shorter_one_with_its_key() {
+    let note = |key, at, long| Note {
+        at: Ticks(at),
+        long: Ticks(long),
+        key,
+        velocity: 100,
+    };
+    // Both are written on the same tick, in either order. Only the long one gets to the cut.
+    for [a, b] in [[300, 100], [100, 300]] {
+        let notes = [note(60, 0, 1_000), note(62, 50, a), note(62, 50, b)];
+        let piece = |from, to| Pattern {
+            from: Ticks(from),
+            to: Some(Ticks(to)),
+            round: Ticks(1_000),
+            into: Ticks(from),
+            notes: notes.into(),
+        };
+        let score = Score::new(vec![piece(0, 200), piece(200, 300), piece(300, 1_000)]).unwrap();
+        let mut ends = vec![];
+        score.begin((Ticks(0), Ticks(1_000)), true, &mut |played| {
+            ends.push((played.note.key, played.written.0, played.ends.0));
+        });
+        ends.sort();
+        assert_eq!(ends, [(60, 0, 1_000), (62, 50, 150), (62, 50, 350)]);
+    }
+}

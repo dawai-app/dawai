@@ -125,21 +125,23 @@ impl Score {
 
     /// When this note ends in the pattern `i`, if it's on there at this tick.
     fn same(&self, i: usize, at: Ticks, played: &Played) -> Option<Ticks> {
-        let mut ends = None;
-        self.on(i, at, &mut |same| {
-            if (same.written, same.note.key) == (played.written, played.note.key) {
-                ends = Some(same.ends);
-            }
-        });
-        ends
+        let pattern = &self.patterns[i];
+        let (round, _) = pattern.round_at(at);
+        // Straight to where it's written, because a clip can have thousands of notes and be cut in hundreds of pieces.
+        let written = Ticks(played.written.0 - pattern.began(round));
+        let first = pattern.notes.partition_point(|n| n.at < written);
+        let there = pattern.notes[first..]
+            .iter()
+            .take_while(|n| n.at == written);
+        let same = there.filter(|n| n.key == played.note.key);
+        let ends = same.map(|n| Played::new(pattern, round, *n, Some(at)).ends);
+        ends.filter(|ends| *ends > at).last()
     }
 
     /// The notes of the pattern `i` that are on at this tick, also those that begin on it. Each ends with its pattern.
     fn on(&self, i: usize, at: Ticks, take: &mut impl FnMut(Played)) {
         let (pattern, longest) = (&self.patterns[i], self.longest[i]);
-        let into = at.0 - pattern.from.0 + pattern.into.0;
-        let round = into.div_euclid(pattern.round.0);
-        let into = into.rem_euclid(pattern.round.0);
+        let (round, into) = pattern.round_at(at);
         let first = (pattern.notes).partition_point(|n| n.at.0 <= into - longest.0);
         for note in pattern.notes[first..].iter().take_while(|n| n.at.0 <= into) {
             let played = Played::new(pattern, round, *note, Some(at));
@@ -194,7 +196,7 @@ struct Played {
 
 impl Played {
     fn new(pattern: &Pattern, round: i64, note: Note, from: Option<Ticks>) -> Self {
-        let began = pattern.from.0 - pattern.into.0 + round * pattern.round.0;
+        let began = pattern.began(round);
         let written = Ticks(began + note.at.0);
         let ends = (written.0.saturating_add(note.long.0)).min(began + pattern.round.0);
         Played {
@@ -223,6 +225,17 @@ impl Played {
 impl Pattern {
     fn to_or_never(&self) -> Ticks {
         self.to.unwrap_or(Ticks(i64::MAX))
+    }
+
+    /// Which time round it is at this tick, and how many ticks into it.
+    fn round_at(&self, at: Ticks) -> (i64, i64) {
+        let into = at.0 - self.from.0 + self.into.0;
+        (into.div_euclid(self.round.0), into.rem_euclid(self.round.0))
+    }
+
+    /// The tick this time round begins on, by the song's ticks.
+    fn began(&self, round: i64) -> i64 {
+        self.from.0 - self.into.0 + round * self.round.0
     }
 }
 
