@@ -591,10 +591,8 @@ test("how loud each track is: until the last thing has rung out, and nothing old
   await dawai.ask("pause", {});
   says({ t10: [0.1, 0.05] });
   assert.equal(dawai.loud("t10"), 0.1, "it rings");
-  says({ t10: [1, 1] }, 1);
-  assert.equal(dawai.loud("t10"), 0.1, "one from before the pause doesn't count");
-  says({});
-  assert.equal(dawai.loud("t10"), 0);
+  says({}, 99);
+  assert.equal(dawai.loud("t10"), 0, "it counts before the window knows of the turn, or it would stay lit");
   says({ t10: [0.3, 0.3] });
   pretend.cut();
   await time.pass(1);

@@ -408,9 +408,9 @@ export class Dawai {
       opened: (secret) => line.send(JSON.stringify({ is: "hello", version: VERSION, secret, window: this.#hello!.window } satisfies HelloAgain)),
       heard: (text) => {
         const m = JSON.parse(text) as Droppable, { playing, turn } = this.#known.playback;
-        if (this.#places !== line || m.is !== "place" || m.turn !== turn) return;
-        this.#levels = m.levels;
-        if (playing) this.#at(m.place, true);
+        if (this.#places !== line || m.is !== "place") return;
+        this.#levels = m.levels; // whatever its turn: the last one after a pause can come before `playback` does
+        if (playing && m.turn === turn) this.#at(m.place, true);
       },
       closed: () => {
         if (this.#places !== line) return;
