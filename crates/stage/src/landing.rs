@@ -4,6 +4,9 @@ use song::{Change, Fact, Field, Id, Kind, Record, Records, Refusal, Value};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::sync::Arc;
 
+#[cfg(test)]
+mod tests;
+
 /// One thing that can change: a field, or without one, whether the record is there.
 type Spot = (Id, Option<Field>);
 
@@ -60,6 +63,9 @@ pub(crate) struct Landing {
     looks: HashMap<u64, Look>,
     /// The recordings that are ready to be heard, by file.
     pub loaded: HashSet<Arc<str>>,
+    /// How often it was tried whether some changes can land.
+    #[cfg(test)]
+    tries: usize,
 }
 
 /// Working out what a held change needs. That can take some milliseconds for each, so it's asked for at once and done
@@ -397,6 +403,8 @@ impl Landing {
             pending: BTreeMap::new(),
             looks: HashMap::new(),
             loaded: HashSet::new(),
+            #[cfg(test)]
+            tries: 0,
         }
     }
 
@@ -640,6 +648,10 @@ impl Landing {
 
     /// Lands all of them at once, or none.
     fn try_land(&mut self, set: &BTreeSet<u64>, unloaded_too: bool) -> Result<Done, Stop> {
+        #[cfg(test)]
+        {
+            self.tries += 1;
+        }
         let together = self.together(set)?;
         let facts = together.facts();
         let (mut users, mut samples) = (HashSet::new(), HashSet::new());
@@ -809,6 +821,9 @@ impl Landing {
             }
             search.tries += 1;
             for leave in choices {
+                if search.tries >= TRIES {
+                    return None;
+                }
                 let less = { set.iter() }
                     .filter(|n| !leave.contains(n))
                     .copied()
@@ -928,6 +943,28 @@ impl Landing {
         self.looks = looks.0;
     }
 
+    /// The changes that only a recording can help: each makes a sample whose recording isn't loaded, and nothing else that's
+    /// waiting touches that sample. Whatever lands with them, they'd still need it.
+    fn only_loading_helps(&self) -> BTreeSet<u64> {
+        let mut on_each: HashMap<Id, usize> = HashMap::new();
+        for fact in self.pending.values().flat_map(|change| &change.facts) {
+            *on_each.entry(fact.id()).or_default() += 1;
+        }
+        let needs_it = |fact: &Fact| match fact {
+            Fact::Made(id, record) if id.kind() == Kind::Sample => {
+                let is_there = self.sound.get(*id).is_some();
+                let is_to_come = matches!(record.get("file"), Some(Value::Text(file)) if !self.loaded.contains(file));
+                on_each[id] == 1 && !is_there && is_to_come
+            }
+            _ => false,
+        };
+        let all = self.pending.iter();
+        let all = all.filter(|(_, change)| change.uses_recordings);
+        let all = all.map(|(number, _)| *number);
+        all.filter(|number| self.still_to_do(*number).any(needs_it))
+            .collect()
+    }
+
     /// Lands what's due, all together if it can, or else in parts. A person's brings forward what it needs.
     /// Returns what landed, and what came forward for which.
     pub fn land(
@@ -936,11 +973,21 @@ impl Landing {
         is_person: impl Fn(u64) -> bool,
     ) -> (Vec<Done>, Vec<(u64, u64)>) {
         let (mut left, mut done, mut forward) = (due.clone(), vec![], vec![]);
+        let mut out: Option<BTreeSet<u64>> = None;
         while !left.is_empty() {
             // All at once first: what one of them takes away, another may need or bring back.
             if let Ok(landed) = self.try_land(&left, false) {
                 done.push(landed);
                 break;
+            }
+            // Many can be waiting for a recording each, and looking for what would help them all takes very long.
+            if out.is_none() {
+                let only_loading = out.insert(self.only_loading_helps());
+                let before = left.len();
+                left.retain(|number| !only_loading.contains(number));
+                if left.len() < before {
+                    continue;
+                }
             }
             let (alone, stuck): (BTreeSet<u64>, BTreeSet<u64>) = { left.iter() }
                 .copied()
@@ -964,7 +1011,9 @@ impl Landing {
                 Some((*set.first()?, set))
             });
             if found.is_none() {
-                let everything: BTreeSet<u64> = self.pending.keys().copied().collect();
+                let can_help = |n: &&u64| out.as_ref().is_none_or(|out| !out.contains(n));
+                let everything: BTreeSet<u64> =
+                    self.pending.keys().filter(can_help).copied().collect();
                 found = { stuck.iter() }
                     .filter(|number| is_person(**number))
                     .find_map(|n| Some((*n, self.needed(*n, &everything, false)?)));
