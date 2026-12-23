@@ -227,6 +227,115 @@ fn slowest(plan: Plan, rounds: usize) -> Result<[f64; 3], String> {
     Ok([each[0], each[rounds / 2], each[rounds - 1]])
 }
 
+/// 200 tracks of seven nodes, and three more in each that do nothing much.
+fn large() -> Plan {
+    let mut plan = plan(200);
+    for (i, track) in plan.tracks.iter_mut().enumerate().skip(1) {
+        for more in 7..10 {
+            let level = find("level").expect("it's in the program");
+            (track.nodes).push(plan::Node::new(NodeId(i as u64 * 10 + more), level));
+        }
+    }
+    plan
+}
+
+/// The most that can come together: another plan takes over at another tempo, right where the song goes round. How long that
+/// block takes, in milliseconds: the best, the middle one and the worst.
+fn all_at_once(song: impl Fn() -> Plan, (from, to): (i64, i64)) -> Result<[f64; 3], String> {
+    let start = Start {
+        at: Ticks(from),
+        round: Some((Ticks(from), Ticks(to))),
+    };
+    let (mut player, mut remote) = Player::new(Ready::new(song(), 48_000)?, start)?;
+    let mut sound = [[0.0; 2]; 32];
+    let (mut played, mut back, mut took) = (0, 0, vec![]);
+    for i in 0..40 {
+        // Samples a tick: at 120 beats a minute, and at 150.
+        let (now, next) = if i % 2 == 0 { (25, 150.0) } else { (20, 120.0) };
+        back += (to - from) * now;
+        let mut plan = song();
+        plan.time = time(next);
+        remote.change(plan, When::At(back), &[])?;
+        while played <= back {
+            let began = Instant::now();
+            player.fill(&mut sound);
+            if back < played + 32 {
+                took.push(began.elapsed().as_secs_f64() * 1_000.0);
+            }
+            played += 32;
+        }
+        remote.tidy();
+    }
+    took.sort_by(f64::total_cmp);
+    Ok([took[0], took[took.len() / 2], took[took.len() - 1]])
+}
+
+/// Changes a song of 200 tracks and 2,000 nodes while it plays: how long it takes to make each change ready, and the block
+/// it takes over in, next to an ordinary one. All in milliseconds, the middle one of so many.
+fn changes(times: usize) -> Result<(), String> {
+    let song = large;
+    let middle = |mut all: Vec<f64>| {
+        all.sort_by(f64::total_cmp);
+        all[all.len() / 2] * 1_000.0
+    };
+    for what in ["nothing", "one knob", "one note", "one new node"] {
+        let (mut player, mut remote) =
+            Player::new(Ready::new(song(), 48_000)?, Start::at(Ticks(0)))?;
+        let (mut ready, mut block, mut ordinary) = (vec![], vec![], vec![]);
+        let mut sound = [[0.0; 2]; 32];
+        for i in 0..times {
+            let mut next = song();
+            let track = &mut next.tracks[1 + i % 200];
+            match what {
+                "one knob" => {
+                    track.nodes[2].set = vec![("threshold", Set::Still(-(i as f32) - 1.0))]
+                }
+                "one note" => {
+                    track.plays = vec![Pattern {
+                        from: Ticks(0),
+                        to: None,
+                        round: Ticks(1 << 40),
+                        into: Ticks(0),
+                        notes: [Note {
+                            at: Ticks(i as i64 * 10),
+                            long: Ticks(100),
+                            key: 60,
+                            velocity: 100,
+                        }]
+                        .into(),
+                    }]
+                }
+                "one new node" => {
+                    let level = find("level").expect("it's in the program");
+                    (track.nodes).push(plan::Node::new(NodeId(100_000 + i as u64), level));
+                }
+                _ => {}
+            }
+            let began = Instant::now();
+            remote.change(next, When::Now, &[])?;
+            ready.push(began.elapsed().as_secs_f64());
+            // The compressors are late, so it's over a few hundred samples after that.
+            for n in 0..60 {
+                let began = Instant::now();
+                player.fill(&mut sound);
+                let took = began.elapsed().as_secs_f64();
+                match n {
+                    0 => block.push(took),
+                    40.. => ordinary.push(took),
+                    _ => {}
+                }
+            }
+            remote.tidy();
+        }
+        let (ready, block, ordinary) = (middle(ready), middle(block), middle(ordinary));
+        println!(
+            "200 tracks, {what} changes: {ready:.2} ms to make it ready. The block it takes over in: {block:.3} ms, and an \
+             ordinary one {ordinary:.3} ms.",
+        );
+    }
+    Ok(())
+}
+
 /// How much of a core this takes, in the best of so many seconds: the one that other programs disturbed least.
 fn cost(plan: Plan, seconds: usize) -> Result<f64, String> {
     let ready = Ready::new(plan, 48_000)?;
@@ -247,6 +356,18 @@ fn main() -> Result<(), String> {
         "The block where a drum track goes round, 48 hits held: {best:.3} ms at best, {middle:.3} in the middle, {worst:.3} at \
          worst. A block lasts 0.667 ms."
     );
+    changes(50)?;
+    let songs: [(&str, fn() -> Plan, _); 2] = [
+        ("48 hits held", drums, ROUND),
+        ("200 tracks", large, (0, 480)),
+    ];
+    for (what, song, round) in songs {
+        let [best, middle, worst] = all_at_once(song, round)?;
+        println!(
+            "Another tempo right where it goes round, {what}: {best:.3} ms at best, {middle:.3} in the middle, {worst:.3} at \
+             worst."
+        );
+    }
     let seconds = 20;
     for tracks in [1, 10, 30, 100] {
         let best = cost(plan(tracks), seconds)?;

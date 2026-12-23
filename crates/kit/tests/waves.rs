@@ -95,19 +95,33 @@ fn wrong_notes(shape: Shape, hz: usize, rate: usize) -> f64 {
 
 #[test]
 fn high_notes_have_almost_nothing_where_nothing_should_be() {
-    for rate in [48_000, 96_000] {
-        for hz in [1047, 2093, 4186] {
-            let of = |shape| wrong_notes(shape, hz, rate);
-            let [sine, triangle, square, saw] = [Sine, Triangle, Square, Saw].map(of);
-            // `cargo test -p kit --test waves high_notes -- --nocapture` shows them all.
-            println!(
-                "{hz} Hz at {rate}: sine {sine:.1}, triangle {triangle:.1}, square {square:.1}, saw {saw:.1} dB"
-            );
-            assert!(sine < -95.0, "a sine at {hz} Hz has {sine:.1} dB");
-            assert!(triangle < -80.0, "a triangle at {hz} has {triangle:.1} dB");
-            assert!(square < -58.0, "a square at {hz} Hz has {square:.1} dB");
-        }
+    high_notes(48_000);
+}
+
+#[test]
+fn high_notes_are_as_clean_at_twice_the_rate() {
+    high_notes(96_000);
+}
+
+/// `cargo test -p kit --test waves high_notes -- --nocapture` shows all the numbers.
+fn high_notes(rate: usize) {
+    for hz in [1047, 2093, 4186] {
+        let of = |shape| wrong_notes(shape, hz, rate);
+        let [sine, triangle, square, saw] = [Sine, Triangle, Square, Saw].map(of);
+        println!(
+            "{hz} Hz at {rate}: sine {sine:.1}, triangle {triangle:.1}, square {square:.1}, saw {saw:.1} dB"
+        );
+        assert!(sine < -95.0, "a sine at {hz} Hz has {sine:.1} dB");
+        assert!(triangle < -80.0, "a triangle at {hz} has {triangle:.1} dB");
+        assert!(square < -58.0, "a square at {hz} Hz has {square:.1} dB");
     }
+}
+
+/// How much of a pitch is left after a jump or a corner has been smoothed, by sums: what the curve over four samples takes,
+/// and what looking one sample to either side gives back.
+fn smoothed(hz: f64, rate: usize) -> f64 {
+    let turn = PI * hz / rate as f64;
+    (turn.sin() / turn).powi(4) * (4.0 - (2.0 * turn).cos()) / 3.0
 }
 
 #[test]
@@ -125,10 +139,15 @@ fn each_has_the_overtones_it_should() {
                 ];
                 for (shape, wants) in wants {
                     let is = strength(&still(shape, hz as f32, rate), hz * n);
+                    let curve = if shape == Sine {
+                        1.0
+                    } else {
+                        smoothed(hz * n, rate)
+                    };
                     match wants > 0.0 {
                         true => {
-                            let off = db(is / wants);
-                            assert!(off.abs() < 0.6, "{shape:?} {n} is {off:.2} dB out at {hz}");
+                            let off = db(is / (wants * curve));
+                            assert!(off.abs() < 0.05, "{shape:?} {n} is {off:.2} dB out at {hz}");
                         }
                         false => assert!(is < 1e-3, "{shape:?} has overtone {n} at {hz}: {is}"),
                     }
@@ -156,21 +175,29 @@ fn they_start_together_and_a_square_is_high_first() {
 
 #[test]
 fn none_leans_to_one_side_and_a_narrow_square_reaches_as_far_as_it_says() {
-    for hz in [100.0, 1047.0] {
+    for (rate, hz) in [
+        (48_000, 100.0),
+        (48_000, 1047.0),
+        (96_000, 100.0),
+        (96_000, 1047.0),
+    ] {
         for shape in [Sine, Triangle] {
-            let lean = mean(&still(shape, hz, 48_000));
-            assert!(lean.abs() < 1e-3, "{shape:?} leans {lean}");
+            let lean = mean(&still(shape, hz, rate));
+            assert!(lean.abs() < 1e-3, "{shape:?} leans {lean} at {rate}");
         }
         for width in [0.01, 0.05, 0.3, 0.5, 0.9, 0.99] {
-            let sound = second(Square, hz, 48_000, |_| [width, 0.0]);
+            let sound = second(Square, hz, rate, |_| [width, 0.0]);
             let lean = mean(&sound);
             assert!(lean.abs() < 1e-3, "at {width} it leans {lean}");
             let most = sound.iter().cloned().fold(f32::MIN, f32::max);
             let least = sound.iter().cloned().fold(f32::MAX, f32::min);
-            assert!(most < 2.0 - 2.0 * width + 0.09, "{most} at {width}");
-            assert!(least > -2.0 * width - 0.09, "{least} at {width}");
+            // One corner goes up to 0.08 past its level. With under four samples between two, both do so in the same place.
+            let narrow = width.min(1.0 - width) * rate as f32 / hz;
+            let past = if narrow < 4.0 { 0.16 } else { 0.08 };
+            assert!(most < 2.0 - 2.0 * width + past, "{most} at {width}");
+            assert!(least > -2.0 * width - past, "{least} at {width}");
             // A pulse of a few samples is rounded off. A longer one is all there.
-            if width * 48_000.0 / hz > 6.0 && (1.0 - width) * 48_000.0 / hz > 6.0 {
+            if narrow > 6.0 {
                 assert!(most > 2.0 - 2.0 * width - 0.01, "{most} at {width}");
                 assert!(least < -2.0 * width + 0.01, "{least} at {width}");
             }
@@ -191,6 +218,16 @@ fn highest(sound: &[f32]) -> f64 {
     (all / sound.len() as f64).sqrt()
 }
 
+/// How much of a second of sound isn't at a multiple of this pitch, in dB beside all of it.
+fn between(sound: &[f32], hz: usize) -> f64 {
+    let all = sound.iter().map(|x| (*x as f64).powi(2)).sum::<f64>() / sound.len() as f64;
+    let tones = (1..).map(|n| n * hz).take_while(|at| *at < sound.len() / 2);
+    let right: f64 = tones
+        .map(|at| strength(sound, at as f64).powi(2) / 2.0)
+        .sum();
+    db(((all - right - mean(sound).powi(2)).abs() / all).sqrt())
+}
+
 #[test]
 fn a_squares_width_can_move_at_every_sample() {
     let hz = 261.0;
@@ -198,25 +235,52 @@ fn a_squares_width_can_move_at_every_sample() {
         let steps = sound.windows(2).map(|x| (x[1] - x[0]).abs());
         steps.fold(0.0, f32::max)
     };
-    let quiet = still(Square, hz, 48_000);
-    let sweeps: [(&str, fn(usize) -> f32); 2] = [
-        ("slowly", |i| {
-            0.5 + 0.45 * (i as f32 * 37.0 / 48_000.0).sin_turn()
-        }),
-        // Faster than the tone itself.
-        ("quickly", |i| {
-            0.5 + 0.45 * (i as f32 * 1013.0 / 48_000.0).sin_turn()
-        }),
-    ];
-    for (how, width) in sweeps {
-        let moved = second(Square, hz, 48_000, |i| [width(i), 0.0]);
-        let [step, most] = [&moved, &quiet].map(|x| largest_step(x));
-        assert!(step < most * 1.05, "moved {how} it jumps by {step}");
-        let louder = db(highest(&moved) / highest(&quiet));
-        // Moved quickly it has more edges in a second, so it has more highs too.
-        let allowed = if how == "slowly" { 1.0 } else { 9.0 };
-        assert!(louder < allowed, "moved {how} its highs are {louder:.1} dB up");
-        assert!(moved.iter().all(|x| x.abs() < 2.1));
+    for rate in [48_000, 96_000] {
+        let width = |sweeps: f32| {
+            move |i: usize| 0.5 + 0.45 * (i as f32 * sweeps / rate as f32).fract().sin_turn()
+        };
+        let quiet = still(Square, hz, rate);
+        let slowly = second(Square, hz, rate, |i| [width(37.0)(i), 0.0]);
+        let [step, most] = [&slowly, &quiet].map(|x| largest_step(x));
+        assert!(
+            step < most * 1.05,
+            "moved slowly it jumps by {step} at {rate}"
+        );
+        let louder = db(highest(&slowly) / highest(&quiet));
+        assert!(
+            louder < 1.0,
+            "moved slowly its highs are {louder:.1} dB up at {rate}"
+        );
+
+        // Four times as fast as the tone itself, an edge can stand still and then cross within one sample. There it's a
+        // whole jump of 2, which comes out as 2.67 at most, and its two levels move by 0.16 as well.
+        let moves = width(4.0 * hz);
+        let quickly = second(Square, hz, rate, |i| [moves(i), 0.0]);
+        let step = largest_step(&quickly);
+        assert!(
+            step < 2.67 + 0.16,
+            "moved quickly it jumps by {step} at {rate}"
+        );
+        // All of it repeats with the tone, so what's between the tone's multiples is wrong.
+        let plain: Vec<f32> = (0..rate)
+            .map(|i| {
+                let turn = (i as f64 * hz as f64 / rate as f64).fract() as f32;
+                let width = moves(i);
+                if turn < width {
+                    2.0 - 2.0 * width
+                } else {
+                    -2.0 * width
+                }
+            })
+            .collect();
+        let [ours, plain] = [&quickly, &plain].map(|x| between(x, hz as usize));
+        assert!(
+            ours < plain - 15.0,
+            "moved quickly it has {ours:.1} dB of wrong notes, and a plain one {plain:.1}, at {rate}"
+        );
+        for sound in [slowly, quickly] {
+            assert!(sound.iter().all(|x| x.abs() < 2.1));
+        }
     }
 }
 
@@ -229,32 +293,40 @@ impl SinTurn for f32 {
     }
 }
 
-/// Pushed as strongly as four turns, by a sine that's at 0 every 240 samples.
-fn pushed(i: usize) -> f32 {
-    4.0 * ((i % 480) as f32 / 480.0).sin_turn()
+/// Pushed as strongly as four turns, by a sine at 100 Hz.
+fn pushed(i: usize, rate: usize) -> f32 {
+    let long = rate / 100;
+    4.0 * ((i % long) as f32 / long as f32).sin_turn()
 }
 
 #[test]
 fn pushed_hard_each_stays_in_tune() {
-    for shape in [Sine, Triangle, Square] {
+    let shapes = [Sine, Triangle, Square];
+    for (rate, shape) in [48_000, 96_000]
+        .into_iter()
+        .flat_map(|rate| shapes.map(|shape| (rate, shape)))
+    {
         let hz = 233.0;
-        let plain = second(shape, hz, 48_000, |_| [0.5, 0.0]);
-        let moved = second(shape, hz, 48_000, |i| [0.5, pushed(i)]);
+        let plain = second(shape, hz, rate, |_| [0.5, 0.0]);
+        let moved = second(shape, hz, rate, |i| [0.5, pushed(i, rate)]);
         // Wherever the push is 0, it has to be where it would have been without. If its pitch had moved, it would be somewhere
         // else by the end of a second.
         let late = if shape == Sine { 0 } else { 1 };
-        let at = |n: usize| n * 240 + 480 - 4 + late;
+        let at = |n: usize| n * rate / 200 + rate / 100 - 4 + late;
         let far: Vec<f32> = (0..190)
             .map(|n| (plain[at(n)] - moved[at(n)]).abs())
             .collect();
         let far = far.iter().sum::<f32>() / far.len() as f32;
-        // Between two samples the push itself goes on by a twentieth of a turn, so an edge can be on either side.
+        // Between two samples the push itself goes on by up to a twentieth of a turn, so an edge can be on either side.
         let allowed = match shape {
             Sine => 1e-3,
             Triangle => 0.05,
             _ => 0.25,
         };
-        assert!(far < allowed, "{shape:?} is {far} away on average");
+        assert!(
+            far < allowed,
+            "{shape:?} is {far} away on average at {rate}"
+        );
         assert!(moved.iter().all(|x| x.abs() < 1.2), "{shape:?}");
     }
 }
@@ -262,7 +334,7 @@ fn pushed_hard_each_stays_in_tune() {
 #[test]
 fn a_sine_pushed_hard_has_no_wrong_notes() {
     // Its tones are 100 Hz apart, and with four turns of push they're within 3,500 Hz of it. Rounding is all that's left above.
-    let sound = second(Sine, 1001.0, 48_000, |i| [0.5, pushed(i)]);
+    let sound = second(Sine, 1001.0, 48_000, |i| [0.5, pushed(i, 48_000)]);
     let all = sound.iter().map(|x| (*x as f64).powi(2)).sum::<f64>() / 48_000.0;
     let (mut below, mut above) = (0.0, 0f64);
     for n in -100..230 {
@@ -298,7 +370,10 @@ fn one_voice_begins_and_the_others_go_on() {
             assert_eq!(went_on, at(&mut other)[1], "{shape:?}");
             assert_eq!(begun, at(&mut fresh)[0], "{shape:?}");
             let plain = further.next(700.0, 0.3, 0.0)[0];
-            assert!((begun - plain).abs() < 1e-3, "{shape:?}: {begun} and {plain}");
+            assert!(
+                (begun - plain).abs() < 1e-3,
+                "{shape:?}: {begun} and {plain}"
+            );
         }
     }
 }
@@ -307,11 +382,20 @@ fn one_voice_begins_and_the_others_go_on() {
 fn eight_voices_are_eight_times_one() {
     let hz: [f32; 8] = std::array::from_fn(|v| 50.0 * 2.3f32.powi(v as i32));
     let rate = SampleRate(48_000.0);
-    let (mut sine, mut triangle, mut square) =
-        (kit::Sine::new(rate), kit::Triangle::new(rate), kit::Square::new(rate));
+    let (mut sine, mut triangle, mut square) = (
+        kit::Sine::new(rate),
+        kit::Triangle::new(rate),
+        kit::Square::new(rate),
+    );
     let mut alone: Vec<_> = hz
         .iter()
-        .map(|_| (kit::Sine::<1>::new(rate), kit::Triangle::<1>::new(rate), kit::Square::<1>::new(rate)))
+        .map(|_| {
+            (
+                kit::Sine::<1>::new(rate),
+                kit::Triangle::<1>::new(rate),
+                kit::Square::<1>::new(rate),
+            )
+        })
         .collect();
     for i in 0..2000 {
         let ahead = (i as f32 * 0.01).sin();
@@ -332,9 +416,13 @@ fn what_is_too_high_or_has_no_width_is_silent() {
     for shape in [Sine, Triangle, Square] {
         let mut wave = Wave::<1>::new(shape, 48_000);
         wave.begin(Which::ALL, Wide::all(0.3));
-        assert!((0..1000).all(|_| wave.next(30_000.0, 0.5, 0.0) == [0.0]), "{shape:?}");
+        assert!(
+            (0..1000).all(|_| wave.next(30_000.0, 0.5, 0.0) == [0.0]),
+            "{shape:?}"
+        );
     }
-    for width in [0.0, 1.0] {
+    // Below 0 is 0, and past 1 is 1.
+    for width in [0.0, 1.0, -0.5, 1.5] {
         let sound = second(Square, 440.0, 48_000, |_| [width, 0.0]);
         assert!(sound.iter().all(|x| x.abs() < 1e-5), "a width of {width}");
     }
@@ -346,6 +434,9 @@ fn the_quick_sine_is_right_for_any_number_of_turns() {
         let turns = i as f32 / 10_000.0;
         let is = turns.sin_turn() as f64;
         let wants = (turns as f64 * TAU).sin();
-        assert!((is - wants).abs() < 5e-6, "{is} at {turns}, and not {wants}");
+        assert!(
+            (is - wants).abs() < 5e-6,
+            "{is} at {turns}, and not {wants}"
+        );
     }
 }
