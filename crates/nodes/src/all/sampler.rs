@@ -204,13 +204,19 @@ fn goes_round_its_loop_for_as_long_as_it_plays() {
     // At another pitch it's still one tone, in time after going round 250 times. This one is nothing but its loop, so there's
     // nothing before it to lean on.
     let all = Try::node("sampler").recording(made(100, Some((0, 100)), tone));
-    let higher = all.note(58.3, 1.0).play(1.0).sound;
     let speed = 2f64.powf(1.3 / 12.0) / 100.0;
-    for (i, x) in higher.iter().enumerate().skip(12) {
-        let wants = (i as f64 * speed * TAU as f64).sin() as f32;
-        // It begins out of silence, which takes 12 samples to settle. A step where it goes round would show from then on. Later on, a hair of pitch adds up.
-        let near = if i < 1000 { 1e-3 } else { 0.02 };
-        assert!((x - wants).abs() < near, "at {i} it's {x}, not {wants}");
+    for (which, higher) in [("only a loop", all), ("with a tail", sampler.clone())] {
+        let higher = higher.note(58.3, 1.0).play(1.0).sound;
+        // It begins out of silence, which takes 12 samples to settle.
+        for (i, x) in higher.iter().enumerate().skip(12) {
+            let wants = (i as f64 * speed * TAU as f64).sin() as f32;
+            // A step where it goes round would show from the first time on. Later, a hair of pitch adds up.
+            let near = if i < 1500 { 1e-3 } else { 0.02 };
+            assert!(
+                (x - wants).abs() < near,
+                "{which}: at {i} it's {x}, not {wants}"
+            );
+        }
     }
     // A note that begins after the loop never goes back to it.
     let after = sampler.set("start", 90.0).play(1.0);
@@ -226,11 +232,14 @@ fn a_note_is_silent_when_its_recording_is_still_loading() {
 
 #[test]
 fn start_is_how_far_in_a_note_begins() {
-    let sampler = Try::node("sampler").recording(made(1000, None, |i| i as f32 / 1000.0));
-    assert_eq!(
-        sampler.set("start", 25.0).play(0.5).sound[..2],
-        [0.25, 0.251]
-    );
+    // A quarter of 1,001 samples isn't a whole number. It begins on one all the same, so they come out just as they are.
+    for long in [1000, 1001] {
+        let sampler = Try::node("sampler").recording(made(long, None, |i| i as f32 / 1000.0));
+        assert_eq!(
+            sampler.set("start", 25.0).play(0.5).sound[..2],
+            [0.25, 0.251]
+        );
+    }
 }
 
 #[test]
