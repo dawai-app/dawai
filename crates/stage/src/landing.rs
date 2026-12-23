@@ -17,6 +17,9 @@ struct Pending {
     /// For each fact, the change that had last made or removed that record. Something set on a copy of it that was
     /// removed and brought back isn't set on the one before.
     on: Vec<u64>,
+    /// Whether any of it can bring in or start to use a recording. Most changes can't, however large they are.
+    /// Worked out once, so `facts` can't get more later.
+    uses_recordings: bool,
 }
 
 /// The sounding copy, and every change that hasn't reached it.
@@ -285,6 +288,21 @@ impl<'a> Together<'a> {
     }
 }
 
+/// Whether [`Together::not_loaded`] could give anything for it: it makes or changes a sample, or names one or a line of a list,
+/// which can be a slice.
+fn can_use_a_recording(fact: &Fact) -> bool {
+    let is_one = |value: &Value| {
+        let kind = value.id().map(Id::kind);
+        kind.is_some_and(|kind| [Kind::Sample, Kind::Entry].contains(&kind))
+    };
+    let names_one = match fact {
+        Fact::Set { now, .. } => now.as_ref().is_some_and(is_one),
+        Fact::Made(_, record) => record.fields().any(|(_, value)| is_one(value)),
+        Fact::Gone(..) => return false,
+    };
+    names_one || fact.id().kind() == Kind::Sample
+}
+
 /// No rule can refuse these, whatever else there is.
 fn always_fits(fact: &Fact) -> bool {
     changes_no_more_than_a_number(fact)
@@ -356,7 +374,13 @@ impl Landing {
                 on.push(copy);
             }
         }
-        self.pending.insert(change.number, Pending { facts, on });
+        let uses_recordings = facts.iter().any(can_use_a_recording);
+        let change_to_land = Pending {
+            facts,
+            on,
+            uses_recordings,
+        };
+        self.pending.insert(change.number, change_to_land);
     }
 
     /// What a change that's still to land would do, less what later ones that landed first have settled. That's what
@@ -963,14 +987,31 @@ impl Landing {
     /// The recordings each change brings in or starts to use that can't be heard yet, with those before it landed and
     /// none of those after it.
     pub fn files_to_come(&self) -> BTreeMap<u64, BTreeSet<Arc<str>>> {
+        let files = self.files_of(|change| change.uses_recordings);
+        debug_assert!(
+            files == self.files_of(|_| true),
+            "asking all of them says more"
+        );
+        files
+    }
+
+    /// The same, with nothing for the changes that aren't asked. What comes after the last that is makes no difference.
+    fn files_of(&self, asks: impl Fn(&Pending) -> bool) -> BTreeMap<u64, BTreeSet<Arc<str>>> {
+        let mut asked = self.pending.iter().filter(|(_, change)| asks(change));
+        let last = asked.next_back().map(|(number, _)| *number);
         let everything = self.pending.keys().copied().collect();
         let mut together = Together::new(self);
         let mut files = BTreeMap::new();
         for (number, change) in &self.pending {
-            let added = together.add(*number, change, &everything);
-            debug_assert!(added.is_ok(), "they were made in this order");
-            let own = together.not_loaded(&change.facts);
-            files.insert(*number, own.into_values().collect());
+            let mut own = BTreeSet::new();
+            if Some(*number) <= last {
+                let added = together.add(*number, change, &everything);
+                debug_assert!(added.is_ok(), "they were made in this order");
+                if asks(change) {
+                    own = together.not_loaded(&change.facts).into_values().collect();
+                }
+            }
+            files.insert(*number, own);
         }
         files
     }
