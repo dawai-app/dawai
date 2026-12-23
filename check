@@ -8,9 +8,11 @@
 A step is any executable file in checks/quick, checks/full or checks/deep. It passes when it exits 0.
 A quick step can say which files it is about, in a comment in its first 10 lines:
   # affects: crates/**, Cargo.lock
+A step can have a file of the same name in checks/build that builds what it needs. Those run first, so a new copy, where
+everything is built for the first time, has a limit of its own for that.
 The limits are in checks/limits.json.
 """
-import argparse, fnmatch, json, os, re, resource, signal, subprocess, sys, time
+import argparse, fnmatch, hashlib, json, os, re, resource, signal, subprocess, sys, time
 from pathlib import Path
 
 LEVELS = ["quick", "full", "deep"]
@@ -43,6 +45,20 @@ def affected(step, changed):
             patterns = [p.strip() for p in line.split("affects:", 1)[1].split(",")]
             return any(fnmatch.fnmatch(f, p) for f in changed for p in patterns)
     return True
+
+
+def built_from(build):
+    """What a first build comes from: the packages, the Rust version, and how it's built. Not our own code."""
+    files = subprocess.check_output(["git", "ls-files", "--cached", "--others", "--exclude-standard", "Cargo.toml", "Cargo.lock", "*/Cargo.toml"], text=True)
+    try:
+        rust = subprocess.run(["rustc", "-vV"], capture_output=True).stdout
+    except OSError:
+        rust = b""
+    everything = hashlib.sha256(rust)
+    for file in [*sorted(files.splitlines()), str(build)]:
+        text = Path(file).read_bytes() if Path(file).is_file() else b""
+        everything.update(f"\n{file} {len(text)}\n".encode() + text)
+    return everything.hexdigest()
 
 
 def processor_time():
@@ -87,34 +103,74 @@ args = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.Raw
 args.add_argument("level", choices=LEVELS)
 args = args.parse_args()
 
-limit = json.loads(Path("checks/limits.json").read_text())[args.level]["seconds"]
+limits = json.loads(Path("checks/limits.json").read_text())
+limit = limits[args.level]["seconds"]
 changed = changed_files() if args.level == "quick" else None
+todo = [step for step in steps(args.level) if args.level != "quick" or affected(step, changed)]
 times, failed, used, took, started = {}, [], 0.0, 0.0, time.monotonic()
 
-for step in steps(args.level):
-    if args.level == "quick" and not affected(step, changed):
-        continue
+
+def measured(step, limit, since, note=""):
+    """Runs one step and says how it went. Returns its result, what it counts for, and its time by the clock."""
     # A step counts for its clock time or its processor time, whichever is less, so a busy Mac doesn't fail a good
     # change. Twice the limit by the clock is always too long, so waiting around doesn't pass either.
-    result, output, clock, processor = run(step, 2 * limit - (time.monotonic() - started))
-    seconds = min(clock, processor)
-    if result == "too slow":
-        seconds = clock
-    used += seconds
-    times[str(step.relative_to("checks"))] = seconds
-    took += clock
-    print(f"{result:8} took {clock:6.1f} s, counts {seconds:6.1f} s  {step}", flush=True)
+    result, output, clock, processor = run(step, 2 * limit - (time.monotonic() - since))
+    seconds = clock if result == "too slow" else min(clock, processor)
+    print(f"{result:8} took {clock:6.1f} s, counts {seconds:6.1f} s  {step}{note}", flush=True)
     if result != "passed":
         failed.append(str(step))
         print("\n".join("    " + line for line in worth_showing(step, output)), flush=True)
+    return result, seconds, clock
+
+
+def over(level, limit, times):
+    slowest = max(times, key=times.get)
+    print(f"\nFAILED: {level} took over its limit of {limit} s. The slowest step is checks/{slowest}, {times[slowest]:.1f} s. Make it faster, or move it to a later level.")
+    sys.exit(1)
+
+
+# First what the steps need built. The first time in a copy that's nearly everything, whatever the change is, so it has
+# its own limit. After that it's only what changed, and counts like any step: a change can't make building slow unseen.
+first, first_took = {}, 0.0
+for step in todo:
+    build = Path("checks/build", *step.parts[1:])
+    if not build.is_file():
+        continue
+    name = str(build.relative_to("checks"))
+    marker, sources = Path("target/built", *step.parts[1:]), built_from(build)
+    if marker.is_file() and marker.read_text() == sources:
+        result, seconds, clock = measured(build, limit, started + first_took)
+        times[name] = seconds
+        used += seconds
+        took += clock
+        if used > limit:
+            over(args.level, limit, times)
+    else:
+        marker.unlink(missing_ok=True)
+        most = limits["build"]["seconds"]
+        result, first[name], clock = measured(build, most, time.monotonic() - first_took, ", a first build")
+        first_took += clock
+        if sum(first.values()) > most:
+            over("a first build", most, first)
+    if result != "passed":
+        print(f"\nFAILED: {build}, so nothing was checked.")
+        sys.exit(1)
+    marker.parent.mkdir(parents=True, exist_ok=True)
+    marker.write_text(sources)
+
+for step in todo:
+    result, seconds, clock = measured(step, limit, started + first_took)
+    used += seconds
+    times[str(step.relative_to("checks"))] = seconds
+    took += clock
     if result == "too slow" or used > limit:
         break
 
 if used > limit:
-    slowest = max(times, key=times.get)
-    print(f"\nFAILED: {args.level} took over its limit of {limit} s. The slowest step is checks/{slowest}, {times[slowest]:.1f} s. Make it faster, or move it to a later level.")
-    sys.exit(1)
+    over(args.level, limit, times)
 if failed:
     print(f"\nFAILED: {', '.join(failed)}")
     sys.exit(1)
-print(f"\nPASSED: {args.level}, {len(times)} steps, took {took:.1f} s, counts {used:.1f} s of {limit} s.")
+print(f"\nPASSED: {args.level}, {len(todo)} steps, took {took:.1f} s, counts {used:.1f} s of {limit} s.")
+if first:
+    print(f"Before that, first builds took {first_took:.1f} s, counting {sum(first.values()):.1f} s of {limits['build']['seconds']} s.")
