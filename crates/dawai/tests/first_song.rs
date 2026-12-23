@@ -94,7 +94,7 @@ fn it_holds_what_a_first_song_needs_and_nothing_that_cant_be_heard_yet() {
     }
     assert!(named(&song, Kind::Section).len() >= 4);
     assert!(named(&song, Kind::Row).len() >= 2);
-    assert!(macros(&song).len() >= 2);
+    assert_eq!(macros(&song).len(), 3);
     for kind in [Kind::Track, Kind::Clip, Kind::Node] {
         for (id, name) in named(&song, kind) {
             assert!(!name.is_empty(), "{id}");
