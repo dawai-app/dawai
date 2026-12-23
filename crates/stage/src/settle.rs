@@ -1,8 +1,9 @@
 //! Landing what's due at one moment, and telling everyone it matters to.
 use crate::clock::time_map;
 use crate::landing::Done;
+use crate::moments::moves_moments;
 use crate::{Landed, Place, Stage, Told};
-use song::{Fact, Kind, Who};
+use song::{Fact, Who};
 use std::collections::BTreeSet;
 
 /// How often in a row the list is begun again before it's finished.
@@ -62,8 +63,7 @@ impl Stage {
             self.ask_what_it_lacks(number, keep);
         }
         let facts: Vec<Fact> = done.iter().flat_map(|done| done.facts.clone()).collect();
-        let of_time = |fact: &Fact| matches!(fact.id().kind(), Kind::Tempo | Kind::Signature);
-        if facts.iter().any(of_time) {
+        if facts.iter().any(|fact| moves_moments(fact.id())) {
             let before = self.clock.clone();
             self.clock.use_map(time_map(self.landing.sound()), at);
             self.work_out_again(&before, at.running);

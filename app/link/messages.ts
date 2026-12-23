@@ -90,7 +90,8 @@ export interface NodeList { is: "nodes"; nodes: NodeInfo[] }
 
 export interface Someone { id: string; name: string; person: boolean }
 
-/** What's waiting to land, the next one first. */
+/** What's waiting to land, the next one first. What's undone before it lands isn't in it, and nor is the undo: nobody hears
+ *  either. `change` says at once that it's undone. Nor is what's heard already, or changed again since. */
 export interface Waiting {
   number: number;
   who: string;
