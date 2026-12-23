@@ -2,4 +2,4 @@
 # Every node is found by an optimised build, where the linker leaves out whatever it thinks nobody needs. These settings
 # make it as eager as it can be.
 export CARGO_PROFILE_RELEASE_LTO=fat CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1
-exec cargo test --quiet --locked --release -p nodes --test found
+exec cargo test --quiet --locked --release -p nodes --test found "$@"
