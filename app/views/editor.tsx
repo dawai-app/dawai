@@ -21,7 +21,9 @@ export function Editor({ part, tabs, keeping, track, clip, tab, onTab, opened, t
   }, []);
   const shown = track && (clip ?? sounding(track, now.beat()) ?? track.clips.find((c) => c));
   const whole = keeping.clip(track, shown), near = keeping.near(song, now.beat());
-  useFrame(() => keeping.step(song, now.beat()));
+  const step = () => keeping.step(song, now.beat());
+  useLayoutEffect(step, []); // the playhead may have gone on while this was away
+  useFrame(step);
   useWide(lane, whole, near);
   const high = Math.min(most, Math.max(LEAST, tall.tall ?? USUAL)), share = (px: number) => (Math.min(most, px) - LEAST) / (most - LEAST);
   const edge = <Edge name="Height of the editor" value={share(high)} start={share(USUAL)} text={`${Math.round(share(high) * 100)} %`} reach={most - LEAST} onTurn={(v) => tall.onTall(v === share(USUAL) ? undefined : Math.round(LEAST + v * (most - LEAST)))} />;

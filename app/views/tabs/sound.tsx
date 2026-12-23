@@ -15,17 +15,17 @@ const NONE: AtBox = {};
 export default tab({ order: 20, row: { order: 40 }, name: () => "Sound", Show: Sound });
 
 function Sound(p: TabPart) {
-  const { song, track, act } = p, [{ box, panel }, choose] = useBox(p.kept), closed = useRef(false);
-  useOpened<AtBox>(p, choose);
+  const { song, track, act } = p, [{ box, panel }, choose] = useBox(p.kept), moves = useRef(false); // whether the keyboard goes along to what's shown next. Not when it's only back after being away
+  useOpened<AtBox>(p, (at) => { moves.current = !!at.panel; choose(at); });
   const node = panel ? track.nodes.find((n) => n.id === box) : undefined;
-  if (node) return <BoxPanel track={track} node={node} act={act} onClose={() => { closed.current = true; choose({ box }); }} />;
-  return <Patch song={song} track={track} act={act} box={box} back={closed.current} onBox={(box, panel) => { closed.current = false; choose({ box, panel }); }} />;
+  if (node) return <BoxPanel track={track} node={node} act={act} take={moves.current} onClose={() => { moves.current = true; choose({ box }); }} />;
+  return <Patch song={song} track={track} act={act} box={box} back={moves.current} onBox={(box, panel) => { moves.current = !!panel; choose({ box, panel }); }} />;
 }
 
-/** Everything one box has, in place of the patch. Escape goes back. */
-function BoxPanel({ track, node, act, onClose }: { track: Track; node: Node; act: Act; onClose: () => void }) {
+/** Everything one box has, in place of the patch. Escape goes back. `take`: the keyboard. */
+function BoxPanel({ track, node, act, take, onClose }: { track: Track; node: Node; act: Act; take: boolean; onClose: () => void }) {
   const at = useRef<HTMLDivElement>(null), n = track.nodes.indexOf(node);
-  useEffect(() => at.current?.querySelector("button")?.focus({ preventScroll: true }), [node.id]);
+  useEffect(() => { if (take) at.current!.querySelector("button")!.focus({ preventScroll: true }); }, [node.id, take]);
   return (
     <div ref={at} className="lane box-panel" role="group" aria-label={node.name} onKeyDown={(e) => { if (e.key === "Escape" && !e.defaultPrevented) { e.preventDefault(); onClose(); } }}>
       <div className="back"><Button small kind="quiet" keys="Esc" onPress={onClose}>{`‹ ${track.name}’s sound`}</Button></div>
