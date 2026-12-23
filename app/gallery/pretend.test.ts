@@ -531,7 +531,6 @@ test("a box that nobody has joined up stands after the mixer without a cable, an
   await page.keyboard.press("Escape");
   // Moss joins the new filter up while a hand is on the Duck, which then changes places with it.
   const id = (name: string) => page.evaluate((name) => [...(window as unknown as Its).pretend.song.values()].find((x) => x.kind === "node" && x.name === name && (x as { in?: string }).in !== undefined)!.id, name);
-  const value = async (name: string, of: string) => page.evaluate(([name, of]) => JSON.stringify((([...(window as unknown as Its).pretend.song.values()].filter((x) => x.kind === "node" && x.name === name).at(-1) as unknown as { set?: Record<string, unknown> }).set ?? {})[of!]), [name, of]);
   const added = await id("New filter"), before = await patch.getByRole("button", { name: "Duck", exact: true }).boundingBox();
   const knob = patch.locator(".node", { has: page.getByRole("button", { name: "Duck", exact: true }) }).getByRole("slider", { name: "Threshold" }), b = (await knob.boundingBox())!, x = b.x + b.width / 2, y = b.y + b.height / 2;
   await page.mouse.move(x, y);
@@ -547,15 +546,17 @@ test("a box that nobody has joined up stands after the mixer without a cable, an
   await settled(page);
   assert.deepEqual(await says(patch), ["Bass synth", "Saw", "Filter", "Inner filter, Not connected", "New filter", "Duck", "Mixer", "Squash, Off, not connected"]);
   assert.ok((await patch.getByRole("button", { name: "Duck", exact: true }).boundingBox())!.x > before!.x + 50, "it has moved along");
-  const halfway = await value("Duck", "threshold");
+  const halfway = await knob.getAttribute("aria-valuetext");
   await page.mouse.move(x, y - 40, { steps: 5 });
   await page.mouse.up();
   await settled(page);
-  const last = await value("Duck", "threshold");
+  const last = await knob.getAttribute("aria-valuetext");
   assert.notEqual(last, halfway, "it's still in the hand");
+  const kept = (last: string) => page.waitForFunction((last) => `${([...(window as unknown as Its).pretend.song.values()].find((x) => x.kind === "node" && x.name === "Duck" && (x as unknown as { set?: { threshold?: number } }).set?.threshold !== undefined) as unknown as { set: { threshold: number } } | undefined)?.set.threshold} dB` === last, last);
+  await kept(last!); // dawai has it too
   await page.mouse.move(x, y - 70, { steps: 3 });
   await settled(page);
-  assert.equal(await value("Duck", "threshold"), last, "and let go when the hand lets go");
+  assert.equal(await knob.getAttribute("aria-valuetext"), last, "and let go when the hand lets go");
   assert.deepEqual(await touched(), ["Bass synth to Saw", "Saw to Filter", "Filter to New filter", "New filter to Duck", "Duck to Mixer"]);
   assert.deepEqual(faults, []);
 });
