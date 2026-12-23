@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# affects: Cargo.toml, crates/*/Cargo.toml, checks/parts.json, checks/quick/rust-parts, checks/quick/the-parts-rule
 """checks/quick/rust-parts, tried on a scratch copy of our crates."""
 import shutil, subprocess, tempfile, unittest
 from pathlib import Path

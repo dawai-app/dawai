@@ -34,6 +34,7 @@ fn one_command_makes_a_sound_file_and_stops() {
     assert!(went.status.success() && went.stderr.is_empty(), "{went:?}");
     let said: Value = serde_json::from_slice(&went.stdout).expect("one line");
     assert_eq!(said["switched_off"], json!([]));
+    assert_eq!(said["still_sounding"], false);
     let file = SoundFile::open(&place.at("song.wav")).expect("it can be read");
     assert_eq!((file.rate, file.channels), (48_000, 2));
     assert_eq!(said["seconds"], file.frames as f64 / 48_000.0);
@@ -96,7 +97,7 @@ fn two_copies_play_a_song_each() {
     let names: Vec<_> = clips.iter().map(|clip| &clip["name"]).collect();
     assert_eq!(names, ["Bass", "Tune"]);
 
-    // It's a song from the start again: nothing is saved yet.
+    // It's a song from the start again: nobody saves one for tests.
     let mut one = Dawai::stepped(&place, "one", SONGS[0]);
     one.does(&render_to(&place.at("again.wav")));
     let now = one.does(r#"{"do":"what's sounding"}"#);
@@ -137,7 +138,10 @@ fn it_answers_every_line_and_a_wrong_one_changes_nothing() {
     let how = json!({
         "ok": true,
         "saved": false,
+        "saving": "never",
+        "notes": [],
         "switched_off": [],
+        "cant_be_heard": null,
         "device": "none is used",
         "dropouts": "not known",
         "overloads": "not known",

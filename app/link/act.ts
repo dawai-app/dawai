@@ -17,8 +17,10 @@ const NOT_YET = ["launch", "launchRow", "backToSong", "solo", "clearSolo", "play
 /** What was done to what: “Bass” wasn’t *changed*, while you were *changing* “Bass”. */
 interface What { name: string; done: string; doing: string }
 const changed = (name: string): What => ({ name, done: "changed", doing: "changing" });
-export const sentence = (text?: string) => (text ? ` ${text}${/[.!?…]$/.test(text) ? "" : "."}` : "");
-const reason = (why: { wrong: string; fix?: string }) => (sentence(why.wrong) + sentence(why.fix)).trim();
+/** dawai writes can't, and the window can’t. */
+export const curly = (text: string) => text.replace(/(?<=\p{L})'(?=\p{L})/gu, "’");
+export const sentence = (text?: string) => (text ? ` ${curly(text)}${/[.!?…]$/.test(text) ? "" : "."}` : "");
+export const reason = (why: { wrong: string; fix?: string }) => (sentence(why.wrong) + sentence(why.fix)).trim();
 
 /** The notices for requests that didn't happen. A break in the connection can end several at once, and that's one notice. */
 export function telling(say: Window["say"]) {
@@ -108,5 +110,6 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere }:
     solo: () => say({ id: "no solo", text: "dawai can’t solo tracks yet." }),
     stopAgents: () => say({ id: "no stopping", text: `dawai can’t stop agents yet.${dawai.known().playback.playing ? " To stop the sound, press Pause." : ""}` }),
     launch: nothing, launchRow: nothing, backToSong: nothing, clearSolo: nothing, seen: nothing, player: nothing, findSound: nothing, giveBack: nothing, keep: nothing, addTrack: nothing, startSound: nothing,
+    ...(takes.has("address") && { connect: () => dawai.ask("address", {}).then((o) => (o.is === "done" ? o.address : o.is === "refused" ? { wrong: curly(reason(o.why)) } : undefined)) }),
   };
 }

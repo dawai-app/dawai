@@ -1,6 +1,6 @@
 use crate::lookup::{setting, settled};
 use crate::places::{Places, place, placed_by};
-use crate::sentence::{Before, Sides, full_name};
+use crate::sentence::{Before, Sides, full_name, short};
 use crate::value::{Field, rounded};
 use crate::{Hold, Id, Kind, Nodes, Part, Refusal, Value, Why, lookup, rules};
 use std::borrow::Cow;
@@ -412,7 +412,7 @@ impl Records {
         self.places.own(track, part).next()
     }
 
-    fn cables_from(&self, id: Id) -> impl Iterator<Item = (Id, &Record)> {
+    pub(crate) fn cables_from(&self, id: Id) -> impl Iterator<Item = (Id, &Record)> {
         let cables = self.naming_of(id, Kind::Cable).map(|c| (c, &self.all[&c]));
         cables.filter(move |(_, cable)| cable_from(cable) == Some(id))
     }
@@ -496,22 +496,15 @@ impl Records {
         self.edit_if(steps, rules::check)
     }
 
+    /// These, once such steps are done. The rules aren't looked at, so it's only for working out what comes next in an
+    /// edit that isn't whole yet: its later steps can be about what the first ones make.
+    pub fn with(mut self, steps: Vec<Step>) -> Result<Records, Refusal> {
+        self.in_a_draft(|draft| draft.steps(steps))?;
+        Ok(self)
+    }
+
     pub(crate) fn edit_if(&mut self, steps: Vec<Step>, fits: Fits) -> Result<Vec<Fact>, Refusal> {
-        let work = |draft: &mut Draft| {
-            let mut made = HashSet::new();
-            steps.into_iter().try_for_each(|step| match step {
-                Step::Make { id, .. } if !made.insert(id) => Err(Refusal::new(
-                    "this edit makes it twice",
-                    "Take a new id for each new record",
-                )
-                .on(id)),
-                Step::Make { id, fields } => draft.make(id, fields),
-                Step::Set { id, field, to } => draft.set(id, &field, to),
-                Step::Remove(id) => draft.remove(id),
-            })?;
-            draft.remove_what_sends_nowhere()
-        };
-        self.change_if(work, fits)
+        self.change_if(|draft| draft.steps(steps), fits)
     }
 
     /// The only way records change: `work` does something, then the rules look at all of it once.
@@ -567,16 +560,80 @@ impl Records {
         let on = up.find(|id| [Kind::Track, Kind::Song].contains(&id.kind()));
         let track = on.filter(|id| id.kind() == Kind::Track);
         let track = track.and_then(|track| get(track)?.get("name")?.text());
+        // Nobody has looked at how long they are.
+        let (name, track) = (short(name), track.map(short));
         match (id.kind(), track) {
             (Kind::Clip, Some(track)) => Some(format!("\"{name}\" on {track}")),
             (Kind::Node, Some(track)) => Some(format!("{track} {name}")),
             (Kind::Node, None) if on.is_none() => None,
-            (Kind::Node | Kind::Track, None) => Some(name.into()),
+            (Kind::Node | Kind::Track, None) => Some(name),
             _ => None,
         }
     }
 
-    fn put_back(&mut self, facts: Vec<Fact>) {
+    /// Does this without looking whether the song is valid after it: for a draft, which is put back. A refusal here names
+    /// nothing, because names can only be worked out from a song that's valid.
+    pub(crate) fn in_a_draft(
+        &mut self,
+        work: impl FnOnce(&mut Draft) -> Result<(), Refusal>,
+    ) -> Result<Vec<Fact>, Refusal> {
+        let mut draft = Draft {
+            records: self,
+            facts: vec![],
+        };
+        let done = work(&mut draft);
+        let facts = draft.facts;
+        match done {
+            Ok(()) => Ok(facts),
+            Err(refusal) => {
+                self.put_back(facts);
+                Err(refusal)
+            }
+        }
+    }
+
+    /// What an edit does last, after all of its steps: a node that only sends sound on, and has nowhere left to, goes too.
+    pub(crate) fn end_draft(&mut self, facts: Vec<Fact>) -> Vec<Fact> {
+        let mut draft = Draft {
+            records: self,
+            facts,
+        };
+        // It only removes what's there, so it has nothing to refuse.
+        let _ = draft.remove_what_sends_nowhere();
+        draft.facts
+    }
+
+    /// The track something is on, in a box or not.
+    pub fn track_of(&self, id: Id) -> Option<Id> {
+        let up = std::iter::successors(Some(id), |id| self.get(*id)?.owner());
+        // In a draft, boxes can be in each other, so it isn't followed for ever.
+        let mut up = up.take(self.all.len() + 1);
+        up.find(|id| id.kind() == Kind::Track)
+    }
+
+    /// This name, or with the next free number if it's taken: `Filter 2`. Everything on a track shares its names, also what's in
+    /// a box there. So do the tracks, macros, rows, samples and players of the song. `on` is anything on that track, or the
+    /// song.
+    pub fn free_name(&self, on: Id, name: &str) -> String {
+        let on = self.track_of(on);
+        let plain = |name: &str| name.replace('\u{a0}', " ").trim().to_lowercase();
+        let alone = [Kind::Track, Kind::Row, Kind::Sample, Kind::Player];
+        let kinds = alone.into_iter().chain([Kind::Node, Kind::Clip]);
+        let all = kinds.flat_map(|kind| self.of(kind));
+        let there = all.filter(|(id, _)| {
+            let its = self.track_of(*id).filter(|_| !alone.contains(&id.kind()));
+            its == on
+        });
+        let taken: HashSet<String> = there
+            .filter_map(|(id, _)| Some(plain(self.name(id)?)))
+            .collect();
+        let numbered = (2..).map(|n| format!("{name} {n}"));
+        let mut names = [name.to_string()].into_iter().chain(numbered);
+        let free = names.find(|name| !taken.contains(&plain(name)));
+        free.expect("the numbers never run out")
+    }
+
+    pub(crate) fn put_back(&mut self, facts: Vec<Fact>) {
         for fact in facts.into_iter().rev() {
             self.put(&fact.reversed());
         }
@@ -708,6 +765,32 @@ impl Draft<'_> {
         self.records.put(&fact);
         self.facts.push(fact);
         Ok(())
+    }
+
+    /// All steps of an edit, and what goes along at its end.
+    fn steps(&mut self, steps: Vec<Step>) -> Result<(), Refusal> {
+        let mut made = HashSet::new();
+        for step in steps {
+            if let Step::Make { id, .. } = &step
+                && !made.insert(*id)
+            {
+                let refusal = Refusal::new(
+                    "this edit makes it twice",
+                    "Take a new id for each new record",
+                );
+                return Err(refusal.on(*id));
+            }
+            self.step(step)?;
+        }
+        self.remove_what_sends_nowhere()
+    }
+
+    pub fn step(&mut self, step: Step) -> Result<(), Refusal> {
+        match step {
+            Step::Make { id, fields } => self.make(id, fields),
+            Step::Set { id, field, to } => self.set(id, &field, to),
+            Step::Remove(id) => self.remove(id),
+        }
     }
 
     fn make(&mut self, id: Id, fields: Vec<(Cow<str>, Value)>) -> Result<(), Refusal> {

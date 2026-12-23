@@ -1,0 +1,117 @@
+All of it: 120 bpm gliding to the next, 140 bpm from 9|1, 4/4, no key set
+Not playing. It would start at 1|1. Its last clip ends at 12|1.
+Agents here: me (you), Marlow
+
+Changed by others since you last looked:
+#48 Kim: changed Bass Kind from Low to High (undone by #49)
+#49 Kim: undid #48: changed Bass Kind from Low to High
+#50 Robin: make room. Drums Level: 0 dB → -3 dB; Drums Pan: 0 % → 10 %; Drums colour: 1 → 5; Bass Level: 0 dB → -3 dB; Bass Pan: 0 % → 10 %; Bass colour: 1 → 5; Group Level: 0 dB → -3 dB; Group Pan: 0 % → 10 %; Group colour: 1 → 5; Hall Level: 0 dB → -3 dB; and 3 more
+
+Waiting to land:
+#4 Robin: added the sample break, waiting for a.wav to load
+#5 Robin: changed the slices of the sample break, waiting for #4, a.wav to load
+#6 Robin: changed the slices of the sample break, waiting for #4, a.wav to load
+#15 Robin: set Drums Hit to a slice of break, waiting for #4, #5, a.wav to load
+
+Rows of the grid: Row 1 (r71). Nothing in the grid is playing.
+Samples: break (a11)
+
+Drums (t14): level -3 dB, pan 10 %
+  Sound: Kit (n50) → level
+  In Kit: Hit (n51) → out
+  Its sound moves Bass/Saw.tune -7 st
+  Its sound triggers Bass/Squash
+  No clips
+Bass (t23): level -3 dB, pan 10 %, goes to Group
+  Sound: Voice (n56) → Filter (n59) → Squash (n60, switched off) → level
+  In Voice: Saw (n57) → out
+  Sends to Hall at 0 dB: Bass/Hall.level, from before its level
+  Connected to nothing: Spare (n64)
+  Automated: Bass/Filter.cutoff in Bass/Line
+  Clips: Long (c70) 5|1 to 12|1, 0 notes; Line (c72) in Row 1, 5 notes
+Group (t32): level -3 dB, pan 10 %
+  Sound: in → level
+  No clips
+Hall (t41): level -3 dB, pan 10 %
+  Sound: in → level
+  No clips
+Master (main): level 0 dB
+  Sound: in → level
+
+---
+
+The song is called All of it
+  120 bpm gliding to the next from 1|1 (b1)
+  140 bpm from 9|1 (b10)
+  4/4 from 1|1 (g2)
+  row Row 1 (r71)
+
+break (a11), a sample: a.wav, 1.500 s, 44100 Hz, 2 channels
+  slice 1 (i13) starts at frame 0
+  slice 2 (i12) starts at frame 44100
+
+Drums (t14): level -3 dB, pan 10 %, colour 5
+  Sound: Kit (n50) → level
+  In Kit: Hit (n51) → out
+  Its sound moves Bass/Saw.tune -7 st
+  Its sound triggers Bass/Squash
+  Its notes have names: Kick C2, Snare D2
+
+Drums/Kit (n50), Notes box: release 20 ms
+  rows 1 (i55): name "Kick", note 36
+  rows 2 (i54): name "Snare", note 38
+
+Drums/Hit (n51), Sampler in Kit: recording nothing now, break/2 once it lands (#15)
+Bass (t23): level -3 dB, pan 10 %, goes to Group, colour 5
+  Sound: Voice (n56) → Filter (n59) → Squash (n60, switched off) → level
+  In Voice: Saw (n57) → out
+  Sends to Hall at 0 dB: Bass/Hall.level, from before its level
+  Connected to nothing: Spare (n64)
+Bass/Voice (n56), Notes box: release 20 ms
+Bass/Filter (n59), Filter: kind Low, cutoff 700 Hz [automated in Bass/Line]
+Bass/Squash (n60), Compressor, switched off: amount 50 %. It's triggered by Drums
+Bass/Spare (n64), Saw: tune 0 st
+Bass/Hall (n65), Feed: level 0 dB
+Bass/Saw (n57), Saw in Voice: tune 0 st [Drums moves it, -7 st at full]
+Bass/Long (c70), a clip on Bass at 5|1, for 7 bars. It goes round every 4 bars. It counts in 4/4. It has no notes
+
+Bass/Line (c72), a clip on Bass in Row 1, where clips can't be launched yet. It goes round every 4 bars. It counts in 7/8. 1 note starts after its loop ends, so nobody hears it. 5 notes:
+1|1 C2 1 v96
+2|1 D2 1 v96
+3|1 E2 1 v96
+4|1 F2 1 v96
+5|1 G2 1 v96
+
+Bass/Filter.cutoff is automated in Bass/Line (v78):
+1|1 400 Hz line
+2|1 900 Hz hold
+3|1 500 Hz line
+4|1 600 Hz hold
+
+Group (t32): level -3 dB, pan 10 %, colour 5
+  Sound: in → level
+
+---
+
+Bass/Line (c72), a clip on Bass in Row 1, where clips can't be launched yet. It goes round every 4 bars. It counts in 7/8. 1 note starts after its loop ends, so nobody hears it. 1 of its 5 notes in bars 2:
+2|1 D2 1 v96
+
+Bass/Filter.cutoff is automated in Bass/Line (v78):
+2|1 900 Hz hold
+3|1 500 Hz line
+
+---
+
+Bars 1-4: false, false
+
+---
+
+Bars 5: true, true
+
+---
+
+Bars 11: true, true
+
+---
+
+Bars 12-20: false, false

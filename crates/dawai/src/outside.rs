@@ -23,6 +23,7 @@
 //! from agents and the window.
 use crate::{Health, Is, Loudness, Off, OpenSong, Owner, WhatsKept};
 use engine::Why;
+use link::Saving;
 use mac::State;
 use serde_json::{Map, Value, json};
 use std::io::BufRead;
@@ -144,7 +145,10 @@ fn carry_out(song: &mut OpenSong, request: Request) -> Result<Value, String> {
         Request::HowAreYou => {
             let Health {
                 is_saved,
+                saving,
+                notes,
                 off,
+                refused,
                 device,
                 dropouts,
                 overloads,
@@ -155,7 +159,14 @@ fn carry_out(song: &mut OpenSong, request: Request) -> Result<Value, String> {
             } = song.how_are_you();
             json!({
                 "saved": is_saved,
+                "saving": match saving {
+                    Saving::Never => "never".into(),
+                    Saving::Yes => "yes".into(),
+                    Saving::Failing(why) => why,
+                },
+                "notes": notes,
                 "switched_off": switched_off(song, &off),
+                "cant_be_heard": refused,
                 "device": match device {
                     None => "none is used".into(),
                     Some(State::Starting(_)) => "starting".into(),
@@ -230,10 +241,11 @@ fn or_not_known(count: Option<impl Into<Value>>) -> Value {
 /// went, for whoever reads the answer or the command's output.
 pub fn render(song: &mut OpenSong, to: &Path) -> Result<Value, String> {
     let to = song::folders::ours(to)?;
-    let rendered = song.to_render()?.write(&to)?;
+    let rendered = song.to_render().write(&to)?;
     Ok(json!({
         "rendered": to.to_string_lossy(),
         "seconds": rendered.samples as f64 / f64::from(crate::RATE),
+        "still_sounding": rendered.still_sounding,
         "switched_off": switched_off(song, &rendered.off),
     }))
 }

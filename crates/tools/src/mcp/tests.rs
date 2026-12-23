@@ -1,7 +1,8 @@
 use super::*;
-use crate::{Dawai, Job, Playback, Someone};
-use song::{Nodes, Song, Who};
-use stage::Stage;
+use crate::{Dawai, Job, Playback, Seen, Someone};
+use song::{Nodes, Song, Step, Who};
+use stage::{Ask, Asked, Refused, Stage};
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use time::Ticks;
 
@@ -9,6 +10,7 @@ use time::Ticks;
 struct Stand {
     stage: Stage,
     people: Vec<Someone>,
+    seen: HashMap<Who, Seen>,
 }
 
 impl Dawai for Stand {
@@ -35,12 +37,41 @@ impl Dawai for Stand {
             is_person: false,
         });
     }
+
+    fn draft(&mut self, make: &mut dyn FnMut(&mut Song)) {
+        self.stage.make_steps(make)
+    }
+
+    fn edit(&mut self, steps: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused> {
+        self.stage.edit(steps, ask)
+    }
+
+    fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
+        self.stage.undo(number, ask)
+    }
+
+    fn is_loaded(&self, _: song::Id) -> bool {
+        true
+    }
+
+    fn render(&mut self, _: crate::ToHear, _: crate::Listens) -> Result<(), String> {
+        Err("nothing is rendered here".into())
+    }
+
+    fn take_seen(&mut self, who: &Who) -> Option<Seen> {
+        self.seen.remove(who)
+    }
+
+    fn keep_seen(&mut self, who: &Who, seen: Seen) {
+        self.seen.insert(who.clone(), seen);
+    }
 }
 
 fn desk() -> (Desk, Arc<Mutex<Stand>>) {
     let stand = Arc::new(Mutex::new(Stand {
         stage: Stage::new(Song::new(Arc::new(Nodes::default())), 48_000.0),
         people: vec![],
+        seen: HashMap::new(),
     }));
     let song = stand.clone();
     let ask = move |job: Job| {
@@ -77,7 +108,11 @@ fn new_params(mut params: Value) -> Value {
 
 /// What an agent reads, and whether it's a refusal.
 fn look(desk: &Desk, fields: Value) -> (String, bool) {
-    let params = json!({"name": "look", "arguments": fields});
+    call(desk, "look", fields)
+}
+
+fn call(desk: &Desk, tool: &str, fields: Value) -> (String, bool) {
+    let params = json!({"name": tool, "arguments": fields});
     let (status, body) = ask(desk, &Head::default(), "tools/call", params);
     let result = &body["result"];
     assert_eq!(
@@ -294,8 +329,9 @@ fn a_message_that_isnt_right_is_refused_with_the_protocols_numbers() {
 fn a_look_gives_a_name_and_the_song_hears_of_it_once() {
     let (desk, stand) = desk();
     let (text, is_error) = look(&desk, json!({}));
-    let begins = "You are Juniper. Pass that as `me` in every call.\n\nThe song has 1 track. Nothing is playing.";
+    let begins = "You are Juniper. Pass that as `me` in every call.\n\n";
     assert!(text.starts_with(begins) && !is_error, "{text}");
+    assert!(text.contains("Its timeline is empty"), "{text}");
     let (text, _) = look(&desk, json!({"me": "Juniper"}));
     assert!(
         text.starts_with("You are Juniper, as before.\n\n"),
@@ -339,7 +375,10 @@ fn it_only_says_when_a_name_was_used_after_a_minute() {
 fn a_wrong_field_is_refused_before_anyone_gets_a_name() {
     let (desk, _) = desk();
     let (text, is_error) = look(&desk, json!({"mee": "Juniper"}));
-    assert_eq!(text, "`look` has no field \"mee\". `look` takes `me`.");
+    assert_eq!(
+        text,
+        "`look` has no field \"mee\". `look` takes `at`, `bars`, `me`."
+    );
     assert!(is_error && !desk.agents.any());
 }
 
@@ -355,4 +394,195 @@ fn a_song_that_has_stopped_is_a_refusal_too() {
         "the song has stopped. Ask the person to quit dawai and open it again."
     );
     assert!(is_error);
+    // What needs no song still answers.
+    let fields = json!({"for": ["saw"], "me": "Fern"});
+    let params = json!({"name": "find", "arguments": fields});
+    let (_, body) = ask(&desk, &Head::default(), "tools/call", params);
+    let result = &body["result"];
+    let text = result["content"][0]["text"].as_str().unwrap();
+    assert!(
+        text.starts_with("saw, a source.") && result["isError"] == false,
+        "{text}"
+    );
+}
+
+/// All the way in, because what's checked first can keep a tool from ever saying its own words.
+#[test]
+fn find_answers_anyone_and_an_agent_reads_why_it_was_refused() {
+    let (desk, _) = desk();
+    for (fields, begins, refused) in [
+        (
+            json!({"for": []}),
+            "Give a name to see its settings.",
+            false,
+        ),
+        (
+            json!({"for": ["zzz"]}),
+            "There's no node called \"zzz\".",
+            false,
+        ),
+        (
+            json!({"for": [], "me": "Fern"}),
+            "Give a name to see its settings.",
+            false,
+        ),
+        (
+            json!({}),
+            "`find` needs `for`. Pass `for`: Names, such as",
+            true,
+        ),
+        (
+            json!({"for": "saw"}),
+            "`for` isn't a list. Pass a list for `for`.",
+            true,
+        ),
+        (
+            json!({"for": [1]}),
+            "`for[0]` isn't text. Pass text for `for[0]`.",
+            true,
+        ),
+    ] {
+        let params = json!({"name": "find", "arguments": fields});
+        let (_, body) = ask(&desk, &Head::default(), "tools/call", params);
+        let result = &body["result"];
+        let text = result["content"][0]["text"].as_str().unwrap();
+        assert!(text.starts_with(begins), "{text}");
+        assert_eq!(result["isError"], refused);
+    }
+    assert!(!desk.agents.any());
+}
+
+/// All the way in, because what's checked first can keep a tool from ever saying its own words.
+#[test]
+fn an_agent_reads_why_undo_was_refused() {
+    let (desk, _) = desk();
+    look(&desk, json!({"me": "Juniper"}));
+    for (fields, says) in [
+        (
+            json!({"me": "Juniper"}),
+            "You have no edits to undo in this song. `undo` only takes back your own.",
+        ),
+        (
+            json!({"me": "Juniper", "change": 999}),
+            "#999 isn't an edit in this song. Without `change`, `undo` takes back your last one.",
+        ),
+        (
+            json!({"me": "Juniper", "change": "416"}),
+            "`change` isn't a whole number. Pass a whole number for `change`.",
+        ),
+        (
+            json!({"me": "Fern"}),
+            "No agent has the name \"Fern\". Pass the name `look` gave you. To take this one, call `look` with it as `me`.",
+        ),
+        (
+            json!({}),
+            "`undo` needs `me`, your name. Pass the name `look` gave you. If you have none yet, call `look` first.",
+        ),
+    ] {
+        assert_eq!(call(&desk, "undo", fields), (says.into(), true));
+    }
+    if !crate::heard::WHILE_PLAYING {
+        let (text, _) = call(&desk, "undo", json!({"me": "Juniper", "when": "now"}));
+        assert_eq!(
+            text,
+            "`undo` has no field \"when\". `undo` takes `change`, `me`."
+        );
+    }
+}
+
+/// Some words are checked before a tool sees them, so this goes the whole way in.
+#[test]
+fn an_agent_reads_what_an_edit_can_do_when_it_asks_for_more() {
+    let (desk, _) = desk();
+    look(&desk, json!({}));
+    let edit = |fields: Value| {
+        let params = json!({"name": "edit", "arguments": fields});
+        let (_, body) = ask(&desk, &Head::default(), "tools/call", params);
+        let result = &body["result"];
+        let text = result["content"][0]["text"].as_str().unwrap().to_string();
+        (text, result["isError"] == true)
+    };
+    let steps = json!([{"add": "sample", "name": "Break"}]);
+    let (text, is_error) = edit(json!({"me": "Juniper", "steps": steps}));
+    let says = "dawai can't add a sample yet. An edit can set, write notes, connect, disconnect, and add or remove a \
+                track, a node or a clip. Nothing was changed.";
+    assert!(is_error && text.ends_with(says), "{text}");
+    let steps = json!([{"set": {"song.tempo": 124}}]);
+    let (text, is_error) = edit(json!({"me": "Juniper", "steps": steps}));
+    assert!(!is_error, "{text}");
+    assert!(
+        text.ends_with("song.tempo is 124 bpm. It was 120 bpm"),
+        "{text}"
+    );
+    // A moment is asked for beside the steps.
+    let steps = json!([{"set": {"song.tempo": 125}}]);
+    let (text, is_error) = edit(json!({"me": "Juniper", "steps": steps, "when": "bar"}));
+    assert!(!is_error, "{text}");
+    let steps = json!([{"set": {"song.tempo": 126}}]);
+    let (text, is_error) = edit(json!({"me": "Juniper", "steps": steps, "when": "soon"}));
+    assert!(
+        is_error
+            && text
+                .starts_with("\"soon\" isn't a moment. Use now, beat, bar, 4 bars, loop or bar 33"),
+        "{text}"
+    );
+}
+
+#[test]
+fn an_agent_looks_edits_and_takes_it_back() {
+    let (desk, stand) = desk();
+    look(&desk, json!({}));
+    let was = stand.lock().unwrap().stage.song().records().clone();
+    let steps = json!([{"set": {"song.tempo": 124}}]);
+    let (text, is_error) = call(&desk, "edit", json!({"me": "Juniper", "steps": steps}));
+    assert!(!is_error, "{text}");
+    let (text, is_error) = call(&desk, "undo", json!({"me": "Juniper"}));
+    assert!(
+        !is_error && text.contains(" is in the song now. Nothing is playing.\nundid #"),
+        "{text}"
+    );
+    assert!(text.ends_with("124 bpm → 120 bpm"), "{text}");
+    let song = stand.lock().unwrap();
+    assert!(song.stage.song().records().iter().eq(was.iter()));
+}
+
+/// As after dawai was started again: its list of agents is kept, and what they had seen isn't.
+#[test]
+fn an_agent_from_before_a_restart_has_to_look_before_it_edits() {
+    let (desk, stand) = desk();
+    // Someone new isn't told of any of this.
+    let (text, _) = look(&desk, json!({}));
+    assert!(!text.contains("since you last looked"), "{text}");
+    stand.lock().unwrap().seen.clear();
+    let steps = json!([{"set": {"song.tempo": 124}}]);
+    let edit = || call(&desk, "edit", json!({"me": "Juniper", "steps": steps}));
+    let says = "dawai has been started again, and no longer knows what you have seen. Look at what you want to change, \
+                then send this again. Nothing was changed.";
+    // Trying again is no way round it.
+    for _ in 0..2 {
+        assert_eq!(edit(), (says.into(), true));
+    }
+    // Only looking is. What `find` shows isn't in the song.
+    let (text, is_error) = call(&desk, "find", json!({"me": "Juniper", "for": ["saw"]}));
+    assert!(!is_error, "{text}");
+    assert_eq!(edit(), (says.into(), true));
+    // It can't be told what others changed, and is told that once.
+    let forgotten = "\n\ndawai has been started again since you last looked, and can't say what others changed before that. \
+                     Look at what you'll change in full before you change it.\n\n";
+    // Also if it looks at one thing first, which says nothing of the rest.
+    let (text, is_error) = look(&desk, json!({"me": "Juniper", "at": ["song"]}));
+    assert!(!is_error && !text.contains("started again"), "{text}");
+    let (text, _) = look(&desk, json!({"me": "Juniper"}));
+    assert!(
+        text.contains(forgotten) && !text.contains("Nobody else"),
+        "{text}"
+    );
+    let (text, _) = look(&desk, json!({"me": "Juniper"}));
+    let nobody = "Nobody else has changed anything since you last looked.";
+    assert!(
+        text.contains(nobody) && !text.contains("started again"),
+        "{text}"
+    );
+    let (text, is_error) = edit();
+    assert!(!is_error, "{text}");
 }

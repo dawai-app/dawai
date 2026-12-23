@@ -17,6 +17,14 @@ export const Reaching = ({ now, quit }: { now: "opening" | "slow" | "away"; quit
   </main>
 );
 
+/** dawai ended before it had a song. `first`: it was only the song that was open last, so it can begin with First song. `again`: how to
+ *  try again, in this window. */
+export const CouldNotStart = ({ why, first, again }: { why: string; first?: () => void; again?: string }) => (
+  <main className="no-song">{first
+    ? <Blank failed title="The last song couldn’t be opened" action={{ name: "Open First song", main: true, onPress: first }}>{why}</Blank>
+    : <Blank failed title="dawai couldn’t start">{why} {again}</Blank>}</main>
+);
+
 /** `why`: what's wrong, in words, and that the song itself hasn't been touched. */
 export function CouldNotOpen({ name, why, actions }: { name: string; why: string; actions: Action[] }) {
   return <main className="no-song"><Blank failed title={`${name} can’t be opened`} action={actions}>{why}</Blank></main>;

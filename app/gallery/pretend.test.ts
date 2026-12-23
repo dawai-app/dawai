@@ -1,7 +1,7 @@
 // The window on a song that a program sends it: what a person does reaches the program, and what goes wrong is said.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Page } from "playwright";
+import type { Locator, Page } from "playwright";
 import type { Pretend } from "../link/pretend.ts";
 import type { Dawai } from "../link/dawai.ts";
 import { settled, theGallery } from "./open.ts";
@@ -13,6 +13,8 @@ const open = (scene = "", more = "") => gallery.open(`view=Song&pretend=${scene}
 const pretend = <T>(page: Page, f: (p: Pretend) => T) => page.evaluate(`(${f})(window.pretend)`) as Promise<T>;
 const asked = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "hello" ? [] : [m.is === "edit" ? { is: m.is, group: m.group } : { is: m.is }])) as { is: string; group?: string }[]);
 const knob = (page: Page) => page.getByRole("slider", { name: "Energy" });
+/** What was just done has been asked for, answered and drawn. */
+const answered = async (page: Page) => { await frames(page); await page.waitForFunction(() => !(window as unknown as Its).pretend.unanswered); await settled(page); };
 const says = (page: Page, text: string | RegExp) => page.locator(".notice", { hasText: text }).waitFor();
 const frames = (page: Page, n = 4) => page.evaluate(async (n) => { for (let i = 0; i < n; i++) await new Promise(requestAnimationFrame); }, n);
 
@@ -71,24 +73,23 @@ test("a refused turn goes back and says why, once, until it's closed", async () 
 
 test("a turn that's refused stays under the hand, and is settled when it lets go", async () => {
   const { page } = await open(), text = () => knob(page).getAttribute("aria-valuetext"), refuse = () => pretend(page, (p) => { p.refusal = { wrong: "Moss is changing it right now" }; });
-  const answered = async () => { await page.waitForTimeout(60); await frames(page); }; // each answer takes 30 ms
   await refuse();
   await turn(page, 30);
-  await answered();
+  await answered(page);
   const held = await text();
   assert.notEqual(held, "35 %");
   await page.mouse.move(0, 0, { steps: 2 });
-  await answered();
+  await answered(page);
   const last = await text();
   await page.mouse.up();
-  await answered();
+  await answered(page);
   assert.deepEqual([await text(), await page.locator(".notice").count()], [last, 0], "a later step was made, so the drag was");
   const b = (await knob(page).boundingBox())!;
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
   await page.mouse.down();
   await refuse();
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2 + 9);
-  await answered();
+  await answered(page);
   assert.notEqual(await text(), last);
   assert.equal(await page.locator(".notice").count(), 0, "nothing is said under a hand that holds still");
   await page.mouse.up();
@@ -226,9 +227,9 @@ test("a change made while it plays: said once after each Play, whose it is, and 
   await page.keyboard.press("Escape");
   await knob(page).focus();
   await page.keyboard.press("ArrowUp");
-  await page.waitForTimeout(60);
-  await frames(page);
-  assert.deepEqual(await page.locator(".notice").allInnerTexts(), ["You’ll hear Moss’s change after you pause and press Play again."], "nothing is said for the next change");
+  await answered(page);
+  assert.equal((await asked(page)).length, 1, "the change was made");
+  assert.deepEqual((await page.locator(".notice").allInnerTexts()).filter((text) => !text.startsWith("You’ll hear Moss’s change")), [], "nothing is said for the next change");
   await page.getByRole("button", { name: "Pause", exact: true }).click();
   await button.click();
   await page.getByText("You’ll hear them when you press Play.").waitFor();
@@ -243,7 +244,7 @@ test("a change made while it plays: said once after each Play, whose it is, and 
 });
 
 test("not saved: always there, and its panel says what that means", async () => {
-  for (const [scene, says] of [["", ""], ["stopped", "dawai has stopped"], ["away", "Can’t reach dawai"], ["other", "dawai was updated while it was running"]] as const) {
+  for (const [scene, says] of [["", ""], ["stopped", "dawai has stopped"], ["away", "Can’t reach dawai"]] as const) {
     const { page } = await open(scene);
     if (says) await page.getByText(says, { exact: true }).waitFor(); // it comes a moment later, and what's open could close then
     await page.getByRole("button", { name: "Not saved" }).click();
@@ -357,7 +358,7 @@ test("what the window says about dawai is read aloud, and fits in the smallest w
 
 test("another version, or a fault in dawai: no song, and nothing that says there isn't one", async () => {
   // The fault's title is in dawai's own words.
-  for (const [scene, says] of [["fault", "The song can't be changed any more, because of a fault in dawai"], ["other", "dawai was updated while it was running"], ["fault", "Any music goes on until you quit dawai. Then open it again. This song wasn’t saved, so everything you and agents did is gone."]] as const) {
+  for (const [scene, says] of [["fault", "The song can’t be changed any more, because of a fault in dawai"], ["other", "dawai was updated while it was running"], ["fault", "Any music goes on until you quit dawai. Then open it again. This song wasn’t saved, so everything you and agents did is gone."]] as const) {
     const { page } = await open(scene);
     await page.getByText(says).waitFor();
     for (const gone of [page.getByText("No tracks yet"), page.getByText("No players yet."), page.getByRole("timer"), page.locator(".people .name")]) assert.equal(await gone.count(), 0);
@@ -383,8 +384,10 @@ test("how to quit is said wherever that's what to do, once this window has been 
   for (const scene of ["fault", "other"]) {
     const { page } = await open(scene, "&quit");
     await page.locator(".road").getByRole("alert").getByText(how).waitFor();
-    await page.getByRole("button", { name: "Not saved" }).click();
-    await page.getByRole("dialog", { name: "Not saved" }).getByText(how).waitFor();
+    if (scene === "fault") {
+      await page.getByRole("button", { name: "Not saved" }).click();
+      await page.getByRole("dialog", { name: "Not saved" }).getByText(how).waitFor();
+    }
     await gallery.done(page);
   }
 });
@@ -395,12 +398,8 @@ test("Cmd S says whether the song is saved, and the browser doesn't save the pag
   await says(page, "dawai can’t save yet. When dawai stops, everything you and agents did here is gone.");
   await pretend(page, (p) => p.say({ is: "saving", saving: { saving: "yes" } }));
   assert.equal(await press(), true);
-  await says(page, "Your song is saved. dawai saves it as you go.");
+  await says(page, "Saved. dawai also saves by itself as you go.");
   assert.equal(await page.locator(".notice").count(), 1);
-  await pretend(page, (p) => p.say({ is: "saving", saving: { saving: "failing", why: "The disk is full." } }));
-  assert.equal(await press(), true);
-  await says(page, "The disk is full.");
-  await page.locator(".notice", { hasText: "The disk is full." }).getByRole("button", { name: "Close" }).waitFor(); // it stays until then
   // Also from a field, which keeps its other keys.
   const field = (await open()).page;
   await field.getByRole("slider", { name: "Energy" }).click({ button: "right" });
@@ -412,6 +411,180 @@ test("Cmd S says whether the song is saved, and the browser doesn't save the pag
   assert.equal(await press(stopped), true);
   await frames(stopped);
   assert.equal(await stopped.locator(".notice").count(), 0, "the message there says it already");
+});
+
+const cmdS = (page: Page) => page.evaluate(() => { document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "s", metaKey: true, bubbles: true, cancelable: true })); });
+const PANEL = "The disk is full. Make room, and dawai saves again by itself. If you quit dawai now, your last changes are gone.";
+
+test("Cmd S says that it's saved only once dawai has answered, and asks once", async () => {
+  const { page } = await open("saves"), asked = () => page.evaluate(() => (window as unknown as { pretend: Pretend }).pretend.heard.filter((m) => m.is === "save").length);
+  await page.getByRole("button", { name: "Not saved" }).waitFor({ state: "detached" });
+  await pretend(page, (p) => { p.holding = true; });
+  await cmdS(page);
+  await cmdS(page);
+  await frames(page);
+  assert.equal(await page.locator(".notice").count(), 0);
+  assert.equal(await asked(), 1);
+  await pretend(page, (p) => { p.holding = false; p.answer(); });
+  await says(page, "Saved. dawai also saves by itself as you go.");
+  const before = await asked();
+  await cmdS(page);
+  await page.waitForFunction((n) => (window as unknown as { pretend: Pretend }).pretend.heard.filter((m) => m.is === "save").length === n + 1, before);
+});
+
+test("Cmd S, a change, and Cmd S again before the first is answered: only the second answer counts", async () => {
+  const { page } = await open("saves"), heard = () => page.evaluate(() => (window as unknown as { pretend: Pretend }).pretend.heard.map((m) => m.is).filter((is) => is === "save" || is === "edit"));
+  await page.getByRole("button", { name: "Not saved" }).waitFor({ state: "detached" });
+  await pretend(page, (p) => { p.holding = true; });
+  await cmdS(page);
+  await page.getByRole("button", { name: /^Mute/ }).first().click();
+  await cmdS(page);
+  await pretend(page, (p) => p.answer(1));
+  await page.waitForFunction(() => (window as unknown as { pretend: Pretend }).pretend.heard.at(-1)!.is === "save");
+  await frames(page);
+  assert.deepEqual([await heard(), await page.locator(".notice").count()], [["save", "edit", "save"], 0], "nothing is said yet");
+  await pretend(page, (p) => p.answer());
+  await says(page, "Saved. dawai also saves by itself as you go.");
+});
+
+test("another version of dawai: nothing about whether the song is saved, also if an earlier one had said so", async () => {
+  const none = async (page: Page) => {
+    await page.getByText("dawai was updated while it was running").waitFor();
+    assert.deepEqual([await page.getByRole("button", { name: "Not saved" }).count(), await page.locator(".road").getByText(/saved|loses/).count()], [0, 0]);
+  };
+  await none((await open("other")).page);
+  for (const scene of ["", "saves"]) {
+    const { page } = await open(scene);
+    await page.getByRole("button", { name: "Not saved" }).waitFor({ state: scene ? "detached" : "visible" });
+    await pretend(page, (p) => { p.version = 2; p.restart([...p.song.values()]); });
+    await none(page);
+    await gallery.done(page);
+  }
+});
+
+test("saving fails by itself: said once, in red as long as it lasts, and it goes when saving works", async () => {
+  const { page } = await open("failing"), notice = page.locator(".notice"), button = page.getByRole("button", { name: "Not saved" }), panel = page.getByRole("dialog", { name: "Not saved" });
+  await says(page, "Your last changes couldn’t be saved. The disk is full. Make room, and dawai saves again by itself.");
+  assert.ok(await button.locator(".not-saved").evaluate((e) => { const red = document.body.appendChild(document.createElement("i")); red.style.color = "var(--alarm)"; const is = getComputedStyle(e).color === getComputedStyle(red).color; red.remove(); return is; }), "in red");
+  await notice.getByRole("button", { name: "Close" }).click();
+  await pretend(page, (p) => p.say({ is: "saving", saving: { saving: "failing", why: "The disk is still full." } }));
+  await frames(page);
+  assert.equal(await notice.count(), 0, "not said again");
+  await pretend(page, (p) => p.say({ is: "saving", saving: p.saving }));
+  // Cmd S shows why, beside the words that are there already.
+  await cmdS(page);
+  await panel.getByText(PANEL).waitFor();
+  assert.equal(await notice.count(), 0);
+  await page.keyboard.press("Escape");
+  await pretend(page, (p) => p.say({ is: "saving", saving: (p.saving = { saving: "yes" }) }));
+  await button.waitFor({ state: "detached" });
+  await pretend(page, (p) => p.say({ is: "saving", saving: (p.saving = { saving: "failing", why: "The disk is full." }) }));
+  await says(page, "Your last changes couldn’t be saved. The disk is full.");
+  await pretend(page, (p) => p.say({ is: "saving", saving: (p.saving = { saving: "yes" }) }));
+  await notice.waitFor({ state: "detached" });
+});
+
+test("the “Not saved” panel opens: the message that says the same goes, and doesn't come back when it closes", async () => {
+  for (const by of ["Cmd S", "pressing it"]) {
+    const { page } = await open("failing"), notice = page.locator(".notice"), button = page.getByRole("button", { name: "Not saved" }), panel = page.getByRole("dialog", { name: "Not saved" });
+    await notice.getByRole("button", { name: "Close" }).focus();
+    if (by === "Cmd S") await cmdS(page); else await button.click();
+    await panel.getByText(PANEL).waitFor();
+    await notice.waitFor({ state: "detached" });
+    await panel.locator(":focus").waitFor(); // the keyboard, which was on the message
+    await page.keyboard.press("Escape");
+    await panel.waitFor({ state: "hidden" });
+    await frames(page);
+    assert.equal(await notice.count(), 0);
+    assert.equal(await button.evaluate((e) => e === document.activeElement), true, by);
+    await gallery.done(page);
+  }
+});
+
+test("Cmd S is refused before all is on a slow disk: it says why, until a save is done", async () => {
+  const { page } = await open("saves"), refused = page.getByText("Not saved yet.");
+  await page.getByRole("button", { name: "Not saved" }).waitFor({ state: "detached" });
+  await pretend(page, (p) => { p.refusal = { wrong: "The disk is slow, so the last changes aren't on it yet. dawai is still saving them" }; });
+  await cmdS(page);
+  await says(page, "Not saved yet. The disk is slow, so the last changes aren’t on it yet. dawai is still saving them.");
+  await cmdS(page);
+  await refused.waitFor({ state: "detached" });
+  await says(page, "Saved. dawai also saves by itself as you go.");
+  // The same if saving failed a moment ago, and this one is done before dawai has said that it works again.
+  await pretend(page, (p) => { p.say({ is: "saving", saving: { saving: "failing", why: "The disk is full." } }); });
+  await says(page, "Your last changes couldn’t be saved. The disk is full.");
+  await cmdS(page);
+  await page.getByText("couldn’t be saved").waitFor({ state: "detached" });
+  await says(page, "Saved. dawai also saves by itself as you go.");
+});
+
+test("the connection breaks after Cmd S: the window can't tell, until dawai answers", async () => {
+  const { page } = await open("saves"), unsure = page.getByText("dawai didn’t answer, so this window can’t tell whether your song was saved.");
+  await pretend(page, (p) => { p.holding = true; });
+  await cmdS(page);
+  await pretend(page, (p) => { p.cut(true); p.answer(); }); // the answer never gets here
+  await unsure.waitFor();
+  await pretend(page, (p) => { p.holding = false; p.down = false; });
+  await says(page, "Saved. dawai also saves by itself as you go.");
+  assert.equal(await unsure.count(), 0);
+  await pretend(page, (p) => p.cut(true));
+  await page.getByText("Reconnecting to the sound…").waitFor();
+  await cmdS(page);
+  await unsure.waitFor();
+});
+
+test("dawai stopped while saving worked, without saying so: the last changes may be gone, and that's said", async () => {
+  const { page } = await open("saves");
+  await page.getByRole("button", { name: "Not saved" }).waitFor({ state: "detached" });
+  await pretend(page, (p) => p.restart([...p.song.values()]));
+  await says(page, "dawai stopped and started again. Your song was saved, except perhaps your last changes.");
+});
+
+test("after a fault nobody says how saving went, so the window doesn't either", async () => {
+  const { page } = await open("saves"), maybe = page.locator(".road").getByText("Your song is saved, except perhaps your last changes.");
+  await page.getByRole("button", { name: "Not saved" }).waitFor({ state: "detached" });
+  await pretend(page, (p) => p.say({ is: "fault", wrong: "The song can't be changed any more", fix: "Quit dawai" }));
+  await page.getByText("The song can’t be changed any more").waitFor();
+  await maybe.waitFor();
+  await pretend(page, (p) => { p.say({ is: "stopping" }); p.cut(true); });
+  await page.getByText("dawai has stopped").waitFor();
+  await maybe.waitFor();
+  // Without a fault, dawai has said how its last save went.
+  const plain = (await open("saves")).page;
+  await plain.getByRole("button", { name: "Not saved" }).waitFor({ state: "detached" });
+  await pretend(plain, (p) => { p.say({ is: "stopping" }); p.cut(true); });
+  await plain.locator(".road").getByText("Your song is saved. Open dawai again to start it.").waitFor();
+});
+
+test("dawai stopped while saving failed: the last changes are gone, not the song", async () => {
+  const { page } = await open("failing");
+  await says(page, "Your last changes couldn’t be saved.");
+  await pretend(page, (p) => { p.saving = { saving: "yes" }; p.restart([...p.song.values()]); }); // the new one can save
+  await says(page, "dawai stopped and started again. Your last changes couldn’t be saved, and are gone.");
+  const away = (await open("failing")).page;
+  await says(away, "Your last changes couldn’t be saved.");
+  await pretend(away, (p) => { p.say({ is: "stopping" }); p.cut(true); });
+  await away.locator(".road").getByText("Your last changes couldn’t be saved, and are gone. Open dawai again to start it.").waitFor();
+  assert.equal(await away.locator(".notice").count(), 0, "said once");
+});
+
+test("dawai couldn't start: why, and what to do", async () => {
+  const last = (await open("last")).page;
+  await last.getByRole("alert").getByText("The last song couldn’t be opened").waitFor();
+  assert.equal(await last.getByText("To try again").count(), 0);
+  await last.getByRole("button", { name: "Open First song" }).click();
+  await last.getByText("Opening your song…").waitFor();
+  const { page } = await open("nostart");
+  await page.getByRole("alert").getByText("Another dawai has this song open. Quit that one first. To try again, start dawai again in Terminal.").waitFor();
+  assert.equal(await page.getByRole("button").count(), 0);
+});
+
+test("in Sound a level is in line with its track's cable", async () => {
+  const { page } = await open();
+  await page.keyboard.press("3");
+  await page.locator(".sound-row .level").first().waitFor();
+  const off = await page.locator(".sound-row").evaluateAll((all) => all.map((row) => { const [a, b] = [".wire", ".level .slot"].map((s) => row.querySelector(s)!.getBoundingClientRect()); return Math.abs(a!.top + a!.height / 2 - b!.top - b!.height / 2); }));
+  assert.ok(off.length > 1 && off.every((d) => d <= 0.5), String(off));
 });
 
 test("S alone is still Solo", async () => {
@@ -508,5 +681,68 @@ test("a Notes box shows only the knobs that something moves in the Sound tab, an
   }
   await page.waitForFunction(() => (window as unknown as Its).pretend.heard.some((m) => m.is === "edit"));
   assert.deepEqual(await steps(), [["Hats", "set.decay"]], "it turns its own setting, not the first");
+  assert.deepEqual(faults, []);
+});
+
+test("a box that nobody has joined up isn't in Sound's row, and stands after the mixer without a cable, and takes its place once it's joined, in a hand that holds its neighbour", async () => {
+  const { page, faults } = await gallery.open("view=Sound&pretend=unjoined"), patch = page.locator(".patch"), row = page.getByRole("group", { name: "Bass: sound" });
+  await row.getByRole("button", { name: /^Duck/ }).click();
+  await settled(page);
+  const says = (at: Locator) => at.locator(".node > [data-item]").evaluateAll((all) => all.map((e) => e.getAttribute("aria-label")!.replace(", moved by a macro", "")));
+  assert.deepEqual(await says(row), ["Bass synth", "Saw", "Filter", "Duck"]);
+  assert.deepEqual(await says(patch), ["Bass synth", "Saw", "Filter", "Inner filter, Not connected", "Duck", "Mixer", "New filter, Not connected", "Squash, Off, not connected"]);
+  assert.equal(await patch.locator(".cable.sound").count(), 4, "synth, Saw, Filter, Duck, Mixer");
+  /** Which boxes a cable goes behind, or stops at an end of. */
+  const touched = () => patch.locator(".cable.sound").evaluateAll((all) => {
+    const boxes = [...document.querySelectorAll<HTMLElement>('.patch [data-part="chain"]')].map((e) => [e.querySelector("b")!.textContent!, e.getBoundingClientRect()] as const);
+    return all.map((e) => { const p = e as SVGPathElement, home = p.ownerSVGElement!.getBoundingClientRect(), long = p.getTotalLength(); return boxes.filter(([, r]) => Array.from({ length: 101 }, (_, i) => p.getPointAtLength((long * i) / 100)).some((q) => q.x + home.left > r.left - 1 && q.x + home.left < r.right + 1 && q.y + home.top > r.top && q.y + home.top < r.bottom)).map(([name]) => name).join(" to "); });
+  });
+  assert.deepEqual(await touched(), ["Bass synth to Saw", "Saw to Filter", "Filter to Duck", "Duck to Mixer"]);
+  assert.equal(await patch.getByRole("button", { name: /^New filter/ }).getAttribute("title"), "Its sound doesn’t reach the mixer.");
+  assert.equal(await page.locator(".sound .cable.control").count(), 2, "Energy's to the two filters in the rows, and none to New filter");
+  await row.getByRole("button", { name: /^Duck/ }).press("ArrowRight");
+  assert.ok(await row.getByRole("button", { name: /^Duck/ }).evaluate((e) => e === document.activeElement), "it's the last one there");
+  // Moss joins the new filter up while a hand is on the Duck, which then changes places with it.
+  const id = (name: string) => page.evaluate((name) => [...(window as unknown as Its).pretend.song.values()].find((x) => x.kind === "node" && x.name === name && (x as { in?: string }).in !== undefined)!.id, name);
+  const added = await id("New filter"), before = await patch.getByRole("button", { name: "Duck", exact: true }).boundingBox();
+  const knob = patch.locator(".node", { has: page.getByRole("button", { name: "Duck", exact: true }) }).getByRole("slider", { name: "Threshold" }), b = (await knob.boundingBox())!, x = b.x + b.width / 2, y = b.y + b.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y - 10, { steps: 2 });
+  await settled(page);
+  await page.evaluate((added) => {
+    const p = (window as unknown as Its).pretend, cables = [...p.song.values()].filter((x) => x.kind === "cable") as unknown as { id: string; from: string; to: string; into: string }[], synth = [...p.song.values()].find((x) => x.kind === "node" && x.name === "Bass synth")!.id, out = cables.find((w) => w.from === synth)!;
+    // From the synth into the new filter, and from there into the Duck.
+    p.by("Moss", { set: out.id, field: "to", now: added } as never, { make: { id: "$1", kind: "cable", from: added, to: out.to, into: "sound" } } as never);
+  }, added);
+  await patch.getByRole("button", { name: "New filter", exact: true }).waitFor();
+  await settled(page);
+  assert.deepEqual(await says(patch), ["Bass synth", "Saw", "Filter", "Inner filter, Not connected", "New filter", "Duck", "Mixer", "Squash, Off, not connected"]);
+  assert.deepEqual(await says(row), ["Bass synth", "Saw", "Filter", "New filter", "Duck"]);
+  assert.equal(await page.locator(".sound .cable.control").count(), 3, "and Energy's cable to it");
+  assert.ok((await patch.getByRole("button", { name: "Duck", exact: true }).boundingBox())!.x > before!.x + 50, "it has moved along");
+  const halfway = await knob.getAttribute("aria-valuetext");
+  await page.mouse.move(x, y - 40, { steps: 5 });
+  await page.mouse.up();
+  await settled(page);
+  const last = await knob.getAttribute("aria-valuetext");
+  assert.notEqual(last, halfway, "it's still in the hand");
+  const kept = (last: string) => page.waitForFunction((last) => `${([...(window as unknown as Its).pretend.song.values()].find((x) => x.kind === "node" && x.name === "Duck" && (x as unknown as { set?: { threshold?: number } }).set?.threshold !== undefined) as unknown as { set: { threshold: number } } | undefined)?.set.threshold} dB` === last, last);
+  await kept(last!); // dawai has it too
+  await page.mouse.move(x, y - 70, { steps: 3 });
+  await settled(page);
+  assert.equal(await knob.getAttribute("aria-valuetext"), last, "and let go when the hand lets go");
+  assert.deepEqual(await touched(), ["Bass synth to Saw", "Saw to Filter", "Filter to New filter", "New filter to Duck", "Duck to Mixer"]);
+  // With nothing going to its level, no thick cable goes there either.
+  const thick = page.locator(".sound-row", { has: row }).locator(".wire");
+  assert.equal(await thick.count(), 1);
+  await page.evaluate(() => {
+    const p = (window as unknown as Its).pretend, all = [...p.song.values()] as unknown as { id: string; kind: string; name?: string; in?: string; is?: string; from?: string; to?: string }[];
+    const bass = all.find((x) => x.kind === "track" && x.name === "Bass")!.id, mute = all.find((x) => x.in === bass && x.is === "mute")!.id, duck = all.find((x) => x.in === bass && x.name === "Duck")!.id;
+    p.by("Moss", { remove: all.find((x) => x.kind === "cable" && x.from === duck && x.to === mute)!.id } as never);
+  });
+  await thick.waitFor({ state: "detached" });
+  assert.deepEqual(await says(row), []);
+  assert.equal(await page.locator(".sound-row .wire").count(), 2, "the others keep theirs");
   assert.deepEqual(faults, []);
 });

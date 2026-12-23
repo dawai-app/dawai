@@ -1,7 +1,7 @@
 //! What dawai says, one function for each message. Records and changes are written by the song, which has the one writer
 //! for them.
 use crate::steps::{MadeUp, Wrong};
-use crate::{Playback, VERSION};
+use crate::{Address, Playback, Saving, VERSION};
 use kit::describe::{self, Def, Gives, Input, Moves, Unit};
 use serde_json::{Value as Json, json};
 use song::saving::text::{put_change, put_record};
@@ -88,9 +88,13 @@ pub fn whole_ends<'a>(answers: impl Iterator<Item = &'a Answer>) -> Vec<u8> {
 }
 
 /// A change, without its end. `after` is the change before it.
-pub fn change(after: u64, change: &Change) -> Vec<u8> {
+pub fn change(after: u64, change: &Change, together: Option<String>) -> Vec<u8> {
     let mut out = br#"{"is":"change","change":"#.to_vec();
     put_change(&mut out, after, change);
+    if let Some(together) = together {
+        out.extend(b",\"together\":");
+        put(&mut out, &together.into());
+    }
     out
 }
 
@@ -172,9 +176,12 @@ pub fn playback(now: &Playback) -> Json {
     })
 }
 
-/// Nothing saves the song yet (#60).
-pub fn saving() -> Json {
-    json!({"saving": "never"})
+pub fn saving(now: &Saving) -> Json {
+    match now {
+        Saving::Never => json!({"saving": "never"}),
+        Saving::Yes => json!({"saving": "yes"}),
+        Saving::Failing(why) => json!({"saving": "failing", "why": why}),
+    }
 }
 
 pub fn next((undo, redo): (Option<u64>, Option<u64>)) -> Json {
@@ -187,6 +194,11 @@ pub fn next((undo, redo): (Option<u64>, Option<u64>)) -> Json {
     next
 }
 
+/// On the connection for what can be dropped.
+pub fn place_now(now: &Playback) -> Vec<u8> {
+    text(&json!({"is": "place", "turn": now.turn, "place": place(now.at, now.running)}))
+}
+
 /// In quarter notes.
 fn place(at: Ticks, running: Ticks) -> Json {
     json!({"at": at.quarters(), "running": running.quarters()})
@@ -196,8 +208,8 @@ fn ids(all: &[Id]) -> Json {
     all.iter().map(Id::to_string).collect()
 }
 
-/// What became of a request.
-#[derive(Clone, Debug)]
+/// What became of a request. It doesn't print itself, because the address for agents can be in it.
+#[derive(Clone)]
 pub struct Answer {
     pub ask: u64,
     /// The change it made, if it made one. The answer goes inside that.
@@ -229,6 +241,15 @@ impl Answer {
             number: None,
             by_itself,
         }
+    }
+
+    pub fn address(ask: u64, at: &Address) -> Answer {
+        let mut by_itself =
+            json!({"is": "answer", "ask": ask, "address": at.address, "key": at.key});
+        if at.is_new {
+            by_itself["new_key"] = true.into();
+        }
+        Answer::no(ask, by_itself)
     }
 
     pub fn refused(ask: u64, why: &Refused, new: &MadeUp) -> Answer {
@@ -525,13 +546,15 @@ mod tests {
         for (name, ask, ids) in [
             ("dawai-change", Some(1), ids.into()),
             ("dawai-change-drag", Some(2), MadeUp::new()),
+            ("dawai-change-drag-on", Some(3), MadeUp::new()),
             ("dawai-change-undo", None, MadeUp::new()),
         ] {
             let example = example(name);
             let line = example["change"].to_string();
             let (after, read) = reader.change(line.as_bytes()).expect(name);
             let answer = ask.map(|ask| Answer::done(ask, Some(read.number), &ids));
-            let mut out = change(after, &read);
+            let together = example["together"].as_str().map(String::from);
+            let mut out = change(after, &read, together);
             out.extend(change_ends(answer.as_ref()));
             assert_eq!(numbers(&json(out)), numbers(&example), "{name}");
         }
@@ -568,7 +591,22 @@ mod tests {
             unheard: true,
             is_heard: true,
         };
+        let later = Playback {
+            at: Ticks::from_quarters(83.104),
+            running: Ticks::from_quarters(123.604),
+            ..place
+        };
+        // The example's places aren't on a whole tick.
+        assert_eq!(
+            shape(&json(place_now(&later))),
+            shape(&example("dawai-place"))
+        );
         let undo = MadeUp::new();
+        let address = Address {
+            address: "http://127.0.0.1:7373/mcp/0a1b2c3d".into(),
+            key: "0a1b2c3d".into(),
+            is_new: true,
+        };
         let refused = stage::Refused::Stage {
             wrong: "412 isn't waiting any more".into(),
             fix: "Undo it instead".into(),
@@ -593,6 +631,10 @@ mod tests {
             ("dawai-stopping", json(stopping())),
             ("dawai-answer", json(Answer::done(6, None, &undo).text())),
             (
+                "dawai-answer-address",
+                json(Answer::address(9, &address).text()),
+            ),
+            (
                 "dawai-refused-plain",
                 json(Answer::refused(5, &refused, &undo).text()),
             ),
@@ -600,6 +642,15 @@ mod tests {
                 "dawai-people",
                 now(Now {
                     people: self::people(&someone),
+                    ..Now::default()
+                }),
+            ),
+            (
+                "dawai-saving",
+                now(Now {
+                    saving: saving(&Saving::Failing(
+                        "The disk is full. Make room, and dawai saves again by itself.".into(),
+                    )),
                     ..Now::default()
                 }),
             ),
@@ -745,7 +796,7 @@ mod tests {
     fn every_example_is_looked_at() {
         let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/messages");
         let source = include_str!("messages.rs");
-        let elsewhere = ["dawai-nodes", "dawai-place", "dawai-saving"];
+        let elsewhere = ["dawai-nodes"];
         for file in std::fs::read_dir(folder).unwrap() {
             let name = file.unwrap().file_name().into_string().unwrap();
             let name = name.trim_end_matches(".json");

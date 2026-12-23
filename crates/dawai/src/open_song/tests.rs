@@ -33,7 +33,9 @@ fn matters(landed: &Landed) -> bool {
 /// How often each way of landing something had notes or points in it.
 type Counts = BTreeMap<&'static str, u64>;
 
-/// Enough to have tried everything, whichever seed they start from. With fewer, that's luck, so it isn't asked.
+/// From this many on, every way of landing something has to have been tried. Each session ends with a recording that a note waits
+/// for, because by luck alone that's in one of six. Now it lands a note in nine of ten, and an undo does in two of three. With
+/// fewer sessions it isn't asked.
 /// `checks/deep/song-open-random-sessions` runs many more.
 const FULL: u64 = 10;
 
@@ -110,9 +112,32 @@ fn session(seed: u64, counts: &mut Counts) {
             }
         };
         nothing_was_missed(&mut open, way);
+        everything_waits_its_turn(&open);
         if landed.is_some_and(|landed| matters(&landed)) {
             *counts.entry(way).or_default() += 1;
         }
+    }
+    if waits_for_a_recording(&mut open).is_some_and(|landed| matters(&landed)) {
+        *counts.entry("a recording that's loaded").or_default() += 1;
+    }
+    // And the player has all of it soon after the last.
+    for _ in 0..20 {
+        open.go_on(2_000, |_| {}).unwrap();
+        everything_waits_its_turn(&open);
+    }
+    let last = open.go_on(2_000, |_| {}).unwrap();
+    assert!(
+        last.iter().any(matters) || !open.is_unheard(),
+        "seed {seed}"
+    );
+}
+
+/// Plans never queue up, and none was refused.
+#[track_caller]
+fn everything_waits_its_turn(open: &OpenSong) {
+    if let Some(heard) = &open.heard {
+        assert!(heard.away.len() <= AWAY);
+        assert_eq!(heard.refused, None);
     }
 }
 
@@ -152,6 +177,32 @@ fn sessions(from: u64, usual: u64) {
     }
 }
 
+/// Changes a note together with a new recording, so that it only lands once that's loaded. Nothing if there's no note.
+fn waits_for_a_recording(open: &mut OpenSong) -> Option<Landed> {
+    let (note, vel) = {
+        let mut notes = open.stage.song().records().of(Kind::Note);
+        let (id, note) = notes.next()?;
+        (id, note.get("vel")?.whole()?)
+    };
+    let sample = open.make_steps(|song| song.new_id(Kind::Sample));
+    let fields: [(&str, Value); 5] = [
+        ("name", "Last".into()),
+        ("file", "last.wav".into()),
+        ("rate", 48_000i64.into()),
+        ("frames", 100i64.into()),
+        ("channels", 1i64.into()),
+    ];
+    let other = if vel == 3 { 4 } else { 3 };
+    let steps = vec![Step::make(sample, fields), Step::set(note, "vel", other)];
+    let asked = open.edit(steps, Ask::person(by())).unwrap()?;
+    assert_eq!(asked.landed, None, "it isn't loaded");
+    nothing_was_missed(open, "an edit that waits");
+    let landed = open.loaded(vec![("last.wav", RATE, vec![[0.1; 2]; 100])]);
+    nothing_was_missed(open, "a recording that's loaded");
+    everything_waits_its_turn(open);
+    landed
+}
+
 /// The first note and the last, which are in clips of their own: the translator keeps the notes of each clip.
 fn two_notes(open: &OpenSong) -> [Id; 2] {
     let records = open.stage.song().records();
@@ -184,6 +235,30 @@ fn all_that_lands_in_one_step_is_told() {
     let landed = open.go_on(8 * RATE as usize, |_| {}).unwrap();
     assert_eq!(landed.len(), 2, "each at its own bar");
     nothing_was_missed(&mut open, "going on");
+}
+
+/// A recording that finishes loading lets an edit land that waited for it, and what plays has to hear of that. dawai's random
+/// sessions noticed this once, until a new rule changed what their seeds give (#469).
+#[test]
+fn what_a_loaded_recording_lets_land_is_told() {
+    let mut open = OpenSong::new(crate::test_song(1).unwrap(), Moves::Steps);
+    let [note, _] = two_notes(&open);
+    open.play().unwrap();
+    let kick = open.make_steps(|song| song.new_id(Kind::Sample));
+    let fields: [(&str, Value); 5] = [
+        ("name", "Kick".into()),
+        ("file", "kick.wav".into()),
+        ("rate", 48_000i64.into()),
+        ("frames", 100i64.into()),
+        ("channels", 1i64.into()),
+    ];
+    let steps = vec![Step::make(kick, fields), Step::set(note, "vel", 3)];
+    let asked = open.edit(steps, Ask::person(by())).unwrap().unwrap();
+    assert_eq!(asked.landed, None, "it isn't loaded");
+    nothing_was_missed(&mut open, "an edit that waits");
+    let loaded = open.loaded(vec![("kick.wav", RATE, vec![[0.5; 2]; 100])]);
+    assert!(matters(&loaded.expect("it was waited for")));
+    nothing_was_missed(&mut open, "a recording that's loaded");
 }
 
 /// Nothing lands then, because no edit was waiting for it. But from then on it can be heard.
@@ -251,4 +326,55 @@ fn what_lands_because_something_was_cancelled_is_told_too() {
     let landed = cancelled.landed.expect("something lands");
     assert!(matters(&landed), "{landed:?}");
     nothing_was_missed(&mut open, "cancelling");
+}
+
+/// No song that's valid is known to do this, so here it's only said that the player refused one.
+#[test]
+fn only_what_the_player_refused_waits_for_the_next_play() {
+    let unheard = |open: &OpenSong| link::Dawai::playback(open).unheard;
+    let mut open = OpenSong::new(crate::test_song(1).unwrap(), Moves::Steps);
+    open.play().unwrap();
+    open.sounds_different(0);
+    assert!(open.is_unheard() && !unheard(&open));
+    open.heard.as_mut().unwrap().refused = Some("too much".into());
+    assert!(unheard(&open));
+    assert_eq!(open.how_are_you().refused.as_deref(), Some("too much"));
+    open.pause().unwrap();
+    assert!(!unheard(&open));
+    open.play().unwrap();
+    assert!(!unheard(&open));
+    assert_eq!(open.how_are_you().refused, None);
+}
+
+/// As when a knob is dragged: far more edits than the player can take.
+#[test]
+fn quick_edits_never_queue_up_and_the_last_one_is_heard() {
+    let mut open = OpenSong::new(crate::test_song(1).unwrap(), Moves::Steps);
+    let mut filters = open.stage.song().records().of(Kind::Node);
+    let filter = filters.find(|(_, node)| node.get("is") == Some(&"filter".into()));
+    let filter = filter.unwrap().0;
+    drop(filters);
+    open.play().unwrap();
+    for i in 0..300 {
+        let step = Step::set(filter, "set.cutoff", 300.0 + i as f64);
+        open.edit(vec![step], Ask::person(by())).unwrap();
+        everything_waits_its_turn(&open);
+        // Some with nothing played in between, as when several come before the next wake-up.
+        if i % 3 == 0 {
+            open.go_on(100, |_| {}).unwrap();
+        }
+    }
+    assert!(open.is_unheard());
+    open.go_on(2_000, |_| {}).unwrap();
+    assert!(!open.is_unheard());
+    let mut heard = vec![];
+    open.go_on(20_000, |piece| heard.extend_from_slice(piece))
+        .unwrap();
+    let mut whole = vec![];
+    let render = open.to_render();
+    render.run(|piece| whole.extend_from_slice(piece)).unwrap();
+    // 100 pieces of 100 samples, and then 2,000.
+    let pairs = heard.iter().zip(&whole[12_000..]).skip(10_000);
+    let apart = pairs.fold(0.0, |most: f32, (a, b)| most.max((a[0] - b[0]).abs()));
+    assert!(apart < 1e-3, "{apart} apart");
 }

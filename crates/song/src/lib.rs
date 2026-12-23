@@ -9,6 +9,7 @@
 //!
 //! It never names a node. It's told which exist, in [`Nodes`].
 
+mod actions;
 mod aside;
 pub mod folders;
 mod history;
@@ -17,6 +18,7 @@ mod kinds;
 mod lookup;
 mod nodes;
 mod odd;
+mod pitch;
 mod places;
 pub mod random;
 mod records;
@@ -29,13 +31,15 @@ mod song;
 mod value;
 mod words;
 
+pub use actions::{AddNode, AddSend, AddTrack, Added, Outcome, Place, SongDraft};
 pub use id::Id;
 pub use kinds::{FieldInfo, Hold, If, KINDS, Kind, KindInfo, LONGEST, MODES, Needed, SAMPLE_LISTS};
 pub use nodes::{List, NodeInfo, Nodes, Part, Setting, TrackNodes, Written};
 pub use odd::{Odd, What};
+pub use pitch::{note_name, read_note_name};
 pub use records::{Fact, Record, Records, Step};
 pub use refusal::{Cause, Refusal, Why};
 pub use sentence::{Words, name_of_setting, what_changed};
 pub use slices::Recording;
-pub use song::{By, Change, Group, Song, Who};
+pub use song::{By, Change, Group, Song, Undid, Who};
 pub use value::{Field, Value};

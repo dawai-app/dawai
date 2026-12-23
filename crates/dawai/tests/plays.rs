@@ -37,7 +37,7 @@ fn open_short(number: u32) -> OpenSong {
 
 fn rendered(open: &mut OpenSong) -> Vec<[f32; 2]> {
     let mut sound = vec![];
-    let render = open.to_render().unwrap();
+    let render = open.to_render();
     let went = render.run(|piece| sound.extend_from_slice(piece));
     let went = went.unwrap();
     assert_eq!((went.samples, went.off), (sound.len(), vec![]));
@@ -147,7 +147,7 @@ fn what_is_done_while_it_plays_is_in_the_next_render() {
 fn a_render_goes_on_elsewhere_while_the_song_is_changed() {
     let mut open = open_short(1);
     let before = rendered(&mut open);
-    let render = open.to_render().unwrap();
+    let render = open.to_render();
     let level = own(&open, "Bass", Part::Level);
     let quieter = Step::set(level, "set.level", -30.0);
     open.edit(vec![quieter], person()).unwrap();
@@ -161,7 +161,7 @@ fn a_render_goes_on_elsewhere_while_the_song_is_changed() {
 }
 
 #[test]
-fn an_edit_is_heard_from_the_next_start_or_jump() {
+fn after_an_edit_a_jump_and_a_new_start_play_the_finished_song() {
     let mut open = open(1);
     let level = own(&open, "Bass", Part::Level);
     open.play().unwrap();
@@ -227,50 +227,240 @@ fn a_pause_lets_it_ring_and_playing_goes_on_from_there() {
     assert_eq!(open.sounding().at, open.stage().now().song);
 }
 
-/// Until a new plan can be taken over while it plays (#97).
+/// The bars and the sound change together: another player goes on from the same place.
 #[test]
-fn a_new_tempo_while_it_plays_does_not_move_the_song() {
+fn a_new_tempo_while_it_plays_is_heard_at_once_and_in_step() {
     let mut open = open(1);
     let records = open.stage().song().records();
     let tempo = records.of(Kind::Tempo).next().unwrap().0;
-    let mut same = self::open(1);
-    for each in [&mut open, &mut same] {
-        each.play().unwrap();
-        played(each, 10_000);
-    }
+    open.play().unwrap();
+    played(&mut open, 10_000);
+    let before = open.sounding().at;
     let step = Step::set(tempo, "bpm", 200.0);
     open.edit(vec![step], person()).unwrap();
-    for each in [&mut open, &mut same] {
-        played(each, 30_000);
-    }
-    // It still sounds as it did, so that's where it is.
-    assert_eq!(open.sounding(), same.sounding());
-    assert_ne!(open.sounding().at, open.stage().now().song);
-    open.pause().unwrap();
-    assert_eq!(open.sounding().at, same.sounding().at);
-    open.play().unwrap();
-    assert_eq!(open.sounding().at, same.sounding().at);
-    // From there on they go together again, at the new tempo.
-    played(&mut open, RATE as usize);
-    let gone = open.sounding().at.0 - same.sounding().at.0;
-    assert_eq!(gone, 3_200, "200 beats a minute for a second");
+    assert!((open.sounding().at.0 - before.0).abs() <= 1);
+    assert_eq!(open.sounding().at, open.stage().now().song);
+    let song = open.stage().song().clone();
+    let mut new = a_new_one_with(&song);
+    new.jump(open.sounding().at).unwrap();
+    new.play().unwrap();
+    assert!(played(&mut open, 30_000) == played(&mut new, 30_000));
+    played(&mut open, 18_000);
+    let gone = open.sounding().at.0 - before.0;
+    assert!(
+        (gone - 3_200).abs() <= 1,
+        "{gone}: 200 beats a minute for a second"
+    );
     assert_eq!(open.sounding().at, open.stage().now().song);
 }
 
-/// The same for the bars: it says those that are heard.
+/// One that an agent asks for at a bar comes in the middle of what's played in one go.
 #[test]
-fn a_new_signature_while_it_plays_does_not_move_the_bars() {
+fn a_new_tempo_at_a_bar_keeps_the_stage_and_the_sound_together() {
+    let mut open = open(1);
+    let records = open.stage().song().records();
+    let tempo = records.of(Kind::Tempo).next().unwrap().0;
+    open.play().unwrap();
+    // Right on a bar it would land at once.
+    played(&mut open, 1_000);
+    open.edit(vec![Step::set(tempo, "bpm", 180.0)], agent())
+        .unwrap();
+    assert!(!open.has_everything_landed());
+    played(&mut open, 4 * RATE as usize);
+    assert!(open.has_everything_landed());
+    assert_eq!(open.sounding().at, open.stage().now().song);
+}
+
+/// The same for the bars.
+#[test]
+fn a_new_signature_while_it_plays_moves_the_bars() {
     let mut open = open(1);
     let records = open.stage().song().records();
     let signature = records.of(Kind::Signature).next().unwrap().0;
     open.play().unwrap();
     open.jump(Ticks(3 * 960)).unwrap();
-    let step = Step::set(signature, "top", 3);
-    open.edit(vec![step], person()).unwrap();
     let place = |open: &OpenSong| (open.sounding().place.bar, open.sounding().place.beat);
     assert_eq!(place(&open), (1, 4.0));
-    open.jump(Ticks(3 * 960)).unwrap();
+    let step = Step::set(signature, "top", 3);
+    open.edit(vec![step], person()).unwrap();
     assert_eq!(place(&open), (2, 1.0));
+}
+
+#[test]
+fn new_bars_are_not_heard() {
+    let mut open = open(1);
+    let records = open.stage().song().records();
+    let signature = records.of(Kind::Signature).next().unwrap().0;
+    open.play().unwrap();
+    let mut other = a_new_one_with(open.stage().song());
+    other.play().unwrap();
+    assert!(played(&mut open, 10_000) == played(&mut other, 10_000));
+    // What rings goes on ringing, so it's still the same player.
+    let step = Step::set(signature, "top", 3);
+    open.edit(vec![step], person()).unwrap();
+    assert!(played(&mut open, 60_000) == played(&mut other, 60_000));
+    let apart = open.sounding().at.0 - open.stage().now().song.0;
+    assert!(apart.abs() <= 1, "{apart} ticks");
+}
+
+/// In samples, for the first test song at 91 beats a minute.
+fn beats(count: f64) -> usize {
+    (count * 60.0 / 91.0 * f64::from(RATE)) as usize
+}
+
+#[test]
+fn what_is_edited_while_it_plays_is_heard_and_then_it_is_the_finished_song() {
+    is_the_finished_song(1..=1);
+}
+
+/// A test of its own, so that both run side by side.
+#[test]
+fn what_is_edited_while_it_plays_becomes_the_finished_song_with_other_edits() {
+    is_the_finished_song(2..=2);
+}
+
+#[test]
+#[ignore = "checks/deep/song-open-random-sessions runs it"]
+fn what_is_edited_while_it_plays_becomes_the_finished_song_all_of_it() {
+    is_the_finished_song(1..=40);
+}
+
+fn is_the_finished_song(seeds: std::ops::RangeInclusive<u64>) {
+    for seed in seeds {
+        let mut dice = Dice::new(seed);
+        let mut open = open(1);
+        let before = rendered(&mut open);
+        let level = own(&open, "Bass", Part::Level);
+        let records = open.stage().song().records();
+        let of = |kind, is: &str| {
+            let mut all = records.of(kind);
+            let found = all.find(|(_, one)| one.get("is") == Some(&is.into()));
+            found.unwrap().0
+        };
+        let filter = of(Kind::Node, "filter");
+        let notes: Vec<Id> = records.of(Kind::Note).map(|(id, _)| id).collect();
+        open.play().unwrap();
+        let mut heard = vec![];
+        // All of it in the first three beats. The second time round, from the fourth on, is the finished song.
+        let mut edits = 0;
+        while heard.len() < beats(3.0) {
+            let much = dice.whole(1, 3_000) as usize;
+            heard.extend(played(&mut open, much));
+            let note = dice.pick(notes.iter().copied()).unwrap();
+            let step = match dice.whole(1, 4) {
+                1 => Step::set(level, "set.level", dice.whole(-20, 0) as f64),
+                2 => Step::set(filter, "set.cutoff", dice.whole(200, 4_000) as f64),
+                3 => Step::set(note, "pitch", dice.whole(40, 70)),
+                _ => Step::set(note, "vel", dice.whole(1, 127)),
+            };
+            open.edit(vec![step], person()).unwrap();
+            edits += 1;
+        }
+        assert!(edits > 20);
+        let finished = rendered(&mut open);
+        let left = finished.len() - heard.len();
+        heard.extend(played(&mut open, left));
+        let apart = |other: &[[f32; 2]], from: usize, to: usize| {
+            let pairs = heard[from..to].iter().zip(&other[from..to]);
+            pairs.fold(0.0, |most: f32, (a, b)| most.max((a[0] - b[0]).abs()))
+        };
+        assert!(apart(&before, 0, beats(3.0)) > 0.02, "nothing was heard");
+        assert!(apart(&before, beats(4.5), beats(8.0)) > 0.02);
+        // What still rings or slides from before is over by then, and the limiter has let go.
+        let left = apart(&finished, beats(4.5), beats(8.0));
+        assert!(left < 1e-3, "seed {seed}: {left} apart");
+    }
+}
+
+/// Makes the sound 80 ms late.
+mod slow {
+    use kit::*;
+    node! {
+        id: "test_slow", name: "Slow", about: "Only for tests.", takes: [sound], gives: Sound, delays: 80.0 ms,
+        settings: {}
+    }
+    pub struct State<const V: usize>(Vec<Stereo<V>>, usize);
+    impl<const V: usize> Node<V> for State<V> {
+        type Settings<'a> = Settings<'a, V>;
+        fn new(rate: SampleRate) -> Self {
+            State(vec![Stereo::SILENCE; rate.samples(80.0)], 0)
+        }
+        fn run(&mut self, _: &Settings<V>, io: &mut Io<V>) {
+            for x in &mut io.sound {
+                std::mem::swap(x, &mut self.0[self.1]);
+                self.1 = (self.1 + 1) % self.0.len();
+            }
+        }
+    }
+}
+
+/// Puts one after everything on a track, right before its mute.
+fn slow_down(open: &mut OpenSong) {
+    let mute = own(open, "Bass", Part::Mute);
+    let records = open.stage().song().records();
+    let track = records.get(mute).unwrap().owner().unwrap();
+    let mut cables = records.of(Kind::Cable);
+    let last = cables.find(|(_, cable)| cable.get("to") == Some(&mute.into()));
+    let last = last.unwrap().0;
+    drop(cables);
+    let (slow, cable) = open.make_steps(|song| (song.new_id(Kind::Node), song.new_id(Kind::Cable)));
+    let node: [(&str, Value); 4] = [
+        ("in", track.into()),
+        ("is", "test_slow".into()),
+        ("name", "Slow".into()),
+        ("on", true.into()),
+    ];
+    let ends: [(&str, Value); 3] = [
+        ("from", slow.into()),
+        ("to", mute.into()),
+        ("into", "sound".into()),
+    ];
+    let steps = vec![
+        Step::make(slow, node),
+        Step::make(cable, ends),
+        Step::set(last, "to", slow),
+    ];
+    open.edit(steps, person()).unwrap();
+}
+
+/// The stage goes by what's heard, so a plan is later than its bar by all that the nodes delay.
+#[test]
+fn a_note_that_lands_on_its_own_bar_is_heard_however_much_the_nodes_delay() {
+    for is_slow in [false, true] {
+        let mut open = open(1);
+        if is_slow {
+            slow_down(&mut open);
+        }
+        // Only the first note of the bass is left, and it's silent until bar 2.
+        let records = open.stage().song().records();
+        let notes: Vec<_> = records.of(Kind::Note).map(|(id, _)| id).collect();
+        let away = notes[1..].iter().map(|id| Step::Remove(*id));
+        open.edit(away.collect(), person()).unwrap();
+        let clip = open.stage().song().records().get(notes[0]).unwrap();
+        let clip = clip.owner().unwrap();
+        // It's moved to the second bar, which is the second time round, when that bar comes.
+        open.edit(vec![Step::set(clip, "at", Ticks(100 * 960))], person())
+            .unwrap();
+        open.play().unwrap();
+        // Right on a bar it would land at once, and so would a clip that's silent until then. A knob makes all of it wait.
+        let mut heard = played(&mut open, 1_000);
+        let mut nodes = open.stage().song().records().of(Kind::Node);
+        let filter = nodes.find(|(_, node)| node.get("is") == Some(&"filter".into()));
+        let filter = filter.unwrap().0;
+        drop(nodes);
+        let steps = vec![
+            Step::set(clip, "at", Ticks(4 * 960)),
+            Step::set(filter, "set.cutoff", 410.0),
+        ];
+        open.edit(steps, agent()).unwrap();
+        assert!(!open.has_everything_landed());
+        heard.extend(played(&mut open, beats(6.0)));
+        let first = heard.iter().position(|x| x[0].abs() > 1e-4);
+        let first = first.expect("it's heard");
+        let late = first as i64 - beats(4.0) as i64;
+        let most = if is_slow { 90 * 48 } else { 20 * 48 };
+        assert!((-64..most).contains(&late), "{late} samples late");
+    }
 }
 
 #[test]
@@ -350,7 +540,7 @@ fn it_says_how_it_goes_and_what_it_cannot_know() {
         let off = open.how_are_you().off;
         assert_eq!(off.iter().map(|off| off.node).collect::<Vec<_>>(), [broken]);
     }
-    let went = open.to_render().unwrap().run(|_| {}).unwrap();
+    let went = open.to_render().run(|_| {}).unwrap();
     assert_eq!(went.off, open.how_are_you().off);
 }
 
@@ -389,17 +579,24 @@ fn every_test_song_is_its_own_and_can_be_heard() {
     }
 }
 
+/// Its last notes ring for a moment after the clip.
 #[test]
-fn it_ends_two_seconds_after_the_last_clip() {
-    let long = (8.0 * 60.0 / FAST + 2.0) * f64::from(RATE);
+fn it_ends_two_seconds_after_the_last_sound_that_is_heard() {
+    let ends_right = |open: &mut OpenSong, beats: f64| {
+        let clip = (beats * 60.0 / FAST * f64::from(RATE)).round() as usize;
+        let sound = rendered(open);
+        let is_heard = |sample: &[f32; 2]| sample.iter().any(|x| x.abs() > 0.001);
+        let last = 1 + sound.iter().rposition(is_heard).unwrap();
+        assert_eq!(sound.len(), last.max(clip) + 2 * RATE as usize);
+        assert!(last < clip + 480, "it rings for {} samples", last - clip);
+    };
     let mut open = open_short(1);
-    assert_eq!(rendered(&mut open).len(), long.round() as usize);
+    ends_right(&mut open, 8.0);
     // The other one goes on for four beats more.
     let clip = open.stage().song().records().of(Kind::Clip).last();
     let later = Step::set(clip.unwrap().0, "at", Ticks(4 * 960));
     open.edit(vec![later], person()).unwrap();
-    let long = (12.0 * 60.0 / FAST + 2.0) * f64::from(RATE);
-    assert_eq!(rendered(&mut open).len(), long.round() as usize);
+    ends_right(&mut open, 12.0);
 }
 
 #[test]

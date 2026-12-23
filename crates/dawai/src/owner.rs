@@ -1,11 +1,13 @@
 //! The one thread that has the song. Whoever wants something of it asks here, and is answered in turn. So there's one
 //! order for everything, and nothing to lock. When nobody asks anything, it works out what held edits wait for.
 use crate::OpenSong;
-use link::{Heard, Windows};
+use link::{Heard, Saving, Windows};
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError, channel};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// What everyone is told once a fault in dawai has stopped it. What plays can go on without it.
 const GONE: &str = "the song can't be changed any more, because of a fault in dawai";
@@ -17,31 +19,35 @@ const GOODBYE: Duration = Duration::from_millis(500);
 /// How often it looks how far the sound has got, while a song plays.
 const WAKES: Duration = Duration::from_millis(10);
 
-/// How long stopping waits for the song's thread at most.
+/// How long stopping waits for the song's thread at most, if the song is kept nowhere.
 const STOPS: Duration = Duration::from_secs(2);
+
+/// The same for a song that's kept in a folder: to finish what it's doing, and then for the disk to take what's left.
+const LAST_SAVE: Duration = Duration::from_secs(20);
+
+/// Saving can begin to fail with nobody doing anything, so that's looked at this often too.
+const LOOKS: Duration = Duration::from_secs(1);
 
 type Job = Box<dyn FnOnce(&mut OpenSong) + Send>;
 
 enum Work {
     Job(Job),
     Window(Heard),
-    Stop(Sender<()>),
+    Stop(Sender<Result<(), String>>),
 }
 
 /// What was asked next, or `Some(None)` if that's nothing and there's `more` to do meanwhile. `None` once nobody is left to
 /// ask.
 ///
-/// While the song's clock `moves` by itself, it waits no longer than [`WAKES`].
+/// It waits no longer than [`LOOKS`], or [`WAKES`] while the song's clock `moves` by itself.
 fn next(asked: &Receiver<Work>, more: bool, moves: bool) -> Option<Option<Work>> {
-    if !more && moves {
-        return match asked.recv_timeout(WAKES) {
+    if !more {
+        let long = if moves { WAKES } else { LOOKS };
+        return match asked.recv_timeout(long) {
             Ok(work) => Some(Some(work)),
             Err(RecvTimeoutError::Timeout) => Some(None),
             Err(RecvTimeoutError::Disconnected) => None,
         };
-    }
-    if !more {
-        return asked.recv().ok().map(Some);
     }
     match asked.try_recv() {
         Ok(work) => Some(Some(work)),
@@ -52,7 +58,11 @@ fn next(asked: &Receiver<Work>, more: bool, moves: bool) -> Option<Option<Work>>
 
 /// Asks the thread that has the song. A clone asks the same one. The song is closed when the last of them is gone.
 #[derive(Clone)]
-pub struct Owner(Sender<Work>);
+pub struct Owner {
+    ask: Sender<Work>,
+    /// The song is kept in a folder, so there's something to lose.
+    is_kept: Arc<AtomicBool>,
+}
 
 impl Owner {
     /// The song is put together on the thread that keeps it. `windows` is there too, and hears of everything that's done.
@@ -61,21 +71,26 @@ impl Owner {
         make: impl FnOnce() -> OpenSong + Send + 'static,
     ) -> Result<Owner, String> {
         let (ask, asked) = channel::<Work>();
+        let is_kept = Arc::new(AtomicBool::new(false));
+        let kept = is_kept.clone();
         let own = move || {
             let mut song = make();
+            kept.store(song.saving() != Saving::Never, Ordering::Release);
             let went = catch_unwind(AssertUnwindSafe(|| {
                 keep(&mut song, &mut windows, &asked);
             }));
             if went.is_err() {
-                // What's left of the song may be half changed, so only its speakers are used again, to close them. It's kept until dawai
-                // stops, because what plays belongs to it, and the music goes on.
+                // What's left of the song may be half changed, so only its speakers are used again, to
+                // close them. It's kept until dawai stops, because what plays belongs to it, and the music goes on.
+                windows.fault(GONE, FIX);
+                song.save_no_more();
                 after_a_fault(&mut song, &mut windows, &asked);
             }
         };
         let thread = thread::Builder::new().name("song".into());
         let started = thread.spawn(own);
         started.map_err(|e| format!("it couldn't start the thread for the song: {e}"))?;
-        Ok(Owner(ask))
+        Ok(Owner { ask, is_kept })
     }
 
     /// Has something done to the song, once everything asked before is done, and waits for the answer.
@@ -87,27 +102,40 @@ impl Owner {
         let job: Job = Box::new(move |song| {
             let _ = tell.send(job(song)); // whoever asked can be gone
         });
-        self.0.send(Work::Job(job)).map_err(|_| GONE)?;
+        self.ask.send(Work::Job(job)).map_err(|_| GONE)?;
         Ok(told.recv().map_err(|_| GONE)?)
     }
 
     /// Passes on what a window says, and doesn't wait.
     pub fn window(&self, heard: Heard) {
-        let _ = self.0.send(Work::Window(heard)); // without the thread, dawai is stopping
+        let _ = self.ask.send(Work::Window(heard)); // without the thread, dawai is stopping
     }
 
-    /// For when dawai stops, after everything asked before: what plays fades out, and the windows are told.
-    pub fn stop(&self) {
+    /// After everything asked before, saves the song and lets go of it, fades out what plays, and tells the windows that
+    /// dawai is stopping. If something couldn't be saved, this says what and why.
+    pub fn stop(&self) -> Result<(), String> {
         let (tell, told) = channel();
-        if self.0.send(Work::Stop(tell)).is_ok() {
-            // Something that hangs mustn't keep dawai from stopping.
-            let _ = told.recv_timeout(STOPS);
+        if self.ask.send(Work::Stop(tell)).is_err() {
+            return Ok(()); // it has stopped already
+        }
+        // Something that hangs, or a disk that never answers, mustn't keep dawai from stopping.
+        let is_kept = self.is_kept.load(Ordering::Acquire);
+        match told.recv_timeout(if is_kept { LAST_SAVE } else { STOPS }) {
+            Ok(went) => went,
+            Err(RecvTimeoutError::Disconnected) => Ok(()),
+            Err(RecvTimeoutError::Timeout) if !is_kept => Ok(()),
+            Err(RecvTimeoutError::Timeout) => Err(format!(
+                "dawai or the disk was still busy after {} seconds, so the last changes may not be saved",
+                LAST_SAVE.as_secs()
+            )),
         }
     }
 }
 
 fn keep(song: &mut OpenSong, windows: &mut Windows, asked: &Receiver<Work>) {
     let mut more = true;
+    let mut saving = song.saving();
+    let mut told_where = Instant::now();
     while let Some(work) = next(asked, more, song.moves_by_itself()) {
         // Whatever is due on the song's clock goes first, here and before the piece below. Each of the two can take some
         // 20 ms.
@@ -116,14 +144,23 @@ fn keep(song: &mut OpenSong, windows: &mut Windows, asked: &Receiver<Work>) {
             None => {}
             Some(Work::Job(job)) => job(song),
             Some(Work::Window(heard)) => windows.heard(heard, song),
-            Some(Work::Stop(told)) => stop(song, windows, &told),
+            Some(Work::Stop(told)) => return stop(song, windows, &told),
         }
         news |= song.wake();
-        // Whatever that was, this is the one place to look at what's new in the song. Handing it on to be saved comes
-        // here too, with `stage().song().since(number)` (#60). Mostly it only woke up and nothing is new, and then it
-        // doesn't look: with many edits waiting, that takes a while.
+        // Whatever that was, this is the one place to look at what's new in the song. So nobody has to say what they did,
+        // to have it saved or to have the windows told. Mostly it only woke up and nothing is new, and then it doesn't look
+        // for the windows: with many edits waiting, that takes a while.
+        song.save_soon();
+        let before = std::mem::replace(&mut saving, song.saving());
+        news |= saving != before;
         if news {
             windows.look(song);
+        }
+        // A clock that's moved by hand only moves when it's asked to, so then every time counts.
+        let is_time = !song.moves_by_itself() || told_where.elapsed() >= Windows::EVERY;
+        if is_time && windows.want_places() && song.stage().is_playing() {
+            windows.tell_place(song);
+            told_where = Instant::now();
         }
         // One piece after every request, even if the next is there already. Or while they never stop, there would never
         // be a whole list.
@@ -134,21 +171,31 @@ fn keep(song: &mut OpenSong, windows: &mut Windows, asked: &Receiver<Work>) {
     }
 }
 
-/// What plays fades out while the windows still think it's there.
-fn stop(song: &mut OpenSong, windows: &mut Windows, told: &Sender<()>) {
+/// The disk gets the last changes first, and writes them while what plays fades out. Only then this waits for it, so a slow
+/// disk doesn't keep the music going. Windows hear how it went before they hear that dawai stops, because after that they
+/// only have what they were told to go by.
+fn stop(song: &mut OpenSong, windows: &mut Windows, told: &Sender<Result<(), String>>) {
+    song.save_soon();
     song.close_speakers();
+    let went = song.close();
+    windows.look(song);
     windows.stop(GOODBYE);
-    let _ = told.send(()); // whoever asked can have given up
+    let _ = told.send(went); // whoever asked can have given up
 }
 
-/// Nobody is left waiting for an answer. A job that's dropped tells whoever asked for it.
+/// Nobody is left waiting for an answer. A job that's dropped tells whoever asked for it. Nothing is saved here any more,
+/// and nobody looks at the song.
 fn after_a_fault(song: &mut OpenSong, windows: &mut Windows, asked: &Receiver<Work>) {
-    windows.fault(GONE, FIX);
     for work in asked {
         match work {
             Work::Job(_) => {}
             Work::Window(heard) => windows.heard_after_fault(heard, GONE, FIX),
-            Work::Stop(told) => stop(song, windows, &told),
+            Work::Stop(told) => {
+                song.close_speakers();
+                windows.stop(GOODBYE);
+                let _ = told.send(Ok(())); // whoever asked can have given up
+                return;
+            }
         }
     }
 }
@@ -197,7 +244,7 @@ mod tests {
         assert_eq!(window.hears("fault"), example);
         let ask = window.asks(json!({"is": "play"}));
         assert_eq!(window.hears("refused")["ask"], ask);
-        owner.stop();
+        assert_eq!(owner.stop(), Ok(()));
         window.hears("stopping");
     }
 }
@@ -282,12 +329,12 @@ mod in_turn {
         // All of them are there before the first is looked at, so it's never idle in between.
         let (go, wait) = channel::<()>();
         let first: Job = Box::new(move |_| wait.recv().unwrap());
-        owner.0.send(Work::Job(first)).unwrap();
+        owner.ask.send(Work::Job(first)).unwrap();
         let (tell, told) = channel();
         for _ in 0..HELD + 4 {
             let tell = tell.clone();
             let look: Job = Box::new(move |song| tell.send(has_a_whole_list(song)).unwrap());
-            owner.0.send(Work::Job(look)).unwrap();
+            owner.ask.send(Work::Job(look)).unwrap();
         }
         go.send(()).unwrap();
         drop(tell);
