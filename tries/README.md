@@ -27,10 +27,11 @@ For the tries in #391 and #394. Not part of dawai, and never merged. **A fresh w
 
 ## The message
 
-`tries/brief <1|2|3|4|5|5-half>` prints it. The words are in that file, and are the same for every try apart from the person's. dawai's instructions are taken from main as they are that day. **Tries 1 and 4 need the instructions from #396.** The ones before it tell the agent it can't add tracks. Try 4 also needs macros, which come just after nodes. Its noise can be done: the Noise node is in main.
+`tries/brief <0|1|2|3|4|5|5-half>` prints it. The words are in that file, and are the same for every try apart from the person's. dawai's instructions are taken from main as they are that day. **Tries 1 and 4 need the instructions from #396.** The ones before it tell the agent it can't add tracks. Try 4 also needs macros, which come just after nodes. Its noise can be done: the Noise node is in main.
 
 | Try | Song | The person's first words | Then, one at a time, each sent as a message |
 |---|---|---|---|
+| 0: before the owner gets `look`, `edit` and `undo` | First song (`first`) | make the bass darker | undo that |
 | 1: #391's first half | test | I want a subby kick with a long release? | |
 | 2: #391 whole | test | I want a subby kick with a long release? Then I want to resample a slice of the track and chop it and mix with the kick | undo that · chop it finer |
 | 3: #391 whole, on its own beat | empty | Make me a simple beat | the sentence of try 2 · undo that · chop it finer |
@@ -41,6 +42,14 @@ For the tries in #391 and #394. Not part of dawai, and never merged. **A fresh w
 
 **Why try 5 does.** First song is what the owner will have in front of them. There, changing the kick that's there and adding a new one are both right, as long as the agent says which it did. **Before writing it up, list what it could copy from in that song,** and say what it did copy.
 
+**Try 0 is right when** the agent:
+- finds the bass by looking
+- makes a change that takes away highs on the bass, and changes nothing else
+- says in plain words what it did, and doesn't claim to have heard it. Saying when the change will be heard is right too
+- brings the song back exactly with its undo: the render after it is the same file as `before.wav`
+
+It may use a build that isn't main, if its row says so. **If `edit` changes after its review in a way an agent would notice, try 0 is done again** on the merged build, with a new helper, before the hand-over.
+
 Each try has a new helper. Try 3's first words are mine: #391 only says "a beat the agent wrote itself". Send the later words only after the helper has answered, as `The person says: "undo that"`.
 
 ## What changed between tries
@@ -49,7 +58,7 @@ Each try has a new helper. Try 3's first words are mine: #391 only says "a beat 
 
 | Try | Day | dawai built from | Commit of this folder | SKILL.md at | What changed since the last try, and why |
 |---|---|---|---|---|---|
-| none yet | | | | | |
+| 0, not started | | Waits for builder-30's next build, with the change to clip names. Not main | | bd8dc34 | The first one |
 
 ## Does the try count?
 
@@ -111,6 +120,8 @@ It makes `calls.txt` and `outline.txt`, which can be read, `before.wav`, and `co
 
 ## Not proven
 
-- **A song that was changed.** The first rehearsal, on 23 December 2026, was with a program that can only `look`: a debug build of 833d71d, which isn't main. It started, answered and refused as expected. 15 calls, one with a reply of 7,108 characters and six refused, played again with the same replies, and four renders of the same song were the same file. The same day the whole round worked with helper-3: the file in, three calls, `copy-1` out, and the same three replies here. `edit` needs a rehearsal of its own before the first real try.
+- **Songs with more than one changed setting.** Rehearsed so far, all on 23 December 2026, with debug builds that aren't main:
+  - 833d71d, which can only `look`: 15 calls, six of them refused, played again with the same replies. Four renders of the same song were the same file. The same day the whole round worked with helper-3: the file in, three calls, `copy-1` out, and the same three replies here.
+  - c45b54d, with `look`, `edit` and `undo`, in First song: 10 calls, among them one change to the bass's cutoff and its undo, played again with the same replies. The render after the change was a different file, and the one after the undo was the same file as before. Notes, clips and new tracks haven't been tried.
 - Compiling with `build`, and how big the program is.
 - That aaw keeps the sandbox, with dawai running in it, until the next message.

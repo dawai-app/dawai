@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prints the whole brief for a try, ready to send to a waiting helper as a message: brief <1|2|3|4|5|5-half> [where SKILL.md is taken from, or origin/main]"""
+"""Prints the whole brief for a try, ready to send to a waiting helper as a message: brief <0|1|2|3|4|5|5-half> [where SKILL.md is taken from, or origin/main]"""
 import re, subprocess, sys
 from pathlib import Path
 
@@ -8,6 +8,7 @@ HERE = Path(__file__).resolve().parent
 HALF = "I want a subby kick with a long release?"
 WHOLE = HALF + " Then I want to resample a slice of the track and chop it and mix with the kick"
 TRIES = {  # the song it starts with, and the person's first words
+    "0": (" first", "make the bass darker"),
     "1": ("", HALF),
     "2": ("", WHOLE),
     "3": (" new", "Make me a simple beat"),
