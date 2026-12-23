@@ -15,8 +15,8 @@ struct Loaded {
 }
 
 impl Recordings {
-    /// `file` is what a sample has in `file`, and `sound` is left and right.
-    pub fn add(&mut self, file: &str, rate: u32, sound: Vec<[f32; 2]>) {
+    /// `file` is what a sample has in `file`, and `sound` is left and right. One that's in an `Arc` already isn't copied.
+    pub fn add(&mut self, file: &str, rate: u32, sound: impl Into<Arc<[[f32; 2]]>>) {
         let loaded = Loaded {
             rate: rate as f32,
             sound: sound.into(),

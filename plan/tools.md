@@ -49,7 +49,7 @@ Exactly what each tool accepts and returns. The ideas are in [agents.md](agents.
 - A place is `bar|beat`, both from 1. On the timeline a bar is the song's. In a clip, bars count from the clip's start.
 - **A beat is the signature's bottom number in places, note lengths, `loop`, `for` and `over`.** In 7/8, a note of length 1 is an eighth. **In a setting it's always a quarter note:** an LFO's `2 beats` is the same in any signature.
 - A timeline clip keeps the signature the song has where it starts. A grid clip has its own, or the song's first if it has none.
-- **A note is one line: start, pitch, length, velocity.** `2|3.5 Ab1 .5 v96`. Velocity can be left out, and is then 96. `1/3` and `1+1/3` work. On a track with rows, a row's name can be the pitch.
+- **A note is one line: start, pitch, length, velocity.** `2|3.5 Ab1 .5 v96`. Velocity can be left out, and is then 96. `1/3` and `1+1/3` work. On a track with rows, a row's name can be the pitch. dawai spells a note the way the song's key does: `Ab` in F minor, `F#` in E minor. It reads both in every key.
 - **A grid is one line for each row, with one pair of lines `|` for each bar:** `kick |x...x...x...x...|x...x...x..x.x..|`. `x` is 96, `X` is 120 and `o` is 60. A bar has a step for each sixteenth, so 16 in 4/4 and 14 in 7/8, or any other number of equal steps, such as 12 for triplets. With `bars`, the first bar of a grid is the first of those bars. Notes give their own bar. Agents can write either. dawai always replies with notes.
 - A length is `4 bars` or `2 beats`. A stretch is `17-24`, with both ends in it. **When it's about a clip it's the clip's own bars, otherwise the timeline's.** That holds for `look`, `edit` and `hear`.
 

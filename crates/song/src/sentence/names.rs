@@ -1,5 +1,5 @@
 //! What things, places and values are called, before a change and after it.
-use crate::pitch::note_name;
+use crate::pitch::NoteNames;
 use crate::value::Field;
 use crate::{Fact, Hold, Id, Kind, NodeInfo, Record, Records, Setting, Value, lookup};
 use std::borrow::Cow;
@@ -25,6 +25,8 @@ pub(crate) struct Sides<'a> {
     /// Only what the facts touch: how it was, or nothing if it wasn't there.
     before: HashMap<Id, Option<Cow<'a, Record>>>,
     bars: [OnceCell<Option<TimeMap>>; 2],
+    /// By the key after them. A change of key spells what it says itself in the new one.
+    notes: NoteNames,
 }
 
 impl<'a> Sides<'a> {
@@ -47,6 +49,7 @@ impl<'a> Sides<'a> {
             after,
             before,
             bars: Default::default(),
+            notes: after.note_names(),
         }
     }
 
@@ -326,7 +329,7 @@ impl<'a> Sides<'a> {
         let place = self.place_in(side, clip, at);
         let pitch = self.get(side, id).and_then(|r| r.get("pitch")?.whole());
         match pitch {
-            Some(pitch) => format!("{} at {place}", note_name(pitch)),
+            Some(pitch) => format!("{} at {place}", self.notes.write(pitch)),
             None => place,
         }
     }
@@ -375,7 +378,7 @@ impl<'a> Sides<'a> {
                 let beats = clip.map_or((4, 4), |clip| self.clip_beats(side, clip));
                 length_in(beats, *length)
             }
-            (_, "pitch", Value::Whole(pitch)) => note_name(*pitch),
+            (_, "pitch", Value::Whole(pitch)) => self.notes.write(*pitch),
             (_, "bpm", value) => joined(&format!("{value} bpm")),
             (_, "aim", value) => joined(&format!("{value} LUFS")),
             (_, "rate", value) => joined(&format!("{value} Hz")),
@@ -395,7 +398,7 @@ impl<'a> Sides<'a> {
     }
 
     fn in_setting(&self, side: Side, setting: Option<&Setting>, value: &Value) -> String {
-        let write = |x| setting.map(|s| joined(&s.written.write(x)));
+        let write = |x| setting.map(|s| joined(&s.write(x, self.notes)));
         let written = match (value, setting.map(|s| s.holds)) {
             (Value::Number(x), _) => write(*x),
             (Value::Whole(n), _) => write(*n as f64),

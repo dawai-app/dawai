@@ -8,11 +8,11 @@ use crate::Refusal;
 use crate::about::{counted, few};
 use crate::places::{Bars, plain};
 use serde_json::Value as Json;
-use song::{Id, Value, note_name};
+use song::{Id, NoteNames, Value};
 use stage::{NotShaped, NoteTool, Shaped, ToolRefusal, ToolSetting, Which, note_tools};
 
 const SHAPE: &str = "Use {\"shape\": \"bass/Line\", \"with\": \"octave up\"}";
-/// The pitches there are.
+/// The pitches there are. Both are white keys, so no key of a song spells them another way.
 const LOWEST: i64 = 0;
 const HIGHEST: i64 = 127;
 
@@ -154,8 +154,8 @@ fn read(tool: &NoteTool, setting: &ToolSetting, to: &Json) -> Result<Value, Refu
 fn refused(tool: &NoteTool, name: &str, bars: Option<&str>, no: ToolRefusal) -> Refusal {
     match no {
         ToolRefusal::OutOfRange { too_high, too_low } => {
-            let above = format!("above {}", note_name(HIGHEST));
-            let below = format!("below {}", note_name(LOWEST));
+            let above = format!("above {}", NoteNames::default().write(HIGHEST));
+            let below = format!("below {}", NoteNames::default().write(LOWEST));
             let wrong = match (too_high, too_low) {
                 (high, 0) => format!("{} would go {above}", counted(high, "note")),
                 (0, low) => format!("{} would go {below}", counted(low, "note")),
