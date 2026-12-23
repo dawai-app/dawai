@@ -85,4 +85,3 @@ export function put(list: Clip[], down: Clip[]): Clip[] {
   });
   return [...rest, ...down];
 }
-
