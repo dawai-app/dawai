@@ -22,8 +22,9 @@ const NEAR: f64 = 0.6;
 /// An overtone with less of the energy than this isn't there: −30 dB.
 const FAINT: f64 = 0.001;
 
-/// A moment more than 40 dB below the loudest doesn't count for brightness.
-const QUIET: f64 = 0.0001;
+/// A moment more than 30 dB below the loudest doesn't count for brightness. As a note goes out, any
+/// faint hiss behind it would otherwise be its brightest moment.
+const QUIET: f64 = 0.001;
 
 /// The first moment that's this near the loudest counts as it, so that a steady note is loudest from its start: 0.1 dB.
 const AS_LOUD: f64 = 0.977;
@@ -37,7 +38,8 @@ const OPEN: f64 = 0.98;
 pub struct Note {
     /// The pitch it has for at least half of its energy. None when there's no clear one: noise, most
     /// drums, several notes at once, a pitch that keeps moving, or a sound too short to tell. A drum
-    /// that rings on one pitch has that pitch.
+    /// that rings on one pitch has that pitch. Two low plain tones less than 10 Hz apart have one
+    /// between them: they sound like one that swells and fades.
     pub pitch: Option<Pitch>,
     /// How its brightness moves. None when it's silent.
     pub brightness: Option<Moves>,
@@ -78,7 +80,8 @@ pub struct Moves {
     /// a filter that opens and stays open, it's when it's open.
     pub top_at: f64,
     /// Once it settles: what's usual over the last third of the time it's held. If that isn't known, or
-    /// is too short, it's the last third of all of it, up to where it's 40 dB below its loudest. If it's still moving there, that's the middle of what it moves through.
+    /// is too short, it's the last third of all of it, up to where it's 30 dB below its loudest. If it's
+    /// still moving there, that's the middle of what it moves through.
     pub settled: f64,
 }
 
@@ -481,7 +484,7 @@ impl Repeats {
             || (self.level[..long as usize].iter().enumerate()).map(|(i, s)| (i, fade(i), s));
         let whole: f64 = faded().map(|(_, fade, &s)| fade * fade * power(s)).sum();
         let there = |harmonic: usize| {
-            let mut sum = [Complex::default(); 2];
+            let mut sum = [Complex::<f64>::default(); 2];
             for (i, fade, sample) in faded() {
                 let turn = Complex::from_polar(fade, TAU * harmonic as f64 * i as f64 / period);
                 sum = [0, 1].map(|side| sum[side] + turn * sample[side]);
