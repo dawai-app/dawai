@@ -392,9 +392,12 @@ impl<'t> Playing<'t> {
             SampleRate(self.of.rate as f32),
         );
         if let Some((key, long)) = self.of.note {
-            let age = self
-                .starts::<V>()
-                .map(|start| (block.first - start * BLOCK as i64) as f64 * self.each);
+            // Only the one that's heard begins partway.
+            let mine = self.split::<V>(block.first, 1.0, |_| 0.0).0;
+            let gone = mine.map(|mine| self.of.partway * mine as f64);
+            let starts = self.starts::<V>();
+            let age: [f64; V] =
+                from_fn(|v| (block.first - starts[v] * BLOCK as i64) as f64 * self.each + gone[v]);
             if self.of.in_box() {
                 io.age.beat = age;
             }
@@ -412,6 +415,7 @@ impl<'t> Playing<'t> {
                 velocity: self.split(block.first, 0.8, |_| 0.4),
                 held: Which(age.map(|age| (0.0..long).contains(&age))),
                 luck: self.split(block.first, 0.5, |v| v as f32 / 9.0),
+                since: gone.map(|beats| beats * 60.0 / self.of.bpm),
             };
         }
         io

@@ -158,6 +158,10 @@ pub struct Note<const V: usize> {
     pub held: Which<V>,
     /// A random number from 0 to 1 that stays the same for the whole note.
     pub luck: Wide<V>,
+    /// How many seconds of the note had gone by when it began to sound. It's 0 for nearly every note, and more when the
+    /// song starts partway through a held one, or goes back there. It stays the same for the whole note. A node that
+    /// plays something from its beginning starts this far into it instead, when `started` says so.
+    pub since: [f64; V],
 }
 
 /// What comes in and what goes out, for one block.
@@ -234,6 +238,7 @@ impl<const V: usize> Io<'_, V> {
                 velocity: Wide::ZERO,
                 held: Which::NONE,
                 luck: Wide::ZERO,
+                since: [0.0; V],
             },
             started: Which::NONE,
             jumped: false,

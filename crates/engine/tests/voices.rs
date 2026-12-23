@@ -156,8 +156,10 @@ fn going_back_lets_go_and_what_is_held_there_plays() {
     let release = [("release", Set::Still(50.0))];
     let heard = play(&release, &[("test_told", &[])], notes, start, 60_000);
     // It starts partway: 60 ticks into the first note, which is held for 140 more.
-    near(heard[5][0], 60.0 / 960.0, 1e-3);
-    assert_eq!([heard[5][1], heard[3_400][1]], [3.0, 1.0]);
+    // It comes in over 5 ms.
+    near(heard[5][1], 3.0 * 6.0 / 240.0, 1e-5);
+    near(heard[300][0], (60.0 + 12.04) / 960.0, 1e-4);
+    assert_eq!(heard[3_400][1], 1.0);
     assert!(heard[3_540][1] < 1.0);
     assert_eq!(heard[6_000][1], 0.0);
     let back = 1_040 * 25;
@@ -298,6 +300,13 @@ fn luck_belongs_to_the_note_and_the_box_and_random_numbers_to_the_node() {
         "{random:?}"
     );
     let (other, elsewhere) = (sound(1), sound(2));
+    // Two that begin together have their own too.
+    let one = |key| {
+        let one = once([note(10, 50, key, 100)]);
+        play(&[], &[("test_lucky", &[])], one, START, 1_000)[600]
+    };
+    let (low, high) = (one(60), one(61));
+    assert!(low[0] != high[0] && low[1] != high[1]);
     for i in at {
         assert!(
             heard[i][0] != elsewhere[i][0],
@@ -547,4 +556,129 @@ fn a_fast_control_in_a_box_is_exact_for_every_sample() {
             near(octaves, (i as f32 / 2_400.0).min(1.0), 2e-3);
         }
     }
+}
+
+/// A clip from one tick to another, that begins this far into its notes.
+fn clip(from: i64, to: i64, into: i64, notes: &[Note]) -> Pattern {
+    Pattern {
+        from: Ticks(from),
+        to: Some(Ticks(to)),
+        round: Ticks(2_000),
+        into: Ticks(into),
+        notes: notes.to_vec().into(),
+    }
+}
+
+/// These patterns through a node that gives the note's luck and noise, in a box and outside one.
+fn lucky(patterns: &[Pattern], start: Start) -> [Vec<[f32; 2]>; 2] {
+    [true, false].map(|in_box| {
+        let mut w = Write::default();
+        let mut hear = w.node("test_lucky", &[]);
+        if in_box {
+            hear = w.notes_box(&[]);
+            let lucky = w.inside(hear, "test_lucky", &[]);
+            w.chain(&[lucky, hear]);
+        }
+        w.plays(patterns.to_vec());
+        w.hear(tempo(120.0), hear, start, 60_000)
+    })
+}
+
+#[test]
+fn a_clip_that_is_cut_sounds_the_same() {
+    // Two of its notes are held where it's cut, at 1,100 in the song, and one begins right there.
+    let notes = [
+        (0, 200, 60),
+        (300, 200, 62),
+        (700, 600, 64),
+        (900, 1_000, 67),
+        (1_000, 100, 60),
+        (1_500, 200, 60),
+    ];
+    let notes = notes.map(|(at, long, key)| note(at, long, key, 100));
+    let whole = [clip(100, 2_100, 0, &notes)];
+    let two = [
+        clip(100, 1_100, 0, &notes),
+        clip(1_100, 2_100, 1_000, &notes),
+    ];
+    let four = [
+        clip(100, 1_099, 0, &notes),
+        clip(1_099, 1_100, 999, &notes),
+        clip(1_100, 1_101, 1_000, &notes),
+        clip(1_101, 2_100, 1_001, &notes),
+    ];
+    // From the start, and from just before the cut, on it and after it. And with the song going round over it, and to it.
+    let round = |from, to| Start {
+        at: Ticks(from),
+        round: Some((Ticks(from), Ticks(to))),
+    };
+    let at = |at| Start::at(Ticks(at));
+    let starts = [
+        at(0),
+        at(1_050),
+        at(1_100),
+        at(1_300),
+        round(900, 1_400),
+        round(1_100, 1_500),
+        round(800, 1_100),
+    ];
+    for start in starts {
+        let wants = lucky(&whole, start);
+        assert!(wants[0].iter().any(|x| x[0] > 0.0));
+        assert!(lucky(&two, start) == wants, "cut in two, from {start:?}");
+        assert!(lucky(&four, start) == wants, "cut in four, from {start:?}");
+    }
+}
+
+#[test]
+fn a_clip_kept_in_two_parts_sounds_the_same() {
+    // Each part has only its own notes, counted from its own start.
+    let notes = [(0, 60), (300, 62), (700, 60), (1_100, 65), (1_500, 60)];
+    let notes = notes.map(|(at, key)| note(at, 200, key, 100));
+    let own = notes[3..].iter().map(|n| Note {
+        at: Ticks(n.at.0 - 1_000),
+        ..*n
+    });
+    let own: Vec<_> = own.collect();
+    let parts = [
+        clip(100, 1_100, 0, &notes[..3]),
+        clip(1_100, 2_100, 0, &own),
+    ];
+    let whole = [clip(100, 2_100, 0, &notes)];
+    assert!(lucky(&whole, START) == lucky(&parts, START));
+}
+
+#[test]
+fn a_held_note_takes_the_end_it_has_in_the_next_clip() {
+    // What a node is told on the right: 1 while it's held, and 2 more as a note starts. In a box, and outside one, where
+    // nothing brings a note in slowly.
+    let told = |first: Pattern, second: Pattern| {
+        let patterns = vec![first, second];
+        let node = [("test_told", &[][..])];
+        let boxed = play(&[], &node, patterns.clone(), START, 60_000);
+        let mut w = Write::default();
+        let node = w.node("test_told", &[]);
+        w.plays(patterns);
+        let bare = w.hear(tempo(120.0), node, START, 60_000);
+        let held = |sound: &[[f32; 2]]| sound.iter().rposition(|x| x[1] >= 1.0).unwrap() as i64;
+        assert!((held(&boxed) - held(&bare)).abs() <= 32);
+        let starts = bare.iter().skip(100).filter(|x| x[1] == 3.0).count();
+        (held(&boxed) / 25, starts)
+    };
+    let first = |to| clip(0, to, 0, &[note(0, 1_500, 60, 127)]);
+    let second = |key, long| clip(1_000, 2_000, 1_000, &[note(0, long, key, 127)]);
+    let near = |(held, starts): (i64, usize), wants: i64, again: bool| {
+        assert!(
+            (wants - 1..wants + 3).contains(&held),
+            "{held}, not {wants}"
+        );
+        assert_eq!(starts > 0, again);
+    };
+    near(told(first(1_000), second(60, 1_800)), 1_800, false);
+    near(told(first(1_000), second(60, 1_200)), 1_200, false);
+    // It ends there if the next clip hasn't got it.
+    near(told(first(1_000), clip(1_000, 2_000, 0, &[])), 1_000, false);
+    // Another key is another note, and after a gap it plays the rest.
+    near(told(first(1_000), second(62, 1_800)), 1_800, true);
+    near(told(first(990), second(60, 1_800)), 1_800, true);
 }

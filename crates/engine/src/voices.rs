@@ -4,6 +4,7 @@
 //! begin partway through a block. What it gives is put in the right place when the voices are added together.
 use crate::score::{Begins, Event};
 use kit::BLOCK;
+use time::Ticks;
 
 #[cfg(test)]
 mod tests;
@@ -27,8 +28,13 @@ pub(crate) struct Voice {
     pub blocks: i64,
     /// Which note it is, counted from the first. The newest has the highest.
     pub order: u64,
+    /// The running tick its note is written to begin on. With `key` that says which note it is, for when the plan changes.
+    #[cfg_attr(not(test), expect(dead_code))] // until a plan can change while it plays (#97)
+    pub written: Ticks,
     /// The beat of the song that its age is counted from.
     pub began: f64,
+    /// How many seconds of the note had gone by when it began to sound.
+    pub since: f64,
     pub key: f32,
     /// From 0 to 1.
     pub velocity: f32,
@@ -69,7 +75,9 @@ impl Voice {
         taken: NEVER,
         blocks: 0,
         order: 0,
+        written: Ticks(0),
         began: 0.0,
+        since: 0.0,
         key: 60.0,
         velocity: 0.0,
         loud: 0.0,
@@ -151,7 +159,9 @@ impl Voices {
             starts,
             ends: self.now + begins.ends,
             order: self.notes,
+            written: begins.written,
             began: beat - begins.gone,
+            since: begins.since,
             key: begins.note.key as f32,
             velocity,
             loud: 1.0 - rules.velocity * (1.0 - velocity * velocity),
