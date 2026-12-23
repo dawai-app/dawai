@@ -44,5 +44,23 @@ Answers from chief-architect-1 are in the last comment on #97. builder-33's side
 - place.rs (Way, Turns, Both, Stretch.new), score.rs (Scores, Turned, Ends), settings.rs (turn, hold, move_by, look_again), Slide::turn, voices end_by, Newest and NotesBox take Scores.
 - Left: gates and fades, ready.rs (Described, known, leaving), remote.rs (change, turn, tidy), player.rs (the swap), old tests that call what changed, new tests, plan/core.md.
 
+## Details settled 2026-12-23 07:00 (this wins over the above where they differ)
+- `change(plan, when, afresh: &[usize])`: afresh = which of the plan's tracks begin afresh. A plan can also change with nothing landed (`OpenSong::loaded` gives None): dawai hands one over then too (builder-33, reviewer-86).
+- known.rs: `Described { number, nodes: Vec<Known>, cables: Vec<KnownCable>, time }`. Known = plan::Node (Clone; holds emptied) + serial, box, track, all sets, held knobs, leaving, where it is in Ready.
+- Pairs: outermost nodes with the same id, def and `on` (on <-> off is a fresh node, and the old one leaves: so no crossfade code of its own, and a failed one tries again).
+  A box also needs the same patch: inner ids, defs, on, cables inside and out through controls (`leaves`), entries (ids, recordings, except None -> Some),
+  no newly fast mover on an inner setting, and room for `voices`. Its inner nodes are put in the old order before wiring, so the places inside are the same.
+- A paired node is a stub in the new Ready. The swap exchanges the whole Playing and puts back place, out, sounds, triggers, track. A box gets place, keys, beside, and for each inner node place, sounds[0], triggers[0].
+- Movers hold places in `outs`, so they're always handed over where there are any; `move_by` jumps only if the cables really differ.
+- Moving starts `fresh`: its first block begins at its value (also for new Chokes, which are made anew each time). A node's `fresh` is `first` for its Out.
+- Ready.scores by track; Playing.track and was_track (None for a fresh node). A leaving box follows the track where its id is now, or an empty Score.
+- Leaving = every old outermost node that isn't paired, with its cables. Its cables into what stays are kept with a fade, except a box whose id is still a box: rings, no fade, while the plan has that cable. Controls from it into what stays go at once (the setting slides).
+  Lateness is worked out without cables from what leaves. If they'd close a loop, they go, and a fade's `tail` (last sample) takes their place.
+- A new cable fades in if its source was sounding (paired, or fresh with something paired before it) and what it goes into isn't fresh. A cable whose wait changed is an old one leaving and a new one.
+- Fades have a serial. The player says by a ring which leaving nodes and fades are over; the Remote leaves those out of the next plan. Not told yet: carried on, over or not.
+- `turn`: the Remote sends it for every plan not taken yet and for the one playing (plan number + place). The player keeps the later ones (256) and puts them in after that plan's turns.
+  `voices` never goes over the room there is.
+- The old Swap (with the old Ready) is kept until the latest lateness has passed the moment; then `Way::over`, and back by the ring. The next plan waits for that.
+
 ## Limits
 - The swap by itself: 0.17 ms at worst on 200 tracks, 2,000 nodes. `change`: over 10 ms goes to chief-architect-1.
