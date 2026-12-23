@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-23
 
+- For building dawai: the look check now stops at once, with the reason, when its browser can't open. ([#84](https://github.com/dawai-app/dawai/pull/84))
 - For building dawai: ./check shows how long each step really took, as well as how much counts against the limit. ([#19](https://github.com/dawai-app/dawai/pull/19))
 - The Song, Clips and Sound views have the new look, showing made-up songs until the core is ready. ([#74](https://github.com/dawai-app/dawai/pull/74))
 - For building dawai: how a sound-making piece is written is settled, with nine example pieces to test it against. ([#67](https://github.com/dawai-app/dawai/pull/67))

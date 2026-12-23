@@ -37,6 +37,12 @@ test("lettering that's scrolled away is judged where it shows, and the page is p
   assert.match(await says(scrolls("#ccc")), /contrast.*Line number 5/);
 });
 
+test("a part that's switched off needn't be reached, but has to be readable", async () => {
+  const off = (colour: string) => `<button>On</button><div inert style="color: ${colour}"><button style="color: inherit; background: #fff">Off</button> Some words to read</div>`;
+  assert.equal(await says(off("#555")), "");
+  assert.match(await says(off("#ccc")), /contrast.*: <div style/);
+});
+
 const planted: [string, RegExp, string, string?][] = [
   ["a group Tab can't get into", /^Tab never reaches anything in: <ul/, group("list", -1)],
   ["a row outside a list", /^Tab never reaches: <li/, `<ul><li data-item tabindex="-1">Alone</li></ul>`],

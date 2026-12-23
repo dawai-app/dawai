@@ -1,15 +1,18 @@
 // The whole window: the frame, one of the three views in it, and the keys that work everywhere.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "../look/index.ts";
-import { AgentsPanel, Frame, Macros, Road, TopBar, changeRow, type Panel } from "./frame.tsx";
-import type { Act, Now, Song, Tab, View } from "./model.ts";
+import { AgentsPanel, Frame, Macros, Road, SoundTrouble, TopBar, changeRow, type Panel } from "./frame.tsx";
+import type { Act, Now, Song, Tab, Trouble, View } from "./model.ts";
 import { ClipsView, SongView, SoundView } from "./views.tsx";
 import "./views.css";
 
-export function Window({ song, now, act, first = {} }: {
+const NOTHING = () => {};
+
+export function Window({ trouble, first = {}, ...live }: {
   song: Song;
   now: Now;
   act: Act;
+  trouble?: Trouble; // the song stays, to look at, as if at rest
   first?: { view?: View; selected?: string; tab?: Tab; open?: string }; // where it starts
 }) {
   const [view, setView] = useState<View>(first.view ?? "Song"), [tab, setTab] = useState<Tab>(first.tab ?? "Notes");
@@ -22,6 +25,27 @@ export function Window({ song, now, act, first = {} }: {
   const macros = useRef(new Map<string, HTMLElement | null>());
   const macroAt = useCallback((id: string) => macros.current.get(id), []);
 
+  const lastBeat = useRef(live.now.beat()); // so the position stays put
+  if (!trouble) lastBeat.current = live.now.beat();
+  const song = useMemo(() => (trouble ? { ...live.song, tracks: live.song.tracks.map((t) => ({ ...t, hushed: true, launched: undefined, waiting: undefined })), people: live.song.people.filter((p) => p.shape === 0) } : live.song), [live.song, trouble]);
+  const now = useMemo<Now>(() => (trouble ? { ...live.now, playing: false, beat: () => lastBeat.current, meter: () => () => 0 } : live.now), [live.now, trouble]);
+
+  // Nothing reaches the song meanwhile, not even from a drag that was already under way.
+  const act = useMemo<Act>(() => (trouble ? { ...(Object.fromEntries(Object.keys(live.act).map((k) => [k, NOTHING])) as unknown as Act), startSound: live.act.startSound } : live.act), [live.act, trouble]);
+
+  // Switching a part off takes the keyboard out of it. It goes back when the part does, unless it's been used elsewhere.
+  const wasAt = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    const at = document.activeElement as HTMLElement | null;
+    if (trouble) {
+      if (at?.closest("[inert]")) wasAt.current = at;
+      return;
+    }
+    const back = wasAt.current;
+    wasAt.current = null;
+    if (back?.isConnected && at === document.body) back.focus({ focusVisible: true } as FocusOptions);
+  }, [trouble]);
+
   // What's sounding can change at each beat, so the views look again then. Everything that moves in between is drawn.
   const [, look] = useState(0), last = useRef(-1);
   useFrame(() => {
@@ -33,11 +57,12 @@ export function Window({ song, now, act, first = {} }: {
     const press = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).matches("input, textarea, select") || e.altKey) return;
       if (e.metaKey || e.ctrlKey) {
-        if (e.key === ".") act.stopAgents();
+        if (e.key === "." && !trouble) act.stopAgents();
         else return;
       } else {
         const key = e.key.toLowerCase(), to = ({ 1: "Song", 2: "Clips", 3: "Sound" } as Record<string, View>)[key]; // caps lock may be on
         if (to) setView(to);
+        else if (trouble) return; // the rest changes something
         else if (e.repeat && [" ", "m", "s"].includes(key)) {} // held down: once is enough
         else if (key === " ") act.play();
         else if (key === "m" && selected) act.mute(selected);
@@ -55,17 +80,18 @@ export function Window({ song, now, act, first = {} }: {
       removeEventListener("keydown", press);
       removeEventListener("keyup", release);
     };
-  }, [act, selected]);
+  }, [act, selected, trouble]);
 
   const shared = { song, now, act, selected, onSelect: select, tab, onTab: setTab };
   return (
     <Frame
-      top={<TopBar song={song} now={now} view={view} act={act} onView={setView} />}
+      top={<TopBar song={song} now={now} view={view} act={act} off={!!trouble} onView={setView} />}
       macros={<Macros song={song} act={act} knobs={(id, e) => macros.current.set(id, e)} />}
-      road={<Road song={song} now={now} onOpen={(change) => { setPanel("Agents"); want({ change }); }} />}
+      road={trouble ? <SoundTrouble trouble={trouble} act={act} /> : <Road song={song} now={now} onOpen={(change) => { setPanel("Agents"); want({ change }); }} />}
       side={<AgentsPanel song={song} act={act} />}
       panel={panel}
       onPanel={setPanel}
+      off={!!trouble}
     >
       {view === "Song" && <SongView {...shared} open={open} onOpen={setOpen} />}
       {view === "Clips" && <ClipsView {...shared} openSlot={slot} onSlot={setSlot} />}

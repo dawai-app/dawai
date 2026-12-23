@@ -2,9 +2,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Act, Clip, Node, Now, Song, Tab, Track, View } from "../views/model.ts";
 import { sounding } from "../views/model.ts";
+import { CouldNotOpen, Opening } from "../views/opening.tsx";
 import { Window } from "../views/window.tsx";
 import { bass, chords, drums, hats, kick, moss, pico, still, tune, you } from "./song.ts";
 
+const TROUBLE = ["lost", "starting", "stopped"] as const;
 const ask = new URLSearchParams(location.search), state = ask.get("state") ?? "usual";
 const clip = (name: string, beats: number, notes: Clip["notes"], more: Partial<Clip> = {}): Clip => ({ name, beats, notes, ...more });
 const s = (name: string, value: number, text: string, live?: number) => ({ name, value, text, live });
@@ -61,7 +63,7 @@ function make(): Song {
   if (state === "empty") return { ...base, name: "New song", tracks: [], sections: [], coming: [], players: [], happened: [], people: [{ ...you, is: "working" }], macros: base.macros.map((m) => ({ ...m, moves: [], live: undefined, movedBy: undefined })) };
   if (state === "clips") return { ...base, tracks: change(usual, launched) };
   if (state === "trouble") return { ...base, tracks: change(usual, {
-    kick: { clipped: true, soloed: true }, hats: { muted: true }, chords: { hushed: true }, lead: { hushed: true }, bass: { hushed: true },
+    kick: { clipped: true, soloed: true, launched: 0 }, hats: { muted: true, launched: 1 }, chords: { hushed: true, launched: 0 }, lead: { hushed: true }, bass: { hushed: true },
     perc: { hushed: true, nodes: [{ name: "Sampler", settings: [], state: "Sample missing" }, usual[2]!.nodes[1]!], clips: [clip("Backbeat", 4, [], { problem: "Sample missing" }), ...usual[2]!.clips.slice(1)] },
     dust: { hushed: true, nodes: [{ name: "Grains", settings: [], progress: 0.4 }, ...usual[6]!.nodes.slice(1)], clips: [clip("Rain on tin", 16, [], { loading: true }), ...usual[6]!.clips.slice(1)] },
     voice: { hushed: true, nodes: [usual[7]!.nodes[0]!, { name: "Stutter", settings: [], state: "Failed, switched off" }, { ...usual[7]!.nodes[2]!, state: "Off" }] },
@@ -95,17 +97,18 @@ export function Views() {
     };
   }, [song, playing, beat]);
   useEffect(() => { place.current = { beat: beat(), since: performance.now(), moving: playing && !still }; }, [playing, beat]);
+  const reached = useRef(0);
   const act = useMemo<Act>(() => {
     const track = (id: string, f: (t: Track) => Partial<Track>) => set((o) => ({ ...o, tracks: o.tracks.map((t) => (t.id === id ? { ...t, ...f(t) } : t)) }));
     const all = (f: (t: Track) => Partial<Track>) => set((o) => ({ ...o, tracks: o.tracks.map((t) => ({ ...t, ...f(t) })) }));
     return {
-      play: () => play((p) => !p), seek: (to) => { place.current = { ...place.current, beat: to, since: performance.now() }; }, keep() {}, addTrack() {},
+      play: () => play((p) => !p), startSound() {}, seek: (to) => { place.current = { ...place.current, beat: to, since: performance.now() }; }, keep() {}, addTrack() {},
       launch: (id, slot) => track(id, () => ({ waiting: { slot, who: you, text: slot === "stop" ? "Stops next bar" : "Next bar" } })),
       launchRow: (slot) => all((t) => (slot === "stop" || t.clips[slot] ? { waiting: { slot, who: you, text: slot === "stop" ? "Stops next bar" : "Next bar" } } : {})),
       backToSong: () => all(() => ({ launched: undefined, waiting: undefined })),
       level: (id, level) => track(id, () => ({ level, levelText: (level * 36 - 30).toFixed(1) + " dB" })),
       mute: (id) => track(id, (t) => ({ muted: !t.muted })), solo: (id) => set((o) => { const tracks = o.tracks.map((t) => (t.id === id ? { ...t, soloed: !t.soloed } : t)), any = tracks.some((t) => t.soloed); return { ...o, tracks: tracks.map((t) => ({ ...t, hushed: any && !t.soloed })) }; }), clearSolo: () => all(() => ({ soloed: false, hushed: false })), seen: (id) => track(id, () => ({ clipped: false })),
-      macro: (id, value) => set((o) => ({ ...o, macros: o.macros.map((m) => (m.id === id ? { ...m, value, live: m.movedBy ? Math.min(1, value + 0.16) : undefined, text: Math.round(value * 100) + " %" } : m)) })),
+      macro: (id, value) => (reached.current++, set)((o) => ({ ...o, macros: o.macros.map((m) => (m.id === id ? { ...m, value, live: m.movedBy ? Math.min(1, value + 0.16) : undefined, text: Math.round(value * 100) + " %" } : m)) })),
       setting: (id, i, k, value, control) => track(id, (t) => { const key = control ? "controls" : "nodes"; return { [key]: t[key].map((x, a) => (a === i ? { ...x, settings: x.settings.map((v, b) => (b === k ? { ...v, value, live: undefined, text: Math.round(value * 100) + " %" } : v)) } : x)) }; }),
       cancel: (id) => set((o) => ({ ...o, coming: o.coming.filter((c) => c.id !== id) })),
       undo: (id) => set((o) => ({ ...o, happened: o.happened.map((e) => (e.id === id ? { ...e, undone: e.undone ? undefined : "You" } : e)) })),
@@ -113,5 +116,11 @@ export function Views() {
       stopAgents: () => set((o) => ({ ...o, coming: [], players: o.players.map((p) => ({ ...p, running: false })) })),
     };
   }, []);
-  return <Window song={song} now={now} act={act} first={{ view: (ask.get("view") as View) ?? "Song", selected: song.tracks.some((t) => t.id === "bass") ? "bass" : song.tracks[8]?.id, open: ask.get("open") ?? undefined, tab: (ask.get("tab") as Tab) ?? "Notes" }} />;
+  const [trouble, setTrouble] = useState(TROUBLE.find((t) => t === state));
+  // For the tests: lose the sound partway through something, and see what still reaches the song.
+  Object.assign(window, { cutSound: (to?: (typeof TROUBLE)[number]) => setTrouble(to), reached: () => reached.current });
+  act.startSound = () => { setTrouble("starting"); if (!still) setTimeout(() => setTrouble(undefined), 1500); };
+  if (state === "opening") return <Opening name="Rain song" done={0.6} text="12 of 20" />;
+  if (state === "newer") return <CouldNotOpen name="Rain song" why="It was made with a newer dawai than this one. Update dawai to open it. The song hasn’t been changed." actions={[{ name: "Open another song", onPress() {} }, { name: "Show it in Finder", onPress() {} }]} />;
+  return <Window trouble={trouble} song={song} now={now} act={act} first={{ view: (ask.get("view") as View) ?? "Song", selected: song.tracks.some((t) => t.id === "bass") ? "bass" : song.tracks[8]?.id, open: ask.get("open") ?? undefined, tab: (ask.get("tab") as Tab) ?? "Notes" }} />;
 }

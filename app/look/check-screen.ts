@@ -26,6 +26,9 @@ async function readable(page: Page) {
       return [...all.violations, ...unsure].flatMap((v) => v.nodes.map((n) => ({ n, key: n.any[0]?.data?.messageKey ?? "", says: `${v.help}: ${n.html.slice(0, 140)} ${n.any[0]?.message ?? ""}` })))
         .filter((f) => !["shortTextContent", "nonBmp"].includes(f.key));
     };
+    // Parts that are switched off can still be read, but axe passes over them. So they're on while it looks.
+    const off = [...document.querySelectorAll("[inert]")];
+    off.forEach((e) => e.removeAttribute("inert"));
     const hidden = (f: { key: string }) => /outsideViewport|bgOverlap|bscur/.test(f.key);
     const first = await run(document), found = first.filter((f) => !hidden(f)).map((f) => f.says), moved = new Map<Element, [number, number]>();
     // Scrolled away, or under something that stays put while the rest scrolls: judge it where it shows. Each is
@@ -41,6 +44,7 @@ async function readable(page: Page) {
       const later = new Set(again.filter(hidden).map((f) => f.n.element));
       left = left.filter((e) => e !== middle && (!here.includes(e) || later.has(e)));
     }
+    off.forEach((e) => e.setAttribute("inert", ""));
     moved.forEach(([x, y], e) => e.scrollTo(x, y));
     const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
     while (walk.nextNode()) {
@@ -63,6 +67,7 @@ async function pressable(page: Page) {
       if (width < 23.5 || height < 23.5) found.push(`Too small to press, ${Math.round(width)} × ${Math.round(height)}: ${e.outerHTML.slice(0, 140)}`);
     }
     for (const e of document.querySelectorAll<HTMLElement>("body *")) {
+      if (Object.keys(e).some((k) => k.startsWith("__reactContainer$"))) continue; // React listens here for everything inside
       const props = (e as unknown as Record<string, Record<string, unknown>>)[Object.keys(e).find((k) => k.startsWith("__reactProps$")) ?? ""];
       const hand = getComputedStyle(e).cursor === "pointer" && getComputedStyle(e.parentElement!).cursor !== "pointer";
       const pressed = hand || e.onclick || props?.onClick || props?.onPointerDown || props?.onMouseDown;
@@ -82,7 +87,7 @@ async function reachable(page: Page) {
     document.body.prepend(top);
     top.focus();
     const all = [...(document.querySelector("dialog:modal") ?? document).querySelectorAll<HTMLElement>(PRESSABLE)];
-    const shown = all.filter((e) => e !== top && e.checkVisibility({ visibilityProperty: true }) && !(e as HTMLButtonElement).disabled);
+    const shown = all.filter((e) => e !== top && e.checkVisibility({ visibilityProperty: true }) && !(e as HTMLButtonElement).disabled && !e.closest("[inert]")); // switched off on purpose
     // How each looks without focus, and what's around it, to compare with later.
     const looks = new Map<Element, string>();
     const outline = (e: Element) => { const s = getComputedStyle(e); return s.outlineStyle === "none" ? "" : `${s.outlineStyle} ${s.outlineWidth} ${s.outlineColor} ${s.outlineOffset}`; };
