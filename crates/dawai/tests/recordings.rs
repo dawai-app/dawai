@@ -213,7 +213,7 @@ fn an_edit_lands_once_it_is_certain_what_comes_of_its_recording() {
         // It was taken away before the song was opened, so nobody has read it.
         let mut desk = Desk::default();
         let sample = desk.sample("one.wav", vec![[0.0; 2]; RATE as usize], &[]);
-        let gone = desk.edit(vec![Step::remove(sample)]);
+        let gone = desk.edit(vec![Step::Remove(sample)]);
         let (go, waits) = channel::<()>();
         let find = files.find();
         let slow: Find = Box::new(move |file| {
