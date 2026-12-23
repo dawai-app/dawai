@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-23
 
+- There is a draft of the mixer showing levels that something else moves, levels held by hand, and levels before meters exist. It isn't part of the app yet. ([#314](https://github.com/dawai-app/dawai/pull/314))
 - When playback starts partway through a held note, the note now carries on from where it would be, instead of starting again from its beginning. ([#323](https://github.com/dawai-app/dawai/pull/323))
 - For building dawai: the quick check runs only the Rust tests that a change could reach, so it finishes within its time on a busy Mac. ([#319](https://github.com/dawai-app/dawai/pull/319))
 - When the window is paused and nothing changes, it no longer redraws the same picture 60 times a second, so it uses far less of the Mac's processor. ([#293](https://github.com/dawai-app/dawai/pull/293))
