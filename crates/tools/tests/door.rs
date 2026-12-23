@@ -307,3 +307,31 @@ fn half_a_request_is_given_up_on() {
     let (head, body) = (Duration::from_secs(5), Duration::from_secs(10));
     assert_eq!(Within::default(), Within { head, body });
 }
+
+/// The limit is for all of it, or one that sends a byte now and then would have a connection for good.
+#[test]
+fn a_byte_now_and_then_doesnt_make_it_wait_longer() {
+    let short = Duration::from_millis(100);
+    let there = waits(Within {
+        head: short,
+        body: short,
+    });
+    let head = format!("{LINE} HTTP/1.1\r\n{HOST}Content-Length: 1000\r\n\r\n")
+        .replace("KEY", there.key.secret())
+        .replace("PORT", &there.port.to_string());
+    for begins in ["POST /mcp/", &head] {
+        let mut stream = there.connect();
+        stream
+            .set_read_timeout(Some(Duration::from_millis(5)))
+            .unwrap();
+        stream.write_all(begins.as_bytes()).unwrap();
+        let mut reply = [0; 12];
+        // Some 3 seconds, if it never gives up.
+        let gave_up = (0..500).any(|_| {
+            let _ = stream.write_all(b"a"); // it may just have closed
+            stream.read_exact(&mut reply).is_ok()
+        });
+        assert!(gave_up, "it goes on waiting");
+        assert_eq!(&reply, b"HTTP/1.1 408");
+    }
+}
