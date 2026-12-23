@@ -144,7 +144,8 @@ impl<'a> Flow<'a> {
         })
     }
 
-    /// Whether any sound gets here. A box makes none by itself: something in it has to.
+    /// Whether any sound gets here. A box makes none by itself: something in it has to. It ends in a draft too: boxes that are
+    /// in each other are on no track, so nobody gets to them from one.
     pub fn sounds(&self, to: Id) -> bool {
         self.sources().any(|id| {
             let is_box = self.info(id).is_some_and(|info| info.holds_nodes);
