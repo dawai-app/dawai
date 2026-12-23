@@ -17,3 +17,5 @@ ok 14 a_crash_anywhere_leaves_the_song_whole 42675 crashes, finished in 208.79s
 # on 09:09:17
 ok 5 a_disk_that_fails_loses_nothing 48288 crashes, finished in 1141.31s
 ok 14 a_disk_that_fails_loses_nothing 42675 crashes, finished in 1139.48s
+ok 6 a_crash_anywhere_leaves_the_song_whole 48059 crashes, finished in 172.71s
+ok 15 a_crash_anywhere_leaves_the_song_whole 41733 crashes, finished in 153.10s
