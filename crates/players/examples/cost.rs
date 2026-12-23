@@ -1,6 +1,9 @@
 //! What players cost, and how fast one that never ends is stopped. Takes under a minute:
 //!
 //! cargo run --release -p players --example cost
+//!
+//! With `-- busy` it does something else: it keeps every processor busy for a second or two, and shows that ordinary
+//! players still run. Ask before you do that on a computer others are using.
 
 #[path = "../tests/attempts/mod.rs"]
 mod attempts;
@@ -131,10 +134,14 @@ fn ten(runner: &Runner) -> Duration {
 }
 
 fn main() {
-    if std::env::args().nth(1).is_some() {
-        help();
+    match std::env::args().nth(1).as_deref() {
+        None => cost(),
+        Some("busy") => busy(),
+        Some(_) => help(),
     }
+}
 
+fn cost() {
     show(
         "Starting a helper, and one tiny loop",
         (0..30).map(|_| timed(&runner(), ask(GOOD)).0).collect(),
@@ -177,15 +184,19 @@ fn main() {
     println!("{} attempts, {wrong} not as they should be", ATTEMPTS.len());
     show("Until it's stopped", stopped);
     show("The next player, in a new helper", next);
+}
 
-    // Twice as many busy threads as the computer has processors, for a second or so.
+/// Twice as many busy threads as the computer has processors.
+fn busy() {
+    let one = runner();
+    timed(&one, ask(GOOD));
     let busy = AtomicBool::new(true);
     let threads = 2 * available_parallelism().map_or(8, |n| n.get());
     scope(|s| {
         for _ in 0..threads {
             s.spawn(|| while busy.load(Ordering::Relaxed) {});
         }
-        println!("\nWith {threads} busy threads beside it:");
+        println!("With {threads} busy threads beside it:");
         show("Ten ordinary players", (0..20).map(|_| ten(&one)).collect());
         let stuck = || timed(&one, ask("[].reverse.call({length: 2**53-1})")).0;
         show(
