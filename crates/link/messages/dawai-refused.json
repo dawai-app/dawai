@@ -1,0 +1,12 @@
+{
+  "is": "refused",
+  "ask": 1,
+  "wrong": "\"Reply\" would overlap \"Long notes\" on Bass",
+  "fix": "Move it, or make one of them shorter",
+  "why": "in_the_way",
+  "id": "?clip",
+  "name": "\"Reply\" on Bass",
+  "field": "at",
+  "causes": [{"id": "c32", "name": "\"Long notes\" on Bass", "field": "for", "number": 409, "who": "a2"}],
+  "causes_in_all": 1
+}
