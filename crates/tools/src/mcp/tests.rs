@@ -328,3 +328,49 @@ fn a_song_that_has_stopped_is_a_refusal_too() {
     );
     assert!(is_error);
 }
+
+/// All the way in, because what's checked first can keep a tool from ever saying its own words.
+#[test]
+fn find_answers_anyone_and_an_agent_reads_why_it_was_refused() {
+    let (desk, _) = desk();
+    for (fields, begins, refused) in [
+        (
+            json!({"for": []}),
+            "Give a name to see its settings.",
+            false,
+        ),
+        (
+            json!({"for": ["zzz"]}),
+            "There's no node called \"zzz\".",
+            false,
+        ),
+        (
+            json!({"for": [], "me": "Fern"}),
+            "Give a name to see its settings.",
+            false,
+        ),
+        (
+            json!({}),
+            "`find` needs `for`. Pass `for`: Names, such as",
+            true,
+        ),
+        (
+            json!({"for": "saw"}),
+            "`for` isn't a list. Pass a list for `for`.",
+            true,
+        ),
+        (
+            json!({"for": [1]}),
+            "`for[0]` isn't text. Pass text for `for[0]`.",
+            true,
+        ),
+    ] {
+        let params = json!({"name": "find", "arguments": fields});
+        let (_, body) = ask(&desk, &Head::default(), "tools/call", params);
+        let result = &body["result"];
+        let text = result["content"][0]["text"].as_str().unwrap();
+        assert!(text.starts_with(begins), "{text}");
+        assert_eq!(result["isError"], refused);
+    }
+    assert!(!desk.agents.any());
+}
