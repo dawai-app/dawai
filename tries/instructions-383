@@ -149,6 +149,9 @@ try:
     if track == "metal":  # In First song, clips share names. Pad has two on the timeline and one in the grid, which nobody can hear yet.
         call("REFUSAL: a name that several clips share", "look", {"me": one, "at": ["bass/Answer"]}, refused=True, has=("at 1|1", "at 37|1"))
         call("REFUSAL: also when only one of them is in the grid", "look", {"me": one, "at": ["pad/Held"]}, refused=True, has=("at 33|1", "at 57|1", "in Quiet, not heard until clips can be launched"))
+        call("REFUSAL: main, while a section and a row are called Main too", "edit", {"me": one, "steps": [{"set": {"main.name": "Drop"}}]}, refused=True, has=("the section Main", "the row Main", "for the final mix, write Master"))
+        call("Before a / it can only be the final mix", "look", {"me": one, "at": ["main/limiter"]}, has=("Limiter",))
+        call("And Master works", "look", {"me": one, "at": ["Master"]}, has=("Master",))
         silent = re.search(r"Held \((c\d+)\) in Quiet", first)[1]
         edit("A clip in the grid, by its id, can be changed. The reply says it isn't heard", {"notes": silent, "also": "1|1 A2 1"}, has=("isn't heard until clips can be launched",))
 
