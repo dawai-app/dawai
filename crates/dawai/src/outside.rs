@@ -209,7 +209,7 @@ mod tests {
         answer_all(lines.as_bytes(), &owner, |line| {
             said.borrow_mut().push(line.to_string());
         });
-        let gone = refused("the song has stopped because of a fault in dawai");
+        let gone = refused("the song can't be changed any more, because of a fault in dawai");
         assert_eq!(said.into_inner(), vec![gone; 3]);
     }
 
