@@ -89,3 +89,4 @@ ok 12 a_disk_that_fails_loses_nothing 22318 crashes, 0 left out, finished in 48.
 # one processor: session9 frozen 20:04:02
 ok 17 a_crash_anywhere_leaves_the_song_whole 328751 crashes, finished in 3957.62s
 ok 17 a_disk_that_fails_loses_nothing 40801 crashes, 493850 left out, finished in 175.70s
+ok 18 a_crash_anywhere_leaves_the_song_whole 49602 crashes, 987700 left out, finished in 506.17s
