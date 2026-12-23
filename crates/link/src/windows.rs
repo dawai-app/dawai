@@ -244,7 +244,7 @@ impl Windows {
             self.number = newest.map_or(self.number, |change| change.number);
         }
         for change in stage.song().since(self.number) {
-            let text = messages::change(self.number, change);
+            let text = messages::change(self.number, change, stage.song().group_in_words(change));
             all.push((Some(change.number), Text::new(text.into())));
             self.number = change.number;
         }

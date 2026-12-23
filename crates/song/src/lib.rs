@@ -37,5 +37,5 @@ pub use records::{Fact, Record, Records, Step};
 pub use refusal::{Cause, Refusal, Why};
 pub use sentence::{Words, name_of_setting, what_changed};
 pub use slices::Recording;
-pub use song::{By, Change, Group, Song, Who};
+pub use song::{By, Change, Group, Song, Undid, Who};
 pub use value::{Field, Value};

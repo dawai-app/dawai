@@ -171,6 +171,52 @@ fn a_drag_is_undone_as_one_and_two_windows_can_call_theirs_the_same() {
     assert_eq!(undo["change"]["undoes"], json!([asked[2], asked[0]]));
 }
 
+#[test]
+fn each_step_of_a_drag_says_how_far_it_went_in_all() {
+    let desk = Desk::new();
+    let mut window = desk.window();
+    window.greet(SECRET, None);
+    let mut step = |bpm: i64| {
+        let steps = json!([{"set": "b1", "field": "bpm", "now": bpm}]);
+        let ask = window.asks(json!({"is": "edit", "steps": steps, "group": "drag 1"}));
+        let change = window.until(ask).pop().unwrap();
+        // A number and its unit have a space between them that doesn't break.
+        let together = change.get("together")?.as_str().unwrap();
+        Some(together.replace('\u{a0}', " "))
+    };
+    assert_eq!(step(130), None);
+    assert_eq!(
+        step(140),
+        Some("changed the tempo from 120 bpm to 140 bpm".into())
+    );
+    assert_eq!(
+        step(90),
+        Some("changed the tempo from 120 bpm to 90 bpm".into())
+    );
+    assert_eq!(step(120), None, "it's back where it began");
+}
+
+/// Several steps can be done before the window is told of any. None says a value it didn't reach.
+#[test]
+fn steps_that_are_told_in_one_go_dont_say_each_others_values() {
+    let desk = Desk::new();
+    let mut window = desk.window();
+    window.greet(SECRET, None);
+    desk.does(|dawai| {
+        for bpm in [130.0, 140.0, 150.0] {
+            let steps = vec![Step::set("b1".parse().unwrap(), "bpm", bpm)];
+            let ask = Ask::person(agent()).in_group("drag");
+            dawai.stage.edit(steps, ask).unwrap();
+        }
+    });
+    let together = [(); 3].map(|_| window.hears("change").get("together").cloned());
+    let [None, None, Some(last)] = &together else {
+        panic!("{together:?}");
+    };
+    let words = last.as_str().unwrap().replace('\u{a0}', " ");
+    assert_eq!(words, "changed the tempo from 120 bpm to 150 bpm");
+}
+
 /// Where it is goes over the other connection. This one only has what changed.
 #[test]
 fn while_it_plays_the_place_alone_is_no_news() {
