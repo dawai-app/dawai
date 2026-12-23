@@ -297,32 +297,33 @@ fn what_can_be_moved_moves(def: &Def) {
     for s in def.settings {
         let Some(amount) = amount(s) else { continue };
         let tried = Tried::Setting(s);
+        let in_use;
         let moved = |base: &Try| {
             let moved = base.moves(s.id, amount, |t| if t < 0.3 { 0.9 } else { -0.9 });
             play(&moved, 2.0)
         };
-        if !differ(&moved(&base(def)), &still) {
+        let usual = base(def);
+        let (setup, still) = if differ(&moved(&usual), &still) {
+            (usual, &still)
+        } else {
             let does = |base: &Try| differ(&moved(base), &play(base, 2.0));
             let nothing = format!("{} does nothing when something moves it", s.id);
-            matters_in_use(def, tried, does, &nothing);
-        }
+            let setup = matters_in_use(def, tried, does, &nothing);
+            in_use = play(&setup, 2.0);
+            (setup, &in_use)
+        };
         // A sound that moves it only in the first half of each block, or only in the second. The last sample is left
         // alone, so a node that asks once for each block hears nothing of one or the other.
+        // Only where moving it slowly was heard, or a choice that reads it once a block would be let off by another.
         for half in [0..15, 16..31].iter().filter(|_| s.fast) {
             let within = |t: f64| (t * 48_000.0).round() as i64 % BLOCK as i64;
-            let moved = |base: &Try| {
-                let half = half.clone();
-                let wobble = move |t| if half.contains(&within(t)) { 0.9 } else { 0.0 };
-                play(&base.moves(s.id, amount, wobble), 2.0)
-            };
-            if !differ(&moved(&base(def)), &still) {
-                let does = |base: &Try| differ(&moved(base), &play(base, 2.0));
-                let slow = format!(
-                    "{id} is `fast`, but isn't used at every sample. Read it with `set.{id}.at(i)`",
-                    id = s.id
-                );
-                matters_in_use(def, tried, does, &slow);
-            }
+            let half = half.clone();
+            let wobble = move |t| if half.contains(&within(t)) { 0.9 } else { 0.0 };
+            assert!(
+                differ(&play(&setup.moves(s.id, amount, wobble), 2.0), still),
+                "{id} is `fast`, but isn't used at every sample. Read it with `set.{id}.at(i)`",
+                id = s.id
+            );
         }
     }
 }
