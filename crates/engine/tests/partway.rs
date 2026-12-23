@@ -77,7 +77,7 @@ fn a_recording_goes_on_where_it_would_be() {
                 let mut w = Write::default();
                 let notes = sampler(&mut w);
                 w.plays(once([note(500, 6_000, key, 127)]));
-                w.hear(map.clone(), notes, start, 150_000)
+                w.hear(map.clone(), notes, start, 220_000)
             };
             let whole = play(at(0));
             for from in [501, 1_777, 3_100, 4_900] {
@@ -87,7 +87,7 @@ fn a_recording_goes_on_where_it_would_be() {
                 assert!(rest[0][1] < 0.01 && rest[238][1] < 0.9999);
                 let steps = rest[..300].windows(2).map(|w| (w[1][1] - w[0][1]).abs());
                 assert!(steps.fold(0.0, f32::max) < 1.5 / 240.0);
-                for i in (300..150_000 - first).step_by(97) {
+                for i in (300..220_000 - first).step_by(97) {
                     let (a, b) = (place(rest[i]), place(whole[first + i]));
                     if whole[first + i][1] < 0.999 || rest[i][1] < 0.999 {
                         continue; // it's let go

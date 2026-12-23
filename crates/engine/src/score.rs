@@ -90,7 +90,7 @@ impl Score {
             .patterns
             .partition_point(|pattern| pattern.to_or_never() <= at);
         // One that begins right here is found with the notes that do.
-        if let Some(pattern) = self.patterns.get(i).filter(|pattern| pattern.from < at) {
+        if (self.patterns.get(i)).is_some_and(|pattern| pattern.from < at) {
             self.held(i, at, take);
         }
     }

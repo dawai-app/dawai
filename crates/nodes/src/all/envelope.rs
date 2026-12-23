@@ -126,17 +126,18 @@ fn partway_through_a_note_it_is_where_it_would_be() {
     let envelope = Try::node("envelope").note(60.0, 5.0);
     let envelope = envelope.set("attack", 200.0).set("decay", 900.0);
     let envelope = envelope.set("sustain", 30.0);
-    let whole = envelope.play(6.0).control;
+    let whole = envelope.play(6.1).control;
     // While it rises, at the top, while it falls and once it rests. A beat is 24,000 samples.
     for beats in [0.1, 0.4, 0.6, 1.5, 3.0] {
         let rest = envelope.partway(beats).play(6.0 - beats).control;
         let from = (beats * 24_000.0) as usize;
         for (i, x) in rest.iter().enumerate().step_by(7) {
-            // It's let go at the start of a block, which is somewhere else.
+            // Rounding can put the block it's let go in one further on.
+            let within = if from + i < 120_000 { 1e-3 } else { 4e-3 };
             if (from + i).abs_diff(120_000) > 32 {
                 let wants = whole[from + i];
                 assert!(
-                    (x - wants).abs() < 2e-3,
+                    (x - wants).abs() < within,
                     "{beats} beats in, at {i}: {x}, not {wants}"
                 );
             }

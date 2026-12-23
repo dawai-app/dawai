@@ -156,8 +156,10 @@ fn going_back_lets_go_and_what_is_held_there_plays() {
     let release = [("release", Set::Still(50.0))];
     let heard = play(&release, &[("test_told", &[])], notes, start, 60_000);
     // It starts partway: 60 ticks into the first note, which is held for 140 more.
-    near(heard[5][0], 60.0 / 960.0, 1e-3);
-    assert_eq!([heard[5][1], heard[3_400][1]], [3.0, 1.0]);
+    // It comes in over 5 ms.
+    near(heard[5][1], 3.0 * 6.0 / 240.0, 1e-5);
+    near(heard[300][0], (60.0 + 12.04) / 960.0, 1e-4);
+    assert_eq!(heard[3_400][1], 1.0);
     assert!(heard[3_540][1] < 1.0);
     assert_eq!(heard[6_000][1], 0.0);
     let back = 1_040 * 25;
@@ -648,13 +650,20 @@ fn a_clip_kept_in_two_parts_sounds_the_same() {
 
 #[test]
 fn a_held_note_takes_the_end_it_has_in_the_next_clip() {
-    // What a node is told on the right: 1 while it's held, and 2 more as a note starts.
+    // What a node is told on the right: 1 while it's held, and 2 more as a note starts. In a box, and outside one, where
+    // nothing brings a note in slowly.
     let told = |first: Pattern, second: Pattern| {
+        let patterns = vec![first, second];
         let node = [("test_told", &[][..])];
-        let sound = play(&[], &node, vec![first, second], START, 60_000);
-        let held = sound.iter().rposition(|x| x[1] >= 1.0).unwrap();
-        let starts = sound.iter().skip(100).filter(|x| x[1] > 2.5).count();
-        (held as i64 / 25, starts)
+        let boxed = play(&[], &node, patterns.clone(), START, 60_000);
+        let mut w = Write::default();
+        let node = w.node("test_told", &[]);
+        w.plays(patterns);
+        let bare = w.hear(tempo(120.0), node, START, 60_000);
+        let held = |sound: &[[f32; 2]]| sound.iter().rposition(|x| x[1] >= 1.0).unwrap() as i64;
+        assert!((held(&boxed) - held(&bare)).abs() <= 32);
+        let starts = bare.iter().skip(100).filter(|x| x[1] == 3.0).count();
+        (held(&boxed) / 25, starts)
     };
     let first = |to| clip(0, to, 0, &[note(0, 1_500, 60, 127)]);
     let second = |key, long| clip(1_000, 2_000, 1_000, &[note(0, long, key, 127)]);

@@ -145,6 +145,22 @@ fn in_a_late_box_one_is_only_silent_once_its_sound_has_left() {
 }
 
 #[test]
+fn a_voice_knows_which_note_it_plays() {
+    let mut voices = Voices::new(2, 240);
+    let Event::Begins(begins) = note(64, 3, 9_000) else {
+        unreachable!()
+    };
+    let written = Ticks(-70);
+    voices.take(
+        Event::Begins(Begins { written, ..begins }),
+        &RULES,
+        (0.0, 0.0),
+    );
+    let voice = &voices.all[voices.newest().unwrap()];
+    assert_eq!((voice.key, voice.written), (64.0, written));
+}
+
+#[test]
 fn fewer_voices_take_more_away_at_the_next_note() {
     let mut voices = Voices::new(8, 240);
     let eight = Rules { voices: 8, ..RULES };
