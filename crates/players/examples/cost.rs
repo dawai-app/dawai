@@ -194,7 +194,11 @@ fn busy() {
     let threads = 2 * available_parallelism().map_or(8, |n| n.get());
     scope(|s| {
         for _ in 0..threads {
-            s.spawn(|| while busy.load(Ordering::Relaxed) {});
+            s.spawn(|| {
+                while busy.load(Ordering::Relaxed) {
+                    std::hint::spin_loop()
+                }
+            });
         }
         println!("With {threads} busy threads beside it:");
         show("Ten ordinary players", (0..20).map(|_| ten(&one)).collect());

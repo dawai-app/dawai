@@ -89,10 +89,8 @@ fn every_attempt_fails_and_the_next_player_runs() {
                 let runner = Runner::new(helper(), LONG);
                 for (name, code) in ATTEMPTS.iter().skip(part).step_by(at_once) {
                     let attempt = went(&runner, code);
-                    assert!(
-                        matches!(attempt, Err(Stopped::Failed { .. })),
-                        "{name}: {attempt:?}"
-                    );
+                    let said = matches!(&attempt, Err(Stopped::Failed { message, .. }) if !message.is_empty());
+assert!(said, "{name}: {attempt:?}");
                     assert_eq!(went(&runner, "return [n]"), Ok(json!([7])), "after {name}");
                 }
             });
