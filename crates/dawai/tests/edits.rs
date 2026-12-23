@@ -1,0 +1,448 @@
+//! `edit` with the real nodes, as an agent's calls from the outside: the examples of its description, and what comes out of
+//! the speakers.
+use dawai::{Moves, OpenSong};
+use serde_json::{Value as Json, json};
+use song::{By, Id, Kind, Records, Song, Step, Value, Who};
+use stage::Ask;
+use tools::{Call, edit, look};
+
+struct Desk {
+    song: OpenSong,
+}
+
+impl Desk {
+    fn new() -> Desk {
+        let song = OpenSong::new(Song::new(translator::nodes()), Moves::Steps);
+        let mut desk = Desk { song };
+        // Everything from before its first look counts as seen.
+        desk.call("Juniper", look, json!({})).unwrap();
+        desk
+    }
+
+    fn call(
+        &mut self,
+        who: &str,
+        tool: fn(&mut Call) -> Result<String, tools::Refusal>,
+        fields: Json,
+    ) -> Result<String, String> {
+        let mut call = Call {
+            by: &Who::new(who),
+            name: who,
+            fields: fields.as_object().unwrap(),
+            here: &[],
+            dawai: &mut self.song,
+        };
+        tool(&mut call).map_err(|no| no.to_string())
+    }
+
+    /// The reply without its first line, and without the ids, which differ with every node that's added.
+    #[track_caller]
+    fn does(&mut self, steps: Json) -> String {
+        let reply = self.call("Juniper", edit, json!({"steps": steps}));
+        let reply = reply.unwrap_or_else(|no| panic!("{no}"));
+        no_ids(reply.split_once('\n').map_or("", |(_, rest)| rest))
+    }
+
+    #[track_caller]
+    fn refuses(&mut self, steps: Json) -> String {
+        let before = self.song.stage().song().records().clone();
+        let no = self.call("Juniper", edit, json!({"steps": steps}));
+        let no = no.expect_err("it should be refused");
+        assert!(no.ends_with(". Nothing was changed."), "{no}");
+        assert!(before == *self.records(), "{no}");
+        no_ids(&no)
+    }
+
+    fn records(&self) -> &Records {
+        self.song.stage().song().records()
+    }
+
+    /// The first with this name.
+    fn id(&self, kind: Kind, name: &str) -> Id {
+        let mut all = self.records().of(kind).map(|(id, _)| id);
+        let found = all.find(|id| self.records().name(*id) == Some(name));
+        found.unwrap_or_else(|| panic!("there's no {name}"))
+    }
+
+    /// Where the sound of something goes, by name.
+    fn goes(&self, name: &str) -> Vec<String> {
+        let from = self.id(Kind::Node, name);
+        let records = self.records();
+        let cables = records.naming_of(from, Kind::Cable);
+        let to = cables.filter_map(|cable| {
+            let is = |field| records.value(cable, field)?.id();
+            let sound = records.value(cable, "amount").is_none();
+            is("to").filter(|_| is("from") == Some(from) && sound)
+        });
+        let mut to: Vec<String> = to
+            .map(|id| records.name(id).unwrap_or_default().to_string())
+            .collect();
+        to.sort();
+        to
+    }
+
+    fn hears(&mut self) -> Vec<f32> {
+        let mut sound = vec![];
+        let render = self.song.to_render().unwrap();
+        let rendered = render.run(|piece| sound.extend(piece.iter().map(|[left, _]| *left)));
+        assert_eq!(rendered.unwrap().off, []);
+        sound
+    }
+}
+
+/// `Voice (n14)` as `Voice`.
+fn no_ids(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some(at) = rest.find(" (") {
+        let inside = &rest[at + 2..];
+        let end = inside.find(')').unwrap_or(0);
+        let is_id = inside[..end].parse::<Id>().is_ok();
+        out.push_str(&rest[..if is_id { at } else { at + 2 }]);
+        rest = if is_id { &inside[end + 1..] } else { inside };
+    }
+    out + rest
+}
+
+fn bass() -> Json {
+    json!([
+        {"add": "track", "name": "Bass"},
+        {"add": "node", "is": "notes", "name": "Voice", "to": "bass", "set": {"play": "Mono", "release": "80 ms"}, "inside": [
+            {"is": "saw"},
+            {"is": "filter", "set": {"cutoff": "300 Hz", "resonance": "25 %"}},
+            {"is": "envelope", "set": {"decay": "250 ms", "sustain": "20 %"}}]},
+        {"connect": "bass/envelope", "to": "bass/filter.cutoff", "by": "+36 st"},
+        {"add": "clip", "to": "bass", "name": "Line", "at": "1|1", "loop": "2 bars", "for": "4 bars",
+         "notes": "1|1 C2 1.5 v100\n1|3 C2 .5 v80\n1|4 Eb2 1 v96\n2|1 G1 2 v100\n2|3.5 Bb1 1 v88"}
+    ])
+}
+
+fn kick() -> Json {
+    json!([
+        {"add": "track", "name": "Drums"},
+        {"add": "node", "is": "notes", "name": "Kick", "to": "drums", "set": {"until": "The end"},
+         "inside": [{"is": "kick", "name": "Body"}]},
+        {"add": "clip", "to": "drums", "name": "Four", "at": "1|1", "loop": "1 bar", "for": "4 bars",
+         "notes": "1|1 C2 .25 v110\n1|2 C2 .25 v110\n1|3 C2 .25 v110\n1|4 C2 .25 v110"},
+        {"add": "node", "is": "compressor", "to": "bass", "set": {"threshold": "-30 dB", "ratio": "6:1", "attack": "2 ms",
+         "release": "150 ms"}},
+        {"connect": "drums/kick", "to": "bass/compressor.trigger"}
+    ])
+}
+
+fn a_box(name: &str, to: &str) -> Json {
+    json!({"add": "node", "is": "notes", "name": name, "to": to, "inside": [{"is": "saw", "name": format!("{name} saw")}]})
+}
+
+fn rms(sound: &[f32]) -> f32 {
+    (sound.iter().map(|x| x * x).sum::<f32>() / sound.len() as f32).sqrt()
+}
+
+#[test]
+fn a_bass_from_nothing_is_heard() {
+    let mut desk = Desk::new();
+    let says = desk.does(bass());
+    let expected = "\
+Added the track Bass
+Added Bass/Voice, a Notes box with Saw, Filter and Envelope in it
+Connected Bass/Envelope to Bass/Filter.cutoff, +36 st at full
+Added Bass/Line at 1|1, for 4 bars. It goes round every 2 bars, and has 5 notes
+Bass now:
+  Sound: Voice → level
+  In Voice: Saw → Filter → out
+  Envelope moves Bass/Filter.cutoff +36 st";
+    assert_eq!(says, expected);
+    assert!(rms(&desk.hears()) > 0.01);
+}
+
+/// Just after each kick the bass is quieter than just before it. With the kick itself silent, that's all there is to hear.
+#[test]
+fn a_kick_ducks_the_bass() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    let says = desk.does(kick());
+    let expected = "\
+Added the track Drums
+Added Drums/Kick, a Notes box with Body in it
+Added Drums/Four at 1|1, for 4 bars. It goes round every 1 bar, and has 4 notes
+Added Bass/Compressor
+Connected Drums/Kick to Bass/Compressor.trigger
+Bass now:
+  Sound: Voice → Compressor → level
+  In Voice: Saw → Filter → out
+  Envelope moves Bass/Filter.cutoff +36 st
+Drums now:
+  Sound: Kick → level
+  Kick triggers Bass/Compressor
+  In Kick: Body → out";
+    assert_eq!(says, expected);
+    // One long note, with nothing that moves by itself.
+    desk.does(json!([
+        {"disconnect": "bass/envelope", "from": "bass/filter.cutoff"},
+        {"notes": "bass/line", "are": "1|1 C2 8 v100"},
+        {"set": {"drums.level": "-60 dB"}},
+    ]));
+    let sound = desk.hears();
+    // At 120, a beat is half a second.
+    let beat = 24_000;
+    for n in 1..7 {
+        let kick = n * beat;
+        let before = rms(&sound[kick - 3_600..kick]);
+        let after = rms(&sound[kick + 1_200..kick + 4_800]);
+        assert!(after < before * 0.7, "beat {n}: {before} and then {after}");
+    }
+}
+
+#[test]
+fn several_controls_move_one_setting() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    let says = desk.does(json!([
+        {"add": "node", "is": "lfo", "name": "Slow", "to": "bass", "set": {"cycle": "16 beats"}},
+        {"connect": "bass/slow", "to": "bass/filter.cutoff", "by": "+12 st"}
+    ]));
+    assert!(
+        says.contains("\n  Slow moves Bass/Filter.cutoff +12 st"),
+        "{says}"
+    );
+    let cutoff = desk.call("Juniper", look, json!({"at": ["bass/filter.cutoff"]}));
+    let cutoff = cutoff.unwrap();
+    assert!(
+        cutoff.contains("Slow") && cutoff.contains("Envelope"),
+        "{cutoff}"
+    );
+    // Another amount, and then the same again.
+    let steps = json!([{"connect": "bass/slow", "to": "bass/filter.cutoff", "by": "+5 st"}]);
+    let says = desk.does(steps.clone());
+    let line = "Bass/Slow moves Bass/Filter.cutoff +5 st at full. It was +12 st";
+    assert_eq!(says.lines().next(), Some(line));
+    let says = desk.does(steps);
+    assert_eq!(
+        says,
+        "Bass/Slow was already connected to Bass/Filter.cutoff like that"
+    );
+}
+
+#[test]
+fn a_source_that_moves_another_is_also_heard_until_that_is_cut() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    let says = desk.does(json!([
+        {"add": "node", "is": "saw", "name": "Mod", "to": "bass/voice"},
+        {"connect": "bass/mod", "to": "bass/saw.tune", "by": "+7 st"}
+    ]));
+    assert_eq!(desk.goes("Mod"), ["Filter"]);
+    let line = "Bass/Mod is also heard by itself. {\"disconnect\": \"bass/mod\", \"from\": \"bass/filter\"} stops that";
+    assert_eq!(says.lines().last(), Some(line));
+    desk.does(json!([{"disconnect": "bass/mod", "from": "bass/filter"}]));
+    assert_eq!(desk.goes("Mod"), [""; 0]);
+}
+
+/// The sound goes through a new effect whatever order things are added in.
+#[test]
+fn the_order_of_the_steps_does_not_matter_to_the_sound() {
+    let mut desk = Desk::new();
+    let says = desk.does(json!([
+        {"add": "track", "name": "Bass"},
+        {"add": "node", "is": "filter", "to": "bass"},
+        {"add": "node", "is": "compressor", "to": "bass"},
+        a_box("Voice", "bass"),
+    ]));
+    assert!(
+        says.contains("\n  Sound: Voice → Filter → Compressor → level\n"),
+        "{says}"
+    );
+    // The box goes and another comes.
+    let says = desk.does(json!([{"remove": "bass/voice"}]));
+    assert!(
+        says.starts_with("Removed Bass/Voice, and with it 1 node\n"),
+        "{says}"
+    );
+    assert!(
+        says.contains("\nNothing on Bass makes a sound now"),
+        "{says}"
+    );
+    desk.does(json!([a_box("New", "bass")]));
+    assert_eq!(desk.goes("New"), ["Filter"]);
+    // And a source inside it.
+    desk.does(json!([{"add": "node", "is": "filter", "name": "Inner", "to": "bass/new"}]));
+    desk.does(json!([
+        {"remove": "bass/new saw"},
+        {"add": "node", "is": "kick", "to": "bass/new"}
+    ]));
+    assert_eq!(desk.goes("Kick"), ["Inner"]);
+}
+
+#[test]
+fn an_effect_goes_where_after_says() {
+    let mut desk = Desk::new();
+    desk.does(
+        json!([{"add": "track", "name": "Bass"}, a_box("Low", "bass"), a_box("High", "bass")]),
+    );
+    desk.does(json!([{"add": "node", "is": "filter", "to": "bass", "after": "low"}]));
+    assert_eq!(desk.goes("Low"), ["Filter"]);
+    assert_ne!(desk.goes("High"), ["Filter"]);
+    // Right after the level is before the limiter, which has to be last.
+    desk.does(json!([{"add": "node", "is": "compressor", "name": "First", "to": "main", "after": "level"}]));
+    assert_eq!(desk.goes("First"), ["Limiter"]);
+    desk.does(
+        json!([{"add": "node", "is": "gate", "name": "Last", "to": "main", "after": "limiter"}]),
+    );
+    assert_eq!(desk.goes("Limiter"), ["Last"]);
+}
+
+#[test]
+fn a_node_that_plays_notes_gets_a_box_and_the_reply_says_how_it_ends() {
+    let mut desk = Desk::new();
+    let says = desk.does(json!([
+        {"add": "track", "name": "Drums"},
+        {"add": "node", "is": "kick", "to": "drums"}
+    ]));
+    assert!(
+        says.contains("\nAdded Drums/Kick in a new Notes box, Drums/Notes box\n"),
+        "{says}"
+    );
+    let line = "Drums/Notes box plays a note until it's let go, then fades over 20 ms. \
+                {\"set\": {\"drums/notes box.until\": \"The end\"}} lets it ring out";
+    assert_eq!(says.lines().last(), Some(line));
+    assert!(
+        says.contains("\nDrums has no clip yet, so nothing plays on it\n"),
+        "{says}"
+    );
+    let says = desk.does(json!([{"set": {"drums/notes box.until": "The end"}}]));
+    assert_eq!(says, "Drums/Notes box.until is The end. It was Let go");
+}
+
+#[test]
+fn a_reverb_track_is_fine_with_its_send() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    let echo =
+        json!([{"add": "track", "name": "Echo"}, {"add": "node", "is": "filter", "to": "echo"}]);
+    let no = desk.refuses(echo.clone());
+    assert!(
+        no.starts_with("Step 1: Nothing would come out of Echo. In the same edit"),
+        "{no}"
+    );
+    let mut steps = echo;
+    let send = json!({"connect": "bass", "to": "echo", "by": "-12 dB"});
+    steps.as_array_mut().unwrap().push(send.clone());
+    let says = desk.does(steps);
+    let line = "Bass goes to Echo too, at -12 dB: Bass/Echo.level";
+    assert!(says.lines().any(|one| one == line), "{says}");
+    assert!(!says.contains("still goes"), "{says}");
+    assert_eq!(
+        desk.does(json!([send])),
+        "Bass was already connected to Echo like that"
+    );
+    let says = desk.does(json!([{"connect": "bass", "to": "echo", "by": "0 dB", "tap": "before"}]));
+    let line =
+        "Bass/Echo.level is 0 dB. It was -12 dB. Bass goes to Echo from before its level now";
+    assert_eq!(says.lines().next(), Some(line));
+    // A group: the plain way goes, and then the send too.
+    let says = desk.does(json!([{"disconnect": "bass", "from": "main"}]));
+    assert!(
+        says.starts_with("Bass doesn't go to Master any more"),
+        "{says}"
+    );
+    let says = desk.does(json!([{"disconnect": "bass", "from": "echo"}]));
+    assert!(
+        says.starts_with("Bass doesn't go to Echo any more. Its send went with it"),
+        "{says}"
+    );
+    let back = "Bass goes nowhere now, so nobody hears it. {\"connect\": \"bass\", \"to\": \"main\"} puts it back";
+    assert!(says.lines().any(|line| line == back), "{says}");
+    let says = desk.does(json!([{"connect": "bass", "to": "main"}]));
+    assert_eq!(says.lines().next(), Some("Bass goes to Master"));
+}
+
+#[test]
+fn what_is_taken_away_is_said_and_one_undo_brings_it_back() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    desk.does(kick());
+    let before = desk.records().clone();
+    let says = desk.does(json!([{"remove": "drums"}]));
+    assert!(
+        says.starts_with("Removed Drums, and with it 2 nodes and 1 clip\n"),
+        "{says}"
+    );
+    let line = "Bass/Compressor has no trigger now, so it follows its own sound";
+    assert!(says.lines().any(|one| one == line), "{says}");
+    let newest = desk
+        .song
+        .stage()
+        .song()
+        .since(0)
+        .next_back()
+        .unwrap()
+        .number;
+    let by = By::new(&Who::new("Juniper"), 0, 1);
+    desk.song.undo(newest, Ask::person(by)).unwrap();
+    assert!(before == *desk.records());
+}
+
+/// Two slices of a recording, each on a note of its own. The recording is put in the song by hand: agents can't yet.
+#[test]
+fn lists_are_set_whole() {
+    let mut desk = Desk::new();
+    let by = || Ask::person(By::new(&Who::new("p1"), 0, 1));
+    let ids = desk.song.make_steps(|song| {
+        [Kind::Sample, Kind::Entry, Kind::Entry, Kind::Entry].map(|kind| song.new_id(kind))
+    });
+    let [sample, slices @ ..] = ids;
+    let mut steps = vec![Step::make(
+        sample,
+        [
+            ("name", Value::from("Break")),
+            ("file", "break.wav".into()),
+            ("rate", 48_000i64.into()),
+            ("length", 48_000i64.into()),
+        ],
+    )];
+    for (n, slice) in slices.into_iter().enumerate() {
+        let at = n as i64 * 16_000;
+        let fields = [
+            ("in", Value::from(sample)),
+            ("list", "slices".into()),
+            ("set.at", at.into()),
+        ];
+        steps.push(Step::make(slice, fields));
+    }
+    desk.song.edit(steps, by()).unwrap();
+    let line = |slice: &str, note: &str| json!({"sample": slice, "lowest": note, "highest": note, "follow": "off"});
+    let samples = json!([line("break/1", "C2"), line("break/3", "D2")]);
+    let rows = json!([{"name": "low", "note": "C2"}, {"name": "high", "note": "D2"}]);
+    desk.does(json!([
+        {"add": "track", "name": "Kit"},
+        {"add": "node", "is": "notes", "name": "Hits", "to": "kit", "set": {"until": "The end", "rows": rows},
+         "inside": [{"is": "sampler", "set": {"samples": samples}}]}
+    ]));
+    let says = desk.does(json!([{"set": {"kit/sampler.samples": samples}}]));
+    assert_eq!(says, "Kit/Sampler.samples was just like that already");
+    let says = desk.does(json!([{"set": {"kit/sampler.samples": [line("break/2", "C2")]}}]));
+    assert_eq!(says, "Kit/Sampler.samples has 1 line now. It had 2 lines");
+    for (list, says) in [
+        (
+            json!("break"),
+            "Kit/Sampler.samples is a list, set whole. Use [",
+        ),
+        (
+            json!([{"sample": "break/9"}]),
+            "There's no slice \"9\" of Break. It has 3 slices",
+        ),
+        (
+            json!([{"sample": "thud"}]),
+            "There's no sample called \"thud\". The only sample is Break",
+        ),
+        (
+            json!([line("break/1", "C2"), {"slice": 2}]),
+            "Entry 2 of Kit/Sampler.samples has no \"slice\". An entry has sample",
+        ),
+    ] {
+        let no = desk.refuses(json!([{"set": {"kit/sampler.samples": list}}]));
+        assert!(no.starts_with(says), "{no}");
+    }
+    let no = desk.refuses(json!([{"connect": "kit/low", "to": "kit/hits.release", "by": "x2"}]));
+    assert!(no.starts_with("\"low\" is a row in Kit/Hits"), "{no}");
+}
