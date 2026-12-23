@@ -1,7 +1,7 @@
 //! Which lines of the list nobody has to wait for, because nothing will be heard of them.
 use crate::Stage;
 use song::{Fact, Field, Id};
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use time::Ticks;
 
 /// What will be heard of everything that's waiting, as things are now. It's worked out for the whole list at once.
@@ -34,40 +34,56 @@ impl Unheard {
 
 /// When something that's waiting lands, if nothing else is asked.
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Lands {
-    At(Ticks),
-    /// The song doesn't get there.
-    Nowhere,
-    /// It's held, and what it waits for can come at any time.
-    Unknown,
+struct Lands {
+    /// Not before this.
+    from: Ticks,
+    /// At the latest. `None` if that isn't known, such as for one that waits for a recording, or an undo that a rule could
+    /// refuse.
+    to: Option<Ticks>,
 }
 
-/// What the lines that will be heard are going to change.
+/// What's known about everything that's waiting.
+#[derive(Default)]
+struct Coming {
+    /// `None` if the song doesn't get there.
+    lands: BTreeMap<u64, Option<Lands>>,
+    /// The older ones that each can't land without, and what those can't, and so on.
+    needs: BTreeMap<u64, BTreeSet<u64>>,
+    /// What undid each change since the oldest that's waiting.
+    undone_by: HashMap<u64, Vec<u64>>,
+}
+
+/// What the lines that will be heard are going to change, and which of them do. Without a field: the record is made or
+/// removed.
 #[derive(Default)]
 struct Touched {
-    /// Without a field: the record is made or removed.
-    spots: HashSet<(Id, Option<Field>)>,
-    ids: HashSet<Id>,
+    spots: HashMap<(Id, Option<Field>), Vec<u64>>,
+    ids: HashMap<Id, Vec<u64>>,
 }
 
 impl Touched {
-    fn add(&mut self, fact: &Fact) {
+    fn add(&mut self, number: u64, fact: &Fact) {
         let field = match fact {
             Fact::Set { field, .. } => Some(*field),
             _ => None,
         };
-        self.spots.insert((fact.id(), field));
-        self.ids.insert(fact.id());
+        let id = fact.id();
+        self.spots.entry((id, field)).or_default().push(number);
+        self.ids.entry(id).or_default().push(number);
     }
 
-    fn has(&self, fact: &Fact) -> bool {
+    /// Whether any but these changes the same thing.
+    fn has(&self, fact: &Fact, but: &BTreeSet<u64>) -> bool {
         let id = fact.id();
-        match fact {
-            Fact::Set { field, .. } => {
-                self.spots.contains(&(id, None)) || self.spots.contains(&(id, Some(*field)))
-            }
-            _ => self.ids.contains(&id),
-        }
+        let (one, other) = match fact {
+            Fact::Set { field, .. } => (
+                self.spots.get(&(id, None)),
+                self.spots.get(&(id, Some(*field))),
+            ),
+            _ => (self.ids.get(&id), None),
+        };
+        let mut all = one.into_iter().chain(other).flatten();
+        all.any(|number| !but.contains(number))
     }
 }
 
@@ -78,70 +94,92 @@ impl Stage {
         let Some(oldest) = self.queue.keys().next() else {
             return unheard;
         };
-        let mut undone_by: HashMap<u64, Vec<u64>> = HashMap::new();
+        let mut coming = Coming::default();
         for change in self.song.since(*oldest) {
             for undone in &change.undoes {
-                undone_by.entry(*undone).or_default().push(change.number);
+                let by = coming.undone_by.entry(*undone).or_default();
+                by.push(change.number);
             }
         }
+        let (makers, files) = (self.landing.makers(), self.landing.files_to_come());
         // Each only counts on older ones.
-        let mut lands = BTreeMap::new();
         for number in self.queue.keys() {
-            lands.insert(*number, self.when_it_lands(*number, &lands));
+            let after = self.landing.comes_after(*number, &makers);
+            let waits = files.get(number).is_some_and(|files| !files.is_empty());
+            let lands = self.when_it_lands(*number, &after, waits, &coming.lands);
+            let mut needs = after.clone();
+            for older in after {
+                needs.extend(coming.needs.get(&older).into_iter().flatten());
+            }
+            coming.lands.insert(*number, lands);
+            coming.needs.insert(*number, needs);
         }
         let mut touched = Touched::default();
         for (number, item) in &self.queue {
             if item.cue.is_some() {
                 continue;
             }
-            if self.is_off_whenever_it_counts(*number, &undone_by, &lands) {
+            if self.is_off_whenever_it_counts(*number, &coming) {
                 unheard.never.insert(*number);
             }
             if self.landing.is_settled(*number) {
                 unheard.settled.insert(*number);
             }
-            if self.takes_back_nothing(*number, &touched) {
+            if self.takes_back_nothing(*number, &coming, &touched) {
                 unheard.nothing.insert(*number);
             }
             if !unheard.comes_to_nothing(*number) {
                 let facts = self.landing.still_to_do(*number);
-                facts.for_each(|fact| touched.add(fact));
+                facts.for_each(|fact| touched.add(*number, fact));
             }
         }
         unheard
     }
 
-    /// `lands` has every older one.
-    fn when_it_lands(&self, number: u64, lands: &BTreeMap<u64, Lands>) -> Lands {
+    /// `lands` has every older one. `None` if the song doesn't get there.
+    fn when_it_lands(
+        &self,
+        number: u64,
+        after: &BTreeSet<u64>,
+        waits_for_a_recording: bool,
+        lands: &BTreeMap<u64, Option<Lands>>,
+    ) -> Option<Lands> {
         let item = &self.queue[&number];
-        // What was removed can only be put back once the removal has landed.
-        let mut after = self.landing.puts_back_what_they_remove(number);
+        let own = if item.due {
+            self.now().running
+        } else {
+            item.moment?
+        };
+        let mut from = own;
+        for older in after {
+            from = from.max((*lands.get(older)?)?.from);
+        }
+        let mut needs = after.clone();
         if item.due {
-            let behind = self.everything_behind(number);
-            // Until it's worked out what it waits for, that's taken to be what it undoes.
-            let needs: Vec<u64> = if self.unlisted.contains(&number) {
+            // Until it's worked out what it waits for, that's taken to be what it undoes and what it can't land before.
+            let more = if self.unlisted.contains(&number) {
                 self.change(number).undoes.clone()
             } else {
                 item.lacks.changes.clone()
             };
-            let needs = needs.into_iter().filter(|n| self.queue.contains_key(n));
-            after.extend(needs);
-            let is_its_own = after.iter().all(|n| behind.contains(n));
-            if after.is_empty() || !is_its_own || !item.lacks.files.is_empty() {
-                return Lands::Unknown;
-            }
+            needs.extend(more.iter().filter(|n| self.queue.contains_key(n)));
         }
-        if !item.due && item.moment.is_none() {
-            return Lands::Nowhere;
-        }
-        let mut latest = item.moment.filter(|_| !item.due);
-        for older in after {
-            match lands.get(&older) {
-                Some(Lands::At(at)) => latest = latest.max(Some(*at)),
-                _ => return Lands::Unknown,
-            }
-        }
-        latest.map_or(Lands::Unknown, Lands::At)
+        let is_undo = item.cue.is_none() && !self.change(number).undoes.is_empty();
+        let could_be_refused = || {
+            let behind = self.everything_behind(number);
+            is_undo && self.landing.could_be_refused(number, &behind)
+        };
+        let is_unknown = waits_for_a_recording
+            || !item.lacks.files.is_empty()
+            || item.due && needs.is_empty()
+            || could_be_refused();
+        let latest = |needs: &BTreeSet<u64>| {
+            let each = needs.iter().map(|n| (*lands.get(n)?)?.to);
+            let each = each.collect::<Option<Vec<Ticks>>>()?;
+            each.into_iter().chain([own]).max()
+        };
+        let to = (!is_unknown).then(|| latest(&needs)).flatten();
+        Some(Lands { from, to })
     }
 
     /// What it undoes, what that undid, and so on.
@@ -158,19 +196,14 @@ impl Stage {
     }
 
     /// The edit, its undo, the undo of that, and so on: each of them turns it off or on again. At every moment the newest
-    /// that has landed counts.
-    fn is_off_whenever_it_counts(
-        &self,
-        number: u64,
-        undone_by: &HashMap<u64, Vec<u64>>,
-        lands: &BTreeMap<u64, Lands>,
-    ) -> bool {
+    /// that has landed counts. If it isn't known when one lands, that's taken as what keeps the edit in the list.
+    fn is_off_whenever_it_counts(&self, number: u64, coming: &Coming) -> bool {
         if self.song.undone_by(number).is_none() {
             return false;
         }
         let (mut turns, mut left) = (BTreeSet::from([number]), vec![number]);
         while let Some(turn) = left.pop() {
-            let undoes = undone_by.get(&turn).into_iter().flatten();
+            let undoes = coming.undone_by.get(&turn).into_iter().flatten();
             left.extend(undoes.filter(|undo| turns.insert(**undo)));
         }
         // One that was cancelled and what cancelled it are next to each other, so the others stay on or off.
@@ -178,15 +211,15 @@ impl Stage {
         let mut moments = vec![];
         for (turn, number) in turns.iter().enumerate() {
             let is_on = turn % 2 == 0;
-            match (self.queue.get(number), lands.get(number)) {
-                // A held one that turns it on could land before that.
-                (Some(item), _) if item.due && is_on => return false,
-                (_, Some(Lands::Unknown)) => return false,
-                (_, Some(Lands::Nowhere)) => {}
-                (_, Some(Lands::At(at))) => moments.push((*at, turn)),
+            let at = match coming.lands.get(number) {
                 // It isn't waiting any more. An undo can land and leave what it undid in the list.
-                (_, None) => moments.push((Ticks(i64::MIN), turn)),
-            }
+                None => Ticks(i64::MIN),
+                Some(None) => continue,
+                Some(Some(lands)) if is_on => lands.from,
+                Some(Some(Lands { to: Some(to), .. })) => *to,
+                Some(Some(_)) => return false,
+            };
+            moments.push((at, turn));
         }
         let newest = |now: Ticks| {
             let landed = moments.iter().filter(|(at, _)| *at <= now);
@@ -196,17 +229,18 @@ impl Stage {
         !moments.is_empty() && moments.iter().all(is_off)
     }
 
-    /// Whether it's an undo, and everything it would set is what's sounding already. Not if an older one that will be
-    /// heard is going to change the same thing: it may land first. That can keep a line too many, never one too few.
-    fn takes_back_nothing(&self, number: u64, touched: &Touched) -> bool {
-        let is_undo = !self.change(number).undoes.is_empty();
-        is_undo
-            && !self
-                .landing
-                .still_to_do(number)
-                .any(|fact| touched.has(fact))
-            && self
-                .landing
-                .would_change_nothing(number, &self.everything_behind(number))
+    /// Whether it's an undo, and changes nothing: neither what's sounding, nor what comes with those it can't land
+    /// without. Not if another older one that will be heard is going to change the same thing: it may land first. That
+    /// can keep a line too many.
+    fn takes_back_nothing(&self, number: u64, coming: &Coming, touched: &Touched) -> bool {
+        if self.change(number).undoes.is_empty() {
+            return false;
+        }
+        let behind = self.everything_behind(number);
+        let mut beside = coming.needs[&number].clone();
+        beside.retain(|older| !behind.contains(older));
+        let mut facts = self.landing.still_to_do(number);
+        !facts.any(|fact| touched.has(fact, &beside))
+            && self.landing.would_add_nothing(number, &behind, &beside)
     }
 }

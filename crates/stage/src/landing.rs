@@ -282,6 +282,35 @@ impl<'a> Together<'a> {
     }
 }
 
+/// No rule can refuse these, whatever else there is.
+fn always_fits(fact: &Fact) -> bool {
+    changes_no_more_than_a_number(fact)
+        || matches!(fact, Fact::Set { id, field, .. } if matches!(
+            (id.kind(), field.to_string().as_str()),
+            (Kind::Tempo, "bpm") | (Kind::Note, "vel")
+        ))
+}
+
+/// A number of a node, a name or a colour.
+fn changes_no_more_than_a_number(fact: &Fact) -> bool {
+    match fact {
+        Fact::Set {
+            id,
+            field,
+            was,
+            now,
+        } => {
+            let field = field.to_string();
+            let of_node = id.kind() == Kind::Node && field.starts_with("set.");
+            let names_none = [was, now].into_iter().flatten().all(|v| v.id().is_none());
+            let of_any = ["name", "colour"].contains(&field.as_str());
+            // Whatever changes a sample waits for its recording, so it can matter there.
+            names_none && (of_node || of_any && id.kind() != Kind::Sample)
+        }
+        _ => false,
+    }
+}
+
 impl Done {
     pub fn numbers(&self) -> impl Iterator<Item = u64> {
         self.changes.iter().map(|(number, _)| *number)
@@ -330,41 +359,87 @@ impl Landing {
     /// What a change that's still to land would do, less what later ones that landed first have settled. That's what
     /// [`Together::add`] leaves alone.
     pub fn still_to_do(&self, number: u64) -> impl Iterator<Item = &Fact> {
+        self.still_to_do_on(number).map(|(fact, _)| fact)
+    }
+
+    /// Each with the change that had last made or removed that record.
+    fn still_to_do_on(&self, number: u64) -> impl Iterator<Item = (&Fact, u64)> {
         let settled = move |spot: Spot| self.landed.get(&spot).is_some_and(|by| *by > number);
         let is_left_alone = move |fact: &Fact| {
             settled((fact.id(), None))
                 || matches!(fact, Fact::Set { id, field, .. } if settled((*id, Some(*field))))
         };
-        let facts = self.pending.get(&number).into_iter();
-        let facts = facts.flat_map(|change| &change.facts);
-        facts.filter(move |fact| !is_left_alone(fact))
+        let changes = self.pending.get(&number).into_iter();
+        let facts = changes.flat_map(|change| change.facts.iter().zip(change.on.iter().copied()));
+        facts.filter(move |(fact, _)| !is_left_alone(fact))
     }
 
     pub fn is_settled(&self, number: u64) -> bool {
         self.pending.contains_key(&number) && self.still_to_do(number).next().is_none()
     }
 
-    /// Whether nothing would sound different if this one landed now, together with those of `with` that are pending.
-    pub fn would_change_nothing(&self, number: u64, with: &BTreeSet<u64>) -> bool {
-        let pending = with.iter().filter(|n| self.pending.contains_key(n));
-        let set = pending.copied().chain([number]).collect();
-        let together = self.together(&set);
-        together.is_ok_and(|together| together.facts().is_empty())
+    /// Whether nothing would sound different if this one and those of `with` landed together with those of `beside`,
+    /// instead of only `beside`.
+    pub fn would_add_nothing(
+        &self,
+        number: u64,
+        with: &BTreeSet<u64>,
+        beside: &BTreeSet<u64>,
+    ) -> bool {
+        let facts = |set: BTreeSet<u64>| Some(self.together(&set).ok()?.facts());
+        let pending = |n: &u64| self.pending.contains_key(n);
+        let all = with.union(beside).copied().filter(pending);
+        let all = facts(all.chain([number]).collect());
+        all.is_some() && all == facts(beside.clone())
     }
 
-    /// The pending changes that have still to remove something this one makes again. It can't land before them.
-    pub fn puts_back_what_they_remove(&self, number: u64) -> BTreeSet<u64> {
-        let Some(change) = self.pending.get(&number) else {
-            return BTreeSet::new(); // a cue
-        };
-        let all = change.facts.iter().zip(&change.on);
-        let waits = all.filter(|(fact, on)| {
-            matches!(fact, Fact::Made(..))
-                && **on != number
-                && self.pending.contains_key(on)
-                && self.sound.get(fact.id()).is_some()
-        });
-        waits.map(|(_, on)| *on).collect()
+    /// For each record that a change still to land makes, which ones do. The oldest comes first.
+    pub fn makers(&self) -> HashMap<Id, Vec<u64>> {
+        let mut makers: HashMap<Id, Vec<u64>> = HashMap::new();
+        for (number, change) in &self.pending {
+            for fact in &change.facts {
+                if let Fact::Made(id, _) = fact {
+                    makers.entry(*id).or_default().push(*number);
+                }
+            }
+        }
+        makers
+    }
+
+    /// The older changes that this one can't land before: those that make what it sets something on or names, and those
+    /// that remove what it makes again.
+    pub fn comes_after(&self, number: u64, makers: &HashMap<Id, Vec<u64>>) -> BTreeSet<u64> {
+        let mut after = BTreeSet::new();
+        for (fact, on) in self.still_to_do_on(number) {
+            let needs_it = match fact {
+                Fact::Set { .. } => true,
+                Fact::Made(id, _) => self.sound.get(*id).is_some(),
+                Fact::Gone(..) => false,
+            };
+            after.extend((needs_it && self.pending.contains_key(&on)).then_some(on));
+            let names: Vec<Id> = match fact {
+                Fact::Set { now, .. } => now.iter().filter_map(Value::id).collect(),
+                Fact::Made(_, record) => record.fields().filter_map(|(_, v)| v.id()).collect(),
+                Fact::Gone(..) => vec![],
+            };
+            for id in names.into_iter().filter(|id| self.sound.get(*id).is_none()) {
+                let older = makers.get(&id).into_iter().flatten();
+                after.extend(older.filter(|maker| **maker <= number).max());
+            }
+        }
+        after.remove(&number);
+        after
+    }
+
+    /// Whether a rule could refuse this undo now, with those of `with` that are pending: it would change more than
+    /// numbers and names. Then something else may hold it back. If it can't be tried yet, that's for
+    /// [`Landing::comes_after`] to say.
+    pub fn could_be_refused(&self, number: u64, with: &BTreeSet<u64>) -> bool {
+        let pending = with.iter().copied();
+        let set = pending.filter(|n| self.pending.contains_key(n));
+        let set = set.chain([number]).collect();
+        let together = self.together(&set);
+        together.is_ok_and(|together| !together.facts().iter().all(always_fits))
     }
 
     /// A change that's still to land and the newest one, which undid it, are as if they had never been. Only if
@@ -777,24 +852,8 @@ impl Landing {
     /// Whether it lands by itself and can't make a difference to anything that's held: it only changes a number, a
     /// name or the like. That's most of what people do, and it should take no time however much is held.
     pub fn is_simple(&mut self, number: u64) -> bool {
-        let is_simple = |fact: &Fact| match fact {
-            Fact::Set {
-                id,
-                field,
-                was,
-                now,
-            } => {
-                let field = field.to_string();
-                let of_node = id.kind() == Kind::Node && field.starts_with("set.");
-                let names_none = [was, now].into_iter().flatten().all(|v| v.id().is_none());
-                let of_any = ["name", "colour"].contains(&field.as_str());
-                // Whatever changes a sample waits for its recording, so it can matter there.
-                names_none && (of_node || of_any && id.kind() != Kind::Sample)
-            }
-            _ => false,
-        };
-        self.pending[&number].facts.iter().all(is_simple)
-            && self.would(&[number].into(), false).is_ok()
+        let mut facts = self.pending[&number].facts.iter();
+        facts.all(changes_no_more_than_a_number) && self.would(&[number].into(), false).is_ok()
     }
 
     /// Asks what has to happen before this one can land, as things are now. With `keep`, what was found before stands

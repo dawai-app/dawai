@@ -858,8 +858,200 @@ fn a_removal_is_heard_if_its_undo_waits_for_a_later_one() {
     t.stage.play_to(4 * SAMPLES + 100);
     assert!(t.stage.sound().get(t.notes[0]).is_none(), "it's heard");
     finish(&mut t.stage);
-    assert_eq!(hears(&t), all[1..]);
+    // Now the undo puts something back, which a rule could refuse. So for this last bar the second is listed as well.
+    assert_eq!(hears(&t), [(second, false, false), (undo, false, false)]);
     t.stage.play_to(5 * SAMPLES + 100);
+    assert!(t.stage.sound() == t.stage.song().records());
+}
+
+/// The note is new, so neither what's set on it nor taking that back can land before it does.
+#[test]
+fn what_is_undone_on_something_still_to_come_is_not_heard() {
+    for bar in [5, 4] {
+        let mut t = tried();
+        t.stage.play_to(100);
+        let clip = t.stage.sound().value(t.notes[0], "in").unwrap();
+        let clip = clip.id().unwrap();
+        let id = t.stage.make_steps(|song| song.new_id(Kind::Note));
+        let make = vec![Step::make(id, note(clip, 1_920))];
+        let make = t.stage.edit(make, agent(When::AtBar(5)));
+        let make = make.unwrap().unwrap().number;
+        let louder = vec![Step::set(id, "vel", 120i64)];
+        let louder = t.stage.edit(louder, agent(When::AtBar(bar)));
+        let louder = louder.unwrap().unwrap().number;
+        let undo = t.stage.undo(louder, agent(When::AtBar(4))).unwrap().number;
+        let all = [
+            (make, false, false),
+            (louder, true, true),
+            (undo, false, true),
+        ];
+        assert_eq!(hears(&t), all, "for bar {bar}");
+        assert_eq!(t.stage.play_to(3 * SAMPLES + 100), []);
+        assert_eq!(hears(&t), all, "not worked out yet, for bar {bar}");
+        finish(&mut t.stage);
+        assert_eq!(hears(&t), all, "for bar {bar}");
+        t.stage.play_to(4 * SAMPLES + 100);
+        assert_eq!(t.stage.sound().value(id, "vel"), Some(100i64.into()));
+        assert_eq!(t.stage.waiting(), []);
+    }
+}
+
+/// The undo sets something back to what only comes at bar 9, so it waits, and the edit is heard until then.
+#[test]
+fn an_edit_is_heard_if_its_undo_waits_for_something_new() {
+    let mut t = tried();
+    t.stage.play_to(100);
+    let old = t.stage.sound().value(t.beat, "row").unwrap();
+    let row = t.stage.make_steps(|song| song.new_id(Kind::Row));
+    let steps = vec![
+        Step::make(row, [("name", "Two".into()), ("order", 2.0.into())]),
+        Step::set(t.beat, "row", row),
+        Step::set(t.notes[0], "vel", 120i64),
+    ];
+    let make = t.stage.edit(steps, agent(When::AtBar(9)));
+    let make = make.unwrap().unwrap().number;
+    let steps = vec![
+        Step::set(t.beat, "row", old),
+        Step::set(t.level, "set.level", -3.0),
+    ];
+    let edit = t.stage.edit(steps, agent(When::AtBar(5)));
+    let edit = edit.unwrap().unwrap().number;
+    let undo = t.stage.undo(edit, agent(When::Bar)).unwrap().number;
+    let all = [
+        (make, false, false),
+        (edit, false, false),
+        (undo, false, false),
+    ];
+    assert_eq!(hears(&t), all);
+    t.stage.play_to(4 * SAMPLES + 100);
+    assert_eq!(t.sounding(), Some((-3.0).into()));
+    t.stage.play_to(8 * SAMPLES + 100);
+    assert_eq!(t.sounding(), Some(0.0.into()));
+}
+
+/// As above with two removals, but the notes themselves are still to come.
+#[test]
+fn a_removal_of_something_still_to_come_is_heard_until_its_undo_lands() {
+    let mut t = tried();
+    t.stage.play_to(100);
+    let clip = t.stage.sound().value(t.notes[0], "in").unwrap();
+    let clip = clip.id().unwrap();
+    let notes = [0, 1].map(|_| t.stage.make_steps(|song| song.new_id(Kind::Note)));
+    let make = vec![
+        Step::make(notes[0], note(clip, 1_920)),
+        Step::make(notes[1], note(clip, 2_880)),
+    ];
+    let make = t.stage.edit(make, agent(When::AtBar(4)));
+    let make = make.unwrap().unwrap().number;
+    let [first, second] = [(0, 6), (1, 7)].map(|(note, bar)| {
+        let ask = Ask {
+            group: Some("both".into()),
+            ..agent(When::AtBar(bar))
+        };
+        let asked = t.stage.edit(vec![Step::Remove(notes[note])], ask);
+        asked.unwrap().unwrap().number
+    });
+    let undo = t.stage.undo(second, agent(When::AtBar(5))).unwrap().number;
+    let all = [
+        (make, false, false),
+        (first, false, false),
+        // Nobody hears this one. But the undo makes notes, which a rule could refuse, so when it lands isn't known.
+        (second, false, false),
+        (undo, false, false),
+    ];
+    assert_eq!(hears(&t), all);
+    t.stage.play_to(5 * SAMPLES + 100);
+    assert!(t.stage.sound().get(notes[0]).is_none(), "it's heard");
+    t.stage.play_to(6 * SAMPLES + 100);
+    assert!(t.stage.sound() == t.stage.song().records());
+}
+
+impl Tried {
+    /// Another clip of a bar with a note in it, from this bar on.
+    fn another_clip(&mut self, bar: i64) -> Id {
+        let (clip, inside) = self
+            .stage
+            .make_steps(|song| (song.new_id(Kind::Clip), song.new_id(Kind::Note)));
+        let fields = [
+            ("in", self.track.into()),
+            ("name", "Other".into()),
+            ("loop", time(BAR)),
+            ("from", time(0)),
+            ("at", time((bar - 1) * BAR)),
+            ("for", time(BAR)),
+        ];
+        let steps = vec![Step::make(clip, fields), Step::make(inside, note(clip, 0))];
+        self.stage.edit(steps, person()).unwrap();
+        clip
+    }
+
+    fn agents(&mut self, steps: Vec<Step>, ask: Ask) -> u64 {
+        self.stage.edit(steps, ask).unwrap().unwrap().number
+    }
+
+    fn line(&self) -> Id {
+        let clip = self.stage.sound().value(self.notes[0], "in");
+        clip.unwrap().id().unwrap()
+    }
+}
+
+/// The undo puts a clip back to where another still is, until bar 9.
+#[test]
+fn an_edit_is_heard_if_its_undo_has_to_wait_for_room() {
+    let mut t = tried();
+    t.stage.play_to(100);
+    let (clip, other) = (t.line(), t.another_clip(17));
+    let to = |clip, bar: i64| Step::set(clip, "at", time((bar - 1) * BAR));
+    let swap = vec![to(other, 25), to(clip, 17)];
+    let swap = t.agents(swap, agent(When::AtBar(9)));
+    let edit = vec![to(clip, 33), Step::set(t.level, "set.level", -3.0)];
+    let edit = t.agents(edit, agent(When::AtBar(5)));
+    let undo = t.stage.undo(edit, agent(When::Bar)).unwrap().number;
+    let all = [
+        (swap, false, false),
+        (edit, false, false),
+        (undo, false, false),
+    ];
+    assert_eq!(hears(&t), all);
+    t.stage.play_to(4 * SAMPLES + 100);
+    assert_eq!(t.sounding(), Some((-3.0).into()));
+    t.stage.play_to(8 * SAMPLES + 100);
+    assert_eq!(t.sounding(), Some(0.0.into()));
+    assert!(t.stage.sound() == t.stage.song().records());
+}
+
+/// Part of the group has landed, and another clip has taken the place it left, until bar 9.
+#[test]
+fn the_rest_of_a_group_is_heard_if_its_undo_has_to_wait_for_room() {
+    let mut t = tried();
+    t.stage.play_to(100);
+    let clip = t.line();
+    let to = |clip, bar: i64| Step::set(clip, "at", time((bar - 1) * BAR));
+    let group = |bar| Ask {
+        group: Some("both".into()),
+        ..agent(When::AtBar(bar))
+    };
+    let moved = t.agents(vec![to(clip, 33)], group(2));
+    let quieter = vec![Step::set(t.level, "set.level", -3.0)];
+    let quieter = t.agents(quieter, group(7));
+    t.stage.play_to(SAMPLES + 100);
+    let other = t.another_clip(3);
+    let away = t.agents(vec![to(other, 25)], agent(When::AtBar(9)));
+    t.stage.play_to(2 * SAMPLES + 100);
+    let undo = t.stage.undo(quieter, agent(When::AtBar(5))).unwrap();
+    let undo = undo.number;
+    let undoes = &t.stage.song().change(undo).unwrap().undoes;
+    assert!(undoes.contains(&moved) && undoes.len() == 2);
+    let all = [
+        (quieter, false, false),
+        (away, false, false),
+        (undo, false, false),
+    ];
+    assert_eq!(hears(&t), all);
+    t.stage.play_to(6 * SAMPLES + 100);
+    assert_eq!(t.sounding(), Some((-3.0).into()));
+    t.stage.play_to(8 * SAMPLES + 100);
+    assert_eq!(t.sounding(), Some(0.0.into()));
     assert!(t.stage.sound() == t.stage.song().records());
 }
 
