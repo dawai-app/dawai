@@ -2,7 +2,8 @@
 //! what undo should do.
 //!
 //! `SONG_SESSIONS=100000` for more of them, `SONG_SEED=123` to start from one that failed.
-use song::random::{Dice, allowed, refused};
+use common::fits::{Plain, after, broken};
+use song::random::{Dice, allowed, proposed, refused};
 use song::*;
 use std::collections::{BTreeMap, BTreeSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -56,7 +57,7 @@ fn undo_returns_exactly_what_was_there() {
             assert!(seen(&format!("made a {}", kind.name)) || kind.kind == Kind::Song);
         }
         let ways = total.keys().filter(|k| k.starts_with("refused: ")).count();
-        assert_eq!(ways, 17, "every way to be wrong was tried");
+        assert_eq!(ways, 29, "every way to be wrong was tried");
         for what in [
             "undone",
             "cleared up a send",
@@ -92,7 +93,7 @@ struct Session {
 
 impl Session {
     fn new(seed: u64) -> Session {
-        let song = Song::new(common::nodes());
+        let song = Song::new(common::all_nodes());
         Session {
             // Seeds one apart would otherwise share most of their numbers.
             dice: Dice::new(seed.wrapping_mul(0xd1342543de82ef95)),
@@ -130,7 +131,10 @@ impl Session {
                 }
                 10 | 11 => {
                     let wrong = refused(&mut self.song, &mut self.dice);
-                    let refusal = self.edit(wrong.steps.clone(), by).unwrap_err();
+                    let result = self.edit(wrong.steps.clone(), by);
+                    let Err(refusal) = result else {
+                        panic!("nothing wrong with {wrong:?}");
+                    };
                     assert_eq!(refusal.id, Some(wrong.id), "{refusal}\n{wrong:?}");
                     if wrong.field.is_some() {
                         assert_eq!(refusal.field, wrong.field, "{refusal}\n{wrong:?}");
@@ -138,6 +142,7 @@ impl Session {
                     self.nothing_changed();
                     count(format!("refused: {}", wrong.how));
                 }
+                12 | 13 => count(self.propose(by)),
                 _ => {
                     let steps = allowed(&mut self.song, &mut self.dice);
                     let before = self.song.records().clone();
@@ -173,11 +178,58 @@ impl Session {
         }
         self.check_everything();
         // Doing what each change did, one after the other, gives the same song.
-        let mut copy = Records::new(common::nodes());
+        let mut copy = Records::new(common::all_nodes());
         for change in self.song.since(0) {
             copy.apply(change.facts.clone()).unwrap();
         }
         assert!(copy == *self.song.records());
+        if self.dice.one_in(3) {
+            count(self.land_in_another_order());
+        }
+    }
+
+    /// A second copy gets the changes in any order it can. Asking whether one fits says the same as
+    /// doing it, changes nothing, and if it doesn't, says what to look for.
+    fn land_in_another_order(&mut self) -> String {
+        let mut copy = Records::new(common::all_nodes());
+        let changes = self.song.since(0).map(|c| c.facts.clone());
+        let mut waiting: Vec<Vec<Fact>> = changes.collect();
+        let mut in_a_row = 0;
+        while !waiting.is_empty() && in_a_row < 200 {
+            // One of the next few.
+            let n = self.dice.whole(0, waiting.len().min(12) as i64 - 1) as usize;
+            // Looking at everything each time would take most of the sessions' time.
+            let before = self.dice.one_in(8).then(|| copy.clone());
+            let same = |copy: &Records| {
+                let same = before.as_ref().is_none_or(|before| before == copy);
+                same && (before.is_none() || copy.lookups_are_right())
+            };
+            let asked = copy.would_apply(&waiting[n]);
+            assert!(same(&copy));
+            let done = copy.apply(waiting[n].clone());
+            assert_eq!(asked, done);
+            match done {
+                Ok(()) => {
+                    drop(waiting.remove(n));
+                    in_a_row = 0;
+                }
+                Err(refusal) => {
+                    assert!(same(&copy));
+                    let named = refusal.causes.iter().any(|c| c.id.is_some());
+                    assert!(named, "{refusal}");
+                    in_a_row += 1;
+                }
+            }
+        }
+        copy.check().unwrap();
+        let wrong = broken(&plain(&copy), copy.nodes());
+        assert!(wrong.is_empty(), "{wrong:?}");
+        if !waiting.is_empty() {
+            // Two can each need the other gone first. Landing those together is for later.
+            return "landed in another order, all but a few".into();
+        }
+        assert!(copy == *self.song.records());
+        "landed in another order".into()
     }
 
     /// Nothing that only sends sound on is left without a cable out, if the last change removed one.
@@ -202,6 +254,41 @@ impl Session {
             }
         }
         cleared
+    }
+
+    /// Something that may not fit with the rest: it's done or refused as the other way to work it out
+    /// says, and for the same kind of reason.
+    fn propose(&mut self, by: By) -> String {
+        let steps = proposed(&mut self.song, &mut self.dice);
+        let removes = steps.iter().any(|step| matches!(step, Step::Remove(_)));
+        let wrong = if removes {
+            BTreeSet::new()
+        } else {
+            let after = after(plain(self.song.records()), &steps);
+            broken(&after, self.song.records().nodes())
+        };
+        match self.song.edit(steps.clone(), by) {
+            Ok(number) => {
+                assert!(wrong.is_empty(), "{wrong:?} wasn't noticed: {steps:?}");
+                if number.is_some() {
+                    self.note_state();
+                }
+                "it fits".into()
+            }
+            Err(refusal) => {
+                let same = wrong.iter().any(|(_, why)| *why == refusal.why);
+                assert!(same, "{refusal}\nbut really {wrong:?}: {steps:?}");
+                self.nothing_changed();
+                if refusal.why == Why::InTheWay {
+                    assert!(!refusal.causes.is_empty(), "{refusal}");
+                }
+                let rules: Vec<_> = wrong.iter().map(|(rule, _)| *rule).collect();
+                match rules[..] {
+                    [rule] => format!("doesn't fit: {rule}"),
+                    _ => "doesn't fit: more than one".into(),
+                }
+            }
+        }
     }
 
     fn somebody(&mut self, turn: i64) -> By {
@@ -273,7 +360,7 @@ impl Session {
         let mut done = vec![];
         for _ in 0..self.dice.whole(2, 6) {
             let by = self.somebody(0);
-            let key = format!("Key {}", self.dice.whole(1, 3));
+            let key = self.dice.pick(["C major", "F minor", "Bb dorian"]).unwrap();
             let step = Step::set(Id::SONG, "key", key);
             if let Some(number) = self.song.edit(vec![step], by).unwrap() {
                 self.note_state();
@@ -371,6 +458,15 @@ impl Session {
                         assert_ne!(really.wrong, "it isn't as this change expects");
                         // That would have to say who removed it.
                         assert_ne!(refusal.why, Why::NotThere, "{refusal}");
+                        // It says whose change made it so.
+                        let changes = refusal.causes.iter().filter_map(|c| c.change);
+                        let changes: Vec<u64> = changes.collect();
+                        assert!(!changes.is_empty(), "{refusal} {undone:?}");
+                        let counts = self.counts();
+                        for change in changes {
+                            assert!(counts[change as usize], "{change} is undone: {refusal}");
+                            assert!(!undone.contains(&change), "{change} is this one: {refusal}");
+                        }
                         "it wouldn't be valid"
                     }
                 };
@@ -474,7 +570,7 @@ impl Session {
     }
 
     /// The song now, with everything these changes touched as it was before the first of them.
-    fn without(&self, undone: &BTreeSet<u64>) -> BTreeMap<Id, BTreeMap<String, Value>> {
+    fn without(&self, undone: &BTreeSet<u64>) -> Plain {
         let mut first: BTreeMap<Spot, u64> = BTreeMap::new();
         for number in undone {
             for spot in self.spots(*number) {
@@ -508,7 +604,7 @@ impl Session {
     }
 
     /// What to do to the song now to make it this, worked out without looking at any change.
-    fn facts_to(&self, wanted: &BTreeMap<Id, BTreeMap<String, Value>>) -> Vec<Fact> {
+    fn facts_to(&self, wanted: &Plain) -> Vec<Fact> {
         let now = self.song.records();
         let gone = now.iter().filter(|(id, _)| !wanted.contains_key(id));
         let mut facts: Vec<_> = gone.map(|(id, r)| Fact::Gone(id, r.clone())).collect();
@@ -588,7 +684,7 @@ impl Session {
         }
     }
 
-    fn is_exactly(&self, expected: &BTreeMap<Id, BTreeMap<String, Value>>) {
+    fn is_exactly(&self, expected: &Plain) {
         let now = plain(self.song.records());
         if now == *expected {
             return;
@@ -602,7 +698,9 @@ impl Session {
     fn check_everything(&self) {
         let song = &self.song;
         song.records().check().unwrap();
-        assert!(song.records().names_are_right());
+        let wrong = broken(&plain(song.records()), song.records().nodes());
+        assert!(wrong.is_empty(), "{wrong:?}");
+        assert!(song.records().lookups_are_right());
         let mut set: BTreeMap<Spot, u64> = BTreeMap::new();
         let (mut made, mut first_made) = (BTreeMap::new(), BTreeMap::new());
         for change in song.since(0) {
@@ -613,7 +711,10 @@ impl Session {
                     }
                     Fact::Made(id, _) => {
                         made.insert(*id, change.number);
-                        first_made.entry(*id).or_insert(change.number);
+                        // Something there from the start was only brought back.
+                        if self.states[0].get(*id).is_none() {
+                            first_made.entry(*id).or_insert(change.number);
+                        }
                     }
                     Fact::Gone(..) => {}
                 }
@@ -646,7 +747,7 @@ fn fields(record: &Record) -> BTreeMap<String, Value> {
     fields.map(|(f, v)| (f.to_string(), v.clone())).collect()
 }
 
-fn plain(records: &Records) -> BTreeMap<Id, BTreeMap<String, Value>> {
+fn plain(records: &Records) -> Plain {
     let all = records.iter();
     all.map(|(id, record)| (id, fields(record))).collect()
 }

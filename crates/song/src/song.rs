@@ -1,6 +1,7 @@
 use crate::history::History;
+use crate::value::Field;
 use crate::words::what_it_did;
-use crate::{Fact, Id, Kind, Nodes, Records, Refusal, Step, Why, rules};
+use crate::{Cause, Fact, Id, Kind, Nodes, Records, Refusal, Step, Value, Why, rules};
 use std::collections::HashMap;
 use std::fmt;
 use std::sync::Arc;
@@ -142,6 +143,29 @@ impl Song {
         id
     }
 
+    /// The steps that make a track with the nodes it always has, joined up and going to the final mix.
+    /// More can go in the same edit. Without the cable to the final mix, it's silent.
+    pub fn new_track(&mut self, name: &str, colour: i64, order: f64) -> (Id, Vec<Step>) {
+        let track = self.new_id(Kind::Track);
+        let mut steps = vec![Step::make(
+            track,
+            [
+                ("name", name.into()),
+                ("colour", colour.into()),
+                ("order", order.into()),
+            ],
+        )];
+        steps.extend(self.records.nodes().own_nodes(track, self.next_id));
+        self.next_id += self.records.nodes().numbers_for_a_track();
+        let fields = [
+            ("from", Value::Id(track)),
+            ("tap", "after".into()),
+            ("to", Id::MAIN.into()),
+        ];
+        steps.push(Step::make(self.new_id(Kind::Cable), fields));
+        (track, steps)
+    }
+
     /// Does every step or none, and returns the change's number. `None` if everything was already
     /// as asked, so there's nothing to undo.
     pub fn edit(&mut self, steps: Vec<Step>, by: By) -> Result<Option<u64>, Refusal> {
@@ -182,7 +206,8 @@ impl Song {
             Step::Remove(id) => Some(*id),
             _ => None,
         });
-        let facts = self.records.edit(steps).map_err(|r| self.with_who(r))?;
+        let facts = self.records.edit(steps);
+        let facts = facts.map_err(|r| self.with_who(r, &[]))?;
         if facts.is_empty() {
             return Ok(None);
         }
@@ -235,7 +260,7 @@ impl Song {
             undoes = history.undo(draft, targets)?;
             Ok(())
         });
-        let facts = facts.map_err(|r| self.with_who(r))?;
+        let facts = facts.map_err(|r| self.with_who(r, &undoes))?;
         let did = self.what_undoing_did(&undoes);
         let number = self.new_number();
         self.log(number, by, None, did, undoes, facts);
@@ -300,14 +325,83 @@ impl Song {
         });
     }
 
-    /// The rules only know what's in the way. The history knows who made it, and when.
-    fn with_who(&self, mut refusal: Refusal) -> Refusal {
+    /// The rules only know what's in the way. The history knows who put it there, and when.
+    fn with_who(&self, mut refusal: Refusal, undoing: &[u64]) -> Refusal {
+        let hangs_on = std::mem::take(&mut refusal.hangs_on);
+        if let Some(oldest) = undoing.iter().min() {
+            refusal = self.changed_since(refusal, &hangs_on, *oldest, undoing);
+        }
         for cause in refusal.causes.iter_mut().filter(|c| c.change.is_none()) {
-            let made = cause.id.and_then(|id| self.made_by(id));
-            cause.change = made.map(|c| c.number);
-            cause.who = made.map(|c| c.by.who.clone());
+            let fields = hangs_on.iter().find(|(id, _)| cause.id == Some(*id));
+            if let Some((id, fields)) = fields {
+                self.say_who(cause, self.history.put_there(*id, fields, undoing));
+            }
         }
         refusal
+    }
+
+    fn say_who(&self, cause: &mut Cause, put: Option<(Option<Field>, u64)>) {
+        let Some((field, change)) = put else { return };
+        cause.field = field.map(|field| field.to_string());
+        cause.change = Some(change);
+        cause.who = self.change(change).map(|c| c.by.who.clone());
+    }
+
+    /// An undo goes back to something that was fine once, so if a rule refuses it, something has
+    /// changed since. That may be the very thing the rule refused, or something that decides what it
+    /// can be, which an edit's refusal doesn't list.
+    fn changed_since(
+        &self,
+        refusal: Refusal,
+        hangs_on: &[(Id, Vec<Field>)],
+        oldest: u64,
+        undoing: &[u64],
+    ) -> Refusal {
+        let mut since = vec![];
+        let listed = |id| refusal.causes.iter().any(|c| c.id == Some(id));
+        let own = refusal.id.map(|id| {
+            let its = hangs_on.iter().filter(|(of, _)| *of == id);
+            let its = its.flat_map(|(_, fields)| fields).copied();
+            (
+                id,
+                its.chain(rules::placed_by(id.kind()).iter().copied())
+                    .collect::<Vec<_>>(),
+            )
+        });
+        for (id, fields) in own.iter().chain(hangs_on) {
+            // One field at a time: the undo itself may put back one, and someone else have set another.
+            // And someone may have made it since.
+            let each = fields.iter().map(std::slice::from_ref);
+            let each = [&[][..]].into_iter().chain(each);
+            let each = each.filter_map(|field| self.history.put_there(*id, field, undoing));
+            let put = each.max_by_key(|(_, change)| *change);
+            let known = since.iter().any(|c: &Cause| c.id == Some(*id)) || listed(*id);
+            if !known && put.is_some_and(|(_, change)| change > oldest) {
+                let mut cause = Cause::new(&self.records, *id);
+                self.say_who(&mut cause, put);
+                since.push(cause);
+            }
+        }
+        let later = since.len() as u32;
+        let newest = |causes: &[Cause]| causes.iter().filter_map(|c| c.change).max();
+        let listed = hangs_on.iter().filter(|(id, _)| listed(*id));
+        let listed = listed.filter_map(|(id, fields)| {
+            let (_, change) = self.history.put_there(*id, fields, undoing)?;
+            (change > oldest).then_some(change)
+        });
+        // What to do about an edit isn't what to do about an undo.
+        let fix = match newest(&since).max(listed.max()) {
+            Some(change) => format!("Undo change {change} first"),
+            None => refusal.fix.clone(),
+        };
+        since.extend(refusal.causes.iter().cloned());
+        since.truncate(Refusal::MOST_CAUSES);
+        Refusal {
+            fix,
+            causes_in_all: refusal.causes_in_all + later,
+            causes: since,
+            ..refusal
+        }
     }
 
     fn check_by(&self, by: &By) -> Result<(), Refusal> {

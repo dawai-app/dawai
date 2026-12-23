@@ -1,5 +1,5 @@
 use crate::value::rounded;
-use crate::{Hold, Value};
+use crate::{Hold, Id, Kind, Step, Value};
 use std::collections::HashMap;
 
 /// Which nodes exist. The song is handed this, and knows nothing else about them.
@@ -7,6 +7,7 @@ use std::collections::HashMap;
 pub struct Nodes {
     all: Vec<NodeInfo>,
     place: HashMap<&'static str, usize>,
+    track: Option<TrackNodes>,
 }
 
 /// What the song needs to know about one node.
@@ -19,10 +20,62 @@ pub struct NodeInfo {
     /// Whether all it does is send sound on, so without a cable out it's no use. Removing its last
     /// cable out removes it too.
     pub only_sends_on: bool,
-    /// What a cable can go into, besides its settings.
+    /// Whether it runs once and not for each note, so it can't go in a node that holds nodes.
+    pub runs_once: bool,
+    /// Whether what it gives is sound, and not a control. Sound only leaves a node that holds nodes
+    /// through that node.
+    pub gives_sound: bool,
+    /// What a sound can go into, besides its settings. Not notes: they never come by cable. On a node that holds nodes, only a cable from
+    /// one of those: it's where they leave.
     pub inputs: Vec<&'static str>,
     pub settings: Vec<Setting>,
     pub lists: Vec<List>,
+}
+
+/// Which nodes every track has, by what a node record has in `is`.
+#[derive(Clone, Copy, Debug)]
+pub struct TrackNodes {
+    pub arrives: &'static str,
+    pub mute: &'static str,
+    pub level: &'static str,
+    pub leaves: &'static str,
+}
+
+impl TrackNodes {
+    /// In the order of [`Part::ALL`].
+    fn all(&self) -> [&'static str; 4] {
+        [self.arrives, self.mute, self.level, self.leaves]
+    }
+}
+
+/// The nodes every track has, in the order sound goes through them. Each is made with its track, and
+/// only removed with it. What's put on a track goes between `In` and `Mute`, and what has to come
+/// last between `Level` and `Out`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Part {
+    /// Where sound from other tracks arrives.
+    In,
+    Mute,
+    Level,
+    Out,
+}
+
+impl Part {
+    pub const ALL: [Part; 4] = [Part::In, Part::Mute, Part::Level, Part::Out];
+
+    /// Whether only a track's own can be this. A second level is fine, a second way in isn't.
+    pub(crate) fn only_a_tracks_own(self) -> bool {
+        matches!(self, Part::In | Part::Out)
+    }
+
+    pub(crate) fn name(self) -> &'static str {
+        match self {
+            Part::In => "In",
+            Part::Mute => "Mute",
+            Part::Level => "Level",
+            Part::Out => "Out",
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -32,6 +85,8 @@ pub struct Setting {
     pub holds: Hold,
     /// What it is until someone sets it. Nothing, for a sample that isn't chosen yet.
     pub start: Option<Value>,
+    /// Whether a sound can move it. A control can move any that has an `amount`.
+    pub fast: bool,
     /// What a cable's amount may be when it moves this. Nothing, if a cable can't.
     pub amount: Option<Hold>,
 }
@@ -63,11 +118,72 @@ impl Nodes {
                 .chain(in_lists)
                 .for_each(Setting::round);
         }
-        Nodes { all, place }
+        Nodes {
+            all,
+            place,
+            track: None,
+        }
+    }
+
+    /// Says which nodes every track has. Without this, tracks have none of their own. Panics if one
+    /// isn't in the list.
+    pub fn with_track(self, track: TrackNodes) -> Nodes {
+        for id in track.all() {
+            assert!(self.get(id).is_some(), "there's no node called {id}");
+        }
+        Nodes {
+            track: Some(track),
+            ..self
+        }
     }
 
     pub fn get(&self, id: &str) -> Option<&NodeInfo> {
         self.place.get(id).map(|n| &self.all[*n])
+    }
+
+    /// What makes a track's own nodes, and joins them up from first to last. They take these numbers
+    /// and the ones after: [`Nodes::numbers_for_a_track`] of them.
+    pub(crate) fn own_nodes(&self, track: Id, number: u64) -> Vec<Step> {
+        let mut steps = vec![];
+        let (mut numbers, mut last) = (number.., None);
+        for (part, info) in self.parts() {
+            let mut next = |kind| Id::new(kind, numbers.next().expect("they never run out"));
+            let node = next(Kind::Node);
+            let fields = [
+                ("in", track.into()),
+                ("is", info.id.into()),
+                ("own", true.into()),
+                ("name", part.name().into()),
+                ("on", true.into()),
+            ];
+            steps.push(Step::make(node, fields));
+            if let Some(last) = last.replace(node) {
+                let into = info.inputs.first().expect("sound goes through it");
+                let fields = [
+                    ("from", Value::Id(last)),
+                    ("to", node.into()),
+                    ("into", (*into).into()),
+                ];
+                steps.push(Step::make(next(Kind::Cable), fields));
+            }
+        }
+        steps
+    }
+
+    pub(crate) fn numbers_for_a_track(&self) -> u64 {
+        (self.parts().count() * 2).saturating_sub(1) as u64
+    }
+
+    /// The nodes every track has.
+    pub fn parts(&self) -> impl Iterator<Item = (Part, &NodeInfo)> {
+        let ids = self.track.iter().flat_map(TrackNodes::all);
+        Part::ALL.into_iter().zip(ids.filter_map(|id| self.get(id)))
+    }
+
+    /// Which part of a track this node can be.
+    pub fn part(&self, is: &str) -> Option<Part> {
+        let ids = self.track.as_ref()?.all();
+        ids.iter().position(|id| *id == is).map(|n| Part::ALL[n])
     }
 
     pub fn all(&self) -> &[NodeInfo] {
@@ -88,7 +204,10 @@ impl NodeInfo {
 impl Setting {
     /// Whether a curve or a player can set it.
     pub fn can_be_automated(&self) -> bool {
-        !matches!(self.holds, Hold::Names(_) | Hold::Text { .. })
+        !matches!(
+            self.holds,
+            Hold::Recording | Hold::Names(_) | Hold::Text { .. }
+        )
     }
 
     /// Values are rounded, so the ends of their range have to be too. A range from the 32-bit 0.1,

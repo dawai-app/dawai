@@ -1,22 +1,56 @@
 //! What makes a song valid, in one place. Edits, undo, opened files and the sounding copy all come
 //! through here. A change is checked by looking only at what it could have broken.
+//!
+//! - Here: every field is known and in range, what it names exists, and what depends on what.
+//! - [`apart`]: what can't be at the same place, such as two clips on a timeline.
+//! - [`boxes`]: what a cable or a curve can reach, and what gets out of a node that holds nodes.
+//! - [`loops`]: nothing feeds itself.
+//! - [`own`]: the nodes every track has.
 use crate::lookup::*;
 use crate::value::Field;
 use crate::words::{may_be, one_of};
-use crate::{Cause, Why};
-use crate::{Fact, Hold, Id, If, KINDS, Kind, LONGEST, Needed, Record, Records, Refusal, Value};
+use crate::{
+    Fact, FieldInfo, Hold, Id, If, KINDS, Kind, LONGEST, List, MODES, Needed, NodeInfo, Record,
+    Records, Refusal, Value, Why,
+};
 use std::collections::HashSet;
 use time::Ticks;
+
+/// The fields that decide whether something fits with the rest of the song.
+pub(crate) fn placed_by(kind: Kind) -> &'static [Field] {
+    const CABLE: &[Field] = &[
+        Field::own("from"),
+        Field::own("to"),
+        Field::own("tap"),
+        Field::own("into"),
+    ];
+    match kind {
+        Kind::Cable => CABLE,
+        kind => crate::places::placed_by(kind),
+    }
+}
+
+mod apart;
+mod boxes;
+mod loops;
+mod own;
 
 /// Checks what these facts touched, now that they've all been done.
 pub(crate) fn check(records: &Records, facts: &[Fact]) -> Result<(), Refusal> {
     if let [fact @ Fact::Set { id, field, .. }] = facts
         && !decides(*id, *field)
     {
-        touched(records, *id)?;
-        return starts(records, fact);
+        touched(records, facts, *id)?;
+        own::check(records, fact)?;
+        starts(records, fact)?;
+        apart::check(records, fact)?;
+        return match id.kind() {
+            Kind::Cable => loops::check(records, facts, &[*id]),
+            _ => Ok(()),
+        };
     }
     let mut ids = Vec::with_capacity(facts.len());
+    let mut depend = vec![];
     for fact in facts {
         let id = fact.id();
         ids.push(id);
@@ -27,32 +61,42 @@ pub(crate) fn check(records: &Records, facts: &[Fact]) -> Result<(), Refusal> {
             Fact::Made(..) => false,
         };
         if others_depend_on_it {
-            ids.extend(records.hanging_from(id));
+            depend.extend(records.hanging_from(id));
         }
     }
-    // In the order of the table, so what's wrong is found before what only depends on it.
-    ids.sort();
-    ids.dedup();
-    ids.into_iter().try_for_each(|id| touched(records, id))?;
-    // The newest first: with two at one time, that's the one that shouldn't have come.
-    facts
-        .iter()
-        .rev()
-        .try_for_each(|fact| starts(records, fact))
+    // What was changed comes first, in the order of the table, so what's wrong is found before what
+    // only depends on it.
+    let mut seen = HashSet::new();
+    for some in [&mut ids, &mut depend] {
+        some.sort();
+        some.retain(|id| seen.insert(*id));
+    }
+    ids.extend(depend);
+    ids.iter().try_for_each(|id| touched(records, facts, *id))?;
+    // The newest first: with two at one place, that's the one that shouldn't have come.
+    for fact in facts.iter().rev() {
+        own::check(records, fact)?;
+        starts(records, fact)?;
+        apart::check(records, fact)?;
+    }
+    ids.retain(|id| id.kind() == Kind::Cable);
+    loops::check(records, facts, &ids)
 }
 
 pub(crate) fn check_all(records: &Records) -> Result<(), Refusal> {
     for id in [Id::SONG, Id::MAIN] {
-        touched(records, id)?;
+        touched(records, &[], id)?;
     }
     for (id, _) in records.iter() {
-        touched(records, id)?;
-        no_other_at_its_time(records, id)?;
+        touched(records, &[], id)?;
+        own::has_all(records, id)?;
+        apart::has_its_place(records, id)?;
     }
     for info in KINDS {
         one_at_the_start(records, info.kind)?;
     }
-    Ok(())
+    let cables: Vec<Id> = records.of(Kind::Cable).map(|(id, _)| id).collect();
+    loops::check(records, &[], &cables)
 }
 
 fn decides(id: Id, field: Field) -> bool {
@@ -60,15 +104,15 @@ fn decides(id: Id, field: Field) -> bool {
     !field.setting && info.is_some_and(|f| f.decides)
 }
 
-fn touched(records: &Records, id: Id) -> Result<(), Refusal> {
+fn touched(records: &Records, facts: &[Fact], id: Id) -> Result<(), Refusal> {
     match records.get(id) {
         Some(record) => check_record(records, id, record),
-        None => check_gone(records, id),
+        None => check_gone(records, facts, id),
     }
 }
 
 /// Nothing may name what isn't there.
-fn check_gone(records: &Records, id: Id) -> Result<(), Refusal> {
+fn check_gone(records: &Records, facts: &[Fact], id: Id) -> Result<(), Refusal> {
     let always = match id {
         Id::SONG => Some("the song itself"),
         Id::MAIN => Some("the final mix"),
@@ -78,30 +122,31 @@ fn check_gone(records: &Records, id: Id) -> Result<(), Refusal> {
         let wrong = format!("{what} can't be removed");
         return Err(Refusal::new(wrong, "Change its fields instead").on(id));
     }
-    let causes: Vec<_> = records
-        .naming(id)
-        .map(|user| cause(records, user))
-        .collect();
-    if causes.is_empty() {
+    // Using a slice is using the sample.
+    let slices = facts.iter().filter_map(|fact| match fact {
+        Fact::Gone(slice, record) if record.owner() == Some(id) => Some(*slice),
+        _ => None,
+    });
+    let slices = slices.filter(|_| id.kind().info().kept_while_used);
+    let mut users: Vec<(Id, Vec<Field>)> = vec![];
+    for used in [id].into_iter().chain(slices) {
+        for user in records.naming(used) {
+            let fields = records.get(user).into_iter().flat_map(Record::fields);
+            let names = fields.filter(|(_, value)| **value == Value::Id(used));
+            users.push((user, names.map(|(field, _)| field).collect()));
+        }
+    }
+    users.sort();
+    users.dedup_by_key(|(user, _)| *user);
+    if users.is_empty() {
         return Ok(());
     }
-    let more = if causes.len() > 3 { " and others" } else { "" };
-    let users: Vec<_> = records.naming(id).take(3).map(|u| u.to_string()).collect();
-    let users = users.join(", ");
-    let wrong = format!("it can't go while it's used by {users}{more}");
+    let more = if users.len() > 3 { " and others" } else { "" };
+    let first: Vec<_> = users.iter().take(3).map(|u| u.0.to_string()).collect();
+    let wrong = format!("it can't go while it's used by {}{more}", first.join(", "));
     let fix = "Remove or change those too, in the same edit if you like";
     let refusal = Refusal::new(wrong, fix).on(id).why(Why::InUse);
-    Err(refusal.caused_by(causes))
-}
-
-/// Who and when is filled in by the song, which has the history.
-fn cause(records: &Records, id: Id) -> Cause {
-    Cause {
-        id: Some(id),
-        name: records.name(id).map(str::to_string),
-        change: None,
-        who: None,
-    }
+    Err(refusal.about(records, users))
 }
 
 fn check_record(records: &Records, id: Id, record: &Record) -> Result<(), Refusal> {
@@ -109,20 +154,92 @@ fn check_record(records: &Records, id: Id, record: &Record) -> Result<(), Refusa
         if let Hold::Settings | Hold::ListValues = info.holds {
             for (field, value) in record.fields().filter(|(field, _)| field.setting) {
                 let Some(setting) = setting(records, id.kind(), record, field.name) else {
-                    return Err(unknown_setting(records, id, record, &field.to_string()));
+                    let refusal = unknown_setting(records, id, record, &field.to_string());
+                    let behind = || depends_on(id, record, field, info, info.holds);
+                    return Err(refusal.or_hangs_on(behind));
                 };
-                check_value(records, id, record, field, setting.holds, value)?;
+                check_value(records, id, record, field, setting.holds, value).map_err(|r| {
+                    r.or_hangs_on(|| depends_on(id, record, field, info, setting.holds))
+                })?;
             }
             continue;
         }
         let field = Field::own(info.name);
         let value = record.at(field);
-        check_needed(records, id, record, field, info.needed, value.is_some())?;
-        if let Some(value) = value {
-            check_value(records, id, record, field, info.holds, value)?;
+        let there = value.is_some();
+        let mut checked = check_needed(records, id, record, field, info.needed, there);
+        if let (Ok(()), Some(value)) = (&checked, value) {
+            checked = check_value(records, id, record, field, info.holds, value);
         }
+        checked.map_err(|r| r.or_hangs_on(|| depends_on(id, record, field, info, info.holds)))?;
     }
-    Ok(())
+    match id.kind() {
+        Kind::Node => own::check_node(records, id, record),
+        Kind::Cable => boxes::check_cable(records, id, record),
+        Kind::Curve => boxes::check_curve(records, id, record),
+        Kind::Sample => check_loop_points(id, record),
+        _ => Ok(()),
+    }
+}
+
+/// This field, and those that decide what it may hold, here and in what they name. When something was fine
+/// once and isn't now, one of these has changed.
+fn depends_on(
+    id: Id,
+    record: &Record,
+    field: Field,
+    info: &FieldInfo,
+    hold: Hold,
+) -> Vec<(Id, Vec<Field>)> {
+    let mut own: Vec<&'static str> = match info.holds {
+        Hold::Settings => vec!["is"],
+        Hold::ListValues => vec!["in", "list"],
+        Hold::NamesHolder(_) => vec!["in", "is"],
+        _ => vec![],
+    };
+    own.extend(info.holds.depends_on().into_iter().flatten());
+    own.extend(hold.depends_on().into_iter().flatten());
+    match info.needed {
+        Needed::OnlyIf(If::Names(field, _)) => own.push(field),
+        Needed::OnlyIf(If::Moves { node, input }) => own.extend([node, input]),
+        Needed::Together { all, beside } => own.extend(all.iter().chain(&beside)),
+        Needed::Place(_) => own.extend(places(id.kind()).map(|p| p.1)),
+        Needed::Must | Needed::May => {}
+    }
+    let named: Vec<Id> = own
+        .iter()
+        .filter_map(|field| record.get(field)?.id())
+        .collect();
+    let own = own.into_iter().map(Field::own);
+    let mut all = vec![(id, [field].into_iter().chain(own).collect())];
+    for named in named {
+        let decides: &[&'static str] = match named.kind() {
+            Kind::Node => &["is", "in"],
+            Kind::Curve => &["node", "setting"],
+            Kind::Sample => &["frames"],
+            _ => continue,
+        };
+        all.push((named, decides.iter().map(|f| Field::own(f)).collect()));
+    }
+    all
+}
+
+/// Where a sample goes back to, and from where, to hold it for longer.
+fn check_loop_points(id: Id, record: &Record) -> Result<(), Refusal> {
+    let whole = |field| record.get(field).and_then(Value::whole);
+    let (Some(from), Some(to)) = (whole("loop_from"), whole("loop_to")) else {
+        return Ok(());
+    };
+    let frames = whole("frames").unwrap_or(0);
+    if from < to && to <= frames {
+        return Ok(());
+    }
+    let wrong = format!("it can't loop from {from} to {to}");
+    let fix = format!("It has to end after it starts, and by {frames}, where the sample ends");
+    let own = ["loop_from", "loop_to", "frames"].map(Field::own).to_vec();
+    Err(Refusal::new(wrong, fix)
+        .at(id, "loop_to")
+        .or_hangs_on(|| vec![(id, own)]))
 }
 
 fn check_needed(
@@ -278,19 +395,34 @@ fn check_value(
         (Hold::Switch, Value::Switch(_)) => true,
         (Hold::Names(kinds) | Hold::NamesHolder(kinds), Value::Id(named)) => {
             if !kinds.contains(&named.kind()) {
-                let wrong = format!("it can't be {named}, a {}", named.kind());
+                let wrong = format!("it can't be {named}, {}", named.kind().with_article());
                 return refuse(wrong, may_be(hold));
             }
             if records.get(*named).is_none() {
                 let fix = "Name one that's there, or make it in the same edit";
                 return refuse(format!("there's no {named}"), fix.into())
-                    .map_err(|refusal| refusal.why(Why::NotThere));
+                    .map_err(|r| r.why(Why::NotThere).about(records, vec![(*named, vec![])]));
             }
             return match hold {
                 Hold::NamesHolder(_) => check_holder(records, id, field, *named),
                 _ => Ok(()),
             };
         }
+        (Hold::Recording, Value::Id(named)) => {
+            let known = records.get(*named).is_some();
+            if !known && matches!(named.kind(), Kind::Sample | Kind::Entry) {
+                let fix = "Name a sample or a slice that's there";
+                return refuse(format!("there's no {named}"), fix.into())
+                    .map_err(|r| r.why(Why::NotThere).about(records, vec![(*named, vec![])]));
+            }
+            if named.kind() != Kind::Sample && !records.is_slice(*named) {
+                let what = named.kind().with_article();
+                return refuse(format!("it can't be {named}, {what}"), may_be(hold));
+            }
+            true
+        }
+        (Hold::Key, Value::Text(text)) => is_key(text),
+        (Hold::Own, Value::Switch(on)) => *on,
         (Hold::NodeId, Value::Text(text)) => {
             if records.nodes().get(text).is_none() {
                 let names = records.nodes().all().iter().map(|n| n.id);
@@ -311,6 +443,9 @@ fn check_value(
             let node = node_in(records, record, of);
             let names = || node.into_iter().flat_map(cable_inputs);
             if !names().any(|name| *name == **text) {
+                if node.is_some_and(|n| in_a_list(n, text)) {
+                    return refuse(format!("{value} is in a list"), ONLY_SET.into());
+                }
                 let wrong = format!("no cable can go into {value} there");
                 return refuse(wrong, one_of(names()));
             }
@@ -320,6 +455,9 @@ fn check_value(
             let node = node_in(records, record, of);
             let names = || node.into_iter().flat_map(automated);
             if !names().any(|name| *name == **text) {
+                if node.is_some_and(|n| in_a_list(n, text)) {
+                    return refuse(format!("{value} is in a list"), ONLY_SET.into());
+                }
                 let wrong = format!("there's no {value} there that can be automated");
                 return refuse(wrong, one_of(names()));
             }
@@ -333,14 +471,39 @@ fn check_value(
     refuse(format!("it can't be {value}"), may_be(hold))
 }
 
+const ONLY_SET: &str = "Values in a list can be set, but nothing can automate or move them";
+
+/// Whether this is a list of the node, or a value in one, such as `rows` or `rows.note`.
+fn in_a_list(node: &NodeInfo, name: &str) -> bool {
+    let (list, value) = name.split_once('.').unwrap_or((name, name));
+    let has = |l: &List, value| l.values.iter().any(|v| v.id == value);
+    let mut lists = node.lists.iter();
+    lists.any(|l| l.id == name || has(l, name) || (l.id == list && has(l, value)))
+}
+
+/// A note and a mode, such as `F minor` or `Bb dorian`.
+fn is_key(text: &str) -> bool {
+    let Some((note, mode)) = text.split_once(' ') else {
+        return false;
+    };
+    let note = note.strip_suffix(['#', 'b']).unwrap_or(note);
+    MODES.contains(&mode) && matches!(note.as_bytes(), [b'A'..=b'G'])
+}
+
 /// A node can only be in one that holds nodes, and never end up inside itself.
 fn check_holder(records: &Records, id: Id, field: Field, holder: Id) -> Result<(), Refusal> {
     if holder.kind() != Kind::Node {
         return Ok(());
     }
     let Some(info) = node(records, holder) else {
-        return touched(records, holder); // that one says what's wrong with it
+        return touched(records, &[], holder); // that one says what's wrong with it
     };
+    if let Some(own) = node(records, id).filter(|own| own.runs_once && info.holds_nodes) {
+        let is = own.id;
+        let wrong = format!("{is:?} runs once, and {holder} runs what's in it for each note");
+        let fix = "Put it on the track, or in the song";
+        return Err(Refusal::new(wrong, fix).at(id, field));
+    }
     if !info.holds_nodes {
         let wrong = format!("{holder} isn't a node that holds other nodes");
         let fix = "Put it in the song, a track, or a node that holds others";
@@ -375,7 +538,6 @@ fn starts(records: &Records, fact: &Fact) -> Result<(), Refusal> {
         Fact::Gone(_, record) => (true, record.get("at")),
     };
     if moved {
-        no_other_at_its_time(records, id)?;
         if was == Some(&START) {
             one_at_the_start(records, id.kind()).map_err(|refusal| refusal.on(id))?;
         }
@@ -385,27 +547,8 @@ fn starts(records: &Records, fact: &Fact) -> Result<(), Refusal> {
 
 const START: Value = Value::Time(Ticks(0));
 
-fn no_other_at_its_time(records: &Records, id: Id) -> Result<(), Refusal> {
-    let kind = id.kind();
-    let at = records.get(id).and_then(|r| r.get("at"));
-    let (true, Some(at)) = (kind.info().one_at_the_start, at) else {
-        return Ok(());
-    };
-    let mut others = records.of(kind).filter(|(other, _)| *other != id);
-    match others.find(|(_, record)| record.get("at") == Some(at)) {
-        Some((other, _)) => {
-            let wrong = format!("{other} is already the {kind} at {at}");
-            let fix = format!("Change {other}, or choose another time");
-            let refusal = Refusal::new(wrong, fix).at(id, "at").why(Why::InTheWay);
-            Err(refusal.caused_by(vec![cause(records, other)]))
-        }
-        None => Ok(()),
-    }
-}
-
 fn one_at_the_start(records: &Records, kind: Kind) -> Result<(), Refusal> {
-    let mut all = records.of(kind);
-    if !kind.info().one_at_the_start || all.any(|(_, r)| r.get("at") == Some(&START)) {
+    if !kind.info().one_at_the_start || records.places.at_the_start(kind).is_some() {
         return Ok(());
     }
     let wrong = format!("a song always has a {kind} at the start");

@@ -1,6 +1,6 @@
 //! What a field may hold when that depends on other records or on which nodes exist.
 use crate::kinds::SAMPLE_LISTS;
-use crate::{Hold, Id, If, Kind, List, NodeInfo, Record, Records, Setting, Value};
+use crate::{Hold, Id, If, Kind, List, NodeInfo, Part, Record, Records, Setting, Value};
 
 /// What a node record is, if that's a node that exists.
 pub(crate) fn node(records: &Records, id: Id) -> Option<&NodeInfo> {
@@ -112,4 +112,14 @@ pub(crate) fn places(kind: Kind) -> impl Iterator<Item = (u8, &'static str)> {
         crate::Needed::Place(number) => Some((number, f.name)),
         _ => None,
     })
+}
+
+/// Which part of a track this node could be.
+pub(crate) fn track_part(records: &Records, node: &Record) -> Option<Part> {
+    records.nodes().part(node.get("is")?.text()?)
+}
+
+/// Whether it's one of its track's own nodes.
+pub(crate) fn is_own(records: &Records, id: Id) -> bool {
+    id.kind() == Kind::Node && records.get(id).is_some_and(|r| r.get("own").is_some())
 }

@@ -22,7 +22,7 @@ macro_rules! kinds {
 kinds! {
     Song "song" "song" {
         must("name", NAME),
-        may("key", NAME),
+        may("key", Key),
         may("aim", Number { low: -60.0, high: 0.0 }),
     }
     Tempo "tempo" "b" (one_at_the_start) {
@@ -61,7 +61,7 @@ kinds! {
         together(&["loop_from", "loop_to"], None, "loop_to", COUNT),
     }
     Clip "clip" "c" {
-        must("in", Names(&[Kind::Track])),
+        must("in", Names(&[Kind::Track])).decides(),
         must("name", NAME),
         must("loop", LENGTH),
         must("from", TIME),
@@ -79,8 +79,9 @@ kinds! {
         must("vel", Whole { low: 1, high: 127 }),
     }
     Node "node" "n" {
-        must("in", NamesHolder(&[Kind::Song, Kind::Track, Kind::Node])),
+        must("in", NamesHolder(&[Kind::Song, Kind::Track, Kind::Node])).decides(),
         must("is", NodeId).decides(),
+        may("own", Own),
         must("name", NAME),
         must("on", Switch),
         may("x", PLACE),
@@ -88,7 +89,7 @@ kinds! {
         may("set", Settings),
     }
     Entry "entry" "i" {
-        must("in", Names(&[Kind::Node, Kind::Sample])),
+        must("in", Names(&[Kind::Node, Kind::Sample])).decides(),
         must("list", ListOf("in")),
         only_if(If::Names("in", Kind::Node), "order", Order),
         may("set", ListValues),
@@ -123,6 +124,17 @@ kinds! {
 
 /// Ten million quarter notes: two months at 120.
 pub const LONGEST: i64 = 10_000_000 * time::TICKS_PER_QUARTER;
+
+/// What a key can be, after its note.
+pub const MODES: [&str; 7] = [
+    "major",
+    "minor",
+    "dorian",
+    "phrygian",
+    "lydian",
+    "mixolydian",
+    "locrian",
+];
 
 const TIME: Hold = Time { from: 0 };
 const LENGTH: Hold = Time { from: 1 };
@@ -161,6 +173,7 @@ pub static SAMPLE_LISTS: LazyLock<Vec<List>> = LazyLock::new(|| {
                 field: "frames",
             },
             start: Some(Value::Whole(0)),
+            fast: false,
             amount: None,
         }],
     }]
@@ -222,6 +235,12 @@ pub enum Hold {
     Names(&'static [Kind]),
     /// The same, but a node has to be one that holds nodes, and nothing can end up inside itself.
     NamesHolder(&'static [Kind]),
+    /// A sample, or a slice of one. For a node's settings and lists.
+    Recording,
+    /// A note and a mode, such as `F minor`.
+    Key,
+    /// On, for the nodes a track always has. It's never off, only left out.
+    Own,
     /// One of the nodes that exist.
     NodeId,
     /// `set`: the settings of the node in `is`.
@@ -292,6 +311,12 @@ impl Hold {
 impl Kind {
     pub fn info(self) -> &'static KindInfo {
         &KINDS[self as usize]
+    }
+
+    /// `a clip`, `an entry`.
+    pub(crate) fn with_article(self) -> String {
+        let vowel = self.info().name.starts_with(['a', 'e', 'i', 'o', 'u']);
+        format!("{} {self}", if vowel { "an" } else { "a" })
     }
 }
 

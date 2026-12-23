@@ -3,6 +3,7 @@ use song::*;
 use time::Ticks;
 
 mod common;
+use common::{by, make, set};
 
 /// A song with a track (t3), a clip in it (c4), a note in that (x5) and a wobbler node (n6).
 fn song() -> Song {
@@ -17,37 +18,6 @@ fn song() -> Song {
     ];
     song.edit(steps, by("anna")).unwrap();
     song
-}
-
-fn by(who: &str) -> By {
-    By::new(&Who::new(who), 0, 1)
-}
-
-/// `16q` is a time in quarter notes, `4` a whole number, `4.0` a number, `t3` an id.
-fn value(text: &str) -> Value {
-    if let Some(quarters) = text.strip_suffix('q') {
-        return Ticks::from_quarters(quarters.parse().unwrap()).into();
-    }
-    let whole = text.parse().map(Value::Whole).ok();
-    let number = || text.parse().map(Value::Number).ok();
-    let id = || text.parse().map(Value::Id).ok();
-    match text {
-        "yes" => true.into(),
-        "no" => false.into(),
-        _ => whole.or_else(number).or_else(id).unwrap_or(text.into()),
-    }
-}
-
-fn make(id: Id, fields: &str) -> Step {
-    let fields = fields.split(' ').map(|field| {
-        let (name, text) = field.split_once('=').unwrap();
-        (name.to_string(), value(text))
-    });
-    Step::make(id, fields)
-}
-
-fn set(id: &str, field: &'static str, to: &str) -> Step {
-    Step::set(id.parse().unwrap(), field, value(to))
 }
 
 fn refusal(song: &mut Song, step: Step) -> String {
@@ -154,7 +124,7 @@ fn removing_a_track_takes_everything_and_undo_brings_it_back() {
         make(other, "name=Pads colour=1 order=2.0"),
         make(node, "in=t7 is=wobbler name=Pump on=yes"),
         make(cable, "from=t3 tap=raw to=n8 into=trigger"),
-        make(curve, "in=c4 node=n8 setting=depth"),
+        make(curve, "in=c4 node=n6 setting=depth"),
         make(point, "in=v10 at=0q value=50.0 then=line"),
     ];
     song.edit(steps, by("agent")).unwrap();
@@ -165,7 +135,7 @@ fn removing_a_track_takes_everything_and_undo_brings_it_back() {
         .edit(vec![Step::Remove(bass)], by("anna"))
         .unwrap()
         .unwrap();
-    // The other track and its node stay. The cable to it and the clip's curve for it don't.
+    // The other track and its node stay. The cable to it and the clip's curve don't.
     let left: Vec<_> = song
         .records()
         .iter()
@@ -298,6 +268,7 @@ fn undo_is_refused_when_someone_changed_the_same_field_since() {
     let cause = Cause {
         id: Some("n6".parse().unwrap()),
         name: Some("Wobble".into()),
+        field: Some("set.speed".into()),
         change: Some(theirs),
         who: Some(Who::new("agent")),
     };
@@ -665,6 +636,7 @@ fn an_undo_that_needs_something_gone_says_who_removed_it() {
     let cause = Cause {
         id: Some("t3".parse().unwrap()),
         name: Some("Bass".into()),
+        field: None,
         change: Some(track),
         who: Some(Who::new("bob")),
     };
