@@ -10,7 +10,7 @@ use time::Ticks;
 mod common;
 const LOUD: Out = Out::Aloud { db: 0.0, rises: Duration::ZERO };
 fn dice(s: &mut u64, n: u64) -> u64 { *s ^= *s << 13; *s ^= *s >> 7; *s ^= *s << 17; (*s >> 11) % n }
-fn ask(d: &Pretend, n: usize) -> Vec<[f32; 2]> { d.ask(n, 2).chunks(2).map(|x| [x[0], x[1]]).collect() }
+fn ask(d: &Pretend, n: usize) -> Vec<[f32; 2]> { let mut all = vec![]; while all.len() < n { let m = (n - all.len()).min(128); all.extend(d.ask(m, 2).chunks(2).map(|x| [x[0], x[1]])); } all }
 
 struct It { device: Pretend, open: OpenSong, id: u32, rate: u32 }
 fn it() -> It {
@@ -37,6 +37,12 @@ fn session(seed: u64, trace: bool) -> Result<(), String> {
     for turn in 0..70 {
         let what = dice(&mut s, 14);
         if trace { println!("{turn}: {what} may {may} playing {playing} rate {}", it.rate); }
+        if matches!(what, 0 | 1 | 3) && since < 1_000 {
+            ask(&it.device, 1_000);
+            if playing { clock += 1_000 * 48_000 / it.rate as i64; }
+            if playing || tail { refer.go_on(1_000, |_| {}).unwrap(); }
+            since += 1_000;
+        }
         match what {
             0 | 1 => {
                 let begins = !playing;
@@ -132,11 +138,15 @@ fn session(seed: u64, trace: bool) -> Result<(), String> {
 #[test]
 fn random_orders() {
     let n: u64 = std::env::var("N").ok().and_then(|n| n.parse().ok()).unwrap_or(150);
-    let mut bad = vec![];
-    for seed in 1..=n { if let Err(why) = session(seed, false) { bad.push((seed, why)); } }
+    let mut bad: Vec<(u64, String)> = std::thread::scope(|scope| {
+        let all: Vec<_> = (0..3u64).map(|k| scope.spawn(move || (1..=n).filter(|x| x % 3 == k)
+            .filter_map(|seed| session(seed, false).err().map(|why| (seed, why))).collect::<Vec<_>>())).collect();
+        all.into_iter().flat_map(|t| t.join().unwrap()).collect()
+    });
+    bad.sort();
     println!("{} of {n} went wrong", bad.len());
     for (seed, why) in bad.iter().take(8) { println!("  {seed}: {why}"); }
-    if let Some((seed, _)) = bad.first() { let _ = session(*seed, true); }
+    
 }
 
 /// Play and then Pause before the device has taken any of it.
