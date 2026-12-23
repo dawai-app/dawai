@@ -333,6 +333,23 @@ test("Song: zoom where the pointer is, scroll, and it's all still there after a 
   assert.deepEqual(faults, []);
 });
 
+test("the editor: the Grid button's name stays still when another clip is shown", async () => {
+  const { page, faults } = await open("view=Clips"), editor = page.locator(".editor"), clip = (name: string) => page.locator(".tile", { hasText: name });
+  // Every change of what the button says, also one that's gone again before it's drawn.
+  const said = await page.evaluateHandle(() => {
+    const all: string[] = [];
+    new MutationObserver((changes) => changes.forEach((c) => c.oldValue!.startsWith("Grid: ") && all.push(c.oldValue!))).observe(document.body, { subtree: true, characterData: true, characterDataOldValue: true });
+    return all;
+  });
+  for (const name of ["Toms", "Whole phrase", "Stabs", "Toms"]) {
+    await clip(name).press("Alt+Enter");
+    await editor.locator(".bar", { hasText: name }).waitFor();
+    await settled(page);
+    assert.deepEqual(await said.jsonValue(), [], name);
+  }
+  assert.deepEqual(faults, []);
+});
+
 const cut = (page: Page, to?: string) => page.evaluate((t) => (window as unknown as { cutSound: (t?: string) => void }).cutSound(t), to);
 
 test("the sound is lost partway: launched clips go dark, a drag stops counting, and the keyboard's place comes back", async () => {

@@ -16,9 +16,10 @@ export class Stretch {
   #bars: readonly BarStart[] | undefined;
   readonly #watching = new Set<() => void>();
 
-  /** `between`: every bar with any of itself in a stretch. */
-  constructor(between: (view: View) => readonly BarStart[], view?: View) {
+  /** `between`: every bar with any of itself in a stretch. `wide`: how many pixels it has, when that's known already. */
+  constructor(between: (view: View) => readonly BarStart[], view?: View, wide = 0) {
     this.#between = between;
+    this.#wide = wide;
     if (view) this.#view = view;
   }
 

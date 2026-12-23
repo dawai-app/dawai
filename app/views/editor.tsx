@@ -205,9 +205,10 @@ export function Editor({ song, now, track, clip, act, tab, onTab, box, onBox, ta
     return () => watch.disconnect();
   }, []);
   const shown = track && (clip ?? sounding(track, now.beat()) ?? track.clips.find((c) => c));
-  // The clip from end to end, and the song's bars round the playhead, 16 at a time.
-  const whole = useMemo(() => new Stretch((r) => evenBars(r, shown?.bar?.length, shown?.bar?.beat), [0, shown?.beats ?? 4]), [shown]);
-  const near = useMemo(() => new Stretch((r) => barsIn(song, r), page(song, now.beat(), 16)), [song.time]);
+  // The clip from end to end, and the song's bars round the playhead, 16 at a time. A new one is as wide as the last from
+  // the start, so what's worked out from its width, such as the name on the Grid button, doesn't change and change back.
+  const whole = useMemo(() => new Stretch((r) => evenBars(r, shown?.bar?.length, shown?.bar?.beat), [0, shown?.beats ?? 4], lane.current?.clientWidth), [shown]);
+  const near = useMemo(() => new Stretch((r) => barsIn(song, r), page(song, now.beat(), 16), lane.current?.clientWidth), [song.time]);
   useFrame(() => near.show(...page(song, now.beat(), 16)));
   useWide(lane, whole, near);
   const high = Math.min(most, Math.max(LEAST, tall.tall ?? USUAL)), part = (px: number) => (Math.min(most, px) - LEAST) / (most - LEAST);
