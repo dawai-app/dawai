@@ -12,7 +12,7 @@ For the tries in #391 and #394. Not part of dawai, and never merged. **A fresh w
 
 ## Before a try
 
-1. **Compile once, for all the tries.** Somebody with one of the Mac's places runs `tries/build` in a clean working copy. The fresh workers compile nothing and never get the source. Run it again when main has something new to try.
+1. **Compile once, for all the tries.** Somebody with one of the Mac's places runs `tries/build` in a clean working copy. The fresh workers compile nothing and never get the source. Run it again when main has something new to try. **If somebody has already built the same commit for Linux, copy theirs** and don't take a place: whoever has it runs `tries/build <their program> <the commit it was built from>`, which only sends it.
 2. **Rehearse** in a sandbox that isn't the fresh worker's: `start`, `dawai-tools tools`, one `look`, `keep-a-copy`. Look at what it pushed.
 3. **Start the fresh worker** on opus with the brief below, filled in. Its title and work item name are seen by it too, so they say nothing about the sound: "Try 1", `dawai/try/1`.
 
@@ -55,6 +55,14 @@ The same for every try. Fill in `<COMMIT>`, `<NAME>`, `<INSTRUCTIONS>` and `<WOR
 | 4: #394 | test | Build me a synth from scratch on an empty track, from basic parts only: two oscillators and some noise through a filter, with an envelope and an LFO on the cutoff, and a macro or two on top. | |
 
 Each try has a new worker. Try 3's first words are mine: #391 only says "a beat the agent wrote itself". Send "undo that" and "chop it finer" only after the worker has answered.
+
+## What changed between tries
+
+**Nobody changes the brief or the instructions between two tries without writing down here what changed and why.** That goes for `skills/dawai/SKILL.md` too, and for a new build of dawai. A try that fails is as useful as one that works, so its row stays.
+
+| Try | Day | dawai built from | Brief, `<COMMIT>` | SKILL.md at | What changed since the last try, and why |
+|---|---|---|---|---|---|
+| none yet | | | | | |
 
 ## Does the try count?
 
