@@ -247,6 +247,12 @@ test("the ruler and the position in a song that goes to 7/8 and back", async () 
   await reads("Shift+ArrowLeft", "16.7");
   await reads("PageDown", "9.1");
   await reads("Shift+ArrowLeft", "8.4");
+  // What the ruler says keeps up, also where a bar starts between two quarter notes.
+  for (const to of ["9.1", "9.2", "9.3", "9.4", "9.5", "9.6", "9.7", "10.1"]) {
+    await reads("Shift+ArrowRight", to);
+    await settled(page);
+    assert.equal((await page.getByRole("slider", { name: "Place in the song" }).getAttribute("aria-valuetext"))!.split(",")[0], `Bar ${to.split(".")[0]}`, to);
+  }
   await reads("End", "64.1");
 });
 
