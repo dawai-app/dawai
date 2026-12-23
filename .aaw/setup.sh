@@ -19,4 +19,5 @@ if ! command -v cargo >/dev/null 2>&1; then
   mkdir -p "$HOME/.local/bin"
   ln -sf "$HOME/.cargo/bin/"* "$HOME/.local/bin/"
 fi
+npm ci --prefix app --no-audit --no-fund --loglevel=error
 echo "Ready: $("$(command -v cargo || echo "$HOME/.local/bin/cargo")" --version)"

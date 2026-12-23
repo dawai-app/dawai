@@ -1,0 +1,48 @@
+// The screen check, checked: each planted fault is found, and a page without faults is let through.
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import { chromium, type Browser, type Page } from "playwright";
+import { problems } from "../check-screen.ts";
+
+let browser: Browser, page: Page;
+before(async () => {
+  browser = await chromium.launch();
+  page = await browser.newPage();
+});
+after(() => browser.close());
+
+const says = async (body: string, style = "") => {
+  await page.setContent(`<html lang="en"><title>Test</title><style>
+    body { background: #fff; color: #111; font: 14px sans-serif } button, li, [role] { min-width: 30px; min-height: 30px }
+    :focus-visible { outline: 2px solid #00f } ${style}</style><main><h1>Test</h1>${body}</main></html>`);
+  return (await problems(page)).join("\n");
+};
+const group = (kind: string, tab: number) => `<ul data-arrows="${kind}"><li data-item tabindex="${tab}">One <button tabindex="${tab}">Undo</button></li><li data-item tabindex="-1">Two <button tabindex="-1">Undo</button></li></ul>`;
+
+test("a page with nothing wrong passes, wherever focus was", async () => {
+  const fine = `<button>First</button><button id="mid" autofocus>Second</button>${group("list", 0)}`;
+  assert.equal(await says(fine), "");
+  await page.focus("#mid");
+  assert.deepEqual(await problems(page), []);
+});
+
+const planted: [string, RegExp, string, string?][] = [
+  ["a group Tab can't get into", /^Tab never reaches anything in: <ul/, group("list", -1)],
+  ["a row outside a list", /^Tab never reaches: <li/, `<ul><li data-item tabindex="-1">Alone</li></ul>`],
+  ["a button in a grid's item, where arrows don't go", /^Tab never reaches: <button tabindex="-1"/, group("grid", 0)],
+  ["something called a button that can't be focused", /^Tab never reaches: <div role="button"/, `<div role="button">Press</div>`],
+  ["something with a click that isn't a button", /^Only the mouse can press: <div onclick/, `<div onclick="1">Press</div>`],
+  ["something with a hand for a pointer", /^Only the mouse can press: <div style/, `<div style="cursor: pointer">Press</div>`],
+  ["no focus ring", /^Focus doesn't show on: <button/, `<button>Press</button>`, `:focus-visible { outline: none }`],
+  ["no focus ring on something outlined anyway", /^Focus doesn't show on: <button/, `<button>Press</button>`, `button, button:focus-visible { outline: 2px dashed #555 }`],
+  ["no focus ring inside something outlined", /^Focus doesn't show on: <button/, `<p style="outline: 2px solid #555"><button>Press</button></p>`, `:focus-visible { outline: none }`],
+  ["a tiny button with room round it", /^Too small to press, 10 × 10: <button/, `<p style="padding: 40px"><button aria-label="Tiny" style="width: 10px; height: 10px; min-width: 0; min-height: 0; padding: 0; border: 0"></button></p>`],
+  ["dark lettering over a gradient", /^Can't tell whether this is readable: <p/, `<p style="background: linear-gradient(#000, #111)">Some words to read</p>`],
+  ["faint lettering", /contrast.*: <p/, `<p style="color: #aaa">Some words to read</p>`],
+  ["small lettering", /^Lettering of 10 px: Some words/, `<p style="font-size: 10px">Some words to read</p>`],
+];
+for (const [what, expected, body, style] of planted) test(`finds ${what}`, async () => {
+  const said = await says(body, style);
+  assert.match(said, new RegExp(expected.source, "m"));
+  assert.equal(said.split("\n").length, 1, `only that: ${said}`);
+});
