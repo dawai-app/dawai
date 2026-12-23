@@ -140,11 +140,20 @@ fn it_never_goes_past_the_top() {
 
 #[test]
 fn it_is_the_average_of_its_curve() {
-    // Slow and loud, so it goes all over the curve. What comes out is the curve between the two samples before the last one,
-    // added up here in a thousand small steps.
+    // Rising evenly. What comes out is the curve between the two samples before the last one, added up here in a thousand
+    // small steps. The larger steps go all over the curve. The smallest go 0.03 in all, so they also start where a curve turns
+    // from one part to the next, and where the soft one bends most: that's where rounding could do harm.
     for how in ALL {
-        for each in [1e-5, 1e-3, 0.03, 0.7] {
-            let start = -2.6;
+        let ways = [
+            (-2.6, 1e-5),
+            (-1.89, 1e-5),
+            (-1.01, 1e-5),
+            (-0.01, 1e-5),
+            (-2.6, 1e-3),
+            (-2.6, 0.03),
+            (-2.6, 0.7),
+        ];
+        for (start, each) in ways {
             let sound = |i: usize| start + i as f64 * each;
             let many = (5.2 / each).min(3000.0) as usize;
             let out = through(how, (0..many).map(|i| sound(i) as f32));
@@ -186,7 +195,11 @@ fn silence_stays_silence_and_down_is_the_same_as_up() {
         assert!(through(how, (0..1000).map(|_| 0.0)).iter().all(|x| *x == 0.0));
         let up = through(how, (0..5000).map(|i| noise(i) * 4.0));
         let down = through(how, (0..5000).map(|i| noise(i) * -4.0));
-        assert!(up.iter().zip(&down).all(|(a, b)| *a == -*b), "{how:?}");
+        // Folding goes by the sine of whole turns, which rounds a little differently on either side of 0.
+        let most = if how == Fold { 1e-6 } else { 0.0 };
+        let apart = up.iter().zip(&down).map(|(a, b)| (a + b).abs());
+        let apart = apart.fold(0.0, f32::max);
+        assert!(apart <= most, "{how:?} is {apart} apart");
     }
 }
 
