@@ -9,7 +9,7 @@ use crate::ports;
 use link::Door;
 use mac::Out;
 
-const HOW: &str = "Start it with: dawai --data <folder> --agents-port <port> --window-port <port>. Port 0 means any free one. A web page may only connect as the window if its address is given with --window-page <address>. It plays 24 dB quieter than the song. --louder makes that 12 dB, and --full-level plays it at its own level. For tests there's also --stepped, --muted and --test-song <number>.";
+const HOW: &str = "Start it with: dawai --data <folder> --agents-port <port> --window-port <port>. Port 0 means any free one. It plays 24 dB quieter than the song. --louder makes that 12 dB, and --full-level plays it at its own level. A web page may only connect as the window if its address is given with --window-page <address>. For tests there's also --stepped, --muted and --test-song <number>.";
 const HOW_TO_RENDER: &str = "Write: dawai render --test-song <number> --to <file.wav>.";
 
 /// Nobody knows how loud the Mac is turned up when someone presses Play for the first time. So a forgotten word can make it
@@ -71,7 +71,8 @@ pub struct Render {
 
 pub fn read(words: impl IntoIterator<Item = OsString>) -> Result<Launch, String> {
     let (mut data, mut agents, mut window, mut song) = (None, None, None, None);
-    let (mut stepped, mut muted, mut louder, mut pages) = (false, false, None, vec![]);
+    let (mut stepped, mut muted, mut louder) = (false, false, None);
+    let mut pages = vec![];
     let mut words = words.into_iter();
     while let Some(word) = words.next() {
         let name = word.to_string_lossy().into_owned();
