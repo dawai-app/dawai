@@ -3,11 +3,17 @@
 
 use std::ffi::OsString;
 use std::path::PathBuf;
+use std::time::Duration;
 
 use crate::ports;
+use mac::Out;
 
-const HOW: &str = "Start it with: dawai --data <folder> --agents-port <port> --window-port <port>. Port 0 means any free one. For tests there's also --stepped, --muted and --test-song <number>.";
+const HOW: &str = "Start it with: dawai --data <folder> --agents-port <port> --window-port <port>. Port 0 means any free one. It plays 24 dB quieter than the song. --louder makes that 12 dB, and --full-level plays it at its own level. For tests there's also --stepped, --muted and --test-song <number>.";
 const HOW_TO_RENDER: &str = "Write: dawai render --test-song <number> --to <file.wav>.";
+
+/// Nobody knows how loud the Mac is turned up when someone presses Play for the first time. So a forgotten word can make it
+/// quiet, and never loud.
+const QUIET: f32 = -24.0;
 
 #[derive(Debug)]
 pub struct Launch {
@@ -21,8 +27,36 @@ pub struct Launch {
     /// The sound device gets nothing but silence, whoever presses Play. Everything else is as usual, and it takes the same
     /// requests on standard input.
     pub muted: bool,
+    /// How loud a person's Play is, in dB from the song's own level.
+    pub db: f32,
     /// Which of the built-in songs for tests to start with, and not a new song.
     pub test_song: Option<u32>,
+}
+
+impl Launch {
+    /// What the sound device is given. The first beat is whole, because it gets this loud during the silence before it.
+    pub fn out(&self) -> Out {
+        match self.muted {
+            true => Out::Muted,
+            false => Out::Aloud {
+                db: self.db,
+                rises: Duration::ZERO,
+            },
+        }
+    }
+
+    /// For whoever starts it to read, if it's quieter than the song.
+    pub fn quieter(&self) -> Option<String> {
+        let word = match self.db {
+            db if self.muted || db >= 0.0 => return None,
+            QUIET => "--louder",
+            _ => "--full-level",
+        };
+        Some(format!(
+            "The sound is {} dB quieter than the song, so the first Play isn't loud. To hear it louder, turn up the Mac, or start dawai with {word}.",
+            -self.db
+        ))
+    }
 }
 
 /// What to put in a file, and where. It opens no folder or port.
@@ -34,7 +68,7 @@ pub struct Render {
 
 pub fn read(words: impl IntoIterator<Item = OsString>) -> Result<Launch, String> {
     let (mut data, mut agents, mut window, mut song) = (None, None, None, None);
-    let (mut stepped, mut muted) = (false, false);
+    let (mut stepped, mut muted, mut louder) = (false, false, None);
     let mut words = words.into_iter();
     while let Some(word) = words.next() {
         let name = word.to_string_lossy().into_owned();
@@ -50,6 +84,17 @@ pub fn read(words: impl IntoIterator<Item = OsString>) -> Result<Launch, String>
             "--muted" if !muted => {
                 muted = true;
                 continue;
+            }
+            "--louder" if louder.is_none() => {
+                louder = Some(-12.0);
+                continue;
+            }
+            "--full-level" if louder.is_none() => {
+                louder = Some(0.0);
+                continue;
+            }
+            "--louder" | "--full-level" => {
+                return Err(format!("give it --louder or --full-level, and once. {HOW}"));
             }
             "--stepped" | "--muted" => return Err(format!("{name} is there twice. {HOW}")),
             _ => return Err(format!("it doesn't know \"{name}\". {HOW}")),
@@ -71,12 +116,17 @@ pub fn read(words: impl IntoIterator<Item = OsString>) -> Result<Launch, String>
         let why = "--stepped has no sound device, so there's nothing for --muted to keep silent";
         return Err(format!("{why}. {HOW}"));
     }
+    if louder.is_some() && (stepped || muted) {
+        let why = "nothing is heard with --stepped or --muted, so it can't be louder";
+        return Err(format!("{why}. {HOW}"));
+    }
     Ok(Launch {
         data,
         agents_port,
         window_port,
         stepped,
         muted,
+        db: louder.unwrap_or(QUIET),
         test_song: song.map(|value| number(value, HOW)).transpose()?,
     })
 }
@@ -168,6 +218,26 @@ mod tests {
     }
 
     #[test]
+    fn its_quiet_unless_its_asked_to_be_louder() {
+        let rest = "--data /a --agents-port 0 --window-port 0";
+        for (words, db, says) in [
+            (rest.to_string(), -24.0, Some("--louder")),
+            (format!("{rest} --louder"), -12.0, Some("--full-level")),
+            (format!("--full-level {rest}"), 0.0, None),
+        ] {
+            let launch = read(&words).expect("it's right");
+            let rises = Duration::ZERO;
+            assert_eq!(launch.out(), Out::Aloud { db, rises });
+            let quieter = launch.quieter();
+            assert_eq!(quieter.is_some(), says.is_some(), "{quieter:?}");
+            let said = quieter.unwrap_or_default();
+            assert!(said.ends_with(&says.map_or(String::new(), |word| format!("{word}."))));
+        }
+        let muted = read(&format!("{rest} --muted")).expect("it's right");
+        assert_eq!((muted.out(), muted.quieter()), (Out::Muted, None));
+    }
+
+    #[test]
     fn it_reads_what_to_render_and_where() {
         let read = |words: &str| read_render(words.split(' ').map(OsString::from));
         let render = read("--to /a/b.wav --test-song 3").expect("it's right");
@@ -236,6 +306,18 @@ mod tests {
             (
                 format!("--data /a {rest} --muted --muted"),
                 "--muted is there twice",
+            ),
+            (
+                format!("--data /a {rest} --louder --full-level"),
+                "--louder or --full-level, and once",
+            ),
+            (
+                format!("--data /a {rest} --louder --muted"),
+                "it can't be louder",
+            ),
+            (
+                format!("--data /a {rest} --stepped --full-level"),
+                "it can't be louder",
             ),
             (
                 format!("--data /a {rest} --muted --stepped"),

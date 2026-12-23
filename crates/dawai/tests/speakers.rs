@@ -260,6 +260,9 @@ fn how_it_goes_can_be_read_while_it_plays() {
     assert_eq!(health.overloads, None, "this device doesn't tell");
     assert!(health.longest_wait.is_some_and(|part| part > 0.0));
     assert_eq!(health.memory_reserved, Some(0));
+    assert_eq!(health.level, Some(Some(0.0)));
+    let loudest = health.loudest.unwrap();
+    assert!(loudest.is_finite() && loudest < 0.0, "{loudest} dB");
     assert!(matches!(
         health.device,
         Some(State::Playing(_) | State::Starting(_))
@@ -349,4 +352,50 @@ fn stopping_while_it_plays_fades_out_and_closes_the_device() {
     let last = &heard[heard.len() - 256..];
     assert!(last.iter().all(|x| *x == 0.0), "it was cut off");
     drop(other);
+}
+
+/// What dawai gives the device if it's started without a word about that.
+fn usual() -> Out {
+    let words = "--data /a --agents-port 0 --window-port 0".split(' ');
+    dawai::launch::read(words.map(Into::into)).unwrap().out()
+}
+
+/// Nobody knows how loud the Mac is turned up at the first Play.
+#[test]
+fn started_without_a_word_about_it_the_song_is_heard_24_db_quieter() {
+    let (device, mut open) = open(usual());
+    assert_eq!(open.how_are_you().level, Some(Some(-24.0)));
+    let song = rendered(&mut open);
+    open.play_aloud().unwrap();
+    let heard = ask(&device, 60_000);
+    assert!(!silent(&heard));
+    for (i, (heard, song)) in heard.iter().zip(&song).enumerate() {
+        for (heard, song) in heard.iter().zip(song) {
+            let off = heard - song * 0.063_096;
+            assert!(off.abs() < 0.000_01, "{heard} for {song} at {i}");
+        }
+    }
+}
+
+#[test]
+fn not_even_a_node_thats_60_db_too_loud_gets_over_that() {
+    let device = Pretend::with(1, RATE);
+    device.world().settles = true;
+    let mut speakers = Speakers::open(device.clone(), usual()).unwrap();
+    for _ in 0..2 {
+        assert!(silent(&ask(&device, 12_000)));
+    }
+    for _ in 0..3 {
+        // Two of them sound at once for a moment.
+        let ready = engine::Ready::new(common::song(common::TOO_LOUD), RATE).unwrap();
+        let start = engine::Start::at(Ticks(0));
+        let (player, _remote) = engine::Player::new(ready, start).unwrap();
+        speakers.play(player, RATE, true).unwrap();
+        let heard = ask(&device, 2_000);
+        let loudest = heard
+            .as_flattened()
+            .iter()
+            .fold(0f32, |most, x| most.max(x.abs()));
+        assert!((0.063..=0.063_096).contains(&loudest), "{loudest}");
+    }
 }

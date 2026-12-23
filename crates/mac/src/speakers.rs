@@ -92,6 +92,14 @@ impl Speakers {
         self.out == Out::Muted
     }
 
+    /// How loud it plays, in dB from the song's own level. Nothing if it's muted.
+    pub fn level(&self) -> Option<f32> {
+        match self.out {
+            Out::Aloud { db, .. } => Some(db),
+            Out::Muted => None,
+        }
+    }
+
     /// The song stands still. See [`Hands::rest`].
     pub fn rest(&self) {
         self.hands.rest();
