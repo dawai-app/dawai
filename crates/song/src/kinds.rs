@@ -174,6 +174,7 @@ pub static SAMPLE_LISTS: LazyLock<Vec<List>> = LazyLock::new(|| {
             },
             scale: Scale::Never,
             start: Some(Value::Whole(0)),
+            unit: "frames",
             fast: false,
             amount: None,
             written: Written::default(),

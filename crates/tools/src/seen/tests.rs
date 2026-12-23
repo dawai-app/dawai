@@ -174,6 +174,33 @@ fn an_undo_by_someone_else_is_news_too() {
     assert_eq!(told.unseen(filter, CUTOFF), None);
 }
 
+/// A node stays when the slice it plays goes, but its setting is emptied.
+#[test]
+fn whoever_removes_a_slice_is_told_what_plays_it() {
+    let mut told = told();
+    let made = &mut told.song.made;
+    let sample = [
+        ("name", "break".into()),
+        ("file", "a.wav".into()),
+        ("rate", 48_000i64.into()),
+        ("frames", 1_000i64.into()),
+        ("channels", 2i64.into()),
+    ];
+    let sample = made.make(Kind::Sample, sample);
+    let slice = [
+        ("in", sample.into()),
+        ("list", "slices".into()),
+        ("set.at", 500i64.into()),
+    ];
+    let slice = made.make(Kind::Entry, slice);
+    let sampler = made.node(told.song.bass, "sampler", "Hit");
+    told.seen.has_listed_all(told.song.made.song());
+    let plays = told.song.made.set(sampler, "set.recording", slice, "Robin");
+    let song = told.song.made.song();
+    let unseen = told.seen.unseen_in(song, &who("me"), slice);
+    assert_eq!(unseen.map(|change| change.number), Some(plays));
+}
+
 #[test]
 fn what_was_forgotten_counts_as_seen_only_once_its_shown() {
     let mut told = told();

@@ -14,6 +14,7 @@ fn nodes() -> Arc<Nodes> {
         },
         scale: Scale::Evenly,
         start: Some(0.0.into()),
+        unit: "db",
         fast: false,
         amount: None,
         written: Written::new(|x| format!("{x} dB")),
@@ -24,6 +25,7 @@ fn nodes() -> Arc<Nodes> {
         holds: Hold::Recording,
         scale: Scale::Never,
         start: None,
+        unit: "sample",
         ..level.clone()
     };
     let node = |id, settings| NodeInfo {

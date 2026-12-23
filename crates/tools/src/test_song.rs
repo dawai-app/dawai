@@ -27,6 +27,7 @@ fn setting(id: &'static str, holds: Hold, start: Value, unit: &'static str) -> S
         holds,
         scale,
         start: Some(start),
+        unit,
         fast: false,
         amount: number.then_some(moved),
         written: Written::new(move |x| format!("{x} {unit}").trim().into()).and_read(move |text| {

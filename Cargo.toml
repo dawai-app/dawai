@@ -34,3 +34,7 @@ opt-level = 3
 # unoptimised they take over a minute, optimised under 2 s.
 [profile.dev.package.measure]
 opt-level = 3
+
+# The fingerprint of a recording takes over ten times as long without this.
+[profile.dev.package.sha2]
+opt-level = 3

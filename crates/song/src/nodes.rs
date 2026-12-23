@@ -94,6 +94,9 @@ pub struct Setting {
     pub scale: Scale,
     /// What it is until someone sets it. Nothing, for a sample that isn't chosen yet.
     pub start: Option<Value>,
+    /// What its numbers are in, as one plain word. The song only compares it with another: a value goes from one node to another
+    /// only in the same unit.
+    pub unit: &'static str,
     /// Whether a sound can move it. A control can move any that has an `amount`.
     pub fast: bool,
     /// What a cable's amount may be when it moves this. Nothing, if a cable can't.

@@ -1,0 +1,417 @@
+//! Puts another node in a node's place, or another instrument on a track. The song keeps what still fits; here are the
+//! words around that, and what an agent could ask that the song would only refuse in its own.
+use super::add::{Role, all_that_are, fill, kind_of, role, settings, within};
+use super::remove::what_moved_it;
+use super::step::{Fields, maybe, needed, only, with_article};
+use super::{Making, from_draft};
+use crate::Refusal;
+use crate::about::{capital, few, info, kind_name, listed, track_of};
+use crate::look::values::Reading;
+use crate::names::Thing;
+use crate::places::plain;
+use song::{Id, Kind, NodeInfo, Record, Step, Swap, SwapInstrument, Value};
+use std::collections::BTreeSet;
+
+const SWAP: &str = "Use {\"swap\": \"bass/filter\", \"is\": \"stutter\"}";
+
+pub fn swap(draft: &mut Making, fields: &Fields) -> Result<String, Refusal> {
+    only(fields, "swap", &["swap", "is", "name", "set", "inside"])?;
+    let id = {
+        let reading = draft.reading();
+        let Thing { id, part } = reading.names.find(needed(fields, "swap", SWAP)?)?;
+        if part.is_some() || ![Kind::Node, Kind::Track].contains(&id.kind()) {
+            let name = super::values::name(&reading, Thing { id, part });
+            let wrong = format!("{name} isn't a node or a track, so it can't be swapped");
+            return Err(Refusal::new(wrong, SWAP));
+        }
+        id
+    };
+    match id.kind() {
+        Kind::Track => instrument(draft, fields, id),
+        _ => node(draft, fields, id),
+    }
+}
+
+/// `cutoff 400 Hz`: what can be lost, each with the step that takes it away.
+struct Kept {
+    id: Id,
+    /// A setting, or nothing if the whole thing goes.
+    field: Option<String>,
+    says: String,
+}
+
+/// Everything of a node that another in its place may have no room for.
+fn all_it_has(reading: &Reading, node: Id) -> Vec<Kept> {
+    let song = reading.song;
+    let Some(kind) = info(song, node) else {
+        return vec![];
+    };
+    let set = kind.settings.iter().filter_map(|setting| {
+        let field = format!("set.{}", setting.id);
+        song.value(node, &field)?;
+        Some(Kept {
+            id: node,
+            says: format!("{} {}", setting.id, reading.before(node, setting)),
+            field: Some(field),
+        })
+    });
+    let mut all: Vec<Kept> = set.collect();
+    let whole = |id, says| Kept {
+        id,
+        field: None,
+        says,
+    };
+    for id in song.naming_of(node, Kind::Curve) {
+        let setting = song.value(id, "setting");
+        let setting = setting.as_ref().and_then(Value::text).unwrap_or_default();
+        let clip = song.get(id).and_then(Record::owner);
+        let place = clip.map_or("the song".into(), |clip| reading.names.name(clip));
+        all.push(whole(id, format!("the curve of {setting} in {place}")));
+    }
+    for id in song.naming_of(node, Kind::Cable) {
+        let end = |field| song.value(id, field).and_then(|end| end.id());
+        let into = song.value(id, "into");
+        let into = into.as_ref().and_then(Value::text).unwrap_or_default();
+        let (Some(from), Some(to)) = (end("from"), end("to")) else {
+            continue;
+        };
+        let says = match to == node {
+            true if kind.setting(into).is_some() => {
+                format!("{}, which moved {into}", reading.names.name(from))
+            }
+            true => format!("the {into} from {}", reading.names.name(from)),
+            false => format!("where it went, {}", reading.names.setting(to, into)),
+        };
+        all.push(whole(id, says));
+    }
+    for id in song.naming_of(node, Kind::Player) {
+        all.push(whole(id, "a player that moved it".into()));
+    }
+    for id in song.naming_of(node, Kind::Entry) {
+        let list = song.value(id, "list");
+        let list = list.as_ref().and_then(Value::text).unwrap_or_default();
+        all.push(whole(id, format!("a line of its {list}")));
+        let set = song.get(id).into_iter().flat_map(Record::fields);
+        for (field, _) in set {
+            let field = field.to_string();
+            if let Some(name) = field.strip_prefix("set.") {
+                all.push(Kept {
+                    id,
+                    says: format!("{name} in its {list}"),
+                    field: Some(field),
+                });
+            }
+        }
+    }
+    all
+}
+
+/// What these steps took away of all that, and nothing put back.
+fn lost(all: Vec<Kept>, steps: &[Step], after: &Reading) -> Vec<String> {
+    let is_gone = |kept: &Kept| {
+        steps.iter().any(|step| match (step, &kept.field) {
+            (Step::Remove(id), None) => *id == kept.id,
+            (Step::Set { id, field, to }, Some(lost)) => {
+                *id == kept.id && field == lost && to.is_none()
+            }
+            _ => false,
+        })
+    };
+    let is_back = |kept: &Kept| match &kept.field {
+        Some(field) => after.song.value(kept.id, field).is_some(),
+        None => after.song.get(kept.id).is_some(),
+    };
+    let lost = all
+        .into_iter()
+        .filter(|kept| is_gone(kept) && !is_back(kept));
+    let mut says: Vec<String> = vec![];
+    for kept in lost {
+        // Lines of a list can lose the same.
+        if !says.contains(&kept.says) {
+            says.push(kept.says);
+        }
+    }
+    says
+}
+
+fn sort(role: Role) -> &'static str {
+    match role {
+        Role::Source => "a source",
+        Role::Effect => "an effect",
+        Role::Control => "a control",
+    }
+}
+
+/// `a Notes box`, `an envelope`
+fn a_kind(info: &NodeInfo) -> String {
+    match info.holds_nodes {
+        true => "a Notes box".into(),
+        false => with_article(&plain(&kind_name(info))),
+    }
+}
+
+/// Whether the new one may stand there. The song asks the same, but this says what to do instead.
+fn can_take_its_place(reading: &Reading, id: Id, new: &NodeInfo) -> Result<(), Refusal> {
+    let song = reading.song;
+    let name = reading.names.name(id);
+    let Some(old) = info(song, id) else {
+        return Ok(());
+    };
+    let owner = song.get(id).and_then(Record::owner);
+    let track = track_of(song, id).map(|track| plain(&reading.names.name(track)));
+    let track = track.unwrap_or_default();
+    let is_own = song.get(id).is_some_and(|node| node.get("own").is_some());
+    if is_own {
+        let wrong = "Every track has its own level, mute, in and out, so they can't be swapped";
+        let fix = format!("Set {track}.level or {track}.mute instead");
+        return Err(Refusal::new(wrong, fix));
+    }
+    if owner == Some(Id::SONG) {
+        let wrong = format!("{name} is a macro, and nothing else can take its place");
+        return Err(Refusal::new(wrong, "Connect the macro to something else"));
+    }
+    if old.only_sends_on {
+        let wrong = format!("{name} only sends sound to another track, so it can't be swapped");
+        let fix = "Disconnect that track, and connect another";
+        return Err(Refusal::new(wrong, fix));
+    }
+    if role(old) != role(new) {
+        let wrong = format!(
+            "{name} is {}, and {} is {}",
+            sort(role(old)),
+            a_kind(new),
+            sort(role(new))
+        );
+        let fix = format!(
+            "Use one of the same sort: {}",
+            all_that_are(song, role(old))
+        );
+        return Err(Refusal::new(wrong, fix));
+    }
+    if old.holds_nodes != new.holds_nodes {
+        let is = if old.holds_nodes { "is" } else { "isn't" };
+        let wrong = format!(
+            "{name} {is} a Notes box, so {} can't take its place",
+            a_kind(new)
+        );
+        let fix = format!(
+            "Swap the track's whole instrument: {{\"swap\": \"{track}\", \"is\": \"{}\"}}",
+            new.id
+        );
+        return Err(Refusal::new(wrong, fix));
+    }
+    let in_a_box = owner.is_some_and(|owner| owner.kind() == Kind::Node);
+    if in_a_box && new.runs_once {
+        let what = capital(&a_kind(new));
+        let wrong = format!("{what} works on the whole sound, so it can't go in a Notes box");
+        let fix = format!("Remove {name}, and add the new one to \"{track}\"");
+        return Err(Refusal::new(wrong, fix));
+    }
+    if !in_a_box && new.plays_notes && role(new) == Role::Control {
+        let what = capital(&a_kind(new));
+        let wrong = format!("{what} follows the notes of a Notes box, so it goes in one");
+        let fix = format!("Remove {name}, and add the new one to a Notes box");
+        return Err(Refusal::new(wrong, fix));
+    }
+    Ok(())
+}
+
+/// `Filter` or `Filter 2` for a filter. Once it's something else, that name would mislead. One that someone chose stays.
+fn is_named_by_dawai(name: &str, info: &NodeInfo) -> bool {
+    let name = plain(name);
+    let kind = plain(&kind_name(info));
+    name.strip_prefix(&kind).is_some_and(|rest| {
+        let number = rest.strip_prefix(' ').and_then(|n| n.parse::<u32>().ok());
+        rest.is_empty() || number.is_some()
+    })
+}
+
+fn node(draft: &mut Making, fields: &Fields, id: Id) -> Result<String, Refusal> {
+    if fields.get("inside").is_some_and(|inside| !inside.is_null()) {
+        let wrong = "\"inside\" is for swapping a track's whole instrument";
+        return Err(Refusal::new(
+            wrong,
+            "Swap each node in the box by its own name",
+        ));
+    }
+    let (swap, was, all) = {
+        let reading = draft.reading();
+        let names = &reading.names;
+        let track = track_of(reading.song, id);
+        let on = track.map_or("bass".into(), |track| names.name(track));
+        let kind = kind_of(reading.song, maybe(fields, "is")?, &on)?;
+        can_take_its_place(&reading, id, kind)?;
+        let name = maybe(fields, "name")?;
+        if let Some(name) = name {
+            names.can_call(Some(id), track, name)?;
+        }
+        let new_name = || {
+            let free = |track| names.free(track, &kind_name(kind));
+            let old = info(reading.song, id).filter(|old| old.id != kind.id)?;
+            let is_dawais = is_named_by_dawai(reading.song.name(id)?, old);
+            track.filter(|_| is_dawais).map(free)
+        };
+        let swap = Swap {
+            node: id,
+            is: kind.id.into(),
+            name: name.map(|name| name.trim().to_string()).or_else(new_name),
+            box_name: track.map_or(String::new(), |track| names.free(track, "Notes box")),
+            set: vec![],
+        };
+        (swap, names.name(id), all_it_has(&reading, id))
+    };
+    let before = draft.draft.steps().len();
+    let added = from_draft(draft, |draft| draft.swap(swap))?;
+    if let Some(set) = fields.get("set").filter(|set| !set.is_null()) {
+        settings(draft, id, set)?;
+    }
+    let steps = draft.draft.steps()[before..].to_vec();
+    let reading = draft.reading();
+    let names = &reading.names;
+    let is = info(reading.song, id).map_or("another node".into(), a_kind);
+    let mut says = format!("{was} is {is} now ({id})");
+    let now = names.name(id);
+    if now != was {
+        says.push_str(&format!(", called {now}"));
+    }
+    if let Some(around) = added.around {
+        says.push_str(&format!(", in a new Notes box, {}", names.with_id(around)));
+    }
+    let lost = lost(all, &steps, &reading);
+    if !lost.is_empty() {
+        says.push_str(&format!(". It couldn't keep {}", few(&lost)));
+    }
+    Ok(says)
+}
+
+/// A cable that moves a setting, with the names at both ends while they're still there.
+struct Moved {
+    cable: Id,
+    from: Id,
+    to: Id,
+    says: String,
+}
+
+/// Everything that moves a setting of one of these, or that one of these moves elsewhere.
+fn what_moves(reading: &Reading, nodes: &[(Id, String)]) -> Vec<Moved> {
+    let song = reading.song;
+    let cables = nodes
+        .iter()
+        .flat_map(|(node, _)| song.naming_of(*node, Kind::Cable));
+    let cables: BTreeSet<Id> = cables.collect();
+    let moved = cables.into_iter().filter_map(|cable| {
+        let record = song.get(cable)?;
+        let [from, to] = ["from", "to"].map(|end| record.get(end).and_then(Value::id));
+        let (from, to) = (from?, to?);
+        let setting = info(song, to)?.setting(record.get("into")?.text()?)?;
+        let names = &reading.names;
+        let (mover, moved) = (names.name(from), names.setting(to, setting.id));
+        Some(Moved {
+            cable,
+            from,
+            to,
+            says: format!("{mover} no longer moves {moved}"),
+        })
+    });
+    moved.collect()
+}
+
+fn instrument(draft: &mut Making, fields: &Fields, track: Id) -> Result<String, Refusal> {
+    let (swap, on, inside, before, moved, movers) = {
+        let reading = draft.reading();
+        let names = &reading.names;
+        let on = names.name(track);
+        if track == Id::MAIN {
+            let wrong = format!("{on} has no instrument: every other track ends there");
+            return Err(Refusal::new(wrong, "Swap that of another track"));
+        }
+        let kind = kind_of(reading.song, maybe(fields, "is")?, &on)?;
+        if role(kind) != Role::Source {
+            let wrong = format!(
+                "{} makes no sound by itself, so it can't be the instrument of {on}",
+                capital(&a_kind(kind))
+            );
+            let all = all_that_are(reading.song, Role::Source);
+            let fix = format!("Use one of these: {all}. Or swap one node: {SWAP}");
+            return Err(Refusal::new(wrong, fix));
+        }
+        let inside = within(fields, kind.holds_nodes)?;
+        if kind.holds_nodes && inside.is_empty() {
+            let wrong = "An empty Notes box makes no sound";
+            let fix = "Say what goes in it: \"inside\": [{\"is\": \"saw\"}, {\"is\": \"filter\"}]";
+            return Err(Refusal::new(wrong, fix));
+        }
+        let name = match maybe(fields, "name")? {
+            Some(name) => {
+                names.can_call(None, Some(track), name)?;
+                name.trim().to_string()
+            }
+            None => names.free(track, &kind_name(kind)),
+        };
+        let swap = SwapInstrument {
+            track,
+            is: kind.id.into(),
+            name,
+            box_name: names.free(track, "Notes box"),
+            set: vec![],
+        };
+        // What went can't be asked for its name afterwards.
+        let nodes = reading.song.of(Kind::Node).map(|(id, _)| id);
+        let nodes = nodes.filter(|id| track_of(reading.song, *id) == Some(track));
+        let nodes: Vec<(Id, String)> = nodes.map(|id| (id, names.name(id))).collect();
+        let moved = what_moves(&reading, &nodes);
+        // Curves and players, also those in clips, which stay.
+        let movers = [Kind::Curve, Kind::Player].map(|kind| {
+            let all = nodes.iter();
+            all.flat_map(|(node, _)| reading.song.naming_of(*node, kind))
+                .collect::<BTreeSet<Id>>()
+        });
+        (swap, on, inside, nodes, moved, movers)
+    };
+    let swapped = from_draft(draft, |draft| draft.swap_instrument(swap))?;
+    let node = swapped.added.node;
+    if let Some(set) = fields.get("set").filter(|set| !set.is_null()) {
+        settings(draft, node, set)?;
+    }
+    let inside = fill(draft, node, &inside)?;
+    let reading = draft.reading();
+    let mut says = format!(
+        "{on} has another instrument: {}",
+        reading.names.with_id(node)
+    );
+    if let Some(around) = swapped.added.around {
+        let around = reading.names.with_id(around);
+        says.push_str(&format!(", in a new Notes box, {around}"));
+    }
+    if !inside.is_empty() {
+        let inside: Vec<String> = inside.iter().map(|id| reading.short(*id)).collect();
+        says.push_str(&format!(", a Notes box with {} in it", few(&inside)));
+    }
+    let went = swapped.sources.iter().chain(&swapped.effects);
+    let went = went.chain(&swapped.controls).filter_map(|id| {
+        let mut all = before.iter();
+        all.find(|(one, _)| one == id).map(|(_, name)| name.clone())
+    });
+    let went: Vec<String> = went.collect();
+    says.push_str(&match went.is_empty() {
+        true => ". It had none before".into(),
+        false => format!(". Gone with the old one: {}", listed(&went)),
+    });
+    let song = reading.song;
+    let [curves, players] =
+        movers.map(|all| all.iter().filter(|id| song.get(**id).is_none()).count());
+    let with = what_moved_it(curves, players);
+    if !with.is_empty() {
+        says.push_str(&format!(", and with it {}", few(&with)));
+    }
+    // What lost its trigger is told at the end of every edit. If both ends went, there's nothing left to say it of.
+    let lost = moved.into_iter().filter(|one| {
+        let stays = |id: Id| song.get(id).is_some();
+        !stays(one.cable) && (stays(one.from) || stays(one.to))
+    });
+    let lost: Vec<String> = lost.map(|one| one.says).collect();
+    if !lost.is_empty() {
+        says.push_str(&format!(". {}", few(&lost)));
+    }
+    Ok(says)
+}
