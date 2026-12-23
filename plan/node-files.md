@@ -176,7 +176,7 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 | `runs: Once` | Only for a node that would be wasteful inside a Notes box, such as an echo. Leave it out otherwise |
 | `delays: 3.0 ms` | Only if its sound comes out late. Everything else is kept in time with it. It stays the same whatever the settings, and while the node is off |
 | `only_sends: true` | Only for a node that does nothing but send sound on, such as `feed`. A send left going nowhere is removed |
-| `settings` | Each has a unit, a range, a starting value and one plain line of help. `fast` after the range lets a sound move it |
+| `settings` | Each has an id, which never changes, in small letters, digits and _. Then a unit, a range, a starting value and one plain line of help. `fast` after the range lets a sound move it |
 | `list` | One setting that's a list, such as a sampler's recordings. Its values can be set, not moved |
 | `shows` | Numbers it sends to its panel, each with a unit, a range and one line of help. The range says what a full meter is: a number outside it is drawn at the end. They can be dropped, and never go in the song. 8 at most |
 | `test_with` | What to set so that the shared tests hear it work, such as `hold` for a stutter |
@@ -226,11 +226,11 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 - **Place.** `io.age.turn(cycle)` is how far through a cycle it is since the note began, or in the song outside a box. `io.song` is always the song. A cycle that may change length keeps a `Turning`, as the LFO does. **Never add up beats yourself:** that LFO was 109 ms out after an hour.
 - `io.random()` gives a number for each voice, and `io.random_for(v)` for one. They're the same every time for the same node, note and place, and one note never changes another's. Nothing else may be random.
 - `io.trigger` is empty when nothing is connected. The node decides what to do then.
-- `Line` is a stretch of past sound, for echoes. `ago` is the same whole number of samples for every voice. `between` has a distance for each voice, smooth between samples, for a chorus or a plucked string.
+- **Not in the kit yet:** `Line` and reading a recording smoothly, which come with the first nodes that need them (#70). `Line` will be a stretch of past sound, for echoes. `ago` is the same whole number of samples for every voice. `between` has a distance for each voice, smooth between samples, for a chorus or a plucked string.
 - `io.show` sends a number to the panel. Inside a Notes box, the panel gets the newest note's.
 
 **Not allowed**
-- Using anything outside the kit, including other nodes and `std`. The build stops and says so. If two nodes need the same maths, it goes in `crates/kit/src/sound/`, with the chief architect's yes.
+- Using anything outside the kit, including other nodes and `std`. The build stops and says so. So tests are written straight in the file, with no `mod tests`. If two nodes need the same maths, it goes in `crates/kit/src/sound/`, with the chief architect's yes.
 - Reserving memory, waiting, or reading files in `run`. Every test fails if it reserves any.
 - Knowing about tracks, clips, agents or the app.
 
@@ -240,8 +240,9 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 - each setting, choice, list value and input changes something, and so does everything that can be moved
 - levels stay sane, and the numbers it shows change
 - the same input gives the same output, and it's as late as it says
-- a note sounds the same whatever its voice played before, and whether it's alone or one of eight
-- one note never changes another
+- a note sounds, shows and ends the same whatever its voice played before, and whether it's alone or one of eight
+- one note never changes how another sounds, what it shows or when it ends
+- a `fast` setting is used at every sample
 - a control that moves by itself has a `depth`.
 
 **Add one or two tests for what makes this node itself,** using `Try`: `.set`, `.note`, `.sound`, `.wave`, `.trigger`, `.moves`, `.then` (a step at a beat), `.entry`, `.no_sample`, `.jump_to`, `.bpm`. The shared tests can't know which way round things go: a compressor with its attack and release swapped passed them all. Break the node once to see your tests fail.

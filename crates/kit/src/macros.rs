@@ -77,6 +77,23 @@ macro_rules! choices {
 ///     }
 /// }
 /// ```
+/// And at an id that isn't all small letters, digits and `_`:
+/// ```compile_fail
+/// # use kit::*;
+/// # pub struct State<const V: usize>;
+/// # impl<const V: usize> Node<V> for State<V> {
+/// #     type Settings<'a> = Settings<'a, V>;
+/// #     fn new(_: SampleRate) -> Self { State }
+/// #     fn run(&mut self, _: &Settings<V>, _: &mut Io<V>) {}
+/// # }
+/// node! {
+///     id: "echo", name: "Echo", about: "Repeats the sound.", takes: [sound], gives: Sound,
+///     settings: {
+///         time:  Ms(0.1..500.0) fast = 100.0, "How long until it repeats.";
+///         howMany: Count(1.0..8.0) = 3.0, "How many times it repeats.";
+///     }
+/// }
+/// ```
 #[macro_export]
 macro_rules! node {
     (
@@ -168,6 +185,9 @@ macro_rules! node {
             let shows: &'static [$crate::describe::Setting] = &[$($(
                 $crate::__setting!($show $show_unit($($show_range)*), ($($show_range)*).start, $show_help)
             ),*)?];
+            $(if !$crate::describe::good_id(stringify!($list)) {
+                panic!($crate::__bad_id!($list));
+            })?
             if shows.len() > $crate::engine::SHOWS {
                 panic!("a node can show 8 numbers at most");
             }

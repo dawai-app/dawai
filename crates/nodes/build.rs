@@ -62,7 +62,11 @@ fn check(file: &str, text: &str) {
                         &format!("a node can't use `{word}`, only what `use kit::*;` brings in"),
                     );
                 }
-                "crate" | "super" | "nodes" if after.starts_with("::") => {
+                "super" if after.starts_with("::") => wrong(
+                    &place,
+                    "a node can't use `super`. For tests, write `#[test]` straight in the file, with no `mod tests`",
+                ),
+                "crate" | "nodes" if after.starts_with("::") => {
                     wrong(
                         &place,
                         "a node can't use another node. Maths that two need goes in the kit",

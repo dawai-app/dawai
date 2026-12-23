@@ -111,9 +111,10 @@ fn differ(a: &Heard, b: &Heard) -> bool {
     far(&a.sound, &b.sound) || far(&a.right, &b.right) || far(&a.control, &b.control)
 }
 
-/// Whether they're the same to the last digit.
+/// Whether they're the same to the last digit, with what they show and when they end.
 fn same(a: &Heard, b: &Heard) -> bool {
-    a.sound == b.sound && a.right == b.right && a.control == b.control
+    let sound = a.sound == b.sound && a.right == b.right && a.control == b.control;
+    sound && a.all_shown == b.all_shown && a.finished == b.finished
 }
 
 fn its_description_is_right(def: &Def) {
@@ -243,6 +244,19 @@ fn what_can_be_moved_moves(def: &Def) {
             "{} does nothing when something moves it",
             s.id
         );
+        // A sound that moves it only in the first half of each block, or only in the second. The last sample is left
+        // alone, so a node that asks once for each block hears nothing of one or the other.
+        for half in [0..15, 16..31].iter().filter(|_| s.fast) {
+            let half = half.clone();
+            let within = move |t: f64| (t * 48_000.0).round() as i64 % BLOCK as i64;
+            let wobble = move |t| if half.contains(&within(t)) { 0.9 } else { 0.0 };
+            let moved = play(&base(def).moves(s.id, amount, wobble), 2.0);
+            assert!(
+                differ(&moved, &still),
+                "{id} is `fast`, but isn't used at every sample. Read it with `set.{id}.at(i)`",
+                id = s.id
+            );
+        }
     }
 }
 
@@ -313,11 +327,14 @@ fn a_reused_voice_is_like_a_new_one(def: &Def) {
         return;
     }
     for note in [base(def).note(57.0, 1.0), base(def).note(57.0, 4.0)] {
-        let (new, used) = (play(&note, 1.0), play(&note.reused(), 1.0));
-        assert!(
-            same(&new, &used),
-            "a note sounds different when its voice has played another. Forget that one in `clear`"
-        );
+        let new = play(&note, 1.0);
+        // Cut off in the middle, and after a whole test recording has played to its end.
+        for before in [0.5, 2.5] {
+            assert!(
+                same(&new, &play(&note.reused(before), 1.0)),
+                "a note sounds, shows or ends differently when its voice has played another. Forget that one in `clear`"
+            );
+        }
     }
 }
 
@@ -327,11 +344,12 @@ fn one_note_never_changes_another(def: &Def) {
     }
     let note = base(def).note(57.0, 4.0);
     let by_itself = play(&note.others_start(1e9), 2.0);
-    for when in [0.0, 0.7] {
+    // Together, partway through, and before it, so that the others also end first.
+    for when in [0.0, 0.7, -0.7] {
         let beside_others = play(&note.others_start(when), 2.0);
         assert!(
             same(&by_itself, &beside_others),
-            "one note changes another: each voice may only use its own numbers"
+            "one note changes how another sounds, what it shows or when it ends: each voice may only use its own numbers"
         );
     }
 }

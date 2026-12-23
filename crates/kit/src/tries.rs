@@ -39,7 +39,8 @@ pub struct Try {
     /// Which key, and for how many beats.
     note: Option<(f32, f64)>,
     others: Option<f64>,
-    reused: bool,
+    /// For how many beats its voice played another note first.
+    reused: Option<f64>,
     alone: bool,
     from: f64,
     bpm: f64,
@@ -105,7 +106,7 @@ impl Try {
             trigger: None,
             note: def.takes(Input::Notes).then_some((57.0, f64::MAX)),
             others: None,
-            reused: false,
+            reused: None,
             alone: false,
             from: 0.0,
             bpm: 120.0,
@@ -297,15 +298,16 @@ impl Try {
         }
     }
 
-    /// The voice has just played another note, with other settings, and was cleared.
-    pub fn reused(&self) -> Self {
+    /// The voice has just played another note for this many beats, with other settings, and was cleared.
+    pub fn reused(&self, beats: f64) -> Self {
         Try {
-            reused: true,
+            reused: Some(beats),
             ..self.clone()
         }
     }
 
-    /// Seven more notes start at this beat, each with its own settings, sound and key. Only the first is heard.
+    /// Seven more notes start this many beats after the one that's heard, or before it if that's below 0. Each has its
+    /// own settings, sound and key.
     pub fn others_start(&self, beat: f64) -> Self {
         Try {
             others: Some(beat),
@@ -338,7 +340,7 @@ impl Try {
 
     #[track_caller]
     fn play_on<const V: usize>(&self, runner: &mut dyn Runner<V>, beats: f64) -> Heard {
-        if self.reused {
+        if let Some(beats) = self.reused {
             let key = self.note.map_or(57.0, |note| note.0) + 19.0;
             let mut before = self.note(key, 0.4);
             for (place, s) in self
@@ -351,7 +353,7 @@ impl Try {
                 before.steps.push((place, self.from + 0.2, s.at_place(0.5)));
             }
             before.steps.sort_by(|a, b| a.1.total_cmp(&b.1));
-            Playing::new(&before).blocks(runner, 0.5);
+            Playing::new(&before).blocks(runner, beats);
             runner.clear_voices(Which::ALL);
         }
         Playing::new(self).blocks(runner, beats)

@@ -61,7 +61,10 @@ macro_rules! __setting {
         }
         $crate::__setting!(@ $id $unit, RANGE.start, RANGE.end, START, &[], $fast, $help)
     } };
-    (@ $id:ident $unit:ident, $lowest:expr, $highest:expr, $start:expr, $choices:expr, $fast:expr, $help:literal) => {
+    (@ $id:ident $unit:ident, $lowest:expr, $highest:expr, $start:expr, $choices:expr, $fast:expr, $help:literal) => { {
+        if !$crate::describe::good_id(stringify!($id)) {
+            panic!($crate::__bad_id!($id));
+        }
         $crate::describe::Setting {
             id: stringify!($id),
             unit: $crate::describe::Unit::$unit,
@@ -72,9 +75,18 @@ macro_rules! __setting {
             fast: $fast,
             help: $help,
         }
-    };
+    } };
     ($id:ident $($wrong:tt)*) => {
         compile_error!(concat!("`", stringify!($id), "`: only `fast` can come after a range, as in `Hz(20.0..20000.0) fast`"))
+    };
+}
+
+/// The ids of settings, lists and what's shown are saved or read by others, just as a node's is.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __bad_id {
+    ($id:ident) => {
+        concat!("`", stringify!($id), "` is an id, so it never changes once it's in main. It can only have small letters, digits and _, as in `turned_down`. If it's a word Rust keeps for itself, such as `type`, choose another, such as `kind`")
     };
 }
 

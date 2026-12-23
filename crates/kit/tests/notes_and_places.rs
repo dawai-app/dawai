@@ -73,7 +73,7 @@ fn a_note_in_a_box_has_its_own_age_and_never_jumps() {
     assert_eq!(
         Try::node("listener")
             .note(60.0, 1.0)
-            .reused()
+            .reused(0.5)
             .play(0.1)
             .shown[2],
         1.0

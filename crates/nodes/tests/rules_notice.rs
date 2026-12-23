@@ -143,7 +143,7 @@ faulty! {
     it_is_the_same_every_time: "moody" says "it wasn't the same twice";
     it_is_as_late_as_it_says: "late" says "1.00 ms late, and `delays` says 0 ms";
     a_reused_voice_is_like_a_new_one: "haunted" says "Forget that one in `clear`";
-    one_note_never_changes_another: "crowd" says "one note changes another";
+    one_note_never_changes_another: "crowd" says "one note changes how another sounds";
     one_voice_sounds_like_one_of_eight: "lonely" says "one voice by itself";
     a_control_that_moves_by_itself_has_a_depth: "restless" says "needs a `depth`";
 }
@@ -213,6 +213,68 @@ test_node!(lonely: {
 test_node!(restless: {
     id: "restless", name: "Restless", about: "Moves with no depth.", takes: [], gives: Control, settings: {}
 } |me, set, io| { io.control = io.song.turn(Wide::ONE); });
+
+// More ways to break some of the same rules.
+test_node!(ends_all: {
+    id: "ends_all", name: "Ends all", about: "One note's end ends every note.", takes: [notes], gives: Sound, settings: {}
+} |me, set, io| {
+    me.kept += 1.0;
+    if me.kept.above(300.0).any() { io.finished = Which::ALL; }
+});
+
+test_node!(over_already: {
+    id: "over_already", name: "Over", about: "Remembers that the last note ended.", takes: [notes], gives: Sound, settings: {}
+} |me, set, io| {
+    me.kept += 1.0;
+    me.line[0].left = me.kept.above(1480.0).pick(1.0, me.line[0].left); // just under a second
+    io.finished = me.line[0].left.above(0.0);
+});
+
+test_node!(first_meter: {
+    id: "first_meter", name: "Meter", about: "Always shows the first note.", takes: [notes], gives: Sound, settings: {},
+    shows: { key: Pitch(0.0..127.0), "Which note it is."; }
+} |me, set, io| { io.show(Shows::key, Wide::all(io.note.number.0[0])); });
+
+test_node!(not_fast: {
+    id: "not_fast", name: "Not fast", about: "Reads a fast setting once.", takes: [], gives: Sound,
+    settings: { push: Percent(0.0..100.0) fast = 0.0, "How far."; }
+} |me, set, io| { io.sound = [Stereo::both(set.push.end() / 100.0); BLOCK]; });
+
+test_node!(not_fast_either: {
+    id: "not_fast_either", name: "Not fast", about: "Reads a fast setting once, first.", takes: [], gives: Sound,
+    settings: { push: Percent(0.0..100.0) fast = 0.0, "How far."; }
+} |me, set, io| { io.sound = [Stereo::both(set.push.at(0) / 100.0); BLOCK]; });
+
+#[test]
+fn other_ways_to_break_a_rule_are_noticed_too() {
+    for (rule, id, words) in [
+        ("one_note_never_changes_another", "ends_all", "when it ends"),
+        (
+            "a_reused_voice_is_like_a_new_one",
+            "over_already",
+            "ends differently",
+        ),
+        (
+            "one_note_never_changes_another",
+            "first_meter",
+            "what it shows",
+        ),
+        (
+            "what_can_be_moved_moves",
+            "not_fast",
+            "push is `fast`, but isn't used at every sample",
+        ),
+        (
+            "what_can_be_moved_moves",
+            "not_fast_either",
+            "push is `fast`, but isn't used at every sample",
+        ),
+    ] {
+        let rule = RULES.iter().find(|known| known.0 == rule).unwrap().1;
+        let said = broken(rule, find(id).unwrap()).unwrap_or_default();
+        assert!(said.contains(words), "{id}: {said}");
+    }
+}
 
 // What `Try` itself stops, whichever rule is being tried.
 test_node!(hoarder: {

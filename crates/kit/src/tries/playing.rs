@@ -27,14 +27,15 @@ pub(super) struct Playing<'t> {
     of: &'t Try,
     /// Beats in a sample.
     each: f64,
-    /// The block in which the other seven notes start, if there are any.
-    others: Option<usize>,
+    /// The block in which the other seven notes start, if there are any. Below 0 when they start before the one that's
+    /// heard, which always starts at 0.
+    others: Option<i64>,
 }
 
 /// One block: where it is, and which voices start in it.
 struct Block<const V: usize> {
-    /// Its first sample.
-    first: usize,
+    /// Its first sample. Below 0 before the note that's heard.
+    first: i64,
     /// The song's beat there.
     song: f64,
     starts: Which<V>,
@@ -61,15 +62,24 @@ impl<'t> Playing<'t> {
         Playing {
             of,
             each,
-            others: of.others.map(|beat| (beat / each) as usize / BLOCK),
+            others: of
+                .others
+                .map(|beat| (beat / each / BLOCK as f64).floor() as i64),
         }
     }
 
-    /// `mine` for the voice that's heard, and `theirs` for the others. The one that's heard is the last, so it notices
-    /// when the others use something up, and when a node only looks at the first.
-    fn split<const V: usize>(&self, mine: f32, theirs: impl Fn(usize) -> f32) -> Wide<V> {
+    /// `mine` for the voice that's heard, and `theirs` for the others once they've started. The one that's heard is the
+    /// last, so it notices when the others use something up. Until they start, the others have the same as it has: if
+    /// they always differed, a node that looks only at the first voice would be no different once they're there.
+    fn split<const V: usize>(
+        &self,
+        sample: i64,
+        mine: f32,
+        theirs: impl Fn(usize) -> f32,
+    ) -> Wide<V> {
+        let starts = self.starts::<V>();
         Wide(from_fn(|v| {
-            if self.others.is_some() && v != V - 1 {
+            if v != V - 1 && self.others.is_some() && starts[v] * BLOCK as i64 <= sample {
                 theirs(v)
             } else {
                 mine
@@ -78,7 +88,7 @@ impl<'t> Playing<'t> {
     }
 
     /// The block in which each voice starts.
-    fn starts<const V: usize>(&self) -> [usize; V] {
+    fn starts<const V: usize>(&self) -> [i64; V] {
         from_fn(|v| self.others.filter(|_| v != V - 1).unwrap_or(0))
     }
 
@@ -102,8 +112,9 @@ impl<'t> Playing<'t> {
             all_shown: vec![],
             finished: None,
         };
-        for b in 0..(beats / self.each / BLOCK as f64).ceil() as usize {
-            let first = b * BLOCK;
+        let end = (beats / self.each / BLOCK as f64).ceil() as i64;
+        for b in self.others.unwrap_or(0).min(0)..end {
+            let first = b * BLOCK as i64;
             let starts = Which(self.starts().map(|start| start == b));
             let block = Block {
                 first,
@@ -120,7 +131,9 @@ impl<'t> Playing<'t> {
             let mut io = self.io(&block);
             io.trigger = trigger.as_ref();
             self.run(runner, &given, &list, &mut io, starts);
-            heard.add(first, &io, of.def.gives);
+            if b >= 0 {
+                heard.add(first as usize, &io, of.def.gives);
+            }
         }
         heard
     }
@@ -169,7 +182,7 @@ impl<'t> Playing<'t> {
     }
 
     /// One setting at one sample.
-    fn value<const V: usize>(&self, place: usize, set: f32, sample: usize) -> Wide<V> {
+    fn value<const V: usize>(&self, place: usize, set: f32, sample: i64) -> Wide<V> {
         let setting = &self.of.def.settings[place];
         let moves = self.of.moves.iter().filter(|m| m.0 == place);
         let by = moves
@@ -181,16 +194,7 @@ impl<'t> Playing<'t> {
         } else {
             setting.highest
         };
-        // The others have the same until they start. If they always differed, a node that looks only at the first voice
-        // would sound no different once they're there.
-        let started = self.starts::<V>().map(|start| start * BLOCK <= sample);
-        self.split(mine, |v| {
-            if started[v] {
-                setting.between(mine, far, 0.5)
-            } else {
-                mine
-            }
-        })
+        self.split(sample, mine, |_| setting.between(mine, far, 0.5))
     }
 
     fn settings<const V: usize>(
@@ -211,7 +215,7 @@ impl<'t> Playing<'t> {
         }
         let place = |(place, setting): (usize, &Setting)| {
             let (now, step) = (now[place], step[place]);
-            let to = self.value(place, now, block.first + BLOCK - 1);
+            let to = self.value(place, now, block.first + BLOCK as i64 - 1);
             // A new voice begins from the value at its own start, not from where the last block ended.
             let own = self.value(
                 place,
@@ -222,7 +226,7 @@ impl<'t> Playing<'t> {
             last[place] = to;
             let fast = setting.fast && self.of.moves.iter().any(|m| m.0 == place);
             let every =
-                fast.then(|| Box::new(from_fn(|i| self.value(place, now, block.first + i))));
+                fast.then(|| Box::new(from_fn(|i| self.value(place, now, block.first + i as i64))));
             Moved {
                 from,
                 to,
@@ -266,12 +270,11 @@ impl<'t> Playing<'t> {
         there.then(test_recording)
     }
 
-    /// The others are silent until they start, and then quieter.
+    /// The others are quieter, once they've started.
     fn sound<const V: usize>(&self, block: &Block<V>, wave: &Wave) -> Sound<V> {
-        let started = self.starts::<V>().map(|start| start * BLOCK <= block.first);
-        let loud = self.split(1.0, |v| if started[v] { 0.3 } else { 0.0 });
+        let loud = self.split(block.first, 1.0, |_| 0.3);
         from_fn(|i| {
-            let [left, right] = wave((block.first + i) as f64 / RATE);
+            let [left, right] = wave((block.first + i as i64) as f64 / RATE);
             Stereo {
                 left: loud * left,
                 right: loud * right,
@@ -292,23 +295,23 @@ impl<'t> Playing<'t> {
         io.age = io.song;
         io.jumped = block.first == 0 && !self.of.in_box();
         // By note, as the engine does, and not by which of the eight voices plays it.
-        let note = self.split::<V>(0.0, |v| v as f32 + 1.0).0;
-        io.seed(note.map(|note| mix(note as u32, (block.first / BLOCK) as u32)));
+        let note = self.split::<V>(block.first, 0.0, |v| v as f32 + 1.0).0;
+        io.seed(note.map(|note| mix(note as u32, (block.first / BLOCK as i64) as u32)));
         if let Some((key, long)) = self.of.note {
             let age = self
                 .starts::<V>()
-                .map(|start| (block.first as f64 - (start * BLOCK) as f64) * self.each);
+                .map(|start| (block.first - start * BLOCK as i64) as f64 * self.each);
             if self.of.in_box() {
                 io.age.beat = age;
             }
-            let number = self.split(key, |v| key + 7.0 - v as f32);
+            let number = self.split(block.first, key, |v| key + 7.0 - v as f32);
             io.started = block.starts;
             io.note = Note {
                 number,
                 pitch: Value::sliding(number, number),
-                velocity: self.split(0.8, |_| 0.4),
+                velocity: self.split(block.first, 0.8, |_| 0.4),
                 held: Which(age.map(|age| (0.0..long).contains(&age))),
-                luck: self.split(0.5, |v| v as f32 / 9.0),
+                luck: self.split(block.first, 0.5, |v| v as f32 / 9.0),
             };
         }
         io
