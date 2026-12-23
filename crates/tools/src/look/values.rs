@@ -1,0 +1,195 @@
+//! One setting as text: what it is now, what it is in the song if that's different, and what moves it.
+use super::Room;
+use crate::about::{few, info, shown_name, time_in};
+use crate::names::Names;
+use song::{Hold, Id, Kind, Record, Records, Setting, Value};
+use stage::Waiting;
+
+/// The song and everything around it, for one reply.
+pub struct Reading<'a> {
+    pub room: &'a Room<'a>,
+    pub song: &'a Records,
+    pub sound: &'a Records,
+    pub names: Names<'a>,
+    pub waiting: Vec<Waiting>,
+}
+
+impl<'a> Reading<'a> {
+    pub fn new(room: &'a Room<'a>) -> Reading<'a> {
+        let song = room.stage.song().records();
+        Reading {
+            room,
+            song,
+            sound: room.stage.sound(),
+            names: Names::new(song),
+            waiting: match room.while_playing {
+                true => room.stage.waiting(),
+                false => vec![],
+            },
+        }
+    }
+
+    /// Without its name: `400 Hz`, `off`, or `nothing` for a recording that isn't chosen.
+    pub fn value(&self, setting: Option<&Setting>, value: Option<&Value>) -> String {
+        let write = |x: f64| setting.map_or(x.to_string(), |s| s.written.write(x));
+        let Some(value) = value else {
+            return "nothing".into();
+        };
+        match value {
+            Value::Number(x) => write(*x),
+            Value::Whole(n) => write(*n as f64),
+            Value::Text(text) => match setting.map(|s| s.holds) {
+                Some(Hold::Text { .. }) => format!("\"{text}\""),
+                _ => text.to_string(),
+            },
+            Value::Id(id) => match self.slice(*id) {
+                Some(slice) => slice,
+                None => self.names.name(*id),
+            },
+            Value::Switch(_) | Value::Time(_) => value.to_string(),
+        }
+    }
+
+    /// `break/3`.
+    fn slice(&self, id: Id) -> Option<String> {
+        let sample = self.song.get(id).and_then(Record::owner)?;
+        let slices = crate::about::slices(self.song, sample);
+        let place = slices.iter().position(|slice| *slice == id)?;
+        Some(format!("{}/{}", self.names.name(sample), place + 1))
+    }
+
+    /// `-3 dB now, -9 dB from 33|1 (#415)`, or just the value if it's the same in both.
+    pub fn now(&self, id: Id, setting: &Setting) -> String {
+        let field = format!("set.{}", setting.id);
+        let read = |records: &Records| {
+            let value = records.value(id, &field);
+            self.value(Some(setting), value.as_ref())
+        };
+        let is = read(self.song);
+        // Something new isn't heard at all yet, and whoever lists it says so.
+        if !self.room.while_playing || self.sound.get(id).is_none() || read(self.sound) == is {
+            return is;
+        }
+        let change = self.room.stage.song().last_changed(id, &field);
+        let when = change.map_or(String::new(), |change| {
+            format!(" {} (#{})", self.from_when(change.number), change.number)
+        });
+        format!("{} now, {is}{when}", read(self.sound))
+    }
+
+    /// `from 33|1`, for a change that's waiting to land.
+    fn from_when(&self, number: u64) -> String {
+        let waiting = self.waiting.iter().find(|w| w.number == number);
+        let place = waiting.and_then(|waiting| waiting.lands);
+        place.map_or("once it lands".into(), |place| {
+            format!("from {}", self.names.bars.place(place.song))
+        })
+    }
+
+    /// Whether all of it is still waiting to land.
+    pub fn is_new(&self, id: Id) -> bool {
+        self.room.while_playing && self.sound.get(id).is_none()
+    }
+
+    /// `cutoff 1 kHz [Energy moves it, +12 st at full]`.
+    pub fn setting(&self, node: Id, setting: &Setting) -> String {
+        format!("{} {}", setting.id, self.state(node, setting))
+    }
+
+    /// The same without its name. Next to what moves it, the value is what it is before that.
+    pub fn state(&self, node: Id, setting: &Setting) -> String {
+        let mut by = self.movers(node, setting);
+        let automated = self.automated_in(node, setting.id);
+        if !automated.is_empty() {
+            by.push(format!("automated in {}", few(&automated)));
+        }
+        if by.is_empty() {
+            return self.now(node, setting);
+        }
+        format!("{} [{}]", self.before(node, setting), by.join("; "))
+    }
+
+    /// Its value in the song, before anything moves it.
+    pub fn before(&self, node: Id, setting: &Setting) -> String {
+        let value = self.song.value(node, &format!("set.{}", setting.id));
+        self.value(Some(setting), value.as_ref())
+    }
+
+    /// `Energy moves it, +12 st at full`, for each cable into a setting.
+    pub fn movers(&self, node: Id, setting: &Setting) -> Vec<String> {
+        let cables = self.moving(node, setting.id);
+        let movers = cables.map(|(_, cable)| {
+            let from = cable.get("from").and_then(Value::id);
+            let from = from.map_or("Something".into(), |from| self.names.name(from));
+            let amount = cable.get("amount").and_then(Value::number);
+            let amount = amount.map_or(String::new(), |x| {
+                format!(", {} at full", setting.amount_written.write(x))
+            });
+            format!("{from} moves it{amount}")
+        });
+        movers.collect()
+    }
+
+    /// `the song`, and the name of each clip that has a curve for it.
+    pub fn automated_in(&self, node: Id, setting: &str) -> Vec<String> {
+        let curves = self.curves(node, setting);
+        let clips = curves.map(|curve| self.song.get(curve).and_then(Record::owner));
+        let mut clips: Vec<Option<Id>> = clips.collect();
+        // What's in the song itself comes first.
+        clips.sort();
+        let names = clips.into_iter();
+        let names = names.map(|clip| clip.map_or("the song".into(), |clip| self.names.name(clip)));
+        names.collect()
+    }
+
+    /// The cables that go into this setting or input.
+    pub fn moving(&self, node: Id, into: &str) -> impl Iterator<Item = (Id, &'a Record)> {
+        let cables = self.song.naming_of(node, Kind::Cable);
+        let cables = cables.filter_map(|id| Some((id, self.song.get(id)?)));
+        cables.filter(move |(_, cable)| {
+            let names = |field| cable.get(field).and_then(Value::id);
+            names("to") == Some(node) && cable.get("into").and_then(Value::text) == Some(into)
+        })
+    }
+
+    /// The curves that move a setting, in the arrangement and in clips.
+    pub fn curves(&self, node: Id, setting: &str) -> impl Iterator<Item = Id> {
+        let curves = self.song.naming_of(node, Kind::Curve);
+        curves.filter(move |curve| {
+            let curve = self.song.get(*curve);
+            curve.and_then(|c| c.get("setting")?.text()) == Some(setting)
+        })
+    }
+
+    /// `Bass/Filter.cutoff +12 st`, for each setting something moves, and each trigger it's sent to.
+    pub fn moves(&self, from: Id) -> Vec<String> {
+        let cables = self.song.naming_of(from, Kind::Cable);
+        let moved = cables.filter_map(|id| {
+            let cable = self.song.get(id)?;
+            let to = cable.get("to")?.id()?;
+            let into = cable.get("into")?.text()?;
+            if cable.get("from")?.id()? != from {
+                return None;
+            }
+            let name = self.names.setting(to, into);
+            let setting = info(self.song, to)?.setting(into);
+            match setting.zip(cable.get("amount").and_then(Value::number)) {
+                Some((setting, x)) => Some(format!("{name} {}", setting.amount_written.write(x))),
+                None if into == "trigger" => Some(name),
+                None => None,
+            }
+        });
+        moved.collect()
+    }
+
+    /// Where a clip or a section starts: `17|1`.
+    pub fn starts(&self, id: Id) -> String {
+        let at = time_in(self.song, id, "at");
+        at.map_or(String::new(), |at| self.names.bars.place(at))
+    }
+
+    /// `Filter (n12)`: without its track, where that's already said.
+    pub fn short(&self, id: Id) -> String {
+        format!("{} ({id})", shown_name(self.song, id))
+    }
+}

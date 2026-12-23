@@ -3,8 +3,9 @@
 //! any of them.
 use crate::Render;
 use engine::{Player, Ready, Remote, Start, Why};
-use song::{By, Id, Kind, Song, Step, Value};
+use song::{By, Id, Kind, Song, Step, Value, Who};
 use stage::{Ask, Asked, Cancelled, Landed, Refused, Stage};
+use std::collections::HashMap;
 use time::{BarBeat, Ticks, TimeMap};
 use translator::{Playing, Recordings, Translator, song_id};
 
@@ -33,6 +34,8 @@ pub struct OpenSong {
     /// How many samples the stage's clock has gone on. It stands still while paused.
     played: i64,
     heard: Option<Heard>,
+    /// What each agent has seen of the song.
+    pub(crate) seen: HashMap<Who, tools::Seen>,
 }
 
 /// What's playing, or still ringing after a pause, and what of the song it was made from.
@@ -89,6 +92,7 @@ impl OpenSong {
             moves,
             played: 0,
             heard: None,
+            seen: HashMap::new(),
         }
     }
 

@@ -10,20 +10,33 @@
 //!
 //! **To add a tool:** its words and fields in tools.json, a function that takes a [`Call`], and a line in `TOOLS`.
 
+mod about;
 mod agents;
 mod door;
+#[cfg_attr(
+    not(test),
+    expect(dead_code, reason = "`edit` and `undo` are the ones that use it")
+)]
+mod heard;
 mod key;
 mod look;
 mod mcp;
+mod names;
+mod places;
 mod random;
 mod refusal;
+mod seen;
+#[cfg(test)]
+mod test_song;
 mod words;
 
 pub use agents::{Agents, Someone};
 pub use door::{Door, open};
 pub use key::Key;
+pub use look::look;
 pub use random::random;
 pub use refusal::Refusal;
+pub use seen::{Seen, Shown};
 
 use serde_json::{Map, Value};
 use song::Who;
@@ -38,6 +51,10 @@ pub trait Dawai {
     fn people(&self) -> Vec<Someone>;
     /// An agent works on the song from now on. It's called again when its name has changed.
     fn joins(&mut self, who: &Who, name: &str);
+    /// Hands over what an agent has seen of this song. `None` if it never looked at it before.
+    fn take_seen(&mut self, who: &Who) -> Option<Seen>;
+    /// And back, once a tool is done with it.
+    fn keep_seen(&mut self, who: &Who, seen: Seen);
 }
 
 /// Where the song is. While it plays that comes from what plays it, and not from the stage.
@@ -58,6 +75,18 @@ pub struct Call<'a> {
     /// Every agent that called in the last ten minutes, by name.
     pub here: &'a [String],
     pub dawai: &'a mut dyn Dawai,
+}
+
+impl Call<'_> {
+    /// What a person or an agent is called.
+    pub fn name_of(&self, who: &Who) -> String {
+        if who == self.by {
+            return format!("{} (you)", self.name);
+        }
+        let people = self.dawai.people();
+        let known = people.into_iter().find(|one| one.who == *who);
+        known.map_or("someone who isn't known here".into(), |one| one.name)
+    }
 }
 
 /// What a tool does. An `Ok` is what the agent reads, under 8,000 characters.

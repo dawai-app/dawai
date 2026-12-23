@@ -265,7 +265,7 @@ impl Clock {
 }
 
 /// The tempos and signatures of a song. A song always has one of each at its start.
-pub(crate) fn time_map(records: &Records) -> TimeMap {
+pub fn time_map(records: &Records) -> TimeMap {
     let at = |id: Id| records.value(id, "at").and_then(|v| v.time());
     let whole = |id: Id, field| {
         let value = records.value(id, field).and_then(|v| v.whole());

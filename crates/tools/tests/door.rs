@@ -8,7 +8,7 @@ use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use time::Ticks;
-use tools::{Agents, Dawai, Door, Job, Key, Playback, Someone};
+use tools::{Agents, Dawai, Door, Job, Key, Playback, Seen, Someone};
 
 struct Stand(Stage);
 
@@ -29,6 +29,12 @@ impl Dawai for Stand {
     }
 
     fn joins(&mut self, _: &Who, _: &str) {}
+
+    fn take_seen(&mut self, _: &Who) -> Option<Seen> {
+        None
+    }
+
+    fn keep_seen(&mut self, _: &Who, _: Seen) {}
 }
 
 struct There {

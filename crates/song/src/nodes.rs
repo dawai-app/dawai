@@ -1,4 +1,5 @@
 use crate::value::rounded;
+use crate::words::may_be;
 use crate::{Hold, Id, Kind, Step, Value};
 use std::collections::HashMap;
 use std::fmt;
@@ -99,17 +100,37 @@ pub struct Setting {
     pub amount_written: Written,
 }
 
-/// How a number is put in words. It's handed over, because the song doesn't know the units.
+/// How a number is put in words, and read back from them. It's handed over, because the song doesn't know
+/// the units.
 #[derive(Clone)]
-pub struct Written(Arc<dyn Fn(f64) -> String + Send + Sync>);
+pub struct Written {
+    write: Arc<dyn Fn(f64) -> String + Send + Sync>,
+    read: Arc<dyn Fn(&str) -> Option<f64> + Send + Sync>,
+}
 
 impl Written {
+    /// Only a plain number can be read, until [`Written::and_read`] says more.
     pub fn new(write: impl Fn(f64) -> String + Send + Sync + 'static) -> Written {
-        Written(Arc::new(write))
+        Written {
+            write: Arc::new(write),
+            read: Arc::new(|text| text.trim().parse().ok().filter(|x: &f64| x.is_finite())),
+        }
+    }
+
+    /// Everything `write` gives has to read back as the same number. `None` for what can't be read.
+    pub fn and_read(self, read: impl Fn(&str) -> Option<f64> + Send + Sync + 'static) -> Written {
+        Written {
+            read: Arc::new(read),
+            ..self
+        }
     }
 
     pub fn write(&self, x: f64) -> String {
-        (self.0)(x)
+        (self.write)(x)
+    }
+
+    pub fn read(&self, text: &str) -> Option<f64> {
+        (self.read)(text)
     }
 }
 
@@ -270,6 +291,21 @@ impl Setting {
         )
     }
 
+    /// A value from its words, such as `1.2 kHz`, `off` or `Sine`, and otherwise what it can be. It's as the song
+    /// keeps it, so what's written reads back as the same value. Capitals don't matter.
+    ///
+    /// Not for a setting that names something in the song, such as a recording: only whoever knows the names can
+    /// read those.
+    pub fn read(&self, text: &str) -> Result<Value, String> {
+        read(self.holds, &self.written, text)
+    }
+
+    /// The same for how far a cable moves it, such as `+7 st` or `x2`.
+    pub fn read_amount(&self, text: &str) -> Result<Value, String> {
+        let holds = self.amount.ok_or("Nothing can move it by a cable")?;
+        read(holds, &self.amount_written, text)
+    }
+
     /// Values are rounded, so the ends of their range have to be too. A range from the 32-bit 0.1,
     /// which is a little above 0.1, would refuse 0.1.
     fn round(&mut self) {
@@ -282,6 +318,43 @@ impl Setting {
             *x = rounded(*x);
         }
     }
+}
+
+fn read(holds: Hold, written: &Written, text: &str) -> Result<Value, String> {
+    let chosen = |all: &[&str]| {
+        let text = text.replace('\u{a0}', " ").trim().to_lowercase();
+        all.iter().position(|one| one.to_lowercase() == text)
+    };
+    let (value, low, high) = match holds {
+        Hold::Number { low, high } => {
+            let x = written.read(text).map(rounded);
+            let x = x.filter(|x| (low..=high).contains(x));
+            (x.map(Value::Number), low, high)
+        }
+        Hold::Whole { low, high } => {
+            let (low, high) = (low as f64, high as f64);
+            let x = written.read(text);
+            let x = x.filter(|x| (low..=high).contains(x) && x.fract() == 0.0);
+            (x.map(|x| Value::Whole(x as i64)), low, high)
+        }
+        Hold::Switch => {
+            let on = chosen(&["off", "on"]).map(|n| Value::Switch(n == 1));
+            return on.ok_or_else(|| may_be(holds));
+        }
+        Hold::Choice(all) => {
+            let one = chosen(all).map(|n| Value::from(all[n]));
+            return one.ok_or_else(|| may_be(holds));
+        }
+        // Whether the text is short enough is for the rules to say.
+        Hold::Text { .. } => return Ok(text.into()),
+        _ => return Err(may_be(holds)),
+    };
+    value.ok_or_else(|| {
+        let whole = matches!(holds, Hold::Whole { .. });
+        let whole = if whole { " in whole numbers" } else { "" };
+        let [low, high] = [low, high].map(|end| written.write(end));
+        format!("It can be from {low} to {high}{whole}")
+    })
 }
 
 fn each_once(of: &str, names: impl Iterator<Item = &'static str>) {
