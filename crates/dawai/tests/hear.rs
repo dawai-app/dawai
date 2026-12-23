@@ -394,3 +394,23 @@ fn clashes_are_placed_by_a_tempo_that_still_waits_to_land() {
     assert!(clash.contains(" at 1|3 to "), "{said}");
     assert!(clash.contains(", 2|3 to "), "{said}");
 }
+
+#[test]
+fn notes_that_begin_with_the_kick_are_counted_on_each_track() {
+    let mut desk = Desk::with_one_clash();
+    let without = desk.hears(json!({"bars": "1-2"}));
+    assert!(!without.contains("on a kick"), "{without}");
+
+    // The bass is now the kick. The tune's note begins with its third in each bar.
+    let records = desk.song.stage().song().records();
+    let mut tracks = records.of(Kind::Track).map(|(id, _)| id);
+    let bass = tracks.find(|id| records.name(*id) == Some("Bass")).unwrap();
+    drop(tracks);
+    desk.does(vec![Step::set(bass, "name", "Kick")]);
+    let said = desk.hears(json!({"bars": "1-2"}));
+    assert!(line(&said, "Tune").ends_with(", 2 on a kick"), "{said}");
+    assert!(!line(&said, "Kick").contains("on a kick"), "{said}");
+    // It's counted against the kick also when that one isn't listened to.
+    let alone = desk.hears(json!({"bars": "1-2", "what": ["tune"]}));
+    assert!(line(&alone, "Tune").ends_with(", 2 on a kick"), "{alone}");
+}

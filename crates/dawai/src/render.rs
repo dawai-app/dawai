@@ -64,6 +64,8 @@ pub struct Rendering {
     song: Records,
     engine: engine::Render,
     notes: Vec<Vec<Note>>,
+    /// Those of every track, if it's bars.
+    everyone: Vec<(Id, Vec<Note>)>,
     ends: Ends,
     done: usize,
     off: Vec<Off>,
@@ -145,6 +147,17 @@ impl Render {
             .iter()
             .map(|(track, _)| ready.notes(*track, from, to));
         let notes = notes.collect();
+        let everyone = match self.what {
+            What::Bars { from, to, .. } => {
+                let tracks = self.song.of(Kind::Track).map(|(id, _)| id);
+                let each = tracks.filter_map(|id| {
+                    let (track, _) = place(&self.song, id).ok()?;
+                    Some((id, ready.notes(track, from, to)))
+                });
+                each.collect()
+            }
+            What::Song | What::Note { .. } => vec![],
+        };
         let places: Vec<_> = tracks.iter().map(|(_, out)| node_id(*out)).collect();
         let mut engine = engine::Render::new(ready, Start::at(begins), &places, &shut)?;
         engine.skip((sample(from) - sample(begins)) as usize);
@@ -152,6 +165,7 @@ impl Render {
             song: self.song,
             engine,
             notes,
+            everyone,
             ends,
             done: 0,
             off: vec![],
@@ -212,6 +226,11 @@ impl Rendering {
     /// The notes that each of those tracks plays in there. One that's held from before begins right at the start.
     pub fn notes(&self) -> &[Vec<Note>] {
         &self.notes
+    }
+
+    /// The same for every track there is, asked for or not. Only for bars.
+    pub fn everyones_notes(&self) -> &[(Id, Vec<Note>)] {
+        &self.everyone
     }
 
     /// The song as it's played here.

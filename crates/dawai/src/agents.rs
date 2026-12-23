@@ -5,6 +5,7 @@ use song::{Id, Records, Song, Step, Who};
 use stage::{Ask, Asked, Refused, Stage};
 use std::io;
 use std::net::TcpListener;
+use time::Ticks;
 use tools::{Agents, Door, Key, Listens, Playback, Seen, Someone, Sound, ToHear, Within};
 
 /// The key in the address. It stays the same, so that an agent's app has to be told only once.
@@ -217,5 +218,16 @@ impl Sound for Rendering {
     fn pitches(&self) -> Vec<Vec<i64>> {
         let keys = |notes: &Vec<engine::Note>| notes.iter().map(|note| note.key.into()).collect();
         self.notes().iter().map(keys).collect()
+    }
+
+    fn starts(&self) -> Vec<(Id, Vec<(Ticks, i64)>)> {
+        let each = |notes: &[engine::Note]| {
+            let starts = notes.iter().map(|note| (note.at, note.key.into()));
+            starts.collect()
+        };
+        let everyone = self.everyones_notes().iter();
+        everyone
+            .map(|(track, notes)| (*track, each(notes)))
+            .collect()
     }
 }

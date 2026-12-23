@@ -41,6 +41,8 @@ pub struct Heard {
     pub numbers: Vec<Numbers>,
     /// What each track plays.
     pub pitches: Vec<Vec<i64>>,
+    /// Where every track's notes begin.
+    pub starts: Vec<(Id, Vec<(Ticks, i64)>)>,
     /// How the last of those tracks comes and goes.
     pub last: Shape,
     pub broken: Vec<Broken>,
@@ -119,6 +121,7 @@ pub fn all(
     }
     let rate = sound.rate();
     let pitches = sound.pitches();
+    let starts = sound.starts();
     let mut meters: Vec<Meter> = vec![];
     let new = || Meter::new(rate).map_err(|e| Stopped::CantPlay(e.to_string()));
     let fade = Fade {
@@ -177,6 +180,7 @@ pub fn all(
     Ok(Heard {
         numbers: meters.into_iter().map(Meter::finish).collect(),
         pitches,
+        starts,
         clashes: clashes.map(|(_, meter)| meter.finish()),
         last: Shape {
             loudest: seconds(comes_and_goes.loudest()),
@@ -319,6 +323,9 @@ mod tests {
         }
         fn pitches(&self) -> Vec<Vec<i64>> {
             vec![vec![36]]
+        }
+        fn starts(&self) -> Vec<(Id, Vec<(Ticks, i64)>)> {
+            vec![]
         }
     }
 

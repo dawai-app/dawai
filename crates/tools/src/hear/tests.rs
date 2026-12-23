@@ -66,6 +66,9 @@ impl Sound for Tone {
     fn pitches(&self) -> Vec<Vec<i64>> {
         self.pitches.clone()
     }
+    fn starts(&self) -> Vec<(Id, Vec<(Ticks, i64)>)> {
+        vec![]
+    }
 }
 
 impl Dawai for Pretend {

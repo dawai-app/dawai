@@ -262,12 +262,13 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 
 | | The first version | Added later |
 |---|---|---|
-| Each track | loudness, peak, brightness, width, balance, notes and their range, why it's silent | notes on a kick |
+| Each track | loudness, peak, brightness, width, balance, notes and their range, notes on a kick, why it's silent | |
 | Together | loudness, peak, clipping, brightness, width, balance, clashes between tracks and at which beats | timing |
 | One note | the same as for a track, when it's loudest, how long it rings | which recording plays, pitch, brightness as it starts, at its brightest and once it settles |
 
 - **Edits that are still waiting to land are in it,** and the first line says which. So an agent can edit and then hear what it did.
-- The kick is any row, box or track with `kick` or `BD` in its name. With none, that line is left out.
+- The kick is any row, box or track with `kick` or `BD` in its name. With none, that line is left out. A note is on a kick if the two begin within a 64th note. A kick's own notes aren't counted.
+- A track with notes of its own that others go into isn't compared for clashes, and the reply says so.
 - What's held, ramped, launched and soloed counts when it's what's playing now. With `bars` it's the song alone.
 - **Every number comes from `measure`.** A new measurement is a new line, never a new field. The words agents are told describe the finished tool: until then, `hear`'s description names only what it has.
 - **Silence says why:** no clip or no notes in those bars, muted, its level is off, or no Notes box. A reason is only given when it's true all through those bars. A recording that dawai hasn't loaded is named. If all a track plays is recordings, and it has none for these notes, that's said too, with the notes it has some for.

@@ -17,6 +17,8 @@ pub struct Track {
     pub why_silent: String,
     /// How many it plays, the lowest and the highest. Nothing for one that plays none.
     pub notes: Option<(usize, i64, i64)>,
+    /// How many of those begin with a kick's note. Nothing if the song has no kick, or all it plays is the kick.
+    pub on_kick: Option<usize>,
     pub goes_nowhere: bool,
 }
 
@@ -154,6 +156,20 @@ pub fn together(master: &str, numbers: &Numbers) -> String {
     line
 }
 
+/// The line for tracks that play notes and are left out of the clashes, or nothing.
+pub fn not_compared(names: &[&str]) -> String {
+    let it = match names.len() {
+        0 => return String::new(),
+        1 => "it",
+        _ => "them",
+    };
+    let names: Vec<String> = names.iter().map(|&name| name.into()).collect();
+    format!(
+        "\nNot compared for clashes, as other tracks go into {it}: {}.",
+        few(&names)
+    )
+}
+
 /// How many moments are told of each clash.
 const MOMENTS: usize = 3;
 
@@ -217,6 +233,9 @@ impl Track {
             line += &format!(", {} {}", counted(many, "note"), note_name(low));
             if high != low {
                 line += &format!(" to {}", note_name(high));
+            }
+            if let Some(on) = self.on_kick {
+                line += &format!(", {on} on a kick");
             }
         }
         if self.goes_nowhere {
@@ -308,6 +327,7 @@ mod tests {
             numbers,
             why_silent: "silent. It's muted".into(),
             notes: Some((48, 36, 42)),
+            on_kick: None,
             goes_nowhere: false,
         }
     }
@@ -319,6 +339,9 @@ mod tests {
         assert_eq!(track.line(), format!("{line}, 48 notes C2 to F#2"));
         track.notes = Some((1, 36, 36));
         assert_eq!(track.line(), format!("{line}, 1 note C2"));
+        track.on_kick = Some(0);
+        assert_eq!(track.line(), format!("{line}, 1 note C2, 0 on a kick"));
+        track.on_kick = None;
         track.notes = None;
         track.goes_nowhere = true;
         track.numbers.over = 12;

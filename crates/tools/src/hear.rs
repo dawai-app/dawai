@@ -23,6 +23,7 @@ use time::{TICKS_PER_QUARTER, Ticks};
 
 mod asked;
 mod in_time;
+mod kick;
 mod recordings;
 mod say;
 mod silence;
@@ -64,6 +65,8 @@ pub trait Sound {
     fn song(&self) -> &Records;
     /// The pitch of every note each of those tracks plays in there.
     fn pitches(&self) -> Vec<Vec<i64>>;
+    /// Where each note begins in there and its pitch, for every track, also one that isn't listened to. Only for bars.
+    fn starts(&self) -> Vec<(Id, Vec<(Ticks, i64)>)>;
 }
 
 /// Is given the sound once it's there, or why it can't be played. It takes as long as it takes, so not on the thread that
@@ -143,8 +146,11 @@ fn some_bars(dawai: &mut dyn Dawai, asked: asked::Bars, called: Instant) -> Resu
             ),
         ));
     }
+    let kick = kick::Kick::of(&names);
+    let (compared, fed) = compared(records, &tracks);
     let clashing = Clashing {
-        tracks: compared(records, &tracks),
+        tracks: compared,
+        fed,
         from,
         to,
         bars: names.bars().clone(),
@@ -175,6 +181,7 @@ fn some_bars(dawai: &mut dyn Dawai, asked: asked::Bars, called: Instant) -> Resu
             known,
             &heard,
             &clashing,
+            &kick,
             &not_loaded,
         ))
     }))
@@ -182,7 +189,8 @@ fn some_bars(dawai: &mut dyn Dawai, asked: asked::Bars, called: Instant) -> Resu
 
 /// Which of these tracks are compared for clashes, as places in the list. One that another of them goes into, by itself or
 /// through others, has that one's sound in it: a group, or a shared reverb. One that goes nowhere isn't heard.
-fn compared(records: &Records, tracks: &[Id]) -> Vec<usize> {
+/// The second list is those that are left out because another goes into them.
+fn compared(records: &Records, tracks: &[Id]) -> (Vec<usize>, Vec<usize>) {
     let reading = Reading::of(records);
     let mut fed = HashSet::new();
     for &track in tracks {
@@ -205,13 +213,18 @@ fn compared(records: &Records, tracks: &[Id]) -> Vec<usize> {
     let compared = tracks.iter().enumerate();
     let compared =
         compared.filter(|(_, track)| !fed.contains(*track) && !records.goes_nowhere(**track));
-    compared.map(|(place, _)| place).collect()
+    let compared = compared.map(|(place, _)| place).collect();
+    let others = tracks.iter().enumerate();
+    let others = others.filter(|(_, track)| fed.contains(*track) && !records.goes_nowhere(**track));
+    (compared, others.map(|(place, _)| place).collect())
 }
 
 /// What the words about clashes need, once the song has been let go.
 struct Clashing {
     /// The tracks that are compared, as places among those listened to.
     tracks: Vec<usize>,
+    /// Those that others go into.
+    fed: Vec<usize>,
     from: Ticks,
     to: Ticks,
     bars: Bars,
@@ -230,8 +243,18 @@ impl Clashing {
         self.bars.place(Ticks(one + part))
     }
 
-    /// The lines about clashes, or nothing if there aren't two tracks to compare that can be heard.
+    /// The lines about clashes, and about tracks with notes of their own that aren't compared.
     fn says(&self, known: &[String], heard: &Heard) -> String {
+        let own = self
+            .fed
+            .iter()
+            .filter(|&&place| heard.pitches.get(place).is_some_and(|all| !all.is_empty()));
+        let own: Vec<&str> = own.map(|&at| known[at].as_str()).collect();
+        self.found(known, heard) + &say::not_compared(&own)
+    }
+
+    /// Nothing if there aren't two tracks to compare that can be heard.
+    fn found(&self, known: &[String], heard: &Heard) -> String {
         let Some(found) = &heard.clashes else {
             return String::new();
         };
@@ -300,6 +323,7 @@ fn one_note(dawai: &mut dyn Dawai, asked: asked::Note, called: Instant) -> Resul
             numbers: *alone,
             why_silent: broken_on(&heard, track).unwrap_or(why_silent),
             notes: None,
+            on_kick: None,
             goes_nowhere,
         };
         let shape = say::shape(&heard.last, ends);
@@ -475,6 +499,7 @@ fn reply(
     known: Vec<Track>,
     heard: &Heard,
     clashing: &Clashing,
+    kick: &kick::Kick,
     not_loaded: &[String],
 ) -> String {
     let [together, each @ ..] = &heard.numbers[..] else {
@@ -482,6 +507,7 @@ fn reply(
     };
     let names: Vec<String> = known.iter().map(|track| track.name.clone()).collect();
     let clashes = clashing.says(&names, heard);
+    let on_kick = kick.counts(&heard.starts);
     let tracks = known.into_iter().zip(each).zip(&heard.pitches);
     let tracks: Vec<say::Track> = tracks
         .map(|((track, numbers), pitches)| {
@@ -491,6 +517,7 @@ fn reply(
                 numbers: *numbers,
                 why_silent: broken_on(heard, track.id).unwrap_or_else(|| track.why.says(pitches)),
                 notes: range.map(|(low, high)| (pitches.len(), *low, *high)),
+                on_kick: on_kick.get(&track.id).copied(),
                 goes_nowhere: track.goes_nowhere,
             }
         })
