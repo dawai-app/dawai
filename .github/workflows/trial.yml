@@ -13,14 +13,6 @@ jobs:
   key:
     if: ${{ !startsWith(github.event.head_commit.message, 'Stop') }}
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 2
+    timeout-minutes: 6
     steps:
-      - run: |
-          nproc
-          free -m
-          df -h /
-          uname -a
-          python3 --version
-          node --version || true
-          cargo --version || true
-          docker --version || true
+      - run: sleep 300
