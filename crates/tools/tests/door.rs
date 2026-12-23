@@ -145,6 +145,11 @@ fn what_isnt_a_whole_request_is_refused() {
     for (request, expected) in [
         ("hello\r\n\r\n".into(), 400),
         (format!("{begins}\r\n"), 411),
+        // With a length too, each could tell where it ends another way.
+        (
+            format!("{begins}Transfer-Encoding: chunked\r\nContent-Length: 2\r\n\r\n{{}}"),
+            411,
+        ),
         (
             format!("{begins}Transfer-Encoding: chunked\r\n\r\n0\r\n\r\n"),
             411,
