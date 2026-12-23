@@ -196,7 +196,8 @@ fn run_in(from: Ticks, time: &TimeMap) -> Ticks {
 
 type Job = Box<dyn FnOnce() + Send>;
 
-/// The one thread that renders, one at a time and in the order they were asked for. A clone asks the same one.
+/// The one thread that renders, one at a time and in the order they were asked for. It gives way to the sound. A clone asks
+/// the same one.
 #[derive(Clone)]
 pub struct Renders(Sender<Job>);
 
@@ -204,6 +205,7 @@ impl Renders {
     pub fn start() -> Result<Renders, String> {
         let (ask, asked) = channel::<Job>();
         let work = move || {
+            mac::gives_way();
             for job in asked {
                 // A fault in one is told to whoever asked for it, by nothing coming, and the next one goes on.
                 let _ = std::panic::catch_unwind(std::panic::AssertUnwindSafe(job));
