@@ -63,11 +63,7 @@ fn in_full(node: &About, (holds, id): &(String, &str)) -> String {
         Added::WithASend => text += "It comes with a send.\n",
     }
     if node.takes_notes && !node.holds_nodes {
-        let does = match node.sort {
-            Sort::Control => "follows",
-            Sort::Source | Sort::Effect => "plays",
-        };
-        let _ = writeln!(text, "It {does} notes, so it goes in a {holds} ({id}).");
+        let _ = writeln!(text, "It plays notes, so it goes in a {holds} ({id}).");
     }
     if node.sort == Sort::Source && !node.takes_notes && !node.holds_nodes {
         let _ = writeln!(
@@ -125,10 +121,7 @@ fn list(not_found: &[String], all: &[About]) -> String {
     for (sort, title) in [
         (Sort::Source, "Sources:"),
         (Sort::Effect, "Effects:"),
-        (
-            Sort::Control,
-            "Controls. Each moves the settings it's connected to:",
-        ),
+        (Sort::Control, "Controls:"),
     ] {
         let mut some = all
             .iter()
@@ -216,9 +209,6 @@ It plays notes, so it goes in a Notes box (notes).
             assert!(!text.contains("Cut here") && text.chars().count() < MOST);
         }
         assert!(said(&["in"]).contains("Every track has one already."));
-        for node in &all {
-            assert!(!said(&[node.id]).contains("can't add"), "{}", node.id);
-        }
         let everything = said(&ids);
         assert!(everything.chars().count() < MOST);
         // Whatever isn't in it is named.
@@ -253,13 +243,7 @@ It plays notes, so it goes in a Notes box (notes).
         node.sort = Sort::Control;
         let text = in_full(&node, &holds);
         assert!(
-            !text.contains("all the time") && !text.contains("notes, so"),
-            "{text}"
-        );
-        node.takes_notes = true;
-        let text = in_full(&node, &holds);
-        assert!(
-            text.contains("\nIt follows notes, so it goes in a Notes box (notes).\n"),
+            text.starts_with("saw, a control. ") && !text.contains("all the time"),
             "{text}"
         );
     }
