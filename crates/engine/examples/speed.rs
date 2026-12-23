@@ -51,7 +51,8 @@ fn plan(tracks: u64) -> Plan {
     let node = |id, is| plan::Node::new(NodeId(id), find(is).expect("it's in the program"));
     let mut all = vec![Track {
         nodes: vec![node(1, "in"), node(2, "out")],
-        plays: vec![],
+        loud: Some(NodeId(2)),
+        ..Track::default()
     }];
     cable(1, 2, Goes::Sound);
     for track in 1..=tracks {
@@ -69,8 +70,9 @@ fn plan(tracks: u64) -> Plan {
         };
         nodes[4].set = vec![("level", Set::Curve(curve))];
         all.push(Track {
+            loud: Some(NodeId(first + 5)),
             nodes,
-            plays: vec![],
+            ..Track::default()
         });
         for i in 0..5 {
             cable(first + i, first + i + 1, Goes::Sound);
@@ -124,6 +126,7 @@ fn voices(count: usize, more: bool) -> Plan {
         tracks: vec![Track {
             nodes: vec![notes],
             plays: vec![plays],
+            loud: None,
         }],
         cables: vec![
             cable(1, 2, 3, Goes::Sound),
@@ -198,6 +201,7 @@ fn drums() -> Plan {
                 into: Ticks(0),
                 notes: hits.collect(),
             }],
+            loud: None,
         }],
         cables,
         heard: NodeId(1),

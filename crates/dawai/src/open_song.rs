@@ -801,6 +801,11 @@ impl OpenSong {
         matches!(self.moves, Moves::Speakers(_)) && self.stage.is_playing()
     }
 
+    /// Whether the clock only moves when it's asked to.
+    pub(crate) fn moves_by_hand(&self) -> bool {
+        !matches!(self.moves, Moves::Speakers(_))
+    }
+
     /// Whether [`wake`](Self::wake) still has something to do every few milliseconds: while the song plays, and for a moment after.
     pub fn needs_waking(&self) -> bool {
         let comes_back = || {
@@ -1206,6 +1211,18 @@ impl link::Dawai for OpenSong {
             unheard: self.cant_be_heard(),
             is_heard: now.is_heard,
         }
+    }
+
+    fn levels(&mut self) -> Vec<(Id, [f32; 2])> {
+        let Some(heard) = &mut self.heard else {
+            return vec![];
+        };
+        let records = self.stage.sound();
+        let levels = heard.remote.levels().into_iter();
+        let track = |node| records.get(song_id(node))?.owner();
+        levels
+            .filter_map(|(node, sides)| Some((track(node)?, sides)))
+            .collect()
     }
 
     fn saving(&self) -> Saving {
