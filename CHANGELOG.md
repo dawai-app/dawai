@@ -4,6 +4,10 @@ What's new in dawai, newest first.
 
 ## 2026-12-23
 
+- For building dawai: the song now refuses what the plan says is not valid, and says why, and what is in the way. ([#245](https://github.com/dawai-app/dawai/pull/245))
+- For building dawai: the engine's changes to numbers, cables and failing nodes are in place, so a change lands on its beat and a broken node is switched off without stopping the rest. ([#248](https://github.com/dawai-app/dawai/pull/248))
+- For building dawai: a Gate node is in place, which lets a sound through only while it is loud enough. ([#252](https://github.com/dawai-app/dawai/pull/252))
+- The names in the top bar can be pressed to see what they are doing, and give way to "2 more" when there is little room. ([#199](https://github.com/dawai-app/dawai/pull/199))
 - For building dawai: each working copy takes less disk space, and Rust is installed only when a check first needs it. ([#240](https://github.com/dawai-app/dawai/pull/240))
 - For building dawai: the node tests run faster, and every sound part is now also checked at a second sample rate. ([#232](https://github.com/dawai-app/dawai/pull/232))
 - For building dawai: the first check in a new copy no longer runs out of time just from building everything for the first time. ([#235](https://github.com/dawai-app/dawai/pull/235))

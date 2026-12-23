@@ -174,12 +174,12 @@ const EXAMPLES: &[(&str, &str)] = &[
     (
         r#"set mod into=depth amount=3.0"#,
         r#"connected Energy to Bass Filter Depth instead of Bass Filter Speed
-         connected Energy to Bass Filter Depth instead of Bass Filter Speed, by +3"#,
+         connected Energy to Bass Filter Depth instead of Bass Filter Speed, by +3 %"#,
     ),
     (
         r#"remove mod"#,
         r#"disconnected Energy from Bass Filter Depth
-         disconnected Energy from Bass Filter Depth, by +3"#,
+         disconnected Energy from Bass Filter Depth, by +3 %"#,
     ),
     (
         r#"set n1 vel=50"#,
@@ -746,8 +746,8 @@ fn a_cable_into_another_input_is_told() {
     for (into, line) in [
         ("trigger", "disconnected Bass A from Bass B Trigger"),
         (
-            "speed amount=7.0",
-            "disconnected Bass A from Bass B Speed, by +7 st",
+            "depth amount=7.0",
+            "disconnected Bass A from Bass B Depth, by +7 %",
         ),
     ] {
         let mut told = wired();

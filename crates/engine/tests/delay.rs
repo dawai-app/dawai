@@ -18,7 +18,7 @@ fn wanted(bpm: f64) -> [usize; 5] {
 /// As it's played live, with nothing left off its start.
 fn live(w: Write, heard: NodeId) -> (usize, Vec<[f32; 2]>) {
     let ready = Ready::new(w.plan(tempo(400.0), heard), RATE).unwrap();
-    let mut player = Player::new(ready, Start::at(Ticks(0))).unwrap();
+    let (mut player, _) = Player::new(ready, Start::at(Ticks(0))).unwrap();
     let mut sound = vec![[0.0; 2]; 45_000];
     player.fill(&mut sound);
     (player.late(), sound)

@@ -19,6 +19,7 @@ fn nodes() -> Arc<Nodes> {
             high: 20_000.0,
         },
         start: Some(1.0.into()),
+        fast: false,
         amount: Some(Hold::Number {
             low: -120.0,
             high: 120.0,
@@ -26,19 +27,28 @@ fn nodes() -> Arc<Nodes> {
         written: Written::new(|x| format!("{x} Hz")),
         amount_written: Written::new(|x| format!("{x} st")),
     });
-    Arc::new(Nodes::new(vec![NodeInfo {
-        id: "made-up",
+    let node = |id, settings| NodeInfo {
+        id,
+        gives_sound: true,
         inputs: vec!["sound"],
-        settings: settings.to_vec(),
+        settings,
         ..NodeInfo::default()
-    }]))
+    };
+    let mut all = vec![node("made-up", settings.to_vec())];
+    all.extend(["in", "mute", "level", "out"].map(|id| node(id, vec![])));
+    Arc::new(Nodes::new(all).with_track(TrackNodes {
+        arrives: "in",
+        mute: "mute",
+        level: "level",
+        leaves: "out",
+    }))
 }
 
 fn by() -> By {
     By::new(&Who::new("p1"), 0, 1)
 }
 
-/// 30 tracks with 10 nodes each, clips of 50 notes, and 20 curves.
+/// 30 tracks with 10 nodes each besides their own, all in one long line, clips of 50 notes, and 20 curves.
 fn big(clips: i64, points: i64) -> Song {
     let mut song = Song::new(nodes());
     let mut steps = vec![];
@@ -47,13 +57,8 @@ fn big(clips: i64, points: i64) -> Song {
     let mut last_node = None;
     let mut all_nodes = vec![];
     for t in 0..30 {
-        let track = song.new_id(Kind::Track);
-        let fields = [
-            ("name", "Track".into()),
-            ("colour", whole(1)),
-            ("order", Value::Number(t as f64)),
-        ];
-        steps.push(Step::make(track, fields));
+        let (track, new) = song.new_track("Track", 1, t as f64);
+        steps.extend(new);
         for _ in 0..10 {
             let node = song.new_id(Kind::Node);
             let own = [
@@ -163,6 +168,25 @@ fn main() {
         time("remove a clip of 50, and undo it", |_| {
             let change = song.edit(vec![Step::Remove(clip)], by()).unwrap().unwrap();
             black_box(song.undo(change, by()).unwrap());
+        });
+        time("move a clip", |n| {
+            let step = Step::set(clip, "for", Ticks(20_000 + n % 7919));
+            black_box(song.edit(vec![step], by()).unwrap());
+        });
+        // As bad as it gets: everything comes after the first node, so it's all looked at.
+        let nodes = song.records().of(Kind::Node);
+        let line = nodes.filter(|(_, record)| record.get("is") == Some(&"made-up".into()));
+        let line: Vec<Id> = line.map(|(id, _)| id).take(2).collect();
+        let (first, second) = (line[0], line[1]);
+        time("add a cable, and undo it", |_| {
+            let fields = [
+                ("from", Value::Id(first)),
+                ("to", second.into()),
+                ("into", "sound".into()),
+            ];
+            let cable = song.new_id(Kind::Cable);
+            let change = song.edit(vec![Step::make(cable, fields)], by()).unwrap();
+            black_box(song.undo(change.unwrap(), by()).unwrap());
         });
         // Every note of the first clips, 1,000 in all.
         let notes: Vec<Id> = song.records().of(Kind::Note).map(|(id, _)| id).collect();
