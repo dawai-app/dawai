@@ -10,6 +10,7 @@
 use nodes as _;
 
 pub mod agents;
+mod first_song;
 pub mod folder;
 mod kept;
 pub mod launch;
@@ -20,8 +21,14 @@ pub mod ports;
 mod render;
 mod test_song;
 
+pub use first_song::{FIRST, first_song};
 pub use kept::Kept;
-pub use open_song::{Health, Moves, Off, OpenSong, RATE, Sounding};
+pub use open_song::{Health, Loudness, Moves, Off, OpenSong, RATE, Sounding, YOU};
 pub use owner::Owner;
 pub use render::{Render, Rendered};
 pub use test_song::test_song;
+
+/// What's known of the app's windows, with none there yet. `run` is new each time dawai starts.
+pub fn windows(run: String) -> link::Windows {
+    link::Windows::new(run, YOU, link::node_list(&translator::nodes()))
+}

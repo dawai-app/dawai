@@ -21,7 +21,7 @@ mod settle;
 mod stage;
 mod when;
 
-pub use clock::Place;
+pub use clock::{Place, time_map, try_time_map};
 pub use find::{Found, find};
 pub use said::{Ask, Asked, Cancelled, Landed, News, Told, Waiting};
 pub use stage::Stage;

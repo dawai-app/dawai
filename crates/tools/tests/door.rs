@@ -1,14 +1,14 @@
 //! Who's let in, and what's said to the rest. It's asked as a browser, a broken program or somebody else would.
 
 use serde_json::{Value, json};
-use song::{Nodes, Song, Who};
-use stage::Stage;
+use song::{Id, Kind, Nodes, Song, Step, Who};
+use stage::{Ask, Asked, Refused, Stage};
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use time::Ticks;
-use tools::{Agents, Dawai, Door, Job, Key, Playback, Someone};
+use tools::{Agents, Dawai, Door, Job, Key, Playback, Seen, Someone, Within};
 
 struct Stand(Stage);
 
@@ -29,6 +29,24 @@ impl Dawai for Stand {
     }
 
     fn joins(&mut self, _: &Who, _: &str) {}
+
+    fn undo(&mut self, _: u64, _: stage::Ask) -> Result<stage::Asked, stage::Refused> {
+        unreachable!("nothing is undone here")
+    }
+
+    fn new_id(&mut self, kind: Kind) -> Id {
+        self.0.make_steps(|song| song.new_id(kind))
+    }
+
+    fn edit(&mut self, steps: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused> {
+        self.0.edit(steps, ask)
+    }
+
+    fn take_seen(&mut self, _: &Who) -> Option<Seen> {
+        None
+    }
+
+    fn keep_seen(&mut self, _: &Who, _: Seen) {}
 }
 
 struct There {
@@ -37,6 +55,10 @@ struct There {
 }
 
 fn open() -> There {
+    waits(Within::default())
+}
+
+fn waits(within: Within) -> There {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     let port = listener.local_addr().unwrap().port();
     let key = Key::new().unwrap();
@@ -52,6 +74,7 @@ fn open() -> There {
         key: key.clone(),
         agents: Agents::new(None, |_| Ok(())).unwrap(),
         ask: Box::new(ask),
+        within,
     };
     tools::open(listener, door).unwrap();
     There { port, key }
@@ -270,15 +293,45 @@ fn too_many_connections_are_refused_until_there_is_room() {
     }
 }
 
-/// It has 5 seconds for the head of a request, and 10 for the message.
+/// Only one of the two is short each time. With the other it would take longer than this waits for a reply.
 #[test]
-#[ignore = "it waits 15 seconds: checks/full/tests-in-full"]
-fn half_a_request_is_given_up_on_in_full() {
-    let there = open();
+fn half_a_request_is_given_up_on() {
+    let (short, long) = (Duration::from_millis(100), Duration::from_secs(60));
     let head = format!("{LINE} HTTP/1.1\r\n{HOST}Content-Length: 9\r\n\r\nhalf");
-    for (half, seconds) in [("POST /mcp/", 5), (head.as_str(), 10)] {
+    for (half, head, body) in [("POST /mcp/", short, long), (head.as_str(), long, short)] {
+        let there = waits(Within { head, body });
         let since = Instant::now();
         assert_eq!(there.sends(half).0, 408);
-        assert!(since.elapsed() >= Duration::from_secs(seconds));
+        assert!(since.elapsed() >= short);
+    }
+    let (head, body) = (Duration::from_secs(5), Duration::from_secs(10));
+    assert_eq!(Within::default(), Within { head, body });
+}
+
+/// The limit is for all of it, or one that sends a byte now and then would have a connection for good.
+#[test]
+fn a_byte_now_and_then_doesnt_make_it_wait_longer() {
+    let short = Duration::from_millis(100);
+    let there = waits(Within {
+        head: short,
+        body: short,
+    });
+    let head = format!("{LINE} HTTP/1.1\r\n{HOST}Content-Length: 1000\r\n\r\n")
+        .replace("KEY", there.key.secret())
+        .replace("PORT", &there.port.to_string());
+    for begins in ["POST /mcp/", &head] {
+        let mut stream = there.connect();
+        stream
+            .set_read_timeout(Some(Duration::from_millis(5)))
+            .unwrap();
+        stream.write_all(begins.as_bytes()).unwrap();
+        let mut reply = [0; 12];
+        // Some 3 seconds, if it never gives up.
+        let gave_up = (0..500).any(|_| {
+            let _ = stream.write_all(b"a"); // it may just have closed
+            stream.read_exact(&mut reply).is_ok()
+        });
+        assert!(gave_up, "it goes on waiting");
+        assert_eq!(&reply, b"HTTP/1.1 408");
     }
 }

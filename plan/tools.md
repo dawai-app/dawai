@@ -17,7 +17,7 @@ Exactly what each tool accepts and returns. The ideas are in [agents.md](agents.
 ### Who's asking
 
 - **`me` is the agent's name.** Its first `look`, without `me`, gives it a free one. Every call after that passes it. `find` works without it, and anything else is refused.
-- **Asking for a name with `look` gets it,** new or old. That's how an agent comes back after its memory is cleared, or takes a name the person gives it. If the name was last used between one and ten minutes ago, the reply says so, and how to get another. Under a minute it doesn't, because an agent at work passes its name every time. A person's name is refused.
+- **Asking for a name with `look` gets it,** new or old. That's how an agent comes back after its memory is cleared, or takes a name the person gives it. If the name was last used between one and ten minutes ago, the reply says so, and how to get another. Under a minute it doesn't, because an agent at work passes its name every time. A person's name is refused, and so is "You", which is what the window calls the person.
 - **Another name is another agent,** with its own edits to undo. If Juniper asks for "Bassist", Juniper's edits stay Juniper's, and passing `Juniper` still works.
 - If a person renames an agent, its old name goes on working. Nobody else can take it.
 - **Someone is here** if they're a person with the window open, or an agent that called a tool in the last ten minutes or has something waiting or running.
@@ -30,15 +30,15 @@ Exactly what each tool accepts and returns. The ideas are in [agents.md](agents.
 | `bass` | a track, a macro, a player or a row |
 | `bass/filter` | a node on a track, wherever it is in the patch |
 | `break/3` | the third slice of a sample |
-| `bass/Answer` | a clip. If several share the name, the one in the grid |
+| `bass/Answer` | a clip. If several share the name, the one in the grid, once clips can be launched. Until then it's refused, and all of them are listed |
 | `bass@17` | the timeline clip that starts in bar 17, or else the one playing there. `bass@17\|3` if two start in that bar |
 | `section@33`, `tempo@33`, `signature@33` | the one that starts at that bar |
 | `bass/filter.cutoff`, `bass.level`, `song.key` | a setting. A macro's name alone is its knob: `energy`. `song.tempo` is the tempo at the start, and the reply says if there are others |
 | `n12` | anything, by its id |
 
 - Capitals don't matter. **If a name still fits two things, it's refused, and the reply lists both with their ids.** It never guesses.
-- **In the song a name can be anything, and can repeat.** `look` always shows ids, and an id always works. A name with `/`, `.`, `@` or `|` in it can only be reached by its id.
-- **An agent can't make a name that would be unclear:** one that a track, macro, player, row or sample already has, one with those marks, one shaped like an id, or a word dawai uses (`song`, `main`, `in`, `out`, `set`, and the words `look` takes in `at`). If a person made one, the word means dawai's.
+- **In the song a name can be anything, and can repeat.** `look` always shows ids, and an id always works, but for `main` (see below). A name with `/`, `.`, `@` or `|` in it can only be reached by its id.
+- **An agent can't make a name that would be unclear:** one that a track, macro, player, row or sample already has, one with those marks, one shaped like an id, or a word dawai uses (`song`, `main`, `in`, `out`, `set`, and the words `look` takes in `at`). If a person made one, the word means dawai's. Only `main` doesn't, because people do call things Main: while something else has that name, `main` is refused, and the reply lists them all and says what to write for the final mix, such as `Master`. If the final mix's own name isn't clear, `main` still means it. Before a `/` or an `@` only another track called Main makes it unclear.
 - Every track has `level`, `pan` and `mute`. A clip has `loop`, `for` and `from`, and a grid clip a `signature`. A node has `on`. A player has `code`. Everything has a `name`. They're set like any setting, and so is any other field in the [song format](song-format.md#the-kinds), by its name there, such as `bass.colour`, `bass.order`, or `section@33.at` to move a section. A sample's `file` gives it another recording. Three things can't be set: what a thing belongs to, a node's `is` (use `swap`), and what dawai fills in itself, such as a player's `by` or a sample's `rate`.
 
 ### Values, places and notes
@@ -64,6 +64,8 @@ Without `when`, a change lands on the next bar. The moments are in [core.md](cor
 | `try` | One of your private tries, instead of the song |
 | `wait` | Up to 50 seconds, until someone else changes something, a ramp ends or a player fails. The reply says which, or that nobody changed anything |
 
+The first version has `at` and `bars`. `players`, `waiting`, `log`, `try` and `wait` come with what they're about, and are refused until then.
+
 **Without `at` it gives an outline,** in this order:
 
 1. Tempo, key, signature, whether it's playing and where, and who is here.
@@ -76,9 +78,10 @@ Without `when`, a change lands on the next bar. The moments are in [core.md](cor
 
 - A setting that several things move shows the total, and names them: `44 % now (moved by Energy; 20 % in the song)`.
 - One that's still to land says so: `-3 dB now, -9 dB from bar 33 (#415)`.
+- **With `at`, each thing is shown once,** also when it's asked for by itself and with its track.
 - **With `at`, a setting gives its value, what moves it, and the points of its curves,** in the arrangement and in clips. They're written as `edit` takes them. A node gives every setting and what moves it. A clip gives its notes. A track gives both. **A player gives its code, which loop it's in, and the notes it's playing in it.**
 
-**What an agent has seen** is kept for each change, not as one number. A change is seen when a reply listed it. A thing is seen as it is when a reply showed it in full. So looking at the bass never hides a change to the drums. A reply that was cut short counts only for what it showed. Everything from before an agent's first look at this song counts as seen. **When dawai has been restarted, one number is left of all this:** the oldest change the agent hadn't seen. Everything from there on counts as not seen, so it may be told something twice, but never misses anything.
+**What an agent has seen** is kept as one number, the newest change that was listed for it, with every older one listed too. Beside it, each thing that a reply showed in full has a number of its own. So looking at the bass never hides a change to the drums. A reply that was cut short counts only for what it showed. A change that's listed with "and 4 more" counts as seen: the agent was told who and what, and that there's more. A node read by itself doesn't say where its sound comes from or goes to, so the cables for that count as seen with its track. Everything from before an agent's first look at this song counts as seen. **When dawai has been restarted, one number is left of all this:** the oldest change the agent hadn't seen. Everything from there on counts as not seen, so it may be told something twice, but never misses anything.
 
 **Something an agent wasn't told in time** comes first in its next reply, from any tool: its change moved or came forward, a cue lost to someone else's, a ramp ended, or a person renamed it. It also ends a `wait`.
 

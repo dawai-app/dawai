@@ -82,8 +82,9 @@ fn setting(s: &'static describe::Setting) -> Setting {
         start,
         fast: s.fast,
         amount: amount(s),
-        written: Written::new(|x| s.written(x as f32)),
-        amount_written: Written::new(|x| s.amount_written(x as f32).unwrap_or_default()),
+        written: Written::new(|x| s.written(x as f32)).and_read(|text| s.read(text)),
+        amount_written: Written::new(|x| s.amount_written(x as f32).unwrap_or_default())
+            .and_read(|text| s.read_amount(text)),
     }
 }
 

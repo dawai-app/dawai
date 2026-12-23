@@ -15,8 +15,6 @@ const HEAD: usize = 16 << 10;
 const BODY: usize = 4 << 20;
 const HEADERS: usize = 100;
 const CONNECTIONS: usize = 64;
-const HEAD_WITHIN: Duration = Duration::from_secs(5);
-const BODY_WITHIN: Duration = Duration::from_secs(10);
 const WRITE_WITHIN: Duration = Duration::from_secs(10);
 /// How long a connection stays open with nothing on it.
 const QUIET: Duration = Duration::from_secs(60);
@@ -26,6 +24,23 @@ pub struct Door {
     pub agents: Agents,
     /// Has something done on the thread that has the song.
     pub ask: Ask,
+    pub within: Within,
+}
+
+/// How long it waits for all of a request's head, and then for its message.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Within {
+    pub head: Duration,
+    pub body: Duration,
+}
+
+impl Default for Within {
+    fn default() -> Within {
+        Within {
+            head: Duration::from_secs(5),
+            body: Duration::from_secs(10),
+        }
+    }
 }
 
 /// Starts letting agents in.
@@ -37,6 +52,7 @@ pub fn open(listener: TcpListener, door: Door) -> io::Result<()> {
             agents: door.agents,
             ask: door.ask,
         },
+        within: door.within,
     });
     let let_in = move || {
         // Each connection has one of these while it lasts.
@@ -74,6 +90,7 @@ struct Room {
     port: u16,
     key: Key,
     desk: Desk,
+    within: Within,
 }
 
 /// The head of a request.
@@ -99,6 +116,7 @@ impl Room {
         let mut reads = Reads {
             stream: &stream,
             read: vec![],
+            within: self.within,
         };
         loop {
             // Nothing is said about a connection that closes between requests, or goes quiet.
@@ -247,6 +265,7 @@ impl Request {
 struct Reads<'a> {
     stream: &'a TcpStream,
     read: Vec<u8>,
+    within: Within,
 }
 
 impl Reads<'_> {
@@ -274,7 +293,7 @@ impl Reads<'_> {
     }
 
     fn head(&mut self) -> Result<Request, Stopped> {
-        let until = Instant::now() + HEAD_WITHIN;
+        let until = Instant::now() + self.within.head;
         loop {
             if let Some((request, length)) = parsed(&self.read)? {
                 self.read.drain(..length);
@@ -288,7 +307,7 @@ impl Reads<'_> {
     }
 
     fn body(&mut self, length: usize) -> Result<Vec<u8>, Stopped> {
-        let until = Instant::now() + BODY_WITHIN;
+        let until = Instant::now() + self.within.body;
         while self.read.len() < length {
             self.wait(until)?;
         }

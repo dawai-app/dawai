@@ -279,6 +279,10 @@ fn a_name(me: &str, people: &[Someone]) -> Result<String, Refusal> {
     if persons.any(|one| same(&one.name, me)) {
         return Err(Refusal::new(format!("{me:?} is a person's name"), other));
     }
+    if same(me, "You") {
+        let wrong = "\"You\" is what dawai's window calls the person";
+        return Err(Refusal::new(wrong, other));
+    }
     Ok(me.into())
 }
 

@@ -8,7 +8,12 @@ use std::fs;
 use std::io::{Read, Write};
 use std::net::{Ipv4Addr, TcpStream};
 use std::os::unix::fs::PermissionsExt;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
+
+#[path = "../../link/tests/common/window.rs"]
+mod window;
+use window::Window;
 
 const KEY: &str = "agents-key";
 const LIST: &str = "agents.json";
@@ -77,6 +82,32 @@ fn an_agent_is_the_same_one_after_dawai_started_again() {
     let now = list(&place);
     assert_eq!(now["agents"][0], was["agents"][0]);
     assert_eq!(now["agents"].as_array().map(Vec::len), Some(2));
+}
+
+#[test]
+fn the_window_hears_of_an_agent_that_joins() {
+    let place = Place::new();
+    let dawai = Dawai::stepped(&place, "data", 1);
+    let running = fs::read_to_string(place.at("data").join("running.json")).expect("it's there");
+    let running: Value = serde_json::from_str(&running).expect("one line");
+    let secret = running["window_secret"].as_str().expect("a secret");
+    let mut window = Window::at(dawai.window, None).expect("it's let in");
+    let (_, whole) = window.greet(secret, None);
+    let you = json!({"id": "p1", "name": "You", "person": true});
+    assert_eq!(whole["people"], json!([you]));
+
+    // The window asks for nothing, so what it hears next is because of the agent.
+    look(dawai.agents, &key(&place), json!({}));
+    let id = &list(&place)["agents"][0]["id"];
+    let juniper = json!({"id": id, "name": "Juniper", "person": false});
+    assert_eq!(window.hears("people")["people"], json!([you, juniper]));
+
+    // No agent can pass for the person, by either name.
+    for name in ["you", "The person"] {
+        let text = look(dawai.agents, &key(&place), json!({"me": name}));
+        assert!(text.contains("Pass another name to `look`"), "{text}");
+    }
+    assert_eq!(list(&place)["agents"].as_array().map(Vec::len), Some(1));
 }
 
 #[test]
@@ -181,7 +212,7 @@ fn if_its_files_cant_be_read_it_starts_without_agents() {
         let why = said["no_agents"].as_str().expect("why");
         assert!(why.starts_with("it couldn't read "), "{why}");
         assert!(
-            why.ends_with(". Put that right, then open dawai again."),
+            why.ends_with(". Put that right, then quit dawai and open it again."),
             "{why}"
         );
         dawai.stops("TERM");
@@ -207,4 +238,35 @@ fn many_at_once_each_get_a_name_of_their_own() {
     names.sort();
     names.dedup();
     assert_eq!(names.len(), 10, "{names:?}");
+}
+
+/// A crash can come at any moment, and what's there then is what a reader finds at that moment.
+#[test]
+fn a_file_thats_written_again_is_whole_all_the_while() {
+    let place = Place::new();
+    let folder = dawai::folder::open(&place.at("data")).expect("a folder");
+    let kept = folder.keeps(LIST);
+    let (one, other) = ("1".repeat(200_000), "2".repeat(300_000));
+    kept.write(&one).expect("it's written");
+    let path = place.at("data").join(LIST);
+    let mut before = fs::File::open(&path).expect("it's there");
+    let is_done = AtomicBool::new(false);
+    std::thread::scope(|both| {
+        let reads = both.spawn(|| {
+            while !is_done.load(Ordering::Relaxed) {
+                let read = fs::read_to_string(&path).expect("it's always there");
+                assert!(read == one || read == other, "half a file");
+            }
+        });
+        let twice = |_| kept.write(&other).and_then(|()| kept.write(&one));
+        let written = (0..10).try_for_each(twice);
+        is_done.store(true, Ordering::Relaxed);
+        reads.join().expect("each was whole");
+        written.expect("it's written");
+    });
+    // It's another file each time, so the one that was open is as it was.
+    kept.write(&other).expect("it's written");
+    let mut read = String::new();
+    before.read_to_string(&mut read).expect("it's text");
+    assert!(read == one, "it was written over");
 }

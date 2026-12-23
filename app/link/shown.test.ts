@@ -1,12 +1,12 @@
 // The song's records as the views get them, and that a change makes again only what it touched.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { onRows, pitches } from "../views/model.ts";
+import { lineOf, onLine, onRows, pitches } from "../views/model.ts";
 import { example } from "./examples.ts";
 import { NODES, Writing, large } from "./songs.ts";
 import { Held } from "./held.ts";
 import type { NodeList, Whole } from "./messages.ts";
-import type { Fact, Id, Thing } from "./records.ts";
+import type { Fact, Id, Kinds, Thing } from "./records.ts";
 import { Shown } from "./shown.ts";
 
 function shown(song: readonly Thing[], nodes = NODES) {
@@ -49,6 +49,71 @@ test("a track's level, mute, boxes, controls, macros and trigger", () => {
   assert.deepEqual(now().macros.map((m) => m.name), ["Dirt"]);
 });
 
+/** As dawai and agents make them: a node that nobody named is called by its short id. */
+const plain = (w: Writing, inside: Id, is: string, more: Partial<Kinds["node"]> = {}) => w.node(inside, is, { name: is, ...more });
+
+test("what's inside a Notes box comes after it, in the order the sound goes, and before the effects", () => {
+  const w = new Writing(), kick = w.track("Kick", 1), bass = w.track("Bass", 2), drive = plain(w, bass.track, "compressor"), notes = plain(w, bass.track, "notes");
+  const filter = plain(w, notes, "filter", { set: { cutoff: 400 } }), saw = plain(w, notes, "sampler"), lfo = plain(w, notes, "lfo"), energy = w.node("song", "macro", { name: "Energy" });
+  plain(w, notes, "lfo"); // it moves nothing
+  w.cable(drive, bass.mute); w.cable(notes, drive); w.cable(filter, notes, "out"); w.cable(saw, filter);
+  w.cable(lfo, drive, "threshold"); w.cable(lfo, filter, "cutoff", { amount: 7 }); w.cable(energy, filter, "cutoff", { amount: 24 }); w.cable(kick.track, drive, "trigger", { tap: "raw" });
+  const { now, did } = shown(w.song), track = () => now().tracks[1]!;
+  assert.deepEqual(track().nodes.map((n) => [n.name, n.id, n.holds, n.inside]), [["Notes box", notes, true, undefined], ["Sampler", saw, undefined, notes], ["Filter", filter, undefined, notes], ["Compressor", drive, undefined, undefined]]);
+  assert.deepEqual(track().controls.map((k) => [k.name, k.id, k.moves]), [["LFO", lfo, { node: 2, setting: 1 }]], "once, under the first thing it moves. One that moves nothing isn't shown");
+  assert.deepEqual([track().trigger, track().listens], [kick.track, 3]);
+  assert.deepEqual([now().macros[0]!.moves, track().nodes[2]!.settings[1]!.movedBy], [[{ track: bass.track, node: 2 }], "Energy"]);
+  assert.deepEqual(onLine(track()).map((x) => x.at), [0, 1, 2, 3], "with one Notes box, Sound shows it all");
+  const was = track();
+  did({ set: filter, field: "set.cutoff", was: 400, now: 1000 });
+  assert.deepEqual([track().nodes[2]!.settings[1]!.text, track().nodes.map((n, i) => n === was.nodes[i])], ["1 kHz", [true, true, false, true]]);
+  did({ set: filter, field: "name", was: "filter", now: "Growl" }, { set: saw, field: "on", was: true, now: false });
+  assert.deepEqual(track().nodes.map((n) => [n.name, n.state]), [["Notes box", undefined], ["Sampler", "Off"], ["Growl", undefined], ["Compressor", undefined]]);
+});
+
+test("several Notes boxes: in Sound each is one box, with a name of its own", () => {
+  const w = new Writing(), kit = w.track("Drums", 1), energy = w.node("song", "macro", { name: "Energy" }), made: Record<string, [box: Id, plays: Id, filter: Id]> = {};
+  const bus = plain(w, kit.track, "compressor"), duck = plain(w, kit.track, "lfo");
+  for (const name of ["Kick", "Hats", "notes"]) {
+    const box = plain(w, kit.track, "notes", { name }), plays = plain(w, box, "sampler"), filter = plain(w, box, "filter");
+    w.cable(plays, filter); w.cable(filter, box, "out"); w.cable(box, bus);
+    made[name] = [box, plays, filter];
+  }
+  w.cable(bus, kit.mute); w.cable(duck, made.Hats![2], "cutoff"); w.cable(energy, made.Hats![2], "cutoff"); w.cable(energy, made.Hats![1], "tune");
+  const { now } = shown(w.song), [track] = now().tracks as [ReturnType<typeof now>["tracks"][number]];
+  assert.deepEqual(track.nodes.map((n) => n.name), ["Kick", "Sampler", "Filter", "Hats", "Sampler", "Filter", "Sampler", "Sampler", "Filter", "Compressor"], "the one without a name goes by what's first heard in it");
+  assert.deepEqual(onLine(track).map(({ node, at, inside }) => [node.name, at, inside.map((n) => n.name)]), [["Kick", 0, ["Sampler", "Filter"]], ["Hats", 3, ["Sampler", "Filter"]], ["Sampler", 6, ["Sampler", "Filter"]], ["Compressor", 9, []]]);
+  assert.deepEqual(now().macros[0]!.moves.map((m) => [m.node, lineOf(track, m.node)]), [[5, 3], [4, 3]], "what's moved inside Hats is found at Hats");
+  assert.deepEqual(track.controls.map((k) => k.moves), [{ node: 5, setting: 1 }], "from outside the box");
+});
+
+test("a setting says that something moves it, a macro or an LFO, and only then", () => {
+  const w = new Writing(), kit = w.track("Drums", 1), box = plain(w, kit.track, "notes"), lfo = plain(w, kit.track, "lfo"), drive = w.node("song", "macro", { name: "Drive" });
+  w.cable(box, kit.mute); w.cable(drive, box, "decay", { amount: 1 }); const wobble = w.cable(lfo, box, "release", { amount: 1 });
+  const { now, did } = shown(w.song), moved = () => now().tracks[0]!.nodes[0]!.settings.filter((s) => s.moved).map((s) => [s.name, s.movedBy]);
+  assert.deepEqual(moved(), [["Decay", "Drive"], ["Release", undefined]]);
+  did({ set: wobble, field: "into", was: "release", now: "attack" });
+  assert.deepEqual(moved(), [["Attack", undefined], ["Decay", "Drive"]]);
+});
+
+test("two that play side by side in a Notes box are apart, and what they both go into isn't", () => {
+  const w = new Writing(), bass = w.track("Bass", 1), notes = plain(w, bass.track, "notes"), one = plain(w, notes, "sampler"), two = plain(w, notes, "sampler"), filter = plain(w, notes, "filter"), drive = plain(w, bass.track, "compressor");
+  w.cable(one, filter); const joined = w.cable(two, filter); w.cable(filter, notes, "out"); w.cable(notes, drive); w.cable(drive, bass.mute);
+  const { now, did } = shown(w.song), apart = () => now().tracks[0]!.nodes.map((n) => [n.id, !!n.apart]);
+  assert.deepEqual(apart(), [[notes, false], [one, false], [two, true], [filter, false], [drive, false]]);
+  did({ set: joined, field: "to", was: filter, now: one });
+  assert.deepEqual(apart(), [[notes, false], [two, false], [one, false], [filter, false], [drive, false]], "one into the other");
+});
+
+test("what comes after a box stands right after it, and what plays beside it comes later", () => {
+  const w = new Writing(), chord = w.track("Chord", 1), box = plain(w, chord.track, "notes"), made = (is: string, name: string) => w.node(box, is, { name });
+  const [leftSaw, rightSaw, left, right, filter, low, high] = [made("sampler", "Left saw"), made("sampler", "Right saw"), made("level", "Left"), made("level", "Right"), made("filter", "Filter"), made("filter", "Low"), made("filter", "High")] as [Id, Id, Id, Id, Id, Id, Id];
+  w.cable(rightSaw, right); w.cable(leftSaw, left); w.cable(right, filter); w.cable(left, filter); w.cable(filter, high); w.cable(filter, low); w.cable(low, box, "out"); w.cable(high, box, "out"); w.cable(box, chord.mute);
+  const [, ...inside] = shown(w.song).now().tracks[0]!.nodes;
+  assert.deepEqual(inside.map((n) => n.name), ["Left saw", "Left", "Right saw", "Right", "Filter", "Low", "High"], "and one that goes into several has them in their order");
+  assert.deepEqual(inside.filter((n) => n.apart).map((n) => n.name), ["Right saw", "High"]);
+});
+
 test("drums: each row by its note, in its order", () => {
   const w = new Writing(), { track } = w.track("Kit", 1), box = w.node(track, "notes");
   const row = (name: string, note: number, order: number) => w.add("entry", "i", { in: box, list: "rows", order, set: { name, note } });
@@ -61,6 +126,20 @@ test("drums: each row by its note, in its order", () => {
   const after = did({ set: hat, field: "set.note", was: 42, now: 50 }).tracks[0]!;
   assert.deepEqual(onRows(after, notes).map((n) => n.pitch), [0, 1, -1, 2]);
   assert.equal(after.placed, kit.placed);
+});
+
+test("drums: every Notes box's rows, in the order Sound has the boxes, and each note once", () => {
+  const w = new Writing(), { track, mute } = w.track("Hats and claps", 1), clap = plain(w, track, "notes"), hat = plain(w, track, "notes"), bus = plain(w, track, "compressor");
+  const row = (box: Id, name: string, note: number, order: number) => w.add("entry", "i", { in: box, list: "rows", order, set: { name, note } });
+  row(hat, "Open hat", 46, 2); row(hat, "Hat", 42, 1); const named = row(clap, "Clap", 39, 1); row(hat, "Also clap", 39, 3);
+  w.cable(clap, bus); w.cable(hat, bus); w.cable(bus, mute);
+  w.clip(track, "Beat", { at: 0, for: 16 }, [[0, 39], [1, 42], [2, 46]]);
+  const { now, did } = shown(w.song), kit = now().tracks[0]!, { notes } = kit.placed[0]!.clip;
+  assert.deepEqual(kit.nodes.filter((n) => n.holds).map((n) => n.id), [clap, hat]);
+  assert.deepEqual(kit.rows, [{ name: "Clap", note: 39 }, { name: "Hat", note: 42 }, { name: "Open hat", note: 46 }]);
+  assert.deepEqual(onRows(kit, notes).map((n) => n.pitch), [2, 1, 0], "every note is on a row of its own");
+  assert.equal(did({ set: bus, field: "set.threshold", was: -18, now: -20 }).tracks[0]!.rows, kit.rows, "the same list while no row changes");
+  assert.deepEqual(did({ set: named, field: "set.name", was: "Clap", now: "Snap" }).tracks[0]!.rows!.map((r) => r.name), ["Snap", "Hat", "Open hat"]);
 });
 
 test("the grid's rows, clips in the song, bars, sections and other signatures", () => {
