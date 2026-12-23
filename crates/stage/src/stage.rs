@@ -248,8 +248,9 @@ impl Stage {
         let title = item.cue.clone();
         let title = title.unwrap_or_else(|| self.change(number).shown_title().into());
         let moment = item.moment.filter(|_| !item.due);
-        let own = files.get(&number).into_iter().flatten();
-        let loading: BTreeSet<_> = own.chain(&item.lacks.files).cloned().collect();
+        // What lands with one that's held can put another recording in the place of its own.
+        let own = files.get(&number).filter(|_| !item.due);
+        let loading = own.unwrap_or(&item.lacks.files).iter().cloned();
         Waiting {
             number,
             who: item.who.clone(),
@@ -260,7 +261,7 @@ impl Stage {
             lands: moment.map(|at| self.clock.place(at)),
             held: item.due,
             needs: item.lacks.changes.clone(),
-            loading: loading.into_iter().collect(),
+            loading: loading.collect(),
         }
     }
 

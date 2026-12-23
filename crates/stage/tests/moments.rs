@@ -489,3 +489,89 @@ fn the_loop_of_what_goes_with_a_removal_counts() {
     let asked = t.stage.edit(remove, agent(When::Loop)).unwrap().unwrap();
     assert_eq!(t.lands(&asked), Some((4 * BAR, 4 * SAMPLES)));
 }
+
+#[test]
+fn a_recording_swapped_for_another_is_only_waited_for_until_the_swap_lands() {
+    let mut t = tried();
+    let (kick, make_kick) = sample(&mut t, "kick.wav");
+    let (hat, make_hat) = sample(&mut t, "hat.wav");
+    let tape = t.stage.make_steps(|song| song.new_id(Kind::Node));
+    let fields = [
+        ("in", t.track.into()),
+        ("is", "tape".into()),
+        ("name", "Tape".into()),
+        ("on", true.into()),
+    ];
+    t.stage.loaded("kick.wav");
+    t.stage.loaded("hat.wav");
+    let made = vec![make_kick, make_hat, Step::make(tape, fields)];
+    let made = t.stage.edit(made, person()).unwrap().unwrap();
+    assert!(made.landed.is_some());
+    // Both have to be loaded again.
+    t.stage.not_loaded("kick.wav");
+    t.stage.not_loaded("hat.wav");
+    t.stage.play_to(3 * SAMPLES + 100);
+    let moves = |id, at| Step::set(id, "at", time(at));
+    let clears = vec![moves(t.notes[1], 1_920), Step::set(tape, "set.reel", kick)];
+    let clears = t.stage.edit(clears, agent(When::Bar)).unwrap().unwrap();
+    // It needs the place the agent's clears, and plays another recording than the agent's.
+    let mine = vec![moves(t.notes[0], 960), Step::set(tape, "set.reel", hat)];
+    let mine = t.stage.edit(mine, person()).unwrap().unwrap();
+    let held = t.waiting(&mine);
+    assert_eq!(
+        (&held.needs[..], &held.loading[..]),
+        (&[clears.number][..], &["hat.wav".into()][..])
+    );
+    // The agent's may still land before the person's, so it needs its own.
+    assert_eq!(t.waiting(&clears).loading, ["kick.wav".into()]);
+    let landed = t.stage.loaded("hat.wav").unwrap();
+    assert_eq!(landed.edits, [clears.number, mine.number]);
+}
+
+#[test]
+fn an_undo_that_lands_with_what_it_undoes_needs_no_recording() {
+    let mut t = tried();
+    t.stage.loaded("kick.wav");
+    let (kick, make) = sample(&mut t, "kick.wav");
+    t.stage.edit(vec![make], person()).unwrap();
+    t.stage.not_loaded("kick.wav");
+    t.stage.play_to(100);
+    // Nothing plays it, so give the removal a moment by moving a note as well.
+    let removal = vec![Step::Remove(kick), Step::set(t.notes[0], "at", time(480))];
+    let removal = t
+        .stage
+        .edit(removal, agent(When::FourBars))
+        .unwrap()
+        .unwrap();
+    let undo = t.stage.undo(removal.number, agent(When::Bar)).unwrap();
+    let landed = t.stage.play_to(5 * SAMPLES);
+    let edits: Vec<_> = landed.iter().flat_map(|l| l.edits.clone()).collect();
+    assert_eq!(edits, [removal.number, undo.number], "{undo:?}");
+    assert!(landed.iter().all(|l| l.facts.is_empty()), "{landed:?}");
+}
+
+#[test]
+fn a_recording_a_new_thing_no_longer_uses_when_it_lands_is_not_waited_for() {
+    let mut t = tried();
+    let (kick, make_kick) = sample(&mut t, "kick.wav");
+    let (hat, make_hat) = sample(&mut t, "hat.wav");
+    for file in ["kick.wav", "hat.wav"] {
+        t.stage.loaded(file);
+    }
+    t.stage.edit(vec![make_kick, make_hat], person()).unwrap();
+    t.stage.not_loaded("kick.wav");
+    let tape = t.stage.make_steps(|song| song.new_id(Kind::Node));
+    let fields = [
+        ("in", t.track.into()),
+        ("is", "tape".into()),
+        ("name", "Tape".into()),
+        ("on", true.into()),
+        ("set.reel", kick.into()),
+    ];
+    let make = vec![Step::make(tape, fields)];
+    let make = t.stage.edit(make, agent(When::FourBars)).unwrap().unwrap();
+    assert_eq!(t.waiting(&make).loading, ["kick.wav".into()]);
+    let mine = vec![Step::set(tape, "set.reel", hat)];
+    let mine = t.stage.edit(mine, person()).unwrap().unwrap();
+    assert_eq!(mine.landed.unwrap().edits, [make.number, mine.number]);
+}

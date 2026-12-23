@@ -82,7 +82,15 @@ fn field(record: &Record, field: Field) -> Option<&Value> {
     fields.find(|(f, _)| *f == field).map(|(_, value)| value)
 }
 
-impl Together<'_> {
+impl<'a> Together<'a> {
+    fn new(landing: &'a Landing) -> Together<'a> {
+        Together {
+            landing,
+            nets: BTreeMap::new(),
+            marks: HashMap::new(),
+        }
+    }
+
     fn net(&mut self, id: Id) -> &mut Net {
         let stays = self.landing.sound.get(id).is_some();
         self.nets.entry(id).or_insert(Net {
@@ -196,9 +204,9 @@ impl Together<'_> {
         record?.get(name).cloned()
     }
 
-    /// Rule 6: the recordings these facts bring in or start to use that can't be heard yet. What something else that
-    /// lands with them puts in its place doesn't count.
-    fn not_loaded(&self, facts: &[Fact]) -> BTreeSet<Arc<str>> {
+    /// Rule 6: the recordings these facts bring in or start to use that can't be heard yet. With `at_the_end`, only
+    /// what's still used once all of them have landed.
+    fn not_loaded(&self, facts: &[Fact], at_the_end: bool) -> BTreeSet<Arc<str>> {
         let mut used = BTreeSet::new();
         for fact in facts {
             let id = fact.id();
@@ -210,8 +218,8 @@ impl Together<'_> {
             used.extend((id.kind() == Kind::Sample).then_some(id));
             let named = names.into_iter().filter_map(|(name, value)| {
                 let named = value?.id()?;
-                let stays = self.value(id, &name.to_string()).as_ref() == value;
-                stays.then_some(named)
+                let stays = || self.value(id, &name.to_string()).as_ref() == value;
+                (!at_the_end || stays()).then_some(named)
             });
             used.extend(named);
         }
@@ -324,11 +332,7 @@ impl Landing {
     }
 
     fn together(&self, set: &BTreeSet<u64>) -> Result<Together<'_>, Stop> {
-        let mut together = Together {
-            landing: self,
-            nets: BTreeMap::new(),
-            marks: HashMap::new(),
-        };
+        let mut together = Together::new(self);
         // The newest to make or remove something decides, so what those before it did to that doesn't matter.
         for number in set {
             for fact in &self.pending[number].facts {
@@ -348,7 +352,11 @@ impl Landing {
     fn try_land(&mut self, set: &BTreeSet<u64>, unloaded_too: bool) -> Result<Done, Stop> {
         let together = self.together(set)?;
         let facts = together.facts();
-        let uses = |fact: &&Fact| !together.not_loaded(std::slice::from_ref(*fact)).is_empty();
+        let uses = |fact: &&Fact| {
+            !together
+                .not_loaded(std::slice::from_ref(*fact), true)
+                .is_empty()
+        };
         if !unloaded_too && facts.iter().any(|fact| uses(&fact)) {
             let ids = facts.iter().filter(uses).map(Fact::id).collect();
             return Err(Stop::Loading(ids));
@@ -490,7 +498,7 @@ impl Landing {
         }
     }
 
-    /// Lands what's due: each by itself if it can, and what's left together. A person's brings forward what it needs.
+    /// Lands what's due, all together if it can, or else in parts. A person's brings forward what it needs.
     /// Returns what landed, and what came forward for which.
     pub fn land(
         &mut self,
@@ -499,28 +507,28 @@ impl Landing {
     ) -> (Vec<Done>, Vec<(u64, u64)>) {
         let (mut left, mut done, mut forward) = (due.clone(), vec![], vec![]);
         while !left.is_empty() {
-            let before = left.len();
-            left.retain(|number| match self.try_land(&[*number].into(), false) {
-                Ok(landed) => {
-                    done.push(landed);
-                    false
-                }
-                Err(_) => true,
-            });
-            if left.len() < before {
-                continue;
-            }
+            // All at once first: what one of them takes away, another may need or bring back.
             if let Ok(landed) = self.try_land(&left, false) {
                 done.push(landed);
                 break;
             }
-            // Some of them may still fit together. A person's can also have what isn't due.
-            let everything: BTreeSet<u64> = self.pending.keys().copied().collect();
-            let among_due = left.iter().map(|n| (*n, &left));
-            let persons = left.iter().filter(|n| is_person(**n));
-            let tries = among_due.chain(persons.map(|n| (*n, &everything)));
-            let found = { tries }
-                .find_map(|(number, pool)| Some((number, self.needed(number, pool, false)?)));
+            let (alone, stuck): (BTreeSet<u64>, BTreeSet<u64>) = { left.iter() }
+                .copied()
+                .partition(|number| self.would(&[*number].into(), false).is_ok());
+            // What can't land by itself looks for others while they're still there to land with. A person's can also
+            // have what isn't due, once nothing that's due is left to help.
+            let mut found = { stuck.iter() }
+                .find_map(|number| Some((*number, self.needed(*number, &left, false)?)));
+            found = found.or_else(|| {
+                let first = *alone.first()?;
+                Some((first, [first].into()))
+            });
+            if found.is_none() {
+                let everything: BTreeSet<u64> = self.pending.keys().copied().collect();
+                found = { stuck.iter() }
+                    .filter(|number| is_person(**number))
+                    .find_map(|n| Some((*n, self.needed(*n, &everything, false)?)));
+            }
             let Some((number, set)) = found else {
                 break;
             };
@@ -540,21 +548,25 @@ impl Landing {
             .needed(number, &everything, true)
             .expect("everything together is the song");
         let files = match self.together(&set) {
-            Ok(together) => together.not_loaded(&together.facts()),
+            Ok(together) => together.not_loaded(&together.facts(), true),
             Err(_) => BTreeSet::new(),
         };
         let changes = set.into_iter().filter(|n| *n != number).collect();
         Lacks { changes, files }
     }
 
-    /// The recordings each change brings in or starts to use that can't be heard yet, whatever else it needs.
+    /// The recordings each change brings in or starts to use that can't be heard yet, with those before it landed and
+    /// none of those after it.
     pub fn files_to_come(&self) -> BTreeMap<u64, BTreeSet<Arc<str>>> {
         let everything = self.pending.keys().copied().collect();
-        let Ok(together) = self.together(&everything) else {
-            return BTreeMap::new();
-        };
-        let files = |change: &Pending| together.not_loaded(&change.facts);
-        self.pending.iter().map(|(n, c)| (*n, files(c))).collect()
+        let mut together = Together::new(self);
+        let mut files = BTreeMap::new();
+        for (number, change) in &self.pending {
+            let added = together.add(*number, change, &everything);
+            debug_assert!(added.is_ok(), "they were made in this order");
+            files.insert(*number, together.not_loaded(&change.facts, false));
+        }
+        files
     }
 
     /// Changes that are still to land, from before this one, that these facts gave the value they were made for.
