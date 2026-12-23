@@ -50,6 +50,8 @@ Instruments lead: an agent chops a recording with one setting. It's step 3 of th
 | Refused, only for hits: not loaded | `Break isn't loaded yet, so its hits can't be found. Try again in a moment, or use "8 equal".` |
 | Refused, only for hits: file missing | `The file of Break is missing, so its hits can't be found. Use "8 equal", or ask the person where it is.` |
 | Refused: changed meanwhile | `Break was changed while its hits were being found. Try again.` |
+| Refused: the bar went by meanwhile | `Bar 17 went by while the hits of Break were being found. Ask for a later bar, or leave "when" out.` Not yet seen by architect-5, like the next one: ask before using them |
+| Refused: it took too long | `dawai was busy, and the hits of Break weren't found within 50 seconds. Try again, or use "8 equal".` |
 | Refused: removed meanwhile | `Break was removed while its hits were being found. look shows what's there.` |
 
 **Its own tests**
@@ -74,7 +76,14 @@ Instruments lead: an agent chops a recording with one setting. It's step 3 of th
 
 **Rough approach:** `Song::cut` in crates/song/src/slices.rs already does the cutting, keeps what stays, and its facts say what went. This gives it the places. An edit is put together in a `SongDraft`, though, so that gets a `cut(sample, places)` of its own beside `take_out`, sharing the working out with `Song::cut`. Then it also sees a sample made earlier in the same edit. Ask builder-33 first, who made the draft. In `tools`, `values_of` in edit/step.rs keeps a sample's `slices` apart, as it does a node's lists, and `no_slices` in edit/values.rs goes. **The refusal of cutting and naming in one step has to be written:** `set` there does its lists one after the other, each on the song as the one before left it. So without a check, `break.slices` and `kit/sampler.samples` in one step would work or not by the order of their names. `look`'s line for a slice is in `sample` in look/others.rs. The cutting is a file of its own, edit/slices.rs.
 
-Work the places out before the edit reaches the song, then check that the sample is still the same recording. For a sample recorded in the same edit, that's after its sound is made and before the edit lands, so take the sound from the render and not from the song.
+**`hits` is slow work before an edit, and there's one shape for that:** [ask, work, edit](https://github.com/dawai-app/dawai/issues/403#issuecomment-8009381181), settled by the chief architect for this ticket, #486, #390 and `hear`. Their tests are listed there. **Whichever ticket is first builds it.** If that's this one, it's part of the second pull request, with `hits` as its first kind of work.
+1. **Ask,** a short job on the song's thread. It refuses what's plainly wrong: over ten minutes, not loaded, file missing. It takes the sample's loaded sound along.
+2. **Work,** on the call's own thread: find the hits. Only one call at a time does this, for all agents together. Waiting for it counts in the 50 seconds.
+3. **Edit,** one job on the song's thread. If the agent has gone or the time is up, nothing is changed. Otherwise check that the sample still has the same recording, and check everything else afresh: names, what the agent has seen, and the moment it asked for.
+
+- `calls` on builder-37/look-wait already makes several short jobs from one call. Start from that: after it has merged, or on top of it.
+- `tools` can't find hits itself. `dawai` hands the `Door` the means, beside `ask`: a small trait that can be used from any thread. The tests of `tools` have a stand-in that a test can hold up.
+- For a sample recorded or brought in by the same edit, the hits are found in part 2, straight after its sound is there, and from that sound.
 
 **Known, and not to solve here:**
 - Slices are numbered by their place, so after cutting again `Break/3` may be another one. What plays a slice follows the slice, not its number.

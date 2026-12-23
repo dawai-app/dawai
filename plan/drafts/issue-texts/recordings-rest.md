@@ -19,7 +19,7 @@ It's three pull requests, each useful by itself. They're in the order they're ne
 *Done when*
 - If the file is back in the song's folder, it's heard again by itself, with no edit and without opening the song again.
 - Only the same recording counts. Another file under that name changes nothing: using it is an edit, after asking.
-- One that didn't fit is tried again when there's room.
+- One that didn't fit is tried again when there's room: each time memory is given back (part 3). For example, a large recording takes the place of another large one, and they don't fit together. The new one is silent only until the old one is gone.
 
 *Rough approach:* while something is missing, the thread that reads looks again every 5 seconds, through the same function it was handed in #189. For a file that isn't there that's only a look at a name, so it costs almost nothing. If a file is there but isn't the right one, that function reads all of it each time. So remember its size and date, and only look inside again when those change. When nothing is missing, nothing is looked at.
 

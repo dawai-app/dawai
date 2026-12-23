@@ -20,9 +20,14 @@ Instruments lead: an agent brings a sound file from the Mac into the song. This 
 2. **Will it fit?** A second of sound at 48,000 takes 384 KB. The song says how much of its quarter of the Mac's memory is left (#189).
 3. **Copy it in** with `Samples::add` from #60's second part. It's named by its contents, so the same file twice is stored once.
 4. **Read the copy,** not the original, so that what's heard now is what's heard after opening it again.
-5. **On the song's thread:** hand the sound over with `OpenSong::loaded`, and then do the edit. So nothing in it has to wait for a recording. If the edit is refused, the sound is given back. The copied file stays until the song is next opened, when #60 cleans up.
+5. **On the song's thread:** hand the sound over with `OpenSong::loaded`, and then do the edit. So nothing in it has to wait for a recording. If the edit is refused, the sound is given back. The copied file stays: removing files that nothing uses is #60's, later.
 
-**One way for everything that's slow.** #390 (recording bars) and `hits` in #403 also have to work before an edit without holding the song up. So the part of `edit` that sees which steps need something first, gets it, and then does the edit is written once, for all three. Whoever comes first writes it. Ask chief-architect-1 about its shape before you start: `tools` opens no files, so `dawai` gives it the means, as it does with `ask`.
+**One way for everything that's slow.** `hits` in #403 and #390 (recording bars) also have to work before an edit without holding the song up. The chief architect has settled one shape for all of them: [ask, work, edit](https://github.com/dawai-app/dawai/issues/403#issuecomment-8009381181). Steps 1 to 4 above are the work, and step 5 is the edit. **Whichever ticket is first builds it,** as a pull request of its own with its own kind of work in it. If #403's is in, use that. For files it means:
+- They can stand anywhere in the edit.
+- Before the work, a short job on the song's thread refuses what's plainly wrong, such as a name that's taken or 20 files.
+- Files are read one at a time for all agents together, in one line with finding hits. Waiting there counts in the 50 seconds.
+- The sound is made ready to share before step 5, so nothing long is copied on the song's thread.
+- Step 5 checks everything again: names, what the agent has seen, the moment it asked for, and the memory. If the agent has gone or the time is up, nothing is changed.
 
 **What it says.** architect-5 has said yes to these words. A refusal ends in `Nothing was changed.`, as for every `edit`.
 

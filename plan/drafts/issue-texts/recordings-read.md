@@ -33,14 +33,18 @@ builder-34 makes the function that finds a file, in `song::saving`, as part of #
 - **Hand over at the right time.** `OpenSong::loaded` says when: once the list of what's waiting is finished, or after twice as many pieces as there are held edits.
 - **Stopping:** when the song is closed, the reader stops in the middle of a file. `SoundFile::read` asks after each piece whether to go on.
 - **One table, by file.** Two samples with one file are read and counted once. What `loaded` is given from elsewhere goes in the same table, so it's never read again: importing (#486) and recorded bars (#390) will hand over sound they have already.
-- **Room is asked for and taken in one step,** in one small shared count, so that two can't both get the last of it. #486 and #390 use the same count. For slices, count from a sample's first slice to its end once more. That's the most they can take. Work it out again whenever the song has changed.
+- **Room is asked for and taken in one step,** in one small shared count, so that two can't both get the last of it. #486 and #390 use the same count. For slices, count from a sample's first slice to its end once more. That's the most they can take. Once #402 is in, a slice runs on 1 ms past its end, so count 1 ms more for each. Work it out again whenever the song has changed.
 - **In the song's order.** What doesn't fit doesn't stop a smaller one after it.
 - **For a moment a recording is in memory twice,** while the shared piece is made. The reader takes one file at a time, so that's never more than one.
 - **How much memory the Mac has:** macOS has a function for it, `sysctlbyname` with `hw.memsize`, that can be called without a new crate. `crates/mac` is the place, as it has the other calls to macOS. On Linux it's in `/proc/meminfo`. If it can't be found out, take 8 GB as the Mac's, so the limit is 2 GB.
 - **What people read is the sample's name,** never its `file`, which is a long fingerprint. "How are you" and a render give the name, which of the five it is, and the reason.
 - **A render doesn't wait for what's still loading.** It says so, in the same list. A test asks "how are you" until nothing is loading, and then renders.
 
-**One question for the chief architect, asked on 23 Dec: an edit that waits for a recording that can't come.** For example, someone undoes taking a sample away, and its file is gone. Today that edit would wait for ever, and so would everything that needs it. I'd let it land as soon as it's known that the recording can't be had: the node is silent, and the sample says why. It's the same as opening a song with a missing recording. In the code it's telling the stage `loaded` for that file, with no sound in `Recordings`. The answer goes here. Build the rest first.
+**An edit whose recording can't come lands as soon as that's certain.** For example, someone undoes taking a sample away, and its file is gone. The node is silent and the sample says why, as when a song opens with a recording missing. The chief architect said yes to this on 23 December.
+- **Certain means** missing, can't be read, or doesn't fit. Never while it's still being read, or because the reader was stopped.
+- **It's a call of its own on `OpenSong`,** and not `loaded` with an empty sound. `Recordings` holds nothing for that file. For the stage it's the same as loaded.
+- **When it lands** follows the same rule as for a loaded one: a person's edit at once, an agent's at a new moment.
+- If the recording turns up later, `loaded` makes it heard.
 
 **Its own tests**
 - The two renders above.
@@ -49,6 +53,8 @@ builder-34 makes the function that finds a file, in `song::saving`, as part of #
 - One with slices that fits without them and not with them.
 - An edit that brings a recording in lands once it's read. The same for an undo.
 - A damaged file: the reason is the reader's own, and everything else plays.
+- An undo brings back a sample whose recording can't come: once with the file missing, once damaged, once too big. Each lands, everything else plays on, and an edit made after it lands too.
+- After that the file is there, and `loaded` is given it: it's heard.
 - Two samples with one file: read once, counted once.
 - Closing a song in the middle of a read: the thread ends at once.
 - Handing over 5 minutes of stereo sound, measured.
@@ -64,7 +70,7 @@ builder-34 makes the function that finds a file, in `song::saving`, as part of #
 - Importing a file (#486), and the `samples/` folder (#60).
 - The window's warning when a recording doesn't fit (#191).
 
-**Checks:** `./check quick`, then the two renders by hand. plan/core.md says "Recordings are held in memory, up to a quarter of the Mac's": add there that slices count too, and what happens to an edit whose recording can't come.
+**Checks:** `./check quick`, then the two renders by hand. plan/core.md says "Recordings are held in memory, up to a quarter of the Mac's": add there that slices count too. Its sixth landing rule gets half a line: a change whose recording can't come lands without it, and says so.
 
 **Yes needed:** the chief architect's. **Builder and reviewer:** opus. builder-38 builds it.
 
@@ -73,5 +79,3 @@ builder-34 makes the function that finds a file, in `song::saving`, as part of #
 Checked against main at 38c1feb1, and against saving at its branch, by reading only.
 
 Part of #1.
-
-
