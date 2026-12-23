@@ -3,9 +3,9 @@
 use crate::OpenSong;
 use link::{Heard, Windows};
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// What everyone is told once a fault in dawai has stopped it. What plays can go on without it.
 const GONE: &str = "the song can't be changed any more, because of a fault in dawai";
@@ -79,14 +79,27 @@ impl Owner {
 }
 
 fn keep(song: &mut OpenSong, windows: &mut Windows, asked: &Receiver<Work>) {
-    for work in asked {
+    let mut place_at = Instant::now();
+    loop {
+        let tells = windows.want_places() && song.stage().is_playing();
+        let work = if tells {
+            asked.recv_timeout(place_at.saturating_duration_since(Instant::now()))
+        } else {
+            asked.recv().map_err(RecvTimeoutError::from)
+        };
+        if tells && place_at <= Instant::now() {
+            windows.tell_place(song);
+            place_at = Instant::now() + Windows::EVERY;
+        }
         match work {
-            Work::Job(job) => job(song),
-            Work::Window(heard) => windows.heard(heard, song),
-            Work::Stop(told) => {
+            Ok(Work::Job(job)) => job(song),
+            Ok(Work::Window(heard)) => windows.heard(heard, song),
+            Ok(Work::Stop(told)) => {
                 windows.stop(GOODBYE);
                 let _ = told.send(());
             }
+            Err(RecvTimeoutError::Timeout) => continue,
+            Err(RecvTimeoutError::Disconnected) => return,
         }
         // Whatever that was, this is the one place to look at what's new in the song. Handing it on to be saved comes
         // here too, with `stage().song().since(number)` (#60).
