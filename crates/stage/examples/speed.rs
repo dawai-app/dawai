@@ -1,6 +1,6 @@
 //! What an edit costs while others wait. `cargo run --release -p stage --example speed`
 use song::*;
-use stage::{Ask, Stage};
+use stage::{Ask, Stage, When};
 use std::sync::Arc;
 use std::time::Instant;
 use time::Ticks;
@@ -269,6 +269,56 @@ fn try_with(together: bool) {
     assert!(stage.waiting().is_empty() && stage.sound() == stage.song().records());
 }
 
+/// 1,000 edits in one group, undone by one undo, or fewer that each have an undo of their own. What a window's list costs
+/// each time it's sent.
+fn undone(edits: usize, in_a_group: bool) {
+    let (mut stage, _, notes) = playing();
+    let soon = || Ask::agent(by("agent")).at(When::AtBar(3));
+    let mut last = 0;
+    for (n, note) in notes[..edits].iter().enumerate() {
+        let ask = Ask {
+            group: in_a_group.then(|| "later".into()),
+            ..Ask::agent(by("agent")).at(When::AtBar(5))
+        };
+        // A rule could refuse this, so more has to be looked at than for a number.
+        let at = Value::Time(Ticks(n as i64 % 200 * 240 + 7));
+        let steps = vec![Step::set(*note, "at", at)];
+        last = stage.edit(steps, ask).unwrap().unwrap().number;
+        if !in_a_group {
+            stage.undo(last, soon()).unwrap();
+        }
+    }
+    if in_a_group {
+        stage.undo(last, soon()).unwrap();
+    }
+    let how = if in_a_group {
+        "in a group"
+    } else {
+        "each by itself"
+    };
+    println!(
+        "{edits} edits undone {how}, {} lines:",
+        stage.waiting().len()
+    );
+    took("  the list", || drop(stage.waiting()));
+    let mut times: Vec<f64> = (0..50)
+        .map(|_| {
+            let started = Instant::now();
+            std::hint::black_box(stage.unheard());
+            started.elapsed().as_secs_f64() * 1e3
+        })
+        .collect();
+    times.sort_by(f64::total_cmp);
+    println!(
+        "{:70} usually {:.3} ms, at most {:.3} ms",
+        "  and which of them nobody will hear", times[25], times[49]
+    );
+    let unheard = stage.unheard();
+    let mut list = stage.waiting();
+    list.retain(|line| !unheard.comes_to_nothing(line.number));
+    assert_eq!(list, []);
+}
+
 fn took(what: &str, work: impl FnOnce()) {
     let started = Instant::now();
     work();
@@ -280,4 +330,8 @@ fn main() {
     try_with(false);
     println!("\nAll hanging together:");
     try_with(true);
+    println!("\nUndone before they land:");
+    undone(1_000, true);
+    undone(100, false);
+    undone(500, false);
 }

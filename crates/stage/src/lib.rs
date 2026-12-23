@@ -9,6 +9,7 @@
 //! - `landing` is what may land, and what that does to the sounding copy. It knows nothing of time.
 //! - `about` says which tracks and clips an edit is about, and whether it can be heard before its moment.
 //! - `find` looks up what there is to use, and `shape` uses a note tool in an edit.
+//! - `unheard` says which waiting lines nothing will be heard of.
 //! - `asking`, `settle` and `stage` join those up, with the one queue.
 
 mod about;
@@ -21,6 +22,7 @@ mod said;
 mod settle;
 mod shape;
 mod stage;
+mod unheard;
 mod when;
 
 pub use clock::{Place, time_map, try_time_map};
@@ -32,4 +34,5 @@ pub use said::{Ask, Asked, Cancelled, Landed, News, Told, Waiting};
 pub use shape::{NotShaped, Shaped, shape};
 pub use stage::Stage;
 pub use translator::{About, AboutSetting, Added, MACRO, Sort};
+pub use unheard::Unheard;
 pub use when::{Refused, When};

@@ -205,7 +205,7 @@ mod tests {
         let filter = "filter, an effect. Takes away the highs or the lows, and can ring at the edge.
   kind: Low, Band or High. Starts at Low. What it lets through.
   cutoff: 20 Hz to 20 kHz. Starts at 1 kHz. Where it starts to act. A sound can move it.
-  resonance: 0 % to 100 %. Starts at 10 %. How much it rings at the cutoff. At 10 % there's no peak yet.";
+  resonance: 0 % to 100 %. Starts at 10 %. How much it rings at the cutoff. At 10 % there's no peak yet. A sound can move it.";
         let saw = "saw, a source. A bright, buzzing tone at the pitch of the note.
 It plays notes, so it goes in a Notes box (notes).
   tune: -48 st to +48 st. Starts at 0 st. Moves the pitch away from the note. A sound can move it.

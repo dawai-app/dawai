@@ -1,13 +1,16 @@
 //! The song that's open: the stage has it, the translator puts what's sounding in the engine's words, and a player plays
 //! that. They're here together, in one struct with a method for each thing that can be asked, and nothing else changes
 //! any of them.
-use crate::Render;
+use crate::{Render, Renders, What};
 use engine::{Player, Ready, Remote, Start, When, Why};
-use link::Someone;
+use link::{Saving, Someone};
 use mac::{Speakers, State};
+use song::saving::{Opened, Saver};
 use song::{By, Fact, Id, Kind, Song, Step, Value, Who};
 use stage::{Ask, Asked, Cancelled, Landed, Refused, Stage};
 use std::collections::{HashMap, VecDeque};
+use std::thread::sleep;
+use std::time::{Duration, Instant};
 use time::{BarBeat, Ticks, TimeMap};
 use translator::{Playing, Recordings, Translator, song_id};
 
@@ -23,6 +26,9 @@ pub const RATE: u32 = 48_000;
 /// How many plans can be on their way to the player. The player takes them one after another, and each only once the one
 /// before is heard everywhere.
 const AWAY: usize = 2;
+
+/// How long whoever asks waits for the disk. Everything else that's asked waits too, so it can't be long.
+const DISK: Duration = Duration::from_secs(1);
 
 /// What makes the song's clock go on.
 pub enum Moves {
@@ -79,6 +85,8 @@ pub struct OpenSong {
     /// For the copy that's sounding, so it follows `stage.sound()` and is told everything that lands.
     translator: Translator,
     recordings: Recordings,
+    /// Nothing until something is rendered.
+    renders: Option<Renders>,
     moves: Moves,
     /// How many samples the stage's clock has gone on. It stands still while paused.
     played: i64,
@@ -92,6 +100,12 @@ pub struct OpenSong {
     /// The sound device's rate, if the engine couldn't play at it.
     cant_play: Option<u32>,
     people: Vec<Someone>,
+    /// Only a song that's in a folder has one.
+    saver: Option<Saver>,
+    /// How the last save went, once it's closed.
+    closed: Option<Saving>,
+    /// What was wrong with it when it was opened, for a person.
+    notes: Vec<String>,
     /// Where agents connect, or why they can't.
     agents: Result<link::Address, String>,
 }
@@ -151,8 +165,12 @@ pub struct Sounding {
 /// What can be known of how it goes. What's `None` isn't known, because only a sound device can tell.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Health {
-    /// Whether the song is on the disk. Nothing saves it yet (#60), so it's gone when dawai stops.
+    /// Whether everything that's been done is on the disk now.
     pub is_saved: bool,
+    /// Whether it's being saved, and if that fails, why.
+    pub saving: Saving,
+    /// What was wrong with the song when it was opened, and what's wrong with its disk now although everything is saved.
+    pub notes: Vec<String>,
     /// Nodes that are switched off since it last started playing, because they went wrong.
     pub off: Vec<Off>,
     /// Why what landed last isn't heard, if the engine refused it. What plays goes on as it was.
@@ -171,13 +189,13 @@ pub struct Health {
 }
 
 impl OpenSong {
-    /// The song comes from whoever starts it: a new one, one for a test, and later one that's opened. No recording is
-    /// loaded yet.
+    /// A song that nobody saves, such as one for a test: it's gone when dawai stops. No recording is loaded yet.
     pub fn new(song: Song, moves: Moves) -> OpenSong {
         OpenSong {
             stage: Stage::new(song, RATE.into()),
             translator: Translator::default(),
             recordings: Recordings::default(),
+            renders: None,
             moves,
             played: 0,
             turn: 1,
@@ -192,6 +210,18 @@ impl OpenSong {
                 is_person: true,
             }],
             agents: Err("dawai is still starting. Try again in a moment.".into()),
+            saver: None,
+            closed: None,
+            notes: vec![],
+        }
+    }
+
+    /// A song from its folder. From here on everything that's done to it is saved there.
+    pub fn opened(opened: Opened, moves: Moves) -> OpenSong {
+        OpenSong {
+            saver: Some(opened.saver),
+            notes: opened.notes,
+            ..OpenSong::new(opened.song, moves)
         }
     }
 
@@ -280,6 +310,68 @@ impl OpenSong {
         if landed.facts.iter().any(can_be_heard) {
             self.sounds_different(landed.at.sample);
         }
+    }
+
+    // What saves it.
+
+    /// Hands over what's new in the song, and doesn't wait. It comes after everything that's done, in one place: see
+    /// [`Owner`](crate::Owner).
+    pub fn save_soon(&mut self) {
+        if let Some(saver) = &mut self.saver {
+            saver.save(self.stage.song());
+        }
+    }
+
+    pub fn saving(&self) -> Saving {
+        match self.saver.as_ref().map(|saver| saver.state().trouble) {
+            None => self.closed.clone().unwrap_or(Saving::Never),
+            Some(None) => Saving::Yes,
+            Some(Some(why)) => Saving::Failing(why),
+        }
+    }
+
+    fn is_saved(&self) -> bool {
+        let newest = self.stage.song().since(0).next_back();
+        let newest = newest.map_or(0, |change| change.number);
+        (self.saver.as_ref()).is_some_and(|saver| saver.state().saved >= newest)
+    }
+
+    /// Comes back once everything that's done is on the disk, or says why it isn't.
+    pub fn save(&mut self) -> Result<(), String> {
+        self.save_soon();
+        let since = Instant::now();
+        loop {
+            match self.saving() {
+                Saving::Never => {
+                    return Err(
+                        "this song isn't kept in a folder, so it's gone when dawai stops".into(),
+                    );
+                }
+                Saving::Failing(why) => return Err(why),
+                Saving::Yes if self.is_saved() => return Ok(()),
+                Saving::Yes if since.elapsed() > DISK => {
+                    return Err("the disk is slow, so the last changes aren't on it yet. dawai is still saving them".into());
+                }
+                Saving::Yes => sleep(Duration::from_millis(1)),
+            }
+        }
+    }
+
+    /// For when what's here may be wrong. Only what was handed over before is still written, and the folder is let go of.
+    pub fn save_no_more(&mut self) {
+        self.saver = None;
+    }
+
+    /// Saves everything and lets go of the folder. The song isn't saved any more after this, and
+    /// [`saving`](Self::saving) goes on saying how this went.
+    pub fn close(&mut self) -> Result<(), String> {
+        let Some(saver) = self.saver.take() else {
+            return Ok(());
+        };
+        let went = saver.close(self.stage.song());
+        let said = went.clone().err().map_or(Saving::Yes, Saving::Failing);
+        self.closed = Some(said);
+        went
     }
 
     /// From this sample of the stage's on, what plays isn't the copy that's sounding.
@@ -597,9 +689,38 @@ impl OpenSong {
 
     /// All of it from the start, to be played or written to a file by whoever asks, on any thread. It touches nothing
     /// that's playing. It's the copy that's sounding: what's still waiting to land isn't in it.
-    pub fn to_render(&mut self) -> Result<Render, String> {
-        let last = self.timeline().into_iter().map(|(_, _, end)| end).max();
-        Ok(Render::new(self.plan()?, last.unwrap_or_default()))
+    pub fn to_render(&self) -> Render {
+        Render {
+            song: self.stage.sound().clone(),
+            recordings: self.recordings.clone(),
+            what: What::Song,
+        }
+    }
+
+    /// The same for some of it, with every edit in it, also those that are still waiting to land.
+    pub fn to_hear(&self, what: What) -> Render {
+        Render {
+            song: self.stage.song().records().clone(),
+            recordings: self.recordings.clone(),
+            what,
+        }
+    }
+
+    /// Where renders are done, one at a time. It's started for the first one.
+    pub(crate) fn renders(&mut self) -> Result<Renders, String> {
+        if let Some(renders) = &self.renders {
+            return Ok(renders.clone());
+        }
+        let renders = Renders::start()?;
+        self.renders = Some(renders.clone());
+        Ok(renders)
+    }
+
+    /// Whether the sound of this sample is there. If not it's silent, in what plays and in every render.
+    pub(crate) fn has_loaded(&self, sample: Id) -> bool {
+        let sample = self.stage.song().records().get(sample);
+        let file = sample.and_then(|sample| sample.get("file")?.text());
+        file.is_some_and(|file| self.recordings.has(file))
     }
 
     fn plan(&mut self) -> Result<engine::Plan, String> {
@@ -669,7 +790,12 @@ impl OpenSong {
         let part =
             |longest: mac::Longest| longest.took.as_secs_f64() / longest.allowed.as_secs_f64();
         Health {
-            is_saved: false,
+            is_saved: self.is_saved(),
+            saving: self.saving(),
+            notes: {
+                let warning = self.saver.as_ref().and_then(|s| s.state().warning);
+                self.notes.iter().cloned().chain(warning).collect()
+            },
             off: off.unwrap_or_default(),
             refused: self.heard.as_ref().and_then(|heard| heard.refused.clone()),
             device: speakers.and_then(Speakers::state),
@@ -767,6 +893,14 @@ impl link::Dawai for OpenSong {
             unheard: self.cant_be_heard(),
             is_heard: now.is_heard,
         }
+    }
+
+    fn saving(&self) -> Saving {
+        self.saving()
+    }
+
+    fn save(&mut self) -> Result<(), String> {
+        self.save()
     }
 
     fn people(&self) -> &[Someone] {

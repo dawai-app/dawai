@@ -41,6 +41,7 @@ export interface Asks {
   play: object;
   pause: object;
   jump: { at: number };
+  save: object; // dawai saves by itself. This is answered once everything is really on the disk
   address: object; // where agents connect. It has the key in it, so it's only ever in the answer to this
 }
 export type AskName = keyof Asks;
@@ -90,7 +91,8 @@ export interface NodeList { is: "nodes"; nodes: NodeInfo[] }
 
 export interface Someone { id: string; name: string; person: boolean }
 
-/** What's waiting to land, the next one first. */
+/** What's waiting to land, the next one first. What's undone before it lands isn't in it, and nor is the undo: nobody hears
+ *  either. `change` says at once that it's undone. Nor is what's heard already, or changed again since. */
 export interface Waiting {
   number: number;
   who: string;

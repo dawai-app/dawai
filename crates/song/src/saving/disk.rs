@@ -73,7 +73,7 @@ impl Folder {
         let Some(in_use) = &self.in_use else {
             return Err(io::Error::new(
                 ErrorKind::PermissionDenied,
-                "dawai may not write in this folder. Once it may, open the song again",
+                "dawai isn't allowed to write in the song's folder",
             ));
         };
         let there = fs::symlink_metadata(self.path.join(IN_USE));
@@ -82,9 +82,24 @@ impl Folder {
             return Ok(());
         }
         let path = self.path.display();
-        Err(io::Error::other(format!(
-            "its folder isn't at {path} any more. Put it back there"
-        )))
+        Err(io::Error::new(
+            ErrorKind::NotFound,
+            format!("the song's folder isn't at {path} any more"),
+        ))
+    }
+}
+
+impl Folder {
+    /// One that has to be there. Someone can have taken it away while the song is open.
+    fn open(&self, name: &str) -> io::Result<File> {
+        let file = File::options().write(true).open(self.path.join(name));
+        file.map_err(|e| match e.kind() {
+            ErrorKind::NotFound => io::Error::new(
+                ErrorKind::NotFound,
+                format!("the file {name} is gone from the song's folder"),
+            ),
+            _ => e,
+        })
     }
 }
 
@@ -127,7 +142,7 @@ impl Disk for Folder {
             return Err(io::Error::other(format!("{name} is a link, not a file")));
         }
         // Opened by its name each time, so it's noticed if someone has taken the folder away.
-        let mut file = File::options().write(true).open(path)?;
+        let mut file = self.open(name)?;
         let there = file.metadata()?.len();
         if there < after {
             let less = format!("{name} is shorter than dawai left it: {there} bytes, not {after}");
@@ -146,7 +161,7 @@ impl Disk for Folder {
         self.may_write()?;
         let file = match self.written.take().filter(|(written, _)| written == name) {
             Some((_, file)) => file,
-            None => File::options().write(true).open(self.path.join(name))?,
+            None => self.open(name)?,
         };
         // On a Mac this waits until it's on the disk itself, and not only in the disk's own memory.
         file.sync_all()
