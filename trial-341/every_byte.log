@@ -23,3 +23,4 @@ ok 6 a_disk_that_fails_loses_nothing 48059 crashes, finished in 174.08s
 # frozen 09:15:57
 # Docker restart planned for about 10:45. After it: trial-341/resume.sh 8 9
 # on 09:24:36
+ok 7 a_crash_anywhere_leaves_the_song_whole 35613 crashes, finished in 634.57s
