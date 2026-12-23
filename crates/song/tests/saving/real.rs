@@ -301,6 +301,25 @@ fn trouble_is_told_and_goes_away_by_itself() {
     super::is_same(&song, &open(&folder, all_nodes()).unwrap().song);
 }
 
+/// Only its history is taken away. The person has to know which file to put back.
+#[test]
+fn a_file_thats_gone_is_named() {
+    let place = Place::new();
+    let folder = place.song();
+    let mut made = make(&folder, all_nodes()).unwrap();
+    let [there, away] = [folder.join("history.jsonl"), place.0.join("away")];
+    fs::rename(&there, &away).unwrap();
+    let last = rename(&mut made.song, "One");
+    made.saver.save(&made.song);
+    let trouble = made.saver.wait().trouble.expect("it says so");
+    let said = "The file history.jsonl is gone from the song's folder. Put it back there, and dawai saves again by itself.";
+    assert_eq!(trouble, said);
+    fs::rename(&away, &there).unwrap();
+    until(&made.saver, "it's saved", |state| state.saved == last);
+    made.saver.close(&made.song).unwrap();
+    super::is_same(&made.song, &open(&folder, all_nodes()).unwrap().song);
+}
+
 /// Another song is put where ours was. It isn't ours to write in, and may be open somewhere else.
 #[test]
 fn another_song_in_its_place_is_left_alone() {

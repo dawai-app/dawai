@@ -56,7 +56,7 @@ const VERSION: u64 = 1;
 /// often at most, and when it's closed.
 const SONG_EVERY: Duration = Duration::from_secs(60);
 
-const MISTAKE: &str = "Saving has stopped, because of a mistake in dawai.";
+const FAULT: &str = "Saving has stopped, because of a fault in dawai.";
 
 /// How long until something that failed is tried again.
 const AGAIN: Duration = Duration::from_secs(1);
@@ -324,7 +324,9 @@ impl Saver {
     pub fn state(&self) -> State {
         let mut state = self.shared.work().state.clone();
         if self.thread.as_ref().is_some_and(JoinHandle::is_finished) {
-            state.trouble = Some(format!("{MISTAKE} Nothing more is being saved."));
+            state.trouble = Some(format!(
+                "{FAULT} Nothing more is saved until you quit dawai and open it again."
+            ));
         }
         state
     }
@@ -354,7 +356,7 @@ impl Saver {
             return Ok(());
         }
         let why = self.shared.work().why.take();
-        Err(why.unwrap_or_else(|| MISTAKE.into()))
+        Err(why.unwrap_or_else(|| FAULT.into()))
     }
 
     fn finish(&mut self, given: Option<Numbers>) -> State {
@@ -363,7 +365,7 @@ impl Saver {
         if let Some(thread) = self.thread.take()
             && thread.join().is_err()
         {
-            self.shared.work().why = Some(MISTAKE.into());
+            self.shared.work().why = Some(FAULT.into());
         }
         self.shared.counts.go_without();
         self.shared.work().state.clone()
@@ -413,7 +415,7 @@ fn in_words(e: &io::Error) -> (String, &'static str) {
         ),
         ErrorKind::PermissionDenied if is_ours => (
             e.to_string(),
-            "Allow it, then quit dawai and open it again.",
+            "Nothing you change is saved until you allow it, quit dawai and open it again.",
         ),
         ErrorKind::PermissionDenied => (
             "dawai isn't allowed to write in the song's folder".into(),
@@ -427,15 +429,16 @@ fn in_words(e: &io::Error) -> (String, &'static str) {
             e.to_string(),
             "Put it back there, and dawai saves again by itself.",
         ),
-        ErrorKind::NotFound => (
-            "a file is gone from the song's folder".into(),
-            "Put it back, and dawai saves again by itself.",
-        ),
         _ if is_ours => (e.to_string(), "dawai goes on trying by itself."),
-        _ => (
-            format!("something is wrong with the disk: {e}"),
-            "dawai goes on trying by itself.",
-        ),
+        _ => {
+            // The system's words end with its number, which tells a person nothing.
+            let said = e.to_string();
+            let said = said.split(" (os error").next().unwrap_or_default();
+            (
+                format!("something is wrong with the disk: {said}"),
+                "dawai goes on trying by itself.",
+            )
+        }
     }
 }
 
@@ -637,8 +640,8 @@ mod tests {
         for (number, said) in [
             (28, full),
             (
-                2,
-                "A file is gone from the song's folder. Put it back, and dawai saves again by itself.",
+                5,
+                "Something is wrong with the disk: Input/output error. dawai goes on trying by itself.",
             ),
             (
                 13,
