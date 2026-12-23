@@ -123,6 +123,9 @@ impl<'t> Playing<'t> {
             shown: [0.0; SHOWS],
             all_shown: vec![],
             finished: None,
+            from: of.from,
+            each: self.each,
+            rate: of.rate,
         };
         let end = (beats / self.each / BLOCK as f64).ceil() as i64;
         for b in self.others.unwrap_or(0).min(0)..end {
@@ -209,6 +212,47 @@ impl<'t> Playing<'t> {
         self.split(sample, mine, |_| setting.between(mine, far, 0.5))
     }
 
+    /// The sample that something at this beat lands on, allowing for a little rounding.
+    fn lands(&self, beat: f64) -> i64 {
+        ((beat - self.of.from) / self.each - 1e-6).ceil() as i64
+    }
+
+    /// A setting that a sound moves, at every sample of a block, as if its steps came at once. It gives how far short of
+    /// that each sample still is, while the setting slides to a step. What moves it changes how far that is too, so one
+    /// number for the whole slide would make it jump.
+    fn every<const V: usize>(
+        &self,
+        place: usize,
+        block: &Block<V>,
+        every: &mut [Wide<V>; BLOCK],
+    ) -> [Wide<V>; BLOCK] {
+        let setting = &self.of.def.settings[place];
+        let long = Slide::<V>::long(SampleRate(self.of.rate as f32)) as i64;
+        let starts = self.starts::<V>().map(|start| start * BLOCK as i64);
+        let mut short = [Wide::ZERO; BLOCK];
+        for i in 0..BLOCK {
+            let sample = block.first + i as i64;
+            let mut now = self.of.set[place];
+            for (_, beat, to) in self.of.steps.iter().filter(|step| step.0 == place) {
+                let on = self.lands(*beat);
+                if on > sample {
+                    break;
+                }
+                if sample - on < long {
+                    let [was, is] =
+                        [now, *to].map(|x| setting.gets(self.value::<V>(place, x, sample)));
+                    let left = 1.0 - (sample - on + 1) as f32 / long as f32;
+                    // A voice that starts right on the step, or after it, has the new value already.
+                    let slides = Which(starts.map(|start| on > start));
+                    short[i] += slides.pick((was - is) * left, 0.0);
+                }
+                now = *to;
+            }
+            every[i] = self.value(place, now, sample);
+        }
+        short
+    }
+
     fn settings<const V: usize>(
         &self,
         block: &Block<V>,
@@ -218,11 +262,10 @@ impl<'t> Playing<'t> {
         let before = now.clone();
         let mut step = vec![0; now.len()];
         for (place, beat, x) in &self.of.steps {
-            // The sample it lands on, allowing for a little rounding.
-            let on = ((beat - block.song) / self.each - 1e-6).ceil();
-            if on < BLOCK as f64 {
+            let on = self.lands(*beat) - block.first;
+            if on < BLOCK as i64 {
                 now[*place] = *x;
-                step[*place] = on.max(0.0) as usize;
+                step[*place] = on.max(0) as usize;
             }
         }
         let place = |(place, setting): (usize, &Setting)| {
@@ -232,23 +275,28 @@ impl<'t> Playing<'t> {
             let slide = &mut slides[place];
             let [was, is] = [before[place], now].map(|x| self.value(place, x, block.first));
             slide.begin(block.starts, if step > 0 { was } else { is });
+            if setting.fast && self.of.moves.iter().any(|m| m.0 == place) {
+                let mut every = Box::new([Wide::ZERO; BLOCK]);
+                let far = self.every(place, block, &mut every);
+                slide.next_every(&mut every, |i| far[i]);
+                return Moved {
+                    from: slide.from(),
+                    to: slide.to(),
+                    step: 0,
+                    every: Some(every),
+                };
+            }
             if was != is {
                 // A voice that starts right on the step has the new value already.
                 let new = if step > 0 { Which::NONE } else { block.starts };
                 slide.step(step, new.pick(is, was), is);
             }
-            let fast = setting.fast && self.of.moves.iter().any(|m| m.0 == place);
-            let mut every =
-                fast.then(|| Box::new(from_fn(|i| self.value(place, now, block.first + i as i64))));
-            match &mut every {
-                Some(every) => slide.next_every(every, |_| Wide::ZERO),
-                None => slide.next(to, Wide::ZERO),
-            }
+            slide.next(to, Wide::ZERO);
             Moved {
                 from: slide.from(),
                 to: slide.to(),
                 step: if self.of.in_box() { 0 } else { step },
-                every,
+                every: None,
             }
         };
         self.of.def.settings.iter().enumerate().map(place).collect()
