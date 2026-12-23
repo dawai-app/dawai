@@ -13,6 +13,8 @@ use stage::Waiting;
 use std::cmp::Reverse;
 use time::Ticks;
 
+const FORGOTTEN: &str = "dawai has been started again since you last looked, and can't say what others changed \
+                         before that. Look at what you'll change in full before you change it.";
 /// How much of a reply what others changed can take, so that the song is always in it too.
 const FOR_CHANGES: usize = 3_000;
 /// The most characters for one change.
@@ -40,6 +42,8 @@ pub struct News {
     text: String,
     pub up_to: Option<u64>,
     pub is_whole: bool,
+    /// There's more that can't be told: what it had seen before dawai was started again wasn't kept.
+    forgotten: bool,
 }
 
 pub fn news(room: &Room, seen: &Seen, me: &Who) -> News {
@@ -66,6 +70,7 @@ pub fn news(room: &Room, seen: &Seen, me: &Who) -> News {
         text: lines.join("\n"),
         up_to,
         is_whole: left == 0,
+        forgotten: seen.has_to_say_forgotten(),
     }
 }
 
@@ -105,12 +110,15 @@ pub fn outline(
     let head = head(room, reading, me).into_iter();
     let head: Vec<String> = head.map(|line| shortened(&line, ONE_LINE)).collect();
     let mut start = vec![head.join("\n")];
+    if news.forgotten {
+        start.push(FORGOTTEN.into());
+    }
     if !news.text.is_empty() {
         start.push(format!(
             "Changed by others since you last looked:\n{}",
             news.text
         ));
-    } else if !is_first {
+    } else if !is_first && !news.forgotten {
         start.push("Nobody else has changed anything since you last looked.".into());
     }
     let waiting = waiting(reading);
