@@ -1,6 +1,6 @@
 //! Whether a node sounds the same at two sample rates. Only pitch, length and level are compared: no two rates
 //! give the same samples.
-use super::{base, play};
+use super::{base, music, play};
 use kit::describe::{Def, Input, Moves, Setting, Unit};
 use kit::*;
 
@@ -77,7 +77,10 @@ fn setups(def: &Def) -> Vec<(String, Try)> {
     }
     let mut setups = vec![(String::new(), base.clone())];
     if def.takes(Input::Trigger) {
-        setups.push((" with a trigger".into(), base.trigger(1.0)));
+        setups.push((
+            " with a trigger".into(),
+            base.trigger_wave(|t| music(t + 0.2)[0]),
+        ));
     }
     for s in def.settings {
         for (from, to) in pairs(s) {

@@ -12,6 +12,7 @@ fn every_file_is_found_without_being_named() {
     let mut files: Vec<_> = files
         .filter_map(|file| file.strip_suffix(".rs").map(str::to_string))
         .collect();
+    files.push("notes".into()); // the Notes box, whose description is in the kit
     files.sort();
     let found: Vec<_> = kit::describe::nodes().iter().map(|def| def.id).collect();
     assert_eq!(found, files);

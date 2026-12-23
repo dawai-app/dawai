@@ -47,8 +47,14 @@ pub const RULES: &[(&str, Rule)] = &[
     ),
 ];
 
-/// What a rule says about one node, if it's broken.
+/// What a rule says about one node, if it's broken. The engine does the Notes box's work, so here only its description
+/// can be looked at.
 pub fn broken(rule: Rule, def: &Def) -> Option<String> {
+    let rule = if def.holds_nodes {
+        its_description_is_right
+    } else {
+        rule
+    };
     let wrong = catch_unwind(AssertUnwindSafe(|| rule(def))).err()?;
     let text = wrong
         .downcast_ref::<String>()
@@ -58,10 +64,10 @@ pub fn broken(rule: Rule, def: &Def) -> Option<String> {
 }
 
 /// A low and a high tone, different on each side. It gets louder and quieter, because a steady sound would hide what a
-/// compressor's release does.
+/// compressor's release does. The quiet part is quiet enough for a gate to shut.
 fn music(t: f64) -> [f32; 2] {
     let tone = |hz: f64| (t * hz * std::f64::consts::TAU).sin() as f32;
-    let loud = if t % 0.4 < 0.15 { 1.0 } else { 0.05 };
+    let loud = if t % 0.4 < 0.15 { 1.0 } else { 0.01 };
     let (low, high) = (tone(130.0), tone(2900.0));
     [
         (low * 0.4 + high * 0.1) * loud,
@@ -171,6 +177,10 @@ fn its_description_is_right(def: &Def) {
     assert!(
         passes_sound || !def.only_sends,
         "`only_sends` is for a node that takes sound and gives it"
+    );
+    assert!(
+        !def.holds_nodes || def.module == "kit::notes",
+        "`holds_nodes` is only for the Notes box, which the engine runs. The other rules don't look at such a node"
     );
 }
 
@@ -338,13 +348,15 @@ fn it_is_as_late_as_it_says(def: &Def) {
         return;
     }
     // Compared with silence coming in, because it may also make a sound of its own.
+    // As loud as the loud part of the music, so a gate that lets that through opens for this too. Less than a 200th of
+    // it is only a trace, not the sound.
     let silent = play(&base(def).sound(0.0), 1.0);
-    let heard = play(&base(def).wave(|t| if t > 0.1 { 0.02 } else { 0.0 }), 1.0);
+    let heard = play(&base(def).wave(|t| if t > 0.1 { 0.5 } else { 0.0 }), 1.0);
     let Some(came) = heard
         .sound
         .iter()
         .zip(&silent.sound)
-        .position(|(a, b)| (a - b).abs() > 1e-4)
+        .position(|(a, b)| (a - b).abs() > 2.5e-3)
     else {
         panic!(
             "nothing came through, so there's no telling how late it is. Open it up in `test_with`"

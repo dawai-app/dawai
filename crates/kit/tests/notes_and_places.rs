@@ -199,6 +199,43 @@ fn decibels_and_powers_are_close_enough() {
     }
 }
 
+/// Lets its trigger through.
+mod follower {
+    use kit::*;
+
+    node! {
+        id: "follower", name: "Follower", about: "Gives its trigger back.", takes: [trigger], gives: Sound, settings: {}
+    }
+
+    pub struct State<const V: usize>;
+
+    impl<const V: usize> Node<V> for State<V> {
+        type Settings<'a> = Settings<'a, V>;
+
+        fn new(_: SampleRate) -> Self {
+            State
+        }
+
+        fn run(&mut self, _: &Settings<V>, io: &mut Io<V>) {
+            if let Some(trigger) = io.trigger {
+                io.sound = *trigger;
+            }
+        }
+    }
+}
+
+#[test]
+fn a_trigger_can_have_a_rhythm() {
+    let kick = |t: f64| if t % 0.5 < 0.1 { 0.8 } else { 0.0 };
+    let heard = Try::node("follower").trigger_wave(kick).play(4.0).sound;
+    for beat in 0..4 {
+        let start = beat * 24_000; // half a second
+        assert_eq!((heard[start + 100], heard[start + 12_000]), (0.8, 0.0));
+    }
+    let steady = Try::node("follower").trigger(0.5).play(1.0).sound;
+    assert!(steady.iter().all(|x| *x == 0.5));
+}
+
 /// Gives its rate and its recording's, in thousands, and a random number.
 mod rates {
     use kit::*;
