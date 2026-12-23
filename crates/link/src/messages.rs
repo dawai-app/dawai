@@ -53,6 +53,7 @@ pub fn stopping() -> Vec<u8> {
 }
 
 pub fn fault(wrong: &str, fix: &str) -> Vec<u8> {
+    let (wrong, fix) = (sentence(wrong), sentence(fix));
     text(&json!({"is": "fault", "wrong": wrong, "fix": fix}))
 }
 
@@ -613,7 +614,7 @@ mod tests {
         assert_eq!(json(no(true)), other);
         assert_eq!(
             json(fault("a", "b")),
-            json!({"is": "fault", "wrong": "a", "fix": "b"})
+            json!({"is": "fault", "wrong": "A", "fix": "B"})
         );
     }
 
