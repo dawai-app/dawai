@@ -46,8 +46,6 @@ impl<const V: usize> Loudness<V> {
     pub fn forget(&mut self, which: Which<V>) {
         self.now.clear(which);
         self.left.clear(which);
-        self.let_go = self.let_go.or(which);
-        self.rising = Which(std::array::from_fn(|v| self.rising.0[v] && !which.0[v]));
     }
 
     /// One block. A voice that begins rises from silence.
@@ -173,5 +171,13 @@ mod tests {
         assert_eq!(first.map(|x| x.0[0]), silent.map(|x| x.0[1]));
         let again = play(&mut loud, both[0], both[0]);
         assert_eq!(first.map(|x| x.0[0]), again.map(|x| x.0[0]));
+        // One that begins some blocks after it's chosen is silent until then, though it was held when it was cut off.
+        loud.forget(both[0]);
+        for _ in 0..3 {
+            let silent = loud.block(Which::NONE, both[1], SHAPE, SampleRate(48_000.0));
+            assert!(silent.iter().all(|x| x.0[0] == 0.0));
+        }
+        let late = loud.block(both[0], both[0], SHAPE, SampleRate(48_000.0));
+        assert_eq!(first.map(|x| x.0[0]), late.map(|x| x.0[0]));
     }
 }

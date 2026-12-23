@@ -100,6 +100,30 @@ fn with_every_spare_one_fading_the_nearest_to_silent_is_cut() {
 }
 
 #[test]
+fn one_that_has_nearly_faded_is_cut_before_one_that_was_quieter() {
+    let mut voices = Voices::new(2, 240);
+    begin(&mut voices, &RULES, 0, 0, 9_000);
+    begin(&mut voices, &RULES, 1, 0, 9_000);
+    next(&mut voices, |_| 1.0);
+    begin(&mut voices, &RULES, 2, 0, 9_000); // the first one begins to fade
+    for _ in 0..6 {
+        next(&mut voices, |_| 1.0);
+    }
+    for key in 3..16 {
+        begin(&mut voices, &RULES, key, key as usize, 9_000);
+    }
+    next(&mut voices, |key| match key {
+        0 => 0.5,
+        5 => 0.2,
+        _ => 1.0,
+    });
+    begin(&mut voices, &RULES, 100, 0, 9_000);
+    let (play, fade) = keys(&voices);
+    assert_eq!(play, [15, 100]);
+    assert_eq!(fade, (1..15).collect::<Vec<_>>());
+}
+
+#[test]
 fn fewer_voices_take_more_away_at_the_next_note() {
     let mut voices = Voices::new(8, 240);
     let eight = Rules { voices: 8, ..RULES };

@@ -159,6 +159,36 @@ fn every_note_begins_once_each_time_round_and_in_its_place() {
 }
 
 #[test]
+fn a_note_is_held_until_the_tick_it_ends_on() {
+    let note = |id, at, long| Note {
+        id: NoteId(id),
+        at: Ticks(at),
+        long: Ticks(long),
+        key: 60,
+        velocity: 100,
+    };
+    let score = Score::new(vec![Pattern {
+        from: Ticks(0),
+        to: None,
+        round: Ticks(5_000),
+        into: Ticks(0),
+        notes: [note(1, 0, 100), note(2, 40, 10)].into(),
+    }]);
+    let score = score.unwrap();
+    for (at, wanted) in [
+        (1, vec![1]),
+        (45, vec![1, 2]),
+        (50, vec![1]),
+        (99, vec![1]),
+        (100, vec![]),
+    ] {
+        let mut held = vec![];
+        score.sounding(Ticks(at), &mut |played| held.push(played.note.id.0));
+        assert_eq!(held, wanted, "at {at}");
+    }
+}
+
+#[test]
 fn a_mistake_in_the_notes_is_refused() {
     let note = Note {
         id: NoteId(1),

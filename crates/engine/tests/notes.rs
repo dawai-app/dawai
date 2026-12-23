@@ -220,3 +220,42 @@ fn more_notes_than_can_fade_are_still_all_on_time() {
     let wanted: Vec<_> = (0..60).map(|i| (2_500 + i * 25, 1)).collect();
     assert_eq!(pings(&heard), wanted);
 }
+
+#[test]
+fn a_soft_note_is_softer_and_makes_room_first() {
+    let on = [("on", Set::Still(1.0))];
+    let set = [
+        ("voices", Set::Still(2.0)),
+        ("velocity", Set::Still(100.0)),
+        ("release", Set::Still(400.0)),
+    ];
+    let heard = |notes: &[Note]| {
+        let notes = once(notes.iter().copied());
+        play(&set, &[("test_count_up", &on)], notes, START, 24_000)
+    };
+    // Both are let go together, and then a third begins.
+    let loud = note(0, 400, 60, 127);
+    let soft = note(8, 392, 62, 40);
+    let third = note(480, 400, 64, 127);
+    let (all, alone) = (heard(&[loud, soft, third]), heard(&[loud]));
+    near(all[9_000][1], 1.0 + (40.0_f32 / 127.0).powi(2), 1e-5);
+    for i in 12_300..18_000 {
+        assert!(alone[i][1] > 0.02);
+        near(all[i][1], 1.0 + alone[i][1], 1e-5);
+    }
+}
+
+#[test]
+fn a_sustain_that_moves_is_smooth() {
+    let on = [("on", Set::Still(1.0))];
+    let down = curve(&[(0, 100.0), (960, 0.0)], Then::Line);
+    let set = [("sustain", down), ("decay", Set::Still(5.0))];
+    let one = once([note(0, 960, 60, 127)]);
+    let heard = play(&set, &[("test_count_up", &on)], one, START, 24_000);
+    near(heard[12_000][1], 0.5, 2e-3);
+    let steps = heard[1_000..23_000]
+        .windows(2)
+        .map(|w| (w[1][1] - w[0][1]).abs());
+    let most = steps.fold(0.0, f32::max);
+    assert!(most < 1.2 / 24_000.0, "it jumped by {most}");
+}

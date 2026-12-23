@@ -56,7 +56,7 @@ impl Newest {
         io.note.number = key;
         io.note.pitch = Value::sliding(key, key);
         io.note.velocity = Wide([note.velocity as f32 / 127.0]);
-        io.note.held = Which([self.started || self.now < self.ends]);
+        io.note.held = Which([self.now < self.ends]);
         io.note.luck = Wide([luck(node, seed)]);
         io.started = Which([self.started]);
     }

@@ -25,7 +25,7 @@ mod ping {
 mod told {
     use kit::*;
     node! {
-        id: "test_told", name: "Told", about: "Says what it's told.", takes: [notes], gives: Sound,
+        id: "test_told", name: "Told", about: "Says what it's told.", takes: [notes, sound], gives: Sound,
         settings: {}
     }
     pub struct State<const V: usize>;
@@ -61,6 +61,26 @@ mod lucky {
         fn run(&mut self, _: &Settings<V>, io: &mut Io<V>) {
             let (left, right) = (io.note.luck, io.random());
             io.sound = [Stereo { left, right }; BLOCK];
+        }
+    }
+}
+
+/// 1 over the note's velocity. A voice that has never played has none, so there it's endless.
+mod upset {
+    use kit::*;
+    node! {
+        id: "test_upset", name: "Upset", about: "Endless without a note.", takes: [notes], gives: Sound,
+        settings: {}
+    }
+    pub struct State<const V: usize>;
+    impl<const V: usize> Node<V> for State<V> {
+        type Settings<'a> = Settings<'a, V>;
+        fn new(_: SampleRate) -> Self {
+            State
+        }
+        fn run(&mut self, _: &Settings<V>, io: &mut Io<V>) {
+            let over = Wide(io.note.velocity.0.map(|x| 1.0 / x));
+            io.sound = [Stereo::both(over); BLOCK];
         }
     }
 }

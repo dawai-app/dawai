@@ -16,10 +16,31 @@ const ON: usize = 1_025;
 
 #[test]
 fn a_note_begins_with_its_settings_where_they_are_then() {
+    // On its own, and with a control in the box on it that gives 0.
+    let with = |control: Option<&str>, at: i64, set: &Set| {
+        let mut w = Write::default();
+        let notes = w.notes_box(&[]);
+        let probe = w.inside(notes, "test_semitones", &[("x", set.clone())]);
+        if let Some(control) = control {
+            let control = w.inside(notes, control, &[]);
+            w.cable(control, probe, Goes::Setting("x", 12.0));
+        }
+        w.chain(&[probe, notes]);
+        w.plays(once([note(at, 400, 60, 127)]));
+        w.hear(tempo(120.0), notes, START, 24_000)
+    };
     let told = |at: i64, set: &Set| {
-        let x = [("x", set.clone())];
-        let one = once([note(at, 400, 60, 127)]);
-        play(&[], &[("test_semitones", &x)], one, START, 24_000)
+        let heard = with(None, at, set);
+        for control in ["test_follow", "test_follow_fast"] {
+            let moved = with(Some(control), at, set);
+            for (i, (a, b)) in heard.iter().zip(&moved).enumerate() {
+                assert!(
+                    (a[0] - b[0]).abs() < 2e-3,
+                    "{control}, {at}: {a:?} and {b:?} at {i}"
+                );
+            }
+        }
+        heard
     };
     // It goes up by 48 in 24,000 samples.
     let up = curve(&[(0, 0.0), (960, 48.0)], Then::Line);
@@ -29,13 +50,18 @@ fn a_note_begins_with_its_settings_where_they_are_then() {
         for i in 5..2_000 {
             // Up to a block behind the song, and never ahead of it. A line within a block counts from 1.
             let behind = (on + i + 1) as f32 - heard[on + i][0] * 500.0;
-            assert!((-0.1..32.1).contains(&behind), "{behind} samples at {i}");
+            let most = (i + 1).min(32) as f32 + 0.1;
+            assert!((-0.1..most).contains(&behind), "{behind} samples at {i}");
         }
     }
     // A step on the very tick it begins: it has the new value from its first sample.
     let step = curve(&[(0, 5.0), (316, -7.0)], Then::Hold);
     let heard = told(316, &step);
     assert!(heard[316 * 25 + 5..][..5_000].iter().all(|x| x[0] == -7.0));
+    // And one that begins just before it, while the setting is on its way there.
+    for at in 304..316 {
+        told(at, &step);
+    }
     let heard = told(200, &step);
     assert_eq!(heard[290 * 25][0], 5.0);
     assert_eq!(heard[318 * 25 + 32][0], -7.0);
@@ -80,10 +106,13 @@ fn a_control_that_leaves_the_box_follows_the_newest_note() {
     for fast in [true, false] {
         let mut w = Write::default();
         let outside = w.node("test_semitones", &[]);
-        let notes = w.notes_box(&[]);
+        let notes = w.notes_box(&[("release", Set::Still(20.0))]);
         let told = w.inside(notes, "test_told", &[]);
         let control = if fast {
-            w.inside(notes, "envelope", &rises())
+            let [attack, sustain] = rises();
+            // It's still falling when the voice is over.
+            let release = ("release", Set::Still(500.0));
+            w.inside(notes, "envelope", &[attack, sustain, release])
         } else {
             let follow = w.inside(notes, "test_follow", &[]);
             w.chain(&[told, follow]);
@@ -103,8 +132,15 @@ fn a_control_that_leaves_the_box_follows_the_newest_note() {
             let wanted = one(if i < 6_000 { i } else { i - 6_000 });
             near(heard[ON + i][0], wanted, 0.2);
         }
+        if !fast {
+            // At the end of every block it's exact, from the first one of a new note on.
+            for end in (ON + 6_000..ON + 8_000).filter(|i| i % 32 == 31) {
+                near(heard[end][0], (end + 1 - ON - 6_000) as f32 / 2_400.0, 1e-3);
+            }
+        }
         // Once that note is over, it stays where it was, though the first one is still held.
-        assert_eq!(heard[15_000][0], heard[23_990][0]);
+        assert!(heard[15_000][0] > 1.0);
+        assert!(heard[15_000..].iter().all(|x| x[0] == heard[15_000][0]));
     }
 }
 
@@ -212,6 +248,18 @@ fn a_node_outside_a_box_is_told_of_the_newest_note() {
         assert_eq!(heard[i][1], right, "at {i}");
     }
     near(heard[10_000][0], 10_001.0 / 24_000.0, 1e-5); // its age is the song's place
+
+    // The song goes back while a note is held.
+    let mut w = Write::default();
+    let told = w.node("test_told", &[]);
+    w.plays(once([note(1_900, 700, 57, 100)]));
+    let round = Some((Ticks(0), Ticks(2_000)));
+    let start = Start { round, ..START };
+    let heard = w.hear(tempo(120.0), told, start, 60_000);
+    assert_eq!(
+        [heard[49_900][1], heard[50_040][1], heard[59_000][1]],
+        [1.0, 0.0, 0.0]
+    );
 }
 
 #[test]
@@ -219,9 +267,12 @@ fn luck_belongs_to_the_note_and_the_box_and_random_numbers_to_the_node() {
     // The second of these nodes is heard, or the first.
     let sound = |which: usize| {
         let mut w = Write::default();
+        if which == 2 {
+            w.notes_box(&[]); // so that this is another box
+        }
         let notes = w.notes_box(&[]);
         let nodes = ["test_lucky"; 2].map(|is| w.inside(notes, is, &[]));
-        w.chain(&[nodes[which], notes]);
+        w.chain(&[nodes[which % 2], notes]);
         w.plays(vec![Pattern {
             from: Ticks(0),
             to: None,
@@ -239,8 +290,18 @@ fn luck_belongs_to_the_note_and_the_box_and_random_numbers_to_the_node() {
     for (i, a) in luck.iter().enumerate() {
         assert!(*a > 0.0 && *a < 1.0 && !luck[..i].contains(a), "{luck:?}");
     }
-    let other = sound(1);
+    // As old as each other, and still not the same.
+    let random = at.map(|i| heard[i][1]);
+    assert!(
+        (1..5).all(|i| !random[..i].contains(&random[i])),
+        "{random:?}"
+    );
+    let (other, elsewhere) = (sound(1), sound(2));
     for i in at {
+        assert!(
+            heard[i][0] != elsewhere[i][0],
+            "two boxes have the same luck"
+        );
         assert_eq!(
             heard[i][0], other[i][0],
             "one note's luck is the same for all"
@@ -319,4 +380,131 @@ fn a_box_takes_all_its_settings_and_rows() {
     w.plays(once([note(AT, 100, 42, 127)]));
     let heard = w.hear(tempo(120.0), notes, START, 3_000);
     assert_eq!(heard.iter().filter(|x| x[0] == 1.0).count(), 1);
+}
+
+#[test]
+fn what_waits_in_a_box_is_as_old_as_what_it_waits_for() {
+    // The probe hears a click late, so the same click straight from its node waits, and so do both controls.
+    for control in ["envelope", "test_follow"] {
+        let mut w = Write::default();
+        let notes = w.notes_box(&[]);
+        let ping = w.inside(notes, "test_ping", &[]);
+        let late = w.inside(notes, "test_late", &[]);
+        let probe = w.inside(notes, "test_semitones", &[]);
+        w.chain(&[ping, late, probe, notes]);
+        w.chain(&[ping, probe]);
+        let from = if control == "envelope" {
+            w.inside(notes, control, &rises())
+        } else {
+            let told = w.inside(notes, "test_told", &[]);
+            let follow = w.inside(notes, control, &[]);
+            w.chain(&[told, follow]);
+            follow
+        };
+        w.cable(from, probe, Goes::Setting("x", 10.0));
+        w.plays(once([note(AT, 400, 60, 127)]));
+        let heard = w.hear(tempo(120.0), notes, START, 9_000);
+        let clicks = heard.iter().enumerate().filter(|(_, x)| x[1] != 0.0);
+        let clicks: Vec<_> = clicks.map(|(i, x)| (i, x[1])).collect();
+        assert_eq!(clicks, [(ON + 10, 2.0)]);
+        // Both controls go up by 10 in 2,400 samples or in a beat.
+        let long = if control == "envelope" {
+            2_400.0
+        } else {
+            24_000.0
+        };
+        for i in 64..2_000 {
+            near(heard[ON + i][0], i as f32 / long * 10.0, 330.0 / long);
+        }
+    }
+}
+
+#[test]
+fn a_node_that_is_late_is_told_of_its_note_as_late() {
+    let mut w = Write::default();
+    let notes = w.notes_box(&[]);
+    let ping = w.inside(notes, "test_ping", &[]);
+    let late = w.inside(notes, "test_late", &[]);
+    let told = w.inside(notes, "test_told", &[]);
+    w.chain(&[ping, late, told, notes]);
+    w.plays(once([note(AT, 200, 60, 127)]));
+    let heard = w.hear(tempo(120.0), notes, START, 9_000);
+    assert!(heard[..ON].iter().all(|x| *x == [0.0; 2]));
+    for i in 5..5_000 {
+        near(heard[ON + i][0], (i + 1) as f32 / 24_000.0, 1e-5);
+        assert_eq!(heard[ON + i][1], if i < 32 { 3.0 } else { 1.0 });
+    }
+}
+
+#[test]
+fn what_a_late_node_gives_before_its_note_is_not_heard() {
+    // It gives 5 all the time, and is late because of what moves it.
+    let sound = |notes: &[Note]| {
+        let mut w = Write::default();
+        let one = w.notes_box(&[("voices", Set::Still(1.0))]);
+        let ping = w.inside(one, "test_ping", &[]);
+        let late = w.inside(one, "test_late", &[]);
+        let follow = w.inside(one, "test_follow", &[]);
+        let probe = w.inside(one, "test_semitones", &[("x", Set::Still(5.0))]);
+        w.chain(&[ping, late, follow]);
+        w.cable(follow, probe, Goes::Setting("x", 1.0));
+        w.chain(&[probe, one]);
+        w.plays(once(notes.iter().copied()));
+        w.hear(tempo(120.0), one, START, 12_000)
+    };
+    let three = [(0, 60), (100, 62), (300, 64)].map(|(at, key)| note(at, 900, key, 127));
+    let all = sound(&three);
+    // The last one plays in the voice that the first was cut off in.
+    let rest = sound(&three[1..]);
+    assert!(all[4_000][0] == 5.0 && all[4_000..] == rest[4_000..]);
+}
+
+#[test]
+fn a_node_in_a_box_knows_where_the_song_is() {
+    let cycle = [("cycle", Set::Still(4.0))];
+    let mut w = Write::default();
+    let outside = w.node("test_place", &cycle);
+    let song = w.hear(tempo(120.0), outside, START, 20_000);
+    for at in 300..332 {
+        let one = once([note(at, 200, 60, 127)]);
+        let heard = play(&[], &[("test_place", &cycle)], one, START, 20_000);
+        let on = at as usize * 25;
+        for i in on + 5..on + 4_000 {
+            near(heard[i][0], song[i][0], 3e-6);
+        }
+    }
+}
+
+#[test]
+fn a_node_that_fails_fades_in_every_voice() {
+    // Twelve voices, so two groups of them. All are at the top of a slow wave when it stops being a number.
+    let mut w = Write::default();
+    let notes = w.notes_box(&[("voices", Set::Still(20.0))]);
+    let breaks = w.inside(
+        notes,
+        "test_breaks_sound",
+        &[("how", breaks_at(242, NOT_A_NUMBER))],
+    );
+    w.chain(&[breaks, notes]);
+    w.plays(once((0..12).map(|i| note(40, 900, 50 + i, 127))));
+    let ready = Ready::new(w.plan(tempo(120.0), notes), RATE).unwrap();
+    let mut sound = vec![];
+    render(ready, START, 12_000, |p| sound.extend_from_slice(p)).unwrap();
+    assert!(sound[6_000][0] > 11.0 && sound[6_400][0] == 0.0);
+    let steps = sound.windows(2).map(|w| (w[1][0] - w[0][0]).abs());
+    let most = steps.fold(0.0, f32::max);
+    assert!(most < 0.2, "it jumped by {most}");
+}
+
+#[test]
+fn a_voice_without_a_note_does_not_count_as_failing() {
+    let mut w = Write::default();
+    let notes = w.notes_box(&[]);
+    let upset = w.inside(notes, "test_upset", &[]);
+    w.chain(&[upset, notes]);
+    w.plays(once([note(AT, 200, 60, 127)]));
+    let ready = Ready::new(w.plan(tempo(120.0), notes), RATE).unwrap();
+    let mut sound = vec![];
+    let failed = render(ready, START, 5_000, |p| sound.extend_from_slice(p)).unwrap();
+    assert!(failed.is_empty() && sound[ON + 1_000] == [1.0; 2]);
 }
