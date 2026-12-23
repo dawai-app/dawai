@@ -363,7 +363,7 @@ Written on 23 December 2026, on epic-lead-6's word, before it. After the next mo
 
 **One thing will be different besides the modules:** the instructions get a general line on telling the person when a part was missing and the agent made it another way. In the first round five of the six worked around something missing and didn't tell the person. **So on that point the two rounds can't be compared.** On everything else they can. The instructions are part of what's sent, so the messages' lengths and sums will be new.
 
-**Try 4 has one more difference to decide on beforehand:** in the first round it ran in an empty song by mistake, and not in the test song.
+**Try 4 starts in an empty song on purpose next time,** as epic-lead-6 decided, so that the two rounds can be compared. That's one word more in the message than in the first round's text: its start line ends in `start new` and not in `start`. The first round in fact ran that way too, because `new` was added by mistake when it was sent. **To do when the second round is prepared:** change try 4's song in `tries/brief` from test to new. It isn't changed yet, so that the first round's text can still be printed.
 
 ## How the open requests are judged
 
