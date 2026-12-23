@@ -1,0 +1,32 @@
+diff --git a/crates/measure/src/hits.rs b/crates/measure/src/hits.rs
+index fcfedd8..673d1e8 100644
+--- a/crates/measure/src/hits.rs
++++ b/crates/measure/src/hits.rs
+@@ -182,7 +192,10 @@ pub(crate) fn begins_near(
+             // A shorter sound is taken for what its last quarter is.
+             let from = settles.start.min(energy.len() * 3 / 4);
+             let later = &energy[from..energy.len().min(settles.end)];
+-            mean(later.iter().copied())
++            // The quietest 30 ms, because the next drum of a quick loop may be in there too.
++            let stretches = later.windows(later.len().clamp(1, 60));
++            let quietest = stretches.map(|part| mean(part.iter().copied()));
++            quietest.min_by(f64::total_cmp).unwrap_or(0.0)
+         } else {
+             0.0
+         };
+@@ -343,8 +356,13 @@ impl Windows {
+         }
+         let mut earlier = vec![0.0; bands.len()];
+         if !energy.is_empty() && already_sounding(rate, sound) {
+-            // From 65 ms on, or the last one of a shorter sound.
+-            let settled = &energy[12.min(energy.len() - 1)..energy.len().min(20)];
++            // From 35 ms on, or the last one of a shorter sound.
++            let later = &energy[10.min(energy.len() - 1)..energy.len().min(20)];
++            // The quietest 35 ms, because the next drum of a quick loop may be in there too.
++            let all = |part: &&[Vec<f64>]| part.iter().flatten().sum::<f64>();
++            let stretches = later.windows(later.len().min(4));
++            let quietest = stretches.min_by(|a, b| all(a).total_cmp(&all(b)));
++            let settled = quietest.unwrap_or(later);
+             for (band, earlier) in earlier.iter_mut().enumerate() {
+                 *earlier = mean(settled.iter().map(|window| window[band]));
+             }

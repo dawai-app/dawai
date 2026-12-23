@@ -1,0 +1,38 @@
+diff --git a/crates/measure/src/hits.rs b/crates/measure/src/hits.rs
+index fcfedd8..673d1e8 100644
+--- a/crates/measure/src/hits.rs
++++ b/crates/measure/src/hits.rs
+@@ -84,12 +84,19 @@ pub fn hits(rate: u32, sound: &[[f32; 2]], clear: f64) -> Result<Vec<Hit>, Unusa
+         // The hit is somewhere in the window, or a little before it if it's a low one.
+         let end = (top + 1) * PIECES_IN_STEP;
+         let near = frame_of(end.saturating_sub(60), rate)..frame_of(end + 2, rate);
+-        begins.extend(begins_near(rate, sound, near, loudest));
++        let Some(begin) = begins_near(rate, sound, near, loudest) else {
++            continue;
++        };
++        // A louder one may follow so soon that they're one hit, such as a kick right after a hat. It
++        // has to be known, or it looks as if the first one swells.
++        let piece = piece_from(begin.frame, rate);
++        let soon = frame_of(piece + SOONEST, rate)..frame_of(piece + LATEST, rate);
++        begins.push(begin);
++        begins.extend(begins_near(rate, sound, soon, loudest));
+     }
+     begins.sort_by_key(|begin| begin.frame);
+-    begins
+-        .dedup_by(|next, kept| ((next.frame - kept.frame) as u64) * 1_000 < APART_MS * rate as u64);
+-    let kept = windows.without_swells(begins);
++    let mut kept = windows.without_swells(begins);
++    kept.dedup_by(|next, kept| ((next.frame - kept.frame) as u64) * 1_000 < APART_MS * rate as u64);
+ 
+     let added: Vec<f64> = kept.iter().map(|b| windows.added(b.frame)).collect();
+     let most = added.iter().copied().fold(0.0, f64::max);
+@@ -130,6 +137,9 @@ const BACK: usize = 44;
+ const LEAST_RISE: f64 = 5.0;
+ /// The part of the steepest rise that's enough for an earlier one to be taken instead.
+ const NEARLY: f64 = 0.7;
++/// Where to look for a louder one that belongs to the same hit: from 4 to 28 ms after it.
++const SOONEST: usize = 8;
++const LATEST: usize = 56;
+ /// Looks at the sound from here up, in Hz, and again from the second up: a hat over a bass shows
+ /// only in its highs. Whichever rises more counts. Lows are left out because each of their waves
+ /// goes up and down.
