@@ -12,6 +12,10 @@
 
 **2. Everything else in [product.md](product.md), side by side.** An epic starts building as soon as the parts it needs are in main. This is where many builders help.
 
+**Agents first.** When there's a choice about what's built first, what an agent needs to make music comes before the same thing by hand in the window. The owner's words: "Yeah agents first for creating music. A human controlled feature can always come second."
+- It's about order only. Nothing done by hand is dropped, and a person's hand still comes first on a knob.
+- Safety, undo and saving don't wait behind it.
+
 **3. Bringing it together.** Full-size songs, long sessions, and every screen finished to the same standard.
 
 **All the way through**
