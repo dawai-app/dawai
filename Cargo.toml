@@ -8,3 +8,8 @@ edition = "2024"
 # The tests measure minutes of sound, which takes over 30 s when this isn't optimised.
 [profile.dev.package.ebur128]
 opt-level = 3
+
+# `rustfft` is built as part of `measure`, which uses it, so this is what speeds it up in tests:
+# unoptimised they take over a minute, optimised under 2 s.
+[profile.dev.package.measure]
+opt-level = 3
