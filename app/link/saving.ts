@@ -28,26 +28,26 @@ export function useSaving(dawai: Dawai, known: Known, say: (m: Said) => void, un
 
   useEffect(() => {
     const before = known.before && savedAs(known.before);
-    if (restarted) say({ id: "restarted", stays: true, text: `dawai stopped and started again. ${kept(before ?? "never", "Your song was saved.", "Everything you and agents did before that wasn’t saved, and is gone.", LAST_LOST)}` });
+    if (restarted) say({ id: "restarted", stays: true, text: `dawai stopped and started again. ${kept(before ?? "never", "Your song was saved, except perhaps your last changes.", "Everything you and agents did before that wasn’t saved, and is gone.", LAST_LOST)}` });
   }, [restarted]);
 
   useEffect(() => {
     const save = async () => {
-      const { saving, takes } = dawai.known();
+      const { saving } = dawai.known();
       if (saving.saving === "never") return say({ id: "save", text: "dawai can’t save yet. When dawai stops, everything you and agents did here is gone." });
-      if (!takes.has("save")) return saving.saving === "failing" ? ask((n) => n + 1) : say({ id: "save", text: "Your song is saved. dawai saves it as you go." });
       if (waiting.current) return;
       waiting.current = true;
       const what = await dawai.ask("save", {});
       waiting.current = false;
-      if (what.is === "done") say({ id: "save", text: "Saved. dawai also saves by itself as you go." });
-      else if (what.is === "gone") unsay("save"); // dawai has stopped, or started again, and that's said
+      if (what.is === "done") {
+        unsay("not saved");
+        say({ id: "save", text: "Saved. dawai also saves by itself as you go." });
+      } else if (what.is === "gone") unsay("save"); // dawai has stopped, or started again, and that's said
       else if (what.is !== "refused") say({ id: "save", text: NO_ANSWER, stays: true });
-      else {
+      else if (dawai.known().saving.saving === "failing") {
         unsay("save");
-        if (dawai.known().saving.saving === "failing") ask((n) => n + 1);
-        else say({ id: "not saved", text: `Your last changes couldn’t be saved. ${reason(what.why)}`, stays: true });
-      }
+        ask((n) => n + 1);
+      } else say({ id: "save", text: `Not saved yet. ${reason(what.why)}` }); // such as a slow disk: dawai still tries, and says so if it fails
     };
     const key = (e: KeyboardEvent) => {
       if (e.key.toLowerCase() !== "s" || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;

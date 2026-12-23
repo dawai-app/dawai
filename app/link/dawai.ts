@@ -67,8 +67,8 @@ export class Dawai {
   #answered = 0; // the last answer it got
   #asks = 0;
   #keys = 0;
-  #pending: Pending[] = []; // edits, in order
-  #plain: Pending[] = []; // the rest: they don't wait for edits
+  #pending: Pending[] = []; // edits, undos and saves, in order
+  #plain: Pending[] = []; // the rest: they don't wait for those
   #under = new Set<Pending>(); // refused, but still shown, because a hand is on it
   #jump: { at: number; made: Pending } | undefined; // the newest place asked for, while an earlier one has no answer
   #retry = RETRY;
@@ -120,7 +120,8 @@ export class Dawai {
     return p.until;
   }
 
-  /** The rest: at once, whatever else is waiting for an answer. */
+  /** The rest: at once, whatever else is waiting for an answer. Only a save comes after all that was asked before it, or "saved"
+   *  would be said about a song without the last change. */
   ask<A extends Exclude<AskName, "edit">>(is: A, more: Asks[A]): Promise<Outcome> {
     if (!this.#ready && this.#known.state !== "on") return Promise.resolve({ is: "not made" });
     const before = is === "jump" && this.#plain.find((p) => p.plain!.is === "jump");
@@ -132,6 +133,11 @@ export class Dawai {
       const made = this.#jump?.made ?? this.#add([], {});
       this.#jump = { at: (more as Asks["jump"]).at, made };
       return made.until;
+    }
+    if (is === "save") {
+      const p = this.#add(this.#pending, { plain: { is, ask: 0 } as Ask });
+      this.#send();
+      return p.until;
     }
     const p = this.#add(this.#plain, { plain: { is, ask: 0, ...more } as Ask });
     if (this.#ready) this.#put(p, { ...p.plain!, ask: ++this.#asks }); // otherwise when it's back, if that's soon
@@ -170,8 +176,9 @@ export class Dawai {
       if (p.steps) {
         if (needs(p.steps).size || (p.group && before.some((o) => o.group === p.group))) return;
         this.#put(p, { is: "edit", ask: ++this.#asks, steps: p.steps, ...(p.group && { group: p.group }) });
-      } else {
-        if (before.length || this.#plain.length) return;
+      } else if (!p.mine) this.#put(p, { ...p.plain!, ask: ++this.#asks }); // dawai does them in this order too
+      else {
+        if (before.some((o) => o.steps || o.mine) || this.#plain.length) return;
         const number = this.#known.next[p.mine!];
         if (number === undefined) this.#finish(p, { is: "nothing" });
         else this.#put(p, { is: "undo", ask: ++this.#asks, number });

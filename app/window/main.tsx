@@ -12,10 +12,18 @@ const root = createRoot(document.getElementById("root")!);
 let stuck: Stuck | undefined;
 const show = (now?: Stuck) => { stuck = now; root.render(<Live dawai={dawai} quit={QUIT} stuck={stuck} again={AGAIN} onFirst={beginAnew} />); };
 /** With First song. Whether that worked is what /where says next. */
-const beginAnew = () => { show(); void fetch("/first-song", { method: "POST" }).catch(() => {}); };
+let beginning: Promise<unknown> | undefined, begun = 0;
+const beginAnew = () => {
+  if (beginning) return;
+  begun++;
+  beginning = fetch("/first-song", { method: "POST", signal: AbortSignal.timeout(10_000) }).catch(() => {}).finally(() => { beginning = undefined; });
+  show();
+};
 
 const dawai = new Dawai(connectTo(async () => {
-  const answer = await fetch("/where", { cache: "no-store" }), now = await stuckAt(answer.clone());
+  await beginning;
+  const asked = begun, answer = await fetch("/where", { cache: "no-store" }), now = await stuckAt(answer.clone());
+  if (asked !== begun) throw new Error("That was before First song was asked for");
   if (JSON.stringify(now) !== JSON.stringify(stuck)) show(now);
   return read(answer);
 }));

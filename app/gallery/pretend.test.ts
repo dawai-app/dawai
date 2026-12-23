@@ -406,12 +406,21 @@ test("the “Not saved” panel opens: the message that says the same goes, and 
   }
 });
 
-test("Cmd S is refused before dawai has said that saving fails: it still says why", async () => {
-  const { page } = await open("saves");
+test("Cmd S is refused before all is on a slow disk: it says why, until a save is done", async () => {
+  const { page } = await open("saves"), refused = page.getByText("Not saved yet.");
   await page.getByRole("button", { name: "Not saved" }).waitFor({ state: "detached" });
-  await pretend(page, (p) => { p.refusal = { wrong: "The disk is full" }; });
+  await pretend(page, (p) => { p.refusal = { wrong: "The disk is slow, so the last changes aren't on it yet. dawai is still saving them" }; });
   await cmdS(page);
+  await says(page, "Not saved yet. The disk is slow, so the last changes aren’t on it yet. dawai is still saving them.");
+  await cmdS(page);
+  await refused.waitFor({ state: "detached" });
+  await says(page, "Saved. dawai also saves by itself as you go.");
+  // The same if saving failed a moment ago, and this one is done before dawai has said that it works again.
+  await pretend(page, (p) => { p.say({ is: "saving", saving: { saving: "failing", why: "The disk is full." } }); });
   await says(page, "Your last changes couldn’t be saved. The disk is full.");
+  await cmdS(page);
+  await page.getByText("couldn’t be saved").waitFor({ state: "detached" });
+  await says(page, "Saved. dawai also saves by itself as you go.");
 });
 
 test("the connection breaks after Cmd S: the window can't tell, until dawai answers", async () => {
@@ -427,6 +436,29 @@ test("the connection breaks after Cmd S: the window can't tell, until dawai answ
   await page.getByText("Reconnecting to the sound…").waitFor();
   await cmdS(page);
   await unsure.waitFor();
+});
+
+test("dawai stopped while saving worked, without saying so: the last changes may be gone, and that's said", async () => {
+  const { page } = await open("saves");
+  await page.getByRole("button", { name: "Not saved" }).waitFor({ state: "detached" });
+  await pretend(page, (p) => p.restart([...p.song.values()]));
+  await says(page, "dawai stopped and started again. Your song was saved, except perhaps your last changes.");
+});
+
+test("after a fault nobody says how saving went, so the window doesn't either", async () => {
+  const { page } = await open("saves"), maybe = page.locator(".road").getByText("Your song is saved, except perhaps your last changes.");
+  await page.getByRole("button", { name: "Not saved" }).waitFor({ state: "detached" });
+  await pretend(page, (p) => p.say({ is: "fault", wrong: "The song can't be changed any more", fix: "Quit dawai" }));
+  await page.getByText("The song can’t be changed any more").waitFor();
+  await maybe.waitFor();
+  await pretend(page, (p) => { p.say({ is: "stopping" }); p.cut(true); });
+  await page.getByText("dawai has stopped").waitFor();
+  await maybe.waitFor();
+  // Without a fault, dawai has said how its last save went.
+  const plain = (await open("saves")).page;
+  await plain.getByRole("button", { name: "Not saved" }).waitFor({ state: "detached" });
+  await pretend(plain, (p) => { p.say({ is: "stopping" }); p.cut(true); });
+  await plain.locator(".road").getByText("Your song is saved. Open dawai again to start it.").waitFor();
 });
 
 test("dawai stopped while saving failed: the last changes are gone, not the song", async () => {

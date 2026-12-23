@@ -128,6 +128,8 @@ export type Saved = "yes" | "never" | { failing: string };
 export const kept = (saved: Saved, yes: string, never: string, failing: string) => (saved === "yes" ? yes : saved === "never" ? never : failing);
 /** What's left of the song once dawai has stopped. */
 export const LOST = "This song wasn’t saved, so everything you and agents did is gone.", LAST_LOST = "Your last changes couldn’t be saved, and are gone.";
+/** Saving worked when the window last heard of it, but nobody said how it ended. */
+export const MAYBE = "Your song is saved, except perhaps your last changes.";
 
 /** Why a track can't be heard, whatever is playing on it. */
 export const unheard = (t: Track) => (t.muted ? "muted" : t.hushed ? "not soloed" : undefined);

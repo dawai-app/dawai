@@ -27,12 +27,12 @@ after(async () => {
 
 /** `there`: whether anyone says where dawai is. `port`: where it is, which is another one each time it starts. */
 async function open(set: { there: boolean; wrong?: { wrong: string; first_song?: boolean } } = { there: true }, first?: (p: Pretend) => void) {
-  const page = await (await browser.newContext()).newPage(), faults: string[] = [], pretend = new Pretend(small().song, NODES), here = { ...set, port: 5001, asked: 0, anew: [] as string[] };
+  const page = await (await browser.newContext()).newPage(), faults: string[] = [], pretend = new Pretend(small().song, NODES), here = { ...set, port: 5001, asked: 0, anew: [] as string[], slow: undefined as Promise<void> | undefined };
   first?.(pretend);
   page.on("pageerror", (e) => faults.push(e.message));
   page.on("console", (m) => { if (m.type() === "error" && !/\b503\b/.test(m.text())) faults.push(m.text()); }); // the browser says that itself
   await page.route("**/where", (r) => { here.asked++; return here.there ? r.fulfill({ json: { port: here.port, secret: pretend.secret } }) : r.fulfill({ status: 503, ...(here.wrong && { json: here.wrong }) }); });
-  await page.route("**/first-song", (r) => { here.anew.push(r.request().method()); delete here.wrong; return r.fulfill({ status: 204 }); });
+  await page.route("**/first-song", async (r) => { await here.slow; here.anew.push(r.request().method()); delete here.wrong; return r.fulfill({ status: 204 }); });
   await page.routeWebSocket(/^ws:/, (ws: WebSocketRoute) => {
     if (new URL(ws.url()).host !== `127.0.0.1:${here.port}`) return void ws.close();
     let line: Line | undefined;
@@ -123,6 +123,26 @@ test("the last song can't be opened: it says why, and First song opens in this w
   here.there = true;
   await page.getByRole("button", { name: "Play", exact: true }).waitFor();
   assert.deepEqual(faults, []);
+});
+
+test("First song is asked for once: an older answer doesn't bring the button back", async () => {
+  const { page, here, faults } = await open({ there: false, wrong: { wrong: "“Rain song” is damaged", first_song: true } }), button = page.getByRole("button", { name: "Open First song" });
+  await button.waitFor();
+  let old!: () => void, asked!: () => void, begun!: () => void;
+  const late = new Promise<void>((r) => { asked = r; });
+  await page.route("**/where", async (r) => { asked(); await new Promise<void>((go) => { old = go; }); await r.fulfill({ status: 503, json: here.wrong ?? { wrong: "“Rain song” is damaged", first_song: true } }); }, { times: 1 });
+  await late; // asked before the press, and answered after it
+  here.slow = new Promise((r) => { begun = r; });
+  const before = here.asked;
+  await button.evaluate((e: HTMLElement) => { e.click(); e.click(); });
+  await button.waitFor({ state: "detached" });
+  old();
+  await page.waitForTimeout(2500); // it would have asked again by now
+  assert.deepEqual([await button.count(), here.asked - before], [0, 0], "not until dawai has heard it");
+  begun();
+  here.there = true;
+  await page.getByRole("button", { name: "Play", exact: true }).waitFor();
+  assert.deepEqual([here.anew, faults], [["POST"], []]);
 });
 
 test("dawai stops, and then can't start: the window says why", async () => {
