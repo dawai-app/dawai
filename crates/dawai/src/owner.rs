@@ -9,7 +9,7 @@ use std::time::Duration;
 
 /// What everyone is told once a fault in dawai has stopped it. What plays can go on without it.
 const GONE: &str = "the song can't be changed any more, because of a fault in dawai";
-const FIX: &str = "Quit dawai and open it again. Any music goes on until then";
+const FIX: &str = "Any music goes on until you quit dawai. Then open it again";
 
 /// How long windows have to hear that dawai is stopping.
 const GOODBYE: Duration = Duration::from_millis(500);
