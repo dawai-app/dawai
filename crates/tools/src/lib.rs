@@ -14,6 +14,7 @@
 mod about;
 mod agents;
 mod bell;
+mod cuts;
 mod door;
 mod edit;
 mod find;

@@ -8,7 +8,7 @@ node! {
     settings: {
         tune:  Hz(20.0..2000.0) fast   = 50.0,  "The pitch it falls to.";
         punch: Semitones(0.0..60.0)    = 30.0,  "How far above that it starts. Further falls harder.";
-        tail:  Ms(10.0..4000.0)        = 500.0, "How long it rings, its release. 2 to 3 s is a long, subby kick. Then give it a Notes box of its own with play at Mono, so hits don't pile up.";
+        tail:  Ms(10.0..4000.0)        = 500.0, "How long it rings, its release. If that's long, give it a Notes box of its own with play at Mono, so hits don't pile up.";
         level: Level(-60.0..6.0) fast  = -6.0,  "How loud it is.";
     }
 }

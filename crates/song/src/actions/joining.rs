@@ -1,7 +1,7 @@
 //! Where a new node goes among those that are there, and how the ends are joined when one is taken out. "How nodes are
 //! joined" in plan/tools.md has the rules.
 use super::{SongDraft, refuse};
-use crate::{Id, Kind, NodeInfo, Part, Record, Records, Refusal, Step, Value, Why, lookup};
+use crate::{Id, Kind, NodeInfo, Nodes, Part, Record, Records, Refusal, Step, Value, Why, lookup};
 
 /// Where a new node goes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -32,9 +32,18 @@ pub struct Added {
     pub around: Option<Id>,
 }
 
+/// Where a node goes, and whether it needs a box round it there.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Spot {
+    pub role: Role,
+    pub holder: Id,
+    pub after: Option<Id>,
+    pub needs_a_box: bool,
+}
+
 /// What sound does with a node.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Role {
+pub(super) enum Role {
     /// It makes sound.
     Source,
     /// It takes sound and gives it on.
@@ -43,11 +52,24 @@ enum Role {
     Control,
 }
 
-fn role(info: &NodeInfo) -> Role {
+pub(super) fn role(info: &NodeInfo) -> Role {
     match (info.gives_sound, info.takes_sound()) {
         (false, _) => Role::Control,
         (true, true) => Role::Effect,
         (true, false) => Role::Source,
+    }
+}
+
+/// The node with this id, among all that there are.
+pub(super) fn known<'a>(nodes: &'a Nodes, is: &str, on: Id) -> Result<&'a NodeInfo, Refusal> {
+    match nodes.get(is) {
+        Some(info) => Ok(info),
+        None => {
+            let names: Vec<_> = nodes.all().iter().map(|node| node.id).collect();
+            let fix = format!("It can be one of: {}", names.join(", "));
+            let wrong = format!("there's no node called \"{is}\"");
+            refuse(wrong, fix, Why::NotAllowed, on)
+        }
     }
 }
 
@@ -62,7 +84,7 @@ impl<'a> Flow<'a> {
         Flow { records, holder }
     }
 
-    fn info(&self, id: Id) -> Option<&'a NodeInfo> {
+    pub fn info(&self, id: Id) -> Option<&'a NodeInfo> {
         lookup::node(self.records, id)
     }
 
@@ -217,9 +239,10 @@ impl SongDraft<'_> {
         self.whole(|draft| draft.add_node_in(add))
     }
 
-    fn add_node_in(&mut self, add: AddNode) -> Result<Added, Refusal> {
+    /// Where a node of this type goes, if it can be there.
+    pub(super) fn spot(&self, is: &str, place: Place) -> Result<Spot, Refusal> {
         let records = self.records();
-        let on = match add.place {
+        let on = match place {
             Place::In(id) | Place::After(id) => id,
         };
         if records.get(on).is_none() {
@@ -230,20 +253,11 @@ impl SongDraft<'_> {
                 on,
             );
         }
-        let Some(info) = records.nodes().get(&add.is) else {
-            let names: Vec<_> = records.nodes().all().iter().map(|node| node.id).collect();
-            let fix = format!("It can be one of: {}", names.join(", "));
-            return refuse(
-                format!("there's no node called \"{}\"", add.is),
-                fix,
-                Why::NotAllowed,
-                on,
-            );
-        };
+        let info = known(records.nodes(), is, on)?;
         let (role, sends) = (role(info), info.only_sends_on);
         // A box takes notes too, but none is put round it.
         let plays_notes = info.plays_notes && !info.holds_nodes;
-        let (holder, after) = match add.place {
+        let (holder, after) = match place {
             Place::In(holder) => (holder, None),
             Place::After(node) => {
                 let owner = records.get(node).and_then(Record::owner);
@@ -318,31 +332,46 @@ impl SongDraft<'_> {
             let wrong = "it follows notes, so it has to be in the box with the notes it follows";
             return refuse(wrong, "Put it in a Notes box", Why::NotAllowed, holder);
         }
-        let node = self.new_id(Kind::Node);
-        if !(plays_notes && !is_box) {
-            self.make_node(node, holder, &add.is, &add.name)?;
-            self.set_all(node, add.set)?;
+        Ok(Spot {
+            role,
+            holder,
+            after,
+            needs_a_box: plays_notes && !is_box,
+        })
+    }
+
+    pub(super) fn add_node_in(&mut self, add: AddNode) -> Result<Added, Refusal> {
+        let spot = self.spot(&add.is, add.place)?;
+        self.put_there(spot, &add.box_name, |draft, holder| {
+            let node = draft.new_id(Kind::Node);
+            draft.make_node(node, holder, &add.is, &add.name)?;
+            draft.set_all(node, add.set)?;
+            Ok(node)
+        })
+    }
+
+    /// Makes a node there with `make`, which is told what it's in, and joins it to what's there. With a box round it, if it needs
+    /// one.
+    pub(super) fn put_there(
+        &mut self,
+        spot: Spot,
+        box_name: &str,
+        make: impl FnOnce(&mut Self, Id) -> Result<Id, Refusal>,
+    ) -> Result<Added, Refusal> {
+        let Spot {
+            role,
+            holder,
+            after,
+            ..
+        } = spot;
+        if !spot.needs_a_box {
+            let node = make(self, holder)?;
             self.join(node, role, holder, after)?;
             return Ok(Added { node, around: None });
         }
-        let boxes = self.records().nodes().all();
-        let Some(around_is) = boxes
-            .iter()
-            .find(|node| node.holds_nodes)
-            .map(|node| node.id)
-        else {
-            return refuse(
-                "there's no box for it to be in",
-                "Add another node",
-                Why::NotThere,
-                holder,
-            );
-        };
-        let around = self.new_id(Kind::Node);
-        self.make_node(around, holder, around_is, &add.box_name)?;
+        let around = self.make_box(holder, box_name)?;
         self.join(around, Role::Source, holder, after)?;
-        self.make_node(node, around, &add.is, &add.name)?;
-        self.set_all(node, add.set)?;
+        let node = make(self, around)?;
         self.join(node, role, around, None)?;
         self.boxes.push((around, node));
         Ok(Added {
@@ -351,12 +380,34 @@ impl SongDraft<'_> {
         })
     }
 
-    fn set_all(&mut self, node: Id, set: Vec<(String, Value)>) -> Result<(), Refusal> {
+    /// A box that holds nodes, with nothing in it and joined to nothing.
+    pub(super) fn make_box(&mut self, holder: Id, name: &str) -> Result<Id, Refusal> {
+        let mut boxes = self.records().nodes().all().iter();
+        let Some(is) = boxes.find(|node| node.holds_nodes).map(|node| node.id) else {
+            return refuse(
+                "there's no box for it to be in",
+                "Choose another node",
+                Why::NotThere,
+                holder,
+            );
+        };
+        let around = self.new_id(Kind::Node);
+        self.make_node(around, holder, is, name)?;
+        Ok(around)
+    }
+
+    pub(super) fn set_all(&mut self, node: Id, set: Vec<(String, Value)>) -> Result<(), Refusal> {
         let mut set = set.into_iter();
         set.try_for_each(|(setting, to)| self.step(Step::set(node, format!("set.{setting}"), to)))
     }
 
-    fn join(&mut self, node: Id, role: Role, holder: Id, after: Option<Id>) -> Result<(), Refusal> {
+    pub(super) fn join(
+        &mut self,
+        node: Id,
+        role: Role,
+        holder: Id,
+        after: Option<Id>,
+    ) -> Result<(), Refusal> {
         let flow = Flow::new(self.records(), holder);
         match (role, after) {
             (Role::Control, _) => Ok(()),
@@ -403,7 +454,7 @@ impl SongDraft<'_> {
         }
     }
 
-    fn cable(&mut self, from: Id, to: Id, holder: Id) -> Result<(), Refusal> {
+    pub(super) fn cable(&mut self, from: Id, to: Id, holder: Id) -> Result<(), Refusal> {
         let input = Flow::new(self.records(), holder).input(to);
         let id = self.new_id(Kind::Cable);
         let ends = [("from", Value::Id(from)), ("to", to.into())];
@@ -415,42 +466,86 @@ impl SongDraft<'_> {
     /// isn't made again.
     pub fn take_out(&mut self, node: Id) -> Result<(), Refusal> {
         self.whole(|draft| {
-            let records = draft.records();
-            let holder = records.get(node).and_then(Record::owner);
-            if let Some(holder) = holder.filter(|_| node.kind() == Kind::Node) {
-                let flow = Flow::new(records, holder);
-                let goes: Vec<Id> = flow.next(node).map(|(_, to)| to).collect();
-                let comes: Vec<Vec<(&str, Value)>> = flow
-                    .coming_into(node)
-                    .map(|(_, cable)| {
-                        let start = ["from", "tap"].into_iter();
-                        start
-                            .filter_map(|end| Some((end, cable.get(end)?.clone())))
-                            .collect()
-                    })
-                    .collect();
-                for (comes, to) in comes
-                    .iter()
-                    .flat_map(|comes| goes.iter().map(move |to| (comes, *to)))
-                {
-                    let flow = Flow::new(draft.records(), holder);
-                    let input = flow.input(to);
-                    let is_there = flow.coming_into(to).any(|(_, cable)| {
-                        ["from", "tap"].iter().all(|end| {
-                            let ours = comes.iter().find(|(name, _)| name == end);
-                            cable.get(end) == ours.map(|(_, value)| value)
-                        })
-                    });
-                    if is_there {
-                        continue;
-                    }
-                    let id = draft.new_id(Kind::Cable);
-                    let into = input.map(|input| ("into", Value::from(input)));
-                    let ends = comes.iter().cloned().chain([("to", to.into())]).chain(into);
-                    draft.step(Step::make(id, ends.collect::<Vec<_>>()))?;
-                }
-            }
+            draft.join_the_ends(node)?;
             draft.step(Step::Remove(node))
         })
+    }
+
+    /// Puts a node somewhere else in the sound of what it's in. The ends are joined where it was. What triggers and moves it stays.
+    pub fn move_node(&mut self, node: Id, place: Place) -> Result<(), Refusal> {
+        self.whole(|draft| {
+            let records = draft.records();
+            let record = records.get(node).filter(|_| node.kind() == Kind::Node);
+            let Some(record) = record else {
+                let wrong = format!("there's no node {node}");
+                return refuse(wrong, "Name a node that's there", Why::NotThere, node);
+            };
+            let is_no = |wrong: &str, fix: &str| refuse(wrong, fix, Why::NotAllowed, node);
+            if record.get("own").is_some() {
+                let wrong = "it's one of the nodes every track has, and those stay where they are";
+                return is_no(wrong, "Move the others round it");
+            }
+            if place == Place::After(node) {
+                return Ok(());
+            }
+            let is = record.get("is").and_then(Value::text).unwrap_or_default();
+            let spot = draft.spot(is, place)?;
+            if record.owner() != Some(spot.holder) {
+                let wrong = "a node stays on its track, or in its box";
+                return is_no(wrong, "Copy it there, and take this one out");
+            }
+            if spot.role == Role::Control {
+                let wrong = "it gives no sound, so it has no place in the order of the sound";
+                return is_no(wrong, "Connect it to what it should move");
+            }
+            draft.join_the_ends(node)?;
+            let flow = Flow::new(draft.records(), spot.holder);
+            let comes = flow.coming_into(node).map(|(id, _)| id);
+            let sound: Vec<Id> = comes.chain(flow.next(node).map(|(id, _)| id)).collect();
+            for cable in sound {
+                draft.step(Step::Remove(cable))?;
+            }
+            draft.join(node, spot.role, spot.holder, spot.after)
+        })
+    }
+
+    /// Whatever sound comes into it goes on to where it goes as well. A cable that's there already isn't made again.
+    pub(super) fn join_the_ends(&mut self, node: Id) -> Result<(), Refusal> {
+        let records = self.records();
+        let holder = records.get(node).and_then(Record::owner);
+        if let Some(holder) = holder.filter(|_| node.kind() == Kind::Node) {
+            let flow = Flow::new(records, holder);
+            let goes: Vec<Id> = flow.next(node).map(|(_, to)| to).collect();
+            let comes: Vec<Vec<(&str, Value)>> = flow
+                .coming_into(node)
+                .map(|(_, cable)| {
+                    let start = ["from", "tap"].into_iter();
+                    start
+                        .filter_map(|end| Some((end, cable.get(end)?.clone())))
+                        .collect()
+                })
+                .collect();
+            for (comes, to) in comes
+                .iter()
+                .flat_map(|comes| goes.iter().map(move |to| (comes, *to)))
+            {
+                let flow = Flow::new(self.records(), holder);
+                let input = flow.input(to);
+                let is_there = flow.coming_into(to).any(|(_, cable)| {
+                    ["from", "tap"].iter().all(|end| {
+                        let ours = comes.iter().find(|(name, _)| name == end);
+                        cable.get(end) == ours.map(|(_, value)| value)
+                    })
+                });
+                if is_there {
+                    continue;
+                }
+                let id = self.new_id(Kind::Cable);
+                let into = input.map(|input| ("into", Value::from(input)));
+                let ends = comes.iter().cloned().chain([("to", to.into())]).chain(into);
+                self.step(Step::make(id, ends.collect::<Vec<_>>()))?;
+            }
+        }
+        Ok(())
     }
 }

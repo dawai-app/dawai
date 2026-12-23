@@ -75,7 +75,7 @@ The steps are in [AGENTS.md](../AGENTS.md). There's no merge script: agents foll
 
 ## Checks stay fast
 
-Everything is checked on this Mac. GitHub Actions isn't used.
+The quick check runs on this Mac. The full and the deep check run here or on GitHub, which has about 2,000 free minutes a month. They're the same checks: GitHub only calls `./check`, on a branch that one of us names, and never by itself. When the minutes are used up, everything runs on the Mac. How to start one is in [AGENTS.md](../AGENTS.md#the-full-check-on-github).
 
 | | When | Limit |
 |---|---|---|
