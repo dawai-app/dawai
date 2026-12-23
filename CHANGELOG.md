@@ -4,6 +4,8 @@ What's new in dawai, newest first.
 
 ## 2026-12-23
 
+- In the Song view, a track can be selected and opened, a clip opens its track when double-clicked, and a part that fails says so while the rest keeps working. ([#284](https://github.com/dawai-app/dawai/pull/284))
+- The stutter and grains sound parts are in place, which completes the set of sound parts for the first build. Nobody has listened to them yet. ([#283](https://github.com/dawai-app/dawai/pull/283))
 - For building dawai: the look check does about a fifth less work, so the full check has more room on a busy computer. ([#281](https://github.com/dawai-app/dawai/pull/281))
 - For building dawai: the sampler reads its recordings more accurately, from 24 points around each place, so a recording played at another sample rate keeps its highs. ([#275](https://github.com/dawai-app/dawai/pull/275))
 - For building dawai: players' code now runs in a separate helper process that can always be stopped, so a stuck player cannot freeze dawai. Nothing uses it yet. ([#273](https://github.com/dawai-app/dawai/pull/273))
