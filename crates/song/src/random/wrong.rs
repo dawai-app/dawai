@@ -1,0 +1,203 @@
+//! Edits that must be refused.
+use super::{Dice, allowed, always_there, any, can_hold, content, do_all, make, used, value};
+use crate::lookup::{is_so, node, settings, settled};
+use crate::value::Field;
+use crate::{Fact, Hold, Id, KINDS, Kind, LONGEST, Needed, Records, Song, Step, Value};
+use time::Ticks;
+
+/// An edit that has to be refused, and what the refusal has to point at.
+#[derive(Clone, Debug)]
+pub struct Wrong {
+    pub steps: Vec<Step>,
+    pub how: &'static str,
+    pub id: Id,
+    /// Where only one field can be to blame.
+    pub field: Option<String>,
+}
+
+pub fn refused(song: &mut Song, dice: &mut Dice) -> Wrong {
+    // Often something good first, so that there's something to take back.
+    let good = dice.one_in(2);
+    let mut steps = if good { allowed(song, dice) } else { vec![] };
+    let mut records = song.records().clone();
+    do_all(&mut records, &steps);
+    let new = song.new_id(Kind::Note).number();
+    let facts = song.since(0).flat_map(|c| &c.facts);
+    let gone = facts.filter_map(|fact| match fact {
+        Fact::Gone(id, _) if records.get(*id).is_none() => Some(*id),
+        _ => None,
+    });
+    let gone: Vec<Id> = gone.collect();
+    let mut tries = 0;
+    let mut way = 0;
+    loop {
+        // Few records suit some of the ways, so look for one a while before trying another way.
+        if tries % 100 == 0 {
+            way = dice.whole(1, WAYS);
+        }
+        tries += 1;
+        if let Some((how, id, field, step)) = one_refused(way, &records, new, &gone, dice) {
+            steps.push(step);
+            return Wrong {
+                steps,
+                how,
+                id,
+                field,
+            };
+        }
+    }
+}
+
+type Refused = (&'static str, Id, Option<String>, Step);
+
+const WAYS: i64 = 15;
+
+/// One step that must be refused, in one of the [`WAYS`]. `None` if what was drawn doesn't suit it.
+fn one_refused(
+    way: i64,
+    records: &Records,
+    new: u64,
+    gone: &[Id],
+    dice: &mut Dice,
+) -> Option<Refused> {
+    let (id, record) = any(records, dice)?;
+    let kind = id.kind();
+    let info = dice.pick(kind.info().fields)?;
+    let has_settings = kind.info().field("set").is_some();
+    let nowhere = Id::new(kind, new + 1_000_000);
+    let there = record.get(info.name).is_some();
+    let on_field = |how, name: &str, to: Option<Value>| {
+        let step = Step::Set {
+            id,
+            field: name.to_string().into(),
+            to,
+        };
+        Some((how, id, Some(name.to_string()), step))
+    };
+    let on_record = |how, id, step| Some((how, id, None, step));
+    match way {
+        1 if has_settings => on_field("an unknown setting", "set.wobble", Some(1.0.into())),
+        2 => on_field("an unknown field", "wobble", Some(1.0.into())),
+        3 | 4 => {
+            let (name, hold) = if info.name == "set" {
+                let setting = dice.pick(settings(records, kind, &record))?;
+                (format!("set.{}", setting.id), setting.holds)
+            } else if there || matches!(info.needed, Needed::Must | Needed::May) {
+                (info.name.to_string(), info.holds)
+            } else {
+                return None; // refused for not going with it, whatever the value
+            };
+            let hold = settled(records, &record, hold)?;
+            let bad = bad(records, hold, new, dice);
+            on_field("a value it can't have", &name, Some(bad))
+        }
+        5 if there && matches!(info.needed, Needed::Must | Needed::OnlyIf(_)) => {
+            on_field("a needed field cleared", info.name, None)
+        }
+        15 if there && matches!(info.needed, Needed::Place(_)) => {
+            on_record("half a place", id, Step::clear(id, info.name))
+        }
+        15 if there && matches!(info.needed, Needed::Together { .. }) => {
+            on_record("half a pair", id, Step::clear(id, info.name))
+        }
+        6 if !there && matches!(info.needed, Needed::Place(_) | Needed::Together { .. }) => {
+            let value = value(records, id, &record, info.holds, dice)?;
+            let step = Step::set(id, info.name, value);
+            on_record("two places, or half a pair", id, step)
+        }
+        7 => match info.needed {
+            Needed::OnlyIf(so) if !is_so(records, &record, so) => {
+                let how = "a field that doesn't go with it";
+                on_field(how, info.name, Some(1.0.into()))
+            }
+            _ => None,
+        },
+        8 => {
+            let made = content(records, Id::new(kind, new), dice)?;
+            on_record("an id that's there", id, make(id, &made))
+        }
+        9 => {
+            let id = dice.pick(gone)?;
+            let made = content(records, *id, dice)?;
+            on_record("an id used before", *id, make(*id, &made))
+        }
+        10 => {
+            let made = content(records, nowhere, dice)?;
+            on_record("an id nobody was given", nowhere, make(nowhere, &made))
+        }
+        11 => {
+            let step = match dice.one_in(2) {
+                true => Step::Remove(nowhere),
+                false => Step::set(nowhere, info.name, 1.0),
+            };
+            on_record("a record that isn't there", nowhere, step)
+        }
+        12 if always_there(records, id) || used(records, id) => {
+            on_record("something that has to stay", id, Step::Remove(id))
+        }
+        13 if kind.info().one_at_the_start => {
+            let (other, its) = dice.pick(records.of(kind))?;
+            if always_there(records, id) {
+                let step = Step::set(id, "at", Ticks(dice.whole(1, 9999)));
+                return on_record("nothing at the start", id, step);
+            }
+            let step = Step::set(id, "at", its.get("at")?.time()?);
+            let how = "two at one time";
+            (other != id).then_some((how, id, None, step))
+        }
+        13 if node(records, id).is_some_and(|n| n.holds_nodes) => {
+            let inside = records.hanging_from(id).into_iter().filter(|other| {
+                let holds = node(records, *other).is_some_and(|n| n.holds_nodes);
+                holds && !can_hold(records, *other, id)
+            });
+            let inside = dice.pick(inside)?;
+            on_field("a node inside itself", "in", Some(inside.into()))
+        }
+        14 if info.needed == Needed::Must => {
+            let id = Id::new(kind, new);
+            let mut made = content(records, id, dice)?;
+            made.put(Field::own(info.name), None);
+            on_record("made without a needed field", id, make(id, &made))
+        }
+        _ => None,
+    }
+}
+
+/// A value this can't hold.
+fn bad(records: &Records, hold: Hold, new: u64, dice: &mut Dice) -> Value {
+    if dice.one_in(3) {
+        // The wrong sort of thing altogether.
+        return match hold {
+            Hold::Switch => Value::Whole(1),
+            _ => Value::Switch(true),
+        };
+    }
+    let below = dice.one_in(2);
+    match hold {
+        Hold::Time { from } if below => Value::Time(Ticks(from - 1)),
+        Hold::Time { .. } => Value::Time(Ticks(LONGEST + 1)),
+        Hold::Whole { low, high } => Value::Whole(if below { low - 1 } else { high + 1 }),
+        Hold::OneOf(all) => Value::Whole(all.iter().max().unwrap_or(&0) + 1),
+        Hold::Number { low, high } => Value::Number(match dice.whole(1, 4) {
+            1 => f64::NAN,
+            2 => f64::INFINITY,
+            3 => low - 0.001 - low.abs() / 1000.0,
+            _ => high + 0.001 + high.abs() / 1000.0,
+        }),
+        Hold::Order => Value::Number(f64::NAN),
+        Hold::Text { longest, .. } if below => "x".repeat(longest + 1).into(),
+        Hold::Text { .. } => "a\u{7}bell".into(),
+        Hold::File => "../secret".into(),
+        // Such as a line between on and off.
+        Hold::Choice(all) if !all.contains(&"line") => "line".into(),
+        Hold::Names(kinds) | Hold::NamesHolder(kinds) => {
+            let others = KINDS.iter().map(|k| k.kind);
+            let others = others.filter(|k| !kinds.contains(k));
+            match dice.pick(others.flat_map(|k| records.of(k))) {
+                Some((id, _)) if below => id.into(),
+                _ => Id::new(kinds[0], new + 1_000_000).into(),
+            }
+        }
+        _ => "wobble".into(),
+    }
+}
