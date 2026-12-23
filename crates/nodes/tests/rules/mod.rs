@@ -314,7 +314,14 @@ fn every_input_matters(def: &Def) {
             Input::Notes => {
                 let [short, higher] =
                     [(57.0, 0.5), (64.0, 1.0)].map(|(key, long)| base(def).note(key, long));
-                differ(&usual, &play(&short, 2.0)) || differ(&usual, &play(&higher, 2.0))
+                // A drum takes no notice of either, only of when its note begins. That's tried outside a Notes box,
+                // where a node that ignores its notes is the same both times. Inside one, every node starts with its
+                // note.
+                let [at_once, later] =
+                    [0.0, 0.5].map(|beat| play(&base(def).note_begins(beat), 2.0));
+                differ(&usual, &play(&short, 2.0))
+                    || differ(&usual, &play(&higher, 2.0))
+                    || differ(&at_once, &later)
             }
         };
         assert!(matters, "it takes {input:?}, and that does nothing");
