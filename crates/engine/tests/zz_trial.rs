@@ -71,8 +71,8 @@ struct Taken {
 #[derive(Debug)]
 struct Voice {
     starts: i64,
-    /// Key, running tick it's written on, sample it ends on.
-    notes: Vec<(u8, i64, i64)>,
+    /// Key, running tick it's written on, sample it ends on, and the sample it sounds to at least, if it began late.
+    notes: Vec<(u8, i64, i64, i64)>,
     patch: usize,
     late: i64,
     over: Option<i64>,
@@ -103,9 +103,9 @@ impl Model {
             }
         }
     }
-    fn begin(&mut self, now: i64, key: u8, written: i64, ends: i64) {
+    fn begin(&mut self, now: i64, key: u8, written: i64, ends: i64, own: i64) {
         self.sweep(now);
-        let note = (key, written, ends);
+        let note = (key, written, ends.max(own), own);
         let (patch, late) = (self.patch, self.late);
         let mut live = self.voices.iter_mut().filter(|v| v.over.is_none());
         if self.play == 2
@@ -169,7 +169,7 @@ fn model(
                         .notes
                         .iter()
                         .find(|x| x.key == n.0 && x.at.0 + off == n.1);
-                    n.2 = same.map_or(a, |x| ends(x).max(a));
+                    n.2 = same.map_or(a, |x| ends(x).max(a).max(n.3));
                 }
             }
             m.sweep(a);
@@ -181,9 +181,14 @@ fn model(
                 if now.notes.iter().any(|x| (x.key, x.at) == (n.key, n.at)) {
                     continue;
                 }
-                let e = ends(n);
-                let e = if e <= a { a + n.long.0 * next.spt } else { e };
-                m.begin(a, n.key, n.at.0 + off, e);
+                let (e, long) = (ends(n), n.long.0 * next.spt);
+                // The rule at de1bb39, and with RULE=new the one the chief architect has said yes to since.
+                let (e, own) = match std::env::var("RULE").as_deref() {
+                    Ok("new") => (e, a + long.min(2_400)),
+                    _ if e <= a => (a + long, 0),
+                    _ => (e, 0),
+                };
+                m.begin(a, n.key, n.at.0 + off, e, own);
             }
             now = next.clone();
             continue;
@@ -203,11 +208,11 @@ fn model(
                 .iter()
                 .filter(|n| n.at.0 < t && n.at.0 + n.long.0 > t)
             {
-                m.begin(s, n.key, n.at.0 + off, ends(n, t));
+                m.begin(s, n.key, n.at.0 + off, ends(n, t), 0);
             }
         }
         for n in now.notes.iter().filter(|n| n.at.0 == t) {
-            m.begin(s, n.key, t + off, ends(n, t));
+            m.begin(s, n.key, t + off, ends(n, t), 0);
         }
         t += 1;
         s += now.spt;
