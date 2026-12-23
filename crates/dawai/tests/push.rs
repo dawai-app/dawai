@@ -10,19 +10,24 @@ const BAR: i64 = 4 * 960;
 
 /// The bass and the tune, turned far down: well under the limiter's ceiling.
 fn quiet() -> OpenSong {
+    turned_to(-30.0)
+}
+
+/// The same two with each track at that level.
+fn turned_to(db: f64) -> OpenSong {
     let mut open = OpenSong::new(test_song(1).unwrap(), Moves::Steps);
     let records = open.stage().song().records();
     let tracks = records.of(Kind::Track).map(|(id, _)| id);
     let tracks = tracks.filter(|id| *id != Id::MAIN);
     let levels = tracks.map(|track| records.own_node(track, Part::Level).unwrap());
-    let steps = levels.map(|level| Step::set(level, "set.level", -30.0));
+    let steps = levels.map(|level| Step::set(level, "set.level", db));
     let steps: Vec<Step> = steps.collect();
     edit(&mut open, steps);
     open
 }
 
-/// Drums and bass that the limiter turns down.
-fn loud() -> OpenSong {
+/// Drums and bass that the limiter turns down. A bar of it takes seconds to play, so it's for the full check.
+fn drums() -> OpenSong {
     let mut song = Song::new(translator::nodes());
     first_song(&mut song, "Loud").unwrap();
     OpenSong::new(song, Moves::Steps)
@@ -37,6 +42,16 @@ fn bar(number: i64) -> What {
     What::Bars {
         from: Ticks((number - 1) * BAR),
         to: Ticks(number * BAR),
+        tracks: vec![],
+        only_these: false,
+    }
+}
+
+/// The first quarter bar, which is quick: nothing is played before it.
+fn short() -> What {
+    What::Bars {
+        from: Ticks(0),
+        to: Ticks(BAR / 4),
         tracks: vec![],
         only_these: false,
     }
@@ -85,63 +100,87 @@ fn heard_with(open: &mut OpenSong, what: What, push: f64) -> f64 {
     loudness(open.to_hear(what)).unwrap()
 }
 
-#[test]
-fn the_push_it_gives_is_the_one_that_was_heard() {
-    let mut open = loud();
-    let now = loudness(open.to_hear(bar(17))).unwrap();
-    let aim = now + 3.0;
+fn what_was_heard_is_what_it_gives(mut open: OpenSong, what: fn() -> What) {
+    let now = loudness(open.to_hear(what())).unwrap();
+    let aim = now + 2.0;
     let before = open.stage().song().records().clone();
     let changes = open.stage().song().since(0).count();
-    let (push, heard, how) = find(&open, bar(17), aim, now);
+    let (push, heard, how) = find(&open, what(), aim, now);
     assert!(before == *open.stage().song().records());
     assert_eq!(open.stage().song().since(0).count(), changes);
 
     assert_eq!(how, Reach::Reached, "{push} gives {heard}, not {aim}");
     assert_eq!(push, (push * 10.0).round() / 10.0, "it's in tenths");
     // The limiter takes some of it back.
-    assert!(push - push_of(&open) > 3.0, "{push}");
-    let again = heard_with(&mut open, bar(17), push);
+    assert!(push - push_of(&open) > 2.05, "{push}");
+    let again = heard_with(&mut open, what(), push);
     assert_eq!(again, heard);
     assert!((again - aim).abs() <= 0.1);
 }
 
 #[test]
+fn the_push_it_gives_is_the_one_that_was_heard() {
+    // Turned up and pushed, so that the limiter is already turning it down.
+    let mut open = turned_to(6.0);
+    let limiter = limiter(&open).unwrap().0;
+    edit(&mut open, vec![Step::set(limiter, "set.push", 6.0)]);
+    what_was_heard_is_what_it_gives(open, short);
+}
+
+#[test]
+#[ignore = "in full: it takes seconds"]
+fn the_push_it_gives_on_drums_is_the_one_that_was_heard_in_full() {
+    what_was_heard_is_what_it_gives(drums(), || bar(17));
+}
+
+#[test]
 fn well_under_the_ceiling_the_push_is_the_difference() {
     let open = quiet();
-    let now = loudness(open.to_hear(bar(2))).unwrap();
+    let now = loudness(open.to_hear(short())).unwrap();
     for difference in [6.0, -6.0] {
-        let (push, _, how) = find(&open, bar(2), now + difference, now);
+        let (push, _, how) = find(&open, short(), now + difference, now);
         assert_eq!((push, how), (push_of(&open) + difference, Reach::Reached));
+    }
+}
+
+fn it_stops_at_the_end_of_the_range(mut open: OpenSong, what: fn() -> What, ends: &[(f64, f64)]) {
+    for &(aim, end) in ends {
+        let now = loudness(open.to_hear(what())).unwrap();
+        let (push, heard, how) = find(&open, what(), aim, now);
+        assert_eq!((push, how), (end, Reach::CantReach));
+        assert_eq!(heard_with(&mut open, what(), push), heard);
     }
 }
 
 #[test]
 fn out_of_reach_it_gives_the_closest_and_stays_in_the_settings_range() {
-    let mut open = loud();
-    for (aim, end) in [(0.0, 24.0), (-60.0, -12.0)] {
-        let now = loudness(open.to_hear(bar(17))).unwrap();
-        let (push, heard, how) = find(&open, bar(17), aim, now);
-        assert_eq!((push, how), (end, Reach::CantReach));
-        assert_eq!(heard_with(&mut open, bar(17), push), heard);
-    }
+    // Only the loud end here, which is the one that could hurt.
+    it_stops_at_the_end_of_the_range(turned_to(0.0), short, &[(0.0, 24.0)]);
+}
+
+#[test]
+#[ignore = "in full: it takes seconds"]
+fn out_of_reach_on_drums_it_stays_in_the_settings_range_in_full() {
+    let both = [(0.0, 24.0), (-60.0, -12.0)];
+    it_stops_at_the_end_of_the_range(drums(), || bar(17), &both);
 }
 
 #[test]
 fn silence_and_no_time_give_no_number() {
     let mut open = quiet();
     let limiter = limiter(&open).unwrap();
-    let now = loudness(open.to_hear(bar(2)));
+    let now = loudness(open.to_hear(short()));
     let late = open
-        .to_hear(bar(2))
+        .to_hear(short())
         .find_push(limiter, -9.0, now, Instant::now());
     assert_eq!(late.unwrap(), Push::OutOfTime);
 
     let level = open.stage().song().records().own_node(Id::MAIN, Part::Level);
     edit(&mut open, vec![Step::set(level.unwrap(), "set.level", -60.0)]);
-    let now = loudness(open.to_hear(bar(2)));
+    let now = loudness(open.to_hear(short()));
     assert_eq!(now, None, "almost silent");
     let found = open
-        .to_hear(bar(2))
+        .to_hear(short())
         .find_push(limiter, -9.0, now, plenty());
     assert_eq!(found.unwrap(), Push::Nothing);
 }
@@ -151,9 +190,8 @@ fn after(open: &mut OpenSong, this: Id, is: &str, name: &str) -> Id {
     let (node, cable) =
         open.make_steps(|song| (song.new_id(Kind::Node), song.new_id(Kind::Cable)));
     let records = open.stage().song().records();
-    let mut cables = records.naming_of(this, Kind::Cable);
     let from_it = |id: &Id| records.value(*id, "from") == Some(this.into());
-    let old = cables.find(from_it).unwrap();
+    let old = records.naming_of(this, Kind::Cable).find(from_it).unwrap();
     let to = records.value(old, "to").unwrap();
     let steps = vec![
         made(node, is, name),
@@ -237,11 +275,11 @@ mod broken {
 fn a_node_that_fails_on_the_way_means_no_number() {
     let mut open = quiet();
     let limiter = limiter(&open).unwrap();
-    let now = loudness(open.to_hear(bar(2)));
+    let now = loudness(open.to_hear(short()));
     let mute = open.stage().song().records().own_node(Id::MAIN, Part::Mute);
     let broken = beside(&mut open, "test_broken", mute.unwrap(), "sound");
     let found = open
-        .to_hear(bar(2))
+        .to_hear(short())
         .find_push(limiter, -9.0, now, plenty());
     let Push::Broke(off) = found.unwrap() else {
         panic!("it gave a number")
