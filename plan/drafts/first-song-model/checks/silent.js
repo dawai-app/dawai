@@ -1,0 +1,4 @@
+const fs=require('fs'),R=48000,d=fs.readFileSync(process.argv[2]);let p=12,b,bits;while(p<d.length-8){const id=d.toString('latin1',p,p+4),n=d.readUInt32LE(p+4);if(id=='fmt ')bits=d.readUInt16LE(p+22);if(id=='data'){b=d.subarray(p+8,p+8+n);break}p+=8+n+(n&1)}
+const by=bits/8,n=Math.floor(b.length/by/2);const H=R/10,L=[];for(let t=0;t+H<=n;t+=H){let e=0;for(let i=t;i<t+H;i++)for(let c=0;c<2;c++){const v=b.readIntLE((i*2+c)*by,by)/2**(bits-1);e+=v*v}L.push(10*Math.log10(e/H/2+1e-12))}
+let st=-1;const out=[];L.forEach((v,i)=>{if(v<-60){if(st<0)st=i}else if(st>=0){if(i-st>=3)out.push((st/10).toFixed(1)+'-'+(i/10).toFixed(1));st=-1}});if(st>=0)out.push((st/10)+'-end');console.log('under -60 dB for 0.3 s or more:',out.join('  '));
+console.log('level each 4 bars:',Array.from({length:16},(_,k)=>{const a=Math.round(k*16*60/126*10),z=Math.round((k+1)*16*60/126*10);const q=L.slice(a,z);return (10*Math.log10(q.reduce((s,v)=>s+10**(v/10),0)/q.length)).toFixed(1)}).join(' '))
