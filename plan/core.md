@@ -139,6 +139,7 @@ One numbered stream of edits, performing and landings, which the window, `look` 
   - **Seen coming: it arrives on its moment.** That's a point in a curve that holds, or a loop going round to another value. The slide is over by the start of the block the point falls in, up to 0.7 ms early. So a drum that starts right on that beat is whole, and one that starts as the level goes off is silent. If the point before is less than 5 ms away, it slides over what there is.
   - **Not seen coming: it begins when it comes.** That's a knob, an edit made now, a jump by hand, a cable that's shut, or a node that fails. If one comes during a slide, it goes on from where that has got to.
   - Switches, choices, `Count` and `Pitch` don't slide. They change on their exact sample.
+  - **A node can ask for a switch's fade as well:** a number from 0 to 1 that follows this same rule. That's how `mute` works, so a track un-muted on a beat has that beat's kick whole.
 - A switch changes at most once in a block. If it's asked to change twice, the second is what's heard.
 - A node that gives something that isn't a number, or is over 120 dB, or fails, is switched off, and sound passes round it, just as late as before. What it was giving fades out over 5 ms. `cue` turns it back on.
 - **Every sound cable that leaves a track for another can be shut and opened at once,** without a new plan, fading over 5 ms from when it's asked for. One that's shut before playing starts is silent from the first sample. That's how soloing works. The engine isn't told why.
