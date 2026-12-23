@@ -17,7 +17,7 @@ Instruments lead: makes a sound warmer, dirtier or broken. In a Notes box it wor
 
 **Its own tests**
 - Hard never passes `level`, with a loud tone and with noise.
-- With `mix` at 0 and `level` at 0 dB, the sound comes out as it came in. Halfway, nothing cancels: the sound as it came is held back by as many samples as the clipping is late.
+- With `mix` at 0 and `level` at 0 dB, the sound comes out as it came in. (It may lose up to half a dB at 10,000 Hz.) Halfway, nothing cancels: the sound as it came is held back by as many samples as the clipping is late.
 - Crush sounds the same at 48,000 and 96,000 samples a second, so it goes by time and not by samples.
 - Turning any setting while it plays doesn't click.
 
@@ -27,7 +27,7 @@ Instruments lead: makes a sound warmer, dirtier or broken. In a Notes box it wor
 - Starting values and ids are chosen with care: once dawai can save songs (#326), they can never change. List every id, unit, range and starting value in the pull request, as #264 did.
 - `./check full` stays within its limit.
 
-**Rough approach:** push, bend, `Filter`'s lows for `tone`, mix, level. A filter can pass the top by a little even when it's wide open, so fade it out of the way over the last bit of `tone`'s range. The clipping is a sample or two late. The shared rule allows up to three, so `delays` isn't needed. If yours is later than that, declare it.
+**Rough approach:** push, bend, `Filter`'s lows for `tone`, mix, level. A filter can pass the top by a little even when it's wide open, so fade it out of the way over the last bit of `tone`'s range. The clipping (`Clip`, #399) is one and a half samples late, so the sound as it came is `line.between(1.5)`. Give Crush that held-back sound too, so that all four shapes come out together. The shared rule allows up to three, so `delays` isn't needed. If yours is later than that, declare it.
 
 **Checks that prove it:** the shared rules in `every_node.rs`, plus the tests above. Break the node once in each way they guard against, see them fail, and say in the pull request what you broke. Also say what it costs to run, and render a short WAV with `cargo run --release -p nodes --example hear`, which prints the cost too. Say in the pull request how to make it again, so anyone can listen.
 

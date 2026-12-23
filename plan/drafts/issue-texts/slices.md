@@ -25,7 +25,7 @@ Instruments lead: an agent chops a recording with one setting. It's step 3 of th
 | A setting is empty now | `Pad/Grains has no recording now, so it makes no sound` |
 | It had slices, and a number now means another one | `Slices are numbered by where they start, so Break/3 is another slice now. What played a slice still plays the same one` |
 | Nothing plays them yet | `Nothing plays them yet. In a sampler's samples, give each its own note: {"sample": "break/1", "lowest": "C2", "highest": "C2", "follow": "off"}` |
-| Refused: cut and used in one step | `This step cuts Break, so it can't use Break/1 as well. Cut it in a step before this one.` **New: ask architect-5 for a yes to this line** |
+| Refused: cut and used in one step | `This step cuts Break, so it can't use Break/1 as well. Cut it in a step before this one.` |
 | Refused: no hits | `There are no clear hits in Pad. Cut it in equal parts: "8 equal".` |
 | Refused: not that many parts | `"100 equal" can't be Break.slices. Use "hits", or 2 to 64 equal parts, such as "8 equal".` If a list of places works too, name it here |
 | Refused, only for hits: not loaded | `Break isn't loaded yet, so its hits can't be found. Try again in a moment, or use "8 equal".` |
