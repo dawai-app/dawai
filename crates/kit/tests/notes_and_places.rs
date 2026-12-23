@@ -88,14 +88,15 @@ fn switches_are_exact_outside_a_box_and_change_with_the_block_inside() {
         .then(1.001, "level", 100.0);
     let inside = steps.play(2.0);
     assert_eq!((inside.sound[23_999], inside.sound[24_000]), (0.0, 1.0));
-    // A number slides over the whole block, so it doesn't click.
-    assert_eq!(
-        (
-            inside.right[23_999],
-            inside.right[24_015],
-            inside.right[24_031]
-        ),
-        (0.0, 50.0, 100.0)
+    // A number slides from there for 5 ms, so it doesn't click: 240 samples, less what the block had already gone.
+    let at = |i: usize| inside.right[i];
+    assert_eq!((at(23_999), at(24_000 + 288)), (0.0, 100.0));
+    assert_near(at(24_063), 100.0 * 40.0 / 240.0); // block by block, so it's right at the end of each
+    let furthest =
+        (1..inside.right.len()).fold(0f32, |most, i| most.max((at(i) - at(i - 1)).abs()));
+    assert!(
+        (0.4..0.43).contains(&furthest),
+        "it went {furthest} at once"
     );
 }
 

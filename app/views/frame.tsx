@@ -3,12 +3,13 @@ import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode }
 import {
   Blank, Button, Choices, Drawing, Field, Heading, Knob, List, Menu, Names, PastLine, Popover, Row, WaitingLabel, Who, off as switchedOff, colours, letters, useArrows, useFrame, type Person,
 } from "../look/index.ts";
+import { barAt, position, through } from "./bars.ts";
 import type { Act, Now, Song, Trouble, View } from "./model.ts";
 
-function Position({ now, beatsInBar }: { now: Now; beatsInBar: number }) {
+function Position({ song, now }: { song: Song; now: Now }) {
   const ref = useRef<HTMLSpanElement>(null);
   useFrame(() => {
-    const b = now.beat(), text = `${Math.floor(b / beatsInBar) + 1}.${Math.floor(b % beatsInBar) + 1}`;
+    const text = position(song, now.beat());
     if (ref.current && ref.current.textContent !== text) ref.current.textContent = text;
   });
   return <span ref={ref} className="position" aria-label="Position" role="timer" />;
@@ -20,7 +21,7 @@ export function TopBar({ song, now, view, act, off, onView }: { song: Song; now:
   return (
     <header className="topbar">
       <Button kind="main" disabled={off} onPress={act.play}>{now.playing ? "Pause" : "Play"}</Button>
-      <Position now={now} beatsInBar={song.beatsInBar} />
+      <Position song={song} now={now} />
       <span className="facts"><span>{song.tempo} bpm</span><span>{song.metre}</span><span>{song.key}</span></span>
       <Choices tabs label="View" options={["Song", "Clips", "Sound"] as const} keys={["1", "2", "3"]} value={view} onChoose={onView} />
       {away && !off && <Button onPress={act.backToSong}>Back to the song</Button>}
@@ -87,12 +88,12 @@ export function Road({ song, now, onOpen }: { song: Song; now: Now; onOpen: (cha
   if (shown.some((c) => c.line < 0)) shown = place([4, 76]);
   const hidden = shown.filter((c) => c.line < 0);
   useFrame(() => {
-    if (strip.current) strip.current.style.setProperty("--into", String((now.beat() / song.beatsInBar) % 1));
+    if (strip.current) strip.current.style.setProperty("--into", String(through(song, now.beat())));
   });
   return (
     <div className="road" ref={strip}>
       <Drawing draw={(c, w, h) => {
-        const bar = now.beat() / song.beatsInBar, wide = w / AHEAD;
+        const beat = now.beat(), bar = barAt(song, beat) - 1 + through(song, beat), wide = w / AHEAD;
         c.font = `${letters.normal} 12px ${letters.font}`;
         for (let b = Math.floor(bar); b <= bar + AHEAD; b++) {
           const x = (b - bar) * wide, section = song.sections.find((s) => s.bar === b % song.bars);

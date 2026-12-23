@@ -101,8 +101,11 @@ The same one in an open track and below Clips and Sound.
 
 - They act on the selected notes, or all if none are. The buttons come from the tools' own descriptions, then "Turn into a sample" (instruments), then the Grid menu.
 - **At once:** Octave up, Octave down, Reverse, Snap to grid.
-- **With a small panel:** Swing (how much, and 1/8 or 1/16 notes), Humanise (timing and velocity, and "Try again"), Transpose (semitones). You hear it as you change it. Closing leaves one undo, and Escape puts everything back (A). The panel opens where it leaves the notes in sight, because you turn it while looking at them: under the tools in Song, above them below Clips.
-- Swing sets an amount, so twice is the same as once.
+- **With a small panel:** Swing (50 to 70 %, in whole numbers, and 1/8 or 1/16 notes), Humanise (timing and velocity, and "Try again"), Transpose (semitones). You hear it as you change it. Closing leaves one undo, and Escape puts everything back (A). The panel opens where it leaves the notes in sight, because you turn it while looking at them: under the tools in Song, above them below Clips.
+- Swing sets exact places, so twice is the same as once, and 50 % is straight again. It takes away a humanised feel on the notes it moves. Triplets stay as they are.
+- **Snap to grid** uses the Grid menu's choice. With the grid Off, the button is switched off.
+- **Reverse** turns selected notes round between the first one's start and the last one's end. With none selected, it's the whole loop.
+- **When two notes land on one place** the longer stays, and it says so: "Snapped 16 notes. 2 landed on others and were removed." [Undo]. With one: "1 landed on another and was removed." Reverse starts "Reversed 16 notes." If none went, it says nothing.
 - A step grid has no Transpose or Octave. If a note would go out of range: "Two notes would be too high. Nothing was changed."
 
 ## Copying between Song and Clips

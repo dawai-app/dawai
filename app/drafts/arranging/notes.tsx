@@ -1,7 +1,7 @@
 // Mock-up: the note editor. The same one in an open track and below Clips. A piano roll, or steps for drums.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
-  Button, Drawing, Field, Heading, Knob, List, Notice, Popover, Row, colours, drawPlace, drawPlayhead, drawSelected, letters, trackPaint, trackVars, useFrame, type Note, type Person,
+  Button, Choices, Drawing, Field, Heading, Knob, List, Notice, Popover, Row, colours, drawPlace, drawPlayhead, drawSelected, letters, trackPaint, trackVars, useFrame, type Note, type Person,
 } from "../../look/index.ts";
 import { GridMenu, snapTo, stepLong, stepOf, type Grid } from "./grid.tsx";
 import type { Bar, Clip, Track } from "./song.ts";
@@ -164,20 +164,37 @@ export function NoteEditor({ track, clip, first, bars, range, beat, grid, setGri
   useFrame(() => { if (heard.current && performance.now() > heard.current.until) heard.current = undefined; });
 
   // Note tools. Each starts from the notes as they were when its panel opened.
-  const before = useRef<N[]>(undefined), [swing, setSwing] = useState(0), [semis, setSemis] = useState("0"), [loose, setLoose] = useState(0.2);
+  const before = useRef<N[]>(undefined), [swing, setSwing] = useState(0.5), [of, setOf] = useState<"1/8" | "1/16">("1/16"), [canUndo, undoable] = useState(false), [semis, setSemis] = useState("0"), [loose, setLoose] = useState(0.2);
   const each = (f: (n: N) => N, from = notes) => from.map((n) => (some.some((k) => k.id === n.id) ? f(n) : n));
-  const swung = (v: number) => { setSwing(v); before.current ??= notes; setNotes(each((n) => { const i = Math.round(n.at / 0.25); return Math.abs(n.at - i * 0.25) > 0.13 ? n : { ...n, at: near(i * 0.25 + (i % 2 ? v * 0.125 : 0)) }; }, before.current)); };
-  const shift = (by: number) => { if (some.some((n) => n.pitch + by > 127 || n.pitch + by < 0)) return say(`Some notes would be too ${by > 0 ? "high" : "low"}. Nothing was changed.`); change(each((n) => ({ ...n, pitch: n.pitch + by }))); if (top.current !== undefined) top.current = clamp(top.current + by, 20, 127); };
+  // Swing: how far through its pair the second note sits. 50 % is straight. Whole numbers only, so a swung note is never exactly a triplet, and triplets can stay.
+  const swung = (v: number, pair = of) => {
+    const to = Math.round(clamp(v, 0.5, 0.7) * 100) / 100, unit = pair === "1/8" ? 0.5 : 0.25;
+    setSwing(to); setOf(pair); before.current ??= notes;
+    setNotes(each((n) => {
+      const i = Math.round(n.at / unit), third = n.at * 6, triplet = Math.abs(third - Math.round(third)) < 0.003 && Math.round(third) % 3 !== 0;
+      return triplet || Math.abs(n.at - i * unit) > unit * 0.42 ? n : { ...n, at: near(i % 2 ? (i - 1 + 2 * to) * unit : i * unit) };
+    }, before.current));
+  };
+  /** Puts moved notes down. Where two land on one place the longer stays, and it says how many went. */
+  const settle = (next: N[], did: string) => {
+    const kept = next.filter((n, i) => !next.some((k, j) => j !== i && k.pitch === n.pitch && Math.abs(k.at - n.at) < 0.0005 && (k.long > n.long || (k.long === n.long && j < i)))), gone = next.length - kept.length;
+    change(kept);
+    say(gone ? `${did} ${some.length} note${some.length === 1 ? "" : "s"}. ${gone === 1 ? "1 landed on another and was" : `${gone} landed on others and were`} removed.` : undefined);
+    undoable(gone > 0);
+  };
+  const reverse = () => { const long = (n: N) => Math.max(0.25, n.long), from = chosen.length ? Math.min(...some.map((n) => n.at)) : 0, to = chosen.length ? Math.max(...some.map((n) => n.at + long(n))) : loop; settle(each((n) => ({ ...n, at: Math.max(0, near(from + to - n.at - long(n))) })), "Reversed"); };
+  const snapped = () => { const s = stepLong(step(), bars, clip.at); settle(each((n) => ({ ...n, at: near(Math.round(n.at / s) * s) % loop })), "Snapped"); };
+  const shift = (by: number) => { if (some.some((n) => n.pitch + by > 127 || n.pitch + by < 0)) return undoable(false), say(`Some notes would be too ${by > 0 ? "high" : "low"}. Nothing was changed.`); change(each((n) => ({ ...n, pitch: n.pitch + by }))); if (top.current !== undefined) top.current = clamp(top.current + by, 20, 127); };
   const none = !notes.length, about = chosen.length ? `${chosen.length} selected notes` : "every note";
   const tools = (
     <>
-      <Popover small button="Swing" label="Swing"><Heading>Swing</Heading><Knob name="Amount" value={swing} text={`${Math.round(swing * 100)} %`} start={0} onTurn={swung} /><p className="dim">Moves the second of each pair of 1/16 notes later. On {about}.</p></Popover>
+      <Popover small button="Swing" label="Swing"><Heading>Swing</Heading><Knob name="Amount" value={(swing - 0.5) / 0.2} text={`${Math.round(swing * 100)} %`} start={0} onTurn={(v) => swung(0.5 + v * 0.2)} /><Choices label="Which notes" options={["1/8", "1/16"] as const} value={of} onChoose={(v) => swung(swing, v)} /><p className="dim">Moves the second of each pair later. 50 % is straight. Triplets stay. On {about}.</p></Popover>
       <Popover small button="Humanise" label="Humanise"><Heading>Humanise</Heading><Knob name="How much" value={loose} text={`${Math.round(loose * 100)} %`} start={0.2} onTurn={setLoose} /><p className="dim">Moves timing and velocity a little, by chance. On {about}.</p><Button small onPress={() => { before.current ??= notes; setNotes(each((n) => ({ ...n, at: Math.max(0, near(n.at + (Math.random() - 0.5) * loose * 0.2)), loud: clamp(n.loud + (Math.random() - 0.5) * loose, 0.05, 1) }), before.current)); }}>Try again</Button></Popover>
       {!drums && <Popover small button="Transpose" label="Transpose"><Heading>Transpose</Heading><Field label="By" unit="semitones" value={semis} onChange={setSemis} onEnter={() => shift(Number(semis) || 0)} /><p className="dim">On {about}. Enter moves them.</p></Popover>}
-      <Button small disabled={none} onPress={() => change(each((n) => ({ ...n, at: Math.max(0, near(loop - n.at - Math.max(0.25, n.long))) })))}>Reverse</Button>
+      <Button small disabled={none} onPress={reverse}>Reverse</Button>
       {!drums && <Button small disabled={none} onPress={() => shift(12)}>Octave up</Button>}
       {!drums && <Button small disabled={none} onPress={() => shift(-12)}>Octave down</Button>}
-      <Button small disabled={none} onPress={() => { const s = stepLong(step(), bars, clip.at); change(each((n) => ({ ...n, at: near(Math.round(n.at / s) * s) % loop }))); }}>Snap to grid</Button>
+      <Button small disabled={none || grid.by === "off"} onPress={snapped}>Snap to grid</Button>
       <Button small>Turn into a sample</Button>
     </>
   );
@@ -195,15 +212,15 @@ export function NoteEditor({ track, clip, first, bars, range, beat, grid, setGri
   // Closing a tool's panel leaves one undo. Escape puts everything back.
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const shut = (e: Event) => { if ((e as ToggleEvent).newState === "closed" && before.current) { past.current.push(before.current); before.current = undefined; setSwing(0); } };
+    const shut = (e: Event) => { if ((e as ToggleEvent).newState === "closed" && before.current) { past.current.push(before.current); before.current = undefined; setSwing(0.5); } };
     box.current?.addEventListener("toggle", shut, true); // it doesn't bubble
     if (panel) [...box.current!.querySelectorAll("button")].find((b) => b.textContent === panel)?.click();
     const el = box.current;
     return () => el?.removeEventListener("toggle", shut, true);
   }, []);
-  const escape = (e: React.KeyboardEvent) => { if (e.key === "Escape" && before.current) { setNotes(before.current); before.current = undefined; setSwing(0); } };
+  const escape = (e: React.KeyboardEvent) => { if (e.key === "Escape" && before.current) { setNotes(before.current); before.current = undefined; setSwing(0.5); } };
   const toolbar = <div className="tools" ref={box} onKeyDown={escape}>{tools}{!inSong && <><span className="gap" /><GridMenu grid={grid} set={setGrid} beat={px()} /></>}</div>;
-  const note = said && <Notice actions={[{ name: "Close", onPress: () => say(undefined) }]}>{said}</Notice>;
+  const note = said && <Notice actions={canUndo ? [{ name: "Undo", onPress: () => { undo(); say(undefined); undoable(false); } }] : [{ name: "Close", onPress: () => say(undefined) }]}>{said}</Notice>;
   if (inSong) return <div className="pair-row note-row"><div><h3>{drums ? "Steps" : "Notes"}</h3><div className="with-tools">{loopField}</div>{toolbar}<div className="with-tools apart"><Button small>Copy to Clips</Button></div></div><div className="stacked">{strip}{roll}</div>{note}</div>;
   return (
     <section className="editor mine" aria-label={`${track.name} editor`} style={trackVars(track.colour)}>

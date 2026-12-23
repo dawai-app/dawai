@@ -3,6 +3,7 @@ import { chromium } from "playwright";
 import { problems } from "../../look/check-screen.ts";
 
 const to = process.argv[2] ?? "/tmp", browser = await chromium.launch(), page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+page.setDefaultTimeout(5000);
 page.on("pageerror", (e) => console.log("ERROR", e.stack?.slice(0, 400)));
 const open = async (ask: string) => { await page.goto(`http://localhost:5313/?still&state=picked&${ask}`); await page.waitForTimeout(500); };
 const lane = page.locator(".lane.notes.edit"), shot = (name: string) => page.screenshot({ path: `${to}/note-${name}.png` });
@@ -52,6 +53,19 @@ const a = (await lane.boundingBox())!, ab = (a.width - 34) / 16;
 await page.mouse.move(a.x + 34 + 6.2 * ab, a.y + 103); await page.mouse.down(); await page.mouse.move(a.x + 34 + 7.2 * ab, a.y + 80, { steps: 6 }); await page.mouse.up();
 await page.waitForTimeout(80);
 await shot("forward");
+// Snap: two notes that land on one place. Then Reverse, and Snap with the grid off.
+await open("open=bass");
+await page.getByRole("button", { name: /^Grid/ }).click(); await page.getByRole("menuitemcheckbox", { name: "1 bar", exact: true }).click();
+const snap = page.getByRole("button", { name: "Snap to grid" }), told = async () => ((await page.locator(".notice").count()) ? page.locator(".notice").innerText().then((x) => x.replace(/\s+/g, " ")) : "no notice");
+await snap.click(); await page.waitForTimeout(80);
+console.log("snapped to 1 bar:", await count(), "|", await told());
+await shot("snapped");
+await page.getByRole("button", { name: "Undo" }).click();
+console.log("undone:", await count(), "|", await told());
+await page.getByRole("button", { name: "Reverse" }).click();
+console.log("reversed:", await count(), "|", await told());
+await page.getByRole("button", { name: /^Grid/ }).click(); await page.getByRole("menuitemcheckbox", { name: "Off", exact: true }).click();
+console.log("grid off, Snap is", (await snap.isDisabled()) ? "switched off" : "ON");
 // A short clip on the same track.
 await page.goto("http://localhost:5313/?still&state=usual&open=bass&agent=waiting"); await page.waitForTimeout(400);
 const t = (await page.locator('[data-lane="bass"]').boundingBox())!, end = Number(await page.locator(".ruler-strip").getAttribute("aria-valuemax"));

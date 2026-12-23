@@ -129,14 +129,14 @@ pub struct Field {
 }
 
 impl Field {
-    pub(crate) fn own(name: &'static str) -> Field {
+    pub(crate) const fn own(name: &'static str) -> Field {
         Field {
             setting: false,
             name,
         }
     }
 
-    pub(crate) fn setting(name: &'static str) -> Field {
+    pub(crate) const fn setting(name: &'static str) -> Field {
         Field {
             setting: true,
             name,

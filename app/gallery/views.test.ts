@@ -235,6 +235,27 @@ test("the ruler: a bar, a beat, a section, the ends, and a click", async () => {
   assert.match((await at.textContent())!, /^33\./);
 });
 
+test("the ruler and the position in a song that goes to 7/8 and back", async () => {
+  const { page } = await open("view=Song&state=sevens");
+  const reads = async (key: string, text: string) => { await page.keyboard.press(key); await page.waitForFunction((t) => document.querySelector(".position")?.textContent === t, text); };
+  await page.waitForFunction(() => document.querySelector(".position")?.textContent === "12.2");
+  await page.getByRole("slider", { name: "Place in the song" }).focus();
+  await reads("ArrowLeft", "11.1");
+  await reads("Shift+ArrowLeft", "10.7");
+  await reads("Shift+ArrowRight", "11.1");
+  await reads("PageUp", "17.1");
+  await reads("Shift+ArrowLeft", "16.7");
+  await reads("PageDown", "9.1");
+  await reads("Shift+ArrowLeft", "8.4");
+  // What the ruler says keeps up, also where a bar starts between two quarter notes.
+  for (const to of ["9.1", "9.2", "9.3", "9.4", "9.5", "9.6", "9.7", "10.1"]) {
+    await reads("Shift+ArrowRight", to);
+    await settled(page);
+    assert.equal((await page.getByRole("slider", { name: "Place in the song" }).getAttribute("aria-valuetext"))!.split(",")[0], `Bar ${to.split(".")[0]}`, to);
+  }
+  await reads("End", "64.1");
+});
+
 const cut = (page: Page, to?: string) => page.evaluate((t) => (window as unknown as { cutSound: (t?: string) => void }).cutSound(t), to);
 
 test("the sound is lost partway: launched clips go dark, a drag stops counting, and the keyboard's place comes back", async () => {

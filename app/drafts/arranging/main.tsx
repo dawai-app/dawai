@@ -6,6 +6,7 @@ import { useCallback, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Choices, trackVars, useFrame } from "../../look/index.ts";
 import { moss, pico, you } from "../../gallery/song.ts";
+import { TICKS_PER_QUARTER, TimeMap } from "../../time/map.ts";
 import { AgentsPanel, Frame, Macros, Road, TopBar } from "../../views/frame.tsx";
 import type { Act, Now, Song } from "../../views/model.ts";
 import "../../views/views.css";
@@ -14,7 +15,7 @@ import { ClipsView } from "../../views/views.tsx";
 import { GridMenu, type Grid } from "./grid.tsx";
 import { Automation, Fills } from "./lanes.tsx";
 import { NoteEditor, withIds } from "./notes.tsx";
-import { barAt, barsUntil, clips, sections, signatures, tempoAt, tracks, useTimes, type Bar } from "./song.ts";
+import { barAt, barsUntil, clips, sections, signatures, tempoAt, tempos, tracks, useTimes, type Bar } from "./song.ts";
 import { Timeline } from "./timeline.tsx";
 import { Times } from "./times.tsx";
 
@@ -36,8 +37,9 @@ function Page() {
   const act = useMemo(() => new Proxy({}, { get: (_, name) => (name === "play" ? () => { const b = beat(); place.current = { beat: b, since: performance.now() }; play((p) => !p); } : name === "cancel" ? (id: string) => id === "jump" && setJump(undefined) : () => {}) }) as Act, [beat]);
   const now: Now = { playing, beat, clipAt: () => 0, meter: () => () => 0 };
   const agents = state === "empty" ? [] : [{ id: "c1", who: moss, text: "Lead: bring back “Bell line”", track: "lead", bar: 3 }];
+  const time = useMemo(() => new TimeMap(signatures.map((s) => ({ ...s, at: s.at * TICKS_PER_QUARTER })), tempos.map((t) => ({ at: t.at * TICKS_PER_QUARTER, bpm: t.bpm, glides: t.then === "line" }))), [changed]); // eslint-disable-line
   const song: Song = {
-    name: "Sevens", bars: 200, beatsInBar: 4, tempo: Math.round(tempoAt(18)), metre: `${signatures[0]!.top}/${signatures[0]!.bottom}`, key: "", sections: sections.map((s) => ({ name: s.name, bar: barAt(all, s.at).number - 1, bars: 8 })),
+    name: "Sevens", bars: 200, time, tempo: Math.round(tempoAt(18)), metre: `${signatures[0]!.top}/${signatures[0]!.bottom}`, key: "", sections: sections.map((s) => ({ name: s.name, bar: barAt(all, s.at).number - 1, bars: 8 })),
     tracks: [{ id: "lead", name: "Lead", colour: 5, clips: [], placed: [], level: 0.7, levelText: "", nodes: [], controls: [], fills: [] }],
     macros: [["Energy", 0.35], ["Dirt", 0.2], ["Space", 0.3]].map(([name, value]) => ({ id: name as string, name: name as string, value: value as number, text: `${Math.round((value as number) * 100)} %`, moves: [], movesMacros: [] })),
     coming: [...(jump ? [{ id: "jump", who: you, text: `jump to bar ${jump.number}`, bar: 1 }] : []), ...agents], happened: [], players: [], people: [{ ...you, is: "working" }, { ...moss, is: "working" }, { ...pico, is: "here" }],

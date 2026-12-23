@@ -1,5 +1,5 @@
 //! What a person or an agent reads about how to fix a value.
-use crate::{Hold, LONGEST, Value};
+use crate::{Hold, LONGEST, MODES, Value};
 use std::fmt::Display;
 use time::Ticks;
 
@@ -22,8 +22,14 @@ pub(crate) fn may_be(hold: Hold) -> String {
         }
         Hold::Choice(all) => one_of(all.iter()),
         Hold::Switch => "It can be on or off".into(),
+        Hold::Recording => "It can be a sample, or a slice of one".into(),
+        Hold::Key => format!(
+            "It's a note and a mode, such as F minor. The modes are {}",
+            MODES.join(", ")
+        ),
+        Hold::Own => "It can only be on, or left out".into(),
         Hold::Names(kinds) | Hold::NamesHolder(kinds) => {
-            let kinds: Vec<_> = kinds.iter().map(|k| format!("a {k}")).collect();
+            let kinds: Vec<_> = kinds.iter().map(|k| k.with_article()).collect();
             format!("It can be {}", kinds.join(" or "))
         }
         _ => "It's a name, as text".into(),

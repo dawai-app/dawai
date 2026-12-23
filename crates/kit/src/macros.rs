@@ -329,12 +329,6 @@ macro_rules! __read {
     ($given:expr, Pitch($($range:tt)*)) => {
         $given.whole()
     };
-    ($given:expr, Level($range:expr)) => {
-        $given.level(($range).start)
-    };
-    ($given:expr, Level($range:expr) fast) => {
-        $given.fast_level(($range).start)
-    };
     ($given:expr, $unit:ident($($range:tt)*)) => {
         $given.number()
     };

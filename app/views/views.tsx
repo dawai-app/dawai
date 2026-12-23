@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Blank, Box, Button, Cable, ClipTile, Drawing, Launch, Level, Mute, Solo, colours, drawGrid, drawNotes, drawPlayhead, letters, trackPaint, trackVars, useArrows, type Point,
 } from "../look/index.ts";
+import { barAt, barsIn, beatFrom, page, startOf } from "./bars.ts";
 import { Automation, Editor, Fills, Notes, NoteTools, Patch } from "./editor.tsx";
 import { pitches, sounding, unheard, type Act, type Clip, type Now, type Song, type Tab, type Track } from "./model.ts";
 
@@ -15,12 +16,7 @@ const NoTracks = ({ act }: { act: Act }) => (
 /* ---- Song ---- */
 
 export function SongView({ song, now, act, onSelect, open, onOpen }: ViewProps & { open?: string; onOpen: (track?: string) => void }) {
-  const whole = song.bars * song.beatsInBar;
-  const range = (): [number, number] => {
-    if (!open) return [0, whole];
-    const long = song.beatsInBar * 4, from = Math.floor(now.beat() / long) * long;
-    return [from, from + long];
-  };
+  const end = startOf(song, song.bars + 1), range = (): [number, number] => (open ? page(song, now.beat(), 4) : [0, end]);
   if (!song.tracks.length) return <NoTracks act={act} />;
   return (
     <div className="song scrolls">
@@ -35,7 +31,7 @@ export function SongView({ song, now, act, onSelect, open, onOpen }: ViewProps &
 
 /** Click a place to go there, or use the keys: a bar, a beat with Shift, or a section at a time. */
 function Ruler({ song, now, act, range }: { song: Song; now: Now; act: Act; range: () => [number, number] }) {
-  const n = song.beatsInBar, shown = Math.floor(now.beat() / n), section = song.sections.findLast((s) => s.bar <= shown);
+  const shown = barAt(song, now.beat()) - 1, section = song.sections.findLast((s) => s.bar <= shown);
   return (
     <div className="ruler-strip" role="slider" tabIndex={0} aria-label="Place in the song" aria-valuemin={1} aria-valuemax={song.bars} aria-valuenow={shown + 1} aria-valuetext={`Bar ${shown + 1}${section ? `, ${section.name}` : ""}`}
       onClick={(e) => {
@@ -45,12 +41,12 @@ function Ruler({ song, now, act, range }: { song: Song; now: Now; act: Act; rang
       onKeyDown={(e) => {
         if (e.metaKey || e.ctrlKey || e.altKey) return;
         // Asked again for each key: the last one may not have been drawn yet.
-        const beat = Math.floor(now.beat()), bar = Math.floor(beat / n), on = e.shiftKey ? beat + 1 : (bar + 1) * n, back = e.shiftKey ? beat - 1 : (bar - 1) * n;
-        const next = song.sections.find((s) => s.bar > bar)?.bar ?? song.bars - 1, before = song.sections.findLast((s) => s.bar < bar)?.bar ?? 0;
-        const to = ({ ArrowRight: on, ArrowUp: on, ArrowLeft: back, ArrowDown: back, PageUp: next * n, PageDown: before * n, Home: 0, End: (song.bars - 1) * n } as Record<string, number>)[e.key];
+        const beat = now.beat(), bar = barAt(song, beat), on = e.shiftKey ? beatFrom(song, beat, 1) : startOf(song, bar + 1), back = e.shiftKey ? beatFrom(song, beat, -1) : startOf(song, bar - 1);
+        const next = song.sections.find((s) => s.bar >= bar)?.bar ?? song.bars - 1, before = song.sections.findLast((s) => s.bar < bar - 1)?.bar ?? 0;
+        const to = ({ ArrowRight: on, ArrowUp: on, ArrowLeft: back, ArrowDown: back, PageUp: startOf(song, next + 1), PageDown: startOf(song, before + 1), Home: 0, End: startOf(song, song.bars) } as Record<string, number>)[e.key];
         if (to === undefined) return;
         e.preventDefault();
-        act.seek(Math.max(0, Math.min(song.bars * n - 1, to)));
+        act.seek(Math.max(0, Math.min(beatFrom(song, startOf(song, song.bars + 1), -1), to)));
       }}>
       <Drawing draw={(c, w, h) => drawRuler(c, w, h, song, range(), now.beat())} />
     </div>
@@ -61,7 +57,7 @@ function drawRuler(c: CanvasRenderingContext2D, w: number, h: number, song: Song
   const x = (b: number) => ((b - from) / (to - from)) * w;
   c.font = `${letters.strong} 12px ${letters.font}`;
   song.sections.forEach((s, i) => {
-    const l = x(s.bar * song.beatsInBar), r = x((s.bar + s.bars) * song.beatsInBar);
+    const l = x(startOf(song, s.bar + 1)), r = x(startOf(song, s.bar + s.bars + 1));
     c.fillStyle = i % 2 ? colours.raised : colours.lifted;
     c.fillRect(l, 0, r - l - 1, 19);
     c.fillStyle = colours.ink;
@@ -69,8 +65,13 @@ function drawRuler(c: CanvasRenderingContext2D, w: number, h: number, song: Song
   });
   c.font = `${letters.normal} 12px ${letters.font}`;
   c.fillStyle = colours.dim;
-  const bar = (w / (to - from)) * song.beatsInBar, every = [1, 2, 4, 8, 16, 32].find((n) => n * bar > 34) ?? 64;
-  for (let b = Math.ceil(from / song.beatsInBar / every) * every; b * song.beatsInBar < to; b += every) c.fillText(String(b + 1), x(b * song.beatsInBar) + 4, 33);
+  const bars = barsIn(song, [from, to]), every = [1, 2, 4, 8, 16, 32].find((n) => (n * w) / bars.length > 34) ?? 64;
+  let room = -Infinity; // numbers never touch, also where bars are short
+  for (const b of bars) {
+    if ((b.bar - 1) % every || b.at < from || x(b.at) < room) continue;
+    c.fillText(String(b.bar), x(b.at) + 4, 33);
+    room = x(b.at) + 30;
+  }
   drawPlayhead(c, x(beat), 0, h);
 }
 
@@ -78,7 +79,7 @@ function SongTrack({ song, now, act, track: t, range, open, onOpen }: { song: So
   const playing = typeof t.launched === "number" ? t.launched : -1, arrows = useArrows<HTMLDivElement>("row");
   const here = t.placed.find((p) => now.beat() >= p.from && now.beat() < p.from + p.beats);
   const clip = typeof t.launched === "number" ? t.clips[t.launched] : here?.clip ?? t.placed[0]?.clip ?? t.clips[0];
-  const inside = { song, now, track: t, range, at: now.beat, beatsInBar: song.beatsInBar };
+  const inside = { song, now, track: t, range, at: now.beat, bars: (r: [number, number]) => barsIn(song, r) };
   return (
     <section className={"song-track" + (open ? " open" : "")} style={trackVars(t.colour)} aria-label={t.name}>
       <div className="pair-row">
@@ -94,7 +95,7 @@ function SongTrack({ song, now, act, track: t, range, open, onOpen }: { song: So
         </div>
       </div>
       {open && <div className="inside">
-        <div className="pair-row"><div><h3>{t.rows ? "Steps" : "Notes"}</h3><NoteTools drums={!!t.rows} /></div>{clip ? <Notes {...inside} clip={clip} from={here?.from ?? 0} until={here ? here.from + here.beats : song.bars * song.beatsInBar} /> : <div className="lane"><p className="none inside">No clip here.</p></div>}</div>
+        <div className="pair-row"><div><h3>{t.rows ? "Steps" : "Notes"}</h3><NoteTools drums={!!t.rows} /></div>{clip ? <Notes {...inside} clip={clip} from={here?.from ?? 0} until={here ? here.from + here.beats : startOf(song, song.bars + 1)} /> : <div className="lane"><p className="none inside">No clip here.</p></div>}</div>
         <div className="pair-row"><h3>Automation</h3><Automation {...inside} /></div>
         <div className="pair-row"><h3>Stutter fills</h3><Fills {...inside} /></div>
         <div className="pair-row"><h3>Sound</h3><Patch song={song} track={t} act={act} /></div>
@@ -112,7 +113,7 @@ const fit = (c: CanvasRenderingContext2D, text: string, wide: number) => {
 
 function drawLane(c: CanvasRenderingContext2D, w: number, h: number, song: Song, t: Track, [from, to]: [number, number], now: Now) {
   const beat = w / (to - from), x = (b: number) => (b - from) * beat, at = now.beat(), paint = trackPaint(t.colour), away = t.launched !== undefined;
-  drawGrid(c, { x: 0, y: 0, w, h }, [from, to], song.beatsInBar);
+  drawGrid(c, { x: 0, y: 0, w, h }, [from, to], barsIn(song, [from, to]));
   for (const p of t.placed) {
     const l = Math.max(0, x(p.from)) + 1, r = Math.min(w, x(p.from + p.beats)) - 1;
     if (r <= l) continue;
@@ -147,7 +148,7 @@ function drawLane(c: CanvasRenderingContext2D, w: number, h: number, song: Song,
   }
   for (const change of song.coming) {
     if (change.track !== t.id) continue;
-    const b = (Math.floor(at / song.beatsInBar) + Math.ceil(change.bar)) * song.beatsInBar;
+    const b = startOf(song, barAt(song, at) + Math.ceil(change.bar));
     if (b < from || b > to) continue;
     c.strokeStyle = colours.ink;
     c.lineWidth = 1.5;

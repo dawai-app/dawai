@@ -72,8 +72,8 @@ pub(crate) struct Stretch {
     pub ticks: (Ticks, Ticks),
     /// The place of its last sample, in ticks.
     pub last: f64,
-    /// It begins right after a jump back.
-    pub after_jump: bool,
+    /// It begins right after a jump back, from this tick.
+    pub jumped_from: Option<Ticks>,
 }
 
 /// One time through the song, or through what goes round.
@@ -156,7 +156,7 @@ impl Course {
             }
             let until = pass.end.min(end);
             stretches[count] = self.stretch(&pass, from, until, played, time);
-            jumped |= stretches[count].after_jump;
+            jumped |= stretches[count].jumped_from.is_some();
             count += 1;
             from = until;
         }
@@ -197,7 +197,7 @@ impl Course {
             sample: pass.song(from),
             ticks: (first, end),
             last: (time.ticks_at_seconds(last).0).clamp(lowest.0 as f64, highest.0 as f64),
-            after_jump: pass.back && begins,
+            jumped_from: (pass.back && begins).then_some(highest),
         }
     }
 
