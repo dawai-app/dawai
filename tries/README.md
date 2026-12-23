@@ -453,6 +453,9 @@ We also write down whether each agent used `hear`, and whether it changed anythi
 
 **Already in main on 23 December 2026 (631e95b, #510):** `hear` for bars, and two new nodes, Tone and Multiply. A song now also rings out until it has been quiet for 2 s, for at most 30 s, so renders are longer than in the first round and no tail is cut. **Mended in our scripts for this:** `replay` took `hear` for a change and would have rendered after each one. No agent sees that.
 
+**The rehearsal on 631e95b, on 23 December 2026.** `hear` answers in about half a second for the 8 bars of a small song of ours, and in about 2 s for 8 bars of First song. 64 bars of First song took 20 s. It gives up by itself after at most 48 s, and our `call` waits for 60. So a helper's call doesn't run out of time. That was a debug build on a busy Mac. A long stretch can be refused as "busy with something else" when nothing else is going on: reported to builder-35.
+**Found and mended in our setup:** since #475 dawai opens First song when it has no song yet. Our `start new` would have given the agents a full song and not an empty one. It now starts a new song in a folder of its own, called Untitled, and an agent's first `look` says that its timeline is empty. The first song is started with a folder too. Files packed before this keep their own `start`, and aren't affected.
+
 **Not to be compared at all:** whether the agent tells the person what was missing. In the first round five of the six didn't, and the instructions now ask for it. The instructions are part of what's sent, so the messages' lengths and sums will be new. Before the second round, look again at what dawai gives away about each of the five sounds, because the new text may say more.
 
 **The pad will show more than in the first round:** its example is gone from the new text.

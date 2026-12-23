@@ -19,10 +19,12 @@ class NoAnswer(Exception): pass
 
 
 def start(song="test"):
-    songs = {"test": ["--test-song", "1"], "new": [], "first": ["--first-song"], "first-playing": ["--first-song"], "test-made": ["--test-song", "1"]}
+    kept = ["--songs", HERE / "songs"]  # since #475. The small test songs aren't saved
+    songs = {"test": ["--test-song", "1"], "new": ["--song", HERE / "songs/Untitled.dawai"], "first": ["--first-song", *kept], "first-playing": ["--first-song", *kept], "test-made": ["--test-song", "1"]}
     if song not in songs:
         raise NoAnswer(f"There's no such song. There's {', '.join(songs)}.")
     (HERE / "data").mkdir(parents=True)
+    (HERE / "songs").mkdir()
     os.mkfifo(HERE / "asks")
     asks = os.open(HERE / "asks", os.O_RDWR)  # for writing too, so that dawai's input never closes
     how = [PROGRAM, "--data", HERE / "data", "--agents-port", "0", "--window-port", "0", "--stepped"]
