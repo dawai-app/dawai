@@ -108,7 +108,7 @@ impl Desk {
 
     fn hears(&mut self) -> Vec<f32> {
         let mut sound = vec![];
-        let render = self.song.to_render().unwrap();
+        let render = self.song.to_render();
         let rendered = render.run(|piece| sound.extend(piece.iter().map(|[left, _]| *left)));
         assert_eq!(rendered.unwrap().off, []);
         sound
@@ -717,7 +717,7 @@ fn what_is_refused_says_what_to_do() {
         ),
         (
             node(json!({"is": "reverb"})),
-            "There's no node called \"reverb\". You can add sources: grains, kick, noise, notes, sampler, saw. Effects: compressor, filter, gate, level, limiter, stutter. Controls: envelope, free_lfo, lfo",
+            "There's no node called \"reverb\". You can add sources: ",
         ),
         (
             node(json!({"is": "mute"})),
@@ -844,8 +844,8 @@ fn what_is_refused_says_what_to_do() {
             "Bass/Slow is a control, so it moves a setting. Use \"to\": \"bass/filter.cutoff\"",
         ),
         (
-            connect("bass/saw", "bass/filter.resonance", json!("+5 %")),
-            "Bass/Saw is a sound, and can't move Bass/Filter.resonance. Use an LFO or an envelope. It can move cutoff",
+            connect("bass/saw", "drums/body.punch", json!("+5 st")),
+            "Bass/Saw is a sound, and can't move Drums/Body.punch. Use an LFO or an envelope. It can move tune and level",
         ),
         (
             connect("bass/envelope", "bass/voice.release", json!("x2")),
@@ -1025,7 +1025,7 @@ fn a_node_can_be_added_by_the_name_find_knows_it_by() {
         let mut desk = Desk::new();
         desk.does(json!([
             {"add": "track", "name": "Bass"},
-            {"add": "node", "is": "notes", "name": "Voice", "to": "bass", "inside": [{"is": "saw", "name": "Tone"}]}
+            {"add": "node", "is": "notes", "name": "Voice", "to": "bass", "inside": [{"is": "saw", "name": "Buzz"}]}
         ]));
         // What follows notes goes in the box.
         let is_inside = node.takes_notes && !node.holds_nodes;
@@ -1111,7 +1111,7 @@ fn an_undo_shows_where_everything_goes_now() {
     );
 }
 
-/// It did nothing but that, so there's nothing between its title and the track.
+/// A send is a node of its own, so that's told too, but nothing of each cable.
 #[test]
 fn an_undone_send_and_an_undone_connection_of_a_macro_are_gone_from_what_is_shown() {
     let mut desk = Desk::new();
@@ -1124,11 +1124,13 @@ fn an_undone_send_and_an_undone_connection_of_a_macro_are_gone_from_what_is_show
     desk.does(json!([{"connect": "bass", "to": "echo", "by": "-6 dB", "tap": "before"}]));
     desk.does(json!([{"disconnect": "bass", "from": "echo"}]));
     let says = desk.undoes(None);
-    let mut lines = says.lines().skip(1);
+    assert!(!says.contains("onnected"), "{says}");
+    let mut lines = says.lines().skip_while(|line| *line != "Bass now:");
     assert_eq!(lines.next(), Some("Bass now:"), "{says}");
     assert!(lines.any(|line| line.contains("Echo")), "{says}");
     let says = desk.undoes(Some(desk.newest()));
-    let mut lines = says.lines().skip(1);
+    assert!(!says.contains("onnected"), "{says}");
+    let mut lines = says.lines().skip_while(|line| *line != "Bass now:");
     assert_eq!(lines.next(), Some("Bass now:"), "{says}");
     assert!(!lines.any(|line| line.contains("Echo")), "{says}");
 

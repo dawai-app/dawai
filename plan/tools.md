@@ -256,17 +256,21 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 
 **It returns numbers with names, one a line, and never a judgement.** The first line says what was heard: these bars, a clip once round, or what's playing now. With `against`, each line is `before → after`, or `(same)`.
 
-| | The first version | Added by the mixing epic |
+**The first version takes `bars`, which has to be given, and `what` with whole tracks.** One note comes next. Clips, rows, nodes, `try` and `against` come later.
+
+| | The first version | Added later |
 |---|---|---|
-| Each track | notes and their range, silent or not, notes on a kick | loudness, brightness, width, balance |
-| Together | peak, clipping | loudness, clashes between tracks and at which beats, timing |
-| One note | peak, when it's loudest, how long it rings, which recording plays | pitch, brightness as it starts, at its brightest and once it settles |
+| Each track | loudness, peak, brightness, width, balance, notes and their range, why it's silent | notes on a kick |
+| Together | loudness, peak, clipping, brightness, width, balance | clashes between tracks and at which beats, timing |
+| One note | | peak, when it's loudest, how long it rings, which recording plays, pitch, brightness as it starts, at its brightest and once it settles |
 
 - **Edits that are still waiting to land are in it,** and the first line says which. So an agent can edit and then hear what it did.
 - The kick is any row, box or track with `kick` or `BD` in its name. With none, that line is left out.
 - What's held, ramped, launched and soloed counts when it's what's playing now. With `bars` it's the song alone.
-- In the first version only the peak comes from `measure`. A new measurement is a new line, never a new field. The words agents are told describe the finished tool: until then, `hear`'s description names only what it has.
-- **Silence says why:** nothing on the timeline in those bars, muted, no recording for that note, or no Notes box.
+- **Every number comes from `measure`.** A new measurement is a new line, never a new field. The words agents are told describe the finished tool: until then, `hear`'s description names only what it has.
+- **Silence says why:** no clip or no notes in those bars, muted, its level is off, or no Notes box. A reason is only given when it's true all through those bars. A recording that dawai hasn't loaded is named. "No recording for that note" comes later.
+- **It plays on a copy of the song,** on a thread that gives way to what people hear, and one at a time for all agents. The song is only needed for a moment.
+- **What takes over 45 seconds is refused as soon as that's clear,** with how many bars would fit. After 1.5 seconds it works that out from how fast this song goes on this Mac, so no number is fixed. A line with others before it counts in that time, and then the refusal says dawai was busy.
 
 ## `undo`
 

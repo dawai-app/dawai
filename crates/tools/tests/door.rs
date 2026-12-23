@@ -42,6 +42,14 @@ impl Dawai for Stand {
         self.0.edit(steps, ask)
     }
 
+    fn is_loaded(&self, _: song::Id) -> bool {
+        true
+    }
+
+    fn render(&mut self, _: tools::ToHear, _: tools::Listens) -> Result<(), String> {
+        Err("nothing is rendered here".into())
+    }
+
     fn take_seen(&mut self, _: &Who) -> Option<Seen> {
         None
     }

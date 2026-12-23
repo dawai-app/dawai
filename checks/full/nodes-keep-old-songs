@@ -1,13 +1,15 @@
 #!/usr/bin/env python3
-"""Once dawai can save a song, what songs rely on in a node in main never changes: plan/node-files.md says what that is.
+"""What songs rely on in a node never changes once the owner has a copy of dawai with it: plan/node-files.md says what that is.
 
-It builds the nodes twice, as they were in main where this branch began and as they are here, and compares what each
-says about itself. So there's no list to keep, and nothing is guessed from the text of a node file.
+Each copy that can save has a tag, such as copy-2026-12-24, on the commit in main it's built from. This builds the nodes twice,
+as they were in the newest copy before this branch began and as they are here, and compares what each says about itself. With
+no copy yet, it takes main where this branch began. So there's no list to keep, and nothing is guessed from the text of a node
+file. The newest copy is enough, because each was held to the one before.
 """
 import json, os, re, shutil, subprocess, sys
 from pathlib import Path
 
-# On since dawai can save a song (#326). Never turn it off again: people's saved songs rely on it.
+# On since dawai can save a song (#326). Never turn it off again: songs saved with a copy rely on it.
 HELD = True
 
 # How it notices that dawai can open or save a song: all of that is in one module of the song crate, so dawai has to name it.
@@ -19,6 +21,8 @@ NODES = "crates/nodes/src/all"
 PRINTER = "crates/nodes/examples/what_songs_need.rs"
 # All that a node's description is made from. checks/parts.json lets nodes use the kit, and the kit nothing of ours.
 MADE_FROM = ["crates/nodes", "crates/kit", "Cargo.toml", "Cargo.lock"]
+COPIES = "copy-*"
+THERE = "main"  # what this branch is compared with, for a person: main, or the name of a copy
 
 
 def git(*command):
@@ -47,7 +51,7 @@ def described(folder, files, whose, target=None):
     return nodes
 
 
-def main_nodes(base, files):
+def nodes_there(base, files):
     folder = Path("target/nodes-in-main").absolute()
     source = folder / "source"
     unpacked = folder / "commit"  # which commit is in there, written once all of it is
@@ -57,52 +61,52 @@ def main_nodes(base, files):
         source.mkdir(parents=True)
         unpack(base, source, folder / "source.tar")
         unpacked.write_text(base)
-    if git("cat-file", "-e", f"{base}:{PRINTER}").returncode:  # main from before this check: lend it ours, as it is now
+    if git("cat-file", "-e", f"{base}:{PRINTER}").returncode:  # from before this check: lend it ours, as it is now
         (source / PRINTER).parent.mkdir(exist_ok=True)
         shutil.copyfile(PRINTER, source / PRINTER)
-    return described(source, files, "main's", folder / "target")
+    return described(source, files, f"{THERE}'s", folder / "target")
 
 
 def unpack(base, source, archive):
-    must(git("archive", "-o", str(archive), base, "Cargo.toml", "Cargo.lock", "crates"), "main's nodes couldn't be copied out of git")
-    # m: dated now, not when main's commit was made. cargo takes older files for ones it has already built.
+    must(git("archive", "-o", str(archive), base, "Cargo.toml", "Cargo.lock", "crates"), f"{THERE}'s nodes couldn't be copied out of git")
+    # m: dated now, not when that commit was made. cargo takes older files for ones it has already built.
     done = subprocess.run(["tar", "-xmf", str(archive), "-C", str(source)], capture_output=True, text=True)
-    must(done, "main's nodes couldn't be unpacked")
+    must(done, f"{THERE}'s nodes couldn't be unpacked")
 
 
-not_yet = set()  # what main's copy of the printer doesn't print
+not_yet = set()  # what the printer there doesn't print
 
 
 def side_by_side(where, was, now):
-    """Main's side, ready to compare. What main's copy of the printer doesn't print yet counts as unchanged. What it
+    """The other side, ready to compare. What the printer there doesn't print yet counts as unchanged. What it
     prints and this branch's doesn't can't be compared, so that's a failure."""
     if missing := was.keys() - now.keys():
-        sys.exit(f"{where}: main says its {', '.join(sorted(missing))}, and this branch doesn't, so nothing was compared. Print it again in {PRINTER}.")
+        sys.exit(f"{where}: {THERE} says its {', '.join(sorted(missing))}, and this branch doesn't, so nothing was compared. Print it again in {PRINTER}.")
     not_yet.update(now.keys() - was.keys())
     return {**now, **was}
 
 
 def changes(old, new):
-    """What's wrong, in words, given each node in main and here."""
+    """What's wrong, in words, given each node there and here."""
     for id, was in old.items():
         if id not in new:
-            yield f"{id}: this node is in main, and it's gone here or has another id. Put it back. If you want a different one, add it beside this one."
+            yield f"{id}: this node is in {THERE}, and it's gone here or has another id. Put it back. If you want a different one, add it beside this one."
             continue
         now = new[id]
         was = side_by_side(id, was, now)
         for input in was["takes"]:
             if input not in now["takes"]:
-                yield f"{id}: it takes `{input}` in main, and it doesn't here. Put it back: a song may have a cable into it."
+                yield f"{id}: it takes `{input}` in {THERE}, and it doesn't here. Put it back: a song may have a cable into it."
         if now["gives"] != was["gives"]:
-            yield f"{id}: it gives {now['gives']} here, and {was['gives']} in main. Put it back. If you want one that gives {now['gives']}, add a new node."
+            yield f"{id}: it gives {now['gives']} here, and {was['gives']} in {THERE}. Put it back. If you want one that gives {now['gives']}, add a new node."
         if now["runs"] == "Once" != was["runs"]:
-            yield f"{id}: it has `runs: Once` here, and not in main. Take it out: a song may have this node inside a Notes box, where one that runs once can't go."
+            yield f"{id}: it has `runs: Once` here, and not in {THERE}. Take it out: a song may have this node inside a Notes box, where one that runs once can't go."
         yield from changed_settings(id, "setting", was["settings"], now["settings"])
         if not was["list"]:
             continue
         name = was["list"]["id"]
         if not now["list"] or now["list"]["id"] != name:
-            yield f"{id}: its list `{name}` is in main, and it's gone here or has another id. Put it back."
+            yield f"{id}: its list `{name}` is in {THERE}, and it's gone here or has another id. Put it back."
             continue
         side_by_side(f"{id}, in its list `{name}`", was["list"], now["list"])
         yield from changed_settings(f"{id}, in its list `{name}`", "value", was["list"]["settings"], now["list"]["settings"])
@@ -114,27 +118,27 @@ def changed_settings(where, kind, old, new):
         id = was["id"]
         now = new.get(id)
         if not now:
-            yield f"{where}: the {kind} `{id}` is in main, and it's gone here or has another id. Put it back. If you want a different one, add a new {kind} beside it."
+            yield f"{where}: the {kind} `{id}` is in {THERE}, and it's gone here or has another id. Put it back. If you want a different one, add a new {kind} beside it."
             continue
         was = side_by_side(f"{where}: `{id}`", was, now)
         if now["unit"] != was["unit"]:
-            yield f"{where}: `{id}` is in {now['unit']} here, and in {was['unit']} in main. Put it back, and add a new {kind} for the new unit."
+            yield f"{where}: `{id}` is in {now['unit']} here, and in {was['unit']} in {THERE}. Put it back, and add a new {kind} for the new unit."
             continue
         names = was["choices"]
         if now["choices"][: len(names)] != names:
-            yield f"{where}: the choices of `{id}` are {', '.join(now['choices'])} here, and {', '.join(names)} in main. Put those back, with the same names in the same order. New ones go at the end."
+            yield f"{where}: the choices of `{id}` are {', '.join(now['choices'])} here, and {', '.join(names)} in {THERE}. Put those back, with the same names in the same order. New ones go at the end."
         if was["unit"] == "Level" and now["lowest"] != was["lowest"]:
-            yield f"{where}: the lowest of `{id}` is {now['lowest']:g} dB here, and {was['lowest']:g} dB in main. Put it back: the lowest of a Level means off, so a song that has it off now wouldn't have it off any more."
+            yield f"{where}: the lowest of `{id}` is {now['lowest']:g} dB here, and {was['lowest']:g} dB in {THERE}. Put it back: the lowest of a Level means off, so a song that has it off now wouldn't have it off any more."
         # Not for a choice: its range is how many it has, and that's been said.
         elif not names and (now["lowest"] > was["lowest"] or now["highest"] < was["highest"]):
-            yield f"{where}: `{id}` goes from {now['range_in_words']} here, and from {was['range_in_words']} in main. Make it at least as wide as that: a song may have a value that's now outside it."
+            yield f"{where}: `{id}` goes from {now['range_in_words']} here, and from {was['range_in_words']} in {THERE}. Make it at least as wide as that: a song may have a value that's now outside it."
         if was["fast"] and not now["fast"]:
-            yield f"{where}: `{id}` is `fast` in main, and it isn't here. Put it back: a song may have a sound moving it."
+            yield f"{where}: `{id}` is `fast` in {THERE}, and it isn't here. Put it back: a song may have a sound moving it."
         # A choice by its name: its number also changes when the choices do, and that's been said.
         start = "start_in_words" if names else "start"
         if now[start] != was[start]:
             instead = "change the sound that uses the node" if kind == "setting" else "set it where the list is filled in"
-            yield f"{where}: `{id}` starts at {now['start_in_words']} here, and at {was['start_in_words']} in main. Put it back. To start new songs elsewhere, {instead}."
+            yield f"{where}: `{id}` starts at {now['start_in_words']} here, and at {was['start_in_words']} in {THERE}. Put it back. To start new songs elsewhere, {instead}."
 
 
 def code(path):
@@ -171,14 +175,26 @@ if not changed:
     print("The nodes and the kit are exactly as they are in main.")
     sys.exit()
 
-old = main_nodes(base, in_main)
+# The newest copy the owner had before this branch began, if there was one.
+if must(git("tag", "--list", COPIES, "--merged", base), "The copies the owner has can't be listed").strip():
+    THERE = must(git("describe", "--tags", "--abbrev=0", "--match", COPIES, base), "The newest copy the owner has can't be found").strip()
+    base = must(git("rev-parse", f"{THERE}^{{commit}}"), f"{THERE} can't be found").strip()
+held = ids(must(git("ls-tree", "--name-only", base, f"{NODES}/"), f"{THERE}'s nodes can't be listed").splitlines())
+touched = ids(file for file in changed.splitlines() if str(Path(file).parent) == NODES)
+if free := sorted((in_main - held) & touched):
+    print(f"Note: not compared, because no copy the owner has got them in: {', '.join(free)}. The pull request has to name what changed in each, and update what uses it.")
+if not held:
+    print(f"{THERE} has no nodes, so none can have changed.")
+    sys.exit()
+
+old = nodes_there(base, held)
 wrong = list(changes(old, described(".", here, "This branch's")))
 if wrong and HELD:
-    sys.exit("\n".join(wrong) + "\n\nWhy: a song stores only what was set in it, by these ids, and what's cabled to what. This would quietly change or break songs that are already made. The rule is in plan/node-files.md.")
+    sys.exit("\n".join(wrong) + "\n\nWhy: a song stores only what was set in it, by these ids, and what's cabled to what. This would quietly change or break songs that are already made. The rule is in plan/node-files.md." + (f" {THERE} is the newest copy that was handed to the owner." if THERE != "main" else ""))
 if wrong:
     print("Note: these change what songs rely on in a node. That isn't refused yet, because dawai can't save a song. The pull request has to name each one, update what uses it, and have the chief architect's yes (plan/node-files.md). Once the rule is held, each is refused with these words:")
     print("\n".join(f"Note: {line}" for line in wrong))
 else:
-    print(f"All {len(old)} nodes in main keep what songs rely on.")
+    print(f"All {len(old)} nodes in {THERE} keep what songs rely on.")
 if not_yet:
-    print(f"Not compared, because main doesn't print it yet: {', '.join(sorted(not_yet))}.")
+    print(f"Not compared, because {THERE} doesn't print it yet: {', '.join(sorted(not_yet))}.")

@@ -6,7 +6,7 @@
 use crate::agents::{Asker, Came};
 use crate::bell::Woken;
 use crate::look::{self, News};
-use crate::{Agents, Ask, Bell, Call, Refusal, TOOLS, Tool, words};
+use crate::{Agents, Ask, Bell, Call, Later, Refusal, TOOLS, Tool, words};
 use serde_json::{Map, Value, json};
 use song::Who;
 use std::sync::mpsc::channel;
@@ -196,7 +196,7 @@ impl Desk {
         let me = me.as_ref().and_then(Value::as_str);
         let is = TOOLS.iter().find(|(name, _)| *name == tool);
         let run = match is.expect("it's there").1 {
-            Tool::WithSong(run) => run,
+            with_song @ (Tool::WithSong(_) | Tool::TakesLong(_)) => with_song,
             Tool::ForAnyone(run) => {
                 // It counts as here all the same. If the name isn't known, that's for another tool to say.
                 if let Some(me) = me
@@ -237,8 +237,14 @@ impl Desk {
             Some(seconds) => self.waits(&asker, &fields, seconds, is_there)?,
             None => String::new(),
         };
-        let said = self.calls(&asker, is_new, &fields, run)??;
-        Ok(begins + &waited + &said)
+        // What takes long comes back as work still to do, and is done here: the song's thread has been let go by then.
+        let answer = self.calls(&asker, is_new, &fields, move |call| match run {
+            Tool::WithSong(run) => run(call).map(|said| Box::new(|| Ok(said)) as Later),
+            Tool::TakesLong(run) => run(call),
+            Tool::ForAnyone(run) => run(call.dawai.stage().song().records(), call.fields)
+                .map(|said| Box::new(|| Ok(said)) as Later),
+        })??;
+        Ok(begins + &waited + &answer()?)
     }
 
     /// Waits until someone else has changed something, for so many seconds at most, and says how that went. What an agent

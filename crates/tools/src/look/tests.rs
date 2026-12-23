@@ -330,7 +330,7 @@ fn what_others_changed_comes_before_a_thing_too_after_a_wait() {
     };
     let text = after_a_wait(&mut desk);
     let begins = "Changed by others since you last looked:\n#";
-    let ends = " Robin: Bass Cutoff: 1000 Hz → 400 Hz\n\nThe song has no samples.";
+    let ends = " Robin: changed Bass Cutoff from 1000 Hz to 400 Hz\n\nThe song has no samples.";
     assert!(text.starts_with(begins) && text.ends_with(ends), "{text}");
     assert_eq!(after_a_wait(&mut desk), "The song has no samples.");
     assert!(!desk.look(&[]).contains("Changed by others"));
@@ -345,7 +345,7 @@ fn many_changes_and_a_long_thing_fit_in_one_reply() {
         made.set(filter, "set.cutoff", 100.0 + f64::from(n), "Robin");
     }
     for n in 0..40 {
-        made.track(&format!("{n} {}", "long ".repeat(40)), 10.0 + f64::from(n));
+        made.track(&format!("{n} {}", "long ".repeat(38)), 10.0 + f64::from(n));
     }
     let at: Vec<String> = made
         .song()
@@ -495,6 +495,18 @@ fn what_waits_for_a_recording_is_listed_though_it_is_undone_for_later() {
         line.starts_with(&format!("#{edit} ")) && line.ends_with("waiting for b.wav to load")
     };
     assert!(text.lines().any(is_held), "{text}");
+}
+
+#[test]
+fn what_is_heard_already_is_not_waiting() {
+    let mut desk = desk();
+    let number = waits_for_bar_3(&mut desk);
+    let stage = &mut desk.song.made.stage;
+    let undo = stage.undo(number, Ask::agent(by("me"))).unwrap().number;
+    // A person brings it back, and hears it at once.
+    stage.undo(undo, Ask::person(by("person"))).unwrap();
+    assert_eq!(stage.waiting().len(), 2);
+    assert_eq!(desk.look(&["waiting"]), "Nothing is waiting to land.");
 }
 
 #[test]

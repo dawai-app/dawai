@@ -49,6 +49,14 @@ impl Dawai for Pretend {
         self.song.made.stage.undo(number, ask)
     }
 
+    fn is_loaded(&self, _: song::Id) -> bool {
+        true
+    }
+
+    fn render(&mut self, _: crate::ToHear, _: crate::Listens) -> Result<(), String> {
+        Err("nothing is rendered here".into())
+    }
+
     fn take_seen(&mut self, _: &Who) -> Option<Seen> {
         self.seen.take()
     }
@@ -599,9 +607,9 @@ fn a_very_large_edit_is_refused_and_a_large_one_is_quick() {
         (0..n).map(line).collect::<String>()
     };
     let step = |n| json!({"notes": "bass/answer", "are": lines(n)});
-    let no = desk.refuses(json!([step(4_000), step(1_001)]));
+    let no = desk.refuses(json!([step(2_000), step(501)]));
     assert!(
-        no.starts_with("That's 5001 lines of notes in one edit. Send 5000 at most"),
+        no.starts_with("That's 2501 lines of notes in one edit. Send 2500 at most"),
         "{no}"
     );
     let values: Map<String, Json> = (0..501).map(|n| (format!("bass.{n}"), 1.into())).collect();
@@ -610,7 +618,7 @@ fn a_very_large_edit_is_refused_and_a_large_one_is_quick() {
         no.starts_with("That's 501 values in one edit. Send 500 at most"),
         "{no}"
     );
-    assert!(desk.does(json!([step(5_000)])).contains("→ 5000"));
+    assert!(desk.does(json!([step(2_500)])).contains("→ 2500"));
 }
 
 #[test]
