@@ -218,6 +218,34 @@ test("a double-click and the drag after it are two changes to take back", async 
   await reads("35 %");
 });
 
+test("the connection breaks while someone goes through the window by keyboard: they don't start again from the top", async () => {
+  // One that stays and is off, and one that goes.
+  for (const [name, back] of [["Mute Bass", true], ["Keep what I’m hearing", false]] as const) {
+    const { page } = await open(), at = page.getByRole("button", { name, exact: true }), lost = page.getByText("Reconnecting to the sound…");
+    await at.focus();
+    // All that Tab gets to from there on, in the order it's on the page.
+    const next = await at.evaluateHandle((from) => { const all = [...document.querySelectorAll<HTMLElement>("button, input, select, textarea, [tabindex]")]; return all.slice(all.indexOf(from as HTMLElement) + 1); });
+    await pretend(page, (p) => p.cut(true));
+    await lost.waitFor();
+    await page.keyboard.press("Tab");
+    const went = await page.evaluate((next) => { const now = document.activeElement as HTMLElement; return { on: next.includes(now), first: next.find((e) => e.isConnected && e.tabIndex >= 0 && !e.closest("[inert]") && e.checkVisibility({ visibilityProperty: true })) === now, is: now.outerHTML.slice(0, 160) }; }, next);
+    assert.deepEqual([went.on, went.first], [true, true], `${name}: ${went.is}`);
+    // Without another key, it's where it was once dawai is back.
+    const again = (await open()).page, there = again.getByRole("button", { name, exact: true });
+    await there.focus();
+    await pretend(again, (p) => p.cut(true));
+    await again.getByText("Reconnecting to the sound…").waitFor();
+    await pretend(again, (p) => { p.down = false; });
+    await again.getByText("Reconnecting to the sound…").waitFor({ state: "detached" });
+    if (back) assert.equal(await there.evaluate((e) => e === document.activeElement), true, name);
+    await again.keyboard.press("Tab");
+    // Those that went come back as new ones, so there it's the first of them, and not the top of the page.
+    await again.getByRole("button", { name: back ? "Solo Bass" : "Stop agents", exact: true }).and(again.locator(":focus")).waitFor();
+    await gallery.done(page);
+    await gallery.done(again);
+  }
+});
+
 test("the connection breaks during a drag: one notice, and the knob is as dawai has it", async () => {
   const { page } = await open("broken");
   await turn(page, 30);
