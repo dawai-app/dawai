@@ -52,3 +52,26 @@ pub const fn good_id(id: &str) -> bool {
     }
     !id.is_empty()
 }
+
+/// Gives the names of a choice back, if each can be told from the others and written without quotes.
+pub const fn good_names(names: &'static [&'static str]) -> &'static [&'static str] {
+    let mut i = 0;
+    while i < names.len() {
+        let name = names[i].as_bytes();
+        if name.is_empty() {
+            panic!("a choice's name can't be empty. Write it as `LetGo = \"Let go\"`");
+        }
+        if name[0].is_ascii_whitespace() || name[name.len() - 1].is_ascii_whitespace() {
+            panic!("a choice's name can't start or end with a space");
+        }
+        let mut before = 0;
+        while before < i {
+            if name.eq_ignore_ascii_case(names[before].as_bytes()) {
+                panic!("two choices have the same name, or one that differs only by capitals");
+            }
+            before += 1;
+        }
+        i += 1;
+    }
+    names
+}
