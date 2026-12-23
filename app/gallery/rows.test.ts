@@ -36,13 +36,16 @@ test("a line where the loop starts again, and none where the clip starts", () =>
 });
 
 test("rows: how many, how high, and where it opens", () => {
-  const drums = ["Kick", "Rim"], well = [note(0, 0), note(1, 1)], stray = [...well, note(2, 7), note(3, -4)];
-  assert.equal(rowsOf(drums, well).notes, well);
+  const kit = (...notes: number[]) => notes.map((k, i) => ({ name: `Drum ${i}`, note: k }));
+  const drums = [{ name: "Kick", note: 42 }, { name: "Rim", note: 36 }], well = [note(0, 36), note(1, 42)], stray = [...well, note(2, 38), note(3, 0)];
+  assert.deepEqual(rowsOf(drums, well).notes.map((n) => n.pitch), [0, 1], "by the note of each row, whatever their order");
+  assert.equal(rowsOf(drums, well).notes, rowsOf(drums, well).notes, "the same list, so nothing is drawn again");
+  assert.equal(well[0]!.pitch, 36, "the clip's own notes stay as they are");
   const with3 = rowsOf(drums, stray);
   assert.deepEqual([with3.names, many(with3), with3.notes.map((n) => n.pitch)], [["Kick", "Rim", "Other notes"], 3, [0, 1, -1, -1]]);
-  const kit = (n: number) => rowsOf(Array.from({ length: n }, (_, i) => `Drum ${i}`), []);
-  assert.deepEqual([2, 6, 7, 8, 9, 10, 16].map((n) => [openHigh(kit(n)), rowHigh(kit(n), openHigh(kit(n)))]), [[88, 44], [264, 44], [266, 38], [264, 33], [270, 30], [255, 30], [255, 30]]);
-  assert.deepEqual([2, 6, 20].map((n) => rowHigh(kit(n), 250)), [48, 41, 30]);
+  const drumsOf = (n: number) => rowsOf(kit(...Array(n).keys()), []);
+  assert.deepEqual([2, 6, 7, 8, 9, 10, 16].map((n) => [openHigh(drumsOf(n)), rowHigh(drumsOf(n), openHigh(drumsOf(n)))]), [[88, 44], [264, 44], [266, 38], [264, 33], [270, 30], [255, 30], [255, 30]]);
+  assert.deepEqual([2, 6, 20].map((n) => rowHigh(drumsOf(n), 250)), [48, 41, 30]);
   const keys = (...pitches: number[]) => rowsOf(undefined, pitches.map((p) => note(0, p)));
   assert.deepEqual([openHigh(keys()), rowHigh(keys(), 500)], [216, 12]);
   assert.equal(firstTop(keys(), 216), (127 - 60) * 12 + 6 - 108, "middle C");

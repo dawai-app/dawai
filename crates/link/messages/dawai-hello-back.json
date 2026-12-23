@@ -1,0 +1,9 @@
+{
+  "is": "hello",
+  "version": 1,
+  "run": "7c1f9e",
+  "window": "w1",
+  "you": "p1",
+  "takes": ["edit", "undo", "cancel", "play", "pause", "jump"],
+  "back": {"until": 7}
+}

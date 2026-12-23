@@ -12,6 +12,8 @@
 .facts-panel { display: grid; grid-template-columns: auto auto; gap: 6px 16px; margin: 0; }
 .facts-panel dt { color: var(--dim); }
 .facts-panel dd { margin: 0; }
+.topbar .not-saved { color: var(--ink); }
+.topbar .says { margin: 0; max-width: 300px; white-space: normal; }
 .solo-note { display: flex; align-items: center; gap: 10px; min-width: 160px; }
 .solo-note b { overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 1320px) { .facts span:not(:first-child) { display: none; } }
