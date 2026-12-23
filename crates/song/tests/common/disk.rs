@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::{self, ErrorKind};
 use std::ops::Range;
 
+/// A folder is an empty file whose name ends with a `/`.
 type Names = BTreeMap<String, usize>;
 pub type Failed = BTreeMap<&'static str, usize>;
 
@@ -133,6 +134,15 @@ impl Pretend {
         &mut self.files[n].now
     }
 
+    /// Every file in a folder.
+    pub fn files(&self, folder: &str) -> Vec<String> {
+        let its = self.names.keys().filter_map(|name| {
+            let (of, name) = name.rsplit_once('/').unwrap_or(("", name));
+            (of == folder && !name.is_empty()).then(|| name.to_string())
+        });
+        its.collect()
+    }
+
     pub fn remove(&mut self, name: &str) {
         self.names.remove(name).expect("it was there");
     }
@@ -193,6 +203,13 @@ impl Moment {
     /// The disk as it's found after a crash right then.
     pub fn crash(&self, way: usize, left: Left) -> Pretend {
         let names = self.disk.names_since.get(way);
+        let mut names = names.unwrap_or(&self.disk.names).clone();
+        // What's in a folder goes with it.
+        let there = names.clone();
+        names.retain(|name, _| match name.trim_end_matches('/').split_once('/') {
+            Some((folder, _)) => there.contains_key(&format!("{folder}/")),
+            None => true,
+        });
         let files = self.disk.files.iter().map(|file| {
             let now = file.after(left);
             File {
@@ -203,7 +220,7 @@ impl Moment {
         });
         Pretend {
             files: files.collect(),
-            names: names.unwrap_or(&self.disk.names).clone(),
+            names,
             ..Pretend::default()
         }
     }
@@ -242,6 +259,9 @@ impl Disk for Pretend {
 
     fn write(&mut self, name: &str, all: &[u8]) -> io::Result<()> {
         self.step("write")?;
+        if let Some((folder, _)) = name.split_once('/') {
+            self.find(&format!("{folder}/"))?;
+        }
         let n = self.find(name).unwrap_or_else(|_| {
             self.files.push(File::default());
             let n = self.files.len() - 1;
@@ -304,10 +324,41 @@ impl Disk for Pretend {
         Ok(())
     }
 
-    fn sync_names(&mut self) -> io::Result<()> {
+    fn sync_names(&mut self, folder: &str) -> io::Result<()> {
         self.step("sync_names")?;
-        self.names_since.clear();
+        // Only of this folder. What was done in another one since may still be lost.
+        let inside = |name: &String| {
+            let name = name.trim_end_matches('/');
+            name.rsplit_once('/').map_or("", |(of, _)| of) == folder
+        };
+        for names in &mut self.names_since {
+            names.retain(|name, _| !inside(name));
+            let now = self.names.iter().filter(|(name, _)| inside(name));
+            names.extend(now.map(|(name, n)| (name.clone(), *n)));
+        }
+        self.names_since.dedup();
+        if self.names_since.len() == 1 {
+            self.names_since.clear();
+        }
         self.done();
         Ok(())
+    }
+
+    fn make_folder(&mut self, name: &str) -> io::Result<()> {
+        self.step("make_folder")?;
+        let name = format!("{name}/");
+        if self.find(&name).is_err() {
+            self.files.push(File::default());
+            let n = self.files.len() - 1;
+            self.change_names(|names| {
+                names.insert(name, n);
+            });
+        }
+        self.done();
+        Ok(())
+    }
+
+    fn names(&mut self, folder: &str) -> io::Result<Vec<String>> {
+        Ok(self.files(folder))
     }
 }
