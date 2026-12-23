@@ -42,18 +42,6 @@ export function drawNotes(c: CanvasRenderingContext2D, notes: Note[], a: Area, [
   c.globalAlpha = 1;
 }
 
-/** Lines at each beat, bar and four bars, thinning out as they get close. */
-export function drawGrid(c: CanvasRenderingContext2D, a: Area, [from, to]: [number, number], beatsInBar = 4) {
-  const beat = a.w / (to - from);
-  const step = beat > 40 ? 0.25 : beat > 10 ? 1 : beat * beatsInBar > 10 ? beatsInBar : beatsInBar * 4;
-  c.fillStyle = colours.ink;
-  for (let b = Math.ceil(from / step) * step; b <= to; b += step) {
-    c.globalAlpha = b % (beatsInBar * 4) === 0 ? 0.2 : b % beatsInBar === 0 ? 0.12 : b % 1 === 0 ? 0.06 : 0.03;
-    c.fillRect(Math.round(a.x + (b - from) * beat), a.y, 1, a.h);
-  }
-  c.globalAlpha = 1;
-}
-
 /** The playhead: pale, with a dark edge so it shows on a sounding clip as well. */
 export function drawPlayhead(c: CanvasRenderingContext2D, x: number, y: number, h: number) {
   c.fillStyle = colours.dark;

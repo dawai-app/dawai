@@ -19,6 +19,7 @@ export * from "./controls/music.tsx";
 export * from "./controls/people.tsx";
 export * from "./dial.ts";
 export * from "./draw.tsx";
+export * from "./grid.ts";
 export * from "./keys.ts";
 export * from "./tokens.ts";
 export * from "./who.tsx";

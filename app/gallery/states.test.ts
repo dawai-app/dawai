@@ -12,7 +12,7 @@ const open = (ask: string) => gallery.open(ask);
 // Each page has a context of its own, so the browser gives each its own process and they run side by side.
 const states = ["usual", "clips", "trouble", "full", "empty", "stopped"].flatMap((s) => ["Song", "Clips", "Sound"].map((v) => `view=${v}&state=${s}`));
 test("every view, in every state", { concurrency: 5 }, async (t) => {
-  await Promise.all([...states, "view=Song&open=bass", "view=Song&open=perc", ...["lost", "starting", "opening", "newer"].map((s) => `view=Song&state=${s}`), ...["Sound", "Automation", "Fills"].map((tab) => `view=Clips&tab=${tab}`)].map((ask) => t.test(ask, async () => {
+  await Promise.all([...states, "view=Song&open=bass", "view=Song&open=perc", "view=Song&state=sevens&open=kick", ...["lost", "starting", "opening", "newer"].map((s) => `view=Song&state=${s}`), ...["Sound", "Automation", "Fills"].map((tab) => `view=Clips&tab=${tab}`)].map((ask) => t.test(ask, async () => {
     const { page, faults } = await open(ask);
     assert.deepEqual(await problems(page), []);
     assert.deepEqual(faults, []);

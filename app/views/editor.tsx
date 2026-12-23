@@ -1,14 +1,16 @@
 // The editor: below Clips and Sound, and inside an open track in Song. It's the same one everywhere.
 import { useLayoutEffect, useRef, useState } from "react";
 import {
-  Blank, Box, Button, Cable, Choices, Drawing, Knob, colours, drawGrid, drawNotes, drawPlayhead, letters, mix, trackPaint, trackVars, type Point,
+  Blank, Box, Button, Cable, Choices, Drawing, Knob, colours, drawGrid, drawNotes, drawPlayhead, evenBars, letters, mix, trackPaint, trackVars, type BarStart, type Point,
 } from "../look/index.ts";
+import { barsIn, page } from "./bars.ts";
 import { pitches, sounding, type Act, type Clip, type Now, type Song, type Tab, type Track } from "./model.ts";
 
 type Range = () => [number, number];
+type Bars = (range: [number, number]) => readonly BarStart[];
 
 /** A clip's notes, repeated from `from` until `until`. In the grid that's once, and on the timeline it's as long as it lasts. */
-export function Notes({ track, clip, range, from = 0, until, at, beatsInBar }: { track: Track; clip: Clip; range: Range; from?: number; until?: number; at: () => number; beatsInBar: number }) {
+export function Notes({ track, clip, range, from = 0, until, at, bars }: { track: Track; clip: Clip; range: Range; from?: number; until?: number; at: () => number; bars: Bars }) {
   const paint = trackPaint(track.colour);
   return (
     <div className="lane notes" style={{ minHeight: track.rows ? track.rows.length * 30 : undefined }}>
@@ -23,13 +25,14 @@ export function Notes({ track, clip, range, from = 0, until, at, beatsInBar }: {
           c.fillRect(0, (span[1] - p) * row, w, row);
         }
         c.globalAlpha = 1;
-        drawGrid(c, all, view, beatsInBar);
+        const lines = bars(view);
+        drawGrid(c, all, view, lines);
         const now = at(), rows = track.rows ? track.rows.map((_, i) => span[1] - i) : [undefined];
         if (track.rows && beat > 24) {
           c.fillStyle = colours.ink;
-          for (let b = Math.floor(view[0] * 4) / 4; b < Math.min(end, view[1]); b += 0.25) {
-            if (b < from) continue;
-            c.globalAlpha = b % 1 === 0 ? 0.12 : 0.06;
+          for (const bar of lines) for (let b = bar.at; b < Math.min(bar.at + bar.length, end, view[1]); b += 0.25) {
+            if (b < Math.max(from, view[0])) continue;
+            c.globalAlpha = (b - bar.at) % bar.beat === 0 ? 0.12 : 0.06;
             for (let i = 0; i < track.rows.length; i++) c.fillRect((b - view[0]) * beat + 1, i * row + head + 2, beat / 4 - 2, row - head - 5);
           }
           c.globalAlpha = 1;
@@ -67,14 +70,14 @@ const wide = ([low, high]: [number, number], rows: number): [number, number] => 
   return [low - Math.floor(spare / 2), high + Math.ceil(spare / 2)];
 };
 
-export function Automation({ track, range, at, beatsInBar }: { track: Track; range: Range; at: () => number; beatsInBar: number }) {
+export function Automation({ track, range, at, bars }: { track: Track; range: Range; at: () => number; bars: Bars }) {
   const a = track.automation, { colour, tint } = trackPaint(track.colour);
   if (!a) return <div className="lane"><p className="none inside">Nothing is automated yet. Turn a knob while recording moves, or draw here.</p></div>;
   return (
     <div className="lane">
       <Drawing label={`${a.name} automation, ${a.points.length} points`} draw={(c, w, h) => {
         const [from, to] = range(), x = (b: number) => ((b - from) / (to - from)) * w, y = (v: number) => 8 + (1 - v) * (h - 16);
-        drawGrid(c, { x: 0, y: 0, w, h }, [from, to], beatsInBar);
+        drawGrid(c, { x: 0, y: 0, w, h }, [from, to], bars([from, to]));
         c.beginPath();
         a.points.forEach(([b, v], i) => (i ? c.lineTo(x(b), y(v)) : c.moveTo(x(b), y(v))));
         c.strokeStyle = mix(colour, colours.well, 0.75);
@@ -106,7 +109,7 @@ export function Automation({ track, range, at, beatsInBar }: { track: Track; ran
 
 const RATES = ["1/4", "1/8", "1/16", "1/32"];
 
-export function Fills({ track, range, at, beatsInBar }: { track: Track; range: Range; at: () => number; beatsInBar: number }) {
+export function Fills({ track, range, at, bars }: { track: Track; range: Range; at: () => number; bars: Bars }) {
   const paint = trackPaint(track.colour);
   return (
     <div className="lane fills">
@@ -118,7 +121,7 @@ export function Fills({ track, range, at, beatsInBar }: { track: Track; range: R
           c.fillRect(0, r * row, w, row);
         }
         c.globalAlpha = 1;
-        drawGrid(c, { x: 0, y: 0, w, h }, [from, to], beatsInBar);
+        drawGrid(c, { x: 0, y: 0, w, h }, [from, to], bars([from, to]));
         for (const f of track.fills) {
           const hits = f.beats * 2 ** f.rate, step = (f.beats * beat) / hits, on = now >= f.from && now < f.from + f.beats;
           c.fillStyle = on ? paint.colour : paint.editor.note;
@@ -193,10 +196,7 @@ export function Editor({ song, now, track, clip, act, tab, onTab }: { song: Song
   if (!track) return <section className="editor" aria-label="Editor"><Blank title="Nothing selected">Select a track to see its notes and its sound.</Blank></section>;
   const shown = clip ?? sounding(track, now.beat()) ?? track.clips.find((c) => c);
   const first = track.rows ? "Steps" : "Notes", at = () => (shown ? now.clipAt(track, shown) * shown.beats : 0);
-  const page = (): [number, number] => {
-    const long = song.beatsInBar * 16, from = Math.floor(now.beat() / long) * long;
-    return [from, from + long];
-  };
+  const range = () => page(song, now.beat(), 16), bars = (r: [number, number]) => barsIn(song, r);
   const names = [first, "Sound", "Automation", "Fills"] as const;
   return (
     <section className="editor" aria-label={`${track.name} editor`} style={trackVars(track.colour)}>
@@ -208,10 +208,10 @@ export function Editor({ song, now, track, clip, act, tab, onTab }: { song: Song
         {tab === "Notes" && clip && <Button>Put in the song</Button>}
       </div>
       {tab === "Notes" && <NoteTools drums={!!track.rows} />}
-      {tab === "Notes" && (shown ? <Notes track={track} clip={shown} range={() => [0, shown.beats]} at={at} beatsInBar={song.beatsInBar} /> : <div className="lane"><Blank title="No clip yet" action={{ name: "Add a clip", onPress: () => {} }} /></div>)}
+      {tab === "Notes" && (shown ? <Notes track={track} clip={shown} range={() => [0, shown.beats]} at={at} bars={(r) => evenBars(r, shown.bar?.length, shown.bar?.beat)} /> : <div className="lane"><Blank title="No clip yet" action={{ name: "Add a clip", onPress: () => {} }} /></div>)}
       {tab === "Sound" && <Patch song={song} track={track} act={act} />}
-      {tab === "Automation" && <Automation track={track} range={page} at={now.beat} beatsInBar={song.beatsInBar} />}
-      {tab === "Fills" && <Fills track={track} range={page} at={now.beat} beatsInBar={song.beatsInBar} />}
+      {tab === "Automation" && <Automation track={track} range={range} at={now.beat} bars={bars} />}
+      {tab === "Fills" && <Fills track={track} range={range} at={now.beat} bars={bars} />}
     </section>
   );
 }
