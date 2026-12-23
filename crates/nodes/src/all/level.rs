@@ -101,6 +101,7 @@ fn a_sound_moves_both_at_every_sample() {
             .moves(id, by, move |t| turn(t, 1_100.0) as f32)
             .play(1.0)
     };
+    // The kit's powers of 2 are up to 1.5e-5 off at 6 dB, where `level` stops. Read once in a block, it would be off by far more.
     // What came in, what came out, and how far it's moved by then, for every sample.
     let compare = |heard: &Heard, right: &dyn Fn(f64) -> [f64; 2], what: &str| {
         for (i, out) in heard.sound.iter().zip(&heard.right).enumerate() {
@@ -109,7 +110,7 @@ fn a_sound_moves_both_at_every_sample() {
             let wanted = [turn(t, 210.0) * left, turn(t, 330.0) * other];
             for (out, wanted) in [*out.0, *out.1].map(f64::from).into_iter().zip(wanted) {
                 assert!(
-                    (out - wanted).abs() < 1e-5,
+                    (out - wanted).abs() < 3e-5,
                     "{what}, sample {i}: {out}, not {wanted}"
                 );
             }
