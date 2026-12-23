@@ -4,6 +4,7 @@ What's new in dawai, newest first.
 
 ## 2026-12-23
 
+- The history reads better: a drag says where it started and ended, muting says "muted" or "unmuted", and two identical cables into the same place are refused. ([#425](https://github.com/dawai-app/dawai/pull/425))
 - There is a new Free LFO sound part, which moves at its own speed in seconds, for vibrato, tremolo and slow drifts. Nobody has listened to it yet. ([#456](https://github.com/dawai-app/dawai/pull/456))
 - The window has a "Connect an agent" button that shows how to connect Claude Code or another app to dawai. It has not yet been tried with a real Claude Code. Sound cables also stay inside a narrow window. ([#438](https://github.com/dawai-app/dawai/pull/438))
 - A change to the song is heard while it plays, not only after pausing and pressing Play. Some changes to the tempo still cut what is ringing, and that is not fixed yet. ([#393](https://github.com/dawai-app/dawai/pull/393))
