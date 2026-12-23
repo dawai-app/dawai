@@ -22,3 +22,7 @@ echo "  $(wc -m < "$message") characters, sha256 $(sha256sum < "$message" | cut 
 echo "  first words: $(tail -1 "$message")"
 git diff --quiet HEAD -- tries || echo "This folder has changes that aren't committed."
 echo "Commit of this folder: $(git rev-parse --short HEAD)"
+if [ "$1" = 1 ]; then
+  echo "Send with it: if the agent asks something and has made no kick, send once: The person says: \"you choose\""
+  echo "  If it asks again, the try ends there. If it made a kick and asks something too, send nothing."
+fi

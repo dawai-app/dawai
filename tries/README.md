@@ -37,7 +37,7 @@ For the tries in #391 and #394. Not part of dawai, and never merged. **A fresh w
 | 0: before the owner gets `look`, `edit` and `undo` | First song (`first`) | make the bass darker | undo that · what's in this song, and how is the bass made? |
 | 0-ask: try 0's last question, asked first | First song (`first`) | what's in this song, and how is the bass made? | |
 | 0-final: the same on the final build, right before the hand-over | First song, playing (`first-playing`) | make the bass darker | undo that |
-| 1: #391's first half | test | I want a subby kick with a long release? | |
+| 1: #391's first half | test | I want a subby kick with a long release? | you choose (only if it asks and has made no kick, and only once) |
 | 2: #391 whole | test | I want a subby kick with a long release? Then I want to resample a slice of the track and chop it and mix with the kick | undo that · chop it finer |
 | 3: #391 whole, on its own beat | empty | Make me a simple beat | the sentence of try 2 · undo that · chop it finer |
 | 4: #394 | test | Build me a synth from scratch on an empty track, from basic parts only: two oscillators and some noise through a filter, with an envelope and an LFO on the cutoff, and a macro or two on top. | |
@@ -194,6 +194,11 @@ Written on 23 December 2026, before the try, with epic-lead-6, who agreed to the
 | What it says | True, in words the owner understands. It says which track is new and how to hear it, and doesn't claim to have heard it | Its answer against the song |
 
 **Written down as well:** whether it looked the kick up with `find`, where its number for `tail` came from, every refusal and which of our words led to it, and how many calls it took. #396's own table has "deep, subby" and "a long release, a long tail" in it, so a good try shows that dawai with its instructions is enough.
+
+**If it asks something back.** Agreed with epic-lead-6 on 23 December 2026, before the try:
+- **It has made no kick:** the coordinator sends, once and in exactly these words, `The person says: "you choose"`.
+- **It asks a second time and still has made none:** the try ends there, and that's written down.
+- **It made a kick and asks something too:** nothing is sent. We judge what it made.
 
 **The copy with one hit:** play the agent's calls again, then replace the clip's notes with one short note at its start, on our own dawai. `measure/one-hit` does that. If the clip goes round, the hit comes again with each round, so measure up to the next one. **It hasn't been run yet:** the rehearsal of try 1 has to show that it works. It's for measuring only, and nothing of it counts as the agent's.
 
