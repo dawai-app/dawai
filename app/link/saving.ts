@@ -2,23 +2,23 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { LAST_LOST, kept, type Said, type Saved } from "../views/model.ts";
 import { curly, reason } from "./act.ts";
-import type { Dawai, Known } from "./dawai.ts";
+import type { Dawai, Known, Outcome } from "./dawai.ts";
 import type { Saving } from "./messages.ts";
 
-export const savedAs = (s: Saving): Saved => (s.saving === "failing" ? { failing: curly(s.why) } : s.saving);
+export const savedAs = (s?: Saving): Saved => (!s ? "unsaid" : s.saving === "failing" ? { failing: curly(s.why) } : s.saving);
 
 const HERE = ["on", "lost", "away"]; // in any other state the message in the window says what's lost
 const NO_ANSWER = "dawai didn’t answer, so this window can’t tell whether your song was saved.";
 
 /** `saveAsked`: one more each time "Not saved" is to show why. `onWhyNotSaved`: it has, so the message saying the same goes. */
 export function useSaving(dawai: Dawai, known: Known, say: (m: Said) => void, unsay: (id: string) => void) {
-  const [asked, ask] = useState(0), waiting = useRef(false); // for the answer to Cmd S
-  const { state, saving, restarted } = known, failing = HERE.includes(state) && saving.saving === "failing";
+  const [asked, ask] = useState(0), waiting = useRef(false), again = useRef(false); // for the answer to Cmd S, and pressed since
+  const { state, saving, restarted } = known, failing = HERE.includes(state) && saving?.saving === "failing";
 
   useEffect(() => {
     if (!failing) return unsay("not saved");
     const { saving } = dawai.known();
-    if (!waiting.current && saving.saving === "failing") say({ id: "not saved", text: `Your last changes couldn’t be saved. ${curly(saving.why)}`, stays: true }); // Cmd S opens the panel, which says it too
+    if (!waiting.current && saving?.saving === "failing") say({ id: "not saved", text: `Your last changes couldn’t be saved. ${curly(saving.why)}`, stays: true }); // Cmd S opens the panel, which says it too
   }, [failing]);
 
   useEffect(() => {
@@ -27,24 +27,24 @@ export function useSaving(dawai: Dawai, known: Known, say: (m: Said) => void, un
   }, [state]);
 
   useEffect(() => {
-    const before = known.before && savedAs(known.before);
-    if (restarted) say({ id: "restarted", stays: true, text: `dawai stopped and started again. ${kept(before ?? "never", "Your song was saved, except perhaps your last changes.", "Everything you and agents did before that wasn’t saved, and is gone.", LAST_LOST)}` });
+    if (restarted) say({ id: "restarted", stays: true, text: `dawai stopped and started again. ${kept(savedAs(known.before), "Your song was saved, except perhaps your last changes.", "Everything you and agents did before that wasn’t saved, and is gone.", LAST_LOST)}`.trim() });
   }, [restarted]);
 
   useEffect(() => {
     const save = async () => {
       const { saving } = dawai.known();
-      if (saving.saving === "never") return say({ id: "save", text: "dawai can’t save yet. When dawai stops, everything you and agents did here is gone." });
-      if (waiting.current) return;
+      if (saving?.saving === "never") return say({ id: "save", text: "dawai can’t save yet. When dawai stops, everything you and agents did here is gone." });
+      if (waiting.current) { again.current = true; return; } // something may have changed since the first
       waiting.current = true;
-      const what = await dawai.ask("save", {});
+      let what: Outcome;
+      do { again.current = false; what = await dawai.ask("save", {}); } while (again.current && what.is !== "gone");
       waiting.current = false;
       if (what.is === "done") {
         unsay("not saved");
         say({ id: "save", text: "Saved. dawai also saves by itself as you go." });
       } else if (what.is === "gone") unsay("save"); // dawai has stopped, or started again, and that's said
       else if (what.is !== "refused") say({ id: "save", text: NO_ANSWER, stays: true });
-      else if (dawai.known().saving.saving === "failing") {
+      else if (dawai.known().saving?.saving === "failing") {
         unsay("save");
         ask((n) => n + 1);
       } else say({ id: "save", text: `Not saved yet. ${reason(what.why)}` }); // such as a slow disk: dawai still tries, and says so if it fails

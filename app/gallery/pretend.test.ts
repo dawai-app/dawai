@@ -182,7 +182,7 @@ test("a change made while it plays: said once after each Play, whose it is, and 
 });
 
 test("not saved: always there, and its panel says what that means", async () => {
-  for (const [scene, says] of [["", ""], ["stopped", "dawai has stopped"], ["away", "Can’t reach dawai"], ["other", "dawai was updated while it was running"]] as const) {
+  for (const [scene, says] of [["", ""], ["stopped", "dawai has stopped"], ["away", "Can’t reach dawai"]] as const) {
     const { page } = await open(scene);
     if (says) await page.getByText(says, { exact: true }).waitFor(); // it comes a moment later, and what's open could close then
     await page.getByRole("button", { name: "Not saved" }).click();
@@ -322,8 +322,10 @@ test("how to quit is said wherever that's what to do, once this window has been 
   for (const scene of ["fault", "other"]) {
     const { page } = await open(scene, "&quit");
     await page.locator(".road").getByRole("alert").getByText(how).waitFor();
-    await page.getByRole("button", { name: "Not saved" }).click();
-    await page.getByRole("dialog", { name: "Not saved" }).getByText(how).waitFor();
+    if (scene === "fault") {
+      await page.getByRole("button", { name: "Not saved" }).click();
+      await page.getByRole("dialog", { name: "Not saved" }).getByText(how).waitFor();
+    }
     await gallery.done(page);
   }
 });
@@ -363,8 +365,39 @@ test("Cmd S says that it's saved only once dawai has answered, and asks once", a
   assert.equal(await asked(), 1);
   await pretend(page, (p) => { p.holding = false; p.answer(); });
   await says(page, "Saved. dawai also saves by itself as you go.");
+  const before = await asked();
   await cmdS(page);
-  await page.waitForFunction(() => (window as unknown as { pretend: Pretend }).pretend.heard.filter((m) => m.is === "save").length === 2);
+  await page.waitForFunction((n) => (window as unknown as { pretend: Pretend }).pretend.heard.filter((m) => m.is === "save").length === n + 1, before);
+});
+
+test("Cmd S, a change, and Cmd S again before the first is answered: only the second answer counts", async () => {
+  const { page } = await open("saves"), heard = () => page.evaluate(() => (window as unknown as { pretend: Pretend }).pretend.heard.map((m) => m.is).filter((is) => is === "save" || is === "edit"));
+  await page.getByRole("button", { name: "Not saved" }).waitFor({ state: "detached" });
+  await pretend(page, (p) => { p.holding = true; });
+  await cmdS(page);
+  await page.getByRole("button", { name: /^Mute/ }).first().click();
+  await cmdS(page);
+  await pretend(page, (p) => p.answer(1));
+  await page.waitForFunction(() => (window as unknown as { pretend: Pretend }).pretend.heard.at(-1)!.is === "save");
+  await frames(page);
+  assert.deepEqual([await heard(), await page.locator(".notice").count()], [["save", "edit", "save"], 0], "nothing is said yet");
+  await pretend(page, (p) => p.answer());
+  await says(page, "Saved. dawai also saves by itself as you go.");
+});
+
+test("another version of dawai: nothing about whether the song is saved, also if an earlier one had said so", async () => {
+  const none = async (page: Page) => {
+    await page.getByText("dawai was updated while it was running").waitFor();
+    assert.deepEqual([await page.getByRole("button", { name: "Not saved" }).count(), await page.locator(".road").getByText(/saved|loses/).count()], [0, 0]);
+  };
+  await none((await open("other")).page);
+  for (const scene of ["", "saves"]) {
+    const { page } = await open(scene);
+    await page.getByRole("button", { name: "Not saved" }).waitFor({ state: scene ? "detached" : "visible" });
+    await pretend(page, (p) => { p.version = 2; p.restart([...p.song.values()]); });
+    await none(page);
+    await gallery.done(page);
+  }
 });
 
 test("saving fails by itself: said once, in red as long as it lasts, and it goes when saving works", async () => {

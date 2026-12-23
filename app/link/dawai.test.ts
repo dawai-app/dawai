@@ -366,6 +366,23 @@ test("dawai started again: whether the song was kept is what the one before it s
   assert.deepEqual([dawai.known().before, dawai.known().saving], [{ saving: "failing", why: "The disk is full." }, { saving: "yes" }]);
 });
 
+test("whether the song is saved isn't known until this dawai has said it", async () => {
+  const { pretend, time, dawai } = await start({ saving: { saving: "yes" } });
+  assert.deepEqual(dawai.known().saving, { saving: "yes" });
+  Object.assign(pretend, { version: 2 });
+  pretend.restart(SONG);
+  await time.pass(300);
+  assert.deepEqual([dawai.known().state, dawai.known().saving], ["other", undefined]);
+  // It starts again twice, and the first of them never gets as far as its song.
+  const b = await start({ saving: { saving: "yes" }, breaks: 0 });
+  b.pretend.breaks = 1;
+  b.pretend.restart(SONG);
+  await b.time.pass(100);
+  b.pretend.restart(SONG);
+  await b.time.pass(3000);
+  assert.deepEqual([b.state(), b.dawai.known().before], ["on", { saving: "yes" }]);
+});
+
 test("it stops on purpose: stopped. It stays away: only probably", async () => {
   const a = await start();
   a.pretend.say({ is: "stopping" });

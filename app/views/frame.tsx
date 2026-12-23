@@ -27,7 +27,7 @@ export function TopBar({ song, now, view, act, trouble, none, saved, quit, saveA
       {!none && <Popover kind="quiet" button={<span className="facts"><span>{song.tempo} bpm</span><span>{song.metre}</span><span>{song.key}</span></span>} hint={`Tempo, signature and key: ${song.tempo} bpm ${song.metre} ${song.key}`} label="Tempo, signature and key">
         <dl className="facts-panel"><dt>Tempo</dt><dd>{song.tempo} bpm</dd><dt>Signature</dt><dd>{song.metre}</dd><dt>Key</dt><dd>{song.key}</dd></dl>
       </Popover>}
-      {saved !== "yes" && <NotSaved saved={saved} quit={quit} asked={saveAsked} onOpen={onWhyNotSaved} />}
+      {saved !== "yes" && saved !== "unsaid" && <NotSaved saved={saved} quit={quit} asked={saveAsked} onOpen={onWhyNotSaved} />}
       <Choices tabs label="View" options={["Song", "Clips", "Sound"] as const} keys={["1", "2", "3"]} value={view} onChoose={onView} />
       {away && !off && <Button onPress={act.backToSong}>Back to the song</Button>}
       {solo.length > 0 && !off && <span className="solo-note"><b title={heard}>{heard}</b><Button onPress={act.clearSolo}>Clear solo</Button></span>}
@@ -46,7 +46,7 @@ export function TopBar({ song, now, view, act, trouble, none, saved, quit, saveA
 const NOT_SAVED = "dawai can’t save yet. When dawai stops, everything you and agents did here is gone. Closing this window doesn’t stop it.";
 
 /** It stays whatever else goes, also when the sound has stopped. */
-function NotSaved({ saved, quit, asked, onOpen }: { saved: Exclude<Saved, "yes">; quit?: string; asked: number; onOpen?: () => void }) {
+function NotSaved({ saved, quit, asked, onOpen }: { saved: Exclude<Saved, "yes" | "unsaid">; quit?: string; asked: number; onOpen?: () => void }) {
   const at = useRef<HTMLSpanElement>(null), failing = saved !== "never", was = useRef(asked);
   // Cmd S while saving fails.
   useEffect(() => {
@@ -215,7 +215,7 @@ export function SoundTrouble({ trouble, none, act, saved, fault, quit }: { troub
       </Blank>}
       {trouble === "fault" && <Blank wide aloud failed title={fault?.title ?? "Something went wrong in dawai"}>{fault?.text} {quit} {kept(saved, MAYBE, LOST, LAST_LOST)}</Blank>}
       {trouble === "other" && <Blank wide aloud title="dawai was updated while it was running">
-        This window can’t show your song until you quit dawai and open it again. Any music goes on until then. {kept(saved, "Your song is saved.", "The song isn’t saved, so quitting loses it.", "Your last changes aren’t saved, so quitting loses them.")} {quit}
+        This window can’t show your song until you quit dawai and open it again. Any music goes on until then. {quit}
       </Blank>}
     </div>
   );
