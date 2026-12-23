@@ -6,6 +6,7 @@ Instruments lead: an agent chops a recording with one setting. It's step 3 of th
 - Cutting again keeps every slice that's still at the same place, and whatever plays it. The others go. "Chop it finer" is `16 equal`.
 - The reply gives the places, and what lost its slice.
 - One undo brings back the slices and everything that played them.
+- It works on a recording made in the same edit (#390): its `render` comes first, and a later step cuts it. `chop/1` can then be used in the steps after that.
 
 **How it cuts**
 - **Equal:** slice number i begins at frame `length × i / parts`, to the nearest one. That needs only the length, not the sound.
@@ -34,6 +35,7 @@ Instruments lead: an agent chops a recording with one setting. It's step 3 of th
 - Drums made in the test, with known hits: each place is right, and each slice plays its own drum through a sampler.
 - 8 equal, then 16 equal: the first 8 keep their ids, and what plays them stays.
 - 8 equal, then hits: the reply names exactly what lost its slice. One undo brings it all back.
+- With #390 in: one edit records, cuts into `8 equal`, and plays the slices from a sampler. The same with `hits`. If that finds none, or fewer slices than a later step names, the whole edit is refused and the recording isn't kept. If this is built before #390, this test comes with #390.
 - Someone changes or removes the sample while its hits are being found: the edit is refused, and nothing is half done.
 - Each refusal in the table.
 
@@ -41,7 +43,7 @@ Instruments lead: an agent chops a recording with one setting. It's step 3 of th
 - Finding the hits never holds up the song's thread: music and other edits go on.
 - It's an ordinary edit. All its steps happen or none, and what others changed is safe, as for any `set`.
 
-**Rough approach:** `Song::cut` in crates/song/src/slices.rs already does the cutting, keeps what stays, and its facts say what went. This gives it the places. Work those out before the edit reaches the song, then check that the sample is still the same recording.
+**Rough approach:** `Song::cut` in crates/song/src/slices.rs already does the cutting, keeps what stays, and its facts say what went. This gives it the places. Work those out before the edit reaches the song, then check that the sample is still the same recording. For a sample recorded in the same edit, that's after its sound is made and before the edit lands, so take the sound from the render and not from the song.
 
 **Known, and not to solve here:**
 - Slices are numbered by their place, so after cutting again `Break/3` may be another one. What plays a slice follows the slice, not its number.
