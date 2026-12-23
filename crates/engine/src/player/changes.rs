@@ -1,8 +1,7 @@
 //! Another plan takes over while the song plays. What's in both goes on with everything it has. Its place, its cables and
 //! its order are new from the block that has the moment in it, and what sets it changes on the exact sample, for each node
 //! once it has got there: one that's late gets there later.
-use super::{Before, Player, times};
-use crate::place::Both;
+use super::{Before, Player};
 use crate::ready::{Does, Playing, Ready};
 use crate::remote::{Knob, Swap};
 use crate::score::{Scores, latest};
@@ -41,7 +40,9 @@ impl Player {
         let at = swap.at.map_or(self.played, |at| at.max(self.played));
         // If it comes late, this is where notes that have gone by since then are still played from.
         let longest = latest(self.ready.rate as f64) + self.ready.late as i64;
-        let asked = swap.at.unwrap_or(at).max(at - longest);
+        let oldest = at - longest;
+        let asked = swap.at.unwrap_or(at).max(oldest);
+        let other_course = self.way.turn(at, asked, oldest, &mut swap.timing);
         std::mem::swap(&mut self.ready, &mut swap.ready);
         std::mem::swap(&mut self.spare, &mut swap.spare);
         std::mem::swap(&mut self.eight, &mut swap.eight);
@@ -55,7 +56,7 @@ impl Player {
             };
             // One that runs later or earlier gets to what's ahead at another time too.
             let moves = now.latenesses[node.place] != was.latenesses[old.place];
-            node.go_on_as(old, swap.tempo || moves);
+            node.go_on_as(old, other_course || moves);
             // Right after what a box gives come the controls that leave it.
             let outs = now.outs[node.out..].iter_mut();
             let outs = outs.zip(&mut was.outs[old.out..]);
@@ -66,11 +67,7 @@ impl Player {
         now.chokes.iter_mut().for_each(|c| c.begin_afresh());
         carry_gates(now, was);
 
-        let time = Both {
-            was: &was.time,
-            now: &now.time,
-        };
-        self.way.turn(at, asked, swap.tempo, time);
+        let time = self.way.times();
         for (late, places) in now.latenesses.iter().zip(&mut self.places) {
             // Where it stood still already, it goes on doing so.
             let same = was.latenesses.iter().position(|was| was == late);
@@ -78,7 +75,7 @@ impl Player {
             for (i, place) in places.iter_mut().enumerate() {
                 let ahead = self.played - *late as i64 + (i * BLOCK) as i64;
                 *place = if ahead < self.stops {
-                    self.way.block(ahead, time)
+                    self.way.block(ahead)
                 } else {
                     let last = || old[old.len() - 1].standing();
                     old.get(i + 1).copied().unwrap_or_else(last)
@@ -101,7 +98,7 @@ impl Player {
                 };
                 let block = |before: i64| {
                     let ahead = self.played - late - before;
-                    (ahead < self.stops).then(|| self.way.block(ahead, time))
+                    (ahead < self.stops).then(|| self.way.block(ahead))
                 };
                 newest.moves(by, scores, block, time, now.rate as f64);
             }
@@ -113,7 +110,6 @@ impl Player {
 
     /// Where every lateness is in the next block, when no other plan takes over in it.
     pub(super) fn go_on(&mut self) {
-        let time = times(&self.ready, &self.before);
         for (late, places) in self.ready.latenesses.iter().zip(&mut self.places) {
             // Only the last is new. The others move up.
             let last = places.len() - 1;
@@ -123,7 +119,7 @@ impl Player {
             places[last] = if ahead >= self.stops {
                 before.standing()
             } else {
-                self.way.block(ahead, time)
+                self.way.block(ahead)
             };
         }
     }
@@ -152,15 +148,17 @@ impl Player {
     pub(super) fn let_go(&mut self) {
         let latest = self.ready.latenesses.last().copied().unwrap_or(0) as i64;
         let passed = self.played - latest;
-        let Some(Before { swap, at }) = self.before.take_if(|before| before.at < passed) else {
+        let Some(Before { mut swap, at }) = self.before.take_if(|before| before.at < passed) else {
             return;
         };
+        if let Some(map) = self.way.over() {
+            swap.timing.map = Some(map);
+        }
         // It mustn't be freed here. Without room it waits for the next block.
         if let Err(rtrb::PushError::Full(swap)) = self.line.back.push(swap) {
             self.before = Some(Before { swap, at });
             return;
         }
-        self.way.over();
         self.ready.nodes.iter_mut().for_each(|node| node.was = None);
     }
 }

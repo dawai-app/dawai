@@ -1,7 +1,7 @@
 //! Speaks with a [`Player`](crate::Player) from another thread. Neither ever waits for the other.
 use crate::joined::Described;
 use crate::notes_box::V;
-use crate::place::{Place, Start};
+use crate::place::{Place, Start, Timing};
 use crate::plan::{CableId, NodeId, Plan};
 use crate::ready::Ready;
 use crate::settings::blocks_ahead;
@@ -11,7 +11,9 @@ use kit::describe::Def;
 use rtrb::{Consumer, Producer, RingBuffer};
 use std::collections::{HashMap, VecDeque};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::Ordering::{Acquire, Relaxed, Release};
+use std::sync::atomic::{AtomicI64, AtomicU64, fence};
+use time::{Next, Ticks};
 
 /// How many things can be asked for before the player gets to them.
 const ASKS: usize = 1024;
@@ -47,8 +49,8 @@ pub(crate) struct Swap {
     pub number: u64,
     /// On which sample since the player began. Nothing for as soon as it can.
     pub at: Option<i64>,
-    /// Its tempo map is another one.
-    pub tempo: bool,
+    /// By which map the song goes on, and from where.
+    pub timing: Timing,
     /// The tracks that begin afresh.
     pub afresh: Vec<usize>,
     pub places: Vec<Box<[Place]>>,
@@ -99,9 +101,51 @@ pub struct Remote {
     count: u64,
     /// The tempo map of the last one.
     time: time::TimeMap,
-    /// The tick the player has got to.
-    at: Arc<AtomicI64>,
+    at: Arc<At>,
     start: Start,
+}
+
+/// The tick the player has got to, and the running one. They're read as a pair, though the audio thread never waits.
+#[derive(Default)]
+pub(crate) struct At {
+    tick: AtomicI64,
+    running: AtomicI64,
+    /// Goes up by two each time. While it's odd, they're being written.
+    count: AtomicU64,
+}
+
+impl At {
+    fn new(tick: Ticks) -> At {
+        At {
+            tick: AtomicI64::new(tick.0),
+            ..At::default()
+        }
+    }
+
+    /// Only the player says this.
+    pub fn say(&self, next: Next) {
+        let count = self.count.load(Relaxed);
+        self.count.store(count + 1, Relaxed);
+        fence(Release);
+        self.tick.store(next.tick.0, Relaxed);
+        self.running.store(next.running.0, Relaxed);
+        self.count.store(count + 2, Release);
+    }
+
+    fn read(&self) -> Next {
+        loop {
+            let count = self.count.load(Acquire);
+            let next = Next {
+                tick: Ticks(self.tick.load(Relaxed)),
+                running: Ticks(self.running.load(Relaxed)),
+            };
+            fence(Acquire);
+            if count % 2 == 0 && self.count.load(Relaxed) == count {
+                return next;
+            }
+            std::hint::spin_loop();
+        }
+    }
 }
 
 /// Where the nodes of a plan are, for turning their knobs.
@@ -116,7 +160,7 @@ pub(crate) struct Line {
     /// What has fallen silent, by its number.
     pub over: Producer<u64>,
     pub back: Producer<Box<Swap>>,
-    pub at: Arc<AtomicI64>,
+    pub at: Arc<At>,
 }
 
 pub(crate) fn connect(ready: &mut Ready, start: Start) -> (Line, Remote) {
@@ -126,7 +170,7 @@ pub(crate) fn connect(ready: &mut Ready, start: Start) -> (Line, Remote) {
     let (land, landed) = RingBuffer::new(TELLS);
     let (tell, over) = RingBuffer::new(TELLS);
     let (hand, back) = RingBuffer::new(WAITING);
-    let at = Arc::new(AtomicI64::new(start.at.0));
+    let at = Arc::new(At::new(start.at));
     let line = Line {
         asks,
         failed: fail,
@@ -190,7 +234,43 @@ impl Remote {
     /// settings slide, cables fade, and a note that sounds keeps sounding until its new end. In `afresh` are the tracks,
     /// by their place in the plan, that begin as if the song had started there. It gives the plan's number, for
     /// [`Remote::landed`]. A plan that's refused changes nothing.
+    ///
+    /// With another tempo the song goes on from where it is by then, on the same part of a tick. Whoever says when things land,
+    /// and so knows where the song has to be, uses [`change_course`](Self::change_course) instead.
     pub fn change(&mut self, plan: Plan, when: When, afresh: &[usize]) -> Result<u64, String> {
+        self.swap(plan, when, afresh, None)
+    }
+
+    /// The same, and from then on the song follows this course, by the plan's map. It's in the player's own samples, and in
+    /// running ticks since it began: see [`time::Course::counted_from`]. It never takes over before the course begins. If the
+    /// song is there already, nothing jumps.
+    ///
+    /// If the plan is late, the player goes to where the song would be if it had come on time. No tick is played twice, and
+    /// notes that are left out begin at once, as with any late plan. Nothing that rings is cut. So a plan that was refused, or
+    /// tempos that came in one plan, never leave the player somewhere else for good.
+    pub fn change_course(
+        &mut self,
+        plan: Plan,
+        when: When,
+        afresh: &[usize],
+        course: time::Course,
+    ) -> Result<u64, String> {
+        let at = match when {
+            When::At(at) => at.max(course.began()),
+            When::Now => course.began(),
+        };
+        let number = self.swap(plan, When::At(at), afresh, Some(course))?;
+        self.start.round = course.round();
+        Ok(number)
+    }
+
+    fn swap(
+        &mut self,
+        plan: Plan,
+        when: When,
+        afresh: &[usize],
+        course: Option<time::Course>,
+    ) -> Result<u64, String> {
         self.tidy();
         if self.away == WAITING {
             return Err("the player hasn't taken the plans before this one yet".into());
@@ -205,7 +285,11 @@ impl Remote {
                 When::Now => None,
                 When::At(at) => Some(at),
             },
-            tempo: !time.has_the_tempo_of(&self.time),
+            timing: Timing {
+                map: Some(time.clone()),
+                tempo: !time.has_the_tempo_of(&self.time),
+                course,
+            },
             afresh: afresh.to_vec(),
             places: ready.latenesses.iter().map(room).collect(),
             spare: Spare::new(ready.most),
@@ -282,9 +366,15 @@ impl Remote {
     /// Where in the song the sound is that the player hands over next, not counting what nodes delay. It's the first
     /// tick that hasn't been heard, so another player that starts there leaves none out and repeats none.
     pub fn place(&self) -> Start {
-        let mut place = self.start;
-        place.at.0 = self.at.load(Ordering::Relaxed);
-        place
+        Start {
+            at: self.next().tick,
+            ..self.start
+        }
+    }
+
+    /// The same tick, with its running one: how many have been heard since the player began.
+    pub fn next(&self) -> Next {
+        self.at.read()
     }
 
     /// The next node that failed since this was last asked.

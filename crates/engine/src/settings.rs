@@ -315,6 +315,7 @@ impl Moving {
                 sample: 0,
                 tick: first_tick(place),
                 since: first_tick(place),
+                heard: first_tick(place),
             },
         };
         if changed.set.is_some() {

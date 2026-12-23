@@ -4,7 +4,7 @@ use crate::{Landed, News, Place, Told, Waiting, When};
 use song::{Change, Id, Records, Song, Who};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::Arc;
-use time::{Ticks, TimeMap};
+use time::{Course, Next, Ticks, TimeMap};
 
 /// How long what has landed is kept out of tidying the history, in seconds of playing.
 const KEPT: f64 = 600.0;
@@ -119,6 +119,11 @@ impl Stage {
         self.clock.map()
     }
 
+    /// Where the song is on every sample, by [`time_map`](Self::time_map). Whatever plays the song follows this.
+    pub fn course(&self) -> &Course {
+        self.clock.course()
+    }
+
     /// How long until then, in seconds of playing.
     pub fn seconds_until(&self, place: Place) -> f64 {
         (place.sample - self.clock.played()) as f64 / self.clock.rate()
@@ -148,6 +153,23 @@ impl Stage {
     /// Goes to another place in the song, before anything more is played.
     pub fn jump(&mut self, to: Ticks) {
         self.change_course(to, self.clock.round());
+    }
+
+    /// Whatever played the song stopped before all it was given was heard, because it's paused or something else plays from
+    /// now on. This is the first tick nobody heard, so the running clock and the song go back there, together. What has landed
+    /// stays landed, and what's waiting gets its moment again. How many samples have been played only goes on.
+    ///
+    /// Both go back by as much, so the one is as far from the other as before. That's how a clip that was launched stays in
+    /// step.
+    pub fn was_heard_to(&mut self, next: Next) {
+        let now = self.now();
+        if (now.song, now.running) == (next.tick, next.running) {
+            return;
+        }
+        (self.clock).begin(next.tick, self.clock.round(), next.running);
+        // The moments are the same as before, so nobody has to be told of those.
+        let before = self.clock.clone();
+        self.work_out_again(&before, next.running);
     }
 
     /// Goes round from the first to the second again and again, once the song gets there. Starting after it never does.
