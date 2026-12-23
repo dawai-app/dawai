@@ -6,7 +6,7 @@ mod common;
 use common::{Dawai, Place, refused, until, with};
 use dawai::folder::{self, Folder};
 use dawai::songs::{self, Asked, Couldnt, LAST};
-use dawai::{FIRST, Moves, OpenSong, Owner};
+use dawai::{FIRST, Moves, OpenSong, Owner, test_song};
 use link::Saving;
 use serde_json::{Value, json};
 use song::{By, Id, Kind, Step, Who};
@@ -151,6 +151,8 @@ fn a_last_song_that_cant_be_opened_is_named() {
     let place = Place::new();
     let start = || {
         let words = with(&place.at("data"), (0, 0), &SONGS);
+        // If it did start, waiting for it to end would take for ever.
+        refused(&place, &words);
         let went = place.command(&words).output().expect("it runs");
         assert!(went.stdout.is_empty());
         let why = String::from_utf8(went.stderr).expect("it's text");
@@ -299,6 +301,21 @@ fn on_a_nearly_full_disk_whats_done_is_saved() {
     assert_eq!(opens(&place, &SONG), "Kept too");
 }
 
+/// The song is whole, but nobody can undo what was done before. That's told where it's asked for, and when dawai starts.
+#[test]
+fn what_was_missing_when_it_opened_is_told() {
+    let place = Place::new();
+    Dawai::keeps(&place, "data", &SONG).stops("TERM");
+    let history = place.at("Song.dawai").join("history.jsonl");
+    fs::write(history, "nonsense\n").expect("it's ours");
+    let mut dawai = Dawai::keeps(&place, "data", &SONG);
+    let said: Value = serde_json::from_str(&dawai.said).expect("one line");
+    let note = said["notes"][0].as_str().expect("a note");
+    assert!(note.contains("history can't be read"), "{note}");
+    assert_eq!(dawai.does(HOW)["notes"], said["notes"]);
+    dawai.stops("TERM");
+}
+
 /// Then another name is no help, and the reason is about the first.
 #[test]
 fn our_first_song_is_only_made_again_if_its_the_one_thats_broken() {
@@ -349,6 +366,30 @@ fn stopping_waits_for_a_busy_song_thats_kept_in_full() {
         .opened
         .song;
     assert_eq!(song.records().name(Id::SONG), Some("Late"));
+}
+
+/// With nothing to lose, something that hangs doesn't hold up stopping for long.
+#[test]
+#[ignore = "takes seconds: checks/full/tests-in-full runs it"]
+fn stopping_doesnt_wait_long_for_a_song_thats_kept_nowhere_in_full() {
+    let make = || OpenSong::new(test_song(1).expect("a song"), Moves::Steps);
+    let owner = Owner::start(dawai::windows("run".into()), make).expect("it starts");
+    let (busy, begun) = std::sync::mpsc::channel();
+    let (go_on, hangs) = std::sync::mpsc::channel::<()>();
+    let its = owner.clone();
+    let job = std::thread::spawn(move || {
+        its.ask(move |_| {
+            busy.send(()).expect("it's waited for");
+            let _ = hangs.recv();
+        })
+    });
+    begun.recv().expect("it began");
+    let since = Instant::now();
+    assert_eq!(owner.stop(), Ok(()));
+    let took = since.elapsed();
+    assert!(took < Duration::from_secs(10), "{took:?}");
+    drop(go_on);
+    job.join().expect("no fault").expect("it's done");
 }
 
 /// Moving its folder away stops saving on every computer, whoever runs the test.
