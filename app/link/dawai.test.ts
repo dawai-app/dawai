@@ -230,6 +230,31 @@ test("play pressed during a blink is asked for when it's back, and during a long
   assert.deepEqual([await outcome(late), turns()], ["not made", ["play"]]);
 });
 
+test("several jumps around a blink: the newest is where it ends up", async () => {
+  // None sent yet, one that got there, and one that didn't.
+  for (const [way, sent] of [["in between", false], ["got there", true], ["went missing", true]] as const) {
+    const { pretend, time, dawai, asks } = await start({ holding: true }), jump = (at: number) => dawai.ask("jump", { at });
+    pretend.deaf = way === "went missing";
+    const all = sent ? [jump(4), jump(8)] : [];
+    pretend.deaf = false;
+    pretend.cut();
+    all.push(jump(12), jump(16));
+    pretend.holding = false;
+    await time.pass(300);
+    pretend.answer();
+    assert.equal(dawai.beat(), 16, way);
+    assert.deepEqual(asks().map((a) => (a as Asks["jump"]).at), way === "got there" ? [4, 16] : [16], way);
+    assert.deepEqual(await Promise.all(all.map(outcome)), way === "went missing" ? ["not made", "done", "done", "done"] : all.map(() => "done"), way);
+  }
+  const { pretend, time, dawai, asks } = await start({ holding: true }), first = dawai.ask("jump", { at: 4 }), last = dawai.ask("jump", { at: 8 });
+  pretend.cut(true);
+  await time.pass(600);
+  pretend.down = false;
+  await time.pass(2000);
+  pretend.answer();
+  assert.deepEqual([await outcome(first), await outcome(last), asks().length], ["done", "not made", 1], "a longer break: what wasn't sent isn't sent later");
+});
+
 test("a longer break: it says so, and comes back by itself with everything since", async () => {
   const { pretend, time, dawai, state, shown } = await start();
   pretend.cut(true);

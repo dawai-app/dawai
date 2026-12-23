@@ -119,7 +119,12 @@ export class Dawai {
   /** The rest: at once, whatever else is waiting for an answer. */
   ask<A extends Exclude<AskName, "edit">>(is: A, more: Asks[A]): Promise<Outcome> {
     if (!this.#ready && this.#known.state !== "on") return Promise.resolve({ is: "not made" });
-    if (is === "jump" && this.#plain.some((p) => p.plain!.is === "jump")) {
+    const before = is === "jump" && this.#plain.find((p) => p.plain!.is === "jump");
+    if (before && before.ask === undefined) { // not sent yet, so the newer place takes its place
+      before.plain = { is, ask: 0, ...more } as Ask;
+      return before.until;
+    }
+    if (before) {
       const made = this.#jump?.made ?? this.#add([], {});
       this.#jump = { at: (more as Asks["jump"]).at, made };
       return made.until;
@@ -258,7 +263,8 @@ export class Dawai {
   }
   /** What was never sent isn't sent later either: by then the person has seen that nothing can be changed. */
   #lost() {
-    const all = [...this.#pending, ...this.#plain].filter((p) => p.ask === undefined);
+    const all = [...this.#pending, ...this.#plain, ...(this.#jump ? [this.#jump.made] : [])].filter((p) => p.ask === undefined);
+    this.#jump = undefined;
     this.#held.drop(...all.map((p) => p.key));
     if (this.#known.state === "on") this.#tell({ state: "lost" });
     for (const p of all) {
@@ -320,12 +326,18 @@ export class Dawai {
     const was = this.#hello, again = was && was.run !== m.run;
     this.#hello = m;
     const all = [...this.#pending, ...this.#plain, ...(this.#jump ? [this.#jump.made] : [])], sent = all.filter((p) => p.ask !== undefined);
-    this.#jump = undefined;
     const over = again ? all.map((p) => [p, { is: "gone" }] as const)
       : m.back ? sent.filter((p) => p.ask! > m.back!.until).map((p) => [p, { is: "not made" }] as const)
       : was ? sent.map((p) => [p, { is: "unknown" }] as const) : [];
     this.#held.drop(...over.map(([p]) => p.key));
     over.forEach(([p, what]) => this.#finish(p, what));
+    if (again) this.#jump = undefined;
+    if (this.#jump && !this.#plain.some((p) => p.plain!.is === "jump")) { // the one it waited for never got there
+      const { at, made: next } = this.#jump;
+      this.#jump = undefined;
+      next.plain = { is: "jump", ask: 0, at };
+      this.#plain.push(next);
+    }
     // What was to come after one that's gone now may be about its new things, and never can be sent.
     for (const p of [...this.#pending]) if (p.steps && p.ask === undefined && [...needs(p.steps)].some((id) => !this.#pending.some((o) => made(o.steps).includes(id)))) { this.#held.drop(p.key); this.#finish(p, { is: "went along" }); }
     if (!was || again || !m.back) { this.#answered = 0; this.#asks = again ? 0 : this.#asks; }

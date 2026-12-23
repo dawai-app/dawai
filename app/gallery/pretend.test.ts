@@ -28,6 +28,7 @@ test("a drag is one group, each drag another, and Cmd Z takes back the last", as
   for (const up of [20, 10]) { await turn(page, up); await page.mouse.up(); }
   await knob(page).focus();
   await page.keyboard.press("ArrowUp");
+  await page.waitForFunction(() => new Set((window as unknown as Its).pretend.heard.map((m) => (m.is === "edit" ? m.group : undefined)).filter(Boolean)).size === 3); // the last one waits for the one before
   const groups = (await asked(page)).map((a) => a.group);
   assert.equal(new Set(groups).size, 3, String(groups));
   const last = await text(), e = await knob(page).elementHandle(), reads = (what: string) => page.waitForFunction(({ e, what }) => e!.getAttribute("aria-valuetext") === what, { e, what });
