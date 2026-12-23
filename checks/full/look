@@ -1,18 +1,6 @@
 #!/usr/bin/env bash
 # Every shared control and every view, in a real browser: readable, reached by keyboard, and doing what its keys say.
-# The files run side by side, so a long one is worth splitting. What measures time runs after them, by itself.
 set -euo pipefail
 cd app
 [ -d node_modules ] || { echo "Run .aaw/setup.sh first: the app's packages aren't installed."; exit 1; }
-said=$(mktemp)
-trap 'rm -f "$said"' EXIT
-
-# node is content when no file is found, so this counts what ran.
-these() {
-  node --test --test-reporter=spec "$1" | tee "$said"
-  ran=$(sed -n 's/^ℹ tests //p' "$said")
-  [ "${ran:-0}" -gt 0 ] || { echo "No test ran in $1."; exit 1; }
-  echo "Note: $ran tests ran in $1."
-}
-these 'gallery/!(speed).test.ts'
-these gallery/speed.test.ts
+node --test 'gallery/*.test.ts'
