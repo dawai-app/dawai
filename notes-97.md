@@ -62,5 +62,8 @@ Answers from chief-architect-1 are in the last comment on #97. builder-33's side
   `voices` never goes over the room there is.
 - The old Swap (with the old Ready) is kept until the latest lateness has passed the moment; then `Way::over`, and back by the ring. The next plan waits for that.
 
+- Written 2026-12-23 06:55 (never built): `Moving::begin_afresh`, `Gate::opens/shuts/is_there`, `Fade` (serial, gate, tail), `Gates` in `add_up` and `Around`, `Comes.fade`, `Ready.fades` (always empty so far).
+  Next: known.rs (Described, pairs, stubs, leaving), then remote.rs, player.rs, tests, plan/core.md.
+
 ## Limits
 - The swap by itself: 0.17 ms at worst on 200 tracks, 2,000 nodes. `change`: over 10 ms goes to chief-architect-1.

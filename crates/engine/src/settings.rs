@@ -44,6 +44,8 @@ pub(crate) struct Moving {
     set: Set,
     /// Where someone holds a knob. Until the next plan sets it, that counts instead of `set`.
     held: Option<f32>,
+    /// Its node is new in a song that's playing already, so in the next block it begins at its value.
+    fresh: bool,
     movers: Vec<Mover>,
     /// What changed since the last block, and for how many blocks it still slides because of that.
     changed: Changed,
@@ -127,6 +129,7 @@ impl Moving {
             of,
             set,
             held: None,
+            fresh: false,
             movers,
             changed: Changed::default(),
             settles: 0,
@@ -154,6 +157,11 @@ impl Moving {
     pub fn moves(&self) -> bool {
         let changes = self.changed.set.is_some() || self.changed.movers || self.settles > 0;
         changes || !self.movers.is_empty() || matches!(self.set, Set::Curve(_))
+    }
+
+    /// Its node comes into a song that's playing already.
+    pub fn begin_afresh(&mut self) {
+        self.fresh = true;
     }
 
     /// Another plan sets it like this, from the moment on that the next block holds. What set it before is handed back.
@@ -243,7 +251,9 @@ impl Moving {
         let by = slow.map(|m| m.amount * outs[m.from].end(m.wait).0[0]).sum();
         let changed = std::mem::take(&mut self.changed);
         let whole = self.was.0;
-        if let Some(start) = place.starts {
+        let fresh = std::mem::take(&mut self.fresh).then(|| first_tick(place));
+        let starts = place.starts.or(fresh);
+        if let Some(start) = starts {
             // It begins at its value, and doesn't slide there.
             self.was = (self.set_from(start), by);
             self.whole.1 = self.was.0;
@@ -258,7 +268,7 @@ impl Moving {
             self.change(place, time, rate, turns);
         }
         let coming = if self.of.slides() || self.of.fades() {
-            self.look_ahead(places, &changed)
+            self.look_ahead(places, &changed, starts)
         } else {
             None
         };
@@ -298,7 +308,7 @@ impl Moving {
             (Some(By::Plan), Some(turns)) => turns,
             _ => Turns {
                 sample: 0,
-                tick: place.stretches().first().map_or(Ticks(0), |s| s.ticks.0),
+                tick: first_tick(place),
             },
         };
         if changed.set.is_some() {
@@ -319,8 +329,14 @@ impl Moving {
     }
 
     /// How far it goes in this block towards the next step in the curve, so as to be there by the block that falls in.
-    fn look_ahead(&mut self, places: &[Place], changed: &Changed) -> Option<Coming> {
-        let jumped = places[0].starts.is_some() || self.went.turned.is_some();
+    /// `starts`: it begins with this block, at this tick.
+    fn look_ahead(
+        &mut self,
+        places: &[Place],
+        changed: &Changed,
+        starts: Option<Ticks>,
+    ) -> Option<Coming> {
+        let jumped = starts.is_some() || self.went.turned.is_some();
         if jumped {
             (self.since, self.gone) = (0, 0.0);
         }
@@ -329,12 +345,13 @@ impl Moving {
             _ => return None,
         };
         if jumped || changed.ahead {
-            for (step, place) in self.steps.iter_mut().zip(places) {
-                *step = step_in(self.of, curve, place, changed.set.is_some());
+            for (i, (step, place)) in self.steps.iter_mut().zip(places).enumerate() {
+                let starts = if i == 0 { starts } else { place.starts };
+                *step = step_in(self.of, curve, place, starts, changed.set.is_some());
             }
         } else if let (Some(last), Some(place)) = (self.steps.last_mut(), places.last()) {
             // The rest were found in the blocks before.
-            *last = step_in(self.of, curve, place, false);
+            *last = step_in(self.of, curve, place, place.starts, false);
         }
         if let Some(Some((from, to))) = self.steps.first() {
             // A line can still be on its way to where the loop goes round.
@@ -427,8 +444,15 @@ impl Moving {
 }
 
 /// From what to what a curve steps in a block, if it does. If it steps more than once, it's all of them together.
-/// `turned`: the curve counts only from where another plan takes over, if that's in this block.
-fn step_in(of: &Setting, curve: &Curve, place: &Place, turned: bool) -> Option<(f32, f32)> {
+/// `starts`: it begins at this tick of the block, with what it is there. `turned`: the curve counts only from where another
+/// plan takes over, if that's in this block.
+fn step_in(
+    of: &Setting,
+    curve: &Curve,
+    place: &Place,
+    starts: Option<Ticks>,
+    turned: bool,
+) -> Option<(f32, f32)> {
     let mut all: Option<(f32, f32)> = None;
     let mut add = |from: f32, to: f32| {
         if from != to {
@@ -448,7 +472,7 @@ fn step_in(of: &Setting, curve: &Curve, place: &Place, turned: bool) -> Option<(
             let from = value_until(of, curve, went_back_from);
             add(from, value_from(of, curve, start));
             start.0 += 1;
-        } else if let Some(starts) = place.starts {
+        } else if let Some(starts) = starts {
             // It began with what it is right at the start, so that isn't a step.
             start = start.max(Ticks(starts.0 + 1));
         }
@@ -458,6 +482,10 @@ fn step_in(of: &Setting, curve: &Curve, place: &Place, turned: bool) -> Option<(
         });
     }
     all
+}
+
+fn first_tick(place: &Place) -> Ticks {
+    place.stretches().first().map_or(Ticks(0), |s| s.ticks.0)
 }
 
 /// From one block's end to the next. What doesn't move stays exact.

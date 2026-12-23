@@ -1,9 +1,9 @@
 //! Runs the nodes in a Notes box, eight voices at a time, and adds the voices together.
-use crate::gate::Gate;
+use crate::gate::Gates;
 use crate::loudness::Shape;
 use crate::out::Out;
 use crate::place::{Both, Place};
-use crate::plan::{CableId, Entry, NodeId};
+use crate::plan::{Entry, NodeId};
 use crate::remote::Failed;
 use crate::score::{Begins, Event, Scores};
 use crate::settings::{Mover, Moving};
@@ -125,7 +125,7 @@ pub(crate) struct Around<'a> {
     pub places: &'a [Box<[Place]>],
     pub time: Both<&'a TimeMap>,
     pub rate: SampleRate,
-    pub gates: &'a [(CableId, Gate)],
+    pub gates: Gates<'a>,
     /// What the nodes before the box gave.
     pub before: &'a [Out],
     /// Every box with choke groups.

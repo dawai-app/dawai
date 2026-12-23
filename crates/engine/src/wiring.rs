@@ -24,6 +24,8 @@ pub(crate) struct Comes {
     pub wait: usize,
     /// Which gate it goes through, if it can be shut.
     pub gate: Option<usize>,
+    /// Which of the fades it goes through, if another plan has just brought it or takes it away.
+    pub fade: Option<usize>,
 }
 
 #[derive(Clone, Copy)]
@@ -227,6 +229,7 @@ impl Wiring {
                     from: if inside { places[from] } else { outs[from] },
                     wait,
                     gate: gate.ok().filter(|_| between),
+                    fade: None,
                 },
                 into: cable.into,
                 inside,

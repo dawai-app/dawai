@@ -1,6 +1,6 @@
 //! Makes a plan ready to play. Everything is reserved, worked out and checked here, so that playing does none of it.
 use crate::curve;
-use crate::gate::Gate;
+use crate::gate::{Fade, Gate};
 use crate::newest::Newest;
 use crate::notes_box::chokes::{Chokes, groups, range};
 use crate::notes_box::{Inside, NotesBox, Own, Parts, Shared};
@@ -32,6 +32,8 @@ pub struct Ready {
     pub(crate) late: usize,
     /// The cables that can be shut while it plays, in the order of their ids.
     pub(crate) gates: Vec<(CableId, Gate)>,
+    /// The cables that this plan brings to one that's playing, or takes from it.
+    pub(crate) fades: Vec<Fade>,
     /// The most settings any node has, and the most values and entries in any list.
     pub(crate) most: [usize; 3],
     /// How many nodes there are, those in boxes too.
@@ -130,6 +132,7 @@ impl Ready {
             outs: make.outs,
             latenesses: make.latenesses,
             gates,
+            fades: vec![],
             most: make.most,
             count,
             chokes: make.chokes,

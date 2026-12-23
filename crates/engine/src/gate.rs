@@ -1,5 +1,6 @@
-//! Shuts and opens a sound cable between two tracks while it plays.
-use kit::{BLOCK, SampleRate, Sound};
+//! Shuts and opens a sound cable while it plays: when someone asks for it, and when another plan brings or takes it.
+use crate::plan::CableId;
+use kit::{BLOCK, SampleRate, Sound, Stereo};
 
 /// How long it takes to shut or open, so that it doesn't click.
 const FADE_MS: f32 = 5.0;
@@ -25,6 +26,28 @@ impl Gate {
             goal: 1.0,
             each: 1.0 / blocks as f32,
         }
+    }
+
+    /// Shut, and on its way to open.
+    pub fn opens(rate: SampleRate) -> Self {
+        Gate {
+            from: 0.0,
+            to: 0.0,
+            ..Gate::open(rate)
+        }
+    }
+
+    /// Open, and on its way to shut.
+    pub fn shuts(rate: SampleRate) -> Self {
+        Gate {
+            goal: 0.0,
+            ..Gate::open(rate)
+        }
+    }
+
+    /// It has got to where it was going, and stays there.
+    pub fn is_there(&self) -> bool {
+        self.to == self.goal
     }
 
     pub fn shut(&mut self, shut: bool) {
@@ -63,4 +86,22 @@ impl Gate {
             *sample = *sample * (self.from + each * (i + 1) as f32);
         }
     }
+}
+
+/// A cable that another plan has brought or taken. It fades in or out.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Fade {
+    /// No two fades of a player have the same.
+    pub serial: u64,
+    pub gate: Gate,
+    /// What came by it last, where nothing gives it any more. It fades from that.
+    pub tail: Option<Stereo<1>>,
+}
+
+/// Everything that can shut a cable in this block.
+#[derive(Clone, Copy)]
+pub(crate) struct Gates<'a> {
+    /// The cables between two tracks, in the order of their ids.
+    pub cables: &'a [(CableId, Gate)],
+    pub fades: &'a [Fade],
 }

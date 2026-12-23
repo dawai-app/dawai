@@ -1,9 +1,8 @@
 //! Plays what's ready, a block at a time. Nothing in here reserves or frees memory, or waits.
-use crate::gate::Gate;
+use crate::gate::Gates;
 use crate::notes_box::{Around, V};
 use crate::out::{Out, sides};
 use crate::place::{Course, Place, Start};
-use crate::plan::CableId;
 use crate::ready::{Does, Ready};
 use crate::remote::{Ask, Failed, Line, Remote, Why, connect};
 use crate::round::is_sound;
@@ -97,6 +96,7 @@ impl Player {
             outs,
             latenesses,
             gates,
+            fades,
             chokes,
             ..
         } = &mut self.ready;
@@ -117,6 +117,11 @@ impl Player {
             }
             gate.next();
         }
+        fades.iter_mut().for_each(|fade| fade.gate.next());
+        let gates = Gates {
+            cables: gates,
+            fades,
+        };
         for (late, places) in latenesses.iter().zip(&mut self.places) {
             // Only the last is new. The others move up.
             let last = places.len() - 1;
@@ -201,24 +206,27 @@ impl Player {
     }
 }
 
-pub(crate) fn add_up(
-    sound: &mut Sound<1>,
-    from: &[Comes],
-    outs: &[Out],
-    gates: &[(CableId, Gate)],
-) {
-    for &Comes { from, wait, gate } in from {
-        match gate.map(|gate| &gates[gate].1) {
-            Some(gate) if gate.is_shut() => {}
-            Some(gate) if !gate.is_open() => {
-                let mut fading = [Stereo::SILENCE; BLOCK];
-                outs[from].add_to(&mut fading, wait);
-                gate.fade(&mut fading);
-                for (sample, fading) in sound.iter_mut().zip(fading) {
-                    *sample = *sample + fading;
-                }
-            }
-            _ => outs[from].add_to(sound, wait),
+pub(crate) fn add_up(sound: &mut Sound<1>, from: &[Comes], outs: &[Out], gates: Gates) {
+    for comes in from {
+        let fade = comes.fade.map(|fade| &gates.fades[fade]);
+        let gate = comes.gate.map(|gate| &gates.cables[gate].1);
+        let ways = [gate, fade.map(|fade| &fade.gate)];
+        let ways = ways.iter().flatten();
+        if ways.clone().any(|gate| gate.is_shut()) {
+            continue;
+        }
+        let tail = fade.and_then(|fade| fade.tail);
+        if tail.is_none() && ways.clone().all(|gate| gate.is_open()) {
+            outs[comes.from].add_to(sound, comes.wait);
+            continue;
+        }
+        let mut fading = [tail.unwrap_or(Stereo::SILENCE); BLOCK];
+        if tail.is_none() {
+            outs[comes.from].add_to(&mut fading, comes.wait);
+        }
+        ways.for_each(|gate| gate.fade(&mut fading));
+        for (sample, fading) in sound.iter_mut().zip(fading) {
+            *sample = *sample + fading;
         }
     }
 }
