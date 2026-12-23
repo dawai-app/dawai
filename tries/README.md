@@ -357,6 +357,14 @@ On 23 December 2026 the owner heard try 1's kick, and said through botgod: "the 
 
 Next come try 4 without macros, and then the five open requests: string, pad, bird, radio, reese. All six run on 6aaa0a6, from the file `files-6aaa0a6`, one new helper each, one after the other. **Nothing changes between them,** neither the messages nor the judging. If something in our own setup is broken, we stop and tell epic-lead-6. **Nobody tunes dawai, its help or its instructions for the sounds on this list.** After each try, where the agent got stuck goes to epic-lead-2 and epic-lead-6. We keep one short recording of each. Nobody asks the owner to judge them.
 
+## The second round of the same six
+
+Written on 23 December 2026, on epic-lead-6's word, before it. After the next modules are in, the same six requests go to new agents once more. **The people's words and the way of judging stay as they are.**
+
+**One thing will be different besides the modules:** the instructions get a general line on telling the person when a part was missing and the agent made it another way. In the first round five of the six worked around something missing and didn't tell the person. **So on that point the two rounds can't be compared.** On everything else they can. The instructions are part of what's sent, so the messages' lengths and sums will be new.
+
+**Try 4 has one more difference to decide on beforehand:** in the first round it ran in an empty song by mistake, and not in the test song.
+
 ## How the open requests are judged
 
 Written on 23 December 2026, before the first of them. **None of this goes in a message,** and no message says how to build the sound.
