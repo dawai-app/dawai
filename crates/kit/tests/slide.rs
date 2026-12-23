@@ -7,7 +7,7 @@ mod slides {
     use kit::*;
     node! {
         id: "slides", name: "Slides", about: "Has numbers that slide.", takes: [], gives: Sound,
-        settings: { x: Semitones(-48.0..48.0) = 0.0, "A number."; many: Count(1.0..16.0) = 1.0, "How many."; }
+        settings: { x: Semitones(-48.0..48.0) = 0.0, "A number."; many: Count(1.0..16.0) = 1.0, "How many."; loud: Level(-60.0..0.0) = 0.0, "How loud."; }
     }
     pub struct State<const V: usize>;
     impl<const V: usize> Node<V> for State<V> {
@@ -50,6 +50,15 @@ fn a_step_nobody_saw_coming_begins_when_it_comes_and_takes_5_ms() {
         {
             near(*x, 1.0 + 40.0 * ((i + 1) as f32 * 32.0 / long).min(1.0));
         }
+    }
+}
+
+#[test]
+fn a_level_slides_evenly_in_what_it_multiplies_by() {
+    let mut slide = slide("loud", 48_000.0);
+    slide.begin(Which::ALL, Wide([0.0]));
+    for (i, x) in after(&mut slide, 0.0, -60.0, 10).iter().enumerate() {
+        near(*x, 1.0 - ((i + 1) as f32 * 32.0 / 240.0).min(1.0));
     }
 }
 
