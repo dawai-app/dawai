@@ -40,20 +40,26 @@ impl Drop for Folder {
     }
 }
 
-/// Makes the folder if it isn't there. Nothing is made or written before it's known to be ours.
-pub fn open(asked: &Path) -> Result<Folder, String> {
+/// Where a path really leads, if that isn't in one of the other app's folders. From then on only use what this gives, so
+/// that what was checked is what's opened. Nothing is made or written.
+pub fn ours(asked: &Path) -> Result<PathBuf, String> {
     let home = std::env::home_dir();
-    let couldnt = |what: &str, e: io::Error| format!("{what} the folder {}: {e}", asked.display());
-
-    // From here on only the real place is used, so what was checked is what's opened.
+    let couldnt = |what: &str, e: io::Error| format!("{what} {}: {e}", asked.display());
     let real = really(asked).map_err(|e| couldnt("it couldn't find", e))?;
     if is_not_ours(&real, home.as_deref()).map_err(|e| couldnt("it couldn't check", e))? {
         return Err(format!(
-            "the folder {} belongs to another app on this Mac, which uses {}. Give another.",
+            "{} belongs to another app on this Mac, which uses {}. Give another place.",
             asked.display(),
             NOT_OURS.join(" and ")
         ));
     }
+    Ok(real)
+}
+
+/// Makes the folder if it isn't there. Nothing is made or written before it's known to be ours.
+pub fn open(asked: &Path) -> Result<Folder, String> {
+    let couldnt = |what: &str, e: io::Error| format!("{what} the folder {}: {e}", asked.display());
+    let real = ours(asked)?;
     fs::create_dir_all(&real).map_err(|e| couldnt("it couldn't make", e))?;
     let file = real.join(RUNNING);
     // It's written to, so it can't be a link to somewhere else.

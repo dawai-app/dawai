@@ -1,5 +1,6 @@
 //! Eight voices of a Notes box, run together.
 use super::each::Each;
+use super::told::{Told, tell};
 use super::{Around, Inside, V};
 use crate::loudness::{Loudness, Shape};
 use crate::newest::luck;
@@ -20,6 +21,13 @@ pub(super) struct Group {
     nodes: Vec<Running>,
     pub outs: Vec<Out<V>>,
     pub loudness: Loudness<V>,
+    /// What the notes were in the last few blocks, the newest first.
+    told: Vec<Told>,
+    /// The voices that end when they're let go, because something in them would never finish by itself.
+    pub stays: Which<V>,
+    /// How many of the nodes that decide it have finished, in each voice, out of how many.
+    done: [usize; V],
+    sources: usize,
 }
 
 /// A node as one group of voices runs it.
@@ -29,6 +37,8 @@ struct Running {
     round: Round<V>,
     /// For each setting, where it is in every voice, if something in the box moves it.
     each: Vec<Option<Each>>,
+    /// The voices it has said it has finished.
+    done: Which<V>,
 }
 
 /// How the voices leave the box.
@@ -82,12 +92,11 @@ impl Eight {
     }
 
     /// What a node is told, apart from its sound.
-    fn io(&self, node: &Inside, place: &Place, rate: SampleRate) -> Io<'static, V> {
+    fn io(&self, told: &Told, node: &Inside, place: &Place, rate: SampleRate) -> Io<'static, V> {
         let mut io = Io::quiet();
-        let key = Wide(self.voices.map(|v| v.key));
-        io.note.number = key;
-        io.note.pitch = Value::sliding(key, key);
-        io.note.velocity = Wide(self.voices.map(|v| v.velocity));
+        io.note.number = told.number;
+        io.note.pitch = Value::sliding(told.pitch.0, told.pitch.1);
+        io.note.velocity = told.velocity;
         io.note.held = self.held(node.late);
         io.note.luck = self.luck;
         io.note.since = self.voices.map(|v| v.since);
@@ -114,7 +123,8 @@ impl Eight {
 }
 
 impl Group {
-    pub fn new(inside: &[Inside], rate: SampleRate) -> Result<Self, String> {
+    /// `late` is how many blocks late the box's own sound is.
+    pub fn new(inside: &[Inside], late: usize, rate: SampleRate) -> Result<Self, String> {
         let node = |node: &Inside| {
             let (name, id) = (node.is.name, node.id.0);
             let eight = (node.is.eight)
@@ -124,14 +134,49 @@ impl Group {
                 on: node.on,
                 round: Round::new(node.is, rate),
                 each: node.settings.iter().map(|s| s.each(rate)).collect(),
+                done: Which::NONE,
             })
         };
         let out = |node: &Inside| Out::new(node.is.gives, node.longest_wait);
+        let latest = inside.iter().map(|n| n.late).fold(late, usize::max);
         Ok(Group {
             nodes: inside.iter().map(node).collect::<Result<_, _>>()?,
             outs: inside.iter().map(out).collect(),
             loudness: Loudness::new(),
+            told: vec![Told::NOTHING; latest + 1],
+            stays: Which::NONE,
+            done: [0; V],
+            sources: inside.iter().filter(|n| n.source).count(),
         })
+    }
+
+    /// Before the nodes of a block run.
+    pub fn begin(&mut self, eight: &Eight) {
+        tell(&mut self.told, Told::new(&eight.voices), eight.new);
+        // With nothing that finishes, every note ends when it's let go.
+        self.stays = Which([self.sources == 0; V]);
+        self.done = [0; V];
+    }
+
+    /// Whether everything that decides it has finished in this voice.
+    pub fn is_done(&self, v: usize) -> bool {
+        self.sources > 0 && self.done[v] == self.sources
+    }
+
+    /// Takes in what a node said of when it finishes. One that's off, or has failed, has nothing left to play.
+    fn hear_the_end(&mut self, at: usize, node: &Inside, eight: &Eight, io: &Io<V>) {
+        if !node.source {
+            return;
+        }
+        let running = &mut self.nodes[at];
+        for v in 0..V {
+            let done = (running.done.0[v] && !eight.new.0[v]) || io.finished.0[v] || !running.on;
+            // Before its first block it hasn't said anything yet.
+            let begun = eight.voices[v].blocks >= node.late as i64;
+            running.done.0[v] = done && begun;
+            self.done[v] += running.done.0[v] as usize;
+            self.stays.0[v] |= begun && !done && !io.will_finish.0[v];
+        }
     }
 
     /// Runs one node for one block. It says why if the node went wrong.
@@ -149,7 +194,12 @@ impl Group {
         let (new, starts) = (eight.new, eight.starts(node.late));
         // What it fades from if it fails. A voice that begins now has given nothing yet.
         let last = out.last().each(|_, side| new.pick(0.0, side));
-        let mut io = eight.io(node, &around.places[node.place][0], around.rate);
+        let mut io = eight.io(
+            &self.told[node.late],
+            node,
+            &around.places[node.place][0],
+            around.rate,
+        );
         hear(&mut io.sound, &node.sounds, before, around);
         running.round.keep(&io.sound, new);
         if !node.on {
@@ -160,6 +210,7 @@ impl Group {
             }
             running.round.go(&mut io);
             out.take(&io, new);
+            self.hear_the_end(at, node, eight, &io);
             return None;
         }
         let mut trigger = [Stereo::SILENCE; BLOCK];
@@ -198,6 +249,7 @@ impl Group {
             running.round.go(&mut io);
         }
         out.take(&io, new);
+        self.hear_the_end(at, node, eight, &io);
         why
     }
 
@@ -207,10 +259,11 @@ impl Group {
         let (starts, held) = (eight.starts(leave.late), eight.held(leave.late));
         let begins = (starts, eight.voices.map(|v| v.since));
         let mut loud = (self.loudness).block(begins, held, leave.shape, leave.rate);
-        let each = Wide(eight.voices.map(|v| v.loud));
+        let (from, to) = self.told[leave.late].loud;
         let fades = eight.voices.iter().any(|v| v.on && v.is_taken());
         for (i, loud) in loud.iter_mut().enumerate() {
-            *loud = *loud * each;
+            let part = (i + 1) as f32 / BLOCK as f32;
+            *loud = *loud * (from + (to - from) * part);
             if fades {
                 // What leaves now began this much earlier, as its new note's sound will.
                 let late = (leave.late * BLOCK) as i64;
