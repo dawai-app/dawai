@@ -195,6 +195,17 @@ test_node!(late: {
     }
 });
 
+test_node!(late_with_a_trace: {
+    id: "late_with_a_trace", name: "Trace", about: "Is late, but for a trace of its sound.", takes: [sound], gives: Sound, settings: {}
+} |me, set, io| {
+    for x in &mut io.sound {
+        let dry = *x;
+        std::mem::swap(&mut me.line[me.at], x);
+        me.at = (me.at + 1) % me.line.len();
+        *x = Stereo { left: x.left + dry.left * 0.001, right: x.right + dry.right * 0.001 };
+    }
+});
+
 test_node!(haunted: {
     id: "haunted", name: "Haunted", about: "Remembers the last note.", takes: [notes], gives: Sound, settings: {}
 } |me, set, io| {
@@ -258,6 +269,11 @@ test_node!(not_fast_either: {
 fn other_ways_to_break_a_rule_are_noticed_too() {
     for (rule, id, words) in [
         ("one_note_never_changes_another", "ends_all", "when it ends"),
+        (
+            "it_is_as_late_as_it_says",
+            "late_with_a_trace",
+            "1.00 ms late, and `delays` says 0 ms",
+        ),
         (
             "one_note_never_changes_another",
             "one_gate",

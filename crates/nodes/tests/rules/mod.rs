@@ -303,14 +303,15 @@ fn it_is_as_late_as_it_says(def: &Def) {
         return;
     }
     // Compared with silence coming in, because it may also make a sound of its own.
-    // As loud as the loud part of the music, so a gate that lets that through opens for this too.
+    // As loud as the loud part of the music, so a gate that lets that through opens for this too. Less than a 200th of
+    // it is only a trace, not the sound.
     let silent = play(&base(def).sound(0.0), 1.0);
     let heard = play(&base(def).wave(|t| if t > 0.1 { 0.5 } else { 0.0 }), 1.0);
     let Some(came) = heard
         .sound
         .iter()
         .zip(&silent.sound)
-        .position(|(a, b)| (a - b).abs() > 1e-4)
+        .position(|(a, b)| (a - b).abs() > 2.5e-3)
     else {
         panic!(
             "nothing came through, so there's no telling how late it is. Open it up in `test_with`"
