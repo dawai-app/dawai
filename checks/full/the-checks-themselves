@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """./check, tried on a scratch repository."""
-import json, os, shutil, subprocess, tempfile, unittest
+import json, os, re, shutil, subprocess, tempfile, unittest
 from pathlib import Path
 
 REAL = Path.cwd()
@@ -41,6 +41,18 @@ class Check(unittest.TestCase):
         code, said = self.check()
         self.assertEqual(code, 1)
         self.assertIn("over its limit", said)
+
+    def test_waiting_within_twice_the_limit_passes_but_shows(self):
+        self.step("quick/dozy", "#!/bin/sh\nsleep 1.1\n")
+        code, said = self.check()
+        self.assertEqual(code, 0, said)
+        step = re.search(r"took +([\d.]+) s, counts +([\d.]+) s  checks/quick/dozy", said)
+        self.assertIsNotNone(step, said)
+        self.assertGreaterEqual(float(step[1]), 1.1)
+        self.assertLess(float(step[2]), 1)
+        total = re.search(r"PASSED: .* took ([\d.]+) s, counts ([\d.]+) s of 1 s", said)
+        self.assertIsNotNone(total, said)
+        self.assertGreaterEqual(float(total[1]), 1.1)
 
     def test_waiting_around_is_slow_too(self):
         self.step("quick/sleepy", "#!/bin/sh\nsleep 30\n")
