@@ -282,7 +282,8 @@ fn a_test_can_have_other_random_numbers() {
     let random = |node: &Try| node.play(1.0).all_shown;
     let node = Try::node("rates");
     assert_eq!(random(&node), random(&node));
-    let other = node.other_random();
+    let other = node.random(1);
     assert_eq!(random(&other), random(&other));
     assert_ne!(random(&other), random(&node));
+    assert_ne!(random(&other), random(&node.random(2)));
 }

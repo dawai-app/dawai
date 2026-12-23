@@ -46,8 +46,8 @@ pub struct Try {
     bpm: f64,
     /// Samples in a second.
     rate: f64,
-    /// Whether its random numbers are others than usual.
-    other_random: bool,
+    /// Which random numbers it gets. 0 is the usual ones.
+    random: u32,
 }
 
 /// What came out: one of each for every sample.
@@ -115,7 +115,7 @@ impl Try {
             from: 0.0,
             bpm: 120.0,
             rate: RATE,
-            other_random: false,
+            random: 0,
         };
         for (id, value) in def.test_with {
             new = new.set(id, value());
@@ -319,10 +319,11 @@ impl Try {
         }
     }
 
-    /// Gives it other random numbers, as another note would get, with all else the same.
-    pub fn other_random(&self) -> Self {
+    /// Gives it other random numbers, as another note would get, with all else the same. Each `which` has its own, and 0
+    /// is the usual ones.
+    pub fn random(&self, which: u32) -> Self {
         Try {
-            other_random: true,
+            random: which,
             ..self.clone()
         }
     }

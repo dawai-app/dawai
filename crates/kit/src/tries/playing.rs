@@ -315,7 +315,7 @@ impl<'t> Playing<'t> {
         io.jumped = block.first == 0 && !self.of.in_box();
         // By note, as the engine does, and not by which of the eight voices plays it.
         let note = self.split::<V>(block.first, 0.0, |v| v as f32 + 1.0).0;
-        let other = if self.of.other_random { 1000 } else { 0 };
+        let other = self.of.random * 1000;
         io.seed(note.map(|note| mix(note as u32 + other, (block.first / BLOCK as i64) as u32)));
         if let Some((key, long)) = self.of.note {
             let age = self

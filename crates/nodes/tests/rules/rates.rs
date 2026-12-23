@@ -1,6 +1,6 @@
 //! Whether a node sounds the same at two sample rates. Only pitch, length and level are compared: no two rates
 //! give the same samples.
-use super::{base, music, play};
+use super::{base, music, play, same};
 use kit::describe::{Def, Input, Moves, Setting, Unit};
 use kit::*;
 
@@ -17,16 +17,18 @@ const END: f32 = 1.0;
 const PITCHES: [f64; 6] = [125.0, 250.0, 500.0, 1000.0, 2000.0, 4000.0];
 
 /// How many pieces of each kind there are in a second. How loud it is at each moment shows how long things last, down to
-/// a short fade. Longer moments show a small change while it's loud, such as a compressor's attack. Each pitch is compared over longer: at one moment in a reverb's tail it can be far louder or quieter only
-/// because its echoes add up differently. A number that's shown comes only once in each block.
+/// a short fade. Longer moments show a small change while it's loud, such as a compressor's attack. Each pitch is
+/// compared over longer: at one moment in a reverb's tail it can be far louder or quieter only because its echoes add up
+/// differently. A number that's shown comes only once in each block.
 const MOMENTS: usize = 400;
 const LOUD: usize = 100;
 const PITCHED: usize = 5;
 const CONTROLS: usize = 100;
 const SHOWS: usize = 25;
 
-/// What two plays may differ by, and it's still down to the rate itself. `LOUDER` is a share of the loudest, the two
-/// before it are in dB, and the last is in seconds. The nodes in `rules_notice.rs` that go by their rate come nowhere near, but for the reverb: 4 dB at a moment.
+/// What two plays may differ by, and it's still down to the rate itself. The first two are in dB. `LOUDER` is a share of
+/// the loudest moment, `CONTROL` of how far the control moves, and `SHOWN` of the meter's range. The last is in seconds.
+/// The nodes in `rules_notice.rs` that go by their rate come nowhere near, but for the reverb: 4 dB at a moment.
 const AT_A_MOMENT: f32 = 6.0;
 const AT_A_PITCH: f32 = 3.0;
 const LOUDER: f32 = 0.1;
@@ -34,36 +36,58 @@ const CONTROL: f32 = 0.15;
 const SHOWN: f32 = 0.1;
 const FINISHED: f32 = 0.02;
 
-/// Noise is spread over all the pitches there are, so at twice the rate there's 3 dB less at each: as much again.
-const NOISE: f32 = 1.0;
+/// How many plays with random numbers of their own are averaged, to hear the node and not its luck.
+const PLAYS: u32 = 4;
 
 pub fn it_sounds_the_same_at_another_rate(def: &Def) {
     for (when, setup) in setups(def) {
-        let [usual, other] =
-            RATES.map(|rate| Outline::of(&play(&setup.rate(rate as f64), BEATS), def, rate));
-        let mut apart = usual.apart(&other);
-        if apart.iter().all(|apart| apart.by <= 1.0) {
-            continue;
-        }
-        // A node that uses random numbers gets others at another rate. So it may differ by what they change: hardly more
-        // when they're only a trace in its sound, and by all that noise does when they're most of it.
-        let again = Outline::of(&play(&setup.other_random(), BEATS), def, RATES[0]);
-        for (apart, by_chance) in apart.iter_mut().zip(usual.apart(&again)) {
-            if by_chance.by > 0.0 {
-                apart.by /= 1.0 + 2.0 * by_chance.by + (10.0 * by_chance.by).min(NOISE);
-            }
-        }
-        if let Some(most) = apart
-            .iter()
-            .filter(|apart| apart.by > 1.0)
-            .max_by(|a, b| a.by.total_cmp(&b.by))
-        {
+        let apart = at_both_rates(&setup, def);
+        let most = apart.iter().max_by(|a, b| a.by.total_cmp(&b.by));
+        if let Some(most) = most.filter(|most| most.by > 1.0) {
             panic!(
                 "it sounds different at another sample rate{when}: {}. Work out every length, speed and pitch from the rate that `new` is given, and never from a number of samples",
                 most.what
             );
         }
     }
+}
+
+/// How far apart it is at the two rates, in each way.
+fn at_both_rates(setup: &Try, def: &Def) -> Vec<Apart> {
+    let at = |rate: usize, random| play(&setup.rate(rate as f64).random(random), BEATS);
+    let outline = |rate, random| Outline::of(&at(rate, random), def, rate);
+    let [usual, twice] = RATES;
+    let apart = outline(usual, 0).apart(&outline(twice, 0), None);
+    let near = apart.iter().all(|apart| apart.by <= 1.0);
+    if near || same(&at(usual, 0), &at(usual, 1)) {
+        return apart;
+    }
+    // It uses random numbers, and gets others at another rate. What changes with them, all else the same, is the noise in
+    // it. So it may differ by what that noise does, and by what's left of its luck.
+    let (mut all, mut again, mut noise, mut other) = (vec![], vec![], vec![], vec![]);
+    for i in 0..PLAYS {
+        let [one, two] = [2 * i, 2 * i + 1].map(|random| at(usual, random));
+        all.push(Outline::of(&one, def, usual));
+        again.push(Outline::of(&two, def, usual));
+        noise.push(Outline::of(&between(one, &two), def, usual));
+        other.push(outline(twice, i));
+    }
+    let [all, again, noise, other] = [all, again, noise, other].map(Outline::average);
+    let mut apart = all.apart(&other, Some(&noise));
+    for (apart, luck) in apart.iter_mut().zip(all.apart(&again, None)) {
+        apart.by /= 1.0 + 2.0 * luck.by;
+    }
+    apart
+}
+
+/// The noise in a sound, from two plays that differ only in their random numbers: as strong as in one of them.
+fn between(mut one: Heard, two: &Heard) -> Heard {
+    for (one, two) in [(&mut one.sound, &two.sound), (&mut one.right, &two.right)] {
+        for (a, b) in one.iter_mut().zip(two) {
+            *a = (*a - b) * 0.5f32.sqrt();
+        }
+    }
+    one
 }
 
 /// What to try, and when that is, in words. Each setting goes from low to high while it plays, so that whatever takes
@@ -138,8 +162,9 @@ struct Outline {
     control: Vec<f32>,
     /// The same for each number it shows, as a part of its range.
     shown: Vec<(&'static str, Vec<f32>)>,
-    /// When it said it had nothing left to play, in seconds.
-    finished: Option<f32>,
+    /// When it said it had nothing left to play, in seconds. Never is as good as at the end of the test, which is where
+    /// the test recording ends too.
+    finished: f32,
 }
 
 /// How far apart two outlines are in one way. `by` is 1 at the most that the rate itself may change.
@@ -160,21 +185,75 @@ impl Outline {
             (show.id, averages(&numbers, rate / BLOCK / SHOWS))
         });
         Outline {
-            moments: sides.map(|side| strength(side.iter().copied(), rate / MOMENTS)),
+            // From half a piece in, so that no moment begins just where the music gets louder or quieter: a sample
+            // more or less would make all the difference there.
+            moments: sides.map(|side| {
+                let from_half = side.iter().copied().skip(rate / MOMENTS / 2);
+                strength(from_half, rate / MOMENTS)
+            }),
             pitches: sides
                 .map(|side| PITCHES.map(|pitch| strength(only(pitch, side, rate), rate / PITCHED))),
             control: averages(&heard.control, rate / CONTROLS),
             shown: shown.collect(),
-            finished: heard.finished.map(|sample| sample as f32 / rate as f32),
+            finished: heard
+                .finished
+                .map_or(END, |sample| sample as f32 / rate as f32),
         }
     }
 
-    /// Always as many, in the same order, for one node.
-    fn apart(&self, other: &Outline) -> Vec<Apart> {
+    /// Of several plays at one rate.
+    fn average(outlines: Vec<Outline>) -> Outline {
+        let share = 1.0 / outlines.len() as f32;
+        let mut outlines = outlines.into_iter();
+        let mut sum = outlines.next().expect("at least one play");
+        for mut one in outlines {
+            for (sum, one) in sum.numbers().zip(one.numbers()) {
+                *sum += *one;
+            }
+        }
+        sum.numbers().for_each(|x| *x *= share);
+        sum
+    }
+
+    /// Every number in it, always in the same order.
+    fn numbers(&mut self) -> impl Iterator<Item = &mut f32> {
+        let sound = self
+            .moments
+            .iter_mut()
+            .chain(self.pitches.iter_mut().flatten());
+        let shown = self.shown.iter_mut().map(|(_, numbers)| numbers);
+        let all = sound.chain([&mut self.control]).chain(shown).flatten();
+        all.chain([&mut self.finished])
+    }
+
+    /// How far apart they are in each way: always as many, in the same order. Noise is spread over all the pitches there
+    /// are, so at twice the rate half of it may be higher than anyone hears, or than a filter lets through. With `noise`,
+    /// losing up to half of that is no difference.
+    fn apart(&self, other: &Outline, noise: Option<&Outline>) -> Vec<Apart> {
+        // What to compare with: whichever is nearest of all that the noise allows.
+        let fair = |a: &[f32], b: &[f32], noise: Option<&Vec<f32>>| -> Vec<f32> {
+            let Some(noise) = noise else {
+                return a.to_vec();
+            };
+            let lost =
+                |((a, b), noise): ((&f32, &f32), &f32)| b.clamp((a - noise / 2.0).max(0.0), *a);
+            a.iter().zip(b).zip(noise).map(lost).collect()
+        };
         let (mut moment, mut loud, mut pitched) = (Apart::none(), Apart::none(), Apart::none());
-        for (side, (a, b)) in self.moments.iter().zip(&other.moments).enumerate() {
+        for side in 0..2 {
+            let b = &other.moments[side];
+            let a = &fair(
+                &self.moments[side],
+                b,
+                noise.map(|noise| &noise.moments[side]),
+            );
             // 40 dB below the loudest, nobody hears a difference. Nor in what's all but silent.
-            let floor = a.iter().chain(b).fold(0f32, |a, b| a.max(*b)) * 1e-4 + 1e-9;
+            let floor = self.moments[side]
+                .iter()
+                .chain(b)
+                .fold(0f32, |a, b| a.max(*b))
+                * 1e-4
+                + 1e-9;
             let db = |a: f32, b: f32| 10.0 * ((b + floor) / (a + floor)).log10();
             for (t, (a, b)) in a.iter().zip(b).enumerate() {
                 moment.or(db(*a, *b), AT_A_MOMENT, |by| {
@@ -189,7 +268,12 @@ impl Outline {
                 });
             }
             for (i, pitch) in PITCHES.iter().enumerate() {
-                let (a, b) = (&self.pitches[side][i], &other.pitches[side][i]);
+                let b = &other.pitches[side][i];
+                let a = &fair(
+                    &self.pitches[side][i],
+                    b,
+                    noise.map(|noise| &noise.pitches[side][i]),
+                );
                 for (t, (a, b)) in a.iter().zip(b).enumerate() {
                     pitched.or(db(*a, *b), AT_A_PITCH, |by| {
                         format!(
@@ -202,8 +286,11 @@ impl Outline {
             }
         }
         let mut control = Apart::none();
+        let ends =
+            |f: fn(f32, f32) -> f32| self.control.iter().chain(&other.control).copied().reduce(f);
+        let moves = ends(f32::max).unwrap_or(0.0) - ends(f32::min).unwrap_or(0.0);
         for (t, (a, b)) in self.control.iter().zip(&other.control).enumerate() {
-            control.or(b - a, CONTROL, |_| {
+            control.or(b - a, CONTROL * moves.clamp(0.05, 1.0), |_| {
                 format!("at {} it gives {b:.2}, not {a:.2}", seconds(t, CONTROLS))
             });
         }
@@ -220,12 +307,10 @@ impl Outline {
             }
         }
         let mut finished = Apart::none();
-        // Never is as good as at the end of the test, which is where the test recording ends too.
-        let [a, b] = [self, other].map(|outline| outline.finished.unwrap_or(END));
-        finished.or(b - a, FINISHED, |_| {
+        finished.or(other.finished - self.finished, FINISHED, |_| {
             let [when, not] = [other, self].map(|outline| match outline.finished {
-                Some(x) => format!("after {x:.2} s"),
-                None => "never".into(),
+                END => "never".into(),
+                x => format!("after {x:.2} s"),
             });
             format!("it says it has finished {when}, not {not}")
         });

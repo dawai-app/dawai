@@ -415,6 +415,83 @@ right_and_wrong!(turns_down "turns_down", turns_down_at_48k "turns_down_at_48k":
     }
 });
 
+right_and_wrong!(crushes "crushes", crushes_at_48k "crushes_at_48k": {
+    takes: [sound], gives: Sound,
+    settings: { rate: Hz(200.0..20000.0) = 4000.0, "How often it listens."; }
+} |me, set, io, rate| {
+    for i in 0..BLOCK {
+        me.kept += set.rate.at(i) / rate.0;
+        let due = me.kept.above(0.9999999);
+        me.kept = me.kept.fract();
+        let held = me.line[0];
+        me.line[0] = Stereo { left: due.pick(io.sound[i].left, held.left), right: due.pick(io.sound[i].right, held.right) };
+        io.sound[i] = me.line[0];
+    }
+});
+
+// A hi-hat: noise with its highest part taken away, which dies away.
+right_and_wrong!(hat "hat", hat_at_48k "hat_at_48k": {
+    takes: [notes], gives: Sound,
+    settings: {
+        cutoff: Hz(200.0..16000.0) = 3000.0, "What's higher than this is taken away.";
+        fall: Ms(5.0..500.0) = 80.0, "How quickly it dies away.";
+    }
+} |me, set, io, rate| {
+    let fall = rate.glide(set.fall.end());
+    me.line[1].left = io.started.pick(1.0, me.line[1].left);
+    for i in 0..BLOCK {
+        let through = rate.glide(set.cutoff.at(i).map(|hz| 1000.0 / (TAU * hz)));
+        me.kept = me.kept + (io.random() - me.kept) * through;
+        me.line[1].left = me.line[1].left - me.line[1].left * fall;
+        io.sound[i] = Stereo::both(me.kept * me.line[1].left);
+    }
+});
+
+right_and_wrong!(short_hat "short_hat", short_hat_at_48k "short_hat_at_48k": {
+    takes: [notes], gives: Sound,
+    settings: {
+        cutoff: Hz(200.0..16000.0) = 6000.0, "What's higher than this is taken away.";
+        fall: Ms(5.0..500.0) = 40.0, "How quickly it dies away.";
+    }
+} |me, set, io, rate| {
+    let fall = rate.glide(set.fall.end());
+    me.line[1].left = io.started.pick(1.0, me.line[1].left);
+    for i in 0..BLOCK {
+        let through = rate.glide(set.cutoff.at(i).map(|hz| 1000.0 / (TAU * hz)));
+        me.kept = me.kept + (io.random() - me.kept) * through;
+        me.line[1].left = me.line[1].left - me.line[1].left * fall;
+        io.sound[i] = Stereo::both(me.kept * me.line[1].left);
+    }
+});
+
+// A tone and noise together, so only part of it is noise.
+right_and_wrong!(snare "snare", snare_at_48k "snare_at_48k": {
+    takes: [notes], gives: Sound,
+    settings: { fall: Ms(5.0..500.0) = 80.0, "How quickly it dies away."; }
+} |me, set, io, rate| {
+    let fall = rate.glide(set.fall.end());
+    let through = rate.glide(Wide::all(0.04));
+    me.line[1].left = io.started.pick(1.0, me.line[1].left);
+    for i in 0..BLOCK {
+        me.kept = me.kept + (io.random() - me.kept) * through;
+        me.line[1].left = me.line[1].left - me.line[1].left * fall;
+        me.line[2].left = (me.line[2].left + 190.0 / rate.0).fract();
+        io.sound[i] = Stereo::both(((me.line[2].left * TAU).sin() * 0.3 + me.kept) * me.line[1].left);
+    }
+});
+
+right_and_wrong!(glides "glides", glides_at_48k "glides_at_48k": {
+    takes: [], gives: Control,
+    settings: {
+        to: Percent(0.0..100.0) = 50.0, "Where it goes.";
+        slow: Ms(5.0..1000.0) = 100.0, "How slowly it gets there.";
+    }
+} |me, set, io, rate| {
+    let block = SampleRate(rate.0 / BLOCK as f32);
+    me.kept = me.kept + (set.to.end() / 100.0 - me.kept) * block.glide(set.slow.end());
+    io.control = me.kept;
+});
+
 test_node!(fades_in_240_samples: {
     id: "fades_in_240_samples", name: "Fade", about: "Takes 240 samples to shut, whatever the rate.", takes: [sound], gives: Sound,
     settings: { shut: Switch = false, "Whether it's silent."; }
@@ -451,6 +528,11 @@ fn a_node_that_goes_by_its_rate_is_left_alone() {
         "rings",
         "plays",
         "turns_down",
+        "crushes",
+        "hat",
+        "short_hat",
+        "snare",
+        "glides",
     ];
     for (rule, id) in ids
         .map(|id| ("it_sounds_the_same_at_another_rate", id))
@@ -480,6 +562,11 @@ fn every_way_to_have_a_rate_written_in_is_noticed() {
         ("plays_at_48k", "finished after 0.50 s, not after 1.00 s"),
         ("plays_a_48k_recording", "Hz"),
         ("turns_down_at_48k", "quieter"),
+        ("crushes_at_48k", "Hz"),
+        ("hat_at_48k", "quieter"),
+        ("short_hat_at_48k", "quieter"),
+        ("snare_at_48k", "quieter"),
+        ("glides_at_48k", "it gives"),
         ("fades_in_240_samples", "when shut goes from off to on"),
         ("fades_by_the_sample", "when shut goes from off to on"),
     ] {
