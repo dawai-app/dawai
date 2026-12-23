@@ -10,7 +10,7 @@ node! {
     settings: {
         kind:      Choice(Kind) = Kind::Low, "What it lets through.";
         cutoff:    Hz(20.0..20000.0) fast = 1000.0, "Where it starts to act.";
-        resonance: Percent(0.0..100.0) = 10.0, "How much it rings at the cutoff. At 10 % there's no peak yet.";
+        resonance: Percent(0.0..100.0) fast = 10.0, "How much it rings at the cutoff. At 10 % there's no peak yet.";
     }
 }
 
@@ -97,6 +97,38 @@ fn resonance_peaks_at_the_cutoff_by_as_much_as_it_says() {
     assert_near(gain(&filter.set("resonance", 50.0), 500.0) / 2.8284, 1.0);
     // It changes nothing far below.
     assert_near(gain(&filter.set("resonance", 100.0), 30.0), 1.0);
+}
+
+/// The peak goes all the way down and up twice in each cycle of the cutoff, which is where it could feed the ringing most.
+#[test]
+fn a_sound_that_moves_resonance_never_makes_it_run_away() {
+    let noise = |t: f64| {
+        let random = kit::engine::mix((t * 48_000.0).round() as u32, 1);
+        let from_minus_1 = f64::from(random) / f64::from(u32::MAX) * 2.0 - 1.0;
+        if t < 5.0 {
+            from_minus_1 as f32 * 0.25
+        } else {
+            0.0
+        }
+    };
+    let filter = Try::node("filter").wave(noise).set("resonance", 50.0);
+    let filter = filter.moves("resonance", 50.0, |t| {
+        (t * 2000.0 * TAU as f64).sin() as f32
+    });
+    for kind in [Kind::Low, Kind::Band, Kind::High] {
+        let heard = filter.set("kind", kind).play(12.1).sound;
+        let (playing, after) = heard.split_at(6 * 48_000);
+        // What isn't a number isn't under 16 either.
+        assert!(playing.iter().all(|x| x.abs() < 16.0), "it ran away");
+        assert!(
+            playing[..240_000].iter().any(|x| x.abs() > 0.1),
+            "nothing was heard"
+        );
+        assert!(
+            after.iter().all(|x| x.abs() < 0.001),
+            "it still rings a second later"
+        );
+    }
 }
 
 #[test]
