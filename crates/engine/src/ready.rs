@@ -204,6 +204,7 @@ impl Make {
         }
         leaves
     }
+
     fn take(&mut self, at: usize) -> Result<Node, String> {
         let node = self.nodes[at].take().ok_or("a node is in order twice")?;
         let values = node.list.iter().map(|entry| entry.values.len()).sum();
