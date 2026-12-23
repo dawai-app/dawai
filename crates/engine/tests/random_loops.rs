@@ -263,7 +263,11 @@ fn backs(first: &Song, plans: &[Taken], (from, to): (i64, i64), all: i64) -> Vec
 /// Which sessions compare what, for looking into one: `r` for going round, `m` for Mono and Legato, `c` for choke groups, `t`
 /// for tempo, `p` for patches, `d` for what a box delays, and `l` for plans that come late.
 fn kinds(seed: u64) -> &'static str {
-    if seed % 2 == 0 { "rtl" } else { "rmcptdl" }
+    if seed.is_multiple_of(2) {
+        "rtl"
+    } else {
+        "rmcptdl"
+    }
 }
 
 /// Says how many moments it has compared, and how often a new tempo came right where the song went back.

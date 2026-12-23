@@ -133,7 +133,8 @@ fn what_a_launch_let_go_rings_out_whatever_plan_comes() {
         let begins = |remote: &mut Remote| {
             (remote.change(ones(&set, new()), When::At(5_000), &[0])).unwrap();
         };
-        let mut asks: Vec<Ask> = vec![(4_000, Box::new(begins))];
+        let launches: Ask = (4_000, Box::new(begins));
+        let mut asks = vec![launches];
         asks.extend(next.map(|next| change(5_500, next, When::At(6_000))));
         play_on(old(), START, &asks, 10_000)
     };
