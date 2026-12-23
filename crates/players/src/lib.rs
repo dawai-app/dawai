@@ -27,9 +27,11 @@ pub use runner::{Answer, Helper, Runner, Stopped};
 /// The processor time a loop may use before the JavaScript engine is told to stop. It begins with the player's own code:
 /// taking in what it's given costs more in a bigger song, and isn't its doing.
 const TIME_MS: i64 = 50;
-/// The processor time after which the helper ends itself. Getting ready for the player has this much of its own, and so
-/// has clearing up after it.
+/// The processor time after which the helper ends itself in the player's own code.
 const ENDS_ITSELF_MS: i64 = 100;
+/// The same for getting ready for the player, and again for clearing up after it. None of the player's code runs then, so
+/// this is only there in case something is wrong. It's long, because it grows with the song.
+const HELPERS_OWN_MS: i64 = 500;
 /// The memory a player may use, on top of what it's given.
 const MEMORY: usize = 16 << 20;
 /// How deep calls may go, in bytes.

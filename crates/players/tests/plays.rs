@@ -484,7 +484,7 @@ fn a_big_song_never_stops_a_small_player() {
             3
         );
     }
-    // It still has all the memory it would have had: about 11 of its 16 MB.
-    ask.code = "function loop() { const a = []; while (a.length < 700) a.push(new Array(1000).fill(1)); return {} }".into();
+    // It still has all the memory it would have had: over 14 of its 16 MB, beside the 3 that the notes take.
+    ask.code = "function loop() { const a = []; while (a.length < 900) a.push(new Array(1000).fill(1)); return {} }".into();
     assert_eq!(run(&runner, ask), Ok(Gave::default()));
 }

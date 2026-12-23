@@ -13,8 +13,8 @@ use serde_json::json;
 
 use crate::given::{MAKE_GIVEN, pitch};
 use crate::{
-    ENDS_ITSELF_MS, HELPER_TOO_LONG, MEMORY, MOST_GIVEN, PLAYER_TOO_LONG, READY, STACK, TIME_MS,
-    too_long, too_much_given,
+    ENDS_ITSELF_MS, HELPER_TOO_LONG, HELPERS_OWN_MS, MEMORY, MOST_GIVEN, PLAYER_TOO_LONG, READY,
+    STACK, TIME_MS, too_long, too_much_given,
 };
 
 // From C, which every program here already has.
@@ -51,10 +51,9 @@ enum Doing {
 /// Starts a new count. Returns when it began.
 fn begin(doing: Doing) -> c_long {
     let now = clock();
-    let ends_at = now + ENDS_ITSELF_MS * 1000;
     let ends_at = match doing {
-        Doing::Players => -ends_at,
-        Doing::Helpers => ends_at,
+        Doing::Players => -(now + ENDS_ITSELF_MS * 1000),
+        Doing::Helpers => now + HELPERS_OWN_MS * 1000,
     };
     ENDS_AT.store(ends_at, Ordering::Relaxed);
     now
