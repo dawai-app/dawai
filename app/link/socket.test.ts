@@ -1,7 +1,7 @@
 // The connection as a browser makes it: where dawai is, and what's heard once it's over.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { connectTo, read, type Where } from "./socket.ts";
+import { connectTo, read, stuckAt, type Where } from "./socket.ts";
 
 const settled = () => new Promise<void>((r) => setImmediate(r));
 
@@ -69,4 +69,12 @@ test("while nobody knows where dawai is, it's as if the connection broke", async
     assert.deepEqual([said, Socket.all.length], [["closed"], 0]);
   }
   assert.deepEqual(await read(new Response(`{"port":5001,"secret":"s"}`)), { port: 5001, secret: "s" });
+});
+
+test("why dawai couldn't start is only what /where says in words", async () => {
+  const at = (body: BodyInit | null, status = 503) => stuckAt(new Response(body, { status }));
+  assert.deepEqual(await at('{"wrong":"The disk is full"}'), { wrong: "The disk is full", first: false });
+  assert.deepEqual(await at('{"wrong":"It is damaged","first_song":true}'), { wrong: "It is damaged", first: true });
+  for (const nothing of [null, "", "not JSON", "null", "{}", '{"wrong":""}', '{"wrong":5}', '{"first_song":true}']) assert.equal(await at(nothing), undefined, String(nothing));
+  assert.equal(await at('{"port":5000,"secret":"s"}', 200), undefined);
 });

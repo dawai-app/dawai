@@ -322,6 +322,16 @@ test("dawai stopped and started again: everything is new, and nothing old is ask
   assert.equal((pretend.heard.at(-1) as Ask).ask, 1);
 });
 
+test("dawai started again: whether the song was kept is what the one before it said", async () => {
+  const { pretend, time, dawai } = await start();
+  assert.equal(dawai.known().before, undefined);
+  pretend.say({ is: "saving", saving: { saving: "failing", why: "The disk is full." } });
+  pretend.saving = { saving: "yes" };
+  pretend.restart(SONG);
+  await time.pass(300);
+  assert.deepEqual([dawai.known().before, dawai.known().saving], [{ saving: "failing", why: "The disk is full." }, { saving: "yes" }]);
+});
+
 test("it stops on purpose: stopped. It stays away: only probably", async () => {
   const a = await start();
   a.pretend.say({ is: "stopping" });
