@@ -4,6 +4,7 @@
 //! Players come in on one line and go back on another, and neither side ever waits for the other. So the audio thread
 //! never frees one.
 use crate::callback::Ease;
+use crate::keep::{Keep, Kept, keep};
 use engine::Player;
 use kit::BLOCK;
 use rtrb::{Consumer, Producer, PushError, RingBuffer};
@@ -19,6 +20,8 @@ const FADES: Duration = Duration::from_millis(5);
 
 /// A player on its way to the device.
 pub(crate) struct Handed {
+    /// Which one it is, counted from 1.
+    number: u64,
     player: Player,
     /// It can only play on a device with this many samples a second.
     rate: u32,
@@ -34,10 +37,11 @@ pub(crate) struct Handed {
 impl Handed {
     /// Its first block is played here. So whatever playing touches for the first time is touched on this thread, and not
     /// on the audio thread at the first beat (#318).
-    fn new(mut player: Player, rate: u32, aloud: bool) -> Handed {
+    fn new(number: u64, mut player: Player, rate: u32, aloud: bool) -> Handed {
         let mut first = [[0.0; 2]; BLOCK];
         player.fill(&mut first);
         Handed {
+            number,
             player,
             rate,
             first,
@@ -83,11 +87,17 @@ impl Handed {
 
 /// One player that was handed over, seen from the other side.
 pub struct Heard {
+    number: u64,
     samples: Arc<AtomicI64>,
     aloud: Arc<AtomicBool>,
 }
 
 impl Heard {
+    /// Which player it is, of all that were handed over. See [`Began`](crate::Began).
+    pub fn number(&self) -> u64 {
+        self.number
+    }
+
     /// How much of it the device has been given, in samples of the rate it was made for. It stands still while there's no
     /// device, and until a new one runs evenly. The player itself is up to a block further.
     pub fn samples(&self) -> i64 {
@@ -109,6 +119,11 @@ impl Heard {
 pub struct Hands {
     next: Producer<Box<Handed>>,
     old: Consumer<Box<Handed>>,
+    /// How many have been handed over.
+    count: u64,
+    /// For [`keep`](Hands::keep), there and back.
+    keeps: Producer<Box<Keep>>,
+    kept: Consumer<Box<Keep>>,
     rest: Arc<Rest>,
 }
 
@@ -118,13 +133,15 @@ impl Hands {
     /// handed over that fits. Unless it's `aloud`, it plays and is measured, and nobody hears it.
     pub fn play(&mut self, player: Player, rate: u32, aloud: bool) -> Result<Heard, String> {
         self.tidy();
-        let handed = Box::new(Handed::new(player, rate, aloud));
+        let handed = Box::new(Handed::new(self.count + 1, player, rate, aloud));
         let heard = Heard {
+            number: handed.number,
             samples: handed.heard.clone(),
             aloud: handed.aloud.clone(),
         };
         let full = |_| "the sound device hasn't kept up with what it was asked to play";
         self.next.push(handed).map_err(full)?;
+        self.count += 1;
         self.rest.now.store(false, Relaxed);
         Ok(heard)
     }
@@ -135,9 +152,20 @@ impl Hands {
         self.rest.now.store(true, Relaxed);
     }
 
+    /// Keeps so many seconds of what the device would be given if it weren't muted, from the first sample that a song plays
+    /// after this. What nobody may hear is silent in it, and so is a pause. It has to be the device's rate.
+    pub fn keep(&mut self, seconds: u32, rate: u32) -> Result<Kept, String> {
+        self.tidy();
+        let (keep, kept) = keep(seconds, rate);
+        let full = |_| "the sound device hasn't let go of what was kept before";
+        self.keeps.push(Box::new(keep)).map_err(full)?;
+        Ok(kept)
+    }
+
     /// Frees the players that are done with. An echo can have many megabytes.
     pub fn tidy(&mut self) {
         while self.old.pop().is_ok() {}
+        while self.kept.pop().is_ok() {}
     }
 }
 
@@ -166,12 +194,17 @@ pub(crate) struct Voice {
     leaves: Option<Box<Handed>>,
     next: Consumer<Box<Handed>>,
     old: Producer<Box<Handed>>,
+    keep: Option<Box<Keep>>,
+    keeps: Consumer<Box<Keep>>,
+    kept: Producer<Box<Keep>>,
 }
 
 pub(crate) fn connect() -> (Voice, Hands, Arc<Rest>) {
     let (hand, next) = RingBuffer::new(WAITING);
     // Room for all of those, for the one that plays and for the one that leaves.
     let (give, old) = RingBuffer::new(WAITING + 2);
+    let (keep, keeps) = RingBuffer::new(1);
+    let (done, kept) = RingBuffer::new(1);
     // Nothing plays yet.
     let rest = Arc::new(Rest {
         now: AtomicBool::new(true),
@@ -183,10 +216,16 @@ pub(crate) fn connect() -> (Voice, Hands, Arc<Rest>) {
         leaves: None,
         next,
         old: give,
+        keep: None,
+        keeps,
+        kept: done,
     };
     let hands = Hands {
         next: hand,
         old,
+        count: 0,
+        keeps: keep,
+        kept,
         rest: rest.clone(),
     };
     (voice, hands, rest)
@@ -222,6 +261,39 @@ impl Voice {
     fn give_back(&mut self, old: Box<Handed>) {
         if let Err(PushError::Full(old)) = self.old.push(old) {
             self.leaves = Some(old);
+        }
+    }
+
+    /// Takes over what was asked to be kept, and gives back what has ended.
+    pub fn take_keep(&mut self, rate: u32) {
+        if let Some(keep) = self.keep.take_if(|keep| keep.has_ended())
+            && let Err(PushError::Full(keep)) = self.kept.push(keep)
+        {
+            self.keep = Some(keep);
+        }
+        if self.keep.is_none() {
+            self.keep = self.keeps.pop().ok();
+        }
+        if let Some(keep) = &self.keep {
+            keep.is_for(rate);
+        }
+    }
+
+    /// What the device would be given now, by what plays. `begun` is how much of that it had been given before.
+    pub fn keep(&mut self, begun: i64, heard: &[[f32; 2]]) {
+        let (Some(keep), Some(now)) = (&mut self.keep, &self.now) else {
+            return;
+        };
+        if !keep.has_begun() {
+            keep.begins(now.number, begun);
+        }
+        keep.add(heard.iter().copied());
+    }
+
+    /// The device is given so many samples of silence, because no song plays.
+    pub fn keep_silence(&mut self, samples: usize) {
+        if let Some(keep) = self.keep.as_mut().filter(|keep| keep.has_begun()) {
+            keep.add(std::iter::repeat_n([0.0; 2], samples));
         }
     }
 
