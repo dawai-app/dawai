@@ -1,0 +1,2 @@
+use measure::Meter; use std::time::Instant;
+fn main() { let n = 48_000 * 60; let s: Vec<[f32; 2]> = (0..n).map(|i| { let t = i as f32 * 0.011; [t.sin() * 0.2 + (t * 7.3).sin() * 0.1, (t * 1.7).cos() * 0.1] }).collect(); let start = Instant::now(); let mut m = Meter::new(48_000).unwrap(); s.chunks(512).for_each(|p| m.add(p)); let x = m.finish(); println!("one minute, one track, all of Meter: {:.0?}. {:?}", start.elapsed(), x.balance); }
