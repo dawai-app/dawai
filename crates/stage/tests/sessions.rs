@@ -1115,6 +1115,25 @@ impl Session {
                     self.missed_some |= self.is_ready(&self.landed, &group);
                 }
             }
+            let sets = |number: u64, what: &str| {
+                let facts = self.change(number).facts.iter();
+                let of = facts.filter_map(|fact| match fact {
+                    Fact::Set { id, field, .. } if id.kind() == Kind::Node => {
+                        field.to_string().starts_with(what).then_some(*id)
+                    }
+                    _ => None,
+                });
+                of.collect::<BTreeSet<Id>>()
+            };
+            let set = sets(line.number, "set.");
+            let mut swaps = line
+                .needs
+                .iter()
+                .filter(|n| !sets(**n, "is").is_disjoint(&set));
+            if swaps.next().is_some() {
+                let what = "a setting waited for a swap";
+                *counts.entry(what.into()).or_default() += 1;
+            }
             if line.loading.is_empty() {
                 held.push(line.number);
                 let what = "waited for one that isn't due";
