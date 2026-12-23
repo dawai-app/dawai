@@ -53,3 +53,5 @@ ok 12 a_crash_anywhere_leaves_the_song_whole 22318 crashes, finished in 45.46s
 ok 12 a_disk_that_fails_loses_nothing 22318 crashes, finished in 42.25s
 # three processors 10:14:10
 ok 13 a_crash_anywhere_leaves_the_song_whole 23832 crashes, finished in 73.02s
+# frozen 10:14:50
+ok 11 a_disk_that_fails_loses_nothing 42964 crashes, finished in 760.57s
