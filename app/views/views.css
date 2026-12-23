@@ -66,6 +66,7 @@
 .box-panel .all { display: flex; flex-wrap: wrap; gap: 10px 14px; padding-top: 8px; }
 .box-panel .bad { color: var(--alarm); }
 .broken { display: flex; align-items: center; gap: 8px; margin: 0; }
+.broken span { color: var(--alarm); }
 
 /* Song */
 .song { flex: 1; scroll-padding-top: 42px; margin: 0 -8px 0 -12px; padding: 0 8px 0 12px; } /* on the left there's room for the selected track's mark */
@@ -74,7 +75,15 @@
 .timeline canvas { position: absolute; inset: 0; }
 .ruler { position: sticky; top: 0; z-index: 3; height: 42px; margin-left: -12px; padding-left: 12px; background: var(--ground); } /* it covers the selected track's mark too */
 .corner-tools { display: flex; gap: 4px; align-items: start; padding-top: 6px; }
+.corner-tools > .button:first-child { min-width: 100px; } /* room for "Grid: 1/32 T", so "Whole song" doesn't move when the Grid follows the zoom */
+.ruler-place { position: relative; min-width: 0; }
 .ruler-strip { height: 38px; cursor: pointer; }
+.way-back { position: absolute; right: 0; top: 18px; padding: 0 5px; } /* over the bar numbers. The line at the edge is drawn */
+.way-back.left { right: auto; left: 0; }
+.way-back .button:focus-visible { outline-offset: -2px; } /* or it would cover the section's name */
+.way-back .button::before, .way-back .button::after { width: 5px; height: 5px; border: solid var(--dim); border-width: 0 1.5px 1.5px 0; }
+.way-back.left .button::before { content: ""; margin: 0 5px 0 2px; transform: rotate(135deg); }
+.way-back:not(.left) .button::after { content: ""; margin: 0 2px 0 5px; transform: rotate(-45deg); }
 .song-track { border-top: 1px solid var(--line); }
 .song-track > .pair-row { height: 60px; }
 .song-track.open { background: color-mix(in srgb, var(--track) 9%, var(--ground)); }
