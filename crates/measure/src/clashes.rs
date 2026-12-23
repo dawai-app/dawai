@@ -1,7 +1,12 @@
 //! Where two tracks are loud in the same narrow band at the same time.
 
 use crate::{SILENT, UnusableRate, spectrum::Spectrum, usable};
-use std::{cmp::Reverse, collections::BTreeSet, fmt, ops::Range};
+use std::{
+    cmp::Reverse,
+    collections::{BTreeSet, VecDeque},
+    fmt,
+    ops::Range,
+};
 
 /// Where the bands start and end, in Hz. The first three are an octave each and the rest a third of
 /// one: a window as short as these can't tell narrower ones apart so low down.
@@ -35,7 +40,9 @@ const PARTS: u64 = 4;
 pub struct Clash {
     /// Which two, as the numbers they were added under, the lower first.
     pub tracks: [usize; 2],
-    /// Where, in Hz: from the first to the second.
+    /// Where, in Hz: from the first to the second. Neighbouring bands are one clash, even on different
+    /// beats. The range and the beats each cover the whole clash, so not every beat has all of the
+    /// range.
     pub hz: (f64, f64),
     /// When, in beats, each from the first up to, not including, the second. The first beat given is
     /// 1, and (2.5, 3.0) is the second half of the second. They're in quarters of a beat, in order,
@@ -122,7 +129,7 @@ struct Track {
     /// The highest value so far.
     peak: f32,
     /// The energy in each band, for every window since the last quarter of a beat that was settled.
-    energy: Vec<[f64; BANDS]>,
+    energy: VecDeque<[f64; BANDS]>,
 }
 
 impl ClashMeter {
@@ -157,7 +164,7 @@ impl ClashMeter {
             filled: window / 2,
             added: 0,
             peak: 0.0,
-            energy: Vec::new(),
+            energy: VecDeque::new(),
         };
         Ok(ClashMeter {
             spectrum: Spectrum::new(window, length),
@@ -337,7 +344,7 @@ impl Track {
                     let energy = spectrum.of(&self.window);
                     found = std::array::from_fn(|i| energy[bands[i].clone()].iter().sum());
                 }
-                self.energy.push(found);
+                self.energy.push_back(found);
                 let step = self.window.len() / STEPS;
                 self.window.copy_within(step.., 0);
                 self.filled -= step;

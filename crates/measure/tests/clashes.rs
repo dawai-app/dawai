@@ -337,6 +337,20 @@ fn neighbouring_bands_are_one_clash_and_others_arent() {
 }
 
 #[test]
+fn neighbouring_bands_on_different_beats_are_one_clash() {
+    let song = Loop::new(48_000, 122.0, 4);
+    let notes = [(1.0, 0.75, 1_020.0), (3.0, 0.75, 1_280.0)];
+    let sound = song.play(&notes, |t, _, hz| 0.5 * sine(hz * t));
+    let found = song.clashes(&[&sound, &sound]).worst;
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(
+        (found[0].hz.0.round(), found[0].hz.1.round()),
+        (907.0, 1_440.0)
+    );
+    assert_eq!(starts(&found[0]), [1.0, 3.0]);
+}
+
+#[test]
 fn the_last_moment_counts_like_any_other() {
     // The same clash just before the end, and with a silent beat after it.
     let song = Loop::new(48_000, 122.0, 4);
