@@ -1,0 +1,92 @@
+// Song, Clips and Sound in every state: readable, reached by keyboard, and nothing covers anything else.
+import assert from "node:assert/strict";
+import { after, before, test } from "node:test";
+import { problems } from "../look/check-screen.ts";
+import { openGallery } from "./open.ts";
+
+let gallery: Awaited<ReturnType<typeof openGallery>>;
+before(async () => { gallery = await openGallery(); });
+after(() => gallery.close());
+const open = (ask: string) => gallery.open(ask);
+
+// Each page has a context of its own, so the browser gives each its own process and they run side by side.
+const states = ["usual", "clips", "trouble", "full", "empty", "stopped"].flatMap((s) => ["Song", "Clips", "Sound"].map((v) => `view=${v}&state=${s}`));
+test("every view, in every state", { concurrency: 5 }, async (t) => {
+  await Promise.all([...states, "view=Song&open=bass", "view=Song&open=perc", "view=Song&state=sevens&open=kick", ...["lost", "starting", "opening", "newer"].map((s) => `view=Song&state=${s}`), ...["Sound", "Automation", "Fills"].map((tab) => `view=Clips&tab=${tab}`)].map((ask) => t.test(ask, async () => {
+    const { page, faults } = await open(ask);
+    assert.deepEqual(await problems(page), []);
+    assert.deepEqual(faults, []);
+    await page.context().close();
+  })));
+});
+
+test("the top bar: names give way, and nothing runs over, from the smallest window up", async () => {
+  await Promise.all(["full", "clips", "trouble", "empty"].map(async (state) => {
+    const { page } = await open(`view=Clips&state=${state}`);
+    if (state !== "empty") for (const name of state === "full" ? ["Kick", "Kick top"] : ["Bass", "Chords"]) await page.locator(`.clips [aria-label="Solo ${name}"]`).click();
+    // The place for one button after the names.
+    await page.locator(".topbar .people").evaluate((e) => e.insertAdjacentHTML("afterend", '<i style="flex: none; width: 32px; height: 28px"></i>'));
+    for (const width of [1080, 1200, 1280, 1440]) {
+      await page.setViewportSize({ width, height: 900 });
+      const { over, seen } = await page.locator(".topbar").evaluate(async (bar) => {
+        for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame); // measured again
+        const parts = [...bar.children].filter((e) => !e.matches("[popover]")).map((e) => e.getBoundingClientRect()), names = bar.querySelector(".people")!.getBoundingClientRect();
+        const shown = [...bar.querySelectorAll(".people > :not(.no-room)")], end = bar.getBoundingClientRect().right - parseFloat(getComputedStyle(bar).paddingRight);
+        return { seen: shown.map((e) => e.querySelector("button")!.innerText), over: parts.at(-1)!.right > end + 0.5 || parts.some((p, i) => i > 0 && p.left < parts[i - 1]!.right) || shown.some((e) => e.getBoundingClientRect().left < names.left - 1) };
+      });
+      const says = `${state} at ${width}: ${seen}`, more = /^(\d+) (more|here)$/.exec(seen.at(-1)!), counted = more ? Number(more[1]) + (more[2] === "here" ? 0 : seen.length - 1) : seen.length;
+      assert.equal(over, false, says);
+      assert.equal(counted, { full: 6, empty: 1 }[state] ?? 3, says);
+    }
+    await page.context().close();
+  }));
+});
+
+test("waiting changes: a long one ends in “…”, and none goes under another, whatever the window's width", async () => {
+  for (const [state, width] of [["usual", 1440], ["full", 1440], ["full", 1080], ["trouble", 1080]] as const) {
+    const { page } = await open(`view=Song&state=${state}`);
+    await page.setViewportSize({ width, height: 900 });
+    await page.locator(".landing").first().waitFor();
+    await page.waitForTimeout(100);
+    const { dots, over } = await page.locator(".road").evaluate((road) => {
+      const strip = road.getBoundingClientRect(), all = [...road.querySelectorAll<HTMLElement>(".waiting-label")], over: string[] = [];
+      const name = (e: Element) => e.textContent!, r = (e: Element) => e.getBoundingClientRect();
+      for (const a of all) {
+        if (r(a).right > strip.right) over.push(`${name(a)} past the end`);
+        for (const b of all) if (a !== b && r(a).left <= r(b).left && r(a).right > r(b).left && r(a).top < r(b).bottom && r(b).top < r(a).bottom) over.push(`${name(a)} under ${name(b)}`);
+      }
+      const dots = all.filter((e) => [e, ...e.querySelectorAll<HTMLElement>("*")].some((x) => x.scrollWidth > x.clientWidth && getComputedStyle(x).textOverflow === "ellipsis")).length;
+      return { dots, over };
+    });
+    assert.deepEqual(over, [], `${state} at ${width}`);
+    assert.ok(dots > 0, `${state} at ${width}: one that's cut`);
+    await page.context().close();
+  }
+});
+
+test("no cable in Sound goes behind anything, in every state", { concurrency: 3 }, async (t) => {
+  await Promise.all(["usual", "full", "trouble"].map((state) => t.test(state, async () => {
+    const { page } = await open(`view=Sound&state=${state}`);
+    await page.locator(".sound-rows .cable").first().waitFor();
+    const { cables, hidden } = await page.evaluate(async () => {
+      const hidden = new Set<string>(), rows = document.querySelector(".sound-rows")!.parentElement!;
+      let cables = 0;
+      for (let at = 0; ; at += 23) { // however far it's scrolled
+        rows.scrollTo(0, at);
+        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+        const things = [...document.querySelectorAll(".sound-rows .source, .sound-rows [data-node], .road, .macros .face")].map((e) => ({ name: e.textContent || e.className, r: e.getBoundingClientRect() }));
+        for (const c of document.querySelectorAll<SVGPathElement>(".sound-rows .cable")) {
+          cables++;
+          for (let d = 0, all = c.getTotalLength(); d < all; d += 2) {
+            const p = c.getPointAtLength(d);
+            for (const { name, r } of things) if (p.x > r.left + 1 && p.x < r.right - 1 && p.y > r.top + 1 && p.y < r.bottom - 1) hidden.add(`scrolled ${at}: behind ${name}`);
+          }
+        }
+        if (rows.scrollTop < at) return { cables, hidden: [...hidden] };
+      }
+    });
+    assert.ok(cables >= 3, `${cables} cables to measure`);
+    assert.deepEqual(hidden, []);
+    await page.context().close();
+  })));
+});

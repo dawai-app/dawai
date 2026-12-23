@@ -89,18 +89,6 @@ export function drawNotes(c: CanvasRenderingContext2D, notes: Note[], a: Area, [
   c.globalAlpha = 1;
 }
 
-/** Lines at each beat, bar and four bars, thinning out as they get close. */
-export function drawGrid(c: CanvasRenderingContext2D, a: Area, [from, to]: [number, number], beatsInBar = 4) {
-  const beat = a.w / (to - from);
-  const step = beat > 40 ? 0.25 : beat > 10 ? 1 : beat * beatsInBar > 10 ? beatsInBar : beatsInBar * 4;
-  c.fillStyle = colours.ink;
-  for (let b = Math.ceil(from / step) * step; b <= to; b += step) {
-    c.globalAlpha = b % (beatsInBar * 4) === 0 ? 0.2 : b % beatsInBar === 0 ? 0.12 : b % 1 === 0 ? 0.06 : 0.03;
-    c.fillRect(Math.round(a.x + (b - from) * beat), a.y, 1, a.h);
-  }
-  c.globalAlpha = 1;
-}
-
 /** The playhead: pale, with a dark edge so it shows on a sounding clip as well. */
 export function drawPlayhead(c: CanvasRenderingContext2D, x: number, y: number, h: number) {
   c.fillStyle = colours.dark;
@@ -121,14 +109,19 @@ export function drawSelected(c: CanvasRenderingContext2D, a: Area) {
 
 /** The keyboard's place in a timeline or a note grid: four corners round one step of one row. */
 export function drawPlace(c: CanvasRenderingContext2D, a: Area) {
-  const arm = Math.min(6, a.w / 3, a.h / 3), [l, t, r, b] = [a.x - 2, a.y - 2, a.x + a.w + 2, a.y + a.h + 2];
+  const arm = Math.max(3, Math.min(6, a.w / 3, a.h / 3)), [l, t, r, b] = [a.x - 2, a.y - 2, a.x + a.w + 2, a.y + a.h + 2];
   c.beginPath();
   for (const [x, y, dx, dy] of [[l, t, 1, 1], [r, t, -1, 1], [r, b, -1, -1], [l, b, 1, -1]] as const) {
     c.moveTo(x + dx * arm, y);
     c.lineTo(x, y);
     c.lineTo(x, y + dy * arm);
   }
+  c.lineCap = "square";
+  c.lineWidth = 5; // a dark edge, so it shows on a sounding clip
+  c.strokeStyle = colours.dark;
+  c.stroke();
   c.lineWidth = 2;
   c.strokeStyle = colours.ink;
   c.stroke();
+  c.lineCap = "butt";
 }

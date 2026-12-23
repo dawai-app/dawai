@@ -1,4 +1,4 @@
-// Song, Clips and Sound in every state: readable, reached by keyboard, and their keys.
+// The keys and the mouse in Song, Clips and Sound. Whether every state of them can be read is in states.test.ts.
 import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import type { Page } from "playwright";
@@ -8,27 +8,7 @@ import { openGallery } from "./open.ts";
 let gallery: Awaited<ReturnType<typeof openGallery>>;
 before(async () => { gallery = await openGallery(); });
 after(() => gallery.close());
-
-async function open(ask: string) {
-  const page = await (await gallery.browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage(), faults: string[] = [];
-  page.setDefaultTimeout(3000);
-  page.on("pageerror", (e) => faults.push(e.message));
-  page.on("console", (m) => m.type() === "error" && faults.push(m.text()));
-  await page.goto(`${gallery.url}?still&${ask}`);
-  await page.locator("main").waitFor();
-  return { page, faults };
-}
-
-// Each page has a context of its own, so the browser gives each its own process and they run side by side.
-const states = ["usual", "clips", "trouble", "full", "empty", "stopped"].flatMap((s) => ["Song", "Clips", "Sound"].map((v) => `view=${v}&state=${s}`));
-test("every view, in every state", { concurrency: 5 }, async (t) => {
-  await Promise.all([...states, "view=Song&open=bass", "view=Song&open=perc", ...["lost", "starting", "opening", "newer"].map((s) => `view=Song&state=${s}`), ...["Sound", "Automation", "Fills"].map((tab) => `view=Clips&tab=${tab}`)].map((ask) => t.test(ask, async () => {
-    const { page, faults } = await open(ask);
-    assert.deepEqual(await problems(page), []);
-    assert.deepEqual(faults, []);
-    await page.context().close();
-  })));
-});
+const open = (ask: string) => gallery.open(ask);
 
 const shows = (page: Page) => page.getByRole("tab", { selected: true }).first().textContent();
 
@@ -111,33 +91,6 @@ test("cables stay on their knobs when the macros or the window scroll", async ()
   assert.ok((await off()) < 1, "after the window scrolls");
 });
 
-test("no cable in Sound goes behind anything, in every state", { concurrency: 3 }, async (t) => {
-  await Promise.all(["usual", "full", "trouble"].map((state) => t.test(state, async () => {
-    const { page } = await open(`view=Sound&state=${state}`);
-    await page.locator(".sound-rows .cable").first().waitFor();
-    const { cables, hidden } = await page.evaluate(async () => {
-      const hidden = new Set<string>(), rows = document.querySelector(".sound-rows")!.parentElement!;
-      let cables = 0;
-      for (let at = 0; ; at += 23) { // however far it's scrolled
-        rows.scrollTo(0, at);
-        await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
-        const things = [...document.querySelectorAll(".sound-rows .source, .sound-rows [data-node], .road, .macros .face")].map((e) => ({ name: e.textContent || e.className, r: e.getBoundingClientRect() }));
-        for (const c of document.querySelectorAll<SVGPathElement>(".sound-rows .cable")) {
-          cables++;
-          for (let d = 0, all = c.getTotalLength(); d < all; d += 2) {
-            const p = c.getPointAtLength(d);
-            for (const { name, r } of things) if (p.x > r.left + 1 && p.x < r.right - 1 && p.y > r.top + 1 && p.y < r.bottom - 1) hidden.add(`scrolled ${at}: behind ${name}`);
-          }
-        }
-        if (rows.scrollTop < at) return { cables, hidden: [...hidden] };
-      }
-    });
-    assert.ok(cables >= 3, `${cables} cables to measure`);
-    assert.deepEqual(hidden, []);
-    await page.context().close();
-  })));
-});
-
 test("a macro shows what it moves, also through another macro, when it's pointed at or reached by keyboard", async () => {
   const { page } = await open("view=Sound");
   // The boxes the bright cables end at, and how many cables are faded.
@@ -172,34 +125,40 @@ test("a macro shows what it moves, also through another macro, when it's pointed
   assert.equal(await become((b) => b === energy), energy);
 });
 
-test("waiting changes: a long one ends in “…”, and none goes under another, whatever the window's width", async () => {
-  for (const [state, width] of [["usual", 1440], ["full", 1440], ["full", 1080], ["trouble", 1080]] as const) {
-    const { page } = await open(`view=Song&state=${state}`);
-    await page.setViewportSize({ width, height: 900 });
-    await page.locator(".landing").first().waitFor();
-    await page.waitForTimeout(100);
-    const { dots, over } = await page.locator(".road").evaluate((road) => {
-      const strip = road.getBoundingClientRect(), all = [...road.querySelectorAll<HTMLElement>(".waiting-label")], over: string[] = [];
-      const name = (e: Element) => e.textContent!, r = (e: Element) => e.getBoundingClientRect();
-      for (const a of all) {
-        if (r(a).right > strip.right) over.push(`${name(a)} past the end`);
-        for (const b of all) if (a !== b && r(a).left <= r(b).left && r(a).right > r(b).left && r(a).top < r(b).bottom && r(b).top < r(a).bottom) over.push(`${name(a)} under ${name(b)}`);
-      }
-      const dots = all.filter((e) => [e, ...e.querySelectorAll<HTMLElement>("*")].some((x) => x.scrollWidth > x.clientWidth && getComputedStyle(x).textOverflow === "ellipsis")).length;
-      return { dots, over };
-    });
-    assert.deepEqual(over, [], `${state} at ${width}`);
-    assert.ok(dots > 0, `${state} at ${width}: one that's cut`);
-    await page.context().close();
-  }
-});
-
 test("turning a macro turns the macro it moves", async () => {
   const { page } = await open("view=Sound");
   const dirt = page.locator(".macros [aria-label=Dirt]"), was = await dirt.getAttribute("aria-valuetext") ?? await dirt.getAttribute("aria-valuenow");
   await page.locator(".macros [aria-label=Energy]").focus();
   await page.keyboard.press("End");
   await page.waitForFunction((w) => { const d = document.querySelector(".macros [aria-label=Dirt]")!; return (d.getAttribute("aria-valuetext") ?? d.getAttribute("aria-valuenow")) !== w; }, was);
+});
+
+test("a name opens a panel about that person, also from “more”, by keyboard", async () => {
+  const { page } = await open("view=Song&state=full");
+  await page.locator(".people").getByRole("button", { name: "You", exact: true }).focus();
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Enter");
+  await page.getByRole("dialog", { name: "Moss" }).getByText("Working now").waitFor();
+  assert.deepEqual(await problems(page), []);
+  await page.keyboard.press("Escape");
+  assert.equal(await page.getByRole("dialog").count(), 0);
+  await page.locator(".people").getByRole("button", { name: "Moss" }).focus(); // the check went elsewhere
+  await page.keyboard.press("End");
+  await page.keyboard.press("Enter");
+  await page.getByRole("dialog", { name: "Also here" }).locator(":focus").waitFor();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  await page.getByRole("dialog", { name: "Juniper" }).getByText("Here, but not doing").waitFor();
+  assert.match((await focused(page)).name, /Juniper/, "the keyboard stays where it was");
+  await page.keyboard.press("Escape");
+  await page.getByRole("dialog", { name: "Also here" }).waitFor();
+});
+
+test("Cmd . stops the agents, also while typing", async () => {
+  const { page } = await open("view=Song");
+  await page.getByRole("textbox", { name: /over/ }).focus();
+  await page.keyboard.press("Meta+.");
+  await page.getByText("Nothing is waiting").waitFor();
 });
 
 test("a very full Clips: arrows never land on a clip that's covered", async () => {
@@ -236,6 +195,21 @@ test("the ruler: a bar, a beat, a section, the ends, and a click", async () => {
   await page.mouse.click(box.x + box.width / 2 + 2, box.y + 10);
   await page.waitForFunction(() => document.querySelector(".position")?.textContent?.startsWith("33."));
   assert.match((await at.textContent())!, /^33\./);
+});
+
+test("the ruler and the position in a song that goes to 7/8 and back", async () => {
+  const { page } = await open("view=Song&state=sevens");
+  const reads = async (key: string, text: string) => { await page.keyboard.press(key); await page.waitForFunction((t) => document.querySelector(".position")?.textContent === t, text); };
+  await page.waitForFunction(() => document.querySelector(".position")?.textContent === "12.2");
+  await page.getByRole("slider", { name: "Place in the song" }).focus();
+  await reads("ArrowLeft", "11.1");
+  await reads("Shift+ArrowLeft", "10.7");
+  await reads("Shift+ArrowRight", "11.1");
+  await reads("PageUp", "17.1");
+  await reads("Shift+ArrowLeft", "16.7");
+  await reads("PageDown", "9.1");
+  await reads("Shift+ArrowLeft", "8.4");
+  await reads("End", "64.1");
 });
 
 const cut = (page: Page, to?: string) => page.evaluate((t) => (window as unknown as { cutSound: (t?: string) => void }).cutSound(t), to);

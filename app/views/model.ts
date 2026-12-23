@@ -1,8 +1,9 @@
 // What the three views need to be drawn, in plain words. They own none of it: whoever connects them to the core turns
 // the song into this, and turns `Act` into the same actions agents send.
 import type { Meter, Note, Person } from "../look/index.ts";
+import type { TimeMap } from "../time/map.ts";
 
-export interface Clip { name: string; beats: number; notes: Note[]; problem?: string; loading?: boolean; note?: string }
+export interface Clip { name: string; beats: number; notes: Note[]; problem?: string; loading?: boolean; note?: string; bar?: { length: number; beat: number } } // `bar`: 4/4 without it
 export interface Placed { clip: Clip; from: number; beats: number } // on the timeline, in beats
 export interface Setting { name: string; value: number; live?: number; text: string; movedBy?: string }
 export interface Node { name: string; settings: Setting[]; state?: string; progress?: number }
@@ -38,7 +39,7 @@ export interface Player { id: string; who: Person; text: string; when: string; r
 export interface Song {
   name: string;
   bars: number;
-  beatsInBar: number;
+  time: TimeMap; // where its bars are, which can differ in length. Asked through bars.ts
   tempo: number;
   metre: string;
   key: string;
