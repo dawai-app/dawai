@@ -1,6 +1,6 @@
 // What the window keeps for a tab while it's away: its zoom, scroll and selection, and where its beats are.
 import { useLayoutEffect, useSyncExternalStore } from "react";
-import { evenBars } from "../look/index.ts";
+import { evenBars } from "../look/grid.ts";
 import { barsIn, page } from "./bars.ts";
 import type { Clip, Song, Track } from "./model.ts";
 import type { TabPart } from "./slot.ts";
