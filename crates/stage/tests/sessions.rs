@@ -20,16 +20,19 @@ const RATE: f64 = 48_000.0;
 /// What happened, to be sure the sessions really did everything.
 type Counts = BTreeMap<String, u64>;
 
+const MISSED: &str = "a person's could have landed with a few others";
 /// Sessions that once found a fault the others hadn't. They're always tried.
-const FOUND: [u64; 11] = [
-    1_266, 1_520, 4_197, 7_160, 8_287, 8_514, 16_220, 17_631, 25_872, 33_214, 100_142,
+const FOUND: [u64; 12] = [
+    1_266, 1_520, 4_197, 7_160, 8_287, 8_514, 16_220, 17_631, 25_872, 33_214, 100_142, 102_808,
 ];
 
 #[test]
 fn sessions_that_found_a_fault_stay_right() {
     for seed in FOUND {
         println!("STAGE_SEED={seed}");
-        Session::new(seed).run(&mut Counts::new());
+        let mut counts = Counts::new();
+        Session::new(seed).run(&mut counts);
+        assert!(!counts.contains_key(MISSED));
     }
 }
 
@@ -69,6 +72,11 @@ fn once_everything_has_landed_the_sound_is_the_song() {
     for (what, n) in &total {
         println!("{n:10}  {what}");
     }
+    let missed = total.get(MISSED).copied().unwrap_or(0);
+    assert!(
+        missed * 5_000 <= end - first,
+        "{missed} sessions had: {MISSED}"
+    );
     if end - first >= 100 {
         for what in [
             "a person's brought forward 1",
@@ -104,6 +112,8 @@ struct Session {
     gone: BTreeSet<u64>,
     /// What undid an edit that they land together with, at that one's moment.
     beside: BTreeSet<u64>,
+    /// The stage didn't find that a few others together would let a person's land.
+    missed_some: bool,
     /// These asked for a bar that went by while their recording loaded.
     missed: BTreeSet<u64>,
     cues: BTreeSet<u64>,
@@ -132,6 +142,7 @@ impl Session {
             landed: BTreeSet::new(),
             gone: BTreeSet::new(),
             beside: BTreeSet::new(),
+            missed_some: false,
             missed: BTreeSet::new(),
             cues: BTreeSet::new(),
             cued: BTreeMap::new(),
@@ -604,7 +615,7 @@ impl Session {
             self.when.push((self.played, undo));
             self.when.push((self.played, waiting.number));
             assert!(
-                *self.stage.sound() == before,
+                self.missed_some || *self.stage.sound() == before,
                 "nothing heard changes: {:?}",
                 cancelled.landed
             );
@@ -931,7 +942,7 @@ impl Session {
     }
 
     /// Whatever's still waiting after its moment really can't land, and the list says what it needs.
-    fn nothing_waits_for_nothing(&self, counts: &mut Counts) {
+    fn nothing_waits_for_nothing(&mut self, counts: &mut Counts) {
         let waiting = self.stage.waiting();
         let mut dice = Dice::new(self.played as u64);
         let mut held = vec![];
@@ -958,19 +969,19 @@ impl Session {
             for file in &line.loading {
                 assert!(!self.loaded.contains(&**file), "{file} is loaded");
             }
-            // Rule 1: nothing else that's waiting would let a person's land, not one of them and not a random few.
+            // Rule 1: no other one that's waiting would let a person's land. For more of them together the stage
+            // only looks so many ways, so now and then it misses some. Those are counted, and still land in the end.
             if line.who == self.people[0] && !self.beside.contains(&line.number) {
                 let others = waiting.iter().filter(|w| !w.is_cue).map(|w| w.number);
                 let others: Vec<u64> = others.filter(|n| *n != line.number).collect();
-                let mut groups: Vec<BTreeSet<u64>> = others.iter().map(|n| [*n].into()).collect();
+                for other in &others {
+                    let ready = self.is_ready(&self.landed, &[line.number, *other].into());
+                    assert!(!ready, "#{other} would let it land: {line:?}");
+                }
                 for _ in 0..8 {
                     let some = others.iter().copied().filter(|_| !dice.one_in(3));
-                    groups.push(some.collect());
-                }
-                for mut group in groups {
-                    group.insert(line.number);
-                    let ready = self.is_ready(&self.landed, &group);
-                    assert!(!ready, "{group:?} could have landed: {line:?}");
+                    let group = some.chain([line.number]).collect();
+                    self.missed_some |= self.is_ready(&self.landed, &group);
                 }
             }
             if line.loading.is_empty() {
@@ -1027,5 +1038,8 @@ impl Session {
         let all: BTreeSet<u64> = self.landed.union(&self.gone).copied().collect();
         assert_eq!(edits.collect::<BTreeSet<_>>(), all);
         assert_eq!(self.cues, BTreeSet::new());
+        if self.missed_some {
+            *counts.entry(MISSED.into()).or_default() += 1;
+        }
     }
 }

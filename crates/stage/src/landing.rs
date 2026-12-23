@@ -662,7 +662,9 @@ impl Landing {
                 let field = field.to_string();
                 let of_node = id.kind() == Kind::Node && field.starts_with("set.");
                 let names_none = [was, now].into_iter().flatten().all(|v| v.id().is_none());
-                names_none && (of_node || ["name", "colour"].contains(&field.as_str()))
+                let of_any = ["name", "colour"].contains(&field.as_str());
+                // Whatever changes a sample waits for its recording, so it can matter there.
+                names_none && (of_node || of_any && id.kind() != Kind::Sample)
             }
             _ => false,
         };
