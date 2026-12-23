@@ -4,7 +4,7 @@ import { useDial } from "../dial.ts";
 import { Drawing, drawNotes, type Note } from "../draw.tsx";
 import { colours, trackPaint, trackVars } from "../tokens.ts";
 import { Mark, type Person } from "../who.tsx";
-import { useMenu, type MenuItem } from "./basic.tsx";
+import { Button, keyName, useMenu, type MenuItem } from "./basic.tsx";
 
 /** Something that will happen, and who asked for it. */
 export interface Waiting { who: Person; text: string } // "Next bar", "Stops next bar"
@@ -93,47 +93,67 @@ export function WaitingLabel({ who, text, track, lasts, onPress }: { who?: Perso
   );
 }
 
-/** A node. With `children` (its knobs) in a patch, without in the Sound view. */
-export function Box({ name, track, selected, state, progress, moved, waiting, pick, onPress, children }: {
+/** A node. With `children` (its knobs) in a patch, without in the Sound view. In a patch, `Board` draws them. */
+export interface BoxProps {
   name: string;
+  hint?: string; // on hover
   track?: number;
   selected?: boolean;
   state?: string; // in words: "Off", "Failed, switched off", "Sample missing"
   progress?: number; // loading, 0 to 1
   moved?: boolean; // a macro moves something in it
-  waiting?: Waiting;
+  waiting?: Waiting; // someone's change to it
+  coming?: Waiting; // someone will add it
+  going?: Waiting; // someone will remove it: "Goes at bar 25"
   pick?: "can" | "cannot";
+  menu?: MenuItem[]; // on Cmd+Enter or a right-click
+  more?: number; // settings that aren't shown here. Pressing "4 more" opens it
   onPress?: () => void;
+  onOpen?: () => void; // double-click, Enter or "4 more"
   children?: ReactNode;
-}) {
-  const failed = state && /fail|missing/i.test(state);
-  const loading = progress !== undefined;
-  return (
-    <div className={"node" + (selected ? " selected" : "") + (state ? " idle" : "") + (failed ? " failed" : "")} data-pick={pick}
+}
+
+export function Box({ name, hint, track, selected, state, progress, moved, waiting, coming, going, pick, menu: items, more, onPress, onOpen, children }: BoxProps) {
+  const { props: opens, menu } = useMenu(name, items);
+  const failed = state && /fail|missing/i.test(state), loading = progress !== undefined, wait = coming ?? going ?? waiting;
+  return (<>
+    <div className={"node" + (selected ? " selected" : "") + (state ? " idle" : "") + (failed ? " failed" : "") + (coming ? " coming" : "") + (going ? " going" : "")} data-pick={pick}
       style={track === undefined ? undefined : trackVars(track)}>
-      <button type="button" data-item aria-pressed={selected} disabled={pick === "cannot"} onClick={onPress}
-        aria-label={[name, state, loading && "loading", moved && "moved by a macro", waiting && `${waiting.who.name}: ${waiting.text}`].filter(Boolean).join(", ")}>
+      <button type="button" data-item aria-pressed={selected} disabled={pick === "cannot"} title={hint} onClick={onPress} onDoubleClick={onOpen}
+        onKeyDown={onOpen && ((e) => { if (keyName(e) === "↩") { e.preventDefault(); onOpen(); } })} {...opens}
+        aria-label={[name, state, loading && "loading", moved && "moved by a macro", wait && `${wait.who.name}: ${wait.text}`].filter(Boolean).join(", ")}>
         {moved && <i className="moved" />}
         <b>{name}</b>
         {state && <span className="state">{state}</span>}
         {loading && <span className="state">Loading {Math.round(progress * 100)} %</span>}
-        {waiting && <span className="wait"><Mark who={waiting.who} />{waiting.text}</span>}
+        {wait && <span className={"wait" + (coming || going ? " plain" : "")}><Mark who={wait.who} />{wait.text}</span>}
       </button>
       {children && <div className="knobs">{children}</div>}
+      {!!more && <Button small kind="quiet" label={`${more} more settings of ${name}`} onPress={onOpen}>{more} more</Button>}
     </div>
-  );
+    {menu}
+  </>);
 }
 
 export interface Point { x: number; y: number }
 
 /** A cable's path. Sound goes sideways. Controls (`down`) leave and arrive upright, or leave sideways when they go far. */
 export function cablePath(a: Point, b: Point, down = false) {
+  const [c, d] = pulls(a, b, down);
+  return `M${a.x} ${a.y}C${c.x} ${c.y} ${d.x} ${d.y} ${b.x} ${b.y}`;
+}
+/** Halfway along it. */
+export function cableMiddle(a: Point, b: Point, down = false): Point {
+  const [c, d] = pulls(a, b, down), half = (k: "x" | "y") => (a[k] + 3 * c[k] + 3 * d[k] + b[k]) / 8;
+  return { x: half("x"), y: half("y") };
+}
+function pulls(a: Point, b: Point, down: boolean): [Point, Point] {
   const pull = Math.max(20, Math.abs(down ? b.y - a.y : b.x - a.x) * 0.5);
-  if (!down) return `M${a.x} ${a.y}C${a.x + pull} ${a.y} ${b.x - pull} ${b.y} ${b.x} ${b.y}`;
+  if (!down) return [{ x: a.x + pull, y: a.y }, { x: b.x - pull, y: b.y }];
   const way = b.y > a.y ? pull : -pull;
   // From far to the left it leaves sideways. To something higher up it comes from below, behind the box.
-  if (b.x - a.x > 200) return `M${a.x} ${a.y}C${a.x + (b.x - a.x) * 0.6} ${a.y} ${b.x} ${b.y + (b.y > a.y ? -60 : 60)} ${b.x} ${b.y}`;
-  return `M${a.x} ${a.y}C${a.x} ${a.y + way} ${b.x} ${b.y - way} ${b.x} ${b.y}`;
+  if (b.x - a.x > 200) return [{ x: a.x + (b.x - a.x) * 0.6, y: a.y }, { x: b.x, y: b.y + (b.y > a.y ? -60 : 60) }];
+  return [{ x: a.x, y: a.y + way }, { x: b.x, y: b.y - way }];
 }
 
 /** Straight lines through these points, with round corners. For when a curve would go behind something. */

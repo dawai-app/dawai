@@ -95,7 +95,8 @@ async function pressable(page: Page) {
 }
 
 /** Goes through the page with Tab, from the top: everything that can be pressed is reached, and shows it. In a group
- *  with arrow keys (`useArrows`), one of its items has to be: the arrows do the rest. */
+ *  with arrow keys (`useArrows`), one of its items has to be: the arrows do the rest. `data-place` is around an item and
+ *  its own controls, which Tab reaches once the arrows have got there. */
 async function reachable(page: Page) {
   const total = await page.evaluate((PRESSABLE) => {
     const top = document.createElement("span");
@@ -135,7 +136,7 @@ async function reachable(page: Page) {
   const missed = await page.evaluate(() => {
     const groups = new Set<Element>(), said: string[] = [];
     for (const e of document.querySelectorAll<HTMLElement>("[data-tried=no]")) {
-      const item = e.closest("[data-item]"), group = item?.closest<HTMLElement>("[data-arrows]");
+      const item = e.closest("[data-item], [data-place]"), group = item?.closest<HTMLElement>("[data-arrows]");
       if (!group || (e !== item && group.dataset.arrows !== "list")) said.push(`Tab never reaches: ${e.outerHTML.slice(0, 140)}`);
       else if (!group.querySelector("[data-item][data-tried=yes]") && !groups.has(group)) {
         groups.add(group);

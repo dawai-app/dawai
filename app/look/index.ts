@@ -13,6 +13,7 @@ if (!document.getElementById("look")) {
 export * from "./clock.ts";
 export * from "./controls/arrows.ts";
 export * from "./controls/basic.tsx";
+export * from "./controls/board.tsx";
 export * from "./controls/dials.tsx";
 export * from "./controls/lists.tsx";
 export * from "./controls/music.tsx";
@@ -21,5 +22,6 @@ export * from "./dial.ts";
 export * from "./draw.tsx";
 export * from "./grid.ts";
 export * from "./keys.ts";
+export * from "./places.ts";
 export * from "./tokens.ts";
 export * from "./who.tsx";

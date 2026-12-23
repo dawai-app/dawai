@@ -1,0 +1,308 @@
+// A patch: boxes, frames that hold boxes, and the cables between them. It keeps only what's about looking: the zoom, and
+// a drag until it's let go. Places are in pixels at 100 %. Everything else belongs to whoever shows it.
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from "react";
+import { FRAME, layOut, type Place, type Size } from "../places.ts";
+import { Button, keyName } from "./basic.tsx";
+import { Grips, type BoardCable } from "./grips.tsx";
+import { Refusal } from "./lists.tsx";
+import { Box, Cable, cableMiddle, cablePath, type BoxProps, type Point } from "./music.tsx";
+
+export interface BoardBox extends Omit<BoxProps, "selected" | "onPress" | "onOpen"> {
+  id: string;
+  x?: number; // with none, it's laid out by itself
+  y?: number;
+  in?: string; // the frame it's in
+  frame?: string; // it holds boxes. This is what it says while it's empty
+  refuses?: (frame: string | undefined) => string | undefined; // why it can't go in there, or out of where it is
+}
+export interface Move { id: string; x: number; y: number; in?: string }
+type Area = Place & Size;
+
+const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5], EDGE = 20, SMALL = 28, LINE = 16; // a box with only its name; how far down its sound goes in
+const limit = (v: number, low: number, high: number) => Math.max(low, Math.min(high, v));
+const overlaps = (a: Area, b: Area) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
+const holds = (r: Area, p: Point) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
+const between = (a: Point, b: Point): Area => ({ x: Math.min(a.x, b.x), y: Math.min(a.y, b.y), w: Math.abs(a.x - b.x), h: Math.abs(a.y - b.y) });
+
+/** Without `onMove`, boxes stay where they are. */
+export function Board({ label, boxes, cables, selected, cable, tools, onSelect, onCable, onOpen, onMove }: {
+  label: string; // "Bass’s sound"
+  boxes: BoardBox[];
+  cables: BoardCable[];
+  selected: string[];
+  cable?: string; // the one that's selected
+  tools?: ReactNode; // left of the zoom, such as "Add" and "Tidy"
+  onSelect: (ids: string[]) => void;
+  onCable?: (id: string | undefined, at?: HTMLElement) => void; // `at`: put a panel under this
+  onOpen?: (id: string) => void;
+  onMove?: (moves: Move[]) => void; // once, when it's let go: one step to undo
+}) {
+  const view = useRef<HTMLDivElement>(null), inner = useRef<HTMLDivElement>(null);
+  const [zoom, setZoom] = useState(1), [sizes, setSizes] = useState(new Map<string, Size>()), [, again] = useState(0);
+  const [drag, setDrag] = useState<{ ids: string[]; dx: number; dy: number; over?: string }>(), [band, setBand] = useState<Area>();
+  const [refused, refuse] = useState<{ id: string; text: string }>(), [hover, point] = useState<string>();
+  const scale = Math.max(1, zoom), shrink = Math.min(1, zoom), small = shrink < 1; // under 100 %, boxes come closer but letters don't shrink
+  const byId = new Map(boxes.map((b) => [b.id, b]));
+
+  /* ---- Where everything is ---- */
+
+  useLayoutEffect(() => {
+    if (small) return; // it's their size at 100 % that counts
+    const measure = () => setSizes((was) => {
+      const next = new Map([...inner.current!.querySelectorAll<HTMLElement>("[data-place]:not([data-frame])")].map((e) => [e.dataset.place!, { w: e.offsetWidth, h: e.offsetHeight }]));
+      return next.size === was.size && [...next].every(([id, s]) => was.get(id)?.w === s.w && was.get(id)?.h === s.h) ? was : next;
+    });
+    measure();
+    const watch = new ResizeObserver(measure);
+    inner.current!.querySelectorAll("[data-place]").forEach((e) => watch.observe(e));
+    return () => watch.disconnect();
+  }, [boxes, small]);
+  useLayoutEffect(() => again((n) => n + 1), [sizes, small]); // the knobs are there now, for cables to end at
+
+  const full = (id: string): Size => sizes.get(id) ?? { w: 110, h: 32 };
+  const laid = useMemo(() => (boxes.some((b) => b.x === undefined) ? layOut(boxes, cables, full) : undefined), [boxes, cables, sizes]);
+  const place = (b: BoardBox): Place => (b.x === undefined || b.y === undefined ? laid!.get(b.id)! : { x: b.x, y: b.y });
+
+  // On the screen, before anything that's being dragged has moved. So a frame doesn't grow after what leaves it.
+  const rest = new Map<string, Area>();
+  for (const b of boxes) {
+    const at = place(b), s = full(b.id);
+    if (b.frame === undefined) rest.set(b.id, { x: at.x * shrink, y: at.y * shrink, ...(small ? { w: Math.max(44, s.w * shrink), h: SMALL } : s) });
+  }
+  for (const b of boxes) {
+    if (b.frame === undefined) continue;
+    const mine = boxes.filter((o) => o.in === b.id && rest.has(o.id)).map((o) => rest.get(o.id)!), at = place(b);
+    const x = Math.min(...mine.map((r) => r.x)) - FRAME.side, y = Math.min(...mine.map((r) => r.y)) - FRAME.head;
+    rest.set(b.id, mine.length ? { x, y, w: Math.max(...mine.map((r) => r.x + r.w)) + FRAME.side - x, h: Math.max(...mine.map((r) => r.y + r.h)) + FRAME.side - y } : { x: at.x * shrink, y: at.y * shrink, ...FRAME.empty });
+  }
+  const all = [...rest.values()], left = Math.min(0, ...all.map((r) => r.x)), top = Math.min(0, ...all.map((r) => r.y));
+  const wide = Math.max(0, ...all.map((r) => r.x + r.w)) - left + EDGE * 2, high = Math.max(0, ...all.map((r) => r.y + r.h)) - top + EDGE * 2;
+  const moving = new Set(drag && (drag.dx || drag.dy) ? drag.ids : []);
+  const rect = (id: string): Area => { const r = rest.get(id)!, on = moving.has(id); return { ...r, x: r.x - left + EDGE + (on ? drag!.dx * shrink : 0), y: r.y - top + EDGE + (on ? drag!.dy * shrink : 0) }; };
+
+  /** Where sound leaves a frame: level with the box inside that it comes from. */
+  const leaves = (frame: string) => { const c = cables.find((k) => k.to === frame && byId.get(k.from)?.in === frame); return c ? rect(c.from).y + LINE : rect(frame).y + LINE; };
+  const knobAt = (id: string, setting: string | undefined) => {
+    const knob = small || !setting ? null : inner.current?.querySelector<HTMLElement>(`[data-place="${CSS.escape(id)}"] [role=slider][aria-label="${CSS.escape(setting)}"]`);
+    if (!knob) return rect(id).w * 0.4;
+    let x = knob.offsetWidth / 2;
+    for (let e: HTMLElement | null = knob; e && e.dataset.place === undefined; e = e.offsetParent as HTMLElement | null) x += e.offsetLeft;
+    return x;
+  };
+  const ends = (c: BoardCable): [Point, Point] | undefined => {
+    const from = byId.get(c.from), to = byId.get(c.to);
+    if (!from || !to) return;
+    const a = rect(c.from), b = rect(c.to);
+    if (c.kind === "sound") return [{ x: a.x + a.w, y: from.frame !== undefined ? leaves(c.from) : a.y + LINE }, from.in === c.to ? { x: b.x + b.w, y: leaves(c.to) } : { x: b.x, y: b.y + LINE }];
+    const up = a.y > b.y + b.h / 2;
+    return [{ x: a.x + a.w / 2, y: up ? a.y : a.y + a.h }, { x: b.x + knobAt(c.to, c.setting), y: up ? b.y + b.h : b.y }];
+  };
+
+  /* ---- Moving and selecting with the mouse ---- */
+
+  const spot = (e: { clientX: number; clientY: number }): Point => { const r = inner.current!.getBoundingClientRect(); return { x: (e.clientX - r.left) / scale, y: (e.clientY - r.top) / scale }; };
+  const withInside = (ids: string[]) => [...new Set(ids.flatMap((id) => [id, ...boxes.filter((b) => b.in === id).map((b) => b.id)]))].filter((id) => byId.has(id));
+  const drop = (d: NonNullable<typeof drag>, into: boolean) => {
+    setDrag(undefined);
+    if (!d.dx && !d.dy) return;
+    const moves: Move[] = [];
+    for (const id of d.ids) {
+      const b = byId.get(id);
+      if (!b) continue; // someone removed it meanwhile
+      const stays = !into || b.frame !== undefined || (b.in !== undefined && d.ids.includes(b.in)), to = stays ? b.in : d.over, why = to === b.in ? undefined : b.refuses?.(to);
+      if (why) return refuse({ id, text: why }); // all of them go back
+      const p = place(b);
+      moves.push({ id, x: Math.round(p.x + d.dx), y: Math.round(p.y + d.dy), in: to });
+    }
+    refuse(undefined);
+    onMove?.(moves);
+  };
+  const latest = useRef({ drag, drop, boxes, rect });
+  latest.current = { drag, drop, boxes, rect };
+
+  const leave = useRef<() => void>(undefined), dragged = useRef(false), shift = useRef(false), used = useRef<string>(undefined);
+  function press(e: PointerEvent<HTMLElement>) {
+    const target = e.target as HTMLElement, id = target.closest(".node > [data-item]")?.closest<HTMLElement>("[data-place]")?.dataset.place;
+    if (e.button !== 0 || (!id && target.closest("button, input, [role=slider], .node, .refusal, .popover, [data-cable]"))) return;
+    if (id && !e.shiftKey && !selected.includes(id)) onSelect([id]);
+    const from = spot(e), ids = id ? withInside(selected.includes(id) ? selected : [id]) : [], pointer = e.pointerId;
+    const move = (m: globalThis.PointerEvent) => {
+      const at = spot(m);
+      if (m.pointerId !== pointer || (id && !onMove) || (!dragged.current && Math.hypot(at.x - from.x, at.y - from.y) * scale < 4)) return;
+      dragged.current = true;
+      if (!id) return setBand(between(from, at));
+      const over = latest.current.boxes.find((b) => b.frame !== undefined && !ids.includes(b.id) && holds(latest.current.rect(b.id), at));
+      setDrag({ ids, dx: (at.x - from.x) / shrink, dy: (at.y - from.y) / shrink, over: over?.id });
+    };
+    const end = () => {
+      removeEventListener("pointermove", move);
+      removeEventListener("pointerup", up);
+      removeEventListener("pointercancel", end);
+      leave.current = undefined;
+      setDrag(undefined);
+      setBand(undefined);
+      setTimeout(() => (dragged.current = false)); // after the click that letting go makes, which isn't a press
+    };
+    const up = (u: globalThis.PointerEvent) => {
+      if (u.pointerId !== pointer) return;
+      const { drag: d, boxes: now, rect: at } = latest.current;
+      end();
+      if (id) return d && latest.current.drop(d, true);
+      const caught = dragged.current ? now.filter((b) => b.frame === undefined && overlaps(at(b.id), between(from, spot(u)))).map((b) => b.id) : [];
+      onSelect(u.shiftKey ? [...new Set([...selected, ...caught])] : caught);
+      onCable?.(undefined);
+    };
+    addEventListener("pointermove", move);
+    addEventListener("pointerup", up);
+    addEventListener("pointercancel", end);
+    leave.current = end;
+  }
+  useEffect(() => () => leave.current?.(), []);
+  useEffect(() => { // someone removed what's being dragged
+    if (drag && !drag.ids.some((id) => byId.has(id))) leave.current ? leave.current() : setDrag(undefined);
+  }, [boxes]);
+  const pressed = (id: string) => {
+    if (dragged.current) return;
+    onSelect(!shift.current ? [id] : selected.includes(id) ? selected.filter((o) => o !== id) : [...selected, id]);
+  };
+
+  /* ---- Keys ---- */
+
+  const buttonOf = (id: string) => inner.current?.querySelector<HTMLElement>(`[data-place="${CSS.escape(id)}"] .node > [data-item]`);
+  /** The next box that way: along a cable if there's one, else the nearest. */
+  const next = (id: string, key: string): string | undefined => {
+    const b = byId.get(id)!, home = rect(id), isFrame = (o?: string) => o !== undefined && byId.get(o)?.frame !== undefined;
+    const last = (frame: string) => cables.find((c) => c.kind === "sound" && c.to === frame && byId.get(c.from)?.in === frame)?.from;
+    const along = {
+      ArrowRight: () => { const to = cables.find((c) => c.kind === "sound" && c.from === id)?.to; return to && to === b.in ? cables.find((c) => c.kind === "sound" && c.from === to)?.to : to; },
+      ArrowLeft: () => { const from = cables.find((c) => c.kind === "sound" && c.to === id && byId.get(c.from)?.in !== id)?.from; return isFrame(from) ? last(from!) ?? from : from; },
+      ArrowDown: () => (isFrame(id) ? boxes.filter((o) => o.in === id).sort((p, q) => rect(p.id).y - rect(q.id).y || rect(p.id).x - rect(q.id).x)[0]?.id : cables.find((c) => c.kind !== "sound" && c.to === id && rect(c.from).y > home.y)?.from),
+      ArrowUp: () => cables.find((c) => c.kind !== "sound" && c.from === id && rect(c.to).y < home.y)?.to,
+    }[key]?.();
+    if (along && byId.has(along)) return along;
+    const across = key === "ArrowLeft" || key === "ArrowRight", way = key === "ArrowRight" || key === "ArrowDown" ? 1 : -1;
+    return boxes.filter((o) => o.id !== id && o.in !== id).map((o) => { const r = rect(o.id), x = r.x - home.x, y = r.y - home.y; return { id: o.id, on: (across ? x : y) * way, off: Math.abs(across ? y : x) }; })
+      .filter((o) => o.on > 4 && o.off < o.on * 2 + 40).sort((p, q) => p.on + p.off * 2 - q.on - q.off * 2)[0]?.id;
+  };
+
+  const nudged = useRef(false);
+  function keyDown(e: KeyboardEvent<HTMLElement>) {
+    const target = e.target as HTMLElement, id = target.matches(".node > [data-item]") ? target.closest<HTMLElement>("[data-place]")?.dataset.place : undefined;
+    const plain = !e.metaKey && !e.ctrlKey && !e.altKey, arrow = e.key.startsWith("Arrow");
+    if (e.key === "Escape" && (leave.current || nudged.current)) {
+      nudged.current = false;
+      leave.current ? leave.current() : setDrag(undefined);
+    } else if (target.closest("input, textarea, select, .popover")) return;
+    else if (plain && ["+", "=", "-", "−"].includes(e.key)) step(e.key === "+" || e.key === "=" ? 1 : -1);
+    else if (plain && e.key.toLowerCase() === "f") fit();
+    else if (keyName(e) === "⌘A") onSelect(boxes.filter((b) => b.in === undefined).map((b) => b.id));
+    else if (id && arrow && e.altKey && onMove) {
+      nudged.current = true;
+      const [x, y] = { ArrowLeft: [-10, 0], ArrowRight: [10, 0], ArrowUp: [0, -10], ArrowDown: [0, 10] }[e.key] as [number, number];
+      setDrag((was) => ({ ids: withInside(selected.includes(id) ? selected : [id]), dx: (was?.dx ?? 0) + x, dy: (was?.dy ?? 0) + y }));
+    } else if (id && arrow && plain) {
+      const to = next(id, e.key);
+      if (!to) return;
+      onSelect(e.shiftKey ? [...new Set([...selected, to])] : [to]);
+      buttonOf(to)?.focus();
+    } else return;
+    e.preventDefault();
+  }
+  function settle() { // however long the arrows were held, it's one move. They never take a box into a frame or out: its menu does
+    if (!nudged.current) return;
+    nudged.current = false;
+    if (drag) drop(drag, false);
+  }
+
+  // One stop for Tab among the boxes, then that box's own controls.
+  useEffect(() => {
+    const now = [used.current, selected[0], boxes[0]?.id].find((id) => id && byId.has(id));
+    inner.current!.querySelectorAll<HTMLElement>("[data-place]").forEach((p) => p.querySelectorAll<HTMLElement>("button, [role=slider], select, input").forEach((e) => (e.tabIndex = p.dataset.place === now ? 0 : -1)));
+  });
+
+  /* ---- Looking around ---- */
+
+  const keep = useRef<{ x: number; y: number; at: Point }>(undefined); // what stays under the pointer while zooming
+  const zoomTo = (to: number, at?: Point) => {
+    const v = view.current!, x = at?.x ?? v.clientWidth / 2, y = at?.y ?? v.clientHeight / 2;
+    keep.current = { x, y, at: { x: (v.scrollLeft + x) / zoom, y: (v.scrollTop + y) / zoom } };
+    setZoom(limit(to, 0.5, 1.5));
+  };
+  const step = (way: number) => zoomTo((way > 0 ? ZOOMS.find((z) => z > zoom + 0.01) : ZOOMS.findLast((z) => z < zoom - 0.01)) ?? zoom);
+  const fit = () => {
+    const v = view.current!, at100 = (long: number) => (long - EDGE * 2) / shrink + EDGE * 2;
+    keep.current = { x: 0, y: 0, at: { x: 0, y: 0 } };
+    setZoom(limit(Math.floor(Math.min(v.clientWidth / at100(wide), v.clientHeight / at100(high)) * 100) / 100, 0.5, 1));
+  };
+  useLayoutEffect(() => {
+    const k = keep.current;
+    if (k) view.current!.scrollTo(k.at.x * zoom - k.x, k.at.y * zoom - k.y);
+    keep.current = undefined;
+  }, [zoom]);
+  const pinch = useRef((_: WheelEvent) => {});
+  pinch.current = (e) => {
+    if (!e.metaKey && !e.ctrlKey) return; // a pinch says ctrl
+    e.preventDefault(); // or the whole window zooms
+    e.stopPropagation();
+    const r = view.current!.getBoundingClientRect();
+    zoomTo(zoom * Math.exp(limit(e.deltaY, -40, 40) * -0.01), { x: e.clientX - r.left, y: e.clientY - r.top });
+  };
+  useEffect(() => {
+    const v = view.current!, wheel = (e: WheelEvent) => pinch.current(e);
+    v.addEventListener("wheel", wheel, { passive: false });
+    return () => v.removeEventListener("wheel", wheel);
+  }, []);
+  // It opens at the selected box, not shrunk to fit.
+  const opened = useRef(false);
+  useLayoutEffect(() => {
+    if (opened.current || !sizes.size) return;
+    opened.current = true;
+    const v = view.current!, r = selected[0] && byId.has(selected[0]) ? rect(selected[0]) : undefined;
+    if (r) v.scrollTo(r.x + r.w > v.clientWidth ? r.x + r.w / 2 - v.clientWidth / 2 : 0, r.y + r.h > v.clientHeight ? r.y + r.h / 2 - v.clientHeight / 2 : 0);
+  }, [sizes]);
+
+  /* ---- Drawing ---- */
+
+  const draw = ({ id, x: _x, y: _y, in: _in, refuses: _r, frame, children, more, ...box }: BoardBox) => {
+    const r = rect(id), on = selected.includes(id), lifted = moving.has(id) ? " moving" : "";
+    const part = <Box {...box} selected={on} hint={box.hint ?? (small ? [box.name, box.state].filter(Boolean).join(", ") : undefined)} more={small ? undefined : more} onPress={() => pressed(id)} onOpen={onOpen && (() => onOpen(id))}>{small ? undefined : children}</Box>;
+    if (frame === undefined) return <div key={id} data-place={id} className={"at" + lifted} style={{ left: r.x, top: r.y, width: small ? r.w : undefined }}>{part}</div>;
+    const takes = moving.size > 0 && drag!.over === id && !drag!.ids.every((d) => byId.get(d)?.in === id);
+    return (
+      <div key={id} data-place={id} data-frame className={"at frame-box" + lifted + (on ? " selected" : "") + (takes ? " takes" : "") + (box.coming || box.going ? " waits" : "")} style={{ left: r.x, top: r.y, width: r.w, height: r.h }}>
+        {part}
+        {!boxes.some((o) => o.in === id) && <p className="dim">{frame}</p>}
+      </div>
+    );
+  };
+  const middle = (c: BoardCable) => { const e = ends(c); return e && cableMiddle(e[0], e[1], c.kind !== "sound"); };
+  const beside = refused && byId.has(refused.id) ? rect(refused.id) : undefined;
+  return (
+    <section className={"board" + (small ? " small" : "")} aria-label={label} onKeyDown={keyDown} onKeyUp={(e) => (e.key.startsWith("Arrow") || e.key === "Alt") && settle()} onBlur={settle}>
+      <div className="tools">
+        {tools}
+        <span className="gap" />
+        <Button small label="Fit everything in the window" onPress={fit}>Fit</Button>
+        <Button small label="Zoom out" disabled={zoom <= 0.5} onPress={() => step(-1)}>−</Button>
+        <span className="zoom">{Math.round(zoom * 100)} %</span>
+        <Button small label="Zoom in" disabled={zoom >= 1.5} onPress={() => step(1)}>+</Button>
+      </div>
+      <div className="window" ref={view}>
+        <div className="ground" style={{ width: wide * scale, height: high * scale }}>
+          <div className="things" ref={inner} style={{ width: wide, height: high, scale: String(scale) } as CSSProperties} onPointerDownCapture={(e) => { shift.current = e.shiftKey; }} onPointerDown={press}
+            onPointerOver={(e) => point((e.target as Element).closest<SVGElement>("[data-cable], [data-grip]")?.dataset.cable)} onPointerLeave={() => point(undefined)}
+            onFocus={(e) => { const id = e.target.closest<HTMLElement>("[data-place]")?.dataset.place; if (id && id !== used.current) { used.current = id; again((n) => n + 1); } }}>
+            <div role="group" aria-label={label} data-arrows="list">{[...boxes].sort((a, b) => Number(b.frame !== undefined) - Number(a.frame !== undefined)).map(draw)}</div>
+            <svg className="cables" aria-hidden>
+              {cables.map((c) => { const e = ends(c); return e && <Cable key={c.id} kind={c.kind} track={c.track} from={e[0]} to={e[1]} state={c.id === cable || c.id === hover ? "high" : c.state} />; })}
+              {onCable && cables.map((c) => { const e = ends(c); return e && <path key={c.id} className="near" data-cable={c.id} d={cablePath(e[0], e[1], c.kind !== "sound")} />; })}
+            </svg>
+            {onCable && <Grips cables={cables} chosen={cable} middle={middle} onHover={point} onCable={onCable} />}
+            {band && <i className="band" style={{ left: band.x, top: band.y, width: band.w, height: band.h }} />}
+            {beside && <div className="beside" style={{ left: beside.x, top: beside.y + beside.h + 6 }}><Refusal text={refused!.text} onClose={() => { buttonOf(refused!.id)?.focus(); refuse(undefined); }} /></div>}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+}

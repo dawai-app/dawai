@@ -56,6 +56,11 @@
 .node.failed { box-shadow: inset 0 0 0 1.5px var(--alarm); }
 .node.failed .state { color: var(--alarm); }
 .node .wait { display: flex; align-items: center; gap: 5px; padding: 1px 6px; margin: 3px 0 2px -4px; outline: 1.5px dashed var(--ink); outline-offset: -1px; border-radius: 2px; font-size: var(--text-small); white-space: nowrap; }
+.node .wait.plain { padding: 0; margin: 2px 0 0; outline: none; }
+.node.coming { background: var(--ground); outline: 1.5px dashed var(--ink); outline-offset: -1.5px; }
+.node.going { outline: 1.5px dashed var(--ink); outline-offset: -1.5px; }
+.node .knobs { max-width: 210px; flex-wrap: wrap; }
+.node > .button { justify-self: start; margin: -4px 0 6px 6px; }
 .node .wait .mark { width: 10px; height: 10px; }
 .node .knobs { display: flex; gap: 2px; padding: 2px 6px 8px; }
 .node .knob .face .track { stroke: var(--ground); }

@@ -62,7 +62,7 @@ export function Choices<T extends string>({ label, options, value, keys, tabs, o
 /** One of many. It's the Mac's own menu, so it works as every other one does. */
 export function Menu<T extends string>({ label, options, value, small, disabled, onChoose }: {
   label: string;
-  options: readonly T[];
+  options: readonly (T | { name: T; not: string })[]; // `not`: why it can't be chosen, such as "would make a loop"
   value: T;
   small?: boolean; // in a heading. It gives way: a long choice ends in "…"
   disabled?: boolean;
@@ -71,7 +71,7 @@ export function Menu<T extends string>({ label, options, value, small, disabled,
   return (
     <span className={"menu" + (small ? " small" : "")}>
       <select aria-label={label} value={value} disabled={disabled} onChange={(e) => onChoose(e.target.value as T)}>
-        {options.map((o) => <option key={o}>{o}</option>)}
+        {options.map((o) => (typeof o === "string" ? <option key={o}>{o}</option> : <option key={o.name} value={o.name} disabled>{`${o.name} (${o.not})`}</option>))}
       </select>
     </span>
   );
@@ -218,7 +218,14 @@ export function ActionsAt({ at, label, items, onClose }: { at: { x: number; y: n
   );
 }
 
-/** Right-click or Cmd+Enter opens these. Spread `props` on the thing, and put `menu` beside it. */
+/** What was pressed, as a menu writes it: "⌘R", "⌥↩", "⌫". */
+export function keyName(e: { key: string; code: string; metaKey: boolean; ctrlKey: boolean; altKey: boolean; shiftKey: boolean }) {
+  const key = { Enter: "↩", Backspace: "⌫", Delete: "⌫", ArrowUp: "↑", ArrowDown: "↓", ArrowLeft: "←", ArrowRight: "→" }[e.key] ?? (e.altKey ? e.code.replace(/^(Key|Digit)/, "") : e.key.toUpperCase());
+  return (e.altKey ? "⌥" : "") + (e.shiftKey ? "⇧" : "") + (e.metaKey || e.ctrlKey ? "⌘" : "") + key;
+}
+
+/** Right-click or Cmd+Enter opens these. Spread `props` on the thing, and put `menu` beside it. While the thing has the
+ *  keyboard, the keys its menu shows work without opening it. */
 export function useMenu(label: string, items: MenuItem[] | undefined) {
   const [at, open] = useState<{ x: number; y: number }>();
   const props = items && {
@@ -227,9 +234,11 @@ export function useMenu(label: string, items: MenuItem[] | undefined) {
       open({ x: e.clientX, y: e.clientY });
     },
     onKeyDownCapture: (e: KeyboardEvent<HTMLElement>) => {
-      if (e.key !== "Enter" || !(e.metaKey || e.ctrlKey)) return;
+      const does = items.find((m) => m.keys === keyName(e) && !m.disabled), opens = keyName(e) === "⌘↩";
+      if (!does && !opens) return;
       e.preventDefault();
       e.stopPropagation();
+      if (does) return void (e.repeat || does.onPress());
       const r = e.currentTarget.getBoundingClientRect();
       open({ x: r.left + r.width / 2, y: r.top + r.height / 2 });
     },
