@@ -1,0 +1,16 @@
+ROOT='/work/sound-rows'; FILE='crates/kit/src/sound/waves.rs'; TEST=['-p','kit','--test','waves']
+F=[('nothing planted',[]),
+('a push is kept in the turn',[('        self.turn = (self.turn + step).fract();\n        let goes_on','        self.turn = (self.turn + step + (ahead - self.ahead)).fract();\n        let goes_on')]),
+('a push is a leap at the first sample',[('(ahead - self.ahead) * goes_on','(ahead - self.ahead)')]),
+('a push doesn\'t spread the edges',[('let went = step + (ahead - self.ahead) * goes_on;','let went = step + (ahead - self.ahead) * goes_on * 0.0;')]),
+('too high a pitch is heard',[('fits: ((0.5 - step) * 32.0).min(1.0),','fits: Wide::ONE,')]),
+('begin starts every voice',[('self.turn = which.pick(turn.wide().fract(), self.turn);','self.turn = turn.wide().fract();')]),
+('a triangle\'s corners stay sharp',[('- round * step * 8.0','- round * step * 0.0')]),
+('a triangle\'s lower corner stays sharp',[('bend(from_top * samples) - bend((0.5 - from_top) * samples)','bend(from_top * samples)')]),
+('a triangle starts at its top',[('(place.turn + 0.25).fract() - 0.5','(place.turn + 0.5).fract() - 0.5')]),
+('a square is low first',[('(down - up) * place.fits','(up - down) * place.fits')]),
+('a moving width doesn\'t spread its edge',[('one_sample(place.went - wider)','one_sample(place.went)')]),
+('a moving width spreads the wrong way',[('one_sample(place.went - wider)','one_sample(place.went + wider)')]),
+('a width outside 0 to 1 isn\'t held',[('width.wide().max(0.0).min(1.0)','width.wide()')]),
+('a sine is a hundredth of a turn late',[('place.turn.sin_turn() * place.fits','(place.turn - 0.01).sin_turn() * place.fits')]),
+]
