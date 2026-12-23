@@ -183,7 +183,7 @@ export function Shape({ label, track, line, left, points, marks = [], level = 0,
   return (
     <div className="shape" style={trackVars(track)}>
       <div className="picture" ref={spots}>
-        <Drawing label={`${label}: ${order.map((p) => `${p.name} ${p.text}`).join(", ")}`} draw={(c, w, h) => {
+        <Drawing label={`${label}: ${order.map((p) => `${p.name} ${p.text}`).join(", ")}`} moves={() => []} draw={(c, w, h) => {
           const x = (v: number) => 10 + v * (w - 20), y = (v: number) => 10 + (1 - v) * (h - 20), px = (l: Point[]) => l.map((p) => ({ x: x(p.x), y: y(p.y) }));
           c.font = `${letters.normal} 11px ${letters.font}`;
           for (const m of marks) {

@@ -83,10 +83,10 @@ export function Window({ trouble, said = [], onSaid = NOTHING, onDrop, slots = o
   }, [trouble]);
 
   // What's sounding can change at each beat, so the views look again then: at each of the bar's own beats, which in 7/8 are
-  // eighths, and at each quarter note. Everything that moves in between is drawn.
+  // eighths, and at each quarter note. Everything that moves in between is drawn. Paused, they look at every change of place.
   const [, look] = useState(""), last = useRef("");
   useFrame(() => {
-    const beat = now.beat(), here = `${position(song, beat)} ${Math.floor(beat)}`;
+    const beat = now.beat(), here = `${position(song, beat)} ${now.playing ? Math.floor(beat) : beat}`;
     if (here !== last.current) look((last.current = here));
   });
 

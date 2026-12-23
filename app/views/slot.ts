@@ -66,7 +66,8 @@ export const lanes = (lanes: Lanes) => lanes;
 
 /* ---- A drawing over a track's clips in Song. It can't be pressed ---- */
 
-/** `still` is kept until something in its list changes, and is under everything that moves. `moving` is drawn on every frame.
+/** `still` is kept until something in its list changes, and is under everything that moves. `moving` is drawn again when the
+ *  playhead, the view, the size, the song or `kept` changes.
  *  A flag can have both: its line in one, and its shape in the other. The playhead is drawn last, over all of them. */
 export interface Over extends Listed {
   /** Said if it fails, such as "Flags". */
@@ -74,6 +75,9 @@ export interface Over extends Listed {
   /** `line.view` and `line.bars()` can go in the list as they are. The size is in it already. */
   still?: { when: (p: LanePart) => readonly unknown[]; draw: (c: CanvasRenderingContext2D, w: number, h: number, p: LanePart) => void };
   moving?: (c: CanvasRenderingContext2D, w: number, h: number, p: LanePart) => void;
+  /** Whatever else `moving` reads that changes by itself: `now.meter`, or something of your own outside React. Without it that
+   *  stands still while paused. */
+  moves?: (p: LanePart) => readonly unknown[];
 }
 export const over = (over: Over) => over;
 

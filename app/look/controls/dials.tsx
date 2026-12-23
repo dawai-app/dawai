@@ -93,14 +93,16 @@ export function Type({ setting, close, back }: { setting: Setting; close: () => 
 
 /** Moves a bar and its peak without React. `ref` goes on the element holding `.fill` and `.peak`. */
 function useMeter(ref: RefObject<HTMLElement | null>, meter: Meter | undefined) {
-  const peak = useRef({ at: 0, until: 0 });
+  const peak = useRef({ at: 0, until: 0 }), wrote = useRef<Record<string, string>>({});
+  // Only when it reads differently, so a meter that stands still changes nothing on the page.
+  const write = (name: string, v: number) => { const text = v.toFixed(4); if (wrote.current[name] !== text) ref.current!.style.setProperty(name, (wrote.current[name] = text)); };
   useFrame(() => {
     if (!meter || !ref.current) return;
     const v = Math.max(0, Math.min(1, meter())), now = performance.now(), p = peak.current;
     if (v >= p.at) peak.current = { at: v, until: now + 900 };
     else if (now > p.until) p.at = Math.max(v, p.at - 0.012);
-    ref.current.style.setProperty("--now", v.toFixed(4));
-    ref.current.style.setProperty("--peak", peak.current.at.toFixed(4));
+    write("--now", v);
+    write("--peak", peak.current.at);
   });
 }
 

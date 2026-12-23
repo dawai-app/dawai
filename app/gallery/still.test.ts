@@ -1,0 +1,102 @@
+// A paused window draws nothing, and yet no picture is ever out of date.
+import assert from "node:assert/strict";
+import { after, afterEach, before, test } from "node:test";
+import type { Page } from "playwright";
+import type { Song } from "../views/model.ts";
+import { openGallery } from "./open.ts";
+
+let gallery: Awaited<ReturnType<typeof openGallery>>;
+before(async () => { gallery = await openGallery(); });
+afterEach(() => gallery.closePages());
+after(() => gallery.close());
+
+const frames = (page: Page, n = 4) => page.evaluate(async (n) => { for (let i = 0; i < n; i++) await new Promise(requestAnimationFrame); }, n);
+
+/** What's drawn or changed on the page, by name, in the first second that's quiet. Or in the last there was time for. */
+const inOneSecond = (page: Page) => page.evaluate(async () => {
+  const seen = new Map<string, number>(), count = (what: string) => seen.set(what, (seen.get(what) ?? 0) + 1);
+  for (const what of ["clearRect", "fillRect", "drawImage", "fillText", "fill", "stroke"] as const) {
+    const real = CanvasRenderingContext2D.prototype[what] as (...a: unknown[]) => void;
+    CanvasRenderingContext2D.prototype[what] = function (this: CanvasRenderingContext2D, ...a: unknown[]) { count(what); return real.apply(this, a); } as never;
+  }
+  const set = CSSStyleDeclaration.prototype.setProperty;
+  CSSStyleDeclaration.prototype.setProperty = function (...a) { count(`style ${a[0]}`); return set.apply(this, a); };
+  new MutationObserver((all) => all.forEach((m) => count(`${m.type} ${m.attributeName ?? ""} of ${(m.target as Element).className ?? m.target.nodeName}`))).observe(document.body, { subtree: true, childList: true, attributes: true, characterData: true });
+  for (let i = 0; i < 8; i++) { // the meters' peaks take about two and a half seconds to fall
+    seen.clear();
+    await new Promise((done) => setTimeout(done, 1000));
+    if (!seen.size) break;
+  }
+  return Object.fromEntries(seen);
+});
+
+test("a paused window where nothing changes draws nothing for a second", async (t) => {
+  await Promise.all(["view=Song", "view=Clips&state=live", "view=Sound", "view=Song&state=full&open=t0"].map((ask) => t.test(ask, async () => {
+    const { page } = await gallery.open(ask);
+    await page.keyboard.press("Space");
+    await page.getByRole("button", { name: "Play", exact: true }).waitFor();
+    assert.deepEqual(await inOneSecond(page), {});
+  })));
+});
+
+/** The canvases that aren't as they'd be if all of them were drawn again now. */
+async function stuck(page: Page) {
+  await frames(page);
+  return page.evaluate(async () => {
+    const all = [...document.querySelectorAll("canvas")], look = () => all.map((e) => e.toDataURL()), was = look();
+    all.forEach((e) => e.dispatchEvent(new Event("contextrestored"))); // as after the graphics chip was away: nothing kept counts
+    for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame);
+    return look().flatMap((now, i) => (now === was[i] ? [] : [all[i]!.getAttribute("aria-label") ?? all[i]!.parentElement!.className]));
+  });
+}
+const agent = (page: Page, change: "land" | "wait" | "move") => page.evaluate((change) => (window as unknown as { agent: (f: (song: Song) => Partial<Song>) => void }).agent((s) =>
+  change === "wait" ? { coming: [...s.coming, { id: "new", who: s.people[1]!, text: "Kick: swap", track: s.tracks[0]!.id, bar: 3 }] }
+    : { coming: [], tracks: s.tracks.map((t, i) => (i ? t : { ...t, placed: change === "land" ? t.placed.slice(1) : t.placed.map((p) => ({ ...p, from: p.from + 4 })) })) }), change);
+
+test("no picture is out of date after a change while paused, whatever changed", async (t) => {
+  await Promise.all(["view=Song&examples&open=bass", "view=Song&examples&state=live&open=bass", "view=Clips&state=live&tab=notes", "view=Clips&tab=automation", "view=Sound&tab=fills", "view=Song&state=sevens&examples"].map((ask) => t.test(ask, async () => {
+    const { page, faults } = await gallery.open(ask), song = ask.includes("Song"), ruler = page.locator(".ruler-strip");
+    await page.keyboard.press("Space");
+    const wheel = (x: number, y: number, metaKey = false) => ruler.evaluate((e, w) => e.dispatchEvent(new WheelEvent("wheel", { ...w, bubbles: true, cancelable: true, clientX: e.getBoundingClientRect().left + 300 })), { deltaX: x, deltaY: y, metaKey });
+    const seek = (beat: number) => page.evaluate((beat) => (window as unknown as { seek: (beat: number) => void }).seek(beat), beat);
+    const changes: Record<string, () => Promise<unknown>> = {
+      "a jump": () => seek(40.5),
+      "a jump within one beat": () => seek(40.7),
+      ...(song && {
+        "a click on the ruler": () => ruler.click({ position: { x: 200, y: 10 } }),
+        "zoomed": () => wheel(0, -100, true),
+        "scrolled": () => wheel(150, 0),
+        "Follow": () => page.keyboard.press("f"),
+        "the whole song": () => page.keyboard.press("0"),
+      }),
+      "muted": () => page.keyboard.press("m"),
+      "soloed": () => page.keyboard.press("s"),
+      "an agent's change waits": () => agent(page, "wait"),
+      "it moves a clip": () => agent(page, "move"),
+      "and removes one": () => agent(page, "land"),
+      "something of a drawing's own": () => page.evaluate(() => { Object.assign(window, { nudged: 9 }); }),
+      "another size": () => page.setViewportSize({ width: 1200, height: 800 }),
+      "a font that comes late": () => page.evaluate(() => { document.fonts.dispatchEvent(new Event("loadingdone")); }),
+      "hidden": () => page.addStyleTag({ content: ".view { display: none !important; }" }),
+      "and back": () => page.locator("style").last().evaluate((e) => e.remove()),
+    };
+    assert.deepEqual(await stuck(page), [], "at first");
+    for (const [name, change] of Object.entries(changes)) {
+      await change();
+      assert.deepEqual(await stuck(page), [], name);
+    }
+    assert.deepEqual(faults, []);
+  })));
+});
+
+test("while paused, a jump within one beat shows the clip that's there, and a meter goes on being read", async () => {
+  const { page } = await gallery.open("view=Sound"), says = () => page.locator(".source").evaluateAll((all) => all.map((e) => e.getAttribute("aria-label")).join()), bars = () => page.locator(".sound .level .slot").evaluateAll((all) => all.map((e) => (e as HTMLElement).style.getPropertyValue("--now")).join());
+  await page.keyboard.press("Space");
+  const seek = async (beat: number) => { await page.evaluate((beat) => (window as unknown as { seek: (beat: number) => void }).seek(beat), beat); await frames(page); };
+  await page.evaluate(() => (window as unknown as { agent: (f: (song: Song) => Partial<Song>) => void }).agent((s) => ({ tracks: s.tracks.map((t, i) => (i ? t : { ...t, placed: [{ clip: t.clips[0]!, from: 0, beats: 40.5 }, { clip: t.clips[1]!, from: 40.5, beats: 16 }] })) })));
+  await seek(40.2);
+  const [was, low] = [await says(), await bars()];
+  await seek(40.6);
+  assert.notEqual(await says(), was);
+  assert.notEqual(await bars(), low);
+});

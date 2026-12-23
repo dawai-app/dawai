@@ -79,7 +79,7 @@ export const changeRow = (id: string) => `change-${id}`; // where a waiting chan
 
 /** The next 8 bars, moving left. What agents and people have waiting sits where it will land. Pressing it shows its row. */
 export function Road({ song, now, onOpen }: { song: Song; now: Now; onOpen: (change: string) => void }) {
-  const strip = useRef<HTMLDivElement>(null), arrows = useArrows<HTMLDivElement>("row");
+  const strip = useRef<HTMLDivElement>(null), into = useRef(""), arrows = useArrows<HTMLDivElement>("row");
   const [wide, measure] = useState(125); // one bar
   useLayoutEffect(() => {
     const watch = new ResizeObserver(([e]) => measure(e!.contentRect.width / AHEAD));
@@ -99,11 +99,12 @@ export function Road({ song, now, onOpen }: { song: Song; now: Now; onOpen: (cha
   if (shown.some((c) => c.line < 0)) shown = place([4, 76]);
   const hidden = shown.filter((c) => c.line < 0);
   useFrame(() => {
-    if (strip.current) strip.current.style.setProperty("--into", String(through(song, now.beat())));
+    const text = String(through(song, now.beat()));
+    if (strip.current && into.current !== text) strip.current.style.setProperty("--into", (into.current = text));
   });
   return (
     <div className="road" ref={strip}>
-      <Drawing draw={(c, w, h) => {
+      <Drawing moves={() => [now.beat()]} draw={(c, w, h) => {
         const beat = now.beat(), bar = barAt(song, beat) - 1 + through(song, beat), wide = w / AHEAD;
         c.font = `${letters.normal} 12px ${letters.font}`;
         for (let b = Math.floor(bar); b <= bar + AHEAD; b++) {
