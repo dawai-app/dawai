@@ -68,7 +68,7 @@ fn silent(sound: &[[f32; 2]]) -> bool {
 fn rendered() -> Vec<[f32; 2]> {
     let mut sound = vec![];
     let mut open = OpenSong::new(test_song(1).unwrap(), Moves::Nothing);
-    let render = open.to_render().unwrap();
+    let render = open.to_render();
     render.run(|piece| sound.extend_from_slice(piece)).unwrap();
     sound
 }

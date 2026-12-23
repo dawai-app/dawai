@@ -1,7 +1,7 @@
 //! The song that's open: the stage has it, the translator puts what's sounding in the engine's words, and a player plays
 //! that. They're here together, in one struct with a method for each thing that can be asked, and nothing else changes
 //! any of them.
-use crate::Render;
+use crate::{Render, What};
 use engine::{Player, Ready, Remote, Start, When, Why};
 use link::Someone;
 use mac::{Speakers, State};
@@ -597,9 +597,21 @@ impl OpenSong {
 
     /// All of it from the start, to be played or written to a file by whoever asks, on any thread. It touches nothing
     /// that's playing. It's the copy that's sounding: what's still waiting to land isn't in it.
-    pub fn to_render(&mut self) -> Result<Render, String> {
-        let last = self.timeline().into_iter().map(|(_, _, end)| end).max();
-        Ok(Render::new(self.plan()?, last.unwrap_or_default()))
+    pub fn to_render(&self) -> Render {
+        Render {
+            song: self.stage.sound().clone(),
+            recordings: self.recordings.clone(),
+            what: What::Song,
+        }
+    }
+
+    /// The same for some of it, with every edit in it, also those that are still waiting to land.
+    pub fn to_hear(&self, what: What) -> Render {
+        Render {
+            song: self.stage.song().records().clone(),
+            recordings: self.recordings.clone(),
+            what,
+        }
     }
 
     fn plan(&mut self) -> Result<engine::Plan, String> {
