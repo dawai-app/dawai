@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { evenBars } from "../look/grid.ts";
-import { heard } from "../look/many.ts";
+import { heard } from "../look/heard.ts";
 import { boxes, firstTop, many, openHigh, repeats, rowHigh, rowsOf } from "../views/rows.ts";
 
 const note = (at: number, pitch: number, long = 1) => ({ at, pitch, long, loud: 1 });

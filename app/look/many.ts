@@ -3,6 +3,7 @@
 // same as drawNotes, which is used for a few notes, and for all of them where there's no WebGL2.
 import { afterSteps, attempt, reportOnce } from "./clock.ts";
 import { drawNotes, type Area, type Note } from "./draw.tsx";
+import { heard } from "./heard.ts";
 
 /** A clip's notes on a timeline: from beat `from` until `until`, again every `every` beats. `into`: how many beats of it
  *  went by before `from`, when it starts partway. `pitches`: lowest and highest to fit. */
@@ -10,18 +11,6 @@ export interface Run { notes: Note[]; from: number; until: number; every: number
 
 /** Where the first time through starts, which can be before the run does. Its edges cut what comes too early. */
 const start = (r: Run) => r.from - (r.into ?? 0);
-
-const cut = new WeakMap<Note[], { every: number; notes: Note[] }>();
-/** The notes of a loop that long, as they're heard: each ends where the loop does, and none starts after it. It's the same
- *  list until the notes or the loop change. */
-export function heard(notes: Note[], every: number) {
-  const was = cut.get(notes);
-  if (was?.every === every) return was.notes;
-  const fits = notes.every((n) => n.at + n.long <= every);
-  const now = fits ? notes : notes.filter((n) => n.at < every).map((n) => (n.at + n.long <= every ? n : { ...n, long: every - n.at }));
-  cut.set(notes, { every, notes: now });
-  return now;
-}
 
 /** What to draw. `tallest`: how high a note gets at most, in pixels, 12 without it. `edge`: pixels left empty at both ends of each run. Keep `runs` the same array until something in it
  *  changes: that's how it's known. */
