@@ -19,6 +19,7 @@
 .connect { position: relative; flex: none; display: flex; }
 .connect .words { position: absolute; visibility: hidden; white-space: nowrap; }
 .steps { width: 420px; max-width: calc(100vw - 40px); max-height: calc(100vh - 90px); overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.popover .says:focus-visible, .steps:focus-visible { outline: none; } /* only there to be read, so not framed like a field */
 .popover:has(> .steps) { max-width: none; }
 .steps ol { display: grid; gap: 12px; margin: 0; padding: 0 0 0 20px; }
 .steps li > * { margin: 0 0 8px; }

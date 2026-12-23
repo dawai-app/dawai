@@ -11,6 +11,7 @@ const open = (more = "&agents=0") => gallery.open(`view=Song&pretend${more}`);
 const pretend = <T>(page: Page, f: (p: Pretend) => T) => page.evaluate(`(${f})(window.pretend)`) as Promise<T>;
 const button = (page: Page) => page.locator(".topbar").getByRole("button", { name: "Connect an agent" });
 const steps = (page: Page, another = false) => page.getByRole("dialog", { name: another ? "Connect another agent" : "Connect an agent" });
+const framed = (page: Page) => page.evaluate(() => getComputedStyle(document.activeElement!).outlineStyle);
 const comes = (page: Page) => pretend(page, (p) => { p.people = [...p.people, { id: "a9", name: "Moss", person: false }]; p.say({ is: "people", people: p.people }); });
 const KEY = "k3y-nobody-sees", ADDRESS = `http://127.0.0.1:7373/mcp/${KEY}`, DOTS = ADDRESS.replace(KEY, "••••••••");
 
@@ -46,9 +47,21 @@ test("the button closes what it opened, and by keyboard it's reached, opened and
   await page.keyboard.press("Enter");
   await steps(page).getByRole("listitem").first().waitFor();
   await steps(page).locator(":focus").waitFor();
+  assert.equal(await framed(page), "none", "it's only text");
+  await page.keyboard.press("Tab");
+  await steps(page).getByRole("button", { name: "Copy", exact: true }).first().locator(":scope:focus").waitFor();
+  assert.equal(await framed(page), "solid");
   await page.keyboard.press("Escape");
   await steps(page).waitFor({ state: "detached" });
   assert.equal(await button(page).evaluate((e) => e === document.activeElement), true);
+});
+
+test("why it's not saved is only text too, so opening it by keyboard puts no frame round it", async () => {
+  const { page } = await gallery.open("view=Song&pretend=failing");
+  await page.getByRole("button", { name: "Not saved" }).waitFor();
+  await page.keyboard.press("Meta+s");
+  await page.locator(".says:focus").waitFor();
+  assert.equal(await framed(page), "none");
 });
 
 test("an agent comes while the steps are open: they stay, and all the rest is as for another one", async () => {
