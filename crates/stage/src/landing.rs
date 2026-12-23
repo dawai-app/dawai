@@ -758,7 +758,7 @@ impl Landing {
     }
 
     /// Asks what has to happen before this one can land, as things are now. With `keep`, what was found before stands
-    /// for the time being, if everything it names is still waiting.
+    /// for the time being, less what has gone.
     pub fn ask(&mut self, number: u64, keep: bool) {
         let before = self.looks.remove(&number);
         if let Some(look) = before.as_ref().filter(|look| !look.passed) {
@@ -766,7 +766,6 @@ impl Landing {
             return;
         }
         let found = before.and_then(|look| look.found).filter(|_| keep);
-        let found = found.filter(|set| set.iter().all(|n| self.pending.contains_key(n)));
         let look = Look {
             newest: self.pending.keys().next_back().copied().unwrap_or(number),
             old: found.is_some(),

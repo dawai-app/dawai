@@ -16,6 +16,8 @@ struct Held {
     /// Each moves a note to where the next one's is, and plays a recording of its own that isn't loaded. The last moves
     /// its note out of the way. So the first needs all of them.
     edits: Vec<u64>,
+    /// The note each of them moves.
+    notes: Vec<Id>,
     /// Two notes that have nothing to do with those.
     free: [Id; 2],
 }
@@ -100,6 +102,7 @@ fn held() -> Held {
         stage,
         edits,
         free: [notes[MANY], notes[MANY + 1]],
+        notes,
     }
 }
 
@@ -115,6 +118,23 @@ impl Held {
     fn line(&self, n: usize) -> Waiting {
         let mut all = self.stage.waiting().into_iter();
         all.find(|w| w.number == self.edits[n]).unwrap()
+    }
+
+    /// A person removes the note that the fourth of them moves. So there's room for the third, and nothing before the
+    /// fourth needs it or those after it any more.
+    fn makes_room(&mut self) {
+        let steps = vec![Step::Remove(self.notes[3])];
+        let asked = self.stage.edit(steps, person()).unwrap().unwrap();
+        assert!(asked.landed.is_some());
+    }
+
+    /// The list is whole, and right after that.
+    fn has_room(&self) -> bool {
+        let mut needs = self.edits[1..3].to_vec();
+        needs.sort();
+        let first = self.line(0);
+        let loading: Vec<String> = first.loading.iter().map(|f| f.to_string()).collect();
+        first.needs == needs && loading == [0, 1, 2].map(file) && self.line(2).needs.is_empty()
     }
 
     /// The list is whole: each needs those after it, and all of their recordings.
@@ -168,9 +188,71 @@ fn the_last_whole_list_stands_until_the_next() {
         assert!(t.stage.work_on_the_list());
         assert!(t.is_whole());
     }
+    t.stage.take_news();
     assert!(!t.stage.work_on_the_list());
     assert!(t.is_whole());
     assert_eq!(t.stage.lists(), 2);
+    assert_eq!(t.stage.take_news(), [], "it says the same as before");
+}
+
+#[test]
+fn what_lands_halfway_begins_the_list_again() {
+    let mut t = held();
+    for at in 0..4 {
+        t.moves(at);
+        t.stage.work_on_the_list();
+    }
+    // Whatever was before, it begins again after a whole list.
+    finish(&mut t.stage);
+    t.moves(0);
+    for _ in 0..MANY {
+        t.stage.work_on_the_list();
+    }
+    t.makes_room();
+    let before = t.stage.lists();
+    while t.stage.lists() == before {
+        t.stage.work_on_the_list();
+    }
+    assert!(t.has_room(), "{:?}", t.stage.waiting());
+}
+
+/// So many moves landed before it was finished that it goes on with what it had found, and then that isn't so any more.
+fn held_with_old_answers() -> Held {
+    let mut t = held();
+    let next_is_whole = |t: &Held| {
+        let mut stage = t.stage.clone();
+        stage.work_on_the_list();
+        stage.lists() > 0
+    };
+    for at in 0.. {
+        t.moves(at);
+        if next_is_whole(&t) {
+            break;
+        }
+        t.stage.work_on_the_list();
+    }
+    t.makes_room();
+    assert!(next_is_whole(&t), "it has kept them");
+    t
+}
+
+#[test]
+fn an_answer_that_was_kept_is_worked_out_again_after() {
+    let mut t = held_with_old_answers();
+    assert!(t.stage.work_on_the_list(), "there's more to do");
+    finish(&mut t.stage);
+    assert!(t.has_room(), "{:?}", t.stage.waiting());
+}
+
+#[test]
+fn a_recording_that_loads_is_never_judged_by_an_old_answer() {
+    let mut t = held_with_old_answers();
+    let files = [0, 1, 2].map(file);
+    let files = files.each_ref().map(String::as_str);
+    // The first lacks nothing more. By the old answer it would, and then it would land right here.
+    assert_eq!(t.stage.loaded(&files), None);
+    let lands = t.line(0).lands.map(|at| at.sample);
+    assert_eq!(lands, Some(2 * SAMPLES));
 }
 
 #[test]
@@ -187,6 +269,16 @@ fn what_has_gone_is_never_in_the_list() {
             .iter()
             .all(|w| w.number != first && !w.needs.contains(&first))
     );
+
+    // Here all that the first needs lands, and the list from before still names them.
+    let mut t = held();
+    finish(&mut t.stage);
+    let files: Vec<String> = (1..MANY).map(file).collect();
+    let files: Vec<&str> = files.iter().map(String::as_str).collect();
+    t.stage.loaded(&files);
+    assert!(!t.line(0).needs.is_empty());
+    assert_eq!(t.stage.play_to(2 * SAMPLES + 1).len(), 1);
+    assert_eq!(t.line(0).needs, []);
 }
 
 #[test]
@@ -241,6 +333,8 @@ fn a_recording_that_loads_halfway_doesnt_land_an_agents_edit_partway_through_a_b
         );
         let line = t.line(MANY - 1);
         assert_eq!(line.lands.map(|at| at.sample), Some(2 * SAMPLES));
+        // The one before it still lacks another.
+        assert_eq!(t.line(MANY - 2).lands, None);
         let landed = t.stage.play_to(2 * SAMPLES + 1);
         assert_eq!(landed[0].edits, [t.edits[MANY - 1]]);
     }

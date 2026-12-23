@@ -173,7 +173,6 @@ impl Stage {
         let waits = self.queue.contains_key(&number);
         // The answer says what it waits for, so that can't come later.
         if self.unlisted.contains(&number) {
-            self.landing.forget_old(number);
             self.say_what_it_lacks(number);
         }
         let waiting = waits.then(|| self.line(number, &self.landing.files_to_come()));
