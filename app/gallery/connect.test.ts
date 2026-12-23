@@ -41,10 +41,17 @@ test("both buttons open the steps. What's shown has dots, and what's copied is t
 test("the button closes what it opened, and by keyboard it's reached, opened and left again", async () => {
   const { page } = await open();
   await button(page).click();
+  for (const delay of [0, 150]) { // a person holds a button for about a tenth of a second
+    await steps(page).getByRole("listitem").first().waitFor();
+    await button(page).click({ delay });
+    await gone(page);
+    await settled(page);
+    assert.equal(await steps(page).count(), 0, "and they stay closed");
+    await button(page).click({ delay });
+  }
   await steps(page).getByRole("listitem").first().waitFor();
-  await button(page).click();
-  await settled(page);
-  assert.equal(await steps(page).count(), 0);
+  await page.keyboard.press("Escape");
+  await gone(page);
   await button(page).focus();
   await page.keyboard.press("Enter");
   await steps(page).getByRole("listitem").first().waitFor();
@@ -64,6 +71,14 @@ test("the button closes what it opened, and by keyboard it's reached, opened and
   await button(page).focus();
   await page.keyboard.press("Enter");
   await gone(page);
+});
+
+test("why it's not saved is only text too, so opening it by keyboard puts no frame round it", async () => {
+  const { page } = await gallery.open("view=Song&pretend=failing");
+  await page.getByRole("button", { name: "Not saved" }).waitFor();
+  await page.keyboard.press("Meta+s");
+  await page.locator(".says:focus").waitFor();
+  assert.equal(await framed(page), "none");
 });
 
 test("a press on Copy, or one on the button that's let go elsewhere, doesn't count when the button is pressed next", async () => {

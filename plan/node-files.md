@@ -201,9 +201,9 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 
 **Some things can only grow,** so that every value and cable in an old song still fits. A range can get wider, never narrower. But a `Level`'s lowest can't move at all, because it means off. An input or `fast` can be added, never taken away. `runs: Once` can be taken out, never added. New nodes, new settings and new choices at the end are fine.
 
-**Both rules start with the first dawai given to the owner that can save a song.** Nobody has a saved song yet, so until then anything they list may change, in an ordinary reviewed pull request with the chief architect's yes. That pull request names each change, and updates the example songs and tests in the repository that use the node.
+**Both rules hold since dawai can save a song (#326).**
 
-`./check full` holds this: `checks/full/nodes-keep-old-songs` builds the nodes from main and from the branch, and compares what they say about themselves. Until the rules start, its switch `HELD` is off: it shows each change and passes. The pull request that lets dawai open or save a song (#326) turns it on, and it's never turned off again. If the nodes can't be compared, it fails either way.
+`./check full` holds this: `checks/full/nodes-keep-old-songs` builds the nodes from main and from the branch, and compares what they say about themselves. Its switch `HELD` is on, and it's never turned off again: the check fails if it's off while `crates/dawai` uses `song`'s `saving`, where all opening and saving is. If the nodes can't be compared, it fails too.
 
 **Numbers are always in the real unit.** 4 beats is 4 in the file, in the song, on the panel and to an agent. Nothing is secretly 0 to 1.
 
@@ -249,6 +249,10 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 - **`io.jumped` says the song's place jumped** just before this block: it started, someone moved it, or a loop over part of the song went round. A clip looping isn't a jump. Inside a Notes box it's never set, because the note's own age goes on. Most nodes don't need it.
 - **A voice ends by itself:** the Notes box fades it once the note is let go. A node with nothing left to play sets `io.finished`. **A node that's sure to get there while the note is held says so with `io.will_finish`,** from the voice's first block on, as the sampler does for a recording that doesn't loop. It's off unless it's set. The box needs it for `until` at `The end`.
 - **Place.** `io.age.turn(cycle)` is how far through a cycle it is since the note began, or in the song outside a box. `io.song` is always the song. A cycle that may change length keeps a `Turning`, as the LFO does. **Never add up beats yourself:** that LFO was 109 ms out after an hour.
+- **A time in beats moves smoothly.** Turning it, or gliding the tempo, makes no click and no cut, and what already rings goes on.
+  - **For a distance back in time, such as an echo's, it's counted in beats that have gone by.** The kit does the counting, with a tool that comes with #430, and such a node waits for that. Never work the distance out from the tempo of the moment: that crackles.
+  - For a cycle, keep a `Turning`.
+  - For something that starts again on the beat, smooth over the step, as the stutter does.
 - `io.random()` gives a number for each voice, and `io.random_for(v)` for one. They're the same every time for the same node, note and place, and one note never changes another's. Nothing else may be random. **Use it for choices and movement,** such as scatter or drift.
 - **`io.noise()` is for noise that's heard,** such as a hi-hat's: ask at least once for every sample, and again for each side if they should differ. Made with `io.random()`, noise is 3 dB quieter at 96,000 samples a second, because it's spread over twice as many pitches.
 - `io.trigger` is empty when nothing is connected. The node decides what to do then.
@@ -285,6 +289,10 @@ The rest is in `crates/kit/src/wide.rs`.
 | Written | What it is |
 |---|---|
 | `Saw::new(rate)`, then `saw.next(hz)` at every sample | A saw without harsh wrong notes high up. `saw.begin(which, turn)` starts these voices somewhere in the cycle. [saw.rs](../crates/nodes/src/all/saw.rs) uses it |
+| `Sine::new(rate)`, then `sine.next(hz, ahead)` | A sine. `ahead` pushes it that many turns on in its cycle at each sample, or back, and 0.0 leaves it alone. With another wave there, that one shapes it and it stays in tune. `begin` is as the saw's |
+| `Triangle::new(rate)`, then `triangle.next(hz, ahead)` | A triangle without harsh wrong notes, in step with the sine. Like the saw it's one sample late |
+| `Square::new(rate)`, then `square.next(hz, width, ahead)` | A square that's high for `width` of its cycle, which can move at every sample. Always 0 on average, so a narrow one reaches further up than down: `2 - 2 * width` and `-2 * width`. One sample late too |
+| `x.sin_turn()` | The sine of so many whole turns: 0.25 gives 1. Much quicker than `x.sin()`, and within 5 millionths |
 | `Edge::new(rate, hz, peak)` | Where a filter splits, and how high it peaks there: 0.707 is flat. Make it at every sample if it moves, or once if several filters share it |
 | `Line::new(samples)`, then `line.push(sound)` at every sample | The last stretch of a sound, for echoes. `line.ago(n)` is the same whole number of samples back for every voice. `line.between(n)` has a distance for each voice, smooth between samples, for a chorus or a plucked string. Clear it in `clear` |
 | `Peaks::new()`, then `peaks.next(&io.sound)` once a block | How loud the sound gets, its peaks between samples too. The answers are `LATE` samples late. [limiter.rs](../crates/nodes/src/all/limiter.rs) uses it |

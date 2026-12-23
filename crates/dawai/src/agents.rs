@@ -1,7 +1,7 @@
 //! Lets agents in, and does for the tools what they need of the song.
 use crate::folder::Folder;
 use crate::{OpenSong, Owner, YOU};
-use song::{Id, Kind, Step, Who};
+use song::{Song, Step, Who};
 use stage::{Ask, Asked, Refused, Stage};
 use std::io;
 use std::net::TcpListener;
@@ -133,15 +133,16 @@ impl tools::Dawai for OpenSong {
         self.undo(number, ask)
     }
 
-    fn new_id(&mut self, kind: Kind) -> Id {
-        self.make_steps(|song| song.new_id(kind))
+    fn draft(&mut self, make: &mut dyn FnMut(&mut Song)) {
+        self.make_steps(make)
     }
 
     fn edit(&mut self, steps: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused> {
         self.edit(steps, ask)
     }
 
-    /// Once songs are opened (#326), an agent the song knows starts from the number that's kept with it.
+    /// Once people are kept with the song (#60), an agent it knows starts from the number that's kept there. Until then one
+    /// that comes back after dawai has started again has to look before it can edit.
     fn take_seen(&mut self, who: &Who) -> Option<Seen> {
         self.seen.remove(who)
     }

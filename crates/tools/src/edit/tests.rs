@@ -37,8 +37,8 @@ impl Dawai for Pretend {
 
     fn joins(&mut self, _: &Who, _: &str) {}
 
-    fn new_id(&mut self, kind: Kind) -> Id {
-        self.song.made.stage.make_steps(|song| song.new_id(kind))
+    fn draft(&mut self, make: &mut dyn FnMut(&mut Song)) {
+        self.song.made.stage.make_steps(make)
     }
 
     fn edit(&mut self, steps: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused> {
@@ -72,6 +72,7 @@ impl Pretend {
         let mut call = Call {
             by: &who("me"),
             name: "Juniper",
+            is_new: true,
             fields: &fields,
             here: &[],
             dawai: self,
@@ -346,12 +347,11 @@ fn a_long_list_of_changes_can_be_got_past_in_the_end() {
 #[test]
 fn a_refusal_says_what_to_do_instead() {
     let mut desk = desk();
-    let there_is =
-        "An edit can set, write notes, add a clip or remove a clip. Nothing was changed.";
+    let there_is = "An edit can set, write notes, connect, disconnect, and add or remove a track, a node or a clip. Nothing was changed.";
     for (step, says) in [
-        (json!({"add": "track", "name": "Lead"}), format!("dawai can't add a track yet. {there_is}")),
-        (json!({"remove": "bass"}), format!("dawai can't remove a track yet. {there_is}")),
-        (json!({"connect": "energy", "to": "bass"}), format!("dawai can't connect yet. {there_is}")),
+        (json!({"add": "sample", "name": "Lead"}), format!("dawai can't add a sample yet. {there_is}")),
+        (json!({"remove": "section@5"}), format!("dawai can't remove a section yet. {there_is}")),
+        (json!({"keep": "bass", "at": "17|1"}), format!("dawai can't keep yet. {there_is}")),
         (json!({}), format!("This step is empty. {there_is}")),
         (
             json!({"set": {"bass/filter.cutoff": "30000 Hz"}}),
@@ -456,15 +456,18 @@ fn a_jam_on_four_bars() {
 fn with_id(desk: &mut Pretend, step: &Json) -> Vec<Step> {
     let fields = Map::new();
     let me = who("me");
-    let call = Call {
+    let mut call = Call {
         by: &me,
         name: "Juniper",
+        is_new: true,
         fields: &fields,
         here: &[],
         dawai: desk,
     };
-    let act = with_reading(&call, None, |reading| step::step(reading, step)).unwrap();
-    act.steps(&mut |kind| call.dawai.new_id(kind)).1
+    let steps = std::slice::from_ref(step);
+    in_song(&mut call, |song| put_together(song, steps))
+        .unwrap()
+        .steps
 }
 
 /// Whatever `look` shows of a clip can be written back, and then nothing has changed.
@@ -548,6 +551,17 @@ fn a_step_that_would_break_the_bars_is_refused_before_the_next() {
         assert!(!alone.is_empty());
     }
     desk.does(json!([{"set": {"song.signature": "7/8"}}, {"set": {"bass.level": -3}}]));
+    // A list is set after the values beside it, so it's read in what those leave.
+    let both = json!({"tempo@1.at": "5|1", "bass/voice.rows": [{"name": "Kick", "note": "C2"}]});
+    let no = desk.refuses(json!([{"set": both}]));
+    assert!(
+        no.starts_with("After this the song can't be counted in bars. "),
+        "{no}"
+    );
+    // What's inside other things counts too.
+    let many: Vec<Json> = (0..300).map(|_| json!({"is": "saw"})).collect();
+    let no = desk.refuses(json!([{"add": "node", "is": "notes", "to": "bass", "inside": many}]));
+    assert!(no.starts_with("That's 600 values in one edit. "), "{no}");
 }
 
 #[test]

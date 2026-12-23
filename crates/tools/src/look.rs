@@ -13,7 +13,7 @@ use time::Ticks;
 mod flow;
 pub(crate) mod full;
 mod others;
-mod outline;
+pub(crate) mod outline;
 pub(crate) mod page;
 #[cfg(test)]
 mod tests;
@@ -42,7 +42,7 @@ pub struct Room<'a> {
 pub struct Asked {
     pub at: Vec<String>,
     pub bars: Option<String>,
-    /// Whether this agent never looked at this song before.
+    /// Whether this is the agent's first look ever, so there's nothing to compare with.
     pub is_first: bool,
     /// What others changed goes before the things it asked for too. The outline always has it.
     pub with_news: bool,
@@ -53,15 +53,19 @@ pub struct Asked {
 pub(crate) enum News {
     None,
     Some,
-    /// It never looked at this song before, so the song itself is news.
+    /// It hasn't looked at this song since dawai was started, so the song itself is news.
     First,
 }
 
 pub fn look(call: &mut Call) -> Result<String, Refusal> {
-    // Everything from before its first look counts as seen.
     let seen = call.dawai.take_seen(call.by);
-    let is_first = seen.is_none();
-    let mut seen = seen.unwrap_or_else(|| Seen::from_now(call.dawai.stage().song()));
+    let is_first = seen.is_none() && call.is_new;
+    let song = call.dawai.stage().song();
+    let mut seen = seen.unwrap_or_else(|| match call.is_new {
+        // Everything from before its first look counts as seen.
+        true => Seen::from_now(song),
+        false => Seen::forgotten(song),
+    });
     let reply = read_with(call, &mut seen, is_first);
     call.dawai.keep_seen(call.by, seen);
     reply
@@ -118,10 +122,10 @@ pub fn read(room: &Room, me: &Who, seen: &mut Seen, asked: &Asked) -> Result<Str
     let song = room.stage.song();
     let bars = asked.bars.as_deref();
     if asked.at.is_empty() {
-        let stretch = bars.map(|bars| reading.names.bars.read_stretch(bars));
+        let stretch = bars.map(|bars| reading.names.bars().read_stretch(bars));
         let stretch = stretch.transpose()?;
-        let news = outline::news(&reading, seen, me);
-        let text = outline::outline(&reading, me, &news, asked.is_first, stretch);
+        let news = outline::news(room, seen, me);
+        let text = outline::outline(room, &reading, me, &news, asked.is_first, stretch);
         has_listed(&news, song, seen);
         return Ok(plain_spaces(&text));
     }
@@ -138,7 +142,7 @@ pub fn read(room: &Room, me: &Who, seen: &mut Seen, asked: &Asked) -> Result<Str
             }
         }
     }
-    let news = asked.with_news.then(|| outline::news(&reading, seen, me));
+    let news = asked.with_news.then(|| outline::news(room, seen, me));
     let first = news.as_ref().and_then(|news| news.said());
     let first = first.map_or(String::new(), |said| format!("{said}\n\n"));
     let room_for = page::LONGEST - first.chars().count();
@@ -156,4 +160,5 @@ fn has_listed(news: &outline::News, song: &Song, seen: &mut Seen) {
         Some(number) => seen.has_listed(number),
         None => {}
     }
+    seen.has_said_forgotten();
 }

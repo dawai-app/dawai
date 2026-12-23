@@ -16,6 +16,7 @@ mod agents;
 mod bell;
 mod door;
 mod edit;
+mod find;
 mod heard;
 mod key;
 mod look;
@@ -35,6 +36,8 @@ mod words;
 pub use agents::{Agents, Someone};
 pub use bell::Bell;
 pub use door::{Door, Within, open};
+pub use edit::edit;
+pub use find::find;
 pub use key::Key;
 pub use look::look;
 pub use random::random;
@@ -42,7 +45,7 @@ pub use refusal::Refusal;
 pub use seen::{Seen, Shown};
 
 use serde_json::{Map, Value};
-use song::{Id, Kind, Step, Who};
+use song::{Song, Step, Who};
 use stage::Stage;
 use time::Ticks;
 
@@ -54,8 +57,9 @@ pub trait Dawai {
     fn people(&self) -> Vec<Someone>;
     /// An agent works on the song from now on. It isn't there yet.
     fn joins(&mut self, who: &Who, name: &str);
-    /// An id for something an edit is about to make.
-    fn new_id(&mut self, kind: Kind) -> Id;
+    /// For putting an edit together, with [`Song::draft`]. The song is as it was afterwards, and the ids that were given
+    /// out are used up.
+    fn draft(&mut self, make: &mut dyn FnMut(&mut Song));
     /// Changes the song, as the stage does. What it lands is heard like any other. `None` if everything was like that
     /// already.
     fn edit(
@@ -65,7 +69,7 @@ pub trait Dawai {
     ) -> Result<Option<stage::Asked>, stage::Refused>;
     /// Undoes a change, as the stage does. What it lands is heard like any other.
     fn undo(&mut self, number: u64, ask: stage::Ask) -> Result<stage::Asked, stage::Refused>;
-    /// Hands over what an agent has seen of this song. `None` if it never looked at it before.
+    /// Hands over what an agent has seen of this song. `None` if it hasn't looked at it since dawai was started.
     fn take_seen(&mut self, who: &Who) -> Option<Seen>;
     /// And back, once a tool is done with it.
     fn keep_seen(&mut self, who: &Who, seen: Seen);
@@ -84,6 +88,8 @@ pub struct Call<'a> {
     /// The agent that's asking. Its changes are by this.
     pub by: &'a Who,
     pub name: &'a str,
+    /// Whether it has only just got its name, so there's nothing it could have seen before.
+    pub is_new: bool,
     /// What it passed, without `me`. The fields are ones tools.json has, and of the right type.
     pub fields: &'a Map<String, Value>,
     /// Every agent that called in the last ten minutes, by name.
@@ -103,14 +109,24 @@ impl Call<'_> {
     }
 }
 
-/// What a tool does. An `Ok` is what the agent reads, under 8,000 characters.
-type Tool = fn(&mut Call) -> Result<String, Refusal>;
+/// What a tool does. An `Ok` is what the agent reads, under [`MOST`] characters.
+#[derive(Clone, Copy)]
+enum Tool {
+    /// Needs to know who's asking, and has the song.
+    WithSong(fn(&mut Call) -> Result<String, Refusal>),
+    /// Is the same for everyone, whatever the song is. It's handed the fields, without `me`.
+    ForAnyone(fn(&Map<String, Value>) -> Result<String, Refusal>),
+}
+
+/// The most characters in a reply.
+const MOST: usize = 8_000;
 
 /// Each is in tools.json too, in the same order.
-const TOOLS: [(&str, Tool); 3] = [
-    ("look", look::look),
-    ("edit", edit::edit),
-    ("undo", undo::undo),
+const TOOLS: [(&str, Tool); 4] = [
+    ("look", Tool::WithSong(look::look)),
+    ("edit", Tool::WithSong(edit::edit)),
+    ("undo", Tool::WithSong(undo::undo)),
+    ("find", Tool::ForAnyone(find::find)),
 ];
 
 /// Whether agents have this tool.

@@ -6,7 +6,7 @@
 use crate::agents::{Asker, Came};
 use crate::bell::Woken;
 use crate::look::{self, News};
-use crate::{Agents, Ask, Bell, Call, Refusal, TOOLS, words};
+use crate::{Agents, Ask, Bell, Call, Refusal, TOOLS, Tool, words};
 use serde_json::{Map, Value, json};
 use song::Who;
 use std::sync::mpsc::channel;
@@ -194,12 +194,35 @@ impl Desk {
         words::check(tool, &mut fields)?;
         let me = fields.remove("me");
         let me = me.as_ref().and_then(Value::as_str);
+        let is = TOOLS.iter().find(|(name, _)| *name == tool);
+        let run = match is.expect("it's there").1 {
+            Tool::WithSong(run) => run,
+            Tool::ForAnyone(run) => {
+                // It counts as here all the same. If the name isn't known or the song has stopped, that's for another
+                // tool to say.
+                if let Some(me) = me
+                    && let Ok(people) = self.on_the_song(|dawai| dawai.people())
+                {
+                    let _ = self.agents.known(me, &people, Instant::now());
+                }
+                return run(&fields);
+            }
+        };
+        // Before it gets a name: one that's refused here hasn't looked yet, and still counts as new the next time.
+        let wait = fields.get("wait").and_then(Value::as_f64);
+        if let Some(seconds) = wait {
+            if !(0.0..=LONGEST_WAIT).contains(&seconds) {
+                let wrong = format!("`wait` can't be {seconds} seconds");
+                let fix = format!("Use up to {LONGEST_WAIT}. To wait longer, call `look` again");
+                return Err(Refusal::new(wrong, fix));
+            }
+        }
         let people = self.on_the_song(|dawai| dawai.people())?;
         let now = Instant::now();
-        let (asker, begins) = if tool == "look" {
+        let (asker, begins, is_new) = if tool == "look" {
             let (asker, came) = self.agents.come(me, &people, now)?;
             let begins = begins(&asker, &came);
-            (asker, begins)
+            (asker, begins, came == Came::New)
         } else {
             let me = me.ok_or_else(|| {
                 Refusal::new(
@@ -207,18 +230,14 @@ impl Desk {
                     "Pass the name `look` gave you. If you have none yet, call `look` first",
                 )
             })?;
-            (self.agents.known(me, &people, now)?, String::new())
+            (self.agents.known(me, &people, now)?, String::new(), false)
         };
-        let waited = match fields.get("wait").and_then(Value::as_f64) {
+        // The whole song is news to one that's new.
+        let waited = match wait.filter(|_| !is_new) {
             Some(seconds) => self.waits(&asker, &fields, seconds, is_there)?,
             None => String::new(),
         };
-        let run = TOOLS
-            .iter()
-            .find(|(name, _)| *name == tool)
-            .expect("it's there")
-            .1;
-        let said = self.calls(&asker, &fields, run)??;
+        let said = self.calls(&asker, is_new, &fields, run)??;
         Ok(begins + &waited + &said)
     }
 
@@ -231,17 +250,12 @@ impl Desk {
         seconds: f64,
         is_there: IsThere,
     ) -> Result<String, Refusal> {
-        if !(0.0..=LONGEST_WAIT).contains(&seconds) {
-            let wrong = format!("`wait` can't be {seconds} seconds");
-            let fix = format!("Use up to {LONGEST_WAIT}. To wait longer, call `look` again");
-            return Err(Refusal::new(wrong, fix));
-        }
         let began = Instant::now();
         let until = began + Duration::from_secs_f64(seconds);
         let waited = || (began.elapsed().as_secs_f64() * 10.0).round() / 10.0;
         // Before looking at the song: what changes after that rings.
         let mut newest = self.bell.newest();
-        let mut news = self.calls(asker, fields, look::before_waiting)??;
+        let mut news = self.calls(asker, false, fields, look::before_waiting)??;
         match news {
             News::First => return Ok(String::new()),
             News::Some => return Ok("Didn't wait: something had changed already.\n\n".into()),
@@ -262,7 +276,7 @@ impl Desk {
             }
             if woken == Woken::Changed {
                 newest = self.bell.newest();
-                news = self.calls(asker, fields, look::news)?;
+                news = self.calls(asker, false, fields, look::news)?;
             } else if Instant::now() >= until {
                 return Ok(format!(
                     "Waited {} s. Nobody else changed anything.\n\n",
@@ -280,6 +294,7 @@ impl Desk {
     fn calls<T: Send + 'static>(
         &self,
         asker: &Asker,
+        is_new: bool,
         fields: &Map<String, Value>,
         run: impl FnOnce(&mut Call) -> T + Send + 'static,
     ) -> Result<T, Refusal> {
@@ -299,6 +314,7 @@ impl Desk {
             run(&mut Call {
                 by: who,
                 name,
+                is_new,
                 fields: &fields,
                 here: &here,
                 dawai,
