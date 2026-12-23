@@ -169,8 +169,9 @@ function SoundCables({ song, now, selected, macroAt }: { song: Song; now: Now; s
       svg.current!.style.clipPath = `inset(0 ${Math.max(0, innerWidth - seen.right)}px 0 0)`; // one to a box further right is cut off with its row
       const part = (track: string, what: string) => {
         const r = rows.querySelector(`[data-track="${CSS.escape(track)}"] ${what}`)?.getBoundingClientRect();
-        return r && r.top >= seen.top - 4 && r.bottom <= seen.bottom + 4 && r.right > seen.left ? r : undefined; // scrolled away: no cable
+        return r && r.top >= seen.top - 4 && r.bottom <= seen.bottom + 4 ? r : undefined; // scrolled away: no cable
       };
+      const boxAt = (track: string, node: number) => { const r = part(track, `[data-node="${node}"]`); return r && r.right > seen.left ? r : undefined; }; // past the left edge too
       // Each macro and each track that's listened to has its own place in the gap above a row.
       const users = new Map(song.tracks.map((t) => [t.id, [...song.macros.filter((m) => m.moves.some((v) => v.track === t.id)).map((m) => m.id), ...(t.trigger ? [t.trigger] : [])]]));
       const gap = (track: string, who: string) => {
@@ -185,7 +186,7 @@ function SoundCables({ song, now, selected, macroAt }: { song: Song; now: Now; s
         // One cable to each box, however much it moves in there.
         const ends = new Map(m.moves.flatMap((to) => { const t = song.tracks.find((o) => o.id === to.track), node = t ? lineOf(t, to.node) : -1; return node < 0 ? [] : [[`${to.track} ${node}`, { track: to.track, node }]]; }));
         for (const to of ends.values()) {
-          const n = part(to.track, `[data-node="${to.node}"]`);
+          const n = boxAt(to.track, to.node);
           if (!n) continue;
           const y = gap(to.track, m.id), end = n.left + n.width / 2;
           found.push({ kind: "control", from: { x: k.right + 2, y: middle }, by: [{ x, y: middle }, { x, y }, { x: end, y }], to: { x: end, y: n.top },
@@ -193,7 +194,7 @@ function SoundCables({ song, now, selected, macroAt }: { song: Song; now: Now; s
         }
       });
       for (const t of song.tracks) {
-        const heard = song.tracks.find((o) => o.id === t.trigger), n = part(t.id, `[data-node="${lineOf(t, t.listens ?? t.nodes.length - 1)}"]`), out = heard && part(heard.id, ".out");
+        const heard = song.tracks.find((o) => o.id === t.trigger), n = boxAt(t.id, lineOf(t, t.listens ?? t.nodes.length - 1)), out = heard && part(heard.id, ".out");
         if (!heard || !n || !out) continue;
         const x = out.left - 14 - listened.indexOf(heard) * 4, y = gap(t.id, heard.id), end = n.right - 12;
         found.push({ kind: "trigger", track: heard.colour, state: pointed !== undefined ? "faded" : sounding(heard, now.beat()) ? undefined : "silent",
