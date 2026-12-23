@@ -327,6 +327,18 @@ impl Landing {
         self.pending.insert(change.number, Pending { facts, on });
     }
 
+    /// Whether a change that's still to land has nothing left to do: later ones that landed first have settled
+    /// everything in it. That's what [`Together::add`] leaves alone.
+    pub fn is_settled(&self, number: u64) -> bool {
+        let settled = |spot: Spot| self.landed.get(&spot).is_some_and(|by| *by > number);
+        let is_left_alone = |fact: &Fact| {
+            settled((fact.id(), None))
+                || matches!(fact, Fact::Set { id, field, .. } if settled((*id, Some(*field))))
+        };
+        let change = self.pending.get(&number);
+        change.is_some_and(|change| change.facts.iter().all(is_left_alone))
+    }
+
     /// A change that's still to land and the newest one, which undid it, are as if they had never been. Only if
     /// nothing in between touched the same things: `since` is every change after the first of the two.
     /// Returns whether it did.

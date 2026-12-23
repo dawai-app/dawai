@@ -69,6 +69,7 @@ Each is a crate in `crates/`. A check fails if one uses something that isn't in 
 - The edit and its undo both leave the queue, and neither ever lands. So the copy that's sounding is still the right one for later changes: remove a note, cancel that, and the note can be moved.
 - If the same thing was changed again in between, and that was undone, the two land together at the edit's own moment instead.
 - **What's undone before it lands is never heard,** so nobody is told to wait for it. In a person's list neither it nor its undo is there, and What's happened has it at once, undone, with Redo. An agent's `look` keeps the line of the undo, because agents work with the numbers of what's waiting.
+- **What has nothing left to do isn't in the list either,** although it still lands at its moment. Its values were heard early, such as after a person's Redo, or someone has changed the same things since. If any part is still to come, it's listed.
 
 **Launching a clip that a waiting change is still making** brings that whole change forward to the launch.
 

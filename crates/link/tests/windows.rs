@@ -171,6 +171,20 @@ fn a_person_can_bring_back_what_an_agent_undid_before_the_undo_lands() {
         sound.value(Id::new(Kind::Tempo, 1), "bpm")
     });
     assert_eq!(bpm, Some(90.0.into()));
+    // It's heard, so there's nothing to wait for, although it was for bar 5.
+    assert_eq!(listed(&desk), []);
+    assert!(desk.does(move |dawai| dawai.stage.waiting().iter().any(|w| w.number == edit)));
+}
+
+#[test]
+fn what_a_person_has_turned_since_is_not_waiting() {
+    let (desk, mut window) = plays();
+    let edit = agents_tempo(&desk, 90.0, None, 5);
+    assert_eq!(listed(&desk), [edit]);
+    let turns = json!({"is": "edit", "steps": [{"set": "b1", "field": "bpm", "now": 100}]});
+    let ask = window.asks(turns);
+    window.until(ask);
+    assert_eq!(listed(&desk), []);
 }
 
 /// The second was cancelled first, so dawai keeps the first and its undo waiting until its moment.

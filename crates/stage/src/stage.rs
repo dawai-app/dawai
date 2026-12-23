@@ -351,10 +351,16 @@ impl Stage {
         !moments.is_empty() && moments.iter().all(is_off)
     }
 
+    /// Whether this edit is still in the list with nothing left to do when it lands. It was heard early, such as when a
+    /// person brought it back, or someone has changed the same things since.
+    pub fn is_settled(&self, number: u64) -> bool {
+        self.landing.is_settled(number)
+    }
+
     /// Whether nothing will be heard of this line of the list: it's never heard itself, or all it does is take back, or
     /// bring back and take back again, what is never heard. A person has nothing to wait for then.
     pub fn comes_to_nothing(&self, number: u64) -> bool {
-        if self.is_never_heard(number) {
+        if self.is_never_heard(number) || self.is_settled(number) {
             return true;
         }
         let mut left = vec![number];
