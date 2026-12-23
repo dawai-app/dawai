@@ -43,6 +43,7 @@
 
 mod curve;
 mod gate;
+mod joined;
 mod kept;
 mod known;
 mod loudness;

@@ -1,6 +1,7 @@
 //! Where every cable goes, in which order nodes run, and how late each one is. A Notes box counts as one node among the
 //! others, and has an order of its own inside.
 use crate::gate::Gate;
+use crate::joined::{Described, Fades, Joined, Line};
 use crate::order::{Knot, lateness, order};
 use crate::plan::{Cable, CableId, Goes, Node};
 use crate::ready::name;
@@ -38,7 +39,7 @@ pub(crate) struct Wire {
     pub every: bool,
 }
 
-/// All of these are by a node's place in [`Nodes`].
+/// All of the lists that say nothing else are by a node's place in [`Nodes`].
 pub(crate) struct Wiring {
     /// The nodes that aren't in a box, as they run.
     pub order: Vec<usize>,
@@ -56,6 +57,12 @@ pub(crate) struct Wiring {
     pub leaves: Vec<bool>,
     /// The sound cables between two tracks, in the order of their ids.
     pub gates: Vec<(CableId, Gate)>,
+    /// Every cable, also those that only what leaves still has.
+    pub lines: Vec<Line>,
+    /// The fades, and for each one whose cable is cut, which node it came from and how long it waited.
+    pub fades: Vec<(Fades, Option<(usize, usize)>)>,
+    /// What goes to the speakers.
+    pub heard: Vec<Comes>,
 }
 
 impl Nodes {
@@ -74,14 +81,14 @@ impl Nodes {
         nodes
     }
 
-    fn add(&mut self, node: Node, is_in: Option<usize>, track: usize) {
+    pub fn add(&mut self, node: Node, is_in: Option<usize>, track: usize) {
         self.all.push(node);
         self.boxes.push(is_in);
         self.tracks.push(track);
     }
 
     /// The node itself, or the box it's in.
-    fn outermost(&self, node: usize) -> usize {
+    pub fn outermost(&self, node: usize) -> usize {
         self.boxes[node].unwrap_or(node)
     }
 
@@ -96,7 +103,7 @@ impl Nodes {
     }
 
     /// Whether it stays in one box altogether.
-    fn stays(&self, ends: (usize, usize), into: Goes) -> bool {
+    pub fn stays(&self, ends: (usize, usize), into: Goes) -> bool {
         self.within(ends) || self.exits(ends, into)
     }
 
@@ -110,13 +117,16 @@ impl Nodes {
 }
 
 impl Wiring {
-    /// `ends` are where each cable comes from and goes.
+    /// `ends` are where each of the plan's cables comes from and goes, and `heard` is the node for the speakers.
     pub fn new(
-        nodes: &Nodes,
+        joined: &Joined,
         cables: &[Cable],
         ends: &[(usize, usize)],
+        heard: usize,
+        before: &mut Described,
         rate: SampleRate,
     ) -> Result<Wiring, String> {
+        let nodes = &joined.nodes;
         let count = nodes.all.len();
         let own = |node: &Node| rate.samples(node.is.delays);
         let mut wiring = Wiring {
@@ -128,44 +138,160 @@ impl Wiring {
             longest_wait: vec![0; count],
             longest_inside: vec![0; count],
             leaves: vec![false; count],
-            gates: gates(nodes, cables, ends, rate),
+            gates: vec![],
+            lines: vec![],
+            fades: vec![],
+            heard: vec![],
         };
-        for is_in in 0..count {
+        // First the plan alone, so that what leaves makes nothing in it later.
+        wiring.order_boxes(nodes, ends, 0..joined.leaving)?;
+        let outside = cables.iter().zip(ends);
+        let outside = outside.filter(|(cable, ends)| !nodes.stays(**ends, cable.into));
+        let mut knots = wiring.knots(nodes, outside.map(|(_, ends)| *ends));
+        knots.truncate(joined.leaving);
+        let mut order = nodes.in_order(&knots, 0)?;
+        order.retain(|&i| nodes.boxes[i].is_none());
+        let late = lateness(&knots, &order);
+        for (i, own) in wiring.late[..joined.leaving].iter_mut().enumerate() {
+            *own += late[nodes.outermost(i)];
+        }
+        let lines = wiring.waits(nodes, cables, ends, heard);
+        wiring.lines = before.add_old(joined, &order, lines);
+
+        let ends: Vec<_> = (wiring.lines.iter())
+            .filter_map(|line| Some((line.from, line.to?)))
+            .collect();
+        wiring.order_boxes(nodes, &ends, joined.leaving..count)?;
+        for i in joined.leaving..count {
+            wiring.late[i] = joined.was[i].map_or(0, |was| before.late[was]);
+        }
+        wiring.order_all(nodes, &mut before.serial)?;
+        wiring.connect(nodes, rate);
+        Ok(wiring)
+    }
+
+    /// The boxes among these nodes, each with what's in it.
+    fn order_boxes(
+        &mut self,
+        nodes: &Nodes,
+        ends: &[(usize, usize)],
+        among: std::ops::Range<usize>,
+    ) -> Result<(), String> {
+        let mut inside: Vec<Vec<(usize, usize)>> = vec![vec![]; nodes.all.len()];
+        for &ends in ends.iter().filter(|ends| nodes.within(**ends)) {
+            inside[nodes.outermost(ends.0)].push(ends);
+        }
+        for is_in in among {
             let after = nodes.boxes[is_in + 1..].iter();
             let holds = after.take_while(|b| **b == Some(is_in)).count();
             if holds > 0 {
-                wiring.order_box(nodes, ends, is_in, holds)?;
+                self.order_box(nodes, &mut inside[is_in], is_in, holds)?;
             }
         }
+        Ok(())
+    }
 
+    /// What each node that isn't in a box needs before it can run.
+    fn knots(&self, nodes: &Nodes, outside: impl Iterator<Item = (usize, usize)>) -> Vec<Knot> {
         let knot = |&delays: &usize| Knot {
             from: vec![],
             delays,
         };
-        let mut knots: Vec<_> = wiring.delays.iter().map(knot).collect();
-        for (cable, &(from, to)) in cables.iter().zip(ends) {
-            if !nodes.stays((from, to), cable.into) {
-                (knots[nodes.outermost(to)].from).push(nodes.outermost(from));
+        let mut knots: Vec<_> = self.delays.iter().map(knot).collect();
+        for (from, to) in outside {
+            (knots[nodes.outermost(to)].from).push(nodes.outermost(from));
+        }
+        knots
+    }
+
+    /// The plan's cables with how long each waits, and last the one to the speakers.
+    fn waits(
+        &self,
+        nodes: &Nodes,
+        cables: &[Cable],
+        ends: &[(usize, usize)],
+        heard: usize,
+    ) -> Vec<Line> {
+        let line = |(cable, &(from, to)): (&Cable, &(usize, usize))| {
+            let exits = nodes.exits((from, to), cable.into);
+            let by = self.late[to] + if exits { self.delays[to] } else { 0 };
+            Line {
+                id: Some(cable.id),
+                from,
+                to: Some(to),
+                into: cable.into,
+                wait: by - (self.late[from] + self.delays[from]),
+                old: false,
+                fade: None,
+                shuts: cable.into == Goes::Sound && nodes.tracks[from] != nodes.tracks[to],
+                cut: false,
+            }
+        };
+        let speakers = Line {
+            id: None,
+            from: heard,
+            to: None,
+            into: Goes::Sound,
+            wait: 0,
+            old: false,
+            fade: None,
+            shuts: false,
+            cut: false,
+        };
+        let lines = cables.iter().zip(ends).map(line);
+        lines.chain([speakers]).collect()
+    }
+
+    /// Everything in one order. The plan's own cables can't go round, but with those of what leaves they may. Then one of
+    /// the old ones is cut, until they no longer do.
+    fn order_all(&mut self, nodes: &Nodes, serial: &mut u64) -> Result<(), String> {
+        loop {
+            let outside = self.lines.iter().filter_map(|line| {
+                let ends = (line.from, line.to?);
+                (!line.cut && !nodes.stays(ends, line.into)).then_some(ends)
+            });
+            let round = match order(&self.knots(nodes, outside)) {
+                Ok(mut order) => {
+                    order.retain(|&i| nodes.boxes[i].is_none());
+                    self.order = order;
+                    return Ok(());
+                }
+                Err(round) => round,
+            };
+            let goes_round = |line: &Line| {
+                let (from, to) = (
+                    nodes.outermost(line.from),
+                    line.to.map(|to| nodes.outermost(to)),
+                );
+                line.old && !line.cut && round.windows(2).any(|w| w[0] == from && Some(w[1]) == to)
+            };
+            let mut cut = false;
+            for line in self.lines.iter_mut().filter(|line| goes_round(line)) {
+                (line.cut, cut) = (true, true);
+                line.fade.get_or_insert_with(|| {
+                    *serial += 1;
+                    Fades {
+                        serial: *serial,
+                        opens: false,
+                    }
+                });
+            }
+            if !cut {
+                return Err("the cables go round in a loop".into());
             }
         }
-        wiring.order = nodes.in_order(&knots, 0)?;
-        wiring.order.retain(|&i| nodes.boxes[i].is_none());
-        let late = lateness(&knots, &wiring.order);
-        for (i, own) in wiring.late.iter_mut().enumerate() {
-            *own += late[nodes.outermost(i)];
-        }
-        wiring.connect(nodes, cables, ends);
-        Ok(wiring)
     }
 
     /// Puts the nodes in one box in order. They come right after it.
     fn order_box(
         &mut self,
         nodes: &Nodes,
-        ends: &[(usize, usize)],
+        ends: &mut [(usize, usize)],
         is_in: usize,
         holds: usize,
     ) -> Result<(), String> {
+        // However the cables were given, so that a box that goes on keeps its order.
+        ends.sort_unstable();
         let first = is_in + 1;
         let knot = |delays: &usize| Knot {
             from: vec![],
@@ -174,10 +300,8 @@ impl Wiring {
         };
         let own = &self.delays[first..first + holds];
         let mut knots: Vec<_> = own.iter().map(knot).collect();
-        for &(from, to) in ends.iter().filter(|e| nodes.within(**e)) {
-            if nodes.boxes[from] == Some(is_in) {
-                knots[to - first].from.push(from - first);
-            }
+        for &mut (from, to) in ends {
+            knots[to - first].from.push(from - first);
         }
         let order = nodes.in_order(&knots, first)?;
         let late = lateness(&knots, &order);
@@ -191,11 +315,14 @@ impl Wiring {
         Ok(())
     }
 
-    fn connect(&mut self, nodes: &Nodes, cables: &[Cable], ends: &[(usize, usize)]) {
-        for (cable, &(from, to)) in cables.iter().zip(ends) {
+    fn connect(&mut self, nodes: &Nodes, rate: SampleRate) {
+        let lines = std::mem::take(&mut self.lines);
+        self.gates = gates(&lines, rate);
+        for line in &lines {
             // Sound can only leave by the box, so this is a control.
-            self.leaves[from] |=
-                nodes.boxes[from].is_some() && !nodes.stays((from, to), cable.into);
+            let leaves =
+                |to| nodes.boxes[line.from].is_some() && !nodes.stays((line.from, to), line.into);
+            self.leaves[line.from] |= line.to.is_some_and(leaves);
         }
         // Where the player keeps what each gives, and where its box does.
         let all = nodes.all.len();
@@ -211,44 +338,51 @@ impl Wiring {
                 }
             }
         }
-        for (cable, &(from, to)) in cables.iter().zip(ends) {
-            let inside = nodes.stays((from, to), cable.into);
-            let exits = nodes.exits((from, to), cable.into);
-            let by = self.late[to] + if exits { self.delays[to] } else { 0 };
-            let wait = by - (self.late[from] + self.delays[from]);
+        for line in &lines {
+            let from = line.from;
+            let sound = !matches!(line.into, Goes::Setting(..));
+            if line.cut && !sound {
+                continue;
+            }
+            let inside = (line.to).is_some_and(|to| nodes.stays((from, to), line.into));
             let longest = if inside {
                 &mut self.longest_inside[from]
             } else {
                 &mut self.longest_wait[from]
             };
-            *longest = wait.max(*longest);
-            let between = cable.into == Goes::Sound && nodes.tracks[from] != nodes.tracks[to];
-            let gate = (self.gates).binary_search_by_key(&cable.id, |(id, _)| *id);
+            *longest = line.wait.max(*longest);
+            let fade = line.fade.map(|fade| {
+                let cut = line.cut.then_some((from, line.wait));
+                self.fades.push((fade, cut));
+                self.fades.len() - 1
+            });
+            let id = line.id.filter(|_| line.shuts);
+            let gate = |id| self.gates.binary_search_by_key(&id, |(id, _)| *id).ok();
+            let comes = Comes {
+                from: if inside { places[from] } else { outs[from] },
+                wait: line.wait,
+                gate: id.and_then(gate),
+                fade,
+            };
+            let Some(to) = line.to else {
+                self.heard.push(comes);
+                continue;
+            };
             self.wires[to].push(Wire {
-                comes: Comes {
-                    from: if inside { places[from] } else { outs[from] },
-                    wait,
-                    gate: gate.ok().filter(|_| between),
-                    fade: None,
-                },
-                into: cable.into,
+                comes,
+                into: line.into,
                 inside,
                 every: nodes.all[from].is.gives != Gives::Control,
             });
         }
+        self.lines = lines;
     }
 }
 
-fn gates(
-    nodes: &Nodes,
-    cables: &[Cable],
-    ends: &[(usize, usize)],
-    rate: SampleRate,
-) -> Vec<(CableId, Gate)> {
-    let between = |(from, to): (usize, usize)| nodes.tracks[from] != nodes.tracks[to];
-    let mut gates: Vec<_> = (cables.iter().zip(ends))
-        .filter(|(cable, ends)| cable.into == Goes::Sound && between(**ends))
-        .map(|(cable, _)| (cable.id, Gate::open(rate)))
+fn gates(lines: &[Line], rate: SampleRate) -> Vec<(CableId, Gate)> {
+    let shut = lines.iter().filter(|line| line.shuts);
+    let mut gates: Vec<_> = shut
+        .filter_map(|line| Some((line.id?, Gate::open(rate))))
         .collect();
     gates.sort_by_key(|(id, _)| *id);
     gates.dedup_by_key(|(id, _)| *id);

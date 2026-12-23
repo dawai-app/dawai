@@ -65,7 +65,11 @@ Answers from chief-architect-1 are in the last comment on #97. builder-33's side
 - Written 2026-12-23 06:55 (never built): `Moving::begin_afresh`, `Gate::opens/shuts/is_there`, `Fade` (serial, gate, tail), `Gates` in `add_up` and `Around`, `Comes.fade`, `Ready.fades` (always empty so far).
 - Written 2026-12-23 07:00 (never built): known.rs decides which nodes go on (`Patches::go_on`), with 7 tests. An inner cable's amount counts as a number, not as another patch
   (asked chief-architect-1; `Each` and the box's own movers then need a turn for it). `voices()` gives the room a box needs.
-  Next: Described and stubs in ready.rs, leaving, then remote.rs, player.rs, tests, plan/core.md.
+  chief-architect-1 said yes to that, and wants two tests: dragging an inner amount through many values under a held note makes no new patch and no click; one edit that changes an amount and adds a cable is one new patch.
+- Written 2026-12-23 07:10 (never built): joined.rs (`Described::forget/join/add_old`, `Line`, `Fades`, `Known`) and wiring.rs on top of it. What leaves keeps its old waits and lateness, so no wait is ever below 0.
+  The speakers are a line too (`to: None`, `Wiring.heard`). An old line that would close a loop is `cut`: its fade needs a tail from the old Out at the swap (`Wiring.fades`).
+  When making boxes, set `Known.room` (0 until then). ready.rs doesn't call any of this yet, so the branch doesn't compile.
+  Next: ready.rs (Joined + Wiring::new, stubs, latenesses with those of what leaves, Described of the new plan), tests of joined.rs, then remote.rs, player.rs, tests, plan/core.md.
 
 ## Limits
 - The swap by itself: 0.17 ms at worst on 200 tracks, 2,000 nodes. `change`: over 10 ms goes to chief-architect-1.

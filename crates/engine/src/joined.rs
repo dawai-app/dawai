@@ -1,0 +1,364 @@
+//! A plan together with what still rings of the ones before it. What leaves keeps the cables and the lateness it had, so
+//! it sounds as it did, and nothing that stays gets later because of it.
+use crate::known::Patches;
+use crate::plan::{CableId, Goes, Node, NodeId};
+use crate::wiring::Nodes;
+use std::collections::HashMap;
+
+#[cfg(test)]
+mod tests;
+
+/// How many boxes with an older patch can ring under one new one. Then the oldest fades.
+const RING: usize = 4;
+
+/// A cable between two of the nodes in one list, or from one to the speakers.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Line {
+    /// Those to the speakers have none.
+    pub id: Option<CableId>,
+    pub from: usize,
+    /// Nothing for the speakers.
+    pub to: Option<usize>,
+    pub into: Goes,
+    /// How many samples what comes by it has to wait.
+    pub wait: usize,
+    /// It isn't in the plan any more.
+    pub old: bool,
+    pub fade: Option<Fades>,
+    /// Someone can shut it, because it goes from one track to another.
+    pub shuts: bool,
+    /// Nothing comes by it any more, because it would have closed a loop. What it gave last fades.
+    pub cut: bool,
+}
+
+/// It has just come or is about to go.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Fades {
+    pub serial: u64,
+    /// If not, it fades out.
+    pub opens: bool,
+}
+
+/// What a plan was made into: all that has to be known of it when the next one comes.
+#[derive(Default)]
+pub(crate) struct Described {
+    pub nodes: Nodes,
+    pub lines: Vec<Line>,
+    /// How many samples late each node runs.
+    pub late: Vec<usize>,
+    pub each: Vec<Known>,
+    /// The next number for a node or a fade. None is given twice.
+    pub serial: u64,
+}
+
+/// What's known of one node, or of a box and all that's in it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Known {
+    pub serial: u64,
+    /// It isn't in the plan any more.
+    pub leaves: bool,
+    /// For a box: how many notes it was made for.
+    pub room: f32,
+}
+
+/// The nodes of the new plan, and after them those that leave.
+pub(crate) struct Joined {
+    pub nodes: Nodes,
+    pub each: Vec<Known>,
+    /// Which of the nodes before each one is, if it isn't new.
+    pub was: Vec<Option<usize>>,
+    /// The first that leaves.
+    pub leaving: usize,
+}
+
+impl Described {
+    /// Leaves out what has fallen silent: these fades out and these boxes, by their numbers. What led only there goes too.
+    pub fn forget(&mut self, over: &[u64]) {
+        let is_over = |serial: u64| over.contains(&serial);
+        let each = &self.each;
+        self.lines.retain(|line| {
+            let faded = line.fade.is_some_and(|f| !f.opens && is_over(f.serial));
+            !faded && !(each[line.from].leaves && is_over(each[line.from].serial))
+        });
+        for line in &mut self.lines {
+            line.fade = line.fade.filter(|f| !f.opens || !is_over(f.serial));
+        }
+        // From the last back to what led to it.
+        loop {
+            let mut heard = vec![false; self.each.len()];
+            for line in &self.lines {
+                heard[self.nodes.outermost(line.from)] |= !self.stays_inside(line);
+            }
+            let each = &self.each;
+            let nodes = &self.nodes;
+            let silent = |i: usize| each[i].leaves && !heard[nodes.outermost(i)];
+            let before = self.lines.len();
+            // What goes to a silent one is no use.
+            self.lines
+                .retain(|line| !silent(line.from) && !line.to.is_some_and(silent));
+            if self.lines.len() == before {
+                break;
+            }
+        }
+    }
+
+    fn stays_inside(&self, line: &Line) -> bool {
+        (line.to).is_some_and(|to| self.nodes.stays((line.from, to), line.into))
+    }
+
+    /// Whether a node leaves and can still be heard.
+    fn rings_on(&self, heard: &[bool], i: usize) -> bool {
+        self.nodes.boxes[i].is_none() && heard[i]
+    }
+
+    /// Puts the nodes of a new plan together with those that leave. `on` are the ones that go on.
+    pub fn join(&mut self, tracks: Vec<Vec<Node>>, cables: &[crate::plan::Cable]) -> Joined {
+        let count = tracks.len();
+        let on = {
+            let before = self.whole();
+            let olds = self.lines.iter().filter_map(|line| self.cable(line));
+            let olds: Vec<_> = olds.collect();
+            let was = Patches::new(&before, &olds);
+            let now = Patches::new(tracks.iter().flatten(), cables);
+            let rooms: HashMap<_, _> = (self.staying())
+                .map(|i| (self.nodes.all[i].id, self.each[i].room))
+                .collect();
+            was.go_on(&now, |id| rooms.get(&id).copied().unwrap_or(0.0))
+        };
+        // Where the nodes that go on were, those in boxes too.
+        let mut before: HashMap<NodeId, usize> = HashMap::new();
+        for i in 0..self.nodes.all.len() {
+            let outermost = self.nodes.outermost(i);
+            if !self.each[i].leaves && on.contains(&self.nodes.all[outermost].id) {
+                before.insert(self.nodes.all[i].id, i);
+            }
+        }
+        let place = |node: &Node| before.get(&node.id).copied();
+        let mut tracks = tracks;
+        for node in tracks.iter_mut().flatten().filter(|n| on.contains(&n.id)) {
+            // A box that goes on has its nodes where they were.
+            node.holds.sort_by_key(|node| place(node));
+        }
+        let mut nodes = Nodes::new(tracks);
+        let mut was: Vec<_> = nodes.all.iter().map(place).collect();
+        let mut each = Vec::with_capacity(nodes.all.len());
+        for (i, was) in was.iter().enumerate() {
+            let known = match (was, nodes.boxes[i]) {
+                (Some(was), _) => self.each[*was],
+                (None, Some(is_in)) => each[is_in],
+                (None, None) => {
+                    self.serial += 1;
+                    Known {
+                        serial: self.serial,
+                        leaves: false,
+                        room: 0.0,
+                    }
+                }
+            };
+            each.push(known);
+        }
+        let leaving = nodes.all.len();
+        let tracks: HashMap<_, _> = (nodes.all.iter().zip(&nodes.tracks))
+            .map(|(node, track)| (node.id, *track))
+            .collect();
+        let mut heard = vec![false; self.each.len()];
+        for line in self.lines.iter().filter(|line| !self.stays_inside(line)) {
+            heard[self.nodes.outermost(line.from)] = true;
+        }
+        for i in 0..self.nodes.all.len() {
+            let outermost = self.nodes.outermost(i);
+            let id = self.nodes.all[outermost].id;
+            let goes_on = !self.each[i].leaves && on.contains(&id);
+            if goes_on || !self.rings_on(&heard, outermost) {
+                continue;
+            }
+            // It goes on hearing the notes of the track where its successor is. Without one it hears none.
+            let track = tracks.get(&id).copied().unwrap_or(count);
+            let is_in = self.nodes.boxes[i].map(|before| nodes.all.len() - (i - before));
+            nodes.add(self.nodes.all[i].clone(), is_in, track);
+            was.push(Some(i));
+            each.push(Known {
+                leaves: true,
+                ..self.each[i]
+            });
+        }
+        Joined {
+            nodes,
+            each,
+            was,
+            leaving,
+        }
+    }
+
+    /// Those that were in the plan and not in a box.
+    fn staying(&self) -> impl Iterator<Item = usize> {
+        (0..self.each.len()).filter(|&i| self.nodes.boxes[i].is_none() && !self.each[i].leaves)
+    }
+
+    /// The nodes that were in the plan, each box with what's in it.
+    fn whole(&self) -> Vec<Node> {
+        let holds = |i: usize| {
+            let inside =
+                (i + 1..self.each.len()).take_while(move |&n| self.nodes.boxes[n] == Some(i));
+            inside.map(|n| self.nodes.all[n].clone()).collect()
+        };
+        let whole = |i: usize| Node {
+            holds: holds(i),
+            ..self.nodes.all[i].clone()
+        };
+        self.staying().map(whole).collect()
+    }
+
+    /// A line that was in the plan, as a cable.
+    fn cable(&self, line: &Line) -> Option<crate::plan::Cable> {
+        let to = line.to.filter(|_| !line.old)?;
+        Some(crate::plan::Cable {
+            id: line.id?,
+            from: self.nodes.all[line.from].id,
+            to: self.nodes.all[to].id,
+            into: line.into,
+        })
+    }
+
+    /// Adds the lines that aren't in the plan any more to those that are, and says which fade. `lines` are the plan's, with
+    /// their waits, and `order` is how the plan's nodes run.
+    pub fn add_old(&mut self, joined: &Joined, order: &[usize], mut lines: Vec<Line>) -> Vec<Line> {
+        let nodes = &joined.nodes;
+        let leaves = |i: usize| joined.each[i].leaves;
+        let mut now = vec![None; self.nodes.all.len()];
+        for (i, was) in joined.was.iter().enumerate() {
+            if let Some(was) = was {
+                now[*was] = Some(i);
+            }
+        }
+        let rings = rings(joined);
+        // The plan's lines by where they go. Several can go the same way.
+        let mut same: HashMap<_, Vec<usize>> = HashMap::new();
+        for (i, line) in lines.iter().enumerate().rev() {
+            if let Some(way) = way(line.from, line.to, line.into) {
+                same.entry(way).or_default().push(i);
+            }
+        }
+        // Where the box that rings has its successor.
+        let successor: HashMap<_, _> = (0..joined.leaving)
+            .filter(|&i| nodes.boxes[i].is_none() && nodes.all[i].is.holds_nodes)
+            .map(|i| (nodes.all[i].id, i))
+            .collect();
+        let has: std::collections::HashSet<_> = same.keys().copied().collect();
+        let mut taken = vec![false; lines.len()];
+        let mut serial = self.serial;
+        for line in &self.lines {
+            let Some(from) = now[line.from] else { continue };
+            let to = match line.to.map(|to| now[to]) {
+                Some(None) => continue,
+                Some(to) => to,
+                None => None,
+            };
+            let mut old = Line {
+                from,
+                to,
+                old: true,
+                ..*line
+            };
+            if to.is_some_and(leaves) {
+                lines.push(old);
+                continue;
+            }
+            let inside = to.is_some_and(|to| nodes.stays((from, to), line.into));
+            // What moves a setting goes at once, because the setting slides.
+            let Some(way) = way(from, to, line.into).filter(|_| !inside) else {
+                continue;
+            };
+            let closing = line.fade.is_some_and(|fade| !fade.opens);
+            if !leaves(from) && !line.old {
+                let there = same.get_mut(&way);
+                let there = there.and_then(|all| {
+                    let same =
+                        |&i: &usize| lines[i].wait == line.wait && lines[i].shuts == line.shuts;
+                    let at = all.iter().position(same)?;
+                    Some(all.remove(at))
+                });
+                if let Some(there) = there {
+                    taken[there] = true;
+                    lines[there].fade = line.fade;
+                    continue;
+                }
+            }
+            let goes_on_ringing = leaves(from) && rings[from] && !closing && {
+                let successor = successor.get(&nodes.all[from].id);
+                successor.is_some_and(|&box_| has.contains(&(box_, way.1, way.2)))
+            };
+            if !goes_on_ringing {
+                let known = line.fade.map(|fade| fade.serial);
+                old.fade = Some(Fades {
+                    serial: known.unwrap_or_else(|| {
+                        serial += 1;
+                        serial
+                    }),
+                    opens: false,
+                });
+            }
+            lines.push(old);
+        }
+
+        let sounds = sounding(joined, order, &lines);
+        for (line, _) in lines.iter_mut().zip(&taken).filter(|(_, taken)| !**taken) {
+            let new = |i: usize| joined.was[nodes.outermost(i)].is_none();
+            let inside = (line.to).is_some_and(|to| nodes.stays((line.from, to), line.into));
+            let moves = matches!(line.into, Goes::Setting(..));
+            if !inside && !moves && !line.to.is_some_and(new) && sounds[line.from] {
+                serial += 1;
+                line.fade = Some(Fades {
+                    serial,
+                    opens: true,
+                });
+            }
+        }
+        self.serial = serial;
+        lines
+    }
+}
+
+/// Where a line goes, unless it moves a setting. The last is whether it's a trigger.
+fn way(from: usize, to: Option<usize>, into: Goes) -> Option<(usize, Option<usize>, bool)> {
+    match into {
+        Goes::Sound => Some((from, to, false)),
+        Goes::Trigger => Some((from, to, true)),
+        Goes::Setting(..) => None,
+    }
+}
+
+/// Which of the boxes that leave may go on ringing: the last few of each.
+fn rings(joined: &Joined) -> Vec<bool> {
+    let nodes = &joined.nodes;
+    let mut rings = vec![false; nodes.all.len()];
+    let mut boxes: Vec<_> = (joined.leaving..nodes.all.len())
+        .filter(|&i| nodes.boxes[i].is_none() && nodes.all[i].is.holds_nodes)
+        .collect();
+    boxes.sort_by_key(|&i| std::cmp::Reverse(joined.each[i].serial));
+    let mut count: HashMap<NodeId, usize> = HashMap::new();
+    for i in boxes {
+        let count = count.entry(nodes.all[i].id).or_default();
+        *count += 1;
+        rings[i] = *count <= RING;
+    }
+    rings
+}
+
+/// Whether each node of the plan may be giving sound already when the plan takes over: it goes on, or something that does
+/// comes through it. A new box is silent until its first note.
+fn sounding(joined: &Joined, order: &[usize], lines: &[Line]) -> Vec<bool> {
+    let nodes = &joined.nodes;
+    let mut from = vec![vec![]; nodes.all.len()];
+    for line in lines.iter().filter(|line| !line.old) {
+        if let (Some(to), Goes::Sound) = (line.to, line.into) {
+            from[to].push(line.from);
+        }
+    }
+    let mut sounds = vec![false; nodes.all.len()];
+    for &i in order {
+        let through = || !nodes.all[i].is.holds_nodes && from[i].iter().any(|&from| sounds[from]);
+        sounds[i] = joined.was[i].is_some() || through();
+    }
+    sounds
+}
