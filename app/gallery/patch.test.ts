@@ -274,3 +274,16 @@ test("zoomed out, a box that was moved down lands under the hand", async () => {
   assert.ok(Math.abs(now.x - was.x - 200) <= 1 && Math.abs(now.y - was.y - 40) <= 1, `${now.x - was.x}, ${now.y - was.y}`);
   await page.context().close();
 });
+
+test("zoomed out, a box in a frame that was moved down goes just as far as it's moved, and so does the frame", async () => {
+  const { page } = await gallery.open("patch");
+  await page.evaluate(() => (window as unknown as Agent).agent(() => [{ id: "f", name: "F", frame: "" }, { id: "f1", name: "Saw", in: "f", x: 14, y: 40 }, { id: "g", name: "G", frame: "" }, { id: "g1", name: "Saw", in: "g", x: 14, y: 144 }, { id: "g2", name: "Echo", in: "g", x: 200, y: 144 }] as never));
+  for (let i = 0; i < 2; i++) await page.getByRole("button", { name: "Zoom out" }).press("Enter");
+  await settled(page);
+  const above = await at(page, "f"), far = async (name: string, move: () => Promise<void>) => { const was = await at(page, name); await move(); await settled(page); const now = await at(page, name); return [now.x - was.x, now.y - was.y]; };
+  assert.ok((await at(page, "g")).y >= above.y + above.height, "moved down");
+  assert.deepEqual(await far("g1", () => drag(page, "g1", 10, 0)), [10, 0]);
+  for (let i = 0; i < 2; i++) assert.deepEqual(await far("g1", () => head(page, "g1").press("Alt+ArrowRight")), [5, 0]);
+  assert.deepEqual(await far("g1", () => drag(page, "g", 10, 30)), [10, 30]);
+  await page.context().close();
+});

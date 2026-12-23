@@ -148,8 +148,8 @@ export function Board({ label, boxes, cables, selected, cable, tools, onSelect, 
       if (!b) continue; // someone removed it meanwhile
       const stays = !into || b.frame !== undefined || (b.in !== undefined && d.ids.includes(b.in)), to = stays || d.over === d.home ? b.in : d.over, why = to === b.in ? undefined : b.refuses?.(to);
       if (why) return refuse({ id, text: why }); // all of them go back
-      const p = place(b);
-      moves.push({ id, x: Math.round(p.x + d.dx), y: Math.round(p.y + (lower.get(id) ?? 0) + d.dy), in: to });
+      const p = place(b), rides = to !== undefined && !d.ids.includes(to) ? lower.get(to) ?? 0 : 0; // that frame is shown lower too, with all that's in it
+      moves.push({ id, x: Math.round(p.x + d.dx), y: Math.round(p.y + (lower.get(id) ?? 0) - rides + d.dy), in: to });
     }
     refuse(undefined);
     onMove?.(moves);
