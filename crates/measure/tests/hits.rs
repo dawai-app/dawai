@@ -286,7 +286,17 @@ fn every_drum_is_found_and_nothing_else() {
 
 #[test]
 fn drums_are_found_under_a_bass_and_a_chord() {
-    for (bpm, seed) in [(100.0, 2), (122.0, 1), (140.0, 3)] {
+    drums_are_found_in(&[(122.0, 1)]);
+}
+
+#[test]
+#[ignore = "checks/full/tests-in-full runs it"]
+fn drums_are_found_under_a_bass_and_a_chord_in_full() {
+    drums_are_found_in(&[(100.0, 2), (122.0, 1), (140.0, 3)]);
+}
+
+fn drums_are_found_in(mixes: &[(f64, u32)]) {
+    for &(bpm, seed) in mixes {
         let found = mix(48_000, bpm, seed).found();
         assert!(found.missed.is_empty(), "{bpm} bpm: {found:?}");
         found.is_good(&format!("{bpm} bpm"));
@@ -335,7 +345,17 @@ fn a_held_chord_is_one_hit() {
 
 #[test]
 fn a_chord_that_swells_in_has_none() {
-    for seed in 1..=6 {
+    swells_have_none(2);
+}
+
+#[test]
+#[ignore = "checks/full/tests-in-full runs it"]
+fn a_chord_that_swells_in_has_none_in_full() {
+    swells_have_none(6);
+}
+
+fn swells_have_none(seeds: u32) {
+    for seed in 1..=seeds {
         let hits = held(48_000, 0.1, 0.4, seed).hits();
         assert_eq!(hits, [], "seed {seed}");
         // An octave lower, its waves come so slowly that each is nearly a hit.
@@ -551,13 +571,23 @@ fn it_does_not_matter_where_the_sound_was_cut_from() {
 
 #[test]
 fn every_rate_finds_the_same_places() {
+    rates_agree(&[44_100]);
+}
+
+#[test]
+#[ignore = "checks/full/tests-in-full runs it"]
+fn every_rate_finds_the_same_places_in_full() {
+    rates_agree(&[44_100, 96_000]);
+}
+
+fn rates_agree(rates: &[u32]) {
     let seconds = |rate| {
         let hits = mix(rate, 122.0, 1).hits();
         let at = hits.iter().map(|hit| hit.frame as f64 / rate as f64);
         at.collect::<Vec<_>>()
     };
     let usual = seconds(48_000);
-    for rate in [44_100, 96_000] {
+    for &rate in rates {
         let other = seconds(rate);
         assert_eq!(other.len(), usual.len(), "{rate}");
         for (a, b) in other.iter().zip(&usual) {
