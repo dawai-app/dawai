@@ -1,5 +1,5 @@
 // Who's here, in the top bar. Each name opens a panel about that person. Names that don't fit go into "2 more".
-import { useLayoutEffect, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Who, type Person } from "../who.tsx";
 import { useArrows } from "./arrows.ts";
 import { Popover } from "./basic.tsx";
@@ -9,9 +9,19 @@ const MOST = 4, GAP = 2;
 /** `about` is what a name's panel says. `add` is one button after the names. It never gives way: the names do. */
 export function Names({ people, about, add }: { people: Person[]; about: (who: Person) => ReactNode; add?: ReactNode }) {
   const arrows = useArrows<HTMLDivElement>("row"), row = arrows.ref, inMore = useArrows<HTMLDivElement>("list"), [fit, setFit] = useState(MOST);
+  // While a panel is open the order it had then holds, because moving a name would close its panel. Newcomers go last.
+  const held = useRef<{ names: string[]; fit: number }>(undefined), [, look] = useState(0), was = (p: Person) => { const i = held.current?.names.indexOf(p.name) ?? 0; return i < 0 ? Infinity : i; };
   // You first, then whoever's working.
-  const all = [...people].sort((a, b) => Number(b.shape === 0) - Number(a.shape === 0) || Number(b.is === "working") - Number(a.is === "working"));
-  const first = all.slice(0, MOST), rest = all.slice(Math.min(fit, MOST));
+  const all = [...people].sort((a, b) => (held.current && (was(a) !== was(b)) ? was(a) - was(b) : Number(b.shape === 0) - Number(a.shape === 0) || Number(b.is === "working") - Number(a.is === "working")));
+  const first = all.slice(0, MOST), hidden = all.length - Math.min(fit, all.length), rest = all.slice(Math.min(fit, held.current?.fit ?? fit));
+  const toggled = () => {
+    const open = !!row.current!.querySelector(":popover-open");
+    if (open === !!held.current) return;
+    held.current = open ? { names: all.map((p) => p.name), fit } : undefined;
+    // The name it opened from may have given way since.
+    if (!open && document.activeElement === document.body) row.current!.querySelector<HTMLElement>(":scope > :not(.no-room) > button[tabindex='0'], :scope > .more-names > button")?.focus();
+    look((n) => n + 1);
+  };
 
   useLayoutEffect(() => {
     const measure = () => {
@@ -32,10 +42,12 @@ export function Names({ people, about, add }: { people: Person[]; about: (who: P
   const panel = (who: Person, item: boolean) => <Popover item={item} kind="quiet" button={<Who who={who} />} label={who.name}><div className="about">{about(who)}</div></Popover>;
   return (
     <>
-      <div className="people" role="group" aria-label="Who’s here" {...arrows}>
+      <div className="people" role="group" aria-label="Who’s here" {...arrows} onToggle={toggled}>
         {first.map((p, i) => <span key={p.name} className={"name" + (i < fit ? "" : " no-room")}>{panel(p, i < fit)}</span>)}
-        <span className={"more-names" + (rest.length ? "" : " no-room")}>
-          <Popover item={rest.length > 0} kind="quiet" button={fit ? `${rest.length} more` : `${all.length} here`} label="Also here">
+        <span className={"more-names" + (hidden ? "" : " no-room")}>
+          <Popover item={hidden > 0} kind="quiet" label="Also here" button={
+            // As wide whatever it says, or what fits would depend on what it says, and that on what fits.
+            <span className="widest"><span>{fit ? `${hidden} more` : `${all.length} here`}</span><i aria-hidden>{all.length} more</i><i aria-hidden>{all.length} here</i></span>}>
             <div className="name-list" {...inMore}>{rest.map((p) => <span key={p.name}>{panel(p, true)}</span>)}</div>
           </Popover>
         </span>
