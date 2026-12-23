@@ -17,7 +17,7 @@ Exactly what each tool accepts and returns. The ideas are in [agents.md](agents.
 ### Who's asking
 
 - **`me` is the agent's name.** Its first `look`, without `me`, gives it a free one. Every call after that passes it. `find` works without it, and anything else is refused.
-- **Asking for a name with `look` gets it,** new or old. That's how an agent comes back after its memory is cleared, or takes a name the person gives it. If the name was last used between one and ten minutes ago, the reply says so, and how to get another. Under a minute it doesn't, because an agent at work passes its name every time. A person's name is refused.
+- **Asking for a name with `look` gets it,** new or old. That's how an agent comes back after its memory is cleared, or takes a name the person gives it. If the name was last used between one and ten minutes ago, the reply says so, and how to get another. Under a minute it doesn't, because an agent at work passes its name every time. A person's name is refused, and so is "You", which is what the window calls the person.
 - **Another name is another agent,** with its own edits to undo. If Juniper asks for "Bassist", Juniper's edits stay Juniper's, and passing `Juniper` still works.
 - If a person renames an agent, its old name goes on working. Nobody else can take it.
 - **Someone is here** if they're a person with the window open, or an agent that called a tool in the last ten minutes or has something waiting or running.

@@ -133,6 +133,10 @@ pub struct Health {
     pub longest_wait: Option<f64>,
     /// How often memory was reserved on the audio thread.
     pub memory_reserved: Option<u64>,
+    /// How far below the song's own level the device gets it, in dB. `Some(None)` is muted.
+    pub level: Option<Option<f32>>,
+    /// The loudest the song was so far, in dB, before that. Over 0 it's held to 0 first.
+    pub loudest: Option<f32>,
 }
 
 impl OpenSong {
@@ -529,6 +533,8 @@ impl OpenSong {
             overloads: numbers.and_then(|n| Some(n.overloads?.saturating_sub(n.early_overloads?))),
             longest_wait: numbers.and_then(|n| n.longest).map(part),
             memory_reserved: numbers.and_then(|n| n.memory),
+            level: speakers.map(Speakers::level),
+            loudest: numbers.map(|n| 20.0 * n.song.log10()),
         }
     }
 }
