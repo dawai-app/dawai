@@ -105,7 +105,7 @@ export function Mixer() {
           {parts.map((p) => (
             <div key={p.t.name} className={"column" + p.how} style={trackVars(p.i)}>
               <b className="track-name">{p.t.name}</b>
-              <div className="strip">{p.level("up")}<div>{p.two}{p.pan}{p.goes}{p.t.held && <Button small kind="quiet" label={`Held, let go of ${p.t.name} level, back to automation`} onPress={p.back}>Held, let go</Button>}{p.t.listens && !p.t.held && <Button small kind="quiet" label={`${p.t.name}: Listens to ${p.t.listens}. Show where`}>Listens to {p.t.listens}</Button>}{p.t.by && !p.t.listens && <span className="dim by" aria-hidden>{p.t.by === "automation" ? "Automated" : `Moved: ${p.t.by}`}</span>}</div></div>
+              <div className="strip">{p.level("up")}<div>{p.two}{p.pan}{p.goes}{p.t.held && <Button small kind="quiet" label={`Held, go back: ${p.t.name} level, back to automation`} onPress={p.back}>Held, go back</Button>}{p.t.listens && !p.t.held && <Button small kind="quiet" label={`${p.t.name}: Listens to ${p.t.listens}. Show where`}>Listens to {p.t.listens}</Button>}{p.t.by && !p.t.listens && <span className="dim by" aria-hidden>{p.t.by === "automation" ? "Automated" : `Moved: ${p.t.by}`}</span>}</div></div>
             </div>
           ))}
           {!parts.length && <p className="none">No tracks yet. Their levels show up here.</p>}
