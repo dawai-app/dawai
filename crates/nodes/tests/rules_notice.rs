@@ -4,6 +4,10 @@ mod rules;
 use kit::describe::{find, nodes};
 use rules::{RULES, broken};
 
+/// So that `Try` notices a node that reserves memory while it runs.
+#[global_allocator]
+static MEMORY: kit::CountMemory = kit::CountMemory;
+
 /// A node with the usual parts, so that each one below shows only what's special about it.
 macro_rules! test_node {
     ($module:ident: { $($described:tt)* } |$me:ident, $set:ident, $io:ident| $run:block) => {

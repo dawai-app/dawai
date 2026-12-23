@@ -4,10 +4,6 @@ use kit::describe::{Def, Gives, Input, Moves, Runs, Unit, nodes};
 use kit::*;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
-/// So that `Try` notices a node that reserves memory while it runs.
-#[global_allocator]
-static MEMORY: CountMemory = CountMemory;
-
 pub type Rule = fn(&Def);
 
 /// Every rule, with a name that says what it asks.
