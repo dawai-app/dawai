@@ -11,6 +11,16 @@ export async function read(answer: Response): Promise<Where> {
   return { port: port!, secret };
 }
 
+/** dawai ended before it had a song. `first`: it was only the song that was open last, so dawai can begin with First song. */
+export interface Stuck { wrong: string; first: boolean }
+
+/** Whether /where says that, instead of only that dawai isn't there yet. */
+export async function stuckAt(answer: Response): Promise<Stuck | undefined> {
+  if (answer.ok) return;
+  const { wrong, first_song } = (await answer.json().catch(() => ({})) ?? {}) as { wrong?: unknown; first_song?: unknown };
+  return typeof wrong === "string" && wrong ? { wrong, first: first_song === true } : undefined;
+}
+
 /** `where` is asked again for each connection. Both go to the same place: dawai tells them apart by their `hello`. */
 export function connectTo(where: () => Promise<Where>, Socket: Pick<typeof WebSocket, "prototype"> & (new (url: string) => WebSocket) = WebSocket): Connect {
   const line = (to: Hears): Line => {
