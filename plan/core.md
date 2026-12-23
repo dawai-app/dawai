@@ -54,7 +54,7 @@ Each is a crate in `crates/`. A check fails if one uses something that isn't in 
 5. If that still isn't valid, they need something that isn't due yet, so they wait for it. The list says for what. For example, adding B→A waits if removing A→B hasn't landed.
 6. A change that uses a new sample waits until it's loaded, and says so. This one can hold up a person too: there's nothing to hear yet.
 
-**Cancelling a waiting edit is undoing it,** recorded as done by whoever cancelled. Cancelling a cue just removes it.
+**Cancelling a waiting edit is undoing it,** recorded as done by whoever cancelled. It takes back that one edit, even if it's in a group, so nothing already heard changes. If a later waiting edit needs it, cancelling is refused, and says which. Cancelling a cue just removes it.
 
 **Launching a clip that a waiting change is still making** brings that whole change forward to the launch.
 
@@ -75,7 +75,7 @@ This is beside the song, never saved in it, undone or exported:
 - While dragging, values are heard at once and the edit is made on release. If the window dies, the last value becomes the edit.
 - Recording writes only while a knob is held: into the curve moving that setting; if there's none, the launched clip's, for a setting on its track; otherwise the arrangement's. One pass, from record on to off, is one group.
 
-**Stop agents** ends everything agents have waiting or running, including what their players started, and leaves a person's things alone.
+**Stop agents** ends everything agents have waiting or running, including what their players started, and leaves a person's things alone. It cancels the newest first, so none is refused for a later one of the agents' own. One that a person's edit needs stays, and the message says so.
 
 **Exporting plays the song,** without launched clips or players, until they're kept.
 
@@ -114,5 +114,5 @@ One numbered stream of edits, performing and landings, which the window, `look` 
 ## Not proven yet
 
 - Landing with real sound: the test had no engine.
-- Whether 7373 and that folder are free on the owner's Mac. The Tester can look.
+- Whether another app ever uses port 7373 on the owner's Mac. Nothing did when the Tester looked, on 23 December 2026, and neither folder existed yet.
 - Speed with a full-sized song, in the real engine.
