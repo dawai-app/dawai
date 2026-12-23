@@ -354,4 +354,10 @@ fn main_is_the_final_mix_until_something_else_is_called_that() {
         let names = Names::new(made.song().records());
         assert_eq!(found(made, &names.name(Id::MAIN)), Id::MAIN, "{name}");
     }
+
+    // Inside a track it's only ever a name.
+    made.set(Id::MAIN, "name", "Master", "Robin");
+    assert!(refused(made, "master/main").starts_with("There's no \"main\" on Master"));
+    let node = made.node(Id::MAIN, "filter", "Main");
+    assert_eq!(found(made, "master/main"), node);
 }
