@@ -86,7 +86,7 @@ A change is a list of small facts: this field was X and is now Y, this record wa
 
 **Writing notes back as text keeps ids.** A note with the same start and pitch is the same note.
 
-**Undo makes a new change.** Any change can be undone by number, and undoing an undo is a redo. It's refused, with the reason, if someone has changed the same thing since or the result wouldn't be valid.
+**Undo makes a new change.** Any change can be undone by number, and undoing an undo is a redo. It's refused, with the reason, if someone has changed the same thing since or the result wouldn't be valid. A later change that has itself been undone doesn't count as changing it, nor does its undo, so going back one change at a time works.
 
 **A group undoes as one, and so does any change in it.**
 
