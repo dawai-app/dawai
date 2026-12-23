@@ -1,9 +1,12 @@
 //! Landing what's due at one moment, and telling everyone it matters to.
 use crate::clock::time_map;
-use crate::landing::{Done, Lacks};
+use crate::landing::Done;
 use crate::{Landed, Place, Stage, Told};
 use song::{Fact, Kind, Who};
 use std::collections::BTreeSet;
+
+/// How often in a row the list is begun again before it's finished.
+const AGAIN: usize = 2;
 
 impl Stage {
     /// `held_too` if something has changed that can matter to what's held.
@@ -27,7 +30,7 @@ impl Stage {
         }
         // What's held was looked at before, and nothing simple changes the answer.
         let mut fresh = edits.clone();
-        fresh.retain(|number| self.queue[number].lacks == Lacks::default());
+        fresh.retain(|number| !self.queue[number].held);
         if !held_too && fresh.iter().all(|number| self.landing.is_simple(*number)) {
             edits = fresh;
         }
@@ -50,8 +53,14 @@ impl Stage {
         for number in landed.iter().chain(&cues) {
             self.queue.remove(number);
         }
-        for number in edits.iter().filter(|number| !landed.contains(number)) {
-            self.say_what_it_lacks(*number);
+        self.unlisted.retain(|number| !landed.contains(number));
+        let held: Vec<u64> = edits.into_iter().filter(|n| !landed.contains(n)).collect();
+        let begins_again = |n: &u64| self.unlisted.contains(n) && self.landing.has_passed(*n);
+        let begins_again = held.iter().any(begins_again);
+        let keep = begins_again && self.begun_again >= AGAIN;
+        self.begun_again += usize::from(begins_again);
+        for number in held {
+            self.ask_what_it_lacks(number, keep);
         }
         let facts: Vec<Fact> = done.iter().flat_map(|done| done.facts.clone()).collect();
         let of_time = |fact: &Fact| matches!(fact.id().kind(), Kind::Tempo | Kind::Signature);
@@ -68,6 +77,14 @@ impl Stage {
             facts,
         });
         (landed, done)
+    }
+
+    /// It's worked out later, by [`Stage::work_on_the_list`].
+    pub(crate) fn ask_what_it_lacks(&mut self, number: u64, keep: bool) {
+        self.landing.ask(number, keep);
+        let item = self.queue.get_mut(&number).expect("it didn't land");
+        item.held = true;
+        self.unlisted.insert(number);
     }
 
     pub(crate) fn say_what_it_lacks(&mut self, number: u64) {

@@ -50,6 +50,7 @@ impl Stage {
             moment,
             missed: false,
             due: asked == When::Now || come,
+            held: false,
             lacks: Lacks::default(),
         };
         let number = self.song.new_number();
@@ -153,6 +154,7 @@ impl Stage {
             moment: if due { Some(now) } else { moment },
             missed: false,
             due,
+            held: false,
             lacks: Lacks::default(),
         };
         self.landing.add(change);
@@ -166,6 +168,11 @@ impl Stage {
         let held_too = is_edit && !self.landing.is_simple(number);
         let landed = self.settle_what_is_due(held_too);
         let waits = self.queue.contains_key(&number);
+        // The answer says what it waits for, so that can't come later.
+        if self.unlisted.contains(&number) {
+            self.landing.forget_old(number);
+            self.say_what_it_lacks(number);
+        }
         let waiting = waits.then(|| self.line(number, &self.landing.files_to_come()));
         Asked {
             number,

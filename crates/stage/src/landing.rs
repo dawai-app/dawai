@@ -25,10 +25,24 @@ pub(crate) struct Landing {
     /// The newest change in the song to make or remove each record.
     there: HashMap<Id, u64>,
     pending: BTreeMap<u64, Pending>,
-    /// What each held change needs, until something lands or is taken back.
-    needs: HashMap<u64, BTreeSet<u64>>,
+    /// What each held change needs, as far as that has been worked out.
+    looks: HashMap<u64, Look>,
     /// The recordings that are ready to be heard, by file.
     pub loaded: HashSet<Arc<str>>,
+}
+
+/// Working out what a held change needs. That can take some milliseconds for each, so it's asked for at once and done
+/// later. What comes in between doesn't change the answer.
+#[derive(Clone, Debug)]
+struct Look {
+    /// The newest change there was when it was asked for. Those after it aren't looked at.
+    newest: u64,
+    /// The change itself and those it needs.
+    found: Option<BTreeSet<u64>>,
+    /// Something has landed or been taken back since. The answer stands until it's asked for again.
+    passed: bool,
+    /// It was asked for again, and what had been found was kept, so that there's a list at all.
+    old: bool,
 }
 
 /// How many ways a search for what can land together looks at before it gives up.
@@ -40,6 +54,8 @@ struct Search {
     tries: usize,
     went_back: bool,
 }
+
+pub(crate) struct Looks(HashMap<u64, Look>);
 
 /// Why some changes can't land together now.
 #[derive(Clone, Debug)]
@@ -280,7 +296,7 @@ impl Landing {
             landed: HashMap::new(),
             there: HashMap::new(),
             pending: BTreeMap::new(),
-            needs: HashMap::new(),
+            looks: HashMap::new(),
             loaded: HashSet::new(),
         }
     }
@@ -345,7 +361,7 @@ impl Landing {
         if facts.any(touches) {
             return false;
         }
-        self.needs.clear();
+        self.pass();
         let change = self.pending.remove(&number).expect("it was looked up");
         self.pending.remove(&undo);
         for (fact, on) in change.facts.iter().zip(&change.on).rev() {
@@ -408,8 +424,13 @@ impl Landing {
 
     /// As if it had never landed. The last to land goes first.
     pub fn take_back(&mut self, done: Done) {
-        self.needs.clear();
+        self.pass();
         self.put_back(done);
+    }
+
+    fn pass(&mut self) {
+        self.looks.retain(|number, _| self.pending.contains_key(number));
+        self.looks.values_mut().for_each(|look| look.passed = true);
     }
 
     fn put_back(&mut self, done: Done) {
@@ -640,6 +661,15 @@ impl Landing {
         }
     }
 
+    /// What's kept of the work on what's held, to put back after looking ahead.
+    pub fn looks(&self) -> Looks {
+        Looks(self.looks.clone())
+    }
+
+    pub fn put_looks_back(&mut self, looks: Looks) {
+        self.looks = looks.0;
+    }
+
     /// Lands what's due, all together if it can, or else in parts. A person's brings forward what it needs.
     /// Returns what landed, and what came forward for which.
     pub fn land(
@@ -690,7 +720,7 @@ impl Landing {
             left = left.difference(&set).copied().collect();
         }
         if !done.is_empty() {
-            self.needs.clear();
+            self.pass();
         }
         (done, forward)
     }
@@ -718,15 +748,67 @@ impl Landing {
             && self.would(&[number].into(), false).is_ok()
     }
 
-    /// Rule 5: what has to happen before this one can land.
+    /// Asks what has to happen before this one can land, as things are now. With `keep`, what was found before stands
+    /// for the time being, if everything it names is still waiting.
+    pub fn ask(&mut self, number: u64, keep: bool) {
+        let before = self.looks.remove(&number);
+        if let Some(look) = before.as_ref().filter(|look| !look.passed) {
+            self.looks.insert(number, look.clone());
+            return;
+        }
+        let found = before.and_then(|look| look.found).filter(|_| keep);
+        let found = found.filter(|set| set.iter().all(|n| self.pending.contains_key(n)));
+        let look = Look {
+            newest: self.pending.keys().next_back().copied().unwrap_or(number),
+            old: found.is_some(),
+            found,
+            passed: false,
+        };
+        self.looks.insert(number, look);
+    }
+
+    pub fn has_found(&self, number: u64) -> bool {
+        let look = self.looks.get(&number);
+        look.is_some_and(|look| look.found.is_some())
+    }
+
+    /// Whether something has landed or been taken back since this was asked for.
+    pub fn has_passed(&self, number: u64) -> bool {
+        self.looks.get(&number).is_some_and(|look| look.passed)
+    }
+
+    /// Whether the answer is only one that was kept. If so, it's forgotten, and has to be worked out again.
+    pub fn forget_old(&mut self, number: u64) -> bool {
+        let look = self.looks.get_mut(&number).filter(|look| look.old);
+        let is_old = look.is_some();
+        if let Some(look) = look {
+            (look.found, look.old) = (None, false);
+        }
+        is_old
+    }
+
+    /// Rule 5: what has to happen before this one can land. This is what can take some milliseconds.
     pub fn lacks(&mut self, number: u64) -> Lacks {
-        let everything = self.pending.keys().copied().collect();
-        // Everything waiting always fits, because that's the song.
-        let known = self.needs.get(&number).cloned();
-        let set = known
-            .or_else(|| self.needed(number, &everything, true))
-            .expect("everything together is the song");
-        self.needs.insert(number, set.clone());
+        if !self.looks.contains_key(&number) {
+            self.ask(number, false);
+        }
+        let look = &self.looks[&number];
+        let set = look.found.clone().unwrap_or_else(|| {
+            let newest = look.newest;
+            let then = self.pending.range(..=newest).map(|(n, _)| *n).collect();
+            // Everything waiting always fits, because that's the song.
+            let set = self.needed(number, &then, true).or_else(|| {
+                let everything = self.pending.keys().copied().collect();
+                self.needed(number, &everything, true)
+            });
+            set.expect("everything together is the song")
+        });
+        let set: BTreeSet<u64> = { set.into_iter() }
+            .filter(|n| self.pending.contains_key(n))
+            .collect();
+        if let Some(look) = self.looks.get_mut(&number) {
+            look.found = Some(set.clone());
+        }
         let files = match self.together(&set) {
             Ok(together) => together
                 .not_loaded(&together.facts())
