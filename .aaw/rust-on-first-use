@@ -11,6 +11,7 @@ lock="$HOME/.rust-install.lock"
 log="$HOME/.rust-install.log"
 unfinished="$HOME/.rust-install.unfinished"
 from="${RUSTUP_UPDATE_ROOT:-https://static.rust-lang.org/rustup}/dist/$(uname -m)-unknown-linux-gnu/rustup-init"
+# Under twice the `build` limit in checks/limits.json, or ./check stops waiting before this can say what went wrong.
 limit="${RUST_INSTALL_SECONDS:-300}"
 download='
   echo "Getting $1"

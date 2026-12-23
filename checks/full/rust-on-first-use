@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """.aaw/setup.sh and the stand-ins for Rust it leaves, tried in a home folder of their own with a pretend installer."""
-import http.server, os, shutil, signal, socket, subprocess, sys, tempfile, threading, time, unittest
+import http.server, json, os, re, shutil, signal, socket, subprocess, sys, tempfile, threading, time, unittest
 from pathlib import Path
 
 REAL = Path.cwd()
@@ -120,6 +120,11 @@ class FirstUse(unittest.TestCase):
         self.assertIn(site, errors)
         self.assertIn("took over 1 s", errors)
         self.assertEqual(self.run_it("cargo", "test")[:2], (0, "real cargo: test\n"))
+
+    def test_it_gives_up_before_check_does(self):
+        limit = int(re.search(r"RUST_INSTALL_SECONDS:-(\d+)", (REAL / ".aaw/rust-on-first-use").read_text())[1])
+        build = json.loads((REAL / "checks/limits.json").read_text())["build"]["seconds"]
+        self.assertLess(limit, 2 * build, "./check stops a first build at twice its limit, before a stalled install says why")
 
     def test_an_installer_that_hangs_is_stopped_too(self):
         self.setup()
