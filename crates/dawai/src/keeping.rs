@@ -81,7 +81,8 @@ impl Keeping {
             while !kept.take(|sound| wav.add(sound)).map_err(no)?? {
                 sleep(OFTEN);
             }
-            wav.finish().map_err(no)
+            // Nothing in it is over 0 dB: it was held there before it was turned down.
+            wav.finish().map(|_| ()).map_err(no)
         };
         let writes = Builder::new().name("keeps what plays".into()).spawn(write);
         Ok(Keeping {
