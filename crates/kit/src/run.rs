@@ -1,0 +1,217 @@
+//! What a node is given while it runs.
+use crate::engine::{Row, SHOWS, Shown};
+use crate::{BLOCK, Clock, SampleRate, Sound, Stereo, Which, Wide};
+use std::array::from_fn;
+use std::marker::PhantomData;
+
+/// The code of a node. `State` is what it remembers, and `V` is how many voices it runs at once.
+pub trait Node<const V: usize>: Send + 'static {
+    /// Made by `node!`. Always `type Settings<'a> = Settings<'a, V>;`.
+    type Settings<'a>;
+
+    /// The only place memory may be reserved.
+    fn new(rate: SampleRate) -> Self
+    where
+        Self: Sized;
+
+    /// Handles one block.
+    fn run(&mut self, set: &Self::Settings<'_>, io: &mut Io<V>);
+
+    /// Puts these voices back as `new` made them. It's called before every new note inside a Notes box, and never when
+    /// the song jumps or outside a box. A node that remembers nothing leaves it out.
+    fn clear(&mut self, _which: Which<V>) {}
+}
+
+/// A setting that's a number. It slides smoothly from where it was to where it's going.
+#[derive(Clone, Copy, Debug)]
+pub struct Value<const V: usize> {
+    from: Wide<V>,
+    each: Wide<V>,
+    to: Wide<V>,
+}
+
+impl<const V: usize> Value<V> {
+    /// For the engine, which gives a note's `pitch` this way.
+    pub fn sliding(from: Wide<V>, to: Wide<V>) -> Self {
+        Value {
+            from,
+            each: (to - from) * (1.0 / BLOCK as f32),
+            to,
+        }
+    }
+
+    /// At one sample of the block.
+    pub fn at(&self, i: usize) -> Wide<V> {
+        self.from + self.each * (i + 1) as f32
+    }
+
+    /// At the end of the block.
+    pub fn end(&self) -> Wide<V> {
+        self.to
+    }
+}
+
+/// A `fast` setting: right for every sample, even when a sound moves it.
+#[derive(Clone, Copy, Debug)]
+pub struct Fast<const V: usize>(pub(crate) [Wide<V>; BLOCK]);
+
+impl<const V: usize> Fast<V> {
+    /// At one sample of the block.
+    pub fn at(&self, i: usize) -> Wide<V> {
+        self.0[i]
+    }
+
+    /// At the end of the block.
+    pub fn end(&self) -> Wide<V> {
+        self.0[BLOCK - 1]
+    }
+}
+
+/// A switch or a choice. It's the same for every voice, and changes on the exact sample. Inside a Notes box it changes
+/// at the start of the block.
+#[derive(Clone, Copy, Debug)]
+pub struct Steps<T: Copy> {
+    pub(crate) from: T,
+    pub(crate) to: T,
+    pub(crate) step: usize,
+}
+
+impl<T: Copy> Steps<T> {
+    /// At one sample of the block.
+    pub fn at(&self, i: usize) -> T {
+        if i < self.step { self.from } else { self.to }
+    }
+
+    /// At the end of the block.
+    pub fn end(&self) -> T {
+        self.to
+    }
+}
+
+/// A setting that's a list. `E` is the `Entry` that `node!` makes from the list's own values.
+#[derive(Clone, Copy)]
+pub struct Entries<'a, E> {
+    pub(crate) rows: &'a [Row<'a>],
+    pub(crate) entry: PhantomData<E>,
+}
+
+impl<'a, E: From<&'a Row<'a>>> Entries<'a, E> {
+    /// Each entry, in the list's order. An entry's `id` stays the same while others come and go.
+    pub fn iter(&self) -> impl Iterator<Item = E> + use<'a, E> {
+        self.rows.iter().map(E::from)
+    }
+}
+
+/// A recording, or one slice of one. A node needn't know which: a slice is just a shorter sound.
+#[derive(Clone, Debug)]
+pub struct Audio {
+    /// Samples in a second.
+    pub rate: f32,
+    /// The note it was recorded at.
+    pub root: f32,
+    /// How many beats long it is, if it's known.
+    pub beats: Option<f32>,
+    /// Which sample to go back to, and from which, to hold it for longer. A slice has none.
+    pub loops: Option<(usize, usize)>,
+    /// Left and right.
+    pub sound: Box<[[f32; 2]]>,
+}
+
+/// The note each voice is playing. Outside a Notes box, the newest one.
+#[derive(Clone, Copy, Debug)]
+pub struct Note<const V: usize> {
+    /// The key that was played, whatever glides do. Choose a recording by this.
+    pub number: Wide<V>,
+    /// In semitones, with glides already in it. 69 is the A at 440 Hz.
+    pub pitch: Value<V>,
+    /// How hard it was played, from 0 to 1.
+    pub velocity: Wide<V>,
+    /// Whether the key is still down. It changes between blocks.
+    pub held: Which<V>,
+    /// A random number from 0 to 1 that stays the same for the whole note.
+    pub luck: Wide<V>,
+}
+
+/// What comes in and what goes out, for one block.
+pub struct Io<'a, const V: usize> {
+    /// The sound that came in, and then what goes out. A node that takes no sound starts with silence.
+    pub sound: Sound<V>,
+    /// Empty when nothing is connected.
+    pub trigger: Option<&'a Sound<V>>,
+    /// What a control gives, from -1 to 1, at the end of the block.
+    pub control: Wide<V>,
+    /// The same for a `Control(fast)`: one for every sample.
+    pub controls: [Wide<V>; BLOCK],
+    pub note: Note<V>,
+    /// Voices whose note begins in this block. Not set when a legato note slides on, or when the song jumps.
+    pub started: Which<V>,
+    /// The place in `age` jumped just before this block: the song started, someone moved it, or a loop over part of it
+    /// went round. A clip looping isn't a jump. Never set inside a Notes box, because a note's age never jumps.
+    pub jumped: bool,
+    /// How many beats this block lasts.
+    pub beats: f32,
+    /// How long since the note began. Outside a Notes box, the same as `song`.
+    pub age: Clock<V>,
+    /// Where the song is.
+    pub song: Clock<V>,
+    /// Set by a node that has nothing left to play, such as a sampler at the end of its recording.
+    pub finished: Which<V>,
+    #[doc(hidden)]
+    pub shown: [Wide<V>; SHOWS],
+    seed: [u32; V],
+    drawn: [u32; V],
+}
+
+impl<const V: usize> Io<'_, V> {
+    /// A random number from -1 to 1 for each voice. The same node, note and place always give the same ones.
+    pub fn random(&mut self) -> Wide<V> {
+        Wide(from_fn(|v| self.random_for(v)))
+    }
+
+    /// The same for one voice. It never changes what the others get.
+    pub fn random_for(&mut self, v: usize) -> f32 {
+        self.drawn[v] += 1;
+        crate::engine::mix(self.seed[v], self.drawn[v]) as f32 / u32::MAX as f32 * 2.0 - 1.0
+    }
+
+    /// Sends a number to the panel. It may be dropped, and never goes in the song.
+    pub fn show(&mut self, what: impl Shown, x: Wide<V>) {
+        self.shown[what.index()] = x;
+    }
+
+    /// For the engine: silence, with nothing connected, no note, and the song standing at its start.
+    pub fn quiet() -> Self {
+        let clock = Clock {
+            beat: [0.0; V],
+            each: 0.0,
+        };
+        Io {
+            sound: [Stereo::SILENCE; BLOCK],
+            trigger: None,
+            control: Wide::ZERO,
+            controls: [Wide::ZERO; BLOCK],
+            note: Note {
+                number: Wide::all(60.0),
+                pitch: Value::sliding(Wide::all(60.0), Wide::all(60.0)),
+                velocity: Wide::ZERO,
+                held: Which::NONE,
+                luck: Wide::ZERO,
+            },
+            started: Which::NONE,
+            jumped: false,
+            beats: 0.0,
+            age: clock,
+            song: clock,
+            finished: Which::NONE,
+            shown: [Wide::ZERO; SHOWS],
+            seed: [0; V],
+            drawn: [0; V],
+        }
+    }
+
+    /// For the engine, before every block: where this block's random numbers come from. Work it out with
+    /// [`mix`](crate::engine::mix) from the node, the note and the place, so a render is the same every time.
+    pub fn seed(&mut self, seed: [u32; V]) {
+        (self.seed, self.drawn) = (seed, [0; V]);
+    }
+}
