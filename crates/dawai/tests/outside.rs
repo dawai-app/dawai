@@ -138,6 +138,7 @@ fn it_answers_every_line_and_a_wrong_one_changes_nothing() {
         "ok": true,
         "saved": false,
         "switched_off": [],
+        "cant_be_heard": null,
         "device": "none is used",
         "dropouts": "not known",
         "overloads": "not known",

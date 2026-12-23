@@ -281,6 +281,48 @@ fn every_knob_and_every_track_makes_a_difference_all_of_it() {
     are_heard(&song, &quiet, QUIET, 4);
 }
 
+/// Two bars of the quiet part, where chords ring into each other. A knob is turned a little after its second bar begins, while
+/// the pad's last chord still rings out. Also says on which sample.
+fn turned_while_it_rings(song: &Song, steps: Vec<Step>) -> (Vec<[f32; 2]>, usize) {
+    let mut open = open(song, vec![]);
+    open.jump(Ticks::from_quarters(f64::from(QUIET - 1) * 4.0))
+        .unwrap();
+    open.play().unwrap();
+    let mut sound = vec![];
+    let turned = BAR + 4_000;
+    let mut take = |piece: &[[f32; 2]]| sound.extend_from_slice(piece);
+    open.go_on(turned, &mut take).unwrap();
+    if !steps.is_empty() {
+        let ask = Ask::person(By::new(&Who::new("p1"), 0, 1));
+        open.edit(steps, ask).unwrap();
+    }
+    open.go_on(2 * BAR - turned, &mut take).unwrap();
+    assert_eq!(open.how_are_you().refused, None);
+    (sound, turned)
+}
+
+#[test]
+fn turning_a_knob_cuts_off_nothing_that_rings() {
+    let song = new();
+    let knobs = macros(&song);
+    let at = |name: &str, to: f64| {
+        let knob = knobs.iter().find(|(_, its)| its == name);
+        vec![turned(knob.unwrap().0, to)]
+    };
+    let (left, _) = turned_while_it_rings(&song, vec![]);
+    // Air only moves the drums, which rest here. So all that plays and rings is the same, to the last bit.
+    let (heard, _) = turned_while_it_rings(&song, at("Air", 100.0));
+    assert!(heard == left, "Air changed what it doesn't move");
+    // Energy moves the pad and both chords. They go on, only brighter: each hundredth of a second is there.
+    let (heard, from) = turned_while_it_rings(&song, at("Energy", 100.0));
+    assert!(heard[..from] == left[..from]);
+    let pairs = heard[from..].chunks(480).zip(left[from..].chunks(480));
+    for (i, (now, before)) in pairs.enumerate() {
+        let less = much(before) - much(now);
+        assert!(less < 6.0, "{less:.1} dB less after {} ms", i * 10);
+    }
+}
+
 #[test]
 #[ignore = "checks/deep/first-song runs it"]
 fn the_program_makes_a_file_of_it_all_of_it() {

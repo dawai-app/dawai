@@ -314,7 +314,7 @@ fn if_it_cant_be_whole_there_is_no_file_and_the_song_goes_on() {
         let kept = muted.until("failed");
         assert!(kept["why"].as_str().unwrap().contains(says), "{kept}");
         assert!(place.is_empty());
-        assert_eq!(muted.open.sounding().is_playing, true);
+        assert!(muted.open.sounding().is_playing);
     }
 }
 

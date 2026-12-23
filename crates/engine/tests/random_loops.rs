@@ -1,0 +1,451 @@
+//! Songs that change at random while they go round, against a walk over every tick that says which notes should sound. Notes,
+//! tempo, patches and what a box delays all change, in plans that come on time or late, for Poly, Mono and Legato and with
+//! choke groups. It doesn't hear tails.
+//!
+//! `checks/deep/engine-random-sessions` runs many more. `ENGINE_SEED` is the first and `ENGINE_SESSIONS` how many, for looking
+//! into one.
+mod common;
+use common::notes::*;
+use common::*;
+use engine::*;
+use time::*;
+
+struct Luck(u64);
+
+impl Luck {
+    fn below(&mut self, n: i64) -> i64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        ((self.0 >> 20) % n as u64) as i64
+    }
+}
+
+#[derive(Clone, Debug)]
+struct Song {
+    notes: Vec<Note>,
+    /// Samples a tick: 25, 50 or 20.
+    spt: i64,
+    more: usize,
+    later: bool,
+}
+
+const LATER: i64 = 373;
+
+fn build(s: &Song, play: i64, choke: bool) -> Plan {
+    let mut w = Write::default();
+    let set = [
+        ("release", Set::Still(1.0)),
+        ("voices", Set::Still(56.0)),
+        ("play", Set::Still(play as f32)),
+    ];
+    let holds = w.notes_box(&set);
+    let count = w.inside(holds, "test_count_up", &[("on", Set::Still(1.0))]);
+    w.chain(&[count, holds]);
+    let out = w.node("out", &[]);
+    w.chain(&[holds, out]);
+    if choke {
+        for key in 40..43 {
+            let values = vec![
+                EntryValue::Text("Hat".into()),
+                EntryValue::Number(key as f32),
+                EntryValue::Number(if key < 42 { 1.0 } else { 2.0 }),
+            ];
+            w.find(holds).list.push(Entry { id: key, values });
+        }
+    }
+    w.plays(once(s.notes.iter().copied()));
+    if s.later {
+        let tone = w.node("test_tone", &[]);
+        let late = w.node("test_later", &[]);
+        let follow = w.node("test_follow", &[]);
+        w.chain(&[tone, late, follow]);
+        w.cable(follow, holds, Goes::Setting("release", 1.001));
+    }
+    for _ in 0..s.more {
+        w.inside(holds, "saw", &[]);
+    }
+    w.plan(tempo(3_000.0 / s.spt as f64), out)
+}
+
+struct Taken {
+    song: Song,
+    at: i64,
+    asked: i64,
+}
+
+#[derive(Debug)]
+struct Voice {
+    starts: i64,
+    /// Key, running tick it's written on, sample it ends on, and the sample it sounds to at least, if it began late.
+    notes: Vec<(u8, i64, i64, i64)>,
+    patch: usize,
+    late: i64,
+    over: Option<i64>,
+}
+
+struct Model {
+    voices: Vec<Voice>,
+    play: i64,
+    choke: bool,
+    patch: usize,
+    late: i64,
+}
+
+fn group(key: u8) -> u8 {
+    match key {
+        40 | 41 => 1,
+        42 => 2,
+        _ => 0,
+    }
+}
+
+impl Model {
+    fn sweep(&mut self, now: i64) {
+        for v in self.voices.iter_mut().filter(|v| v.over.is_none()) {
+            let ends = v.notes.iter().map(|n| n.2).max().unwrap();
+            if ends <= now {
+                v.over = Some(ends);
+            }
+        }
+    }
+
+    fn begin(&mut self, now: i64, key: u8, written: i64, ends: i64, own: i64) {
+        self.sweep(now);
+        let note = (key, written, ends.max(own), own);
+        let (patch, late) = (self.patch, self.late);
+        let mut live = self.voices.iter_mut().filter(|v| v.over.is_none());
+        if self.play == 2
+            && let Some(v) = live.find(|v| v.patch == patch)
+        {
+            v.notes.push(note);
+            return;
+        }
+        for v in self.voices.iter_mut().filter(|v| v.over.is_none()) {
+            let chokes = self.choke && group(key) > 0 && group(v.notes[0].0) == group(key);
+            if self.play > 0 || chokes && v.notes[0].1 != written {
+                v.over = Some(now);
+            }
+        }
+        self.voices.push(Voice {
+            starts: now,
+            notes: vec![note],
+            patch,
+            late,
+            over: None,
+        });
+    }
+}
+
+/// Everything that should sound, from a walk over every tick.
+fn model(
+    first: &Song,
+    plans: &[Taken],
+    round: Option<(i64, i64)>,
+    play: i64,
+    choke: bool,
+    all: i64,
+) -> Vec<Voice> {
+    let late = |s: &Song| if s.later { LATER } else { 0 };
+    let mut m = Model {
+        voices: vec![],
+        play,
+        choke,
+        patch: 0,
+        late: late(first),
+    };
+    let mut now = first.clone();
+    let mut plans = plans.iter().peekable();
+    // The next tick, the sample it's on, what makes it a running one, and the sample this pass began on.
+    let (mut t, mut s, mut off, mut pass) = (0, 0, 0, 0);
+    while s < all {
+        if let Some(plan) = plans.next_if(|p| p.at <= s) {
+            let a = plan.at;
+            m.sweep(a);
+            let next = &plan.song;
+            let longest = 2_400 + late(&now);
+            let asked = plan.asked.max(a - longest).max(pass);
+            let since = t - (s - asked.min(a)).div_euclid(now.spt);
+            if next.spt != now.spt {
+                (s, pass) = (a, a);
+            }
+            let ends = |n: &Note| s + (n.at.0 + n.long.0 - t) * next.spt;
+            for v in m.voices.iter_mut().filter(|v| v.over.is_none()) {
+                for n in v.notes.iter_mut().filter(|n| n.2 > a) {
+                    let same = next
+                        .notes
+                        .iter()
+                        .find(|x| x.key == n.0 && x.at.0 + off == n.1);
+                    n.2 = same.map_or(a, |x| ends(x).max(a).max(n.3));
+                }
+            }
+            m.sweep(a);
+            if (next.more, next.later) != (now.more, now.later) {
+                m.patch += 1;
+                m.late = late(next);
+            }
+            for n in next.notes.iter().filter(|n| (since..t).contains(&n.at.0)) {
+                if now.notes.iter().any(|x| (x.key, x.at) == (n.key, n.at)) {
+                    continue;
+                }
+                let long = n.long.0 * next.spt;
+                m.begin(a, n.key, n.at.0 + off, ends(n), a + long.min(2_400));
+            }
+            now = next.clone();
+            continue;
+        }
+        let ends = |n: &Note, t: i64| s + (n.at.0 + n.long.0 - t) * now.spt;
+        if let Some((from, to)) = round
+            && t == to
+        {
+            m.sweep(s);
+            m.voices
+                .iter_mut()
+                .filter(|v| v.over.is_none())
+                .for_each(|v| v.over = Some(s));
+            (t, off, pass) = (from, off + to - from, s);
+            for n in now
+                .notes
+                .iter()
+                .filter(|n| n.at.0 < t && n.at.0 + n.long.0 > t)
+            {
+                m.begin(s, n.key, n.at.0 + off, ends(n, t), 0);
+            }
+        }
+        for n in now.notes.iter().filter(|n| n.at.0 == t) {
+            m.begin(s, n.key, t + off, ends(n, t), 0);
+        }
+        t += 1;
+        s += now.spt;
+    }
+    m.sweep(all);
+    m.voices
+}
+
+const SPAN: i64 = 1_400;
+
+fn some_note(luck: &mut Luck) -> Note {
+    let long = if luck.below(4) == 0 {
+        1 + luck.below(30)
+    } else {
+        20 + luck.below(500)
+    };
+    note(luck.below(SPAN), long, 40 + luck.below(5) as u8, 100)
+}
+
+fn tidy(notes: &mut Vec<Note>, play: i64) {
+    notes.sort_by_key(|n| (n.at, n.key));
+    notes.dedup_by_key(|n| (n.at, if play > 0 { 0 } else { n.key }));
+}
+
+/// The samples on which it goes back.
+fn backs(first: &Song, plans: &[Taken], (from, to): (i64, i64), all: i64) -> Vec<i64> {
+    let (mut t, mut s, mut spt) = (0, 0, first.spt);
+    let mut plans = plans.iter().peekable();
+    let mut backs = vec![];
+    while s < all {
+        if let Some(plan) = plans.next_if(|p| p.at <= s) {
+            if plan.song.spt != spt {
+                (s, spt) = (plan.at, plan.song.spt);
+            }
+            continue;
+        }
+        if t == to {
+            backs.push(s);
+            t = from;
+        }
+        t += 1;
+        s += spt;
+    }
+    backs
+}
+
+/// Which sessions compare what, for looking into one: `r` for going round, `m` for Mono and Legato, `c` for choke groups, `t`
+/// for tempo, `p` for patches, `d` for what a box delays, and `l` for plans that come late.
+fn kinds(seed: u64) -> &'static str {
+    if seed.is_multiple_of(2) {
+        "rtl"
+    } else {
+        "rmcptdl"
+    }
+}
+
+/// Says how many moments it has compared, and how often a new tempo came right where the song went back.
+fn session(seed: u64) -> Result<(usize, usize), String> {
+    let mut luck = Luck(0x9E37_79B9_7F4A_7C15_u64.wrapping_mul(seed + 1));
+    let has = |x: char| kinds(seed).contains(x);
+    let loops = has('r') && luck.below(3) > 0;
+    let round = loops.then(|| {
+        let from = luck.below(3) * 100;
+        (from, from + 150 + luck.below(500))
+    });
+    let play = if has('m') { luck.below(3) } else { 0 };
+    let choke = has('c') && play == 0 && luck.below(2) == 0;
+    let mut song = Song {
+        notes: vec![],
+        spt: 25,
+        more: 0,
+        later: false,
+    };
+    song.notes = (0..12 + luck.below(12))
+        .map(|_| some_note(&mut luck))
+        .collect();
+    tidy(&mut song.notes, play);
+    let first = song.clone();
+    let start = Start {
+        at: Ticks(0),
+        round: round.map(|(a, b)| (Ticks(a), Ticks(b))),
+    };
+    let ready = Ready::new(build(&song, play, choke), RATE)?;
+    let (mut player, mut remote) = Player::new(ready, start)?;
+    let all = 60_000;
+    let mut sound = vec![[0.0f32; 2]; all as usize];
+    let (mut played, mut patches) = (0i64, 0);
+    let mut asked = vec![];
+    let mut taken: Vec<Taken> = vec![];
+    while played < all {
+        let burst = if luck.below(3) == 0 {
+            1 + luck.below(4)
+        } else {
+            1
+        };
+        for _ in 0..burst {
+            for _ in 0..1 + luck.below(3) {
+                let i = luck.below(song.notes.len().max(1) as i64) as usize;
+                let new = some_note(&mut luck);
+                match luck.below(4) {
+                    0 if !song.notes.is_empty() => drop(song.notes.remove(i)),
+                    1 if !song.notes.is_empty() => song.notes[i].long = new.long,
+                    2 if !song.notes.is_empty() => song.notes[i].at = new.at,
+                    _ => song.notes.push(new),
+                }
+            }
+            tidy(&mut song.notes, play);
+            if has('t') && luck.below(4) == 0 {
+                song.spt = [25, 50, 20][luck.below(3) as usize];
+            }
+            if patches < 4 && has('p') && luck.below(3) == 0 {
+                patches += 1;
+                if has('d') && luck.below(2) == 0 {
+                    song.later = !song.later
+                } else {
+                    song.more += 1
+                }
+            }
+            let back = round.and_then(|round| {
+                let backs = backs(&first, &taken, round, all);
+                backs.into_iter().find(|&back| back > played + 100)
+            });
+            let when = match luck.below(4) {
+                _ if has('t') && back.is_some() && luck.below(3) == 0 => {
+                    // Another tempo, in the last tick before it goes back, right there or just after.
+                    let others = [25, 50, 20].into_iter().filter(|spt| *spt != song.spt);
+                    song.spt = others.collect::<Vec<_>>()[luck.below(2) as usize];
+                    When::At(back.unwrap_or(0) + 5 - luck.below(35))
+                }
+                0 => When::Now,
+                1 if has('l') => When::At(played - luck.below(3_000)),
+                _ => When::At(played + luck.below(1_500)),
+            };
+            let before = asked.len() as u64;
+            match remote.change(build(&song, play, choke), when, &[]) {
+                Ok(n) => assert_eq!(n, before + 1),
+                Err(why) if why.contains("hasn't taken") => {
+                    // Not asked, so the song isn't this one. The model takes only what was.
+                    song = asked
+                        .last()
+                        .map_or(first.clone(), |(s, _): &(Song, When)| s.clone());
+                    continue;
+                }
+                Err(why) => return Err(why),
+            }
+            asked.push((song.clone(), when));
+        }
+        let much = (1 + luck.below(6_000)).min(all - played);
+        player.fill(&mut sound[played as usize..(played + much) as usize]);
+        played += much;
+        while let Some((n, at)) = remote.landed() {
+            let (song, when) = asked[n as usize - 1].clone();
+            let asked = match when {
+                When::Now => at,
+                When::At(x) => x,
+            };
+            taken.push(Taken { song, at, asked });
+        }
+    }
+    let voices = model(&first, &taken, round, play, choke, all);
+    let mut calm = vec![true; all as usize + 1];
+    for v in &voices {
+        for e in [Some(v.starts), v.over].into_iter().flatten() {
+            let e = (e + v.late).min(all);
+            calm[e as usize..(e + 420).min(all) as usize].fill(false);
+        }
+    }
+    let mut seen = 0;
+    for c in (0..all).filter(|&c| calm[c as usize]).step_by(7) {
+        let on = voices
+            .iter()
+            .filter(|v| v.starts + v.late <= c && v.over.is_none_or(|o| o + v.late > c));
+        let (n, sum) = on.fold((0, 0), |(n, sum), v| {
+            (n + 1, sum + c + 1 - v.starts - v.late)
+        });
+        if sound[c as usize] != [sum as f32, n as f32] {
+            let last: Vec<_> = taken.iter().filter(|t| t.at <= c).collect();
+            let last = last.iter().rev().take(3).map(|t| {
+                format!(
+                    "  taken {} asked {} spt {} more {} later {}\n",
+                    t.at, t.asked, t.song.spt, t.song.more, t.song.later
+                )
+            });
+            let on: Vec<_> = voices
+                .iter()
+                .filter(|v| v.starts < c && v.over.is_none_or(|o| o > c - 3_000))
+                .collect();
+            return Err(format!(
+                "seed {seed} at {c}: heard {:?}, should be [{sum}, {n}]; round {round:?} play {play} choke {choke}\n{}  {on:?}",
+                sound[c as usize],
+                last.collect::<String>()
+            ));
+        }
+        seen += 1;
+    }
+    let backs = round.map_or(vec![], |round| backs(&first, &taken, round, all));
+    let before = [&first].into_iter().chain(taken.iter().map(|t| &t.song));
+    // The new tempo counts from there on, so that's also where it goes back.
+    let there = (taken.iter().zip(before))
+        .filter(|(plan, was)| plan.song.spt != was.spt && backs.contains(&plan.at));
+    Ok((seen, there.count()))
+}
+
+#[test]
+fn every_note_sounds_that_a_walk_over_every_tick_says() {
+    compares(0, 6);
+}
+
+#[test]
+#[ignore = "checks/full/tests-in-full runs it"]
+fn every_note_sounds_that_a_walk_over_every_tick_says_in_full() {
+    let get = |name: &str, or: u64| std::env::var(name).map_or(or, |x| x.parse().unwrap());
+    let count = get("ENGINE_SESSIONS", 60);
+    let there = compares(get("ENGINE_SEED", 0), count);
+    assert!(
+        count < 60 || there > count / 6,
+        "too few new tempos came where the song goes back: {there}"
+    );
+}
+
+/// Says how often a new tempo came right where the song went back.
+fn compares(from: u64, count: u64) -> u64 {
+    let (mut wrong, mut seen, mut there) = (vec![], 0, 0);
+    for seed in from..from + count {
+        match session(seed) {
+            Ok((moments, backs)) => (seen, there) = (seen + moments, there + backs),
+            Err(why) => wrong.push(why),
+        }
+    }
+    println!("{seen} moments compared, {there} new tempos where the song went back");
+    let told = wrong[..wrong.len().min(3)].join("\n");
+    assert!(wrong.is_empty(), "{} of {count}: {told}", wrong.len());
+    assert!(seen > 0);
+    there as u64
+}
