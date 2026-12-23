@@ -2,14 +2,13 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import type { Page } from "playwright";
 import { problems } from "../look/check-screen.ts";
-import { openGallery, openPage, settled } from "./open.ts";
+import { openGallery, settled } from "./open.ts";
 
 let gallery: Awaited<ReturnType<typeof openGallery>>, page: Page;
 let faults: string[];
 before(async () => {
   gallery = await openGallery();
-  page = await gallery.browser.newPage({ viewport: { width: 1440, height: 900 } });
-  faults = await openPage(page, gallery.url + "?still");
+  ({ page, faults } = await gallery.open(""));
 });
 after(() => gallery.close());
 
