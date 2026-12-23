@@ -15,6 +15,8 @@ export function Button({ kind = "plain", small, on, keys, disabled, label, onPre
   onPress?: () => void;
   children: ReactNode;
   popoverTarget?: string;
+  title?: string;
+  "data-item"?: boolean;
 }) {
   return (
     <button type="button" className={`button ${kind}${small ? " small" : ""}`} aria-pressed={on} aria-label={label}
@@ -123,19 +125,21 @@ export function Heading({ children, count, action }: { children: ReactNode; coun
 }
 
 /** A panel that opens from a button. Escape closes it and gives focus back to the button. A click elsewhere closes it too. */
-export function Popover({ button, label, kind, small, children }: {
+export function Popover({ button, label, kind, small, item, hint, children }: {
   button: ReactNode;
   label: string;
   kind?: "plain" | "quiet";
   small?: boolean;
+  item?: boolean; // one of a group with useArrows
+  hint?: string; // what it does, when the button has only a sign on it, such as "+"
   children: ReactNode;
 }) {
   const id = useId();
   return (
     <>
-      <Button kind={kind} small={small} popoverTarget={id}>{button}</Button>
+      <Button kind={kind} small={small} label={hint} title={hint} popoverTarget={id} data-item={item || undefined}>{button}</Button>
       <div id={id} className="popover" popover="auto" role="dialog" aria-label={label}
-        onToggle={(e) => e.newState === "open" && e.currentTarget.querySelector<HTMLElement>("input, select, button, [tabindex]")?.focus()}>
+        onToggle={(e) => e.newState === "open" && e.target === e.currentTarget && e.currentTarget.querySelector<HTMLElement>("input, select, button, [tabindex]")?.focus()}>
         {children}
       </div>
     </>

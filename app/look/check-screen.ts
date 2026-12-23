@@ -19,7 +19,24 @@ async function readable(page: Page) {
     interface Fault { html: string; element: HTMLElement; any: { message: string; data?: { messageKey?: string } }[] }
     interface Ran { violations: { id: string; help: string; nodes: Fault[] }[]; incomplete: { id: string; help: string; nodes: Fault[] }[] }
     const { axe } = window as unknown as { axe: { run: (where: unknown, options: object) => Promise<Ran> } };
-    const run = async (where: unknown) => {
+    // An open panel is on top of the page, which axe doesn't know. So each is judged by itself, with the rest unseen.
+    const panels = [...document.querySelectorAll<HTMLElement>(":popover-open")];
+    const only = async <T>(layer: HTMLElement | null, look: () => Promise<T>) => {
+      const set = [...panels.map((e) => [e, e === layer ? "visible" : "hidden"] as const), ...(layer ? [[document.body, "hidden"] as const] : [])].map(([e, to]) => [e, to, e.style.visibility] as const);
+      set.forEach(([e, to]) => (e.style.visibility = to));
+      const found = await look();
+      set.forEach(([e, , was]) => (e.style.visibility = was));
+      return found;
+    };
+    const run = async (elements?: HTMLElement[]) => {
+      const found: Awaited<ReturnType<typeof judge>> = [];
+      for (const layer of [null, ...panels]) {
+        const here = elements?.filter((e) => e.closest(":popover-open") === layer) ?? layer ?? document;
+        if (!Array.isArray(here) || here.length) found.push(...(await only(layer, () => judge(here))));
+      }
+      return found;
+    };
+    const judge = async (where: unknown) => {
       const all = await axe.run(where, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"], elementRef: true });
       // Lettering whose contrast it can't work out is a fault too. A tick or a cross isn't lettering.
       const unsure = all.incomplete.filter((v) => v.id === "color-contrast").map((v) => ({ ...v, help: "Can't tell whether this is readable" }));
@@ -30,7 +47,7 @@ async function readable(page: Page) {
     const off = [...document.querySelectorAll("[inert]")];
     off.forEach((e) => e.removeAttribute("inert"));
     const hidden = (f: { key: string }) => /outsideViewport|bgOverlap|bscur/.test(f.key);
-    const first = await run(document), found = first.filter((f) => !hidden(f)).map((f) => f.says), moved = new Map<Element, [number, number]>();
+    const first = await run(), found = first.filter((f) => !hidden(f)).map((f) => f.says), moved = new Map<Element, [number, number]>();
     // Scrolled away, or under something that stays put while the rest scrolls: judge it where it shows. Each is
     // brought to the middle in turn, unless it could already be judged beside an earlier one.
     let left = [...new Set(first.filter(hidden).map((f) => f.n.element))];

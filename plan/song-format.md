@@ -26,7 +26,7 @@ Each record is one thing, such as a track or a note. It has an id, a kind and so
 
 | Kind | Letter | Fields |
 |---|---|---|
-| **song** | `song` | name, key ("F minor"), aim (loudness target, in LUFS) |
+| **song** | `song` | name, key (a note and one of seven modes, such as "F minor" or "D dorian", or nothing), aim (loudness target, in LUFS) |
 | **tempo** | b | at, bpm, then (`hold` or `line` to the next). A `line` is straight against beats, not time: halfway there in beats, the tempo is halfway too |
 | **signature** | g | at, top, bottom. It always starts a new bar, so the bar before may be short |
 | **section** | s | at, name. It lasts until the next |
@@ -34,7 +34,7 @@ Each record is one thing, such as a track or a note. It has an id, a kind and so
 | **row** | r | name, order. A row of the Clips grid |
 | **clip** | c | in (track), name, loop (how long before it repeats), from (how far into the loop it starts), and one place: **row**, or **at** and **for** on the timeline. A grid clip can also have top and bottom, a signature for display only |
 | **note** | x | in (clip), at, pitch (0–127), len, vel (1–127) |
-| **node** | n | in (song, track or a Notes box), is (which node), name, on, x, y, and its settings under `set` |
+| **node** | n | in (song, track or a Notes box), is (which node), own (only on a track's own four), name, on, x, y, and its settings under `set` |
 | **entry** | i | in (node or sample), list, order, and its values under `set`. One line of a setting that's a list, such as a drum row or a sampler's sample. A sample has one list, `slices`. A slice has no `order`: its `at` decides |
 | **cable** | w | from (node or track), tap, to (node or track), into (an input or a setting), amount |
 | **curve** | v | in (a clip, or nothing for the arrangement), node, setting |
@@ -52,7 +52,7 @@ Each record is one thing, such as a track or a note. It has an id, a kind and so
 
 ## Tracks and patches
 
-- **Every track has four nodes of its own,** made with it and only removed with it: `in` (sound arriving from other tracks), `mute`, `level` (with pan) and `out`. Instruments and effects go between `in` and `mute`. Something that has to come last, such as the final limiter, goes between `level` and `out`. `main` can't be removed. A new song names it "Master", and gives it a limiter after its level, with a push of 0 and a ceiling of -1 dB. That makes everything 3 ms later, live playing too. Anyone can take the limiter out.
+- **Every track has four nodes of its own,** made with it and only removed with it: `in` (sound arriving from other tracks), `mute`, `level` (with pan) and `out`. Instruments and effects go between `in` and `mute`. Something that has to come last, such as the final limiter, goes between `level` and `out`. They have `own` set, because a track can have a second `level` or `mute`. That never changes, and they can't go to another track, be switched off or be made into another node. There's only ever one `in` and one `out`. `main` can't be removed. A new song names it "Master", and gives it a limiter after its level, with a push of 0 and a ceiling of -1 dB. That makes everything 3 ms later, live playing too. Anyone can take the limiter out.
 - **Sound cables have no amount.** Loudness is always a node, so it can always be automated. A control's cable has a fixed amount: to change how far it moves things while playing, move the control's own `depth`. That changes everything it's connected to. To change just one, give that one a control of its own: two LFOs with the same settings stay together, because both follow the beat. If `cycle` was changed while playing, they line up again the next time playback starts or jumps. A send is a small `feed` node with a level, cabled to another track.
 - **A cable from a track says where it leaves:** `raw` (before mute), `before` (after mute, before level) or `after` (at `out`). A trigger uses `raw` unless told otherwise, so a muted kick still ducks the bass. Everything else uses `after`.
 - A new track is cabled to `main`. One that goes nowhere is allowed: it's silent, and can still be a trigger.
@@ -65,26 +65,46 @@ Each record is one thing, such as a track or a note. It has an id, a kind and so
 The same rules check edits, undo, opened files and the copy that's sounding:
 
 - **A slice is a place in a sample:** `at`, in whole frames from 0 to less than the sample's length, and no two at one place. It lasts until the next one, or the end.
+- **Where a recording is chosen, a slice can be too,** by its id. It's then a shorter recording: from that slice to the next, with no loop points. Taking a cut away takes the entries that play that slice with it. A node that has the slice in a plain setting, such as grains, stays: the setting is emptied in the same change, and the node is silent until something else is chosen. A whole recording still can't be removed while anything uses it or a slice of it, a plain setting included.
+- **Setting all of a sample's slices again** keeps the id of each one that's still at the same place, so what plays it stays. The others are cuts taken away.
+- **When a sample gets a different recording,** its slices and loop points keep their time, even at another sample rate. Slices past the new end are cuts taken away, and loop points that no longer fit go. Whoever asked is told which.
 - A point on a switch or a choice can only `hold`.
 - Every field is known and in range, and everything named exists. An unknown field is refused, never ignored.
 - Clips on one track's timeline don't overlap. A row has one clip for each track.
 - A clip has no two notes with the same start and pitch. A curve has no two points at one time. So a note or a point can be named by where it is.
 - One curve for each setting in each clip, and one in the arrangement. A clip's curves only move settings on its own track.
 - No loops, through sound, triggers and controls together. The message gives the path: `Energy > Dirt > Energy`. A box giving its notes to what's inside doesn't count.
+- **In a loop, a Notes box counts as one thing.** Whatever comes from outside to the box, its settings or anything inside arrives at the box, and whatever leaves from inside leaves from the box. So a control inside can't move its own box's settings, or go out through a macro and back in. Cables between two nodes inside are followed as usual.
+- **Sound goes into a sound input, a trigger, a track or a box's `out`, and a control doesn't.** A control moves a setting. A sound or a track can only move a setting marked `fast`. Only what's directly in a box can go into its `out`.
+- A key's mode is major, minor, dorian, phrygian, lydian, mixolydian or locrian. Its note keeps its spelling, so `Bb` stays `Bb`.
+- A sample's loop ends after it starts, and by the end of the sample.
 - A cable from inside a Notes box can move something outside: it follows the newest note. Sound leaves only through the box. Nodes marked "once" can't go inside.
 - A sample can't be removed while something uses it. The message says what.
 
-Some things are allowed but reported, such as notes beyond the end of a clip's loop.
+Some things are allowed but reported: notes beyond the end of a clip's loop, points beyond it on a clip's curve, and a track that goes nowhere.
 
 ## One kind of change
 
 A change is a list of small facts: this field was X and is now Y, this record was made, this one was removed. It's all or nothing. Each has:
 
 - a number that's never reused, and who made it, by a permanent id. If a player made it, which player, and "who" is whoever started that player
-- the date, the bar, one line saying what it did, and the agent's own title if it gave one
+- the date, the bar, its words, which are a title and a line for each thing changed, and the agent's own title if it gave one
 - the group it belongs to and its place in it, if any, and the change it undoes, if it's an undo
 
-**Larger actions are built from these in `song`,** so the window and agents share them: put a node between two others, take one out and join the ends, swap one and keep what still fits, put a clip here and trim what's in the way, replace a stretch of notes or of a curve, copy things with everything in them.
+**Larger actions are built from these in `song`,** so the window and agents share them: put a node between two others, take one out and join the ends, swap one and keep what still fits, put a clip here and trim what's in the way, replace a stretch of notes or of a curve, copy things with everything in them, move a drum row to another note with its hits in every clip, swap a track's instrument and keep its effects.
+
+**Replacing a stretch of a curve changes nothing outside it.** A curve keeps its first and last values for ever, so a point goes in one tick before the stretch and one at its end, with the value that was there. A line that's cut follows the unit's scale. That's so even if there was no curve before.
+
+- The point before the stretch is a `hold`, so the value stays there until the first new point. At the very start there's no tick before, so no point goes in.
+- The last new point holds until the end of the stretch. A new point exactly at the end goes one tick before it, so a line can cross the whole stretch.
+- With no new points, the value from before the stretch holds through it. If there was no curve, nothing happens.
+- **With no curve before, the value outside is the stored one,** and the new curve now holds it there, so turning the knob later is hidden. In a clip, a new curve also covers the arrangement's for the whole clip: there, the value outside can change. Whoever asked is told.
+
+**A jump in a curve** is a `hold` point one tick before the new value, because two points can't share a time.
+
+**A few points from many values,** for recording a knob and for Keep, is made here too. The list of nodes says each setting's scale.
+
+**Each change has its own words,** made in `song` when the change is: a title, and a line for each thing changed. One maker does it from before and after and the names in the list of nodes, never one for each feature. The window and agents show the same words. That list also says how a value is written and read, such as `400 Hz`, so that's in one place too.
 
 **Writing notes back as text keeps ids.** A note with the same start and pitch is the same note.
 
@@ -115,7 +135,7 @@ A song is a folder, `Name.dawai`:
 - Opening reads the song, then any later edits. A half-written last line is cut off the file, so the next one doesn't run on from it. So a crash loses at most the last second, and never leaves the two out of step.
 - **The history is tidied now and then, never while adding to it.** A group's edits become one entry, and only the newest 20,000 entries are kept. **`song.jsonl` is saved first,** up to the last edit, so nothing that's dropped is needed to open the song. The new history is written beside the old one, then swapped in, so a crash leaves one or the other whole.
 - **The one entry goes where the group's last edit was,** keeps its number, and lists the numbers it stands for, so undoing any of them still finds it. It counts as one of the 20,000.
-- **Only edits that landed more than ten minutes ago are joined,** even if their group is still going. Nothing that's waiting, or landed since then, is joined or dropped. Keeping what was just heard needs to know when each one landed. `song` can't tell what has landed, so `stage` gives it one number: the oldest edit that's waiting or landed in the last ten minutes. Everything before that number can be tidied, and nothing from it on. Just after opening, everything can.
+- **Only edits that landed more than ten minutes of playing ago are joined,** even if their group is still going. Nothing that's waiting, or landed since then, is joined or dropped. Keeping what was just heard needs to know when each one landed. `song` can't tell what has landed, so `stage` gives it one number: the oldest edit that's waiting or landed in the last ten minutes of playing. Everything before that number can be tidied, and nothing from it on. Just after opening, everything can.
 - **Joining never changes what undo does.** If any edit from outside the group came in between, whoever made it, and touched the same records or ones that name them, the group is joined only up to there and again after it. An undo counts as outside. A change that was cancelled is never joined, and the group isn't joined across it, even if the cancelling was itself undone. The group may then stay as several entries, which still undo together.
 - **A group with a part dropped can't be undone,** and neither can any change in it. The message says it's too old. A gap in the group's own count shows that a part is missing.
 - **Who changed a field before the oldest edit kept isn't known.** It's shown as "earlier". To an agent that last looked before then, it counts as changed since.
@@ -123,10 +143,13 @@ A song is a folder, `Name.dawai`:
 - **A new agent is on disk before its first look is answered.** Otherwise a crash would make it new again, and everything it had missed would count as seen.
 - If the history can't be read, the song still opens, and says so.
 - A song from a newer dawai is refused with a message, never half-opened.
+- **A missing recording that turns up again** goes back by itself if its contents are the same, with no edit. A different one in its place is an edit, after asking.
 - A sample's file goes only when neither the song nor its history uses it.
 - A new setting on an old node has to start at a value that keeps old songs sounding the same.
 
-**A saved sound is a piece of a song:** some nodes, cables, entries and samples in the same format. Adding one copies it in with new ids and no link back.
+**A name is the same agent in every song.** Its permanent id is looked up in the song's own people first, then in dawai's list. The person's name starts as the Mac account's, and they can change it. It's one name for all of dawai, kept with dawai's own files and written into each song as it's opened.
+
+**A saved sound is a piece of a song:** some nodes, cables, entries and samples in the same format. Adding one copies it in with new ids and no link back. Those that come with dawai are one file each in `sounds/`, with their recordings beside them and a line saying where each came from.
 
 ## What was tried
 
