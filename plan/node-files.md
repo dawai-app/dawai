@@ -182,7 +182,11 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 | `shows` | Numbers it sends to its panel, each with a unit, a range and one line of help. The range says what a full meter is: a number outside it is drawn at the end. They can be dropped, and never go in the song. 8 at most |
 | `test_with` | What to set so that the shared tests hear it work, such as `hold` for a stutter |
 
-**Once a node is in main, its settings' starting values never change,** nor do its ids. A song stores only what was set, so an old song would sound different. To start new songs elsewhere, change the sound that uses the node.
+**Once a node is in main, what songs rely on never changes:** its id, what it `gives`, and its settings' ids, units and starting values. The same goes for the names of a choice and their order, and for a list's id and its values. A song stores only what was set, so an old song would sound different. To start new songs elsewhere, change the sound that uses the node. For anything else, add a new setting beside the old one.
+
+**Some things can only grow,** so that every value and cable in an old song still fits. A range can get wider, never narrower. But a `Level`'s lowest can't move at all, because it means off. An input or `fast` can be added, never taken away. `runs: Once` can be taken out, never added. New nodes, new settings and new choices at the end are fine.
+
+`./check full` holds this: `checks/full/nodes-keep-old-songs` builds the nodes from main and from the branch, and compares what they say about themselves.
 
 **Numbers are always in the real unit.** 4 beats is 4 in the file, in the song, on the panel and to an agent. Nothing is secretly 0 to 1.
 
