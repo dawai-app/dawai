@@ -110,13 +110,13 @@ pub(crate) fn read(gave: Value, ask: &Ask) -> Result<Gave, String> {
     let mut all = Gave::default();
     match (&ask.to, gave) {
         (To::Clip(_), Value::Array(notes)) => {
-            all.notes = Some(all_notes(notes, "", ask, &mut all.changed)?)
+            all.notes = Some(all_notes(notes, &"", ask, &mut all.changed)?)
         }
         (To::Clip(_), Value::Object(parts)) => {
             for (name, part) in parts {
                 match (name.as_str(), part) {
                     ("notes", Value::Array(notes)) => {
-                        all.notes = Some(all_notes(notes, "", ask, &mut all.changed)?);
+                        all.notes = Some(all_notes(notes, &"", ask, &mut all.changed)?);
                     }
                     ("notes", other) => {
                         return Err(format!("notes is a list, and this is {}.", Shown(&other)));
@@ -124,7 +124,8 @@ pub(crate) fn read(gave: Value, ask: &Ask) -> Result<Gave, String> {
                     ("set", part) => all.set = settings(part)?,
                     _ => {
                         return Err(format!(
-                            "A clip's player gives notes, or {{notes, set}}. This also has {name}."
+                            "A clip's player gives notes, or {{notes, set}}. This also has {}.",
+                            Short(&name)
                         ));
                     }
                 }
@@ -136,30 +137,36 @@ pub(crate) fn read(gave: Value, ask: &Ask) -> Result<Gave, String> {
                 Shown(&other)
             ));
         }
-        (To::Setting, gave) => all.value = Some(moves(gave, "What loop gave")?),
+        (To::Setting, gave) => all.value = Some(moves(gave, &"What loop gave")?),
         (To::Song, Value::Object(parts)) => {
             for (name, part) in parts {
                 let lower = name.to_lowercase();
-                let track = ask
+                let mut called = ask
                     .tracks
                     .iter()
-                    .find(|(track, _)| track.to_lowercase() == lower);
+                    .map(|(track, _)| track)
+                    .filter(|track| track.to_lowercase() == lower);
+                let track = called.next();
                 // A song can have a track called "set". Its notes are a list, and settings never are.
                 if name == "set" && !(part.is_array() && track.is_some()) {
                     all.set = settings(part)?;
                     continue;
                 }
-                let Some((track, _)) = track else {
+                let Some(track) = track else {
                     let tracks: Vec<_> =
                         ask.tracks.iter().map(|(track, _)| track.as_str()).collect();
-                    return Err(match tracks[..] {
-                        [] => format!("There's no track called {name}. There are none."),
-                        _ => format!(
-                            "There's no track called {name}. There are: {}.",
-                            tracks.join(", ")
-                        ),
-                    });
+                    let there = if tracks.is_empty() {
+                        "There are none.".into()
+                    } else {
+                        format!("There are: {}.", tracks.join(", "))
+                    };
+                    return Err(format!("There's no track called {}. {there}", Short(&name)));
                 };
+                if called.next().is_some() {
+                    return Err(format!(
+                        "Two tracks are called {track}, so it isn't clear which is meant. Rename one of them."
+                    ));
+                }
                 if all.tracks.iter().any(|(given, _)| given == track) {
                     return Err(format!(
                         "It gave notes for {track} twice. Capitals don't matter in a name."
@@ -171,7 +178,12 @@ pub(crate) fn read(gave: Value, ask: &Ask) -> Result<Gave, String> {
                         Shown(&part)
                     ));
                 };
-                let notes = all_notes(notes, &format!(" in {track}"), ask, &mut all.changed)?;
+                let notes = all_notes(
+                    notes,
+                    &fmt::from_fn(|f| write!(f, " in {track}")),
+                    ask,
+                    &mut all.changed,
+                )?;
                 all.tracks.push((track.clone(), notes));
             }
         }
@@ -187,13 +199,13 @@ pub(crate) fn read(gave: Value, ask: &Ask) -> Result<Gave, String> {
 
 fn all_notes(
     notes: Vec<Value>,
-    place: &str,
+    place: &dyn fmt::Display,
     ask: &Ask,
     changed: &mut BTreeMap<Change, usize>,
 ) -> Result<Vec<Note>, String> {
     let mut ready = vec![];
     for (i, note) in notes.iter().enumerate() {
-        let name = format!("Note {}{place}", i + 1);
+        let name = fmt::from_fn(|f| write!(f, "Note {}{place}", i + 1));
         let Value::Object(parts) = note else {
             return Err(format!(
                 "{name} should be {{at, pitch, length, velocity}}, and this is {}.",
@@ -258,7 +270,7 @@ fn put_right(note: Note, beats: f64) -> (Option<Note>, Vec<Change>) {
     )
 }
 
-fn number(parts: &Map<String, Value>, part: &str, whose: &str) -> Result<f64, String> {
+fn number(parts: &Map<String, Value>, part: &str, whose: &dyn fmt::Display) -> Result<f64, String> {
     let Some(value) = parts.get(part) else {
         return Err(format!("{whose} has no {part}."));
     };
@@ -269,7 +281,7 @@ fn number(parts: &Map<String, Value>, part: &str, whose: &str) -> Result<f64, St
         .as_str()
         .filter(|name| part == "pitch" && pitch(name).is_some())
     {
-        Some(name) => format!(" pitch(\"{name}\") gives its number."),
+        Some(name) => format!(" pitch(\"{}\") gives its number.", Short(name)),
         None => String::new(),
     };
     Err(format!(
@@ -286,11 +298,17 @@ fn settings(set: Value) -> Result<Vec<(String, Moves)>, String> {
         ));
     };
     set.into_iter()
-        .map(|(name, value)| Ok((name.clone(), moves(value, &format!("{name} in set"))?)))
+        .map(|(name, value)| {
+            let moves = moves(
+                value,
+                &fmt::from_fn(|f| write!(f, "{} in set", Short(&name))),
+            )?;
+            Ok((name, moves))
+        })
         .collect()
 }
 
-fn moves(value: Value, whose: &str) -> Result<Moves, String> {
+fn moves(value: Value, whose: &dyn fmt::Display) -> Result<Moves, String> {
     let Value::Array(points) = value else {
         return Ok(Moves::To(setting(&value, whose)?));
     };
@@ -301,7 +319,7 @@ fn moves(value: Value, whose: &str) -> Result<Moves, String> {
     }
     let mut along = vec![];
     for (i, point) in points.iter().enumerate() {
-        let name = format!("Point {} of {whose}", i + 1);
+        let name = fmt::from_fn(|f| write!(f, "Point {} of {whose}", i + 1));
         let Value::Object(parts) = point else {
             return Err(format!(
                 "{name} should be {{at, value, then}}, and this is {}.",
@@ -332,7 +350,7 @@ fn moves(value: Value, whose: &str) -> Result<Moves, String> {
     Ok(Moves::Along(along))
 }
 
-fn setting(value: &Value, whose: &str) -> Result<Setting, String> {
+fn setting(value: &Value, whose: &dyn fmt::Display) -> Result<Setting, String> {
     match value {
         Value::Number(number) => Ok(Setting::Number(number.as_f64().unwrap_or_default())),
         Value::String(text) => Ok(Setting::Text(text.clone())),
@@ -353,15 +371,19 @@ impl fmt::Display for Shown<'_> {
             Value::Null => f.write_str("null, NaN, undefined or endless"),
             Value::Array(_) => f.write_str("a list"),
             Value::Object(_) => f.write_str("an object"),
-            other => {
-                let text = other.to_string();
-                let short: String = text.chars().take(60).collect();
-                write!(
-                    f,
-                    "{short}{}",
-                    if short.len() < text.len() { "..." } else { "" }
-                )
-            }
+            other => Short(&other.to_string()).fmt(f),
+        }
+    }
+}
+
+/// The start of a text that a player wrote, which can be a megabyte.
+struct Short<'a>(&'a str);
+
+impl fmt::Display for Short<'_> {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result {
+        match self.0.char_indices().nth(60) {
+            Some((end, _)) => write!(f, "{}...", &self.0[..end]),
+            None => f.write_str(self.0),
         }
     }
 }

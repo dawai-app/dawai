@@ -57,17 +57,34 @@ impl Ask {
 
 /// Makes what `loop` is called with, inside the helper. It runs before any of the player's code.
 ///
-/// Capitals don't matter in a track's name, and asking for a track that isn't there says which are.
+/// Capitals don't matter in a track's name. Asking for one that isn't there says which are. A name that two tracks
+/// have is refused when it's asked for, and left out when a player goes through them all.
 pub(crate) const MAKE_GIVEN: &str = r#"(given, random, pitch) => {
-    const names = new Map(given.tracks.map(([name]) => [name.toLowerCase(), name]));
-    const real = key => typeof key == "string" ? names.get(key.toLowerCase()) ?? key : key;
+    const names = new Map();
+    const twice = new Set();
+    for (const [name] of given.tracks) {
+        const lower = name.toLowerCase();
+        if (names.has(lower)) twice.add(lower);
+        else names.set(lower, name);
+    }
+    // The name as it is in the song.
+    const real = key => {
+        if (typeof key != "string") return key;
+        const lower = key.toLowerCase();
+        if (twice.has(lower)) {
+            throw new TypeError(`Two tracks are called ${names.get(lower)}, so it isn't clear which is meant. Rename one of them.`);
+        }
+        return names.get(lower) ?? key;
+    };
     const tracks = {};
     for (const [name, value] of given.tracks) {
+        if (twice.has(name.toLowerCase())) continue;
         Object.defineProperty(tracks, name, { value, writable: true, enumerable: true, configurable: true });
     }
     const missing = key => {
         const all = [...names.values()].join(", ");
-        throw new TypeError(`There's no track called ${key}. ${all ? `There are: ${all}.` : "There are none."}`);
+        const short = String(key).slice(0, 60);
+        throw new TypeError(`There's no track called ${short}. ${all ? `There are: ${all}.` : "There are none."}`);
     };
     // What JavaScript itself looks for in an object, which nobody means as a track.
     const known = (all, key) => typeof key == "symbol" || key in all || key == "toJSON" || key == "then";

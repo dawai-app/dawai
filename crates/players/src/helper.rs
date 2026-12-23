@@ -55,7 +55,7 @@ fn begin(doing: Doing) -> c_long {
         Doing::Players => -(now + ENDS_ITSELF_MS * 1000),
         Doing::Helpers => now + HELPERS_OWN_MS * 1000,
     };
-    ENDS_AT.store(ends_at, Ordering::Relaxed);
+    ENDS_AT.store(ends_at, Ordering::SeqCst);
     now
 }
 
@@ -64,10 +64,11 @@ fn begin(doing: Doing) -> c_long {
 pub fn help() -> ! {
     let watch = thread::spawn(|| {
         loop {
-            let ends_at = ENDS_AT.load(Ordering::Relaxed);
+            let ends_at = ENDS_AT.load(Ordering::SeqCst);
             if ends_at == 0 {
                 thread::park();
-            } else if clock() > ends_at.abs() {
+            } else if clock() > ends_at.abs() && ENDS_AT.load(Ordering::SeqCst) == ends_at {
+                // Asked twice, because a busy computer can pause this thread while the other goes on to another count.
                 _exit(if ends_at < 0 {
                     PLAYER_TOO_LONG
                 } else {
@@ -84,7 +85,7 @@ pub fn help() -> ! {
         begin(Doing::Helpers);
         watch.thread().unpark();
         let went = play(&player, given);
-        ENDS_AT.store(0, Ordering::Relaxed);
+        ENDS_AT.store(0, Ordering::SeqCst);
         match went {
             Ok(gave) if gave == NOTHING => say("{}"),
             Ok(gave) => say(&format!("{{\"gave\":{gave}}}")),
@@ -240,6 +241,8 @@ fn evaluate<'js>(js: &Ctx<'js>, code: &str) -> rquickjs::Result<Value<'js>> {
     js.eval_with_options(code, options)
 }
 
+const UNSAID: &str = "It failed without saying why. Running out of memory can do that.";
+
 /// What went wrong, in the engine's own words, and the line it was on.
 fn explain(js: &Ctx, failed: Failed) -> Wrong {
     let e = match failed {
@@ -256,15 +259,14 @@ fn explain(js: &Ctx, failed: Failed) -> Wrong {
             Some(message) if message == "out of memory" => {
                 format!("It needed more than {} MB of memory.", MEMORY >> 20)
             }
-            message => shortened(message.unwrap_or_default()),
+            Some(message) if !message.is_empty() => shortened(message),
+            _ => UNSAID.into(),
         };
         return Wrong { message, line };
     }
     match thrown.as_string().and_then(|text| text.to_string().ok()) {
-        Some(text) => shortened(text).into(),
-        None => "It failed without saying why. Running out of memory can do that."
-            .to_string()
-            .into(),
+        Some(text) if !text.is_empty() => shortened(text).into(),
+        _ => UNSAID.to_string().into(),
     }
 }
 

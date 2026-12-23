@@ -191,7 +191,9 @@ fn run(
             Some(how) if how.signal() == Some(KILLED) => {
                 Stopped::Late("Its helper was killed.".into())
             }
-            _ => failed("It crashed its helper.".into()),
+            Some(_) => failed("It crashed its helper.".into()),
+            // Only the clock says so, and that's never the player's fault.
+            None => Stopped::Late("Its helper stopped answering.".into()),
         }),
         Err(RecvTimeoutError::Timeout) => Err(Stopped::Late(format!(
             "There was no answer after {} ms.",

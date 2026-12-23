@@ -488,3 +488,65 @@ fn a_big_song_never_stops_a_small_player() {
     ask.code = "function loop() { const a = []; while (a.length < 900) a.push(new Array(1000).fill(1)); return {} }".into();
     assert_eq!(run(&runner, ask), Ok(Gave::default()));
 }
+
+/// Somebody can add a second "Drums" in the middle of a performance.
+#[test]
+fn a_name_two_tracks_have_is_refused_only_when_its_used() {
+    let runner = runner();
+    for second in ["Drums", "DRUMS"] {
+        let went = |inside: &str| {
+            let mut ask = song(inside);
+            ask.tracks[2].0 = second.into();
+            run(&runner, ask)
+        };
+        let says =
+            "Two tracks are called Drums, so it isn't clear which is meant. Rename one of them.";
+        for code in [
+            "return {'sub bass': tracks.drums}",
+            "return {x: 'drums' in tracks}",
+            "return {drums: []}",
+            "tracks.Drums = []; return {}",
+        ] {
+            assert_eq!(why(went(code)).0, says, "{second}: {code}");
+        }
+        // Going through them all leaves both out, so they play as if this player weren't there.
+        for code in [
+            "return tracks",
+            "return {...tracks}",
+            "return Object.fromEntries(Object.entries(tracks))",
+            "const all = {}; for (const name of Object.keys(tracks)) all[name] = tracks[name]; return all",
+        ] {
+            let gave = went(code).expect("it runs").tracks;
+            assert_eq!(
+                gave.iter()
+                    .map(|(name, _)| name.as_str())
+                    .collect::<Vec<_>>(),
+                ["Sub Bass"],
+                "{second}: {code}"
+            );
+        }
+    }
+}
+
+/// A name can be nearly a megabyte. dawai's own side reads it, where nothing would stop a slow one.
+#[test]
+fn endless_names_cost_nothing_and_are_cut_short() {
+    let runner = runner();
+    let long = "const long = 'x'.repeat(450000); ";
+    let points = "return {set: {[long]: Array.from({length: 25000}, () => ({at: 0, value: 1}))}}";
+    let gave = run(&runner, clip(&format!("{long}{points}"))).expect("it runs");
+    assert_eq!(gave.set[0].0.len(), 450_000);
+    let song_too = ["return {[long]: []}", "return {drums: tracks[long]}"]
+        .map(|code| song(&format!("{long}{code}")));
+    let clip_too = [
+        "return {[long]: 1}",
+        "return {set: {[long]: null}}",
+        "return {set: {[long]: [{at: long, value: 1}]}}",
+    ];
+    let clip_too = clip_too.map(|code| clip(&format!("{long}{code}")));
+    for ask in song_too.into_iter().chain(clip_too) {
+        let code = ask.code.clone();
+        let (message, _) = why(run(&runner, ask));
+        assert!(message.len() < 300, "{code}: {} letters", message.len());
+    }
+}
