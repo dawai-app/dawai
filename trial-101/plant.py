@@ -1,5 +1,7 @@
+"""plant.py [<a copy of dawai>]: plants 64 faults in `look`, one at a time, and runs the short unit tests of `tools` on each.
+It changes files in that copy and puts each back, so start from a clean one. For the texts in main at cea1e1e."""
 import subprocess,os,re,sys
-os.chdir('/work/dawai/crates/tools/src')
+os.chdir((sys.argv[1] if len(sys.argv)>1 else '/work/dawai')+'/crates/tools/src')
 F=[
 ('look.rs','_ if news.is_whole => seen.has_listed_all(song),','_ if true => seen.has_listed_all(song),'),
 ('look.rs','if !blocks.contains(&block) {','if true {'),
@@ -23,7 +25,7 @@ F=[
 ('look/others.rs','shows.clear();',''),
 ('look/others.rs','whole("frames") as f64 / whole("rate").max(1) as f64','whole("frames") as f64 / 48000.0'),
 ('look/others.rs','shows: cables.chain([id]).collect(),','shows: vec![id],'),
-('look/page.rs','LONGEST - FOR_THE_REST','LONGEST'),
+('look/page.rs','most - FOR_THE_REST','most'),
 ('look/page.rs','.replace(\'"\', "\\\\\\"")',''),
 ('look/page.rs','length <= MOST_NAMES','true'),
 ('look/page.rs','shows.records.extend(ids);','shows.records.extend(ids); }\n        if !fits { shows.records.extend(ids);'),
@@ -60,7 +62,7 @@ F=[
 ('look/page.rs','if !is_first || block.lines[0].rest != lines[0].rest {','if true {'),
 ('look/page.rs','.partition(|block| block.bars == first.bars)','.partition(|_| true)'),
 ('look/page.rs','add(cut_at(&block.head, most), &[], "");','add(cut_at(&block.head, most), &block.shows, "");'),
-('look/page.rs','most -= over;','return (text, cut.shows);'),
+('look/page.rs','room -= over;','return (text, cut.shows);'),
 ('look/outline.rs','let mut text = shortened(&text, ONE_TITLE);','let mut text = text;'),
 ('look/outline.rs','if length > FOR_CHANGES && !lines.is_empty() {','if length > 30 {'),
 ('look/outline.rs','.max(FOR_AROUND);',' + 9_000;'),
