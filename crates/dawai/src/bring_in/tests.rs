@@ -276,6 +276,30 @@ fn an_edit_thats_refused_leaves_nothing_and_takes_no_room() {
     desk.is_left(&[], 0);
 }
 
+/// An agent that waited too long is told that nothing was changed, and that goes for the song's folder too.
+#[test]
+fn one_thats_stopped_leaves_nothing_wherever_it_was() {
+    let mut desk = Desk::new();
+    // Longer than what's copied at a time, so it can be stopped while it's copied, and later while it's read.
+    let file = desk.wav("long.wav", &hits().repeat(8));
+    let fresh = desk.song().fresh().unwrap();
+    let stops_after = |most: u32| {
+        let asked = AtomicU32::new(0);
+        let is_wanted = || asked.fetch_add(1, Ordering::Relaxed) < most;
+        let done = bring_in(File::open(&file).unwrap(), "long.wav", &fresh, &is_wanted);
+        (done, asked.into_inner())
+    };
+    let (whole, all) = stops_after(u32::MAX);
+    drop(whole.unwrap());
+    desk.is_left(&[], 0);
+    assert!(all > 10, "it only asked {all} times");
+    for most in [0, 1, 3, all / 2, all - 1] {
+        let (stopped, _) = stops_after(most);
+        assert_eq!(stopped.err(), Some(NotImported::Stopped), "after {most}");
+        desk.is_left(&[], 0);
+    }
+}
+
 /// What's wrong is only clear once it's read, or it would be suddenly loud.
 #[test]
 fn a_damaged_file_is_refused() {
