@@ -3,11 +3,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useFrame } from "../look/index.ts";
 import { TICKS_PER_QUARTER, TimeMap } from "../time/map.ts";
 import { startOf } from "../views/bars.ts";
-import type { Act, Clip, Node, Now, Said, Song, Tab, Track, View } from "../views/model.ts";
+import type { Act, Clip, Node, Now, Said, Song, Track, View } from "../views/model.ts";
 import { placedAt, sounding } from "../views/model.ts";
 import { CouldNotOpen, Opening } from "../views/opening.tsx";
 import { Timeline } from "../views/timeline.ts";
 import { Window } from "../views/window.tsx";
+import { withExamples } from "./examples/index.ts";
 import { big, long, mover } from "./big.ts";
 import { bass, chords, drums, hats, kick, moss, pico, still, tune, you } from "./song.ts";
 
@@ -212,5 +213,5 @@ export function Views() {
   act.startSound = () => { setTrouble("starting"); if (!still) setTimeout(() => setTrouble(undefined), 1500); };
   if (state === "opening") return <Opening name="Rain song" done={0.6} text="12 of 20" />;
   if (state === "newer") return <CouldNotOpen name="Rain song" why="It was made with a newer dawai than this one. Update dawai to open it. The song hasn’t been changed." actions={[{ name: "Open another song", onPress() {} }, { name: "Show it in Finder", onPress() {} }]} />;
-  return <Window trouble={trouble} said={said} onSaid={unsay} song={song} now={now} act={act} first={{ view: (ask.get("view") as View) ?? "Song", selected: song.tracks.some((t) => t.id === "bass") ? "bass" : song.tracks[8]?.id, open: ask.get("open") ?? undefined, line, tab: (ask.get("tab") as Tab) ?? "Notes" }} />;
+  return <Window slots={ask.has("examples") ? withExamples : undefined} onDrop={(e) => say({ id: "dropped", text: `Dropped on the window: ${[...e.dataTransfer!.files].map((f) => f.name).join(", ")}` })} trouble={trouble} said={said} onSaid={unsay} song={song} now={now} act={act} first={{ view: (ask.get("view") as View) ?? "Song", selected: song.tracks.some((t) => t.id === "bass") ? "bass" : song.tracks[8]?.id, open: ask.get("open") ?? undefined, line, tab: ask.get("tab")?.toLowerCase() }} />;
 }
