@@ -173,15 +173,20 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 | `id`, `name`, `about` | `id` is saved in songs, so it never changes. `name` can |
 | `takes` | Any of `sound`, `trigger` and `notes` |
 | `gives` | `Sound`, `Control`, or `Control(fast)` for one that gives a value for every sample |
-| `runs: Once` | Only for a node that would be wasteful inside a Notes box, such as an echo. Leave it out otherwise |
+| `runs: Once` | Only for a node that would be wasteful inside a Notes box, such as an echo, or no use there, such as a `feed`. Leave it out otherwise |
 | `delays: 3.0 ms` | Only if its sound comes out late. Everything else is kept in time with it. It stays the same whatever the settings, and while the node is off |
 | `only_sends: true` | Only for a node that does nothing but send sound on, such as `feed`. A send left going nowhere is removed |
+| `holds_nodes: true` | Only for the Notes box: other nodes go inside it, and the engine does its work. The shared tests refuse it on any other node |
 | `settings` | Each has an id, which never changes, in small letters, digits and _. Then a unit, a range, a starting value and one plain line of help. `fast` after the range lets a sound move it |
 | `list` | One setting that's a list, such as a sampler's recordings. Its values can be set, not moved |
 | `shows` | Numbers it sends to its panel, each with a unit, a range and one line of help. The range says what a full meter is: a number outside it is drawn at the end. They can be dropped, and never go in the song. 8 at most |
 | `test_with` | What to set so that the shared tests hear it work, such as `hold` for a stutter |
 
-**Once a node is in main, its settings' starting values never change,** nor do its ids. A song stores only what was set, so an old song would sound different. To start new songs elsewhere, change the sound that uses the node.
+**Once a node is in main, what songs rely on never changes:** its id, what it `gives`, and its settings' ids, units and starting values. The same goes for the names of a choice and their order, and for a list's id and its values. A song stores only what was set, so an old song would sound different. To start new songs elsewhere, change the sound that uses the node. For anything else, add a new setting beside the old one.
+
+**Some things can only grow,** so that every value and cable in an old song still fits. A range can get wider, never narrower. But a `Level`'s lowest can't move at all, because it means off. An input or `fast` can be added, never taken away. `runs: Once` can be taken out, never added. New nodes, new settings and new choices at the end are fine.
+
+`./check full` holds this: `checks/full/nodes-keep-old-songs` builds the nodes from main and from the branch, and compares what they say about themselves.
 
 **Numbers are always in the real unit.** 4 beats is 4 in the file, in the song, on the panel and to an agent. Nothing is secretly 0 to 1.
 
@@ -208,6 +213,7 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 - A setting whose range crosses zero has its centre there.
 - Values are written with up to six digits, as songs keep them, so what's shown is what's stored.
 - **A mistake in this part stops the build,** and the message names the setting and shows how it's written.
+- **The names of a `Choice` are saved in songs just as the panel shows them,** so they never change, and new ones go at the end. Each starts with a capital. One of several words is written `choices!(Until: LetGo = "Let go", TheEnd = "The end");`. The build refuses an empty name, one with a space at either end, and two that differ only by capitals.
 - **`Level` reaches the node as a multiplier,** 0 when it's off, so silence is really silent. `Db` reaches it in dB.
 
 ## The code
@@ -245,7 +251,7 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 - a `fast` setting is used at every sample
 - a control that moves by itself has a `depth`.
 
-**Add one or two tests for what makes this node itself,** using `Try`: `.set`, `.note`, `.sound`, `.wave`, `.trigger`, `.moves`, `.then` (a step at a beat), `.entry`, `.no_sample`, `.jump_to`, `.bpm`. The shared tests can't know which way round things go: a compressor with its attack and release swapped passed them all. Break the node once to see your tests fail.
+**Add one or two tests for what makes this node itself,** using `Try`: `.set`, `.note`, `.sound`, `.wave`, `.trigger`, `.trigger_wave`, `.moves`, `.then` (a step at a beat), `.entry`, `.no_sample`, `.jump_to`, `.bpm`. The shared tests can't know which way round things go: a compressor with its attack and release swapped passed them all. Break the node once to see your tests fail.
 
 To check one node:
 
@@ -259,13 +265,15 @@ cargo test -p nodes --lib lfo:: && NODE=lfo cargo test -p nodes --test every_nod
 |---|---|
 | `notes` | The Notes box: it holds nodes and runs them once for each note. Its description is in the kit, and the engine does its work |
 | `in`, `out` | Where a track's sound arrives and leaves |
-| `mute`, `level` | On every track. `level` has a level and a pan |
-| `feed` | A level, for sending a track to another one |
+| `mute`, `level` | On every track. `mute` has a switch, `mute`, which fades over 5 ms. `level` has a `level` and a `pan`. Pan only turns the far side down, by a quarter of a cosine, so the middle leaves the sound untouched |
+| `feed` | A `level`, for sending a track to another one |
 | `macro` | One knob, `value`, that can move anything |
 
-**The Notes box's settings:** `voices` (1 to 64), `play` (poly, mono, legato), `glide`, `lowest` and `highest` note, `until` (`let go`, or `the end` for drums), `velocity` (how much it changes the loudness), and an envelope for the loudness of each voice: `attack`, `decay`, `sustain`, `release`. Its list is `rows`: `name`, `note`, `choke`.
+**`mute` and `level` can go inside a Notes box.** The others run once, so they can't.
 
-- With `until` at `the end`, a note plays until its nodes say they've finished. If none ever does, it ends when it's let go.
+**The Notes box's settings:** `voices`, `play` (`Poly`, `Mono`, `Legato`), `glide` (its shortest, 0.1 ms, means none), `lowest` and `highest` note, `until` (`Let go`, or `The end` for drums), `velocity` (how much it changes the loudness; a note at 127 is always at full loudness), and an envelope for the loudness of each voice: `attack`, `decay`, `sustain`, `release`. Its list is `rows`: `name`, `note`, `choke` (0 means no group).
+
+- With `until` at `The end`, a note plays until its nodes say they've finished. If none ever does, it ends when it's let go.
 - A new note in a choke group ends the others in it, in every Notes box on the track. So a closed hat can have its own box and still cut off an open one. A voice that's taken for a new note fades in 5 ms.
 
 ## A hand-made panel

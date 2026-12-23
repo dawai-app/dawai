@@ -110,9 +110,11 @@ macro_rules! __node_is_wrong {
     (@delays delays: $x:literal ms, $($rest:tt)*) => { $crate::__node_is_wrong!(@only_sends $($rest)*); };
     (@delays delays $($rest:tt)*) => { $crate::__expected!("it as `delays: 3.0 ms,`", delays $($rest)*); };
     (@delays $($rest:tt)*) => { $crate::__node_is_wrong!(@only_sends $($rest)*); };
-    (@only_sends only_sends: $x:literal, $($rest:tt)*) => { $crate::__node_is_wrong!(@settings $($rest)*); };
+    (@only_sends only_sends: $x:literal, $($rest:tt)*) => { $crate::__node_is_wrong!(@holds_nodes $($rest)*); };
     (@only_sends only_sends $($rest:tt)*) => { $crate::__expected!("it as `only_sends: true,`", only_sends $($rest)*); };
-    (@only_sends $($rest:tt)*) => { $crate::__node_is_wrong!(@settings $($rest)*); };
+    (@only_sends $($rest:tt)*) => { $crate::__node_is_wrong!(@holds_nodes $($rest)*); };
+    (@holds_nodes holds_nodes $($rest:tt)*) => { compile_error!("`holds_nodes` is only for the Notes box, which is in the kit"); };
+    (@holds_nodes $($rest:tt)*) => { $crate::__node_is_wrong!(@settings $($rest)*); };
     (@settings settings: { $($lines:tt)* } $(,)? $($rest:tt)*) => { $crate::__node_is_wrong!(@line [$($lines)*] @list $($rest)*); };
     (@settings $($rest:tt)*) => {
         $crate::__expected!("`settings: { ... }` after `gives`, with only `runs`, `delays` and `only_sends` between them, in that order", $($rest)*);

@@ -4,14 +4,34 @@
 //! The macros that start with `__` are only for these two.
 
 /// Names what a `Choice` can be: `choices!(Shape: Sine, Triangle, Saw, Square);`. They're saved in songs, so a name
-/// never changes. Add new ones at the end.
+/// never changes. Add new ones at the end. One of several words gives them: `choices!(Until: LetGo = "Let go", End);`.
+///
+/// ```
+/// kit::choices!(Until: LetGo = "Let go", TheEnd = "The end");
+/// const _: &[&str] = <Until as kit::describe::Choices>::NAMES;
+/// ```
+/// The build stops at two names that differ only by capitals:
+/// ```compile_fail
+/// kit::choices!(Until: LetGo = "Let go", TheEnd = "let Go");
+/// const _: &[&str] = <Until as kit::describe::Choices>::NAMES;
+/// ```
+/// At an empty one:
+/// ```compile_fail
+/// kit::choices!(Until: LetGo = "", TheEnd = "The end");
+/// const _: &[&str] = <Until as kit::describe::Choices>::NAMES;
+/// ```
+/// And at one with a space at either end:
+/// ```compile_fail
+/// kit::choices!(Until: LetGo = "Let go ", TheEnd = "The end");
+/// const _: &[&str] = <Until as kit::describe::Choices>::NAMES;
+/// ```
 #[macro_export]
 macro_rules! choices {
-    ($choice:ident: $($name:ident),+ $(,)?) => {
+    ($choice:ident: $($name:ident $(= $words:literal)?),+ $(,)?) => {
         #[derive(Clone, Copy, Debug, PartialEq, Eq)]
         pub enum $choice { $($name),+ }
         impl $crate::describe::Choices for $choice {
-            const NAMES: &'static [&'static str] = &[$(stringify!($name)),+];
+            const NAMES: &'static [&'static str] = $crate::describe::good_names(&[$($crate::__or!(stringify!($name) $(, $words)?)),+]);
             fn at(place: f32) -> Self {
                 const ALL: &[$choice] = &[$($choice::$name),+];
                 ALL[(place as usize).min(ALL.len() - 1)]
@@ -102,6 +122,7 @@ macro_rules! node {
         $(runs: $runs:ident,)?
         $(delays: $delay:literal ms,)?
         $(only_sends: $only_sends:literal,)?
+        $(holds_nodes: $holds_nodes:literal,)?
         settings: { $($set:ident: $unit:ident $(($($range:tt)*))? $($fast:ident)? = $start:expr, $help:literal;)* } $(,)?
         $(list $list:ident: $list_help:literal {
             $($each:ident: $each_unit:ident $(($($each_range:tt)*))? = $each_start:expr, $each_help:literal;)*
@@ -200,6 +221,7 @@ macro_rules! node {
                 runs: $crate::__or!($crate::describe::Runs::Either $(, $crate::describe::Runs::$runs)?),
                 delays: $crate::__or!(0.0 $(, $delay)?),
                 only_sends: $crate::__or!(false $(, $only_sends)?),
+                holds_nodes: $crate::__or!(false $(, $holds_nodes)?),
                 settings: &[$($crate::__setting!($set $unit $(($($range)*))? $($fast)?, $start, $help)),*],
                 list: $crate::__or!(None $(, Some($crate::describe::List {
                     id: stringify!($list),

@@ -30,6 +30,8 @@ pub struct Def {
     pub delays: f32,
     /// It only sends sound on, so it's no use once it goes nowhere.
     pub only_sends: bool,
+    /// Other nodes go inside it, and the engine does its work: what `one` makes does nothing. Only the Notes box.
+    pub holds_nodes: bool,
     pub settings: &'static [Setting],
     pub list: Option<List>,
     /// The numbers it sends to its panel, described as settings are. The range is for drawing: a number outside it is
