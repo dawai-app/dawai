@@ -42,6 +42,8 @@ test("a track's level, mute, boxes, controls, macros and trigger", () => {
   did({ set: bass.level, field: "set.level", now: -60 }, { set: bass.mute, field: "set.mute", now: true });
   assert.deepEqual([track().muted, track().levelText, track().level], [true, "off", 0]);
   assert.deepEqual([now().tracks[0]!.noNotes, track().noNotes], [true, undefined]);
+  did({ set: macro, field: "name", was: "Energy", now: "Fire" });
+  assert.equal(track().nodes[2]!.settings[0]!.movedBy, "Fire", "its new name shows on what it moves");
   did({ gone: w.song.find((x) => x.id === macro) as Thing }, ...w.song.filter((x) => x.kind === "cable" && x.from === macro).map((gone): Fact => ({ gone })));
   assert.equal(track().nodes[2]!.settings[0]!.movedBy, undefined);
   assert.deepEqual(now().macros.map((m) => m.name), ["Dirt"]);

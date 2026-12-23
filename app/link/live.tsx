@@ -19,7 +19,7 @@ export function Live({ dawai, first }: { dawai: Dawai; first?: Parameters<typeof
   const say = useCallback((m: Said) => setSaid((all) => [...all.filter((o) => o.id !== m.id), m]), []), unsay = useCallback((id: string) => setSaid((all) => all.filter((m) => m.id !== id)), []);
   const gesture = useGesture();
   const act = useMemo(() => acting(dawai, {
-    say, gesture, elsewhere: () => { const at = document.activeElement; return !!at && at !== document.body && !at.matches("input.rename"); },
+    say, ...gesture, elsewhere: () => { const at = document.activeElement; return !!at && at !== document.body && !at.matches("input.rename"); },
     refuse: (row, why) => setRefused((all) => { const next = new Map(all); if (why) next.set(row, why); else next.delete(row); return next; }),
   }), [dawai, takes, say, gesture]);
 
@@ -39,15 +39,29 @@ export function Live({ dawai, first }: { dawai: Dawai; first?: Parameters<typeof
   return <Window song={song} now={now} act={act} trouble={troubleOf(known)} saved={savedAs(known.saving)} unheard={playback.unheard} said={said} onSaid={unsay} first={first} />;
 }
 
-/** Another number after each press or key is let go. */
+/** Another number after each press or key is let go, and when what's down now will be. */
 function useGesture() {
-  const n = useRef(0);
+  const [hand] = useState(() => ({ n: 0, pointer: false, down: undefined as { until: Promise<void>; go: () => void } | undefined }));
   useEffect(() => {
-    const next = () => { n.current++; }, all = ["pointerup", "pointercancel", "keyup", "blur"] as const;
-    all.forEach((e) => addEventListener(e, next));
-    return () => all.forEach((e) => removeEventListener(e, next));
-  }, []);
-  return useCallback(() => n.current, []);
+    const down = (e: Event) => {
+      if (e.type === "pointerdown") hand.pointer = true;
+      if (hand.down) return;
+      let go!: () => void;
+      hand.down = { until: new Promise((r) => { go = r; }), go };
+    };
+    const up = (e: Event) => {
+      if (e.type === "keyup" && hand.pointer) return; // such as Shift during a drag
+      hand.pointer = false;
+      hand.n++;
+      hand.down?.go();
+      hand.down = undefined;
+    };
+    const downs = ["pointerdown", "keydown"], ups = ["pointerup", "pointercancel", "keyup", "blur"];
+    downs.forEach((e) => addEventListener(e, down, true)); // before whatever it's on, which may keep it to itself
+    ups.forEach((e) => addEventListener(e, up));
+    return () => { downs.forEach((e) => removeEventListener(e, down, true)); ups.forEach((e) => removeEventListener(e, up)); };
+  }, [hand]);
+  return useMemo(() => ({ gesture: () => hand.n, letGo: () => hand.down?.until }), [hand]);
 }
 
 /** What's waiting, counted again when what's waiting changes, or the bar that's playing. */

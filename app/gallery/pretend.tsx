@@ -29,7 +29,8 @@ export function Pretending() {
     p.playback.place = { at: 40.5, running: 40.5 };
     p.people = [p.people[0]!, ...AGENTS.slice(0, Number(ask.get("agents") ?? 1)).map((name, i) => ({ id: `a${i + 2}`, name, person: false }))];
     if (scene === "other") p.version = 2;
-    const d = new Dawai(p.connect, "secret", scene === "away" ? FAST : undefined);
+    p.delay = 30;
+    const d = new Dawai(p.connect, scene === "away" ? FAST : undefined);
     const off = d.watch(() => { if (d.known().state === "on") { off(); setTimeout(() => SCENES[scene ?? ""]?.(p)); } });
     Object.assign(window, { pretend: p, dawai: d }); // for the tests
     return d;

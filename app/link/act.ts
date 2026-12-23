@@ -5,13 +5,13 @@ import type { Ref, Step } from "./messages.ts";
 import { atPlace } from "./units.ts";
 
 /** `say`: a notice at the bottom. The same `id` again takes its place. `refuse`: under a row, until it's closed. `gesture`:
- *  another number after each press or key is let go, so a whole drag is one thing to undo. `elsewhere`: the person has gone
+ *  another number after each press or key is let go, so a whole drag is one thing to undo. `letGo`: when what's down now is let
+ *  go, or nothing if nothing is. `elsewhere`: the person has gone
  *  on to something else than the name they typed. */
-export interface Window { say: (m: Said) => void; refuse: (row: string, why?: string) => void; gesture: () => number; elsewhere: () => boolean }
+export interface Window { say: (m: Said) => void; refuse: (row: string, why?: string) => void; gesture: () => number; letGo: () => Promise<void> | undefined; elsewhere: () => boolean }
 
 /** What dawai can't do yet, whatever it says it takes: the core has no way for it, or this window doesn't. */
 const NOT_YET = ["launch", "launchRow", "backToSong", "solo", "clearSolo", "player", "stopAgents", "duplicate", "sample", "remove", "restart", "findSound", "giveBack", "keep", "addTrack", "startSound", "ramp", "tools", "putInSong"];
-const EDITS = ["level", "mute", "macro", "setting", "renameMacro", "renameBox", "switch"];
 
 /** What was done to what: “Bass” wasn’t *changed*, while you were *changing* “Bass”. */
 interface What { name: string; done: string; doing: string }
@@ -48,9 +48,9 @@ export function telling(say: Window["say"]) {
   };
 }
 
-export function acting(dawai: Dawai, { say, refuse, gesture, elsewhere }: Window): Act {
+export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere }: Window): Act {
   const { song } = dawai, tell = telling(say), { takes } = dawai.known();
-  const edit = (what: What, steps: Step[], group?: string) => void dawai.edit(steps, group).then((o) => tell(o, what));
+  const edit = (what: What, steps: Step[], group?: string) => void dawai.edit(steps, group, group ? letGo() : undefined).then((o) => tell(o, what));
   const own = (track: string, is: string) => song.naming(track as Ref, "node").find((n) => n.in === track && n.own && n.is === is);
   /** Turns a knob, by the setting's own name or its place among the node's. */
   const turn = (id: string, which: string | number, at: number, called?: string) => {
@@ -73,7 +73,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, elsewhere }: Window
   };
   const nothing = () => {};
   const cannot = new Set(NOT_YET);
-  for (const [ask, does] of [["edit", EDITS], ["undo", ["undo", "back"]], ["cancel", ["cancel"]], ["jump", ["seek"]], ["play", ["play"]], ["pause", ["play"]]] as const) if (!takes.has(ask)) for (const d of does) cannot.add(d);
+  for (const [ask, does] of [["undo", ["undo", "back"]], ["cancel", ["cancel"]], ["jump", ["seek"]], ["play", ["play"]], ["pause", ["play"]]] as const) if (!takes.has(ask)) for (const d of does) cannot.add(d);
   return {
     cannot,
     play: () => {
@@ -94,13 +94,13 @@ export function acting(dawai: Dawai, { say, refuse, gesture, elsewhere }: Window
       const n = song.is(box as Ref, "node");
       if (does === "switch" && n) edit({ name: n.name, done: n.on ? "switched off" : "switched on", doing: "switching" }, [{ set: n.id, field: "on", now: !n.on }]);
     },
-    cancel: (id) => void row(id, dawai.ask("cancel", { number: Number(id) }), { name: "The change", done: "cancelled", doing: "cancelling" }),
+    cancel: (id) => void row(`cancel ${id}`, dawai.ask("cancel", { number: Number(id) }), { name: "The change", done: "cancelled", doing: "cancelling" }),
     undo: (id) => {
       const h = dawai.known().happened.find((x) => String(x.change.edit) === id);
-      if (h) void row(id, dawai.ask("undo", { number: h.undone?.by ?? h.change.edit }), { name: h.change.called ?? h.change.title, done: h.undone ? "redone" : "undone", doing: h.undone ? "redoing" : "undoing" });
+      if (h) void row(`undo ${id}`, dawai.ask("undo", { number: h.undone?.by ?? h.redone ?? h.change.edit }), { name: h.change.called ?? h.change.title, done: h.undone ? "redone" : "undone", doing: h.undone ? "redoing" : "undoing" });
     },
     back: (which) => void dawai.back(which).then((o) => tell(o, { name: "Your last change", done: which === "undo" ? "undone" : "redone", doing: which === "undo" ? "undoing" : "redoing" })),
-    closeRefusal: (id) => refuse(id),
+    closeRefusal: (id) => { refuse(`cancel ${id}`); refuse(`undo ${id}`); }, // the same number can be in both lists
     launch: nothing, launchRow: nothing, backToSong: nothing, solo: nothing, clearSolo: nothing, seen: nothing, player: nothing, stopAgents: nothing, findSound: nothing, giveBack: nothing, keep: nothing, addTrack: nothing, startSound: nothing,
   };
 }

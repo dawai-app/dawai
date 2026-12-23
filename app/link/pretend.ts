@@ -16,6 +16,13 @@ export class Pretend {
   takes = TAKES;
   /** It can't be reached. */
   down = false;
+  secret = "secret";
+  /** What the window finds it to be, if that's another one. */
+  told: string | undefined;
+  /** How many more connections break after `hello`, before the song. */
+  breaks = 0;
+  /** So many milliseconds until each answer. Without it, it's there before the window has even finished asking. */
+  delay = 0;
   /** What the window sends goes missing. */
   deaf = false;
   /** After a break it can't say any more what became of a request. */
@@ -35,6 +42,7 @@ export class Pretend {
   #place: Hears | undefined;
   #waits: Ask[] = [];
   #ids = 9000;
+  readonly #past: Edit[] = [];
   #sent: (Whole["answers"][number])[] = []; // the last answers
   #until = 0;
 
@@ -48,7 +56,7 @@ export class Pretend {
     place: (to) => this.#line(to, (m) => { this.again.push(m as HelloAgain); }, (now) => { this.#place = now; }),
   };
   #line(to: Hears, hear: (m: unknown) => void, set: (to: Hears | undefined) => void): Line {
-    queueMicrotask(() => { if (this.down) return to.closed(); set(to); to.opened(); });
+    queueMicrotask(() => { if (this.down) return to.closed(); set(to); to.opened(this.told ?? this.secret); });
     return { send: (text) => { if (!this.down && !this.deaf) hear(JSON.parse(text)); }, close: () => { set(undefined); queueMicrotask(() => to.closed()); } }; // as in a browser, closing it says so too
   }
 
@@ -67,6 +75,8 @@ export class Pretend {
   /** It stopped, and everything with it. */
   restart(song: readonly Thing[]) {
     this.run += "+";
+    this.secret += "+";
+    this.#past.length = 0;
     this.song = new Map(song.map((x) => [x.id, x]));
     this.#waits = []; this.#sent = []; this.#until = 0;
     this.cut();
@@ -77,12 +87,17 @@ export class Pretend {
     if (m.is === "hello") return this.#greet(m);
     this.#until = m.ask;
     this.#waits.push(m);
-    if (!this.holding) this.answer();
+    if (this.holding) return;
+    if (this.delay) setTimeout(() => { if (!this.holding) this.answer(); }, this.delay); else this.answer();
   }
 
-  #greet({ back }: WindowHello) {
+  /** Only the first connection. */
+  #close() { const to = this.#all; this.#all = undefined; to?.closed(); }
+  #greet({ back, secret }: WindowHello) {
+    if (secret !== this.secret) { this.say({ is: "no", version: this.version, wrong: "That's not the secret", fix: "Look it up again" }); return this.#close(); }
     const known = back?.run === this.run && !this.forgets;
     this.say({ is: "hello", version: this.version, run: this.run, window: "w1", you: "p1", takes: this.takes, ...(known && { back: { until: this.#until } }) }, { is: "nodes", nodes: [...this.#nodes] });
+    if (this.breaks) { this.breaks--; return this.#close(); }
     this.whole(known ? this.#sent.filter((a) => a.ask > back!.answered) : []);
   }
   whole(answers: Whole["answers"] = []) {
@@ -98,9 +113,14 @@ export class Pretend {
     this.refusal = undefined;
     if (refused) return this.say(done({ is: "refused", ask: m.ask, ...refused }));
     if (m.is === "edit") {
-      const ids: Record<MadeUp, Id> = {}, change = this.#edit("p1", m.steps, ids);
+      const ids: Record<MadeUp, Id> = {}, change = this.#edit("p1", m.steps, ids, m.group);
       done({ is: "answer", ask: m.ask, number: change.edit, ids });
       return this.say({ is: "change", change, answer: { ask: m.ask, ids } });
+    }
+    if (m.is === "undo") {
+      const change = this.#undo(m.number);
+      if (change === "already") return this.say(done({ is: "refused", ask: m.ask, wrong: `Change ${m.number} is already undone`, why: "already_undone" }));
+      if (change) { done({ is: "answer", ask: m.ask, number: change.edit }); return this.say({ is: "change", change, answer: { ask: m.ask } }); }
     }
     if (m.is === "play" || m.is === "pause" || m.is === "jump") {
       const { place, unheard } = this.playback;
@@ -114,28 +134,58 @@ export class Pretend {
   /** Someone else does something. */
   by(who: string, ...steps: Step[]) { this.say({ is: "change", change: this.#edit(who, steps, {}) }); }
 
-  #edit(who: string, steps: readonly Step[], ids: Record<MadeUp, Id>): Edit {
+  #edit(who: string, steps: readonly Step[], ids: Record<MadeUp, Id>, group?: string): Edit {
     const real = <T>(x: T): T => (typeof x === "string" && x in ids ? (ids[x as unknown as MadeUp] as T) : x), did: Fact[] = [];
     for (const s of steps) {
       if ("make" in s) {
         const id = `${LETTERS[s.make.kind] ?? "n"}${this.#ids++}` as Id;
         ids[s.make.id as MadeUp] = id;
-        const made = Object.fromEntries(Object.entries({ ...s.make, id }).map(([k, v]) => [k, real(v)])) as unknown as Thing;
-        this.song.set(id, made);
-        did.push({ made });
-      } else if ("remove" in s) {
-        const gone = this.song.get(real(s.remove))!;
-        this.song.delete(gone.id);
-        did.push({ gone });
-      } else {
-        const id = real(s.set) as Id, x = structuredClone(this.song.get(id)!) as unknown as { [k: string]: unknown; set?: Record<string, unknown> };
-        if (s.field.startsWith("set.")) x.set = { ...x.set, [s.field.slice(4)]: s.now }; else x[s.field] = s.now;
-        this.song.set(id, x as unknown as Thing);
-        did.push({ set: id, field: s.field, now: s.now as never });
+        did.push({ made: Object.fromEntries(Object.entries({ ...s.make, id }).map(([k, v]) => [k, real(v)])) as unknown as Thing });
+      } else if ("remove" in s) did.push({ gone: this.song.get(real(s.remove))! });
+      else {
+        const id = real(s.set) as Id, x = this.song.get(id)! as unknown as { [k: string]: unknown; set?: Record<string, unknown> };
+        did.push({ set: id, field: s.field, was: (s.field.startsWith("set.") ? x.set?.[s.field.slice(4)] : x[s.field]) as never, now: s.now as never });
       }
+      this.#apply(did.at(-1)!);
     }
-    const edit = ++this.number;
-    if (who === "p1") this.say({ is: "next", next: (this.next = { undo: edit }) }); // before the answer, like all that a request causes
-    return { edit, after: edit - 1, who, date: 0, bar: 1, title: `changed ${steps.length} ${steps.length === 1 ? "thing" : "things"}`, lines: [], undoes: [], did };
+    const first = group && (this.#past.find((e) => e.who === who && e.group?.name === group)?.edit ?? this.number + 1);
+    return this.#log(who, did, `changed ${steps.length} ${steps.length === 1 ? "thing" : "things"}`, [], first ? { first, name: group!, place: 1 } : undefined);
+  }
+  #apply(f: Fact) {
+    if ("made" in f) this.song.set(f.made.id, f.made);
+    else if ("gone" in f) this.song.delete(f.gone.id);
+    else {
+      const x = structuredClone(this.song.get(f.set)!) as unknown as { [k: string]: unknown; set?: Record<string, unknown> };
+      if (f.field.startsWith("set.")) x.set = { ...x.set, [f.field.slice(4)]: f.now }; else x[f.field] = f.now;
+      this.song.set(f.set, x as unknown as Thing);
+    }
+  }
+  #log(who: string, did: Fact[], title: string, undoes: number[], group?: Edit["group"]): Edit {
+    const change: Edit = { edit: ++this.number, after: this.number - 1, who, date: 0, bar: 1, title, lines: [], ...(group && { group }), undoes, did };
+    this.#past.push(change);
+    if (who === "p1") this.say({ is: "next", next: (this.next = this.#nextOf()) }); // before the answer, like all that a request causes
+    return change;
+  }
+
+  /** The person undoes a change with its whole group. Nothing if it knows no such change. */
+  #undo(number: number): Edit | "already" | undefined {
+    const it = this.#past.find((e) => e.edit === number);
+    if (!it) return undefined;
+    const gone = this.#undone(), all = this.#past.filter((e) => (e === it || (it.group && e.who === it.who && e.group?.first === it.group.first)) && !gone.has(e.edit)).reverse();
+    if (!all.length) return "already";
+    const did = all.flatMap((e) => [...e.did].reverse()).map((f): Fact => ("made" in f ? { gone: f.made } : "gone" in f ? { made: f.gone } : { ...f, was: f.now, now: f.was }));
+    did.forEach((f) => this.#apply(f));
+    return this.#log("p1", did, `undid: ${it.title}`, all.map((e) => e.edit));
+  }
+  #undone() {
+    const gone = new Set<number>();
+    for (const e of [...this.#past].reverse()) if (!gone.has(e.edit)) e.undoes.forEach((n) => gone.add(n));
+    return gone;
+  }
+  /** The person's newest change that counts, and their newest undo if they've changed nothing since. */
+  #nextOf(): Whole["next"] {
+    const gone = this.#undone(), undoes = (e?: Edit): boolean => !!e?.undoes.length && !undoes(this.#past.find((o) => o.edit === e.undoes[0]));
+    const mine = this.#past.filter((e) => e.who === "p1" && !gone.has(e.edit)), undo = mine.findLast((e) => !undoes(e))?.edit, last = mine.findLast((e) => undoes(e) || !e.undoes.length);
+    return { ...(undo && { undo }), ...(last && undoes(last) && { redo: last.edit }) };
   }
 }

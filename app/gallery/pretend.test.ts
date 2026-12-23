@@ -30,10 +30,13 @@ test("a drag is one group, each drag another, and Cmd Z takes back the last", as
   await page.keyboard.press("ArrowUp");
   const groups = (await asked(page)).map((a) => a.group);
   assert.equal(new Set(groups).size, 3, String(groups));
-  assert.ok(groups.length > 5);
-  assert.notEqual(await text(), "35 %");
-  await page.keyboard.press("Control+z");
-  assert.deepEqual((await asked(page)).at(-1), { is: "undo" });
+  const last = await text(), e = await knob(page).elementHandle(), reads = (what: string) => page.waitForFunction(({ e, what }) => e!.getAttribute("aria-valuetext") === what, { e, what });
+  assert.notEqual(last, "35 %");
+  await page.keyboard.press("Control+z"); await page.keyboard.press("Control+z"); await page.keyboard.press("Control+z");
+  await reads("35 %"); // each drag whole
+  await page.keyboard.press("Control+Shift+z"); await page.keyboard.press("Control+Shift+z"); await page.keyboard.press("Control+Shift+z");
+  await reads(last!);
+  assert.deepEqual((await asked(page)).slice(-6).map((a) => a.is), Array(6).fill("undo"));
   assert.deepEqual(faults, []);
 });
 
@@ -59,6 +62,33 @@ test("a refused turn goes back and says why, once, until it's closed", async () 
   assert.equal(await knob(page).getAttribute("aria-valuetext"), "35 %");
   await page.locator(".notice").getByRole("button", { name: "Close" }).click();
   assert.equal(await page.locator(".notice").count(), 0);
+});
+
+test("a turn that's refused stays under the hand, and is settled when it lets go", async () => {
+  const { page } = await open(), text = () => knob(page).getAttribute("aria-valuetext"), refuse = () => pretend(page, (p) => { p.refusal = { wrong: "Moss is changing it right now" }; });
+  const answered = async () => { await page.waitForTimeout(60); await frames(page); }; // each answer takes 30 ms
+  await refuse();
+  await turn(page, 30);
+  await answered();
+  const held = await text();
+  assert.notEqual(held, "35 %");
+  await page.mouse.move(0, 0, { steps: 2 });
+  await answered();
+  const last = await text();
+  await page.mouse.up();
+  await answered();
+  assert.deepEqual([await text(), await page.locator(".notice").count()], [last, 0], "a later step was made, so the drag was");
+  const b = (await knob(page).boundingBox())!;
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.mouse.down();
+  await refuse();
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2 + 9);
+  await answered();
+  assert.notEqual(await text(), last);
+  assert.equal(await page.locator(".notice").count(), 0, "nothing is said under a hand that holds still");
+  await page.mouse.up();
+  await says(page, "“Energy” wasn’t changed. Moss is changing it right now.");
+  assert.equal(await text(), last);
 });
 
 test("a refused name stays in its field with the reason, and Escape leaves the old one", async () => {
@@ -92,7 +122,7 @@ test("a refused cancel says so under its row", async () => {
   await row.getByText("in 4 bars").waitFor();
   await held.getByText("once its sound has loaded").waitFor();
   assert.equal(await page.getByRole("group", { name: "The next 8 bars" }).getByRole("button").count(), 1, "only what has a bar is on the strip");
-  await pretend(page, (p) => p.place(45));
+  await pretend(page, (p) => { p.playback = { ...p.playback, turn: 2, place: { at: 45, running: 45 } }; p.say({ is: "playback", playback: p.playback }); });
   await row.getByText("in 3 bars").waitFor(); // the song has moved on, and nothing else has changed
   await pretend(page, (p) => { p.refusal = { wrong: "It has landed", fix: "Undo it instead" }; });
   await row.getByRole("button", { name: /^Cancel/ }).click();
@@ -129,6 +159,7 @@ test("a change made while it plays: said once after each Play, whose it is, and 
   await page.keyboard.press("Escape");
   await knob(page).focus();
   await page.keyboard.press("ArrowUp");
+  await page.waitForTimeout(60);
   await frames(page);
   assert.deepEqual(await page.locator(".notice").allInnerTexts(), ["You’ll hear Moss’s change after you pause and press Play again."], "nothing is said for the next change");
   await page.getByRole("button", { name: "Pause", exact: true }).click();

@@ -6,21 +6,23 @@ import { VERSION, type Ask, type AskName, type Asks, type Droppable, type FromDa
 import type { Edit, Id } from "./records.ts";
 import { Shown, type Music } from "./shown.ts";
 
-/** One of the two connections, and what it calls. */
+/** One of the two connections, and what it calls. Where dawai listens and its secret are new each time it starts, so both are
+ *  looked up for each try. */
 export interface Line { send: (text: string) => void; close: () => void }
-export interface Hears { opened: () => void; heard: (text: string) => void; closed: () => void }
+export interface Hears { opened: (secret: string) => void; heard: (text: string) => void; closed: () => void }
 export interface Connect { all: (to: Hears) => Line; place: (to: Hears) => Line }
 /** So a test can say what time it is. `later` gives back what calls it off. Both are in milliseconds. */
 export interface Clock { now: () => number; later: (run: () => void, after: number) => () => void }
 const REAL: Clock = { now: () => performance.now(), later: (run, after) => { const t = setTimeout(run, after); return () => clearTimeout(t); } };
 
-/** `opening`: it hasn't had a song yet. `other`: dawai is another version, and nothing here works with it. */
-/** `stopped`: it said so itself. `away`: it has been gone for so long that it probably has. */
+/** `opening`: it hasn't had a song yet. `other`: dawai is another version, and nothing here works with it. `stopped`: it said
+ *  so itself. `away`: it has been gone for so long that it probably has. */
 export type State = "opening" | "on" | "lost" | "away" | "stopped" | "other";
 /** What became of a request. `not made`: the connection broke before it got there. `unknown`: it broke, and nobody can say.
  *  `along`: how many later ones went with it, because they were about something new in it. */
 export type Outcome = { is: "done" } | { is: "nothing" } | { is: "refused"; why: Refused; along: number } | { is: "not made" } | { is: "unknown" } | { is: "went along" } | { is: "gone" };
-export interface Happened { change: Edit; undone?: { by: number; who: string } }
+/** `redone`: the change that brought it back. To undo it again is to undo that one. */
+export interface Happened { change: Edit; undone?: { by: number; who: string }; redone?: number }
 
 /** All that's known, but for where the song is. It's another object whenever something in it changes, and only then. */
 export interface Known {
@@ -39,16 +41,15 @@ export interface Known {
   restarted: number; // how many times dawai was found to have started again, without this window having said that it stopped
 }
 
-const BLINK = 500, RETRY = 250, SLOWEST = 2000, GIVE_UP = 10_000; // milliseconds
+const BLINK = 500, RETRY = 250, SLOWEST = 2000, GIVE_UP = 10_000, TRY = 5000; // milliseconds. TRY: until the whole song is here
 const CATCH_UP = 300, JUMP = 0.25; // milliseconds, and seconds: further off than that, the place jumps
 const KEPT = 200; // of what happened
 
-/** Something asked for that has no answer yet. `ask` is its number once it's sent. */
-interface Pending { key: number; ask?: number; steps?: Step[]; mine?: "undo" | "redo"; group?: string; plain?: Ask; done: (what: Outcome) => void; until: Promise<Outcome> }
+/** Something asked for that has no answer yet. `ask` is its number once it's sent. `letGo`: when the hand that does it lets go. */
+interface Pending { key: number; ask?: number; steps?: Step[]; mine?: "undo" | "redo"; group?: string; letGo?: Promise<void>; plain?: Ask; done: (what: Outcome) => void; until: Promise<Outcome> }
 
 export class Dawai {
   readonly #connect: Connect;
-  readonly #secret: string;
   readonly #clock: Clock;
   readonly #watching = new Set<() => void>();
   #held = new Held();
@@ -64,15 +65,15 @@ export class Dawai {
   #keys = 0;
   #pending: Pending[] = []; // edits, in order
   #plain: Pending[] = []; // the rest: they don't wait for edits
+  #under = new Set<Pending>(); // refused, but still shown, because a hand is on it
   #jump: { at: number; made: Pending } | undefined; // the newest place asked for, while an earlier one has no answer
   #retry = RETRY;
-  #lostAt: number | undefined;
-  #cancel: (() => void)[] = [];
+  #broken = false; // since the connection broke, until the whole song is here again
+  readonly #cancel = new Set<() => void>(); // what's to happen later
   #from: { place: Place; since: number; off: number } = { place: { at: 0, running: 0 }, since: 0, off: 0 };
 
-  constructor(connect: Connect, secret: string, clock = REAL) {
+  constructor(connect: Connect, clock = REAL) {
     this.#connect = connect;
-    this.#secret = secret;
     this.#clock = clock;
     this.#known = { state: "opening", nodes: [], you: "", takes: new Set(), people: [], waiting: [], playback: { playing: false, turn: 0, place: { at: 0, running: 0 }, unheard: false }, saving: { saving: "never" }, next: {}, happened: [], restarted: 0 };
     this.#open();
@@ -89,17 +90,20 @@ export class Dawai {
   /** How much has been played in all, which is what things that wait to land go by. */
   running = () => this.#place().running;
 
-  /** Does all of it or none. With a `group`, only the newest of its edits is sent while one of them has no answer. */
-  edit(steps: Step[], group?: string): Promise<Outcome> {
+  /** Does all of it or none. With a `group`, only the newest of its edits is sent while one of them has no answer. What becomes
+   *  of an edit in a group is what becomes of the newest. Refused, it stays as it is until `letGo`: nothing moves under a hand. */
+  edit(steps: Step[], group?: string, letGo?: Promise<void>): Promise<Outcome> {
     const last = this.#pending.at(-1);
     if (group && last && last.ask === undefined && last.steps && last.group === group) {
       last.steps = steps;
+      last.letGo = letGo;
       this.#held.ask(last.key, steps);
       this.#tell({});
       return last.until;
     }
-    const p = this.#add(this.#pending, { steps, group });
+    const p = this.#add(this.#pending, { steps, group, letGo });
     this.#held.ask(p.key, steps);
+    for (const o of this.#under) if (group && o.group === group) this.#follow(o, p);
     this.#tell({});
     this.#send();
     return p.until;
@@ -114,14 +118,14 @@ export class Dawai {
 
   /** The rest: at once, whatever else is waiting for an answer. */
   ask<A extends Exclude<AskName, "edit">>(is: A, more: Asks[A]): Promise<Outcome> {
-    if (!this.#ready) return Promise.resolve({ is: "not made" });
+    if (!this.#ready && this.#known.state !== "on") return Promise.resolve({ is: "not made" });
     if (is === "jump" && this.#plain.some((p) => p.plain!.is === "jump")) {
       const made = this.#jump?.made ?? this.#add([], {});
       this.#jump = { at: (more as Asks["jump"]).at, made };
       return made.until;
     }
-    const p = this.#add(this.#plain, {});
-    this.#put(p, { is, ask: ++this.#asks, ...more } as Ask);
+    const p = this.#add(this.#plain, { plain: { is, ask: 0, ...more } as Ask });
+    if (this.#ready) this.#put(p, { ...p.plain!, ask: ++this.#asks }); // otherwise when it's back, if that's soon
     return p.until;
   }
 
@@ -158,7 +162,7 @@ export class Dawai {
         if (needs(p.steps).size || (p.group && before.some((o) => o.group === p.group))) return;
         this.#put(p, { is: "edit", ask: ++this.#asks, steps: p.steps, ...(p.group && { group: p.group }) });
       } else {
-        if (before.length) return;
+        if (before.length || this.#plain.length) return;
         const number = this.#known.next[p.mine!];
         if (number === undefined) this.#finish(p, { is: "nothing" });
         else this.#put(p, { is: "undo", ask: ++this.#asks, number });
@@ -170,6 +174,19 @@ export class Dawai {
     this.#pending = this.#pending.filter((o) => o !== p);
     this.#plain = this.#plain.filter((o) => o !== p);
     p.done(what);
+  }
+
+  /** Takes one of a group out: from now on, what becomes of it is what becomes of a newer one. */
+  #follow(p: Pending, newer: Pending) {
+    this.#pending = this.#pending.filter((o) => o !== p);
+    this.#under.delete(p);
+    this.#held.drop(p.key);
+    void newer.until.then(p.done);
+  }
+  #refuse(p: Pending, what: Outcome) {
+    this.#under.delete(p);
+    this.#held.drop(p.key);
+    this.#finish(p, what);
   }
 
   /** An answer: what was asked is in the song by now, or was refused. The song itself has been told already. */
@@ -184,8 +201,14 @@ export class Dawai {
       // What was still to be sent about its new things can't be done either.
       const lost = new Set(made(p.steps)), along: Pending[] = [];
       for (const o of this.#pending) if (o !== p && o.steps && [...needs(o.steps)].some((id) => lost.has(id))) { along.push(o); made(o.steps).forEach((id) => lost.add(id)); }
-      this.#held.drop(p.key, ...along.map((o) => o.key));
-      this.#finish(p, { is: "refused", why: refused, along: along.length });
+      this.#held.drop(...along.map((o) => o.key));
+      const what: Outcome = { is: "refused", why: refused, along: along.length }, newer = p.group && this.#pending.find((o) => o !== p && o.group === p.group && !along.includes(o));
+      if (newer) this.#follow(p, newer);
+      else if (p.letGo) {
+        this.#pending = this.#pending.filter((o) => o !== p);
+        this.#under.add(p);
+        void p.letGo.then(() => { if (this.#under.has(p)) { this.#refuse(p, what); this.#tell({}); } });
+      } else this.#refuse(p, what);
       along.forEach((o) => this.#finish(o, { is: "went along" }));
     }
     if (p.plain?.is === "jump" && this.#jump) {
@@ -201,41 +224,41 @@ export class Dawai {
 
   #open() {
     this.#ready = false;
-    let over = false, opened = false;
+    let over = false;
+    const closed = () => {
+      if (over) return;
+      over = true;
+      if (this.#line === line) this.#closed();
+    };
     const line = this.#connect.all({
-      opened: () => {
-        opened = true;
-        line.send(JSON.stringify({ is: "hello", version: VERSION, secret: this.#secret, ...(this.#hello && { back: { run: this.#hello.run, window: this.#hello.window, answered: this.#answered } }) }));
+      opened: (secret) => {
+        line.send(JSON.stringify({ is: "hello", version: VERSION, secret, ...(this.#hello && { back: { run: this.#hello.run, window: this.#hello.window, answered: this.#answered } }) }));
       },
       heard: (text) => { if (!over && this.#line === line) this.#hear(JSON.parse(text) as FromDawai); },
-      closed: () => {
-        if (over) return;
-        over = true;
-        if (this.#line === line) this.#closed(opened);
-      },
+      closed,
     });
     this.#line = line;
+    // It may be something else that listens there now, and says nothing.
+    this.#later(TRY, () => { if (this.#line === line && !this.#ready) { closed(); line.close(); } });
   }
 
-  #closed(opened: boolean) {
-    const { state } = this.#known, now = this.#clock.now();
+  #closed() {
     this.#line = undefined;
     this.#ready = false;
     this.#places?.close();
     this.#places = undefined;
-    if (this.#stopping) { this.#stopping = false; this.#lostAt = now; this.#tell({ state: "stopped" }); }
-    if (this.#lostAt === undefined) {
-      this.#lostAt = now;
-      this.#cancel.push(this.#clock.later(() => this.#lost(), BLINK));
+    if (this.#stopping) { this.#stopping = false; this.#broken = true; this.#tell({ state: "stopped" }); }
+    if (!this.#broken) {
+      this.#broken = true;
+      this.#later(BLINK, () => this.#lost());
+      this.#later(GIVE_UP, () => { if (this.#known.state === "lost") this.#tell({ state: "away" }); });
     }
-    if (opened) this.#retry = RETRY;
-    else if (now - this.#lostAt >= GIVE_UP && state !== "stopped" && state !== "away") this.#tell({ state: "away" });
-    this.#cancel.push(this.#clock.later(() => this.#open(), this.#retry));
+    this.#later(this.#retry, () => this.#open());
     this.#retry = Math.min(SLOWEST, this.#retry * 2);
   }
   /** What was never sent isn't sent later either: by then the person has seen that nothing can be changed. */
   #lost() {
-    const all = this.#pending.filter((p) => p.ask === undefined);
+    const all = [...this.#pending, ...this.#plain].filter((p) => p.ask === undefined);
     this.#held.drop(...all.map((p) => p.key));
     if (this.#known.state === "on") this.#tell({ state: "lost" });
     for (const p of all) {
@@ -245,12 +268,18 @@ export class Dawai {
       void same.until.then(p.done);
     }
   }
-  #calm() { this.#cancel.forEach((off) => off()); this.#cancel = []; }
+  #later(after: number, run: () => void) {
+    const off = this.#clock.later(() => { this.#cancel.delete(off); run(); }, after);
+    this.#cancel.add(off);
+  }
+  #calm() { this.#cancel.forEach((off) => off()); this.#cancel.clear(); }
 
   #hear(m: FromDawai) {
     switch (m.is) {
       case "hello": return m.version === VERSION ? this.#greet(m) : this.#other();
-      case "no": return this.#other();
+      case "no": // with this version it's only the secret, from before dawai started again
+        if (m.version !== VERSION) return this.#other();
+        return this.#line!.close();
       case "nodes":
         if (this.#shown && JSON.stringify(m.nodes) === JSON.stringify(this.#known.nodes)) return; // so nothing is drawn again
         this.#shown = new Shown(this.#held, m.nodes);
@@ -281,7 +310,7 @@ export class Dawai {
 
   #other() {
     this.#calm();
-    this.#tell({ state: "other", music: undefined });
+    this.#tell({ state: "other", music: undefined, people: [], waiting: [], happened: [], last: undefined });
     [...this.#pending, ...this.#plain].forEach((p) => this.#finish(p, { is: "gone" }));
     this.close();
   }
@@ -307,19 +336,19 @@ export class Dawai {
     this.#held.whole(m.song, m.answers.map((a) => ({ ask: this.#keyOf(a.ask), ids: "ids" in a ? a.ids : undefined })));
     for (const a of m.answers) this.#settle(a.ask, a.is === "refused" ? a : undefined, "ids" in a ? a.ids : undefined);
     this.#calm();
-    this.#lostAt = undefined;
+    this.#broken = false;
     this.#retry = RETRY;
     this.#ready = true;
     this.#at(m.playback.place);
     this.#tell({ state: "on", people: m.people, waiting: m.waiting, playback: m.playback, saving: m.saving, next: m.next });
     if (!this.#places) this.#watchPlace();
+    for (const p of this.#plain) if (p.ask === undefined) this.#put(p, { ...p.plain!, ask: ++this.#asks });
     this.#send();
   }
 
   #watchPlace() {
-    const hello: HelloAgain = { is: "hello", version: VERSION, secret: this.#secret, window: this.#hello!.window };
     const line = this.#connect.place({
-      opened: () => line.send(JSON.stringify(hello)),
+      opened: (secret) => line.send(JSON.stringify({ is: "hello", version: VERSION, secret, window: this.#hello!.window } satisfies HelloAgain)),
       heard: (text) => {
         const m = JSON.parse(text) as Droppable, { playing, turn } = this.#known.playback;
         if (this.#places === line && m.is === "place" && playing && m.turn === turn) this.#at(m.place, true);
@@ -327,7 +356,7 @@ export class Dawai {
       closed: () => {
         if (this.#places !== line) return;
         this.#places = undefined;
-        this.#cancel.push(this.#clock.later(() => { if (this.#ready && !this.#places) this.#watchPlace(); }, SLOWEST)); // meanwhile the place goes on by itself
+        this.#later(SLOWEST, () => { if (this.#ready && !this.#places) this.#watchPlace(); }); // meanwhile the place goes on by itself
       },
     });
     this.#places = line;
@@ -366,8 +395,8 @@ const made = (steps: readonly Step[] = []) => steps.flatMap((s) => ("make" in s 
 
 /** One line for each change, and one for a whole group. An undo isn't a line of its own: it marks what it undid. */
 function listed(all: readonly Happened[], change: Edit): Happened[] {
-  const undoes = new Set(change.undoes), marks = all.some((h) => undoes.has(h.change.edit) || (h.undone && undoes.has(h.undone.by)));
-  if (undoes.size && marks) return all.map((h) => (h.undone && undoes.has(h.undone.by) ? { change: h.change } : undoes.has(h.change.edit) ? { ...h, undone: { by: change.edit, who: change.who } } : h));
+  const undoes = new Set(change.undoes), here = (h: Happened) => undoes.has(h.redone ?? h.change.edit) || undoes.has(h.change.edit), again = (h: Happened) => !!h.undone && undoes.has(h.undone.by);
+  if (all.some((h) => here(h) || again(h))) return all.map((h) => (again(h) ? { change: h.change, redone: change.edit } : here(h) ? { change: h.change, undone: { by: change.edit, who: change.who } } : h));
   const { group } = change;
   return [{ change }, ...all.filter((h) => !group || h.change.group?.first !== group.first || h.change.who !== change.who)].slice(0, KEPT);
 }

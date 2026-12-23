@@ -8,6 +8,8 @@
 // - After `whole`, each `change` comes in order. `whole` can come again at any time, and then it's what's true.
 // - The answer to what made a change comes inside that change, so what's new is never there twice. Whatever else a request
 //   caused comes before its answer: `playback` before the answer to `play`, `waiting` before the answer to `cancel`.
+// - The requests of one window are answered in the order they were asked, refusals too. An edit is answered when it's accepted
+//   or refused, not when it's heard. If another one takes long, its answer says that it has begun, so it never holds up the rest.
 // - When a connection breaks, nothing is sent again by itself. A new one starts from `hello`. Before dawai answers with
 //   `back`, it closes the window's old connection and takes nothing more from it.
 import type { Edit, Id, Kind, Thing, Value } from "./records.ts";

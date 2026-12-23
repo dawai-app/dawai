@@ -14,10 +14,10 @@ const settled = () => new Promise<void>((r) => setImmediate(r));
 async function start(takes?: string[]) {
   const w = new Writing(), bass = w.track("Bass", 1), sampler = w.node(bass.track, "sampler"), filter = w.node(bass.track, "filter"), lfo = w.node(bass.track, "lfo"), macro = w.node("song", "macro", { name: "Energy" });
   w.cable(sampler, filter); w.cable(filter, bass.mute); w.cable(lfo, filter, "cutoff", { amount: 7 });
-  const pretend = Object.assign(new Pretend(w.song, NODES), takes && { takes }), dawai = new Dawai(pretend.connect, "secret");
+  const pretend = Object.assign(new Pretend(w.song, NODES), takes && { takes }), dawai = new Dawai(pretend.connect);
   await settled();
   const said: Said[] = [], refused = new Map<string, string | undefined>(), here = { gesture: 1, elsewhere: false };
-  const act = acting(dawai, { say: (m) => said.push(m), refuse: (row, why) => refused.set(row, why), gesture: () => here.gesture, elsewhere: () => here.elsewhere });
+  const act = acting(dawai, { say: (m) => said.push(m), refuse: (row, why) => refused.set(row, why), gesture: () => here.gesture, letGo: () => undefined, elsewhere: () => here.elsewhere });
   const asked = () => pretend.heard.filter((m): m is Ask => m.is !== "hello").map(({ ask: _, ...a }) => a);
   const track = () => dawai.known().music!.tracks[0]!;
   return { pretend, dawai, act, asked, said, refused, here, track, ids: { ...bass, sampler, filter, lfo, macro } };
@@ -53,6 +53,8 @@ test("play and pause, the ruler, cancel and undo", async () => {
   assert.deepEqual(asked().at(-1), { is: "undo", number: 600 });
   pretend.say({ is: "change", change: { edit: 601, after: 600, who: "p1", date: 0, bar: 1, title: "redid it", lines: [], undoes: [600], did: [] } });
   assert.deepEqual(dawai.known().happened.map((h) => h.undone), [undefined]);
+  act.undo("501");
+  assert.deepEqual(asked().at(-1), { is: "undo", number: 601 }, "and undoing it again undoes that");
 });
 
 test("a refused edit says what didn't happen and why, and stays", async () => {
@@ -76,9 +78,9 @@ test("a refused row says so under it, until it's tried again or closed", async (
   pretend.refusal = { wrong: "It has landed", fix: "Undo it instead" };
   act.cancel("412");
   await settled();
-  assert.deepEqual([[...refused], said], [[["412", "It has landed. Undo it instead."]], []]);
+  assert.deepEqual([[...refused], said], [[["cancel 412", "It has landed. Undo it instead."]], []]);
   act.closeRefusal!("412");
-  assert.equal(refused.get("412"), undefined);
+  assert.equal(refused.get("cancel 412"), undefined);
 });
 
 test("a refused name: in its field, or a notice when the person has gone on", async () => {
@@ -97,7 +99,7 @@ test("a refused name: in its field, or a notice when the person has gone on", as
 test("what dawai doesn't take is off, and so is what nobody can do yet", async () => {
   const all = (await start()).act.cannot!, few = (await start(["play", "pause"])).act.cannot!;
   for (const does of ["solo", "launch", "keep", "stopAgents", "duplicate"]) assert.ok(all.has(does), does);
-  for (const does of ["level", "undo", "back", "cancel", "seek", "play", "switch", "renameBox"]) assert.deepEqual([all.has(does), few.has(does)], [false, does !== "play"], does);
+  for (const does of ["undo", "back", "cancel", "seek", "play"]) assert.deepEqual([all.has(does), few.has(does)], [false, does !== "play"], does);
 });
 
 test("a break that ends several requests is one notice", async () => {
@@ -129,5 +131,5 @@ test("who's here, what's waiting and what has happened, for the views", async ()
   const coming = comingOf([waiting, { ...waiting, number: 8, held: true, loading: ["a.wav"] }, { ...waiting, number: 9, lands: undefined, needs: [8], tracks: ["t1", "t2"] }], who, music!, 9, 101);
   assert.deepEqual(coming.map((c) => [c.id, c.track, c.bar, c.when]), [["7", "t100", 4, undefined], ["8", "t100", 0, "once its sound has loaded"], ["9", undefined, 0, "after what it needs"]]);
   const change = { edit: 5, after: 4, who: "a3", date: 0, bar: 12, title: "added a clip", called: "a reply for the bass", lines: [], undoes: [], did: [] };
-  assert.deepEqual(happenedOf([{ change, undone: { by: 6, who: "p1" } }], who, new Map([["5", "No."]])), [{ id: "5", who: who.get("a3"), text: "a reply for the bass", when: "bar 12", edit: true, undone: "You", refused: "No." }]);
+  assert.deepEqual(happenedOf([{ change, undone: { by: 6, who: "p1" } }], who, new Map([["undo 5", "No."], ["cancel 5", "Not this one."]])), [{ id: "5", who: who.get("a3"), text: "a reply for the bass", when: "bar 12", edit: true, undone: "You", refused: "No." }]);
 });

@@ -33,7 +33,7 @@ export function comingOf(waiting: readonly Waiting[], who: ReadonlyMap<string, P
 export function happenedOf(all: Known["happened"], who: ReadonlyMap<string, Person>, refused: ReadonlyMap<string, string>): Event[] {
   return all.map(({ change: c, undone }) => ({
     id: String(c.edit), who: who.get(c.who) ?? SOMEONE, text: c.called ?? c.title, when: `bar ${c.bar}`, edit: true,
-    ...(undone && { undone: (who.get(undone.who) ?? SOMEONE).name }), ...(refused.has(String(c.edit)) && { refused: refused.get(String(c.edit)) }),
+    ...(undone && { undone: (who.get(undone.who) ?? SOMEONE).name }), ...(refused.has(`undo ${c.edit}`) && { refused: refused.get(`undo ${c.edit}`) }),
   }));
 }
 
@@ -41,6 +41,6 @@ export function happenedOf(all: Known["happened"], who: ReadonlyMap<string, Pers
 export function songOf(known: Known, coming: Change[], refused: ReadonlyMap<string, string>, who: ReadonlyMap<string, Person>): Song {
   return {
     ...(known.music ?? NO_MUSIC), people: [...who.values()], players: [], happened: happenedOf(known.happened, who, refused),
-    coming: coming.map((c) => (refused.has(c.id) ? { ...c, refused: refused.get(c.id) } : c)),
+    coming: coming.map((c) => (refused.has(`cancel ${c.id}`) ? { ...c, refused: refused.get(`cancel ${c.id}`) } : c)),
   };
 }

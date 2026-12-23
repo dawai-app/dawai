@@ -55,7 +55,10 @@ export class Shown {
     };
     for (const [id, was] of changes) {
       touch(id);
-      for (const x of [was, this.#held.get(id)]) if (x) has.add(x.kind);
+      const now = this.#held.get(id);
+      for (const x of [was, now]) if (x) has.add(x.kind);
+      // What it moves says so by its name.
+      if (now?.kind === "node" && now.is === "macro" && was?.kind === "node" && was.name !== now.name) for (const w of this.#held.naming(id, "cable")) if (w.from === id) touch(w.to);
     }
     for (const id of stale) { this.#clips.delete(id); this.#placed.delete(id); }
     for (const [id, was] of changes) for (const x of [was, this.#held.get(id)]) if (x?.kind === "note") this.#notes.delete(x.in);
