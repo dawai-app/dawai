@@ -49,8 +49,8 @@ fn once_everything_has_landed_the_sound_is_the_song() {
 #[test]
 #[ignore = "checks/full/stage-random-sessions runs it"]
 fn many_sessions_go_right_and_try_everything() {
-    // Two edits that each need the other are rare. 26 has them.
-    let total = run(FOUND.into_iter().chain(seeds(15)).chain([26]));
+    // Two edits that each need the other are rare. 47 has them.
+    let total = run(FOUND.into_iter().chain(seeds(15)).chain([47]));
     for what in [
         "a person's brought forward 1",
         "a person's brought forward more",

@@ -24,10 +24,12 @@ pub fn open(folder: &Folder, listener: TcpListener, owner: Owner) -> Result<Vec<
         .map_err(|e| couldnt("read the key for agents", e))?;
     let is_there = saved.is_some();
     let text = saved.and_then(|saved| String::from_utf8(saved).ok());
+    let mut is_new = false;
     let key = match text.as_deref().and_then(Key::saved) {
         Some(key) => key,
         None => {
             if is_there {
+                is_new = true;
                 said.push(
                     "the key for agents was damaged, so there's a new one. Connect them again."
                         .into(),
@@ -65,6 +67,16 @@ pub fn open(folder: &Folder, listener: TcpListener, owner: Owner) -> Result<Vec<
     };
     let agents = Agents::new(read.as_deref(), move |text| kept.write(text))?;
 
+    let port = listener.local_addr();
+    let port = port
+        .map_err(|e| couldnt("tell which port it has", e))?
+        .port();
+    let at = link::Address {
+        address: format!("http://127.0.0.1:{port}/mcp/{}", key.secret()),
+        key: key.secret().into(),
+        is_new,
+    };
+    let song = owner.clone();
     let ask = move |job: tools::Job| owner.ask(move |song| job(song));
     let door = Door {
         key,
@@ -73,6 +85,7 @@ pub fn open(folder: &Folder, listener: TcpListener, owner: Owner) -> Result<Vec<
         within: Within::default(),
     };
     tools::open(listener, door).map_err(|e| couldnt("let agents in", e))?;
+    song.ask(move |song| song.lets_agents_in(Ok(at)))?;
     Ok(said)
 }
 

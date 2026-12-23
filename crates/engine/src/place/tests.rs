@@ -116,3 +116,33 @@ fn before_the_start_nothing_falls_in_a_block() {
 fn a_loop_shorter_than_a_block_is_refused() {
     assert!(Course::new(round(0, 0, 1), &map(120.0), 48_000.0).is_err());
 }
+
+#[test]
+fn every_tick_that_was_played_is_found_again_from_any_later_time_round() {
+    let (was, now) = (map(120.0), map(97.0));
+    for at in [20, 120] {
+        let first = Course::new(round(at, 100, 300), &was, 48_000.0).unwrap();
+        let back = first.pass(0).end;
+        let again = first.pass(back).end;
+        // A new tempo comes in the first time round, and all around where it goes back.
+        for cut in [1_000, back - 3, back, back + 1, again - 1, again] {
+            let next = first.go_on(cut, &was, &now).unwrap();
+            // What's played, by the song's ticks and by the running ones.
+            let mut played: Vec<(i64, i64)> = vec![];
+            let mut go = |course: &Course, time: &TimeMap, from: i64, blocks: i64| {
+                for block in 0..blocks {
+                    let place = course.block(from + block * BLOCK as i64, time);
+                    for s in place.stretches().iter().filter(|s| s.ticks.0 < s.ticks.1) {
+                        for (tick, running) in &played {
+                            let found = running - s.running_at(Ticks(*running));
+                            assert_eq!(found, *tick, "from {at}, cut on {cut}");
+                        }
+                        played.push((s.ticks.0.0, s.ticks.0.0 + s.running));
+                    }
+                }
+            };
+            go(&first, &was, 0, cut / BLOCK as i64);
+            go(&next, &now, cut, 700);
+        }
+    }
+}

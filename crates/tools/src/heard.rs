@@ -1,5 +1,5 @@
 //! When a change is heard, for every tool that makes one: what an agent asks for, and the first line it reads back.
-use crate::names::unheard_clip;
+use crate::names::{Names, unheard_clip};
 use crate::{Call, Dawai, Refusal};
 use song::{By, Fact, Id, Record, Records};
 use stage::{Ask, Asked, When};
@@ -8,10 +8,9 @@ use std::time::{SystemTime, UNIX_EPOCH};
 #[cfg(test)]
 mod tests;
 
-/// Whether what lands is heard while the song plays. It isn't until a new plan can be taken over (#97): until then a
-/// change is heard the next time Play is pressed. When that's in, this becomes `true`, and `when` goes into tools.json
-/// for `edit` and `undo`: a field that isn't there is refused before a tool sees it.
-pub const WHILE_PLAYING: bool = false;
+/// Whether what lands is heard while the song plays. If that's ever taken away again, this becomes `false`, and the words
+/// in tools.json change with it: a test says which.
+pub const WHILE_PLAYING: bool = true;
 
 const LONGEST_TITLE: usize = 200;
 
@@ -51,6 +50,29 @@ fn is_unheard(records: &Records, facts: &[Fact]) -> bool {
     let mut facts = facts.iter().peekable();
     facts.peek().is_some()
         && facts.all(|fact| !moved(fact) && unheard_clip(record, fact.id()).is_some())
+}
+
+/// The clips in the grid that a change is about, as nobody can hear those yet. One line, however many there are. One that's
+/// gone since isn't in it.
+pub fn silent_clips(dawai: &dyn Dawai, number: u64) -> Option<String> {
+    let song = dawai.stage().song();
+    let records = song.records();
+    let mut clips: Vec<Id> = vec![];
+    for fact in &song.change(number)?.facts {
+        let clip = unheard_clip(|id| records.get(id), fact.id());
+        clips.extend(clip.filter(|clip| !clips.contains(clip)));
+    }
+    let names = Names::new(records);
+    let first = names.name(*clips.first()?);
+    Some(match clips.len() - 1 {
+        0 => {
+            let place = names.clip_place(clips[0]);
+            format!("{first} is {place}, so it isn't heard until clips can be launched")
+        }
+        more => format!(
+            "{first} and {more} more are in the grid, so they aren't heard until clips can be launched"
+        ),
+    })
 }
 
 fn landing(dawai: &dyn Dawai, asked: &Asked) -> String {
