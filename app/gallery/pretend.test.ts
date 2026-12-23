@@ -146,7 +146,8 @@ test("what dawai can't do yet is off, says so, and does nothing", async () => {
     const dim = await page.evaluate(() => { const e = document.body.appendChild(document.createElement("i")); e.style.color = "var(--dim)"; const { color } = getComputedStyle(e); e.remove(); return color; });
     for (const name of ["Stop agents", "Keep what I’m hearing", "Start", "Solo Bass"]) assert.equal(await page.getByRole("button", { name, exact: true }).evaluate((e) => getComputedStyle(e).color), dim, `${name} looks off`);
     if (view === "Clips") assert.equal(await page.getByRole("button", { name: /^Reply, Bass/ }).getAttribute("title"), "dawai can’t launch clips yet. This opens it below.");
-    if (view === "Clips") { // its first slot is empty
+    if (view === "Clips") { // for a track without any clip
+      await pretend(page, (p) => { const all = [...p.song.values()], chords = all.find((x) => x.kind === "track" && x.name === "Chords")!; p.by("a2", ...all.flatMap((x) => (x.kind === "clip" && x.in === chords.id ? [{ remove: x.id }] : []))); });
       await page.locator(".clips .names").getByRole("button", { name: "Chords" }).click();
       assert.equal(await page.getByRole("button", { name: "Add a clip" }).getAttribute("title"), "dawai can’t do this yet.");
     }
