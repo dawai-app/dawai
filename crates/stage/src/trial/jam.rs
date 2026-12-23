@@ -240,6 +240,33 @@ impl Jam {
         }
     }
 
+    /// The players go with the part of a cut clip that's playing now, with this loop's notes. In dawai the edit says so
+    /// itself, by the player's `on`. Here a player only knows its track, so it's put right once the edit has landed.
+    pub fn players_go_along(&mut self) {
+        let here = self.stage.now();
+        let r = here.running.0;
+        for (track, was) in self.given.clone() {
+            let now = playing(self.stage.sound(), &self.plays, track, r, here.song.0);
+            let Some((clip, zero, long)) = now else {
+                continue;
+            };
+            let from = r - (r - zero).rem_euclid(long);
+            if was.clip == clip || (was.from, was.long) != (from, long) {
+                continue;
+            }
+            let notes = was.notes.clone();
+            let now = Arc::new(Given {
+                clip,
+                from,
+                long,
+                notes,
+            });
+            self.given.insert(track, now.clone());
+            let (was, now) = (Some(was), Some(now));
+            self.note(here, What::Given { track, was, now });
+        }
+    }
+
     fn some_notes(&self, clip: Id, from: i64, long: i64, n: u64) -> Given {
         let made_up = |k: u64| Id::new(Kind::Note, (1 << 40) + n * 1000 + k);
         let step = 240.min(long);

@@ -786,6 +786,50 @@ fn pressing_it_never_cuts_a_held_note() {
     assert_eq!(all[0], all[2]);
 }
 
+/// The clip under the playhead has a player and is cut behind it, in the middle of a loop and on a loop's edge. The
+/// player goes on in the part that's playing, and after undo in the whole clip.
+#[test]
+fn pressing_it_never_stops_a_player() {
+    #[derive(PartialEq)]
+    enum Do {
+        Nothing,
+        /// The player stays with the first part.
+        Press,
+        PressAndGoAlong,
+        AndUndo,
+    }
+    for bars in [3, 4] {
+        let sounds = |what: Do| {
+            let mut s = small();
+            s.jam.players.insert(s.track);
+            s.jam.go(3840 * bars + 1000);
+            let pressed = s.jam.stage.now().running.0;
+            if what != Do::Nothing {
+                let answer = s.ask(2, Where::Heard).unwrap();
+                assert_eq!(answer.until, 3840 * bars);
+                let number = s.jam.press(&answer);
+                if what != Do::Press {
+                    s.jam.players_go_along();
+                }
+                if what == Do::AndUndo {
+                    s.jam.go(700);
+                    s.jam.undo(number, Ask::person(by("anna")));
+                    assert!(s.jam.stage.sound().get(s.placed).is_some());
+                    s.jam.players_go_along();
+                }
+            }
+            s.jam.go(pressed + 3840 * 3 - s.jam.stage.now().running.0);
+            s.jam.judge.part(s.track, pressed - 10, pressed + 3840 * 3)
+        };
+        let without = sounds(Do::Nothing);
+        assert!(!without.is_empty());
+        assert_eq!(without, sounds(Do::PressAndGoAlong));
+        assert_eq!(without, sounds(Do::AndUndo));
+        // If the player stays with the first part, the press is heard.
+        assert_ne!(without, sounds(Do::Press));
+    }
+}
+
 /// A clip is cut in two ahead of the playhead, in the middle of a note that's already sounding.
 #[test]
 fn a_cut_ahead_of_the_playhead() {
