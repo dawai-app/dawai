@@ -1,5 +1,5 @@
 //! Actions, seen by what the sound goes through afterwards. "How nodes are joined" in plan/tools.md has the rules.
-use common::desk::{Desk, node, ways};
+use common::desk::{Desk, node};
 use common::{by, with_tracks};
 use song::random::Dice;
 use song::*;
