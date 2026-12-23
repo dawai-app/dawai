@@ -81,7 +81,10 @@ pub fn song(fault: f32) -> Plan {
     };
     Plan {
         time: TimeMap::new(&[signature], &[tempo]).unwrap(),
-        tracks: vec![Track { nodes: vec![node] }],
+        tracks: vec![Track {
+            nodes: vec![node],
+            ..Track::default()
+        }],
         cables: vec![],
         heard: id,
     }
