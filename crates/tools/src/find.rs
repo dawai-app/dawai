@@ -58,8 +58,7 @@ fn in_full(node: &About, (holds, id): &(String, &str)) -> String {
     };
     let mut text = format!("{}, {sort}. {}\n", node.id, node.about);
     match node.added {
-        // Until `edit` can add nodes (#102).
-        Added::ByAnyone => text += "You can't add one yet.\n",
+        Added::ByAnyone => {}
         Added::WithItsTrack => text += "Every track has one already.\n",
         Added::WithASend => text += "It comes with a send.\n",
     }
@@ -119,8 +118,11 @@ fn list(not_found: &[String], all: &[About]) -> String {
         );
     }
     text += "Give a name to see its settings.\n";
-    // Controls come with `connect` (#102): until then one can't do anything.
-    for (sort, title) in [(Sort::Source, "Sources:"), (Sort::Effect, "Effects:")] {
+    for (sort, title) in [
+        (Sort::Source, "Sources:"),
+        (Sort::Effect, "Effects:"),
+        (Sort::Control, "Controls:"),
+    ] {
         let mut some = all
             .iter()
             .filter(|node| node.sort == sort && node.added == Added::ByAnyone)
@@ -149,12 +151,10 @@ mod tests {
     #[test]
     fn a_node_by_its_id_or_its_name() {
         let filter = "filter, an effect. Takes away the highs or the lows, and can ring at the edge.
-You can't add one yet.
   kind: Low, Band or High. Starts at Low. What it lets through.
   cutoff: 20 Hz to 20 kHz. Starts at 1 kHz. Where it starts to act.
   resonance: 0 % to 100 %. Starts at 10 %. How much it rings at the cutoff. At 10 % there's no peak yet.";
         let saw = "saw, a source. A bright, buzzing tone at the pitch of the note.
-You can't add one yet.
 It plays notes, so it goes in a Notes box (notes).
   tune: -48 st to +48 st. Starts at 0 st. Moves the pitch away from the note.
   level: off to 6 dB. Starts at -6 dB. How loud it is.";
@@ -186,8 +186,7 @@ It plays notes, so it goes in a Notes box (notes).
         assert_eq!(said(&["saw", "reverb"]).matches("Sources:").count(), 1);
         for node in Found::every_node() {
             let listed = list.contains(&format!("\n  {}: ", node.id));
-            let can = node.added == Added::ByAnyone && node.sort != Sort::Control;
-            assert_eq!(listed, can, "{}", node.id);
+            assert_eq!(listed, node.added == Added::ByAnyone, "{}", node.id);
         }
     }
 
@@ -210,10 +209,6 @@ It plays notes, so it goes in a Notes box (notes).
             assert!(!text.contains("Cut here") && text.chars().count() < MOST);
         }
         assert!(said(&["in"]).contains("Every track has one already."));
-        for node in &all {
-            let says = said(&[node.id]).contains("\nYou can't add one yet.\n");
-            assert_eq!(says, node.added == Added::ByAnyone, "{}", node.id);
-        }
         let everything = said(&ids);
         assert!(everything.chars().count() < MOST);
         // Whatever isn't in it is named.
@@ -248,7 +243,7 @@ It plays notes, so it goes in a Notes box (notes).
         node.sort = Sort::Control;
         let text = in_full(&node, &holds);
         assert!(
-            text.contains("\nYou can't add one yet.\n") && !text.contains("all the time"),
+            text.starts_with("saw, a control. ") && !text.contains("all the time"),
             "{text}"
         );
     }
