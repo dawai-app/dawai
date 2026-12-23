@@ -20,11 +20,7 @@ Read [plan/README.md](plan/README.md) first. The plan files are the decisions: w
 1. Bring the branch up to date with main.
 2. Run `./check full` on it, here or [on GitHub](#the-full-check-on-github). If that fails, it doesn't merge: give the turn back at once, and the builder fixes it outside the turn.
 3. Check it has the yes it needs.
-<<<<<<< HEAD
-4. If the check ran on GitHub, see that it passed on exactly the commit you merge. Then `git fetch`, and look whether main moved during the check. If it did, start again from 1: GitHub won't refuse the merge for that.
-=======
-4. `git fetch`, and look whether main moved during the check. A changelog line alone doesn't count. If main moved, start again from 1: GitHub won't refuse the merge for that.
->>>>>>> origin/main
+4. If the check ran on GitHub, see that it passed on exactly the commit you merge. Then `git fetch`, and look whether main moved during the check. A changelog line alone doesn't count. If main moved, start again from 1: GitHub won't refuse the merge for that.
 5. `gh pr merge <number> --squash --match-head-commit <the commit you checked>`.
 
 The pull request's title and description become the commit message, so keep them true to what's merging.
