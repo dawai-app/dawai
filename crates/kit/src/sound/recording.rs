@@ -6,6 +6,15 @@ impl Audio {
     /// Left and right at a place counted in its own samples, smooth between them. On a whole one it's just that sample.
     /// Before the start and after the end it's silent, so a slice never plays what comes after it.
     pub fn read(&self, at: f64) -> [f32; 2] {
+        // All but the very ends, where nothing has to be left out. That's twice as quick.
+        let whole = at as usize;
+        if whole > 0
+            && let Some(near) = self.sound.get(whole - 1..whole.saturating_add(3))
+            && let Ok(near) = <&[[f32; 2]; 4]>::try_from(near)
+        {
+            let part = (at - whole as f64) as f32;
+            return [0, 1].map(|side| smooth(near.map(|x| x[side]), part));
+        }
         self.read_by(at, |i| i)
     }
 

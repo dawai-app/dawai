@@ -46,6 +46,9 @@ impl<const V: usize> Node<V> for State<V> {
     }
 
     fn run(&mut self, set: &Settings<V>, io: &mut Io<V>) {
+        let mut found = [None; V];
+        let (mut root, mut follow, mut trim) = (Wide::ZERO, Wide::ZERO, Wide::ZERO);
+        let mut rate = Wide::ONE;
         for v in 0..V {
             if io.started.0[v] {
                 // By the key that was played, because `pitch` may still be gliding there. One that isn't loaded by now
@@ -61,11 +64,26 @@ impl<const V: usize> Node<V> for State<V> {
                     })
                 });
             }
-            let playing = self.voices[v].and_then(|playing| {
+            found[v] = self.voices[v].and_then(|playing| {
                 let entry = set.samples.iter().find(|e| e.id == playing.entry)?;
-                Some((playing, entry.sample?, entry))
+                let audio = entry.sample?;
+                (root.0[v], trim.0[v]) = (audio.root, entry.trim);
+                rate.0[v] = audio.rate / self.rate;
+                follow.0[v] = entry.follow as u8 as f32;
+                Some(audio)
             });
-            let Some((mut now, audio, entry)) = playing else {
+        }
+        // For all the voices at once, because that's far quicker than one by one.
+        let trim = trim.from_db();
+        let mut levels = [Wide::ZERO; BLOCK];
+        let mut speeds = [Wide::ZERO; BLOCK];
+        for i in 0..BLOCK {
+            levels[i] = set.level.at(i) * trim;
+            let up = (io.note.pitch.at(i) - root) * follow + set.tune.at(i);
+            speeds[i] = (up / 12.0).pow2() * rate;
+        }
+        for v in 0..V {
+            let (Some(audio), Some(now)) = (found[v], &mut self.voices[v]) else {
                 self.voices[v] = None;
                 io.finished.0[v] = true;
                 continue;
@@ -74,11 +92,7 @@ impl<const V: usize> Node<V> for State<V> {
             // It keeps going round its loop, also once the note is let go, until the Notes box has faded it. Many recordings
             // loop right up to their end, and would stop at once otherwise.
             let round = audio.loops.filter(|(from, to)| from < to && *to <= end);
-            let follow = entry.follow as u8 as f32;
-            let trim = Wide([entry.trim]).from_db().0[0];
             for i in 0..BLOCK {
-                let up = (io.note.pitch.at(i).0[v] - audio.root) * follow + set.tune.at(i).0[v];
-                let speed = Wide([up / 12.0]).pow2().0[0] * audio.rate / self.rate;
                 let [left, right] = match round {
                     // The last two samples lead into the loop's start, and not on to what follows it.
                     Some((from, to))
@@ -88,10 +102,9 @@ impl<const V: usize> Node<V> for State<V> {
                     }
                     _ => audio.read(now.at),
                 };
-                let level = set.level.at(i).0[v] * trim;
-                io.sound[i].left.0[v] = left * level;
-                io.sound[i].right.0[v] = right * level;
-                let next = now.at + speed as f64;
+                io.sound[i].left.0[v] = left * levels[i].0[v];
+                io.sound[i].right.0[v] = right * levels[i].0[v];
+                let next = now.at + speeds[i].0[v] as f64;
                 now.at = match round {
                     // Only when it gets there: a note may also begin after the loop.
                     Some((from, to)) if now.at < to as f64 && next >= to as f64 => {
@@ -102,7 +115,6 @@ impl<const V: usize> Node<V> for State<V> {
                 };
             }
             io.finished.0[v] = now.at >= end as f64;
-            self.voices[v] = Some(now);
         }
     }
 
@@ -185,15 +197,18 @@ fn goes_round_its_loop_for_as_long_as_it_plays() {
     // Let go halfway: one tone all through, with nothing of the tail and no step where it goes round.
     assert!((0..48_000).all(|i| (heard.sound[i] - tone(i % 100)).abs() < 1e-4));
     assert_eq!(heard.finished, None);
-    // Between samples too, where a step would show most. A steady tone never goes faster than this.
-    let higher = sampler.note(58.3, 1.0).play(0.9).sound;
-    let fastest = higher
-        .windows(2)
-        .fold(0f32, |most, w| most.max((w[1] - w[0]).abs()));
-    assert!(
-        fastest < 1.01 * TAU / 100.0 * 2f32.powf(1.3 / 12.0),
-        "{fastest}"
-    );
+    // At another pitch it's still one tone, in time after going round 250 times. This one is nothing but its loop, so there's
+    // nothing before it to lean on.
+    let all = Try::node("sampler").recording(made(100, Some((0, 100)), tone));
+    let higher = all.note(58.3, 1.0).play(1.0).sound;
+    let speed = 2f64.powf(1.3 / 12.0) / 100.0;
+    for (i, x) in higher.iter().enumerate().skip(1000) {
+        let wants = (i as f64 * speed * TAU as f64).sin() as f32;
+        assert!((x - wants).abs() < 0.02, "at {i} it's {x}, not {wants}");
+    }
+    // A note that begins after the loop never goes back to it.
+    let after = sampler.set("start", 90.0).play(1.0);
+    assert!(after.sound[..139].iter().all(|x| *x == 0.25) && after.finished == Some(128));
 }
 
 #[test]

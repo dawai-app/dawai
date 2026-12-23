@@ -18,6 +18,10 @@ node! {
     test_with: { push: 12.0 }
 }
 
+/// How long it stays down after a peak before it lets go. A low note peaks twice in each cycle, and letting go in between
+/// would bend its shape, which is heard as distortion. This reaches from one peak to the next down to about 42 Hz.
+const HOLD_MS: f32 = 9.0;
+
 /// How far it turns down is kept as a cut: 0 is not at all, and 1 is all the way to silence.
 pub struct State<const V: usize> {
     rate: SampleRate,
@@ -45,8 +49,7 @@ impl<const V: usize> Node<V> for State<V> {
             late,
             line: Line::new(late),
             peaks: Peaks::new(),
-            // Two more, so that the samples to both sides of a peak between them are turned down enough.
-            deepest: Deepest::new(ahead + 2),
+            deepest: Deepest::new(ahead + rate.samples(HOLD_MS)),
             cut: Wide::ZERO,
             recent: vec![Wide::ZERO; ahead].into(),
             at: 0,
@@ -65,8 +68,8 @@ impl<const V: usize> Node<V> for State<V> {
         for i in 0..BLOCK {
             let need = 1.0 - set.ceiling.at(i).from_db() / peaks[i].max(1e-6);
             let deepest = self.deepest.next(need.max(0.0));
-            // Down at once and slowly back, a hair more than its share of the way, so that it does get there.
-            self.cut = deepest.max(self.cut * stays - 1e-7);
+            // Down at once and slowly back.
+            self.cut = deepest.max(self.cut * stays);
             sum = sum + self.cut - self.recent[self.at];
             self.recent[self.at] = self.cut;
             self.at = (self.at + 1) % self.recent.len();
@@ -141,4 +144,16 @@ fn nothing_goes_over_the_ceiling_and_it_lets_go() {
         0.1 * 10f32.powf(6.0 / 20.0),
     );
     assert!(heard.shown[0] < 0.1);
+}
+
+#[test]
+fn a_low_note_that_is_pushed_hard_keeps_its_shape() {
+    // 50 Hz and 11 dB too loud. If it let go between the tops, the sides of the tone would swell.
+    let tone = |t: f64| (t * 50.0 * TAU as f64).sin() as f32 * 0.9;
+    let heard = Try::node("limiter").wave(tone).play(4.0).sound;
+    let ceiling = 10f32.powf(-1.0 / 20.0);
+    for i in 48_000..heard.len() {
+        let wants = ceiling * tone((i - 144) as f64 / 48_000.0) / 0.9;
+        assert!((heard[i] - wants).abs() < 1e-3);
+    }
 }
