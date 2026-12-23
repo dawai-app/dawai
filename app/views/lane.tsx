@@ -1,7 +1,7 @@
 // A track's clips on the timeline.
 import { useMemo, useRef, useState } from "react";
 import { Drawing, attempt, drawGrid, drawPlayhead, fontsLoaded, letters, trackPaint, type Run } from "../look/index.ts";
-import { pitches, placedAt, type Clip, type Placed } from "./model.ts";
+import { onRows, pitches, placedAt, type Clip, type Placed } from "./model.ts";
 import { apart } from "./apart.ts";
 import { drawWrong } from "./label.ts";
 import { forTrack, type LanePart, type Slots } from "./slot.ts";
@@ -17,7 +17,7 @@ export const says = (clip: Clip) => clip.problem ?? (clip.loading ? "Loading" : 
 export function Lane({ part, over }: { part: LanePart; over: Slots["over"] }) {
   const { now, track: t, line } = part, drawings = useOver(over, part);
   const { placed, colour, rows } = t, paint = trackPaint(colour), away = t.launched !== undefined, faded = away || !!t.muted;
-  const runs = useMemo(() => placed.map((p): Run => ({ notes: says(p.clip) ? [] : p.clip.notes, from: p.from, until: p.from + p.beats, every: p.clip.beats, into: p.into, pitches: pitches({ rows }, p.clip.notes) })), [placed, rows]);
+  const runs = useMemo(() => placed.map((p): Run => ({ notes: says(p.clip) ? [] : onRows({ rows }, p.clip.notes), from: p.from, until: p.from + p.beats, every: p.clip.beats, into: p.into, pitches: pitches({ rows }, p.clip.notes) })), [placed, rows]);
   const label = useMemo(() => placed.map((p) => [p.clip.name, says(p.clip), p.waiting && "waiting to land"].filter(Boolean).join(": ")).join(", ") || "empty", [placed]);
   const lit = () => { const here = faded || t.hushed ? undefined : placedAt(t, now.beat()); return here ? placed.indexOf(here) : -1; };
   return (

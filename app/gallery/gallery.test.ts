@@ -16,6 +16,12 @@ test("every control is readable, and can be reached by keyboard", async () => {
   assert.deepEqual(await problems(page), []);
 });
 
+test("a quiet button that's off doesn't light up when pointed at", async () => {
+  const button = page.getByRole("button", { name: "Freeze", exact: true }), look = () => button.evaluate((e) => { const { color, backgroundColor } = getComputedStyle(e); return [color, backgroundColor]; }), was = await look();
+  await button.hover();
+  assert.deepEqual(await look(), was);
+});
+
 test("a knob: arrows, fine steps, ends, back to its start, and typing", async () => {
   const knob = page.getByRole("slider", { name: "Energy" }).first();
   const reads = () => knob.getAttribute("aria-valuetext");

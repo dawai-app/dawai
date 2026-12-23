@@ -4,7 +4,7 @@ import { useFrame } from "./clock.ts";
 import { gpuLost, withNotes, type Notes, type Put } from "./many.ts";
 import { colours, mix, type Paint } from "./tokens.ts";
 
-export interface Note { at: number; long: number; pitch: number; loud: number }
+export interface Note { id?: string; at: number; long: number; pitch: number; loud: number }
 export interface Area { x: number; y: number; w: number; h: number }
 
 let fonts = 0; // lettering drawn before its font had loaded is drawn again
