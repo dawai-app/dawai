@@ -39,6 +39,8 @@ pub(crate) struct Moving {
     was: (f32, f32),
     /// Everything together, as the node gets it.
     slide: Slide<1>,
+    /// What a switch is at the end of the last block and of this one. Its fade is in `slide`.
+    whole: (f32, f32),
     /// The sample a switch or a choice changes on.
     step: usize,
     every: Option<Box<[Wide<1>; BLOCK]>>,
@@ -82,6 +84,7 @@ impl Moving {
             movers,
             was: (still, 0.0),
             slide,
+            whole: (still, still),
             step: 0,
             every: fast.then(|| Box::new([Wide::ZERO; BLOCK])),
             steps: vec![None; blocks_ahead(rate)].into(),
@@ -110,10 +113,13 @@ impl Moving {
             self.was.1 = by;
             self.slide.begin(Which::ALL, self.moved(self.was.0, by));
         }
-        let coming = if self.of.slides() {
+        let from = self.was.0;
+        if !self.of.slides() {
+            self.change(place, time, rate);
+        }
+        let coming = if self.of.slides() || self.of.fades() {
             self.look_ahead(places)
         } else {
-            self.change(place, time, rate);
             None
         };
         let was = self.was;
@@ -122,6 +128,7 @@ impl Moving {
             _ => was.0,
         };
         self.was = (set, by);
+        self.whole = (from, set);
         let Some(every) = &mut self.every else {
             let coming = coming.map_or(Wide::ZERO, |c| c.far(self.of, Wide([by])) * c.part);
             self.slide.next(self.moved(set, by), coming);
@@ -217,14 +224,22 @@ impl Moving {
     }
 
     pub fn given(&self) -> Given<'_, 1> {
+        let slid = (self.slide.from(), self.slide.to());
+        let fades = self.of.fades();
+        let (from, to) = if fades {
+            (Wide([self.whole.0]), Wide([self.whole.1]))
+        } else {
+            slid
+        };
         Given {
             step: self.step,
+            fade: fades.then_some(slid),
             every: self.every.as_deref(),
             sample: match &self.set {
                 Set::Sample(sample) => sample.as_deref(),
                 _ => None,
             },
-            ..Given::moving(self.slide.from(), self.slide.to())
+            ..Given::moving(from, to)
         }
     }
 }
@@ -254,9 +269,9 @@ fn step_in(of: &Setting, curve: &Curve, place: &Place) -> Option<(f32, f32)> {
             start = start.max(Ticks(starts.0 + 1));
         }
         for (i, p) in points_in(curve, (start, end)) {
-            // A line arrives at the next point, so only what held until now steps.
+            // A line arrives at the next point, so only what held until now steps. A switch can only hold.
             let held = i.checked_sub(1).map(|i| curve.points[i]);
-            if let Some(held) = held.filter(|held| held.then == Then::Hold) {
+            if let Some(held) = held.filter(|held| held.then == Then::Hold || of.fades()) {
                 add(held.value, p.value);
             }
         }
