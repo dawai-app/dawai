@@ -3,7 +3,7 @@ import { useLayoutEffect, useRef } from "react";
 import { Launch, Level, Mute, Solo, trackVars, useArrows } from "../look/index.ts";
 import { clipId } from "./kept.ts";
 import { Lane, says } from "./lane.tsx";
-import { placedAt, unheard, type Placed, type Track } from "./model.ts";
+import { nearest, unheard, type Placed, type Track } from "./model.ts";
 import { LaneRow, Guard } from "./row.tsx";
 import { Corner, Ruler } from "./ruler.tsx";
 import { useScrolling } from "./scroll.ts";
@@ -81,10 +81,12 @@ const clipThere = (t: Track, beat: number): Placed | undefined => t.placed.find(
 /** The rows of an open track: every tab, and the lanes among them. */
 function Inside({ slots, part, at, opened }: { slots: Slots; part: (slot: string) => LanePart; at?: number; opened: TabPart["opened"] }) {
   const { track: t, now, line } = part("over"), end = useSeen(line, () => line.end), box = useRef<HTMLDivElement>(null);
-  // The clip it was opened at, whenever that's in sight. Otherwise what's playing.
+  // Only what the lane above shows: the clip it was opened at while that's in sight, then one playing from Clips, then the
+  // one in sight that's nearest the playhead.
   const asked = t.placed.find((p) => p.from === at), seen = useSeen(line, () => !!asked && asked.from < line.view[1] && asked.from + asked.beats > line.view[0]);
-  const launched = typeof t.launched === "number" && !seen, here = seen ? asked : launched ? undefined : placedAt(t, now.beat()); // a launched clip goes on for as long as there's song
-  const clip = launched ? t.clips[t.launched as number] : here?.clip ?? t.placed[0]?.clip ?? t.clips[0];
+  const launched = !seen && typeof t.launched === "number" ? t.clips[t.launched] : undefined; // it goes on for as long as there's song
+  const near = useSeen(line, () => nearest(t, now.beat(), line.view)?.from ?? -1), here = seen ? asked : launched ? undefined : t.placed.find((p) => p.from === near && !p.waiting);
+  const clip = launched ?? here?.clip;
   useLayoutEffect(() => { if (opened) box.current!.querySelector(`[data-tab="${opened.tab}"]`)?.scrollIntoView({ block: "nearest" }); }, [opened]);
   const along = { line, at: now.beat };
   const rows = [

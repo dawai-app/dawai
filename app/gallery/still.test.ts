@@ -69,7 +69,7 @@ const agent = (page: Page, change: "land" | "wait" | "move") => page.evaluate((c
     : { coming: [], tracks: s.tracks.map((t, i) => (i ? t : { ...t, placed: change === "land" ? t.placed.slice(1) : t.placed.map((p) => ({ ...p, from: p.from + 4 })) })) }), change);
 
 test("no picture is out of date after a change, whatever changed", { concurrency: 3 }, async (t) => {
-  await Promise.all(["view=Song&examples&open=bass", "view=Song&examples&state=live&open=bass", "view=Clips&state=live&tab=notes", "view=Clips&tab=automation", "view=Sound&tab=fills", "view=Song&state=sevens&examples"].map((ask) => t.test(ask, async () => {
+  await Promise.all(["view=Song&examples&open=bass", "view=Song&examples&state=live&open=bass", "view=Clips&state=live&tab=notes", "view=Clips&tab=automation", "view=Sound&tab=fills", "view=Song&state=sevens&examples", "view=Song&state=notes&open=bass", "view=Clips&state=notes&selected=kick&tab=notes"].map((ask) => t.test(ask, async () => {
     const { page, faults } = await gallery.open(ask), song = ask.includes("Song"), ruler = page.locator(".ruler-strip");
     const wheel = (x: number, y: number, metaKey = false) => ruler.evaluate((e, w) => e.dispatchEvent(new WheelEvent("wheel", { ...w, bubbles: true, cancelable: true, clientX: e.getBoundingClientRect().left + 300 })), { deltaX: x, deltaY: y, metaKey });
     const seek = (beat: number) => page.evaluate((beat) => (window as unknown as { seek: (beat: number) => void }).seek(beat), beat);
@@ -85,8 +85,11 @@ test("no picture is out of date after a change, whatever changed", { concurrency
         "Follow": () => page.keyboard.press("f"),
         "the whole song": () => page.keyboard.press("0"),
       }),
+      "the pitches scrolled": () => page.evaluate(() => { document.querySelector(".notes .rows")?.scrollBy(0, 50); }),
+      "the pitches scrolled back a little": () => page.evaluate(() => { document.querySelector(".notes .rows")?.scrollBy(0, -20); }),
       "muted": () => page.keyboard.press("m"),
       "soloed": () => page.keyboard.press("s"),
+      "other colours": () => page.evaluate(() => (window as unknown as { agent: (f: (song: Song) => Partial<Song>) => void }).agent((s) => ({ tracks: s.tracks.map((t) => ({ ...t, colour: t.colour + 1 })) }))),
       "an agent's change waits": () => agent(page, "wait"),
       "it moves a clip": () => agent(page, "move"),
       "and removes one": () => agent(page, "land"),
