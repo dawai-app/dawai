@@ -22,6 +22,10 @@ const NEAR: f64 = 0.6;
 /// An overtone with less of the energy than this isn't there: −30 dB.
 const FAINT: f64 = 0.001;
 
+/// A tone without overtones has at least this much of the energy. With less, it's what lies between
+/// two that are close together.
+const PLAIN: f64 = 0.7;
+
 /// A moment more than 30 dB below the loudest doesn't count for brightness. As a note goes out, any
 /// faint hiss behind it would otherwise be its brightest moment.
 const QUIET: f64 = 0.001;
@@ -424,17 +428,21 @@ impl Repeats {
         let faded =
             || (self.level[..long as usize].iter().enumerate()).map(|(i, s)| (i, fade(i), s));
         let whole: f64 = faded().map(|(_, fade, &s)| fade * fade * power(s)).sum();
-        let there = |harmonic: usize| {
+        let share = |harmonic: usize| {
             let mut sum = [Complex::<f64>::default(); 2];
             for (i, fade, sample) in faded() {
                 let turn = Complex::from_polar(fade, TAU * harmonic as f64 * i as f64 / period);
                 sum = [0, 1].map(|side| sum[side] + turn * sample[side]);
             }
             // A sound that's only this harmonic gives 1.
-            let share = (sum[0].norm_sqr() + sum[1].norm_sqr()) * 3.0 / (long * whole);
-            share >= FAINT
+            (sum[0].norm_sqr() + sum[1].norm_sqr()) * 3.0 / (long * whole)
         };
-        there(1) || (2..=5).all(there)
+        let there = |harmonic| share(harmonic) >= FAINT;
+        match share(1) {
+            PLAIN.. => true,
+            FAINT.. => (2..=5).any(there),
+            _ => (2..=5).all(there),
+        }
     }
 }
 
