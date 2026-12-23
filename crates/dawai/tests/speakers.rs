@@ -1,8 +1,8 @@
 //! The song through a sound device: a pretend one, which asks for sound when the test says so.
 use common::Pretend;
-use dawai::{Moves, OpenSong, Owner, test_song};
+use dawai::{FIRST, Moves, OpenSong, Owner, first_song, test_song};
 use mac::{Out, Speakers, State};
-use song::{By, Kind, Step, Who};
+use song::{By, Kind, Song, Step, Who};
 use stage::{Ask, When};
 use std::time::{Duration, Instant};
 use time::Ticks;
@@ -388,6 +388,77 @@ fn edits_are_heard_on_the_device_while_it_plays() {
     let health = open.how_are_you();
     assert_eq!((health.memory_reserved, health.refused), (Some(0), None));
     assert!(open.sounding().is_heard);
+}
+
+/// First song on a device, from bar 25, where every track plays but the pad. `before` is set before Play. After a chord and a
+/// bass note have begun, `turns` come one after another, a hundredth of a second apart. Gives a tenth of a second from the
+/// first on.
+fn first_song_turned(before: &[Step], turns: &[Step]) -> Vec<[f32; 2]> {
+    let device = Pretend::with(1, RATE);
+    device.world().settles = true;
+    let mut song = Song::new(translator::nodes());
+    first_song(&mut song, FIRST).unwrap();
+    let mut open = OpenSong::new(song, speakers(&device, LOUD));
+    ask(&device, 24_000);
+    let person = || Ask::person(By::new(&Who::new("p1"), 0, 1));
+    if !before.is_empty() {
+        open.edit(before.to_vec(), person()).unwrap();
+    }
+    open.jump(Ticks::from_quarters(24.0 * 4.0)).unwrap();
+    open.play_aloud().unwrap();
+    let beat = 60.0 / 126.0 * f64::from(RATE);
+    ask(&device, (1.55 * beat) as usize);
+    open.wake();
+    let mut heard = vec![];
+    for i in 0..10 {
+        if let Some(turn) = turns.get(i) {
+            open.edit(vec![turn.clone()], person()).unwrap();
+        }
+        heard.extend(ask(&device, 480));
+        open.wake();
+    }
+    assert_eq!(open.how_are_you().refused, None);
+    heard
+}
+
+/// What the owner tried first: the song plays, and someone turns Energy, or the cutoff of a synth's filter.
+#[test]
+fn turning_a_knob_of_first_song_is_heard_within_a_tenth_of_a_second() {
+    let mut song = Song::new(translator::nodes());
+    first_song(&mut song, FIRST).unwrap();
+    let records = song.records();
+    let named = |name: &str, holder: Option<&str>| {
+        let mut all = records.of(Kind::Node).filter(|(id, node)| {
+            let within = node.get("in").and_then(song::Value::id);
+            let within = within.and_then(|id| records.name(id));
+            records.name(*id) == Some(name) && (holder.is_none() || within == holder)
+        });
+        all.next().expect("it's there").0
+    };
+    let energy = |to: f64| Step::set(named("Energy", None), "set.value", to);
+    let cutoff = |synth, to: f64| Step::set(named("Filter", Some(synth)), "set.cutoff", to);
+    // Turned at once, and by hand: ten steps, one after another.
+    let by_hand: Vec<_> = (1..=10).map(|i| energy(f64::from(i) * 10.0)).collect();
+    let ways: [(&str, Vec<Step>, Vec<Step>); 5] = [
+        ("Energy, 0 to 100", vec![energy(0.0)], vec![energy(100.0)]),
+        ("Energy by hand", vec![energy(0.0)], by_hand),
+        ("Energy, 100 to 0", vec![energy(100.0)], vec![energy(0.0)]),
+        ("the chord", vec![], vec![cutoff("Chord synth", 3_000.0)]),
+        ("the bass", vec![], vec![cutoff("Bass synth", 1_500.0)]),
+    ];
+    let much = |sound: &[[f32; 2]]| {
+        let all = sound.as_flattened().iter();
+        let sum: f64 = all.map(|x| f64::from(*x).powi(2)).sum();
+        10.0 * sum.max(1e-12).log10()
+    };
+    for (what, before, turns) in ways {
+        let left = first_song_turned(&before, &[]);
+        let heard = first_song_turned(&before, &turns);
+        let apart = heard.iter().zip(&left);
+        let apart: Vec<_> = apart.map(|(a, b)| [a[0] - b[0], a[1] - b[1]]).collect();
+        let differs = much(&apart) - much(&left);
+        assert!(differs > -20.0, "{what} is hardly heard: {differs:.1} dB");
+    }
 }
 
 #[test]
