@@ -47,6 +47,7 @@ The keys are in [keys.ts](../../app/look/keys.ts), the same for clips, notes, po
 - **Split:** Cmd+E at the place, or at the playhead if there's no place. The pattern carries on across the cut.
 - **Landing on another clip:** the one you put down wins. What's under it is trimmed, split or removed, as one undo. During the drag, the clip is drawn over them in its resting colour, because it isn't sounding there yet.
 - **Selecting bars:** drag along an empty lane, or click a section's name for its bars on every track. Copy, cut, paste and Delete act on the clips in those bars, trimming those at the edges. Nothing later moves.
+- **Bars keep the song's automation and fills.** Only if there are some, Delete says: "Deleted the clips in bars 17–24 on 2 tracks. The song's automation and fills there stay." [Undo]. It names only what's there. Cut says the same, starting "Cut the clips". Copying, and moving one clip, say nothing about it.
 - **Clip menu:** Open, Rename, Duplicate, Split, Copy, Copy to Clips, Add player, Delete.
 - **Narrow clips,** under 28 px, show no name. It shows when you point at them.
 
@@ -75,7 +76,7 @@ One button in the top bar, "122 bpm  4/4  F minor", opens one panel with all thr
 - **Track menu,** from a small button that shows when you point at or focus the header (its room is always kept), a right-click, or Cmd+Enter: Open, Rename, Duplicate, Add a track after, Move up, Move down, Delete.
 - **Reorder:** drag the name. A line shows where it will go. Option+Up/Down does the same.
 - **Delete** doesn't ask. The notice says what it did, only the parts that are true, with Undo: "Deleted Kick and its 6 clips. Bass and Chords lost their trigger." "Hats now goes nowhere, so it's silent."
-- **Duplicate** copies the clips, sound, sends and trigger. What other tracks send to it, or trigger from it, stays with the original.
+- **Duplicate** copies the clips, sound, sends and trigger. What other tracks send to it, or trigger from it, stays with the original. Players aren't copied: "Duplicated Bass as Bass 2. Its player, Hat variations, wasn't copied." [Undo]. With more: "Its 2 players weren't copied." With none, only the first sentence.
 - **Header:** 24 px for the name and launch buttons, then 24 px for level, Mute and Solo (mixing). The same open or closed.
 
 ## The note editor
@@ -118,6 +119,11 @@ The same one in an open track and below Clips and Sound.
 - **Song / Clip switch:** which line you edit. The other is faint. Where a clip's own line plays: "The clip's line plays here". It repeats with the clip's loop. Shared settings have no switch, because clips can't move them.
 - **Points:** click to add, drag to move, Delete removes. Option-drag draws freehand (A). A point's menu has "Straight to the next", "Hold until the next", a value to type, and Delete. Enter on a chosen point types its value. A freehand stroke never changes the line outside it.
 - **A sudden jump** is one upright line. Drag the upright and both ends go sideways. Drag an end up or down and only that end moves. Put a point down where there already is one, at another height, and the two make a jump. Underneath, it's two points one tick apart.
+- **A first line takes the knob over for the whole song,** at the old value outside what was drawn. So it says so, with Undo: "Filter: Cutoff now follows a line for the whole song." Later changes to that line say nothing.
+- **A clip's first line covers the song's for that whole clip.** Only if the song has one: "In “Answer”, Filter: Cutoff now follows the clip's line, not the song's." [Undo]
+- **Removing the last point removes the line:** "Filter: Cutoff is set by its knob again." [Undo]. In a clip, when the song has a line: "In “Answer”, Filter: Cutoff follows the song's line again." [Undo]
+- With one point the line is level, and dragging the point moves all of it.
+- **One notice per action.** If two sentences are true, they share it.
 - **A shared setting's line is grey,** not the track's colour, because it belongs to no track.
 - **What's moving it,** when it isn't the line, is said at the lane's top right, with its value: "Held by You", "Ramp by Moss", "Player: Hat variations". The line is then faint, and a level line shows the value. When held, the shared give-back button says "Back to automation" here and under the knob.
 - **A waiting change** is a dashed line, with the agent's row above the lane.
@@ -127,9 +133,9 @@ The same one in an open track and below Clips and Sound.
 ## Record moves
 
 - The button says "Recording" in red. It writes only while you hold a knob: into the line that's moving that setting; if none is, the launched clip's; otherwise the song's.
-- The line grows behind the playhead as you turn. On release the old line carries on. If the track's open, its lane appears by itself. Nothing else on screen moves.
+- The line grows behind the playhead as you turn. On release the old line carries on. A knob that had no line goes back to its old value. To keep a new value, turn the knob with recording off. If the track's open, its lane appears by itself. Nothing else on screen moves.
 - Paused, turning a knob is an ordinary edit, and it says "Press Play to record."
-- On stopping: Recorded 3 settings, bars 17–24. [Undo] [Show it].
+- On stopping: "Recorded 3 settings, bars 17–24." [Undo] [Show it]. If some got their first line, it adds "Filter: Cutoff and Filter: Reso now follow lines for the whole song.", or "3 of them now follow lines for the whole song." With one setting: "Recorded Filter: Cutoff, bars 17–24. It now follows a line for the whole song."
 
 ## Stutter fills
 
@@ -137,7 +143,7 @@ The same one in an open track and below Clips and Sound.
 - **Touching fills are one catch,** drawn as one shape, joined by an upright where the slice changes. A gap means a fresh grab.
 - **A fresh grab with no real gap:** Cmd+E inside a fill cuts it, shown as a notch. Underneath, the hold goes off for one tick (A).
 - Drawing over a fill replaces that part. Slices that aren't one of the four rows, such as triplets, sit on the nearest row with their value written on them.
-- The first fill on a track adds a Stutter to its sound, in the same undo: Added a Stutter to Hats. [Undo].
+- The first fill on a track adds a Stutter to its sound, in the same undo: Added a Stutter to Hats. [Undo]. If the Stutter was already there: "Stutter: Hold and Stutter: Slice now follow the fills for the whole song." [Undo]
 - Fills belong to the song and carry on under a launched clip. Below Clips and Sound, the tab shows the song's bars round the playhead.
 
 ## When an agent is changing it
