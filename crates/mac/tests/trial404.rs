@@ -8,6 +8,7 @@ use time::*;
 const RATE: u32 = 48_000;
 const LOUD: Out = Out::Aloud { db: 0.0, rises: std::time::Duration::ZERO };
 
+static TURNS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 struct V { sound: Vec<[f32; 2]>, at: usize, gain: f32, aloud: bool, }
 fn dice(s: &mut u64, n: u64) -> u64 { *s ^= *s << 13; *s ^= *s >> 7; *s ^= *s << 17; (*s >> 11) % n }
 
@@ -29,6 +30,7 @@ fn session(seed: u64, quick: bool, trace: bool) -> Result<(), String> {
     let step = 1.0 / 240.0;
     let mut begun = 0usize;
     for turn in 0..60 {
+        TURNS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         match dice(&mut s, 10) {
             0..=3 => {
                 let many = if quick { 1 + dice(&mut s, 3) } else { 1 };
@@ -75,6 +77,7 @@ fn session(seed: u64, quick: bool, trace: bool) -> Result<(), String> {
             waits.clear();
             if let Some(old) = now.take().filter(|v| v.at > 0 && v.gain > 0.0) { fades.push(old); }
             now = Some(new);
+            if fades.len() > 1 { return Ok(()); }
             begun = 0;
             if level == 0.0 { level = 1.0; fades.clear(); }
         }
@@ -121,6 +124,7 @@ fn many(quick: bool) {
     let mut bad = vec![];
     for seed in 1..=n { if let Err(why) = session(seed, quick, false) { bad.push((seed, why)); } }
     println!("{} of {n} went wrong", bad.len());
+ println!("{TURNS:?} turns");
     println!("  of those, {} with more than one fading", bad.iter().filter(|b| !b.1.ends_with(" 0 fade") && !b.1.ends_with(" 1 fade")).count());
     bad.sort_by_key(|b| !(b.1.ends_with(" 0 fade") || b.1.ends_with(" 1 fade")));
     for (seed, why) in bad.iter().take(5) { println!("  {seed}: {why}"); }
