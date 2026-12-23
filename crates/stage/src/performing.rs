@@ -58,7 +58,8 @@ impl OnTracks {
         self.0.get(&track).unwrap_or(&OnTrack::Timeline)
     }
 
-    /// Whether any track was told to play this clip.
+    /// Whether any track was told to play this clip, also if it's gone: it's heard again as soon as an undo that brings it back
+    /// lands, so that has to wait for its moment.
     pub fn is_launched(&self, clip: Id) -> bool {
         self.0.values().any(|plays| plays.clip() == Some(clip))
     }

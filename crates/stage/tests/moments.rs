@@ -198,7 +198,10 @@ fn a_launched_clip_that_is_deleted_leaves_its_track_silent() {
     assert_eq!(t.plays(), (launched.clone(), false));
     t.stage.play_to(SAMPLES + 1);
     assert_eq!(t.plays(), (launched.clone(), true));
-    t.stage.undo(gone.number, person()).unwrap();
+    // It will be heard as soon as it's back, so an agent's undo waits for the bar.
+    let back = t.stage.undo(gone.number, agent(When::Bar)).unwrap();
+    assert_eq!(t.lands(&back), Some((2 * BAR, 2 * SAMPLES)));
+    t.stage.play_to(2 * SAMPLES + 1);
     assert_eq!(t.plays(), (launched, false));
 }
 

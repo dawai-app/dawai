@@ -1,8 +1,8 @@
 //! Who is here, when changes land, private tries, performing, running players and hearing.
 //! It never sees the engine: it asks the translator.
 //!
-//! So far it's when changes land, and what each track plays. [`Stage`] has the song, which has every edit at once, and the sounding copy, which
-//! gets each one at its musical moment. "When changes land" in plan/core.md has the rules.
+//! So far it's when changes land, and what each track plays. [`Stage`] has the song, which has every edit at once, and
+//! the sounding copy, which gets each one at its musical moment. "When changes land" in plan/core.md has the rules.
 //!
 //! - `clock` is the running clock: how much has been played, and where in the song that is.
 //! - `moments` works out when something lands, and works it out again when the song's course changes.

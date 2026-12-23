@@ -9,13 +9,14 @@ use time::{BarBeat, Line, SignatureChange, TempoChange, Ticks, TimeMap};
 /// What each track plays that doesn't follow the timeline.
 pub type Launched = BTreeMap<Id, OnTrack>;
 
-fn plays(launched: &Launched, clip: Id) -> Option<i64> {
-    launched.values().find_map(|on| match on {
+/// The running tick this clip was launched on, if that's what the track was told to play.
+fn since(on: &OnTrack, clip: Id) -> Option<i64> {
+    match on {
         OnTrack::Clip {
             clip: its, since, ..
         } if *its == clip => Some(since.0),
         _ => None,
-    })
+    }
 }
 
 /// The tempos and signatures of a song.
@@ -134,7 +135,9 @@ impl Course {
             };
             let time = |field| record.get(field).and_then(Value::time).map_or(0, |t| t.0);
             let long = time("loop");
-            let began = plays(launched, *clip);
+            // On the track it's on now, because it can have been moved since.
+            let on = launched.get(&record.owner().unwrap());
+            let began = on.and_then(|on| since(on, *clip));
             let (played, rest) = match began {
                 Some(began) => (self.running - began, i64::MAX),
                 None if launched.contains_key(&record.owner().unwrap()) => continue,
@@ -259,7 +262,7 @@ pub fn is_silent(
             let end = at.saturating_add(time(&r, "for").unwrap());
             played.iter().any(|(from, to)| at < *to && *from < end)
         });
-        let playing = plays(launched, clip).is_some();
+        let playing = launched.values().any(|on| since(on, clip).is_some());
         moment.is_none() || on_timeline || playing || cued.contains(&clip)
     };
     facts.iter().all(|fact| {
