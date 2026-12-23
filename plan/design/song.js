@@ -64,7 +64,7 @@ const IDEAS=[['Moss','Bass: swap to “Rolling”',3,1],['Pico','Hats: open the 
 const addPend=d=>{const[w,x,ti,k]=IDEAS[idea++%IDEAS.length];pend.push({who:w,what:x,ti,k,at:barNow()+d});pend.sort((a,b)=>a.at-b.at)};addPend(2);addPend(4);addPend(7);
 function launch(t,k){t.queued={k,at:barNow()+1};changed()}
 function stopAgents(){const n=pend.length+players.filter(p=>p.go).length;pend=[];players.forEach(p=>p.go=false);S.quiet=true;did('You','stopped everything agents had running');toast(n+' things stopped. Your own clips keep playing.')}
-function startRamp(m,to,bars){ramp={m,from:M[m].v,to,a:S.abs,n:bars*4}}
+function startRamp(m,to,bars){touch(M[m]);ramp={m,from:M[m].v,to,a:S.abs,n:bars*4}}
 let last=performance.now(),lastBar=barNow();
 function tick(now){const dt=Math.min(.1,Math.max(0,now-last)/1000);last=now;if(S.play)S.abs+=dt*S.bpm/60;if(LOOP.on&&!inLoop())goRound();
  const b=barNow();if(b!==lastBar){lastBar=b;let ch=false;
