@@ -752,6 +752,7 @@ impl Session {
         };
         self.loaded.insert(file.to_string());
         let course = self.course();
+        let sound = self.stage.sound().clone();
         let landed = self.stage.loaded(&file);
         // An agent's that only waited for this doesn't land partway through a bar, unless a person's needs it.
         let mine = |w: &&Waiting| w.held && w.who != self.people[0] && w.needs.is_empty();
@@ -767,7 +768,7 @@ impl Session {
             let Some(about) = self.clips.get(&line.number).filter(|_| lands && !came) else {
                 continue;
             };
-            let next = |when| course.moment(when, None, about, self.stage.sound(), &self.launched);
+            let next = |when| course.moment(when, None, about, &sound, &self.launched);
             let moment = next(line.asked).or(next(When::Bar)).unwrap();
             assert_eq!(moment.map(|at| at.0), Some(course.running), "{line:?}");
         }

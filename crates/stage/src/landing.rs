@@ -204,9 +204,9 @@ impl<'a> Together<'a> {
         record?.get(name).cloned()
     }
 
-    /// Rule 6: the recordings these facts bring in or start to use that can't be heard yet. With `at_the_end`, only
-    /// what's still used once all of them have landed.
-    fn not_loaded(&self, facts: &[Fact], at_the_end: bool) -> BTreeSet<Arc<str>> {
+    /// Rule 6: the recordings these facts bring in or start to use that can't be heard yet. Only what's still used
+    /// once all of them have landed counts.
+    fn not_loaded(&self, facts: &[Fact]) -> BTreeSet<Arc<str>> {
         let mut used = BTreeSet::new();
         for fact in facts {
             let id = fact.id();
@@ -218,8 +218,8 @@ impl<'a> Together<'a> {
             used.extend((id.kind() == Kind::Sample).then_some(id));
             let named = names.into_iter().filter_map(|(name, value)| {
                 let named = value?.id()?;
-                let stays = || self.value(id, &name.to_string()).as_ref() == value;
-                (!at_the_end || stays()).then_some(named)
+                let stays = self.value(id, &name.to_string()).as_ref() == value;
+                stays.then_some(named)
             });
             used.extend(named);
         }
@@ -352,11 +352,7 @@ impl Landing {
     fn try_land(&mut self, set: &BTreeSet<u64>, unloaded_too: bool) -> Result<Done, Stop> {
         let together = self.together(set)?;
         let facts = together.facts();
-        let uses = |fact: &&Fact| {
-            !together
-                .not_loaded(std::slice::from_ref(*fact), true)
-                .is_empty()
-        };
+        let uses = |fact: &&Fact| !together.not_loaded(std::slice::from_ref(*fact)).is_empty();
         if !unloaded_too && facts.iter().any(|fact| uses(&fact)) {
             let ids = facts.iter().filter(uses).map(Fact::id).collect();
             return Err(Stop::Loading(ids));
@@ -548,7 +544,7 @@ impl Landing {
             .needed(number, &everything, true)
             .expect("everything together is the song");
         let files = match self.together(&set) {
-            Ok(together) => together.not_loaded(&together.facts(), true),
+            Ok(together) => together.not_loaded(&together.facts()),
             Err(_) => BTreeSet::new(),
         };
         let changes = set.into_iter().filter(|n| *n != number).collect();
@@ -564,7 +560,7 @@ impl Landing {
         for (number, change) in &self.pending {
             let added = together.add(*number, change, &everything);
             debug_assert!(added.is_ok(), "they were made in this order");
-            files.insert(*number, together.not_loaded(&change.facts, false));
+            files.insert(*number, together.not_loaded(&change.facts));
         }
         files
     }
