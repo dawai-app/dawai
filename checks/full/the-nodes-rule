@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """checks/full/nodes-keep-old-songs, tried on a scratch repository with two small nodes, built for real."""
-import os, shutil, subprocess, unittest
+import os, shutil, subprocess, sys, unittest
 from pathlib import Path
 
 REAL = Path.cwd()
 CHECK = "checks/full/nodes-keep-old-songs"
 NODES = "crates/nodes/src/all"
 PRINTER = "crates/nodes/examples/what_songs_need.rs"
-# In a fixed place, so that what's built from outside is only built once.
-WORK = REAL / "target/the-nodes-rule"
+# The tests mostly wait for one small build after another, so they run in groups side by side, each in a folder of its
+# own. Those are in fixed places, so that what's built from outside is only built once in each.
+GROUP = os.environ.get("NODES_RULE_GROUP")
+WORK = REAL / "target/the-nodes-rule" / (GROUP or "0")
 ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") and k != "CARGO_TARGET_DIR"}
 # So the same files make the same commit, and main is only built again when a test changes it.
 ENV |= {"GIT_AUTHOR_DATE": "2026-01-01T00:00:00Z", "GIT_COMMITTER_DATE": "2026-01-01T00:00:00Z"}
@@ -274,4 +276,22 @@ class Nodes(unittest.TestCase):
         self.fails("git fetch origin", "so nothing was compared")
 
 
-unittest.main()
+def side_by_side(groups):
+    """Every test, dealt out to this many copies of this file. Fails when any of them does, or when one goes missing."""
+    tests = unittest.TestLoader().getTestCaseNames(Nodes)
+    running = []
+    for n in range(groups):
+        mine = [f"Nodes.{name}" for name in tests[n::groups]]
+        p = subprocess.Popen([sys.executable, __file__, *mine], env={**os.environ, "NODES_RULE_GROUP": str(n)}, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        running.append((p, len(mine)))
+    wrong = False
+    for p, count in running:
+        said, _ = p.communicate()
+        print(said, end="")
+        wrong |= p.returncode != 0 or f"Ran {count} test" not in said
+    return wrong
+
+
+if GROUP or len(sys.argv) > 1:
+    unittest.main()
+sys.exit(side_by_side(max(1, min(3, int(os.environ.get("CHECK_JOBS", 3))))))
