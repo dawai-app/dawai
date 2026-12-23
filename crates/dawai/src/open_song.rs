@@ -149,6 +149,10 @@ impl OpenSong {
     /// what lands is heard from the next time the song starts, jumps or is rendered. And until then a new tempo moves the
     /// stage's bars at once, while the sound keeps the old one. So while it plays, where the song is comes from the
     /// player, and never from the stage.
+    ///
+    /// What #97 needs here: the plan's moment, which is `landed.at.sample` less the stage's sample when the player was
+    /// made. `go_on` then has to land things one place at a time, so that each plan is the song as it was there. And what
+    /// `Heard` keeps of the plan changes at that moment too.
     fn has_landed(&mut self, landed: Option<&Landed>) {
         if let Some(landed) = landed {
             self.translator.changed(self.stage.sound(), &landed.facts);
