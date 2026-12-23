@@ -155,3 +155,84 @@ fn too_big(Full { needs, used, limit }: &Full) -> String {
         mb(limit)
     )
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use song::saving;
+    use std::fs;
+    use std::path::Path;
+    use std::sync::mpsc::channel;
+    use tools::Recorder;
+
+    /// Until everything asked before is done.
+    fn all_done(renders: &Renders) {
+        let (tell, told) = channel();
+        renders.ask(move || tell.send(()).unwrap());
+        told.recv().unwrap();
+    }
+
+    fn one(level: f32) -> Recording {
+        Recording {
+            rate: 48_000,
+            sound: vec![[level, 3.5]; 1_000].into(),
+        }
+    }
+
+    #[test]
+    fn it_goes_with_the_last_that_holds_it_unless_an_edit_used_it() {
+        let name = format!("fresh-{}", std::process::id());
+        let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../target/tmp");
+        let folder = folder.join(name);
+        fs::create_dir_all(folder.parent().unwrap()).unwrap();
+        let _ = fs::remove_dir_all(&folder); // from a test that was stopped
+        let opened = saving::make(&folder, translator::nodes()).unwrap();
+        let (memory, renders) = (Memory::new(1 << 20), Renders::start("renders").unwrap());
+        let fresh = Fresh::new(
+            opened.samples.clone(),
+            Some(memory.clone()),
+            renders.clone(),
+        );
+        let is_there = |file: &str| folder.join("samples").join(file).exists();
+
+        let (first, second) = (fresh.keep(one(0.5)).unwrap(), fresh.keep(one(0.5)).unwrap());
+        assert_eq!(first.file, second.file);
+        assert!(is_there(&first.file));
+        assert_eq!(memory.used(), 8_000);
+        let file = first.file.clone();
+        drop(first);
+        all_done(&renders);
+        assert!(is_there(&file), "the second still holds it");
+        assert_eq!(memory.used(), 8_000);
+        drop(second);
+        all_done(&renders);
+        assert!(!is_there(&file));
+        assert_eq!(memory.used(), 0);
+
+        // One uses it, and the other is refused after that.
+        let (first, second) = (fresh.keep(one(0.5)).unwrap(), fresh.keep(one(0.5)).unwrap());
+        first.held.stays();
+        drop(first);
+        all_done(&renders);
+        drop(second);
+        all_done(&renders);
+        assert!(is_there(&file));
+        assert_eq!(memory.used(), 8_000);
+        // It's the song's now, so another that isn't used takes nothing away.
+        drop(fresh.keep(one(0.5)).unwrap());
+        all_done(&renders);
+        assert!(is_there(&file));
+        assert_eq!(memory.used(), 8_000);
+
+        // Without room it's not left in the folder either.
+        let big = Recording {
+            rate: 48_000,
+            sound: vec![[0.1; 2]; 200_000].into(),
+        };
+        assert!(fresh.keep(big).is_err());
+        all_done(&renders);
+        assert_eq!(fs::read_dir(folder.join("samples")).unwrap().count(), 1);
+        drop((opened, fresh));
+        fs::remove_dir_all(&folder).unwrap();
+    }
+}

@@ -5,7 +5,7 @@
 //! music and everyone's edits go on. Then the tool runs again from the start, with what was found. Whichever run needs
 //! nothing more is the one that changes the song, so everything is checked afresh.
 use crate::edit::{Found, not_done};
-use crate::{Call, Refusal, Sound, ToHear};
+use crate::{Call, Listens, Refusal, Sound, ToHear};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::time::{Duration, Instant};
@@ -63,14 +63,14 @@ pub(crate) fn render(
 ) -> Result<Waits, Refusal> {
     let (tell, waits) = waits(found, busy);
     let is_wanted = Arc::downgrade(&waits._wanted);
-    let listens = move |sound: Result<&mut dyn Sound, String>| {
+    let listens: Listens = Box::new(move |sound| {
         let is_wanted = || is_wanted.strong_count() > 0;
         if is_wanted() {
             // If whoever asked is gone, what was made goes with this.
             let _ = tell.send(work(sound, &is_wanted));
         }
-    };
-    let asked = call.dawai.render(what, Box::new(listens));
+    });
+    let asked = call.dawai.render(what, listens);
     asked.map_err(cant_begin)?;
     Ok(waits)
 }

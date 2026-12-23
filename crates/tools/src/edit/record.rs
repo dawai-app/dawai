@@ -97,7 +97,7 @@ fn read(making: &Making, fields: &Fields) -> Result<ToRecord, Refusal> {
         });
     }
     let (from, to) = names.bars().read_stretch(bars)?;
-    let render = match &fields["render"] {
+    let render: Option<Vec<&str>> = match &fields["render"] {
         Json::Array(all) => all.iter().map(Json::as_str).collect(),
         one => one.as_str().map(|one| vec![one]),
     };
@@ -309,7 +309,7 @@ pub(crate) fn record(
         false => ToHear::Arriving { from, to, tracks },
     };
     let beats = (to.0 - from.0) as f64 / TICKS_PER_QUARTER as f64;
-    let job = move |sound: Result<&mut dyn Sound, String>, is_wanted: &dyn Fn() -> bool| {
+    slow::render(call, found, busy(), what, move |sound, is_wanted| {
         let sound = sound.map_err(|why| no(cant_play(why)))?;
         let taken = take(sound, &*recorder, called, is_wanted);
         let taken = taken.map_err(|stopped| {
@@ -372,8 +372,7 @@ pub(crate) fn record(
             beats,
             says,
         }))
-    };
-    slow::render(call, found, busy(), what, job)
+    })
 }
 
 /// Whether Master does something to the sound besides its own mute and level.

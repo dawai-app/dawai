@@ -2,6 +2,7 @@
 //! slow part is held up until the test lets it go on.
 use super::*;
 use song::{Kind, Records};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, channel};
 
 const RATE: u32 = 48_000;
@@ -239,4 +240,160 @@ fn a_step_before_hits_leaves_no_trace_when_there_are_none() {
         is_error && says.starts_with("Someone else changed this"),
         "{says}"
     );
+}
+
+/// Counts the recordings it makes, until each is used or gone.
+pub struct Counts(pub Arc<AtomicUsize>);
+
+struct Counted {
+    unused: Arc<AtomicUsize>,
+    is_used: AtomicBool,
+}
+
+impl crate::Recorder for Counts {
+    fn has_room(&self, _: usize) -> Result<(), String> {
+        Ok(())
+    }
+
+    fn keep(&self, recording: crate::Recording) -> Result<crate::BroughtIn, String> {
+        self.0.fetch_add(1, Ordering::SeqCst);
+        let held = Arc::new(Counted {
+            unused: self.0.clone(),
+            is_used: AtomicBool::new(false),
+        });
+        Ok(crate::BroughtIn {
+            file: "new.wav".into(),
+            recording,
+            held,
+        })
+    }
+}
+
+impl crate::Holds for Counted {
+    fn stays(&self) {
+        self.is_used.store(true, Ordering::SeqCst);
+    }
+}
+
+impl Drop for Counted {
+    fn drop(&mut self) {
+        self.unused.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+/// What the stand-in renders: one track, and what arrives at Master.
+pub struct Steady {
+    song: Records,
+    left: usize,
+    pieces: Vec<Vec<[f32; 2]>>,
+}
+
+impl Steady {
+    pub fn new(song: Records) -> Steady {
+        Steady {
+            song,
+            left: 50,
+            pieces: vec![vec![[0.25; 2]; 480]; 3],
+        }
+    }
+}
+
+impl crate::Sound for Steady {
+    fn rate(&self) -> u32 {
+        RATE
+    }
+
+    fn samples(&self) -> usize {
+        self.left * 480
+    }
+
+    fn piece(&mut self) -> Option<&[Vec<[f32; 2]>]> {
+        self.left = self.left.checked_sub(1)?;
+        Some(&self.pieces)
+    }
+
+    fn still_sounding(&self) -> bool {
+        false
+    }
+
+    fn broken(&mut self) -> Vec<Id> {
+        vec![]
+    }
+
+    fn song(&self) -> &Records {
+        &self.song
+    }
+
+    fn pitches(&self) -> Vec<Vec<i64>> {
+        vec![vec![60]]
+    }
+}
+
+fn recorded() -> Value {
+    let main = json!({"add": "sample", "name": "Chop", "render": "main", "bars": "1"});
+    json!([main, {"set": {"song.aim": "-11 LUFS"}}])
+}
+
+impl Held {
+    fn unused(&self) -> usize {
+        self.stand.lock().unwrap().unused.load(Ordering::SeqCst)
+    }
+}
+
+#[test]
+fn others_go_on_while_bars_are_recorded() {
+    let held = Held::new();
+    let (says, is_error, _) = held.meanwhile(recorded(), None, |held| {
+        let steps = json!([{"set": {"song.tempo": 124}}]);
+        let (says, is_error) = held.edit(steps, &|| true);
+        assert!(!is_error, "{says}");
+    });
+    assert!(!is_error, "{says}");
+    let line = "\nRecorded Chop: bar 1 of the song, 4 beats long\n";
+    assert!(says.contains(line), "{says}");
+}
+
+/// Each time the recording was finished, or nearly, and nothing holds it any more.
+#[test]
+fn a_recording_that_no_edit_uses_is_let_go_of() {
+    // Someone else changed what the edit changes.
+    let held = Held::new();
+    let (says, is_error, before) = held.meanwhile(recorded(), None, |held| {
+        held.theirs(Step::set(Id::SONG, "aim", -12.0));
+    });
+    let ends = "Nothing was changed. The recording wasn't kept, because the edit wasn't made.";
+    assert!(is_error && says.ends_with(ends), "{says}");
+    assert!(before == held.records());
+    assert_eq!(held.unused(), 0);
+
+    // The bar went by.
+    let held = Held::new();
+    held.stand.lock().unwrap().stage.play();
+    let (says, is_error, _) = held.meanwhile(recorded(), Some("bar 3"), |held| {
+        held.stand.lock().unwrap().stage.play_to(5 * 4 * 24_000);
+    });
+    let late = "Bar 3 went by while Chop was being recorded. ";
+    assert!(is_error && says.starts_with(late), "{says}");
+    assert_eq!(held.unused(), 0);
+
+    // The agent left.
+    let held = Held::new();
+    let before = held.records();
+    let (says, is_error) = held.edit(recorded(), &|| false);
+    assert!(is_error && says.starts_with("Nobody is there "), "{says}");
+    held.slow.try_recv().unwrap()();
+    assert_eq!(held.unused(), 0);
+    assert!(before == held.records());
+
+    // dawai closes.
+    let held = Held::new();
+    thread::scope(|scope| {
+        let call = scope.spawn(|| held.edit(recorded(), &|| true));
+        let job = held.slow.recv_timeout(Duration::from_secs(20)).unwrap();
+        held.desk.bell.closes();
+        let (says, is_error) = call.join().unwrap();
+        assert!(is_error && says.starts_with("dawai is closing. "), "{says}");
+        job();
+    });
+    assert_eq!(held.unused(), 0);
 }

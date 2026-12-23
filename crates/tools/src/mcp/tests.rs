@@ -3,6 +3,7 @@ use crate::{Dawai, Job, Playback, Seen, Someone};
 use song::{Id, Nodes, Song, Step, Who};
 use stage::{Ask, Asked, Refused, Stage};
 use std::collections::HashMap;
+use std::sync::atomic::AtomicUsize;
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 use std::thread;
@@ -18,6 +19,8 @@ struct Stand {
     recordings: HashMap<&'static str, crate::Recording>,
     /// What's slow is only handed over here, so a test says when it's done.
     slow: Option<Sender<Slow>>,
+    /// How many recordings were made that no edit used, or not yet.
+    unused: Arc<AtomicUsize>,
 }
 
 type Slow = Box<dyn FnOnce() + Send>;
@@ -73,8 +76,15 @@ impl Dawai for Stand {
         slow.send(job).map_err(|e| e.to_string())
     }
 
-    fn render(&mut self, _: crate::ToHear, _: crate::Listens) -> Result<(), String> {
-        Err("nothing is rendered here".into())
+    /// Half a second of a steady sound in every place.
+    fn render(&mut self, _: crate::ToHear, listens: crate::Listens) -> Result<(), String> {
+        let song = self.stage.song().records().clone();
+        let steady = move || listens(Ok(&mut slow::Steady::new(song)));
+        self.works(Box::new(steady))
+    }
+
+    fn recorder(&mut self) -> Result<Box<dyn crate::Recorder>, String> {
+        Ok(Box::new(slow::Counts(self.unused.clone())))
     }
 
     fn take_seen(&mut self, who: &Who) -> Option<Seen> {
@@ -93,6 +103,7 @@ fn desk() -> (Desk, Arc<Mutex<Stand>>) {
         seen: HashMap::new(),
         recordings: HashMap::new(),
         slow: None,
+        unused: Arc::default(),
     }));
     let song = stand.clone();
     let bell = Bell::default();

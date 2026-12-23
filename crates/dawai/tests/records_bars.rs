@@ -1,0 +1,460 @@
+//! An agent turns some bars of the song into a recording that the song uses. It's a song in a folder, with the real nodes.
+mod common;
+
+use common::{Place, until};
+use dawai::memory::Memory;
+use dawai::recordings::{Reader, find_in};
+use dawai::{Moves, OpenSong, What};
+use serde_json::{Value as Json, json};
+use song::saving::{self, Opened};
+use song::{Id, Kind, Records, Value, Who};
+use sound_files::SoundFile;
+use std::fs;
+use std::ops::ControlFlow;
+use std::path::PathBuf;
+use time::Ticks;
+use tools::{Call, edit, look, undo};
+
+const BAR: i64 = 4 * 960;
+
+struct Desk {
+    song: OpenSong,
+    memory: Memory,
+    folder: PathBuf,
+    _place: Option<Place>,
+}
+
+fn reads(opened: Opened, limit: u64) -> (OpenSong, Memory) {
+    let memory = Memory::new(limit);
+    let reader = Reader::start(memory.clone(), find_in(opened.samples.clone())).unwrap();
+    (
+        OpenSong::opened(opened, Moves::Steps).read_by(reader),
+        memory,
+    )
+}
+
+impl Desk {
+    /// Two tracks that begin on the second beat, and both go to a reverb too.
+    fn new() -> Desk {
+        Desk::with_room(1 << 30)
+    }
+
+    fn with_room(limit: u64) -> Desk {
+        let place = Place::new();
+        let folder = place.at("Song.dawai");
+        let opened = saving::make(&folder, translator::nodes()).unwrap();
+        let (song, memory) = reads(opened, limit);
+        let mut desk = Desk {
+            song,
+            memory,
+            folder,
+            _place: Some(place),
+        };
+        desk.call(look, json!({})).unwrap();
+        let saw = |name: &str, to: &str| json!({"add": "node", "is": "notes", "name": name, "to": to, "inside": [{"is": "saw"}]});
+        let clip = |to: &str, notes: &str| json!({"add": "clip", "to": to, "name": "Line", "at": "1|1", "for": "4 bars", "notes": notes});
+        desk.does(json!([
+            {"add": "track", "name": "Bass"},
+            saw("Voice", "bass"),
+            clip("bass", "1|2 C2 1 v100\n1|4 G2 .5 v90\n2|3 C2 1 v110"),
+            {"add": "track", "name": "Chords"},
+            saw("Keys", "chords"),
+            clip("chords", "1|2.5 C4 1 v80\n1|2.5 E4 1 v80\n2|2 G4 .5 v80"),
+            {"add": "track", "name": "Space"},
+            {"add": "node", "is": "room", "to": "space", "set": {"mix": "100 %"}},
+            {"connect": "bass", "to": "space", "by": "-9 dB"},
+            {"connect": "chords", "to": "space", "by": "-6 dB"}
+        ]));
+        desk
+    }
+
+    fn call(
+        &mut self,
+        tool: fn(&mut Call) -> Result<String, tools::Refusal>,
+        fields: Json,
+    ) -> Result<String, String> {
+        let mut call = Call {
+            by: &Who::new("Juniper"),
+            name: "Juniper",
+            is_new: true,
+            fields: fields.as_object().unwrap(),
+            here: &[],
+            dawai: &mut self.song,
+        };
+        tool(&mut call).map_err(|no| no.to_string())
+    }
+
+    /// The reply without its first line.
+    #[track_caller]
+    fn does(&mut self, steps: Json) -> String {
+        let says = self.call(edit, json!({"steps": steps}));
+        let says = says.unwrap_or_else(|no| panic!("{no}"));
+        says.split_once('\n').map_or("", |(_, rest)| rest).into()
+    }
+
+    /// Why not. Nothing of it is in the song, in its folder or in memory.
+    #[track_caller]
+    fn refuses(&mut self, steps: Json) -> String {
+        let (before, files, used) = (self.records().clone(), self.files(), self.memory.used());
+        let says = self.call(edit, json!({"steps": steps}));
+        let says = says.expect_err("it should be refused");
+        assert!(before == *self.records(), "{says}");
+        // It goes where renders are, a moment later.
+        until("nothing is left of it", || {
+            self.files() == files && self.memory.used() == used
+        });
+        says
+    }
+
+    fn records(&self) -> &Records {
+        self.song.stage().song().records()
+    }
+
+    fn id(&self, kind: Kind, name: &str) -> Id {
+        let mut all = self.records().of(kind).map(|(id, _)| id);
+        let found = all.find(|id| self.records().name(*id) == Some(name));
+        found.unwrap_or_else(|| panic!("there's no {name}"))
+    }
+
+    fn files(&self) -> Vec<String> {
+        let all = fs::read_dir(self.folder.join("samples")).into_iter();
+        let all = all.flatten().map(|file| file.unwrap().file_name());
+        let mut all: Vec<String> = all.map(|name| name.into_string().unwrap()).collect();
+        all.sort();
+        all
+    }
+
+    /// The last of the places that are listened to.
+    fn hears(&self, what: What) -> Vec<[f32; 2]> {
+        let mut rendering = self.song.to_hear(what).begin().unwrap();
+        let mut sound = vec![];
+        while let Some(pieces) = rendering.next() {
+            sound.extend_from_slice(pieces.last().unwrap());
+        }
+        assert_eq!(rendering.finish().off, []);
+        sound
+    }
+
+    fn mix(&self) -> Vec<[f32; 2]> {
+        self.hears(What::Bars {
+            from: Ticks(0),
+            to: Ticks(2 * BAR),
+            tracks: vec![],
+            only_these: false,
+        })
+    }
+
+    fn arriving(&self) -> Vec<[f32; 2]> {
+        let tracks = vec![self.id(Kind::Track, "Bass"), self.id(Kind::Track, "Chords")];
+        self.hears(What::Arriving {
+            from: Ticks(0),
+            to: Ticks(2 * BAR),
+            tracks,
+        })
+    }
+
+    /// What's in the file of this sample.
+    fn in_the_file(&self, name: &str) -> Vec<[f32; 2]> {
+        let file = self.records().value(self.id(Kind::Sample, name), "file");
+        let file = file.unwrap().text().unwrap().to_string();
+        let found = SoundFile::open(&self.folder.join("samples").join(file)).unwrap();
+        assert_eq!(found.rate, 48_000);
+        found
+            .read(|_| ControlFlow::Continue(()))
+            .unwrap()
+            .into_vec()
+    }
+
+    /// Closed, and opened again.
+    fn again(mut self) -> Desk {
+        self.song.save().unwrap();
+        self.song.close().unwrap();
+        let Desk {
+            song,
+            folder,
+            _place,
+            ..
+        } = self;
+        drop(song);
+        let (song, memory) = reads(saving::open(&folder, translator::nodes()).unwrap(), 1 << 30);
+        let mut desk = Desk {
+            song,
+            memory,
+            folder,
+            _place,
+        };
+        desk.loads();
+        desk.call(look, json!({})).unwrap();
+        desk
+    }
+
+    fn loads(&mut self) {
+        self.song.read_soon();
+        until("its recordings are read", || {
+            self.song.take_what_was_read(false);
+            !self.song.is_reading()
+        });
+    }
+}
+
+fn chop() -> Json {
+    json!({"add": "sample", "name": "Chop", "render": ["bass", "chords"], "bars": "1-2"})
+}
+
+/// The loudest that two sounds differ.
+#[track_caller]
+fn differ(a: &[[f32; 2]], b: &[[f32; 2]]) -> f32 {
+    assert_eq!(a.len(), b.len());
+    let both = a.as_flattened().iter().zip(b.as_flattened());
+    both.fold(0.0, |most, (a, b)| most.max((a - b).abs()))
+}
+
+/// The chief architect's check: a recording of two tracks, with their share of a reverb, takes their place.
+#[test]
+fn two_tracks_and_their_reverb_sound_the_same_from_the_recording() {
+    let mut desk = Desk::new();
+    let before = desk.mix();
+    let says = desk.does(json!([
+        chop(),
+        {"add": "track", "name": "Slab"},
+        {"add": "node", "is": "notes", "name": "Box", "to": "slab", "inside": [{"is": "sampler", "set": {"samples": [{"sample": "chop"}]}}]},
+        {"add": "clip", "to": "slab", "name": "All", "at": "1|1", "for": "2 bars", "notes": "1|1 C4 8 v127"},
+        {"set": {"bass.mute": "on", "chords.mute": "on"}}
+    ]));
+    assert!(
+        says.starts_with("Recorded Chop: bars 1-2 of Bass and Chords, 8 beats long\n"),
+        "{says}"
+    );
+    assert!(!says.contains("Nothing plays it yet"), "{says}");
+    let after = desk.mix();
+    let loud = differ(&before, &vec![[0.0; 2]; before.len()]);
+    assert!(loud > 0.02, "there's something to hear: {loud}");
+    let most = differ(&before, &after);
+    assert!(most < 1e-4, "it differs by {most}, and its peak is {loud}");
+}
+
+#[test]
+fn it_is_what_was_playing_and_stays_with_the_song() {
+    let mut desk = Desk::new();
+    // Far over 0 dB before Master's limiter, and nothing of it is cut off.
+    desk.does(json!([{"set": {"bass.level": "12 dB", "chords.level": "12 dB"}}]));
+    let (arriving, mix) = (desk.arriving(), desk.mix());
+    desk.does(json!([chop()]));
+    assert!(arriving == desk.in_the_file("Chop"));
+    let sample = desk.id(Kind::Sample, "Chop");
+    let value = |desk: &Desk, field| desk.records().value(sample, field);
+    assert_eq!(value(&desk, "beats"), Some(Value::from(8.0)));
+    assert_eq!(value(&desk, "frames"), Some((arriving.len() as i64).into()));
+
+    let says =
+        desk.does(json!([{"add": "sample", "name": "All", "render": "main", "bars": "1-2"}]));
+    assert!(
+        says.contains("It has Master's own effects in it, and goes"),
+        "{says}"
+    );
+    assert!(mix == desk.in_the_file("All"));
+    assert_eq!(desk.files().len(), 2);
+
+    // Undone and redone, with a restart in between each time.
+    desk.call(undo, json!({})).unwrap();
+    desk.call(undo, json!({})).unwrap();
+    let mut desk = desk.again();
+    let newest = desk.song.stage().song().since(0).next_back().unwrap();
+    let number = newest.number;
+    desk.call(undo, json!({"change": number})).unwrap();
+    let mut desk = desk.again();
+    let says = desk.does(json!([
+        {"set": {"chop.slices": "4 equal"}},
+        {"add": "track", "name": "Slab"},
+        {"add": "node", "is": "sampler", "to": "slab", "set": {"samples": [{"sample": "chop/2", "follow": "off"}]}},
+        {"add": "clip", "to": "slab", "name": "Cut", "at": "1|1", "for": "1 bar", "notes": "1|1 C4 1 v127"},
+        {"set": {"bass.mute": "on", "chords.mute": "on"}}
+    ]));
+    assert!(says.contains("Chop has 4 slices, 2 beats each"), "{says}");
+    assert!(desk.mix().iter().any(|sample| sample[0].abs() > 0.01));
+    assert!(arriving == desk.in_the_file("Chop"));
+}
+
+#[test]
+fn it_is_cut_at_its_hits_in_the_same_edit() {
+    let mut desk = Desk::new();
+    let says = desk.does(json!([chop(), {"set": {"chop.slices": "hits"}}]));
+    assert!(says.contains("\nChop has "), "{says}");
+    assert!(says.contains("one at each hit"), "{says}");
+    // The line about slices says how to play them.
+    assert!(!says.contains("A sampler does"), "{says}");
+}
+
+/// The recording is there by then, and it all goes again: from the folder and from memory.
+#[test]
+fn nothing_is_left_of_an_edit_that_is_refused() {
+    let mut desk = Desk::new();
+    let says = desk.refuses(json!([chop(), {"set": {"nobody.level": "-6 dB"}}]));
+    let ends = "Nothing was changed. The recording wasn't kept, because the edit wasn't made.";
+    assert!(
+        says.starts_with("Step 2: ") && says.ends_with(ends),
+        "{says}"
+    );
+    assert_eq!(desk.files(), [""; 0]);
+    // One that the song has stays, though the refused edit made the very same.
+    desk.does(json!([chop()]));
+    let mut again = chop();
+    again["name"] = "Twin".into();
+    desk.refuses(json!([again.clone(), {"set": {"nobody.level": "-6 dB"}}]));
+    assert_eq!(desk.files().len(), 1);
+    // And the same twice is one file.
+    desk.does(json!([again]));
+    assert_eq!(desk.files().len(), 1);
+}
+
+#[test]
+fn what_does_not_fit_in_memory_is_refused_before_it_is_made() {
+    let mut desk = Desk::with_room(1_000_000);
+    let says = desk.refuses(json!([chop()]));
+    let fits = "Chop doesn't fit: it needs 2 MB of memory, and the other recordings use 0 of 1 MB. Record fewer bars.";
+    assert!(says.starts_with(fits), "{says}");
+}
+
+#[test]
+fn it_says_what_is_missing_and_what_is_faint() {
+    let mut desk = Desk::new();
+    desk.does(json!([
+        {"set": {"chords.mute": "on"}},
+        {"add": "track", "name": "Lost"},
+        {"add": "node", "is": "saw", "to": "lost"},
+        {"disconnect": "lost", "from": "main"}
+    ]));
+    let says = desk.does(
+        json!([{"add": "sample", "name": "One", "render": ["bass", "chords", "lost"], "bars": "1"}]),
+    );
+    let lines: Vec<&str> = says.lines().collect();
+    assert_eq!(
+        lines,
+        [
+            "Recorded One: bar 1 of Bass, Chords and Lost, 4 beats long",
+            "Nothing is heard from Chords in it. It's muted",
+            "Lost goes nowhere, so it isn't in it",
+            "Nothing plays it yet. A sampler does: {\"add\": \"node\", \"is\": \"sampler\", \"to\": \"bass\", \"set\": \
+             {\"samples\": [{\"sample\": \"one\"}]}}. On C4 it sounds as it was recorded",
+        ]
+    );
+    desk.does(json!([{"set": {"bass.level": "-59 dB"}}]));
+    let says =
+        desk.does(json!([{"add": "sample", "name": "Two", "render": ["bass"], "bars": "1"}]));
+    assert!(
+        says.contains("\nIt's almost silent: its peak is -"),
+        "{says}"
+    );
+
+    let nothing = "Nothing was changed.";
+    let connect = "{\"connect\": \"lost\", \"to\": \"main\"} puts it back";
+    let none = "Nothing is heard from";
+    for (render, bars, expected) in [
+        (
+            json!(["chords"]),
+            "1-2",
+            format!("{none} Chords in bars 1-2. It's muted. {nothing}"),
+        ),
+        (
+            json!(["bass"]),
+            "9",
+            format!("{none} Bass in bar 9. It has no clip in these bars. {nothing}"),
+        ),
+        (
+            json!("lost"),
+            "1",
+            format!(
+                "Lost goes nowhere, so none of it reaches Master, and there's nothing to record. {connect}. {nothing}"
+            ),
+        ),
+    ] {
+        let step = json!({"add": "sample", "name": "No", "render": render, "bars": bars});
+        assert_eq!(desk.refuses(json!([step])), expected);
+    }
+}
+
+#[test]
+fn each_refusal_says_what_to_do_instead() {
+    let mut desk = Desk::new();
+    let example = "Use {\"add\": \"sample\", \"name\": \"Chop\", \"render\": [\"bass\"], \"bars\": \"17-18\"}";
+    for (step, expected) in [
+        (
+            json!({"add": "sample", "render": "bass", "bars": "1"}),
+            format!("A new sample needs a name. {example}"),
+        ),
+        (
+            json!({"add": "sample", "name": "A"}),
+            format!(
+                "A new sample needs \"render\": the tracks to record, or \"main\" for the whole song. {example}"
+            ),
+        ),
+        (
+            json!({"add": "sample", "name": "A", "file": "~/a.wav"}),
+            "dawai can't bring in a file yet. Record some bars of the song with \"render\", or build the sound from nodes".into(),
+        ),
+        (
+            json!({"add": "sample", "name": "A", "render": "bass"}),
+            format!(
+                "\"render\" needs \"bars\": which bars of the timeline to record, such as \"17-18\". {example}"
+            ),
+        ),
+        (
+            json!({"add": "sample", "name": "A", "render": "bass", "bars": "1", "tail": "keep"}),
+            "dawai can't use \"tail\" yet. Leave it out: the recording ends at the last bar line".into(),
+        ),
+        (
+            json!({"add": "sample", "name": "A", "render": ["main", "bass"], "bars": "1"}),
+            "\"main\" is the whole song already. Use \"render\": \"main\", or name only tracks".into(),
+        ),
+        (
+            json!({"add": "sample", "name": "A", "render": ["bass/line"], "bars": "1"}),
+            "dawai can't record a clip by itself yet. Use its track and its bars: \"render\": [\"Bass\"], \"bars\": \"1-4\"".into(),
+        ),
+        (
+            json!({"add": "sample", "name": "A", "render": ["bass/voice"], "bars": "1"}),
+            "dawai can't record a node by itself yet. Use its track: \"render\": [\"Bass\"], \"bars\": \"1\"".into(),
+        ),
+    ] {
+        let says = desk.refuses(json!([step]));
+        assert_eq!(says, format!("{expected}. Nothing was changed."));
+    }
+    let second = desk.refuses(json!([{"set": {"song.tempo": 124}}, chop()]));
+    let first = "Step 2: A step with \"render\" comes first in its edit, because it hears the song as it was before the \
+                 edit. Put it first, or send it as an edit of its own. Nothing was changed.";
+    assert_eq!(second, first);
+    let mut again = chop();
+    again["name"] = "Twin".into();
+    let twice = desk.refuses(json!([chop(), again]));
+    assert!(
+        twice
+            .starts_with("Step 2: An edit can record once. Send the other as an edit of its own. "),
+        "{twice}"
+    );
+}
+
+/// A song that nobody saves has nowhere to put one.
+#[test]
+fn without_a_folder_it_is_refused() {
+    let song = song::Song::new(translator::nodes());
+    let mut song = OpenSong::new(song, Moves::Steps);
+    let steps = json!({"steps": [{"add": "sample", "name": "A", "render": "main", "bars": "1"}]});
+    let (who, none) = (Who::new("Juniper"), json!({}));
+    for (tool, fields) in [
+        (look as fn(&mut Call) -> _, &none),
+        (edit as fn(&mut Call) -> _, &steps),
+    ] {
+        let mut call = Call {
+            by: &who,
+            name: "Juniper",
+            is_new: true,
+            fields: fields.as_object().unwrap(),
+            here: &[],
+            dawai: &mut song,
+        };
+        let says = tool(&mut call).map_err(|no: tools::Refusal| no.to_string());
+        if fields == &steps {
+            let no = "dawai can't record: this song isn't saved in a folder. ";
+            assert!(says.unwrap_err().starts_with(no));
+        }
+    }
+}
