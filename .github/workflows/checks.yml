@@ -2,24 +2,20 @@
 # AGENTS.md says when it's used and how it's started.
 name: checks
 on:
-  workflow_dispatch:
-    inputs:
-      level:
-        description: full or deep, as in ./check
-        required: true
-        default: full
+  push:
+    branches: ["full/**"]
 permissions:
   contents: read
 # A new run for a branch stops the one of the same kind before it.
 concurrency:
-  group: ${{ inputs.level }} ${{ github.ref }}
+  group: full ${{ github.ref }}
   cancel-in-progress: true
 jobs:
   check:
     runs-on: ubuntu-24.04-arm
     timeout-minutes: ${{ inputs.level == 'deep' && 180 || 30 }}
     env:
-      LEVEL: ${{ inputs.level }}
+      LEVEL: full
     steps:
       # All of it, with tags: some checks compare with main, and with the copies of it that songs came from.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
