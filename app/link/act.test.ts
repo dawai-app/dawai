@@ -48,7 +48,7 @@ test("a knob inside a Notes box turns that one, and goes by its proper name", as
   const set = () => pretend.heard.flatMap((m) => (m.is === "edit" ? m.steps : [])).map((s) => "set" in s && [s.set, s.field]), track = dawai.known().music!.tracks[0]!;
   track.nodes.forEach((n, i) => n.settings.length && act.setting(track.id, i, n.settings.length - 1, 0.5));
   act.setting(track.id, 0, 0, 0.5, true);
-  assert.deepEqual(set(), [[saw, "set.tune"], [filter, "set.cutoff"], [drive, "set.cutoff"], [lfo, "set.depth"]]);
+  assert.deepEqual(set(), [[notes, "set.release"], [saw, "set.tune"], [filter, "set.cutoff"], [drive, "set.cutoff"], [lfo, "set.depth"]]);
   await settled();
   pretend.refusal = { wrong: "Moss is changing it" };
   act.setting(track.id, 2, 1, 0.7);

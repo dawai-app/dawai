@@ -10,7 +10,13 @@ export const NODES: NodeInfo[] = [
   node("filter", [setting("kind", "choice", "never", { choices: ["Low", "Band", "High"], start: "Low" }), setting("cutoff", "hz", "semitones", { low: 20, high: 20000, start: 1000 })]),
   node("compressor", [setting("threshold", "db", "evenly", { low: -60, high: 0, start: -18 })], { inputs: ["sound", "trigger"] }),
   node("sampler", [setting("tune", "semitones", "evenly", { low: -48, high: 48, start: 0 })], { inputs: [], notes: true }),
-  node("notes", [], { notes: true, holds: true }),
+  // All it really has, as it makes the largest box in the Sound tab.
+  node("notes", [
+    setting("voices", "count", "evenly", { low: 1, high: 64, start: 16 }), setting("play", "choice", "never", { choices: ["Poly", "Mono", "Legato"], start: "Poly" }), setting("glide", "ms", "times", { low: 0.1, high: 5000, start: 0.1 }),
+    setting("lowest", "pitch", "evenly", { low: 0, high: 127, start: 0 }), setting("highest", "pitch", "evenly", { low: 0, high: 127, start: 127 }), setting("until", "choice", "never", { choices: ["Let go", "The end"], start: "Let go" }),
+    setting("velocity", "percent", "evenly", { low: 0, high: 100, start: 100 }), setting("attack", "ms", "times", { low: 0.1, high: 10000, start: 1 }), setting("decay", "ms", "times", { low: 1, high: 20000, start: 300 }),
+    setting("sustain", "percent", "evenly", { low: 0, high: 100, start: 100 }), setting("release", "ms", "times", { low: 1, high: 20000, start: 20 }),
+  ], { notes: true, holds: true }),
   node("lfo", [setting("depth", "percent", "evenly", { low: 0, high: 100, start: 100 })], { gives: "control", inputs: [] }),
   node("macro", [setting("value", "percent", "evenly", { low: 0, high: 100, start: 0 })], { gives: "control", inputs: [], once: true }),
 ];
