@@ -133,6 +133,17 @@ Few, and most of them where something of the person's could be touched.
 
 Two planted faults, both of the kind nobody would notice: the folder is asked about before links are followed, and the room isn't given back.
 
+## Words of five settings and nodes, as a commit of its own
+
+They're in main already, and only what they say of themselves changes. No sound does.
+- `sampler.rs`, its own line: "Plays recordings, whole or chopped into slices, at the pitch of the note."
+- `sampler.rs`, the help of `sample`: "The recording. If it begins right on its hit, set the Notes box's attack to 0.1 ms, or the hit loses its edge. Keep it at 1 ms for slices played one after another, so that they join without a bump."
+- `compressor.rs`, its own line: "Squashes a sound: turns it down when it, or its trigger, gets loud. With another track as its trigger, that's pumping."
+- `stutter.rs`, its own line: "While it's held, repeats the last slice of sound in time with the song, like a glitch."
+- `drive.rs`, the help of `amount`: "How hard the sound is pushed into it. That also makes it louder, by about 6 to 9 dB from 12 dB to 36 dB: take level down for that. With Crush, how coarse it gets, and hardly louder."
+
+What the sampler says also stands in `crates/link/messages/dawai-nodes.json`, which a test compares.
+
 ## Must stay true
 - **Nothing is ever written to or beside the original.** It's opened for reading only.
 - A recording is on disk before the edit that uses it.
