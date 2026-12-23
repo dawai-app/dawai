@@ -12,8 +12,7 @@ const SAMPLES: i64 = 96_000;
 struct Tried {
     stage: Stage,
     level: Id,
-    /// On the timeline from bar 3 to the end of bar 6, going round every two bars.
-    clip: Id,
+    /// In a clip on the timeline from bar 3 to the end of bar 6, which goes round every two bars.
     notes: [Id; 2],
     /// In the grid.
     beat: Id,
@@ -62,7 +61,6 @@ fn tried() -> Tried {
     Tried {
         stage,
         level,
-        clip,
         notes,
         beat,
         track,
@@ -131,10 +129,10 @@ fn each_moment_lands_on_its_exact_sample() {
     let asked = t.stage.edit(louder, agent(When::Loop)).unwrap().unwrap();
     assert_eq!(t.lands(&asked), Some((4 * BAR, 4 * SAMPLES)));
     // A clip of the grid has loops of its own, from when it was launched.
-    let began = Ticks(2 * BAR + 100);
+    let began = Ticks(2 * BAR + 20);
     t.stage.plays_from_grid(t.track, Some((t.beat, began)));
     let cue = t.stage.cue("stop", &[t.beat], agent(When::Loop)).unwrap();
-    assert_eq!(t.waiting(&cue).lands.unwrap().running, Ticks(3 * BAR + 100));
+    assert_eq!(t.waiting(&cue).lands.unwrap().running, Ticks(3 * BAR + 20));
     // A knob is in no clip, so there's no loop to wait for.
     let steps = vec![Step::set(t.level, "set.level", 1.0)];
     let refused = t.stage.edit(steps, agent(When::Loop)).unwrap_err();
@@ -198,8 +196,10 @@ fn while_paused_edits_land_and_cues_wait() {
 fn after_a_jump_the_bars_to_go_stay_the_same() {
     let mut t = tried();
     t.stage.play_to(SAMPLES + 100);
-    let [beat, bar, four, eight] = [When::Beat, When::Bar, When::FourBars, When::AtBar(8)]
-        .map(|w| t.turn(-1.0 - f64::from(w == When::Bar), agent(w)));
+    let beat = t.turn(-1.0, agent(When::Beat));
+    let bar = t.turn(-2.0, agent(When::Bar));
+    let four = t.turn(-3.0, agent(When::FourBars));
+    let eight = t.turn(-4.0, agent(When::AtBar(8)));
     t.stage.take_news();
     // Three bar lines to go to bar 5. It goes to the third beat of bar 21.
     t.stage.jump(Ticks(20 * BAR + 1_920));
@@ -325,7 +325,7 @@ fn a_late_recording_moves_an_agents_edit_to_the_next_line() {
         let names = [("name", "Kick".into()), ("file", file.into())];
         vec![Step::make(id, names.into_iter().chain(numbers))]
     };
-    let mut ask = |t: &mut Tried, file, ask| {
+    let ask = |t: &mut Tried, file, ask| {
         let steps = sample(t, file);
         t.stage.edit(steps, ask).unwrap().unwrap()
     };
