@@ -6,7 +6,7 @@ mod common;
 
 use std::fs;
 use std::io::pipe;
-use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
+use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::PathBuf;
 use std::process::Stdio;
@@ -18,10 +18,19 @@ fn answers(port: u16) -> bool {
     TcpStream::connect((Ipv4Addr::LOCALHOST, port)).is_ok()
 }
 
-/// Tries another address of this same computer, which a port opened for everyone would answer on. A Mac doesn't have this
-/// address unless it's set up, so there it always says no.
+/// Tries another address of this same computer, which a port opened for everyone would answer on.
 fn others_can_reach(port: u16) -> bool {
-    let other = SocketAddr::from(([127, 0, 0, 2], port));
+    let other = if cfg!(target_os = "macos") {
+        // A Mac has only one address of its own, so this is the one others would use. Asking which it is sends nothing.
+        let ask = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).expect("a port");
+        if ask.connect((Ipv4Addr::new(192, 0, 2, 1), 9)).is_err() {
+            return false; // it isn't on any network
+        }
+        ask.local_addr().expect("its address").ip()
+    } else {
+        Ipv4Addr::new(127, 0, 0, 2).into()
+    };
+    let other = SocketAddr::new(other, port);
     TcpStream::connect_timeout(&other, Duration::from_secs(1)).is_ok()
 }
 

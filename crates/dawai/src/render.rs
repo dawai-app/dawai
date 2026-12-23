@@ -43,7 +43,7 @@ impl Render {
     }
 
     /// The same, as a WAV. It refuses a file that's already there. `to` must be known to be ours: see
-    /// [`folder::ours`](crate::folder::ours).
+    /// [`song::folders::ours`].
     pub fn write(self, to: &Path) -> Result<Rendered, String> {
         let couldnt = |e| format!("it couldn't write {}: {e}", to.display());
         let mut wav = NewWav::create(to, RATE).map_err(couldnt)?;

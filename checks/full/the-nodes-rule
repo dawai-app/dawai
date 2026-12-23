@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """checks/full/nodes-keep-old-songs, tried on a scratch repository with two small nodes, built for real."""
-import os, shutil, subprocess, sys, unittest
+import os, re, shutil, subprocess, sys, unittest
 from pathlib import Path
 
 REAL = Path.cwd()
@@ -58,6 +58,14 @@ def commit():
     return git("rev-parse", "HEAD")
 
 
+def held(on):
+    """Turns the check's switch on or off, in the scratch repository only."""
+    path = WORK / CHECK
+    text, switches = re.subn(r"^HELD = (True|False)$", f"HELD = {on}", path.read_text(), flags=re.M)
+    assert switches == 1, f"{CHECK} has {switches} lines that say HELD = True or HELD = False, and it should have one"
+    path.write_text(text)
+
+
 # The count of nodes in main is one more than the files here, because the Notes box is described in the kit.
 class Nodes(unittest.TestCase):
     @classmethod
@@ -71,6 +79,7 @@ class Nodes(unittest.TestCase):
         shutil.copytree(REAL / "crates", WORK / "crates", copy_function=shutil.copyfile)
         (WORK / CHECK).parent.mkdir(parents=True)
         shutil.copy(REAL / CHECK, WORK / CHECK)
+        held(True)  # whichever way the real one is
         (WORK / ".gitignore").write_text("target/\n")
         shutil.rmtree(WORK / NODES)
         (WORK / NODES).mkdir()
@@ -107,6 +116,7 @@ class Nodes(unittest.TestCase):
         self.assertEqual(code, 0, said)
         for word in words:
             self.assertIn(word, said)
+        return said
 
     def fails(self, *words, count=None):
         code, said = self.check()
@@ -144,6 +154,32 @@ class Nodes(unittest.TestCase):
             "add a new setting",
             "a song stores only what was set",
             count=4)
+
+    def test_until_the_rule_is_held_changes_are_shown_and_pass(self):
+        self.change("tone", ("Sine, Saw, Square", "Sine, Ramp, Square"), ("= 100.0", "= 200.0"))
+        self.change("player", ("tune: Semitones(-48.0..48.0)", "pitch: Semitones(-48.0..48.0)"))
+        changed = [
+            "tone: the choices of `shape` are Sine, Ramp, Square here, and Sine, Saw, Square in main.",
+            "tone: `time` starts at 200 ms here, and at 100 ms in main.",
+            "player: the setting `tune` is in main, and it's gone here or has another id.",
+        ]
+        held(False)
+        said = self.passes("That isn't refused yet", *(f"Note: {line}" for line in changed))
+        self.assertNotIn("keep what songs rely on", said)
+        self.assertEqual(said.count("Note: "), 4, said)
+        held(True)
+        self.fails(*changed, count=3)
+
+    def test_until_the_rule_is_held_it_still_has_to_compare(self):
+        held(False)
+        self.change("tone", ("Ms(1.0", "Ms(oops"))
+        self.fails("This branch's nodes couldn't be built and read, so nothing was compared.", "oops")
+        self.write("tone", TONE)
+        self.without_fast()
+        self.fails("main says its fast, and this branch doesn't, so nothing was compared.")
+        git("checkout", "-q", "--", PRINTER)
+        self.write("mine", TONE.replace('"tone"', '"mine"'))
+        self.passes("All 3 nodes in main keep what songs rely on.")
 
     def test_a_starting_value_that_only_a_build_can_know(self):
         self.change("tone", ("= 100.0", "= LONG"), ("node! {", "const LONG: f32 = 10.0 * 20.0;\nnode! {"))

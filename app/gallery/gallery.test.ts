@@ -16,6 +16,18 @@ test("every control is readable, and can be reached by keyboard", async () => {
   assert.deepEqual(await problems(page), []);
 });
 
+test("a quiet button that's off doesn't light up when pointed at", async () => {
+  const button = page.getByRole("button", { name: "Freeze", exact: true }), look = () => button.evaluate((e) => { const { color, backgroundColor } = getComputedStyle(e); return [color, backgroundColor]; }), was = await look();
+  await button.hover();
+  assert.deepEqual(await look(), was);
+});
+
+test("a level is the same size with a meter and without one", async () => {
+  const size = (name: string) => page.locator(".level", { has: page.getByRole("slider", { name, exact: true }) }).evaluate((e) => { const slot = e.querySelector(".slot")!.getBoundingClientRect(), all = e.getBoundingClientRect(); return [all.height, slot.height, slot.top - all.top, getComputedStyle(e).borderBottomWidth]; });
+  assert.deepEqual(await size("Pad level"), await size("Track 1 level"));
+  assert.deepEqual(await size("Strings level"), await size("Bass level"), "on its side");
+});
+
 test("a knob: arrows, fine steps, ends, back to its start, and typing", async () => {
   const knob = page.getByRole("slider", { name: "Energy" }).first();
   const reads = () => knob.getAttribute("aria-valuetext");

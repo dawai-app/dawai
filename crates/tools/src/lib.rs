@@ -37,7 +37,7 @@ pub trait Dawai {
     fn playback(&self) -> Playback;
     /// Who works on the song, now or before.
     fn people(&self) -> Vec<Someone>;
-    /// An agent works on the song from now on. It's called again when its name has changed.
+    /// An agent works on the song from now on. It isn't there yet.
     fn joins(&mut self, who: &Who, name: &str);
 }
 
