@@ -196,14 +196,14 @@ impl OpenSong {
         let asked = self.stage.edit(steps, ask)?;
         let landed = asked.as_ref().and_then(|asked| asked.landed.as_ref());
         self.has_landed(landed);
-        self.let_it_be_heard();
+        self.hand_over_what_landed();
         Ok(asked)
     }
 
     pub fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
         let asked = self.stage.undo(number, ask)?;
         self.has_landed(asked.landed.as_ref());
-        self.let_it_be_heard();
+        self.hand_over_what_landed();
         Ok(asked)
     }
 
@@ -211,7 +211,7 @@ impl OpenSong {
     pub fn cancel(&mut self, number: u64, by: By) -> Result<Cancelled, Refused> {
         let cancelled = self.stage.cancel(number, by)?;
         self.has_landed(cancelled.landed.as_ref());
-        self.let_it_be_heard();
+        self.hand_over_what_landed();
         Ok(cancelled)
     }
 
@@ -233,7 +233,7 @@ impl OpenSong {
         if !files.is_empty() {
             self.sounds_different(self.stage.now().sample);
         }
-        self.let_it_be_heard();
+        self.hand_over_what_landed();
         landed
     }
 
@@ -262,7 +262,7 @@ impl OpenSong {
     }
 
     /// Makes what has landed heard. Every edit ends with this, and so does every wake-up.
-    fn let_it_be_heard(&mut self) {
+    fn hand_over_what_landed(&mut self) {
         self.hand_over();
         self.start_over();
     }
@@ -306,7 +306,8 @@ impl OpenSong {
         }
     }
 
-    /// Another player from the same place, if the song has got other bars or another tempo. That's a short gap in the sound.
+    /// Another player from the same place, if the song has got other bars or another tempo. The one
+    /// before plays on while this one is made, some 20 ms, so that bit is heard twice.
     fn start_over(&mut self) {
         let Some(heard) = &mut self.heard else { return };
         if !std::mem::take(&mut heard.starts_over) || !self.stage.is_playing() {
@@ -474,7 +475,7 @@ impl OpenSong {
         for landed in self.stage.play_to(self.played) {
             self.has_landed(Some(&landed));
         }
-        self.let_it_be_heard();
+        self.hand_over_what_landed();
         let (Moves::Speakers(speakers), Some(heard)) = (&mut self.moves, &self.heard) else {
             return;
         };
