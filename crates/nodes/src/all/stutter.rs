@@ -170,18 +170,20 @@ fn a_new_slice_begins_when_it_is_due_and_keeps_the_caught_sound() {
 
 #[test]
 fn a_new_slice_counts_only_once_it_gets_there() {
-    // From 4 beats down to half a beat, it passes lengths that would end the slice at an odd moment.
+    // From 4 beats it slides down to half a beat, past lengths that would end the slice at an odd moment.
     let fill = seconds().then(1.0, "hold", true).set("slice", 4.0);
-    // It slides there from beat 2 to beat 2.4.
-    let slides = |t: f64| -((t - 1.0) / 0.2).clamp(0.0, 1.0) as f32;
-    let heard = fill.moves("slice", 8.0, slides).play(4.0).sound;
     let at = |beat: f64| (beat * 24_000.0) as usize;
-    for beat in [2.5, 3.0, 3.5] {
-        let caught = |i: usize| ((24_000 + i) as f64 / 48_000.0) as f32;
-        assert!(
-            (SMOOTHED..at(0.5)).all(|i| heard[at(beat) + i] == caught(i)),
-            "from beat {beat}"
-        );
+    let came = |i: usize| (i as f64 / 48_000.0) as f32;
+    for from in [1.1, 1.3, 1.5, 1.7] {
+        // It gets there at beat 3.9.
+        let slides = move |t: f64| -((t * 2.0 - from) / (3.9 - from)).clamp(0.0, 1.0) as f32;
+        let heard = fill.moves("slice", 8.0, slides).play(5.0).sound;
+        let first = (0..at(3.9)).find(|i| heard[*i] != came(*i));
+        assert_eq!(first, None, "sliding from beat {from}");
+        for beat in [4.0, 4.5] {
+            let mut slice = SMOOTHED..at(0.5);
+            assert!(slice.all(|i| heard[at(beat) + i] == came(at(1.0) + i)));
+        }
     }
 }
 
