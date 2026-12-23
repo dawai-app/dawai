@@ -288,3 +288,38 @@ fn looking_ahead_leaves_the_work_as_it_was() {
         }
     }
 }
+
+/// The undo is held like what it takes back, but it's by someone else, who hasn't been told yet.
+#[test]
+fn whoever_cancels_is_told_what_the_undo_waits_for() {
+    let mut held = held();
+    let samples = held.stage.song().records().of(Kind::Sample);
+    let sample = samples.map(|(id, _)| id).max().unwrap();
+    let loud = |held: &Held, vel: i64| Step::set(held.free[1], "vel", vel);
+    // Renaming a recording needs the edit that brings it. The loudness is changed after that, and that's undone, so taking
+    // it back isn't as if it had never been.
+    let steps = vec![Step::set(sample, "name", "Again"), loud(&held, 50)];
+    let renames = held.stage.edit(steps, agent()).unwrap().unwrap().number;
+    let steps = vec![loud(&held, 60)];
+    let louder = held.stage.edit(steps, agent()).unwrap().unwrap().number;
+    held.stage.undo(louder, agent()).unwrap();
+    held.stage.play_to(2 * SAMPLES + 1_000);
+    finish(&mut held.stage);
+    held.stage.take_news();
+
+    let cancelled = held.stage.cancel(renames, by("person")).unwrap();
+    let undo = cancelled.undo.unwrap();
+    finish(&mut held.stage);
+    let waiting = held.stage.waiting();
+    let line = waiting.iter().find(|line| line.number == undo).unwrap();
+    assert!(line.held && line.needs.contains(&held.edits[0]), "{line:?}");
+    let waits = News {
+        to: by("person").who,
+        number: undo,
+        what: Told::Waits {
+            needs: line.needs.clone(),
+            loading: line.loading.clone(),
+        },
+    };
+    assert!(held.stage.take_news().contains(&waits));
+}
