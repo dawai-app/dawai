@@ -79,6 +79,12 @@ def run(program, words):
     return Went(program.name, said, why, used.ru_utime + used.ru_stime)
 
 
+def most(went):
+    """The programs that took most processor time, so that growth is seen."""
+    most = sorted(went, key=lambda each: -each.processor)[:5]
+    return f"Note: most processor time: {'; '.join(f'{each.name} {each.processor:.1f} s' for each in most)}."
+
+
 def run_all(programs, at_once, *words):
     """Runs them all, also when one fails. Then it ends the check if any did, and shows everything that those said."""
     together = [program for program in programs if not program.is_alone()]
