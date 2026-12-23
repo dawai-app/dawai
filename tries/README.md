@@ -105,7 +105,6 @@ It makes `calls.txt` and `outline.txt`, which can be read, `before.wav`, and `co
 
 ## Not proven
 
-- **A song that was changed.** The first rehearsal, on 23 December 2026, was with a program that can only `look`: a debug build of 833d71d, which isn't main. It started, answered and refused as expected. 15 calls, one with a reply of 7,108 characters and six refused, played again with the same replies, and four renders of the same song were the same file. `edit` needs a rehearsal of its own before the first real try.
-- Whether a file gets from a helper's sandbox to the Player's.
+- **A song that was changed.** The first rehearsal, on 23 December 2026, was with a program that can only `look`: a debug build of 833d71d, which isn't main. It started, answered and refused as expected. 15 calls, one with a reply of 7,108 characters and six refused, played again with the same replies, and four renders of the same song were the same file. The same day the whole round worked with helper-3: the file in, three calls, `copy-1` out, and the same three replies here. `edit` needs a rehearsal of its own before the first real try.
 - Compiling with `build`, and how big the program is.
 - That aaw keeps the sandbox, with dawai running in it, until the next message.
