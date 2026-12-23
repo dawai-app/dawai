@@ -69,6 +69,14 @@ Each try has a new helper. Try 3's first words are mine: #391 only says "a beat 
 
 One request may show both. In our try the music waits while the agent thinks, so compare what it says with the bar in dawai's reply, and not with the clock.
 
+**Ready-made sounds (#484).** They will come with dawai, and an agent can add one by name. The first is "Deep kick", subby, with a tail of 3 s. An agent that takes it shows nothing about building one. Decided with epic-lead-6 on 23 December 2026, before any result of try 1:
+1. **A repeat of try 1 runs on 6aaa0a6,** the build before them, so that it can be compared. It's about building a kick. The packed file is on the draft release `files-6aaa0a6`, which has to be kept.
+2. **Tries 2 and 3 run on the newest main,** as the owner would have it. If the agent takes the Deep kick there, that's a right answer. We write down whether the kick was ready-made or built.
+3. **Try 4:** a ready-made sound in it is wrong, because the words say "from basic parts only".
+4. **Try 5:** on the build before #484 if it's ready to run then, otherwise on the newest main. We say which.
+
+**The agent is never told which way to take.**
+
 **How a message ends.** From 0-ask on, each says "When you've answered, end your turn.", and nothing about `copy` or a wait. In try 0 it asked for both after every answer. The last answer never reached the person, twice, and `copy` came right after it each time. That's the likely cause and not a proven one. epic-lead-6 decided this on 23 December 2026 for tries 1 to 5, and 0-final ends the same way.
 
 ## What changed between tries
