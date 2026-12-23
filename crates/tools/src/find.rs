@@ -180,7 +180,7 @@ mod tests {
 
     #[test]
     fn a_node_by_its_id_or_its_name() {
-        let filter = "filter, an effect. Takes away the highs or the lows, and can ring at the edge.
+        let filter = "filter, an effect. Takes away the highs, so a sound gets darker, warmer or muffled, or the lows, so it gets thinner. It can ring at the edge.
   kind: Low, Band or High. Starts at Low. What it lets through.
   cutoff: 20 Hz to 20 kHz. Starts at 1 kHz. Where it starts to act. A sound can move it.
   resonance: 0 % to 100 %. Starts at 10 %. How much it rings at the cutoff. At 10 % there's no peak yet. A sound can move it.";
