@@ -1,8 +1,10 @@
 //! The one thread that has the song. Whoever wants something of it asks here, and is answered in turn. So there's one
 //! order for everything, and nothing to lock. When nobody asks anything, it works out what held edits wait for.
 use crate::OpenSong;
-use link::{Heard, Windows};
+use link::{Heard, Saving, Windows};
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, TryRecvError, channel};
 use std::thread;
 use std::time::Duration;
@@ -17,7 +19,10 @@ const GOODBYE: Duration = Duration::from_millis(500);
 /// How often it looks how far the sound has got, while a song plays.
 const WAKES: Duration = Duration::from_millis(10);
 
-/// How long the disk has for what's left when dawai stops.
+/// How long stopping waits for the song's thread at most, if the song is kept nowhere.
+const STOPS: Duration = Duration::from_secs(2);
+
+/// The same for a song that's kept in a folder: to finish what it's doing, and then for the disk to take what's left.
 const LAST_SAVE: Duration = Duration::from_secs(20);
 
 /// Saving can begin to fail with nobody doing anything, so that's looked at this often too.
@@ -53,7 +58,11 @@ fn next(asked: &Receiver<Work>, more: bool, moves: bool) -> Option<Option<Work>>
 
 /// Asks the thread that has the song. A clone asks the same one. The song is closed when the last of them is gone.
 #[derive(Clone)]
-pub struct Owner(Sender<Work>);
+pub struct Owner {
+    ask: Sender<Work>,
+    /// The song is kept in a folder, so there's something to lose.
+    is_kept: Arc<AtomicBool>,
+}
 
 impl Owner {
     /// The song is put together on the thread that keeps it. `windows` is there too, and hears of everything that's done.
@@ -62,8 +71,11 @@ impl Owner {
         make: impl FnOnce() -> OpenSong + Send + 'static,
     ) -> Result<Owner, String> {
         let (ask, asked) = channel::<Work>();
+        let is_kept = Arc::new(AtomicBool::new(false));
+        let kept = is_kept.clone();
         let own = move || {
             let mut song = make();
+            kept.store(song.saving() != Saving::Never, Ordering::Release);
             let went = catch_unwind(AssertUnwindSafe(|| {
                 keep(&mut song, &mut windows, &asked);
             }));
@@ -78,7 +90,7 @@ impl Owner {
         let thread = thread::Builder::new().name("song".into());
         let started = thread.spawn(own);
         started.map_err(|e| format!("it couldn't start the thread for the song: {e}"))?;
-        Ok(Owner(ask))
+        Ok(Owner { ask, is_kept })
     }
 
     /// Has something done to the song, once everything asked before is done, and waits for the answer.
@@ -90,28 +102,30 @@ impl Owner {
         let job: Job = Box::new(move |song| {
             let _ = tell.send(job(song)); // whoever asked can be gone
         });
-        self.0.send(Work::Job(job)).map_err(|_| GONE)?;
+        self.ask.send(Work::Job(job)).map_err(|_| GONE)?;
         Ok(told.recv().map_err(|_| GONE)?)
     }
 
     /// Passes on what a window says, and doesn't wait.
     pub fn window(&self, heard: Heard) {
-        let _ = self.0.send(Work::Window(heard)); // without the thread, dawai is stopping
+        let _ = self.ask.send(Work::Window(heard)); // without the thread, dawai is stopping
     }
 
     /// After everything asked before, saves the song and lets go of it, fades out what plays, and tells the windows that
     /// dawai is stopping. If something couldn't be saved, this says what and why.
     pub fn stop(&self) -> Result<(), String> {
         let (tell, told) = channel();
-        if self.0.send(Work::Stop(tell)).is_err() {
+        if self.ask.send(Work::Stop(tell)).is_err() {
             return Ok(()); // it has stopped already
         }
-        // A disk that never answers mustn't keep dawai from stopping.
-        match told.recv_timeout(LAST_SAVE) {
+        // Something that hangs, or a disk that never answers, mustn't keep dawai from stopping.
+        let is_kept = self.is_kept.load(Ordering::Acquire);
+        match told.recv_timeout(if is_kept { LAST_SAVE } else { STOPS }) {
             Ok(went) => went,
             Err(RecvTimeoutError::Disconnected) => Ok(()),
+            Err(RecvTimeoutError::Timeout) if !is_kept => Ok(()),
             Err(RecvTimeoutError::Timeout) => Err(format!(
-                "the disk didn't answer for {} seconds, so the last changes may not be saved",
+                "dawai or the disk was still busy after {} seconds, so the last changes may not be saved",
                 LAST_SAVE.as_secs()
             )),
         }
@@ -308,12 +322,12 @@ mod in_turn {
         // All of them are there before the first is looked at, so it's never idle in between.
         let (go, wait) = channel::<()>();
         let first: Job = Box::new(move |_| wait.recv().unwrap());
-        owner.0.send(Work::Job(first)).unwrap();
+        owner.ask.send(Work::Job(first)).unwrap();
         let (tell, told) = channel();
         for _ in 0..HELD + 4 {
             let tell = tell.clone();
             let look: Job = Box::new(move |song| tell.send(has_a_whole_list(song)).unwrap());
-            owner.0.send(Work::Job(look)).unwrap();
+            owner.ask.send(Work::Job(look)).unwrap();
         }
         go.send(()).unwrap();
         drop(tell);

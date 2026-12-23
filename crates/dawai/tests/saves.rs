@@ -265,6 +265,37 @@ fn two_programs_cant_have_the_same_song_open() {
     assert_eq!(opens(&place, &SONG), "Still here");
 }
 
+/// Something that takes a while when dawai is asked to stop costs none of what was done, before it or by it.
+#[test]
+#[ignore = "takes seconds: checks/full/tests-in-full runs it"]
+fn stopping_waits_for_a_busy_song_thats_kept_in_full() {
+    let place = Place::new();
+    let asked = Asked::This(place.at("Song.dawai"));
+    let opened = songs::open(&asked, &place.at(""))
+        .expect("it's made")
+        .opened;
+    let make = || OpenSong::opened(opened, Moves::Steps);
+    let owner = Owner::start(dawai::windows("run".into()), make).expect("it starts");
+    let (busy, begun) = std::sync::mpsc::channel();
+    let its = owner.clone();
+    let job = std::thread::spawn(move || {
+        its.ask(move |song| {
+            busy.send(()).expect("it's waited for");
+            // Longer than a song that's kept nowhere gets.
+            std::thread::sleep(Duration::from_millis(2_500));
+            rename(song, "Late");
+        })
+    });
+    begun.recv().expect("it began");
+    assert_eq!(owner.stop(), Ok(()));
+    job.join().expect("no fault").expect("it's done");
+    let song = songs::open(&asked, &place.at(""))
+        .expect("it opens")
+        .opened
+        .song;
+    assert_eq!(song.records().name(Id::SONG), Some("Late"));
+}
+
 /// Moving its folder away stops saving on every computer, whoever runs the test.
 #[test]
 fn when_saving_fails_the_window_is_told_and_the_song_stays_open() {
