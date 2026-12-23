@@ -1,0 +1,1 @@
+The runs behind the numbers sent to architect-5, architect-3 and epic-lead-2 on 23 December 2026, on 6aaa0a6: a source's `tune`, `level` and a filter's `cutoff` moved by an envelope or a second saw, and clicks at the ends of notes. They're kept as they ran, so the paths in them are those of the Player's sandbox.
