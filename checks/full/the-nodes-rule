@@ -1,0 +1,218 @@
+#!/usr/bin/env python3
+"""checks/full/nodes-keep-old-songs, tried on a scratch repository with two small nodes, built for real."""
+import os, shutil, subprocess, unittest
+from pathlib import Path
+
+REAL = Path.cwd()
+CHECK = "checks/full/nodes-keep-old-songs"
+NODES = "crates/nodes/src/all"
+# In a fixed place, so that what's built from outside is only built once.
+WORK = REAL / "target/the-nodes-rule"
+ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") and k != "CARGO_TARGET_DIR"}
+# So the same files make the same commit, and main is only built again when a test changes it.
+ENV |= {"GIT_AUTHOR_DATE": "2026-01-01T00:00:00Z", "GIT_COMMITTER_DATE": "2026-01-01T00:00:00Z"}
+
+REST = """
+pub struct State<const V: usize>;
+impl<const V: usize> Node<V> for State<V> {
+    type Settings<'a> = Settings<'a, V>;
+    fn new(_: SampleRate) -> Self { State }
+    fn run(&mut self, _: &Settings<V>, _: &mut Io<V>) {}
+}
+"""
+TONE = """use kit::*;
+choices!(Shape: Sine, Saw, Square);
+node! {
+    id: "tone", name: "Tone", about: "A tone.", takes: [], gives: Sound,
+    settings: {
+        shape: Choice(Shape) = Shape::Sine, "Its shape.";
+        time: Ms(1.0..500.0) = 100.0, "How long.";
+        level: Level(-60.0..6.0) = -60.0, "How loud.";
+    }
+}
+""" + REST
+PLAYER = """use kit::*;
+choices!(Way: Forwards, Backwards);
+node! {
+    id: "player", name: "Player", about: "Plays recordings.", takes: [notes], gives: Sound,
+    settings: { tune: Semitones(-48.0..48.0) = 0.0, "Its pitch."; }
+    list samples: "The recordings." {
+        sample: Sample = (), "The recording.";
+        way: Choice(Way) = Way::Forwards, "Which way.";
+        trim: Db(-24.0..24.0) = 0.0, "Turns it up.";
+    }
+}
+""" + REST
+
+
+def git(*command):
+    return subprocess.run(["git", "-c", "user.name=test", "-c", "user.email=test", *command], cwd=WORK, env=ENV, check=True, capture_output=True, text=True).stdout.strip()
+
+
+def commit():
+    git("add", "-A")
+    git("commit", "-q", "--allow-empty", "-m", "test")
+    return git("rev-parse", "HEAD")
+
+
+class Nodes(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        WORK.mkdir(parents=True, exist_ok=True)
+        for old in WORK.iterdir():
+            if old.name != "target":
+                shutil.rmtree(old) if old.is_dir() else old.unlink()
+        for file in ("Cargo.toml", "Cargo.lock"):
+            shutil.copyfile(REAL / file, WORK / file)
+        shutil.copytree(REAL / "crates", WORK / "crates", copy_function=shutil.copyfile)
+        (WORK / CHECK).parent.mkdir(parents=True)
+        shutil.copy(REAL / CHECK, WORK / CHECK)
+        (WORK / ".gitignore").write_text("target/\n")
+        shutil.rmtree(WORK / NODES)
+        (WORK / NODES).mkdir()
+        (WORK / NODES / "tone.rs").write_text(TONE)
+        (WORK / NODES / "player.rs").write_text(PLAYER)
+        git("init", "-q")
+        cls.start = commit()
+
+    def setUp(self):
+        git("checkout", "-q", "--force", "--detach", self.start)
+        git("clean", "-q", "-d", "--force")
+        self.main_is(self.start)
+
+    def main_is(self, commit):
+        git("update-ref", "refs/remotes/origin/main", commit)
+
+    def write(self, node, text):
+        (WORK / NODES / f"{node}.rs").write_text(text)
+
+    def change(self, node, *pairs):
+        path = WORK / NODES / f"{node}.rs"
+        text = path.read_text()
+        for old, new in pairs:
+            self.assertIn(old, text)
+            text = text.replace(old, new)
+        path.write_text(text)
+
+    def check(self):
+        p = subprocess.run([CHECK], cwd=WORK, env=ENV, capture_output=True, text=True)
+        return p.returncode, p.stdout + p.stderr
+
+    def passes(self, *words):
+        code, said = self.check()
+        self.assertEqual(code, 0, said)
+        for word in words:
+            self.assertIn(word, said)
+
+    def fails(self, *words, count=None):
+        code, said = self.check()
+        self.assertEqual(code, 1, said)
+        for word in words:
+            self.assertIn(word, said)
+        if count:
+            self.assertEqual(len(said.split("\n\nWhy:")[0].splitlines()), count, said)
+
+    def test_what_may_change(self):
+        self.write("extra", TONE.replace('"tone"', '"extra"'))
+        self.change("tone",
+            ("Saw, Square", "Saw, Square, Noise"),
+            ("Ms(1.0..500.0)", "Ms(0.5..900.0) fast"),
+            ('"A tone."', '"Another line of help."'),
+            ("        time:", '        colour: Percent(0.0..100.0) = 0.0, "New.";\n        time:'))
+        self.change("player", ("Forwards, Backwards", "Forwards, Backwards, Both"), ("        trim:", '        pan: Percent(-100.0..100.0) = 0.0, "New.";\n        trim:'))
+        self.passes("All 2 nodes in main")
+
+    def test_a_node_written_differently_but_saying_the_same(self):
+        self.change("tone",
+            ("time: Ms(1.0..500.0) = 100.0,", "/* time: Ms(1.0..500.0) = 7.0, */ time\n:   Ms ( 1.0 .. 500.0 )=\n // = 9.0\n 50.0 * 2.0 ,"),
+            ("choices!(Shape: Sine, Saw, Square);", "// choices!(Shape: Saw, Sine);\nchoices! ( Shape :\n Sine,Saw , Square, ) ;"))
+        self.passes("All 2 nodes in main")
+
+    def test_each_change_to_a_setting(self):
+        self.change("tone", ("Sine, Saw, Square", "Saw, Sine, Square"), ("Shape::Sine", "Shape::Saw"), ("= 100.0", "= 200.0"))
+        self.change("player", ("tune: Semitones(-48.0..48.0)", "pitch: Semitones(-48.0..48.0)"))
+        self.fails(
+            "tone: the choices of `shape` are Saw, Sine, Square here, and Sine, Saw, Square in main.",
+            "tone: `shape` starts at Saw here, and at Sine in main.",
+            "tone: `time` starts at 200 ms here, and at 100 ms in main. Put it back. To start new songs elsewhere, change the sound that uses the node.",
+            "player: the setting `tune` is in main, and it's gone here or has another id.",
+            "add a new setting",
+            "a song stores only what was set",
+            count=4)
+
+    def test_a_starting_value_that_only_a_build_can_know(self):
+        self.change("tone", ("= 100.0", "= LONG"), ("node! {", "const LONG: f32 = 10.0 * 20.0;\nnode! {"))
+        self.fails("tone: `time` starts at 200 ms here, and at 100 ms in main.", count=1)
+
+    def test_another_unit_another_start_and_a_choice_taken_away(self):
+        self.change("tone", ("Ms(1.0", "Beats(1.0"), ("Shape::Sine", "Shape::Saw"), ("Saw, Square", "Saw"))
+        self.fails("`time` is in Beats here, and in Ms in main", "`shape` starts at Saw here, and at Sine in main", "the choices of `shape` are Sine, Saw here", count=3)
+
+    def test_silence_that_stops_being_silent(self):
+        self.change("tone", ("Level(-60.0..6.0)", "Level(-80.0..6.0)"))
+        self.fails("`level` starts at -60 dB here, and at off in main.", count=1)
+
+    def test_a_list(self):
+        self.change("player", ("Forwards, Backwards", "Backwards, Forwards"), ("sample: Sample", "sound: Sample"), ("= 0.0, \"Turns", "= 1.0, \"Turns"))
+        self.fails(
+            "player, in its list `samples`: the value `sample` is in main, and it's gone",
+            "player, in its list `samples`: the choices of `way` are",
+            "player, in its list `samples`: `trim` starts at 1 dB here, and at 0 dB in main.",
+            count=3)
+        self.write("player", PLAYER.replace("list samples", "list recordings"))
+        self.fails("player: its list `samples` is in main, and it's gone here or has another id.", count=1)
+
+    def test_a_node_taken_away_or_renamed(self):
+        (WORK / NODES / "player.rs").unlink()
+        (WORK / NODES / "tone.rs").rename(WORK / NODES / "beep.rs")
+        self.change("beep", ('"tone"', '"beep"'))
+        self.fails("tone: this node is in main", "player: this node is in main", count=2)
+
+    def test_main_has_moved_on(self):
+        began = git("rev-parse", "HEAD")
+        self.write("newer", TONE.replace('"tone"', '"newer"'))
+        self.main_is(commit())
+        git("checkout", "-q", began)
+        self.write("mine", TONE.replace('"tone"', '"mine"'))
+        self.passes("All 2 nodes in main")
+        # Now with main brought in, the new node counts. What was built for the older main isn't used again.
+        commit()
+        git("merge", "-q", "-m", "test", "origin/main")
+        self.passes("All 3 nodes in main")
+        self.change("newer", ("= 100.0", "= 200.0"))
+        self.fails("newer: `time` starts at 200 ms here, and at 100 ms in main.", count=1)
+
+    def test_an_older_main_after_a_newer_one(self):
+        older = git("rev-parse", "HEAD")
+        self.change("tone", ("= 100.0", "= 200.0"))
+        self.main_is(commit())
+        self.write("mine", TONE.replace('"tone"', '"mine"'))
+        self.passes("All 2 nodes in main")
+        self.main_is(older)
+        self.fails("tone: `time` starts at 200 ms here, and at 100 ms in main.", count=1)
+
+    def test_main_itself(self):
+        self.passes("exactly as they are in main")
+
+    def test_the_first_node(self):
+        mine = git("rev-parse", "HEAD")
+        shutil.rmtree(WORK / NODES)
+        self.main_is(commit())
+        git("checkout", "-q", mine, "--", NODES)
+        self.passes("main had no nodes")
+
+    def test_it_never_passes_without_comparing(self):
+        self.change("tone", ("Ms(1.0", "Ms(oops"))
+        self.fails("This branch's nodes couldn't be built and read, so nothing was compared.", "oops")
+        self.write("tone", TONE)
+        # A node the build can't find, as when the linker leaves it out.
+        self.change("tone", ('"tone"', '"other"'))
+        self.fails("didn't all describe themselves, so nothing was compared. Missing: tone.")
+        shutil.rmtree(WORK / NODES)
+        self.fails("There are no nodes in crates/nodes/src/all, so nothing was compared.")
+        git("checkout", "-q", "--", NODES)
+        git("update-ref", "-d", "refs/remotes/origin/main")
+        self.fails("git fetch origin", "so nothing was compared")
+
+
+unittest.main()

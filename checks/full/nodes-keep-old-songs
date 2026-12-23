@@ -1,0 +1,121 @@
+#!/usr/bin/env python3
+"""Once a node is in main, what songs rely on never changes: plan/node-files.md says what that is.
+
+It builds the nodes twice, as they were in main where this branch began and as they are here, and compares what each
+says about itself. So there's no list to keep, and nothing is guessed from the text of a node file.
+"""
+import json, os, shutil, subprocess, sys
+from pathlib import Path
+
+NODES = "crates/nodes/src/all"
+PRINTER = "crates/nodes/examples/what_songs_need.rs"
+# All that a node's description is made from. checks/parts.json lets nodes use the kit, and the kit nothing of ours.
+MADE_FROM = ["crates/nodes", "crates/kit", "Cargo.toml", "Cargo.lock"]
+
+
+def git(*command):
+    return subprocess.run(["git", *command], capture_output=True, text=True)
+
+
+def must(done, problem):
+    if done.returncode:
+        sys.exit(f"{problem}, so nothing was compared.\n{done.stderr.strip()}")
+    return done.stdout
+
+
+def ids(files):
+    return {Path(f).stem for f in files if f.endswith(".rs")}
+
+
+def described(folder, files, whose, target=None):
+    """What every node in this folder says about itself, by id."""
+    env = {**os.environ, **({"CARGO_TARGET_DIR": str(target)} if target else {})}
+    command = ["cargo", "run", "--quiet", "--locked", "-p", "nodes", "--example", Path(PRINTER).stem]
+    done = subprocess.run(command, cwd=folder, env=env, capture_output=True, text=True)
+    nodes = [json.loads(line) for line in must(done, f"{whose} nodes couldn't be built and read").splitlines()]
+    nodes = {node["id"]: node for node in nodes}
+    if missing := files - nodes.keys():
+        sys.exit(f"{whose} nodes didn't all describe themselves, so nothing was compared. Missing: {', '.join(sorted(missing))}.")
+    return nodes
+
+
+def main_nodes(base, files):
+    folder = Path("target/nodes-in-main").absolute()
+    source = folder / "source"
+    unpacked = folder / "commit"  # which commit is in there, written once all of it is
+    if not unpacked.exists() or unpacked.read_text() != base:
+        unpacked.unlink(missing_ok=True)
+        shutil.rmtree(source, ignore_errors=True)
+        source.mkdir(parents=True)
+        unpack(base, source, folder / "source.tar")
+        unpacked.write_text(base)
+    if not (source / PRINTER).exists():  # main from before this check
+        (source / PRINTER).parent.mkdir(exist_ok=True)
+        shutil.copyfile(PRINTER, source / PRINTER)
+    return described(source, files, "main's", folder / "target")
+
+
+def unpack(base, source, archive):
+    must(git("archive", "-o", str(archive), base, "Cargo.toml", "Cargo.lock", "crates"), "main's nodes couldn't be copied out of git")
+    # m: dated now, not when main's commit was made. cargo takes older files for ones it has already built.
+    done = subprocess.run(["tar", "-xmf", str(archive), "-C", str(source)], capture_output=True, text=True)
+    must(done, "main's nodes couldn't be unpacked")
+
+
+def changes(old, new):
+    """What's wrong, in words, given each node in main and here."""
+    for id, was in old.items():
+        if id not in new:
+            yield f"{id}: this node is in main, and it's gone here or has another id. Put it back. If you want a different one, add it beside this one."
+            continue
+        now = new[id]
+        yield from changed_settings(id, "setting", was["settings"], now["settings"])
+        if not was["list"]:
+            continue
+        name = was["list"]["id"]
+        if not now["list"] or now["list"]["id"] != name:
+            yield f"{id}: its list `{name}` is in main, and it's gone here or has another id. Put it back."
+            continue
+        yield from changed_settings(f"{id}, in its list `{name}`", "value", was["list"]["settings"], now["list"]["settings"])
+
+
+def changed_settings(where, kind, old, new):
+    new = {s["id"]: s for s in new}
+    for was in old:
+        id = was["id"]
+        now = new.get(id)
+        if not now:
+            yield f"{where}: the {kind} `{id}` is in main, and it's gone here or has another id. Put it back. If you want a different one, add a new {kind} beside it."
+            continue
+        if now["unit"] != was["unit"]:
+            yield f"{where}: `{id}` is in {now['unit']} here, and in {was['unit']} in main. Put it back, and add a new {kind} for the new unit."
+            continue
+        names = was["choices"]
+        if now["choices"][: len(names)] != names:
+            yield f"{where}: the choices of `{id}` are {', '.join(now['choices'])} here, and {', '.join(names)} in main. Put those back, with the same names in the same order. New ones go at the end."
+        # A choice by its name: its number also changes when the choices do, and that's been said.
+        start = "start_in_words" if names else "start"
+        if (now[start], now["silent"]) != (was[start], was["silent"]):
+            instead = "change the sound that uses the node" if kind == "setting" else "set it where the list is filled in"
+            yield f"{where}: `{id}` starts at {now['start_in_words']} here, and at {was['start_in_words']} in main. Put it back. To start new songs elsewhere, {instead}."
+
+
+here = ids(p.name for p in Path(NODES).glob("*"))
+if not here:
+    sys.exit(f"There are no nodes in {NODES}, so nothing was compared. If they moved, say so in this check.")
+base = must(git("merge-base", "HEAD", "origin/main"), "Where this branch left main can't be worked out (try `git fetch origin`)").strip()
+in_main = ids(must(git("ls-tree", "--name-only", base, f"{NODES}/"), "main's nodes can't be listed").splitlines())
+if not in_main:
+    print("main had no nodes when this branch began, so none can have changed.")
+    sys.exit()
+changed = must(git("diff", "--name-only", base, "--", *MADE_FROM), "This branch's changes can't be listed")
+changed += must(git("ls-files", "--others", "--", *MADE_FROM), "New files can't be listed")
+if not changed:
+    print("The nodes and the kit are exactly as they are in main.")
+    sys.exit()
+
+old = main_nodes(base, in_main)
+wrong = list(changes(old, described(".", here, "This branch's")))
+if wrong:
+    sys.exit("\n".join(wrong) + "\n\nWhy: a song stores only what was set in it, by these ids. Changing one would quietly change songs that are already made. The rule is in plan/node-files.md.")
+print(f"All {len(old)} nodes in main keep what songs rely on.")
