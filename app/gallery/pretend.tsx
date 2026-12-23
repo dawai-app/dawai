@@ -5,7 +5,7 @@ import { Live } from "../link/live.tsx";
 import type { Fault, Saving, Step } from "../link/messages.ts";
 import { Pretend } from "../link/pretend.ts";
 import type { Stuck } from "../link/socket.ts";
-import { NODES, boxed, large, small, unjoined } from "../link/songs.ts";
+import { NODES, boxed, large, recordings, small, unjoined } from "../link/songs.ts";
 import type { View } from "../views/model.ts";
 
 const ask = new URLSearchParams(location.search), scene = ask.get("pretend");
@@ -42,7 +42,7 @@ const SCENES: Record<string, (p: Pretend) => void> = {
 
 export function Pretending() {
   const [dawai] = useState(() => {
-    const p = new Pretend(scene === "large" ? large().song : scene === "boxes" ? boxed().song : scene === "unjoined" ? unjoined().song : song, NODES);
+    const p = new Pretend(scene === "large" ? large().song : scene === "boxes" ? boxed().song : scene === "unjoined" ? unjoined().song : scene === "recordings" ? recordings().song : song, NODES);
     p.playback.place = { at: 40.5, running: 40.5 };
     p.people = [p.people[0]!, ...AGENTS.slice(0, Number(ask.get("agents") ?? 1)).map((name, i) => ({ id: `a${i + 2}`, name, person: false }))];
     if (scene === "other") p.version = 2;
@@ -55,5 +55,5 @@ export function Pretending() {
     return d;
   });
   const [stuck, setStuck] = useState(STUCK[scene ?? ""]);
-  return <Live dawai={dawai} stuck={stuck} onFirst={() => setStuck(undefined)} again="To try again, start dawai again in Terminal." quit={ask.has("quit") ? "To quit dawai, press Control C in the Terminal window you started it from." : undefined} first={{ view: (ask.get("view") as View) ?? "Song", selected: ask.get("selected") ?? (scene === "boxes" ? boxed().bass : scene === "unjoined" ? unjoined().bass : bass), open: ask.get("open") === "bass" ? bass : undefined }} />;
+  return <Live dawai={dawai} stuck={stuck} onFirst={() => setStuck(undefined)} again="To try again, start dawai again in Terminal." quit={ask.has("quit") ? "To quit dawai, press Control C in the Terminal window you started it from." : undefined} first={{ view: (ask.get("view") as View) ?? "Song", selected: ask.get("selected") ?? (scene === "boxes" ? boxed().bass : scene === "unjoined" ? unjoined().bass : scene === "recordings" ? recordings().vox : bass), open: ask.get("open") === "bass" ? bass : undefined }} />;
 }

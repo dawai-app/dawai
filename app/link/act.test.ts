@@ -77,6 +77,23 @@ test("play and pause, the ruler, cancel and undo", async () => {
   assert.deepEqual(asked().at(-1), { is: "undo", number: 601 }, "and undoing it again undoes that");
 });
 
+test("Play pressed again before dawai answers goes by what was last asked, and by dawai's answer once it's refused", async () => {
+  const { act, asked, pretend, dawai } = await start(), plays = () => asked().map((a) => a.is);
+  pretend.holding = true;
+  act.play(); act.play(); act.play();
+  assert.deepEqual(plays(), ["play", "pause", "play"]);
+  pretend.answer(); await settled();
+  assert.equal(dawai.known().playback.playing, true);
+  act.play();
+  assert.equal(plays().at(-1), "pause");
+  pretend.answer(); await settled();
+  pretend.refusal = { wrong: "There's no sound" };
+  act.play();
+  pretend.answer(); await settled();
+  act.play();
+  assert.deepEqual(plays().slice(-2), ["play", "play"]);
+});
+
 test("a refused edit says what didn't happen and why, and stays", async () => {
   const { act, pretend, said, ids } = await start();
   pretend.refusal = { wrong: "Filter is being changed by an agent", fix: "Wait for it" };

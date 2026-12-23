@@ -51,7 +51,7 @@ impl<'a> Reading<'a> {
 
     /// Without its name: `400 Hz`, `off`, or `nothing` for a recording that isn't chosen.
     pub fn value(&self, setting: Option<&Setting>, value: Option<&Value>) -> String {
-        let write = |x: f64| setting.map_or(x.to_string(), |s| s.written.write(x));
+        let write = |x: f64| setting.map_or(x.to_string(), |s| s.write(x, self.names.notes));
         let Some(value) = value else {
             return "nothing".into();
         };

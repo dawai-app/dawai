@@ -175,6 +175,7 @@ fn notes_read_back(times: usize) {
             ("open hat".into(), 46),
             ("v2".into(), 47),
         ],
+        ..Rows::default()
     };
     for (top, bottom) in [(4, 4), (7, 8)] {
         let bars = Bars::counted(top, bottom);
