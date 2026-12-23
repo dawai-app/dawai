@@ -28,8 +28,15 @@ pub fn refused(song: &mut Song, dice: &mut Dice) -> Wrong {
         _ => None,
     });
     let gone: Vec<Id> = gone.collect();
+    let mut tries = 0;
+    let mut way = 0;
     loop {
-        if let Some((how, id, field, step)) = one_refused(&records, new, &gone, dice) {
+        // Few records suit some of the ways, so look for one a while before trying another way.
+        if tries % 100 == 0 {
+            way = dice.whole(1, WAYS);
+        }
+        tries += 1;
+        if let Some((how, id, field, step)) = one_refused(way, &records, new, &gone, dice) {
             steps.push(step);
             return Wrong {
                 steps,
@@ -43,8 +50,16 @@ pub fn refused(song: &mut Song, dice: &mut Dice) -> Wrong {
 
 type Refused = (&'static str, Id, Option<String>, Step);
 
-/// One step that must be refused. `None` if there was nothing to do it to: try again.
-fn one_refused(records: &Records, new: u64, gone: &[Id], dice: &mut Dice) -> Option<Refused> {
+const WAYS: i64 = 15;
+
+/// One step that must be refused, in one of the [`WAYS`]. `None` if what was drawn doesn't suit it.
+fn one_refused(
+    way: i64,
+    records: &Records,
+    new: u64,
+    gone: &[Id],
+    dice: &mut Dice,
+) -> Option<Refused> {
     let (id, record) = any(records, dice)?;
     let kind = id.kind();
     let info = dice.pick(kind.info().fields)?;
@@ -60,7 +75,7 @@ fn one_refused(records: &Records, new: u64, gone: &[Id], dice: &mut Dice) -> Opt
         Some((how, id, Some(name.to_string()), step))
     };
     let on_record = |how, id, step| Some((how, id, None, step));
-    match dice.whole(1, 14) {
+    match way {
         1 if has_settings => on_field("an unknown setting", "set.wobble", Some(1.0.into())),
         2 => on_field("an unknown field", "wobble", Some(1.0.into())),
         3 | 4 => {
@@ -76,12 +91,15 @@ fn one_refused(records: &Records, new: u64, gone: &[Id], dice: &mut Dice) -> Opt
             let bad = bad(records, hold, new, dice);
             on_field("a value it can't have", &name, Some(bad))
         }
-        5 if there => match info.needed {
-            Needed::Must | Needed::OnlyIf(_) => on_field("a needed field cleared", info.name, None),
-            Needed::Place(_) => on_record("half a place", id, Step::clear(id, info.name)),
-            Needed::Together { .. } => on_record("half a pair", id, Step::clear(id, info.name)),
-            _ => None,
-        },
+        5 if there && matches!(info.needed, Needed::Must | Needed::OnlyIf(_)) => {
+            on_field("a needed field cleared", info.name, None)
+        }
+        15 if there && matches!(info.needed, Needed::Place(_)) => {
+            on_record("half a place", id, Step::clear(id, info.name))
+        }
+        15 if there && matches!(info.needed, Needed::Together { .. }) => {
+            on_record("half a pair", id, Step::clear(id, info.name))
+        }
         6 if !there && matches!(info.needed, Needed::Place(_) | Needed::Together { .. }) => {
             let value = value(records, id, &record, info.holds, dice)?;
             let step = Step::set(id, info.name, value);
