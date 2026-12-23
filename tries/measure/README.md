@@ -1,4 +1,12 @@
-# Measuring First song
+# Measuring
+
+## One hit that an agent added
+
+`gcc -O2 -o hit hit.c -lm`, then `./hit <after.wav> <before.wav> <from> <to>`, in seconds. It takes the song before away from the song after, and says how loud the hit is, how long it rings, how much of it is below 60 Hz, and where it's strongest. Tried on made-up sounds with known answers: 45 Hz for 3 s, 47 Hz for 370 ms, one with half of it at 500 Hz, no hit at all, and one that's cut off. It gave the right answer for each.
+
+The hit has to be alone from <from> to <to>. If the agent's hits overlap, first make a copy of its song with one of them.
+
+## First song
 
 Only for First song (#380), at 126 beats a minute, and not part of dawai. `gcc -O2 -o parts parts.c -lm`, then `./parts <file.wav>`, and the same for `details.c`.
 

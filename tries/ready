@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+# Gets a try ready from a program somebody built: ready <try> <commit in main> <their program>
+# It packs the program, checks the message, and prints what the coordinator needs. It starts no dawai and uploads nothing.
+set -euo pipefail
+[ $# = 3 ] || { sed -n '2,3p' "$0"; exit 2; }
+here="$(cd "$(dirname "$0")" && pwd)"
+program="$(realpath "$3")"
+cd "$here/.."
+git fetch -q origin
+commit="$(git rev-parse --verify "$2^{commit}")"
+"$here/build" "$commit" "$program"
+message="$(mktemp)"
+"$here/brief" "$1" "$commit" > "$message"
+needs() { grep -q -- "$1" "$message" || { echo "The message doesn't have: $1" >&2; exit 1; }; }
+needs "When you've answered, end your turn."
+needs "Always tell the person in words"
+case "$1" in 1|2|3|4|5|5-half) needs '"add": "track"';; esac  # the instructions of #396
+if grep -q "dawai-tools copy" "$message"; then echo "The message asks for a copy." >&2; exit 1; fi
+if grep -n -i -E "3 seconds|3000 ms|3 s\b" "$message"; then echo "The message has the length we judge a kick by. Look at the line above." >&2; exit 1; fi
+echo "Message: tries/brief $1 $commit"
+echo "  $(wc -m < "$message") characters, sha256 $(sha256sum < "$message" | cut -d' ' -f1)"
+echo "  first words: $(tail -1 "$message")"
+git diff --quiet HEAD -- tries || echo "This folder has changes that aren't committed."
+echo "Commit of this folder: $(git rev-parse --short HEAD)"

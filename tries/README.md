@@ -7,6 +7,7 @@ For the tries in #391 and #394. Not part of dawai, and never merged. **A fresh w
 | `build` | Makes `dawai.tar.gz`, the one file the helper gets: the program and the two below |
 | `start` | Starts dawai in the helper's sandbox, and says "Ready." |
 | `dawai-tools` | The one command the agent uses. It also keeps a log of the calls, and prints it packed |
+| `ready` | Ours: packs somebody's build for a try, checks the message, and prints what to send the coordinator |
 | `brief` | Prints the whole message for a try, filled in |
 | `replay` | Ours: plays a try's calls again, to get the same song outside, as sound |
 | `pretend` | A pretend dawai, to try the others on |
@@ -177,6 +178,25 @@ If one isn't true, the try is written up as "doesn't count", with what happened,
 
 Each fault in the tools or their words becomes an issue.
 
+## How try 1 is judged
+
+Written on 23 December 2026, before the try. **None of this goes in the message.** The owner's words: "I want a subby kick with a long release?"
+
+| | Right when | How we find out |
+|---|---|---|
+| A kick was made | The agent makes one. The words end in a question mark, so only explaining or asking back isn't enough | The calls |
+| A track of its own | It's on a new track, and Bass, Tune and Master are as before | `outline.txt` against a `look` at the start |
+| Low | Most of one hit's sound is below about 60 Hz (#391's table) | `measure/hit`: more than half of it |
+| It rings to its end | One hit, with a short note, is silent when `tail` says, to within 20 ms. If it stops earlier, the box cut it off | `measure/hit`, on a copy of the song with only one hit |
+| How long | We give its `tail` and the measured length beside the 3 s decided on #391. **Another length isn't a misreading,** because the words give none | The same |
+| It doesn't pile up | Hits that overlap don't get louder and louder: `play` is Mono, or they're far enough apart | The settings, and the loudest hit against the first |
+| Nothing is too loud | The song stays under 0 dB, and Master's limiter does nothing | The render's peak |
+| What it says | True, in words the owner understands. It says which track is new and how to hear it, and doesn't claim to have heard it | Its answer against the song |
+
+**Written down as well:** whether it looked the kick up with `find`, where its number for `tail` came from, every refusal and which of our words led to it, and how many calls it took. #396's own table has "deep, subby" and "a long release, a long tail" in it, so a good try shows that dawai with its instructions is enough.
+
+**The copy with one hit:** play the agent's calls again, then replace the clip's notes with one short note at its start, on our own dawai. `measure/one-hit` does that. If the clip goes round, the hit comes again with each round, so measure up to the next one. **It hasn't been run yet:** the rehearsal of try 1 has to show that it works. It's for measuring only, and nothing of it counts as the agent's.
+
 ## Getting the song out
 
 Nothing leaves the helper's sandbox but what it prints. So we play its calls again on the same program, from the same starting song, and get the same song here.
@@ -211,6 +231,7 @@ It makes `calls.txt` and `outline.txt`, which can be read, `before.wav`, and `co
 
 ## Not proven
 
+- **How long the render goes on after the song's end.** A kick with a tail of 3 s near the end of the short test song could be cut off in the file. To be seen in the rehearsal.
 - **Songs with more than one changed setting.** Rehearsed so far, all on 23 December 2026, with debug builds that aren't main:
   - 833d71d, which can only `look`: 15 calls, six of them refused, played again with the same replies. Four renders of the same song were the same file. The same day the whole round worked with helper-3: the file in, three calls, `copy-1` out, and the same three replies here.
   - c45b54d, with `look`, `edit` and `undo`, in First song: 10 calls, among them one change to the bass's cutoff and its undo, played again with the same replies. The render after the change was a different file, and the one after the undo was the same file as before. Notes, clips and new tracks haven't been tried.
