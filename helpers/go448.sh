@@ -1,7 +1,7 @@
 #!/bin/bash
 # #448, all that needs the place. go448.sh build | full | deep | faults | timing. `touch /work/pause` stops it between steps.
 cd /work/dawai; export CARGO_INCREMENTAL=0 CARGO_BUILD_JOBS=3; O=/work/out448; mkdir -p $O; S=$O/steps.txt
-step() { [ -e /work/pause ] && { echo "PAUSED before $1" >>$S; exit 9; }; local n=$1; shift; local t=$(date +%s.%N); "$@" >$O/$n.txt 2>&1; local e=$?; echo "$n: exit $e, $(echo "$(date +%s.%N)-$t" | bc | cut -c1-5) s, load $(cut -d' ' -f1 /proc/loadavg)" >>$S; return $e; }
+step() { [ -e /work/pause ] && { echo "PAUSED before $1" >>$S; exit 9; }; local n=$1; shift; local t=$(date +%s%N); "$@" >$O/$n.txt 2>&1; local e=$?; echo "$n: exit $e, $(( ($(date +%s%N)-t)/100000000 )) tenths of a s, load $(cut -d' ' -f1 /proc/loadavg)" >>$S; return $e; }
 clean() { [ -z "$(git status --porcelain)" ] || { echo "not clean" >>$S; exit 8; }; }
 clean; B=builder-30/look-deep
 case $1 in
