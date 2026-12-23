@@ -280,8 +280,13 @@ fn a_stuck_helper_ends_itself_when_dawai_is_gone() {
         .spawn()
         .expect("it starts");
     let code = "function loop() { [].reverse.call({length: 2**53-1}) }";
-    let ask = json!({ "code": code, "seed": 1, "given": { "n": 1, "tracks": [] } });
-    writeln!(helper.stdin.take().expect("a pipe"), "{ask}").expect("it's sent");
+    let player = json!({ "code": code, "seed": 1, "n": 1 });
+    writeln!(
+        helper.stdin.take().expect("a pipe"),
+        "{player}
+{{\"tracks\": []}}"
+    )
+    .expect("it's sent");
     // It has to have started first: one that can't say it's ready goes straight away.
     let mut ready = String::new();
     BufReader::new(helper.stdout.take().expect("a pipe"))

@@ -1,21 +1,20 @@
-//! The helper's end. It reads one ask a line, and answers each with one line.
+//! The helper's end. Each ask is two lines, and it answers with one.
 
 use std::cell::Cell;
 use std::ffi::{c_int, c_long};
 use std::io::{BufRead, Write, stdin, stdout};
-use std::rc::Rc;
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::thread;
 use std::time::Duration;
 
 use rquickjs::context::{EvalOptions, intrinsic};
-use rquickjs::{Context, Ctx, Exception, Function, Runtime, Value};
+use rquickjs::{Context, Ctx, Exception, Function, Persistent, Runtime, Value};
 use serde_json::json;
 
 use crate::given::{MAKE_GIVEN, pitch};
 use crate::{
-    ENDED_ITSELF, ENDS_ITSELF_MS, MEMORY, MOST_GIVEN, READY, STACK, TIME_MS, too_long,
-    too_much_given,
+    ENDS_ITSELF_MS, HELPER_TOO_LONG, MEMORY, MOST_GIVEN, PLAYER_TOO_LONG, READY, STACK, TIME_MS,
+    too_long, too_much_given,
 };
 
 // From C, which every program here already has.
@@ -39,8 +38,27 @@ type Allowed = (
     intrinsic::Promise,
 );
 
-/// The processor time at which the helper ends itself, or 0 while it has nothing to do.
+/// The processor time at which the helper ends itself, or 0 while it has nothing to do. It's below 0 while the player's
+/// own code runs. Both are in one number, so the wrong one is never blamed.
 static ENDS_AT: AtomicI64 = AtomicI64::new(0);
+
+/// Whose time it is that's running.
+enum Doing {
+    Players,
+    Helpers,
+}
+
+/// Starts a new count. Returns when it began.
+fn begin(doing: Doing) -> c_long {
+    let now = clock();
+    let ends_at = now + ENDS_ITSELF_MS * 1000;
+    let ends_at = match doing {
+        Doing::Players => -ends_at,
+        Doing::Helpers => ends_at,
+    };
+    ENDS_AT.store(ends_at, Ordering::Relaxed);
+    now
+}
 
 /// Runs players until there's nobody left to ask. The program that's handed to a [`crate::Runner`] calls this before
 /// it does anything else.
@@ -50,20 +68,23 @@ pub fn help() -> ! {
             let ends_at = ENDS_AT.load(Ordering::Relaxed);
             if ends_at == 0 {
                 thread::park();
-            } else if clock() > ends_at {
-                _exit(ENDED_ITSELF);
+            } else if clock() > ends_at.abs() {
+                _exit(if ends_at < 0 {
+                    PLAYER_TOO_LONG
+                } else {
+                    HELPER_TOO_LONG
+                });
             } else {
                 thread::sleep(Duration::from_millis(5));
             }
         }
     });
     say(READY);
-    for line in stdin().lock().lines() {
-        let Ok(line) = line else { break };
-        let started = clock();
-        ENDS_AT.store(started + ENDS_ITSELF_MS * 1000, Ordering::Relaxed);
+    let mut lines = stdin().lock().lines();
+    while let (Some(Ok(player)), Some(Ok(given))) = (lines.next(), lines.next()) {
+        begin(Doing::Helpers);
         watch.thread().unpark();
-        let went = play(&line, started);
+        let went = play(&player, given);
         ENDS_AT.store(0, Ordering::Relaxed);
         match went {
             Ok(gave) if gave == NOTHING => say("{}"),
@@ -103,24 +124,29 @@ impl From<String> for Wrong {
 }
 
 /// Runs one loop, in an engine of its own, so nothing is left for the next one.
-fn play(ask: &str, started: c_long) -> Result<String, Wrong> {
-    let ask: serde_json::Value =
-        serde_json::from_str(ask).map_err(|e| format!("The helper couldn't read this: {e}"))?;
+fn play(player: &str, given: String) -> Result<String, Wrong> {
+    let player: serde_json::Value =
+        serde_json::from_str(player).map_err(|e| format!("The helper couldn't read this: {e}"))?;
     let engine = Runtime::new().map_err(|e| e.to_string())?;
-    engine.set_memory_limit(MEMORY);
     engine.set_max_stack_size(STACK);
     let context = Context::custom::<Allowed>(&engine).map_err(|e| e.to_string())?;
-    let out_of_time = Rc::new(Cell::new(false));
-    let told = out_of_time.clone();
-    engine.set_interrupt_handler(Some(Box::new(move || {
-        told.set(clock() - started > TIME_MS * 1000);
-        told.get()
-    })));
+    let given = context.with(|js| match make_given(&js, &player, given) {
+        Ok(given) => Ok(Persistent::save(&js, given)),
+        Err(e) => Err(explain(&js, e.into())),
+    })?;
+    // Everything up to here is as big as the song. From here on it's the player's own doing.
+    engine.set_memory_limit(engine.memory_usage().malloc_size as usize + MEMORY);
+    let began = begin(Doing::Players);
+    let used_up = move || clock() - began > TIME_MS * 1000;
+    engine.set_interrupt_handler(Some(Box::new(used_up)));
     let went = context.with(|js| {
-        run(&js, &ask).map_err(|e| {
+        let went = given.restore(&js).map_err(Failed::from);
+        let went =
+            went.and_then(|given| run(&js, player["code"].as_str().unwrap_or_default(), given));
+        let went = went.map_err(|e| {
             let mut wrong = explain(&js, e);
             // Looked at last, because explaining can run the player's code too.
-            if out_of_time.get() {
+            if used_up() {
                 wrong.message = too_long();
                 // The engine keeps the places of calls, not of plain loops, so the loop itself can be further on.
                 if let Some(line) = wrong.line {
@@ -128,12 +154,17 @@ fn play(ask: &str, started: c_long) -> Result<String, Wrong> {
                 }
             }
             wrong
-        })
-    });
-    // Some of the engine's own functions never ask whether to stop, so a loop can get here having used too much.
-    let went = went.and_then(|gave| match clock() - started > TIME_MS * 1000 {
-        true => Err(too_long().into()),
-        false => Ok(gave),
+        });
+        // Some of the engine's own functions never ask whether to stop, so it can get here having used too much.
+        let went = went.and_then(|gave| {
+            if used_up() {
+                Err(too_long().into())
+            } else {
+                Ok(gave)
+            }
+        });
+        begin(Doing::Helpers);
+        went
     });
     if went.is_err() {
         // The helper is about to end. Clearing up after a player that failed could go wrong too.
@@ -142,23 +173,16 @@ fn play(ask: &str, started: c_long) -> Result<String, Wrong> {
     went
 }
 
-enum Failed {
-    Threw(rquickjs::Error),
-    Said(String),
-}
-
-impl From<rquickjs::Error> for Failed {
-    fn from(e: rquickjs::Error) -> Failed {
-        Failed::Threw(e)
-    }
-}
-
-fn run<'js>(js: &Ctx<'js>, ask: &serde_json::Value) -> Result<String, Failed> {
-    let said = |message: &str| Err(Failed::Said(message.into()));
-    let given: Value = js.json_parse(ask["given"].to_string())?;
+/// What `loop` is called with.
+fn make_given<'js>(
+    js: &Ctx<'js>,
+    player: &serde_json::Value,
+    given: String,
+) -> rquickjs::Result<Value<'js>> {
+    let given: Value = js.json_parse(given)?;
     let random = Function::new(
         js.clone(),
-        random(ask["seed"].as_u64(), ask["given"]["n"].as_u64()),
+        random(player["seed"].as_u64(), player["n"].as_u64()),
     )?;
     let pitch = Function::new(js.clone(), |js: Ctx<'js>, name: Value<'js>| {
         let text = name.as_string().and_then(|name| name.to_string().ok());
@@ -174,9 +198,23 @@ fn run<'js>(js: &Ctx<'js>, ask: &serde_json::Value) -> Result<String, Failed> {
         })
     })?;
     let make: Function = js.eval(MAKE_GIVEN)?;
-    let given: Value = make.call((given, random, pitch))?;
+    make.call((given, random, pitch))
+}
 
-    evaluate(js, ask["code"].as_str().unwrap_or_default())?;
+enum Failed {
+    Threw(rquickjs::Error),
+    Said(String),
+}
+
+impl From<rquickjs::Error> for Failed {
+    fn from(e: rquickjs::Error) -> Failed {
+        Failed::Threw(e)
+    }
+}
+
+fn run<'js>(js: &Ctx<'js>, code: &str, given: Value<'js>) -> Result<String, Failed> {
+    let said = |message: &str| Err(Failed::Said(message.into()));
+    evaluate(js, code)?;
     // Asked for by name, because `const loop = ...` isn't kept with the globals.
     let Some(play) = evaluate(js, "typeof loop == 'function' ? loop : undefined")?.into_function()
     else {

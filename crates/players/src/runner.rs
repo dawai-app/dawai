@@ -13,7 +13,9 @@ use std::time::{Duration, Instant};
 use serde_json::Value;
 
 use crate::gave::{self, Gave};
-use crate::{Ask, ENDED_ITSELF, MOST_GIVEN, READY, To, too_long, too_much_given};
+use crate::{
+    Ask, HELPER_TOO_LONG, MOST_GIVEN, PLAYER_TOO_LONG, READY, To, too_long, too_much_given,
+};
 
 /// How long a helper may take to start.
 const STARTS_WITHIN: Duration = Duration::from_secs(5);
@@ -164,7 +166,7 @@ fn run(
         message,
         line: None,
     };
-    let _ = running.asks.send(ask.line());
+    let _ = running.asks.send(ask.lines());
     match running.said.recv_timeout(patience) {
         Ok(Said::Line(line)) => match serde_json::from_str::<Value>(&line) {
             Ok(mut said) if said.get("gave").is_some() => {
@@ -182,7 +184,10 @@ fn run(
         },
         Ok(Said::TooMuch) => Err(failed(too_much_given())),
         Ok(Said::Gone) | Err(RecvTimeoutError::Disconnected) => Err(match running.end() {
-            Some(how) if how.code() == Some(ENDED_ITSELF) => failed(too_long()),
+            Some(how) if how.code() == Some(PLAYER_TOO_LONG) => failed(too_long()),
+            Some(how) if how.code() == Some(HELPER_TOO_LONG) => {
+                Stopped::Late("Its helper took too long to get ready or clear up. The song may be too big for it.".into())
+            }
             Some(how) if how.signal() == Some(KILLED) => {
                 Stopped::Late("Its helper was killed.".into())
             }

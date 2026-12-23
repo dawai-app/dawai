@@ -77,7 +77,7 @@ pub enum Change {
     BeforeTheLoop,
     AfterTheLoop,
     CutAtTheStart,
-    VelocityRounded,
+    VelocityRaised,
     VelocityLowered,
     PitchRounded,
 }
@@ -94,7 +94,7 @@ pub fn in_words(change: Change, notes: usize) -> String {
             false,
             "started before the loop, so only the part inside it plays",
         ),
-        Change::VelocityRounded => (false, "velocity rounded"),
+        Change::VelocityRaised => (false, "velocity below 1, so it's 1. It goes from 1 to 127"),
         Change::VelocityLowered => (false, "velocity above 127, so it's 127"),
         Change::PitchRounded => (false, "pitch rounded"),
     };
@@ -139,16 +139,17 @@ pub(crate) fn read(gave: Value, ask: &Ask) -> Result<Gave, String> {
         (To::Setting, gave) => all.value = Some(moves(gave, "What loop gave")?),
         (To::Song, Value::Object(parts)) => {
             for (name, part) in parts {
-                if name == "set" {
+                let lower = name.to_lowercase();
+                let track = ask
+                    .tracks
+                    .iter()
+                    .find(|(track, _)| track.to_lowercase() == lower);
+                // A song can have a track called "set". Its notes are a list, and settings never are.
+                if name == "set" && !(part.is_array() && track.is_some()) {
                     all.set = settings(part)?;
                     continue;
                 }
-                let lower = name.to_lowercase();
-                let Some((track, _)) = ask
-                    .tracks
-                    .iter()
-                    .find(|(track, _)| track.to_lowercase() == lower)
-                else {
+                let Some((track, _)) = track else {
                     let tracks: Vec<_> =
                         ask.tracks.iter().map(|(track, _)| track.as_str()).collect();
                     return Err(match tracks[..] {
@@ -222,7 +223,7 @@ fn put_right(note: Note, beats: f64) -> (Option<Note>, Vec<Change>) {
         note.at + note.length,
     );
     let left_out = |why| (None, vec![why]);
-    if velocity <= 0.0 {
+    if note.velocity <= 0.0 {
         return left_out(Change::NoVelocity);
     } else if note.length <= 0.0 {
         return left_out(Change::NoLength);
@@ -238,10 +239,7 @@ fn put_right(note: Note, beats: f64) -> (Option<Note>, Vec<Change>) {
     let early = note.at < 0.0;
     changed(early, Change::CutAtTheStart);
     changed(velocity > 127.0, Change::VelocityLowered);
-    changed(
-        velocity <= 127.0 && velocity != note.velocity,
-        Change::VelocityRounded,
-    );
+    changed(note.velocity < 1.0, Change::VelocityRaised);
     changed(pitch != note.pitch, Change::PitchRounded);
     let (at, length) = if early {
         (0.0, end)
@@ -254,7 +252,7 @@ fn put_right(note: Note, beats: f64) -> (Option<Note>, Vec<Change>) {
             at,
             pitch: pitch + 0.0,
             length,
-            velocity: velocity.min(127.0),
+            velocity: velocity.clamp(1.0, 127.0),
         }),
         changes,
     )

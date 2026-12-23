@@ -211,13 +211,22 @@ fn odd_notes_are_put_right_and_counted() {
         (vec![note(3.99, 127.0, 9.0, 1.0)], vec![])
     );
 
+    // Ordinary rounding of velocity can't be heard, so it isn't counted. Somebody who thinks it goes to 1 is told.
     assert_eq!(
         one(0.0, 60.0, 1.0, 90.4),
-        (
-            vec![note(0.0, 60.0, 1.0, 90.0)],
-            vec![(Change::VelocityRounded, 1)]
-        )
+        (vec![note(0.0, 60.0, 1.0, 90.0)], vec![])
     );
+    assert_eq!(
+        one(0.0, 60.0, 1.0, 127.4),
+        (vec![note(0.0, 60.0, 1.0, 127.0)], vec![])
+    );
+    for velocity in [0.01, 0.4, 0.99] {
+        let raised = (
+            vec![note(0.0, 60.0, 1.0, 1.0)],
+            vec![(Change::VelocityRaised, 1)],
+        );
+        assert_eq!(one(0.0, 60.0, 1.0, velocity), raised, "{velocity}");
+    }
     assert_eq!(
         one(0.0, 60.0, 1.0, 140.5),
         (
@@ -225,7 +234,7 @@ fn odd_notes_are_put_right_and_counted() {
             vec![(Change::VelocityLowered, 1)]
         )
     );
-    for velocity in [0.0, 0.4, -3.0] {
+    for velocity in [0.0, -0.4, -3.0] {
         assert_eq!(
             one(0.0, 60.0, 1.0, velocity),
             left_out(Change::NoVelocity),
@@ -280,7 +289,7 @@ fn odd_notes_are_put_right_and_counted() {
 fn what_was_put_right_is_said_in_words() {
     let gave = run(
         &runner(),
-        clip("return [0, 0, 200, 90].map(velocity => ({...notes[0], velocity}))"),
+        clip("return [0, 0, 200, 0.7, 90].map(velocity => ({...notes[0], velocity}))"),
     )
     .expect("it runs");
     let said: Vec<_> = gave
@@ -292,10 +301,11 @@ fn what_was_put_right_is_said_in_words() {
         said,
         [
             "2 notes left out: velocity 0 or below",
-            "1 note changed: velocity above 127, so it's 127"
+            "1 note changed: velocity below 1, so it's 1. It goes from 1 to 127",
+            "1 note changed: velocity above 127, so it's 127",
         ]
     );
-    assert_eq!(gave.notes.map(|notes| notes.len()), Some(2));
+    assert_eq!(gave.notes.map(|notes| notes.len()), Some(3));
 }
 
 #[test]
@@ -432,4 +442,49 @@ fn an_ordinary_player_gives_the_same_notes_from_the_same_seed() {
     assert!(first.iter().all(Result::is_ok), "{first:?}");
     assert_eq!(loops(runner(), 5), first);
     assert_ne!(loops(runner(), 6), first);
+}
+
+#[test]
+fn a_track_can_be_called_set() {
+    let runner = runner();
+    let named = |inside: &str| {
+        let mut ask = song(inside);
+        ask.tracks[2].0 = "set".into();
+        run(&runner, ask).expect("it runs")
+    };
+    let tracks = |gave: &Gave| {
+        gave.tracks
+            .iter()
+            .map(|(name, _)| name.clone())
+            .collect::<Vec<_>>()
+    };
+    let gave = named("return tracks");
+    assert_eq!(
+        (tracks(&gave), gave.set.len()),
+        (vec!["Drums".into(), "Sub Bass".into(), "set".into()], 0)
+    );
+    // An object there is still settings.
+    let gave = named("return {drums: [], set: {'a/b.c': 1}}");
+    assert_eq!((tracks(&gave), gave.set.len()), (vec!["Drums".into()], 1));
+}
+
+/// What it costs to hand over a big song isn't the player's doing.
+#[test]
+fn a_big_song_never_stops_a_small_player() {
+    let runner = runner();
+    let mut ask = song("return {drums: tracks.drums.slice(0, 3)}");
+    ask.tracks[0].1 = (0..20_000)
+        .map(|i| note(i as f64 / 5000.0, 42.0, 0.1, 90.0))
+        .collect();
+    for _ in 0..2 {
+        assert_eq!(
+            run(&runner, ask.clone()).expect("it runs").tracks[0]
+                .1
+                .len(),
+            3
+        );
+    }
+    // It still has all the memory it would have had: about 11 of its 16 MB.
+    ask.code = "function loop() { const a = []; while (a.length < 700) a.push(new Array(1000).fill(1)); return {} }".into();
+    assert_eq!(run(&runner, ask), Ok(Gave::default()));
 }

@@ -24,11 +24,13 @@ pub use given::{Ask, To};
 pub use helper::help;
 pub use runner::{Answer, Helper, Runner, Stopped};
 
-/// The processor time a loop may use before the JavaScript engine is told to stop.
+/// The processor time a loop may use before the JavaScript engine is told to stop. It begins with the player's own code:
+/// taking in what it's given costs more in a bigger song, and isn't its doing.
 const TIME_MS: i64 = 50;
-/// The processor time after which the helper ends itself.
+/// The processor time after which the helper ends itself. Getting ready for the player has this much of its own, and so
+/// has clearing up after it.
 const ENDS_ITSELF_MS: i64 = 100;
-/// The memory a player may use, counting what it's given.
+/// The memory a player may use, on top of what it's given.
 const MEMORY: usize = 16 << 20;
 /// How deep calls may go, in bytes.
 const STACK: usize = 256 << 10;
@@ -37,8 +39,10 @@ const MOST_GIVEN: usize = 1 << 20;
 
 /// What the helper says when it has started.
 const READY: &str = "ready";
-/// What the helper ends with when it has ended itself.
-const ENDED_ITSELF: i32 = 75;
+/// What the helper ends with when it has ended itself in the player's own code.
+const PLAYER_TOO_LONG: i32 = 75;
+/// And when it was getting ready or clearing up, which isn't the player's fault.
+const HELPER_TOO_LONG: i32 = 76;
 
 fn too_long() -> String {
     format!("It used {TIME_MS} ms without finishing, so it was stopped.")

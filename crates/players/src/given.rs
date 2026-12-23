@@ -1,4 +1,4 @@
-//! What a player is given. To give it one more thing, add it to [`Ask`], [`Ask::line`] and [`MAKE_GIVEN`].
+//! What a player is given. To give it one more thing, add it to [`Ask`], [`Ask::lines`] and [`MAKE_GIVEN`].
 
 use serde_json::{Value, json};
 
@@ -31,8 +31,9 @@ pub enum To {
 }
 
 impl Ask {
-    /// This as one line of text, for the helper.
-    pub(crate) fn line(&self) -> String {
+    /// This as two lines of text, for the helper: about the player, and what it's given. The second can be big, so only
+    /// the JavaScript engine reads it.
+    pub(crate) fn lines(&self) -> String {
         let notes = |notes: &[Note]| -> Value {
             let note = |x: &Note| json!({ "at": x.at, "pitch": x.pitch, "length": x.length, "velocity": x.velocity });
             notes.iter().map(note).collect()
@@ -47,7 +48,10 @@ impl Ask {
         if let To::Clip(written) = &self.to {
             given["notes"] = notes(written);
         }
-        json!({ "code": self.code, "seed": self.seed, "given": given }).to_string()
+        format!(
+            "{}\n{given}",
+            json!({ "code": self.code, "seed": self.seed, "n": self.n })
+        )
     }
 }
 
