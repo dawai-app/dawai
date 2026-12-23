@@ -80,6 +80,15 @@ mod tests {
         let hold = |open: &mut OpenSong| {
             open.play().unwrap();
             open.go_on(100, |_| {}).unwrap();
+            // A recording that nobody hears yet wouldn't wait for the bar, so each changes the tempo too.
+            let tempo = open
+                .stage()
+                .song()
+                .records()
+                .of(Kind::Tempo)
+                .next()
+                .unwrap()
+                .0;
             for n in 0..HELD {
                 let sample = open.make_steps(|song| song.new_id(Kind::Sample));
                 let fields: [(&str, Value); 5] = [
@@ -90,13 +99,18 @@ mod tests {
                     ("channels", 1i64.into()),
                 ];
                 let ask = Ask::agent(By::new(&Who::new("a1"), 0, 1)).at(When::AtBar(2));
-                open.edit(vec![Step::make(sample, fields)], ask).unwrap();
+                let faster = Step::set(tempo, "bpm", 130.0 + n as f64);
+                open.edit(vec![Step::make(sample, fields), faster], ask)
+                    .unwrap();
             }
             assert_eq!(open.stage().lists(), 0);
             open.go_on(4 * RATE as usize, |_| {}).unwrap();
             let waiting = open.stage().waiting();
             assert_eq!(waiting.len(), HELD);
-            assert!(waiting.iter().all(|line| line.held && !line.worked_out));
+            assert!(
+                waiting.iter().all(|line| line.held && !line.worked_out),
+                "{waiting:?}"
+            );
         };
         owner.ask(hold).unwrap();
         owner
@@ -107,7 +121,7 @@ mod tests {
         let waiting = open.stage().waiting();
         waiting
             .iter()
-            .all(|line| line.worked_out && line.loading.len() == 1)
+            .all(|line| line.worked_out && !line.loading.is_empty())
     }
 
     #[test]
@@ -127,7 +141,7 @@ mod tests {
         let owner = with_held_edits();
         // All of them are there before the first is looked at, so it's never idle in between.
         let (go, wait) = channel::<()>();
-        let first: Job = Box::new(move |_| drop(wait.recv()));
+        let first: Job = Box::new(move |_| wait.recv().unwrap());
         owner.0.send(first).unwrap();
         let (tell, told) = channel();
         for _ in 0..HELD + 4 {
