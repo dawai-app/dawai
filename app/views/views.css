@@ -85,6 +85,12 @@
 .head .track-name::before { content: ""; display: inline-block; width: 5px; height: 5px; margin: 0 9px 2px 2px; border: solid var(--dim); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
 .song-track.open .track-name::before { transform: rotate(45deg); }
 .head .launches { display: flex; gap: 3px; }
+/* "Clip" would cover the handle on a level this short, so it goes above it, at the end of the name's place. */
+.head { anchor-scope: --name; }
+.head .track-name { anchor-name: --name; }
+.head:has(.clipped) .track-name { padding-right: 40px; }
+.head .level { position: static; }
+.head .level .clipped { position-anchor: --name; top: anchor(top); right: anchor(right); }
 .mix { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) 86px; gap: 8px; }
 .two { display: flex; gap: 3px; min-width: 0; }
 .two .button { flex: 1 1 auto; min-width: 0; padding: 0 2px; font-stretch: var(--width-narrow); }
