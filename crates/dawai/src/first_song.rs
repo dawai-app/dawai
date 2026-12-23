@@ -68,7 +68,7 @@ pub fn first_song(song: &mut Song) -> Result<(), String> {
         (
             drums(&mut to, &knobs)?,
             hats_and_claps(),
-            &[(5, 33), (41, 61)],
+            &[(3, 33), (41, 61)],
         ),
         (bass(&mut to, &knobs, kick)?, answer(), &[(1, 33), (37, 59)]),
         (chord(&mut to, &knobs, kick)?, off_the_beat(), &[(9, 65)]),
@@ -202,14 +202,17 @@ fn kick(to: &mut Making) -> Result<Id, String> {
     let track = to.track("Kick", 1, &[("level", (-1.0).into())])?;
     let the_box = [drum(36), vec![("until", "The end".into())]].concat();
     let the_box = to.node(track, "notes", "Kick", &the_box)?;
-    let tone = [
-        ("tune", 47.0.into()),
-        ("punch", 38.0.into()),
-        ("tail", 370.0.into()),
-        ("level", (-4.0).into()),
-    ];
-    let tone = to.node(the_box, "kick", "Kick", &tone)?;
-    to.sound(tone, the_box, "out")?;
+    // The second is three times as high and much softer, so it can also be heard on small speakers.
+    for (name, tune, level) in [("Kick", 47.0, -4.0), ("Bite", 141.0, -21.6)] {
+        let tone = [
+            ("tune", tune.into()),
+            ("punch", 38.0.into()),
+            ("tail", 370.0.into()),
+            ("level", level.into()),
+        ];
+        let tone = to.node(the_box, "kick", name, &tone)?;
+        to.sound(tone, the_box, "out")?;
+    }
     to.to_mute(the_box, track)?;
     Ok(track)
 }
@@ -230,14 +233,13 @@ fn drums(to: &mut Making, knobs: &Knobs) -> Result<Id, String> {
     ] {
         let set = [drum(note), shape(decay, 20.0)].concat();
         let the_box = to.node(track, "notes", name, &set)?;
-        // The closed hat cuts off the open one.
+        // Only to give the note a name.
         let row = [
             ("in", the_box.into()),
             ("list", "rows".into()),
             ("order", 1.0.into()),
             ("set.name", name.into()),
             ("set.note", note.into()),
-            ("set.choke", 1i64.into()),
         ];
         to.make(Kind::Entry, &row)?;
         let hiss = to.node(the_box, "noise", "Hiss", &[("level", level.into())])?;
