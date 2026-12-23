@@ -178,17 +178,17 @@ fn what_is_not_a_number_is_exact_and_only_holds() {
     assert_eq!(steps, [1, 2, 3, 4, 5, 6, 7, 8, 8]);
     assert!(points.iter().all(|p| !p.line));
 
-    let pitch = setting(Hold::Whole { low: 0, high: 127 }, Scale::Steps);
+    let pitch = setting(Hold::Whole { low: 0, high: 127 }, Scale::Never);
     let points = check(&pitch, &[timed(0, 60i64, true), timed(9, 72i64, true)], 0.5);
     assert_eq!(points, [timed(0, 60i64, false), timed(9, 72i64, false)]);
 
-    let switch = setting(Hold::Switch, Scale::Steps);
+    let switch = setting(Hold::Switch, Scale::Never);
     let flips = [true, true, false, false, true].iter().zip(0..);
     let flips: Vec<_> = flips.map(|(on, i)| timed(i, *on, true)).collect();
     let points = check(&switch, &flips, 0.5);
     let at: Vec<_> = points.iter().map(|p| p.at.0).collect();
     assert_eq!(at, [0, 2, 4]);
-    let choice = setting(Hold::Choice(&["Low", "High"]), Scale::Steps);
+    let choice = setting(Hold::Choice(&["Low", "High"]), Scale::Never);
     let picks = [timed(0, "Low", true), timed(5, "High", true), timed(9, "High", false)];
     assert!(check(&choice, &picks, 0.5).iter().all(|p| !p.line));
 }
@@ -222,7 +222,7 @@ fn random_curves_are_never_further_off_than_asked() {
         number(-60.0, 12.0, Scale::Evenly),
         number(0.0625, 64.0, Scale::ByTimes),
         setting(Hold::Whole { low: -5, high: 40 }, Scale::Evenly),
-        setting(Hold::Switch, Scale::Steps),
+        setting(Hold::Switch, Scale::Never),
     ];
     let (mut given, mut kept) = (0, 0);
     for round in 0..3_000 {
@@ -261,7 +261,7 @@ fn partway_follows_the_scale() {
     assert_eq!(half(&percent(), 1.0.into(), 100.0.into()), 50.5.into());
     let times = number(1.0, 100.0, Scale::ByTimes);
     assert_eq!(half(&times, 1.0.into(), 100.0.into()), 10.0.into());
-    let steps = setting(Hold::Whole { low: 0, high: 127 }, Scale::Steps);
+    let steps = setting(Hold::Whole { low: 0, high: 127 }, Scale::Never);
     assert_eq!(half(&steps, 60i64.into(), 72i64.into()), 60i64.into());
     assert_eq!(steps.between(&60i64.into(), &72i64.into(), 1.0), 72i64.into());
 }

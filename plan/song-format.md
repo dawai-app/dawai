@@ -103,7 +103,7 @@ A change is a list of small facts: this field was X and is now Y, this record wa
 
 **A jump in a curve** is a `hold` point one tick before the new value, because two points can't share a time.
 
-**A few points from many values,** for recording a knob and for Keep, is made here too. The list of nodes says each setting's scale: evenly, by times, or in steps, with nothing between two values.
+**A few points from many values,** for recording a knob and for Keep, is made here too. The list of nodes says each setting's scale: evenly, by times, or never, for what can only be set.
 
 - The points are never further from the values than whoever asks allows, at any tick. That's a share of the setting's range along its scale, so they need no units. It's measured on values rounded to six digits, as they're stored.
 - The first and the last value are always points, exactly as they were.

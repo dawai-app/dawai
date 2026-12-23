@@ -22,7 +22,7 @@ fn nodes() -> Arc<Nodes> {
     let reel = Setting {
         id: "reel",
         holds: Hold::Recording,
-        scale: Scale::Steps,
+        scale: Scale::Never,
         start: None,
         ..level.clone()
     };

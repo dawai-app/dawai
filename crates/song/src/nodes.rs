@@ -110,7 +110,7 @@ pub enum Scale {
     /// Halfway from 1 to 100 is 10. The range has to start above 0.
     ByTimes,
     /// There's nothing between two values: it can only be set. A choice, a switch or a pitch.
-    Steps,
+    Never,
 }
 
 /// How a number is put in words. It's handed over, because the song doesn't know the units.

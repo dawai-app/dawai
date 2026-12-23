@@ -80,7 +80,7 @@ fn setting(s: &'static describe::Setting) -> Setting {
         scale: match s.unit.moves() {
             Moves::BySemitones | Moves::ByTimes => Scale::ByTimes,
             Moves::Evenly => Scale::Evenly,
-            Moves::Never => Scale::Steps,
+            Moves::Never => Scale::Never,
         },
         start,
         fast: s.fast,

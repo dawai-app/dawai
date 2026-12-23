@@ -203,7 +203,7 @@ impl Setting {
         if part >= 1.0 {
             return to.clone();
         }
-        if part <= 0.0 || self.scale == Scale::Steps {
+        if part <= 0.0 || self.scale == Scale::Never {
             return from.clone();
         }
         let along = |a, b| {
