@@ -5,7 +5,8 @@
 //! - `heard` rebuilds from it which notes sounded.
 //! - `keep` works out a keep, changing nothing, and gives the answer the window asks for.
 //! - `steps` turns that into one edit.
-//! - `real` compares that second way with the real engine, on songs that don't change while they play.
+//! - `real` compares that second way with the real engine: the kept songs, songs that stay as they are, and songs that
+//!   are edited, launched and kept from while they play.
 //! - `tests` has a second way to work out what sounded: tick by tick, from what's sounding, never from the log.
 
 mod heard;

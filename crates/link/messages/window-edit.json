@@ -1,0 +1,10 @@
+{
+  "is": "edit",
+  "ask": 1,
+  "steps": [
+    {"make": {"id": "?clip", "kind": "clip", "in": "t10", "name": "Reply", "loop": 8, "from": 0, "at": 96, "for": 16}},
+    {"make": {"id": "?note", "kind": "note", "in": "?clip", "at": 0, "pitch": 46, "len": 1, "vel": 100}},
+    {"set": "x33", "field": "pitch", "now": 45},
+    {"remove": "x34"}
+  ]
+}

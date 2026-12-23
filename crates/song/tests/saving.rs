@@ -1,0 +1,790 @@
+//! Whatever is saved opens again as exactly the same song, wherever saving was stopped.
+//!
+//! `SAVING_SESSIONS=300 SAVING_EVERY=1` for more songs, and a crash at every byte. `SAVING_SEED=12` to start from one that
+//! failed.
+use common::disk::{Left, Pretend, Says};
+use common::{all_nodes, by, make, nodes_with_a_final_mix, set};
+use song::random::{Dice, allowed};
+use song::saving::testing::Steps;
+use song::*;
+use std::ops::Range;
+use std::sync::atomic::{AtomicU64, Ordering};
+
+mod common;
+#[path = "saving/real.rs"]
+mod real;
+
+fn asked(name: &str, usual: u64) -> u64 {
+    let given = std::env::var(name).ok();
+    given.map_or(usual, |n| n.parse().expect("a number"))
+}
+
+const PEOPLE: [&str; 3] = ["person", "agent 1", "agent 2"];
+
+/// Everything someone could notice about a song and its history.
+fn is_same(ours: &Song, theirs: &Song) {
+    for (id, record) in ours.records().iter() {
+        assert_eq!(Some(record), theirs.records().get(id), "{id}");
+    }
+    assert_eq!(ours.records().len(), theirs.records().len());
+    assert!(theirs.records().lookups_are_right());
+    assert!(ours.since(0).eq(theirs.since(0)), "the history is another");
+    let both = [ours, theirs];
+    for change in ours.since(0) {
+        let undone = both.map(|song| song.undone_by(change.number));
+        assert_eq!(undone[0], undone[1], "{}", change.number);
+    }
+    for who in PEOPLE.map(Who::new) {
+        for group in ["fills", "intro"] {
+            assert_eq!(ours.group(&who, group), theirs.group(&who, group));
+        }
+    }
+    let number = |change: Option<&Change>| change.map(|c| c.number);
+    for (id, record) in ours.records().iter() {
+        let made = both.map(|song| number(song.made_by(id)));
+        assert_eq!(made[0], made[1], "{id}");
+        for (field, _) in record.fields() {
+            let last = both.map(|song| number(song.last_changed(id, &field.to_string())));
+            assert_eq!(last[0], last[1], "{id}.{field}");
+        }
+    }
+}
+
+/// Undoing any one change does the same to both, or is refused for the same reason.
+fn undoes_the_same(ours: &Song, theirs: &Song) {
+    for change in ours.since(0) {
+        let [ours, theirs] = [ours, theirs].map(|song| {
+            let mut song = song.clone();
+            let undone = song.undo(change.number, by("person")).map(drop);
+            (undone, song)
+        });
+        assert_eq!(ours.0, theirs.0);
+        assert!(ours.1.records() == theirs.1.records());
+    }
+}
+
+/// Someone at work on a song that's being saved.
+struct Work {
+    dice: Dice,
+    song: Song,
+    /// The song after each change, by its number, and before the first.
+    states: Vec<(u64, Song)>,
+}
+
+impl Work {
+    fn new(seed: u64) -> Work {
+        let song = Song::new(match seed.is_multiple_of(2) {
+            true => nodes_with_a_final_mix(),
+            false => all_nodes(),
+        });
+        Work {
+            dice: Dice::new(seed.wrapping_mul(0xd1342543de82ef95)),
+            states: vec![(0, song.clone())],
+            song,
+        }
+    }
+
+    /// One edit, undo or cue.
+    fn work(&mut self) {
+        let by = by(self.dice.pick(PEOPLE).unwrap());
+        let newest = self.newest() as i64;
+        let done = match self.dice.whole(1, 8) {
+            1 | 2 if newest > 0 => {
+                let number = self.dice.whole(1, newest) as u64;
+                match self.dice.one_in(3) {
+                    true => self.song.cancel(number, by).ok(),
+                    false => self.song.undo(number, by).ok(),
+                }
+            }
+            3 => {
+                self.song.new_number();
+                None
+            }
+            _ => self.edit(by),
+        };
+        if let Some(number) = done {
+            self.states.push((number, self.song.clone()));
+        }
+    }
+
+    fn edit(&mut self, by: By) -> Option<u64> {
+        let mut steps = allowed(&mut self.song, &mut self.dice);
+        if self.dice.one_in(3) {
+            steps.splice(0..0, a_detour(&self.song, &mut self.dice));
+        }
+        let player = self.song.records().of(Kind::Player).next();
+        let player = player.map(|(id, _)| id);
+        let by = By {
+            player,
+            title: self.dice.one_in(3).then(|| "\"mine\"\n→ \\ é".into()),
+            date: -5,
+            bar: self.dice.whole(-3, 90),
+            ..by
+        };
+        let group = [None, Some("fills"), Some("intro")];
+        let done = match self.dice.pick(group).unwrap() {
+            Some(group) => self.song.edit_group(group, steps, by),
+            None => self.song.edit(steps, by),
+        };
+        done.unwrap()
+    }
+
+    /// The song just after this change.
+    fn after(&self, number: u64) -> &Song {
+        let found = self.states.iter().find(|(n, _)| *n == number);
+        &found.expect("a change there was").1
+    }
+
+    fn newest(&self) -> u64 {
+        self.states.last().unwrap().0
+    }
+
+    /// Saves in the ways the program does. What fails is tried again a few times.
+    fn save(&mut self, steps: &mut Steps<Pretend>) {
+        let (more, whole) = (self.dice.one_in(6), self.dice.one_in(4));
+        let handed = self.newest();
+        for tries in 0.. {
+            let mut result = Ok(());
+            for step in 0..3 {
+                steps.disk().says = Says {
+                    saved: 0,
+                    handed,
+                    given: steps.aside(),
+                };
+                steps.disk().says.saved = steps.saved();
+                result = result.and_then(|()| match step {
+                    0 => steps.add(&self.song),
+                    1 if whole => steps.write_song(),
+                    2 if more => steps.set_aside(),
+                    _ => Ok(()),
+                });
+            }
+            match result {
+                Ok(()) => break,
+                Err(e) => assert!(tries < 8, "{e}"),
+            }
+        }
+    }
+}
+
+/// Sets a field to something it can't be, on the way back to what it was. The change has both.
+fn a_detour(song: &Song, dice: &mut Dice) -> Vec<Step> {
+    let odd: [Value; 9] = [
+        "t3".into(),
+        "".into(),
+        Id::MAIN.into(),
+        time::Ticks(-7).into(),
+        time::Ticks((1 << 60) + 1).into(),
+        i64::MIN.into(),
+        f64::NEG_INFINITY.into(),
+        true.into(),
+        1e-300.into(),
+    ];
+    let odd = dice.pick(odd).unwrap();
+    // A time, a number, a count, a record, a text and an order.
+    let fields = [
+        (Kind::Tempo, "at"),
+        (Kind::Tempo, "bpm"),
+        (Kind::Signature, "top"),
+        (Kind::Cable, "to"),
+        (Kind::Track, "name"),
+        (Kind::Track, "order"),
+    ];
+    let (kind, field) = dice.pick(fields).unwrap();
+    let (id, record) = song.records().of(kind).next().unwrap();
+    let back = record.get(field).unwrap().clone();
+    vec![Step::set(id, field, odd), Step::set(id, field, back)]
+}
+
+/// Opens what a crash left, and looks whether it's what it should be.
+fn opens(work: &Work, says: Says, disk: Pretend, torn: bool) {
+    let nodes = work.song.records().nodes().clone();
+    let recording = disk.recording();
+    let (mut song, mut steps, notes) = Steps::open(recording, nodes.clone()).unwrap();
+    let last = song.since(0).next_back().map_or(0, |change| change.number);
+    let fits = (says.saved..=says.handed).contains(&last);
+    assert!(fits, "it has {last}: {says:?}");
+    is_same(work.after(last), &song);
+    // Something that's written out of order leaves more than half a line, and that's told.
+    assert!(notes.is_empty() || torn, "{notes:?}");
+    // No number is given out twice.
+    let given = (song.new_number(), song.new_id(Kind::Note).number());
+    assert!(given.0 > says.given.0 && given.1 > says.given.1, "{says:?}");
+
+    // A crash while it's being opened does no harm either.
+    for moment in steps.disk().moments.take().unwrap() {
+        for way in 0..moment.ways() {
+            for left in [Left::Part(0), Left::Part(moment.unsure() / 2)] {
+                let (again, ..) = Steps::open(moment.crash(way, left), nodes.clone()).unwrap();
+                assert!(again.records() == song.records());
+                assert!(again.since(0).eq(song.since(0)));
+            }
+        }
+    }
+    // And it goes on from there.
+    let step = Step::set(Id::SONG, "name", "Afterwards");
+    song.edit(vec![step], by("person")).unwrap();
+    steps.add(&song).unwrap();
+    let (again, _, notes) = Steps::open(steps.disk().clone(), nodes).unwrap();
+    assert!(notes.is_empty(), "{notes:?}");
+    is_same(&song, &again);
+}
+
+/// The program is killed, and opens the song again. Then the power goes, at any moment: nothing it has said is saved may
+/// be lost, although it was the one before it that wrote that.
+fn killed_and_then_a_crash(work: &Work, disk: Pretend) -> usize {
+    let nodes = work.song.records().nodes().clone();
+    let (mut song, mut steps, _) = Steps::open(disk.recording(), nodes.clone()).unwrap();
+    let saved = steps.saved();
+    let before = song.clone();
+    steps.disk().says.saved = saved;
+    steps.write_song().unwrap();
+    let last = rename(&mut song, "Afterwards");
+    steps.add(&song).unwrap();
+    steps.disk().says.saved = last;
+    steps.write_song().unwrap();
+    let mut count = 0;
+    for moment in steps.disk().moments.take().unwrap() {
+        for way in 0..moment.ways() {
+            for left in [Left::Part(0), Left::Part(moment.unsure() / 2)] {
+                let (found, _, notes) =
+                    Steps::open(moment.crash(way, left), nodes.clone()).unwrap();
+                assert!(notes.is_empty(), "{notes:?}");
+                let newest = found.since(0).next_back().map_or(0, |change| change.number);
+                assert!(newest >= moment.says.saved, "{newest}: {:?}", moment.says);
+                let same = [&before, &song].map(|s| s.records() == found.records());
+                assert!(newest < saved || same[0] || same[1]);
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+/// Every place a crash could stop this disk at, or one byte in so many.
+fn crash_everywhere(work: &Work, disk: &mut Pretend, every: usize) -> usize {
+    let mut count = 0;
+    for (n, moment) in disk.moments.take().unwrap().into_iter().enumerate() {
+        if n % (every / 300 + 1) == 0 {
+            count += killed_and_then_a_crash(work, moment.killed());
+        }
+        let unsure = moment.unsure();
+        // From another byte each time, and always none, all but one, and all of them.
+        let bytes = (count % every..unsure).step_by(every);
+        let bytes = bytes.chain([0, unsure.saturating_sub(1), unsure]);
+        let mut left: Vec<_> = bytes.map(|bytes| (Left::Part(bytes), false)).collect();
+        if unsure > 0 {
+            left.extend([(Left::Empty, true), (Left::SecondHalf, true)]);
+        } else {
+            left.truncate(1);
+        }
+        for (left, torn) in left {
+            for way in 0..moment.ways() {
+                opens(work, moment.says, moment.crash(way, left), torn);
+                count += 1;
+            }
+        }
+    }
+    count
+}
+
+/// Works on a song, saves it in between, closes it and opens it again, twice.
+fn session(seed: u64, every: usize, fails: impl Fn(usize) -> Range<usize>) -> usize {
+    let mut work = Work::new(seed);
+    let nodes = work.song.records().nodes().clone();
+    // A new song only gets its folder's name once it's all there, so a crash before that leaves no song.
+    let mut steps = Steps::make(Pretend::default(), &work.song).unwrap();
+    let mut disk = steps.disk().clone();
+    let mut count = 0;
+    for _ in 0..2 {
+        let newest = work.newest();
+        disk.moments = Some(vec![]);
+        disk.says = Says {
+            saved: newest,
+            handed: newest,
+            given: (newest, 0),
+        };
+        let (song, mut steps, notes) = Steps::open(disk, nodes.clone()).unwrap();
+        assert!(notes.is_empty(), "{notes:?}");
+        is_same(&work.song, &song);
+        undoes_the_same(&work.song, &song);
+        work.song = song;
+        let from = steps.disk().steps();
+        steps.disk().fails = fails(from);
+        for _ in 0..6 {
+            for _ in 0..work.dice.whole(1, 3) {
+                work.work();
+            }
+            work.save(&mut steps);
+        }
+        steps.disk().fails = 0..0;
+        // Nothing more is given out after this, so it can say exactly how far they got.
+        let mut next = work.song.clone();
+        steps.disk().says = Says {
+            saved: steps.saved(),
+            handed: work.newest(),
+            given: (next.new_number() - 1, next.new_id(Kind::Note).number() - 1),
+        };
+        disk = steps.close(&work.song).unwrap();
+        count += crash_everywhere(&work, &mut disk, every);
+    }
+    count
+}
+
+fn sessions(every: usize, usual: Range<u64>, fails: fn(u64, usize) -> Range<usize>) {
+    let every = asked("SAVING_EVERY", every as u64) as usize;
+    let first = asked("SAVING_SEED", usual.start);
+    let end = first + asked("SAVING_SESSIONS", usual.end - usual.start);
+    let (next, crashes) = (AtomicU64::new(first), AtomicU64::new(0));
+    let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(4));
+    let work = || {
+        loop {
+            let seed = next.fetch_add(1, Ordering::Relaxed);
+            if seed >= end {
+                break;
+            }
+            let run = || session(seed, every, |step| fails(seed, step));
+            let Ok(count) = std::panic::catch_unwind(run) else {
+                next.store(end, Ordering::Relaxed); // the others can stop
+                panic!("run it again with SAVING_SEED={seed} SAVING_SESSIONS=1");
+            };
+            crashes.fetch_add(count as u64, Ordering::Relaxed);
+        }
+    };
+    std::thread::scope(|scope| {
+        for _ in 0..threads {
+            scope.spawn(work);
+        }
+    });
+    println!("{} crashes", crashes.into_inner());
+}
+
+#[test]
+fn a_crash_anywhere_leaves_the_song_whole() {
+    sessions(997, 1..3, |_, _| 0..0);
+}
+
+/// The disk says no to one step, or to a few in a row. It's tried again, and a crash is still no trouble.
+///
+/// It begins at song 4 because song 3 takes 21 s here, five times as long as these. `SAVING_SEED=3` still runs that one.
+#[test]
+fn a_disk_that_fails_loses_nothing() {
+    sessions(1_999, 4..7, |seed, step| {
+        let from = step + seed as usize * 3 % 40;
+        from..from + 1 + seed as usize % 5
+    });
+}
+
+/// A song with so many changes, closed.
+fn closed(changes: usize) -> (Work, Pretend) {
+    let mut work = Work::new(3);
+    let steps = Steps::make(Pretend::default(), &work.song).unwrap();
+    while work.states.len() <= changes {
+        work.work();
+    }
+    let disk = steps.close(&work.song).unwrap();
+    (work, disk)
+}
+
+type Opened = (Song, Steps<Pretend>, Vec<String>);
+
+fn open(disk: Pretend) -> Result<Opened, String> {
+    Steps::open(disk, all_nodes())
+}
+
+fn rename(song: &mut Song, name: &str) -> u64 {
+    let step = Step::set(Id::SONG, "name", name);
+    song.edit(vec![step], by("person")).unwrap().unwrap()
+}
+
+#[test]
+fn a_full_disk_leaves_what_was_there() {
+    let (work, disk) = closed(5);
+    let before = work.newest();
+    for room in (0..4_000).step_by(131) {
+        let (mut song, mut steps, _) = open(disk.clone()).unwrap();
+        rename(&mut song, "Bridge");
+        let used = steps.disk().used();
+        steps.disk().room = Some(used + room);
+        let done = steps.add(&song).and_then(|()| steps.write_song());
+        // Whether it fit or not, the song opens.
+        let (found, ..) = open(steps.disk().with_room()).unwrap();
+        if steps.saved() > before {
+            assert!(found.records() == song.records());
+        } else {
+            assert!(done.is_err());
+            is_same(work.after(before), &found);
+        }
+        // Once there's room, it's saved after all.
+        steps.disk().room = None;
+        let (found, ..) = open(steps.close(&song).unwrap()).unwrap();
+        is_same(&song, &found);
+    }
+}
+
+/// The whole song doesn't fit a second time, but one more edit does. The song's own file only makes opening quick.
+#[test]
+fn a_nearly_full_disk_still_takes_edits() {
+    let (_, disk) = closed(5);
+    let (mut song, mut steps, _) = open(disk).unwrap();
+    let more = steps.disk().file("song.jsonl").len() - 1;
+    let used = steps.disk().used();
+    steps.disk().room = Some(used + more);
+    for name in ["One", "Two", "Three", "Four"] {
+        let change = rename(&mut song, name);
+        steps.add(&song).unwrap();
+        assert_eq!(steps.saved(), change);
+        steps.write_song().unwrap_err();
+    }
+    let (found, _, notes) = open(steps.disk().with_room()).unwrap();
+    assert!(notes.is_empty(), "{notes:?}");
+    is_same(&song, &found);
+}
+
+#[test]
+fn a_song_without_its_first_limiter_opens_without_it() {
+    let squash = |song: &Song| {
+        let mut nodes = song.records().of(Kind::Node);
+        let squash = nodes.find(|(_, node)| node.get("is") == Some(&"squash".into()));
+        squash.map(|(id, _)| id)
+    };
+    // One that was taken out.
+    let mut song = Song::new(nodes_with_a_final_mix());
+    let mut steps = Steps::make(Pretend::default(), &song).unwrap();
+    let id = squash(&song).unwrap();
+    let out = song.edit(vec![Step::Remove(id)], by("person")).unwrap();
+    steps.add(&song).unwrap();
+    let crashed = steps.disk().clone();
+    for disk in [crashed, steps.close(&song).unwrap()] {
+        let (mut opened, ..) = Steps::open(disk, nodes_with_a_final_mix()).unwrap();
+        is_same(&song, &opened);
+        assert_eq!(squash(&opened), None);
+        // It can still be brought back.
+        opened.undo(out.unwrap(), by("person")).unwrap();
+        assert_eq!(squash(&opened), Some(id));
+    }
+    // And one that never had it, although new ones do now.
+    let song = Song::new(all_nodes());
+    let steps = Steps::make(Pretend::default(), &song).unwrap();
+    let disk = steps.close(&song).unwrap();
+    let (opened, ..) = Steps::open(disk, nodes_with_a_final_mix()).unwrap();
+    is_same(&song, &opened);
+}
+
+/// The lines of a file, each with its end.
+fn lines(disk: &mut Pretend, name: &str) -> Vec<Vec<u8>> {
+    let all = disk.file(name).split_inclusive(|byte| *byte == b'\n');
+    all.map(<[u8]>::to_vec).collect()
+}
+
+const HISTORY: &str = "history.jsonl";
+const UNREAD: &str = "history-unread-1.jsonl";
+
+/// Makes one line of the history something that can't be read.
+fn spoil(disk: &mut Pretend, line: usize) {
+    let mut all = lines(disk, HISTORY);
+    all[line][0] = b'?';
+    *disk.file(HISTORY) = all.concat();
+}
+
+#[test]
+fn a_history_that_cant_be_read_doesnt_stop_the_song() {
+    let (work, disk) = closed(8);
+    let spoils: [fn(&mut Pretend); 4] = [
+        |disk| disk.remove(HISTORY),
+        |disk| disk.file(HISTORY).clear(),
+        |disk| *disk.file(HISTORY) = b"\x00\xff rubbish\n\n{}".to_vec(),
+        // It ends too soon, so the song has changes that aren't in it.
+        |disk| *disk.file(HISTORY) = lines(disk, HISTORY)[..4].concat(),
+    ];
+    for spoil in spoils {
+        let mut disk = disk.clone();
+        spoil(&mut disk);
+        let old = disk.has(HISTORY).then(|| disk.file(HISTORY).clone());
+        let (mut song, mut steps, notes) = open(disk).unwrap();
+        assert!(song.records() == work.song.records());
+        assert_eq!(song.since(0).count(), 0);
+        assert_eq!(notes.len(), 1);
+        assert!(notes[0].contains("history can't be read"), "{notes:?}");
+        // What was there isn't thrown away.
+        assert_eq!(steps.disk().has(UNREAD), old.is_some());
+        if let Some(old) = old {
+            assert_eq!(*steps.disk().file(UNREAD), old);
+        }
+        // Undoing something old says why it can't be.
+        let refusal = song.undo(1, by("person")).unwrap_err();
+        assert!(refusal.wrong.contains("too old"), "{refusal}");
+        // From here on there's a history again, and no more to say.
+        let change = rename(&mut song, "Another");
+        let (mut song, _, notes) = open(steps.close(&song).unwrap()).unwrap();
+        assert_eq!(notes, Vec::<String>::new());
+        song.undo(change, by("person")).unwrap();
+        assert!(song.records() == work.song.records());
+    }
+}
+
+/// Everything done after a spoiled line can still be undone just as before, except what needs what's lost.
+#[test]
+fn the_newest_part_of_a_broken_history_is_kept() {
+    let (work, disk) = closed(14);
+    for spoiled in 1..=14 {
+        let mut disk = disk.clone();
+        spoil(&mut disk, spoiled);
+        let lost = work.states[spoiled].0;
+        let (song, _, notes) = open(disk).unwrap();
+        assert_eq!(notes.len(), 1, "{notes:?}");
+        assert!(song.records() == work.song.records());
+        assert!(song.since(0).eq(work.song.since(lost)), "{spoiled}");
+        for change in work.song.since(0) {
+            let n = change.number;
+            let undo = |song: &Song| {
+                let mut song = song.clone();
+                let undone = song.undo(n, by("person"));
+                undone.map(|_| song.records().clone())
+            };
+            let too_old = n <= lost || change.group.as_ref().is_some_and(|g| g.first <= lost);
+            match (undo(&work.song), undo(&song)) {
+                (_, Err(refusal)) if too_old => {
+                    assert!(refusal.wrong.contains("too old"), "{refusal}");
+                }
+                (Ok(before), Ok(now)) => assert!(before == now, "{n}"),
+                (Err(before), Err(now)) => assert_eq!(before.why, now.why),
+                (before, now) => panic!("{n}: {:?}, {:?}", before.err(), now.err()),
+            }
+        }
+    }
+}
+
+/// Changes that came after the song was last written are only in the history. A broken line before them doesn't lose them.
+#[test]
+fn what_came_after_a_broken_line_isnt_lost() {
+    let (work, disk) = closed(6);
+    let (mut song, mut steps, _) = open(disk).unwrap();
+    assert!(song.records() == work.song.records());
+    for name in ["One", "Two", "Three"] {
+        rename(&mut song, name);
+    }
+    steps.add(&song).unwrap();
+    // The first line says what the file is. Then come six changes that are in the song, and three that aren't.
+    for (spoiled, name) in [(3, "Three"), (6, "Three"), (8, "One"), (9, "Two")] {
+        let mut disk = steps.disk().clone();
+        spoil(&mut disk, spoiled);
+        let (song, mut steps, notes) = open(disk).unwrap();
+        assert_eq!(song.records().name(Id::SONG), Some(name), "{notes:?}");
+        assert_eq!(notes.len(), 1, "{notes:?}");
+        assert!(steps.disk().has(UNREAD));
+    }
+}
+
+/// Each line can be read, but one doesn't say what this song had then. So it isn't known what undoing it would do.
+#[test]
+fn a_history_that_isnt_this_songs_is_noticed() {
+    let mut song = Song::new(all_nodes());
+    let steps = Steps::make(Pretend::default(), &song).unwrap();
+    let changes = ["One", "Two", "Three"].map(|name| rename(&mut song, name));
+    let mut disk = steps.close(&song).unwrap();
+    let mut all = lines(&mut disk, HISTORY);
+    let other = String::from_utf8(all[1].clone()).unwrap();
+    all[1] = other
+        .replace("\"now\":\"One\"", "\"now\":\"Uno\"")
+        .into_bytes();
+    *disk.file(HISTORY) = all.concat();
+    let (opened, _, notes) = open(disk).unwrap();
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert!(opened.records() == song.records());
+    assert!(opened.since(0).eq(song.since(changes[0])));
+}
+
+/// A line is gone without a trace. The next would fit, but without what came before it's not what anyone had.
+#[test]
+fn nothing_is_done_after_a_gap() {
+    let mut song = Song::new(all_nodes());
+    let mut steps = Steps::make(Pretend::default(), &song).unwrap();
+    rename(&mut song, "One");
+    rename(&mut song, "Two");
+    let step = Step::set(Id::MAIN, "colour", 5i64);
+    song.edit(vec![step], by("person")).unwrap();
+    steps.add(&song).unwrap();
+    let mut disk = steps.disk().clone();
+    let mut all = lines(&mut disk, HISTORY);
+    all.remove(2);
+    *disk.file(HISTORY) = all.concat();
+    let (opened, _, notes) = open(disk).unwrap();
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert_eq!(opened.records().name(Id::SONG), Some("One"));
+    let colour = |song: &Song| song.records().value(Id::MAIN, "colour");
+    assert_eq!(colour(&opened), colour(&Song::new(all_nodes())));
+}
+
+#[test]
+fn a_song_from_a_newer_dawai_is_refused() {
+    let (_, disk) = closed(3);
+    let refused = |name: &str, from: &str, to: &str| {
+        let mut disk = disk.clone();
+        let text = String::from_utf8(disk.file(name).clone()).unwrap();
+        assert!(text.contains(from), "{text}");
+        *disk.file(name) = text.replacen(from, to, 1).into_bytes();
+        open(disk).err().expect("it's refused")
+    };
+    for name in ["song.jsonl", HISTORY] {
+        let why = refused(name, "\"version\":1", "\"version\":2");
+        assert!(why.contains("newer dawai"), "{why}");
+    }
+    for (from, to) in [
+        ("\"kind\":\"tempo\"", "\"kind\":\"swing\""),
+        ("\"bpm\":", "\"beats\":"),
+        ("\"records\":", "\"colours\":3,\"records\":"),
+        ("\"is\":\"hush\"", "\"is\":\"hum\""),
+        ("\"loop\":", "\"goes_round\":"),
+    ] {
+        let why = refused("song.jsonl", from, to);
+        assert!(why.contains("a newer one"), "{why}");
+    }
+    // Losing its last line would leave a song that's fine by itself, but not this one.
+    let mut cut = disk.clone();
+    let all = lines(&mut cut, "song.jsonl");
+    *cut.file("song.jsonl") = all[..all.len() - 1].concat();
+    let why = open(cut).err().unwrap();
+    assert!(why.contains("records, and has"), "{why}");
+}
+
+/// What a newer dawai made since the song was last written is only in the history. Opening without it would lose it.
+#[test]
+fn something_newer_in_the_history_is_refused_if_the_song_hasnt_got_it() {
+    let mut song = Song::new(all_nodes());
+    let mut steps = Steps::make(Pretend::default(), &song).unwrap();
+    let node = song.new_id(Kind::Node);
+    let made = make(node, "in=main is=wobbler name=W on=yes set.speed=5.0");
+    song.edit(vec![made], by("person")).unwrap();
+    song.edit(vec![Step::Remove(node)], by("person")).unwrap();
+    rename(&mut song, "One");
+    steps.add(&song).unwrap();
+    let not_yet = steps.disk().clone();
+    let written = steps.close(&song).unwrap();
+    for (from, to) in [
+        ("\"wobbler\"", "\"warbler\""),
+        ("\"speed\"", "\"spin\""),
+        ("\"kind\":\"node\"", "\"kind\":\"nook\""),
+        ("\"did\":", "\"why\":3,\"did\":"),
+    ] {
+        let newer = |disk: &Pretend| {
+            let mut disk = disk.clone();
+            let text = String::from_utf8(disk.file(HISTORY).clone()).unwrap();
+            assert!(text.contains(from), "{text}");
+            *disk.file(HISTORY) = text.replace(from, to).into_bytes();
+            open(disk)
+        };
+        let why = newer(&not_yet).err().expect("it's refused");
+        assert!(why.contains("a newer one"), "{why}");
+        // Once the song itself has what came of it, that's only a part of the history that can't be read.
+        let opened = newer(&written).ok();
+        if to != "\"why\":3,\"did\":" {
+            let (opened, _, notes) = opened.unwrap();
+            assert_eq!(notes.len(), 1, "{notes:?}");
+            assert!(opened.records() == song.records());
+        }
+    }
+}
+
+/// Some programs write a number without its point.
+#[test]
+fn a_whole_number_is_taken_where_only_a_number_fits() {
+    let mut song = Song::new(all_nodes());
+    let steps = Steps::make(Pretend::default(), &song).unwrap();
+    let [node, hand] = [(); 2].map(|()| song.new_id(Kind::Node));
+    let cable = song.new_id(Kind::Cable);
+    let (curve, point) = (song.new_id(Kind::Curve), song.new_id(Kind::Point));
+    let made = vec![
+        make(
+            node,
+            "in=main is=wobbler name=W on=yes set.speed=800.0 set.count=4",
+        ),
+        make(hand, "in=main is=hand name=H on=yes"),
+        make(
+            cable,
+            &format!("from={hand} to={node} into=speed amount=7.0"),
+        ),
+        make(curve, &format!("node={node} setting=depth")),
+        make(point, &format!("in={curve} at=0q value=50.0 then=hold")),
+    ];
+    song.edit(made, by("person")).unwrap();
+    let mut disk = steps.close(&song).unwrap();
+    let text = String::from_utf8(disk.file("song.jsonl").clone()).unwrap();
+    for number in [
+        "\"speed\":800",
+        "\"amount\":7",
+        "\"value\":50",
+        "\"bpm\":120",
+    ] {
+        let whole = text.replace(&format!("{number}.0"), number);
+        assert_ne!(whole, text, "{number}");
+        *disk.file("song.jsonl") = whole.into_bytes();
+        let (opened, _, notes) = open(disk.clone()).unwrap();
+        assert_eq!(notes, Vec::<String>::new());
+        is_same(&song, &opened);
+    }
+}
+
+/// The largest id in the song and its history.
+fn largest_id(song: &Song) -> u64 {
+    let ids = song.records().iter().map(|(id, _)| id);
+    let facts = song.since(0).flat_map(|c| &c.facts);
+    let ids = ids.chain(facts.map(Fact::id)).map(Id::number);
+    ids.max().unwrap()
+}
+
+#[test]
+fn lost_numbers_go_on_far_from_the_largest() {
+    let (work, mut disk) = closed(6);
+    let largest = largest_id(&work.song);
+    disk.remove("numbers.json");
+    let (mut song, ..) = open(disk).unwrap();
+    assert_eq!(song.new_number(), work.newest() + 1_000_001);
+    assert_eq!(song.new_id(Kind::Note).number(), largest + 1_000_001);
+}
+
+/// An older one was put back, such as from a backup. What the song and its history have used isn't given out again.
+#[test]
+fn numbers_that_are_behind_go_on_from_the_largest() {
+    let (work, mut disk) = closed(6);
+    let largest = largest_id(&work.song);
+    let old = "{\"dawai\":\"numbers\",\"version\":1,\"changes\":1,\"ids\":1}\n";
+    *disk.file("numbers.json") = old.into();
+    let (mut song, _, notes) = open(disk).unwrap();
+    assert_eq!(notes, Vec::<String>::new());
+    assert_eq!(song.new_number(), work.newest() + 1);
+    assert_eq!(song.new_id(Kind::Note).number(), largest + 1);
+}
+
+/// Nothing says any more that there was something with this id. It still can't be made again: someone may remember it.
+#[test]
+fn an_id_from_a_lost_history_isnt_used_again() {
+    let mut song = Song::new(all_nodes());
+    let steps = Steps::make(Pretend::default(), &song).unwrap();
+    let hand = song.new_id(Kind::Node);
+    let made = || vec![make(hand, "in=main is=hand name=H on=yes")];
+    song.edit(made(), by("person")).unwrap();
+    song.edit(vec![Step::Remove(hand)], by("person")).unwrap();
+    let mut disk = steps.close(&song).unwrap();
+    disk.remove(HISTORY);
+    let (mut opened, ..) = open(disk).unwrap();
+    let refusal = opened.edit(made(), by("person")).unwrap_err();
+    assert!(refusal.wrong.contains("used before"), "{refusal}");
+}
+
+/// Once it's closed, the numbers go on where they were.
+#[test]
+fn numbers_only_jump_after_a_crash() {
+    let mut song = Song::new(all_nodes());
+    let mut steps = Steps::make(Pretend::default(), &song).unwrap();
+    let last = song.new_id(Kind::Note).number();
+    song.edit(vec![set("song", "name", "One")], by("person"))
+        .unwrap();
+    steps.add(&song).unwrap();
+    let crashed = steps.disk().clone();
+    let (mut opened, ..) = open(steps.close(&song).unwrap()).unwrap();
+    assert_eq!(opened.new_id(Kind::Note).number(), last + 1);
+    assert_eq!(opened.new_number(), 2);
+    let (mut opened, ..) = open(crashed).unwrap();
+    assert!(opened.new_id(Kind::Note).number() > last + 50_000);
+}

@@ -6,7 +6,7 @@ mod common;
 
 use std::fs;
 use std::io::pipe;
-use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
+use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream, UdpSocket};
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::PathBuf;
 use std::process::Stdio;
@@ -18,10 +18,19 @@ fn answers(port: u16) -> bool {
     TcpStream::connect((Ipv4Addr::LOCALHOST, port)).is_ok()
 }
 
-/// Tries another address of this same computer, which a port opened for everyone would answer on. A Mac doesn't have this
-/// address unless it's set up, so there it always says no.
+/// Tries another address of this same computer, which a port opened for everyone would answer on.
 fn others_can_reach(port: u16) -> bool {
-    let other = SocketAddr::from(([127, 0, 0, 2], port));
+    let other = if cfg!(target_os = "macos") {
+        // A Mac has only one address of its own, so this is the one others would use. Asking which it is sends nothing.
+        let ask = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, 0)).expect("a port");
+        if ask.connect((Ipv4Addr::new(192, 0, 2, 1), 9)).is_err() {
+            return false; // it isn't on any network
+        }
+        ask.local_addr().expect("its address").ip()
+    } else {
+        Ipv4Addr::new(127, 0, 0, 2).into()
+    };
+    let other = SocketAddr::new(other, port);
     TcpStream::connect_timeout(&other, Duration::from_secs(1)).is_ok()
 }
 
@@ -105,18 +114,39 @@ fn only_this_computer_can_reach_it() {
 }
 
 #[test]
-fn a_port_thats_taken_is_refused_and_the_folder_is_free_again() {
+fn without_the_windows_port_it_doesnt_start_and_the_folder_is_free_again() {
     let place = Place::new();
     for whose in [Ipv4Addr::LOCALHOST, Ipv4Addr::UNSPECIFIED] {
         let held = TcpListener::bind((whose, 0)).expect("a port");
         let taken = held.local_addr().expect("its number").port();
-        for ports in [(taken, 0), (0, taken)] {
-            let why = refused(&place, &both(&place.at("data"), ports));
-            let says = format!("port {taken} is taken by another program");
-            assert!(why.contains(&says), "{why}");
-        }
+        let why = refused(&place, &both(&place.at("data"), (0, taken)));
+        let says = format!("port {taken} is taken by another program");
+        assert!(why.contains(&says), "{why}");
     }
     Dawai::start(&place, "data", (0, 0)).stops("TERM");
+}
+
+/// The music matters more than agents do.
+#[test]
+fn without_the_agents_port_it_starts_and_says_why_they_cant_connect() {
+    let place = Place::new();
+    for whose in [Ipv4Addr::LOCALHOST, Ipv4Addr::UNSPECIFIED] {
+        let held = TcpListener::bind((whose, 0)).expect("a port");
+        let taken = held.local_addr().expect("its number").port();
+        let mut dawai = Dawai::start(&place, "data", (taken, 0));
+        let says = format!(
+            "port {taken} is taken by another program. Quit that program, then quit dawai and open it again."
+        );
+        // For whoever started it, and for a window that's opened later.
+        let running = fs::read_to_string(place.at("data/running.json")).expect("it's there");
+        for said in [&dawai.said, &running] {
+            let said: serde_json::Value = serde_json::from_str(said).expect("JSON");
+            assert!(said["agents_port"].is_null());
+            assert_eq!(said["no_agents"], says.as_str());
+        }
+        assert!(answers(dawai.window));
+        dawai.stops("TERM");
+    }
 }
 
 #[test]
@@ -224,7 +254,7 @@ fn a_second_one_on_the_same_folder_is_refused_and_told_where_the_first_is() {
         let file = place.at("data/running.json");
         assert!(why.contains(&*file.to_string_lossy()), "{why}");
         // Being refused didn't spoil it for whoever looks there next.
-        assert_eq!(fs::read_to_string(file).expect("it's there"), first.said);
+        assert!(first.said_in(&fs::read_to_string(file).expect("it's there")));
     }
     first.stops("TERM");
 }
@@ -238,7 +268,7 @@ fn what_it_said_is_in_the_folder_while_it_runs_and_only_this_user_can_read_it() 
     fs::set_permissions(&file, fs::Permissions::from_mode(0o644)).expect("it's ours");
 
     let mut dawai = Dawai::start(&place, "data", (0, 0));
-    assert_eq!(fs::read_to_string(&file).expect("it's there"), dawai.said);
+    assert!(dawai.said_in(&fs::read_to_string(&file).expect("it's there")));
     let mode = fs::metadata(&file)
         .expect("it's there")
         .permissions()
@@ -290,7 +320,7 @@ fn after_a_crash_the_folder_is_free() {
     Dawai::start(&place, "data", (0, 0)).dies();
     let mut second = Dawai::start(&place, "data", (0, 0));
     let said = fs::read_to_string(place.at("data/running.json")).expect("it's there");
-    assert_eq!(said, second.said);
+    assert!(second.said_in(&said), "{said}");
     second.stops("TERM");
 }
 

@@ -3,7 +3,7 @@ use song::{Id, Kind, Records, Value};
 #[cfg(test)]
 mod tests;
 
-use time::{Line, SignatureChange, TempoChange, Ticks, TimeMap};
+use time::{Line, SignatureChange, TempoChange, Ticks, TimeError, TimeMap};
 
 /// One exact place while playing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -294,7 +294,12 @@ impl Clock {
 }
 
 /// The tempos and signatures of a song. A song always has one of each at its start.
-pub(crate) fn time_map(records: &Records) -> TimeMap {
+pub fn time_map(records: &Records) -> TimeMap {
+    try_time_map(records).expect("a valid song has a valid tempo and signature")
+}
+
+/// The same for records that no rule has looked at yet, such as an edit that's half done.
+pub fn try_time_map(records: &Records) -> Result<TimeMap, TimeError> {
     let at = |id: Id| records.value(id, "at").and_then(|v| v.time());
     let whole = |id: Id, field| {
         let value = records.value(id, field).and_then(|v| v.whole());
@@ -315,5 +320,5 @@ pub(crate) fn time_map(records: &Records) -> TimeMap {
         })
     });
     let (signatures, tempos): (Vec<_>, Vec<_>) = (signatures.collect(), tempos.collect());
-    TimeMap::new(&signatures, &tempos).expect("a valid song has a valid tempo and signature")
+    TimeMap::new(&signatures, &tempos)
 }

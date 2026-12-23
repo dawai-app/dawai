@@ -1,0 +1,578 @@
+//! What things are called in every tool: `bass`, `bass/filter`, `bass@17`, `bass/filter.cutoff` or `n12`. From a name
+//! to the thing, and back to a name that finds it again.
+use crate::Refusal;
+use crate::about::{
+    counted, few, in_order, info, listed, shown_name, slices, time_in, timeline, track_of,
+};
+use crate::places::{Bars, plain};
+use song::{Id, Kind, Part, Record, Records};
+use std::collections::HashMap;
+use time::Ticks;
+
+#[cfg(test)]
+mod tests;
+
+/// These go by the bar they start at, such as `section@33`.
+const BY_BAR: [Kind; 3] = [Kind::Section, Kind::Tempo, Kind::Signature];
+
+/// Whether a clip in the grid can be launched, and so heard. Until it can (`cue`), a name it shares with clips on the
+/// timeline doesn't mean that one, and whatever is said about it says that nobody hears it.
+const CLIPS_LAUNCH: bool = false;
+
+/// These mean something of their own in one tool or another, so an agent can't call anything by them.
+const DAWAIS_WORDS: [&str; 14] = [
+    "song",
+    "main",
+    "in",
+    "out",
+    "set",
+    "macros",
+    "samples",
+    "players",
+    "waiting",
+    "log",
+    "section",
+    "tempo",
+    "signature",
+    "none",
+];
+
+/// The words `at` takes besides names. Something in the song that's called one of these goes by its id.
+const WORDS: [&str; 5] = ["macros", "samples", "players", "waiting", "log"];
+
+/// Something in the song, and which part of it if the name said.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Thing {
+    pub id: Id,
+    pub part: Option<Of>,
+}
+
+/// One part of a thing.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Of {
+    /// A field of its own, such as `name`.
+    Field(&'static str),
+    /// A setting of a node.
+    Setting(&'static str),
+    /// A setting that's a list, such as a box's rows.
+    List(&'static str),
+    /// `top` and `bottom` together.
+    Signature,
+}
+
+/// The clip in the grid that this is, or belongs to, while those can't be heard. `record` is what there is of each.
+pub fn unheard_clip<'a>(record: impl Fn(Id) -> Option<&'a Record>, id: Id) -> Option<Id> {
+    let mut at = id;
+    while at.kind() != Kind::Clip {
+        at = record(at)?.owner()?;
+    }
+    let in_grid = record(at)?.get("row").is_some();
+    Some(at).filter(|_| in_grid && !CLIPS_LAUNCH)
+}
+
+/// Every name in a song, to look things up in. Made once for a call.
+pub struct Names<'a> {
+    pub records: &'a Records,
+    /// The timeline's.
+    pub bars: Bars,
+    /// By the track something is on, or nothing if it goes by its name alone, and the name in small letters.
+    all: HashMap<(Option<Id>, String), Vec<Id>>,
+}
+
+/// From a name to the thing.
+impl<'a> Names<'a> {
+    pub fn new(records: &'a Records) -> Names<'a> {
+        let mut all: HashMap<_, Vec<Id>> = HashMap::new();
+        let alone = [Kind::Track, Kind::Row, Kind::Sample, Kind::Player];
+        for kind in alone.into_iter().chain([Kind::Node, Kind::Clip]) {
+            for (id, _) in records.of(kind) {
+                let on = track_of(records, id).filter(|_| !alone.contains(&kind));
+                let name = plain(records.name(id).unwrap_or_default());
+                all.entry((on, name)).or_default().push(id);
+            }
+        }
+        Names {
+            records,
+            bars: Bars::of_song(records),
+            all,
+        }
+    }
+
+    fn called(&self, on: Option<Id>, name: &str) -> &[Id] {
+        let found = self.all.get(&(on, plain(name)));
+        found.map_or(&[], |ids| ids)
+    }
+
+    /// What a name means. If it could be two things it's refused, and both are listed.
+    pub fn find(&self, text: &str) -> Result<Thing, Refusal> {
+        let text = text.trim();
+        // The part comes after the last dot that a letter follows. Any other is in a place, such as `bass@17|3.5`.
+        let mut dots = text.match_indices('.').map(|(n, _)| n).rev();
+        let part = dots.find(|n| text[n + 1..].starts_with(char::is_alphabetic));
+        match part {
+            None => Ok(Thing {
+                id: self.whole(text)?,
+                part: None,
+            }),
+            Some(dot) => self.part(self.whole(&text[..dot])?, text[dot + 1..].trim()),
+        }
+    }
+
+    /// Something whole, with no part of it named.
+    fn whole(&self, text: &str) -> Result<Id, Refusal> {
+        if let Some((of, place)) = text.split_once('@') {
+            return self.at_place(of.trim(), place.trim());
+        }
+        match text.split_once('/') {
+            Some((holder, name)) => self.inside(self.holder(holder)?, name.trim()),
+            None => self.alone(text),
+        }
+    }
+
+    /// An id, or something that goes by its name alone.
+    fn alone(&self, name: &str) -> Result<Id, Refusal> {
+        self.alone_or_before(name, false)
+    }
+
+    /// What comes before a `/` or an `@`. Only a track does anything there, so only another track makes `main` unclear.
+    fn holder(&self, name: &str) -> Result<Id, Refusal> {
+        self.alone_or_before(name, true)
+    }
+
+    fn alone_or_before(&self, name: &str, is_before: bool) -> Result<Id, Refusal> {
+        let name = name.trim();
+        let id = plain(name).parse::<Id>().ok();
+        // dawai's own words and ids come before any name that a person gave.
+        if let Some(id) = id.filter(|id| self.records.get(*id).is_some()) {
+            return match id {
+                Id::MAIN => self.the_final_mix(name, is_before),
+                _ => Ok(id),
+            };
+        }
+        match self.called(None, name) {
+            [one] => Ok(*one),
+            [] => {
+                let tracks = self.records.of(Kind::Track);
+                let on = tracks.flat_map(|(track, _)| self.called(Some(track), name));
+                let on: Vec<String> = on.map(|id| self.name(*id)).collect();
+                let fix = match &on[..] {
+                    [] => self.the_tracks(),
+                    some => format!("On a track there's {}", few(some)),
+                };
+                let wrong = match id {
+                    Some(id) => format!("There's no {id} in the song"),
+                    None => format!("There's nothing called \"{name}\""),
+                };
+                Err(Refusal::new(wrong, fix))
+            }
+            several => Err(self.several(name, several)),
+        }
+    }
+
+    /// `main` is the one id that's a word too, and people call things that. Then it's refused, like any name that fits
+    /// two things. But the final mix has to have one way to be named: if its own name doesn't do, this does.
+    fn the_final_mix(&self, name: &str, is_before: bool) -> Result<Id, Refusal> {
+        let Some(own) = self.name_of(Id::MAIN) else {
+            return Ok(Id::MAIN);
+        };
+        let main = plain(name);
+        let is_too = |id: &Id| {
+            let kind = id.kind();
+            let counts = kind == Kind::Track || !is_before && kind != Kind::Song;
+            counts && *id != Id::MAIN && self.records.name(*id).is_some_and(|n| plain(n) == main)
+        };
+        let others: Vec<Id> = self
+            .records
+            .iter()
+            .map(|(id, _)| id)
+            .filter(is_too)
+            .collect();
+        if others.is_empty() {
+            return Ok(Id::MAIN);
+        }
+        let all: Vec<String> = others.iter().map(|id| self.described(*id)).collect();
+        let fix = format!(
+            "Use the id of one: {}; for the final mix, write {own}",
+            listed(&all)
+        );
+        Err(Refusal::new(could_be(name, others.len() + 1), fix))
+    }
+
+    /// Where anyone who asked for something that isn't there can go on from.
+    fn the_tracks(&self) -> String {
+        let tracks = in_order(self.records, Kind::Track).into_iter();
+        let tracks: Vec<String> = tracks.map(|id| self.name(id)).collect();
+        match tracks.len() {
+            1 => format!("The only track is {}", few(&tracks)),
+            _ => format!("The tracks are {}", few(&tracks)),
+        }
+    }
+
+    fn several(&self, name: &str, ids: &[Id]) -> Refusal {
+        let all: Vec<String> = ids.iter().map(|id| self.described(*id)).collect();
+        let fix = format!("Use the id of one: {}", listed(&all));
+        Refusal::new(could_be(name, ids.len()), fix)
+    }
+
+    /// `the clip Answer (c31) at 17|1`: enough to tell it from another with the same name.
+    fn described(&self, id: Id) -> String {
+        let kind = match info(self.records, id) {
+            Some(info) => info.id,
+            None => id.kind().info().name,
+        };
+        let place = match id.kind() {
+            Kind::Clip => {
+                let place = self.clip_place(id);
+                match unheard_clip(|id| self.records.get(id), id) {
+                    Some(_) => format!(" {place}, not heard until clips can be launched"),
+                    None => format!(" {place}"),
+                }
+            }
+            Kind::Node => match self.records.get(id).and_then(Record::owner) {
+                Some(of) if of.kind() == Kind::Node => {
+                    format!(" in {}", shown_name(self.records, of))
+                }
+                _ => String::new(),
+            },
+            _ => String::new(),
+        };
+        format!("the {kind} {} ({id}){place}", shown_name(self.records, id))
+    }
+
+    /// `at 17|1`, or `in Row 1`.
+    pub fn clip_place(&self, clip: Id) -> String {
+        if let Some(at) = time_in(self.records, clip, "at") {
+            return format!("at {}", self.bars.place(at));
+        }
+        let row = self
+            .records
+            .get(clip)
+            .and_then(|clip| clip.get("row")?.id());
+        row.map_or(String::new(), |row| {
+            format!("in {}", shown_name(self.records, row))
+        })
+    }
+
+    /// `bass/filter`, `bass/Answer` or `break/3`.
+    fn inside(&self, holder: Id, name: &str) -> Result<Id, Refusal> {
+        let of = shown_name(self.records, holder);
+        if holder.kind() == Kind::Sample {
+            return self.slice(holder, &of, name);
+        }
+        if holder.kind() != Kind::Track {
+            let wrong = format!("{of} isn't a track, so nothing is named inside it");
+            return Err(Refusal::new(wrong, "Use the name of a track before the /"));
+        }
+        // `bass/voice/saw` is the same as `bass/saw`: a node is on its track, wherever it is in the patch.
+        let name = name.rsplit('/').next().unwrap_or(name).trim();
+        let id = plain(name).parse::<Id>().ok();
+        // Inside something, `main` can only be a name.
+        let id = id.filter(|id| *id != Id::MAIN);
+        if let Some(id) = id.filter(|id| track_of(self.records, *id) == Some(holder)) {
+            return Ok(id);
+        }
+        match self.called(Some(holder), name) {
+            [] => {
+                let on = |kind| {
+                    let all = self.records.of(kind).map(|(id, _)| id);
+                    all.filter(|id| track_of(self.records, *id) == Some(holder))
+                };
+                let all = on(Kind::Node).chain(on(Kind::Clip));
+                let all: Vec<String> = all.map(|id| self.name(id)).collect();
+                let wrong = format!("There's no \"{name}\" on {of}");
+                Err(Refusal::new(wrong, format!("It has {}", listed(&all))))
+            }
+            several => {
+                let one = self.the_one(several);
+                one.ok_or_else(|| self.several(&format!("{of}/{name}"), several))
+            }
+        }
+    }
+
+    /// Of several with one name.
+    fn the_one(&self, ids: &[Id]) -> Option<Id> {
+        self.the_one_if(ids, CLIPS_LAUNCH)
+    }
+
+    /// Among clips it's the one in the grid, if they can be launched.
+    fn the_one_if(&self, ids: &[Id], clips_launch: bool) -> Option<Id> {
+        if let [one] = ids {
+            return Some(*one);
+        }
+        let in_grid = |id: &&Id| {
+            let clip = self.records.get(**id);
+            clip.is_some_and(|clip| clip.get("row").is_some())
+        };
+        let mut grid = ids.iter().filter(in_grid);
+        let one = grid.next().filter(|_| grid.next().is_none());
+        let clips = ids.iter().all(|id| id.kind() == Kind::Clip);
+        one.copied().filter(|_| clips && clips_launch)
+    }
+
+    /// `break/3`: the third slice.
+    fn slice(&self, sample: Id, of: &str, number: &str) -> Result<Id, Refusal> {
+        let slices = slices(self.records, sample);
+        let place = number.parse::<usize>().ok().and_then(|n| n.checked_sub(1));
+        let slice = place.and_then(|n| slices.get(n));
+        slice.copied().ok_or_else(|| {
+            let fix = match slices.len() {
+                0 => "It isn't cut into slices, so use its name alone".into(),
+                n => format!("It has {}: {of}/1 to {of}/{n}", counted(n, "slice")),
+            };
+            Refusal::new(format!("There's no slice \"{number}\" of {of}"), fix)
+        })
+    }
+
+    /// `bass@17`, `bass@17|3` or `section@33`.
+    fn at_place(&self, of: &str, place: &str) -> Result<Id, Refusal> {
+        let at = self.bars.read_place(place)?;
+        let kind = BY_BAR.into_iter().find(|k| k.info().name == plain(of));
+        let (name, all) = match kind {
+            Some(kind) => {
+                let mut all: Vec<Id> = self.records.of(kind).map(|(id, _)| id).collect();
+                all.sort_by_key(|id| time_in(self.records, *id, "at"));
+                (format!("the {kind}s"), all)
+            }
+            None => {
+                let track = self.holder(of)?;
+                let name = shown_name(self.records, track);
+                if track.kind() != Kind::Track {
+                    let wrong = format!("{name} isn't a track, so it has no clips");
+                    return Err(Refusal::new(wrong, "Use the name of a track before the @"));
+                }
+                (name, timeline(self.records, track))
+            }
+        };
+        let start = |id: &Id| time_in(self.records, *id, "at");
+        let starts = |id: &&Id| match (start(id), place.contains('|')) {
+            (Some(start), false) => self.bars.bar(start) == self.bars.bar(at),
+            (start, _) => start == Some(at),
+        };
+        let mut here: Vec<Id> = all.iter().filter(starts).copied().collect();
+        if here.is_empty() && kind.is_none() {
+            // Or else the clip that's playing there.
+            let end = |id: &Id| Some(start(id)?.0 + time_in(self.records, *id, "for")?.0);
+            let plays = |id: &&Id| start(id) <= Some(at) && end(id) > Some(at.0);
+            here = all.iter().filter(plays).copied().collect();
+        }
+        match here[..] {
+            [one] => Ok(one),
+            [] => {
+                let all: Vec<String> = all.iter().map(|id| self.name(*id)).collect();
+                let wrong = match kind {
+                    Some(kind) => format!("No {kind} starts at {place}"),
+                    None => format!("{name} has no clip on the timeline at {place}"),
+                };
+                Err(Refusal::new(wrong, format!("There's {}", listed(&all))))
+            }
+            ref several => Err(self.several(&format!("{of}@{place}"), several)),
+        }
+    }
+
+    /// What can come after something's dot, for a refusal. What a node is never changes, so it's not worth offering.
+    pub fn all_of(&self, id: Id) -> Vec<&'static str> {
+        let names = self.parts(id).into_iter().map(|(name, _)| name);
+        names.filter(|name| *name != "is").collect()
+    }
+
+    /// Whether an agent can call something this: a name that would be unclear is refused, though a person can give it.
+    /// `is` is the thing if it's there already, and `on` the track it's on.
+    pub fn can_call(&self, is: Option<Id>, on: Option<Id>, name: &str) -> Result<(), Refusal> {
+        let said = plain(name);
+        if said.is_empty() {
+            return Err(Refusal::new("A name can't be empty", "Use a word or two"));
+        }
+        if name.contains(['/', '.', '@', '|']) || name.contains(char::is_control) {
+            let wrong = "A name can't have / . @ or | in it";
+            return Err(Refusal::new(wrong, "Use letters, numbers and spaces"));
+        }
+        if said.parse::<Id>().is_ok() && !DAWAIS_WORDS.contains(&said.as_str()) {
+            let wrong = format!("\"{name}\" looks like an id");
+            return Err(Refusal::new(wrong, "Use another name"));
+        }
+        if DAWAIS_WORDS.contains(&said.as_str()) {
+            let wrong = format!("\"{name}\" means something else in dawai");
+            return Err(Refusal::new(wrong, "Use another name"));
+        }
+        let taken = self.called(on, name).iter().find(|id| Some(**id) != is);
+        let Some(taken) = taken.copied() else {
+            return Ok(());
+        };
+        let kind = match info(self.records, taken) {
+            // The only nodes that go by their name alone.
+            Some(_) if on.is_none() => "macro",
+            Some(_) => "node",
+            None => taken.kind().info().name,
+        };
+        let known = format!(
+            "a {kind} called {} ({taken})",
+            shown_name(self.records, taken)
+        );
+        let wrong = match on {
+            Some(track) => format!("{} already has {known}", shown_name(self.records, track)),
+            None => format!("There's already {known}"),
+        };
+        Err(Refusal::new(wrong, "Use another name"))
+    }
+
+    /// `Clip`, or the next that's free on a track: `Clip 2`.
+    pub fn free(&self, on: Id, name: &str) -> String {
+        let is_free = |name: &String| self.called(Some(on), name).is_empty();
+        let more = (2..).map(|n| format!("{name} {n}"));
+        let mut all = std::iter::once(name.to_string()).chain(more);
+        all.find(is_free).expect("the numbers never run out")
+    }
+
+    /// The part of something that comes after the dot.
+    fn part(&self, id: Id, name: &str) -> Result<Thing, Refusal> {
+        let wanted = plain(name).replace([' ', '-'], "_");
+        let parts = self.parts(id);
+        let found = parts.iter().find(|(name, _)| *name == wanted);
+        found.map(|(_, thing)| *thing).ok_or_else(|| {
+            let wrong = format!("{} has no \"{name}\"", self.name(id));
+            Refusal::new(wrong, format!("It has {}", self.all_of(id).join(", ")))
+        })
+    }
+
+    /// Everything that can come after something's dot. If two have the same name, it's the first.
+    fn parts(&self, id: Id) -> Vec<(&'static str, Thing)> {
+        let mut all = vec![];
+        let mut add = |name, id, part| {
+            let part = Some(part);
+            all.push((name, Thing { id, part }));
+        };
+        // A track's level and mute are on nodes of its own.
+        let own = [Part::Level, Part::Mute].map(|part| self.records.own_node(id, part));
+        let nodes = own.into_iter().flatten().chain([id]);
+        for node in nodes {
+            let Some(info) = info(self.records, node) else {
+                continue;
+            };
+            for setting in &info.settings {
+                add(setting.id, node, Of::Setting(setting.id));
+            }
+            for list in &info.lists {
+                add(list.id, node, Of::List(list.id));
+            }
+        }
+        match id.kind() {
+            // Records of their own. What the song has is the ones at its start.
+            Kind::Song => {
+                for (kind, part) in [
+                    (Kind::Tempo, Of::Field("bpm")),
+                    (Kind::Signature, Of::Signature),
+                ] {
+                    let all = self.records.of(kind).map(|(id, _)| id);
+                    let first = all.min_by_key(|id| time_in(self.records, *id, "at"));
+                    add(kind.info().name, first.unwrap_or(id), part);
+                }
+            }
+            Kind::Clip | Kind::Signature => add("signature", id, Of::Signature),
+            Kind::Sample => add("slices", id, Of::List("slices")),
+            _ => {}
+        }
+        for field in id.kind().info().fields {
+            // What it belongs to isn't one, and a signature is written whole.
+            if !["in", "set", "own", "top", "bottom"].contains(&field.name) {
+                add(field.name, id, Of::Field(field.name));
+            }
+        }
+        all
+    }
+}
+
+/// From a thing to its name.
+impl Names<'_> {
+    /// The shortest name that finds just this, such as `Bass/Filter`, or its id if there's none.
+    pub fn name(&self, id: Id) -> String {
+        self.name_of(id).unwrap_or_else(|| id.to_string())
+    }
+
+    fn name_of(&self, id: Id) -> Option<String> {
+        let track = track_of(self.records, id).filter(|track| *track != id);
+        // Only if it finds this and nothing else.
+        let own = self.records.name(id).filter(|name| can_be_said(name));
+        let own = own.filter(|name| self.the_one(self.called(track, name)) == Some(id));
+        let at = || time_in(self.records, id, "at");
+        match id.kind() {
+            Kind::Song => Some("song".into()),
+            Kind::Track | Kind::Row | Kind::Sample | Kind::Player => own.map(str::to_string),
+            Kind::Node | Kind::Clip => match (track, own) {
+                (None, own) => own.map(str::to_string),
+                (Some(track), Some(own)) => Some(format!("{}/{own}", self.name(track))),
+                (Some(track), None) => self.name_at(id, &self.name(track), at()?),
+            },
+            kind if BY_BAR.contains(&kind) => self.name_at(id, kind.info().name, at()?),
+            _ => None,
+        }
+    }
+
+    /// `Bass@17`, or `Bass@17|3` if that's what it takes.
+    fn name_at(&self, id: Id, of: &str, at: Ticks) -> Option<String> {
+        let place = self.bars.place(at);
+        let bar = place.split('|').next()?;
+        let mut names = [bar, place.as_str()]
+            .into_iter()
+            .map(|at| format!("{of}@{at}"));
+        names.find(|name| self.whole(name) == Ok(id))
+    }
+
+    /// `Bass/Filter (n12)`, or only the id if that's its name.
+    pub fn with_id(&self, id: Id) -> String {
+        match self.name_of(id) {
+            Some(name) => format!("{name} ({id})"),
+            None => format!("{} ({id})", shown_name(self.records, id)),
+        }
+    }
+
+    /// What to call one part of something: `Bass/Filter.cutoff`, `Bass/Answer.for` or `song.tempo`.
+    pub fn part_of(&self, id: Id, part: Of) -> String {
+        let at_start = time_in(self.records, id, "at") == Some(Ticks(0));
+        match (id.kind(), part) {
+            (Kind::Tempo, Of::Field("bpm")) if at_start => "song.tempo".into(),
+            (Kind::Signature, Of::Signature) if at_start => "song.signature".into(),
+            (_, Of::Setting(name)) => self.setting(id, name),
+            (_, Of::Field(name) | Of::List(name)) => format!("{}.{name}", self.name(id)),
+            (_, Of::Signature) => format!("{}.signature", self.name(id)),
+        }
+    }
+
+    /// What to call a setting: `Bass/Filter.cutoff`, `Bass.level`, or `Energy` for a macro's knob.
+    pub fn setting(&self, node: Id, setting: &str) -> String {
+        let own = self
+            .records
+            .get(node)
+            .is_some_and(|n| n.get("own").is_some());
+        match track_of(self.records, node) {
+            Some(track) if own => format!("{}.{setting}", self.name(track)),
+            _ if self.knob(node) == Some(setting) => self.name(node),
+            _ => format!("{}.{setting}", self.name(node)),
+        }
+    }
+
+    /// The setting that a macro's name alone stands for.
+    pub fn knob(&self, node: Id) -> Option<&'static str> {
+        let in_song = self.records.get(node)?.owner() == Some(Id::SONG);
+        match &info(self.records, node)?.settings[..] {
+            [one] if in_song => Some(one.id),
+            _ => None,
+        }
+    }
+}
+
+fn could_be(name: &str, things: usize) -> String {
+    let count = match things {
+        2 => "two".into(),
+        n => n.to_string(),
+    };
+    format!("\"{name}\" could be {count} things")
+}
+
+/// Whether a name can be written before a `/`, a `.` or an `@` and mean what has it.
+fn can_be_said(name: &str) -> bool {
+    let marks = name.contains(['/', '.', '@', '|']) || name.contains(char::is_control);
+    let name = plain(name);
+    let word = BY_BAR.iter().any(|kind| kind.info().name == name);
+    let word = word || WORDS.contains(&name.as_str());
+    !marks && !word && !name.is_empty() && name.parse::<Id>().is_err()
+}

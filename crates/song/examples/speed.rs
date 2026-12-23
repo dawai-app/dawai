@@ -176,12 +176,13 @@ fn main() {
         // As bad as it gets: everything comes after the first node, so it's all looked at.
         let nodes = song.records().of(Kind::Node);
         let line = nodes.filter(|(_, record)| record.get("is") == Some(&"made-up".into()));
-        let line: Vec<Id> = line.map(|(id, _)| id).take(2).collect();
-        let (first, second) = (line[0], line[1]);
+        let line: Vec<Id> = line.map(|(id, _)| id).take(3).collect();
+        // The first two are joined already.
+        let (first, third) = (line[0], line[2]);
         time("add a cable, and undo it", |_| {
             let fields = [
                 ("from", Value::Id(first)),
-                ("to", second.into()),
+                ("to", third.into()),
                 ("into", "sound".into()),
             ];
             let cable = song.new_id(Kind::Cable);
@@ -203,6 +204,19 @@ fn main() {
         println!(
             "  {:34} {:8.2} µs",
             "change 1,000 notes in one edit", rounds[50]
+        );
+        // Ten thousand small edits that belong together, as a long drag makes.
+        for n in 0..10_000 {
+            let step = Step::set(note, "len", Ticks(100 + n % 7919));
+            song.edit_group("drag", vec![step], by()).unwrap();
+        }
+        let last = song.since(0).next_back().unwrap().number;
+        let start = Instant::now();
+        song.undo(last, by()).unwrap();
+        println!(
+            "  {:34} {:8.0} µs",
+            "undo a group of 10,000",
+            start.elapsed().as_secs_f64() * 1e6
         );
         time("ask who last changed a field", |_| {
             black_box(song.last_changed(black_box(note), "at"));

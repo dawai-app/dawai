@@ -39,6 +39,19 @@ pub struct Jam {
     clock: Clock,
     pub judge: Judge,
     made_up: u64,
+    /// Everything that landed, for the real engine to play afterwards.
+    pub tape: Vec<Moment>,
+    /// The tracks that the landing that's being looked at makes begin afresh.
+    afresh: Vec<Id>,
+}
+
+/// What there is to play from one sample on.
+#[derive(Clone)]
+pub struct Moment {
+    pub at: Place,
+    pub sound: Records,
+    pub plays: BTreeMap<Id, Plays>,
+    pub afresh: Vec<Id>,
 }
 
 impl Jam {
@@ -58,6 +71,8 @@ impl Jam {
                 ..Judge::default()
             },
             made_up: 0,
+            tape: vec![],
+            afresh: vec![],
         }
     }
 
@@ -86,6 +101,21 @@ impl Jam {
                 self.plays_now(landed.at, track, now);
             }
         }
+        let moment = Moment {
+            at: landed.at,
+            sound: self.stage.sound().clone(),
+            plays: self.plays.clone(),
+            afresh: std::mem::take(&mut self.afresh),
+        };
+        // What lands together is one moment.
+        match self.tape.last_mut() {
+            Some(last) if last.at.sample == moment.at.sample => {
+                let afresh = std::mem::take(&mut last.afresh);
+                *last = moment;
+                last.afresh.extend(afresh);
+            }
+            _ => self.tape.push(moment),
+        }
     }
 
     fn plays_now(&mut self, at: Place, track: Id, now: Plays) {
@@ -94,6 +124,7 @@ impl Jam {
             return;
         }
         self.plays.insert(track, now);
+        self.afresh.push(track);
         self.note(at, What::Plays { track, was, now });
         let grid = match now {
             Plays::Clip(clip, began) => Some((clip, Ticks(began))),

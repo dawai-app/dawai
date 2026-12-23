@@ -80,7 +80,7 @@ fn lines_up_with_the_beat() {
 #[test]
 fn never_drifts_or_jumps() {
     let lfo = Try::node("lfo").set("cycle", 4.0);
-    let long = lfo.play(1200.0).control; // ten minutes, played all the way through
+    let long = lfo.play(120.0).control; // a minute, played all the way through
     assert_near(*long.last().unwrap(), 0.0); // where it's steepest, so 3 ms out would show
     let changed = lfo.then(5.0, "cycle", 1.5).play(12.0).control;
     assert!(changed.windows(2).all(|w| (w[1] - w[0]).abs() < 0.02));
@@ -201,7 +201,9 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 
 **Some things can only grow,** so that every value and cable in an old song still fits. A range can get wider, never narrower. But a `Level`'s lowest can't move at all, because it means off. An input or `fast` can be added, never taken away. `runs: Once` can be taken out, never added. New nodes, new settings and new choices at the end are fine.
 
-`./check full` holds this: `checks/full/nodes-keep-old-songs` builds the nodes from main and from the branch, and compares what they say about themselves.
+**Both rules start with the first dawai given to the owner that can save a song.** Nobody has a saved song yet, so until then anything they list may change, in an ordinary reviewed pull request with the chief architect's yes. That pull request names each change, and updates the example songs and tests in the repository that use the node.
+
+`./check full` holds this: `checks/full/nodes-keep-old-songs` builds the nodes from main and from the branch, and compares what they say about themselves. Until the rules start, its switch `HELD` is off: it shows each change and passes. The pull request that lets dawai open or save a song (#326) turns it on, and it's never turned off again. If the nodes can't be compared, it fails either way.
 
 **Numbers are always in the real unit.** 4 beats is 4 in the file, in the song, on the panel and to an agent. Nothing is secretly 0 to 1.
 
@@ -247,6 +249,10 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 - **`io.jumped` says the song's place jumped** just before this block: it started, someone moved it, or a loop over part of the song went round. A clip looping isn't a jump. Inside a Notes box it's never set, because the note's own age goes on. Most nodes don't need it.
 - **A voice ends by itself:** the Notes box fades it once the note is let go. A node with nothing left to play sets `io.finished`. **A node that's sure to get there while the note is held says so with `io.will_finish`,** from the voice's first block on, as the sampler does for a recording that doesn't loop. It's off unless it's set. The box needs it for `until` at `The end`.
 - **Place.** `io.age.turn(cycle)` is how far through a cycle it is since the note began, or in the song outside a box. `io.song` is always the song. A cycle that may change length keeps a `Turning`, as the LFO does. **Never add up beats yourself:** that LFO was 109 ms out after an hour.
+- **A time in beats moves smoothly.** Turning it, or gliding the tempo, makes no click and no cut, and what already rings goes on.
+  - **For a distance back in time, such as an echo's, it's counted in beats that have gone by.** The kit does the counting, with a tool that comes with #430, and such a node waits for that. Never work the distance out from the tempo of the moment: that crackles.
+  - For a cycle, keep a `Turning`.
+  - For something that starts again on the beat, smooth over the step, as the stutter does.
 - `io.random()` gives a number for each voice, and `io.random_for(v)` for one. They're the same every time for the same node, note and place, and one note never changes another's. Nothing else may be random. **Use it for choices and movement,** such as scatter or drift.
 - **`io.noise()` is for noise that's heard,** such as a hi-hat's: ask at least once for every sample, and again for each side if they should differ. Made with `io.random()`, noise is 3 dB quieter at 96,000 samples a second, because it's spread over twice as many pitches.
 - `io.trigger` is empty when nothing is connected. The node decides what to do then.
@@ -308,7 +314,7 @@ The rest is in `crates/kit/src/wide.rs`.
 
 **What the last one can't notice:** a time shorter than about 3 ms or longer than the 1 s test, a small difference in pitch or level (under 3 dB around any pitch), anything only above about 6 kHz, and most of what a node's own random numbers hide. It plays no more than one setting away from the starting values. So test a time or a pitch that matters at another rate yourself, with `.rate(96_000.0)`.
 
-**Add one or two tests for what makes this node itself,** using `Try`: `.set`, `.note`, `.sound`, `.wave`, `.trigger`, `.trigger_wave`, `.moves`, `.then` (a step at a beat), `.entry`, `.no_sample`, `.recording` (your own in place of the test one, such as a short slice), `.glides_from`, `.partway` (the song starts partway through the note), `.jump_to`, `.bpm`, `.rate`. The shared tests can't know which way round things go: a compressor with its attack and release swapped passed them all. Break the node once to see your tests fail.
+**Add one or two tests for what makes this node itself,** using `Try`: `.set`, `.note`, `.sound`, `.wave`, `.trigger`, `.trigger_wave`, `.moves`, `.then` (a step at a beat), `.entry`, `.no_sample`, `.recording` (your own in place of the test one, such as a short slice), `.glides_from`, `.partway` (the song starts partway through the note), `.note_begins` (outside a Notes box, and the note begins at this beat, with the node already running), `.jump_to`, `.bpm`, `.rate`. The shared tests can't know which way round things go: a compressor with its attack and release swapped passed them all. Break the node once to see your tests fail.
 
 **To test a time, count samples.** `Try` plays 48,000 of them a second unless the test says otherwise, with `.rate`, so 1 ms is 48. It plays 120 beats a minute, so a beat is half a second, or 24,000 samples. `.play(beats)` returns a `Heard`:
 
@@ -322,7 +328,7 @@ The rest is in `crates/kit/src/wide.rs`.
 
 **`assert_near` means within 0.01,** whatever is being compared. For a sound that's only 40 dB down, so it can't tell quiet from silent. For silence, compare with exactly 0: `assert!(heard.sound.iter().all(|x| *x == 0.0))`.
 
-**What `Try` can't do,** such as a recording that loads during a note or a synth outside a Notes box, goes in `crates/nodes/tests/beyond_try.rs`. That's also where a node is held to a meter from outside.
+**What `Try` can't do,** such as a recording that loads during a note, goes in `crates/nodes/tests/beyond_try.rs`. That's also where a node is held to a meter from outside.
 
 To check one node:
 

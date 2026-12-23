@@ -21,7 +21,7 @@ pub const SETTLED: Odd = Odd {
 };
 
 /// A random edit to notes, clips, tempo or signature.
-fn edit(song: &mut Song, dice: &mut Dice, bar: i64) -> Vec<Step> {
+pub fn edit(song: &mut Song, dice: &mut Dice, bar: i64) -> Vec<Step> {
     let records = song.records().clone();
     let grid = |step: i64, dice: &mut Dice, most: i64| time(step * dice.whole(0, most / step));
     let clips: Vec<Id> = records.of(Kind::Clip).map(|(id, _)| id).collect();

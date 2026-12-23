@@ -138,6 +138,60 @@ fn knob(stage: &mut Stage, samplers: &[Id], what: &str) {
     );
 }
 
+/// Works out the list, a little at a time.
+fn list(stage: &mut Stage) {
+    let mut times = vec![];
+    let started = Instant::now();
+    loop {
+        let began = Instant::now();
+        let more = stage.work_on_the_list();
+        times.push(began.elapsed().as_secs_f64() * 1e3);
+        if !more {
+            break;
+        }
+    }
+    println!(
+        "{:70} {:.3} ms in {} pieces, the longest {:.3} ms",
+        "  and then the list",
+        started.elapsed().as_secs_f64() * 1e3,
+        times.len(),
+        times.iter().copied().fold(0.0, f64::max)
+    );
+}
+
+/// Moves for 4 seconds, one asked this many seconds after the last was, or once that's answered. After each there's one
+/// piece of the list, and more until the next is asked.
+fn stream(stage: &mut Stage, what: &str, apart: f64, move_another: impl Fn(&mut Stage, i64)) {
+    let (mut moves, mut between, mut last) = (0, vec![], Instant::now());
+    let started = Instant::now();
+    while started.elapsed().as_secs_f64() < 4.0 {
+        moves += 1;
+        move_another(stage, 3 + moves % 100);
+        loop {
+            let before = stage.lists();
+            let more = stage.work_on_the_list();
+            if stage.lists() > before {
+                between.push(last.elapsed().as_secs_f64());
+                last = Instant::now();
+            }
+            let left = moves as f64 * apart - started.elapsed().as_secs_f64();
+            if left <= 0.0 {
+                break;
+            }
+            if !more {
+                std::thread::sleep(std::time::Duration::from_secs_f64(left));
+                break;
+            }
+        }
+    }
+    between.push(last.elapsed().as_secs_f64());
+    println!(
+        "  {what}: {moves} in 4 s, {} whole lists, at most {:.3} s apart",
+        between.len() - 1,
+        between.iter().copied().fold(0.0, f64::max)
+    );
+}
+
 /// The same with 50 edits that wait, hanging together or each by itself.
 fn try_with(together: bool) {
     let (mut stage, samplers, notes) = playing();
@@ -154,7 +208,13 @@ fn try_with(together: bool) {
             stage.play_to(100_000);
         },
     );
-    assert!(stage.waiting().iter().all(|w| w.held));
+    list(&mut stage);
+    assert!(
+        stage
+            .waiting()
+            .iter()
+            .all(|w| w.held && !w.loading.is_empty())
+    );
     knob(
         &mut stage,
         &samplers,
@@ -176,20 +236,32 @@ fn try_with(together: bool) {
         line.needs.len(),
         line.loading.len()
     );
-    took("a person moves another note, which lands", || {
-        let to = Value::Time(Ticks(199 * 240 + 3));
+    list(&mut stage);
+    let move_another = |stage: &mut Stage, by_much: i64| {
+        let to = Value::Time(Ticks(199 * 240 + by_much));
         let other = vec![Step::set(notes[399], "at", to)];
         let other = stage.edit(other, Ask::person(by("person"))).unwrap();
         assert!(other.unwrap().landed.is_some());
+    };
+    took("a person moves another note, which lands", || {
+        move_another(&mut stage, 3);
     });
-    took("one recording loads", || {
-        stage.loaded("49.wav");
-    });
+    list(&mut stage);
+    stream(&mut stage, "20 moves a second", 0.05, move_another);
+    stream(&mut stage, "moves that never stop", 0.0, move_another);
+    move_another(&mut stage, 3);
+    took(
+        "one recording loads before any of the list is worked out",
+        || {
+            stage.loaded(&["49.wav"]);
+        },
+    );
+    list(&mut stage);
     took(
         "the other 49 load, one after another, and everything lands",
         || {
             for n in 0..49 {
-                stage.loaded(&format!("{n}.wav"));
+                stage.loaded(&[&format!("{n}.wav")]);
             }
             stage.play_to(400_000);
         },
