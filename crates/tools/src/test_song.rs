@@ -84,7 +84,15 @@ fn nodes() -> Arc<Nodes> {
                 vec![number("release", [1.0, 20_000.0], 20.0, "ms")],
             )
         },
-        node("saw", &[], vec![number("tune", [-48.0, 48.0], 0.0, "st")]),
+        // Fast, so sound can move it too.
+        node(
+            "saw",
+            &[],
+            vec![Setting {
+                fast: true,
+                ..number("tune", [-48.0, 48.0], 0.0, "st")
+            }],
+        ),
         node(
             "filter",
             &["sound"],
@@ -97,6 +105,14 @@ fn nodes() -> Arc<Nodes> {
             "compressor",
             &["sound", "trigger"],
             vec![number("amount", [0.0, 100.0], 50.0, "%")],
+        ),
+        node(
+            "sampler",
+            &[],
+            vec![Setting {
+                start: None,
+                ..setting("recording", Hold::Recording, "".into(), "")
+            }],
         ),
         NodeInfo {
             only_sends_on: true,

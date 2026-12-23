@@ -112,10 +112,16 @@ fn work(call: &mut Call) -> Result<String, Refusal> {
 /// Counted before anything is read, so that even a very large edit is refused at once.
 fn not_too_much(steps: &[Json]) -> Result<(), Refusal> {
     let fields = || steps.iter().filter_map(Json::as_object).flatten();
-    let texts =
-        fields().filter(|(name, _)| ["notes", "are", "also", "without"].contains(&name.as_str()));
-    let texts = texts.filter_map(|(_, text)| text.as_str());
-    let notes: usize = texts.map(|text| text.lines().count()).sum();
+    // In a new clip `notes` are its notes, and otherwise it's the name of the clip.
+    let texts = steps.iter().filter_map(Json::as_object).flat_map(|step| {
+        let notes = step.get("notes").filter(|_| step.contains_key("add"));
+        let others = ["are", "also", "without"].map(|name| step.get(name));
+        others.into_iter().flatten().chain(notes)
+    });
+    let notes: usize = texts
+        .filter_map(Json::as_str)
+        .map(|text| text.lines().count())
+        .sum();
     if notes > MOST_NOTES {
         let wrong = format!("That's {notes} lines of notes in one edit");
         let fix = format!("Send {MOST_NOTES} at most, and the rest in another edit");

@@ -56,6 +56,12 @@ impl Dawai for Pretend {
     }
 }
 
+/// Who writes the edits. Someone careful still gets some wrong, because of what the song is like.
+struct Hand {
+    dice: Dice,
+    is_careful: bool,
+}
+
 type Tool = fn(&mut Call) -> Result<String, Refusal>;
 
 impl Pretend {
@@ -81,12 +87,13 @@ impl Pretend {
 }
 
 /// Mostly one that's right, and otherwise one that nobody should write.
-fn text(dice: &mut Dice, right: &[&str], wrong: &[&str]) -> String {
-    let from = if dice.one_in(3) { wrong } else { right };
-    dice.pick(from.iter().copied()).unwrap().into()
+fn text(hand: &mut Hand, right: &[&str], wrong: &[&str]) -> String {
+    let is_wrong = !hand.is_careful && hand.dice.one_in(3);
+    let from = if is_wrong { wrong } else { right };
+    hand.dice.pick(from.iter().copied()).unwrap().into()
 }
 
-fn place(dice: &mut Dice) -> String {
+fn place(hand: &mut Hand) -> String {
     let wrong = [
         "0|1",
         "-1|1",
@@ -102,7 +109,7 @@ fn place(dice: &mut Dice) -> String {
         "NaN|1",
     ];
     text(
-        dice,
+        hand,
         &[
             "1|1", "2|1", "5|1", "9|1", "17|3.5", "33|1", "64|4.75", "200|1",
         ],
@@ -110,7 +117,7 @@ fn place(dice: &mut Dice) -> String {
     )
 }
 
-fn length(dice: &mut Dice) -> String {
+fn length(hand: &mut Hand) -> String {
     let wrong = [
         "0 bars",
         "-2 bars",
@@ -123,7 +130,7 @@ fn length(dice: &mut Dice) -> String {
         "NaN bars",
     ];
     text(
-        dice,
+        hand,
         &[
             "1 bar",
             "2 bars",
@@ -136,11 +143,11 @@ fn length(dice: &mut Dice) -> String {
     )
 }
 
-fn notes(dice: &mut Dice) -> String {
-    let count = dice.whole(0, 5);
+fn notes(hand: &mut Hand) -> String {
+    let count = hand.dice.whole(0, 5);
     let line = |_| {
         text(
-            dice,
+            hand,
             &[
                 "1|1 C2 .5",
                 "1|2.5 Eb2 .25 v90",
@@ -171,29 +178,32 @@ fn notes(dice: &mut Dice) -> String {
 }
 
 /// Something in the song, by its name or its id, or something that isn't there.
-fn thing(dice: &mut Dice, records: &Records, kinds: &[Kind]) -> String {
-    if dice.one_in(12) {
+fn thing(hand: &mut Hand, records: &Records, kinds: &[Kind]) -> String {
+    if !hand.is_careful && hand.dice.one_in(12) {
         return text(
-            dice,
+            hand,
             &["bass/nothing", "n99999", "c1", "bass@77"],
             &["", "/", "@", "bass@", "a/b/c/d", ".", "é.é"],
         );
     }
     let all = records.iter().map(|(id, _)| id);
-    let id = dice.pick(all.filter(|id| kinds.contains(&id.kind())));
+    let id = hand.dice.pick(all.filter(|id| kinds.contains(&id.kind())));
     let id = id.unwrap_or(Id::SONG);
-    if dice.one_in(3) {
+    if hand.dice.one_in(3) {
         return id.to_string();
     }
     Names::new(records).name(id)
 }
 
-fn setting(dice: &mut Dice, records: &Records) -> (String, Value) {
+fn setting(hand: &mut Hand, records: &Records) -> (String, Value) {
     use Kind::{Clip, Node, Section, Signature, Tempo, Track};
-    let one = dice.whole(1, 12);
-    let level = |dice: &mut Dice| {
+    let one = match hand.is_careful {
+        true => hand.dice.pick([1, 2, 7, 8, 8, 8]).unwrap(),
+        false => hand.dice.whole(1, 12),
+    };
+    let level = |hand: &mut Hand| {
         text(
-            dice,
+            hand,
             &["-6 dB", "-3", "0 dB", "off"],
             &["99 dB", "1e999", "", "loud"],
         )
@@ -202,7 +212,7 @@ fn setting(dice: &mut Dice, records: &Records) -> (String, Value) {
         1 => (
             "song.signature".into(),
             text(
-                dice,
+                hand,
                 &["7/8", "3/4", "4/4"],
                 &["4/3", "0/4", "4/0", "-1/4", "/", "4", "99999999999/4"],
             )
@@ -210,44 +220,45 @@ fn setting(dice: &mut Dice, records: &Records) -> (String, Value) {
         ),
         2 => (
             "song.tempo".into(),
-            text(dice, &["120", "90.5", "174"], &["0", "-5", "1e30", "fast"]).into(),
+            text(hand, &["120", "90.5", "174"], &["0", "-5", "1e30", "fast"]).into(),
         ),
         3 | 4 => {
-            let what = thing(dice, records, &[Tempo, Signature, Section]);
-            (what + ".at", place(dice).into())
+            let what = thing(hand, records, &[Tempo, Signature, Section]);
+            (what + ".at", place(hand).into())
         }
         5 => {
-            let what = thing(dice, records, &[Signature, Clip]);
+            let what = thing(hand, records, &[Signature, Clip]);
             (
                 what + ".signature",
-                text(dice, &["7/8", "5/4"], &["4/3", "0/4", ""]).into(),
+                text(hand, &["7/8", "5/4"], &["4/3", "0/4", ""]).into(),
             )
         }
-        6 => (thing(dice, records, &[Clip]) + ".at", place(dice).into()),
+        6 => (thing(hand, records, &[Clip]) + ".at", place(hand).into()),
         7 => {
-            let part = dice.pick([".for", ".loop", ".from"]).unwrap();
-            (thing(dice, records, &[Clip]) + part, length(dice).into())
+            let part = hand.dice.pick([".for", ".loop", ".from"]).unwrap();
+            (thing(hand, records, &[Clip]) + part, length(hand).into())
         }
         8 => (
-            thing(dice, records, &[Track]) + ".level",
-            level(dice).into(),
+            thing(hand, records, &[Track]) + ".level",
+            level(hand).into(),
         ),
         9 => {
-            let part = dice
+            let part = hand
+                .dice
                 .pick([
                     ".cutoff", ".kind", ".release", ".value", ".level", ".rows", ".nothing",
                 ])
                 .unwrap();
-            (thing(dice, records, &[Node]) + part, level(dice).into())
+            (thing(hand, records, &[Node]) + part, level(hand).into())
         }
         10 => {
             let name = text(
-                dice,
+                hand,
                 &["Deep", "Answer", "Bass"],
                 &["", "a/b", "song", "n12", "a\nb"],
             );
             (
-                thing(dice, records, &[Track, Node, Clip, Section]) + ".name",
+                thing(hand, records, &[Track, Node, Clip, Section]) + ".name",
                 name.into(),
             )
         }
@@ -262,7 +273,8 @@ fn setting(dice: &mut Dice, records: &Records) -> (String, Value) {
                 json!(u64::MAX),
                 json!([{"name": 1}]),
             ];
-            let part = dice
+            let part = hand
+                .dice
                 .pick([
                     ".level",
                     ".at",
@@ -275,31 +287,32 @@ fn setting(dice: &mut Dice, records: &Records) -> (String, Value) {
                 ])
                 .unwrap();
             (
-                thing(dice, records, &[Track, Node, Clip, Tempo]) + part,
-                dice.pick(odd).unwrap(),
+                thing(hand, records, &[Track, Node, Clip, Tempo]) + part,
+                hand.dice.pick(odd).unwrap(),
             )
         }
         _ => (
-            thing(dice, records, &[Track, Node, Clip]),
-            level(dice).into(),
+            thing(hand, records, &[Track, Node, Clip]),
+            level(hand).into(),
         ),
     }
 }
 
-fn step(dice: &mut Dice, records: &Records) -> Value {
+fn step(hand: &mut Hand, records: &Records) -> Value {
     let all = [Kind::Clip, Kind::Track, Kind::Node, Kind::Note];
-    match dice.whole(1, 12) {
+    let one = hand.dice.whole(1, if hand.is_careful { 8 } else { 12 });
+    match one {
         1..=6 => {
-            let count = dice.whole(1, 2);
-            let values: Map<String, Value> = (0..count).map(|_| setting(dice, records)).collect();
+            let count = hand.dice.whole(1, 2);
+            let values: Map<String, Value> = (0..count).map(|_| setting(hand, records)).collect();
             json!({"set": values})
         }
         7 | 8 => {
-            let how = dice.pick(["are", "also", "without"]).unwrap();
-            let mut step = json!({"notes": thing(dice, records, &all[..1]), how: notes(dice)});
-            if dice.one_in(3) {
+            let how = hand.dice.pick(["are", "also", "without"]).unwrap();
+            let mut step = json!({"notes": thing(hand, records, &all[..1]), how: notes(hand)});
+            if hand.dice.one_in(3) {
                 step["bars"] = text(
-                    dice,
+                    hand,
                     &["1", "1-2", "3-4"],
                     &["0", "2-1", "-", "1-99999999999", ""],
                 )
@@ -308,16 +321,17 @@ fn step(dice: &mut Dice, records: &Records) -> Value {
             step
         }
         9 | 10 => {
-            let mut step = json!({"add": "clip", "to": thing(dice, records, &all[1..2]), "at": place(dice), "notes": notes(dice)});
+            let mut step = json!({"add": "clip", "to": thing(hand, records, &all[1..2]), "at": place(hand), "notes": notes(hand)});
             for part in ["loop", "for"] {
-                if !dice.one_in(4) {
-                    step[part] = length(dice).into();
+                if !hand.dice.one_in(4) {
+                    step[part] = length(hand).into();
                 }
             }
             step
         }
-        11 => json!({"remove": thing(dice, records, &all)}),
-        _ => dice
+        11 => json!({"remove": thing(hand, records, &all)}),
+        _ => hand
+            .dice
             .pick([
                 json!({}),
                 json!({"set": {}}),
@@ -354,8 +368,11 @@ fn try_all(seed: u64, calls: usize) -> (usize, usize) {
             3 => ("undo", json!({"change": dice.whole(-1, 60 + 2 * n as i64)})),
             _ => {
                 let count = dice.whole(1, 5);
+                let is_careful = dice.one_in(2);
+                let mut hand = Hand { dice, is_careful };
                 // Each is made for the song as it is now, so a later one can be wrong because of an earlier one.
-                let steps: Vec<Value> = (0..count).map(|_| step(&mut dice, &before)).collect();
+                let steps: Vec<Value> = (0..count).map(|_| step(&mut hand, &before)).collect();
+                dice = hand.dice;
                 ("edit", json!({"steps": steps}))
             }
         };
@@ -401,7 +418,7 @@ fn try_songs(songs: u64, calls: usize) {
     // Or it would only try one of the two.
     let all = went + refused;
     assert!(
-        went * 20 > all && refused * 5 > all,
+        went * 10 > all && refused * 5 > all,
         "{went} went in, and {refused} were refused"
     );
 }
