@@ -160,9 +160,9 @@ export function Window({ trouble, saved = "yes", unheard = false, said = [], onS
   return (
     <Tools value={slots.tools}><Frame
       top={<TopBar song={song} now={now} view={view} act={act} trouble={trouble} saved={saved} unheard={unheard} onView={setView} changing={changing} onChanging={change} />}
-      macros={<Macros song={song} act={act} knobs={(id, e) => macros.current.set(id, e)} />}
+      macros={trouble !== "other" && <Macros song={song} act={act} knobs={(id, e) => macros.current.set(id, e)} />}
       road={trouble ? <SoundTrouble trouble={trouble} act={act} saved={saved} /> : <Road song={song} now={now} onOpen={(change) => { setPanel("Agents"); want({ change }); }} />}
-      side={<AgentsPanel song={song} act={act} />}
+      side={trouble !== "other" && <AgentsPanel song={song} act={act} />}
       notices={<Notices onGone={onSaid} messages={said.map((m) => ({ ...m, actions: [...(m.actions ?? []), ...(m.kept && !trouble ? [{ name: "Change", label: "Change how much was kept", onPress: () => { onSaid(m.id); change(true); } }] : [])] }))} />}
       panel={panel}
       onPanel={setPanel}

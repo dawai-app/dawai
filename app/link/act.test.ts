@@ -4,7 +4,7 @@ import { test } from "node:test";
 import type { Said } from "../views/model.ts";
 import { acting, telling } from "./act.ts";
 import { Dawai } from "./dawai.ts";
-import { NODES, Writing } from "./examples.ts";
+import { NODES, Writing } from "./songs.ts";
 import type { Ask, Waiting } from "./messages.ts";
 import { comingOf, happenedOf, peopleOf } from "./now.ts";
 import { Pretend } from "./pretend.ts";
@@ -109,6 +109,7 @@ test("a break that ends several requests is one notice", async () => {
   };
   assert.deepEqual(await say(["unknown", "Answer"]), ["The connection broke while you were changing “Answer”. Check whether it happened."]);
   assert.deepEqual(await say(["not made", "Answer"]), ["“Answer” wasn’t changed. The connection to dawai broke."]);
+  assert.deepEqual(await say(["unknown", "A"], ["not made", "A"], ["not made", "A"]), ["The connection broke while you were changing “A”. Check whether it happened."], "a whole drag");
   assert.deepEqual(await say(["not made", "A"], ["unknown", "B"], ["not made", "C"], ["unknown", "D"], ["unknown", "E"]), ["2 of your changes weren’t made. The connection to dawai broke.", "The connection broke while you were making 3 changes. Check whether they’re there."]);
 });
 

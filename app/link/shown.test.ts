@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { onRows, pitches } from "../views/model.ts";
-import { NODES, Writing, example, large } from "./examples.ts";
+import { example } from "./examples.ts";
+import { NODES, Writing, large } from "./songs.ts";
 import { Held } from "./held.ts";
 import type { NodeList, Whole } from "./messages.ts";
 import type { Fact, Id, Thing } from "./records.ts";

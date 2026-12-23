@@ -18,6 +18,8 @@ export class Pretend {
   down = false;
   /** What the window sends goes missing. */
   deaf = false;
+  /** After a break it can't say any more what became of a request. */
+  forgets = false;
   /** Nothing is answered until `answer` is called. */
   holding = false;
   /** Said to the next request that comes to its answer, instead of doing it. */
@@ -79,7 +81,7 @@ export class Pretend {
   }
 
   #greet({ back }: WindowHello) {
-    const known = back?.run === this.run;
+    const known = back?.run === this.run && !this.forgets;
     this.say({ is: "hello", version: this.version, run: this.run, window: "w1", you: "p1", takes: this.takes, ...(known && { back: { until: this.#until } }) }, { is: "nodes", nodes: [...this.#nodes] });
     this.whole(known ? this.#sent.filter((a) => a.ask > back!.answered) : []);
   }

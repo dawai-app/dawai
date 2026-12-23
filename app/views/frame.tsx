@@ -47,7 +47,7 @@ const NOT_SAVED = "dawai can’t save yet. When dawai stops, everything you and 
 
 /** It stays whatever else goes, also when the sound has stopped. */
 const NotSaved = ({ saved }: { saved: Exclude<Saved, "yes"> }) => (
-  <Popover kind="quiet" button="Not saved" label="Not saved"><p className="says">{saved === "never" ? NOT_SAVED : saved.failing}</p></Popover>
+  <Popover kind="quiet" button={<span className="plain">Not saved</span>} label="Not saved"><p className="says">{saved === "never" ? NOT_SAVED : saved.failing}</p></Popover>
 );
 
 /** Until changes are heard while the song plays. The notice after the first one has said it aloud. */

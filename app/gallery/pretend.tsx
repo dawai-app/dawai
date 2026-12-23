@@ -1,0 +1,35 @@
+// The window as it is on a real song, with a program that stands in for dawai: ?view=Song&pretend, or &pretend= one of these.
+import { useState } from "react";
+import { Dawai } from "../link/dawai.ts";
+import { Live } from "../link/live.tsx";
+import type { Step } from "../link/messages.ts";
+import { Pretend } from "../link/pretend.ts";
+import { NODES, large, small } from "../link/songs.ts";
+import type { View } from "../views/model.ts";
+
+const ask = new URLSearchParams(location.search), scene = ask.get("pretend");
+const { song, bass, filter } = small(), AGENTS = ["Moss", "Pico", "Fern", "Otter", "Juniper"];
+const cutoff = (now: number): Step => ({ set: filter, field: "set.cutoff", now });
+
+/** What's different in each, once the window is connected. */
+const SCENES: Record<string, (p: Pretend) => void> = {
+  later: (p) => { p.playback = { ...p.playback, playing: true }; p.whole(); setTimeout(() => { p.playback.unheard = true; p.say({ is: "playback", playback: p.playback }); p.by("a2", cutoff(900)); }, 100); }, // an agent's change while it plays
+  refuses: (p) => { const say = p.answer; p.answer = (many) => { p.refusal = { wrong: "Moss is changing it right now", fix: "Try again in a moment" }; say.call(p, many); }; }, // whatever is asked for
+  broken: (p) => { p.holding = p.forgets = true; document.addEventListener("pointerup", () => { p.cut(true); setTimeout(() => { p.holding = false; p.down = false; }, 1500); }, { once: true }); }, // let go of a knob
+  lost: (p) => p.cut(true),
+  stopped: (p) => { p.say({ is: "stopping" }); p.cut(true); },
+};
+
+export function Pretending() {
+  const [dawai] = useState(() => {
+    const p = new Pretend(scene === "large" ? large().song : song, NODES);
+    p.playback.place = { at: 40.5, running: 40.5 };
+    p.people = [p.people[0]!, ...AGENTS.slice(0, Number(ask.get("agents") ?? 1)).map((name, i) => ({ id: `a${i + 2}`, name, person: false }))];
+    if (scene === "other") p.version = 2;
+    const d = new Dawai(p.connect, "secret");
+    const off = d.watch(() => { if (d.known().state === "on") { off(); setTimeout(() => SCENES[scene ?? ""]?.(p)); } });
+    Object.assign(window, { pretend: p, dawai: d }); // for the tests
+    return d;
+  });
+  return <Live dawai={dawai} first={{ view: (ask.get("view") as View) ?? "Song", selected: ask.get("selected") ?? bass, open: ask.get("open") === "bass" ? bass : undefined }} />;
+}

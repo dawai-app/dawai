@@ -1,7 +1,8 @@
 // The song this window holds: what dawai says, and the person's own requests over it.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { Writing, example } from "./examples.ts";
+import { example } from "./examples.ts";
+import { Writing } from "./songs.ts";
 import { Held, needs } from "./held.ts";
 import type { Changed, Step, Whole } from "./messages.ts";
 import type { Fact, Id } from "./records.ts";

@@ -10,7 +10,7 @@ import { atPlace } from "./units.ts";
 export interface Window { say: (m: Said) => void; refuse: (row: string, why?: string) => void; gesture: () => number; elsewhere: () => boolean }
 
 /** What dawai can't do yet, whatever it says it takes: the core has no way for it, or this window doesn't. */
-const NOT_YET = ["launch", "launchRow", "backToSong", "solo", "clearSolo", "player", "stopAgents", "duplicate", "sample", "remove", "restart", "findSound", "giveBack", "keep", "addTrack", "startSound", "ramp"];
+const NOT_YET = ["launch", "launchRow", "backToSong", "solo", "clearSolo", "player", "stopAgents", "duplicate", "sample", "remove", "restart", "findSound", "giveBack", "keep", "addTrack", "startSound", "ramp", "tools", "putInSong"];
 const EDITS = ["level", "mute", "macro", "setting", "renameMacro", "renameBox", "switch"];
 
 /** What was done to what: “Bass” wasn’t *changed*, while you were *changing* “Bass”. */
@@ -23,6 +23,10 @@ const reason = (why: { wrong: string; fix?: string }) => (sentence(why.wrong) + 
 export function telling(say: Window["say"]) {
   let broken: { what: What; is: "unknown" | "not made" }[] = [];
   const flush = () => {
+    // A drag is many requests, and one thing to say. If nobody knows what became of one of them, that's what counts.
+    const each = new Map<string, (typeof broken)[number]>();
+    for (const b of broken) { const id = `${b.what.done} ${b.what.name}`; if (each.get(id)?.is !== "unknown") each.set(id, b); }
+    broken = [...each.values()];
     for (const is of ["not made", "unknown"] as const) {
       const all = broken.filter((b) => b.is === is), [first] = all;
       if (!first) continue;

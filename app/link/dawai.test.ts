@@ -2,8 +2,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { Dawai, type Clock, type Outcome } from "./dawai.ts";
-import { NODES, example, large } from "./examples.ts";
-import type { Ask, Asks, Changed, FromDawai, Hello, Step, Whole, WindowHello } from "./messages.ts";
+import { example } from "./examples.ts";
+import { NODES, large } from "./songs.ts";
+import type { Ask, Asks, Changed, FromDawai, Step, Whole, WindowHello } from "./messages.ts";
 import type { Id } from "./records.ts";
 import { Pretend } from "./pretend.ts";
 
@@ -187,7 +188,6 @@ test("after a break it knows what became of each request", async () => {
   const { pretend, time, dawai, shown } = await start({ holding: true });
   const done = dawai.edit(set(50)), no = dawai.edit(set(51)), missing = (pretend.deaf = true, dawai.edit(set(52)));
   pretend.deaf = false;
-  const line = pretend.connect; void line;
   pretend.cut(true); // the answers go nowhere
   pretend.answer(1);
   pretend.refusal = { wrong: "No" };
@@ -201,9 +201,7 @@ test("after a break it knows what became of each request", async () => {
 });
 
 test("if dawai can't tell any more, neither can the window", async () => {
-  const { pretend, time, dawai } = await start({ holding: true }), sent = dawai.edit(set(50));
-  const hello = pretend.say.bind(pretend);
-  pretend.say = (...all) => hello(...all.map((m) => { if (m.is !== "hello") return m; const { back: _, ...rest } = m as Hello; return rest; }));
+  const { pretend, time, dawai } = await start({ holding: true, forgets: true }), sent = dawai.edit(set(50));
   pretend.cut();
   await time.pass(300);
   assert.equal(await outcome(sent), "unknown");
