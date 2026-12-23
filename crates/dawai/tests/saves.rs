@@ -4,6 +4,7 @@
 mod common;
 
 use common::{Dawai, Place, refused, until, with};
+use dawai::folder::{self, Folder};
 use dawai::songs::{self, Asked, Couldnt, LAST};
 use dawai::{FIRST, Moves, OpenSong, Owner};
 use link::Saving;
@@ -23,6 +24,11 @@ const HOW: &str = r#"{"do":"how are you"}"#;
 
 /// What a crash may lose.
 const LOST_AT_MOST: Duration = Duration::from_secs(1);
+
+/// dawai's own folder, for tests that open a song without the program.
+fn own(place: &Place) -> Folder {
+    folder::open(&place.at("data")).expect("it's ours")
+}
 
 /// A window that's connected to it, and the whole song as it was told.
 fn connects(place: &Place, data: &str, dawai: &Dawai) -> (Window, Value) {
@@ -91,7 +97,7 @@ fn saving_at_the_end(window: &mut Window) -> Value {
 #[test]
 fn once_its_closed_it_says_how_the_last_save_went() {
     let place = Place::new();
-    let opened = songs::open(&Asked::This(place.at("Song.dawai")), &place.at(""))
+    let opened = songs::open(&Asked::This(place.at("Song.dawai")), &own(&place))
         .expect("it's made")
         .opened;
     let mut song = OpenSong::opened(opened, Moves::Steps);
@@ -180,18 +186,17 @@ fn a_first_song_that_cant_be_opened_is_never_written_over() {
     let place = Place::new();
     let first = Asked::First(place.at("songs"));
     let last = Asked::Last(place.at("songs"));
-    let own = place.at("");
     let broken = place.at("songs").join(format!("{FIRST}.dawai"));
     fs::create_dir_all(&broken).expect("a folder");
     fs::write(broken.join("song.jsonl"), "broken").expect("a file");
     // Nothing was ever open, and still it says so, and makes nothing.
-    match songs::open(&last, &own) {
+    match songs::open(&last, &own(&place)) {
         Err(Couldnt::Last(why)) => assert!(why.contains(FIRST), "{why}"),
         other => panic!("{other:?}"),
     }
     for _ in 0..2 {
         // The second time, the one made before is opened.
-        let found = songs::open(&first, &own).expect("there's another");
+        let found = songs::open(&first, &own(&place)).expect("there's another");
         let name = format!("{FIRST} 2");
         assert!(found.folder.ends_with(format!("{name}.dawai")));
         assert_eq!(found.opened.song.records().name(Id::SONG), Some(&*name));
@@ -271,9 +276,7 @@ fn two_programs_cant_have_the_same_song_open() {
 fn stopping_waits_for_a_busy_song_thats_kept_in_full() {
     let place = Place::new();
     let asked = Asked::This(place.at("Song.dawai"));
-    let opened = songs::open(&asked, &place.at(""))
-        .expect("it's made")
-        .opened;
+    let opened = songs::open(&asked, &own(&place)).expect("it's made").opened;
     let make = || OpenSong::opened(opened, Moves::Steps);
     let owner = Owner::start(dawai::windows("run".into()), make).expect("it starts");
     let (busy, begun) = std::sync::mpsc::channel();
@@ -289,7 +292,7 @@ fn stopping_waits_for_a_busy_song_thats_kept_in_full() {
     begun.recv().expect("it began");
     assert_eq!(owner.stop(), Ok(()));
     job.join().expect("no fault").expect("it's done");
-    let song = songs::open(&asked, &place.at(""))
+    let song = songs::open(&asked, &own(&place))
         .expect("it opens")
         .opened
         .song;
@@ -340,9 +343,7 @@ fn rename(song: &mut OpenSong, name: &str) {
 fn after_a_fault_nothing_more_is_saved_and_it_opens_as_it_was_before() {
     let place = Place::new();
     let asked = Asked::This(place.at("Song.dawai"));
-    let opened = songs::open(&asked, &place.at(""))
-        .expect("it's made")
-        .opened;
+    let opened = songs::open(&asked, &own(&place)).expect("it's made").opened;
     let make = || OpenSong::opened(opened, Moves::Steps);
     let owner = Owner::start(dawai::windows("run".into()), make).expect("it starts");
     owner.ask(|song| rename(song, "Before")).expect("it's done");
@@ -354,7 +355,7 @@ fn after_a_fault_nothing_more_is_saved_and_it_opens_as_it_was_before() {
     assert!(owner.ask(|song| rename(song, "After")).is_err());
     assert_eq!(owner.stop(), Ok(()));
     // It has let go of the folder too.
-    let song = songs::open(&asked, &place.at(""))
+    let song = songs::open(&asked, &own(&place))
         .expect("it opens")
         .opened
         .song;
@@ -369,13 +370,14 @@ fn songs_in_the_other_apps_folders_are_refused_and_nothing_is_made() {
         Asked::First(place.at("dawai-safe-copies")),
         Asked::Last(place.at(".dawai")),
     ] {
-        match songs::open(&asked, &place.at("data")) {
+        match songs::open(&asked, &own(&place)) {
             Err(Couldnt::Open(why)) => assert!(why.contains("belongs to another app"), "{why}"),
             other => panic!("{asked:?}: {other:?}"),
         }
     }
-    let mut all = fs::read_dir(place.at("")).expect("a folder");
-    assert!(all.next().is_none());
+    // Only dawai's own folder is there.
+    let all = fs::read_dir(place.at("")).expect("a folder");
+    assert_eq!(all.count(), 1);
 }
 
 /// It's a finished song to whoever gets it, not a long list of things that dawai did.
@@ -385,7 +387,7 @@ fn nobody_can_undo_a_part_of_the_first_song() {
     let last = Asked::Last(place.at("songs"));
     for _ in 0..2 {
         // Once made, and once opened again.
-        let found = songs::open(&last, &place.at("")).expect("it opens");
+        let found = songs::open(&last, &own(&place)).expect("it opens");
         let song = &found.opened.song;
         assert!(song.records().of(Kind::Section).count() > 0);
         assert_eq!(song.since(0).count(), 0);
@@ -400,9 +402,9 @@ fn nobody_can_undo_a_part_of_the_first_song() {
 fn the_first_song_is_there_whole_or_not_at_all() {
     let place = Place::new();
     let half = place.at("songs").join(format!(".{FIRST}.dawai.1.new"));
-    drop(songs::open(&Asked::This(half.clone()), &place.at("")).expect("it's made"));
+    drop(songs::open(&Asked::This(half.clone()), &own(&place)).expect("it's made"));
     let first = Asked::First(place.at("songs"));
-    let found = songs::open(&first, &place.at("")).expect("it opens");
+    let found = songs::open(&first, &own(&place)).expect("it opens");
     let sections = found.opened.song.records().of(Kind::Section).count();
     assert!(sections > 0, "it isn't the whole song");
     assert!(half.exists(), "what someone else made isn't ours to remove");

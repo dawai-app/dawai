@@ -4,13 +4,16 @@
 //! - [`Render`] is all of it played from the start, on whichever thread.
 //! - [`Owner`] is the one thread that has it. Agents, the window, the clock and tests all ask through it, in turn.
 //! - [`songs`] is which song dawai opens when it starts, and where.
+//! - [`agents`] lets agents in, over MCP. What they can do is in the crate `tools`.
 //! - [`outside`] is how a test talks to a copy that's running, one line at a time.
 
 /// This is all it takes for every node to be in the program. The rest finds them through the kit's list.
 use nodes as _;
 
+pub mod agents;
 mod first_song;
 pub mod folder;
+mod kept;
 pub mod launch;
 mod open_song;
 pub mod outside;
@@ -21,6 +24,7 @@ pub mod songs;
 mod test_song;
 
 pub use first_song::{FIRST, first_song};
+pub use kept::Kept;
 pub use open_song::{Health, Loudness, Moves, Off, OpenSong, RATE, Sounding, YOU};
 pub use owner::Owner;
 pub use render::{Render, Rendered};

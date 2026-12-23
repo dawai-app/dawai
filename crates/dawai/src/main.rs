@@ -5,7 +5,10 @@
 //! person presses Play in the window. Anywhere else it can't play. Once everything is open it says so in one line on
 //! standard output, with the ports it got, the song's folder, and what was wrong with the song, if anything was:
 //!
-//! `{"ready":true,"agents_port":40123,"window_port":40124,"song":"/songs/First song.dawai","notes":[]}`
+//! `{"agents_port":40123,"notes":[],"ready":true,"song":"/songs/First song.dawai","window_port":40124}`
+//!
+//! If another program has the port for agents, dawai starts without them. `agents_port` is then `null`, and `no_agents`
+//! says why and what to do.
 //!
 //! If nothing could be heard, because it's muted or there's no sound device, a sentence on the error stream says so
 //! before that. And so does one if it plays quieter than the song, which it does unless `--louder` or `--full-level` is
@@ -28,16 +31,17 @@
 //! without stopping the music. So nothing here uses `println!` or `eprintln!`, which end the program when nobody can
 //! read them any more.
 
-use std::fs::File;
-use std::io::{Read, Write};
+use std::io::Write;
 use std::process::ExitCode;
 
 use dawai::launch::Opens;
 use dawai::songs::{self, Couldnt, Found};
-use dawai::{FIRST, Moves, OpenSong, Owner, first_song, folder, launch, outside, ports, test_song};
+use dawai::{
+    FIRST, Moves, OpenSong, Owner, agents, first_song, folder, launch, outside, ports, test_song,
+};
 use link::Door;
 use mac::Out;
-use serde_json::json;
+use serde_json::{Value, json};
 use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 use signal_hook::iterator::Signals;
 use song::Song;
@@ -125,8 +129,10 @@ fn run() -> Result<(), Ended> {
 
     // The folder first: if dawai is started twice, "already using this folder" says more than "that port is taken".
     let folder = folder::open(&asked.data)?;
-    let agents = ports::open(asked.agents_port)?;
-    let window = ports::open(asked.window_port)?;
+    // Without agents there's still music. Without a window nobody could see why there isn't.
+    let agents_at = ports::open(asked.agents_port);
+    let window = ports::open(asked.window_port)
+        .map_err(|why| format!("{why}, or give another port, or 0 for any free one."))?;
 
     let moves = if asked.stepped {
         Moves::Steps
@@ -142,11 +148,7 @@ fn run() -> Result<(), Ended> {
         say(std::io::stderr(), &said);
     }
     let windows = dawai::windows(new_secret(6)?);
-    let mut ready = format!(
-        r#""ready":true,"agents_port":{},"window_port":{}"#,
-        ports::number(&agents)?,
-        ports::number(&window)?
-    );
+    let mut ready = json!({"ready": true, "window_port": ports::number(&window)?});
     // The song comes after the folder and the ports, so nothing is made in the person's folder if those are refused.
     let owner = match asked.opens {
         Opens::Test(number) => {
@@ -154,32 +156,53 @@ fn run() -> Result<(), Ended> {
             Owner::start(windows, move || OpenSong::new(song, moves))?
         }
         Opens::Kept(song) => {
-            let Found { opened, folder } =
-                songs::open(&song, folder.path()).map_err(|couldnt| match couldnt {
-                    Couldnt::Last(why) => Ended {
-                        with: LAST_SONG,
-                        why,
-                    },
-                    Couldnt::Open(why) => why.into(),
-                })?;
-            let (folder, notes) = (json!(folder.to_string_lossy()), json!(opened.notes));
-            ready += &format!(r#","song":{folder},"notes":{notes}"#);
+            let Found {
+                opened,
+                folder: its,
+            } = songs::open(&song, &folder).map_err(|couldnt| match couldnt {
+                Couldnt::Last(why) => Ended {
+                    with: LAST_SONG,
+                    why,
+                },
+                Couldnt::Open(why) => why.into(),
+            })?;
+            ready["song"] = its.to_string_lossy().into();
+            ready["notes"] = json!(opened.notes);
             Owner::start(windows, move || OpenSong::opened(opened, moves))?
         }
     };
 
+    let let_in = agents_at.and_then(|listener| {
+        let port = ports::number(&listener)?;
+        let said = agents::open(&folder, listener, owner.clone());
+        Ok((port, said.map_err(|why| format!("{why}. Put that right"))?))
+    });
+    match let_in {
+        Ok((port, said)) => {
+            ready["agents_port"] = port.into();
+            // Never the key: that's only in the folder, because what's said can end up in a log.
+            for line in said {
+                say(std::io::stderr(), &format!("dawai: {line}"));
+            }
+        }
+        Err(why) => {
+            ready["agents_port"] = Value::Null;
+            ready["no_agents"] = format!("{why}, then quit dawai and open it again.").into();
+        }
+    }
     let door = Door {
         secret: new_secret(32)?,
         pages: asked.window_pages,
     };
-    let secret = door.secret.clone();
+    let mut in_folder = ready.clone();
+    in_folder["window_secret"] = door.secret.as_str().into();
     let windows = owner.clone();
     link::open(window, door, move |heard| windows.window(heard))
         .map_err(|e| format!("it couldn't let windows in: {e}"))?;
-    // In the folder first, so it's there for whoever has read the line. Only there is the secret, because what's printed
-    // can end up in a log.
-    folder.says(&format!(r#"{{{ready},"window_secret":"{secret}"}}"#))?;
-    say(std::io::stdout(), &format!("{{{ready}}}"));
+    // In the folder first, so it's there for whoever has read the line. Only there is the window's secret, because what's
+    // printed can end up in a log.
+    folder.says(&in_folder.to_string())?;
+    say(std::io::stdout(), &ready.to_string());
     if asked.stepped || asked.muted {
         listen(owner.clone())?;
     }
@@ -214,10 +237,7 @@ fn speakers(_: Out) -> Moves {
 
 /// So many random bytes from the system, as text.
 fn new_secret(bytes: usize) -> Result<String, String> {
-    let mut random = vec![0; bytes];
-    let read = File::open("/dev/urandom").and_then(|mut from| from.read_exact(&mut random));
-    read.map_err(|e| format!("it couldn't make a secret: {e}"))?;
-    Ok(random.iter().map(|byte| format!("{byte:02x}")).collect())
+    tools::random(bytes).map_err(|e| format!("it couldn't make a secret: {e}"))
 }
 
 /// Answers what's asked on standard input. When that closes, dawai runs on.

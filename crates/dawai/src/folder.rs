@@ -1,5 +1,6 @@
 //! The folder dawai keeps its own files in. One dawai at a time uses it, and it's never the other app's.
 
+use crate::kept::Kept;
 use song::folders::{self, NotTaken};
 use std::fs::{self, File, Permissions};
 use std::io::{self, Write};
@@ -22,9 +23,9 @@ pub struct Folder {
 }
 
 impl Folder {
-    /// Where it really is.
-    pub fn path(&self) -> &Path {
-        &self.path
+    /// One of dawai's own files in it, there or not.
+    pub fn keeps(&self, name: &'static str) -> Kept {
+        Kept::new(self.path.clone(), name)
     }
 
     /// Puts it in the file, for whoever comes later.
@@ -37,6 +38,8 @@ impl Drop for Folder {
     fn drop(&mut self) {
         // Nothing depends on it, but there's no need to leave words that aren't true.
         let _ = self.running.set_len(0);
+        // Closing it isn't enough: a program that's being started right now has it open for a moment too.
+        let _ = self.running.unlock();
     }
 }
 

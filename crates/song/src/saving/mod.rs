@@ -441,8 +441,9 @@ fn keep_saving(mut writer: Writer<impl Disk>, shared: &Shared) {
             }
             Err(e) => {
                 again = Some(Instant::now() + AGAIN);
-                shared.failed(&e);
+                // First, so nobody who hears of it waits for this disk any more.
                 shared.counts.go_without();
+                shared.failed(&e);
             }
         }
         shared.done.notify_all();

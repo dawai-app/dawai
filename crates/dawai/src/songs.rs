@@ -4,11 +4,12 @@
 //! never opens another one without a word. The first time, it makes [`FIRST`] in the person's folder of songs: an ordinary
 //! song of their own, to hear and to change.
 use crate::first_song::{FIRST, first_song};
+use crate::folder::Folder;
+use crate::kept::Kept;
 use serde_json::{Value, json};
 use song::saving::{self, Opened};
 use song::{Song, folders};
-use std::fs::{self, File};
-use std::io::{self, ErrorKind, Write};
+use std::io;
 use std::path::{Path, PathBuf};
 
 /// Where dawai's own folder says which song was open last.
@@ -51,8 +52,9 @@ impl From<String> for Couldnt {
     }
 }
 
-/// `own`: dawai's own folder, which nobody else is using.
-pub fn open(asked: &Asked, own: &Path) -> Result<Found, Couldnt> {
+/// `own`: dawai's own folder.
+pub fn open(asked: &Asked, own: &Folder) -> Result<Found, Couldnt> {
+    let kept = own.keeps(LAST);
     let (opened, folder) = match asked {
         Asked::This(folder) => {
             let folder = folders::ours(folder)?;
@@ -63,7 +65,7 @@ pub fn open(asked: &Asked, own: &Path) -> Result<Found, Couldnt> {
             (opened, folder)
         }
         Asked::First(songs) => first_that_opens(&folders::ours(songs)?)?,
-        Asked::Last(songs) => match last(own).map_err(Couldnt::Last)? {
+        Asked::Last(songs) => match last(&kept).map_err(Couldnt::Last)? {
             None => {
                 let songs = folders::ours(songs)?;
                 // It's there and can't be opened, so there's the same way out as for the last one.
@@ -77,7 +79,7 @@ pub fn open(asked: &Asked, own: &Path) -> Result<Found, Couldnt> {
         },
     };
     let mut found = Found { opened, folder };
-    if let Err(why) = remember(own, &found.folder) {
+    if let Err(why) = remember(&kept, &found.folder) {
         let note = format!("dawai can't remember which song was open last: {why}.");
         found.opened.notes.push(note);
     }
@@ -96,34 +98,27 @@ fn open_last(folder: &Path) -> Result<Opened, String> {
 }
 
 /// The song that was open last, if there ever was one.
-fn last(own: &Path) -> Result<Option<PathBuf>, String> {
-    let file = own.join(LAST);
-    let text = match fs::read_to_string(&file) {
-        Ok(text) => text,
-        Err(e) if e.kind() == ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(cant_tell(&file, &e.to_string())),
+fn last(kept: &Kept) -> Result<Option<PathBuf>, String> {
+    let text = match kept.read() {
+        Ok(Some(text)) => text,
+        Ok(None) => return Ok(None),
+        Err(e) => return Err(cant_tell(&e.to_string())),
     };
-    let said: Value = serde_json::from_str(&text).unwrap_or_default();
+    let said: Value = serde_json::from_slice(&text).unwrap_or_default();
     match said["song"].as_str() {
         Some(song) => Ok(Some(song.into())),
-        None => Err(cant_tell(&file, "it doesn't name a song")),
+        None => Err(cant_tell("it doesn't name a song")),
     }
 }
 
-fn cant_tell(file: &Path, why: &str) -> String {
-    let file = file.display();
-    format!("it can't tell which song was open last, from {file}: {why}")
+fn cant_tell(why: &str) -> String {
+    format!("it can't tell which song was open last, from {LAST} in its own folder: {why}")
 }
 
-/// After a crash at any point the file has the old song in it, or the new one.
-fn remember(own: &Path, song: &Path) -> io::Result<()> {
+fn remember(kept: &Kept, song: &Path) -> io::Result<()> {
     let name = song.to_str();
     let name = name.ok_or_else(|| io::Error::other("its folder's name isn't text"))?;
-    let new = own.join(format!("{LAST}.new"));
-    let mut file = File::create(&new)?;
-    writeln!(file, "{}", json!({ "song": name }))?;
-    file.sync_all()?;
-    fs::rename(&new, own.join(LAST))
+    kept.write(&format!("{}\n", json!({ "song": name })))
 }
 
 /// Our first song in the person's folder of songs. It's made there once, whole or not at all, and from then on it's theirs.

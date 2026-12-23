@@ -98,15 +98,21 @@ impl Work {
             work.states.push((done.unwrap(), work.song.clone()));
         }
         // Edits, groups, undos and cues.
-        for _ in 0..work.dice.whole(1, 200) {
+        let most = if seed % 8 < 6 { 20 } else { 200 }; // a long one takes a minute at every byte
+        for _ in 0..work.dice.whole(1, most) {
             work.work();
         }
         let (song, last) = made_before(work.song);
+        // An undo can have brought it back.
+        let gone = [unused, removed]
+            .into_iter()
+            .filter(|id| song.records().get(*id).is_none());
+        let gone = gone.collect();
         Work {
             dice: work.dice,
             states: vec![(last, song.clone())],
             song,
-            gone: vec![unused, removed],
+            gone,
         }
     }
 
