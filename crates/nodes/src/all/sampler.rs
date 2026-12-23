@@ -217,6 +217,10 @@ fn goes_round_its_loop_for_as_long_as_it_plays() {
     // A note that begins after the loop never goes back to it.
     let after = sampler.set("start", 90.0).play(1.0);
     assert!(after.sound[..139].iter().all(|x| *x == 0.25) && after.finished == Some(128));
+    // Nor does one that begins just where the loop ends: here halfway through, at sample 50.
+    let ends = made(100, Some((20, 50)), |i| if i < 50 { 0.9 } else { 0.25 });
+    let after = Try::node("sampler").recording(ends).set("start", 50.0);
+    assert!(after.play(1.0).finished.is_some());
 }
 
 #[test]
