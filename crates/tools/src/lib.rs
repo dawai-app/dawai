@@ -51,7 +51,7 @@ pub use undo::undo;
 
 use serde_json::{Map, Value};
 use slow::Turn;
-use song::{Id, Song, Step, Who};
+use song::{Id, Records, Song, Step, Who};
 use stage::Stage;
 use std::sync::Arc;
 use time::Ticks;
@@ -153,8 +153,8 @@ enum Tool {
     TakesLong(fn(&mut Call) -> Result<Later, Refusal>),
     /// The same, and it can need something slow before it changes the song. It's handed what was found so far.
     InTurns(fn(&mut Call, Vec<edit::Found>) -> Result<Turn, Refusal>),
-    /// Is the same for everyone, whatever the song is. It's handed the fields, without `me`.
-    ForAnyone(fn(&Map<String, Value>) -> Result<String, Refusal>),
+    /// Works without knowing who's asking, and only reads the song. It's handed the fields, without `me`.
+    ForAnyone(fn(&Records, &Map<String, Value>) -> Result<String, Refusal>),
 }
 
 /// Waits for what an agent reads. It's called on that agent's own thread, without the song.

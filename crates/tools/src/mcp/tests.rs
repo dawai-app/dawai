@@ -421,16 +421,9 @@ fn a_song_that_has_stopped_is_a_refusal_too() {
         "the song has stopped. Ask the person to quit dawai and open it again."
     );
     assert!(is_error);
-    // What needs no song still answers.
+    // Also from what doesn't ask who it is.
     let fields = json!({"for": ["saw"], "me": "Fern"});
-    let params = json!({"name": "find", "arguments": fields});
-    let (_, body) = ask(&desk, &Head::default(), "tools/call", params);
-    let result = &body["result"];
-    let text = result["content"][0]["text"].as_str().unwrap();
-    assert!(
-        text.starts_with("saw, a source.") && result["isError"] == false,
-        "{text}"
-    );
+    assert_eq!(call(&desk, "find", fields), (text, true));
 }
 
 /// All the way in, because what's checked first can keep a tool from ever saying its own words.
@@ -445,7 +438,7 @@ fn find_answers_anyone_and_an_agent_reads_why_it_was_refused() {
         ),
         (
             json!({"for": ["zzz"]}),
-            "There's no node called \"zzz\".",
+            "Nothing found for \"zzz\". This is all there is. Give a name to see its settings.",
             false,
         ),
         (
@@ -453,9 +446,15 @@ fn find_answers_anyone_and_an_agent_reads_why_it_was_refused() {
             "Give a name to see its settings.",
             false,
         ),
+        (json!({}), "Give a name to see its settings.", false),
         (
-            json!({}),
-            "`find` needs `for`. Pass `for`: Names, such as",
+            json!({"for": null, "kind": "sample"}),
+            "The song has no samples.",
+            false,
+        ),
+        (
+            json!({"kind": "sound"}),
+            "`kind` can't be \"sound\". Pass one of \"node\", \"sample\".",
             true,
         ),
         (
@@ -531,7 +530,7 @@ fn an_agent_reads_what_an_edit_can_do_when_it_asks_for_more() {
     };
     let steps = json!([{"add": "sample", "name": "Break"}]);
     let (text, is_error) = edit(json!({"me": "Juniper", "steps": steps}));
-    let says = "dawai can't add a sample yet. An edit can set, write notes, connect, disconnect, and add or remove a \
+    let says = "dawai can't add a sample yet. An edit can set, write notes, draw a curve, connect, disconnect, swap, and add or remove a \
                 track, a node, a macro or a clip. Nothing was changed.";
     assert!(is_error && text.ends_with(says), "{text}");
     let steps = json!([{"set": {"song.tempo": 124}}]);

@@ -5,13 +5,14 @@
 //! - [`Saver::save`] hands over what's new. It never waits: a thread of its own does the writing, with a copy of the
 //!   song of its own.
 //! - `write` is the order things are written in, and `read` makes a song of what a crash can leave.
+//! - [`Samples`] has its recordings, which come in and are looked up on other threads than the song's.
 //! - `text` is what one line looks like, and `disk` is the few things asked of a disk.
 //!
 //! ```no_run
 //! # use song::{*, saving::*};
 //! # use std::{path::Path, sync::Arc};
 //! # fn example(folder: &Path, nodes: Arc<Nodes>, by: By) -> Result<(), Box<dyn std::error::Error>> {
-//! let Opened { mut song, mut saver, notes } = open(folder, nodes)?;
+//! let Opened { mut song, mut saver, samples, notes } = open(folder, nodes)?;
 //! song.edit(vec![Step::set(Id::SONG, "name", "Morning")], by)?;
 //! saver.save(&song); // after anything that may have changed it
 //! if let Some(trouble) = saver.state().trouble {
@@ -34,6 +35,7 @@ use std::time::{Duration, Instant};
 
 mod disk;
 mod read;
+mod samples;
 pub mod text;
 mod write;
 
@@ -41,11 +43,13 @@ mod write;
 pub mod testing;
 
 pub use disk::Disk;
+pub use samples::{Ending, Found, Samples};
 use write::Writer;
 
 const SONG: &str = "song.jsonl";
 const HISTORY: &str = "history.jsonl";
 const NUMBERS: &str = "numbers.json";
+const SAMPLES: &str = "samples";
 /// Whoever holds the system's lock on this is using the song. It stays behind, and there's nothing in it.
 const IN_USE: &str = "in-use";
 
@@ -66,6 +70,7 @@ const AGAIN: Duration = Duration::from_secs(1);
 pub struct Opened {
     pub song: Song,
     pub saver: Saver,
+    pub samples: Samples,
     /// What was wrong with it, for the person who opened it. Mostly there's nothing.
     pub notes: Vec<String>,
 }
@@ -115,6 +120,7 @@ pub fn make_from(folder: &Path, song: Song) -> Result<Opened, String> {
             _ => couldnt(e),
         }
     })?;
+    let samples = Samples::new(writer.disk.another());
     let saver = Saver::start(writer, Ok(on_disk), &mut song).map_err(couldnt)?;
     // It's there now, so this is no reason to say that it isn't.
     let synced = above.into_iter().chain([parent]).try_for_each(sync_names);
@@ -124,7 +130,12 @@ pub fn make_from(folder: &Path, song: Song) -> Result<Opened, String> {
         )
     });
     let notes = notes.into_iter().collect();
-    Ok(Opened { song, saver, notes })
+    Ok(Opened {
+        song,
+        saver,
+        samples,
+        notes,
+    })
 }
 
 fn fill(half: &Path, real: &Path, song: &Song) -> io::Result<(Writer<disk::Folder>, Numbers)> {
@@ -181,12 +192,14 @@ pub fn open(folder: &Path, nodes: Arc<Nodes>) -> Result<Opened, String> {
     };
     let begun = begin(disk::Folder::new(real, in_use), nodes);
     let mut begun = begun.map_err(|why| couldnt(&why))?;
+    let samples = Samples::new(begun.writer.disk.another());
     let saver = Saver::start(begun.writer, begun.on_disk, &mut begun.song);
     let saver = saver.map_err(|e| couldnt(&e.to_string()))?;
     begun.notes.extend(note);
     Ok(Opened {
         song: begun.song,
         saver,
+        samples,
         notes: begun.notes,
     })
 }
@@ -566,8 +579,14 @@ mod tests {
         fn remove(&mut self, _: &str) -> io::Result<()> {
             Ok(())
         }
-        fn sync_names(&mut self) -> io::Result<()> {
+        fn sync_names(&mut self, _: &str) -> io::Result<()> {
             Ok(())
+        }
+        fn make_folder(&mut self, _: &str) -> io::Result<()> {
+            Ok(())
+        }
+        fn names(&mut self, _: &str) -> io::Result<Vec<String>> {
+            Ok(vec![])
         }
     }
 
@@ -703,8 +722,14 @@ mod tests {
         fn remove(&mut self, _: &str) -> io::Result<()> {
             self.step()
         }
-        fn sync_names(&mut self) -> io::Result<()> {
+        fn sync_names(&mut self, _: &str) -> io::Result<()> {
             self.step()
+        }
+        fn make_folder(&mut self, _: &str) -> io::Result<()> {
+            self.step()
+        }
+        fn names(&mut self, _: &str) -> io::Result<Vec<String>> {
+            Ok(vec![])
         }
     }
 

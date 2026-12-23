@@ -200,14 +200,14 @@ impl Desk {
         let run = match is.expect("it's there").1 {
             with_song @ (Tool::WithSong(_) | Tool::TakesLong(_) | Tool::InTurns(_)) => with_song,
             Tool::ForAnyone(run) => {
-                // It counts as here all the same. If the name isn't known or the song has stopped, that's for another
-                // tool to say.
+                // It counts as here all the same. If the name isn't known, that's for another tool to say.
                 if let Some(me) = me
                     && let Ok(people) = self.on_the_song(|dawai| dawai.people())
                 {
                     let _ = self.agents.known(me, &people, Instant::now());
                 }
-                return run(&fields);
+                return self
+                    .on_the_song(move |dawai| run(dawai.stage().song().records(), &fields))?;
             }
         };
         // Before it gets a name: one that's refused here hasn't looked yet, and still counts as new the next time.
@@ -253,7 +253,8 @@ impl Desk {
         let answer = self.calls(&asker, is_new, &fields, move |call| match run {
             Tool::WithSong(run) => run(call).map(|said| Box::new(|| Ok(said)) as Later),
             Tool::TakesLong(run) => run(call),
-            Tool::ForAnyone(run) => run(call.fields).map(|said| Box::new(|| Ok(said)) as Later),
+            Tool::ForAnyone(run) => run(call.dawai.stage().song().records(), call.fields)
+                .map(|said| Box::new(|| Ok(said)) as Later),
             Tool::InTurns(_) => unreachable!("it was done above"),
         })??;
         Ok(begins + &waited + &answer()?)

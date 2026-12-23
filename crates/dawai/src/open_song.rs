@@ -1,15 +1,18 @@
 //! The song that's open: the stage has it, the translator puts what's sounding in the engine's words, and a player plays
 //! that. They're here together, in one struct with a method for each thing that can be asked, and nothing else changes
 //! any of them.
+use crate::keeping::{Keeping, Player as Started, WhatsKept};
 use crate::recordings::{self, Arrived, Reader};
-use crate::{Render, Renders, What};
+use crate::{MOST, Render, Renders, What};
 use engine::{Player, Ready, Remote, Start, When, Why};
 use link::{Saving, Someone};
 use mac::{Speakers, State};
 use song::saving::{Opened, Saver};
 use song::{By, Fact, Id, Kind, Song, Step, Value, Who};
+use sound_files::NewWav;
 use stage::{Ask, Asked, Cancelled, Landed, Refused, Stage};
 use std::collections::{HashMap, VecDeque};
+use std::path::Path;
 use std::sync::Arc;
 use std::thread::sleep;
 use std::time::{Duration, Instant};
@@ -104,6 +107,8 @@ pub struct OpenSong {
     /// Goes up with every play, pause and jump.
     turn: u64,
     heard: Option<Heard>,
+    /// See [`keep_what_plays`](Self::keep_what_plays).
+    keeping: Option<Keeping>,
     /// What each agent has seen of the song.
     pub(crate) seen: HashMap<Who, tools::Seen>,
     /// A person pressed Play in the window. It only counts while the song plays, so not after a pause.
@@ -199,6 +204,8 @@ pub struct Health {
     /// How often memory was reserved on the audio thread.
     pub memory_reserved: Option<u64>,
     pub sound: Option<Loudness>,
+    /// The last one that was asked for.
+    pub kept: Option<WhatsKept>,
 }
 
 impl OpenSong {
@@ -218,6 +225,7 @@ impl OpenSong {
             played: 0,
             turn: 1,
             heard: None,
+            keeping: None,
             seen: HashMap::new(),
             aloud: false,
             cant_play: None,
@@ -821,7 +829,25 @@ impl OpenSong {
             refused: None,
             starts_over: false,
         });
+        let started = self.started();
+        if let (Some(keeping), Some(started)) = (&mut self.keeping, started) {
+            keeping.starts(started);
+        }
         Ok(())
+    }
+
+    /// The player the device has, for whoever has to know where in the song its samples are.
+    fn started(&self) -> Option<Started> {
+        let heard = self.heard.as_ref()?;
+        let PlayedBy::Device(device) = &heard.by else {
+            return None;
+        };
+        Some(Started {
+            number: device.number(),
+            since: heard.since,
+            start: heard.start,
+            time: heard.time.clone(),
+        })
     }
 
     /// All of it from the start, to be played or written to a file by whoever asks, on any thread. It touches nothing
@@ -904,6 +930,40 @@ impl OpenSong {
     /// Lets go of the sound device, for when dawai stops. What plays fades out first, so this takes up to half a second.
     pub fn close_speakers(&mut self) {
         self.moves = Moves::Nothing;
+        // Nothing more comes now, so it ends at once, and removes a file that isn't whole.
+        if let Some(keeping) = &mut self.keeping {
+            keeping.wait();
+        }
+    }
+
+    /// Writes so many seconds of what the device would be given if it weren't muted, from the next sample the song plays. If
+    /// it's paused, that's the first one after the next Play. It has the level in it and how that rises, and what nobody
+    /// pressed Play for in the window is silent. [`how_are_you`](Self::how_are_you) says how it goes. Only for tests, so only while dawai is muted.
+    pub fn keep_what_plays(&mut self, seconds: u32, to: &Path) -> Result<(), String> {
+        let (rate, plays) = (self.rate(), self.stage.is_playing());
+        let started = self.started().filter(|_| plays);
+        let Moves::Speakers(speakers) = &mut self.moves else {
+            return Err("there's no sound device here to keep the sound of. \"render\" makes a file of the song".into());
+        };
+        if !speakers.is_muted() {
+            return Err("only a dawai that was started with --muted keeps what plays".into());
+        }
+        if seconds == 0 || seconds > MOST {
+            return Err(format!("it keeps from 1 to {MOST} seconds"));
+        }
+        if self.keeping.as_mut().is_some_and(|one| !one.has_ended()) {
+            return Err("it's still keeping what was asked for before".into());
+        }
+        let to = song::folders::ours(to)?;
+        if to.symlink_metadata().is_ok() {
+            return Err(format!("there's already something at {}", to.display()));
+        }
+        // The file first: if it can't be made, the device has been asked for nothing.
+        let no = |e| format!("{} can't be made: {e}", to.display());
+        let wav = NewWav::create(&to, rate).map_err(no)?;
+        let kept = speakers.keep(seconds, rate, plays)?;
+        self.keeping = Some(Keeping::new(&to, wav, kept, started)?);
+        Ok(())
     }
 
     // What can be asked.
@@ -966,6 +1026,7 @@ impl OpenSong {
             longest_wait: numbers.and_then(|n| n.longest).map(part),
             memory_reserved: numbers.and_then(|n| n.memory),
             sound: speakers.map(Loudness::of),
+            kept: self.keeping.as_mut().map(Keeping::how_is_it),
         }
     }
 }

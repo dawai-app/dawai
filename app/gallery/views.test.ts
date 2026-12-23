@@ -802,6 +802,22 @@ test("in a narrow window, cables to boxes out of sight are cut off with their ro
     assert.ok(after.every(([, x]) => x >= left), `${JSON.stringify(after)}, and the edge is at ${left}`);
     assert.ok(after.filter(([t]) => t === trigger).length < before, "that one is gone");
   }
+  // Kick's cable goes down beside its level and again at the box that listens. With either end past the edge it's gone, though the other is in sight.
+  const level = page.locator(".sound-row", { has: page.getByRole("group", { name: "Kick: sound" }) }).locator(".out"), duck = chord.locator("[data-node]").last();
+  const kicksEnds = async () => { const from = (await level.boundingBox())!, to = (await duck.boundingBox())!; return { from: from.x - 14 - left, to: to.x + to.width - 12 - left }; }; // how far each is inside the edge
+  for (const past of ["from", "to"] as const) {
+    const kicks = await page.addStyleTag({ content: past === "to" ? '[aria-label="Kick: sound"] { padding-right: 1200px; }' : "/* as it is */" });
+    await sound.evaluate((e) => { e.scrollLeft = 0; });
+    await settled(page);
+    assert.equal(await listens.count(), 1);
+    const by = (await kicksEnds())[past] + 10;
+    await sound.evaluate((e, by) => { e.scrollLeft += by; }, by);
+    await settled(page);
+    const { from, to } = await kicksEnds();
+    assert.ok(past === "from" ? from < 0 && to > 0 : to < 0 && from > 0, `only one end is past the edge: ${from}, ${to}`);
+    assert.equal(await listens.count(), 0, `none when the end it goes ${past} is past the edge`);
+    await kicks.evaluate((e) => (e as Element).remove());
+  }
   // Further on, Kick's level goes out of sight on the left, and so does the cable that goes down beside it.
   await sound.evaluate((e) => { e.scrollLeft = 0; });
   await settled(page);
