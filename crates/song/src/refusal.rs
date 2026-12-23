@@ -1,4 +1,6 @@
-use crate::{Id, Who};
+use crate::sentence::full_name;
+use crate::value::Field;
+use crate::{Id, Records, Who};
 use std::fmt;
 
 /// Why something was refused, in words for a person or an agent and as data for drawing it: where,
@@ -15,10 +17,13 @@ pub struct Refusal {
     pub causes: Vec<Cause>,
     /// How many there are, listed or not.
     pub causes_in_all: u32,
+    /// The fields it hangs on, for the history to find who last changed them. It's empty in one that
+    /// comes from a song.
+    pub(crate) hangs_on: Vec<(Id, Vec<Field>)>,
 }
 
 /// The kind of reason. The rules on what's valid add their own here.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Why {
     /// A field or value that isn't allowed, or one that's missing.
     NotAllowed,
@@ -26,6 +31,9 @@ pub enum Why {
     NotThere,
     /// Something else has the place it would take.
     InTheWay,
+    /// Sound, a trigger or a control would end up feeding itself. The causes are the other cables it
+    /// goes through, in order.
+    Loop,
     /// It can't be removed while something uses it.
     InUse,
     /// Someone has changed the same thing since.
@@ -42,11 +50,28 @@ pub enum Why {
 pub struct Cause {
     /// What it is: the thing that was changed, or that's in the way.
     pub id: Option<Id>,
+    /// What a person calls it, with where it is: `Bass Cutoff`, or `"Answer" on Bass`. Nothing for a
+    /// point or a line of a list.
     pub name: Option<String>,
+    /// The field it's about, such as `set.cutoff`. Nothing if it's the whole thing.
+    pub field: Option<String>,
     /// The change that did it, and who made that. For something that's just in the way, the change
-    /// that made it. Nothing if that's from before the history.
+    /// that made it or put it there. Nothing if that's from before the history.
     pub change: Option<u64>,
     pub who: Option<Who>,
+}
+
+impl Cause {
+    /// Who and when is filled in by the song, which has the history.
+    pub(crate) fn new(records: &Records, id: Id) -> Cause {
+        Cause {
+            id: Some(id),
+            name: full_name(records, &[], id, None),
+            field: None,
+            change: None,
+            who: None,
+        }
+    }
 }
 
 impl Refusal {
@@ -61,6 +86,7 @@ impl Refusal {
             fix: fix.into(),
             causes: vec![],
             causes_in_all: 0,
+            hangs_on: vec![],
         }
     }
 
@@ -74,6 +100,37 @@ impl Refusal {
         Refusal {
             causes,
             causes_in_all,
+            ..self
+        }
+    }
+
+    /// These things are behind it, each because of what's in these fields.
+    pub(crate) fn about(self, records: &Records, things: Vec<(Id, Vec<Field>)>) -> Refusal {
+        let causes = things.iter().map(|(id, _)| Cause::new(records, *id));
+        let causes = causes.collect();
+        Refusal {
+            hangs_on: things,
+            ..self.caused_by(causes)
+        }
+    }
+
+    /// For a copy that gets changes in another order: if nothing is in the way, the causes are what
+    /// decides whether this is allowed. One of those may be what another change is about to change.
+    pub(crate) fn or_what_decides(self, records: &Records) -> Refusal {
+        if !self.causes.is_empty() {
+            return self;
+        }
+        let decides = self.hangs_on.clone();
+        self.about(records, decides)
+    }
+
+    /// If the rule didn't say what's behind it, these fields are what it hangs on.
+    pub(crate) fn or_hangs_on(self, fields: impl FnOnce() -> Vec<(Id, Vec<Field>)>) -> Refusal {
+        if !self.hangs_on.is_empty() {
+            return self;
+        }
+        Refusal {
+            hangs_on: fields(),
             ..self
         }
     }
