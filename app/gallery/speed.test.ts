@@ -45,7 +45,7 @@ test("the largest songs", async (t) => {
     await context.close();
   });
 
-  for (const ask of ["view=Song&state=big", "view=Song&state=big&move=part", "view=Clips&state=long"]) await t.test(`${ask}: the same with and without a GPU`, async () => {
+  for (const ask of ["view=Song&state=big", "view=Song&state=big&move=part", "view=Clips&state=long", "view=Clips&state=long&selected=t5", "view=Song&state=big&open=t5"]) await t.test(`${ask}: the same with and without a GPU`, async () => {
     const context = await gallery.browser.newContext({ viewport: { width: 1440, height: 900 } });
     const picture = async (gpu: boolean) => {
       const page = await context.newPage();

@@ -118,6 +118,7 @@ impl<const V: usize> Node<V> for State<V> {
                 }
             }
             io.finished.0[v] = round.is_none() && now.at >= end as f64;
+            io.will_finish.0[v] = round.is_none();
         }
     }
 
@@ -186,6 +187,7 @@ fn a_slice_plays_exactly_as_it_is_and_nothing_after_it() {
     let after = heard.sound[1000..].iter().chain(&heard.right[1000..]);
     assert!(after.copied().all(|x| x == 0.0));
     assert_eq!(heard.finished, Some(992)); // the block its last sample is in
+    assert!(heard.will_finish);
 }
 
 #[test]
@@ -197,6 +199,7 @@ fn goes_round_its_loop_for_as_long_as_it_plays() {
     });
     let sampler = Try::node("sampler").recording(looped);
     let heard = sampler.note(57.0, 1.0).play(2.0);
+    assert!(!heard.will_finish);
     // Let go halfway: one tone all through, with nothing of the tail and no step where it goes round.
     assert!((0..48_000).all(|i| (heard.sound[i] - tone(i % 100)).abs() < 1e-4));
     assert_eq!(heard.finished, None);
@@ -223,6 +226,7 @@ fn goes_round_its_loop_for_as_long_as_it_plays() {
     // A note that begins after the loop never goes back to it.
     let after = sampler.set("start", 90.0).play(1.0);
     assert!(after.sound[..139].iter().all(|x| *x == 0.25) && after.finished == Some(128));
+    assert!(after.will_finish);
     // Nor does one that begins just where the loop ends: here halfway through, at sample 50.
     let ends = made(100, Some((20, 50)), |i| if i < 50 { 0.9 } else { 0.25 });
     let after = Try::node("sampler").recording(ends).set("start", 50.0);
