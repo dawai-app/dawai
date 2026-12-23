@@ -19,9 +19,15 @@ pub(crate) struct Mover {
     pub fast: bool,
 }
 
+/// How many samples a slide to a step takes, in whole blocks. A third of a millisecond or more of it goes to starting and
+/// ending gently, half of it at each end. Without that, a pan from side to side is heard to tick at 96,000.
+fn with_soft_ends(rate: SampleRate) -> usize {
+    (Slide::<1>::long(rate) + rate.samples(1.0 / 3.0)).next_multiple_of(BLOCK)
+}
+
 /// How many blocks have to be known: the next one, and those that a slide to a step in the last of them goes through.
 pub(crate) fn blocks_ahead(rate: SampleRate) -> usize {
-    Slide::<1>::long(rate).div_ceil(BLOCK) + 1
+    with_soft_ends(rate) / BLOCK + 1
 }
 
 /// One setting of one node.
@@ -38,8 +44,10 @@ pub(crate) struct Moving {
     every: Option<Box<[Wide<1>; BLOCK]>>,
     /// From what to what a curve steps in the next block and in each after it, as far as a slide is long.
     steps: Box<[Option<(f32, f32)>]>,
-    /// How many samples a slide takes, and how many there have been since the last step or the start.
+    /// How many samples a slide takes, first without and then with its soft ends. And how many there have been since the
+    /// last step or the start.
     long: usize,
+    all: usize,
     since: usize,
 }
 
@@ -60,6 +68,7 @@ impl Moving {
             every: fast.then(|| Box::new([Wide::ZERO; BLOCK])),
             steps: vec![None; blocks_ahead(rate)].into(),
             long: Slide::<1>::long(rate),
+            all: with_soft_ends(rate),
             since: 0,
         }
     }
@@ -125,17 +134,28 @@ impl Moving {
             *last = step_in(self.of, curve, place);
         }
         self.slide.coming(0.0, Wide::ZERO, Wide::ZERO);
-        if let Some(Some((_, to))) = self.steps.first() {
+        if let Some(Some((from, to))) = self.steps.first() {
             self.slide.arrived();
-            (self.was.0, self.since) = (*to, 0);
+            // A line can still be on its way to where the loop goes round.
+            self.was.0 = if self.was.0 == *from {
+                *to
+            } else {
+                self.was.0 + to - from
+            };
+            self.since = 0;
         }
         let coming = self.steps.iter().enumerate().skip(1);
         if let Some((blocks, (from, to))) = coming.filter_map(|(i, s)| Some((i, (*s)?))).next() {
-            // It takes 5 ms, or what there is since the step before.
-            let long = self.long.min(self.since + blocks * BLOCK) as f32;
-            let left = ((blocks - 1) * BLOCK) as f32;
+            // It takes 5 ms and its soft ends, or what there is since the step before.
+            let room = self.since + blocks * BLOCK;
+            let (long, all) = (self.long.min(room), self.all.min(room));
+            let left = match (blocks - 1) * BLOCK {
+                0 => 0.0,
+                left => left as f32 - (all - long) as f32 / 2.0,
+            };
             let [from, to] = [from, to].map(|x| self.moved(x, by));
-            self.slide.coming((1.0 - left / long).max(0.0), from, to);
+            self.slide
+                .coming((1.0 - left / long as f32).max(0.0), from, to);
         }
         self.since += BLOCK;
         self.steps.rotate_left(1);

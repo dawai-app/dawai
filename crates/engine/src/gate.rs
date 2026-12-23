@@ -2,7 +2,7 @@
 use kit::{BLOCK, SampleRate, Sound};
 
 /// How long it takes to shut or open, so that it doesn't click.
-const FADE_MS: f32 = 10.0;
+const FADE_MS: f32 = 5.0;
 
 /// How open a cable is: 1 lets everything through, 0 nothing.
 #[derive(Clone, Copy, Debug)]

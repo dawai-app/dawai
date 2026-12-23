@@ -34,7 +34,7 @@ fn tone_to_mix(late: bool) -> (Plan, CableId) {
 }
 
 #[test]
-fn a_shut_cable_is_silent_within_10_ms_and_opens_again_without_a_click() {
+fn a_shut_cable_is_silent_within_5_ms_and_opens_again_without_a_click() {
     for late in [false, true] {
         let hear = |asks: &[(usize, bool)]| {
             let (plan, cable) = tone_to_mix(late);
@@ -45,23 +45,61 @@ fn a_shut_cable_is_silent_within_10_ms_and_opens_again_without_a_click() {
         let (shut, open) = (10_016, 30_016); // the start of a block
         let heard = hear(&[(shut, true), (open, false)]);
         assert!(heard[..shut] == whole[..shut]);
-        assert!(heard[shut + 5 * MS][0] != 0.0); // it fades
-        assert!(heard[shut + 10 * MS..open].iter().all(|x| *x == [0.0; 2]));
-        assert!(heard[open + 10 * MS..] == whole[open + 10 * MS..]);
-        // The tone alone never goes further than 0.0066 in a sample. The fade adds 1/480.
+        assert!(heard[shut + 3 * MS][0] != 0.0); // it fades
+        assert!(heard[shut + 5 * MS..open].iter().all(|x| *x == [0.0; 2]));
+        assert!(heard[open + 5 * MS..] == whole[open + 5 * MS..]);
+        // The tone alone never goes further than 0.0066 in a sample. The fade adds 1/224.
         let jumps = heard.windows(2).map(|w| (w[1][0] - w[0][0]).abs());
         let most = jumps.fold(0.0, f32::max);
-        assert!(most < 0.009, "it jumped by {most}");
+        assert!(most < 0.0115, "it jumped by {most}");
+    }
+}
+
+#[test]
+fn shutting_a_loud_low_tone_leaves_no_tick() {
+    let mut worst = f64::MIN;
+    // At its top, where it crosses 0, and between.
+    for at in (24_000..24_960).step_by(96) {
+        let (plan, cable) = tone_to_mix(false);
+        let heard = play(
+            plan,
+            &[(at, cable, true), (at + 9_696, cable, false)],
+            48_000,
+        );
+        worst = worst.max(loudest_above_2_khz(RATE, heard.iter().map(|x| x[0])));
+    }
+    println!("shutting: {worst:.1} dB");
+    assert!(worst < -45.0, "it left {worst:.1} dB");
+}
+
+#[test]
+fn a_fade_goes_on_in_sound_that_waits() {
+    // The tone goes straight to the mix, where something else is late. So it waits there, and fades as it's heard.
+    let hear = |shut: bool| {
+        let mut w = Write::default();
+        let tone = w.node("test_tone", &[]);
+        w.track();
+        let slow = w.node("test_later", &[]);
+        w.track();
+        let mix = w.node("in", &[]);
+        let cable = w.cable(tone, mix, Goes::Sound);
+        w.cable(slow, mix, Goes::Sound);
+        play(w.plan(tempo(120.0), mix), &[(9_600, cable, shut)], 12_000)
+    };
+    let (whole, heard) = (hear(false), hear(true));
+    for i in 9_600..9_600 + 224 {
+        let open = 1.0 - (i - 9_600 + 1) as f32 / 224.0;
+        near(heard[i][0], whole[i][0] * open, 1e-5);
     }
 }
 
 #[test]
 fn turning_back_halfway_through_a_fade_does_not_click() {
     let (plan, cable) = tone_to_mix(false);
-    let asks = [(9_600, cable, true), (9_600 + 160, cable, false)];
+    let asks = [(9_600, cable, true), (9_600 + 128, cable, false)];
     let heard = play(plan, &asks, 20_000);
     let jumps = heard.windows(2).map(|w| (w[1][0] - w[0][0]).abs());
-    assert!(jumps.fold(0.0, f32::max) < 0.009);
+    assert!(jumps.fold(0.0, f32::max) < 0.0115);
 }
 
 #[test]

@@ -56,6 +56,7 @@ impl<const V: usize> Slide<V> {
     pub fn begin(&mut self, which: Which<V>, x: Wide<V>) {
         self.to = which.pick(self.setting.gets(x), self.to);
         self.left.clear(which);
+        self.was_coming.clear(which);
         self.coming.clear(which);
         self.each.clear(which);
     }

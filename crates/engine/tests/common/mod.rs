@@ -224,7 +224,7 @@ mod random {
         }
         fn run(&mut self, _: &Settings<V>, io: &mut Io<V>) {
             for i in 0..BLOCK {
-                io.sound[i] = Stereo::both(io.random());
+                io.sound[i] = Stereo::both(io.noise());
             }
         }
     }
@@ -518,4 +518,37 @@ pub fn clicks(sound: &[[f32; 2]]) -> Vec<usize> {
 #[track_caller]
 pub fn near(a: f32, b: f32, within: f32) {
     assert!((a - b).abs() <= within, "{a} isn't within {within} of {b}");
+}
+
+/// The loudest thing above 2 kHz, in dB. Four filters that each take away what's low, one after another.
+pub fn loudest_above_2_khz(rate: u32, sound: impl Iterator<Item = f32>) -> f64 {
+    // A Butterworth of the 8th order. A 50 Hz tone comes out 250 dB down.
+    let turn = std::f64::consts::TAU * 2_000.0 / rate as f64;
+    let (cos, sin) = (turn.cos(), turn.sin());
+    let filters = [0.5098, 0.6013, 0.9000, 2.5629].map(|q| {
+        let a = sin / (2.0 * q);
+        let (b, a0) = ((1.0 + cos) / 2.0, 1.0 + a);
+        [
+            b / a0,
+            -2.0 * b / a0,
+            b / a0,
+            -2.0 * cos / a0,
+            (1.0 - a) / a0,
+        ]
+    });
+    let mut kept = [[0.0; 2]; 4];
+    let mut loudest: f64 = 0.0;
+    for (i, x) in sound.enumerate() {
+        let mut x = x as f64;
+        for (f, s) in filters.iter().zip(&mut kept) {
+            let y = f[0] * x + s[0];
+            *s = [f[1] * x - f[3] * y + s[1], f[2] * x - f[4] * y];
+            x = y;
+        }
+        // The tone itself begins with a corner.
+        if i > rate as usize / 4 {
+            loudest = loudest.max(x.abs());
+        }
+    }
+    20.0 * (loudest + 1e-12).log10()
 }

@@ -107,7 +107,7 @@ impl Player {
             let (before, rest) = outs.split_at_mut(at);
             let places = &self.places[node.place];
             let place = &places[0];
-            let mut io = io(place, node.seed);
+            let mut io = io(place, node.seed, SampleRate(*rate as f32));
             add_up(&mut io.sound, &node.sounds, before, gates);
             node.round.keep(&io.sound);
             if !node.on {
@@ -234,7 +234,7 @@ fn add_up(sound: &mut Sound<1>, from: &[Comes], outs: &[Out], gates: &[(CableId,
 }
 
 /// What a node is given, apart from its sound.
-fn io<'a>(place: &Place, seed: u32) -> Io<'a, 1> {
+fn io<'a>(place: &Place, seed: u32, rate: SampleRate) -> Io<'a, 1> {
     let mut io = Io::quiet();
     io.jumped = place.jumped;
     io.beats = (place.each * BLOCK as f64) as f32;
@@ -244,7 +244,8 @@ fn io<'a>(place: &Place, seed: u32) -> Io<'a, 1> {
     };
     io.age = io.song;
     let sample = place.sample as u64;
-    io.seed([mix(mix(seed, sample as u32), (sample >> 32) as u32)]);
+    let seed = mix(mix(seed, sample as u32), (sample >> 32) as u32);
+    io.seed([seed], rate);
     io
 }
 

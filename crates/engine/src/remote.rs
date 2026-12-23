@@ -55,7 +55,7 @@ pub(crate) fn connect(cables: Vec<CableId>, nodes: usize) -> (Line, Remote) {
 }
 
 impl Remote {
-    /// Shuts a sound cable between two tracks, or opens it again, from the next block on. It fades over 10 ms.
+    /// Shuts a sound cable between two tracks, or opens it again, from the next block on. It fades over 5 ms.
     /// Nothing else changes: whatever comes before it goes on playing.
     pub fn shut(&mut self, cable: CableId, shut: bool) -> Result<(), String> {
         let Ok(cable) = self.cables.binary_search(&cable) else {

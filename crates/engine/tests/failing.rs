@@ -119,5 +119,6 @@ fn a_control_that_fails_moves_nothing_from_then_on() {
     let failed = render(ready, start, 48_000, |p| sound.extend_from_slice(p)).unwrap();
     assert_eq!(failed.len(), 1);
     assert!(sound[..24_000].iter().any(|x| x[0] != 0.0));
-    assert!(sound[24_064..].iter().all(|x| x[0] == 0.0));
+    // From the end of the block it fails in. It's nothing by then, not what it was or what isn't a number.
+    assert!(sound[24_031..].iter().all(|x| x[0] == 0.0));
 }
