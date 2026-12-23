@@ -295,3 +295,45 @@ fn a_jump_while_a_new_device_settles_brings_nothing_back_of_what_played_before()
     assert!(it.ask(6_000).iter().all(|x| *x == [0.0; 2]));
     assert!(it.ask(1_000) == rendered(3, 1_000));
 }
+
+/// Someone drags the place in the song. What was heard always fades, however many come after it.
+#[test]
+fn jumps_right_after_each_other_never_cut_anything_off() {
+    for (plays, samples) in [
+        (2, 500),
+        (5, 500),
+        (1, 1),
+        (1, 32),
+        (3, 64),
+        (1, 128),
+        (2, 300),
+    ] {
+        let mut it = open(LOUD);
+        it.play(0, true);
+        let mut heard = it.ask(1_000);
+        for _ in 0..12 {
+            for beat in 0..plays {
+                it.play(beat, true);
+            }
+            heard.extend(it.ask(samples));
+        }
+        it.play(7, true);
+        while it.heard() < 1_000 {
+            heard.extend(it.ask(samples));
+        }
+        // The right side is steady, so it only goes towards silence as fast as a fade does.
+        for (i, two) in heard.windows(2).enumerate() {
+            let step = two[1][1] - two[0][1];
+            assert!(
+                step < 0.0011,
+                "{plays} plays, {samples} at a time: {step} at {i}"
+            );
+        }
+        let (all, new) = (it.heard() as usize, heard.len());
+        let song = rendered(7, all);
+        assert!(
+            heard[new - 500..] == song[all - 500..],
+            "it ends with the last"
+        );
+    }
+}
