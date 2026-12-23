@@ -89,6 +89,7 @@ Made with those controls in [app/views](../app/views/window.tsx), with made-up s
 ![Sound](look/sound.png)
 ![The sound has stopped](look/sound-stopped.png)
 ![A patch, with changes on their way and a box that failed](look/patch.png)
+![Connecting an LFO to a knob](look/connecting.png)
 
 ## The controls
 
