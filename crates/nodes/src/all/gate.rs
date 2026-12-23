@@ -66,11 +66,11 @@ fn opens_from_its_trigger_or_else_its_own_sound() {
     let (loud, quiet) = (gate.sound(0.5), gate.sound(0.02)); // 0.02 is -34 dB
     assert_near(loud.level(), 0.5);
     assert_near(loud.play(1.0).shown[0], 0.0);
-    assert_near(quiet.level(), 0.0);
+    assert_eq!(quiet.level(), 0.0); // silent, not only quiet
     assert_near(quiet.play(1.0).shown[0], 100.0);
     // With a trigger, only the trigger counts.
     assert_near(quiet.trigger(0.5).level(), 0.02);
-    assert_near(loud.trigger(0.02).level(), 0.0);
+    assert_eq!(loud.trigger(0.02).level(), 0.0);
 }
 
 #[test]
@@ -87,7 +87,7 @@ fn stays_open_for_hold_then_shuts_over_release() {
     assert_near(open(99), 1.0); // still held
     assert_near(open(150), 0.75); // a quarter of the way through `release`
     assert_near(open(250), 0.25);
-    assert_near(open(301), 0.0);
+    assert_eq!(open(301), 0.0);
 }
 
 #[test]
@@ -113,6 +113,6 @@ fn follows_the_rhythm_of_its_trigger() {
         let at = |ms: usize| heard[24_000 * beat + 48 * ms];
         assert_near(at(50), 0.5); // the hit
         assert_near(at(140), 0.5); // held
-        assert_near(at(350), 0.0); // shut until the next one
+        assert_eq!(at(350), 0.0); // shut until the next one
     }
 }
