@@ -42,6 +42,12 @@ pub struct Stage {
     /// What landed in the last ten minutes of playing, with how many samples had been played.
     recent: VecDeque<(i64, u64)>,
     news: Vec<News>,
+    /// The edits that are held and whose lines in the list are still to be worked out.
+    pub(crate) unlisted: BTreeSet<u64>,
+    /// How often that has begun again before it was finished.
+    pub(crate) begun_again: usize,
+    /// How often it has been finished.
+    lists: u64,
 }
 
 /// One thing in the queue: an edit or a cue.
@@ -60,6 +66,9 @@ pub(crate) struct Item {
     pub moment: Option<Ticks>,
     /// Its moment has come, and it lands as soon as it can.
     pub due: bool,
+    /// It was due, and couldn't land.
+    pub held: bool,
+    /// What it lacked when the list was last worked out.
     pub lacks: Lacks,
 }
 
@@ -74,6 +83,9 @@ impl Stage {
             launched: BTreeMap::new(),
             recent: VecDeque::new(),
             news: vec![],
+            unlisted: BTreeSet::new(),
+            begun_again: 0,
+            lists: 0,
         }
     }
 
@@ -161,12 +173,16 @@ impl Stage {
         let queue = self.queue.clone();
         let (clock, recent) = (self.clock.clone(), self.recent.clone());
         let news = std::mem::take(&mut self.news);
+        let (looks, unlisted) = (self.landing.looks(), self.unlisted.clone());
+        let begun_again = self.begun_again;
         let (landed, done) = self.run(sample);
         for done in done.into_iter().rev() {
             self.landing.take_back(done);
         }
         (self.queue, self.clock) = (queue, clock);
         (self.recent, self.news) = (recent, news);
+        self.landing.put_looks_back(looks);
+        (self.unlisted, self.begun_again) = (unlisted, begun_again);
         landed
     }
 
@@ -196,18 +212,37 @@ impl Stage {
         (landed, done)
     }
 
-    /// A recording is ready to be heard. An agent's edit that waited only for that gets a new moment. A person's lands.
-    pub fn loaded(&mut self, file: &str) -> Option<Landed> {
-        self.landing.loaded.insert(file.into());
+    /// These recordings are ready to be heard. An agent's edit that waited only for them gets a new moment. A person's
+    /// lands.
+    ///
+    /// That depends on exactly what each edit still lacks. If the list isn't finished, it's worked out here for every
+    /// held edit of an agent's that's left, which can take some hundred milliseconds when many hang together. So tell
+    /// it about recordings after [`Stage::work_on_the_list`], and about all that have arrived at once.
+    pub fn loaded(&mut self, files: &[&str]) -> Option<Landed> {
+        let is_new = files
+            .iter()
+            .any(|file| !self.landing.loaded.contains(*file));
         let mut late = vec![];
         for (number, item) in &mut self.queue {
-            let waited = item.due && item.lacks.files.remove(file);
+            let can_be_late = !item.person && self.clock.playing && item.asked != When::Now;
+            let mut lacks = item.lacks.files.clone();
+            // This decides when it lands, so it can't wait for the list.
+            if is_new && item.due && can_be_late && self.unlisted.contains(number) {
+                self.landing.forget_old(*number);
+                lacks = self.landing.lacks(*number).files;
+            }
+            let waited = item.due && !lacks.is_empty();
+            for file in files {
+                lacks.remove(*file);
+                item.lacks.files.remove(*file);
+            }
             // Even if it's held for others too: they may land right now, and it shouldn't.
-            let ready = item.lacks.files.is_empty();
-            if waited && ready && !item.person && self.clock.playing && item.asked != When::Now {
+            if waited && lacks.is_empty() && can_be_late {
                 late.push(*number);
             }
         }
+        let files = files.iter().map(|file| Arc::from(*file));
+        self.landing.loaded.extend(files);
         let now = self.now().running;
         for number in late {
             let item = &self.queue[&number];
@@ -217,7 +252,8 @@ impl Stage {
             let item = self.queue.get_mut(&number).expect("it's in the queue");
             (item.moment, item.missed) = (moment, missed);
             item.due = moment.is_some_and(|at| at <= now);
-            item.lacks = Lacks::default();
+            (item.held, item.lacks) = (false, Lacks::default());
+            self.unlisted.remove(&number);
             self.tell(&who, number, Told::Moved { from, to });
         }
         self.settle_what_is_due(true)
@@ -228,8 +264,38 @@ impl Stage {
         self.landing.loaded.remove(file);
         let held = self.queue.iter().filter(|(_, item)| item.due);
         for number in held.map(|(number, _)| *number).collect::<Vec<_>>() {
-            self.say_what_it_lacks(number);
+            self.ask_what_it_lacks(number, false);
         }
+    }
+
+    /// Does a little more of working out what everything that's held waits for, and says whether any is left. That's
+    /// some milliseconds of work for each held edit, so what someone asked for is answered first. Call it whenever
+    /// there's nothing else to do, until it says no.
+    ///
+    /// Landing never waits for this. If something lands before it's done, it begins again, but only twice in a row:
+    /// then it finishes with what it had found, and begins again after that. So even if something lands before every
+    /// call, there's a whole list after as many calls as there are held edits, and four more.
+    pub fn work_on_the_list(&mut self) -> bool {
+        let (landing, queue) = (&mut self.landing, &self.queue);
+        self.unlisted.retain(|n| queue.contains_key(n));
+        let mut left = self.unlisted.iter().filter(|n| !landing.has_found(**n));
+        if let Some(next) = left.next().copied() {
+            landing.lacks(next);
+            return true;
+        }
+        if self.unlisted.is_empty() {
+            return false;
+        }
+        // It's whole, so everybody is told at once.
+        self.begun_again = 0;
+        self.lists += 1;
+        for number in std::mem::take(&mut self.unlisted) {
+            self.say_what_it_lacks(number);
+            if self.landing.forget_old(number) {
+                self.unlisted.insert(number);
+            }
+        }
+        !self.unlisted.is_empty()
     }
 
     /// Which clip of the grid a track plays, and the running tick it began on. Nothing for the timeline.
@@ -240,7 +306,13 @@ impl Stage {
         };
     }
 
-    /// Everything that's waiting, the next to land first.
+    /// How often everything that held edits wait for has been worked out. When it's one more, there's a new whole list.
+    pub fn lists(&self) -> u64 {
+        self.lists
+    }
+
+    /// Everything that's waiting, the next to land first. What the held ones need is as it was when that was last
+    /// worked out, less what has gone since. [`Stage::work_on_the_list`] brings it up to date.
     pub fn waiting(&self) -> Vec<Waiting> {
         let files = self.landing.files_to_come();
         let mut all: Vec<Waiting> = self.queue.keys().map(|n| self.line(*n, &files)).collect();
@@ -256,6 +328,10 @@ impl Stage {
         // What lands with one that's held can put another recording in the place of its own.
         let own = files.get(&number).filter(|_| !item.due);
         let loading = own.unwrap_or(&item.lacks.files).iter().cloned();
+        let needs = item.lacks.changes.iter();
+        let needs = needs.filter(|n| self.queue.contains_key(n));
+        let needs: Vec<u64> = needs.copied().collect();
+        let loading: Vec<Arc<str>> = loading.collect();
         Waiting {
             number,
             who: item.who.clone(),
@@ -265,8 +341,10 @@ impl Stage {
             asked: item.asked,
             lands: moment.map(|at| self.clock.place(at)),
             held: item.due,
-            needs: item.lacks.changes.clone(),
-            loading: loading.collect(),
+            // Whatever is held needs something.
+            worked_out: !item.due || !needs.is_empty() || !loading.is_empty(),
+            needs,
+            loading,
         }
     }
 
