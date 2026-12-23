@@ -3,4 +3,5 @@
 set -euo pipefail
 cd app
 [ -d node_modules ] || { echo "Run .aaw/setup.sh first: the app's packages aren't installed."; exit 1; }
-node --test 'gallery/*.test.ts'
+# By itself Node leaves one processor free, so with two, as on GitHub, only one file would run at a time.
+node --test --test-concurrency="$(node -p 'Math.max(2, os.availableParallelism() - 1)')" 'gallery/*.test.ts'
