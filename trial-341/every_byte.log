@@ -82,3 +82,4 @@ ok 8 a_disk_that_fails_loses_nothing 22101 crashes, finished in 38.13s
 # session9 frozen for a small build 19:51:24
 # frozen 19:51:45
 # on 19:55:17
+# shortcut in long runs of equal letters from here on (equal.patch), as the chief architect decided. Song 17's crash half with it: 32441 crashes, 296310 left out, so all of it has to come to 328751. 19:58:49
