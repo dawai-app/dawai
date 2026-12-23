@@ -16,19 +16,7 @@ use crate::{
 use std::collections::HashSet;
 use time::Ticks;
 
-/// The fields that decide whether something fits with the rest of the song.
-pub(crate) fn placed_by(kind: Kind) -> &'static [Field] {
-    const CABLE: &[Field] = &[
-        Field::own("from"),
-        Field::own("to"),
-        Field::own("tap"),
-        Field::own("into"),
-    ];
-    match kind {
-        Kind::Cable => CABLE,
-        kind => crate::places::placed_by(kind),
-    }
-}
+pub(crate) use crate::places::placed_by;
 
 mod apart;
 mod boxes;

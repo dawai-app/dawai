@@ -50,9 +50,8 @@ fn a_window_sees_the_song_changes_it_and_plays_it() {
     assert_eq!(change["did"][0]["now"], 900.0);
     let title = change["title"].as_str().unwrap();
     assert!(title.contains(" to 900"), "{title}");
-    // It's only heard once it's played again.
-    let playback = all.iter().find(|m| m["is"] == "playback");
-    assert_eq!(playback.expect("it's said")["playback"]["unheard"], true);
+    // It's heard at once, so no window says that it's only heard from the next Play.
+    assert!(all.iter().all(|m| m["is"] != "playback"), "{all:?}");
 
     // The song goes on, and is where it was when it's paused.
     dawai.does(r#"{"do":"go on","samples":48000}"#);
@@ -67,6 +66,44 @@ fn a_window_sees_the_song_changes_it_and_plays_it() {
     dawai.stops("TERM");
     window.hears("stopping");
     assert_eq!(window.hear(), None);
+}
+
+/// The playhead moves by these. They have a connection of their own, so that a whole song never holds them up.
+#[test]
+fn while_it_plays_a_window_is_told_where() {
+    let place = Place::new();
+    let mut dawai = Dawai::stepped(&place, "data", 1);
+    let secret = secret(&place);
+    let mut window = Window::at(dawai.window, None).expect("it's let in");
+    let (hello, _) = window.greet(&secret, None);
+    let mut places = Window::at(dawai.window, None).expect("it's let in");
+    let name = &hello["window"];
+    places.say(&json!({"is": "hello", "version": 1, "secret": secret, "window": name}));
+    let ask = window.asks(json!({"is": "play"}));
+    let turn = window.until(ask)[0]["playback"]["turn"].clone();
+    let first = places.hears("place");
+    assert_eq!(
+        (&first["turn"], &first["place"]["at"]),
+        (&turn, &json!(0.0))
+    );
+    dawai.does(r#"{"do":"go on","samples":48000}"#);
+    let at = |place: &Value| place["place"]["at"].as_f64().unwrap();
+    // One can have been on its way already.
+    let moved = (0..100)
+        .map(|_| places.hears("place"))
+        .find(|p| at(p) > 0.0);
+    let moved = moved.expect("it moves");
+    assert!((at(&moved) - 91.0 / 60.0).abs() < 0.01, "{moved}");
+    // Paused, nothing more comes: `playback` says exactly where it is.
+    let ask = window.asks(json!({"is": "pause"}));
+    let paused = window.until(ask).remove(0);
+    assert_eq!(paused["playback"]["place"], moved["place"]);
+
+    // A window nobody knows is told nothing.
+    let mut nobody = Window::at(dawai.window, None).expect("it's let in");
+    nobody.say(&json!({"is": "hello", "version": 1, "secret": secret, "window": "w9"}));
+    assert_eq!(nobody.hear(), None);
+    dawai.stops("TERM");
 }
 
 #[test]

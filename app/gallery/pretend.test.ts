@@ -1,7 +1,7 @@
 // The window on a song that a program sends it: what a person does reaches the program, and what goes wrong is said.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Page } from "playwright";
+import type { Locator, Page } from "playwright";
 import type { Pretend } from "../link/pretend.ts";
 import type { Dawai } from "../link/dawai.ts";
 import { settled, theGallery } from "./open.ts";
@@ -13,6 +13,8 @@ const open = (scene = "", more = "") => gallery.open(`view=Song&pretend=${scene}
 const pretend = <T>(page: Page, f: (p: Pretend) => T) => page.evaluate(`(${f})(window.pretend)`) as Promise<T>;
 const asked = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "hello" ? [] : [m.is === "edit" ? { is: m.is, group: m.group } : { is: m.is }])) as { is: string; group?: string }[]);
 const knob = (page: Page) => page.getByRole("slider", { name: "Energy" });
+/** What was just done has been asked for, answered and drawn. */
+const answered = async (page: Page) => { await frames(page); await page.waitForFunction(() => !(window as unknown as Its).pretend.unanswered); await settled(page); };
 const says = (page: Page, text: string | RegExp) => page.locator(".notice", { hasText: text }).waitFor();
 const frames = (page: Page, n = 4) => page.evaluate(async (n) => { for (let i = 0; i < n; i++) await new Promise(requestAnimationFrame); }, n);
 
@@ -71,24 +73,23 @@ test("a refused turn goes back and says why, once, until it's closed", async () 
 
 test("a turn that's refused stays under the hand, and is settled when it lets go", async () => {
   const { page } = await open(), text = () => knob(page).getAttribute("aria-valuetext"), refuse = () => pretend(page, (p) => { p.refusal = { wrong: "Moss is changing it right now" }; });
-  const answered = async () => { await page.waitForTimeout(60); await frames(page); }; // each answer takes 30 ms
   await refuse();
   await turn(page, 30);
-  await answered();
+  await answered(page);
   const held = await text();
   assert.notEqual(held, "35 %");
   await page.mouse.move(0, 0, { steps: 2 });
-  await answered();
+  await answered(page);
   const last = await text();
   await page.mouse.up();
-  await answered();
+  await answered(page);
   assert.deepEqual([await text(), await page.locator(".notice").count()], [last, 0], "a later step was made, so the drag was");
   const b = (await knob(page).boundingBox())!;
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
   await page.mouse.down();
   await refuse();
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2 + 9);
-  await answered();
+  await answered(page);
   assert.notEqual(await text(), last);
   assert.equal(await page.locator(".notice").count(), 0, "nothing is said under a hand that holds still");
   await page.mouse.up();
@@ -226,9 +227,9 @@ test("a change made while it plays: said once after each Play, whose it is, and 
   await page.keyboard.press("Escape");
   await knob(page).focus();
   await page.keyboard.press("ArrowUp");
-  await page.waitForTimeout(60);
-  await frames(page);
-  assert.deepEqual(await page.locator(".notice").allInnerTexts(), ["You’ll hear Moss’s change after you pause and press Play again."], "nothing is said for the next change");
+  await answered(page);
+  assert.equal((await asked(page)).length, 1, "the change was made");
+  assert.deepEqual((await page.locator(".notice").allInnerTexts()).filter((text) => !text.startsWith("You’ll hear Moss’s change")), [], "nothing is said for the next change");
   await page.getByRole("button", { name: "Pause", exact: true }).click();
   await button.click();
   await page.getByText("You’ll hear them when you press Play.").waitFor();
@@ -508,5 +509,68 @@ test("a Notes box shows only the knobs that something moves in the Sound tab, an
   }
   await page.waitForFunction(() => (window as unknown as Its).pretend.heard.some((m) => m.is === "edit"));
   assert.deepEqual(await steps(), [["Hats", "set.decay"]], "it turns its own setting, not the first");
+  assert.deepEqual(faults, []);
+});
+
+test("a box that nobody has joined up isn't in Sound's row, and stands after the mixer without a cable, and takes its place once it's joined, in a hand that holds its neighbour", async () => {
+  const { page, faults } = await gallery.open("view=Sound&pretend=unjoined"), patch = page.locator(".patch"), row = page.getByRole("group", { name: "Bass: sound" });
+  await row.getByRole("button", { name: /^Duck/ }).click();
+  await settled(page);
+  const says = (at: Locator) => at.locator(".node > [data-item]").evaluateAll((all) => all.map((e) => e.getAttribute("aria-label")!.replace(", moved by a macro", "")));
+  assert.deepEqual(await says(row), ["Bass synth", "Saw", "Filter", "Duck"]);
+  assert.deepEqual(await says(patch), ["Bass synth", "Saw", "Filter", "Inner filter, Not connected", "Duck", "Mixer", "New filter, Not connected", "Squash, Off, not connected"]);
+  assert.equal(await patch.locator(".cable.sound").count(), 4, "synth, Saw, Filter, Duck, Mixer");
+  /** Which boxes a cable goes behind, or stops at an end of. */
+  const touched = () => patch.locator(".cable.sound").evaluateAll((all) => {
+    const boxes = [...document.querySelectorAll<HTMLElement>('.patch [data-part="chain"]')].map((e) => [e.querySelector("b")!.textContent!, e.getBoundingClientRect()] as const);
+    return all.map((e) => { const p = e as SVGPathElement, home = p.ownerSVGElement!.getBoundingClientRect(), long = p.getTotalLength(); return boxes.filter(([, r]) => Array.from({ length: 101 }, (_, i) => p.getPointAtLength((long * i) / 100)).some((q) => q.x + home.left > r.left - 1 && q.x + home.left < r.right + 1 && q.y + home.top > r.top && q.y + home.top < r.bottom)).map(([name]) => name).join(" to "); });
+  });
+  assert.deepEqual(await touched(), ["Bass synth to Saw", "Saw to Filter", "Filter to Duck", "Duck to Mixer"]);
+  assert.equal(await patch.getByRole("button", { name: /^New filter/ }).getAttribute("title"), "Its sound doesn’t reach the mixer.");
+  assert.equal(await page.locator(".sound .cable.control").count(), 2, "Energy's to the two filters in the rows, and none to New filter");
+  await row.getByRole("button", { name: /^Duck/ }).press("ArrowRight");
+  assert.ok(await row.getByRole("button", { name: /^Duck/ }).evaluate((e) => e === document.activeElement), "it's the last one there");
+  // Moss joins the new filter up while a hand is on the Duck, which then changes places with it.
+  const id = (name: string) => page.evaluate((name) => [...(window as unknown as Its).pretend.song.values()].find((x) => x.kind === "node" && x.name === name && (x as { in?: string }).in !== undefined)!.id, name);
+  const added = await id("New filter"), before = await patch.getByRole("button", { name: "Duck", exact: true }).boundingBox();
+  const knob = patch.locator(".node", { has: page.getByRole("button", { name: "Duck", exact: true }) }).getByRole("slider", { name: "Threshold" }), b = (await knob.boundingBox())!, x = b.x + b.width / 2, y = b.y + b.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y - 10, { steps: 2 });
+  await settled(page);
+  await page.evaluate((added) => {
+    const p = (window as unknown as Its).pretend, cables = [...p.song.values()].filter((x) => x.kind === "cable") as unknown as { id: string; from: string; to: string; into: string }[], synth = [...p.song.values()].find((x) => x.kind === "node" && x.name === "Bass synth")!.id, out = cables.find((w) => w.from === synth)!;
+    // From the synth into the new filter, and from there into the Duck.
+    p.by("Moss", { set: out.id, field: "to", now: added } as never, { make: { id: "$1", kind: "cable", from: added, to: out.to, into: "sound" } } as never);
+  }, added);
+  await patch.getByRole("button", { name: "New filter", exact: true }).waitFor();
+  await settled(page);
+  assert.deepEqual(await says(patch), ["Bass synth", "Saw", "Filter", "Inner filter, Not connected", "New filter", "Duck", "Mixer", "Squash, Off, not connected"]);
+  assert.deepEqual(await says(row), ["Bass synth", "Saw", "Filter", "New filter", "Duck"]);
+  assert.equal(await page.locator(".sound .cable.control").count(), 3, "and Energy's cable to it");
+  assert.ok((await patch.getByRole("button", { name: "Duck", exact: true }).boundingBox())!.x > before!.x + 50, "it has moved along");
+  const halfway = await knob.getAttribute("aria-valuetext");
+  await page.mouse.move(x, y - 40, { steps: 5 });
+  await page.mouse.up();
+  await settled(page);
+  const last = await knob.getAttribute("aria-valuetext");
+  assert.notEqual(last, halfway, "it's still in the hand");
+  const kept = (last: string) => page.waitForFunction((last) => `${([...(window as unknown as Its).pretend.song.values()].find((x) => x.kind === "node" && x.name === "Duck" && (x as unknown as { set?: { threshold?: number } }).set?.threshold !== undefined) as unknown as { set: { threshold: number } } | undefined)?.set.threshold} dB` === last, last);
+  await kept(last!); // dawai has it too
+  await page.mouse.move(x, y - 70, { steps: 3 });
+  await settled(page);
+  assert.equal(await knob.getAttribute("aria-valuetext"), last, "and let go when the hand lets go");
+  assert.deepEqual(await touched(), ["Bass synth to Saw", "Saw to Filter", "Filter to New filter", "New filter to Duck", "Duck to Mixer"]);
+  // With nothing going to its level, no thick cable goes there either.
+  const thick = page.locator(".sound-row", { has: row }).locator(".wire");
+  assert.equal(await thick.count(), 1);
+  await page.evaluate(() => {
+    const p = (window as unknown as Its).pretend, all = [...p.song.values()] as unknown as { id: string; kind: string; name?: string; in?: string; is?: string; from?: string; to?: string }[];
+    const bass = all.find((x) => x.kind === "track" && x.name === "Bass")!.id, mute = all.find((x) => x.in === bass && x.is === "mute")!.id, duck = all.find((x) => x.in === bass && x.name === "Duck")!.id;
+    p.by("Moss", { remove: all.find((x) => x.kind === "cable" && x.from === duck && x.to === mute)!.id } as never);
+  });
+  await thick.waitFor({ state: "detached" });
+  assert.deepEqual(await says(row), []);
+  assert.equal(await page.locator(".sound-row .wire").count(), 2, "the others keep theirs");
   assert.deepEqual(faults, []);
 });
