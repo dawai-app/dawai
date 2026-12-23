@@ -25,3 +25,4 @@ ok 6 a_disk_that_fails_loses_nothing 48059 crashes, finished in 174.08s
 # on 09:24:36
 ok 7 a_crash_anywhere_leaves_the_song_whole 35613 crashes, finished in 634.57s
 # frozen 09:27:34
+# on 09:30:13
