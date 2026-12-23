@@ -2,17 +2,13 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import type { Page } from "playwright";
 import { problems } from "../look/check-screen.ts";
-import { openGallery } from "./open.ts";
+import { openGallery, settled } from "./open.ts";
 
 let gallery: Awaited<ReturnType<typeof openGallery>>, page: Page;
-const faults: string[] = [];
+let faults: string[];
 before(async () => {
   gallery = await openGallery();
-  page = await gallery.browser.newPage({ viewport: { width: 1440, height: 900 } });
-  page.setDefaultTimeout(3000);
-  page.on("pageerror", (e) => faults.push(e.message));
-  page.on("console", (m) => m.type() === "error" && faults.push(m.text()));
-  await page.goto(gallery.url + "?still");
+  ({ page, faults } = await gallery.open(""));
 });
 after(() => gallery.close());
 
@@ -53,6 +49,7 @@ test("a knob: dragging, and Escape puts it back", async () => {
   await page.mouse.move(box.x + 30, box.y + 30);
   await page.mouse.down();
   await page.mouse.move(box.x + 30, box.y - 50);
+  await settled(page);
   assert.notEqual(await knob.getAttribute("aria-valuenow"), before);
   await page.keyboard.press("Escape");
   assert.equal(await knob.getAttribute("aria-valuenow"), before);
@@ -129,10 +126,12 @@ test("handles on a sample: one step to undo a drag or a held key, Escape puts it
   await page.mouse.down({ button: "right" });
   await page.mouse.move(x + 60, y);
   await page.mouse.up({ button: "right" });
+  await settled(page);
   assert.equal(await at(), 12, "the right button doesn't drag");
   await page.mouse.move(x, y);
   await page.mouse.down();
   await page.mouse.move(x + 60, y);
+  await settled(page);
   assert.equal(await at(), 25);
   await page.keyboard.press("Escape");
   assert.equal(await at(), 12);
@@ -145,9 +144,11 @@ test("handles on a sample: one step to undo a drag or a held key, Escape puts it
   await page.mouse.move(x + 46, y);
   await page.mouse.down();
   await page.mouse.move(x + 60, y);
+  await settled(page);
   const there = await at();
   await start.dispatchEvent("pointercancel");
   await page.mouse.move(x + 200, y);
+  await settled(page);
   assert.equal(await at(), there, "a drag the system cancels is over");
   await page.mouse.up();
   assert.equal(await steps(), 2);

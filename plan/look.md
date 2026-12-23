@@ -25,7 +25,8 @@ One colour stands outside them: **red**, for recording, clipping and failure. A 
 - **Undo** is only on edits to the song. What someone performed is one dim line.
 - **Selected things that are drawn** have a solid pale edge. The keyboard's place is four corners.
 - **Cables** in Sound go round things, never behind them, so each can be followed from end to end. A sound's cable is thick, in its track's colour, and dim when silent. Controls are thin and pale. A trigger is thin, in the colour of the track it listens to, and dims with it.
-- **Filled or hollow shape:** in the top bar, filled is working now and hollow is connected. In lists they're all filled.
+- **Filled or hollow shape:** in the top bar, filled is working now, and hollow is here: heard from in the last ten minutes, or with something waiting or running. In lists they're all filled.
+- **Names in the top bar** open a panel about that person. When there's little room they give way before any button does, into "2 more".
 - **Sizes:** at least 24 px to press, except notes and points in an editor, which the keyboard reaches too.
 - **Between controls:** 4, 8, 12, 16 or 24 px.
 
@@ -50,6 +51,12 @@ Made with those controls in [app/views](../app/views/window.tsx), with made-up s
 - **The window has lost touch with the sound:** the same, but it says the music may still be playing, and comes back by itself. It shows only after half a second.
 - **A song is opening:** its name, and how many samples are loaded. Most songs open too fast to see it.
 - **A song can't be opened:** why, that it hasn't been changed, and a way to another song.
+
+**When the Mac is nearly full:**
+
+- **Busy:** before the sound breaks up, a notice at the bottom says so, names the tracks that take the most, and goes to one of them. It stays while it's busy. Closed, it only comes back if it happens again.
+- **No room in memory:** what was refused, what it needs and what's left, where the person did it. It stays until it's closed. An agent is told in its reply, and the person isn't bothered.
+- **Otherwise nothing shows how much is used.** Most songs never get near it.
 
 ![Song](look/song.png)
 ![A track open in Song](look/track-open.png)

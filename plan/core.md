@@ -89,7 +89,7 @@ Each says who did it. If a player did, it also says who started that player, so 
 
 **Players.** One runs for each clip or setting, and starting another there stops the first. Any number can run on the whole song: for each track or setting, the newest that gives something for it is the one that's heard. A clip's own player wins over the song's, and a setting's own over both. If two clips' players set the same setting, the newest wins. Newest means started last: changing a running player's code doesn't move it up.
 
-- **One that isn't ready in time is late.** What's written plays for that loop, and no other player steps in. Three in a row stops it.
+- **One that isn't ready in time is late.** What's written plays for that loop, and no player behind it steps in. For a player on the whole song, that's only the tracks and settings where it was the one heard, in the last loop it was ready for. So a late drum player never silences someone else's bass player, or one that's ahead of it. If it hasn't been ready yet, there are none. Three in a row stops it.
 - **One that fails is stopped at once,** and so is one that hits its limit on time or memory, such as code that never ends.
 - **When a player leaves something out, or is stopped or failed,** the next one in that order is heard, or what's written if there's none.
 
@@ -112,7 +112,11 @@ One numbered stream of edits, performing and landings, which the window, `look` 
 - **When a plan is swapped in, notes and settings change on the exact sample.** Nodes and sound cables come and go at the start of that block, up to 0.7 ms early, and what's already sounding fades over 5 ms so nothing clicks. Something new that starts from silence doesn't fade, so a new drum track's first hit is whole. When something inside a Notes box changes, notes already sounding finish as they were, and new ones use the new patch.
 - **Every position is worked out from ticks,** never by adding up. So a loop is as exact after ten hours as at the start.
 - Nothing is reserved or freed on the audio thread, and nothing there waits.
-- **Delay is evened out wherever sounds meet:** inside a patch, at sends, at the final mix and at triggers. Adding or removing a node that delays moves other tracks by a few milliseconds. That's the one case where an edit elsewhere touches them, so they slide to the new timing over about a second. The mixing architect tried both ways: a crossfade was audible, and the slide changed the pitch by 2 cents.
+- **Delay is evened out wherever sounds meet:** inside a patch, at sends, at the final mix and at triggers. A node is as late as the latest thing that reaches it, be it a sound, a trigger or a control, and everything else that reaches it waits.
+- **So each node runs in its own time.** After a limiter that makes the sound 3 ms late, a level's curve, its switches, the LFO that moves it and where it thinks the song is are all 3 ms later too. What's asked for at a beat then lands on that beat of the sound. The engine says how late the whole mix is, and a render leaves that much off its start.
+- Adding or removing a node that delays moves other tracks by a few milliseconds. That's the one case where an edit elsewhere touches them, so they slide to the new timing over about a second. The mixing architect tried both ways: a crossfade was audible, and the slide changed the pitch by 2 cents.
+- **When a loop goes round in the middle of a block,** settings change on the exact sample. The song's place, as nodes see it, jumps at the start of that block. It's then the loop's start less the samples still to go, so it's exact from the jump on. Each time round starts on the sample nearest to where it should, worked out from how many times it has gone round.
+- A switch changes at most once in a block. If it's asked to change twice, the second is what's heard.
 - A node that gives something that isn't a number, or fails, is switched off, and sound passes round it, just as late as before. `cue` turns it back on.
 - **Every sound cable that leaves a track for another can be shut and opened at once,** without a new plan, fading over 10 ms. That's how soloing works. The engine isn't told why.
 - It gives each track's peak and energy at its `out`, with the time in the sound they belong to, about 60 times a second. The window draws meters from them, and any can be dropped.
@@ -122,6 +126,7 @@ One numbered stream of edits, performing and landings, which the window, `look` 
 - **There's one offline render,** through the same code. It takes the song or a try, what plays, where to listen (many places in one pass), the sample rate, a run-in and what to do with the tail. It hands sound over in pieces, gives the notes each track played, reports progress and can be cancelled. Export, stems, `hear` and "turn into a sample" all use it.
 - A source that's switched off is silent. An effect that's switched off lets the sound through.
 - **Recordings are held in memory,** up to a quarter of the Mac's. One that won't fit is refused, and the message says how much is used. The processor only gets a warning: nothing is refused for it.
+- **Recordings come from WAV, AIFF, FLAC, MP3 and M4A files,** whatever the file is called. A damaged or cut-off file is refused, with the reason. One channel goes to both sides, and of more than two only the first two are used. Once songs exist, how a file is read can't change where its sound starts or how long it is: slices and loop points are stored in frames, and would all move.
 - Anything random is worked out from the node, the note and the position, so a render is the same every time.
 
 ## Built so it can be tested
@@ -142,4 +147,4 @@ One numbered stream of edits, performing and landings, which the window, `look` 
 - Whether a quarter of the Mac's memory is a good limit for recordings.
 - Fading nodes and cables in and out, and old notes finishing beside new ones.
 - Whether another app ever uses port 7373 on the owner's Mac. Nothing did when the Tester looked, on 23 December 2026, and neither folder existed yet.
-- Speed with a full-sized song, in the real engine.
+- Speed with a full-sized song, in the real engine. Without Notes boxes, one core plays about 700 tracks of seven simple nodes, on a busy Mac.
