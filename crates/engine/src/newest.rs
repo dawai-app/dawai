@@ -1,13 +1,12 @@
 //! The newest note, for a node outside a Notes box.
-use crate::place::Place;
-use crate::score::{Begins, Event, Score};
+use crate::place::{Both, Place};
+use crate::score::{Begins, Ends, Event, Scores};
 use kit::engine::mix;
 use kit::{BLOCK, Io, Value, Which, Wide};
-use std::sync::Arc;
 use time::TimeMap;
 
+#[derive(Default)]
 pub(crate) struct Newest {
-    score: Arc<Score>,
     /// How many samples have been played.
     now: i64,
     note: Option<Begins>,
@@ -17,20 +16,9 @@ pub(crate) struct Newest {
 }
 
 impl Newest {
-    pub fn new(score: Arc<Score>) -> Self {
-        Newest {
-            score,
-            now: 0,
-            note: None,
-            ends: 0,
-            started: false,
-        }
-    }
-
     /// Finds what begins in the next block.
-    pub fn next(&mut self, place: &Place, time: &TimeMap, rate: f64) {
+    pub fn next(&mut self, scores: Scores, place: &Place, time: Both<&TimeMap>, rate: f64) {
         let Newest {
-            score,
             now,
             note,
             ends,
@@ -38,8 +26,20 @@ impl Newest {
         } = self;
         *now += BLOCK as i64;
         *started = false;
-        score.block(place, time, rate, |event| match event {
+        scores.block(place, time, rate, |event| match event {
             Event::Back(at) => *ends = (*ends).min(*now + at as i64),
+            Event::Turns(turned) => {
+                // What was let go already stays so.
+                let sounds = note.filter(|_| *ends > *now + turned.sample as i64);
+                let Some(Begins { note, written, .. }) = sounds else {
+                    return;
+                };
+                let by = turned.ends(scores.now, note.key, written, time.now, rate);
+                *ends = match by {
+                    Ends::At(at) => *now + at.max(turned.sample as i64),
+                    Ends::Gone => *now + turned.sample as i64,
+                };
+            }
             Event::Begins(begins) => {
                 (*note, *started) = (Some(begins), true);
                 *ends = *now + begins.ends;

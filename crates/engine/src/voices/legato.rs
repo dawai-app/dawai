@@ -43,6 +43,19 @@ impl Legato {
         self.notes.iter_mut().for_each(|n| n.ends = n.ends.min(at));
     }
 
+    /// Another plan says when each of them ends. `None` for one that isn't there any more: it's let go.
+    pub fn end_by(&mut self, at: i64, ends: impl Fn(f32, Ticks) -> Option<i64>) {
+        for note in self.notes.iter_mut().filter(|n| n.ends > at) {
+            note.ends = ends(note.key, note.written).map_or(at, |ends| ends.max(at));
+        }
+    }
+
+    /// When the last of them ends, if this voice plays them.
+    pub fn ends(&self, voice: &Voice) -> Option<i64> {
+        let plays = voice.order == self.voice;
+        self.notes.iter().map(|n| n.ends).max().filter(|_| plays)
+    }
+
     /// Whether this voice plays a note that's still held as another begins. One that ends right there isn't.
     pub fn slides(&self, voice: &Voice, begins: i64) -> bool {
         let plays = voice.on && !voice.is_taken() && voice.order == self.voice;

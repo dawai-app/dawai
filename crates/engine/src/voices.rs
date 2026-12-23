@@ -2,7 +2,7 @@
 //!
 //! A voice runs in blocks of its own, counted from the exact sample its note starts on. So its nodes never see a note
 //! begin partway through a block. What it gives is put in the right place when the voices are added together.
-use crate::score::{Begins, Event};
+use crate::score::{Begins, Ends, Event};
 use kit::BLOCK;
 use kit::notes::Play;
 use legato::{Held, Legato};
@@ -51,6 +51,8 @@ pub(crate) struct Voice {
     pub rings: bool,
     /// The song jumped or stopped, so it's let go whatever it does.
     pub cut: bool,
+    /// Only while another plan takes over: the note it plays isn't there any more.
+    gone: bool,
     /// How loud it was at the end of its last block.
     pub now: f32,
     /// Where its random numbers come from.
@@ -119,6 +121,7 @@ impl Voice {
         loud: Line::still(0.0),
         rings: false,
         cut: false,
+        gone: false,
         now: 0.0,
         seed: 0,
     };
@@ -175,6 +178,34 @@ impl Voices {
         }
     }
 
+    /// Another plan takes over at this sample of the block, and says when each note ends that sounds then.
+    pub fn end_by(&mut self, sample: usize, ends: impl Fn(u8, Ticks) -> Ends) {
+        let (now, at) = (self.now, self.now + sample as i64);
+        let ends = |key: f32, written| match ends(key as u8, written) {
+            Ends::At(ends) => Some(now + ends),
+            Ends::Gone => None,
+        };
+        // Which note a voice plays is told by those that are still held, so first the voices.
+        for voice in self.all.iter_mut().filter(|v| v.on && v.ends > at) {
+            let (key, written) = self.legato.plays(voice, at);
+            if ends(key, written).is_none() {
+                // It isn't there any more, so it ends whatever `until` says. In Legato, an older one may still be held.
+                voice.gone = true;
+            }
+            voice.ends = ends(key, written).map_or(at, |ends| ends.max(at));
+        }
+        self.legato.end_by(at, ends);
+        for voice in self.all.iter_mut().filter(|v| v.on) {
+            if let Some(ends) = self.legato.ends(voice) {
+                voice.ends = ends;
+                voice.gone &= ends <= at;
+            }
+            if std::mem::take(&mut voice.gone) {
+                (voice.cut, voice.rings) = (true, false);
+            }
+        }
+    }
+
     /// Does what happens in this block. `beat` is the song's beat at its first sample, and `each` how many beats a sample
     /// lasts.
     pub fn take(&mut self, event: Event, rules: &Rules, (beat, each): (f64, f64)) {
@@ -188,6 +219,8 @@ impl Voices {
                 self.legato.let_go(at);
                 self.last = None;
             }
+            // The box does this one with `end_by`, because it knows the plan.
+            Event::Turns(_) => {}
             Event::Begins(begins) => {
                 let key = begins.note.key as f32;
                 if key >= rules.lowest && key <= rules.highest {

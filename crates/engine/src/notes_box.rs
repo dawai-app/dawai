@@ -2,10 +2,10 @@
 use crate::gate::Gate;
 use crate::loudness::Shape;
 use crate::out::Out;
-use crate::place::Place;
+use crate::place::{Both, Place};
 use crate::plan::{CableId, Entry, NodeId};
 use crate::remote::Failed;
-use crate::score::{Begins, Event, Score};
+use crate::score::{Begins, Event, Scores};
 use crate::settings::{Mover, Moving};
 use crate::spare::Spare;
 use crate::voices::{Rules, Voices};
@@ -16,7 +16,6 @@ use kit::describe::{Choices, Def};
 use kit::notes::{Play, Until};
 use kit::{BLOCK, SampleRate, Sound, Stereo, Wide};
 use leaving::Leaving;
-use std::sync::Arc;
 use time::{Ticks, TimeMap};
 
 pub(crate) mod chokes;
@@ -39,7 +38,6 @@ pub(crate) struct NotesBox {
     seed: u32,
     /// Which of the places it runs in.
     place: usize,
-    score: Arc<Score>,
     /// Where its own settings are among those of its description.
     own: Own,
     /// In the order they run.
@@ -66,7 +64,6 @@ pub(crate) struct Parts {
     pub is: &'static Def,
     pub seed: u32,
     pub place: usize,
-    pub score: Arc<Score>,
     /// In the order they run.
     pub inside: Vec<Inside>,
     pub exits: Vec<Comes>,
@@ -126,7 +123,7 @@ pub(crate) struct Shared {
 #[derive(Clone, Copy)]
 pub(crate) struct Around<'a> {
     pub places: &'a [Box<[Place]>],
-    pub time: &'a TimeMap,
+    pub time: Both<&'a TimeMap>,
     pub rate: SampleRate,
     pub gates: &'a [(CableId, Gate)],
     /// What the nodes before the box gave.
@@ -143,7 +140,6 @@ impl NotesBox {
         Ok(NotesBox {
             seed: parts.seed,
             place: parts.place,
-            score: parts.score,
             own: Own::new(parts.is)?,
             groups: groups.collect::<Result<_, _>>()?,
             exits: parts.exits,
@@ -163,6 +159,7 @@ impl NotesBox {
     pub fn block(
         &mut self,
         settings: &[Moving],
+        scores: Scores,
         around: &Around,
         sound: &mut Sound<1>,
         outs: &mut [Out],
@@ -170,7 +167,7 @@ impl NotesBox {
         mut failed: impl FnMut(Failed),
     ) {
         let place = &around.places[self.place][0];
-        self.find_notes(settings, place, around);
+        self.find_notes(settings, scores, place, around);
         for node in &mut self.inside {
             let places = &around.places[node.place];
             for setting in &mut node.settings {
@@ -220,7 +217,7 @@ impl NotesBox {
         self.finish(self.own.rules(settings, around.rate).to_the_end);
     }
 
-    fn find_notes(&mut self, settings: &[Moving], place: &Place, around: &Around) {
+    fn find_notes(&mut self, settings: &[Moving], scores: Scores, place: &Place, around: &Around) {
         // A note's age never jumps, so what it's counted from moves with the song.
         if place.stands || place.stretches().iter().any(|s| s.jumped_from.is_some()) {
             let by = place.beat - self.beat;
@@ -231,7 +228,6 @@ impl NotesBox {
         let (voices, song) = (&mut self.voices, (place.beat, place.each));
         let (keys, beside) = (&self.keys, &self.beside);
         let rate = around.rate.0 as f64;
-        let score = &self.score;
         let by = |begins: &Begins| {
             let each = beside.iter().map(|&i| around.chokes[i].by(begins.note.key));
             each.fold(0, |all, one| all | one)
@@ -241,7 +237,7 @@ impl NotesBox {
         let ticks = &mut self.ticks;
         ticks.clear();
         if !beside.is_empty() {
-            score.block(place, around.time, rate, |event| {
+            scores.block(place, around.time, rate, |event| {
                 if let Event::Begins(begins) = &event {
                     chokes::add(ticks, begins.written, by(begins));
                 }
@@ -249,7 +245,7 @@ impl NotesBox {
         }
         let full = !beside.is_empty() && ticks.len() == ticks.capacity();
         let mut ticks = ticks.iter().peekable();
-        score.block(place, around.time, rate, |event| {
+        scores.block(place, around.time, rate, |event| {
             if let Event::Begins(begins) = &event {
                 if let Some((_, groups)) = ticks.next_if(|(tick, _)| *tick == begins.written) {
                     voices.choke(begins, *groups, keys);
@@ -257,6 +253,12 @@ impl NotesBox {
                     // More ticks than there's room for: these notes each choke for themselves.
                     voices.choke(begins, by(begins), keys);
                 }
+            }
+            if let Event::Turns(turned) = &event {
+                let time = around.time.now;
+                voices.end_by(turned.sample, |key, written| {
+                    turned.ends(scores.now, key, written, time, rate)
+                });
             }
             voices.take(event, &rules, song);
         });

@@ -246,6 +246,7 @@ impl Moving {
         if let Some(start) = place.starts {
             // It begins at its value, and doesn't slide there.
             self.was = (self.set_from(start), by);
+            self.whole.1 = self.was.0;
             self.slide.begin(Which::ALL, self.moved(self.was.0, by));
         } else if changed.set.is_some() || changed.movers {
             self.jump(&changed, place, by);

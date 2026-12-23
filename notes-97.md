@@ -40,5 +40,9 @@ Answers from chief-architect-1 are in the last comment on #97. builder-33's side
 - The player says which leaving ones are over; until then the next swap carries them on. Both cases have to work.
 - `turn` counts for the plan that plays and the one that waits. It never waits.
 
+## Written so far (none of it built)
+- place.rs (Way, Turns, Both, Stretch.new), score.rs (Scores, Turned, Ends), settings.rs (turn, hold, move_by, look_again), Slide::turn, voices end_by, Newest and NotesBox take Scores.
+- Left: gates and fades, ready.rs (Described, known, leaving), remote.rs (change, turn, tidy), player.rs (the swap), old tests that call what changed, new tests, plan/core.md.
+
 ## Limits
 - The swap by itself: 0.17 ms at worst on 200 tracks, 2,000 nodes. `change`: over 10 ms goes to chief-architect-1.
