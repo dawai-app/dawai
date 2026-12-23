@@ -10,7 +10,7 @@ TypeScript, React and Vite. It only draws the song and sends actions: nothing he
 - **Keys** are listed in `look/keys.ts`. Changes go through the chief designer.
 - **Things that move on every frame** (meters, playheads) use `useFrame`, never React state.
 - **Draw only what changed.** A `Drawing` with `when` keeps its picture until something in that list changes. What moves goes in `over`, and a lot of notes in `notes`. `npm run speed` times the largest songs, `state=big` in Song and `state=long` in Clips.
-- **Each screen has a test** that calls `problems(page)` from `look/check-screen.ts` in every state: empty, loading, very full, failed, and an agent changing it. Use `settled(page)` between doing something and looking, never a fixed wait.
+- **Each screen has a test** that calls `problems(page)` from `look/check-screen.ts` in every state: empty, loading, very full, failed, and an agent changing it. Use `settled(page)` between doing something and looking, never a fixed wait. Close its pages when it's done, or they go on drawing under the next one.
 - **Look at a screenshot** of what you made, and put it in the pull request.
 - **Mock-ups** go in `drafts/<epic>/`, made with the real controls. Delete each one when its screen is built.
 - **Changed how a shared control looks?** Run `npm run pictures` and include the new pictures.

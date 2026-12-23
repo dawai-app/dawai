@@ -61,6 +61,7 @@ Made with those controls in [app/views](../app/views/window.tsx), with made-up s
 - **A patch** runs left to right, with what controls a box under it. A box nobody has placed is laid out by itself.
   - **A frame** holds the boxes that run once for each note. It's just big enough for them, and doesn't fold. While a box is dragged over it, its edge is dashed. A box that can't go in goes back, and says why beside it.
   - **Sound keeps to its own line** until just before the box it goes to. Pressing a cable anywhere selects it.
+  - **Connecting by mouse:** a small ring shows where a box's cable leaves it, at the right for sound and on top for a control. Drag it to a knob or a box. What it can go to is outlined, and the rest fades. Where it can't go, it's red and says why. A control let go on a box asks which setting. By keyboard it's "Connect to…" in the box's menu.
   - **Under 100 %** boxes come closer and are only names, but letters never shrink. A failed one still says so.
   - **A box an agent will add** is all dashed. One that will go keeps its fill, with a dashed edge and "Goes at bar 25".
   - **It opens at the selected box,** not shrunk to fit. An agent's change never moves your zoom, scroll, selection or boxes.
@@ -88,6 +89,7 @@ Made with those controls in [app/views](../app/views/window.tsx), with made-up s
 ![Sound](look/sound.png)
 ![The sound has stopped](look/sound-stopped.png)
 ![A patch, with changes on their way and a box that failed](look/patch.png)
+![Connecting an LFO to a knob](look/connecting.png)
 
 ## The controls
 

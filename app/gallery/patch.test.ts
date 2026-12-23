@@ -27,6 +27,7 @@ test("a patch is readable and reached by keyboard, at 100 % and under it, and wi
     if (ask.endsWith("small")) await page.getByRole("button", { name: "Zoom out" }).press("Enter");
     assert.deepEqual(await problems(page), []);
     assert.deepEqual(faults, []);
+    await page.context().close();
   })));
 });
 
@@ -44,6 +45,7 @@ test("dragging: one step to undo, Escape puts it back, and a click isn't a move"
   await page.mouse.up();
   assert.deepEqual(await at(page, "lfo"), now);
   assert.equal(await steps(page), 1);
+  await page.context().close();
 });
 
 test("frames: a box goes in and out, one that can't says why and goes back, and the frame moves what's in it", async () => {
@@ -70,6 +72,7 @@ test("frames: a box goes in and out, one that can't says why and goes back, and 
   await drag(page, "notes", 10, 30);
   await page.waitForFunction(() => document.querySelector(".steps")!.textContent!.endsWith("3"));
   assert.equal((await at(page, "saw")).y - saw.y, 30);
+  await page.context().close();
 });
 
 test("keys: arrows follow the cables, Shift adds, Option moves, and the menu's keys work without it", async () => {
@@ -99,6 +102,7 @@ test("keys: arrows follow the cables, Shift adds, Option moves, and the menu's k
   await box(page, "phaser").waitFor({ state: "detached" });
   await head(page, "room").press("Enter");
   await page.getByText("Its full panel goes here.").waitFor();
+  await page.context().close();
 });
 
 test("several at once: Shift-click, and a frame drawn round them", async () => {
@@ -112,6 +116,7 @@ test("several at once: Shift-click, and a frame drawn round them", async () => {
   await page.mouse.up();
   await page.waitForFunction(() => document.querySelector('[data-place="lfo"] [aria-pressed=true]'));
   assert.deepEqual((await chosen(page)).sort(), ["lfo", "phaser"]);
+  await page.context().close();
 });
 
 test("a cable: pressed anywhere, or by keyboard, it shows how much, and Delete takes it away", async () => {
@@ -126,6 +131,7 @@ test("a cable: pressed anywhere, or by keyboard, it shows how much, and Delete t
   await panel.waitFor({ state: "hidden" });
   await cable.press("Backspace");
   await cable.waitFor({ state: "detached" });
+  await page.context().close();
 });
 
 test("zoom: + and −, Cmd-scroll keeps what's under the pointer, and F fits everything", async () => {
@@ -147,6 +153,7 @@ test("zoom: + and −, Cmd-scroll keeps what's under the pointer, and F fits eve
   assert.equal(await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest<HTMLElement>("[data-place]")?.dataset.place, [x, y]), "b22");
   await page.keyboard.press("f");
   assert.equal(await zoom.innerText(), "50 %", "as small as it goes");
+  await page.context().close();
 });
 
 type Agent = { agent: (f: (all: { id: string; x?: number; y?: number }[]) => unknown[]) => void };
@@ -183,7 +190,7 @@ test("several boxes, a little way: each stays in its own frame, or out of it. Ov
 test("a quick drag lands where it's let go, even with one move", async () => {
   const { page } = await gallery.open("patch"), was = await at(page, "lfo"), r = (await head(page, "lfo").boundingBox())!;
   await page.evaluate(([x, y]) => { // all in one go, before anything is drawn
-    const e = document.elementFromPoint(x!, y!)!, send = (type: string, dx: number) => e.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, pointerId: 1, clientX: x! + dx, clientY: y! }));
+    const e = document.elementFromPoint(x!, y!)!, send = (type: string, dx: number) => e.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, buttons: type === "pointerup" ? 0 : 1, pointerId: 1, clientX: x! + dx, clientY: y! }));
     send("pointerdown", 0), send("pointermove", 40), send("pointerup", 100);
   }, [r.x + 20, r.y + 14]);
   await settled(page);
