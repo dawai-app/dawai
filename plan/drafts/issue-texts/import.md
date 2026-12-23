@@ -46,6 +46,7 @@ Instruments lead: an agent brings a sound file from the Mac into the song. This 
 | Refused: the other app's | What `song::folders` says |
 | Refused: won't fit | `Break needs 350 MB, and there's room for 120 MB more. Recordings can take 4 GB on this Mac. Use a shorter file, or remove a recording the song doesn't need.` |
 | Refused: it takes over 50 seconds | `Reading break.wav took more than 50 seconds, so it was stopped. Use a shorter file, or try again when the Mac is less busy.` |
+| Refused: the bar went by meanwhile | ``Bar 17 went by while break.wav was being read. Ask for a later bar, or leave `when` out.`` |
 | Refused: too many | `That's 20 sound files in one edit. Send 16 at most, and the rest in another edit.` |
 
 In `edit`'s description: `{"add": "sample", "file": "~/Music/break.wav"}  brings a sound file into the song, for a sampler or grains to play`. In the instructions, "bring in a recording" goes from what an agent can't do yet: with this ticket, and not with #390. If #390 is first, they say "bring in a sound file" until this is in. **Tell architect-5 when this is about to be built:** they write that part. The refusal "The song has no samples, and dawai can't add one yet" in edit/lists.rs then says how to add one. In the skill, "A sampler or grains needs a recording" gets this way as well. `{"set": {"break.slices": …}}` from #403 comes into the description now too, if #403's first part is in.

@@ -50,7 +50,7 @@ Instruments lead: an agent chops a recording with one setting. It's step 3 of th
 | Refused, only for hits: not loaded | `Break isn't loaded yet, so its hits can't be found. Try again in a moment, or use "8 equal".` |
 | Refused, only for hits: file missing | `The file of Break is missing, so its hits can't be found. Use "8 equal", or ask the person where it is.` |
 | Refused: changed meanwhile | `Break was changed while its hits were being found. Try again.` |
-| Refused: the bar went by meanwhile | `Bar 17 went by while the hits of Break were being found. Ask for a later bar, or leave "when" out.` Not yet seen by architect-5, like the next one: ask before using them |
+| Refused: the bar went by meanwhile | ``Bar 17 went by while the hits of Break were being found. Ask for a later bar, or leave `when` out.`` |
 | Refused: it took too long | `dawai was busy, and the hits of Break weren't found within 50 seconds. Try again, or use "8 equal".` |
 | Refused: removed meanwhile | `Break was removed while its hits were being found. look shows what's there.` |
 
