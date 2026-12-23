@@ -358,8 +358,9 @@ class OnlyWhatAChangeReaches(InASmallWorkspace):
 
     def test_a_crate_whose_tests_dont_run_fails_it(self):
         self.pretend_cargo()
-        self.write("made", "".join(line for line in (self.work / "made").read_text().splitlines(True) if "tests-leaf" not in line))
+        self.write("made", "".join(line for line in (self.work / "made").read_text().splitlines(True) if "tests-leaf" not in line and "tests-top" not in line))
         self.assertEqual(self.fails()[1], "The tests of leaf didn't run.")
+        self.assertEqual(self.fails("crates/middle/src/lib.rs")[1], "The tests of top didn't run.")
 
     def test_every_program_that_fails_is_named_with_what_it_said(self):
         self.pretend_cargo("no good", 101)
