@@ -327,16 +327,44 @@ impl Landing {
         self.pending.insert(change.number, Pending { facts, on });
     }
 
-    /// Whether a change that's still to land has nothing left to do: later ones that landed first have settled
-    /// everything in it. That's what [`Together::add`] leaves alone.
-    pub fn is_settled(&self, number: u64) -> bool {
-        let settled = |spot: Spot| self.landed.get(&spot).is_some_and(|by| *by > number);
-        let is_left_alone = |fact: &Fact| {
+    /// What a change that's still to land would do, less what later ones that landed first have settled. That's what
+    /// [`Together::add`] leaves alone.
+    pub fn still_to_do(&self, number: u64) -> impl Iterator<Item = &Fact> {
+        let settled = move |spot: Spot| self.landed.get(&spot).is_some_and(|by| *by > number);
+        let is_left_alone = move |fact: &Fact| {
             settled((fact.id(), None))
                 || matches!(fact, Fact::Set { id, field, .. } if settled((*id, Some(*field))))
         };
-        let change = self.pending.get(&number);
-        change.is_some_and(|change| change.facts.iter().all(is_left_alone))
+        let facts = self.pending.get(&number).into_iter();
+        let facts = facts.flat_map(|change| &change.facts);
+        facts.filter(move |fact| !is_left_alone(fact))
+    }
+
+    pub fn is_settled(&self, number: u64) -> bool {
+        self.pending.contains_key(&number) && self.still_to_do(number).next().is_none()
+    }
+
+    /// Whether nothing would sound different if this one landed now, together with those of `with` that are pending.
+    pub fn would_change_nothing(&self, number: u64, with: &BTreeSet<u64>) -> bool {
+        let pending = with.iter().filter(|n| self.pending.contains_key(n));
+        let set = pending.copied().chain([number]).collect();
+        let together = self.together(&set);
+        together.is_ok_and(|together| together.facts().is_empty())
+    }
+
+    /// The pending changes that have still to remove something this one makes again. It can't land before them.
+    pub fn puts_back_what_they_remove(&self, number: u64) -> BTreeSet<u64> {
+        let Some(change) = self.pending.get(&number) else {
+            return BTreeSet::new(); // a cue
+        };
+        let all = change.facts.iter().zip(&change.on);
+        let waits = all.filter(|(fact, on)| {
+            matches!(fact, Fact::Made(..))
+                && **on != number
+                && self.pending.contains_key(on)
+                && self.sound.get(fact.id()).is_some()
+        });
+        waits.map(|(_, on)| *on).collect()
     }
 
     /// A change that's still to land and the newest one, which undid it, are as if they had never been. Only if

@@ -244,8 +244,8 @@ pub fn waiting(reading: &Reading) -> Vec<String> {
     // Nothing waits in a song that has no room around it.
     let mut all: Vec<&Waiting> = reading.waiting.iter().collect();
     if let Some(room) = reading.room {
-        let stage = room.stage;
-        all.retain(|one| !stage.is_never_heard(one.number) && !stage.is_settled(one.number));
+        let unheard = room.stage.unheard();
+        all.retain(|one| !unheard.is_never_heard(one.number) && !unheard.is_settled(one.number));
     }
     let lines = reading.room.into_iter().flat_map(|room| {
         let some = all.iter().take(MOST_WAITING);

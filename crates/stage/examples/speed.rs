@@ -1,6 +1,6 @@
 //! What an edit costs while others wait. `cargo run --release -p stage --example speed`
 use song::*;
-use stage::{Ask, Stage};
+use stage::{Ask, Stage, When};
 use std::sync::Arc;
 use std::time::Instant;
 use time::Ticks;
@@ -269,6 +269,32 @@ fn try_with(together: bool) {
     assert!(stage.waiting().is_empty() && stage.sound() == stage.song().records());
 }
 
+/// 1,000 edits in one group, all undone before they land: what a window's list costs each time it's sent.
+fn undone() {
+    let (mut stage, _, notes) = playing();
+    let mut last = 0;
+    for note in &notes[..1_000] {
+        let ask = Ask {
+            group: Some("softer".into()),
+            ..Ask::agent(by("agent")).at(When::AtBar(5))
+        };
+        let steps = vec![Step::set(*note, "vel", 50i64)];
+        last = stage.edit(steps, ask).unwrap().unwrap().number;
+    }
+    let soon = Ask::agent(by("agent")).at(When::AtBar(3));
+    stage.undo(last, soon).unwrap();
+    assert_eq!(stage.waiting().len(), 1_001);
+    let mut list = vec![];
+    took("the list with 1,000 edits in it, all undone", || {
+        list = stage.waiting();
+    });
+    took("  and which of them nobody will hear", || {
+        let unheard = stage.unheard();
+        list.retain(|line| !unheard.comes_to_nothing(line.number));
+    });
+    assert_eq!(list, []);
+}
+
 fn took(what: &str, work: impl FnOnce()) {
     let started = Instant::now();
     work();
@@ -280,4 +306,6 @@ fn main() {
     try_with(false);
     println!("\nAll hanging together:");
     try_with(true);
+    println!("\nUndone before they land:");
+    undone();
 }

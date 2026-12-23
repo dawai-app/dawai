@@ -37,6 +37,9 @@ pub struct Stage {
     pub(crate) landing: Landing,
     pub(crate) clock: Clock,
     pub(crate) queue: BTreeMap<u64, Item>,
+    /// Edits that were cancelled and what cancelled them: they left the queue, and neither ever landed. Kept while
+    /// anything older is waiting.
+    pub(crate) never_landed: BTreeSet<u64>,
     /// The clip each track plays from the grid, and the running tick it began on.
     pub(crate) launched: BTreeMap<Id, (Id, Ticks)>,
     /// What landed in the last ten minutes of playing, with how many samples had been played.
@@ -80,6 +83,7 @@ impl Stage {
             clock: Clock::new(song.records(), samples_a_second),
             song,
             queue: BTreeMap::new(),
+            never_landed: BTreeSet::new(),
             launched: BTreeMap::new(),
             recent: VecDeque::new(),
             news: vec![],
@@ -318,62 +322,6 @@ impl Stage {
         let mut all: Vec<Waiting> = self.queue.keys().map(|n| self.line(*n, &files)).collect();
         all.sort_by_key(|w| (w.lands.is_none(), w.lands.map(|at| at.running), w.number));
         all
-    }
-
-    /// Whether this edit is still in the list and nobody will ever hear it, because it's undone before it lands, or as
-    /// it does. For one that's held it isn't known: what it needs can be there before it's undone.
-    pub fn is_never_heard(&self, number: u64) -> bool {
-        if !self.queue.contains_key(&number) || self.song.undone_by(number).is_none() {
-            return false;
-        }
-        // It, its undo, the undo of that, and so on: each of them turns it off or on again. At every moment the newest
-        // that has landed counts.
-        let mut turns = vec![number];
-        for change in self.song.since(number) {
-            if change.undoes.iter().any(|undone| turns.contains(undone)) {
-                turns.push(change.number);
-            }
-        }
-        let mut moments = vec![];
-        for (turn, number) in turns.iter().enumerate() {
-            match self.queue.get(number) {
-                Some(item) if item.due => return false,
-                Some(item) => moments.extend(item.moment.map(|at| (at, turn))),
-                // An undo can land and leave what it undid in the list, with nothing left to do.
-                None => moments.push((Ticks(i64::MIN), turn)),
-            }
-        }
-        let newest = |now: Ticks| {
-            let landed = moments.iter().filter(|(at, _)| *at <= now);
-            landed.map(|(_, turn)| *turn).max()
-        };
-        let is_off = |(at, _): &(Ticks, usize)| newest(*at).is_some_and(|turn| turn % 2 == 1);
-        !moments.is_empty() && moments.iter().all(is_off)
-    }
-
-    /// Whether this edit is still in the list with nothing left to do when it lands. It was heard early, such as when a
-    /// person brought it back, or someone has changed the same things since.
-    pub fn is_settled(&self, number: u64) -> bool {
-        self.landing.is_settled(number)
-    }
-
-    /// Whether nothing will be heard of this line of the list: it's never heard itself, or all it does is take back, or
-    /// bring back and take back again, what is never heard. A person has nothing to wait for then.
-    pub fn comes_to_nothing(&self, number: u64) -> bool {
-        if self.is_never_heard(number) || self.is_settled(number) {
-            return true;
-        }
-        let mut left = vec![number];
-        while let Some(number) = left.pop() {
-            let Some(change) = self.song.change(number) else {
-                return false; // a cue
-            };
-            if change.undoes.is_empty() && !self.is_never_heard(number) {
-                return false;
-            }
-            left.extend(&change.undoes);
-        }
-        true
     }
 
     pub(crate) fn line(&self, number: u64, files: &BTreeMap<u64, BTreeSet<Arc<str>>>) -> Waiting {

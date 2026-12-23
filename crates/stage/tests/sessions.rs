@@ -69,6 +69,7 @@ fn many_sessions_go_right_and_try_everything() {
         "ten minutes went by",
         "refused: gone by",
         "landed with the list unfinished",
+        "hidden, and not heard",
     ] {
         assert!(
             total.get(what).is_some_and(|n| *n > 0),
@@ -204,6 +205,9 @@ impl Session {
             }
             let person = |w: &Waiting| w.held && w.who == self.people[0];
             let persons = self.dice.one_in(3) && self.stage.waiting().iter().any(person);
+            if turn % 10 == 5 {
+                self.nothing_is_heard_of_what_is_hidden(counts);
+            }
             if turn % 10 == 0 || persons {
                 self.nothing_waits_for_nothing(counts);
             }
@@ -961,6 +965,33 @@ impl Session {
             let alone = |n: &&u64| self.fits(&only, &[**n].into());
             if landed.len() == 1 && !one.edits.iter().any(|n| alone(&n)) {
                 *counts.entry("landed together".into()).or_default() += 1;
+            }
+        }
+    }
+
+    /// With nothing more asked, whatever lands by itself and wasn't in a person's list changes nothing.
+    fn nothing_is_heard_of_what_is_hidden(&self, counts: &mut Counts) {
+        let unheard = self.stage.unheard();
+        let hidden = self.stage.waiting().into_iter().map(|w| w.number);
+        let hidden = hidden.filter(|n| unheard.comes_to_nothing(*n));
+        let hidden: BTreeSet<u64> = hidden.collect();
+        if hidden.is_empty() || !self.stage.is_playing() {
+            return;
+        }
+        let mut ahead = Stage::clone(&self.stage);
+        let ends = |ahead: &Stage| {
+            let lands = ahead.waiting().into_iter().filter_map(|w| w.lands);
+            lands.map(|at| at.sample).max()
+        };
+        let mut turns = 0;
+        while let Some(last) = ends(&ahead) {
+            turns += 1;
+            assert!(turns < 500, "it goes on for ever");
+            for landed in ahead.play_to(last + 32) {
+                if !landed.edits.is_empty() && landed.edits.iter().all(|n| hidden.contains(n)) {
+                    assert_eq!(landed.facts, [], "{:?} should be in the list", landed.edits);
+                    *counts.entry("hidden, and not heard".into()).or_default() += 1;
+                }
             }
         }
     }
