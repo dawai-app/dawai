@@ -430,7 +430,8 @@ fn value(records: &Records, id: Id, record: &Record, hold: Hold, dice: &mut Dice
         }
         Hold::Recording => {
             let slices = records.of(Kind::Entry).map(|(id, _)| id);
-            let slice = dice.pick(slices.filter(|id| records.is_slice(*id)));
+            // Changing a slice into a line of a list can't make it play itself.
+            let slice = dice.pick(slices.filter(|s| *s != id && records.is_slice(*s)));
             let samples = records.of(Kind::Sample).map(|(id, _)| id);
             let slice = slice.filter(|_| dice.one_in(2));
             slice.or_else(|| dice.pick(samples)).map(Value::Id)

@@ -705,6 +705,9 @@ fn an_undo_that_wouldnt_fit_says_whose_change_is_in_the_way() {
     );
     let moved = does(&mut song, &["c50 at=40q"]);
     let bobs = someone(&mut song, &["c60 at=20q"]);
+    // Moving it again and undoing that leaves it where Bob put it.
+    let again = does(&mut song, &["c60 at=60q"]);
+    song.undo(again, by("anna")).unwrap();
     let refusal = song.undo(moved, by("anna")).unwrap_err();
     assert_eq!(
         refusal.to_string(),
@@ -731,6 +734,15 @@ fn an_undo_that_wouldnt_fit_says_whose_change_is_in_the_way() {
     let refusal = song.undo(removed, by("anna")).unwrap_err();
     let causes: Vec<_> = refusal.causes.iter().map(|c| (c.id, c.change)).collect();
     assert_eq!(causes, [("a60".parse().ok(), Some(bobs))], "{refusal}");
+
+    // And for what's no longer a slice: Bob made it a line of a list.
+    does(&mut song, &["n64 set.reel=i61", "-i66"]);
+    let first = does(&mut song, &["n64 set.reel=a60"]);
+    let line = &["i61 in=n64 list=reels order=3.0"];
+    let bobs = someone(&mut song, line);
+    let refusal = song.undo(first, by("anna")).unwrap_err();
+    let causes: Vec<_> = refusal.causes.iter().map(|c| (c.id, c.change)).collect();
+    assert_eq!(causes, [("i61".parse().ok(), Some(bobs))], "{refusal}");
 }
 
 #[test]

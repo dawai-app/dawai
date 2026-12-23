@@ -159,6 +159,9 @@ impl Session {
                         let gone = before.iter().map(|(id, _)| id);
                         let gone = gone.filter(|id| self.song.records().get(*id).is_none());
                         assert_eq!(gone.collect::<Vec<_>>(), expected);
+                        // What has a slice in a setting stays.
+                        let only_lines = expected.iter().all(|id| id.kind() == Kind::Entry);
+                        assert!(only_lines || !before.is_slice(id), "{id}: {expected:?}");
                     }
                     if self.sends_were_cleared() {
                         count("cleared up a send".into());
@@ -466,6 +469,10 @@ impl Session {
                         for change in changes {
                             assert!(counts[change as usize], "{change} is undone: {refusal}");
                             assert!(!undone.contains(&change), "{change} is this one: {refusal}");
+                            // An undo of something done since then only put back what was there.
+                            let undid = &self.song.change(change).unwrap().undoes;
+                            let nothing_new = undid.iter().all(|n| Some(n) > undone.first());
+                            assert!(undid.is_empty() || !nothing_new, "{change}: {refusal}");
                         }
                         "it wouldn't be valid"
                     }

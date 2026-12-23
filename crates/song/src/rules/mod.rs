@@ -65,22 +65,25 @@ pub(crate) fn check(records: &Records, facts: &[Fact]) -> Result<(), Refusal> {
         }
     }
     // What was changed comes first, in the order of the table, so what's wrong is found before what
-    // only depends on it.
+    // only depends on it. A slice comes right after its sample, before the nodes that play it.
+    let order = |id: &Id| {
+        let owner = || records.get(*id).and_then(Record::owner);
+        let slice = id.kind() == Kind::Entry && owner().is_none_or(|of| of.kind() != Kind::Node);
+        (if slice { Kind::Sample } else { id.kind() }, slice, *id)
+    };
     let mut seen = HashSet::new();
     for some in [&mut ids, &mut depend] {
-        some.sort();
+        some.sort_by_key(order);
         some.retain(|id| seen.insert(*id));
     }
+    ids.extend(depend);
+    // Moving a track's own node is what's wrong, and not what that does to a curve that moves it.
+    let set = facts.iter().filter(|f| matches!(f, Fact::Set { .. }));
+    set.rev().try_for_each(|fact| own::check(records, fact))?;
     ids.iter().try_for_each(|id| touched(records, facts, *id))?;
     // The newest first: with two at one place, that's the one that shouldn't have come.
-    let newest_first = || facts.iter().rev();
-    // Moving a track's own node is what's wrong, and not that something was set by it there.
-    newest_first().try_for_each(|fact| own::check(records, fact))?;
-    depend
-        .iter()
-        .try_for_each(|id| touched(records, facts, *id))?;
-    ids.extend(depend);
-    for fact in newest_first() {
+    for fact in facts.iter().rev() {
+        own::check(records, fact)?;
         starts(records, fact)?;
         apart::check(records, fact)?;
     }
@@ -227,6 +230,10 @@ fn depends_on(
         };
         all.push((named, decides.iter().map(|f| Field::own(f)).collect()));
     }
+    // A slice that has moved to a node's list isn't one any more.
+    let slice = record.at(field).and_then(Value::id);
+    let slice = slice.filter(|named| named.kind() == Kind::Entry);
+    all.extend(slice.map(|slice| (slice, vec![Field::own("in")])));
     all
 }
 

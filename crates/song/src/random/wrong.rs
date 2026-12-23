@@ -308,7 +308,9 @@ fn doesnt_fit(
             let inside =
                 inside.filter(|id| *id != to && node(records, *id).is_some_and(|n| !n.gives_sound));
             let other = dice.pick(inside)?;
-            if records.get(from)?.owner() == Some(holder) {
+            // Not even in a smaller box in there.
+            let mut above = std::iter::successors(Some(from), |id| records.get(*id)?.owner());
+            if above.any(|id| id == holder) {
                 return None;
             }
             let settings = node(records, from)?.settings.iter();
