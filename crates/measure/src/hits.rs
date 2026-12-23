@@ -47,9 +47,8 @@ pub struct Hit {
 /// - **An echo** is a hit like any other when it's clear enough: nothing here knows it's an echo.
 /// - **A sound that swells in** has no hit, and one that's held has one, where it begins.
 /// - **Very low, buzzing sounds** can break both rules, because each of their waves is a small hit. Of
-///   made-up bare saws at 40 to 80 Hz, held or swelling in, a quarter to three quarters gave hits that
-///   are not there.
-///   From 110 Hz up it was hardly any.
+///   made-up bare saws at 40 to 80 Hz, held or swelling in, a quarter to three quarters gave false
+///   hits. From 110 Hz up it was hardly any.
 /// - **The very start** is a hit when the sound rises from quiet there, or falls away after it, as a
 ///   drum does. If it just goes on, it was cut from the middle of something, and there's none.
 /// - A hit in the last few milliseconds isn't found.
