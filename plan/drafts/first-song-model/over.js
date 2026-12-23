@@ -1,0 +1,3 @@
+// four hits a beat apart at 126, ringing over each other or not: the loudest point of each beat
+const R=48000,B=Math.round(60/126*R);const hit=(tune,punch,tail)=>{const n=tail*48,o=new Float32Array(n);let t=0,f=1;const d=Math.exp(-1/(.015*R));for(let i=0;i<n;i++){const l=1-i/n;o[i]=Math.sin(t*2*Math.PI)*l*l*.5;t=(t+tune*2**(punch*f/12)/R)%1;f*=d}return o};
+for(const tune of [42,44,47,50]){const h=hit(tune,24,3000);const row=mono=>[0,1,2,3,4,5,6,7].map(b=>{let m=0;for(let i=0;i<B;i++){let s=0;for(let k=mono?b:0;k<=b;k++)s+=h[(b-k)*B+i]||0;m=Math.max(m,Math.abs(s))}return (20*Math.log10(m)).toFixed(1)}).join(' ');console.log('tune',tune,'poly',row(false),'| mono',row(true))}
