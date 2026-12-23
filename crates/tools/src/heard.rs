@@ -9,7 +9,7 @@ mod tests;
 
 /// Whether what lands is heard while the song plays. It isn't until a new plan can be taken over (#97): until then a
 /// change is heard the next time Play is pressed. When that's in, this becomes `true`, and `when` goes into tools.json
-/// for `edit` and `undo`.
+/// for `edit` and `undo`: a field that isn't there is refused before a tool sees it.
 pub const WHILE_PLAYING: bool = false;
 
 /// `#417 lands at bar 13, in 1.42 s.`
@@ -61,7 +61,7 @@ fn landing(dawai: &dyn Dawai, asked: &Asked) -> String {
 /// What the stage is asked, for the agent that calls. `title` is what it says it did, if it said.
 pub fn ask(call: &Call, title: Option<&str>) -> Result<Ask, Refusal> {
     let when = call.fields.get("when").and_then(|when| when.as_str());
-    let when = moment(when, WHILE_PLAYING)?;
+    let when = moment(when)?;
     let now = SystemTime::now().duration_since(UNIX_EPOCH);
     let date = now.map_or(0, |now| now.as_millis() as i64);
     let at = call.dawai.playback().at;
@@ -77,14 +77,10 @@ pub fn ask(call: &Call, title: Option<&str>) -> Result<Ask, Refusal> {
     })
 }
 
-fn moment(when: Option<&str>, while_playing: bool) -> Result<Option<When>, Refusal> {
+fn moment(when: Option<&str>) -> Result<Option<When>, Refusal> {
     let Some(when) = when else {
         return Ok(None);
     };
-    if !while_playing {
-        let wrong = "`when` isn't there yet: a change is heard the next time Play is pressed";
-        return Err(Refusal::new(wrong, "Leave it out"));
-    }
     let read = when.parse();
     read.map(Some).map_err(|_| {
         let fix = "Use now, beat, bar, 4 bars, loop or bar 33";

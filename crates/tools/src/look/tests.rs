@@ -559,7 +559,7 @@ fn anything_in_a_random_song_can_be_read() {
 
 /// Whoever turns on hearing changes while the song plays also has to tell agents what they can then read.
 #[test]
-fn the_words_for_at_have_waiting_only_when_it_can_be_asked() {
+fn the_words_say_what_can_be_asked_about_when_a_change_lands() {
     let tools = include_str!("../tools.json");
     let tools: serde_json::Value = serde_json::from_str(tools).unwrap();
     let tools = tools["tools"].as_array().unwrap();
@@ -568,4 +568,10 @@ fn the_words_for_at_have_waiting_only_when_it_can_be_asked() {
     let has = |words: &serde_json::Value, word| words.as_str().unwrap().contains(word);
     assert_eq!(has(at, "\"waiting\""), WHILE_PLAYING);
     assert_eq!(has(&look["description"], "waiting to land"), WHILE_PLAYING);
+    for tool in tools {
+        if tool["name"] == "edit" || tool["name"] == "undo" {
+            let when = tool["inputSchema"]["properties"].get("when");
+            assert_eq!(when.is_some(), WHILE_PLAYING, "{}", tool["name"]);
+        }
+    }
 }

@@ -101,14 +101,10 @@ fn when_nothing_plays_the_line_says_so_either_way() {
 
 #[test]
 fn a_moment_is_read_or_refused() {
-    assert_eq!(moment(None, true), Ok(None));
-    assert_eq!(moment(Some("bar 33"), true), Ok(Some(When::AtBar(33))));
-    let no = moment(Some("soon"), true).unwrap_err().to_string();
+    assert_eq!(moment(None), Ok(None));
+    assert_eq!(moment(Some("bar 33")), Ok(Some(When::AtBar(33))));
+    let no = moment(Some("soon")).unwrap_err().to_string();
     let says = "\"soon\" isn't a moment. Use now, beat, bar, 4 bars, loop or bar 33.";
-    assert_eq!(no, says);
-    let no = moment(Some("now"), false).unwrap_err().to_string();
-    let says =
-        "`when` isn't there yet: a change is heard the next time Play is pressed. Leave it out.";
     assert_eq!(no, says);
 }
 
