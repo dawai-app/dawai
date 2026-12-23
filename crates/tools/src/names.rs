@@ -21,7 +21,8 @@ const BY_BAR: [Kind; 3] = [Kind::Section, Kind::Tempo, Kind::Signature];
 /// timeline doesn't mean that one, and whatever is said about it says that nobody hears it.
 const CLIPS_LAUNCH: bool = false;
 
-/// These mean something of their own in one tool or another, so an agent can't call anything by them.
+/// These mean something of their own in one tool or another, so an agent can't call anything by them that goes by its name
+/// alone. What's on a track is always written with its track, so there it's only [`ON_EVERY_TRACK`].
 const DAWAIS_WORDS: [(&str, &str); 14] = [
     ("song", "the whole song"),
     ("main", "the final mix"),
@@ -38,6 +39,9 @@ const DAWAIS_WORDS: [(&str, &str); 14] = [
     ("signature", "the song's time signature"),
     ("none", "an empty setting"),
 ];
+
+/// Every track has nodes of its own that are called this, and `after` takes these for them.
+const ON_EVERY_TRACK: [&str; 2] = ["in", "out"];
 
 /// The words `at` takes besides names. Something in the song that's called one of these goes by its id.
 const WORDS: [&str; 5] = ["macros", "samples", "players", "waiting", "log"];
@@ -210,7 +214,9 @@ impl<'a> Names<'a> {
         let main = plain(name);
         let is_too = |id: &Id| {
             let kind = id.kind();
-            let counts = kind == Kind::Track || !is_before && kind != Kind::Song;
+            // What's on a track is never called by its name alone.
+            let alone = kind != Kind::Song && track_of(self.records, *id).is_none();
+            let counts = kind == Kind::Track || !is_before && alone;
             counts && *id != Id::MAIN && self.records.name(*id).is_some_and(|n| plain(n) == main)
         };
         let others: Vec<Id> = self
@@ -423,11 +429,13 @@ impl<'a> Names<'a> {
             (None, Some(_)) => "Use another name, or leave it out and dawai picks one",
             _ => "Use another name",
         };
-        if let Some((_, means)) = DAWAIS_WORDS.iter().find(|(word, _)| *word == said) {
+        let word = DAWAIS_WORDS.iter().find(|(word, _)| *word == said);
+        let is_fine = on.is_some() && !ON_EVERY_TRACK.contains(&said.as_str());
+        if let Some((_, means)) = word.filter(|_| !is_fine) {
             let wrong = format!("\"{name}\" already means {means} in dawai");
             return Err(Refusal::new(wrong, fix));
         }
-        if said.parse::<Id>().is_ok() {
+        if word.is_none() && said.parse::<Id>().is_ok() {
             let wrong =
                 format!("\"{name}\" looks like one of dawai's own ids, a letter and a number");
             return Err(Refusal::new(wrong, fix));
@@ -529,7 +537,10 @@ impl Names<'_> {
     fn name_of(&self, id: Id) -> Option<String> {
         let track = track_of(self.records, id).filter(|track| *track != id);
         // Only if it finds this and nothing else.
-        let own = self.records.name(id).filter(|name| can_be_said(name));
+        let own = self.records.name(id).filter(|name| match track {
+            Some(_) => can_be_said_on_a_track(name),
+            None => can_be_said(name),
+        });
         let own = own.filter(|name| self.the_one(self.called(track, name)) == Some(id));
         let at = || time_in(self.records, id, "at");
         match id.kind() {
@@ -608,9 +619,20 @@ fn could_be(name: &str, things: usize) -> String {
 
 /// Whether a name can be written before a `/`, a `.` or an `@` and mean what has it.
 fn can_be_said(name: &str) -> bool {
+    let word = plain(name);
+    let is_word = BY_BAR.iter().any(|kind| kind.info().name == word);
+    let is_word = is_word || WORDS.contains(&word.as_str());
+    !is_word && word.parse::<Id>().is_err() && has_no_marks(name)
+}
+
+/// The same for what comes after a track and a `/`. There a word is only a name.
+fn can_be_said_on_a_track(name: &str) -> bool {
+    let word = plain(name);
+    let is_word = DAWAIS_WORDS.iter().any(|(one, _)| *one == word);
+    (is_word || word.parse::<Id>().is_err()) && has_no_marks(name)
+}
+
+fn has_no_marks(name: &str) -> bool {
     let marks = name.contains(['/', '.', '@', '|']) || name.contains(char::is_control);
-    let name = plain(name);
-    let word = BY_BAR.iter().any(|kind| kind.info().name == name);
-    let word = word || WORDS.contains(&name.as_str());
-    !marks && !word && !name.is_empty() && name.parse::<Id>().is_err()
+    !marks && !plain(name).is_empty()
 }

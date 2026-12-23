@@ -199,7 +199,9 @@ fn node_after(reading: &Reading, holder: Id, after: &str) -> Result<Id, Refusal>
     if let Some(node) = own.and_then(|part| song.own_node(track, part)) {
         return Ok(node);
     }
+    // `main` and `song` are words as well as ids, and neither is a node, so here they can only be names.
     let id = plain(after).parse::<Id>().ok();
+    let id = id.filter(|id| id.kind() != Kind::Song && *id != Id::MAIN);
     let is_whole = after.contains('/') || id.is_some_and(|id| song.get(id).is_some());
     let found = match is_whole {
         true => reading.names.find(after)?.id,

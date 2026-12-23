@@ -764,8 +764,8 @@ fn what_is_refused_says_what_to_do() {
             "Bass already has a node called Filter. Use another name, or leave it out",
         ),
         (
-            node(json!({"name": "Main"})),
-            "\"Main\" already means the final mix in dawai. Use another name, or leave it out and dawai picks one",
+            node(json!({"name": "Out"})),
+            "\"Out\" already means where a track's sound leaves in dawai. Use another name, or leave it out and dawai picks one",
         ),
         (
             node(json!({"name": "C4"})),
@@ -1055,6 +1055,34 @@ fn find_lists_what_edit_can_add() {
     listed.sort();
     can.sort();
     assert_eq!(listed, can);
+}
+
+/// On a track it's always written with its track, so it's an ordinary name there.
+#[test]
+fn a_node_and_a_clip_can_be_called_main() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    let says = desk.does(json!([
+        {"add": "node", "is": "saw", "name": "Main", "to": "bass/voice", "set": {"tune": "0.1 st"}},
+        {"set": {"bass/main.tune": "0.2 st"}},
+        {"add": "node", "is": "lfo", "name": "Wobble", "to": "bass/voice"},
+        {"connect": "bass/wobble", "to": "bass/main.tune", "by": "+1 st"},
+        {"add": "node", "is": "filter", "name": "Tone", "to": "bass/voice", "after": "main"}
+    ]));
+    assert!(says.contains("Bass/Main"), "{says}");
+    assert_eq!(desk.goes("Main"), ["Tone"]);
+    desk.does(json!([{"set": {"bass/line.name": "Main song"}}]));
+    let says = desk.does(json!([
+        {"set": {"bass/main.name": "Low"}},
+        {"set": {"bass/main song.name": "Main"}},
+        {"set": {"main.level": "-1 dB"}}
+    ]));
+    assert!(
+        says.contains("Bass/Main") && says.contains("Master.level"),
+        "{says}"
+    );
+    assert_eq!(desk.id(Kind::Clip, "Main").kind(), Kind::Clip);
+    desk.refuses(json!([{"set": {"bass.name": "Main"}}]));
 }
 
 /// An undo that changed where sound goes shows it as an edit does, and says nothing of each cable.
