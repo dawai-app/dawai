@@ -398,6 +398,22 @@ After undoing it all, the song is the same file as before.
 
 **What this doesn't show:** how it sounds. "Bite" in the instructions shows how a macro is made. What its two do was its own idea. This is one run.
 
+### Try 4-next, as it went
+
+**It went right: a second agent found the first one's synth, understood it, and changed the one thing that was asked.** With helper-15, on ed430186, in the song as try 4 left it. It took about 17 seconds. Six calls, none refused: a first `look`, a `look` at the synth and the macros, `find` for three nodes, `hear`, one edit, and `hear` again. Played again here: the same replies.
+
+**The person said:** "make the synth's filter open more slowly". **Its edit:** the envelope's `attack` from 10 ms to 600 ms.
+
+| | Result |
+|---|---|
+| It finds the synth | Yes. Bass and Tune have a filter too, and it left them alone |
+| It opens more slowly | Yes. What lies above 1 kHz is now loudest about 0.36 s into a chord, and before that right at the start. A chord begins 8 to 11 dB below that. Ours was 40 ms and 6 dB |
+| Not something else instead | Right: only the attack. It saw the slow LFO on the same filter, left it, and told the person why |
+| Nothing else changes | Right: it set nothing else, and the synth is as loud as before (-21.5 LUFS both times) |
+| What it says | True. It named the old and the new time, said that three short notes stop before the filter is fully open, and said that it left the slow sweep alone. It asked whether that's slow enough |
+
+**So an agent can read back what another agent built, and change it,** from what `look` says. No refusal came from the other agent's work. The song had been made by an agent's own calls a moment before, so this doesn't show the same with a person working in it at the same time. This is one run.
+
 ## Does the try count?
 
 Whoever started the worker can read its transcript. The Player can't, so please send the Player the list of its tool calls and what it told the person.
