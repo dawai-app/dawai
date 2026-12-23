@@ -55,8 +55,8 @@ impl Reader {
     }
 
     /// Left and right at a place counted in the recording's own samples. `speed` is how many of those it goes on by for
-    /// each one that's read. On a whole sample, at a speed of 1 or less, it's exactly that sample. Outside the recording
-    /// there's silence, so a slice never plays what's around it.
+    /// each one that's read, below 0 for backwards. On a whole sample, at a speed from -1 to 1, it's exactly
+    /// that sample. Outside the recording there's silence, so a slice never plays what's around it.
     pub fn read(&self, audio: &Audio, at: f64, speed: f32) -> [f32; 2] {
         let whole = at.floor() as isize;
         // All but the very ends, where nothing has to be left out.
@@ -67,11 +67,12 @@ impl Reader {
         {
             return self.mix(near, at, speed);
         }
-        self.gather(audio, at, speed, |i| i)
+        self.gather(audio, at, speed, (0, isize::MAX))
     }
 
-    /// The same inside a loop, from its first sample to before its last: after the end comes the start again, and before
-    /// the start comes the end. So where it goes round is as smooth as the rest.
+    /// The same for a recording that goes round a loop, from its first sample to before its last. `at` goes on past the
+    /// loop's end, where the loop comes again and again. What's before the loop is only heard the first time, so where it
+    /// goes round is as smooth as the rest, also in a very short one.
     pub fn read_round(
         &self,
         audio: &Audio,
@@ -79,40 +80,46 @@ impl Reader {
         speed: f32,
         (from, to): (usize, usize),
     ) -> [f32; 2] {
-        let inside = from as f64 + HALF as f64 <= at && at < to as f64 - HALF as f64;
-        if inside {
+        if at < to as f64 - HALF as f64 {
             return self.read(audio, at, speed);
         }
-        let (from, long) = (from as isize, to.saturating_sub(from).max(1) as isize);
-        self.gather(audio, at, speed, |i| {
-            from.saturating_add(i.saturating_sub(from).rem_euclid(long))
-        })
+        self.gather(audio, at, speed, (from as isize, to as isize))
     }
 
-    /// Whether what's read at `at` also takes samples from `end` on.
-    pub fn near(at: f64, end: usize) -> bool {
-        at >= end as f64 - HALF as f64
+    /// The same place some whole rounds earlier, for a place that has gone on past a loop's end. It only goes back once
+    /// that reads the same, with nothing from before the loop within reach. Without this, `at` would never be back among
+    /// the samples that read quickly.
+    pub fn back_round(at: f64, (from, to): (usize, usize)) -> f64 {
+        let long = to.saturating_sub(from).max(1) as f64;
+        let first = from as f64 + HALF as f64;
+        if at < first + long {
+            return at;
+        }
+        first + (at - first) % long
     }
 
-    /// Takes the samples it needs one by one, each from the place that `place` gives for it.
+    /// Takes the samples it needs one by one. After the one before `to` it goes on from `from`.
     #[inline(never)] // it's seldom needed, and the rest is quicker without it
-    fn gather(
-        &self,
-        audio: &Audio,
-        at: f64,
-        speed: f32,
-        place: impl Fn(isize) -> isize,
-    ) -> [f32; 2] {
+    fn gather(&self, audio: &Audio, at: f64, speed: f32, (from, to): (isize, isize)) -> [f32; 2] {
         if !at.is_finite() {
             return [0.0; 2];
         }
-        let first = (at.floor() as isize).saturating_sub(HALF as isize - 1);
-        let near = from_fn(|k| {
-            let i = usize::try_from(place(first.saturating_add(k as isize)));
-            i.ok()
-                .and_then(|i| audio.sound.get(i).copied())
-                .unwrap_or_default()
-        });
+        // Far beyond any recording, one place is as silent as the next, and counting on from there can't overflow.
+        let mut i = at.floor().clamp(-1e15, 1e15) as isize - (HALF as isize - 1);
+        if i >= to {
+            i = from + (i - from) % to.saturating_sub(from).max(1);
+        }
+        let mut near = [[0.0; 2]; POINTS];
+        for near in &mut near {
+            // Before the recording's start `i` is below 0, which is far past any end as a `usize`.
+            if let Some(sound) = audio.sound.get(i as usize) {
+                *near = *sound;
+            }
+            i += 1;
+            if i == to {
+                i = from;
+            }
+        }
         self.mix(&near, at, speed)
     }
 
@@ -158,11 +165,12 @@ impl Reader {
 }
 
 /// Which step of the cut this speed needs, and how far it is towards the next one, from 0 up to 1. Up to a speed of 1
-/// nothing is cut. It's close to the logarithm, without the slow way of working that out.
+/// nothing is cut, and backwards needs the same as forwards. It's close to the logarithm, without the slow way of working
+/// that out.
 fn cut(speed: f32) -> (usize, f32) {
     /// 2 to the powers of 0, a quarter, a half, three quarters and 1.
     const EACH: [f32; STEPS + 1] = [1.0, 1.189_207_1, std::f32::consts::SQRT_2, 1.681_792_9, 2.0];
-    let (mut speed, mut octaves) = (speed.max(1.0), 0);
+    let (mut speed, mut octaves) = (speed.abs().max(1.0), 0);
     while speed >= 2.0 {
         octaves += 1;
         if octaves == OCTAVES {

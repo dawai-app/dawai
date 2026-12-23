@@ -188,9 +188,21 @@ fn a_recording_at_another_rate_keeps_its_highs_and_gets_no_wrong_notes() {
 #[test]
 fn what_is_too_high_to_play_is_taken_out() {
     // An octave up, 15,000 Hz would be 30,000, and would come back as 18,000.
-    let back = read(&recorded(15_000.0, 48_000.0), 2.0, 20_000);
+    let high = recorded(15_000.0, 48_000.0);
+    let back = read(&high, 2.0, 20_000);
     let loud = back.iter().map(|x| (*x as f64).powi(2)).sum::<f64>() / back.len() as f64;
     assert!(db((loud * 2.0).sqrt()) < -25.0);
+    // Backwards is no different.
+    let reader = Reader::new();
+    for i in 0..100 {
+        let at = 500.0 + i as f64 * 0.7;
+        for speed in [1.3, 2.0, 7.0] {
+            assert_eq!(
+                reader.read(&high, at, -speed),
+                reader.read(&high, at, speed)
+            );
+        }
+    }
     // What isn't too high stays, at any speed up to four octaves.
     for speed in [1.5, 2.0, 5.0, 16.0] {
         let sound = read(&recorded(500.0, 48_000.0), speed, 3_500);
@@ -224,8 +236,8 @@ fn a_recording_is_exact_on_its_own_samples_and_silent_outside_itself() {
             }; 2]
         })
         .collect();
-    for i in 0..1000 {
-        let at = 300.0 + i as f64 / 10.0;
+    for i in 0..5000 {
+        let at = 312.0 + i as f64 / 10.0;
         let [left, right] = reader.read_round(&audio, at, 1.0, (300, 400));
         assert!(
             (left - tone(at)).abs() < 1e-3 && left == right,
@@ -233,8 +245,8 @@ fn a_recording_is_exact_on_its_own_samples_and_silent_outside_itself() {
         );
     }
     // Even one that's shorter than what's read from.
-    for i in 0..50 {
-        let at = 310.0 + i as f64 / 5.0;
+    for i in 0..500 {
+        let at = 322.0 + i as f64 / 5.0;
         let left = reader.read_round(&audio, at, 1.0, (310, 320))[0];
         assert!((left - tone(at)).abs() < 1e-3, "at {at} it's {left}");
     }
