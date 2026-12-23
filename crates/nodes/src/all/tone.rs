@@ -185,6 +185,28 @@ fn a_sine_at_its_own_pitch_on_phase_leaves_the_pitch_where_it_was() {
 }
 
 #[test]
+fn wherever_the_push_is_0_it_is_where_it_would_be_without() {
+    // A sine at the note's own 220 Hz is 0 every 1,200 samples. It stands an eighth of a cycle on all along, so that the
+    // samples looked at are away from the square's edges and the triangle's corners.
+    let sine = |t: f64| (t * 220.0 * std::f64::consts::TAU).sin() as f32;
+    for (wave, late) in [(Wave::Sine, 0), (Wave::Triangle, 1), (Wave::Square, 1)] {
+        let tone = Try::node("tone").set("wave", wave).set("phase", 12.0);
+        let tone = tone.set("level", 0.0).note(57.0, 8.0);
+        let plain = tone.play(2.0).sound;
+        for amount in [25.0, 100.0] {
+            let pushed = tone.moves("phase", amount, sine).play(2.0).sound;
+            for n in (1..40).map(|k| k * 1200 + late) {
+                let (x, want) = (pushed[n], plain[n]);
+                assert!(
+                    (x - want).abs() < 0.01,
+                    "{wave:?} at ±{amount} %: {x}, not {want}, at sample {n}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn moved_a_little_it_adds_pitches_a_sine_has_not() {
     assert!(at(&shaped_by_itself(0.0), 440.0) < 0.001);
     assert!(at(&shaped_by_itself(5.0), 440.0) > 0.05);
