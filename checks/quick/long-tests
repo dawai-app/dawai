@@ -2,7 +2,8 @@
 # affects: crates/**, checks/quick/long-tests
 """A test with in_full in its name is a long one: it has #[test], and #[ignore] so that ./check quick leaves it out.
 
-Without #[ignore] it makes quick slow, and without #[test] it never runs. checks/full/tests-in-full runs them.
+Without #[ignore] it makes quick slow, and without #[test] it never runs. checks/full/tests-in-full runs them. A function that
+takes something can't be a test, so it can have any name.
 """
 import re, sys
 from pathlib import Path
@@ -11,7 +12,7 @@ wrong = []
 for file in sorted(Path("crates").rglob("*.rs")):
     lines = file.read_text().splitlines()
     for at, line in enumerate(lines):
-        if not (name := re.match(r"\s*(?:pub(?:\([^)]*\))? )?(?:async )?fn (\w*in_full\w*)", line)):
+        if not (name := re.match(r"\s*(?:pub(?:\([^)]*\))? )?(?:async )?fn (\w*in_full\w*)\(\)", line)):
             continue
         above = []
         while at and (said := lines[at - 1].strip()) and not said.endswith(("}", ";", "{")):  # its marks and comments

@@ -13,7 +13,7 @@ from programs import built, run_all
 
 AT_ONCE = 4  # some keep several processors busy by themselves
 
-long = {f.resolve(): len(re.findall(r"^ *fn \w*in_full\w*\(", f.read_text(), re.M)) for f in Path("crates").rglob("*.rs")}
+long = {f.resolve(): len(re.findall(r"^ *fn \w*in_full\w*\(\)", f.read_text(), re.M)) for f in Path("crates").rglob("*.rs")}
 long = {file: tests for file, tests in long.items() if tests}
 
 # The long tests are in a program's own file, or in one that some program of the crate has as a part.
