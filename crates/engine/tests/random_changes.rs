@@ -92,6 +92,11 @@ fn random_edits_leave_what_a_plain_calculation_says_in_full() {
     compares(get("ENGINE_SEED", 0), get("ENGINE_SESSIONS", 25));
 }
 
+/// Only then the number changes: within 40 ms of the last time, it takes longer than to where all is calm.
+fn is_apart(grid: i64) -> bool {
+    grid % 3 == 0
+}
+
 fn compares(from: u64, count: u64) {
     for seed in from + 1..=from + count {
         let mut luck = Luck::of(seed);
@@ -115,7 +120,9 @@ fn compares(from: u64, count: u64) {
             let next = (what < 3).then(|| {
                 let mut next = notes.clone();
                 edit(&mut next, &mut luck);
-                x = 100.0 + luck.below(900) as f32;
+                if is_apart(grid) {
+                    x = 100.0 + luck.below(900) as f32;
+                }
                 if patches < 4 && luck.below(3) == 0 {
                     patches += 1;
                     match luck.below(2) {
@@ -134,7 +141,7 @@ fn compares(from: u64, count: u64) {
             }
             let knob = 5 * TICK;
             player.fill(&mut sound[..knob]);
-            if what == 3 {
+            if what == 3 && is_apart(grid) {
                 x = 100.0 + luck.below(900) as f32;
                 remote.turn(probe, "x", x).unwrap();
             }

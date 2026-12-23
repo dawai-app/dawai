@@ -566,7 +566,17 @@ pub fn change<'a>(played: usize, plan: Plan, when: When) -> Ask<'a> {
 /// Plays a plan and asks these things on the way, in order. What nodes delay is still in the sound. It fails if the player
 /// reserves or frees anything.
 pub fn play_on(plan: Plan, start: Start, asks: &[Ask], samples: usize) -> Vec<[f32; 2]> {
-    let (mut player, mut remote) = Player::new(Ready::new(plan, RATE).unwrap(), start).unwrap();
+    play_on_at(RATE, plan, start, asks, samples)
+}
+
+pub fn play_on_at(
+    rate: u32,
+    plan: Plan,
+    start: Start,
+    asks: &[Ask],
+    samples: usize,
+) -> Vec<[f32; 2]> {
+    let (mut player, mut remote) = Player::new(Ready::new(plan, rate).unwrap(), start).unwrap();
     let mut sound = vec![[0.0; 2]; samples];
     let mut played = 0;
     let fill = |player: &mut Player, sound: &mut [[f32; 2]]| {
