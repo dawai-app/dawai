@@ -643,7 +643,7 @@ fn what_is_refused_says_what_to_do() {
         ),
         (
             node(json!({"is": "reverb"})),
-            "There's no node called \"reverb\". You can add sources: grains, kick, noise, notes, sampler, saw. Effects: compressor, filter, gate, level, limiter, stutter. Controls: envelope, free_lfo, lfo",
+            "There's no node called \"reverb\". You can add sources: grains, kick, noise, notes, sampler, saw, tone. Effects: compressor, filter, gate, level, limiter, stutter. Controls: envelope, free_lfo, lfo",
         ),
         (
             node(json!({"is": "mute"})),
@@ -926,7 +926,7 @@ fn a_node_can_be_added_by_the_name_find_knows_it_by() {
         let mut desk = Desk::new();
         desk.does(json!([
             {"add": "track", "name": "Bass"},
-            {"add": "node", "is": "notes", "name": "Voice", "to": "bass", "inside": [{"is": "saw", "name": "Tone"}]}
+            {"add": "node", "is": "notes", "name": "Voice", "to": "bass", "inside": [{"is": "saw", "name": "Buzz"}]}
         ]));
         // What follows notes goes in the box.
         let is_inside = node.takes_notes && !node.holds_nodes;
