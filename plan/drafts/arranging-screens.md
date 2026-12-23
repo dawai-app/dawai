@@ -102,6 +102,10 @@ The same one in an open track and below Clips and Sound.
 - They act on the selected notes, or all if none are. The buttons come from the tools' own descriptions, then "Turn into a sample" (instruments), then the Grid menu.
 - **At once:** Octave up, Octave down, Reverse, Snap to grid.
 - **With a small panel:** Swing (50 to 70 %, in whole numbers, and 1/8 or 1/16 notes), Humanise (timing and velocity, and "Try again"), Transpose (semitones). You hear it as you change it. Closing leaves one undo, and Escape puts everything back (A). The panel opens where it leaves the notes in sight, because you turn it while looking at them: under the tools in Song, above them below Clips.
+- **Someone else changes one of the notes while a panel is open (#165):**
+  - Letting go is refused once. Under the knobs, plain, until the next let-go that works: "▲ Moss changed these notes too, so your last change wasn't made. The next one starts from how they are now." The knobs go back to where they are when the panel opens.
+  - Escape is refused: the panel closes, and a notice says "▲ Moss changed these notes too, so Swing couldn't be taken back. They stay as they are." No Undo.
+  - None of the notes are left: the panel closes. "▲ Moss removed these notes, so Swing was closed."
 - Swing sets exact places, so twice is the same as once, and 50 % is straight again. It takes away a humanised feel on the notes it moves. Triplets stay as they are.
 - **Snap to grid** uses the Grid menu's choice. With the grid Off, the button is switched off, and says why on hover: "The grid is off".
 - **Reverse** turns selected notes round between the first one's start and the last one's end. With none selected, it's the whole loop.
@@ -111,6 +115,7 @@ The same one in an open track and below Clips and Sound.
 ## Copying between Song and Clips
 
 - **Put in the song:** at the next bar line, one loop long. Put “Rolling” in the song, bars 22–25. [Undo] [Change]. Change has "From bar" and "Bars".
+- **Change is refused (#155):** the notice becomes "You changed “Rolling” since, so it can't be changed from here. Drag the clip or its ends instead." [Show it]. Or "▲ Moss changed “Rolling” since, …". If the clip is gone: "▲ Moss removed “Rolling”, so there's nothing to change."
 - **Copy to Clips:** below the note tools in an open track, and in the clip menu. It goes in the track's first empty slot, or a new row. Copied “Answer” to row 4 in Clips. [Undo] [Show it].
 - Copy and paste do the same. The clip's automation goes with it. Changing one never changes the other.
 - **In the grid,** double-click or Enter on an empty slot makes a one-bar clip and opens it, without launching.
