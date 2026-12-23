@@ -32,6 +32,10 @@ checksum = "0c87e182de0887fd5361989c677c4e8f5000cd9491d6d563161a8f3a5519fc7f"
 [[package]]
 name = "dawai"
 version = "0.0.0"
+dependencies = [
+ "kit",
+ "nodes",
+]
 
 [[package]]
 name = "ebur128"
@@ -58,10 +62,33 @@ checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
 [[package]]
 name = "kit"
 version = "0.0.0"
+dependencies = [
+ "linkme",
+]
 
 [[package]]
 name = "link"
 version = "0.0.0"
+
+[[package]]
+name = "linkme"
+version = "0.3.40"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "a32418c0e069ee13344374f84c2bb831175c60d6c4d0441a61a8797ced9c2387"
+dependencies = [
+ "linkme-impl",
+]
+
+[[package]]
+name = "linkme-impl"
+version = "0.3.40"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "727a35e5aafc17c085ffc275143ba03972fc5678d0736301cf8bb477e6b35d2e"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn",
+]
 
 [[package]]
 name = "mac"
@@ -84,6 +111,9 @@ checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 [[package]]
 name = "nodes"
 version = "0.0.0"
+dependencies = [
+ "kit",
+]
 
 [[package]]
 name = "note-tools"
