@@ -33,7 +33,11 @@ pub struct Value<const V: usize> {
 impl<const V: usize> Value<V> {
     /// For the engine, which gives a note's `pitch` this way.
     pub fn sliding(from: Wide<V>, to: Wide<V>) -> Self {
-        Value { from, each: (to - from) * (1.0 / BLOCK as f32), to }
+        Value {
+            from,
+            each: (to - from) * (1.0 / BLOCK as f32),
+            to,
+        }
     }
 
     /// At one sample of the block.
@@ -98,13 +102,17 @@ impl<'a, E: From<&'a Row<'a>>> Entries<'a, E> {
     }
 }
 
-/// A recording.
+/// A recording, or one slice of one. A node needn't know which: a slice is just a shorter sound.
 #[derive(Clone, Debug)]
 pub struct Audio {
     /// Samples in a second.
     pub rate: f32,
     /// The note it was recorded at.
     pub root: f32,
+    /// How many beats long it is, if it's known.
+    pub beats: Option<f32>,
+    /// Which sample to go back to, and from which, to hold it for longer. A slice has none.
+    pub loops: Option<(usize, usize)>,
     /// Left and right.
     pub sound: Box<[[f32; 2]]>,
 }
@@ -173,7 +181,10 @@ impl<const V: usize> Io<'_, V> {
 
     /// For the engine: silence, with nothing connected, no note, and the song standing at its start.
     pub fn quiet() -> Self {
-        let clock = Clock { beat: [0.0; V], each: 0.0 };
+        let clock = Clock {
+            beat: [0.0; V],
+            each: 0.0,
+        };
         Io {
             sound: [Stereo::SILENCE; BLOCK],
             trigger: None,

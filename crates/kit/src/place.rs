@@ -20,7 +20,9 @@ impl<const V: usize> Clock<V> {
 
     /// The same at one sample.
     pub fn turn_at(&self, i: usize, cycle: Wide<V>) -> Wide<V> {
-        Wide(from_fn(|v| part((self.beat[v] + self.each * (i + 1) as f64) / cycle.0[v] as f64)))
+        Wide(from_fn(|v| {
+            part((self.beat[v] + self.each * (i + 1) as f64) / cycle.0[v] as f64)
+        }))
     }
 }
 
@@ -48,7 +50,10 @@ impl<const V: usize> Default for Turning<V> {
 
 impl<const V: usize> Turning<V> {
     pub fn new() -> Self {
-        Turning { shift: [0.0; V], cycle: [0.0; V] }
+        Turning {
+            shift: [0.0; V],
+            cycle: [0.0; V],
+        }
     }
 
     /// These voices start again, as if new.
@@ -70,7 +75,8 @@ impl<const V: usize> Turning<V> {
             if was == 0.0 || io.jumped {
                 self.shift[v] = 0.0;
             } else if now != was {
-                self.shift[v] = (self.shift[v] + (start / was).fract() - (start / now).fract()).rem_euclid(1.0);
+                self.shift[v] =
+                    (self.shift[v] + (start / was).fract() - (start / now).fract()).rem_euclid(1.0);
             }
             self.cycle[v] = now;
             part((start + io.age.each * BLOCK as f64) / now + self.shift[v])

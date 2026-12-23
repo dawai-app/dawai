@@ -84,11 +84,12 @@ macro_rules! node {
         gives: $gives:ident $(($how:ident))?,
         $(runs: $runs:ident,)?
         $(delays: $delay:literal ms,)?
+        $(only_sends: $only_sends:literal,)?
         settings: { $($set:ident: $unit:ident $(($($range:tt)*))? $($fast:ident)? = $start:expr, $help:literal;)* } $(,)?
         $(list $list:ident: $list_help:literal {
             $($each:ident: $each_unit:ident $(($($each_range:tt)*))? = $each_start:expr, $each_help:literal;)*
         } $(,)?)?
-        $(shows: { $($show:ident: $show_unit:ident, $show_help:literal;)* } $(,)?)?
+        $(shows: { $($show:ident: $show_unit:ident($($show_range:tt)*), $show_help:literal;)* } $(,)?)?
         $(test_with: { $($with:ident: $value:expr),* $(,)? } $(,)?)?
     ) => {
         /// Every setting, for one block.
@@ -164,9 +165,9 @@ macro_rules! node {
             if !$crate::describe::good_id($id) {
                 panic!(concat!("the id \"", $id, "\" can only have small letters, digits and _, and starts with a letter"));
             }
-            let shows: &'static [$crate::describe::Show] = &[$($($crate::describe::Show {
-                id: stringify!($show), unit: $crate::describe::Unit::$show_unit, help: $show_help,
-            }),*)?];
+            let shows: &'static [$crate::describe::Setting] = &[$($(
+                $crate::__setting!($show $show_unit($($show_range)*), ($($show_range)*).start, $show_help)
+            ),*)?];
             if shows.len() > $crate::engine::SHOWS {
                 panic!("a node can show 8 numbers at most");
             }
@@ -178,6 +179,7 @@ macro_rules! node {
                 gives: $crate::__gives!($gives $($how)?),
                 runs: $crate::__or!($crate::describe::Runs::Either $(, $crate::describe::Runs::$runs)?),
                 delays: $crate::__or!(0.0 $(, $delay)?),
+                only_sends: $crate::__or!(false $(, $only_sends)?),
                 settings: &[$($crate::__setting!($set $unit $(($($range)*))? $($fast)?, $start, $help)),*],
                 list: $crate::__or!(None $(, Some($crate::describe::List {
                     id: stringify!($list),
@@ -198,35 +200,61 @@ macro_rules! node {
 #[doc(hidden)]
 #[macro_export]
 macro_rules! __or {
-    ($usual:expr) => { $usual };
-    ($usual:expr, $given:expr) => { $given };
+    ($usual:expr) => {
+        $usual
+    };
+    ($usual:expr, $given:expr) => {
+        $given
+    };
 }
 
 #[doc(hidden)]
 #[macro_export]
 macro_rules! __eight {
-    (Once) => { None };
-    ($($either:ident)?) => { Some(|rate| ::std::boxed::Box::new(<State<8> as $crate::Node<8>>::new(rate))) };
+    (Once) => {
+        None
+    };
+    ($($either:ident)?) => {
+        Some(|rate| ::std::boxed::Box::new(<State<8> as $crate::Node<8>>::new(rate)))
+    };
 }
 
 #[doc(hidden)]
 #[macro_export]
 macro_rules! __takes {
-    (sound) => { $crate::describe::Input::Sound };
-    (trigger) => { $crate::describe::Input::Trigger };
-    (notes) => { $crate::describe::Input::Notes };
+    (sound) => {
+        $crate::describe::Input::Sound
+    };
+    (trigger) => {
+        $crate::describe::Input::Trigger
+    };
+    (notes) => {
+        $crate::describe::Input::Notes
+    };
     ($wrong:ident) => {
-        compile_error!(concat!("a node can't take `", stringify!($wrong), "`. `takes` has any of: sound, trigger, notes"))
+        compile_error!(concat!(
+            "a node can't take `",
+            stringify!($wrong),
+            "`. `takes` has any of: sound, trigger, notes"
+        ))
     };
 }
 
 #[doc(hidden)]
 #[macro_export]
 macro_rules! __gives {
-    (Sound) => { $crate::describe::Gives::Sound };
-    (Control) => { $crate::describe::Gives::Control };
-    (Control fast) => { $crate::describe::Gives::FastControl };
-    ($($wrong:tt)*) => { compile_error!("a node gives one of: `Sound`, `Control`, `Control(fast)`") };
+    (Sound) => {
+        $crate::describe::Gives::Sound
+    };
+    (Control) => {
+        $crate::describe::Gives::Control
+    };
+    (Control fast) => {
+        $crate::describe::Gives::FastControl
+    };
+    ($($wrong:tt)*) => {
+        compile_error!("a node gives one of: `Sound`, `Control`, `Control(fast)`")
+    };
 }
 
 /// The type a node file sees for a setting.
@@ -244,16 +272,36 @@ macro_rules! __type {
 #[doc(hidden)]
 #[macro_export]
 macro_rules! __read {
-    ($given:expr, Choice($choice:ident)) => { $given.steps(<$choice as $crate::describe::Choices>::at) };
-    ($given:expr, Switch) => { $given.steps(|x| x > 0.5) };
-    ($given:expr, Sample) => { $given.sample };
-    ($given:expr, Count($($range:tt)*)) => { $given.whole() };
-    ($given:expr, Pitch($($range:tt)*)) => { $given.whole() };
-    ($given:expr, Level($range:expr)) => { $given.level(($range).start) };
-    ($given:expr, Level($range:expr) fast) => { $given.fast_level(($range).start) };
-    ($given:expr, $unit:ident($($range:tt)*)) => { $given.number() };
-    ($given:expr, $unit:ident($($range:tt)*) fast) => { $given.fast() };
-    ($($wrong:tt)*) => { () };
+    ($given:expr, Choice($choice:ident)) => {
+        $given.steps(<$choice as $crate::describe::Choices>::at)
+    };
+    ($given:expr, Switch) => {
+        $given.steps(|x| x > 0.5)
+    };
+    ($given:expr, Sample) => {
+        $given.sample
+    };
+    ($given:expr, Count($($range:tt)*)) => {
+        $given.whole()
+    };
+    ($given:expr, Pitch($($range:tt)*)) => {
+        $given.whole()
+    };
+    ($given:expr, Level($range:expr)) => {
+        $given.level(($range).start)
+    };
+    ($given:expr, Level($range:expr) fast) => {
+        $given.fast_level(($range).start)
+    };
+    ($given:expr, $unit:ident($($range:tt)*)) => {
+        $given.number()
+    };
+    ($given:expr, $unit:ident($($range:tt)*) fast) => {
+        $given.fast()
+    };
+    ($($wrong:tt)*) => {
+        ()
+    };
 }
 
 /// The same two for a value in a list.
@@ -271,13 +319,25 @@ macro_rules! __entry_type {
 #[doc(hidden)]
 #[macro_export]
 macro_rules! __entry_read {
-    ($cell:expr, Choice($choice:ident)) => { <$choice as $crate::describe::Choices>::at($cell.number()) };
-    ($cell:expr, Switch) => { $cell.number() > 0.5 };
-    ($cell:expr, Sample) => { $cell.sample() };
-    ($cell:expr, Text) => { $cell.text() };
+    ($cell:expr, Choice($choice:ident)) => {
+        <$choice as $crate::describe::Choices>::at($cell.number())
+    };
+    ($cell:expr, Switch) => {
+        $cell.number() > 0.5
+    };
+    ($cell:expr, Sample) => {
+        $cell.sample()
+    };
+    ($cell:expr, Text) => {
+        $cell.text()
+    };
     ($cell:expr, Level($range:expr)) => {
         $crate::engine::multiplier($crate::Wide([$cell.number()]), ($range).start).0[0]
     };
-    ($cell:expr, $unit:ident($($range:tt)*)) => { $cell.number() };
-    ($($wrong:tt)*) => { () };
+    ($cell:expr, $unit:ident($($range:tt)*)) => {
+        $cell.number()
+    };
+    ($($wrong:tt)*) => {
+        ()
+    };
 }

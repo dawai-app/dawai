@@ -113,7 +113,11 @@ impl Try {
         for (id, value) in def.test_with {
             new = new.set(id, value());
         }
-        if def.list.is_some() { new.entry(&[]) } else { new }
+        if def.list.is_some() {
+            new.entry(&[])
+        } else {
+            new
+        }
     }
 
     #[track_caller]
@@ -121,7 +125,11 @@ impl Try {
         let settings = self.def.settings;
         settings.iter().position(|s| s.id == id).unwrap_or_else(|| {
             let all: Vec<_> = settings.iter().map(|s| s.id).collect();
-            panic!("{} has no setting \"{id}\". It has: {}", self.def.id, all.join(", "))
+            panic!(
+                "{} has no setting \"{id}\". It has: {}",
+                self.def.id,
+                all.join(", ")
+            )
         })
     }
 
@@ -155,10 +163,18 @@ impl Try {
     /// Connects a control to a setting. `f` is what it gives, from -1 to 1, at a time in seconds. The amount is as it's
     /// written in a song: 7 for 7 semitones, 2 for "x2".
     #[track_caller]
-    pub fn moves(&self, id: &str, amount: f32, f: impl Fn(f64) -> f32 + Send + Sync + 'static) -> Self {
+    pub fn moves(
+        &self,
+        id: &str,
+        amount: f32,
+        f: impl Fn(f64) -> f32 + Send + Sync + 'static,
+    ) -> Self {
         let place = self.place(id);
         let Some(amount) = self.def.settings[place].amount(amount) else {
-            panic!("{}: {id} can't be moved by {amount}. Either it can only be set, or a \"times\" isn't above 0", self.def.id);
+            panic!(
+                "{}: {id} can't be moved by {amount}. Either it can only be set, or a \"times\" isn't above 0",
+                self.def.id
+            );
         };
         let mut new = self.clone();
         new.moves.push((place, amount, Arc::new(f)));
@@ -168,7 +184,9 @@ impl Try {
     /// Adds an entry to its list. What isn't given is as the list says it starts.
     #[track_caller]
     pub fn entry(&self, with: &[(&str, f32)]) -> Self {
-        let Some(list) = &self.def.list else { panic!("{} has no list", self.def.id) };
+        let Some(list) = &self.def.list else {
+            panic!("{} has no list", self.def.id)
+        };
         for (id, x) in with {
             match list.each.iter().find(|s| s.id == *id).map(|s| s.check(*x)) {
                 Some(Ok(())) => {}
@@ -178,20 +196,33 @@ impl Try {
         }
         let given = |id| with.iter().find(|w| w.0 == id).map(|w| w.1);
         let mut new = self.clone();
-        new.entries.push(list.each.iter().map(|s| given(s.id).unwrap_or(s.start)).collect());
+        new.entries.push(
+            list.each
+                .iter()
+                .map(|s| given(s.id).unwrap_or(s.start))
+                .collect(),
+        );
         new
     }
 
     /// Empties its list.
     pub fn no_entries(&self) -> Self {
-        Try { entries: vec![], ..self.clone() }
+        Try {
+            entries: vec![],
+            ..self.clone()
+        }
     }
 
     /// Takes away the recording that a `Sample` is given for the test, in a setting or in a list. It's then as if it were
     /// still loading.
     #[track_caller]
     pub fn no_sample(&self, id: &str) -> Self {
-        let listed = self.def.list.iter().flat_map(|list| list.each).any(|s| s.id == id);
+        let listed = self
+            .def
+            .list
+            .iter()
+            .flat_map(|list| list.each)
+            .any(|s| s.id == id);
         if !listed {
             self.place(id);
         }
@@ -212,42 +243,66 @@ impl Try {
 
     /// The same, with its own left and right.
     pub fn stereo(&self, f: impl Fn(f64) -> [f32; 2] + Send + Sync + 'static) -> Self {
-        Try { sound: Arc::new(f), ..self.clone() }
+        Try {
+            sound: Arc::new(f),
+            ..self.clone()
+        }
     }
 
     /// Something connected to the trigger, always at this level.
     pub fn trigger(&self, level: f32) -> Self {
-        Try { trigger: Some(Arc::new(move |_| [level; 2])), ..self.clone() }
+        Try {
+            trigger: Some(Arc::new(move |_| [level; 2])),
+            ..self.clone()
+        }
     }
 
     /// Puts it in a Notes box, where this key is held for so many beats. A node that runs `Once` hears the note from
     /// outside.
     pub fn note(&self, key: f32, beats: f64) -> Self {
-        Try { note: Some((key, beats)), ..self.clone() }
+        Try {
+            note: Some((key, beats)),
+            ..self.clone()
+        }
     }
 
     /// Starts the song from this beat.
     pub fn jump_to(&self, beat: f64) -> Self {
-        Try { from: beat, ..self.clone() }
+        Try {
+            from: beat,
+            ..self.clone()
+        }
     }
 
     pub fn bpm(&self, bpm: f64) -> Self {
-        Try { bpm, ..self.clone() }
+        Try {
+            bpm,
+            ..self.clone()
+        }
     }
 
     /// The voice has just played another note, with other settings, and was cleared.
     pub fn reused(&self) -> Self {
-        Try { reused: true, ..self.clone() }
+        Try {
+            reused: true,
+            ..self.clone()
+        }
     }
 
     /// Seven more notes start at this beat, each with its own settings, sound and key. Only the first is heard.
     pub fn others_start(&self, beat: f64) -> Self {
-        Try { others: Some(beat), ..self.clone() }
+        Try {
+            others: Some(beat),
+            ..self.clone()
+        }
     }
 
     /// Runs it as one voice, not as one of eight.
     pub fn alone(&self) -> Self {
-        Try { alone: true, ..self.clone() }
+        Try {
+            alone: true,
+            ..self.clone()
+        }
     }
 
     /// Whether it's inside a Notes box.
@@ -270,7 +325,13 @@ impl Try {
         if self.reused {
             let key = self.note.map_or(57.0, |note| note.0) + 19.0;
             let mut before = self.note(key, 0.4);
-            for (place, s) in self.def.settings.iter().enumerate().filter(|(_, s)| s.unit.moves() != Moves::Never) {
+            for (place, s) in self
+                .def
+                .settings
+                .iter()
+                .enumerate()
+                .filter(|(_, s)| s.unit.moves() != Moves::Never)
+            {
                 before.steps.push((place, self.from + 0.2, s.at_place(0.5)));
             }
             Playing::new(&before).blocks(runner, 0.5);
@@ -282,7 +343,11 @@ impl Try {
     /// What a control gives at this beat, playing from the start.
     #[track_caller]
     pub fn control_at_beat(&self, beat: f64) -> f32 {
-        self.play((beat - self.from).max(0.001)).control.last().copied().unwrap_or(0.0)
+        self.play((beat - self.from).max(0.001))
+            .control
+            .last()
+            .copied()
+            .unwrap_or(0.0)
     }
 
     /// Where the sound's level is after four beats.

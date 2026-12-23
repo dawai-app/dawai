@@ -28,11 +28,15 @@ pub struct Def {
     pub runs: Runs,
     /// How late its sound comes out, in ms. Everything else is kept in time with it.
     pub delays: f32,
+    /// It only sends sound on, so it's no use once it goes nowhere.
+    pub only_sends: bool,
     pub settings: &'static [Setting],
     pub list: Option<List>,
-    pub shows: &'static [Show],
+    /// The numbers it sends to its panel, described as settings are. The range is for drawing: a number outside it is
+    /// drawn at the end.
+    pub shows: &'static [Setting],
     /// What to set so that the shared tests hear it work.
-    pub test_with: &'static [(&'static str, fn() -> f32)],
+    pub test_with: &'static [TestSet],
     /// Makes one that runs once. This is the only time it reserves memory.
     pub one: fn(SampleRate) -> Box<dyn Runner<1>>,
     /// Makes one that runs eight voices together. A node that runs `Once` has none.
@@ -40,6 +44,9 @@ pub struct Def {
     #[doc(hidden)]
     pub module: &'static str,
 }
+
+/// A setting's id, and what to set it to.
+pub type TestSet = (&'static str, fn() -> f32);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Input {
@@ -71,14 +78,6 @@ pub struct List {
     pub id: &'static str,
     pub help: &'static str,
     pub each: &'static [Setting],
-}
-
-/// A number sent to the panel.
-#[derive(Debug)]
-pub struct Show {
-    pub id: &'static str,
-    pub unit: Unit,
-    pub help: &'static str,
 }
 
 #[doc(hidden)]

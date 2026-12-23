@@ -56,11 +56,20 @@ impl<'a, const V: usize> Given<'a, V> {
     }
 
     pub fn moving(from: Wide<V>, to: Wide<V>) -> Self {
-        Given { from, to, step: 0, every: None, sample: None }
+        Given {
+            from,
+            to,
+            step: 0,
+            every: None,
+            sample: None,
+        }
     }
 
     pub fn sample(sample: Option<&'a Audio>) -> Self {
-        Given { sample, ..Self::still(0.0) }
+        Given {
+            sample,
+            ..Self::still(0.0)
+        }
     }
 }
 
@@ -83,7 +92,11 @@ impl<const V: usize> Given<'_, V> {
 
     pub fn fast(&self) -> Fast<V> {
         let value = self.number();
-        Fast(self.every.copied().unwrap_or_else(|| std::array::from_fn(|i| value.at(i))))
+        Fast(
+            self.every
+                .copied()
+                .unwrap_or_else(|| std::array::from_fn(|i| value.at(i))),
+        )
     }
 
     pub fn fast_level(&self, off: f32) -> Fast<V> {
@@ -95,7 +108,11 @@ impl<const V: usize> Given<'_, V> {
     }
 
     pub fn steps<T: Copy>(&self, read: impl Fn(f32) -> T) -> Steps<T> {
-        Steps { from: read(self.from.0[0]), to: read(self.to.0[0]), step: self.step }
+        Steps {
+            from: read(self.from.0[0]),
+            to: read(self.to.0[0]),
+            step: self.step,
+        }
     }
 }
 
@@ -132,17 +149,28 @@ impl<'a> Cell<'a> {
     }
 
     pub fn sample(&self) -> Option<&'a Audio> {
-        if let Cell::Sample(sample) = self { *sample } else { None }
+        if let Cell::Sample(sample) = self {
+            *sample
+        } else {
+            None
+        }
     }
 
     pub fn text(&self) -> &'a str {
-        if let Cell::Text(text) = self { text } else { "" }
+        if let Cell::Text(text) = self {
+            text
+        } else {
+            ""
+        }
     }
 }
 
 #[doc(hidden)]
 pub fn entries<'a, E>(rows: &'a [Row<'a>]) -> Entries<'a, E> {
-    Entries { rows, entry: PhantomData }
+    Entries {
+        rows,
+        entry: PhantomData,
+    }
 }
 
 /// A node of any kind, ready to run. `node!` makes this.

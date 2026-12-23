@@ -1,23 +1,73 @@
 //! Holds every node to the shared rules, in `rules/mod.rs`. A new node is checked without anything here changing.
 //! To check only one: `NODE=lfo cargo test -p nodes`.
 mod rules;
+use kit::CountMemory;
+use kit::describe::{find, nodes};
 use nodes as _;
+use rules::{RULES, broken};
+use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::thread;
+
+/// Holds every node to a rule, several at a time, and says everything that's wrong at once. `NODE=lfo cargo test -p
+/// nodes` checks only that one.
+fn hold_every_node_to(name: &str) {
+    let (_, rule) = RULES
+        .iter()
+        .find(|rule| rule.0 == name)
+        .expect("there's no such rule");
+    let uses = CountMemory::uses();
+    drop(std::hint::black_box(Box::new([0u8; 64])));
+    assert!(
+        CountMemory::uses() > uses,
+        "the counting of memory is broken, so nothing would notice `run` reserving some"
+    );
+
+    let defs = match std::env::var("NODE") {
+        Ok(id) => {
+            vec![find(&id).unwrap_or_else(|| panic!("NODE is \"{id}\", and there's no such node"))]
+        }
+        Err(_) => nodes(),
+    };
+    assert!(!defs.is_empty(), "no nodes were found");
+    let (next, wrong) = (AtomicUsize::new(0), Mutex::new(vec![]));
+    thread::scope(|scope| {
+        for _ in 0..thread::available_parallelism()
+            .map_or(1, |n| n.get())
+            .min(defs.len())
+        {
+            scope.spawn(|| {
+                while let Some(def) = defs.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    if let Some(what) = broken(*rule, def) {
+                        wrong
+                            .lock()
+                            .unwrap()
+                            .push(format!("crates/nodes/src/all/{}.rs: {what}", def.id));
+                    }
+                }
+            });
+        }
+    });
+    let mut wrong = wrong.into_inner().unwrap();
+    wrong.sort();
+    assert!(wrong.is_empty(), "\n{}\n", wrong.join("\n"));
+}
 
 /// Each one is a test of its own, so they run side by side.
 macro_rules! rules {
     ($($name:ident)*) => {
-        $(#[test] fn $name() { rules::hold_every_node_to(stringify!($name)); })*
+        $(#[test] fn $name() { hold_every_node_to(stringify!($name)); })*
 
         #[test]
         fn no_rule_is_left_out() {
             let here = [$(stringify!($name)),*];
-            let missing: Vec<_> = rules::RULES.iter().map(|rule| rule.0).filter(|name| !here.contains(name)).collect();
+            let missing: Vec<_> = RULES.iter().map(|rule| rule.0).filter(|name| !here.contains(name)).collect();
             assert!(missing.is_empty(), "add {missing:?} to every_node.rs");
         }
     };
 }
 rules! {
-    its_file_and_words_are_right
+    its_description_is_right
     every_setting_matters
     everything_in_its_list_matters
     what_can_be_moved_moves

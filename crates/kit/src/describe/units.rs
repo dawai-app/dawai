@@ -47,7 +47,10 @@ impl Unit {
 
     /// Only whole numbers.
     pub(super) const fn whole(self) -> bool {
-        matches!(self, Unit::Count | Unit::Pitch | Unit::Choice | Unit::Switch)
+        matches!(
+            self,
+            Unit::Count | Unit::Pitch | Unit::Choice | Unit::Switch
+        )
     }
 
     /// Where a value sits on the scale it's moved along: in semitones, in doublings, or as it is.
@@ -59,7 +62,8 @@ impl Unit {
         }
     }
 
-    fn from_scale<const V: usize>(self, x: Wide<V>) -> Wide<V> {
+    /// And from there back to the value.
+    fn back<const V: usize>(self, x: Wide<V>) -> Wide<V> {
         match self.moves() {
             Moves::BySemitones => (x / 12.0).pow2(),
             Moves::ByTimes => x.pow2(),
@@ -82,9 +86,15 @@ impl Unit {
             Unit::Beats => format!("{n} beats"),
             Unit::Ratio => format!("{n}:1"),
             Unit::Pitch => {
-                const NAMES: [&str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+                const NAMES: [&str; 12] = [
+                    "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
+                ];
                 let note = x.round() as i32;
-                format!("{}{}", NAMES[note.rem_euclid(12) as usize], note.div_euclid(12) - 1)
+                format!(
+                    "{}{}",
+                    NAMES[note.rem_euclid(12) as usize],
+                    note.div_euclid(12) - 1
+                )
             }
             Unit::Count | Unit::Choice | Unit::Switch => n.to_string(),
             Unit::Sample | Unit::Text => String::new(),
@@ -100,10 +110,14 @@ fn digits(x: f64) -> f64 {
 
 fn signed(x: f32) -> String {
     let x = digits(x as f64);
-    if x > 0.0 { format!("+{x}") } else { x.to_string() }
+    if x > 0.0 {
+        format!("+{x}")
+    } else {
+        x.to_string()
+    }
 }
 
-/// One setting. Every number is in its real unit.
+/// One setting, or one number that a node shows. Every number is in its real unit.
 #[derive(Debug)]
 pub struct Setting {
     pub id: &'static str,
@@ -141,18 +155,25 @@ impl Setting {
             return Ok(());
         }
         if !self.choices.is_empty() {
-            return Err(format!("{id} is one of {}, counted from 0, not {x}", self.choices.join(", ")));
+            return Err(format!(
+                "{id} is one of {}, counted from 0, not {x}",
+                self.choices.join(", ")
+            ));
         }
         if inside {
             return Err(format!("{id} is a whole number, not {x}"));
         }
         let [lowest, highest] = [self.lowest, self.highest].map(|x| self.written(x));
-        Err(format!("{id} goes from {lowest} to {highest}, not {}", self.unit.written(x)))
+        Err(format!(
+            "{id} goes from {lowest} to {highest}, not {}",
+            self.unit.written(x)
+        ))
     }
 
     /// Where a panel draws it from: 0 if its range crosses 0, otherwise nothing.
     pub fn centre(&self) -> Option<f32> {
-        (self.unit.moves() != Moves::Never && self.lowest < 0.0 && self.highest > 0.0).then_some(0.0)
+        (self.unit.moves() != Moves::Never && self.lowest < 0.0 && self.highest > 0.0)
+            .then_some(0.0)
     }
 
     /// Turns a cable's amount, as it's written in a song (7 for "+7 st", 2 for "x2"), into how far it moves this along
@@ -185,10 +206,16 @@ impl Setting {
         if self.unit.moves() == Moves::Never || by == Wide::ZERO {
             return set;
         }
-        let to = self.unit.from_scale(set.map(|x| self.unit.to_scale(x)) + by);
-        let to = Wide(std::array::from_fn(|v| if by.0[v] == 0.0 { set.0[v] } else { to.0[v] }));
+        let to = self.unit.back(set.map(|x| self.unit.to_scale(x)) + by);
+        let to = Wide(std::array::from_fn(|v| {
+            if by.0[v] == 0.0 { set.0[v] } else { to.0[v] }
+        }));
         let to = to.max(self.lowest).min(self.highest);
-        if self.unit.whole() { to.map(f32::round) } else { to }
+        if self.unit.whole() {
+            to.map(f32::round)
+        } else {
+            to
+        }
     }
 
     /// Part of the way from one value to another, from 0 to 1: a ramp, or a straight line in automation. What can only
@@ -201,14 +228,18 @@ impl Setting {
             return from;
         }
         let (a, b) = (self.unit.to_scale(from), self.unit.to_scale(to));
-        let x = self.unit.from_scale(Wide([a + (b - a) * part])).0[0];
+        let x = self.unit.back(Wide([a + (b - a) * part])).0[0];
         if self.unit.whole() { x.round() } else { x }
     }
 
     /// Where a knob points for this value, from 0 to 1.
     pub fn place(&self, x: f32) -> f32 {
         let [x, lowest, highest] = [x, self.lowest, self.highest].map(|x| self.unit.to_scale(x));
-        if highest > lowest { ((x - lowest) / (highest - lowest)).clamp(0.0, 1.0) } else { 0.0 }
+        if highest > lowest {
+            ((x - lowest) / (highest - lowest)).clamp(0.0, 1.0)
+        } else {
+            0.0
+        }
     }
 
     /// The value a knob means when it points here.

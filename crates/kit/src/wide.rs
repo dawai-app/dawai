@@ -126,7 +126,10 @@ impl<const V: usize> Wide<V> {
             let whole = x.floor();
             let f = (x - whole) * std::f32::consts::LN_2;
             // The start of the series for e to the power f, which is all it takes when f is under 0.7.
-            let part = 1.0 + f * (1.0 + f * (1.0 / 2.0 + f * (1.0 / 6.0 + f * (1.0 / 24.0 + f * (1.0 / 120.0 + f / 720.0)))));
+            let part = 1.0
+                + f * (1.0
+                    + f * (1.0 / 2.0
+                        + f * (1.0 / 6.0 + f * (1.0 / 24.0 + f * (1.0 / 120.0 + f / 720.0)))));
             part * f32::from_bits(((whole as i32 + 127) as u32) << 23)
         })
     }
@@ -177,7 +180,10 @@ pub struct Stereo<const V: usize> {
 pub type Sound<const V: usize> = [Stereo<V>; BLOCK];
 
 impl<const V: usize> Stereo<V> {
-    pub const SILENCE: Self = Stereo { left: Wide::ZERO, right: Wide::ZERO };
+    pub const SILENCE: Self = Stereo {
+        left: Wide::ZERO,
+        right: Wide::ZERO,
+    };
 
     /// The same on both sides.
     pub fn both(x: Wide<V>) -> Self {
@@ -191,7 +197,10 @@ impl<const V: usize> Stereo<V> {
 
     /// Does the same to each side. It's told which: 0 is left, 1 is right.
     pub fn each(self, mut f: impl FnMut(usize, Wide<V>) -> Wide<V>) -> Self {
-        Stereo { left: f(0, self.left), right: f(1, self.right) }
+        Stereo {
+            left: f(0, self.left),
+            right: f(1, self.right),
+        }
     }
 }
 
@@ -199,14 +208,20 @@ impl<const V: usize, T: ToWide<V>> Mul<T> for Stereo<V> {
     type Output = Self;
     fn mul(self, by: T) -> Self {
         let by = by.wide();
-        Stereo { left: self.left * by, right: self.right * by }
+        Stereo {
+            left: self.left * by,
+            right: self.right * by,
+        }
     }
 }
 
 impl<const V: usize> Add for Stereo<V> {
     type Output = Self;
     fn add(self, other: Self) -> Self {
-        Stereo { left: self.left + other.left, right: self.right + other.right }
+        Stereo {
+            left: self.left + other.left,
+            right: self.right + other.right,
+        }
     }
 }
 

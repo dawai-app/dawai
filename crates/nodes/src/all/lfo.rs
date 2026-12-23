@@ -24,7 +24,9 @@ impl<const V: usize> Node<V> for State<V> {
     type Settings<'a> = Settings<'a, V>;
 
     fn new(_: SampleRate) -> Self {
-        State { turning: Turning::new() }
+        State {
+            turning: Turning::new(),
+        }
     }
 
     fn run(&mut self, set: &Settings<V>, io: &mut Io<V>) {

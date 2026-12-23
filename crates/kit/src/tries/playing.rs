@@ -10,8 +10,15 @@ use std::sync::OnceLock;
 fn test_recording() -> &'static Audio {
     static MADE: OnceLock<Audio> = OnceLock::new();
     MADE.get_or_init(|| {
-        let sample = |i: usize| (i as f32 / 48_000.0 * 220.0 * TAU).sin() * (1.0 - i as f32 / 48_000.0);
-        Audio { rate: 48_000.0, root: 57.0, sound: (0..48_000).map(|i| [sample(i); 2]).collect() }
+        let sample =
+            |i: usize| (i as f32 / 48_000.0 * 220.0 * TAU).sin() * (1.0 - i as f32 / 48_000.0);
+        Audio {
+            rate: 48_000.0,
+            root: 57.0,
+            beats: None,
+            loops: None,
+            sound: (0..48_000).map(|i| [sample(i); 2]).collect(),
+        }
     })
 }
 
@@ -51,13 +58,23 @@ struct Moved<const V: usize> {
 impl<'t> Playing<'t> {
     pub fn new(of: &'t Try) -> Self {
         let each = of.bpm / 60.0 / RATE;
-        Playing { of, each, others: of.others.map(|beat| (beat / each) as usize / BLOCK) }
+        Playing {
+            of,
+            each,
+            others: of.others.map(|beat| (beat / each) as usize / BLOCK),
+        }
     }
 
     /// `mine` for the voice that's heard, and `theirs` for the others. The one that's heard is the last, so it notices
     /// when the others use something up, and when a node only looks at the first.
     fn split<const V: usize>(&self, mine: f32, theirs: impl Fn(usize) -> f32) -> Wide<V> {
-        Wide(from_fn(|v| if self.others.is_some() && v != V - 1 { theirs(v) } else { mine }))
+        Wide(from_fn(|v| {
+            if self.others.is_some() && v != V - 1 {
+                theirs(v)
+            } else {
+                mine
+            }
+        }))
     }
 
     /// The block in which each voice starts.
@@ -69,8 +86,14 @@ impl<'t> Playing<'t> {
     pub fn blocks<const V: usize>(&self, runner: &mut dyn Runner<V>, beats: f64) -> Heard {
         let of = self.of;
         let values: Vec<_> = of.entries.iter().map(|entry| self.cells(entry)).collect();
-        let list: Vec<_> = (1..).zip(&values).map(|(id, values)| Row { id, values }).collect();
-        let mut settings = Settings { now: of.set.clone(), last: vec![Wide::ZERO; of.set.len()] };
+        let list: Vec<_> = (1..)
+            .zip(&values)
+            .map(|(id, values)| Row { id, values })
+            .collect();
+        let mut settings = Settings {
+            now: of.set.clone(),
+            last: vec![Wide::ZERO; of.set.len()],
+        };
         let mut heard = Heard {
             sound: vec![],
             right: vec![],
@@ -82,9 +105,17 @@ impl<'t> Playing<'t> {
         for b in 0..(beats / self.each / BLOCK as f64).ceil() as usize {
             let first = b * BLOCK;
             let starts = Which(self.starts().map(|start| start == b));
-            let block = Block { first, song: of.from + first as f64 * self.each, starts };
+            let block = Block {
+                first,
+                song: of.from + first as f64 * self.each,
+                starts,
+            };
             let moved = self.settings(&block, &mut settings);
-            let given: Vec<_> = moved.iter().enumerate().map(|(place, moved)| self.given(place, moved)).collect();
+            let given: Vec<_> = moved
+                .iter()
+                .enumerate()
+                .map(|(place, moved)| self.given(place, moved))
+                .collect();
             let trigger = of.trigger.as_ref().map(|wave| self.sound(&block, wave));
             let mut io = self.io(&block);
             io.trigger = trigger.as_ref();
@@ -111,17 +142,25 @@ impl<'t> Playing<'t> {
         }
         runner.play(given, list, io);
         if CountMemory::uses() != uses {
-            panic!("{id} reserves or frees memory while it runs, which can stop the sound. Reserve it all in `new`");
+            panic!(
+                "{id} reserves or frees memory while it runs, which can stop the sound. Reserve it all in `new`"
+            );
         }
         // Each way out is looked at only for the nodes that give it, so setting another is a mistake.
         let slow = io.control != Wide::ZERO;
         let fast = io.controls != [Wide::ZERO; BLOCK];
         match self.of.def.gives {
-            Gives::Sound if slow || fast => panic!("{id} gives Sound, so it can't set `io.control` or `io.controls`"),
-            Gives::Control if fast => {
-                panic!("{id} gives Control, so it sets `io.control`. `io.controls` is for `Control(fast)`")
+            Gives::Sound if slow || fast => {
+                panic!("{id} gives Sound, so it can't set `io.control` or `io.controls`")
             }
-            Gives::FastControl if slow => panic!("{id} gives Control(fast), so it sets `io.controls`, not `io.control`"),
+            Gives::Control if fast => {
+                panic!(
+                    "{id} gives Control, so it sets `io.control`. `io.controls` is for `Control(fast)`"
+                )
+            }
+            Gives::FastControl if slow => {
+                panic!("{id} gives Control(fast), so it sets `io.controls`, not `io.control`")
+            }
             Gives::Control | Gives::FastControl if io.sound != came_in => {
                 panic!("{id} gives a control, so it can't change `io.sound`")
             }
@@ -133,13 +172,32 @@ impl<'t> Playing<'t> {
     fn value<const V: usize>(&self, place: usize, set: f32, sample: usize) -> Wide<V> {
         let setting = &self.of.def.settings[place];
         let moves = self.of.moves.iter().filter(|m| m.0 == place);
-        let by = moves.map(|(_, amount, f)| amount * f(sample as f64 / RATE)).sum();
+        let by = moves
+            .map(|(_, amount, f)| amount * f(sample as f64 / RATE))
+            .sum();
         let mine = setting.moved(set, Wide([by])).0[0];
-        let far = if mine > setting.lowest { setting.lowest } else { setting.highest };
-        self.split(mine, |_| setting.between(mine, far, 0.5))
+        let far = if mine > setting.lowest {
+            setting.lowest
+        } else {
+            setting.highest
+        };
+        // The others have the same until they start. If they always differed, a node that looks only at the first voice
+        // would sound no different once they're there.
+        let started = self.starts::<V>().map(|start| start * BLOCK <= sample);
+        self.split(mine, |v| {
+            if started[v] {
+                setting.between(mine, far, 0.5)
+            } else {
+                mine
+            }
+        })
     }
 
-    fn settings<const V: usize>(&self, block: &Block<V>, settings: &mut Settings<V>) -> Vec<Moved<V>> {
+    fn settings<const V: usize>(
+        &self,
+        block: &Block<V>,
+        settings: &mut Settings<V>,
+    ) -> Vec<Moved<V>> {
         let Settings { now, last } = settings;
         let before = now.clone();
         let mut step = vec![0; now.len()];
@@ -155,20 +213,40 @@ impl<'t> Playing<'t> {
             let (now, step) = (now[place], step[place]);
             let to = self.value(place, now, block.first + BLOCK - 1);
             // A new voice begins from the value at its own start, not from where the last block ended.
-            let own = self.value(place, if step > 0 { before[place] } else { now }, block.first);
+            let own = self.value(
+                place,
+                if step > 0 { before[place] } else { now },
+                block.first,
+            );
             let from = block.starts.pick(own, last[place]);
             last[place] = to;
             let fast = setting.fast && self.of.moves.iter().any(|m| m.0 == place);
             let every = fast.then(|| from_fn(|i| self.value(place, now, block.first + i)));
-            Moved { from, to, step: if self.of.in_box() { 0 } else { step }, every }
+            Moved {
+                from,
+                to,
+                step: if self.of.in_box() { 0 } else { step },
+                every,
+            }
         };
         self.of.def.settings.iter().enumerate().map(place).collect()
     }
 
     fn given<'m, const V: usize>(&self, place: usize, moved: &'m Moved<V>) -> Given<'m, V> {
-        let Moved { from, to, step, every } = moved;
+        let Moved {
+            from,
+            to,
+            step,
+            every,
+        } = moved;
         let sample = self.recording(&self.of.def.settings[place]);
-        Given { from: *from, to: *to, step: *step, every: every.as_ref(), sample }
+        Given {
+            from: *from,
+            to: *to,
+            step: *step,
+            every: every.as_ref(),
+            sample,
+        }
     }
 
     fn cells(&self, entry: &[f32]) -> Vec<Cell<'static>> {
@@ -182,7 +260,8 @@ impl<'t> Playing<'t> {
     }
 
     fn recording(&self, setting: &Setting) -> Option<&'static Audio> {
-        let there = setting.unit == Unit::Sample && !self.of.without.iter().any(|id| id == setting.id);
+        let there =
+            setting.unit == Unit::Sample && !self.of.without.iter().any(|id| id == setting.id);
         there.then(test_recording)
     }
 
@@ -192,7 +271,10 @@ impl<'t> Playing<'t> {
         let loud = self.split(1.0, |v| if started[v] { 0.3 } else { 0.0 });
         from_fn(|i| {
             let [left, right] = wave((block.first + i) as f64 / RATE);
-            Stereo { left: loud * left, right: loud * right }
+            Stereo {
+                left: loud * left,
+                right: loud * right,
+            }
         })
     }
 
@@ -200,12 +282,19 @@ impl<'t> Playing<'t> {
         let mut io = Io::quiet();
         io.sound = self.sound(block, &self.of.sound);
         io.beats = (self.each * BLOCK as f64) as f32;
-        io.song = Clock { beat: [block.song; V], each: self.each };
+        io.song = Clock {
+            beat: [block.song; V],
+            each: self.each,
+        };
         io.age = io.song;
         io.jumped = block.first == 0 && !self.of.in_box();
-        io.seed(from_fn(|v| mix(v as u32, (block.first / BLOCK) as u32)));
+        // By note, as the engine does, and not by which of the eight voices plays it.
+        let note = self.split::<V>(0.0, |v| v as f32 + 1.0).0;
+        io.seed(note.map(|note| mix(note as u32, (block.first / BLOCK) as u32)));
         if let Some((key, long)) = self.of.note {
-            let age = self.starts::<V>().map(|start| (block.first as f64 - (start * BLOCK) as f64) * self.each);
+            let age = self
+                .starts::<V>()
+                .map(|start| (block.first as f64 - (start * BLOCK) as f64) * self.each);
             if self.of.in_box() {
                 io.age.beat = age;
             }
@@ -234,7 +323,11 @@ impl Heard {
         for i in 0..BLOCK {
             self.sound.push(io.sound[i].left.0[me]);
             self.right.push(io.sound[i].right.0[me]);
-            self.control.push(if gives == Gives::FastControl { io.controls[i].0[me] } else { io.control.0[me] });
+            self.control.push(if gives == Gives::FastControl {
+                io.controls[i].0[me]
+            } else {
+                io.control.0[me]
+            });
         }
     }
 }

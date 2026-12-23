@@ -7,7 +7,9 @@ pub trait Choices: Copy {
 }
 
 pub fn next<'g, T>(given: &mut std::slice::Iter<'g, T>) -> &'g T {
-    given.next().expect("the engine gave fewer values than the description has")
+    given
+        .next()
+        .expect("the engine gave fewer values than the description has")
 }
 
 pub enum Problem {

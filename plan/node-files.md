@@ -45,7 +45,9 @@ impl<const V: usize> Node<V> for State<V> {
     type Settings<'a> = Settings<'a, V>;
 
     fn new(_: SampleRate) -> Self {
-        State { turning: Turning::new() }
+        State {
+            turning: Turning::new(),
+        }
     }
 
     fn run(&mut self, set: &Settings<V>, io: &mut Io<V>) {
@@ -105,7 +107,7 @@ node! {
         makeup:    Db(0.0..24.0)     = 0.0,   "Turns the result back up.";
     }
     shows: {
-        turned_down: Db, "How far it's turning down now.";
+        turned_down: Db(0.0..24.0), "How far it's turning down now.";
     }
 }
 
@@ -119,7 +121,10 @@ impl<const V: usize> Node<V> for State<V> {
     type Settings<'a> = Settings<'a, V>;
 
     fn new(rate: SampleRate) -> Self {
-        State { rate, cut: Wide::ZERO }
+        State {
+            rate,
+            cut: Wide::ZERO,
+        }
     }
 
     fn run(&mut self, set: &Settings<V>, io: &mut Io<V>) {
@@ -149,6 +154,13 @@ fn the_trigger_turns_the_sound_down() {
     let pushed = quiet.trigger(1.0); // 18 dB over, at 4:1
     assert_near(pushed.level(), 0.05 * 10f32.powf(-13.5 / 20.0));
     assert_near(pushed.play(4.0).shown[0], 13.5);
+}
+
+#[test]
+fn attack_is_how_quickly_it_turns_down() {
+    let loud = Try::node("compressor").sound(1.0).set("release", 2000.0);
+    assert_near(loud.set("attack", 1.0).play(0.5).shown[0], 13.5); // there within a quarter of a second
+    assert!(loud.set("attack", 200.0).play(0.5).shown[0] < 10.0); // still on its way
 }
 ```
 

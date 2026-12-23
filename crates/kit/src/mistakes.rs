@@ -95,18 +95,21 @@ macro_rules! __node_is_wrong {
     (@runs runs: $x:ident, $($rest:tt)*) => { $crate::__node_is_wrong!(@delays $($rest)*); };
     (@runs runs $($rest:tt)*) => { $crate::__expected!("it as `runs: Once,`", runs $($rest)*); };
     (@runs $($rest:tt)*) => { $crate::__node_is_wrong!(@delays $($rest)*); };
-    (@delays delays: $x:literal ms, $($rest:tt)*) => { $crate::__node_is_wrong!(@settings $($rest)*); };
+    (@delays delays: $x:literal ms, $($rest:tt)*) => { $crate::__node_is_wrong!(@only_sends $($rest)*); };
     (@delays delays $($rest:tt)*) => { $crate::__expected!("it as `delays: 3.0 ms,`", delays $($rest)*); };
-    (@delays $($rest:tt)*) => { $crate::__node_is_wrong!(@settings $($rest)*); };
+    (@delays $($rest:tt)*) => { $crate::__node_is_wrong!(@only_sends $($rest)*); };
+    (@only_sends only_sends: $x:literal, $($rest:tt)*) => { $crate::__node_is_wrong!(@settings $($rest)*); };
+    (@only_sends only_sends $($rest:tt)*) => { $crate::__expected!("it as `only_sends: true,`", only_sends $($rest)*); };
+    (@only_sends $($rest:tt)*) => { $crate::__node_is_wrong!(@settings $($rest)*); };
     (@settings settings: { $($lines:tt)* } $(,)? $($rest:tt)*) => { $crate::__node_is_wrong!(@line [$($lines)*] @list $($rest)*); };
     (@settings $($rest:tt)*) => {
-        $crate::__expected!("`settings: { ... }` after `gives`, with only `runs` and then `delays` between them", $($rest)*);
+        $crate::__expected!("`settings: { ... }` after `gives`, with only `runs`, `delays` and `only_sends` between them, in that order", $($rest)*);
     };
     (@list list $x:ident: $y:literal { $($lines:tt)* } $(,)? $($rest:tt)*) => { $crate::__node_is_wrong!(@line [$($lines)*] @shows $($rest)*); };
     (@list list $($rest:tt)*) => { $crate::__expected!("it as `list samples: \"What the list is.\" { ... }`", list $($rest)*); };
     (@list $($rest:tt)*) => { $crate::__node_is_wrong!(@shows $($rest)*); };
-    (@shows shows: { $($x:ident: $y:ident, $z:literal;)* } $(,)? $($rest:tt)*) => { $crate::__node_is_wrong!(@test_with $($rest)*); };
-    (@shows shows $($rest:tt)*) => { $crate::__expected!("it as `shows: { turned_down: Db, \"One line of help.\"; }`, each ending with `;`", shows $($rest)*); };
+    (@shows shows: { $($x:ident: $y:ident($($r:tt)*), $z:literal;)* } $(,)? $($rest:tt)*) => { $crate::__node_is_wrong!(@test_with $($rest)*); };
+    (@shows shows $($rest:tt)*) => { $crate::__expected!("it as `shows: { turned_down: Db(0.0..24.0), \"One line of help.\"; }`, each ending with `;`", shows $($rest)*); };
     (@shows $($rest:tt)*) => { $crate::__node_is_wrong!(@test_with $($rest)*); };
     (@test_with test_with: { $($x:ident: $y:expr),* $(,)? } $(,)? $($rest:tt)+) => { $crate::__expected!("nothing after `test_with`", $($rest)*); };
     (@test_with test_with $($rest:tt)*) => { $crate::__expected!("it as `test_with: { hold: true }`", test_with $($rest)*); };
@@ -138,7 +141,13 @@ macro_rules! __node_is_wrong {
 #[macro_export]
 macro_rules! __line_is_wrong {
     ($id:ident, $what:literal) => {
-        compile_error!(concat!("`", stringify!($id), "` ", $what, ". It's written `depth: Percent(0.0..100.0) = 100.0, \"One line of help.\";`"));
+        compile_error!(concat!(
+            "`",
+            stringify!($id),
+            "` ",
+            $what,
+            ". It's written `depth: Percent(0.0..100.0) = 100.0, \"One line of help.\";`"
+        ));
     };
 }
 
@@ -146,7 +155,19 @@ macro_rules! __line_is_wrong {
 #[macro_export]
 macro_rules! __expected {
     ($what:literal, $found:tt $($rest:tt)*) => {
-        compile_error!(concat!("`node!` expected ", $what, ", and found `", stringify!($found), "`. plan/node-files.md has every part in order"));
+        compile_error!(concat!(
+            "`node!` expected ",
+            $what,
+            ", and found `",
+            stringify!($found),
+            "`. Each part ends with a comma, and plan/node-files.md has them in order"
+        ));
     };
-    ($what:literal,) => { compile_error!(concat!("`node!` expected ", $what, ". plan/node-files.md has every part in order")); };
+    ($what:literal,) => {
+        compile_error!(concat!(
+            "`node!` expected ",
+            $what,
+            ". Each part ends with a comma, and plan/node-files.md has them in order"
+        ));
+    };
 }

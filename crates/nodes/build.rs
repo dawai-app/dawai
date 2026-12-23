@@ -7,7 +7,10 @@ use std::{env, fs};
 fn main() {
     println!("cargo::rerun-if-changed=src/all");
     let folder = Path::new(&env::var("CARGO_MANIFEST_DIR").unwrap()).join("src/all");
-    let mut paths: Vec<_> = fs::read_dir(folder).unwrap().map(|file| file.unwrap().path()).collect();
+    let mut paths: Vec<_> = fs::read_dir(folder)
+        .unwrap()
+        .map(|file| file.unwrap().path())
+        .collect();
     paths.sort();
     let mut modules = String::new();
     for path in paths {
@@ -17,19 +20,28 @@ fn main() {
         }
         let id = file.strip_suffix(".rs").unwrap_or("");
         if !good_id(id) {
-            wrong(file, "a node is one file named after its id, in small letters, digits and _, such as `my_node.rs`");
+            wrong(
+                file,
+                "a node is one file named after its id, in small letters, digits and _, such as `my_node.rs`",
+            );
             continue;
         }
         check(file, &fs::read_to_string(&path).unwrap());
         // `r#` because some ids, such as `in`, are words of Rust's own.
         writeln!(modules, "#[path = {path:?}]\nmod r#{id};").unwrap();
     }
-    fs::write(Path::new(&env::var("OUT_DIR").unwrap()).join("all.rs"), modules).unwrap();
+    fs::write(
+        Path::new(&env::var("OUT_DIR").unwrap()).join("all.rs"),
+        modules,
+    )
+    .unwrap();
 }
 
 fn good_id(id: &str) -> bool {
     id.starts_with(|c: char| c.is_ascii_lowercase())
-        && id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+        && id
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
         && !["self", "super", "crate"].contains(&id)
 }
 
@@ -45,12 +57,20 @@ fn check(file: &str, text: &str) {
             match word {
                 "node" if after.starts_with('!') => nodes += 1,
                 "std" | "core" | "alloc" if after.starts_with("::") => {
-                    wrong(&place, &format!("a node can't use `{word}`, only what `use kit::*;` brings in"));
+                    wrong(
+                        &place,
+                        &format!("a node can't use `{word}`, only what `use kit::*;` brings in"),
+                    );
                 }
                 "crate" | "super" | "nodes" if after.starts_with("::") => {
-                    wrong(&place, "a node can't use another node. Maths that two need goes in the kit");
+                    wrong(
+                        &place,
+                        "a node can't use another node. Maths that two need goes in the kit",
+                    );
                 }
-                "static" if !before.ends_with('\'') => wrong(&place, "a node keeps all it remembers in `State`"),
+                "static" if !before.ends_with('\'') => {
+                    wrong(&place, "a node keeps all it remembers in `State`")
+                }
                 "thread_local" => wrong(&place, "a node keeps all it remembers in `State`"),
                 "unsafe" | "extern" => wrong(&place, &format!("a node can't use `{word}`")),
                 _ => {}
@@ -58,9 +78,15 @@ fn check(file: &str, text: &str) {
         }
     }
     match nodes {
-        0 => wrong(file, "there's no `node!` in it. Every file in this folder is a node"),
+        0 => wrong(
+            file,
+            "there's no `node!` in it. Every file in this folder is a node",
+        ),
         1 => {}
-        _ => wrong(file, "there's more than one `node!` in it. Each node has a file of its own"),
+        _ => wrong(
+            file,
+            "there's more than one `node!` in it. Each node has a file of its own",
+        ),
     }
 }
 
