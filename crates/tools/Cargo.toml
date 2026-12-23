@@ -1,3 +1,8 @@
 [package]
 name = "tools"
 edition.workspace = true
+
+[dependencies]
+song = { path = "../song" }
+stage = { path = "../stage" }
+time = { path = "../time" }

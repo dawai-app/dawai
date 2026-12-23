@@ -1,0 +1,157 @@
+//! What isn't on a track, in full: the song itself, rows, samples and the smaller things.
+use super::outline::{clip_in_short, knob, sections, time_change};
+use super::page::{Block, Line, Rest};
+use super::values::Reading;
+use crate::about::{counted, in_order, shown_name, slices, time_in};
+use crate::places::{Bars, Note, Rows};
+use song::{Id, Kind, Record};
+
+/// One that has a name of its own to ask for it by.
+fn named(text: String, id: Id, shows: Vec<Id>) -> Line {
+    let rest = Rest::Named(id.to_string());
+    Line { text, shows, rest }
+}
+
+/// Tempos, signatures, sections, rows and players.
+pub fn whole_song(reading: &Reading) -> Block {
+    let song = reading.song;
+    let mut head = format!("The song is called {}", shown_name(song, Id::SONG));
+    if let Some(key) = song.value(Id::SONG, "key") {
+        head.push_str(&format!(", in {}", reading.value(None, Some(&key))));
+    }
+    if let Some(aim) = song.value(Id::SONG, "aim") {
+        head.push_str(&format!(", aiming for {aim} LUFS"));
+    }
+    let mut lines = vec![];
+    let by_time = |kind| {
+        let mut all: Vec<Id> = song.of(kind).map(|(id, _)| id).collect();
+        all.sort_by_key(|id| time_in(song, *id, "at"));
+        all
+    };
+    for id in by_time(Kind::Tempo).into_iter().chain(by_time(Kind::Signature)) {
+        let what = time_change(reading, id);
+        let text = format!("  {what} from {} ({id})", reading.starts(id));
+        lines.push(named(text, id, vec![id]));
+    }
+    let names = sections(reading).into_iter();
+    for (id, text) in by_time(Kind::Section).into_iter().zip(names) {
+        lines.push(named(format!("  section {text}"), id, vec![id]));
+    }
+    for id in in_order(song, Kind::Row) {
+        lines.push(named(format!("  row {}", reading.short(id)), id, vec![]));
+    }
+    for (id, _) in song.of(Kind::Player) {
+        lines.push(named(format!("  player {}", reading.short(id)), id, vec![]));
+    }
+    Block {
+        name: "song".into(),
+        head,
+        shows: vec![Id::SONG],
+        lines,
+        last_bar: 0,
+    }
+}
+
+/// Anything that isn't a track, a clip, a node or a curve.
+pub fn other(reading: &Reading, id: Id) -> Block {
+    let song = reading.song;
+    let owner = |id| song.get(id).and_then(Record::owner);
+    let on = |clip| owner(clip).map_or(String::new(), |track| shown_name(song, track));
+    let mut lines = vec![];
+    let mut shows = vec![id];
+    let head = match id.kind() {
+        Kind::Tempo | Kind::Signature => {
+            let from = reading.starts(id);
+            format!("{} ({id}): {} from {from}", id.kind(), time_change(reading, id))
+        }
+        Kind::Section => format!("section {} from {}", reading.short(id), reading.starts(id)),
+        Kind::Row => {
+            for clip in song.naming_of(id, Kind::Clip) {
+                let text = format!("  {}, on {}", clip_in_short(reading, clip), on(clip));
+                lines.push(named(text, clip, vec![]));
+            }
+            let clips = counted(lines.len(), "clip");
+            format!("{}, a row of the grid with {clips}", reading.short(id))
+        }
+        Kind::Sample => sample(reading, id, &mut lines),
+        Kind::Note => {
+            let clip = owner(id);
+            let note = song.get(id).and_then(Note::from);
+            let text = clip.zip(note).map(|(clip, note)| {
+                let rows = owner(clip).map(|track| Rows::of_track(song, track));
+                let bars = Bars::of_clip(song, clip);
+                let written = note.written(&bars, &rows.unwrap_or_default());
+                format!("{written} ({id}), a note in {}", reading.names.name(clip))
+            });
+            text.unwrap_or_default()
+        }
+        kind => {
+            let record = song.get(id);
+            let fields = record.iter().flat_map(|record| record.fields());
+            let fields = fields.map(|(field, value)| (field.to_string(), value));
+            let fields = fields.filter(|(name, _)| name != "code");
+            let fields = fields.map(|(name, value)| {
+                let value = reading.value(None, Some(value));
+                format!("{} {value}", name.trim_start_matches("set."))
+            });
+            let fields = fields.collect::<Vec<_>>().join(", ");
+            // Only a player has any.
+            if let Some(code) = record.and_then(|record| record.get("code")?.text()) {
+                lines.extend(code.lines().map(|code| Line {
+                    text: code.into(),
+                    shows: vec![],
+                    rest: Rest::Lost,
+                }));
+                // If its code is cut, this can't count as seen.
+                shows.clear();
+            }
+            let article = if kind == Kind::Entry { "an" } else { "a" };
+            format!("{id}, {article} {kind}: {fields}")
+        }
+    };
+    Block {
+        name: reading.names.name(id),
+        head,
+        shows,
+        lines,
+        last_bar: 0,
+    }
+}
+
+/// `break (a3), a sample: 1f3a.wav, 2.000 s, 44100 Hz, 2 channels`, and a line for each slice.
+fn sample(reading: &Reading, id: Id, lines: &mut Vec<Line>) -> String {
+    let field = |field| reading.song.value(id, field);
+    let shown = |name| field(name).map_or(String::new(), |v| reading.value(None, Some(&v)));
+    let whole = |name| field(name).and_then(|value| value.whole()).unwrap_or(0);
+    for (n, slice) in slices(reading.song, id).into_iter().enumerate() {
+        let at = reading.song.value(slice, "set.at");
+        let at = at.map_or(String::new(), |at| at.to_string());
+        let text = format!("  slice {} ({slice}) starts at frame {at}", n + 1);
+        lines.push(named(text, slice, vec![slice]));
+    }
+    let seconds = whole("frames") as f64 / whole("rate").max(1) as f64;
+    let mut text = format!(
+        "{}, a sample: {}, {seconds:.3} s, {} Hz, {}",
+        reading.short(id),
+        shown("file"),
+        shown("rate"),
+        counted(whole("channels") as usize, "channel"),
+    );
+    for (name, words) in [("beats", "beats long"), ("root", "is its root note")] {
+        if field(name).is_some() {
+            text.push_str(&format!(", {} {words}", shown(name)));
+        }
+    }
+    text
+}
+
+/// A macro: its knob, and what it moves.
+pub fn a_macro(reading: &Reading, id: Id) -> Block {
+    let cables = reading.song.naming_of(id, Kind::Cable);
+    Block {
+        name: reading.names.name(id),
+        head: knob(reading, id),
+        shows: cables.chain([id]).collect(),
+        ..Block::default()
+    }
+}
