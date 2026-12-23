@@ -145,7 +145,7 @@ impl Described {
         }
         let mut nodes = Nodes::new(tracks);
         let mut was: Vec<_> = nodes.all.iter().map(place).collect();
-        let mut each = Vec::with_capacity(nodes.all.len());
+        let mut each: Vec<Known> = Vec::with_capacity(nodes.all.len());
         for (i, was) in was.iter().enumerate() {
             let known = match (was, nodes.boxes[i]) {
                 (Some(was), _) => self.each[*was],

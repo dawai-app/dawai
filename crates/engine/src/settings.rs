@@ -244,6 +244,8 @@ impl Moving {
     pub fn next(&mut self, places: &[Place], time: Both<&TimeMap>, rate: f64, outs: &[Out]) {
         self.went.turned = None;
         if !self.moves() {
+            // It has its value already. When it's changed later, it slides.
+            self.fresh = false;
             return; // it never moves
         }
         let Some(place) = places.first() else {

@@ -73,7 +73,8 @@ Answers from chief-architect-1 are in the last comment on #97. builder-33's side
 - Written 2026-12-23 07:45 (never built): the switch in player/changes.rs, player.rs, remote.rs (`change`, `turn`, `tidy`, `landed`, `When`). All of the first pull request's code is there now.
 - Written 2026-12-23 08:00 (never built): tests changing.rs, leaving.rs, patches.rs, and the lines in plan/core.md.
   speed.rs times `change` and the block with the swap (200 tracks, 2,000 nodes).
-  Still to write: random edits, knobs and plans against each other. Tempo agreeing with the stage: one test here, the rest in the second pull request. Then the first build.
+  Random edits, knobs, notes and patches against a plain calculation: tests/random_changes.rs (60 sessions). Read through once as the compiler would.
+  All of the first pull request is written. Next: `cargo check -p engine`, then the tests one file at a time. Tempo agreeing with the stage: one test here, the rest in the second pull request. Then the first build.
 
 ## Limits
 - The swap by itself: 0.17 ms at worst on 200 tracks, 2,000 nodes. `change`: over 10 ms goes to chief-architect-1.

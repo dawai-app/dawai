@@ -210,6 +210,7 @@ impl Player {
                         rate,
                         gates,
                         before: given,
+                        scores,
                         chokes,
                     };
                     let (sound, eight) = (&mut io.sound, &mut self.eight);
@@ -218,9 +219,11 @@ impl Player {
                     let failed = |failed| {
                         let _ = self.line.failed.push(failed);
                     };
-                    notes.block(settings, scores, &around, sound, leaving, eight, failed);
+                    notes.block(settings, &around, sound, leaving, eight, failed);
                     out.take(&io, first);
-                    if node.leaves && !node.told && notes.is_silent() {
+                    // Before the moment it can still begin a note.
+                    let over = node.leaves && before.is_none() && notes.is_silent();
+                    if over && !node.told {
                         node.told = self.line.over.push(node.serial).is_ok();
                     }
                     continue;

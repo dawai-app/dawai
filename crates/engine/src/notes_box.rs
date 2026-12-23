@@ -135,6 +135,8 @@ pub(crate) struct Around<'a> {
     pub gates: Gates<'a>,
     /// What the nodes before the box gave.
     pub before: &'a [Out],
+    /// The notes of the box's track.
+    pub scores: Scores<'a>,
     /// Every box with choke groups.
     pub chokes: &'a [Chokes],
 }
@@ -167,7 +169,6 @@ impl NotesBox {
     pub fn block(
         &mut self,
         settings: &[Moving],
-        scores: Scores,
         around: &Around,
         sound: &mut Sound<1>,
         outs: &mut [Out],
@@ -175,7 +176,7 @@ impl NotesBox {
         mut failed: impl FnMut(Failed),
     ) {
         let place = &around.places[self.place][0];
-        self.find_notes(settings, scores, place, around);
+        self.find_notes(settings, place, around);
         for node in &mut self.inside {
             let places = &around.places[node.place];
             for setting in &mut node.settings {
@@ -286,7 +287,8 @@ impl NotesBox {
         !self.voices.all.iter().any(|v| v.on) && self.rest.iter().all(|x| *x == [0.0; 2])
     }
 
-    fn find_notes(&mut self, settings: &[Moving], scores: Scores, place: &Place, around: &Around) {
+    fn find_notes(&mut self, settings: &[Moving], place: &Place, around: &Around) {
+        let scores = around.scores;
         // A note's age never jumps, so what it's counted from moves with the song.
         if place.stands || place.stretches().iter().any(|s| s.jumped_from.is_some()) {
             let by = place.beat - self.beat;
