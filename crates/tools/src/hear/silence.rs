@@ -128,5 +128,9 @@ mod tests {
         assert_eq!(reason(&small, bass, (1, 1), 3), "silent. It's muted");
         // Being muted goes before having no clip there.
         assert_eq!(reason(&small, bass, (9, 9), 0), "silent. It's muted");
+        // Automation can take the mute off in some of these bars.
+        let curve = [("node", mute.into()), ("setting", "mute".into())];
+        small.made.make(Kind::Curve, curve);
+        assert_eq!(reason(&small, bass, (1, 1), 3), unclear);
     }
 }

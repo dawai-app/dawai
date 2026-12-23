@@ -201,6 +201,17 @@ mod tests {
         assert!(peak(false) < -6.0, "{}", peak(false));
     }
 
+    /// Wherever it's cut from.
+    #[test]
+    fn the_end_is_always_faded() {
+        for is_start in [true, false] {
+            let mut hit = vec![[0.0; 2]; 24_000];
+            hit[23_980..].fill([0.9; 2]);
+            let peak = measured(hit, 512, is_start)[0].peak.unwrap();
+            assert!(peak < -6.0, "{peak}");
+        }
+    }
+
     #[test]
     fn a_very_short_one_still_has_a_loudness() {
         for samples in [2_400, 19_199, 19_200] {
