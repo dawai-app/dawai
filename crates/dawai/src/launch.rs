@@ -6,9 +6,10 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use crate::ports;
+use link::Door;
 use mac::Out;
 
-const HOW: &str = "Start it with: dawai --data <folder> --agents-port <port> --window-port <port>. Port 0 means any free one. It plays 24 dB quieter than the song. --louder makes that 12 dB, and --full-level plays it at its own level. For tests there's also --stepped, --muted and --test-song <number>.";
+const HOW: &str = "Start it with: dawai --data <folder> --agents-port <port> --window-port <port>. Port 0 means any free one. It plays 24 dB quieter than the song. --louder makes that 12 dB, and --full-level plays it at its own level. A web page may only connect as the window if its address is given with --window-page <address>. For tests there's also --stepped, --muted and --test-song <number>.";
 const HOW_TO_RENDER: &str = "Write: dawai render --test-song <number> --to <file.wav>.";
 
 /// Nobody knows how loud the Mac is turned up when someone presses Play for the first time. So a forgotten word can make it
@@ -22,6 +23,8 @@ pub struct Launch {
     pub agents_port: u16,
     /// Where the app's window connects.
     pub window_port: u16,
+    /// The addresses of the web pages that may connect as the window.
+    pub window_pages: Vec<String>,
     /// The song's clock only moves when it's told to, on standard input.
     pub stepped: bool,
     /// The sound device gets nothing but silence, whoever presses Play. Everything else is as usual, and it takes the same
@@ -69,6 +72,7 @@ pub struct Render {
 pub fn read(words: impl IntoIterator<Item = OsString>) -> Result<Launch, String> {
     let (mut data, mut agents, mut window, mut song) = (None, None, None, None);
     let (mut stepped, mut muted, mut louder) = (false, false, None);
+    let mut pages = vec![];
     let mut words = words.into_iter();
     while let Some(word) = words.next() {
         let name = word.to_string_lossy().into_owned();
@@ -77,6 +81,14 @@ pub fn read(words: impl IntoIterator<Item = OsString>) -> Result<Launch, String>
             "--agents-port" => &mut agents,
             "--window-port" => &mut window,
             "--test-song" => &mut song,
+            "--window-page" => {
+                let mut page = None;
+                take(&mut page, &name, words.next(), HOW)?;
+                let page = page.unwrap_or_default().to_string_lossy().into_owned();
+                Door::allows(&page).map_err(|why| format!("{why}. {HOW}"))?;
+                pages.push(page);
+                continue;
+            }
             "--stepped" if !stepped => {
                 stepped = true;
                 continue;
@@ -124,6 +136,7 @@ pub fn read(words: impl IntoIterator<Item = OsString>) -> Result<Launch, String>
         data,
         agents_port,
         window_port,
+        window_pages: pages,
         stepped,
         muted,
         db: louder.unwrap_or(QUIET),
