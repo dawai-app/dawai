@@ -56,8 +56,8 @@ impl Legato {
         self.notes.push(note);
     }
 
-    /// The key a voice plays from this sample on, when every note that begins before it is known, and the running tick that's written on. The voice itself is told only when
-    /// its next block begins.
+    /// The key a voice plays from this sample on, and the running tick that's written on. Every note that begins before it
+    /// has to be known. The voice itself is told only when its next block begins.
     pub fn plays(&self, voice: &Voice, at: i64) -> (f32, Ticks) {
         let held = (self.notes.iter()).rfind(|n| n.ends > at);
         match held.filter(|_| voice.order == self.voice) {
