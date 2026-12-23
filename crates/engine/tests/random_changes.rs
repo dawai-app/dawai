@@ -20,27 +20,16 @@ const MOMENT: i64 = 10;
 const CALM: i64 = 36;
 const LONG: i64 = 60;
 
-struct Luck(u64);
-
-impl Luck {
-    fn below(&mut self, n: u64) -> u64 {
-        self.0 ^= self.0 << 13;
-        self.0 ^= self.0 >> 7;
-        self.0 ^= self.0 << 17;
-        (self.0 >> 20) % n
-    }
-}
-
 fn some_note(luck: &mut Luck) -> Note {
-    let at = luck.below(LONG as u64) as i64 * GRID;
-    let long = luck.below(12) as i64 * GRID + 7;
+    let at = luck.below(LONG) * GRID;
+    let long = luck.below(12) * GRID + 7;
     note(at, long, 40 + luck.below(5) as u8, 100)
 }
 
 /// Adds, takes away, moves, or makes longer or shorter. No two have the same key and begin together.
 fn edit(notes: &mut Vec<Note>, luck: &mut Luck) {
     for _ in 0..1 + luck.below(6) {
-        let i = luck.below(notes.len().max(1) as u64) as usize;
+        let i = luck.below(notes.len().max(1) as i64) as usize;
         match luck.below(4) {
             0 if !notes.is_empty() => drop(notes.swap_remove(i)),
             1 if !notes.is_empty() => notes[i].long = some_note(luck).long,
@@ -105,7 +94,7 @@ fn random_edits_leave_what_a_plain_calculation_says_in_full() {
 
 fn compares(from: u64, count: u64) {
     for seed in from + 1..=from + count {
-        let mut luck = Luck(0x9E37_79B9_7F4A_7C15_u64.wrapping_mul(seed));
+        let mut luck = Luck::of(seed);
         let mut notes: Vec<_> = (0..25).map(|_| some_note(&mut luck)).collect();
         edit(&mut notes, &mut luck);
         let (mut x, mut more, mut later) = (500.0, 0, false);
@@ -138,7 +127,7 @@ fn compares(from: u64, count: u64) {
             });
             if let Some(next) = &next {
                 let idle = luck.below(3) as usize;
-                let sample = moment * TICK as i64 - luck.below(TICK as u64) as i64;
+                let sample = moment * TICK as i64 - luck.below(TICK as i64);
                 let plan = build(next, x, more, idle, later).0;
                 remote.change(plan, When::At(sample), &[]).unwrap();
                 told = format!("{told} change@{moment}");

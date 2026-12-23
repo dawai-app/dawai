@@ -465,6 +465,23 @@ pub fn breaks_at(tick: i64, how: f32) -> Set {
     curve(&[(-1_000_000, 0.0), (tick, how)], Then::Hold)
 }
 
+/// Random numbers that are the same each time.
+pub struct Luck(u64);
+
+impl Luck {
+    /// Each seed from 1 on gives others.
+    pub fn of(seed: u64) -> Luck {
+        Luck(0x9E37_79B9_7F4A_7C15_u64.wrapping_mul(seed))
+    }
+
+    pub fn below(&mut self, n: i64) -> i64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        ((self.0 >> 20) % n as u64) as i64
+    }
+}
+
 /// A plan being written.
 #[derive(Clone, Default)]
 pub struct Write {
