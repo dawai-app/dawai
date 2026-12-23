@@ -403,6 +403,30 @@ fn building(hand: &mut Hand, records: &Records) -> Vec<Value> {
         }
         return vec![step];
     }
+    if hand.dice.one_in(8) {
+        let kinds: &[Kind] = if hand.dice.one_in(3) {
+            &[Track]
+        } else {
+            &[Node]
+        };
+        let is = text(
+            hand,
+            &[
+                "filter",
+                "compressor",
+                "saw",
+                "sampler",
+                "envelope",
+                "notes",
+            ],
+            &["", "level", "macro", "feed"],
+        );
+        let mut step = json!({"swap": thing(hand, records, kinds), "is": is});
+        if step["is"] == "notes" {
+            step["inside"] = json!([{"is": "saw"}]);
+        }
+        return vec![step];
+    }
     if hand.dice.one_in(12) {
         let name = text(hand, &["Bite", "Energy"], &["", "main", "Bass", "a.b"]);
         let mut steps = vec![json!({"add": "macro", "name": format!("{name} {number}")})];
