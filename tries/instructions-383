@@ -167,8 +167,8 @@ try:
             edit("An envelope in the box bends the pitch, and opens the filter", {"add": "node", "is": "envelope", "name": "Bend", "to": f"{pad}/voice"}, {"connect": f"{pad}/bend", "to": f"{pad}/low.tune", "by": "+12 st"}, {"connect": f"{pad}/bend", "to": f"{pad}/filter.cutoff", "by": "-12 st"}, {"connect": f"{pad}/bend", "to": f"{pad}/high.level", "by": "+6 dB"})
             edit("Another source moves a setting, and the reply says how to stop hearing it by itself", {"add": "node", "is": "saw", "name": "Mover", "to": f"{pad}/voice"}, {"connect": f"{pad}/mover", "to": f"{pad}/low.tune", "by": "+3 st"}, has=("is also heard by itself", '"disconnect"'))
             edit("Both away again", {"remove": f"{pad}/mover"}, {"remove": f"{pad}/bend"})
-        if "| wider |" in text:
-            edit("Wider: a level after each source, one left and one right", {"add": "node", "is": "level", "name": "Left", "to": f"{pad}/voice", "after": "low", "set": {"pan": "-60 %"}}, {"add": "node", "is": "level", "name": "Right", "to": f"{pad}/voice", "after": "high", "set": {"pan": "60 %"}})
+        if "A sound is wide when" in text:
+            edit("Left and right differ: a level after each source", {"add": "node", "is": "level", "name": "Left", "to": f"{pad}/voice", "after": "low", "set": {"pan": "-60 %"}}, {"add": "node", "is": "level", "name": "Right", "to": f"{pad}/voice", "after": "high", "set": {"pan": "60 %"}})
             call("The pad, as it is now", "look", {"me": one, "at": [pad]}, has=("Left", "Right"))
         if "song.key" in text:
             edit("The song's key", {"set": {"song.key": "F minor"}})
