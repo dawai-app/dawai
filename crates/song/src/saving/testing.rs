@@ -7,16 +7,23 @@ use crate::{Nodes, Song};
 use std::io;
 use std::sync::Arc;
 
+/// The song as [`make_from`](super::make_from) begins with it, and the last number that was given out before.
+pub fn made_before(song: Song) -> (Song, u64) {
+    let last = song.given().changes;
+    (song.without_history(), last)
+}
+
 pub struct Steps<D> {
     writer: Writer<D>,
     aside: Numbers,
 }
 
 impl<D: Disk> Steps<D> {
-    /// The files of a new song.
+    /// The files of a new song, or of one from [`made_before`].
     pub fn make(disk: D, song: &Song) -> io::Result<Steps<D>> {
-        let aside = song.given().plus(LOT);
-        let writer = Writer::make(disk, song.records().clone(), 0, aside)?;
+        let given = song.given();
+        let aside = given.plus(LOT);
+        let writer = Writer::make(disk, song.records().clone(), given.changes, aside)?;
         Ok(Steps { writer, aside })
     }
 
