@@ -112,7 +112,7 @@ pub struct Hands {
 }
 
 impl Hands {
-    /// From the next callback on this one plays, and the one before fades out in 5 ms. `rate` is what it was made for. On a
+    /// From the next callback on this one plays, and the one before fades out in 5 ms. If another is still fading then, it waits for that first. `rate` is what it was made for. On a
     /// device with another rate it waits in silence, until one is handed over that fits. Unless it's `aloud`, it plays and
     /// is measured, and nobody hears it.
     pub fn play(&mut self, player: Player, rate: u32, aloud: bool) -> Result<Heard, String> {
@@ -192,21 +192,25 @@ pub(crate) fn connect() -> (Voice, Hands, Arc<Rest>) {
 impl Voice {
     /// Takes over whatever was handed over last, on a device with this rate. What it replaces fades out, if the device has
     /// been `playing`. While that only gets silence yet, nobody has heard it there, so nothing has to fade.
+    ///
+    /// Only one fades at a time. If what plays has only just replaced another, the next one waits for that, 5 ms at most.
     pub fn take(&mut self, rate: u32, playing: bool) {
-        // Each can send two back.
-        while self.old.slots() >= 2
-            && let Ok(new) = self.next.pop()
-        {
-            if let Some(left) = self.leaves.take() {
-                self.give_back(left);
+        if !playing && let Some(left) = self.leaves.take() {
+            self.give_back(left);
+        }
+        // Each can send one back, and the one that leaves needs a place too.
+        while self.old.slots() >= 2 {
+            let was = self.now.as_ref().filter(|_| playing);
+            let fades =
+                was.is_some_and(|was| was.has_begun() && was.rate == rate && was.loud > 0.0);
+            if fades && self.leaves.is_some() {
+                break;
             }
-            let Some(was) = self.now.replace(new) else {
-                continue;
-            };
-            if playing && was.has_begun() && was.rate == rate && was.loud > 0.0 {
-                self.leaves = Some(was);
-            } else {
-                self.give_back(was);
+            let Ok(new) = self.next.pop() else { break };
+            match self.now.replace(new) {
+                Some(was) if fades => self.leaves = Some(was),
+                Some(was) => self.give_back(was),
+                None => {}
             }
         }
     }

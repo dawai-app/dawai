@@ -4,10 +4,11 @@
   "type": "module",
   "scripts": {
     "gallery": "vite --config gallery/vite.config.ts",
+    "window": "vite build --config window/vite.config.ts",
     "pictures": "node gallery/pictures.ts",
     "speed": "node gallery/speed.ts",
     "types": "tsc",
-    "test": "node --test 'look/*.test.ts' 'time/*.test.ts'",
+    "test": "node --test 'look/*.test.ts' 'time/*.test.ts' 'link/*.test.ts'",
     "screens": "node --test 'gallery/*.test.ts'"
   },
   "dependencies": {

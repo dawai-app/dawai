@@ -1,5 +1,6 @@
 /* Where things go. How they look comes from look/. */
 .frame { height: 100vh; min-width: 1080px; display: grid; grid-template: 54px 80px minmax(0, 1fr) / 124px minmax(0, 1fr) 284px; grid-template-areas: "top top top" "macros road side" "macros view side"; overflow: hidden; }
+.frame:has(> .road.grows) { grid-template-rows: 54px minmax(80px, auto) minmax(0, 1fr); } /* a long message, with nothing below it */
 .scrolls { overflow: auto; scrollbar-width: thin; scrollbar-color: var(--lifted) transparent; min-height: 0; }
 .gap { flex: 1; }
 .track-name { font-size: var(--text-name); font-weight: var(--weight-strong); font-stretch: var(--width-wide); }
@@ -12,6 +13,8 @@
 .facts-panel { display: grid; grid-template-columns: auto auto; gap: 6px 16px; margin: 0; }
 .facts-panel dt { color: var(--dim); }
 .facts-panel dd { margin: 0; }
+.topbar .not-saved { color: var(--ink); }
+.topbar .says { margin: 0; max-width: 300px; white-space: normal; }
 .solo-note { display: flex; align-items: center; gap: 10px; min-width: 160px; }
 .solo-note b { overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 1320px) { .facts span:not(:first-child) { display: none; } }
@@ -31,6 +34,7 @@
 .macros > .button { width: 100%; padding: 0; }
 
 .road { grid-area: road; position: relative; z-index: 1; margin: 10px 14px 0; background: var(--well); overflow: hidden; border-radius: var(--size-radius); }
+.road.grows .blank { padding: 10px 16px; }
 .road > canvas { position: absolute; inset: 0; }
 .landing { --from: max(6px, calc((var(--bar) - var(--into, 0)) * 12.5% + 1px)); position: absolute; left: var(--from); top: calc(18px + var(--line) * 26px); }
 .landing { pointer-events: none; } /* as wide as there's room for, so a long one ends in "…" */
