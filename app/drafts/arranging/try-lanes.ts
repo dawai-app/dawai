@@ -54,6 +54,11 @@ await page.keyboard.down("Alt"); await drag(at(9), y(0.1), at(13), y(0.9)); awai
 await shot("freehand");
 console.log("freehand:", await count());
 
+await open("open=bass&auto=empty");
+await page.keyboard.down("Alt"); await drag(at(11), y(0.1), at(13), y(0.9)); await page.keyboard.up("Alt");
+await shot("freehand-first");
+console.log("freehand with no line before:", await count());
+await open("open=bass&auto=usual");
 b = (await fills.boundingBox())!; beat = b.width / 16;
 console.log("fills:", await count(fills));
 await drag(at(9), b.y + 12, at(10.9), b.y + 12);

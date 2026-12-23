@@ -118,9 +118,9 @@ The same one in an open track and below Clips and Sound.
 - **"Add lane"** is below. Opening a track shows the lanes you last had, or up to three that have automation. Closing one only hides it. Below Clips and Sound there's one lane.
 - **Song / Clip switch:** which line you edit. The other is faint. Where a clip's own line plays: "The clip's line plays here". It repeats with the clip's loop. Shared settings have no switch, because clips can't move them.
 - **Points:** click to add, drag to move, Delete removes. Option-drag draws freehand (A). A point's menu has "Straight to the next", "Hold until the next", a value to type, and Delete. Enter on a chosen point types its value. A freehand stroke never changes the line outside it.
-- **A sudden jump** is one upright line. Drag the upright and both ends go sideways. Drag an end up or down and only that end moves. Put a point down where there already is one, at another height, and the two make a jump. Underneath, it's two points one tick apart.
+- **A sudden jump** is one upright line. Drag the upright and both ends go sideways. Drag an end up or down and only that end moves. Put a point down where there already is one, at another height, and the two make a jump. Delete one end and the other stays, and the line goes on to the next point as it did. Underneath, it's two points one tick apart.
 - **A first line takes the knob over for the whole song,** at the old value outside what was drawn. So it says so, with Undo: "Filter: Cutoff now follows a line for the whole song." Later changes to that line say nothing.
-- **A clip's first line covers the song's for that whole clip.** Only if the song has one: "In “Answer”, Filter: Cutoff now follows the clip's line, not the song's." [Undo]
+- **A clip's first line covers the song's for that whole clip.** Only if the song has one: "In “Answer”, Filter: Cutoff now follows the clip's line, not the song's." [Undo]. If the song has none: "In “Answer”, Filter: Cutoff now follows the clip's line." [Undo]
 - **Removing the last point removes the line:** "Filter: Cutoff is set by its knob again." [Undo]. In a clip, when the song has a line: "In “Answer”, Filter: Cutoff follows the song's line again." [Undo]
 - With one point the line is level, and dragging the point moves all of it.
 - **One notice per action.** If two sentences are true, they share it.
@@ -135,7 +135,7 @@ The same one in an open track and below Clips and Sound.
 - The button says "Recording" in red. It writes only while you hold a knob: into the line that's moving that setting; if none is, the launched clip's; otherwise the song's.
 - The line grows behind the playhead as you turn. On release the old line carries on. A knob that had no line goes back to its old value. To keep a new value, turn the knob with recording off. If the track's open, its lane appears by itself. Nothing else on screen moves.
 - Paused, turning a knob is an ordinary edit, and it says "Press Play to record."
-- On stopping: "Recorded 3 settings, bars 17–24." [Undo] [Show it]. If some got their first line, it adds "Filter: Cutoff and Filter: Reso now follow lines for the whole song.", or "3 of them now follow lines for the whole song." With one setting: "Recorded Filter: Cutoff, bars 17–24. It now follows a line for the whole song."
+- On stopping: "Recorded 3 settings, bars 17–24." [Undo] [Show it]. If some got their first line, it adds "Filter: Cutoff and Filter: Reso now follow lines for the whole song.", or "3 of them now follow lines for the whole song." With one setting: "Recorded Filter: Cutoff, bars 17–24. It now follows a line for the whole song." A recording goes into a clip only when the song has no line for that setting: "Recorded Filter: Cutoff in “Answer”, bars 1–4. It now follows the clip's line." Those bars are the clip's own.
 
 ## Stutter fills
 

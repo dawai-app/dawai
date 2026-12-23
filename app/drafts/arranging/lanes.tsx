@@ -27,7 +27,7 @@ const SETTINGS: { group: string; name: string; text: (v: number) => string; shar
 /** What a line says at a place. Before its first point it's the first value, and after its last, the last. */
 function valueAt(points: Point[], at: number) {
   const i = points.findLastIndex((p) => p.at <= at + 1e-6), a = points[i], b = points[i + 1];
-  if (!a) return points[0]?.v ?? 0.5;
+  if (!a) return points[0]?.v ?? STORED;
   return !b || a.then === "hold" ? a.v : a.v + ((b.v - a.v) * (at - a.at)) / (b.at - a.at);
 }
 /** The other end of a sudden jump: two points one tick apart. They look and act like one upright line. */
@@ -47,7 +47,11 @@ function typed(text: string, say: (v: number) => string) {
   for (let i = 0; i <= 1000; i++) { const d = Math.abs(read(say(i / 1000)) - want); if (d < off) [best, off] = [i / 1000, d]; }
   return best;
 }
-const sorted = (p: Point[]) => [...p].sort((a, b) => a.at - b.at);
+/** In order. The first end of a jump holds until the second. */
+const sorted = (p: Point[]) => [...p].sort((a, b) => a.at - b.at).map((k, i, all) => (all[i + 1] && all[i + 1]!.at - k.at < 1.5 * TICK ? { ...k, then: "hold" as const } : k));
+/** Takes points away. If a jump loses its second end, the first goes on to the next point as that one did. */
+const without = (all: Point[], ids: string[]) => all.filter((p) => !ids.includes(p.id)).map((p) => { const q = partner(all, p); return q && q.at > p.at && ids.includes(q.id) ? { ...p, then: q.then } : p; });
+const STORED = 0.5; // what the knob says, for a setting with no line
 
 export function Automation(w: Where) {
   const [curves, set] = useState<Record<string, Curve>>(() : Record<string, Curve> => state === "empty" ? {} : {
@@ -111,7 +115,7 @@ function Lane({ track, clip, song, grid, name, curve, title, setCurve, menu, onC
         last = now;
         // The line outside the stroke stays as it was: its old value is kept just before and just after.
         const lo = Math.min(...drawn.map((k) => k.at)), hi = Math.max(...drawn.map((k) => k.at)), after = points.findLast((k) => k.at <= hi)?.then ?? "line";
-        draft.current = sorted([...points.filter((k) => k.at < lo - TICK || k.at > hi + TICK), ...(points.length && lo > 0 ? [{ id: "before", at: near(lo - TICK), v: valueAt(points, lo - TICK), then: "line" as const }] : []), ...drawn, ...(points.length ? [{ id: "after", at: near(hi + TICK), v: valueAt(points, hi + TICK), then: after }] : [])]);
+        draft.current = sorted([...points.filter((k) => k.at < lo - TICK || k.at > hi + TICK), ...(lo > 0 ? [{ id: "before", at: near(lo - TICK), v: valueAt(points, lo - TICK), then: "line" as const }] : []), ...drawn, { id: "after", at: near(hi + TICK), v: valueAt(points, hi + TICK), then: after }]);
       }
       else draft.current = shifted(start, list, p.id, Math.abs(m.clientX - e.clientX) > 4 ? near(snapTo(here, m.metaKey ? 0 : step(), bars) - base) : undefined, upright ? 0 : v - p.v);
       look((n) => n + 1);
@@ -134,7 +138,7 @@ function Lane({ track, clip, song, grid, name, curve, title, setCurve, menu, onC
       const now = points.find((p) => p.id === picked[0])?.at ?? into(range()[0]) - (side > 0 ? 0.01 : -0.01), next = side > 0 ? points.find((p) => p.at > now) : points.findLast((p) => p.at < now);
       if (next) { pick(e.shiftKey ? [...picked, next.id] : [next.id]); place.current = undefined; }
     } else if (e.key === "Enter" && !picked.length) { const b = into(snapTo(beat(), step(), bars)), p: Point = { id: "p" + ++made, at: near(b), v: valueAt(points, b), then: "line" }; save([...points.filter((k) => k.at !== p.at), p]); pick([p.id]); }
-    else if ((e.key === "Delete" || e.key === "Backspace") && picked.length) { save(points.filter((p) => !picked.includes(p.id))); pick([]); }
+    else if ((e.key === "Delete" || e.key === "Backspace") && picked.length) { save(without(points, picked)); pick([]); }
     else if (e.key === "Escape" && picked.length) pick([]);
     else return;
     look((n) => n + 1);
@@ -147,7 +151,7 @@ function Lane({ track, clip, song, grid, name, curve, title, setCurve, menu, onC
   const mover = held !== undefined ? "Held by You" : first && state === "ramp" ? "Ramp by Moss" : first && state === "player" ? "Player: Restless" : undefined;
   const pointMenu: MenuItem[] = one ? [
     { name: "Straight to the next", ticked: one.then === "line", onPress: () => save(points.map((p) => (picked.includes(p.id) ? { ...p, then: "line" } : p))) }, { name: "Hold until the next", ticked: one.then === "hold", onPress: () => save(points.map((p) => (picked.includes(p.id) ? { ...p, then: "hold" } : p))) },
-    { name: "Type a value…", keys: "Enter", heading: "And", onPress: () => type("") }, { name: "Delete", keys: "Delete", onPress: () => { save(points.filter((p) => !picked.includes(p.id))); pick([]); } },
+    { name: "Type a value…", keys: "Enter", heading: "And", onPress: () => type("") }, { name: "Delete", keys: "Delete", onPress: () => { save(without(points, picked)); pick([]); } },
   ] : [];
   return (
     <div className="pair-row lane-row">
@@ -162,7 +166,7 @@ function Lane({ track, clip, song, grid, name, curve, title, setCurve, menu, onC
       {mover && <div className="mover"><span>{mover}: {setting.text(held ?? (state === "ramp" ? 0.4 : 0.7))}</span>{held !== undefined && <Button small onPress={() => hold(undefined)}>Back to automation</Button>}</div>}
       {typing !== undefined && one && <div className="type-value" onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); type(undefined); lane.current?.focus(); } }}><Field label="Value" value={typing} onChange={type} onEnter={() => { const v = typed(typing, setting.text); if (v !== undefined) save(points.map((p) => (picked.includes(p.id) ? { ...p, v } : p))); type(undefined); lane.current?.focus(); }} /></div>}
       <div ref={lane} className="lane edit auto" role="application" tabIndex={0} aria-label={`${name} automation, ${points.length} points. Left and right go from point to point, Enter adds one`} onPointerDown={press} onKeyDown={keys}
-        onDoubleClick={() => { if (picked.length) { save(points.filter((p) => !picked.includes(p.id))); pick([]); } }}
+        onDoubleClick={() => { if (picked.length) { save(without(points, picked)); pick([]); } }}
         onContextMenu={(e) => { e.preventDefault(); if (picked.length) menuAt({ x: e.clientX, y: e.clientY }); }}>
         <span className="spoken" role="status">{says}</span>
         <Drawing draw={(c, w, h) => {
