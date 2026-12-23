@@ -683,6 +683,8 @@ fn no_damage_crashes_it() {
         "stereo.mp3",
         "no-length.mp3",
         "aac.m4a",
+        "apple-aac.m4a",
+        "apple-he-aac.m4a",
         "lossless.m4a",
     ]
     .map(|name| (name.into(), std::fs::read(made(name)).unwrap()))
