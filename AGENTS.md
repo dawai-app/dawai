@@ -2,13 +2,16 @@
 
 Read [plan/README.md](plan/README.md) first. The plan files are the decisions: when something changes, change them in place.
 
-**Checks.** `./check quick` while you build, and `./check full` before you open a pull request. Going over a time limit is a failure.
+**Checks.** Going over a time limit is a failure.
+- **The builder** runs `./check quick` until it passes, uses the change once for real, and then opens the pull request.
+- **The reviewer** runs `./check full`, once, before merging.
+- **The builder runs the full check first only if** the change touches `check` itself, or something that only the full check tries, such as a step in `checks/full`.
 
 **Getting in.** Every change goes through a pull request. Its reviewer merges it, never its builder, and nobody pushes to main.
 
 **Before merging,** ask the coordinator for the merging turn, once the review is done, the yes is there, and only these steps are left. Merges go one at a time, so give the turn back when it's merged or can't be. The changelog worker doesn't need it.
 1. Bring the branch up to date with main.
-2. Run `./check full` on it. If that fails, it doesn't merge.
+2. Run `./check full` on it. If that fails, it doesn't merge: give the turn back at once, and the builder fixes it outside the turn.
 3. Check it has the yes it needs.
 4. `git fetch`, and look whether main moved during the check. If it did, start again from 1: GitHub won't refuse the merge for that.
 5. `gh pr merge <number> --squash --match-head-commit <the commit you checked>`.

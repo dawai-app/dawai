@@ -2,8 +2,10 @@
 //! what undo should do.
 //!
 //! `SONG_SESSIONS=100000` for more of them, `SONG_SEED=123` to start from one that failed.
+use common::disk::Pretend;
 use common::fits::{Plain, after, broken};
 use song::random::{Dice, allowed, apply_seen_whole, edit_seen_whole, proposed, refused};
+use song::saving::testing::Steps;
 use song::*;
 use std::collections::{BTreeMap, BTreeSet};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -77,6 +79,7 @@ fn sessions(usual: u64) {
         assert_eq!(ways, WAYS, "every way to be wrong was tried");
         for what in [
             "undone",
+            "closed and opened again",
             "cleared up a send",
             "took out what the final mix started with",
             "undone a group",
@@ -102,6 +105,8 @@ type Spot = (Id, Option<String>);
 struct Session {
     dice: Dice,
     song: Song,
+    /// As it was when it was new.
+    first: Song,
     /// The song after each change. The first is before any.
     states: Vec<Records>,
     people: Vec<Who>,
@@ -121,6 +126,7 @@ impl Session {
             // Seeds one apart would otherwise share most of their numbers.
             dice: Dice::new(seed.wrapping_mul(0xd1342543de82ef95)),
             states: vec![song.records().clone()],
+            first: song.clone(),
             song,
             people: ["person", "agent 1", "agent 2"].map(Who::new).to_vec(),
             ended: BTreeSet::new(),
@@ -210,6 +216,11 @@ impl Session {
             if turn % 40 == 0 {
                 self.check_everything();
             }
+            // What comes after has to go just as it would have.
+            if self.dice.one_in(60) {
+                self.close_and_open();
+                count("closed and opened again".into());
+            }
         }
         self.check_everything();
         // Doing what each change did, one after the other, gives the same song.
@@ -221,6 +232,19 @@ impl Session {
         if self.dice.one_in(3) {
             count(self.land_in_another_order());
         }
+    }
+
+    fn close_and_open(&mut self) {
+        let steps = Steps::make(Pretend::default(), &self.first);
+        let disk = steps.unwrap().close(&self.song).unwrap();
+        let nodes = self.song.records().nodes().clone();
+        let (song, _, notes) = Steps::open(disk, nodes).unwrap();
+        assert!(notes.is_empty(), "{notes:?}");
+        self.nothing_changed();
+        assert!(song.records() == self.song.records());
+        assert!(song.since(0).eq(self.song.since(0)));
+        self.song = song;
+        self.check_everything();
     }
 
     /// A second copy gets the changes in any order it can. Asking whether one fits says the same as
