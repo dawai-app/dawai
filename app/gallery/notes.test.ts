@@ -101,7 +101,7 @@ test("an open track shows only what's in the lane above: what plays from Clips, 
   // What plays from Clips goes before those, and the clip it was opened at before that.
   await page.evaluate(() => (window as unknown as { agent: (f: (s: Song) => Partial<Song>) => void }).agent((s) => ({ tracks: s.tracks.map((t) => (t.id === "hats" ? { ...t, clips: [{ ...t.clips[0]!, name: "Launched" }], launched: 0 } : t)) })));
   await shows("Launched");
-  await page.locator(".song-track.open .timeline").dblclick({ position: { x: 60, y: 30 } });
+  await page.locator(".song-track.open .timeline").dblclick({ position: { x: 600, y: 30 } });
   await shows("Whole kit");
   assert.deepEqual(faults, []);
 });
