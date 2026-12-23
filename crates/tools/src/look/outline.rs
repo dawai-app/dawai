@@ -1,7 +1,9 @@
 //! The outline: the whole song in one reply, so that an agent that has nothing else knows what's here.
 use super::page::LONGEST;
 use super::values::Reading;
-use crate::about::{MOST_LISTED, counted, in_order, info, inside, listed, shown_name, time_in, timeline};
+use crate::about::{
+    MOST_LISTED, counted, in_order, info, inside, listed, shown_name, time_in, timeline,
+};
 use crate::places::Bars;
 use crate::seen::Seen;
 use song::{Change, Id, Kind, Part, Value, Who};
@@ -78,7 +80,10 @@ fn one_change(reading: &Reading, change: &Change) -> String {
 pub fn outline(reading: &Reading, news: &News, bars: Option<(Ticks, Ticks)>) -> String {
     let mut start = vec![head(reading).join("\n")];
     if !news.text.is_empty() {
-        start.push(format!("Changed by others since you last looked:\n{}", news.text));
+        start.push(format!(
+            "Changed by others since you last looked:\n{}",
+            news.text
+        ));
     }
     let waiting = waiting(reading);
     if !waiting.is_empty() {
@@ -105,7 +110,9 @@ pub fn outline(reading: &Reading, news: &News, bars: Option<(Ticks, Ticks)>) -> 
     let without = format!(
         "{}\n\nThe clips are left out, because this is too long for one reply. look {{\"at\": [\"{}\"]}} shows a track's.",
         whole(&short),
-        tracks.first().map_or("main".into(), |id| reading.names.name(*id)),
+        tracks
+            .first()
+            .map_or("main".into(), |id| reading.names.name(*id)),
     );
     if !long(&without) {
         return without;
@@ -116,7 +123,10 @@ pub fn outline(reading: &Reading, news: &News, bars: Option<(Ticks, Ticks)>) -> 
         length <= LONGEST - FOR_THE_REST
     });
     let fits = fits.count();
-    let left: Vec<String> = tracks[fits..].iter().map(|id| reading.names.name(*id)).collect();
+    let left: Vec<String> = tracks[fits..]
+        .iter()
+        .map(|id| reading.names.name(*id))
+        .collect();
     format!(
         "{}\n\nCut here, because this is too long for one reply. {} left out: {}. look {{\"at\": [\"{}\"]}} shows one.",
         whole(&short[..fits]),
@@ -220,7 +230,10 @@ fn waits(reading: &Reading, one: &Waiting) -> String {
             let all: Vec<String> = changes.chain(files).collect();
             format!("waiting for {}", listed(&all))
         }
-        None => format!("at {}, which this stretch of the song never gets to", one.asked),
+        None => format!(
+            "at {}, which this stretch of the song never gets to",
+            one.asked
+        ),
     };
     let who = (room.name_of)(&one.who);
     format!("#{} {who}: {}, {when}", one.number, one.title)
@@ -244,7 +257,11 @@ fn around_the_tracks(reading: &Reading) -> Vec<String> {
     add("Macros", "macros", macros.collect());
     add("Sections", "song", sections(reading));
     let rows = in_order(song, Kind::Row).into_iter();
-    add("Rows of the grid", "song", rows.map(|id| reading.short(id)).collect());
+    add(
+        "Rows of the grid",
+        "song",
+        rows.map(|id| reading.short(id)).collect(),
+    );
     let of = |kind| song.of(kind).map(|(id, _)| reading.short(id)).collect();
     add("Samples", "samples", of(Kind::Sample));
     add("Players", "song", of(Kind::Player));
@@ -330,7 +347,10 @@ fn track(reading: &Reading, id: Id, clips: bool, bars: Option<(Ticks, Ticks)>) -
         all.extend(grid.filter(|clip| time_in(reading.song, *clip, "at").is_none()));
     }
     if clips && !all.is_empty() {
-        let each: Vec<String> = all.iter().map(|clip| clip_in_short(reading, *clip)).collect();
+        let each: Vec<String> = all
+            .iter()
+            .map(|clip| clip_in_short(reading, *clip))
+            .collect();
         lines.push(format!("Clips: {}", each.join("; ")));
     } else if id != Id::MAIN {
         let where_from = if bars.is_some() { " in these bars" } else { "" };
@@ -376,10 +396,16 @@ pub fn patch(reading: &Reading, track: Id) -> Vec<String> {
         let level = info(song, send.node).and_then(|info| info.settings.first());
         let level = level.map_or(String::new(), |level| {
             let value = reading.now(send.node, level);
-            format!(" at {value}: {}", reading.names.setting(send.node, level.id))
+            format!(
+                " at {value}: {}",
+                reading.names.setting(send.node, level.id)
+            )
         });
         let tap = send.tap.map_or("", |_| ", from before its level");
-        lines.push(format!("Sends to {}{level}{tap}", reading.names.name(send.to)));
+        lines.push(format!(
+            "Sends to {}{level}{tap}",
+            reading.names.name(send.to)
+        ));
     }
     let unused = [track].into_iter().chain(boxes);
     let unused = unused.flat_map(|holder| reading.unused(holder));
@@ -420,6 +446,14 @@ pub fn clip_in_short(reading: &Reading, id: Id) -> String {
         Some(end) => format!("{} to {end}", reading.starts(id)),
         None => reading.names.clip_place(id),
     };
-    let new = if reading.is_new(id) { ", not heard yet" } else { "" };
-    format!("{} {place}, {}{new}", reading.short(id), counted(notes, "note"))
+    let new = if reading.is_new(id) {
+        ", not heard yet"
+    } else {
+        ""
+    };
+    format!(
+        "{} {place}, {}{new}",
+        reading.short(id),
+        counted(notes, "note")
+    )
 }

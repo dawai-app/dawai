@@ -93,7 +93,9 @@ fn write(blocks: &[Block], most: usize) -> Written {
         }
         fields.extend(block.shows_field.clone());
         let lines = &block.lines;
-        let left = lines.iter().position(|line| !add(&line.text, &line.shows, "\n"));
+        let left = lines
+            .iter()
+            .position(|line| !add(&line.text, &line.shows, "\n"));
         if let Some(left) = left {
             missing = the_rest(Some((block, left)), &blocks[n + 1..]);
             break;

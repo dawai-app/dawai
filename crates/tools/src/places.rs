@@ -158,7 +158,10 @@ impl Bars {
             let start = self.map.ticks_at_bar_beat(BarBeat { bar, beat: 1.0 });
             start.map_err(|_| wrong())
         };
-        Ok((start(first)?, start(last.checked_add(1).ok_or_else(wrong)?)?))
+        Ok((
+            start(first)?,
+            start(last.checked_add(1).ok_or_else(wrong)?)?,
+        ))
     }
 }
 

@@ -34,7 +34,8 @@ pub fn full(reading: &Reading, asked: &str, bars: Option<&str>) -> Result<Vec<Bl
         }],
         "log" | "players" => {
             let wrong = format!("look can't show \"{word}\" yet");
-            let fix = "It can show a track, clip, node or setting, and song, macros, samples or waiting";
+            let fix =
+                "It can show a track, clip, node or setting, and song, macros, samples or waiting";
             return Err(Refusal::new(wrong, fix));
         }
         _ => {
@@ -68,7 +69,11 @@ fn track(reading: &Reading, id: Id, bars: Option<&str>) -> Result<Vec<Block>, Re
     let song = reading.song;
     let colour = song.value(id, "colour").and_then(|colour| colour.whole());
     let mix = mix(reading, id);
-    let head = format!("{}: {mix}, colour {}", reading.short(id), colour.unwrap_or(1));
+    let head = format!(
+        "{}: {mix}, colour {}",
+        reading.short(id),
+        colour.unwrap_or(1)
+    );
     let mut text = vec![head];
     text.extend(patch(reading, id));
     let rows = Rows::of_track(song, id).written();
@@ -76,7 +81,10 @@ fn track(reading: &Reading, id: Id, bars: Option<&str>) -> Result<Vec<Block>, Re
         text.push(format!("Its notes have names: {}", rows.join(", ")));
     }
     // Its own nodes are in the first line, with all they have.
-    let is_own = |node: &Id| song.get(*node).is_some_and(|node| node.get("own").is_some());
+    let is_own = |node: &Id| {
+        song.get(*node)
+            .is_some_and(|node| node.get("own").is_some())
+    };
     let own = inside(song, id, Kind::Node).filter(is_own);
     let mut blocks = vec![Block {
         name: reading.names.name(id),
@@ -206,8 +214,14 @@ fn clip(reading: &Reading, id: Id, bars: Option<&str>) -> Result<Vec<Block>, Ref
     let all = counted(notes.len(), "note");
     let late = notes.iter().filter(|(note, _)| note.at >= round).count();
     if late > 0 {
-        let start = if late == 1 { "note starts" } else { "notes start" };
-        about.push(format!("{late} {start} after its loop ends, so nobody hears them"));
+        let start = if late == 1 {
+            "note starts"
+        } else {
+            "notes start"
+        };
+        about.push(format!(
+            "{late} {start} after its loop ends, so nobody hears them"
+        ));
     }
     if let Some((from, to)) = stretch {
         notes.retain(|(note, _)| (from..to).contains(&note.at));
@@ -295,7 +309,11 @@ fn setting(
     let range = match setting.holds {
         Hold::Number { low, high } => format!(". It goes from {} to {}", write(low), write(high)),
         Hold::Whole { low, high } => {
-            format!(". It goes from {} to {}", write(low as f64), write(high as f64))
+            format!(
+                ". It goes from {} to {}",
+                write(low as f64),
+                write(high as f64)
+            )
         }
         Hold::Choice(all) => format!(". It can be {}", all.join(", ")),
         _ => String::new(),
@@ -303,8 +321,9 @@ fn setting(
     let full_name = reading.names.setting(node, name);
     let mut head = format!("{full_name} is {is}{range}");
     let in_clip = |curve: &Id| song.get(*curve).and_then(Record::owner);
-    let (clips, own): (Vec<Id>, Vec<Id>) =
-        reading.curves(node, name).partition(|curve| in_clip(curve).is_some());
+    let (clips, own): (Vec<Id>, Vec<Id>) = reading
+        .curves(node, name)
+        .partition(|curve| in_clip(curve).is_some());
     let mut block = Block::default();
     // The arrangement has at most one.
     if let Some(curve) = own.first() {
@@ -315,7 +334,10 @@ fn setting(
         // A clip counts its own bars, so its curve goes with it.
         let clips = clips.iter().filter_map(in_clip);
         let clips: Vec<String> = clips.map(|clip| reading.names.name(clip)).collect();
-        head = format!("{head} It has automation in these clips too: {}", listed(&clips));
+        head = format!(
+            "{head} It has automation in these clips too: {}",
+            listed(&clips)
+        );
     }
     // Only this setting is shown, so the node itself doesn't count as seen.
     let cables = reading.moving(node, name).map(|(cable, _)| cable);

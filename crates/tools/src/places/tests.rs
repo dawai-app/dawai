@@ -33,7 +33,11 @@ fn every_tick_reads_back() {
             let (at, length) = (Ticks(tick), Ticks(tick + 1));
             assert_eq!(bars.read_place(&bars.place(at)), Ok(at), "{top}/{bottom}");
             let words = bars.length(length);
-            assert_eq!(bars.read_length(&words), Ok(length), "{words} in {top}/{bottom}");
+            assert_eq!(
+                bars.read_length(&words),
+                Ok(length),
+                "{words} in {top}/{bottom}"
+            );
             assert_eq!(bars.read_length(&bars.beats(length)), Ok(length));
         }
     }
@@ -51,7 +55,9 @@ fn a_place_can_be_written_in_other_ways() {
     ] {
         assert_eq!(bars.read_place(text), Ok(Ticks(tick)), "{text}");
     }
-    for text in ["", "0|1", "1|0", "1|5", "one", "1|", "1|-1", "1|1/0", "-2|1", "1|1e1", "1|nan"] {
+    for text in [
+        "", "0|1", "1|0", "1|5", "one", "1|", "1|-1", "1|1/0", "-2|1", "1|1e1", "1|nan",
+    ] {
         assert!(bars.read_place(text).is_err(), "{text}");
     }
     let no = bars.read_place("3|6").unwrap_err();
@@ -76,7 +82,11 @@ fn a_stretch_has_both_ends_in_it() {
 fn a_clip_counts_in_the_signature_where_it_starts() {
     let mut made = song_with(7, 8);
     let track = made.track("Bass", 1.0);
-    let four = [("at", quarters(14.0)), ("top", 4i64.into()), ("bottom", 4i64.into())];
+    let four = [
+        ("at", quarters(14.0)),
+        ("top", 4i64.into()),
+        ("bottom", 4i64.into()),
+    ];
     made.make(Kind::Signature, four);
     let early = made.clip(track, "Early", 0.0, 7.0, 7.0);
     let late = made.clip(track, "Late", 14.0, 8.0, 8.0);
@@ -95,7 +105,10 @@ fn a_clip_counts_in_the_signature_where_it_starts() {
         assert_eq!(Bars::of_clip(records, clip).signature(), signature);
     }
     // On the timeline a bar is the song's.
-    assert_eq!(Bars::of_song(records).place(Ticks::from_quarters(18.0)), "6|1");
+    assert_eq!(
+        Bars::of_song(records).place(Ticks::from_quarters(18.0)),
+        "6|1"
+    );
 }
 
 fn made_row_track(made: &mut Made) -> Id {
@@ -146,7 +159,11 @@ fn a_note_is_one_line() {
 fn random_notes_read_back() {
     let mut dice = song::random::Dice::new(7);
     let rows = Rows {
-        all: vec![("kick".into(), 36), ("open hat".into(), 46), ("v2".into(), 47)],
+        all: vec![
+            ("kick".into(), 36),
+            ("open hat".into(), 46),
+            ("v2".into(), 47),
+        ],
     };
     for (top, bottom) in [(4, 4), (7, 8)] {
         let bars = Bars::counted(top, bottom);
@@ -170,7 +187,14 @@ fn a_track_with_rows_names_its_notes() {
     let mut made = Made::new();
     let kit = made.track("Kit", 1.0);
     let [voice, ..] = made.bass(kit);
-    let all = [("snare", 38), ("Kick", 36), ("hat", 42), ("HAT", 46), ("C2", 40), ("", 41)];
+    let all = [
+        ("snare", 38),
+        ("Kick", 36),
+        ("hat", 42),
+        ("HAT", 46),
+        ("C2", 40),
+        ("", 41),
+    ];
     for (order, (name, note)) in all.into_iter().enumerate() {
         made.make(
             Kind::Entry,

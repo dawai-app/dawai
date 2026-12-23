@@ -1,7 +1,7 @@
 //! A song for the tests here, with nodes that have the names of real ones. The real ones are tried in crates/dawai.
 use song::{
-    By, Change, Hold, Id, Kind, List, NodeInfo, Nodes, Part, Setting, Song, Step, TrackNodes, Value,
-    Who, Written,
+    By, Change, Hold, Id, Kind, List, NodeInfo, Nodes, Part, Setting, Song, Step, TrackNodes,
+    Value, Who, Written,
 };
 use stage::{Ask, Asked, Stage};
 use std::sync::Arc;
@@ -31,12 +31,7 @@ fn setting(id: &'static str, holds: Hold, start: Value, unit: &'static str) -> S
     }
 }
 
-fn number(
-    id: &'static str,
-    [low, high]: [f64; 2],
-    start: f64,
-    unit: &'static str,
-) -> Setting {
+fn number(id: &'static str, [low, high]: [f64; 2], start: f64, unit: &'static str) -> Setting {
     setting(id, Hold::Number { low, high }, start.into(), unit)
 }
 
@@ -65,7 +60,11 @@ fn nodes() -> Arc<Nodes> {
     };
     let all = vec![
         node("in", &["sound"], vec![]),
-        node("mute", &["sound"], vec![setting("mute", Hold::Switch, false.into(), "")]),
+        node(
+            "mute",
+            &["sound"],
+            vec![setting("mute", Hold::Switch, false.into(), "")],
+        ),
         node(
             "level",
             &["sound"],
@@ -79,7 +78,11 @@ fn nodes() -> Arc<Nodes> {
             holds_nodes: true,
             runs_once: true,
             lists: vec![rows],
-            ..node("notes", &["out"], vec![number("release", [1.0, 20_000.0], 20.0, "ms")])
+            ..node(
+                "notes",
+                &["out"],
+                vec![number("release", [1.0, 20_000.0], 20.0, "ms")],
+            )
         },
         node("saw", &[], vec![number("tune", [-48.0, 48.0], 0.0, "st")]),
         node(
@@ -90,11 +93,19 @@ fn nodes() -> Arc<Nodes> {
                 number("cutoff", [20.0, 20_000.0], 1000.0, "Hz"),
             ],
         ),
-        node("compressor", &["sound", "trigger"], vec![number("amount", [0.0, 100.0], 50.0, "%")]),
+        node(
+            "compressor",
+            &["sound", "trigger"],
+            vec![number("amount", [0.0, 100.0], 50.0, "%")],
+        ),
         NodeInfo {
             only_sends_on: true,
             runs_once: true,
-            ..node("feed", &["sound"], vec![number("level", [-60.0, 6.0], 0.0, "dB")])
+            ..node(
+                "feed",
+                &["sound"],
+                vec![number("level", [-60.0, 6.0], 0.0, "dB")],
+            )
         },
         NodeInfo {
             gives_sound: false,
@@ -280,10 +291,7 @@ pub fn small() -> Small {
     let reverb = made.track("Reverb", 3.0);
     let send = made.node(pads, "feed", "Reverb");
     made.joined(pad_voice, send, "sound");
-    let ends = [
-        ("from", Value::Id(send)),
-        ("to", reverb.into()),
-    ];
+    let ends = [("from", Value::Id(send)), ("to", reverb.into())];
     made.make(Kind::Cable, ends);
     made.set(send, "set.level", -12.0, "Robin");
     let row = made.make(Kind::Row, [("name", "Row 1".into()), ("order", 1.0.into())]);
@@ -293,7 +301,10 @@ pub fn small() -> Small {
     }
     let idea = made.grid_clip(bass, "Idea", row);
     made.note(idea, 0.0, 36);
-    made.make(Kind::Section, [("name", "Verse".into()), ("at", quarters(16.0))]);
+    made.make(
+        Kind::Section,
+        [("name", "Verse".into()), ("at", quarters(16.0))],
+    );
     Small {
         made,
         bass,

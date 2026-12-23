@@ -1,7 +1,9 @@
 //! What things are called in every tool: `bass`, `bass/filter`, `bass@17`, `bass/filter.cutoff` or `n12`. From a name
 //! to the thing, and back to a name that finds it again.
 use crate::Refusal;
-use crate::about::{counted, in_order, info, listed, shown_name, slices, time_in, timeline, track_of};
+use crate::about::{
+    counted, in_order, info, listed, shown_name, slices, time_in, timeline, track_of,
+};
 use crate::places::{Bars, plain};
 use song::{Id, Kind, Part, Record, Records};
 use std::collections::HashMap;
@@ -124,7 +126,9 @@ impl<'a> Names<'a> {
     fn all_alone(&self) -> Vec<String> {
         let of = |kind| self.records.of(kind).map(|(id, _)| id);
         let in_song = of(Kind::Node).filter(|id| track_of(self.records, *id).is_none());
-        let all = in_order(self.records, Kind::Track).into_iter().chain(in_song);
+        let all = in_order(self.records, Kind::Track)
+            .into_iter()
+            .chain(in_song);
         let all = all.chain(in_order(self.records, Kind::Row));
         let all = all.chain(of(Kind::Sample)).chain(of(Kind::Player));
         all.map(|id| self.name(id)).collect()
@@ -164,7 +168,10 @@ impl<'a> Names<'a> {
         if let Some(at) = time_in(self.records, clip, "at") {
             return format!("at {}", self.bars.place(at));
         }
-        let row = self.records.get(clip).and_then(|clip| clip.get("row")?.id());
+        let row = self
+            .records
+            .get(clip)
+            .and_then(|clip| clip.get("row")?.id());
         row.map_or(String::new(), |row| {
             format!("in {}", shown_name(self.records, row))
         })
@@ -368,7 +375,9 @@ impl Names<'_> {
     fn name_at(&self, id: Id, of: &str, at: Ticks) -> Option<String> {
         let place = self.bars.place(at);
         let bar = place.split('|').next()?;
-        let mut names = [bar, place.as_str()].into_iter().map(|at| format!("{of}@{at}"));
+        let mut names = [bar, place.as_str()]
+            .into_iter()
+            .map(|at| format!("{of}@{at}"));
         names.find(|name| self.whole(name) == Ok(id))
     }
 
@@ -382,7 +391,10 @@ impl Names<'_> {
 
     /// What to call a setting: `Bass/Filter.cutoff`, `Bass.level`, or `Energy` for a macro's knob.
     pub fn setting(&self, node: Id, setting: &str) -> String {
-        let own = self.records.get(node).is_some_and(|n| n.get("own").is_some());
+        let own = self
+            .records
+            .get(node)
+            .is_some_and(|n| n.get("own").is_some());
         match track_of(self.records, node) {
             Some(track) if own => format!("{}.{setting}", self.name(track)),
             _ if self.knob(node) == Some(setting) => self.name(node),

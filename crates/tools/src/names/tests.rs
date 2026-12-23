@@ -51,7 +51,10 @@ fn an_id_always_works() {
         assert_eq!(found(&song.made, &id.to_string()), id);
     }
     // Also after its track, but not after another.
-    assert_eq!(found(&song.made, &format!("bass/{}", song.filter)), song.filter);
+    assert_eq!(
+        found(&song.made, &format!("bass/{}", song.filter)),
+        song.filter
+    );
     let no = refused(&song.made, &format!("pads/{}", song.filter));
     assert!(no.starts_with("There's no"), "{no}");
 }
@@ -108,8 +111,14 @@ fn a_name_that_fits_two_things_lists_both() {
 
     let second = made.node(song.bass, "filter", "FILTER");
     let no = refused(made, &format!("{}/filter", song.bass));
-    assert!(no.contains(&format!("the filter Filter ({}) in Voice", song.filter)), "{no}");
-    assert!(no.contains(&format!("the filter FILTER ({second})")), "{no}");
+    assert!(
+        no.contains(&format!("the filter Filter ({}) in Voice", song.filter)),
+        "{no}"
+    );
+    assert!(
+        no.contains(&format!("the filter FILTER ({second})")),
+        "{no}"
+    );
 }
 
 #[test]
@@ -118,7 +127,10 @@ fn clips_with_one_name() {
     let made = &mut song.made;
     let later = made.clip(song.bass, "Answer", 32.0, 16.0, 16.0);
     let no = refused(made, "bass/answer");
-    assert!(no.contains(&format!("the clip Answer ({later}) at 9|1")), "{no}");
+    assert!(
+        no.contains(&format!("the clip Answer ({later}) at 9|1")),
+        "{no}"
+    );
     let names = Names::new(made.song().records());
     assert_eq!(names.name(later), "Bass@9");
     // Once one is in the grid, that's the one.
@@ -148,7 +160,10 @@ fn two_clips_in_one_bar() {
     let part = Some(Of::Field("for"));
     assert_eq!(names.find("bass@17|4.5.for"), Ok(Thing { id: third, part }));
     let no = refused(made, "bass@30");
-    assert!(no.starts_with("Bass has no clip on the timeline at 30"), "{no}");
+    assert!(
+        no.starts_with("Bass has no clip on the timeline at 30"),
+        "{no}"
+    );
 }
 
 #[test]
@@ -195,12 +210,17 @@ fn what_is_not_there_lists_what_is() {
         "There's nothing called \"filter\". On a track there's Bass/Filter, Pads/Filter."
     );
     let no = refused(&song.made, "pads/answer");
-    assert!(no.starts_with("There's no \"answer\" on Pads. It has Pads/"), "{no}");
+    assert!(
+        no.starts_with("There's no \"answer\" on Pads. It has Pads/"),
+        "{no}"
+    );
     assert!(refused(&song.made, "n999").starts_with("There's no n999 in the song"));
     assert!(refused(&song.made, "").starts_with("There's nothing called"));
     assert!(refused(&song.made, "energy/x").contains("isn't a track"));
     assert!(refused(&song.made, "energy@1").contains("isn't a track"));
-    assert!(refused(&song.made, "section@2").starts_with("No section starts at 2. There's section@5"));
+    assert!(
+        refused(&song.made, "section@2").starts_with("No section starts at 2. There's section@5")
+    );
 }
 
 #[test]
@@ -208,7 +228,17 @@ fn a_name_dawai_uses_means_dawais() {
     let mut song = small();
     let made = &mut song.made;
     let odd = [
-        "song", "main", "t3", "a/b", "x.y", "me@9", "4|4", "tempo", "", "n12", "two\u{a0}words",
+        "song",
+        "main",
+        "t3",
+        "a/b",
+        "x.y",
+        "me@9",
+        "4|4",
+        "tempo",
+        "",
+        "n12",
+        "two\u{a0}words",
     ];
     let tracks: Vec<Id> = odd.iter().map(|name| made.track(name, 9.0)).collect();
     assert_eq!(found(made, "song"), Id::SONG);

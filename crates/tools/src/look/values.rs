@@ -147,9 +147,7 @@ impl<'a> Reading<'a> {
             let name = self.names.setting(to, into);
             let setting = info(self.song, to)?.setting(into);
             match setting.zip(cable.get("amount").and_then(Value::number)) {
-                Some((setting, x)) => {
-                    Some(format!("{name} {}", setting.amount_written.write(x)))
-                }
+                Some((setting, x)) => Some(format!("{name} {}", setting.amount_written.write(x))),
                 None if into == "trigger" => Some(name),
                 None => None,
             }

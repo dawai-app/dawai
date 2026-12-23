@@ -117,7 +117,10 @@ impl Reading<'_> {
             let taps = cables.iter().filter(|cable| id(cable, "to") == Some(node));
             let mut taps = taps.filter_map(|cable| cable.get("tap")?.text());
             let tap = taps.any(|tap| tap == "before").then_some("before");
-            for cable in cables.iter().filter(|cable| id(cable, "from") == Some(node)) {
+            for cable in cables
+                .iter()
+                .filter(|cable| id(cable, "from") == Some(node))
+            {
                 if let Some(to) = id(cable, "to") {
                     sends.push(Send { node, to, tap });
                 }

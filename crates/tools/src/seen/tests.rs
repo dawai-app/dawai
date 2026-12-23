@@ -22,7 +22,9 @@ impl Told {
     }
 
     fn unseen(&self, id: Id, field: &str) -> Option<u64> {
-        let change = self.seen.unseen(self.song.made.song(), &who("me"), id, field);
+        let change = self
+            .seen
+            .unseen(self.song.made.song(), &who("me"), id, field);
         change.map(|change| change.number)
     }
 
@@ -149,7 +151,10 @@ fn an_agent_that_comes_back_after_a_restart_misses_nothing() {
     told.seen.has_shown(told.song.made.song(), shown);
     assert_eq!(told.unseen(filter, CUTOFF), None);
     told.seen = Seen::up_to(kept);
-    let after = told.song.made.set(told.song.answer, "name", "Hook", "Robin");
+    let after = told
+        .song
+        .made
+        .set(told.song.answer, "name", "Hook", "Robin");
     assert_eq!(told.news(), [before, after]);
     assert_eq!(told.unseen(filter, CUTOFF), Some(before));
 }
@@ -163,6 +168,8 @@ fn an_undo_by_someone_else_is_news_too() {
     let undo = told.song.made.stage.undo(mine, ask).unwrap().number;
     assert_eq!(told.news(), [undo]);
     assert_eq!(told.unseen(filter, CUTOFF), Some(undo));
-    told.song.made.edit(vec![Step::set(filter, CUTOFF, 90.0)], "me");
+    told.song
+        .made
+        .edit(vec![Step::set(filter, CUTOFF, 90.0)], "me");
     assert_eq!(told.unseen(filter, CUTOFF), None);
 }

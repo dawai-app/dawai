@@ -28,7 +28,10 @@ pub fn whole_song(reading: &Reading) -> Block {
         all.sort_by_key(|id| time_in(song, *id, "at"));
         all
     };
-    for id in by_time(Kind::Tempo).into_iter().chain(by_time(Kind::Signature)) {
+    for id in by_time(Kind::Tempo)
+        .into_iter()
+        .chain(by_time(Kind::Signature))
+    {
         let what = time_change(reading, id);
         let text = format!("  {what} from {} ({id})", reading.starts(id));
         lines.push(named(text, id, vec![id]));
@@ -62,7 +65,11 @@ pub fn other(reading: &Reading, id: Id) -> Block {
     let head = match id.kind() {
         Kind::Tempo | Kind::Signature => {
             let from = reading.starts(id);
-            format!("{} ({id}): {} from {from}", id.kind(), time_change(reading, id))
+            format!(
+                "{} ({id}): {} from {from}",
+                id.kind(),
+                time_change(reading, id)
+            )
         }
         Kind::Section => format!("section {} from {}", reading.short(id), reading.starts(id)),
         Kind::Row => {
