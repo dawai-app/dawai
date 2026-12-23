@@ -97,7 +97,7 @@ fn a_node_knows_where_the_song_is_in_a_loop() {
             if *jumped == 10.0 {
                 jumps += 1;
                 // It may be up to a block early, and never late.
-                let early = ((i as f64 + 0.5) / long).ceil() * long - i as f64;
+                let early = ((i as f64 - 0.5) / long).ceil() * long - i as f64;
                 assert!(i == 0 || early < 32.5, "it jumped {early} samples early");
             }
             let into = (i as f64 + 1.0) % long;
@@ -258,4 +258,11 @@ fn a_kick_turns_a_bass_down_through_a_compressor_while_an_lfo_moves_it() {
         );
         near(down(kick + 20_000, kick + 24_000), 1.0, 1e-3);
     }
+}
+
+#[test]
+fn it_can_be_made_on_one_thread_and_played_on_another() {
+    fn can_move<T: Send + 'static>() {}
+    can_move::<Ready>();
+    can_move::<Player>();
 }

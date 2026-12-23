@@ -112,7 +112,11 @@ One numbered stream of edits, performing and landings, which the window, `look` 
 - **When a plan is swapped in, notes and settings change on the exact sample.** Nodes and sound cables come and go at the start of that block, up to 0.7 ms early, and what's already sounding fades over 5 ms so nothing clicks. Something new that starts from silence doesn't fade, so a new drum track's first hit is whole. When something inside a Notes box changes, notes already sounding finish as they were, and new ones use the new patch.
 - **Every position is worked out from ticks,** never by adding up. So a loop is as exact after ten hours as at the start.
 - Nothing is reserved or freed on the audio thread, and nothing there waits.
-- **Delay is evened out wherever sounds meet:** inside a patch, at sends, at the final mix and at triggers. Adding or removing a node that delays moves other tracks by a few milliseconds. That's the one case where an edit elsewhere touches them, so they slide to the new timing over about a second. The mixing architect tried both ways: a crossfade was audible, and the slide changed the pitch by 2 cents.
+- **Delay is evened out wherever sounds meet:** inside a patch, at sends, at the final mix and at triggers. A node is as late as the latest thing that reaches it, be it a sound, a trigger or a control, and everything else that reaches it waits.
+- **So each node runs in its own time.** After a limiter that makes the sound 3 ms late, a level's curve, its switches, the LFO that moves it and where it thinks the song is are all 3 ms later too. What's asked for at a beat then lands on that beat of the sound. The engine says how late the whole mix is, and a render leaves that much off its start.
+- Adding or removing a node that delays moves other tracks by a few milliseconds. That's the one case where an edit elsewhere touches them, so they slide to the new timing over about a second. The mixing architect tried both ways: a crossfade was audible, and the slide changed the pitch by 2 cents.
+- **When a loop goes round in the middle of a block,** settings change on the exact sample. The song's place, as nodes see it, jumps at the start of that block. It's then the loop's start less the samples still to go, so it's exact from the jump on. Each time round starts on the sample nearest to where it should, worked out from how many times it has gone round.
+- A switch changes at most once in a block. If it's asked to change twice, the second is what's heard.
 - A node that gives something that isn't a number, or fails, is switched off, and sound passes round it, just as late as before. `cue` turns it back on.
 - **Every sound cable that leaves a track for another can be shut and opened at once,** without a new plan, fading over 10 ms. That's how soloing works. The engine isn't told why.
 - It gives each track's peak and energy at its `out`, with the time in the sound they belong to, about 60 times a second. The window draws meters from them, and any can be dropped.
@@ -142,4 +146,4 @@ One numbered stream of edits, performing and landings, which the window, `look` 
 - Whether a quarter of the Mac's memory is a good limit for recordings.
 - Fading nodes and cables in and out, and old notes finishing beside new ones.
 - Whether another app ever uses port 7373 on the owner's Mac. Nothing did when the Tester looked, on 23 December 2026, and neither folder existed yet.
-- Speed with a full-sized song, in the real engine.
+- Speed with a full-sized song, in the real engine. Without Notes boxes, one core plays about 700 tracks of seven simple nodes, on a busy Mac.
