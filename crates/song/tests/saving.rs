@@ -174,7 +174,7 @@ fn a_detour(song: &Song, dice: &mut Dice) -> Vec<Step> {
         "".into(),
         Id::MAIN.into(),
         time::Ticks(-7).into(),
-        time::Ticks(i64::MAX).into(),
+        time::Ticks((1 << 60) + 1).into(),
         i64::MIN.into(),
         f64::NEG_INFINITY.into(),
         true.into(),
@@ -284,11 +284,12 @@ fn session(seed: u64, every: usize, fails: impl Fn(usize) -> Range<usize>) -> us
             work.save(&mut steps);
         }
         steps.disk().fails = 0..0;
-        // Nothing more is given out after this.
+        // Nothing more is given out after this, so it can say exactly how far they got.
+        let mut next = work.song.clone();
         steps.disk().says = Says {
             saved: steps.saved(),
             handed: work.newest(),
-            given: (work.newest(), 0),
+            given: (next.new_number() - 1, next.new_id(Kind::Note).number() - 1),
         };
         disk = steps.close(&work.song).unwrap();
         count += crash_everywhere(&work, &mut disk, every);
@@ -517,6 +518,43 @@ fn what_came_after_a_broken_line_isnt_lost() {
         assert_eq!(notes.len(), 1, "{notes:?}");
         assert!(steps.disk().has(UNREAD));
     }
+}
+
+/// Each line can be read, but one doesn't say what this song had then. So it isn't known what undoing it would do.
+#[test]
+fn a_history_that_isnt_this_songs_is_noticed() {
+    let mut song = Song::new(all_nodes());
+    let steps = Steps::make(Pretend::default(), &song).unwrap();
+    let changes = ["One", "Two", "Three"].map(|name| rename(&mut song, name));
+    let mut disk = steps.close(&song).unwrap();
+    let mut all = lines(&mut disk, HISTORY);
+    let other = String::from_utf8(all[1].clone()).unwrap();
+    all[1] = other
+        .replace("\"now\":\"One\"", "\"now\":\"Uno\"")
+        .into_bytes();
+    *disk.file(HISTORY) = all.concat();
+    let (opened, _, notes) = open(disk).unwrap();
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert!(opened.records() == song.records());
+    assert!(opened.since(0).eq(song.since(changes[0])));
+}
+
+/// A line is gone without a trace. The next would fit, but without what came before it's not what anyone had.
+#[test]
+fn nothing_is_done_after_a_gap() {
+    let mut song = Song::new(all_nodes());
+    let mut steps = Steps::make(Pretend::default(), &song).unwrap();
+    rename(&mut song, "One");
+    let step = Step::set(Id::MAIN, "colour", 5i64);
+    song.edit(vec![step], by("person")).unwrap();
+    steps.add(&song).unwrap();
+    let mut disk = steps.disk().clone();
+    let mut all = lines(&mut disk, HISTORY);
+    all.remove(1);
+    *disk.file(HISTORY) = all.concat();
+    let (opened, _, notes) = open(disk).unwrap();
+    assert_eq!(notes.len(), 1, "{notes:?}");
+    assert!(opened.records() == Song::new(all_nodes()).records());
 }
 
 #[test]

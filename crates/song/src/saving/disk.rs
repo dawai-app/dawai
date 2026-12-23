@@ -63,6 +63,16 @@ impl Folder {
     }
 }
 
+impl Drop for Folder {
+    fn drop(&mut self) {
+        // Closing the file isn't enough: a program that's just being started, such as a helper for players, has it open
+        // too for a moment. If this fails, there was no lock.
+        if let Some(in_use) = &self.in_use {
+            let _ = in_use.unlock();
+        }
+    }
+}
+
 impl Disk for Folder {
     fn read(&mut self, name: &str) -> io::Result<Option<Vec<u8>>> {
         match fs::read(self.path.join(name)) {

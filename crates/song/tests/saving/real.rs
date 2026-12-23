@@ -7,7 +7,7 @@ use std::io::{BufRead, BufReader};
 use std::os::unix::fs::{PermissionsExt, symlink};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::time::{Duration, Instant};
 
 /// Only a fault takes this long.
@@ -154,6 +154,28 @@ fn the_other_apps_folders_are_refused() {
         fs::rename(theirs.join("Morning.dawai"), place.song()).unwrap();
     }
     open(&place.song(), all_nodes()).unwrap();
+}
+
+/// A program that's just being started has everything open that dawai has, for a moment. It mustn't keep the song.
+#[test]
+fn starting_a_program_doesnt_keep_a_closed_song() {
+    let place = Place::new();
+    drop(make(&place.song(), all_nodes()).unwrap());
+    let done = AtomicBool::new(false);
+    std::thread::scope(|scope| {
+        for _ in 0..2 {
+            scope.spawn(|| {
+                while !done.load(Ordering::Relaxed) {
+                    Command::new("true").status().unwrap();
+                }
+            });
+        }
+        let opened: Vec<_> = (0..60)
+            .map(|_| open(&place.song(), all_nodes()).map(drop))
+            .collect();
+        done.store(true, Ordering::Relaxed);
+        assert_eq!(opened, vec![Ok(()); 60]);
+    });
 }
 
 fn allow(folder: &Path, files: u32, itself: u32) {

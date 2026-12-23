@@ -50,6 +50,8 @@ const HALF: Numbers = Numbers {
 pub(crate) struct Counts {
     known: Mutex<Known>,
     moved: Condvar,
+    /// The longest anything waits for the disk.
+    longest_wait: Duration,
 }
 
 #[derive(Debug, Default)]
@@ -73,6 +75,7 @@ impl Counts {
         Counts {
             known: Mutex::new(known),
             moved: Condvar::new(),
+            longest_wait: LONGEST_WAIT,
         }
     }
 
@@ -139,7 +142,7 @@ impl Aside {
         }
         let since = Instant::now();
         while !given.is_within(known.on_disk) && !known.without {
-            let Some(left) = LONGEST_WAIT.checked_sub(since.elapsed()) else {
+            let Some(left) = self.counts.longest_wait.checked_sub(since.elapsed()) else {
                 known.without = true;
                 break;
             };
@@ -151,5 +154,51 @@ impl Aside {
             changes: less(known.on_disk.changes, HALF.changes),
             ids: less(known.on_disk.ids, HALF.ids),
         };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    const THERE: Numbers = Numbers {
+        changes: 10,
+        ids: 10,
+    };
+
+    /// Far more than are set aside, so there's no way round the disk, however slow it is.
+    #[test]
+    fn it_waits_until_theyre_on_disk() {
+        let counts = Arc::new(Counts {
+            longest_wait: Duration::from_secs(60),
+            ..Counts::new(THERE, THERE)
+        });
+        let written = Arc::new(AtomicBool::new(false));
+        let disk = (counts.clone(), written.clone());
+        let ask = move || {
+            let (counts, written) = disk.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(Duration::from_millis(20));
+                written.store(true, Ordering::SeqCst);
+                counts.are_on_disk(counts.to_set_aside().expect("more"));
+            });
+        };
+        let given = THERE.plus(LOT).plus(LOT);
+        Aside::new(counts.clone(), Arc::new(ask)).reach(given);
+        assert!(written.load(Ordering::SeqCst));
+        assert!(given.is_within(counts.known().on_disk));
+    }
+
+    #[test]
+    fn it_doesnt_wait_for_ever() {
+        let counts = Arc::new(Counts {
+            longest_wait: Duration::from_millis(1),
+            ..Counts::new(THERE, THERE)
+        });
+        // Nobody sets any aside.
+        let mut aside = Aside::new(counts.clone(), Arc::new(|| {}));
+        aside.reach(THERE.plus(LOT));
+        assert!(counts.known().without);
     }
 }
