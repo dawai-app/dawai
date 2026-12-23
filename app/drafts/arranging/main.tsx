@@ -51,7 +51,7 @@ function Page() {
     coming: [...(jump ? [{ id: "jump", who: you, text: `jump to bar ${jump.number}`, bar: 1 }] : []), ...agents], happened: [], players: [], people: [{ ...you, is: "working" }, { ...moss, is: "working" }, { ...pico, is: "here" }],
   };
   return (
-    <><Frame top={<TopBar song={song} now={now} view="Song" act={act} onView={() => {}} changing={false} onChanging={() => {}} />} macros={<Macros song={song} act={act} knobs={() => {}} />} road={<Road song={song} now={now} onOpen={() => {}} />} side={<AgentsPanel song={song} act={act} />} panel="Agents" onPanel={() => {}}>
+    <><Frame top={<TopBar none={false} song={song} now={now} view="Song" act={act} onView={() => {}} saved="yes" unheard={false} changing={false} onChanging={() => {}} />} macros={<Macros song={song} act={act} knobs={() => {}} />} road={<Road song={song} now={now} onOpen={() => {}} />} side={<AgentsPanel song={song} act={act} />} panel="Agents" onPanel={() => {}}>
       {ask.get("view") === "Clips" ? <Below all={all} beat={beat} song={song} now={now} act={act} /> : <Timeline time={time} beat={beat} playing={playing} seek={seek} waitingJump={jump} onSeek={setJump} onMark={setAbout} />}
     </Frame><Times beat={beat} playing={playing} bars={all} about={about} onAbout={setAbout} /></>
   );
@@ -64,7 +64,7 @@ function Below({ all, beat, song, now, act }: { all: Bar[]; beat: () => number; 
   // In the grid a clip starts at nought, and its bars are its own.
   const first = useMemo(() => { const c = clips.find((x) => x.track === id)!; return { clip: { ...c, at: 0, from: 0, long: c.loop }, notes: withIds(c.notes, track.rows ? 0 : 36) }; }, [id, track]);
   const own = useMemo(() => barsUntil(64, [{ at: 0, top: 4, bottom: 4 }]), []);
-  const shown = { ...song, tracks: tracks.map((t) => ({ ...song.tracks[0]!, id: t.id, name: t.name, colour: t.colour, rows: t.rows, clips: clips.filter((c) => c.track === t.id).slice(0, 3).map((c) => ({ name: c.name, beats: c.loop, notes: c.notes })) })) };
+  const shown = { ...song, tracks: tracks.map((t) => ({ ...song.tracks[0]!, id: t.id, name: t.name, colour: t.colour, rows: t.rows?.map((name, i, all) => ({ name, note: all.length - 1 - i })), clips: clips.filter((c) => c.track === t.id).slice(0, 3).map((c) => ({ name: c.name, beats: c.loop, notes: c.notes })) })) };
   const names = [track.rows ? "Steps" : "Notes", "Sound", "Automation", "Fills"], [tab, setTab] = useState(ask.get("tab") ?? names[0]!);
   const extra = <><b className="track-name">{track.name}</b><Choices tabs label="What to edit" options={names} value={tab} onChoose={setTab} /></>;
   // The song's own bars, round the playhead.
