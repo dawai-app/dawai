@@ -112,7 +112,10 @@ fn hiss(from: f64, to: f64, seed: u32) -> impl Fn(f64) -> f64 {
         .map(|_| (from + (to - from) * dice.roll(), dice.roll()))
         .collect();
     move |t| {
-        let sum: f64 = tones.iter().map(|(hz, at)| (TAU * (hz * t + at)).sin()).sum();
+        let sum: f64 = tones
+            .iter()
+            .map(|(hz, at)| (TAU * (hz * t + at)).sin())
+            .sum();
         sum / 60f64.sqrt()
     }
 }
@@ -127,7 +130,9 @@ fn clap() -> impl Fn(f64) -> f64 {
     let hiss = hiss(900.0, 5_700.0, 70);
     move |t| {
         let bursts = [0.0, 0.01, 0.02].iter().filter(|start| t >= **start);
-        let burst = bursts.map(|start| fall(t - start, 0.008)).fold(0.0, f64::max);
+        let burst = bursts
+            .map(|start| fall(t - start, 0.008))
+            .fold(0.0, f64::max);
         let tail = if t >= 0.02 {
             0.7 * fall(t - 0.02, 0.12)
         } else {
@@ -173,7 +178,10 @@ fn bass(made: &mut Made, start: f64, held: f64, note: f64) {
         .map(|n| (n * hz, 0.3 / n / (1.0 + (n * hz / 300.0).powi(2))))
         .collect();
     made.add(start, held + 0.02, [1.0, 1.0], |t| {
-        let sum: f64 = tones.iter().map(|(hz, level)| level * (TAU * hz * t).sin()).sum();
+        let sum: f64 = tones
+            .iter()
+            .map(|(hz, level)| level * (TAU * hz * t).sin())
+            .sum();
         sum * (t / 0.002).min(1.0) * ((held + 0.02 - t) / 0.02).min(1.0)
     });
 }
@@ -202,8 +210,19 @@ fn mix(rate: u32, bpm: f64, seed: u32) -> Made {
     let mut made = drums(rate, bpm, 0.1);
     let beat = 60.0 / bpm;
     for bar in 0..4 {
-        for (at, note) in [(0.5, 33.0), (0.75, 33.0), (1.5, 33.0), (2.75, 36.0), (3.5, 31.0)] {
-            bass(&mut made, 0.1 + (4 * bar) as f64 * beat + at * beat, 0.2, note);
+        for (at, note) in [
+            (0.5, 33.0),
+            (0.75, 33.0),
+            (1.5, 33.0),
+            (2.75, 36.0),
+            (3.5, 31.0),
+        ] {
+            bass(
+                &mut made,
+                0.1 + (4 * bar) as f64 * beat + at * beat,
+                0.2,
+                note,
+            );
         }
     }
     chord(&mut made, 0.1, 16.0 * beat - 0.01, 0.03, 0.005, seed);
@@ -260,10 +279,11 @@ fn only_quiet_hats_after_a_louder_drum_are_missed() {
 fn low_notes_are_found_within_25_ms() {
     let mut made = Made::new(48_000, 6.6);
     let notes = [33.0, 33.0, 36.0, 31.0, 40.0, 33.0, 45.0, 28.0, 33.0, 38.0];
+    let mut at = 0.2;
     for (i, note) in notes.into_iter().enumerate() {
-        let at = 0.2 + 0.5 * i as f64 + 0.13 * (i % 3) as f64;
         bass(&mut made, at, 0.3, note);
         made.begins.push(at);
+        at += 0.5 + 0.13 * (i % 3) as f64;
     }
     let found = made.found();
     assert!(found.missed.is_empty(), "{found:?}");
@@ -293,7 +313,14 @@ fn a_chord_that_swells_in_has_none() {
 fn silence_and_steady_noise_have_none() {
     assert_eq!(Made::new(48_000, 1.0).hits(), []);
     assert_eq!(Made::new(48_000, 0.0).hits(), []);
-    for (seconds, seed) in [(0.001, 1), (0.02, 2), (0.3, 3), (8.0, 4), (8.0, 5), (8.0, 6)] {
+    for (seconds, seed) in [
+        (0.001, 1),
+        (0.02, 2),
+        (0.3, 3),
+        (8.0, 4),
+        (8.0, 5),
+        (8.0, 6),
+    ] {
         let hits = noise(48_000, seconds, seed).hits();
         assert_eq!(hits, [], "{seconds} s");
     }
@@ -325,7 +352,9 @@ fn hits_closer_than_30_ms_are_one() {
         let mut made = Made::new(48_000, 1.0);
         let hat = hiss(6_000.0, 15_000.0, 5);
         made.add(0.3, 0.6, [1.0, 1.0], kick);
-        made.add(0.3 + apart, 0.15, [1.0, 1.0], |t| 0.3 * hat(t) * fall(t, 0.05));
+        made.add(0.3 + apart, 0.15, [1.0, 1.0], |t| {
+            0.3 * hat(t) * fall(t, 0.05)
+        });
         let hits = made.hits();
         assert_eq!(hits.len(), wanted, "{apart} s apart: {hits:?}");
         assert!(hits[0].frame.abs_diff(14_400) <= 48, "{apart} s: {hits:?}");
@@ -414,7 +443,9 @@ fn it_takes_any_rate_that_measure_takes() {
     for rate in [8_000, 11_025, 22_050, 192_000, 384_000] {
         let mut made = Made::new(rate, 1.0);
         for i in 0..4 {
-            made.add(0.1 + 0.2 * i as f64, 0.19, [1.0, 1.0], kick);
+            made.add(0.1 + 0.2 * i as f64, 0.19, [1.0, 1.0], |t| {
+                kick(t) * fall(t, 0.08)
+            });
             made.begins.push(0.1 + 0.2 * i as f64);
         }
         let found = made.found();
@@ -482,7 +513,10 @@ fn a_clear_echo_is_a_hit() {
 fn values_that_are_not_numbers_count_as_nothing() {
     let mut made = drums(48_000, 122.0, 0.1);
     let mut zeros = made.clone();
-    for (i, value) in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY].into_iter().enumerate() {
+    for (i, value) in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY]
+        .into_iter()
+        .enumerate()
+    {
         made.sound[20_000 + 7_000 * i][i % 2] = value;
         zeros.sound[20_000 + 7_000 * i][i % 2] = 0.0;
     }

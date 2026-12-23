@@ -84,9 +84,8 @@ pub fn hits(rate: u32, sound: &[[f32; 2]], clear: f64) -> Result<Vec<Hit>, Unusa
         begins.extend(begins_near(rate, sound, near, loudest));
     }
     begins.sort_by_key(|begin| begin.frame);
-    begins.dedup_by(|next, kept| {
-        ((next.frame - kept.frame) as u64) * 1_000 < APART_MS * rate as u64
-    });
+    begins
+        .dedup_by(|next, kept| ((next.frame - kept.frame) as u64) * 1_000 < APART_MS * rate as u64);
     let kept = windows.without_swells(begins);
 
     let added: Vec<f64> = kept.iter().map(|b| windows.added(b.frame)).collect();
@@ -176,15 +175,22 @@ pub(crate) fn begins_near(
     let mut best: Option<(f64, Begin)> = None;
     for hz in FROM_HZ {
         let energy = pieces(rate, sound, first..last, hz);
-        let settled = match energy.get(settles.start..settles.end.min(energy.len())) {
-            Some(later) if goes_on && !later.is_empty() => mean(later.iter().copied()),
-            _ => 0.0,
+        let settled = if goes_on {
+            // A shorter sound is taken for what its last quarter is.
+            let from = settles.start.min(energy.len() * 3 / 4);
+            let later = &energy[from..energy.len().min(settles.end)];
+            mean(later.iter().copied())
+        } else {
+            0.0
         };
         // Counted from the first frame of the sound, so it can be before it.
         let at = |piece: isize| {
             let inside = piece - first as isize;
             let known = usize::try_from(inside).ok().and_then(|i| energy.get(i));
-            floor + known.copied().unwrap_or(if piece < 0 { settled } else { 0.0 })
+            floor
+                + known
+                    .copied()
+                    .unwrap_or(if piece < 0 { settled } else { 0.0 })
         };
         let after = |piece: isize| mean((0..AFTER as isize).map(|i| at(piece + i)));
         let before = |piece: isize| mean((1..=BEFORE as isize).map(|i| at(piece - i)));
@@ -192,7 +198,7 @@ pub(crate) fn begins_near(
         let rise = |piece: isize| db(after(piece) / before(piece));
         let rises: Vec<f64> = near.clone().map(|piece| rise(piece as isize)).collect();
         let most = rises.iter().copied().fold(0.0, f64::max);
-        if most < LEAST_RISE || best.is_some_and(|(other, _)| other >= most) {
+        if most < LEAST_RISE {
             continue;
         }
         // The top of the first rise that's nearly the steepest: each wave of a low note is one.
@@ -212,7 +218,14 @@ pub(crate) fn begins_near(
             frame: frame_of(piece as usize, rate),
             stands_out: db(high / recent.fold(0.0, f64::max)),
         };
-        best = Some((most, begin));
+        // The one that rises more, or the earlier one if it's nearly as much: a kick before its hat.
+        let better = best.as_ref().is_none_or(|(other, was)| {
+            let earlier = begin.frame < was.frame;
+            most * if earlier { 1.0 } else { NEARLY } > other * if earlier { NEARLY } else { 1.0 }
+        });
+        if better {
+            best = Some((most, begin));
+        }
     }
     best.map(|(_, begin)| begin)
 }
@@ -326,8 +339,9 @@ impl Windows {
             energy.push(bands.iter().map(band).collect());
         }
         let mut earlier = vec![0.0; bands.len()];
-        if energy.len() > 12 && already_sounding(rate, sound) {
-            let settled = &energy[12..energy.len().min(20)];
+        if !energy.is_empty() && already_sounding(rate, sound) {
+            // From 65 ms on, or the last one of a shorter sound.
+            let settled = &energy[12.min(energy.len() - 1)..energy.len().min(20)];
             for (band, earlier) in earlier.iter_mut().enumerate() {
                 *earlier = mean(settled.iter().map(|window| window[band]));
             }
