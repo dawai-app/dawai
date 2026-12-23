@@ -171,7 +171,7 @@ impl History {
         };
         let mut undoes = Vec::new();
         for number in targets.iter().rev() {
-            let logged = self.logged(*number).ok_or_else(|| self.missing(*number))?;
+            let logged = self.logged(*number).ok_or_else(|| missing(*number))?;
             if self.undone_by.contains_key(number) {
                 continue;
             }
@@ -195,20 +195,13 @@ impl History {
         undoing.nothing_left_behind(draft)?;
         Ok(undoes)
     }
+}
 
-    fn missing(&self, number: u64) -> Refusal {
-        let oldest = self.changes.first().map(|l| l.change.number);
-        match oldest {
-            Some(oldest) if number > 0 && number < oldest => Refusal::new(
-                format!("change {number} is too old to undo"),
-                format!("The oldest that can be undone is {oldest}"),
-            ),
-            _ => Refusal::new(
-                format!("there's no change {number}"),
-                "Look at the history for the changes there are",
-            ),
-        }
-    }
+fn missing(number: u64) -> Refusal {
+    Refusal::new(
+        format!("{number} isn't a change to the song"),
+        "Look at the history for the changes there are",
+    )
 }
 
 impl Trace {

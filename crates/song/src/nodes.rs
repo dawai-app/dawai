@@ -16,6 +16,9 @@ pub struct NodeInfo {
     pub id: &'static str,
     /// Whether other nodes can be in it.
     pub holds_nodes: bool,
+    /// Whether all it does is send sound on, so without a cable out it's no use. Removing its last
+    /// cable out removes it too.
+    pub only_sends_on: bool,
     /// What a cable can go into, besides its settings.
     pub inputs: Vec<&'static str>,
     pub settings: Vec<Setting>,

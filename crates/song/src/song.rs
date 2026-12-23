@@ -110,7 +110,7 @@ pub struct Song {
     /// Ids before this are from before the history, so nobody can make them any more.
     first_new: u64,
     next_id: u64,
-    next_change: u64,
+    next_number: u64,
     /// The group each person's next change with a name goes in: the last change in it so far.
     groups: HashMap<(Who, Arc<str>), Group>,
 }
@@ -125,7 +125,7 @@ impl Song {
             history: History::default(),
             first_new: next,
             next_id: next,
-            next_change: 1,
+            next_number: 1,
             groups: HashMap::new(),
         }
     }
@@ -159,6 +159,13 @@ impl Song {
         self.edit_in(Some(group.into()), steps, by)
     }
 
+    /// The next number from the one count that changes, cues and landings share. Never given out
+    /// again.
+    pub fn new_number(&mut self) -> u64 {
+        self.next_number += 1;
+        self.next_number - 1
+    }
+
     fn edit_in(
         &mut self,
         group: Option<Arc<str>>,
@@ -171,12 +178,16 @@ impl Song {
                 self.check_new(*id)?;
             }
         }
+        let asked = steps.iter().rev().find_map(|step| match step {
+            Step::Remove(id) => Some(*id),
+            _ => None,
+        });
         let facts = self.records.edit(steps)?;
         if facts.is_empty() {
             return Ok(None);
         }
-        let did = what_it_did(&self.records, &facts);
-        let number = self.next_change;
+        let did = what_it_did(&self.records, &facts, asked);
+        let number = self.new_number();
         let group = group.map(|name| {
             let key = (by.who.clone(), name.clone());
             let last = self.groups.entry(key).or_insert(Group {
@@ -187,7 +198,7 @@ impl Song {
             last.place += 1;
             last.clone()
         });
-        self.log(by, group, did, vec![], facts);
+        self.log(number, by, group, did, vec![], facts);
         Ok(Some(number))
     }
 
@@ -225,7 +236,9 @@ impl Song {
             Ok(())
         })?;
         let did = self.what_undoing_did(&undoes);
-        Ok(self.log(by, None, did, undoes, facts))
+        let number = self.new_number();
+        self.log(number, by, None, did, undoes, facts);
+        Ok(number)
     }
 
     /// The first change of the group that this person's next change with this name goes in.
@@ -269,14 +282,13 @@ impl Song {
 
     fn log(
         &mut self,
+        number: u64,
         by: By,
         group: Option<Group>,
         did: String,
         undoes: Vec<u64>,
         facts: Vec<Fact>,
-    ) -> u64 {
-        let number = self.next_change;
-        self.next_change += 1;
+    ) {
         self.history.add(Change {
             number,
             by,
@@ -285,7 +297,6 @@ impl Song {
             undoes,
             facts,
         });
-        number
     }
 
     fn check_by(&self, by: &By) -> Result<(), Refusal> {

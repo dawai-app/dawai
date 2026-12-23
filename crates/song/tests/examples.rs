@@ -91,7 +91,7 @@ fn a_refusal_says_where_what_and_how_to_fix_it() {
         ),
         (
             set("n6", "is", "nonsense"),
-            "n6.is: there's no node called \"nonsense\". It can be one of: plain, wobbler, crate, tape.",
+            "n6.is: there's no node called \"nonsense\". It can be one of: plain, wobbler, sender, crate, tape.",
         ),
         (
             set("n6", "is", "plain"),
@@ -432,4 +432,115 @@ fn ids_read_back_and_only_one_way() {
     ] {
         assert!(wrong.parse::<Id>().is_err(), "{wrong}");
     }
+}
+
+/// Adds a pads track (t7) that goes to `main` (w8), and a send from it to another track, Hall (t9),
+/// through a sender (n10) by two cables (w11 and w12), with a curve for its level (v13).
+fn with_a_send(song: &mut Song) {
+    let kinds = [
+        Kind::Track,
+        Kind::Cable,
+        Kind::Track,
+        Kind::Node,
+        Kind::Cable,
+        Kind::Cable,
+        Kind::Curve,
+    ];
+    let ids = kinds.map(|kind| song.new_id(kind));
+    let fields = [
+        "name=Pads colour=1 order=2.0",
+        "from=t7 tap=after to=main",
+        "name=Hall colour=2 order=3.0",
+        "in=t7 is=sender name=Hall on=yes",
+        "from=t7 tap=after to=n10 into=sound",
+        "from=n10 to=t9",
+        "node=n10 setting=level",
+    ];
+    let steps = ids
+        .into_iter()
+        .zip(fields)
+        .map(|(id, fields)| make(id, fields));
+    song.edit(steps.collect(), by("anna")).unwrap();
+}
+
+#[test]
+fn a_send_with_nowhere_to_go_goes_too() {
+    for removed in ["t9", "w12"] {
+        let mut song = song();
+        with_a_send(&mut song);
+        let before = song.records().clone();
+        let steps = vec![Step::Remove(removed.parse().unwrap())];
+        let change = song.edit(steps, by("anna")).unwrap().unwrap();
+        for gone in ["w12", "n10", "w11", "v13"] {
+            assert!(
+                song.records().get(gone.parse().unwrap()).is_none(),
+                "{gone}"
+            );
+        }
+        // The pads still go to `main`.
+        let facts = &song.change(change).unwrap().facts;
+        assert_eq!(song.records().left_going_nowhere(facts), []);
+        song.undo(change, by("anna")).unwrap();
+        assert!(before == *song.records());
+    }
+}
+
+#[test]
+fn only_removing_clears_up_a_send() {
+    let mut song = song();
+    with_a_send(&mut song);
+    let send = "n10".parse().unwrap();
+    // Pointed somewhere else, or swapped for another cable in the same edit, it has a way out.
+    song.edit(vec![set("w12", "to", "t3")], by("anna")).unwrap();
+    let cable = song.new_id(Kind::Cable);
+    let steps = vec![
+        Step::Remove("w12".parse().unwrap()),
+        make(cable, "from=n10 to=t9"),
+    ];
+    song.edit(steps, by("anna")).unwrap();
+    assert!(song.records().get(send).is_some());
+    // A new one has no way out yet.
+    let new = song.new_id(Kind::Node);
+    song.edit(
+        vec![make(new, "in=t3 is=sender name=New on=yes")],
+        by("anna"),
+    )
+    .unwrap();
+    // Undoing "made the cable" isn't removing: it brings back exactly what was there.
+    let cable = song.new_id(Kind::Cable);
+    let before = song.records().clone();
+    let steps = vec![make(cable, &format!("from={new} to=t9"))];
+    let made = song.edit(steps, by("anna")).unwrap().unwrap();
+    song.undo(made, by("anna")).unwrap();
+    assert!(before == *song.records());
+}
+
+#[test]
+fn a_removal_says_which_tracks_now_go_nowhere() {
+    let mut song = song();
+    with_a_send(&mut song);
+    let pads = "t7".parse().unwrap();
+    song.edit(vec![Step::Remove("w8".parse().unwrap())], by("anna"))
+        .unwrap();
+    assert!(!song.records().goes_nowhere(pads)); // it still goes to Hall
+    let steps = vec![Step::Remove("t9".parse().unwrap())];
+    let change = song.edit(steps, by("anna")).unwrap().unwrap();
+    let change = song.change(change).unwrap();
+    assert_eq!(song.records().left_going_nowhere(&change.facts), [pads]);
+    assert_eq!(
+        change.did,
+        "removed Hall, with 1 node, 2 cables, 1 curve; Pads now goes nowhere"
+    );
+}
+
+#[test]
+fn changes_share_their_numbers_with_cues() {
+    let mut song = song();
+    assert_eq!(song.new_number(), 2);
+    assert_eq!(turn(&mut song, "set.speed", 900.0, "anna"), 3);
+    let refusal = song.undo(2, by("anna")).unwrap_err();
+    assert_eq!(refusal.wrong, "2 isn't a change to the song");
+    assert_eq!(song.undo(3, by("anna")), Ok(4));
+    let numbers: Vec<_> = song.since(1).map(|c| c.number).collect();
+    assert_eq!(numbers, [3, 4]);
 }

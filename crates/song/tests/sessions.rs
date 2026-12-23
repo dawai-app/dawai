@@ -59,6 +59,7 @@ fn undo_returns_exactly_what_was_there() {
         assert_eq!(ways, 17, "every way to be wrong was tried");
         for what in [
             "undone",
+            "cleared up a send",
             "undone a group",
             "undone the rest of a group",
             "undone one of a group",
@@ -112,9 +113,16 @@ impl Session {
                     let number = self.dice.whole(oldest, done) as u64;
                     count(self.undo(number, by));
                 }
-                6 | 7 if done > 0 => self.back_and_forth(done as u64),
+                6 | 7 if self.song.change(self.newest()).is_some() => {
+                    self.back_and_forth(done as u64)
+                }
                 8 => self.walk_back(),
-                9..=11 => {
+                9 if self.dice.one_in(2) => {
+                    // A cue or a landing takes a number too.
+                    self.states.push(self.song.records().clone());
+                    assert_eq!(self.song.new_number(), self.newest());
+                }
+                10 | 11 => {
                     let wrong = refused(&mut self.song, &mut self.dice);
                     let refusal = self.edit(wrong.steps.clone(), by).unwrap_err();
                     assert_eq!(refusal.id, Some(wrong.id), "{refusal}\n{wrong:?}");
@@ -126,6 +134,7 @@ impl Session {
                 }
                 _ => {
                     let steps = allowed(&mut self.song, &mut self.dice);
+                    let before = self.song.records().clone();
                     let result = self.edit(steps.clone(), by);
                     let number = result.unwrap_or_else(|refusal| panic!("{refusal}\n{steps:?}"));
                     if number.is_none() {
@@ -133,6 +142,16 @@ impl Session {
                         continue;
                     }
                     self.note_state();
+                    if let [Step::Remove(id)] = steps[..] {
+                        let mut expected = before.taken_with(id);
+                        expected.sort();
+                        let gone = before.iter().map(|(id, _)| id);
+                        let gone = gone.filter(|id| self.song.records().get(*id).is_none());
+                        assert_eq!(gone.collect::<Vec<_>>(), expected);
+                    }
+                    if self.sends_were_cleared() {
+                        count("cleared up a send".into());
+                    }
                     for fact in &self.song.change(self.newest()).unwrap().facts {
                         match fact {
                             Fact::Made(id, _) => count(format!("made a {}", id.kind())),
@@ -153,6 +172,30 @@ impl Session {
             copy.apply(change.facts.clone()).unwrap();
         }
         assert!(copy == *self.song.records());
+    }
+
+    /// Nothing that only sends sound on is left without a cable out, if the last change removed one.
+    /// Returns whether such a node went.
+    fn sends_were_cleared(&self) -> bool {
+        let records = self.song.records();
+        let is = |record: &Record| record.get("is") == Some(&"sender".into());
+        let from = |record: &Record| record.get("from").and_then(Value::id);
+        let mut cleared = false;
+        for fact in &self.song.change(self.newest()).unwrap().facts {
+            let Fact::Gone(id, record) = fact else {
+                continue;
+            };
+            cleared |= id.kind() == Kind::Node && is(record);
+            let sender = from(record).filter(|id| records.get(*id).is_some_and(is));
+            if let Some(sender) = sender {
+                let mut cables = records.of(Kind::Cable);
+                assert!(
+                    cables.any(|(_, cable)| from(cable) == Some(sender)),
+                    "{sender}"
+                );
+            }
+        }
+        cleared
     }
 
     fn somebody(&mut self, turn: i64) -> By {
@@ -179,7 +222,7 @@ impl Session {
             let last = earlier
                 .filter_map(|c| c.group.clone())
                 .filter(|g| &*g.name == name)
-                .last();
+                .next_back();
             let going_on = last.filter(|g| !self.ended.contains(&g.first));
             let (first, place) = going_on.map_or((number, 1), |g| (g.first, g.place + 1));
             let group = self.song.change(number).unwrap().group.clone().unwrap();
@@ -246,6 +289,15 @@ impl Session {
     }
 
     fn undo(&mut self, number: u64, by: By) -> String {
+        if self.song.change(number).is_none() {
+            let refusal = self.song.undo(number, by).unwrap_err();
+            assert_eq!(
+                refusal.wrong,
+                format!("{number} isn't a change to the song")
+            );
+            self.nothing_changed();
+            return "undo refused: not a change".into();
+        }
         let whole = !self.dice.one_in(4);
         let undone = self.to_undo(number, whole);
         let in_the_way = self.in_the_way(&undone);
@@ -302,7 +354,7 @@ impl Session {
         for n in (1..self.states.len()).rev() {
             // Everything newer is settled by now.
             if counts[n] {
-                for undone in &self.song.change(n as u64).unwrap().undoes {
+                for undone in self.song.change(n as u64).map_or(&[][..], |c| &c.undoes) {
                     counts[*undone as usize] = false;
                 }
             }

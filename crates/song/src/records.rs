@@ -237,8 +237,26 @@ impl Records {
         })
     }
 
-    /// What removing this would take, itself first: what's in it, what names it, and so on.
+    /// What removing this would take, itself first: what's in it, what names it, and so on, and then
+    /// any node that only sends sound on and is left with nowhere to send it.
     pub fn taken_with(&self, id: Id) -> Vec<Id> {
+        let mut all = self.hanging_from(id);
+        let (mut seen, mut next) = (all.iter().copied().collect::<HashSet<_>>(), 0);
+        while let Some(id) = all.get(next) {
+            next += 1;
+            let sender = self.get(*id).and_then(cable_from);
+            if let Some(sender) = sender.filter(|s| !seen.contains(s))
+                && self.has_nowhere_to_send(sender, &seen)
+            {
+                let more = self.hanging_from(sender).into_iter();
+                all.extend(more.filter(|id| seen.insert(*id)));
+            }
+        }
+        all
+    }
+
+    /// Itself first, then what's in it, what names it, and so on.
+    pub(crate) fn hanging_from(&self, id: Id) -> Vec<Id> {
         let (mut all, mut seen, mut next) = (vec![id], HashSet::from([id]), 0);
         while let Some(&id) = all.get(next) {
             next += 1;
@@ -251,6 +269,60 @@ impl Records {
             }
         }
         all
+    }
+
+    fn cables_from(&self, id: Id) -> impl Iterator<Item = (Id, &Record)> {
+        let cables = self.naming_of(id, Kind::Cable).map(|c| (c, &self.all[&c]));
+        cables.filter(move |(_, cable)| cable_from(cable) == Some(id))
+    }
+
+    /// Whether this only sends sound on, and has no cable out except these.
+    fn has_nowhere_to_send(&self, id: Id, except: &HashSet<Id>) -> bool {
+        let only_sends_on = lookup::node(self, id).is_some_and(|n| n.only_sends_on);
+        only_sends_on
+            && self
+                .cables_from(id)
+                .all(|(cable, _)| except.contains(&cable))
+    }
+
+    /// Whether a track's sound reaches no other track: neither its own cables nor those of the
+    /// nodes in it go to one. The final mix always goes out.
+    pub fn goes_nowhere(&self, track: Id) -> bool {
+        let (mut from, mut next) = (vec![track], 0);
+        while let Some(&id) = from.get(next) {
+            next += 1;
+            let mut to = self.cables_from(id).filter_map(|(_, c)| c.get("to")?.id());
+            if to.any(|to| to.kind() == Kind::Track && to != track) {
+                return false;
+            }
+            let inside = self.naming_of(id, Kind::Node);
+            from.extend(inside.filter(|node| self.all[node].owner() == Some(id)));
+        }
+        track != Id::MAIN && track.kind() == Kind::Track && self.get(track).is_some()
+    }
+
+    /// The tracks that go nowhere because of what these facts removed.
+    pub fn left_going_nowhere(&self, facts: &[Fact]) -> Vec<Id> {
+        let gone: HashMap<Id, &Record> = facts
+            .iter()
+            .filter_map(|fact| match fact {
+                Fact::Gone(id, record) => Some((*id, record)),
+                _ => None,
+            })
+            .collect();
+        let mut tracks = vec![];
+        for cable in gone.values() {
+            // The track it came from, even if it left from a node that's gone as well.
+            let mut from = cable_from(cable);
+            while let Some(id) = from.filter(|id| id.kind() == Kind::Node) {
+                let record = self.get(id).or(gone.get(&id).copied());
+                from = record.and_then(Record::owner);
+            }
+            tracks.extend(from.filter(|track| self.goes_nowhere(*track)));
+        }
+        tracks.sort();
+        tracks.dedup();
+        tracks
     }
 
     /// Does what a change did, all or nothing. For the sounding copy: the song itself changes
@@ -273,7 +345,8 @@ impl Records {
                 Step::Make { id, fields } => draft.make(id, fields),
                 Step::Set { id, field, to } => draft.set(id, &field, to),
                 Step::Remove(id) => draft.remove(id),
-            })
+            })?;
+            draft.remove_what_sends_nowhere()
         })
     }
 
@@ -362,6 +435,11 @@ impl Records {
     }
 }
 
+/// Where a cable starts. Nothing else has a `from` that names a record.
+fn cable_from(record: &Record) -> Option<Id> {
+    record.get("from")?.id()
+}
+
 /// A change being made: what it has done so far.
 pub(crate) struct Draft<'a> {
     pub records: &'a mut Records,
@@ -430,9 +508,26 @@ impl Draft<'_> {
     fn remove(&mut self, id: Id) -> Result<(), Refusal> {
         self.there(id)?;
         // The other way round, so that bringing it back makes each thing before what's in it.
-        for id in self.records.taken_with(id).into_iter().rev() {
+        for id in self.records.hanging_from(id).into_iter().rev() {
             let record = self.records.all[&id].clone();
             self.put(Fact::Gone(id, record))?;
+        }
+        Ok(())
+    }
+
+    /// Looks at the end of the edit, so that replacing a cable with another keeps what sent it.
+    fn remove_what_sends_nowhere(&mut self) -> Result<(), Refusal> {
+        let mut next = 0;
+        while let Some(fact) = self.facts.get(next) {
+            next += 1;
+            let Fact::Gone(_, record) = fact else {
+                continue;
+            };
+            if let Some(sender) = cable_from(record)
+                && self.records.has_nowhere_to_send(sender, &HashSet::new())
+            {
+                self.remove(sender)?;
+            }
         }
         Ok(())
     }

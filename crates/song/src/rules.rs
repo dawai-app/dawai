@@ -26,7 +26,7 @@ pub(crate) fn check(records: &Records, facts: &[Fact]) -> Result<(), Refusal> {
             Fact::Made(..) => false,
         };
         if others_depend_on_it {
-            ids.extend(records.taken_with(id));
+            ids.extend(records.hanging_from(id));
         }
     }
     // In the order of the table, so what's wrong is found before what only depends on it.

@@ -39,8 +39,9 @@ pub(crate) fn one_of<T: Display>(names: impl Iterator<Item = T>) -> String {
     }
 }
 
-/// One line saying what a change did, such as `Filter: cutoff 800 → 1200`.
-pub(crate) fn what_it_did(records: &Records, facts: &[Fact]) -> String {
+/// One line saying what a change did, such as `Filter: cutoff 800 → 1200`. `asked` is what someone
+/// asked to remove, if they did: the rest went with it.
+pub(crate) fn what_it_did(records: &Records, facts: &[Fact], asked: Option<Id>) -> String {
     let name = |id: Id| {
         let gone = facts.iter().find_map(|fact| match fact {
             Fact::Gone(gone, record) if *gone == id => record.get("name"),
@@ -75,11 +76,6 @@ pub(crate) fn what_it_did(records: &Records, facts: &[Fact]) -> String {
         };
         return format!("{name}: {} {} → {}", field.name, show(was), show(now));
     }
-    // A removal lists what's inside first, so what someone removed is the last of them.
-    let removed = facts.iter().rev().find_map(|fact| match fact {
-        Fact::Gone(id, _) => Some(*id),
-        _ => None,
-    });
     let mut parts = Vec::new();
     for (did, which) in [("made", 0), ("changed", 1), ("removed", 2)] {
         let mut ids: Vec<Id> = facts
@@ -93,15 +89,21 @@ pub(crate) fn what_it_did(records: &Records, facts: &[Fact]) -> String {
             .collect();
         ids.sort();
         ids.dedup();
-        match (&ids[..], removed) {
+        match (&ids[..], asked) {
             ([], _) => {}
             ([one], _) => parts.push(format!("{did} {}", name(*one))),
-            (all, Some(first)) if which == 2 => {
+            (all, Some(first)) if which == 2 && all.contains(&first) => {
                 let rest = count(all.iter().filter(|id| **id != first));
                 parts.push(format!("removed {}, with {rest}", name(first)));
             }
             (all, _) => parts.push(format!("{did} {}", count(all.iter()))),
         }
+    }
+    let silent = records.left_going_nowhere(facts);
+    if !silent.is_empty() {
+        let verb = if silent.len() == 1 { "goes" } else { "go" };
+        let names: Vec<_> = silent.into_iter().map(name).collect();
+        parts.push(format!("{} now {verb} nowhere", names.join(", ")));
     }
     parts.join("; ")
 }

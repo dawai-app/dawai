@@ -128,7 +128,7 @@ fn one_refused(records: &Records, new: u64, gone: &[Id], dice: &mut Dice) -> Opt
             (other != id).then_some((how, id, None, step))
         }
         13 if node(records, id).is_some_and(|n| n.holds_nodes) => {
-            let inside = records.taken_with(id).into_iter().filter(|other| {
+            let inside = records.hanging_from(id).into_iter().filter(|other| {
                 let holds = node(records, *other).is_some_and(|n| n.holds_nodes);
                 holds && !can_hold(records, *other, id)
             });

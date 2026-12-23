@@ -47,6 +47,13 @@ pub fn nodes() -> Arc<Nodes> {
             ..NodeInfo::default()
         },
         NodeInfo {
+            id: "sender",
+            only_sends_on: true,
+            inputs: vec!["sound"],
+            settings: vec![setting("level", number(-60.0, 12.0), 0.0, steps)],
+            ..NodeInfo::default()
+        },
+        NodeInfo {
             id: "crate",
             holds_nodes: true,
             inputs: vec!["notes", "out"],
@@ -71,6 +78,7 @@ pub fn nodes() -> Arc<Nodes> {
                     setting("note", Hold::Whole { low: 0, high: 127 }, 36i64, None),
                 ],
             }],
+            ..NodeInfo::default()
         },
         NodeInfo {
             id: "tape",
