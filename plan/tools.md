@@ -91,13 +91,11 @@ The first version has `at`, with `waiting` in it, `bars` and `wait`, which ends 
 
 | Accepts | |
 |---|---|
-| `for` | A list of searches, in any words |
-| `kind` | `sound`, `node`, `note tool`, `sample` or `help` |
+| `for` | A list of searches, in any words. Without it, everything is listed |
+| `kind` | `sound`, `node`, `note tool`, `sample` or `help`. The first version has `node`, `note tool` and `sample` |
 
 - The exact name of a node gives all its settings, with ranges, starting values and choices.
 - **Every tool and every kind of step has a help page with an example that works.** A check runs each example. When something isn't found, the reply lists what there is.
-
-The first version has `for`, with whole names of nodes and note tools or an empty list, which gives all the nodes that `edit` can add and every note tool. The rest comes with #43.
 
 ## `edit`
 
@@ -264,7 +262,7 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 |---|---|---|
 | Each track | loudness, peak, brightness, width, balance, notes and their range, why it's silent | notes on a kick |
 | Together | loudness, peak, clipping, brightness, width, balance, clashes between tracks and at which beats | timing |
-| One note | the same as for a track, when it's loudest, how long it rings | which recording plays, pitch, brightness as it starts, at its brightest and once it settles |
+| One note | the same as for a track, when it's loudest, how long it rings, how far it falls while it's held, pitch, brightness as it starts, at its brightest and once it settles | which recording plays |
 
 - **Edits that are still waiting to land are in it,** and the first line says which. So an agent can edit and then hear what it did.
 - The kick is any row, box or track with `kick` or `BD` in its name. With none, that line is left out.

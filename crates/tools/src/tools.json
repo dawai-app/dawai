@@ -89,20 +89,26 @@
     },
     {
       "name": "find",
-      "description": "Look up nodes, the parts that make, shape or move sound, and note tools, which change the notes of a clip. A name gives its settings, with ranges and starting values. Several at once are fine. An empty list gives all of them.",
+      "description": "Look up the parts sounds are made of (nodes), what changes the notes of a clip (note tools), and the recordings in this song (samples). Search in any words, several searches at once. A node's exact name gives its settings, with ranges and starting values. Without \"for\" it lists everything.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
-        "required": [
-          "for"
-        ],
         "properties": {
           "for": {
             "type": "array",
             "items": {
               "type": "string"
             },
-            "description": "Names, such as [\"filter\", \"saw\"]. An empty list gives all of them"
+            "description": "What to look for, such as [\"filter\", \"something for vibrato\"]. Leave it out for everything"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "node",
+              "note tool",
+              "sample"
+            ],
+            "description": "Only these: \"node\", \"note tool\" or \"sample\""
           },
           "me": {
             "type": "string",
@@ -113,7 +119,7 @@
     },
     {
       "name": "hear",
-      "description": "Hear the song as numbers: play some bars, or one note, and measure them. For each track and for all of it together you get loudness, peak, brightness, width and balance, why something is silent, and where tracks clash. It doesn't judge: whether it sounds good is for the person's ears. Edits that haven't landed yet are in it. What's playing goes on undisturbed.",
+      "description": "Hear the song as numbers: play some bars, or one note, and measure them. For each track and for all of it together you get loudness, peak, brightness, width and balance, why something is silent, and where tracks clash. One note also gives its pitch, and how its brightness and loudness move. It doesn't judge: whether it sounds good is for the person's ears. Edits that haven't landed yet are in it. What's playing goes on undisturbed.",
       "inputSchema": {
         "type": "object",
         "additionalProperties": false,
