@@ -1,0 +1,80 @@
+//! Hearing only some of the tracks, while the others play on unheard.
+use crate::ids::cable_id;
+use crate::nodes::SOUND;
+use engine::CableId;
+use song::{Id, Kind, Record, Records, Value};
+use std::collections::HashSet;
+
+/// The cables to shut so that only what these tracks sound like is heard: for a solo, and for listening to some of the song.
+///
+/// Sound from one track to another goes on if it comes from one of these, directly or through others, or leads into one. So
+/// a bass keeps its reverb, and a group keeps what's in it. With no tracks nothing is shut.
+///
+/// What triggers or moves something on another track goes on as before, so the bass still ducks under a kick that isn't
+/// heard. If a whole group triggers it, what goes into that group goes on too, and only its way out is shut. The one
+/// exception is a trigger that's taken from what these tracks go through, such as their reverb: only their sound is in it.
+pub fn shut_all_but(records: &Records, tracks: &[Id]) -> Vec<CableId> {
+    if tracks.is_empty() {
+        return vec![];
+    }
+    let all = records.of(Kind::Cable);
+    let (sound, moves): (Vec<_>, Vec<_>) = all
+        .filter_map(|(id, cable)| between_tracks(records, id, cable))
+        .partition(|way| way.is_sound);
+    let forth = sound.iter().map(|way| (way.from, way.to));
+    let back = sound.iter().map(|way| (way.to, way.from));
+    let moving: Vec<Id> = moves.iter().map(|way| way.from).collect();
+    let after = reached(tracks, forth);
+    let before = reached(tracks, back.clone());
+    let into_moving = reached(&moving, back);
+    let goes_on = |way: &&Way| {
+        let unheard = into_moving.contains(&way.to) && !after.contains(&way.to);
+        after.contains(&way.from) || before.contains(&way.to) || unheard
+    };
+    let shut = sound.iter().filter(|way| !goes_on(way));
+    shut.map(|way| cable_id(way.cable)).collect()
+}
+
+/// A cable from one track to another.
+struct Way {
+    cable: Id,
+    from: Id,
+    to: Id,
+    /// If not, it's a trigger or moves a setting.
+    is_sound: bool,
+}
+
+fn between_tracks(records: &Records, id: Id, cable: &Record) -> Option<Way> {
+    let end = |field| cable.get(field).and_then(Value::id);
+    let (from, to) = (end("from")?, end("to")?);
+    // One to a track is always sound. One to a node says what it goes into.
+    let into = cable.get("into").and_then(Value::text);
+    let way = Way {
+        cable: id,
+        from: track_of(records, from)?,
+        to: track_of(records, to)?,
+        is_sound: to.kind() == Kind::Track || into == Some(SOUND),
+    };
+    (way.from != way.to).then_some(way)
+}
+
+/// The track it is or belongs to, also from inside a Notes box.
+fn track_of(records: &Records, mut id: Id) -> Option<Id> {
+    while id.kind() == Kind::Node {
+        id = records.get(id)?.owner()?;
+    }
+    Some(id)
+}
+
+/// These, and all that can be got to from them.
+fn reached(from: &[Id], ways: impl Iterator<Item = (Id, Id)> + Clone) -> HashSet<Id> {
+    let mut found: HashSet<Id> = from.iter().copied().collect();
+    loop {
+        let on = |(from, to): &(Id, Id)| found.contains(from) && !found.contains(to);
+        let more: Vec<Id> = ways.clone().filter(on).map(|(_, to)| to).collect();
+        if more.is_empty() {
+            return found;
+        }
+        found.extend(more);
+    }
+}

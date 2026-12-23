@@ -4,6 +4,7 @@
 //! - [`nodes`] tells the song which nodes exist, from what they say about themselves.
 //! - [`Translator`] turns the song, or the copy that's sounding, into a plan. It's handed what each track plays, in
 //!   [`Plays`], and the recordings that are loaded, in [`Recordings`]. It never works those out itself.
+//! - [`shut_all_but`] says which cables to shut so that only some tracks are heard.
 //! - [`node_id`], [`cable_id`] and [`song_id`] turn the song's ids into the engine's and back.
 //!
 //! ```
@@ -26,6 +27,7 @@
 //! ```
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
+mod alone;
 mod clips;
 mod ids;
 mod nodes;
@@ -33,6 +35,7 @@ mod recordings;
 mod translate;
 mod values;
 
+pub use alone::shut_all_but;
 pub use clips::{Playing, Plays};
 pub use ids::{cable_id, node_id, song_id};
 pub use nodes::nodes;
