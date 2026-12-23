@@ -1,0 +1,10 @@
+const C=x=>Math.max(-1,Math.min(1,x)),sh=(s,a,b,t)=>Math.abs(b-a)<1e-9?t:s/(b-a);
+const hard=(a,b)=>{const p=C(a),q=C(b);return sh((q-p)*(q+p)/2+(b-q)*q-(a-p)*p,a,b,q)};
+const softp=u=>u*(15-u*u*(10-3*u*u))/8;
+const soft=(a,b)=>{a/=1.875;b/=1.875;const p=C(a),q=C(b),x=p*p,y=q*q;return sh((q-p)*(q+p)*(7.5-2.5*(x+y)+.5*(x*x+x*y+y*y))/8+(b-q)*q-(a-p)*p,a,b,softp(q))};
+const fold=(a,b)=>{const h=(b-a)/2;return Math.sin(a+h)*(Math.abs(h)<1e-6?1:Math.sin(h)/h)};
+const plain={soft:x=>softp(C(x/1.875)),hard:C,fold:Math.sin},avg={soft,hard,fold};
+const str=(y,k)=>{const c=2*Math.cos(2*Math.PI*k/y.length);let a=0,b=0;for(const x of y){const t=x+c*a-b;b=a;a=t}return Math.sqrt(Math.max(0,a*a+b*b-c*a*b))*2/y.length};
+const db=x=>20*Math.log10(x+1e-12);
+const go=(kind,on,r,g)=>{const y=[];let m=[0,0],last=0;for(let i=0;i<r+4;i++){const x=g(i);if(!on)y.push(plain[kind](x));else{const n=m[1]*4/3-(m[0]+x)/6;m=[m[1],x];y.push(avg[kind](last,n));last=n}}return y.slice(4)};
+plain.tanh=Math.tanh;const lc=x=>Math.abs(x)+Math.log1p(Math.exp(-2*Math.abs(x)));avg.tanh=(a,b)=>Math.abs(b-a)<1e-7?Math.tanh(b):(lc(b)-lc(a))/(b-a);for(const r of [48000])for(const kind of ["tanh","soft"])for(const p of [6,12,24])console.log(r,kind,p,[1047,2093,4186].map(hz=>{const g=i=>Math.sin(2*Math.PI*hz*i/r)*10**(p/20);return [0,1].map(on=>{const y=go(kind,on,r,g),f=str(y,hz);let w=0;for(let n=2;n<200;n++){const h=hz*n;if(h<=r/2)continue;let k=h%r;k=Math.min(k,r-k);if(k<12000&&k%hz)w=Math.max(w,str(y,k))}return db(w/f).toFixed(1)}).join(" > ")}).join(" | "),"overtones 3,5,7,9 of 200 Hz:",[3,5,7,9].map(n=>{const y=go(kind,1,r,i=>Math.sin(2*Math.PI*200*i/r)*10**(p/20));return db(str(y,200*n)/str(y,200)).toFixed(1)}).join(" "));
