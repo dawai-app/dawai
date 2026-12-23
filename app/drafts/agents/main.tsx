@@ -53,22 +53,27 @@ const dust = <Row key="d" who={moss} what="built Dust from your rain recording" 
 
 const ADDRESS = "http://127.0.0.1:7373/mcp/••••••••", ADD = `claude mcp add --scope user --transport http dawai ${ADDRESS}`;
 const SEEN = "Agents see this name, and it’s saved in your songs. In this window you’re always “You”.";
-const PRIVATE = "It has your private key in it, shown as dots. Don’t share it: whoever has it can change your songs from this Mac.";
-const Command = ({ again }: { again?: boolean }) => <CopyBox label="Command to connect Claude Code" text={again ? `claude mcp remove --scope user dawai; ${ADD}` : ADD} />;
+const PRIVATE = "Both have your private key in them, shown as dots. Don’t share them: whoever has the key can change your songs from this Mac.";
+/** The same for every app: Claude Code only gets a command because it has one. */
+const Ways = ({ again }: { again?: boolean }) => (
+  <>
+    <div className="way"><p>Claude Code: run this in Terminal</p><CopyBox label="Command for Claude Code" text={again ? `claude mcp remove --scope user dawai; ${ADD}` : ADD} copies="the real one" /></div>
+    <div className="way"><p>Any other app: {again ? "replace dawai’s address with this" : "add this as an MCP server"}</p><CopyBox label="dawai’s address" text={ADDRESS} copies="the real one" /></div>
+    <p className="dim">{PRIVATE}</p>
+  </>
+);
 
-function First() {
-  return (
-    <>
-      <Heading>Connect an agent</Heading>
-      <p>1. Keep dawai open. In Terminal, run this once:</p>
-      <Command />
-      <p className="dim">{PRIVATE}</p>
-      <p>2. Start Claude Code and ask for something, such as “make a dark 4 bar groove in dawai”.</p>
-      <p className="dim">The agent shows up here the first time it uses dawai. It will know you as Robin.</p>
-      <span className="buttons"><Button small>Change your name</Button><Button small>Other apps and the key</Button></span>
-    </>
-  );
-}
+const Steps = ({ another }: { another?: boolean }) => (
+  <>
+    <Heading>{another ? "Connect another agent" : "Connect an agent"}</Heading>
+    {another && <p>If its app is connected already, start another session there and ask for something in dawai. If not:</p>}
+    <p>1. Keep dawai open, and tell the agent’s app where it is. Once is enough.</p>
+    <Ways />
+    <p>2. Ask the agent for something, such as {another ? "“add some hats in dawai”" : "“make a dark 4 bar groove in dawai”"}.</p>
+    <p className="dim">{another ? "Each session gets its own name. To bring one back, tell it “you’re Moss in dawai”." : "It shows up here the first time it uses dawai. It will know you as Robin."}</p>
+    <span className="buttons">{!another && <Button small>Change your name</Button>}<Button small>Make a new key</Button></span>
+  </>
+);
 
 function Board() {
   return (
@@ -78,7 +83,7 @@ function Board() {
 
       <h2>Top bar: who is here</h2>
       <div className="states two">
-        <State name="No agent yet" says="A button with words, until the first agent arrives. Needs the owner’s yes."><Bar people={[{ ...you, is: "working" }]} first /></State>
+        <State name="No agent yet" says="A button with words, until the first agent arrives."><Bar people={[{ ...you, is: "working" }]} first /></State>
         <State name="Moss is working, Pico is here" says="Filled: a call is running now. Hollow: one in the last ten minutes, or something waiting or running."><Bar people={[{ ...you, is: "working" }, { ...moss, is: "working" }, { ...pico, is: "here" }]} /></State>
         <State name="Pico is quiet" says="Neither of those. After an hour the name leaves the bar. Its lines stay in the log."><Bar people={[{ ...you, is: "working" }, { ...moss, is: "here" }, { ...pico, is: "quiet" }]} /></State>
         <State name="Every agent has left" says="The + stays."><Bar people={[{ ...you, is: "working" }]} /></State>
@@ -103,12 +108,11 @@ function Board() {
       <h2>Connecting an agent</h2>
       <div className="states">
         <State name="Before the first agent: the panel" says="Its button opens the same steps as the one in the top bar."><Panel><div className="steps"><p>No agent has used dawai yet.</p><span className="buttons"><Button>Connect an agent</Button></span></div><section><Heading>About to land</Heading><List label="About to land" empty="Nothing is waiting to land." /></section><section><Heading>Players</Heading><List label="Players" empty="No players running." /></section><Log alone empty="Changes to the song show up here, and any of them can be undone." /></Panel></State>
-        <State name="The steps" says="From either button."><Pop><First /></Pop></State>
-        <State name="Another one, from the +" says="Claude Code is set up once for every session, so the command is only for a first time."><Pop><Heading>Connect another agent</Heading><p>Start another Claude Code session and ask for something, such as “add some hats in dawai”.</p><p className="dim">Each session gets its own name. To bring one back, tell it “you’re Moss in dawai”.</p><span className="buttons"><Button small>Set up Claude Code</Button><Button small>Other apps and the key</Button></span></Pop></State>
-        <State name="Copied, nobody after a minute" says="Stays until an agent arrives."><Pop><Heading>No agent yet</Heading><p>Agents show up once they use dawai. If Claude Code was already open, start it again. Then ask it to “look at my dawai song”.</p><Command /><span className="buttons"><Button small>Other apps and the key</Button></span></Pop></State>
-        <State name="Other apps and the key"><Pop><Heading>Any agent on this Mac that takes an MCP address</Heading><CopyBox label="Address for agents" text={ADDRESS} /><p className="dim">{PRIVATE}</p><p className="dim">Connectors added in the Claude desktop app can’t reach dawai.</p><span className="buttons"><Button small>Make a new key</Button><Button small kind="quiet">Back</Button></span></Pop></State>
+        <State name="The steps" says="From either button. The command and the address are both there at once."><Pop><Steps /></Pop></State>
+        <State name="Another one, from the +" says="The same steps, whichever app it is."><Pop><Steps another /></Pop></State>
+        <State name="Copied, nobody after a minute" says="Above the steps, which stay. Goes when an agent arrives."><Pop><Heading>No agent yet</Heading><p>Agents show up once they use dawai. If the agent’s app was already open, start it again. Then ask it to “look at my dawai song”.</p><p className="dim">An app that connects from the internet can’t reach dawai, only one running on this Mac. That includes connectors added in the Claude desktop app.</p><Ways /></Pop></State>
         <State name="Before making a new key" says="Asks first. The bright button is the safe one."><Pop><Heading>Make a new key?</Heading><p>Every agent loses touch with dawai until you connect it again. What they have waiting or running carries on.</p><p className="dim">Do this if someone else may have your key.</p><span className="buttons"><Button kind="main">Keep this key</Button><Button>Make a new key</Button></span></Pop></State>
-        <State name="After making one" says="The command takes the old address away first: Claude Code refuses to add dawai twice."><Pop><Heading>You have a new key</Heading><p>The old one no longer works. To connect Claude Code again, run this, then start it again:</p><Command again /><p className="dim">Tell each agent its old name, such as “you’re Moss in dawai”. Other apps need the new address.</p><span className="buttons"><Button small>Other apps and the key</Button></span></Pop></State>
+        <State name="After making one" says="Claude Code’s command takes the old address away first, because it refuses to add dawai twice."><Pop><Heading>You have a new key</Heading><p>The old one no longer works. Connect each app again, then start it again:</p><Ways again /><p className="dim">Tell each agent its old name, such as “you’re Moss in dawai”.</p></Pop></State>
         <State name="While the sound is stopped or lost" says="The button stays, and says why it can’t help yet."><Pop><Heading>Connect an agent</Heading><p>This needs the part of dawai that plays, and it isn’t answering. The steps will be here once it’s back.</p></Pop></State>
         <State name="A new key couldn’t be made"><Pop><Heading>The key hasn’t changed</Heading><p>dawai couldn’t save a new one. The old one still works, and nothing has changed for your agents.</p><span className="buttons"><Button small>Try again</Button><Button small kind="quiet">Close</Button></span></Pop></State>
       </div>
@@ -132,7 +136,7 @@ function Board() {
       </div>
 
       <h2>Undo from the keyboard: a short message at the bottom of the window</h2>
-      <div className="notices">
+      <div className="messages">
         <Notice actions={[{ name: "Redo", onPress: nothing }]}>Undone: changed Bass Cutoff from 900 Hz to 400 Hz</Notice>
         <Notice actions={[{ name: "Undo", onPress: nothing }]}>Redone: changed Bass Cutoff from 900 Hz to 400 Hz</Notice>
         <Notice actions={[{ name: "Show it", label: "Show Pico’s change to Bass Cutoff", onPress: nothing }]}>Not undone: Pico changed Bass Cutoff after you. Press ⌘Z again for your change before it.</Notice>
