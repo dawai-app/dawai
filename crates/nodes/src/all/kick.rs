@@ -6,7 +6,7 @@ node! {
     takes: [notes],
     gives: Sound,
     settings: {
-        tune:  Hz(20.0..2000.0) fast   = 50.0,  "The pitch it falls to.";
+        tune:  Hz(20.0..2000.0)        = 50.0,  "The pitch it falls to.";
         punch: Semitones(0.0..60.0)    = 30.0,  "How far above that it starts. Further falls harder.";
         tail:  Ms(10.0..4000.0)        = 500.0, "How long it rings, its release. 2 to 3 s is a long, subby kick. Then give it a Notes box of its own with play at Mono, so hits don't pile up.";
         level: Level(-60.0..6.0) fast  = -6.0,  "How loud it is.";
@@ -151,29 +151,6 @@ fn punch_starts_it_higher_and_it_falls_quickly() {
         let late = Try::node("kick").rate(rate).set("punch", 30.0).play(0.4);
         let hz = late.hz(0.09, 0.4);
         assert!((50.0..53.0).contains(&hz), "{hz} Hz");
-    }
-}
-
-/// The whole hit is worked out here, with `tune` where it should be at each sample. Taken once for each block, it would be
-/// about 16 samples late, and up to 0.3 off.
-#[test]
-fn a_sound_moves_tune_at_every_sample() {
-    let tau = f64::from(TAU);
-    for rate in [48_000.0, 96_000.0] {
-        let sway = move |t: f64| (t * 90.0 * tau).sin();
-        let kick = Try::node("kick").rate(rate).set("tail", 1000.0);
-        let kick = kick.set("level", 0.0).set("tune", 200.0);
-        let heard = kick.moves("tune", 12.0, move |t| sway(t) as f32).play(0.5);
-        let mut turn = 0.0;
-        for (i, x) in heard.sound.iter().enumerate() {
-            let t = i as f64 / rate;
-            let ring = (1.0 - t).powi(2);
-            let wanted = (turn * tau).sin() * ring;
-            let off = (f64::from(*x) - wanted).abs();
-            assert!(off < 0.01, "at {t} s, {rate} a second: {x}, not {wanted}");
-            let above = 30.0 * (-t * 1000.0 / f64::from(FALL_MS)).exp();
-            turn += 200.0 * (sway(t) + above / 12.0).exp2() / rate;
-        }
     }
 }
 

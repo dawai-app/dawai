@@ -6,8 +6,8 @@ node! {
     takes: [sound],
     gives: Sound,
     settings: {
-        level: Level(-60.0..6.0) fast      = 0.0, "How loud it is.";
-        pan:   Percent(-100.0..100.0) fast = 0.0, "Left or right. It only turns the other side down.";
+        level: Level(-60.0..6.0)      = 0.0, "How loud it is.";
+        pan:   Percent(-100.0..100.0) = 0.0, "Left or right. It only turns the other side down.";
     }
 }
 
@@ -88,54 +88,6 @@ fn pan_only_turns_the_other_side_down() {
             }
         }
     }
-}
-
-/// Both are worked out here from what each should be at that sample, over a thousand times a second and past both ends.
-#[test]
-fn a_sound_moves_both_at_every_sample() {
-    let turn = |t: f64, hz: f64| (t * hz * f64::from(TAU)).sin();
-    let track = Try::node("level").stereo(move |t| [turn(t, 210.0) as f32, turn(t, 330.0) as f32]);
-    let track = |id: &str, from: f32, by: f32| {
-        let moved = track.set(id, from);
-        moved
-            .moves(id, by, move |t| turn(t, 1_100.0) as f32)
-            .play(1.0)
-    };
-    // The kit's powers of 2 are up to 1.5e-5 off at 6 dB, where `level` stops. Read once in a block, it would be off by far more.
-    // What came in, what came out, and how far it's moved by then, for every sample.
-    let compare = |heard: &Heard, right: &dyn Fn(f64) -> [f64; 2], what: &str| {
-        for (i, out) in heard.sound.iter().zip(&heard.right).enumerate() {
-            let t = i as f64 / 48_000.0;
-            let [left, other] = right(turn(t, 1_100.0));
-            let wanted = [turn(t, 210.0) * left, turn(t, 330.0) * other];
-            for (out, wanted) in [*out.0, *out.1].map(f64::from).into_iter().zip(wanted) {
-                assert!(
-                    (out - wanted).abs() < 3e-5,
-                    "{what}, sample {i}: {out}, not {wanted}"
-                );
-            }
-        }
-    };
-    for (from, by) in [(-6.0, 15.0), (-50.0, 21.0)] {
-        let right = |moved: f64| {
-            let db = (f64::from(from) + f64::from(by) * moved).min(6.0);
-            [if db <= -60.0 {
-                0.0
-            } else {
-                10f64.powf(db / 20.0)
-            }; 2]
-        };
-        compare(
-            &track("level", from, by),
-            &right,
-            &format!("level at {from} dB"),
-        );
-    }
-    let right = |moved: f64| {
-        let pan = (20.0 + 130.0 * moved).clamp(-100.0, 100.0);
-        [pan, -pan].map(|away| (away.max(0.0) / 100.0 * f64::from(PI / 2.0)).cos())
-    };
-    compare(&track("pan", 20.0, 130.0), &right, "pan");
 }
 
 #[test]
