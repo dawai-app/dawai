@@ -754,6 +754,10 @@ test("in a narrow window, cables to boxes out of sight are cut off with their ro
   const sound = page.locator(".sound"), side = page.locator(".side"), box = page.getByRole("group", { name: "Chord: sound" }).getByRole("button", { name: /^Duck/ });
   const edge = await sound.evaluate((e) => e.getBoundingClientRect().right), ends = () => page.locator(".sound .cable").evaluateAll((all) => Math.max(...all.map((e) => e.getBoundingClientRect().right)));
   assert.ok((await box.boundingBox())!.x > edge && (await ends()) > edge, "one goes on past the edge");
+  // A long row's thick cable goes from its name on to its level, which is as wide as the others.
+  const joined = () => page.locator(".sound-row").evaluateAll((all) => all.map((e) => { const at = (what: string) => e.querySelector(what)!.getBoundingClientRect(); return { long: e.scrollWidth > e.closest(".sound")!.clientWidth, name: at(".wire").left < at(".source").right, level: at(".wire").right > at(".out").left && at(".wire").right < at(".out").right, after: at(".row-nodes").right <= at(".out").left, wide: at(".out").width }; }));
+  const rows = await joined();
+  assert.ok(rows.some((r) => r.long) && rows.some((r) => !r.long) && rows.every((r) => r.name && r.level && r.after && r.wide === 128), JSON.stringify(rows));
   // Scrolled halfway and all the way, with the tracks' names out of sight, they're as high as before. One to a box past the left edge isn't there.
   const heights = () => page.locator(".sound .cable.control").evaluateAll((all) => all.map((e) => { const p = e as SVGPathElement; return Math.round(p.getPointAtLength(p.getTotalLength() - 25).y); })), high = await heights(), left = await sound.evaluate((e) => e.getBoundingClientRect().left);
   for (const part of [0.5, 1]) {
@@ -763,6 +767,13 @@ test("in a narrow window, cables to boxes out of sight are cut off with their ro
     assert.equal(await page.locator(".sound .cable.control").count(), seen);
     assert.ok(high.length > seen - 1 && (await heights()).every((y) => high.includes(y)), `${await heights()} and not ${high}`);
   }
+  // In a row that's longer still, Kick's level goes out of sight on the left, and so does the cable that goes down beside it.
+  const listens = page.locator(".sound .cable.trigger"), longer = await page.addStyleTag({ content: '[aria-label="Bass: sound"] { padding-right: 1500px; }' });
+  assert.equal(await listens.count(), 1);
+  await sound.evaluate((e) => { e.scrollLeft = e.scrollWidth; });
+  await settled(page);
+  assert.equal(await listens.count(), 0);
+  await longer.evaluate((e) => (e as Element).remove());
   await sound.evaluate((e) => { e.scrollLeft = 0; });
   await settled(page);
   const looks = async () => (await side.screenshot()).toString("base64"), now = await looks();

@@ -108,7 +108,7 @@ export class Shown {
       clips: kept(was?.clips, slots),
       placed: kept(was?.placed, clips.filter((c) => c.at !== undefined).sort((a, b) => a.at! - b.at!).map((c) => this.#place(c))),
       level: level?.value ?? 0, levelText: level?.text ?? "", muted: mute?.set?.mute === true,
-      trigger: sound.trigger, mixes: sound.mixes, ...(sound.listens !== undefined && { listens: sound.listens }), nodes: sound.nodes, controls: sound.controls, fills: was?.fills ?? [],
+      trigger: sound.trigger, mixes: sound.mixes, ...(!sound.reached && { unreached: true }), ...(sound.listens !== undefined && { listens: sound.listens }), nodes: sound.nodes, controls: sound.controls, fills: was?.fills ?? [],
     };
   }
 
@@ -174,10 +174,12 @@ export class Shown {
     const nodes = kept(was?.nodes, heard.map((n, i) => {
       const by = source(n, i), why = loose.get(n.id);
       return this.#node(n, was?.nodes, { name: called(n), ...(info(n)?.holds && { holds: true }), ...(boxOf.has(n.id) && { inside: boxOf.get(n.id)! }), ...(i > 0 && by === undefined && { apart: true }), ...(by !== undefined && by !== i - 1 && { after: by }),
-        ...(why && { loose: why, state: n.on ? "Not connected" : "Off, not connected" }) });
+        ...(why && { loose: why, state: n.on ? "Not connected" : "Off, not connected" }), ...(!why && looseAt(n) && { inLoose: true }) });
     }));
     const parts = new Set(own.filter((n) => n.own).map((n) => n.id as Ref));
     const mixes = heard.findLastIndex((n) => !looseAt(n) && from.get(boxOf.get(n.id) ?? n.id)?.some((w) => parts.has(w.to as Ref)));
+    // Sound from another track goes straight on to the mixer, unless something here takes it first.
+    const comes = own.find((n) => n.own && n.is === "in"), reached = mixes >= 0 || (held.naming(t.id, "cable").some((w) => w.to === t.id && w.into === "sound") && !!comes && held.naming(comes.id, "cable").some((w) => w.from === comes.id && parts.has(w.to as Ref)));
     const controls: Control[] = inOrder.flatMap((n) => {
       if (info(n)?.gives !== "control" || n.is === "macro") return [];
       // Under the first of what it moves.
@@ -190,7 +192,7 @@ export class Shown {
     const listener = [...own.filter((n) => n.own), ...inOrder].flatMap((n) => into.get(n.id) ?? held.naming(n.id, "cable").filter((w) => w.to === n.id)).find((w) => w.into === "trigger" && held.is(w.from, "track"));
     const listens = heard.findIndex((n) => n.id === listener?.to);
     // One that this window doesn't know may play notes, for all it can tell.
-    return { nodes, mixes, controls: same(was?.controls, controls), plays: top.some((n) => { const i = info(n); return !i || i.notes || i.holds; }), trigger: listener?.from, listens: listens < 0 ? undefined : listens };
+    return { nodes, mixes, reached, controls: same(was?.controls, controls), plays: top.some((n) => { const i = info(n); return !i || i.notes || i.holds; }), trigger: listener?.from, listens: listens < 0 ? undefined : listens };
   }
 
   /** Those that can't be heard as they're joined up, of the ones in one place, and why. What an effect listens to is no sound of

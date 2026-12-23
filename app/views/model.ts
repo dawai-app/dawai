@@ -12,8 +12,9 @@ export interface Setting { name: string; value: number; live?: number; text: str
 /** `holds`: it's a Notes box, and what's inside comes right after it. `inside`: the Notes box it's in, by its id.
  *  `apart`: no sound comes to it from the one before, such as a second saw beside the first. `after`: what goes into it isn't
  *  the one right before it but this one of the `nodes`. `off`: switched off by hand. `loose`: it isn't joined up, so it can't be heard:
- *  its sound goes nowhere, or nothing goes into it. Those come after all that are. */
-export interface Node { id: string; name: string; settings: Setting[]; state?: string; progress?: number; holds?: boolean; inside?: string; apart?: boolean; after?: number; off?: boolean; loose?: "out" | "in" }
+ *  its sound goes nowhere, or nothing goes into it. Those come after all that are.
+ *  `inLoose`: it's in a Notes box that isn't. */
+export interface Node { id: string; name: string; settings: Setting[]; state?: string; progress?: number; holds?: boolean; inside?: string; apart?: boolean; after?: number; off?: boolean; loose?: "out" | "in"; inLoose?: boolean }
 export interface Control extends Node { moves: { node: number; setting: number } } // an LFO or envelope in the patch
 
 /** Which note plays it. A clip's notes keep their own, on drums too. */
@@ -39,6 +40,7 @@ export interface Track {
   listens?: number; // which of its nodes that is. Without it, the last
   nodes: Node[]; // sound goes through them in this order
   mixes?: number; // which of its nodes goes to the mixer, last of all that do, or -1. Without it, the last
+  unreached?: boolean; // no sound gets to its level: nothing here goes there, and no other track's does
   controls: Control[];
   automation?: { name: string; points: [beat: number, value: number][] };
   fills: { from: number; beats: number; rate: 0 | 1 | 2 | 3 }[];
@@ -132,15 +134,15 @@ export interface Fault { title: string; text: string }
 /** Whether the song is kept when dawai stops. `failing`: not right now, and why. */
 export type Saved = "yes" | "never" | { failing: string };
 
-/** A track's sound on one line, as Sound shows it: every box in order. With several Notes boxes, only they and the track's
- *  effects are there, and what's in each one is its `inside`. `at`: its place in `nodes`. */
+/** A track's sound on one line, as Sound shows it: every box that's joined up, in order. With several Notes boxes, only they and
+ *  the track's effects are there, and what's in each one is its `inside`. `at`: its place in `nodes`. */
 export function onLine({ nodes }: Pick<Track, "nodes">): { node: Node; at: number; inside: Node[] }[] {
-  const all = nodes.map((node, at) => ({ node, at, inside: [] as Node[] }));
-  if (nodes.filter((n) => n.holds && !n.inside).length < 2) return all;
-  return all.filter(({ node }) => !node.inside).map((x) => (x.node.holds ? { ...x, inside: nodes.filter((n) => n.inside === x.node.id) } : x));
+  const all = nodes.map((node, at) => ({ node, at, inside: [] as Node[] })).filter(({ node }) => !node.loose && !node.inLoose);
+  if (all.filter(({ node }) => node.holds && !node.inside).length < 2) return all;
+  return all.filter(({ node }) => !node.inside).map((x) => (x.node.holds ? { ...x, inside: all.flatMap(({ node }) => (node.inside === x.node.id ? [node] : [])) } : x));
 }
-/** Where on that line the box is that has this one of its `nodes`: itself, or the Notes box it's in. */
-export const lineOf = (t: Pick<Track, "nodes">, at: number) => (onLine(t).some((x) => x.at === at) ? at : t.nodes.findIndex((n) => n.id === t.nodes[at]?.inside));
+/** Where on that line the box is that has this one of its `nodes`: itself, or the Notes box it's in. -1 when it isn't joined up. */
+export const lineOf = (t: Pick<Track, "nodes">, at: number) => onLine(t).find((x) => x.at === at || (t.nodes[at] && x.inside.includes(t.nodes[at])))?.at ?? -1;
 
 /** What's wrong with a box that isn't joined up. */
 export const whyLoose = ({ loose }: Node) => loose && (loose === "out" ? "Its sound doesn’t reach the mixer." : "No sound goes into it.");
