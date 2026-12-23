@@ -106,9 +106,13 @@ test("an open track shows only what's in the lane above: what plays from Clips, 
   assert.deepEqual(faults, []);
 });
 
-test("below Clips, a drum track's Grid says what its boxes are", async () => {
+test("below Clips, a drum track's Grid says what its boxes are, and nothing is drawn under its last row", async () => {
   const { page, faults } = await gallery.open("view=Clips&state=long&selected=t4&tab=notes"), grid = (name: string) => page.locator(".editor").getByRole("button", { name: `Grid: ${name}`, exact: true });
   await grid("1/16").waitFor();
+  // Under its last drum there's nothing, though the space goes on.
+  await settled(page);
+  const [rows, under] = await page.locator(".notes .area canvas").evaluate((e: HTMLCanvasElement) => [[0, 192], [193, e.height - 193]].map(([y, h]) => e.getContext("2d")!.getImageData(0, y!, e.width, h!).data.some((v) => v)));
+  assert.deepEqual([rows, under], [true, false]);
   await page.getByRole("button", { name: /^Take 1, Track 6/ }).click({ modifiers: ["Alt"] });
   await grid("1 bar").waitFor();
   assert.deepEqual(faults, []);

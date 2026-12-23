@@ -51,7 +51,8 @@ export function Roll({ track, grid, kept, openTrack, inClip: { clip, id, line, a
           <div ref={area} className="area">
             <Drawing label={`${clip.name}: ${clip.notes.length} notes`} when={() => [runs, paint.editor.note, row, openTrack, top.current, step(), line.bars(), ...line.view]}
               notes={(w) => ({ runs, area: notes(w), view: line.view, edge: 0, tallest, note: paint.editor.note })}
-              draw={(c, w, h, put) => {
+              draw={(c, w, box, put) => {
+                const h = Math.min(box, all); // nothing under the last drum
                 const { view, beat } = line, bars = line.bars(), y = (i: number) => i * row - top.current;
                 c.fillStyle = colours.ink;
                 for (let i = Math.floor(top.current / row); i < count && y(i) < h; i++) {
@@ -79,8 +80,8 @@ export function Roll({ track, grid, kept, openTrack, inClip: { clip, id, line, a
                 c.globalAlpha = 1;
               }}
               moves={() => [at(), top.current, ...line.moves()]}
-              over={(c, w, h) => {
-                const now = at(), { view } = line;
+              over={(c, w, box) => {
+                const h = Math.min(box, all), now = at(), { view } = line;
                 if (now >= from && now < until) {
                   const through = (now - from + into) % every, loop = now - through;
                   const on = heard(rows.notes, every).filter((n) => through >= n.at && through < n.at + n.long).map((n) => {
