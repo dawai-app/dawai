@@ -65,7 +65,9 @@ Each record is one thing, such as a track or a note. It has an id, a kind and so
 The same rules check edits, undo, opened files and the copy that's sounding:
 
 - **A slice is a place in a sample:** `at`, in whole frames from 0 to less than the sample's length, and no two at one place. It lasts until the next one, or the end.
-- **Where a recording is chosen, a slice can be too,** by its id. It's then a shorter recording: from that slice to the next, with no loop points. Taking a cut away takes the entries that play that slice with it. A node that has the slice in a plain setting, such as grains, stays: the setting is emptied in the same change, and the node is silent until something else is chosen. A whole recording still can't be removed while anything uses it, a plain setting included.
+- **Where a recording is chosen, a slice can be too,** by its id. It's then a shorter recording: from that slice to the next, with no loop points. Taking a cut away takes the entries that play that slice with it. A node that has the slice in a plain setting, such as grains, stays: the setting is emptied in the same change, and the node is silent until something else is chosen. A whole recording still can't be removed while anything uses it or a slice of it, a plain setting included.
+- **Setting all of a sample's slices again** keeps the id of each one that's still at the same place, so what plays it stays. The others are cuts taken away.
+- **When a sample gets a different recording,** its slices and loop points keep their time, even at another sample rate. Slices past the new end are cuts taken away, and loop points that no longer fit go. Whoever asked is told which.
 - A point on a switch or a choice can only `hold`.
 - Every field is known and in range, and everything named exists. An unknown field is refused, never ignored.
 - Clips on one track's timeline don't overlap. A row has one clip for each track.
@@ -88,6 +90,11 @@ A change is a list of small facts: this field was X and is now Y, this record wa
 **Larger actions are built from these in `song`,** so the window and agents share them: put a node between two others, take one out and join the ends, swap one and keep what still fits, put a clip here and trim what's in the way, replace a stretch of notes or of a curve, copy things with everything in them, move a drum row to another note with its hits in every clip, swap a track's instrument and keep its effects.
 
 **Replacing a stretch of a curve changes nothing outside it.** A curve keeps its first and last values for ever, so a point goes in one tick before the stretch and one at its end, with the value that was there. A line that's cut follows the unit's scale. That's so even if there was no curve before.
+
+- The point before the stretch is a `hold`, so the value stays there until the first new point. At the very start there's no tick before, so no point goes in.
+- The last new point holds until the end of the stretch. A new point exactly at the end goes one tick before it, so a line can cross the whole stretch.
+- With no new points, the value from before the stretch holds through it. If there was no curve, nothing happens.
+- **With no curve before, the value outside is the stored one,** and the new curve now holds it there, so turning the knob later is hidden. In a clip, a new curve also covers the arrangement's for the whole clip: there, the value outside can change. Whoever asked is told.
 
 **A jump in a curve** is a `hold` point one tick before the new value, because two points can't share a time.
 

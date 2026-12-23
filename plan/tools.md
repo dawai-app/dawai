@@ -39,7 +39,7 @@ Exactly what each tool accepts and returns. The ideas are in [agents.md](agents.
 - Capitals don't matter. **If a name still fits two things, it's refused, and the reply lists both with their ids.** It never guesses.
 - **In the song a name can be anything, and can repeat.** `look` always shows ids, and an id always works. A name with `/`, `.`, `@` or `|` in it can only be reached by its id.
 - **An agent can't make a name that would be unclear:** one that a track, macro, player, row or sample already has, one with those marks, one shaped like an id, or a word dawai uses (`song`, `main`, `in`, `out`, `set`, and the words `look` takes in `at`). If a person made one, the word means dawai's.
-- Every track has `level`, `pan` and `mute`. A clip has `loop`, `for` and `from`, and a grid clip a `signature`. A node has `on`. A player has `code`. Everything has a `name`. They're set like any setting, and so is any other field in the [song format](song-format.md#the-kinds), by its name there, except what a thing belongs to: `bass.colour`, `bass.order`, or `section@33.at` to move a section.
+- Every track has `level`, `pan` and `mute`. A clip has `loop`, `for` and `from`, and a grid clip a `signature`. A node has `on`. A player has `code`. Everything has a `name`. They're set like any setting, and so is any other field in the [song format](song-format.md#the-kinds), by its name there, such as `bass.colour`, `bass.order`, or `section@33.at` to move a section. A sample's `file` gives it another recording. Three things can't be set: what a thing belongs to, a node's `is` (use `swap`), and what dawai fills in itself, such as a player's `by` or a sample's `rate`.
 
 ### Values, places and notes
 
@@ -115,16 +115,16 @@ Takes one of `steps`, `apply` or `drop`. The rest is optional.
 | `add: "sample"` | `name`, and `file`, or `render` with `bars` and `tail` | `render` takes any name `hear` does. `tail` is `cut`, `keep` to let it ring on, or `wrap` to fold it onto the start, for a loop. Without it, `cut`. The reply comes when it's made, and nothing is in the song before then. One that would take over 50 seconds is refused |
 | `add: "player"` | `name`, `to`, `code` | It's tried for two loops first, and refused if it fails |
 | `add: "macro"`, `"row"`, `"section"`, `"tempo"`, `"signature"` | `name`, `at`, `bpm`, `then`, `is`, as they need | |
-| `set` | | `{setting: value}`, as many as you like. A list setting takes the whole list. A sample's `slices` also takes `hits` or `8 equal`, and the reply gives the places |
+| `set` | | `{setting: value}`, as many as you like. A list setting takes the whole list. A sample's `slices` also takes `hits` or `8 equal`, and the reply gives the places, and what lost its slice |
 | `notes` | `are`, `also` or `without`, and `bars` | `are` replaces them, in those bars or the whole clip |
-| `curve` | `are`, `in`, `bars` | Points, one a line: `17\|1 400 Hz line`, or `hold`. With neither word it's `line`, or `hold` for a switch or a choice. `are` replaces them, in those bars or the whole curve. `in` is for a clip's curve. Empty takes them away |
+| `curve` | `are`, `in`, `bars` | Points, one a line: `17\|1 400 Hz line`, or `hold`. With neither word it's `line`, or `hold` for a switch or a choice. `are` replaces them, in those bars or the whole curve. With `bars`, [nothing outside them changes](song-format.md#one-kind-of-change), and a point can also be exactly at their end. `in` is for a clip's curve. Empty takes them away |
 | `connect` | `to`, `by`, `tap` | See [connections](#connections) |
-| `clear` | `bars` | A list of tracks. Takes away what's on their timelines in those bars, and trims or splits clips that cross the edges |
+| `clear` | `bars`, always | A list of tracks. Takes away the clips on their timelines in those bars, and trims or splits ones that cross the edges. Automation stays, and the reply says so if there is any |
 | `disconnect` | `from` | The same names as `connect` took |
 | `copy`, `move` | `to`, `at` or `row`, `for`, `name`, `over` | A clip. A copied timeline clip keeps its length unless you say `for` |
-| `copy` | `name` | A track, with everything in it, what moves its settings, its triggers and its own sends |
+| `copy` | `name` | A track, with everything in it, what moves its settings, its triggers and its own sends. What other tracks send to it or take from it stays with the first one. Players aren't copied, and the reply says so. Without `name` it gets the next free number, such as `Bass 2` |
 | `copy`, `move` | `to`, `after`, `name` | A node. Moving keeps everything connected to it, and stays on its track. A copy takes its settings, not its connections or curves |
-| `swap` | `is` | Puts another node in a node's place and keeps what still fits. For a track, puts another sound's instrument in place of its own and keeps the track's effects. The reply says what didn't fit or wasn't brought |
+| `swap` | `is` | Puts another node in a node's place and keeps what still fits. For a track, puts another sound's instrument in place of its own and keeps the track's effects. The reply says what didn't fit or wasn't brought, and which other tracks lost a trigger |
 | `remove` | | Anything with a name. Taking out a node joins up the sound on either side of it. Taking out a send's `feed` ends the send |
 | `shape` | `with`, `amount`, `bars` | A note tool |
 | `keep` | `at` | `"last 8 bars"` or `"bars 17-24"` of what was heard. See [keep](#keep) |
@@ -132,7 +132,7 @@ Takes one of `steps`, `apply` or `drop`. The rest is optional.
 - **A new thing's name works in later steps.**
 - The reply has one line for each step: what it was and what it is now, new ids, and anything that isn't obvious.
 - **It's refused if someone else changed the same thing and this agent hasn't [seen](#look) it.** The same thing is one field of one record, never a whole clip, so a person and an agent can change different notes in one clip. The reply says who and what, and **gives the thing in full as it is now,** so the agent can fit its edit to it. Sending the same edit again replaces theirs. The reply counts as having seen it.
-- **Taking something away counts everything in it.** `remove`, `clear`, `swap`, `over`, `keep`, `are` for notes or a curve, and `disconnect` when it takes a send's `feed`, are refused if someone changed anything they'd take away. So nobody's work goes without a word.
+- **Taking something away counts everything in it.** `remove`, `clear`, `swap`, `over`, `keep`, `are` for notes or a curve, `set` for a list or a sample's `file`, and `disconnect` when it takes a send's `feed`, are refused if someone changed anything they'd take away. So nobody's work goes without a word.
 - Adding a signature in the middle moves later bar lines. The reply lists the clips that no longer start on one.
 - A setting that a person is holding, or a curve is moving, can still be edited. The reply says what's hiding it, and that it won't be heard until then.
 
@@ -259,7 +259,7 @@ JavaScript with one function, `loop`. dawai runs it before each loop. What it re
 |---|---|---|
 | a clip | before each of its loops, while it plays | notes, or `{notes, set}` |
 | a setting | every four bars | a value, or points |
-| `song` | every four bars | `{bass: notes, drums: notes, set}`. A track it leaves out plays as written. An empty list is silence |
+| `song` | every four bars | `{bass: notes, drums: notes, set}`. A track it leaves out plays [the next player's notes](core.md#performing), or as written if there's none. An empty list is silence |
 
 To play a track with nothing written, give it an empty clip.
 
@@ -271,7 +271,7 @@ To play a track with nothing written, give it an empty clip.
 - **`tracks` has the notes in every track's clip** for the whole of this loop, by name, before any player changes them. Capitals don't matter, in `tracks` or in what's returned. A name that isn't a track is an error that lists them.
 - **It's tried for two loops when it's added or changed.** The reply says how many notes each track got, if both came out the same, and if a track that has notes got none.
 - To change it: `{"set": {"restless.code": "..."}}`. The new code takes over at the next loop, and `n` goes on.
-- It can't reach files, the network or the clock. One that isn't ready in time is late: what's written plays for that loop, and three in a row stops it. One that fails, or never ends, is stopped at once, and what's written plays again.
+- It can't reach files, the network or the clock. One that isn't ready in time is late: what's written plays for that loop, and three in a row stops it. One that fails, or never ends, is stopped at once, and the next player's or what's written plays again.
 
 **Ready-made players are help pages** with their code as the example. An agent finds one with `find` and adds it with `add: "player"`, so there's nothing else to learn.
 

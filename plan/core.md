@@ -87,7 +87,11 @@ Each says who did it. If a player did, it also says who started that player, so 
 
 **Stop agents** ends everything agents have waiting or running, including what their players started, and leaves a person's things alone. It cancels the newest first, so none is refused for a later one of the agents' own. One that a person's edit needs stays, and the message says so. What's launched, stopped or soloed stays as it is, and a stopped ramp holds its value, so the music carries on.
 
-**Players.** One runs for each clip or setting, and starting another there stops the first. Any number can run on the whole song: for each track or setting, the newest that gives something for it is the one that's heard. A clip's own player wins over the song's, and a setting's own over both. One that isn't ready in time is late, and what's written plays for that loop. Three in a row stops it. One that fails, or hits its limit on time or memory, such as code that never ends, is stopped at once.
+**Players.** One runs for each clip or setting, and starting another there stops the first. Any number can run on the whole song: for each track or setting, the newest that gives something for it is the one that's heard. A clip's own player wins over the song's, and a setting's own over both. If two clips' players set the same setting, the newest wins. Newest means started last: changing a running player's code doesn't move it up.
+
+- **One that isn't ready in time is late.** What's written plays for that loop, and no other player steps in. Three in a row stops it.
+- **One that fails is stopped at once,** and so is one that hits its limit on time or memory, such as code that never ends.
+- **When a player leaves something out, or is stopped or failed,** the next one in that order is heard, or what's written if there's none.
 
 **Trying something out,** such as clicking a piano key or a sound that isn't in the song, plays it once: through its track if it has one, and always through the final mix. It's never in the song, the log or undo.
 
