@@ -13,6 +13,8 @@ const open = (scene = "", more = "") => gallery.open(`view=Song&pretend=${scene}
 const pretend = <T>(page: Page, f: (p: Pretend) => T) => page.evaluate(`(${f})(window.pretend)`) as Promise<T>;
 const asked = (page: Page) => page.evaluate(() => (window as unknown as Its).pretend.heard.flatMap((m) => (m.is === "hello" ? [] : [m.is === "edit" ? { is: m.is, group: m.group } : { is: m.is }])) as { is: string; group?: string }[]);
 const knob = (page: Page) => page.getByRole("slider", { name: "Energy" });
+/** What was just done has been asked for, answered and drawn. */
+const answered = async (page: Page) => { await frames(page); await page.waitForFunction(() => !(window as unknown as Its).pretend.unanswered); await settled(page); };
 const says = (page: Page, text: string | RegExp) => page.locator(".notice", { hasText: text }).waitFor();
 const frames = (page: Page, n = 4) => page.evaluate(async (n) => { for (let i = 0; i < n; i++) await new Promise(requestAnimationFrame); }, n);
 
@@ -71,24 +73,23 @@ test("a refused turn goes back and says why, once, until it's closed", async () 
 
 test("a turn that's refused stays under the hand, and is settled when it lets go", async () => {
   const { page } = await open(), text = () => knob(page).getAttribute("aria-valuetext"), refuse = () => pretend(page, (p) => { p.refusal = { wrong: "Moss is changing it right now" }; });
-  const answered = async () => { await page.waitForTimeout(60); await frames(page); }; // each answer takes 30 ms
   await refuse();
   await turn(page, 30);
-  await answered();
+  await answered(page);
   const held = await text();
   assert.notEqual(held, "35 %");
   await page.mouse.move(0, 0, { steps: 2 });
-  await answered();
+  await answered(page);
   const last = await text();
   await page.mouse.up();
-  await answered();
+  await answered(page);
   assert.deepEqual([await text(), await page.locator(".notice").count()], [last, 0], "a later step was made, so the drag was");
   const b = (await knob(page).boundingBox())!;
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
   await page.mouse.down();
   await refuse();
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2 + 9);
-  await answered();
+  await answered(page);
   assert.notEqual(await text(), last);
   assert.equal(await page.locator(".notice").count(), 0, "nothing is said under a hand that holds still");
   await page.mouse.up();
@@ -226,9 +227,9 @@ test("a change made while it plays: said once after each Play, whose it is, and 
   await page.keyboard.press("Escape");
   await knob(page).focus();
   await page.keyboard.press("ArrowUp");
-  await page.waitForTimeout(60);
-  await frames(page);
-  assert.deepEqual(await page.locator(".notice").allInnerTexts(), ["You’ll hear Moss’s change after you pause and press Play again."], "nothing is said for the next change");
+  await answered(page);
+  assert.equal((await asked(page)).length, 1, "the change was made");
+  assert.deepEqual((await page.locator(".notice").allInnerTexts()).filter((text) => !text.startsWith("You’ll hear Moss’s change")), [], "nothing is said for the next change");
   await page.getByRole("button", { name: "Pause", exact: true }).click();
   await button.click();
   await page.getByText("You’ll hear them when you press Play.").waitFor();

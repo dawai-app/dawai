@@ -109,6 +109,8 @@ export class Pretend {
     this.say({ is: "whole", number, song: [...this.song.values()], people, waiting, playback, saving, next, answers });
   }
 
+  /** How many requests have no answer yet. The next step of a drag is asked for within the answer to the last, so at 0 it's over. */
+  get unanswered() { return this.#waits.length; }
   /** Answers the oldest requests, or all. */
   answer(many = Infinity) { for (const ask of this.#waits.splice(0, many)) this.#do(ask); }
 
