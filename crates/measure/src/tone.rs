@@ -45,7 +45,7 @@ impl Tone {
         let length = (rate as usize / 6).next_power_of_two();
         Tone {
             rate,
-            spectrum: Spectrum::new(length),
+            spectrum: Spectrum::new(length, length),
             window: vec![[0.0; 2]; length],
             filled: length - length / STEPS,
             added: 0,

@@ -14,11 +14,13 @@ pub(crate) struct Spectrum {
 }
 
 impl Spectrum {
-    /// `length` is samples in a window. It's even.
-    pub(crate) fn new(length: usize) -> Spectrum {
+    /// `window` is samples in a window. Silence is put after each one to make it `length` samples,
+    /// which is even: a longer one gives finer steps in frequency, but tells no more apart.
+    pub(crate) fn new(window: usize, length: usize) -> Spectrum {
+        assert!(window <= length);
         let fft = FftPlanner::new().plan_fft_forward(length);
-        let fade = (0..length)
-            .map(|i| 0.5 - 0.5 * (TAU * i as f64 / length as f64).cos())
+        let fade = (0..window)
+            .map(|i| 0.5 - 0.5 * (TAU * i as f64 / window as f64).cos())
             .collect();
         Spectrum {
             values: vec![Complex::default(); length],
@@ -30,7 +32,7 @@ impl Spectrum {
     }
 
     /// The energy at each frequency in one window, the two sides added up: item `i` is at `i` times
-    /// the sample rate over the window's length. The scale means nothing: only compare them.
+    /// the sample rate over `length`. The scale means nothing: only compare them.
     pub(crate) fn of(&mut self, window: &[[f32; 2]]) -> &[f64] {
         assert_eq!(window.len(), self.fade.len());
         self.energy.fill(0.0);
@@ -40,6 +42,7 @@ impl Spectrum {
             for ((value, sample), fade) in self.values.iter_mut().zip(window).zip(&self.fade) {
                 *value = Complex::new(sample[side] as f64 * fade, 0.0);
             }
+            self.values[window.len()..].fill(Complex::default());
             self.fft
                 .process_with_scratch(&mut self.values, &mut self.scratch);
             // Half of them, since the rest mirror these.
