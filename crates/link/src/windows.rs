@@ -71,6 +71,8 @@ pub struct Windows {
     sounds: bool,
     /// When something was last heard.
     heard: Option<Instant>,
+    /// What they were last told of where it is.
+    told: Option<Playback>,
     names: u64,
 }
 
@@ -108,6 +110,7 @@ impl Windows {
             listening: false,
             sounds: false,
             heard: None,
+            told: None,
             names: 0,
         }
     }
@@ -340,11 +343,15 @@ impl Windows {
             levels.clear(); // it's how loud it has been since nobody listened any more, which can be long ago
         }
         let sounds = !levels.is_empty();
+        let now = dawai.playback();
+        if now.is_playing && !sounds && self.told == Some(now) {
+            return; // nothing has been played since, which isn't silence: a device can take a lot at a time
+        }
+        self.told = Some(now);
         if sounds {
             self.heard = Some(Instant::now());
         }
         let before = std::mem::replace(&mut self.sounds, sounds);
-        let now = dawai.playback();
         if !(now.is_playing || sounds || before) {
             return;
         }

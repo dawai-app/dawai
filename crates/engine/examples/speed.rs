@@ -70,7 +70,7 @@ fn plan(tracks: u64) -> Plan {
         };
         nodes[4].set = vec![("level", Set::Curve(curve))];
         all.push(Track {
-            loud: nodes.last().map(|last| last.id),
+            loud: Some(NodeId(first + 5)),
             nodes,
             ..Track::default()
         });
