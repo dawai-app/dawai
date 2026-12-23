@@ -1,0 +1,7 @@
+[["no-low", [{"set": {"lead/low.on": "off"}}]],
+ ["no-noise", [{"set": {"lead/noise.on": "off"}}]],
+ ["no-filter", [{"set": {"lead/filter.on": "off"}}]],
+ ["no-envelope", [{"disconnect": "lead/envelope", "from": "lead/filter.cutoff"}]],
+ ["no-lfo", [{"disconnect": "lead/slow", "from": "lead/filter.cutoff"}]],
+ ["neither", [{"disconnect": "lead/envelope", "from": "lead/filter.cutoff"}, {"disconnect": "lead/slow", "from": "lead/filter.cutoff"}]],
+ ["higher-cutoff", [{"set": {"lead/filter.cutoff": "600 Hz"}}]]]
