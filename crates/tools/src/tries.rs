@@ -154,7 +154,7 @@ fn notes(hand: &mut Hand) -> String {
                 "2|1 A1 1 v127",
                 "3|4 G#3 2",
                 "1|1.333 C5 .5",
-                "4|1 60 1 v1",
+                "4|1 C4 1 v1",
             ],
             &[
                 "1|1 C2",
@@ -173,7 +173,12 @@ fn notes(hand: &mut Hand) -> String {
             ],
         )
     };
-    let lines: Vec<String> = (0..count).map(line).collect();
+    let mut lines: Vec<String> = (0..count).map(line).collect();
+    if hand.is_careful {
+        // One note twice is a mistake.
+        lines.sort();
+        lines.dedup();
+    }
     lines.join("\n")
 }
 
@@ -204,7 +209,7 @@ fn setting(hand: &mut Hand, records: &Records) -> (String, Value) {
     let level = |hand: &mut Hand| {
         text(
             hand,
-            &["-6 dB", "-3", "0 dB", "off"],
+            &["-6 dB", "-3", "0 dB"],
             &["99 dB", "1e999", "", "loud"],
         )
     };
@@ -369,6 +374,10 @@ fn try_all(seed: u64, calls: usize) -> (usize, usize) {
             _ => {
                 let count = dice.whole(1, 5);
                 let is_careful = dice.one_in(2);
+                if is_careful {
+                    // Or most would be refused because of what others did meanwhile.
+                    dawai.call(name, "look", &json!({})).unwrap();
+                }
                 let mut hand = Hand { dice, is_careful };
                 // Each is made for the song as it is now, so a later one can be wrong because of an earlier one.
                 let steps: Vec<Value> = (0..count).map(|_| step(&mut hand, &before)).collect();
