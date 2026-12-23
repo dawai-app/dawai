@@ -39,7 +39,7 @@ Exactly what each tool accepts and returns. The ideas are in [agents.md](agents.
 - Capitals don't matter. **If a name still fits two things, it's refused, and the reply lists both with their ids.** It never guesses.
 - **In the song a name can be anything, and can repeat.** `look` always shows ids, and an id always works. A name with `/`, `.`, `@` or `|` in it can only be reached by its id.
 - **An agent can't make a name that would be unclear:** one that a track, macro, player, row or sample already has, one with those marks, one shaped like an id, or a word dawai uses (`song`, `main`, `in`, `out`, `set`, and the words `look` takes in `at`). If a person made one, the word means dawai's.
-- Every track has `level`, `pan` and `mute`. A clip has `loop`, `for` and `from`, and a grid clip a `signature`. A node has `on`. A player has `code`. Everything has a `name`. They're set like any setting, and so is any other field in the [song format](song-format.md#the-kinds), by its name there: `bass.colour`, `bass.order`, or `section@33.at` to move a section.
+- Every track has `level`, `pan` and `mute`. A clip has `loop`, `for` and `from`, and a grid clip a `signature`. A node has `on`. A player has `code`. Everything has a `name`. They're set like any setting, and so is any other field in the [song format](song-format.md#the-kinds), by its name there, except what a thing belongs to: `bass.colour`, `bass.order`, or `section@33.at` to move a section.
 
 ### Values, places and notes
 
