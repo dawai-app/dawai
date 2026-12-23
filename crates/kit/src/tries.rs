@@ -44,6 +44,8 @@ pub struct Try {
     glides_from: Option<f32>,
     /// How many beats of the note have gone by when it begins to sound.
     partway: f64,
+    /// Outside a Notes box, the beat on which the note begins, when it isn't there from the start.
+    begins: Option<f64>,
     others: Option<f64>,
     /// For how many beats its voice played another note first.
     reused: Option<f64>,
@@ -162,6 +164,7 @@ impl Try {
             note: def.takes(Input::Notes).then_some((57.0, f64::MAX)),
             glides_from: None,
             partway: 0.0,
+            begins: None,
             others: None,
             reused: None,
             alone: false,
@@ -372,6 +375,15 @@ impl Try {
         }
     }
 
+    /// Outside a Notes box, and the note begins at this beat of the song. The node is already running when it comes,
+    /// as in the engine. Inside a box a node starts with its note, so there's no hearing what it does before one.
+    pub fn note_begins(&self, beat: f64) -> Self {
+        Try {
+            begins: Some(beat),
+            ..self.clone()
+        }
+    }
+
     /// Starts the song from this beat.
     pub fn jump_to(&self, beat: f64) -> Self {
         Try {
@@ -432,7 +444,7 @@ impl Try {
 
     /// Whether it's inside a Notes box.
     fn in_box(&self) -> bool {
-        self.note.is_some() && self.def.runs == Runs::Either
+        self.note.is_some() && self.def.runs == Runs::Either && self.begins.is_none()
     }
 
     /// Plays this many beats.

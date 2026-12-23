@@ -22,6 +22,9 @@ const STUCK: Record<string, Stuck> = {
   last: { wrong: "“Rain song” is damaged: its last lines can't be read. The song's folder hasn't been changed", first: true },
   nostart: { wrong: "Another dawai has this song open. Quit that one first", first: false },
 };
+/** Ten seconds never go by, so it stays lost, however long it's looked at. */
+const LOST: Clock = { now: () => performance.now(), later: (run, after) => { const t = after < 10_000 ? setTimeout(run, after) : undefined; return () => clearTimeout(t); } };
+
 /** What's different in each, once the window is connected. */
 const SCENES: Record<string, (p: Pretend) => void> = {
   later: (p) => { p.playback = { ...p.playback, playing: true }; p.whole(); setTimeout(() => { p.playback.unheard = true; p.say({ is: "playback", playback: p.playback }); p.by("a2", cutoff(900)); }, 100); }, // an agent's change while it plays
@@ -44,7 +47,7 @@ export function Pretending() {
     p.delay = 30;
     if (scene === "never" || STUCK[scene ?? ""]) p.down = true;
     if (scene === "slow") p.whole = () => {};
-    const d = new Dawai(p.connect, scene === "away" ? FAST : undefined);
+    const d = new Dawai(p.connect, { away: FAST, lost: LOST }[scene ?? ""]);
     const off = d.watch(() => { if (d.known().state === "on") { off(); setTimeout(() => SCENES[scene ?? ""]?.(p)); } });
     Object.assign(window, { pretend: p, dawai: d }); // for the tests
     return d;

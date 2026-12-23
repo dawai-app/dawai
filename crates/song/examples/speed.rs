@@ -204,6 +204,19 @@ fn main() {
             "  {:34} {:8.2} µs",
             "change 1,000 notes in one edit", rounds[50]
         );
+        // Ten thousand small edits that belong together, as a long drag makes.
+        for n in 0..10_000 {
+            let step = Step::set(note, "len", Ticks(100 + n % 7919));
+            song.edit_group("drag", vec![step], by()).unwrap();
+        }
+        let last = song.since(0).next_back().unwrap().number;
+        let start = Instant::now();
+        song.undo(last, by()).unwrap();
+        println!(
+            "  {:34} {:8.0} µs",
+            "undo a group of 10,000",
+            start.elapsed().as_secs_f64() * 1e6
+        );
         time("ask who last changed a field", |_| {
             black_box(song.last_changed(black_box(note), "at"));
         });
