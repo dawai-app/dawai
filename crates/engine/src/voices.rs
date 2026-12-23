@@ -163,10 +163,15 @@ impl Voice {
     }
 }
 
+/// How many notes at once there's room for when there has to be room for this many.
+pub(crate) fn room_for(most: usize) -> usize {
+    (most + SPARE).next_multiple_of(8) - SPARE
+}
+
 impl Voices {
     /// Enough of them for this many notes at once, in whole groups of eight.
     pub fn new(most: usize, fade: usize) -> Self {
-        let count = (most + SPARE).next_multiple_of(8);
+        let count = room_for(most) + SPARE;
         Voices {
             all: vec![Voice::FREE; count].into(),
             now: 0,

@@ -59,6 +59,8 @@ pub(crate) struct Known {
     pub leaves: bool,
     /// For a box: how many notes it was made for.
     pub room: f32,
+    /// Its place among those that play, in the order they run. For one in a box this says nothing.
+    pub at: usize,
 }
 
 /// The nodes of the new plan, and after them those that leave.
@@ -152,6 +154,7 @@ impl Described {
                         serial: self.serial,
                         leaves: false,
                         room: 0.0,
+                        at: 0,
                     }
                 }
             };
