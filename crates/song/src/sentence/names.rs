@@ -1,4 +1,5 @@
 //! What things, places and values are called, before a change and after it.
+use crate::pitch::note_name;
 use crate::value::Field;
 use crate::{Fact, Hold, Id, Kind, NodeInfo, Record, Records, Setting, Value, lookup};
 use std::borrow::Cow;
@@ -458,15 +459,6 @@ fn length_in((top, bottom): (i64, i64), length: Ticks) -> String {
 
 fn thousandths(x: f64) -> f64 {
     (x * 1000.0).round() / 1000.0
-}
-
-/// 60 is C4.
-fn note_name(pitch: i64) -> String {
-    const NAMES: [&str; 12] = [
-        "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
-    ];
-    let name = NAMES[pitch.rem_euclid(12) as usize];
-    format!("{name}{}", pitch.div_euclid(12) - 1)
 }
 
 fn joined(written: &str) -> String {

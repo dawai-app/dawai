@@ -31,7 +31,7 @@ pub struct Playback {
     pub turn: u64,
     pub at: Ticks,
     pub running: Ticks,
-    /// Something was changed that's only heard from the next Play.
+    /// Something was changed that can't be heard before the next Play.
     pub unheard: bool,
     /// It comes out of the speakers. An agent's Play alone doesn't.
     pub is_heard: bool,
