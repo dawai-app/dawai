@@ -1,143 +1,222 @@
 # Arranging and editing: screen notes
 
-**DRAFT: check against the core's design before using.**
+**DRAFT.** Checked on 23 December 2026 against main at `fb25d92`: look.md, core.md, song-format.md, tools.md, app/look and app/views. By designer-1, for epic #3.
 
-Written by designer-1 for epic #3. Stopped part-way on 22 December 2026, when the owner paused the epic until the core's design is in.
+- **Not drawn yet:** the last section lists the mock-ups still to make. Until then sizes and behaviour are untried.
+- **Waiting for a yes:** the chief designer on the [list at the end](#for-the-chief-designer), and architect-2 on the parts marked (A).
 
-**Unfinished**
-- There is no mock-up. Nothing here has been drawn or tried, and the sizes are estimates.
-- Nobody has confirmed that these are practical: architect-2 and the chief designer have the questions, but hadn't answered when this was saved.
-- "What someone should see to say it's finished" isn't written for any piece.
-- Exact words exist only where they're quoted below. Loading, failed and very full states are barely covered.
+## What changed because of main
 
-## Questions settled
+- **Kept:** the one set of keys (now in `look/keys.ts`), selecting and moving clips, landing on clips, trimming, the Grid menu, the velocity strip, lanes and the Song / Clip switch, macros in every track's menu, Put in the song, Copy to Clips, the track menu.
+- **Changed:**
+  - An agent's waiting change comes forward with yours. Yours doesn't stop it.
+  - A tempo change says "stay" or "glide to the next one", because that's what the song stores.
+  - Undoing Record moves takes back the whole pass, on to off.
+  - Touching fills join into one catch.
+  - "Back to the song" also gives back held settings, and so does undoing the move.
+  - If someone removes what you're dragging, the drag ends and says who.
+  - Master's settings are in every track's lane menu, so Master needs no row in Song. The owner's design has none.
+  - A clip has a loop length but no loop start.
+- **Dropped:** duplicating and deleting bars, "Not landed: you changed these notes first", and my own selected look and message controls, because the shared ones do it.
+- **New:** choosing the key.
 
-These are my picks, sent to the lead and the architect. "Settled" doesn't mean agreed by them.
+## Selecting and snapping
 
-| Question | Answer |
-|---|---|
-| Where macro automation shows | In every track's lane menu, under "Shared by the whole song". One line per macro, the same whichever track is open. No new rows, because only the owner changes the layout |
-| Whether clips can automate macros | No. Only their own track's settings |
-| Tempo and signature changes | Edited from "122 bpm" and "4/4" in the top bar. Drawn as marks in one extra ruler row, which only appears when the song has a change after bar 1 |
-| Which setting a lane shows | The lane's name is a menu. "Add lane" adds more |
-| A clip's automation or the song's | One lane shows both. A "Song / Clip" switch picks which one you edit, and the other is faint |
-| A hand taking over from automation | The line goes faint, a level line shows your value, and "Back to automation" appears by the lane and under the knob. It lasts until pressed, for each setting separately |
-| Grid and triplets | One "Grid" menu that follows the zoom unless you choose |
-| Managing tracks | "Add track" under the last track, a menu on each header, drag the name to reorder |
-| Velocity | A strip of bars under the notes |
-| Strong beats in 7/8 | Not marked. Only bars and beats |
-| Step grid hits that are off the grid | Drawn at their true place |
-| Landing on existing clips | The new clip wins. What's under it is trimmed, split or removed, as one undo |
-| Touching fills with the same slice | They stay two. Each grabs the sound again at its own start |
-| Clip launching and the song's automation and fills | They carry on under a launched clip |
+The keys are in [keys.ts](../../app/look/keys.ts), the same for clips, notes, points, fills and sections.
 
-## Still open
+- **The place** is one Grid step on one row, drawn as four corners. Selected things have a solid pale edge.
+- **Click** selects, and Shift-click adds. A click on empty space clears the selection.
+- **Dragging:** a draft is drawn over the song. Escape drops it, and letting go makes one edit. Option while dragging copies.
+- **Snapping** is to the Grid. Cmd while dragging ignores it. A note moved only up or down keeps its timing. In a group, the one you hold snaps and the rest keep their distance.
+- **Grid menu:** Follow the zoom, 1 bar, 1/2, 1/4, 1/8, 1/16, 1/32, Off, and a "Triplets" tick. It's beside "Whole song" in Song, and at the end of the note tools everywhere. It's one choice for all views. Its button says what's in use: "Grid: 1/16".
 
-**For the owner, through the lead**
-- Looping a stretch of the song while working on it. It isn't in product.md or the design, so it's left out here.
-- Choosing the key ("F minor" in the top bar). No epic owns it.
+## The timeline
 
-**For the lead: clicks that differ from the clickable design.** The layout is the same.
-- Clicking a clip only selects it. Double-click or Enter opens the track.
-- Clicking a fill selects it. Delete removes it.
-- Only the ruler jumps, and while playing the jump waits for the next bar.
+- **Zoom:** pinch, Cmd-scroll, or + and −. 0 or "Whole song" shows everything. "Whole song" shows whenever you're zoomed in, not only with a track open.
+- **Scroll:** sideways and down. The ruler and track names stay put. There are always 8 empty bars after the last clip, for the next one.
+- **Following:** while playing, the page turns with the playhead, but never during a drag. Scrolling away or editing stops it, until F or Play.
+- **Bars** can differ in length, and a short bar is drawn short. Bar numbers thin out before they touch.
+- **The ruler:** click to jump to the start of that bar. While playing it waits for the next bar: a dashed line with "Next bar" at the target, and "jump to bar 33" in About to land, with Cancel. A second click replaces the first. Paused, it's at once.
+- **Clicking a lane never jumps.**
 
-**For the architect**
-- Duplicating and deleting bars across all tracks, which moves everything later.
-- If a person changes notes that an agent's waiting change also touches, does that change not land, with both told? And does a person's drag always count on release, even if the note was removed meanwhile?
-- Waiting changes have to say which notes they add, change and remove, so the editor can draw them.
-- Can a fill be drawn on a track with no Stutter effect? In the clickable design it can.
+## Clips on the timeline
 
-**For the chief designer**
-- How selected things and the keyboard's place look on a timeline, where a raised background can't show.
-- 12 px rows in the piano roll, below the 24 px minimum.
-- Velocity as strength of colour, when brightness means sounding.
-- A second row for the note tools below Clips and Sound, with that panel about 320 high instead of 282.
-- Shared controls: messages with two buttons, a menu showing keys, a name edited in place, a two-way switch, a recording state, a notice inside an editor about an agent's change.
+- Click selects. Double-click or Enter opens the track at that clip. Double-click on an empty lane makes a one-bar clip.
+- **Move:** drag, also to another track, or Option+arrows. If the clip's automation doesn't fit the new track, it's left out, and the notice says so: "Moved to Lead. Its Filter: Cutoff automation didn't fit and was left out." [Undo]
+- **Trim:** drag either edge, or Shift+Option+Left/Right for the end. It hides notes and never deletes them. Pulled past its loop, the clip repeats, with a notch at each repeat.
+- **Split:** Cmd+E at the place, or at the playhead if there's no place. The pattern carries on across the cut.
+- **Landing on another clip:** the one you put down wins. What's under it is trimmed, split or removed, as one undo. During the drag, what would go is dimmed.
+- **Selecting bars:** drag along an empty lane, or click a section's name for its bars on every track. Copy, cut, paste and Delete act on the clips in those bars, trimming those at the edges. Nothing later moves.
+- **Clip menu:** Open, Rename, Duplicate, Split, Copy, Copy to Clips, Add player, Delete.
+- **Narrow clips,** under 28 px, show no name. It shows when you point at them.
 
-**With live playing (designer-5)**
-- One shared "give back" control for a held setting. Their proposal: the word "Held" under the value, and a 24 px button saying "Back to 35%" or "Back to automation". I agree with it, and it replaces my own wording under the knob.
-- The clip menu also needs their "Add player". Their draft is [on issue #5](https://github.com/dawai-app/dawai/issues/5#issuecomment-7971800508).
+## Sections
 
-## Agreed with other designers
+- A name at a bar, lasting until the next. Drag its start to move it. The music doesn't move.
+- Double-click an empty part of the row, or Enter there, adds one with its name ready to type. Cmd+R renames. Delete removes only the name.
+- With no sections the row says "Double-click to name a part of the song".
 
-- **Live playing (designer-5):** the clips grid, empty slots, launch buttons and the "Launched" label are theirs. In an empty slot, double-click or Enter makes a one-bar clip and opens it without launching. A waiting jump shows on the ruler, in the next 8 bars and in About to land.
-- **Mixing (designer-3):** I accepted their slot, 190 x 24 in the second row of Song's track header, for level, Mute and Solo. A closed row is 56 high. M and S are theirs.
+## Tempo, signature and key
 
-## Screen notes so far
+All three are buttons in the top bar. Each opens a small panel for what's true at the playhead.
 
-### One set of keys for everything
+- **Tempo:** 20 to 400. If the song's tempo changes, the panel says "From bar 17" and has "Until the next change: Stay / Glide to it".
+- **Signature:** top 1 to 32, bottom 1, 2, 4, 8, 16 or 32. "Notes stay where they are. Only the bar lines move."
+- Both have "Change it from bar 21 on" and "Remove this change", except for the one at the start.
+- **In the ruler:** changes after bar 1 get a row of their own under the bar numbers, such as "7/8" and "90 bpm". A glide is a slope between two. Click one to open its panel, drag it to move it. With no changes the row isn't there.
+- If clips then start off a bar line, a notice counts them: "3 clips no longer start on a bar line." [Undo]
+- A change may leave the bar before it short.
+- While the tempo glides, the top bar shows the tempo now.
+- **Key:** one of 12 notes, and major or minor. An agent may have written something else, such as "D dorian": that's shown as it is (A). "Agents and players go by this. Your notes don't change."
 
-The same keys work on clips, notes, automation points, fills, sections and tracks. The "place" is one grid step on one row, moved with the arrows.
+## Tracks
 
-| Keys | What they do |
-|---|---|
-| Arrows; Cmd+Left/Right | Move the place; jump to the next edge |
-| Shift+arrows; Cmd+A | Select more; select all |
-| Enter | Open what's there, or add something |
-| Option+arrows | Move the selected thing |
-| Shift+Option+Left/Right | Change where it ends |
-| Cmd+Up/Down | Velocity |
-| Cmd+D, Cmd+E, Delete | Duplicate, split, delete |
-| Cmd+C, X, V | Copy, cut, paste, also between Song and Clips |
-| Cmd+R, Cmd+Enter | Rename, open the menu |
-| Cmd+T | Add a track |
-| +, -, 0 | Zoom in, zoom out, whole song |
-| F | Go to the playhead and follow it |
-| Escape | Leave a drag, a menu or the opened track |
-| Cmd+Z, Shift+Cmd+Z | Undo, redo |
+- **"Add a track"** sits under the last track in Song, and Cmd+T works everywhere. Its name is ready to type, and Sounds opens beside it. Until it has a sound, it says "No sound yet. Add one from Sounds."
+- **Track menu,** from a small button that shows when you point at or focus the header, a right-click, or Cmd+Enter: Open, Rename, Duplicate, Add a track after, Move up, Move down, Delete.
+- **Reorder:** drag the name. A line shows where it will go. Option+Up/Down does the same.
+- **Delete** doesn't ask. The notice says what it did, only the parts that are true, with Undo: "Deleted Kick and its 6 clips. Bass and Chords lost their trigger." "Hats now goes nowhere, so it's silent."
+- **Duplicate** copies the clips, sound, sends and trigger. What other tracks send to it, or trigger from it, stays with the original.
+- **Header:** 24 px for the name and launch buttons, then 24 px for level, Mute and Solo (mixing). The same open or closed.
 
-### Timeline
-- **Clips:** drag to move, drag an edge to trim, Option-drag to copy. Double-click an empty lane for a one-bar clip. Drag along an empty lane to select bars.
-- While dragging, the clip is drawn over its neighbours. They change only on release.
-- Trimming hides notes and never deletes them. Pulling past the loop's end repeats it. A split keeps the pattern going across the cut.
-- **Snapping:** things snap to the Grid. Hold Cmd while dragging to ignore it. A note moved only up or down keeps its timing. In a group, the one you hold snaps and the rest keep their distance.
-- **Grid menu**, beside "Whole song": follow the zoom, bar, 1/2, 1/4, 1/8, 1/16, 1/32, off, and a Triplets tick.
-- **Following:** while playing, the view turns pages with the playhead. It never turns during a drag, and it stops when you scroll away or edit, until F or play.
-- **Sections:** a name at a bar that lasts until the next name. Click selects its bars on every track; drag its start to move it. Deleting a section removes only the name.
-- **Bars menu:** "Duplicate these bars" pushes everything later along. "Delete these bars" closes the gap.
-- **Ruler:** a click jumps to the start of that bar. While playing it waits for the next bar, with a dashed mark at the target. "You: jump to bar 33". A second click replaces it.
+## The note editor
 
-### Tempo and signature
-- Clicking either in the top bar edits the one at the playhead, or adds one "From bar 21 on".
-- A tempo change arrives at once or glides from the one before, drawn as a slope.
-- A signature change always starts a new bar. Clips, sections and later changes stay with the music, so a bar can be left short, and is shown as short. This fits the chief architect's answer on issue #17.
+The same one in an open track and below Clips and Sound.
 
-### Tracks
-- The menu: rename, duplicate, add a track after, move up, move down, delete.
-- Deleting doesn't ask first. A message says what went, with Undo, and names what it affected: "Bass's compressor has lost its trigger."
-- A new track's name is ready to type, and Sounds opens beside it. Until it has one: "No sound yet. Add one from Sounds."
-- An empty song shows the ruler, "Nothing here yet" and "Add track".
+- **Which kind:** a step grid if the track's Notes box has rows, otherwise a piano roll. With no Notes box: "This track has nothing that plays notes. Add a sound from Sounds."
+- **Piano roll:** 12 px rows. It scrolls up and down, and opens at the clip's notes. Each C is named at the left edge. Pressing there plays that note, without changing the song.
+- **Add:** click an empty place, and drag right to make it longer. A new note is as long as the last one. With something selected, the first click only clears the selection.
+- **Change:** drag to move, drag either end for length, double-click or Delete to remove. Shift-drag selects a box.
+- **Same start, same pitch:** the song allows one, so the note you put down replaces the other.
+- **Repeats** of the loop are all shown, with a line between them. Editing any one edits them all.
+- **Where there's no clip,** adding a note makes a one-bar clip.
+- **Loop length:** "Loop 4 bars", a number field beside the clip's name. Shorter hides notes past the end, and longer shows them again.
+- **Step grid:** click a box to switch it, drag to paint or clear. Boxes follow the Grid, 1/16 when it follows the zoom. A hit is drawn at its true place, so swing shows. Clicking a box clears every hit nearest to it. Notes on no row get a last row, "Other notes", so nothing is hidden (A).
+- **Velocity:** a strip 36 px high under the notes, 1 to 127. Drag a bar, or across to paint. Selected notes move together. In a step grid it shows the row you're on.
+- **A grid clip's bar lines** use its own signature, or the song's first.
 
-### Notes and steps
-- A track shows a step grid if its instrument names its pads, otherwise a piano roll.
-- **Piano roll:** click to add, drag right to stretch it, drag a note to move it, drag its right edge for length, double-click to remove. Shift-drag selects. A click on empty space with something selected only clears the selection. It scrolls up and down, and opens at the clip's notes.
-- **Step grid:** click a box to switch it, drag to paint. Boxes follow the Grid, 1/16 when it follows the zoom. Clicking a box clears every hit nearest to it.
-- **Velocity strip:** in the step grid it shows the selected row. Selected notes move by the same amount.
-- Drawing where there's no clip makes a one-bar clip. Editing one repeat of a loop changes them all.
-- A clip has a loop length you can type. Shorter hides notes.
-- **Note tools** act on the selected notes, or all if none are selected. Swing sets an amount, so pressing it twice doesn't add up. Transpose is added beside Octave up and Octave down. Octave and transpose are off for drum rows: "Drum rows have no octave."
+## Note tools
 
-### Copying between Song and Clips
-- **Put in the song:** at the next bar, one loop long. Then: Put “Rolling” in the song, bars 22 to 25. [Undo] [Change]. Change sets the first bar and how many bars.
-- **Copy to Clips:** the first empty slot in that track, or a new row. Then: Copied “Answer” to row 4 in Clips. The song keeps its own.
+- They act on the selected notes, or all if none are. The buttons come from the tools' own descriptions, then "Turn into a sample" (instruments), then the Grid menu.
+- **At once:** Octave up, Octave down, Reverse, Snap to grid.
+- **With a small panel:** Swing (how much, and 1/8 or 1/16 notes), Humanise (timing and velocity, and "Try again"), Transpose (semitones). You hear it as you change it. Closing leaves one undo, and Escape puts everything back (A).
+- Swing sets an amount, so twice is the same as once.
+- A step grid has no Transpose or Octave. If a note would go out of range: "Two notes would be too high. Nothing was changed."
 
-### Automation
-- Song shows several lanes at once. Below Clips and Sound there's one at a time. Closing a lane only hides it.
-- Where a clip's line wins, the lane says "Clip's line plays here". A clip's line repeats with its loop.
-- In the grid's clips there's only the clip's line.
-- Any knob's menu has "Show its automation".
+## Copying between Song and Clips
 
-### Record moves
-- It writes into whichever line is playing: the song's, or the clip's if it has one. A launched clip with none gets its own.
-- It writes only while you hold the knob. On release the old line carries on. One undo for each move.
-- Nothing is written while paused. While on, it says "Recording moves", in red.
+- **Put in the song:** at the next bar line, one loop long. Put “Rolling” in the song, bars 22–25. [Undo] [Change]. Change has "From bar" and "Bars".
+- **Copy to Clips:** below the note tools in an open track, and in the clip menu. It goes in the track's first empty slot, or a new row. Copied “Answer” to row 4 in Clips. [Undo] [Show it].
+- Copy and paste do the same. The clip's automation goes with it. Changing one never changes the other.
+- **In the grid,** double-click or Enter on an empty slot makes a one-bar clip and opens it, without launching.
 
-### Fills
-- Drag along a row to draw one, drag its edge to resize, drag it to another row to change the slice. Delete or double-click removes it. One fill at a time: a new one wins over what's under it.
-- They belong to the song, not to clips. Below Clips and Sound, the tab shows the song's bars around the playhead.
+## Automation
 
-### An agent changing what you're editing
-- **Waiting:** what will change has dashed outlines in the editor, with the agent's shape, name, what, when, and Cancel.
-- **Just landed:** "Moss changed 4 notes", with Undo, for a few seconds. Your selection stays.
-- **You changed the same notes first:** the waiting change doesn't land. "Not landed: you changed these notes first."
+- **A lane's name is a menu:** "Has automation" first, then the track (Level, Pan, Mute), each node by name, "Sends" ("Reverb: Level"), then "Shared by the whole song" (macros, then Master). Values inside a list, such as one drum's level, can't be automated, so they aren't there.
+- **"Add lane"** is below. Opening a track shows the lanes you last had, or up to three that have automation. Closing one only hides it. Below Clips and Sound there's one lane.
+- **Song / Clip switch:** which line you edit. The other is faint. Where a clip's own line plays: "The clip's line plays here". It repeats with the clip's loop. Shared settings have no switch, because clips can't move them.
+- **Points:** click the line to add, drag to move, Delete removes. Option-drag draws freehand (A). A point's menu has "Straight to the next", "Hold until the next", a value to type, and Delete.
+- **What's moving it,** when it isn't the line, is said beside the lane's name: "Held by You", "Ramp by Moss", "Player: Hat variations". The line is then faint, and a level line shows the value. When held, the shared give-back button says "Back to automation" here and under the knob.
+- **Any knob's menu** has "Show its automation".
+
+## Record moves
+
+- The button says "Recording" in red. It writes only while you hold a knob: into the line that's moving that setting; if none is, the launched clip's; otherwise the song's.
+- The line grows behind the playhead as you turn. On release the old line carries on. If the track's open, its lane appears by itself. Nothing else on screen moves.
+- Paused, turning a knob is an ordinary edit, and it says "Press Play to record."
+- On stopping: Recorded 3 settings, bars 17–24. [Undo] [Show it].
+
+## Stutter fills
+
+- Drag along a row to draw. Drag an end to resize, up or down to change the slice, sideways to move. Click selects, Delete or double-click removes.
+- **Touching fills are one catch,** drawn as one shape, joined by an upright where the slice changes. A gap means a fresh grab.
+- **A fresh grab with no real gap:** Cmd+E inside a fill cuts it, shown as a notch. Underneath, the hold goes off for one tick (A).
+- Drawing over a fill replaces that part. Slices that aren't one of the four rows, such as triplets, sit on the nearest row with their value written on them.
+- The first fill on a track adds a Stutter to its sound, in the same undo: Added a Stutter to Hats. [Undo].
+- Fills belong to the song and carry on under a launched clip. Below Clips and Sound, the tab shows the song's bars round the playhead.
+
+## When an agent is changing it
+
+An agent's edit is in the song at once and heard later, so the editor shows both.
+
+- **Waiting:** what's new has dashed edges. What's about to go stays, also with a dashed edge, and says "going" when you point at it (A). A row at the top of the editor: ▲ Moss, thin out the low notes, in 3 bars. [Cancel]. If there are more: the soonest, then "2 more".
+- **You change something it touches:** yours is heard at once, and what's needed of theirs comes with it. The row says "Came forward with your change".
+- **Just landed:** ▲ Moss, changed 4 notes. [Undo], for 5 seconds. Your selection and scroll position stay. Nothing flashes.
+- **Someone removes what you're dragging:** "Moss removed this clip while you were moving it." [Undo theirs]
+- **An agent removes the track you have open:** it closes, and the notice says who, with Undo.
+
+## When it's finished
+
+What someone should see. Every one also needs: all of it by keyboard, one action is one undo, the screen check passing in every state, and right in 7/8 and across a change of signature.
+
+### First
+
+**1. Timeline.** Open a song that goes from 4/4 to 7/8 at bar 9. Bars from 9 on are shorter, the numbers match, and the playhead crosses bar 9 without a jump. Zoom, scroll and press 0: names and ruler stay put.
+- *Empty:* "No tracks yet". *Very full:* 30 tracks and 300 bars scroll smoothly, and no numbers touch. *Loading, failed:* the window's own screens. *Agent:* it adds a signature change, and the lines move while your view stays where it was.
+
+**2. Clips on the timeline.** Each clip shows its name, notes and repeats. The sounding ones are lit and nothing else is.
+- *Empty:* only bar lines. *Very full:* 1,000 clips, and names shorten rather than overlap. *Loading, or a missing sample:* the clip says so in words. *Agent:* a waiting clip has a dashed edge until it lands.
+
+**3. Move, copy and delete clips.** Drag a clip into the middle of a longer one: the long one is in two parts, and both keep their pattern. One undo restores it. Escape halfway changes nothing.
+- *Empty lane:* drops anywhere. *Very full:* 200 selected clips move together. *Failed:* the notice names any automation left out. *Agent:* it removes the clip you're dragging, the drag ends, and it says who.
+
+**4. Trim and split.** Shorten a clip from both ends, then pull back: every note returns. Split a looping clip and play across the cut: it sounds the same as before.
+- *Very full:* a clip too narrow for its edges can still be trimmed by keyboard. *Agent:* it changes a note you had hidden, and pulling the edge back shows the new one.
+
+**5. Note editor: seeing notes.** Open Bass in Song: each note is exactly under its place in the lane above. The same clip below Clips shows the same notes. A drum track shows named rows.
+- *Empty clip:* just the grid, ready to click. *No clip:* "No clip here." *Very full:* 2,000 notes scroll smoothly. *Loading:* notes show while samples load. *Failed:* "This track has nothing that plays notes." *Agent:* its new notes have dashed edges until they land.
+
+**6. Note editor: changing notes.** While a clip loops, add a note just ahead of the playhead and hear it on this pass. Delete a note that's sounding and it stops. Move, lengthen and copy several.
+- *Failed:* out of range, nothing changes, and it says why. *Agent:* change a note that Moss is about to change. You hear yours at once, and the row says theirs came forward.
+
+### Then
+
+**7. Step grid.** Click and paint hits in 4/4, 7/8 and triplets. Swing a pattern: hits sit off their boxes, and can still be cleared. *Very full:* 16 rows scroll. *Notes on no row:* they're in "Other notes".
+
+**8. Velocity and hearing notes.** Drag one bar and hear the difference. Move a whole chord. Press a key at the left and hear it, with nothing in the log.
+
+**9. Note tools.** Swing at 60 % twice is the same as once. Escape in a panel puts everything back. With notes selected, only those change. *Empty clip:* the tools are switched off.
+
+**10. Loop length.** Set "Loop 2 bars" on a 4-bar clip: it repeats sooner. Set 4 again: every note is back.
+
+**11. Copying between Song and Clips.** Copy, change the copy, and the original is the same. "Put in the song" says which bars, and Change moves it. *Full column:* a new row appears.
+
+**12. Tracks.** Add, name, move and delete. Delete Kick: the notice names the tracks that lost their trigger. Undo: they duck again. *Very full:* 30 tracks reorder with the list scrolling. *Agent:* it deletes the open track, and it says who.
+
+**13. Sections.** Name, move and remove parts of the song. No clip moves. *Agent:* it renames the one you're typing in, and what you type wins when you press Enter.
+
+**14. Signature changes.** Put 7/8 at bar 9: the lines change, no note moves, and the notice counts clips that no longer start on a bar line. Remove it and everything is back.
+
+**15. Tempo changes.** Glide from 100 to 140 over 8 bars while playing. The top bar counts up, the playhead stays with the sound, and no clip moves.
+
+**16. Key.** Choose "G major". The top bar says so, an agent's `look` says so, and no note changes.
+
+**17. Seeing automation.** Pick Filter: Cutoff from a lane's menu. The line matches what the knob does. A macro shows the same line from any track. *Empty:* "Nothing is automated yet." *Very full:* a long menu scrolls. *Failed node:* "Failed, switched off". *Agent:* a waiting line is dashed.
+
+**18. Drawing automation.** Draw a filter opening and hear it. Type a value for a point. Hold steps jump, and straight ones slide.
+
+**19. A clip's automation, and who's winning.** With both lines, the clip's plays, and the lane says so. Turn the knob: "Held by You", and "Back to automation" gives it back. Start a ramp, then a player: each is named.
+
+**20. Record moves.** Record a sweep, play those bars again and hear it, then undo the whole pass in one step. *Paused:* it says to press Play.
+
+**21. Stutter fills.** Draw 1/16 into 1/32: one sound that speeds up, drawn as one shape. Leave a gap: it grabs again. *No Stutter:* one is added, and it says so.
+
+## For the chief designer
+
+1. One click selects a clip, double-click or Enter opens the track, a click selects a fill, and only the ruler jumps. The track's name still opens it.
+2. The panel below Clips and Sound 24 px taller, for the velocity strip.
+3. An open track's header the same height as a closed one, so level, Mute and Solo stay. In main they go when it opens.
+4. "Whole song" whenever it's zoomed in, with the Grid menu beside it. "Add a track" under the last track, and a track menu button.
+5. `drawGrid`, the ruler and the position take one number for beats in a bar. They need a list of bar lines.
+6. A row for an agent's change inside an editor. I'll try `Row` first.
+7. The held state and give-back button under a knob, shared with live playing.
+8. Tempo, signature and key as buttons in the top bar.
+9. A clip on the timeline that's waiting to land: a dashed edge.
+
+## Still to draw
+
+In `app/drafts/arranging/`, with the real controls:
+
+1. **The timeline:** zoomed in, a 7/8 change, a glide, a waiting jump, clips selected, dragged onto others, trimmed, and waiting.
+2. **The note editor:** piano roll and step grid, selected notes, velocity, loop length, tool panels, and an agent's waiting and landed changes.
+3. **Automation, recording and fills:** the lane menu, both lines, a held setting, recording, joined and cut fills.
+4. **Tracks and the top bar:** the track menu, adding and deleting, and the tempo, signature and key panels.
