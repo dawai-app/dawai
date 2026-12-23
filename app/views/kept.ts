@@ -61,9 +61,10 @@ export class Keeping {
     return kept;
   }
 
-  /** A clip from end to end, below Clips and Sound. Another one when its length or its bars change. */
-  clip(track?: Track, clip?: Clip) {
-    const { length, beat } = clip?.bar ?? {}, key = JSON.stringify([track?.id, track && clip && clipId(track, clip), clip?.beats, length, beat]);
+  /** A clip from end to end, below Clips and Sound. Another one when its length or its bars change. One without bars of its own
+   *  has the song's first. The tab that shows it says how wide it is. */
+  clip(song: Pick<Song, "time">, track?: Track, clip?: Clip) {
+    const { length, beat } = clip?.bar ?? song.time.bars(0, 1)[0]!, key = JSON.stringify([track?.id, track && clip && clipId(track, clip), clip?.beats, length, beat]);
     let line = this.#clips.get(key);
     if (!line) this.#clips.set(key, (line = this.#new((r) => evenBars(r, length, beat), [0, clip?.beats ?? 4])));
     return (this.#last = line);
