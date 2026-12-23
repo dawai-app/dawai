@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { evenBars } from "../look/grid.ts";
+import { heard } from "../look/many.ts";
 import { boxes, firstTop, many, openHigh, repeats, rowHigh, rowsOf } from "../views/rows.ts";
 
 const note = (at: number, pitch: number, long = 1) => ({ at, pitch, long, loud: 1 });
@@ -43,4 +44,13 @@ test("rows: how many, how high, and where it opens", () => {
   assert.equal(firstTop(keys(), 216), (127 - 60) * 12 + 6 - 108, "middle C");
   assert.equal(firstTop(keys(40, 50), 216), (127 - 45) * 12 + 6 - 108);
   assert.deepEqual([firstTop(keys(127), 216), firstTop(keys(0), 216), firstTop(with3, 60)], [0, 128 * 12 - 216, 0]);
+});
+
+test("notes end where their loop does, and none starts after it", () => {
+  const all = [note(0, 1), note(3, 2, 2), note(4, 3), note(6, 4)], cut = heard(all, 4);
+  assert.deepEqual(cut.map((n) => [n.at, n.long, n.pitch]), [[0, 1, 1], [3, 1, 2]]);
+  assert.equal(all[1]!.long, 2, "the clip's own notes stay as they are");
+  assert.equal(heard(all, 4), cut, "the same list, so nothing is drawn again");
+  assert.equal(heard(all, 8), all);
+  assert.equal(heard(all, 4.5).length, 3, "another loop length counts at once");
 });
