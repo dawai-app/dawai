@@ -80,9 +80,9 @@ function Patch({ song, track, act, box: chosen, back, shows, onBox }: { song: So
         <svg className="cables" aria-hidden>{cables.map((k, i) => <Cable key={i} {...k} />)}</svg>
         <div className="chain">
           {track.nodes.map((n, i) => (
-            <div key={i} className={"stack" + (n.holds && i ? " beside" : "")}>
+            <div key={n.id} className={"stack" + (n.holds && i ? " beside" : "")}>
               <div data-part="chain"><Box name={n.name} selected={chosen === n.id} onPress={() => onBox(n.id)} onOpen={() => onBox(n.id, true)} track={track.colour} state={n.state} progress={n.progress}>{n.settings.length > 0 && knobs(i, false)}</Box></div>
-              {track.controls.map((k, c) => k.moves.node === i && <div key={c} data-part="control"><Box name={k.name}>{knobs(c, true)}</Box></div>)}
+              {track.controls.map((k, c) => k.moves.node === i && <div key={k.id} data-part="control"><Box name={k.name}>{knobs(c, true)}</Box></div>)}
               {trigger && i === listener && <div data-part="trigger"><Box name={`Listens to ${trigger.name}`} /></div>}
             </div>
           ))}

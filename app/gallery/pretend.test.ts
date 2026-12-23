@@ -4,7 +4,7 @@ import { test } from "node:test";
 import type { Page } from "playwright";
 import type { Pretend } from "../link/pretend.ts";
 import type { Dawai } from "../link/dawai.ts";
-import { theGallery } from "./open.ts";
+import { settled, theGallery } from "./open.ts";
 
 const gallery = theGallery();
 type Its = { pretend: Pretend; dawai: Dawai };
@@ -399,4 +399,33 @@ test("paused, the connected window draws nothing at all", async () => {
     return n;
   });
   assert.equal(count, 0);
+});
+
+test("a knob that's held in the Sound tab stays the same one when an agent takes away what's before it", async () => {
+  const { page, faults } = await gallery.open("view=Sound&pretend=boxes"), patch = page.locator(".patch");
+  await page.getByRole("group", { name: "Drums: sound" }).getByRole("button", { name: /^Hats/ }).click();
+  type Records = [string, { kind: string; is?: string; name?: string; in?: string; set?: { cutoff?: number } }][];
+  const records = () => pretend(page, (p) => [...p.song].filter(([, x]) => x.kind === "node") as unknown as Records);
+  const before = await records(), named = (name: string) => before.find(([, x]) => x.name === name)![0], filterIn = (box: string) => before.find(([, x]) => x.in === box && x.is === "filter")![0];
+  const hats = filterIn(named("Hats")), clap = filterIn(named("Clap"));
+  const held = patch.locator(".stack", { has: page.getByRole("slider", { name: "Cutoff" }) }).nth(1).getByRole("slider", { name: "Cutoff" });
+  await settled(page);
+  const b = (await held.boundingBox())!, x = b.x + b.width / 2, y = b.y + b.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x, y - 5, { steps: 2 });
+  await pretend(page, (p) => {
+    const all = [...p.song.values()] as unknown as { id: string; name?: string; in?: string; from?: string; to?: string }[], kick = all.find((x) => x.name === "Kick")!.id;
+    const gone = new Set([kick, ...all.filter((x) => x.in === kick).map((x) => x.id)]);
+    p.by("Moss", ...all.filter((x) => gone.has(x.from!) || gone.has(x.to!)).concat(all.filter((x) => gone.has(x.id)).reverse()).map((x) => ({ remove: x.id }) as never));
+  });
+  await patch.getByRole("button", { name: "Kick" }).waitFor({ state: "detached" });
+  const turned = async () => { const now = new Map(await records()); return [hats, clap].map((id) => now.get(id)!.set!.cutoff !== new Map(before).get(id)!.set!.cutoff); };
+  const halfway = new Map(await records()).get(hats)!.set!.cutoff;
+  await page.mouse.move(x, y - 40, { steps: 5 });
+  await page.mouse.up();
+  await settled(page);
+  assert.deepEqual(await turned(), [true, false], "only Hats' filter");
+  assert.notEqual(new Map(await records()).get(hats)!.set!.cutoff, halfway, "and it went on turning");
+  assert.deepEqual(faults, []);
 });
