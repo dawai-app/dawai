@@ -201,7 +201,9 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 
 **Some things can only grow,** so that every value and cable in an old song still fits. A range can get wider, never narrower. But a `Level`'s lowest can't move at all, because it means off. An input or `fast` can be added, never taken away. `runs: Once` can be taken out, never added. New nodes, new settings and new choices at the end are fine.
 
-`./check full` holds this: `checks/full/nodes-keep-old-songs` builds the nodes from main and from the branch, and compares what they say about themselves.
+**Both rules start with the first dawai given to the owner that can save a song.** Nobody has a saved song yet, so until then anything they list may change, in an ordinary reviewed pull request with the chief architect's yes. That pull request names each change, and updates the example songs and tests in the repository that use the node.
+
+`./check full` holds this: `checks/full/nodes-keep-old-songs` builds the nodes from main and from the branch, and compares what they say about themselves. Until the rules start, its switch `HELD` is off: it shows each change and passes. The pull request that lets dawai open or save a song (#326) turns it on, and it's never turned off again. If the nodes can't be compared, it fails either way.
 
 **Numbers are always in the real unit.** 4 beats is 4 in the file, in the song, on the panel and to an agent. Nothing is secretly 0 to 1.
 
