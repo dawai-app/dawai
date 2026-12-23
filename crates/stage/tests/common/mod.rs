@@ -4,6 +4,7 @@ use song::random::edit_seen_whole;
 use song::{Change, Fact, Id, Kind, Records, Song, Step, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
+pub mod both;
 pub mod moments;
 #[path = "../../../song/tests/common/mod.rs"]
 pub mod song_tests;
