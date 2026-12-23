@@ -5,6 +5,7 @@
 use common::disk::{Failed, Left, Pretend, Says};
 use common::{all_nodes, by, make, nodes_with_a_final_mix, set};
 use song::random::{Dice, allowed};
+use song::saving::Disk;
 use song::saving::testing::{Steps, made_before};
 use song::*;
 use std::ops::Range;
@@ -599,14 +600,13 @@ fn a_song_opens_after_a_crash_on_a_nearly_full_disk() {
     let mut disk = steps.disk().clone();
     let before = disk.file("history.jsonl").clone();
     disk.room = Some(disk.used() + before.len() - 1);
+    disk.clone().write("try", &before).unwrap_err();
     let (mut found, mut steps, notes) = open(disk).unwrap();
     assert!(notes.is_empty(), "{notes:?}");
     is_same(&song, &found);
     let last = rename(&mut found, "Five");
     steps.add(&found).unwrap();
     assert_eq!(steps.saved(), last);
-    // There really was no room: it's what was there, with one more line.
-    assert!(steps.disk().file("history.jsonl").starts_with(&before));
     let (again, _, notes) = open(steps.disk().with_room()).unwrap();
     assert!(notes.is_empty(), "{notes:?}");
     is_same(&found, &again);
