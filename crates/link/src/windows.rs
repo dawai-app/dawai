@@ -225,9 +225,13 @@ impl Windows {
         let stage = dawai.stage();
         let playback = dawai.playback();
         let has_changed = stage.song().since(self.number).next().is_some();
+        // A person looks there for what they'll hear.
+        let mut waiting = stage.waiting();
+        let unheard = stage.unheard();
+        waiting.retain(|one| !unheard.comes_to_nothing(one.number));
         let mut now = Now {
             people: messages::people(dawai.people()),
-            waiting: messages::waiting(&stage.waiting()),
+            waiting: messages::waiting(&waiting),
             ..self.now.clone()
         };
         now.saving = messages::saving();
