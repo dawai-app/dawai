@@ -196,7 +196,7 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 | `launch: "bass/Answer"`, `launch: "Row 1"` | A row leaves tracks alone where it has no clip |
 | `stop: "bass"` | Silent until it's launched or given back |
 | `stop: "energy"` | Ends a ramp where it is now |
-| `back: "bass"`, `back: "energy"`, `back: true` | Gives a track, a setting or everything back to the song |
+| `back: "bass"`, `back: "energy"`, `back: true` | Gives a track, a setting or everything back to the song, and its automation plays again. A running player goes on, and the reply says so |
 | `ramp: "energy", to: "90 %", over: "16 bars"` | From where it is now. Any setting that can be moved |
 | `start`, `stop` with a player's name | |
 | `solo: "bass"`, `unsolo: "bass"`, `unsolo: true` | |
@@ -269,11 +269,11 @@ To play a track with nothing written, give it an empty clip.
 - **Beats here are always quarter notes,** whatever the signature: in `at`, `length` and `beats`, which is how long the loop is.
 - **A note is** `{at, pitch, length, velocity}`. `at` counts from 0 at the start of the loop, 60 is C4, and velocity is 1 to 127.
 - **Odd notes don't stop a player.** What can be played is played: pitch and velocity are rounded, velocity above 127 is 127, velocity between 0 and 1 is 1, and a note from before the loop plays the part that's inside it. What can't be heard is left out: velocity or length of 0 or below, a pitch outside 0 to 127, and a start at the loop's end or later. The reply says how many were changed or left out, and why, except for velocity that's only rounded. A part that's missing or isn't a number is an error.
-- **`set` is** `{"bass/filter.cutoff": "400 Hz"}`, or points: `[{at: 0, value: "400 Hz", then: "line"}]`. What a setting is set to by a player comes after a hand and a ramp, and before any curve.
+- **`set` is** `{"bass/filter.cutoff": "400 Hz"}`, or points: `[{at: 0, value: "400 Hz", then: "line"}]`. What a setting is set to by a player comes after a hand and a ramp, and before any curve. **Once a player has moved a setting, its automation is off,** and the value stays where it was when the player leaves it out, is late or stops. `back` returns it.
 - **`tracks` has the notes in every track's clip** for the whole of this loop, by name, before any player changes them. Capitals don't matter, in `tracks` or in what's returned. A name that isn't a track is an error that lists them. So is using a name that two tracks have. Going through all the tracks leaves those out, and they play as if the player weren't there.
 - **It's tried for two loops when it's added or changed.** The reply says how many notes each track got, if both came out the same, and if a track that has notes got none.
 - To change it: `{"set": {"restless.code": "..."}}`. The new code takes over at the next loop, and `n` goes on.
-- It can't reach files, the network or the clock, so there's no `Date`. A loop can use 50 ms of processor time and 16 MB of memory, on top of what it's given, and give back 1 MB. One that isn't ready in time is late: what's written plays for that loop, and three in a row stops it. One that fails, or never ends, is stopped at once, and the next player's or what's written plays again.
+- It can't reach files, the network or the clock, so there's no `Date`. A loop can use 50 ms of processor time and 16 MB of memory, on top of what it's given, and give back 1 MB. One that isn't ready in time is late: the written notes play for that loop, and three in a row stops it. One that fails, or never ends, is stopped at once, and the next player's notes or the written ones play again.
 
 **Ready-made players are help pages** with their code as the example. An agent finds one with `find` and adds it with `add: "player"`, so there's nothing else to learn.
 

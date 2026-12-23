@@ -28,7 +28,8 @@ Each part knows as little as possible about the others. The engine has never hea
 **2. Everything that makes or shapes sound is a node.** Instruments, effects and channel strips are patches of nodes, which people and agents can build while the music plays. A node is one file, and everything else is made from it: its panel, help, automation and most of its tests. [node-files.md](node-files.md) has two examples.
 
 **3. Every setting is an input, and every control is a node.** Automation, LFOs, envelopes and macros all connect in the same way.
-- **Setting** a value replaces it. A person's hand comes first, then a ramp, then the playing clip's automation, then the arrangement's.
+- **Setting** a value replaces it. A person's hand comes first, then a ramp, then a player, then the playing clip's automation, then the arrangement's.
+- **Once a hand, a ramp or a player has moved a setting, its written automation is off,** the clip's and the arrangement's. It stays off when that hand, ramp or player is done, and the setting stays where it is. It never snaps back by itself: the automation comes back when someone asks for it, such as with "Back to the song".
 - **Adding** pushes it up or down, in musical amounts such as "+7 semitones". Any number of things can add at once.
 - Turning a knob is an edit that can be undone. If automation is moving that knob, the hand takes over without changing the automation, unless recording is on.
 

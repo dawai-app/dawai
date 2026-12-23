@@ -83,11 +83,17 @@ Each says who did it. If a player did, it also says who started that player, so 
 
 **What each track plays is handed to the translator:** the timeline, a clip and when it began, or nothing. It never works that out itself. So playing live, `hear` and export are the same code with a different list.
 
-**What a setting is set to,** first that applies: a hand, a ramp, a player, the playing clip's curve, the arrangement's curve, the stored value. Then everything that adds to it is added, and the result is kept in range.
+**What a setting is set to,** first that applies: a hand, a ramp, a running player, what a player left there, the playing clip's curve, the arrangement's curve, the stored value. Then everything that adds to it is added, and the result is kept in range.
 
-- Turning a knob is an edit to the stored value. If a curve, a ramp or a player is moving that setting, the hand also holds it, until someone gives it back or presses "Back to the song". Undoing the edit ends the hand's hold, if it still has one. A ramp that has taken over since carries on.
+**Nothing goes back by itself.** Once a hand, a ramp or a player has moved a setting, its curves are off, the clip's and the arrangement's, and stay off when that hand, ramp or player is done. The value stays where it was, also where there's no curve. It goes back to the curve, or the stored value, when someone gives it back, presses "Back to the song" or undoes the hand's edit.
+
+- Turning a knob is an edit to the stored value. The hand also holds the setting if it has a curve anywhere, in a clip or the arrangement, even one that isn't playing now, or if a ramp or a player is moving it or has left it where it is. It holds it until someone gives it back or presses "Back to the song". Undoing the edit ends the hand's hold, if it still has one. A ramp that has taken over since carries on.
 - What sets a value can be a line from one moment to another, not only a number. It follows the unit's scale, as automation does. So ramps and players need nothing of their own in the engine.
-- Grabbing a ramp ends it there, with no jump. A finished or stopped ramp holds its value.
+- Grabbing a ramp ends it there, with no jump. A finished or stopped ramp holds its value, and taking a knob ends that too, and what a player had left there.
+- **A player has moved a setting from the first value of it that's heard.** From then on, when it's late, leaves the setting out, or is stopped, failed or taken out, by undo too, the value stays where it was. If an older player that's still running gives one, that's heard, and the change slides so it doesn't click.
+- **Giving a setting back ends what holds it, and never a running player.** So the player has it again after a hand or a ramp, and the reply says so. To be rid of it, stop it, then give the setting back.
+- **Starting a player doesn't take a setting that a hand or a ramp holds,** also one that's done. The reply says what's held and by whom, and the player is heard there once it's given back.
+- **Launching a clip gives nothing back.** Its own curve for a setting that's held stays off. If nobody has moved the setting, a launched clip's curve plays and the arrangement's returns when the clip stops, as before.
 - **Taking a knob ends every ramp already asked for on that setting,** waiting ones too, and whoever asked is told. So a ramp never pulls a knob away from someone who took it later. A ramp asked for after the hand has let go takes over. One asked for while the hand is still on the knob is refused. A ramp always starts from where the setting is at that moment, so one that's waiting still comes if the setting is given back first.
 - Taking a knob also takes that setting out of any "give back" that's still waiting.
 - While a hand is on a knob, only that person can give it back. Someone else naming it is refused. Giving everything back leaves it out, and says so.
@@ -95,13 +101,13 @@ Each says who did it. If a player did, it also says who started that player, so 
 - While dragging, values are heard at once and the edit is made on release. If the window dies, the last value becomes the edit.
 - Recording writes only while a knob is held: into the curve moving that setting; if there's none, the launched clip's, for a setting on its track; otherwise the arrangement's. One pass, from record on to off, is one group.
 
-**Stop agents** ends everything agents have waiting or running, including what their players started, and leaves a person's things alone. It cancels the newest first, so none is refused for a later one of the agents' own. One that a person's edit needs stays, and the message says so. What's launched, stopped or soloed stays as it is, and a stopped ramp holds its value, so the music carries on.
+**Stop agents** ends everything agents have waiting or running, including what their players started, and leaves a person's things alone. It cancels the newest first, so none is refused for a later one of the agents' own. One that a person's edit needs stays, and the message says so. What's launched, stopped or soloed stays as it is, and what a stopped ramp or player had moved stays where it is, so the music carries on.
 
 **Players.** One runs for each clip or setting, and starting another there stops the first. Any number can run on the whole song: for each track or setting, the newest that gives something for it is the one that's heard. A clip's own player wins over the song's, and a setting's own over both. If two clips' players set the same setting, the newest wins. Newest means started last: changing a running player's code doesn't move it up.
 
-- **One that isn't ready in time is late.** What's written plays for that loop, and no player behind it steps in. For a player on the whole song, that's only the tracks and settings where it was the one heard, in the last loop it was ready for. So a late drum player never silences someone else's bass player, or one that's ahead of it. If it hasn't been ready yet, there are none. Three in a row stops it.
+- **One that isn't ready in time is late.** The written notes play for that loop, its settings stay where they were, and no player behind it steps in. For a player on the whole song, that's only the tracks and settings where it was the one heard, in the last loop it was ready for. So a late drum player never silences someone else's bass player, or one that's ahead of it. If it hasn't been ready yet, there are none. Three in a row stops it.
 - **One that fails is stopped at once,** and so is one that hits its limit on time or memory, such as code that never ends.
-- **When a player leaves something out, or is stopped or failed,** the next one in that order is heard, or what's written if there's none.
+- **When a player leaves something out, or is stopped or failed,** the next one in that order is heard. If there's none, the written notes play again, but a setting stays where it was ("Nothing goes back by itself", above).
 
 **Players run in a helper,** a process of its own, because some of JavaScript's own functions can't be stopped from inside. Only `players` starts it and speaks to it. It's dawai's own program, started with one extra word, which is looked at before anything else. So it never opens a song, a port or a sound device.
 
