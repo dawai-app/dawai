@@ -8,7 +8,7 @@ Read [plan/README.md](plan/README.md) first. The plan files are the decisions: w
 - **The builder runs the full check first only if** the change touches `check` itself, or something that only the full check tries, such as a step in `checks/full`.
 
 **Enough is enough.** dawai is half built, so most faults can be mended after a merge.
-- **A change waits for one review, its yes and one full check,** and for nothing else. No long random runs or trials: the Tester runs those at night on main, and what they find becomes a ticket.
+- **A change waits for one review, its yes and one full check,** and for nothing else. No long random runs or trials: the Tester runs those on main when there's room at night, and what they find becomes a ticket.
 - **Planted faults:** five at most, and only where a fault would go unnoticed or be hard to undo. None for screens, words or simple modules.
 - **A review** is one round, for what's really broken. The rest becomes a ticket, or the reviewer mends it. They build no model or trial of their own unless reading leaves a real doubt.
 - **Small finished changes go in together,** on one branch with one full check. If it fails, the one that broke it comes out.
