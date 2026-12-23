@@ -33,7 +33,7 @@ fn drags_are_told_from_where_to_where() {
         given.map_or(usual, |n| n.parse().expect("a number"))
     };
     let first = asked("DRAGS_SEED", 0);
-    for seed in first..first + asked("DRAGS_SONGS", 60) {
+    for seed in first..first + asked("DRAGS_SONGS", 300) {
         let mut dice = Dice::new(seed.wrapping_mul(0xd1342543de82ef95));
         let mut song = Song::new(common::nodes());
         let [bass, wob] = [Kind::Track, Kind::Node].map(|kind| song.new_id(kind));
