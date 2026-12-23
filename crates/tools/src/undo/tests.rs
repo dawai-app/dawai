@@ -3,12 +3,13 @@ use crate::test_song::{Small, by, quarters, small, who};
 use crate::{Dawai, Playback, Seen, Someone};
 use serde_json::{Map, json};
 use song::{By, Id, Kind, Step};
-use stage::{Ask, Asked, Stage};
+use stage::{Ask, Asked, Stage, When};
 
-/// A paused song. Robin made it, `me` is an agent that has looked, and Fern is another.
+/// A song that's paused unless a test plays it. Robin made it, `me` is an agent that has looked, and Fern is another.
 struct Pretend {
     song: Small,
     seen: Option<Seen>,
+    is_playing: bool,
 }
 
 impl Dawai for Pretend {
@@ -18,7 +19,7 @@ impl Dawai for Pretend {
 
     fn playback(&self) -> Playback {
         Playback {
-            is_playing: false,
+            is_playing: self.is_playing,
             at: self.stage().now().song,
         }
     }
@@ -60,7 +61,11 @@ impl Pretend {
     fn new() -> Pretend {
         let song = small();
         let seen = Some(Seen::from_now(song.made.song()));
-        Pretend { song, seen }
+        Pretend {
+            song,
+            seen,
+            is_playing: false,
+        }
     }
 
     fn cutoff(&mut self, to: f64, name: &str) -> u64 {
@@ -371,4 +376,67 @@ fn only_what_a_refusal_names_counts_as_seen() {
     let names_later = said.contains(&format!("\n  #{later} "));
     assert_eq!(unseen(&song, "vel").is_none(), names_later, "{said}");
     assert_eq!(unseen(&song, "pitch"), None);
+}
+
+/// While the song plays the first line says when it lands, which sounds as if it will be heard.
+#[test]
+fn what_is_undone_in_the_grid_says_that_nobody_hears_it() {
+    let mut song = Pretend::new();
+    song.song.made.stage.play();
+    song.song.made.stage.play_to(36_000);
+    song.is_playing = true;
+    let (idea, answer) = (song.song.idea, song.song.answer);
+    let first_note = |song: &Pretend, clip| {
+        let records = song.song.made.song().records();
+        records.naming_of(clip, Kind::Note).next().unwrap()
+    };
+    let (silent, heard) = (first_note(&song, idea), first_note(&song, answer));
+    song.song.made.set(silent, "vel", 50i64, "me");
+    let said = song.undoes(json!({}));
+    let ends = "\nBass/Idea is in Row 1, so it isn't heard until clips can be launched";
+    assert!(said.ends_with(ends), "{said}");
+    // And bringing it back.
+    let last = song.song.made.song().since(0).next_back().unwrap().number;
+    let said = song.undoes(json!({"change": last}));
+    assert!(
+        said.contains("brought back") && said.ends_with(ends),
+        "{said}"
+    );
+
+    // Several are one line.
+    let (bass, row) = (song.song.bass, song.song.row);
+    let pads = song.song.made.track("Keys", 4.0);
+    let other = song.song.made.grid_clip(pads, "Other", row);
+    let both = [idea, other].map(|clip| Step::set(clip, "name", "New"));
+    song.song.made.edit(both.into(), "me");
+    let said = song.undoes(json!({}));
+    let ends = " and 1 more are in the grid, so they aren't heard until clips can be launched";
+    assert!(said.ends_with(ends), "{said}");
+
+    // On the timeline nothing is said, also when a node of the same track is undone.
+    song.song.made.set(heard, "vel", 50i64, "me");
+    assert!(!song.undoes(json!({})).contains("launched"));
+    let level = song.song.made.own(bass, song::Part::Level);
+    song.song.made.set(level, "set.level", -9.0, "me");
+    assert!(!song.undoes(json!({})).contains("launched"));
+}
+
+#[test]
+fn an_edit_that_was_still_waiting_is_never_heard() {
+    let mut song = Pretend::new();
+    song.song.made.stage.play();
+    let darker = |song: &mut Pretend| {
+        let step = Step::set(song.song.filter, "set.cutoff", 400.0);
+        let ask = Ask::agent(by("me")).at(When::AtBar(3));
+        let asked = song.song.made.stage.edit(vec![step], ask);
+        asked.unwrap().unwrap().number
+    };
+    let number = darker(&mut song);
+    let says = format!("\n#{number} was still waiting, so it's never heard.\n");
+    let said = song.undoes(json!({}));
+    assert!(said.contains(&says), "{said}");
+    // Undone later than it lands, it's heard until then.
+    darker(&mut song);
+    let said = song.undoes(json!({"when": "bar 5"}));
+    assert!(!said.contains("never heard"), "{said}");
 }
