@@ -99,7 +99,7 @@ fn keeps_its_place() {
 }
 
 #[test]
-#[ignore]
+#[ignore = "checks/full/tests-in-full runs it"]
 fn keeps_its_place_in_full() {
     keeps_its_place_for(600.0);
 }
