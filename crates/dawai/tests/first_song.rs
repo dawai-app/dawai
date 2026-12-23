@@ -15,8 +15,9 @@ use window::Window;
 const RATE: f64 = 48_000.0;
 /// At its tempo of 126.
 const BAR: usize = (4.0 * 60.0 / 126.0 * RATE) as usize;
-/// Every track plays from here on for a while.
-const ALL_PLAY: f64 = 96.0;
+/// Bar 25, where every track plays but the held chord. That one is there from bar 33, where the kick isn't.
+const ALL_PLAY: i32 = 25;
+const QUIET: i32 = 33;
 
 fn new() -> Song {
     let mut song = Song::new(translator::nodes());
@@ -42,13 +43,14 @@ fn rendered(song: &Song, steps: Vec<Step>) -> Vec<[f32; 2]> {
     sound
 }
 
-/// Four bars of it, with everything playing.
-fn some(song: &Song, steps: Vec<Step>) -> Vec<[f32; 2]> {
+/// So many bars of it, from this bar on.
+fn some(song: &Song, steps: Vec<Step>, bar: i32, bars: usize) -> Vec<[f32; 2]> {
     let mut open = open(song, steps);
-    open.jump(Ticks::from_quarters(ALL_PLAY)).unwrap();
+    open.jump(Ticks::from_quarters(f64::from(bar - 1) * 4.0))
+        .unwrap();
     open.play().unwrap();
     let mut sound = vec![];
-    open.go_on(4 * BAR, |piece| sound.extend_from_slice(piece))
+    open.go_on(bars * BAR, |piece| sound.extend_from_slice(piece))
         .unwrap();
     sound
 }
@@ -117,58 +119,122 @@ fn its_the_same_every_time() {
     assert!(all(new()) == all(new()));
 }
 
-/// Nothing gets too loud, also with every knob up, and no part is nearly silent.
-#[test]
-fn it_never_gets_too_loud_and_never_stops_partway() {
-    let song = new();
-    let knobs = macros(&song);
-    let up: Vec<_> = knobs.iter().map(|(id, _)| turned(*id, 100.0)).collect();
-    let [as_it_is, up] = std::thread::scope(|scope| {
-        let ways = [vec![], up].map(|steps| scope.spawn(|| rendered(&song, steps)));
-        ways.map(|way| way.join().unwrap())
-    });
-    for (what, sound) in [("as it is", &as_it_is), ("every knob up", &up)] {
-        let most = loudest(sound);
-        assert!((0.1..=1.0).contains(&most), "{what}: {most}");
-        let parts = sound.chunks_exact(4 * BAR).take(16);
-        assert_eq!(parts.len(), 16, "{what}: it's shorter than 64 bars");
-        for (n, part) in parts.enumerate() {
-            let much = much(part);
-            assert!(much > -40.0, "{what}, bar {}: {much:.1} dB", 4 * n + 1);
-        }
+fn all_turned(song: &Song, to: f64) -> Vec<Step> {
+    let knobs = macros(song);
+    knobs.iter().map(|(id, _)| turned(*id, to)).collect()
+}
+
+/// Several at once, because each takes a while.
+fn each<T: Sync, S: Send>(all: &[T], does: impl Fn(&T) -> S + Sync) -> Vec<S> {
+    let few = |some| {
+        std::thread::scope(|scope| {
+            let does = &does;
+            let some: &[T] = some;
+            let started: Vec<_> = some
+                .iter()
+                .map(|one| scope.spawn(move || does(one)))
+                .collect();
+            let done = started.into_iter().map(|one| one.join().unwrap());
+            done.collect::<Vec<_>>()
+        })
+    };
+    all.chunks(4).flat_map(few).collect()
+}
+
+/// Whoever listens would take half a second of nothing for a fault.
+fn never_empty(what: &str, sound: &[[f32; 2]]) {
+    let half = RATE as usize / 2;
+    for from in (0..=sound.len() - half).step_by(half / 10) {
+        let much = much(&sound[from..from + half]);
+        let at = from as f64 / RATE;
+        assert!(much > -45.0, "{what}, at {at:.2} s: {much:.1} dB");
     }
 }
 
-/// Turning any knob to either end, or muting any track, is heard at once.
+/// It begins softly and gets to its full level step by step. Between the short chords and at the end something goes on.
 #[test]
-fn every_knob_and_every_track_makes_a_difference() {
+fn it_builds_up_and_its_quiet_parts_are_never_empty() {
     let song = new();
-    let mut ways = vec![];
-    for (id, name) in macros(&song) {
-        let value = song.records().get(id).unwrap().get("set.value");
-        let now = value.and_then(Value::number).unwrap_or(0.0);
-        for to in [0.0, 100.0].into_iter().filter(|to| *to != now) {
-            ways.push((format!("{name} at {to}"), turned(id, to)));
-        }
+    let bars = [1, 7, ALL_PLAY, QUIET, 63];
+    let sounds = each(&bars, |bar| some(&song, vec![], *bar, 2));
+    for (bar, sound) in bars.iter().zip(&sounds) {
+        never_empty(&format!("from bar {bar}"), sound);
     }
+    let [start, more, all] = [0, 1, 2].map(|n| much(&sounds[n]));
+    assert!(
+        start + 2.0 < more && more + 2.0 < all,
+        "{start:.1}, {more:.1}, {all:.1} dB"
+    );
+}
+
+/// Nothing gets too loud, wherever the knobs are, and nothing is empty before the end.
+#[test]
+#[ignore = "takes long"]
+fn it_never_gets_too_loud_and_is_never_empty_in_full() {
+    let song = new();
+    let ways = [
+        ("as it is", vec![]),
+        ("every knob up", all_turned(&song, 100.0)),
+        ("every knob down", all_turned(&song, 0.0)),
+    ];
+    let sounds = each(&ways, |(_, steps)| rendered(&song, steps.clone()));
+    for ((what, _), sound) in ways.iter().zip(&sounds) {
+        let most = loudest(sound);
+        assert!((0.1..=1.0).contains(&most), "{what}: {most}");
+        assert!(sound.len() >= 64 * BAR, "{what}: it's shorter than 64 bars");
+        never_empty(what, &sound[..64 * BAR]);
+    }
+}
+
+/// Each of these is heard at once, and doesn't get too loud.
+fn are_heard(song: &Song, ways: &[(String, Step)], bar: i32, bars: usize) {
+    let as_it_is = some(song, vec![], bar, bars);
+    each(ways, |(what, step)| {
+        let sound = some(song, vec![step.clone()], bar, bars);
+        assert!((0.1..=1.0).contains(&loudest(&sound)), "{what}");
+        let differs = differs(&sound, &as_it_is);
+        assert!(differs > -30.0, "{what} is hardly heard: {differs:.1} dB");
+    });
+}
+
+fn knobs_at(song: &Song, ends: &[f64]) -> Vec<(String, Step)> {
+    let knobs = macros(song);
+    let each = |(id, name): &(Id, String)| {
+        let at = |to: &f64| (format!("{name} at {to}"), turned(*id, *to));
+        ends.iter().map(at).collect::<Vec<_>>()
+    };
+    knobs.iter().flat_map(each).collect()
+}
+
+#[test]
+fn every_knob_makes_a_difference() {
+    let song = new();
+    are_heard(&song, &knobs_at(&song, &[100.0]), ALL_PLAY, 1);
+}
+
+/// Turning any knob to either end, or muting any track.
+#[test]
+#[ignore = "takes long"]
+fn every_knob_and_every_track_makes_a_difference_in_full() {
+    let song = new();
+    let mut ways = knobs_at(&song, &[0.0, 100.0]);
     for (id, name) in named(&song, Kind::Track) {
         if id != Id::MAIN {
             let mute = song.records().own_node(id, Part::Mute).unwrap();
             ways.push((format!("without {name}"), Step::set(mute, "set.mute", true)));
         }
     }
-    let as_it_is = some(&song, vec![]);
-    for (what, step) in ways {
-        let sound = some(&song, vec![step]);
-        assert!((0.1..=1.0).contains(&loudest(&sound)), "{what}");
-        let differs = differs(&sound, &as_it_is);
-        assert!(differs > -30.0, "{what} is hardly heard: {differs:.1} dB");
-    }
+    let (quiet, all): (Vec<_>, _) = ways
+        .into_iter()
+        .partition(|(what, _)| what.contains("Held"));
+    assert_eq!((all.len(), quiet.len()), (12, 1));
+    are_heard(&song, &all, ALL_PLAY, 4);
+    are_heard(&song, &quiet, QUIET, 4);
 }
 
-/// The program itself has it too. A window hears its name, and that nobody saves it.
 #[test]
-fn the_program_starts_with_it_and_makes_a_file_of_it() {
+#[ignore = "takes long"]
+fn the_program_makes_a_file_of_it_in_full() {
     let place = Place::new();
     let words = ["render", "--first-song", "--to", "first.wav"].map(Into::into);
     let went = place.command(&words).output().expect("it runs");
@@ -178,7 +244,12 @@ fn the_program_starts_with_it_and_makes_a_file_of_it() {
     assert_eq!(said["switched_off"], json!([]));
     let long = said["seconds"].as_f64().expect("a number");
     assert!(long > 120.0, "{said}");
+}
 
+/// A window hears its name, and that nobody saves it.
+#[test]
+fn the_program_starts_with_it() {
+    let place = Place::new();
     let mut words = common::both(&place.at("data"), (0, 0));
     words.push("--first-song".into());
     let mut dawai = Dawai::try_start(&place, &words).unwrap_or_else(|why| panic!("{why}"));
