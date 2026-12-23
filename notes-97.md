@@ -95,3 +95,8 @@ Answers from chief-architect-1 are in the last comment on #97. builder-33's side
 - The 50 ms are on top of `Ready::late` of the plan that plays (chief-architect-1). 2a: `When::At` gets the edit's sample in the player's own count,
   so the song's sample minus where the player started, with no delay taken off; what's heard is `late` behind that. Test 2a with a node that delays over 50 ms too.
   Plant: leave `late` out of the limit.
+- 2a, from builder-35 (branch 331-speakers, on top of #377, crates/dawai/src/open_song.rs; not compiled yet 2026-12-23): `Heard` has `rate`, `since` (the stage's sample
+  when the player began) and `by`, whose `samples()` is what the device was given of this player, without the `late()` thrown away in `start`.
+  `wake()` runs about every 10 ms, before each request and each piece of the list: `play_to`, then `has_landed`. `tidy` and later the 30 ms go in there.
+  So `When::At((landed - since) * rate / RATE)`; no `late()` in it. The player's count of `fill` is `samples()` + the first `late()` (add that to `Heard` in `start` for 2b), and up to a block more.
+  A new rate: `wake()` calls `start` again from where it had got to, with the newest plan; `rate` and `since` are set again.
