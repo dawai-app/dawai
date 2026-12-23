@@ -378,7 +378,7 @@ fn read_id(text: &str) -> Result<Id, NotRead> {
     })
 }
 
-fn as_text(json: Json) -> Result<String, String> {
+pub(super) fn as_text(json: Json) -> Result<String, String> {
     match json {
         Json::String(text) => Ok(text),
         json => Err(format!("{json} isn't text")),
@@ -496,7 +496,7 @@ impl Line {
         read_id(&self.text(name)?)
     }
 
-    fn each<T, E: From<String>>(
+    pub fn each<T, E: From<String>>(
         &mut self,
         name: &str,
         read: impl FnMut(Json) -> Result<T, E>,

@@ -94,7 +94,7 @@ const LAST: Numbers = Numbers {
 };
 
 /// Reads what every file starts with: what it is, and which version of the format it has.
-fn read_start(line: &[u8], is: &str) -> Result<Line, NotRead> {
+pub(super) fn read_start(line: &[u8], is: &str) -> Result<Line, NotRead> {
     let mut line = Line::read(line)?;
     if line.text("dawai")? != is {
         return Err(NotRead::Damaged(format!("it isn't a {is}")));

@@ -5,10 +5,11 @@ use crate::lookup::{
 };
 use crate::records::{Draft, Fits};
 use crate::value::Field;
-use crate::{AddNode, AddSend, AddTrack, Fact, Place, Refusal, Song, Step, Value};
+use crate::{AboutSound, AddNode, AddSend, AddTrack, Fact, Place, Refusal};
 use crate::{
     FieldInfo, Hold, Id, If, KINDS, Kind, LONGEST, MODES, Needed, NodeInfo, Record, Records,
 };
+use crate::{Song, Sound, SoundSort, Step, Value};
 use time::Ticks;
 
 mod wrong;
@@ -119,8 +120,20 @@ fn acted(song: &mut Song, dice: &mut Dice) -> Option<Vec<Step>> {
     let (track, other) = (one_of(Kind::Track, dice)?, one_of(Kind::Track, dice)?);
     let node = one_of(Kind::Node, dice);
     let is = dice.pick(records.nodes().all()).map(|node| node.id);
+    let what = dice.whole(1, 6);
+    // A track with recordings can't be a sound yet, and then this does nothing.
+    let copies = what == 4 && dice.one_in(2);
+    let sound = copies.then(|| Sound::of(records, track, a_sound()));
+    let sound = sound.transpose().ok()?;
     let mut draft = song.draft();
-    let done = match (dice.whole(1, 6), node, is) {
+    if let Some(sound) = sound {
+        let add = AddTrack {
+            name: "Copy".into(),
+            ..AddTrack::default()
+        };
+        return draft.add_sound(&sound, add).ok().map(|_| draft.done().0);
+    }
+    let done = match (what, node, is) {
         (1, ..) => {
             let after = Some(track).filter(|_| dice.one_in(2));
             let add = AddTrack {
@@ -157,6 +170,15 @@ fn acted(song: &mut Song, dice: &mut Dice) -> Option<Vec<Step>> {
         _ => return None,
     };
     done.ok().map(|()| draft.done().0)
+}
+
+fn a_sound() -> AboutSound {
+    AboutSound {
+        name: "Copy".into(),
+        sort: SoundSort::Instrument,
+        words: vec![],
+        about: "A track of the song.".into(),
+    }
 }
 
 fn one_proposed(records: &Records, number: u64, dice: &mut Dice) -> Vec<Step> {
@@ -625,7 +647,14 @@ mod tests {
                     });
                     ids.find(|id| id.kind() == kind)
                 };
+                let named = |to: &str| {
+                    let to = ("name".into(), Value::from(to));
+                    let makes = |step: &Step| matches!(step, Step::Make { fields, .. } if fields.contains(&to));
+                    steps.iter().any(makes)
+                };
                 let what = match (steps.last(), made(Kind::Track), made(Kind::Node)) {
+                    // Not only its own nodes, which any new track has.
+                    _ if named("Copy") && named("hum") => "copy a track",
                     (Some(Step::Remove(_)), ..) => "take one out",
                     (_, Some(_), _) => "add a track",
                     (_, _, Some(node)) => {
@@ -650,7 +679,13 @@ mod tests {
                 }
             }
         }
-        for what in ["add a track", "send a track", "add a node", "take one out"] {
+        for what in [
+            "add a track",
+            "copy a track",
+            "send a track",
+            "add a node",
+            "take one out",
+        ] {
             let times = done.get(what).copied().unwrap_or(0);
             assert!(times > 20, "{what}: {done:?}");
         }

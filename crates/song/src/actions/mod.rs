@@ -3,9 +3,11 @@
 //! know nothing of actions.
 //!
 //! An action only knows ids. Its names come from whoever calls it, and [`Records::free_name`] finds ones.
+mod copying;
 mod joining;
 mod outcome;
 
+pub(crate) use copying::{Copies, moved};
 pub use joining::{AddNode, Added, Place};
 pub use outcome::Outcome;
 

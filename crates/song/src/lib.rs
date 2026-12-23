@@ -39,6 +39,7 @@ pub use odd::{Odd, What};
 pub use pitch::{note_name, read_note_name};
 pub use records::{Fact, Record, Records, Step};
 pub use refusal::{Cause, Refusal, Why};
+pub use saving::{AboutSound, Sound, SoundSort};
 pub use sentence::{Words, name_of_setting, what_changed};
 pub use slices::Recording;
 pub use song::{By, Change, Group, Song, Undid, Who};

@@ -6,6 +6,7 @@
 //!   song of its own.
 //! - `write` is the order things are written in, and `read` makes a song of what a crash can leave.
 //! - `text` is what one line looks like, and `disk` is the few things asked of a disk.
+//! - [`Sound`] is one track by itself, in a file that any song can take a copy of.
 //!
 //! ```no_run
 //! # use song::{*, saving::*};
@@ -33,6 +34,7 @@ use std::time::{Duration, Instant};
 
 mod disk;
 mod read;
+mod sound;
 pub mod text;
 mod write;
 
@@ -40,6 +42,7 @@ mod write;
 pub mod testing;
 
 pub use disk::Disk;
+pub use sound::{AboutSound, Sound, SoundSort};
 use write::Writer;
 
 const SONG: &str = "song.jsonl";
