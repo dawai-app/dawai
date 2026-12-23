@@ -1,4 +1,4 @@
-import { Children, cloneElement, isValidElement, useEffect, useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from "react";
+import { Children, cloneElement, isValidElement, useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactElement, type ReactNode } from "react";
 import { Who, type Person } from "../who.tsx";
 import { useArrows } from "./arrows.ts";
 import { Button, Heading } from "./basic.tsx";
@@ -146,10 +146,19 @@ export function Refusal({ text, causes = [], actions = [], onClose }: RefusalPro
 
 export interface NoticeProps { children: ReactNode; actions?: Action[]; onPress?: () => void } // `onPress`: anywhere but on its buttons. Whoever gives it lets Escape do the same
 
+/** The rest of a press that has done its work: what's under it isn't clicked too, and the keyboard stays where it is. */
+const only = (press: ReactPointerEvent) => {
+  press.preventDefault();
+  const stop = (e: Event) => { e.preventDefault(); e.stopPropagation(); }, over = () => setTimeout(() => { removeEventListener("click", stop, true); removeEventListener("pointerup", over, true); removeEventListener("pointercancel", over, true); }); // the click comes right after it's let go
+  addEventListener("click", stop, true);
+  addEventListener("pointerup", over, true);
+  addEventListener("pointercancel", over, true);
+};
+
 /** A short message at the bottom of the window, with room for one or two buttons. */
 export function Notice({ children, actions = [], onPress }: NoticeProps) {
   return (
-    <div className="notice" role="status" data-key={onPress && "Escape"} onPointerDown={onPress && ((e) => { if (!(e.target as Element).closest("button")) onPress(); })}>
+    <div className="notice" role="status" data-key={onPress && "Escape"} onPointerDown={onPress && ((e) => { if (!(e.target as Element).closest("button")) { only(e); onPress(); } })}>
       <span>{children}</span>
       {actions.map((a) => <button key={a.name} type="button" aria-label={a.label} onClick={a.onPress}>{a.name}</button>)}
     </div>

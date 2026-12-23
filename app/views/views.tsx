@@ -165,13 +165,13 @@ function SoundCables({ song, now, selected, macroAt }: { song: Song; now: Now; s
     for (const id of moving) song.macros.find((m) => m.id === id)?.movesMacros.forEach((other) => moving.add(other));
     const listened = song.tracks.filter((o) => song.tracks.some((t) => t.trigger === o.id));
     const measure = () => {
-      const seen = scrolls.getBoundingClientRect(), { left, right } = seen, found: Way[] = []; // where cables end at either side
+      const seen = scrolls.getBoundingClientRect(), { left, right } = seen, found: Way[] = []; // none turns up or down further left, and one that goes on past the right is cut off
       svg.current!.style.clipPath = `inset(0 ${Math.max(0, innerWidth - right)}px 0 0)`; // one to a box further right is cut off with its row
       const part = (track: string, what: string) => {
         const r = rows.querySelector(`[data-track="${CSS.escape(track)}"] ${what}`)?.getBoundingClientRect();
         return r && r.top >= seen.top - 4 && r.bottom <= seen.bottom + 4 ? r : undefined; // scrolled away: no cable
       };
-      const boxAt = (track: string, node: number) => { const r = part(track, `[data-node="${node}"]`); return r && r.right > left ? r : undefined; }; // past the left edge too
+      const boxAt = (track: string, node: number) => part(track, `[data-node="${node}"]`);
       // Each macro and each track that's listened to has its own place in the gap above a row.
       const users = new Map(song.tracks.map((t) => [t.id, [...song.macros.filter((m) => m.moves.some((v) => v.track === t.id)).map((m) => m.id), ...(t.trigger ? [t.trigger] : [])]]));
       const gap = (track: string, who: string) => {
@@ -189,6 +189,7 @@ function SoundCables({ song, now, selected, macroAt }: { song: Song; now: Now; s
           const n = boxAt(to.track, to.node);
           if (!n) continue;
           const y = gap(to.track, m.id), end = n.left + n.width / 2;
+          if (end < left) continue; // it would come down over the macros
           found.push({ kind: "control", from: { x: k.right + 2, y: middle }, by: [{ x, y: middle }, { x, y }, { x: end, y }], to: { x: end, y: n.top },
             state: pointed === undefined ? (to.track === selected ? "high" : undefined) : moving.has(m.id) ? "high" : "faded" });
         }
@@ -197,7 +198,7 @@ function SoundCables({ song, now, selected, macroAt }: { song: Song; now: Now; s
         const heard = song.tracks.find((o) => o.id === t.trigger), n = boxAt(t.id, lineOf(t, t.listens ?? onLine(t).at(-1)?.at ?? -1)), out = heard && part(heard.id, ".out");
         if (!heard || !n || !out) continue;
         const x = out.left - 14 - listened.indexOf(heard) * 4, y = gap(t.id, heard.id), end = n.right - 12;
-        if (x < left) continue; // where it goes down is past the left edge
+        if (Math.min(x, end) < left) continue; // the same, at either end
         found.push({ kind: "trigger", track: heard.colour, state: pointed !== undefined ? "faded" : sounding(heard, now.beat()) ? undefined : "silent",
           from: { x, y: out.top + out.height / 2 }, by: [{ x, y }, { x: end, y }], to: { x: end, y: n.top } });
       }
