@@ -104,10 +104,17 @@ test("the examples can be read, and a tool's form opens, stays while the song ch
   await form.getByLabel("How much").fill("12");
   await page.evaluate(() => (window as unknown as { agent: (f: (s: { tracks: object[] }) => object) => void }).agent((s) => ({ tracks: s.tracks.map((t) => ({ ...t, muted: true })) })));
   await settled(page);
-  assert.equal(await form.getByLabel("How much").inputValue(), "12");
+  assert.equal(await form.getByLabel("How much").inputValue(), "12", "also when the button is switched off meanwhile");
+  await form.getByRole("button", { name: "Done" }).click();
+  await form.waitFor({ state: "detached" });
+  const button = page.getByRole("button", { name: "Example form" });
+  assert.equal(await button.isDisabled(), true, "it can't be opened again now");
+  await page.getByRole("button", { name: "Mute Bass", exact: true }).click();
+  await button.click();
+  assert.equal(await form.getByLabel("How much").inputValue(), "1", "it starts afresh");
   await form.getByRole("button", { name: "Done" }).click();
   await form.waitFor({ state: "hidden" });
-  assert.equal(await page.getByRole("button", { name: "Example form" }).evaluate((e) => e === document.activeElement), true, "the keyboard goes back to the button");
+  assert.equal(await button.evaluate((e) => e === document.activeElement), true, "the keyboard goes back to the button");
   assert.deepEqual(faults, []);
 });
 

@@ -6,8 +6,8 @@ import { tools } from "../../../views/slot.ts";
 export default tools({
   order: 50,
   name: "Example buttons",
-  buttons: () => [
-    { id: "form", name: "Example form", Form: ({ clip, close }) => {
+  buttons: ({ track }) => [
+    { id: "form", name: "Example form", off: track.muted ? "The track is muted" : undefined, Form: ({ clip, close }) => {
       const [to, set] = useState("1");
       return <><p>For {clip?.name ?? "no clip"}</p><Field label="How much" value={to} onChange={set} /><Button small onPress={close}>Done</Button></>;
     } },
