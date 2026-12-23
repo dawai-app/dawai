@@ -412,6 +412,14 @@ After undoing it all, the song is the same file as before.
 | Nothing else changes | Right: it set nothing else, and the synth is as loud as before (-21.5 LUFS both times) |
 | What it says | True. It named the old and the new time, said that three short notes stop before the filter is fully open, and said that it left the slow sweep alone. It asked whether that's slow enough |
 
+**What it wasn't sure of, in its own words afterwards**
+- **`hear` couldn't show the change.** It gives one average over the bars: 372 Hz before and 378 Hz after. So the agent only knew from the setting that the filter opens more slowly, and says it didn't tell the person that plainly.
+- "Open more slowly" could have meant the slow sweep. It said which one it took. It didn't mention that the macro "Open" moves the same filter.
+- 600 ms was its own choice. The table from words to settings has no line for a filter that opens slowly.
+- The filter still closes over 700 ms, now after a later peak. It didn't tell the person.
+
+Nothing it needed was missing.
+
 **So an agent can read back what another agent built, and change it,** from what `look` says. No refusal came from the other agent's work. The song had been made by an agent's own calls a moment before, so this doesn't show the same with a person working in it at the same time. This is one run.
 
 ## Does the try count?
