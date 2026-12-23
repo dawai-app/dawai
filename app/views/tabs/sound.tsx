@@ -39,7 +39,7 @@ function BoxPanel({ track, node, act, take, onClose }: { track: Track; node: Nod
 /** The patch: sound goes left to right, and what controls it sits underneath. `back`: from a box's panel, so the keyboard goes back to the box. */
 function Patch({ song, track, act, box: chosen, back, onBox }: { song: Song; track: Track; act: Act; box?: string; back: boolean; onBox: (box: string, panel?: boolean) => void }) {
   const box = useRef<HTMLDivElement>(null), [cables, setCables] = useState<{ kind: "sound" | "control" | "trigger"; from: Point; to: Point; track?: number }[]>([]);
-  const trigger = song.tracks.find((t) => t.id === track.trigger);
+  const trigger = song.tracks.find((t) => t.id === track.trigger), listener = track.listens ?? track.nodes.length - 1;
   useEffect(() => { if (back) box.current!.querySelector<HTMLElement>("[aria-pressed=true]")?.focus(); }, []);
   useLayoutEffect(() => {
     const measure = () => {
@@ -48,17 +48,18 @@ function Patch({ song, track, act, box: chosen, back, onBox }: { song: Song; tra
       const home = e.getBoundingClientRect(), of = (part: string) => [...e.querySelectorAll(`[data-part="${part}"]`)].map((x) => x.getBoundingClientRect());
       const chain = of("chain"), under = of("control"), out: typeof cables = [];
       const at = (r: DOMRect, x: number, y: number) => ({ x: r.left - home.left + r.width * x, y: r.top - home.top + (y < 0 ? 18 : r.height * y) });
-      chain.slice(1).forEach((r, i) => out.push({ kind: "sound", from: at(chain[i]!, 1, -1), to: at(r, 0, -1), track: track.colour }));
-      track.controls.forEach((k, i) => under[i] && out.push({ kind: "control", from: at(under[i], 0.5, 0), to: at(chain[k.moves.node + 1]!, 0.4, 1) }));
+      // Notes boxes play side by side, so nothing goes from one's sound into the next.
+      chain.slice(1).forEach((r, i) => track.nodes[i + 1]?.holds || out.push({ kind: "sound", from: at(chain[i]!, 1, -1), to: at(r, 0, -1), track: track.colour }));
+      track.controls.forEach((k, i) => under[i] && out.push({ kind: "control", from: at(under[i], 0.5, 0), to: at(chain[k.moves.node]!, 0.4, 1) }));
       const listens = of("trigger")[0];
-      if (listens && trigger) out.push({ kind: "trigger", from: at(listens, 0.5, 0), to: at(chain[chain.length - 2]!, 0.7, 1), track: trigger.colour });
+      if (listens && trigger) out.push({ kind: "trigger", from: at(listens, 0.5, 0), to: at(chain[listener]!, 0.7, 1), track: trigger.colour });
       setCables(out);
     };
     measure();
     const watch = new ResizeObserver(measure);
     watch.observe(box.current!);
     return () => watch.disconnect();
-  }, [track, trigger]);
+  }, [track, trigger, listener]);
   const knobs = (n: number, control: boolean) => (control ? track.controls : track.nodes)[n]!.settings.map((s, i) => (
     <Knob key={s.name} size="small" name={s.name} value={s.value} live={s.live} text={s.text} onTurn={(v) => act.setting(track.id, n, i, v, control)} />));
   return (
@@ -66,12 +67,11 @@ function Patch({ song, track, act, box: chosen, back, onBox }: { song: Song; tra
       <div className="inner" ref={box}>
         <svg className="cables" aria-hidden>{cables.map((k, i) => <Cable key={i} {...k} />)}</svg>
         <div className="chain">
-          <div data-part="chain"><Box name="Notes" /></div>
           {track.nodes.map((n, i) => (
-            <div key={i} className="stack">
+            <div key={i} className={"stack" + (n.holds && i ? " beside" : "")}>
               <div data-part="chain"><Box name={n.name} selected={chosen === n.id} onPress={() => onBox(n.id)} onOpen={() => onBox(n.id, true)} track={track.colour} state={n.state} progress={n.progress}>{n.settings.length > 0 && knobs(i, false)}</Box></div>
               {track.controls.map((k, c) => k.moves.node === i && <div key={c} data-part="control"><Box name={k.name}>{knobs(c, true)}</Box></div>)}
-              {trigger && i === track.nodes.length - 1 && <div data-part="trigger"><Box name={`Listens to ${trigger.name}`} /></div>}
+              {trigger && i === listener && <div data-part="trigger"><Box name={`Listens to ${trigger.name}`} /></div>}
             </div>
           ))}
           <div data-part="chain"><Box name="Mixer" /></div>

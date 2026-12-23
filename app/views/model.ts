@@ -8,7 +8,8 @@ export interface Clip { id?: string; name: string; beats: number; notes: Note[];
  *  yet, because someone's change that adds it hasn't landed. */
 export interface Placed { clip: Clip; from: number; beats: number; into?: number; waiting?: boolean }
 export interface Setting { name: string; value: number; live?: number; text: string; movedBy?: string }
-export interface Node { id: string; name: string; settings: Setting[]; state?: string; progress?: number }
+/** `holds`: it's a Notes box, and what's inside comes right after it. `inside`: the Notes box it's in, by its id. */
+export interface Node { id: string; name: string; settings: Setting[]; state?: string; progress?: number; holds?: boolean; inside?: string }
 export interface Control extends Node { moves: { node: number; setting: number } } // an LFO or envelope in the patch
 
 /** Which note plays it. A clip's notes keep their own, on drums too. */
@@ -31,6 +32,7 @@ export interface Track {
   hushed?: boolean; // silent because another track is soloed
   clipped?: boolean;
   trigger?: string; // the track its compressor listens to
+  listens?: number; // which of its nodes that is. Without it, the last
   nodes: Node[]; // sound goes through them in this order
   controls: Control[];
   automation?: { name: string; points: [beat: number, value: number][] };
@@ -124,6 +126,16 @@ export interface Fault { title: string; text: string }
 
 /** Whether the song is kept when dawai stops. `failing`: not right now, and why. */
 export type Saved = "yes" | "never" | { failing: string };
+
+/** A track's sound on one line, as Sound shows it: every box in order. With several Notes boxes, only they and the track's
+ *  effects are there, and what's in each one is its `inside`. `at`: its place in `nodes`. */
+export function onLine({ nodes }: Pick<Track, "nodes">): { node: Node; at: number; inside: Node[] }[] {
+  const all = nodes.map((node, at) => ({ node, at, inside: [] as Node[] }));
+  if (nodes.filter((n) => n.holds && !n.inside).length < 2) return all;
+  return all.filter(({ node }) => !node.inside).map((x) => (x.node.holds ? { ...x, inside: nodes.filter((n) => n.inside === x.node.id) } : x));
+}
+/** Where on that line the box is that has this one of its `nodes`: itself, or the Notes box it's in. */
+export const lineOf = (t: Pick<Track, "nodes">, at: number) => (onLine(t).some((x) => x.at === at) ? at : t.nodes.findIndex((n) => n.id === t.nodes[at]?.inside));
 
 /** Why a track can't be heard, whatever is playing on it. */
 export const unheard = (t: Track) => (t.muted ? "muted" : t.hushed ? "not soloed" : undefined);

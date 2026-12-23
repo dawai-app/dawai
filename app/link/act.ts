@@ -2,6 +2,7 @@
 import type { Act, Said } from "../views/model.ts";
 import type { Dawai, Outcome } from "./dawai.ts";
 import type { Ref, Step } from "./messages.ts";
+import { nameOf } from "./shown.ts";
 import { atPlace } from "./units.ts";
 
 /** `say`: a notice at the bottom. The same `id` again takes its place. `refuse`: under a row, until it's closed. `gesture`:
@@ -52,15 +53,17 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere }:
   const { song } = dawai, tell = telling(say), { takes } = dawai.known();
   const edit = (what: What, steps: Step[], group?: string) => void dawai.edit(steps, group, group ? letGo() : undefined).then((o) => tell(o, what));
   const own = (track: string, is: string) => song.naming(track as Ref, "node").find((n) => n.in === track && n.own && n.is === is);
+  /** What a box is called on screen. */
+  const named = (id: string) => { const n = song.is(id as Ref, "node"), t = dawai.known().music?.tracks.flatMap((x) => [...x.nodes, ...x.controls]).find((x) => x.id === id); return t?.name ?? (n && nameOf(n, dawai.known().nodes.find((x) => x.id === n.is))); };
   /** Turns a knob, by the setting's own name or its place among the node's. */
   const turn = (id: string, which: string | number, at: number, called?: string) => {
     const node = song.is(id as Ref, "node"), all = dawai.known().nodes.find((n) => n.id === node?.is)?.settings, s = typeof which === "number" ? all?.[which] : all?.find((x) => x.id === which);
     if (!node || !s || s.unit === "sample" || s.unit === "text") return;
-    edit(changed(called ?? `${node.name} ${s.name}`), [{ set: node.id, field: `set.${s.id}`, now: atPlace(s, at) }], `turn ${gesture()} ${node.id} ${s.id}`);
+    edit(changed(called ?? `${named(id)} ${s.name}`), [{ set: node.id, field: `set.${s.id}`, now: atPlace(s, at) }], `turn ${gesture()} ${node.id} ${s.id}`);
   };
   /** The field stays open until dawai has said yes. */
   const rename = async (id: string, name: string) => {
-    const was = song.is(id as Ref, "node")?.name ?? name, o = await dawai.edit([{ set: id as Ref, field: "name", now: name }]);
+    const was = named(id) ?? name, o = await dawai.edit([{ set: id as Ref, field: "name", now: name }]);
     if (o.is !== "refused") { tell(o, { name: was, done: "renamed", doing: "renaming" }); return; }
     if (!elsewhere()) return reason(o.why);
     tell(o, { name: was, done: "renamed", doing: "renaming" });
@@ -92,7 +95,7 @@ export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere }:
     renameBox: (_, box, name) => rename(box, name),
     box: (_, box, does) => {
       const n = song.is(box as Ref, "node");
-      if (does === "switch" && n) edit({ name: n.name, done: n.on ? "switched off" : "switched on", doing: "switching" }, [{ set: n.id, field: "on", now: !n.on }]);
+      if (does === "switch" && n) edit({ name: named(box)!, done: n.on ? "switched off" : "switched on", doing: "switching" }, [{ set: n.id, field: "on", now: !n.on }]);
     },
     cancel: (id) => void row(`cancel ${id}`, dawai.ask("cancel", { number: Number(id) }), { name: "The change", done: "cancelled", doing: "cancelling" }),
     undo: (id) => {

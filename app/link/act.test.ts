@@ -39,6 +39,26 @@ test("levels, mute, knobs and macros become edits, in real units", async () => {
   assert.deepEqual([asked().at(-1), track().nodes[1]!.state], [edit(ids.filter, "on", false), "Off"]);
 });
 
+test("a knob inside a Notes box turns that one, and goes by its proper name", async () => {
+  const w = new Writing(), bass = w.track("Bass", 1), name = (is: string) => ({ name: is }), drive = w.node(bass.track, "filter", name("filter")), notes = w.node(bass.track, "notes", name("notes")), saw = w.node(notes, "sampler", name("sampler")), filter = w.node(notes, "filter", name("filter")), lfo = w.node(notes, "lfo", name("lfo"));
+  w.cable(saw, filter); w.cable(filter, notes, "out"); w.cable(notes, drive); w.cable(drive, bass.mute); w.cable(lfo, filter, "cutoff");
+  const pretend = new Pretend(w.song, NODES), dawai = new Dawai(pretend.connect), said: Said[] = [];
+  await settled();
+  const act = acting(dawai, { say: (m) => said.push(m), refuse: () => {}, gesture: () => 1, letGo: () => undefined, elsewhere: () => false });
+  const set = () => pretend.heard.flatMap((m) => (m.is === "edit" ? m.steps : [])).map((s) => "set" in s && [s.set, s.field]), track = dawai.known().music!.tracks[0]!;
+  track.nodes.forEach((n, i) => n.settings.length && act.setting(track.id, i, n.settings.length - 1, 0.5));
+  act.setting(track.id, 0, 0, 0.5, true);
+  assert.deepEqual(set(), [[saw, "set.tune"], [filter, "set.cutoff"], [drive, "set.cutoff"], [lfo, "set.depth"]]);
+  await settled();
+  pretend.refusal = { wrong: "Moss is changing it" };
+  act.setting(track.id, 2, 1, 0.7);
+  await settled();
+  pretend.refusal = { wrong: "Moss is changing it" };
+  act.box(track.id, filter, "switch");
+  await settled();
+  assert.deepEqual(said.map((m) => m.text), ["“Filter Cutoff” wasn’t changed. Moss is changing it.", "“Filter” wasn’t switched off. Moss is changing it."]);
+});
+
 test("play and pause, the ruler, cancel and undo", async () => {
   const { act, asked, pretend, dawai } = await start();
   act.play(); act.play(); act.seek(12.34567);

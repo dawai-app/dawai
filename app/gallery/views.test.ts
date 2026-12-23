@@ -635,6 +635,20 @@ test("stopping a track says when, and a stopped one can't be stopped again", asy
   assert.equal(await done.getAttribute("aria-disabled"), "true");
 });
 
+test("several Notes boxes: Sound has each once, and the tab has what's inside them", async () => {
+  const { page } = await open("view=Sound&state=boxes");
+  const row = page.getByRole("group", { name: "Perc: sound" }), says = (at: Locator) => at.locator(".node > button").evaluateAll((all) => all.map((e) => e.getAttribute("aria-label")));
+  assert.deepEqual(await says(row), ["Clap, 1 failed", "Tom, moved by a macro", "Shaker", "Room, moved by a macro"]);
+  await row.getByRole("button", { name: "Tom" }).click();
+  const patch = page.locator(".patch");
+  assert.equal(await patch.getByRole("button", { name: "Tom" }).getAttribute("aria-pressed"), "true");
+  assert.deepEqual(await says(patch), ["Clap", "Sampler, Sample missing", "Filter", "Envelope", "Tom", "Sampler", "Filter, Off", "Shaker", "Sampler", "Room", "Mixer"]);
+  await settled(page);
+  assert.equal(await patch.locator(".cable").count(), 7 + 1, "none from one Notes box into the next, and one from the envelope");
+  await patch.getByRole("slider", { name: "Mix" }).press("ArrowUp");
+  assert.equal(await patch.getByRole("slider", { name: "Mix" }).getAttribute("aria-valuetext") === "25 %", false);
+});
+
 test("a box in a track's sound: its menu, its keys, and its panel", async () => {
   const { page } = await open("view=Sound");
   const boxes = page.getByRole("group", { name: "Bass: sound" }), box = (name: string) => boxes.getByRole("button", { name: new RegExp(`^${name}`) }), names = () => boxes.locator(".node > button b").allInnerTexts();

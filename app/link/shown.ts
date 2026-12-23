@@ -108,7 +108,7 @@ export class Shown {
       clips: kept(was?.clips, slots),
       placed: kept(was?.placed, clips.filter((c) => c.at !== undefined).sort((a, b) => a.at! - b.at!).map((c) => this.#place(c))),
       level: level?.value ?? 0, levelText: level?.text ?? "", muted: mute?.set?.mute === true,
-      trigger: sound.trigger, nodes: sound.nodes, controls: sound.controls, fills: was?.fills ?? [],
+      trigger: sound.trigger, ...(sound.listens !== undefined && { listens: sound.listens }), nodes: sound.nodes, controls: sound.controls, fills: was?.fills ?? [],
     };
   }
 
@@ -139,39 +139,57 @@ export class Shown {
     return undefined;
   }
 
-  /** The boxes sound goes through, in the order it does, and the controls that move them. */
-  #sound(t: Of<"track">, inside: Of<"node">[], was?: Track) {
-    const held = this.#held, all = inside.filter((n) => !n.own), info = (n: { is: string }) => this.#nodes.get(n.is);
-    const from = new Map<Ref, Of<"cable">[]>(), left = new Map<Ref, number>(all.map((n) => [n.id, 0]));
-    let trigger: Ref | undefined;
-    for (const n of inside) for (const w of held.naming(n.id, "cable")) {
-      if (w.to !== n.id) continue;
-      if (!from.has(w.from)) from.set(w.from, []);
-      from.get(w.from)!.push(w);
-      if (w.into === "trigger" && held.is(w.from, "track")) trigger ??= w.from;
-      if (left.has(n.id) && left.has(w.from)) left.set(n.id, left.get(n.id)! + 1);
-    }
-    const inOrder: Of<"node">[] = [], number = (id: Ref) => Number(/\d+$/.exec(id)?.[0] ?? Infinity);
-    const ready = all.filter((n) => !left.get(n.id)).sort((a, b) => number(a.id) - number(b.id));
-    for (let n = ready.shift(); n; n = ready.shift()) {
-      inOrder.push(n);
-      for (const w of from.get(n.id) ?? []) if (left.has(w.to)) { left.set(w.to, left.get(w.to)! - 1); if (!left.get(w.to)) ready.push(held.is(w.to, "node")!); }
-    }
-    const heard = inOrder.filter((n) => info(n)?.gives !== "control"), nodes = kept(was?.nodes, heard.map((n) => this.#node(n, was?.nodes)));
+  /** The boxes sound goes through, in the order it does, and the controls that move them. What's inside a Notes box comes right
+   *  after it. */
+  #sound(t: Of<"track">, own: Of<"node">[], was?: Track) {
+    const held = this.#held, info = (n: { is: string }) => this.#nodes.get(n.is), into = new Map<Ref, Of<"cable">[]>(), from = new Map<Ref, Of<"cable">[]>();
+    const top = own.filter((n) => !n.own), inOrder: Of<"node">[] = [], boxOf = new Map<Ref, Ref>();
+    /** These and what's in them. `box`: the Notes box on the track that they're in. */
+    const add = (nodes: Of<"node">[], box?: Ref) => {
+      for (const n of nodes) for (const w of held.naming(n.id, "cable")) {
+        if (w.to === n.id) into.set(n.id, [...(into.get(n.id) ?? []), w]);
+        if (w.from === n.id) from.set(n.id, [...(from.get(n.id) ?? []), w]);
+      }
+      for (const n of this.#along(nodes, into, from)) {
+        inOrder.push(n);
+        if (box) boxOf.set(n.id, box);
+        if (info(n)?.holds) add(held.naming(n.id, "node").filter((x) => x.in === n.id), box ?? n.id);
+      }
+    };
+    add(top);
+    const heard = inOrder.filter((n) => info(n)?.gives !== "control"), boxes = heard.filter((n) => info(n)?.holds && !boxOf.has(n.id));
+    // Several boxes called "Notes box" tell nobody anything, so each goes by the first thing in it that's heard.
+    const called = (n: Of<"node">) => { const first = boxes.length > 1 && boxes.includes(n) && !isNamed(n, info(n)) && heard.find((x) => boxOf.get(x.id) === n.id); return nameOf(first || n, info(first || n)); };
+    const nodes = kept(was?.nodes, heard.map((n) => this.#node(n, was?.nodes, { name: called(n), ...(info(n)?.holds && { holds: true }), ...(boxOf.has(n.id) && { inside: boxOf.get(n.id)! }) })));
     const controls: Control[] = inOrder.flatMap((n) => {
       if (info(n)?.gives !== "control" || n.is === "macro") return [];
-      for (const w of from.get(n.id) ?? []) {
+      // Under the first of what it moves.
+      const [moves] = (from.get(n.id) ?? []).flatMap((w) => {
         const node = heard.findIndex((h) => h.id === w.to), setting = node < 0 ? -1 : (info(heard[node]!)?.settings.findIndex((s) => s.id === w.into) ?? -1);
-        if (setting >= 0) return [{ ...this.#node(n, undefined), moves: { node, setting } }];
-      }
-      return []; // the Sound view can't draw one that moves nothing in a box yet
+        return setting < 0 ? [] : [{ node, setting }];
+      }).sort((a, b) => a.node - b.node || a.setting - b.setting);
+      return moves ? [{ ...this.#node(n), moves }] : []; // the Sound view can't draw one that moves nothing in a box yet
     });
+    const listener = [...own.filter((n) => n.own), ...inOrder].flatMap((n) => into.get(n.id) ?? held.naming(n.id, "cable").filter((w) => w.to === n.id)).find((w) => w.into === "trigger" && held.is(w.from, "track"));
+    const listens = heard.findIndex((n) => n.id === listener?.to);
     // One that this window doesn't know may play notes, for all it can tell.
-    return { nodes, controls: same(was?.controls, controls), plays: all.some((n) => { const i = info(n); return !i || i.notes || i.holds; }), trigger };
+    return { nodes, controls: same(was?.controls, controls), plays: top.some((n) => { const i = info(n); return !i || i.notes || i.holds; }), trigger: listener?.from, listens: listens < 0 ? undefined : listens };
   }
 
-  #node(n: Of<"node">, was?: Node[]): Node {
-    const now = { id: n.id, name: n.name, settings: this.#settings(n).map(({ id: _, ...s }) => s), ...(n.on ? {} : { state: "Off" }) };
+  /** In the order the sound goes. What nothing goes into comes first, the oldest before the others. */
+  #along(nodes: Of<"node">[], into: Map<Ref, Of<"cable">[]>, from: Map<Ref, Of<"cable">[]>) {
+    const byId = new Map(nodes.map((n) => [n.id as Ref, n])), left = new Map(nodes.map((n) => [n.id as Ref, (into.get(n.id) ?? []).filter((w) => byId.has(w.from)).length]));
+    const out: Of<"node">[] = [], number = (id: Ref) => Number(/\d+$/.exec(id)?.[0] ?? Infinity);
+    const ready = nodes.filter((n) => !left.get(n.id)).sort((a, b) => number(a.id) - number(b.id));
+    for (let n = ready.shift(); n; n = ready.shift()) {
+      out.push(n);
+      for (const w of from.get(n.id) ?? []) if (left.has(w.to)) { left.set(w.to, left.get(w.to)! - 1); if (!left.get(w.to)) ready.push(byId.get(w.to)!); }
+    }
+    return out;
+  }
+
+  #node(n: Of<"node">, was?: Node[], more: Partial<Node> = {}): Node {
+    const now = { id: n.id, name: nameOf(n, this.#nodes.get(n.is)), settings: this.#settings(n).map(({ id: _, ...s }) => s), ...(n.on ? {} : { state: "Off" }), ...more };
     const before = was?.find((x) => x.id === n.id);
     return before && JSON.stringify(before) === JSON.stringify(now) ? before : now;
   }
@@ -196,6 +214,12 @@ export class Shown {
     return this.#held.is(slice ? slice.in : id, "sample")?.name ?? "Nothing";
   }
 
+  /** The track a node is on, also when it's in a Notes box there. */
+  #trackOf({ in: at }: Of<"node">): Ref {
+    const box = this.#held.is(at, "node");
+    return box ? this.#trackOf(box) : at;
+  }
+
   #macros(): Macro[] {
     const all = this.#held.all("node").filter((n) => n.is === "macro").sort((a, b) => (a.x ?? 0) - (b.x ?? 0) || (a.id.length - b.id.length || (a.id < b.id ? -1 : 1)));
     return all.flatMap((n) => {
@@ -204,9 +228,13 @@ export class Shown {
       const to = this.#held.naming(n.id, "cable").filter((w) => w.from === n.id).flatMap((w) => this.#held.is(w.to, "node") ?? []);
       const { id: _, name: __, ...reads } = value;
       return [{ id: n.id, name: n.name, ...reads, movesMacros: to.filter((x) => x.is === "macro").map((x) => x.id),
-        moves: to.flatMap((x) => { const track = this.#tracks.get(x.in), node = track?.nodes.findIndex((b) => b.id === x.id) ?? -1; return node < 0 ? [] : [{ track: x.in, node }]; }) }];
+        moves: to.flatMap((x) => { const id = this.#trackOf(x), node = this.#tracks.get(id)?.nodes.findIndex((b) => b.id === x.id) ?? -1; return node < 0 ? [] : [{ track: id, node }]; }) }];
     });
   }
 }
+
+/** Its own name, or else the proper name of what it is: "Filter", never "filter". */
+export const nameOf = (n: Of<"node">, info?: NodeInfo) => (n.name && n.name !== n.is ? n.name : (info?.name ?? n.name));
+const isNamed = (n: Of<"node">, info?: NodeInfo) => ![n.is, info?.name].some((x) => x?.toLowerCase() === nameOf(n, info).toLowerCase());
 
 const same = <T>(was: T | undefined, now: T) => (was && JSON.stringify(was) === JSON.stringify(now) ? was : now);

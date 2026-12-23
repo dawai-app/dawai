@@ -3,7 +3,7 @@ import type { NodeInfo, SettingInfo } from "./messages.ts";
 import type { Id, Thing } from "./records.ts";
 
 const setting = (id: string, unit: SettingInfo["unit"], moves: SettingInfo["moves"], more: Partial<SettingInfo> = {}): SettingInfo => ({ id, name: id[0]!.toUpperCase() + id.slice(1), help: "", unit, moves, fast: false, automates: true, ...more });
-const node = (id: string, settings: SettingInfo[], more: Partial<NodeInfo> = {}): NodeInfo => ({ id, name: id, about: "", inputs: ["sound"], notes: false, gives: "sound", once: false, holds: false, settings, ...more });
+const node = (id: string, settings: SettingInfo[], more: Partial<NodeInfo> = {}): NodeInfo => ({ id, name: id === "notes" ? "Notes box" : id === "lfo" ? "LFO" : id[0]!.toUpperCase() + id.slice(1), about: "", inputs: ["sound"], notes: false, gives: "sound", once: false, holds: false, settings, ...more });
 export const NODES: NodeInfo[] = [
   node("in", []), node("out", []), node("mute", [setting("mute", "switch", "never", { start: false })]),
   node("level", [setting("level", "level", "evenly", { low: -60, high: 6, start: 0 }), setting("pan", "percent", "evenly", { low: -100, high: 100, start: 0 })]),
@@ -65,6 +65,24 @@ export function large() {
     for (let p = 0; p < 20; p++) w.add("point", "p", { in: curve, at: p * 8, value: 400 + p * 31, then: "line" });
   }
   return { song: w.song, first };
+}
+
+/** Sounds inside Notes boxes, named only where someone would: a bass in one, and drums in three. For the gallery. */
+export function boxed() {
+  const w = new Writing(), plain = (inside: Id, is: string, more: object = {}) => w.node(inside, is, { name: is, ...more }), main = (track: Id) => w.cable(track, "main", undefined, { tap: "after" });
+  w.track("Master", 0, "main");
+  const drums = w.track("Drums", 1), bass = w.track("Bass", 3), energy = w.node("song", "macro", { name: "Energy", set: { value: 35 } });
+  const bus = plain(drums.track, "compressor");
+  for (const [i, name] of ["Kick", "Hats", "Clap"].entries()) {
+    const box = plain(drums.track, "notes", { name }), sampler = plain(box, "sampler"), filter = plain(box, "filter", { set: { cutoff: 4000 }, ...(i === 2 && { on: false }) });
+    w.cable(sampler, filter); w.cable(filter, box, "out"); w.cable(box, bus);
+    if (i === 1) { w.cable(energy, filter, "cutoff", { amount: 24 }); w.cable(energy, sampler, "tune", { amount: 2 }); }
+  }
+  w.cable(bus, drums.mute); main(drums.track);
+  const notes = plain(bass.track, "notes"), saw = plain(notes, "sampler"), filter = plain(notes, "filter", { set: { cutoff: 420 } }), lfo = plain(notes, "lfo", { set: { depth: 40 } }), duck = plain(bass.track, "compressor");
+  w.cable(saw, filter); w.cable(lfo, filter, "cutoff", { amount: 12 }); w.cable(filter, notes, "out"); w.cable(notes, duck); w.cable(drums.track, duck, "trigger", { tap: "raw" }); w.cable(duck, bass.mute); w.cable(energy, filter, "cutoff", { amount: 12 }); main(bass.track);
+  w.clip(drums.track, "Four floor", { at: 0, for: 64, loop: 4 }, [0, 1, 2, 3].map((at) => [at, 36])); w.clip(bass.track, "Answer", { at: 0, for: 64, loop: 4 }, [[0.5, 33], [1.5, 33], [2.75, 36]]);
+  return { song: w.song, bass: bass.track, drums: drums.track, saw, filter, lfo, duck };
 }
 
 /** A small song: drums, a bass with a macro and an LFO, and chords. For the gallery. */

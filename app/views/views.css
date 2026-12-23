@@ -73,6 +73,7 @@
 .patch .inner { position: relative; width: max-content; min-width: 100%; min-height: 100%; padding: 16px 20px; }
 .patch .chain { display: flex; gap: 34px; align-items: start; }
 .patch .stack { display: grid; gap: 30px; justify-items: start; }
+.patch .stack.beside { margin-left: 34px; } /* another Notes box: it plays beside the one before, not after it */
 .box-panel { overflow: auto; padding: 6px 14px 14px; }
 .box-panel > .back { margin-left: -8px; }
 .box-panel .all { display: flex; flex-wrap: wrap; gap: 10px 14px; padding-top: 8px; }
