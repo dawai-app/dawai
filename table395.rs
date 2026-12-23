@@ -24,9 +24,13 @@ fn main() {
     for k in 0..24 {
         let from = at(8.0) + k * 10;
         let found = hits(48_000, &song[from..at(64.0)], CLEAR).unwrap();
-        let good = found.iter().filter(|h| off(h.frame + from).0.abs() < 1.0).count();
+        let good = found.iter().filter(|h| off(h.frame + from).0.abs() < 5.0).count();
         least = least.min(good);
         extra += found.len() - good;
+        for h in found.iter().filter(|h| off(h.frame + from).0.abs() >= 5.0) {
+            print!("{:.2}@{:.0} ", (h.frame + from) as f64 / beat, h.strength);
+        }
     }
-    println!("beats 8 to 64 from 24 starts: at least {least} of 224 within 1 ms, {extra} extra in all");
+    println!();
+    println!("beats 8 to 64 from 24 starts: at least {least} of 224 within 5 ms, {extra} extra in all");
 }

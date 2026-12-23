@@ -1,7 +1,7 @@
 #!/bin/bash
 # All of #395's runs in one go. No `timeout` around faults3.py: it puts the file back itself.
 cd /work/dawai || exit 1
-export CARGO_BUILD_JOBS=2 CARGO_INCREMENTAL=0
+export CARGO_BUILD_JOBS=3 CARGO_INCREMENTAL=0
 say() { echo "== $(date -u +%T) $* | free $(df -h --output=avail /work | tail -1) | load $(cut -d' ' -f1 /proc/loadavg)"; }
 [ "$(df --output=avail -BG /work | tail -1 | tr -dc 0-9)" -ge 10 ] || { say "under 10 GB free: stopped"; exit 1; }
 [ -z "$(git status --short)" ] || { say "not clean: stopped"; exit 1; }
