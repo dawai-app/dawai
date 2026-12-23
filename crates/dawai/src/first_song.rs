@@ -280,9 +280,9 @@ fn drums(to: &mut Making, knobs: &Knobs) -> Result<Id, String> {
     let band = to.node(clap, "filter", "Band", &band)?;
     // Three hands, a moment apart, and then the room.
     for (name, attack, up) in [
-        ("Hand 1", 0.1, 53.0),
-        ("Hand 2", 11.0, 55.0),
-        ("Hand 3", 22.0, 57.0),
+        ("Hand 1", 0.1, 58.0),
+        ("Hand 2", 11.0, 60.0),
+        ("Hand 3", 22.0, 62.0),
     ] {
         let hand = to.node(clap, "noise", name, &[("level", (-60.0).into())])?;
         let falls = [("attack", attack.into()), ("decay", 60.0.into())];
@@ -358,14 +358,14 @@ fn held(to: &mut Making, knobs: &Knobs, kick: Id) -> Result<Id, String> {
     let slow = [
         ("attack", 300.0.into()),
         ("sustain", 100.0.into()),
-        ("release", 1_200.0.into()),
+        ("release", 800.0.into()),
         ("voices", 8i64.into()),
     ];
     let voices = to.node(track, "notes", "Held synth", &slow)?;
-    let soft = to.node(voices, "filter", "Soft", &[("cutoff", 600.0.into())])?;
+    let soft = to.node(voices, "filter", "Soft", &[("cutoff", 400.0.into())])?;
     to.sound(soft, voices, "out")?;
     saws(to, voices, soft, 0.06, 80.0)?;
-    to.moves(knobs.energy, soft, "cutoff", 12.0)?;
+    to.moves(knobs.energy, soft, "cutoff", 30.0)?;
     to.ducked(voices, track, kick, knobs)?;
     Ok(track)
 }
