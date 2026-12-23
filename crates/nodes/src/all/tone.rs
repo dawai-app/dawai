@@ -115,7 +115,7 @@ fn at(sound: &[f32], hz: f64) -> f64 {
 /// cycles.
 #[cfg(test)]
 fn shaped_by_itself(amount: f32) -> Vec<f32> {
-    let sine = |t: f64| (t * 220.0 * std::f64::consts::TAU).sin() as f32;
+    let sine = |t: f64| (t * 220.0 * f64::from(TAU)).sin() as f32;
     let tone = Try::node("tone").set("wave", Wave::Sine);
     let tone = tone.note(57.0, 8.0).moves("phase", amount, sine);
     tone.play(2.2).sound[4_800..52_800].to_vec()
@@ -188,7 +188,7 @@ fn a_sine_at_its_own_pitch_on_phase_leaves_the_pitch_where_it_was() {
 fn wherever_the_push_is_0_it_is_where_it_would_be_without() {
     // A sine at the note's own 220 Hz is 0 every 1,200 samples. It stands an eighth of a cycle on all along, so that the
     // samples looked at are away from the square's edges and the triangle's corners.
-    let sine = |t: f64| (t * 220.0 * std::f64::consts::TAU).sin() as f32;
+    let sine = |t: f64| (t * 220.0 * f64::from(TAU)).sin() as f32;
     for (wave, late) in [(Wave::Sine, 0), (Wave::Triangle, 1), (Wave::Square, 1)] {
         let tone = Try::node("tone").set("wave", wave).set("phase", 12.0);
         let tone = tone.set("level", 0.0).note(57.0, 8.0);
@@ -240,7 +240,7 @@ fn width_changes_nothing_on_a_sine_or_a_triangle() {
 
 #[test]
 fn a_fast_sound_moves_width_at_every_sample() {
-    let sway = |t: f64| (t * 1000.0 * std::f64::consts::TAU).sin() as f32;
+    let sway = |t: f64| (t * 1000.0 * f64::from(TAU)).sin() as f32;
     let tone = Try::node("tone").set("level", 0.0).note(57.0, 8.0);
     let heard = tone.moves("width", 40.0, sway).play(0.5).sound;
     let mut square: Square<1> = Square::new(SampleRate(48_000.0));
