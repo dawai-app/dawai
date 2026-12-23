@@ -706,6 +706,8 @@ fn a_point_waits_for_the_setting_its_value_is_for() {
     ];
     let made = t.stage.edit(steps, person()).unwrap().unwrap();
     assert!(made.waiting.is_none());
+    // Or the start of the song would be the next bar.
+    t.stage.play_to(32);
     // `speed` is a number and `count` a whole one.
     let count = vec![
         Step::set(curve, "setting", "count"),
