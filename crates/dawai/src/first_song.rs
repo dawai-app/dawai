@@ -354,7 +354,7 @@ fn saws(to: &mut Making, voices: Id, filter: Id, apart: f64, wide: f64) -> Resul
 
 /// Soft and quiet, behind the others.
 fn held(to: &mut Making, knobs: &Knobs, kick: Id) -> Result<Id, String> {
-    let track = to.track("Held chord", 9, &[("level", (-11.0).into())])?;
+    let track = to.track("Held chord", 9, &[("level", (-12.0).into())])?;
     let slow = [
         ("attack", 300.0.into()),
         ("sustain", 100.0.into()),
