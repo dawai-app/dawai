@@ -66,9 +66,11 @@ What's left in #485 is `acid`, which isn't in any official description. It isn't
 - handing over its sound together with the edit;
 - the line `Nothing plays it yet`.
 
-**`look` says the file's name.** Today it shows `file`, and that's now a fingerprint of 64 letters. If a sample has a `source`, it's `Break (a3), a sample: from break.wav, 2.000 s, 44100 Hz, 2 channels`. Without one, the file isn't mentioned.
+**`look` says the file's name.** Today it shows `file`, and that's now a fingerprint of 64 letters. If a sample has a `source`, it's `Break (a3), a sample: from break.wav, 2.000 s, 44100 Hz, 2 channels`. Without one, the file isn't mentioned. `find` shows a sample with the same words, so it changes along. Two tests expect the old ones: one line in `look/tests/everything.txt`, and after #549 one in `crates/tools/src/find.rs`.
 
-**What it says.** architect-5 agreed to most of these. Those marked * are new, so ask them. Every refusal ends in `Nothing was changed.`
+**A file's name comes from outside,** and so does `source` in a song from someone else. Wherever one is shown, in a reply, a refusal or `look`, it stands on one line, without anything that isn't printed, and is cut at 200 characters. Otherwise it could pass for lines of dawai's own. That's one function for all of them.
+
+**What it says.** architect-5 has agreed to all of these. Every refusal ends in `Nothing was changed.`
 
 | When | Line |
 |---|---|
@@ -77,15 +79,15 @@ What's left in #485 is `acid`, which isn't in any official description. It isn't
 | Nobody knows the beats, and it's longer than a second | `Nobody knows how many beats long it is. If you do, set break.beats` |
 | The file says its note, and it isn't C4 | `It was recorded at A3, so that note plays it at its own speed` |
 | It's in the song already | `It's the same recording as Drums (a2)` |
-| Nothing plays it yet | `Nothing plays it yet. A sampler does: {"add": "node", "is": "sampler", "to": "bass", "set": {"samples": [{"sample": "break"}]}}. On C4 it sounds as it was recorded`, with a track of this song, and its own note in place of C4 if it has one * |
+| Nothing plays it yet | `Nothing plays it yet. A sampler does: {"add": "node", "is": "sampler", "to": "bass", "set": {"samples": [{"sample": "break"}]}}. On C4 it sounds as it was recorded`, with a track of this song, and its own note in place of C4 if it has one |
 | Refused: not sound, or a kind dawai can't read | `break.wav: This isn't a sound file dawai can read. Use a WAV, AIFF, FLAC, MP3 or M4A file.` The reader's own sentence names the kinds too: say them once |
 | Refused: damaged, cut short or empty | What the reader says, and then `Use another copy of it, or another file.` |
-| Refused: won't fit | `Break needs 350 MB, and there's room for 120 MB more. Recordings can take 4 GB on this Mac. Use a shorter file.` * It no longer says to remove a recording: until #487's third part that gives nothing back |
-| Refused: it can't be copied | `break.wav couldn't be copied into the song:` and the Mac's reason. `Ask the person to look at the disk.` * |
+| Refused: won't fit | `Break needs 350 MB, and there's room for 120 MB more. Recordings can take 4 GB on this Mac. Use a shorter file.` It no longer says to remove a recording: until #487's third part that gives nothing back |
+| Refused: it can't be copied | `break.wav couldn't be copied into the song: No space left on device. Ask the person to look at the disk.` The Mac's reason goes without its number, such as `(os error 28)`, and without any path |
 | Refused: it takes too long | `Reading break.wav took more than 50 seconds, so it was stopped. Use a shorter file, or try again when the Mac is less busy.` |
 | Refused: the bar went by meanwhile | ``Bar 17 went by while break.wav was being read. Ask for a later bar, or leave `when` out.`` |
 | Refused: too many | `That's 20 sound files in one edit. Send 16 at most, and the rest in another edit.` |
-| Refused: the song is in no folder, as dawai's test songs are | `This song isn't saved in a folder, so it can't take in files.` * |
+| Refused: the song is in no folder, as dawai's test songs are | `This song isn't saved in a folder, so it can't take in files. Build the sound from nodes instead.` |
 
 plan/tools.md says that files, too, can take more than a second.
 
@@ -105,14 +107,14 @@ plan/tools.md says that files, too, can take more than a second.
 |---|---|
 | While the list is empty, for any file | #390's agreed line: `dawai can't bring in a file yet. Record some bars of the song with "render", or build the sound from nodes.` Before #390 is in, without `Record some … "render", or` |
 | Outside the folders | architect-5's words, once there are folders |
-| Not a whole path | `"break.wav" doesn't say where the file is. Use its whole path, from / or ~/.` * |
+| Not a whole path | `"break.wav" doesn't say where the file is. Use its whole path, from / or ~/.` |
 | Inside, and not there | `break.wav: The file isn't there. Check the path.` |
-| Inside, and a folder or something else that's no file | `break.wav: This isn't a file. Use the path of a sound file.` * |
+| Inside, and a folder or something else that's no file | `break.wav: This isn't a file. Use the path of a sound file.` |
 | The other app's | What `song::folders` says |
 
 While the list is empty, only the first line can come. A step with no `file` at all is answered as it is today.
 
-**Agents aren't told of the step while the list is empty:** nothing in `edit`'s description, in the instructions or in the skill. `The song has no samples, and dawai can't add one yet` stays as it is, unless #390 changes it. When the owner has said which folders, that's a small change of its own: the list, those words, and what an agent is told. It's written then, with architect-5.
+**Agents aren't told of the step while the list is empty:** nothing in `edit`'s description, in the instructions or in the skill. `The song has no samples, and dawai can't add one yet` stays as it is, unless #390 changes it. When the owner has said which folders, that's a small change of its own: the list, those words, and what an agent is told. It's written then, with architect-5, and it brings a help page (#119).
 
 ## Its own tests
 
@@ -126,7 +128,7 @@ Few, and most of them where something of the person's could be touched.
 - While a file is being read, held up by the test, someone else's edit goes through at once. The other cases of waiting have builder-35's tests already.
 - Names: `break.v2.wav`, `main.wav` and `a3.wav` can each be used in the next step. Tempos: `120bpm`, `BPM 92.5`, two of them, and one that doesn't fit the length.
 - Which file, the chief architect's five: one inside; the same refusal for one outside and one that isn't there; a link that leads out; `..` that leads out; the other app's folder, with a list that would allow it. A made-up home folder, never the real one.
-- The words in the tables, in one test each.
+- The words in the tables, in one test each. One of the files has a line break in its name.
 
 Two planted faults, both of the kind nobody would notice: the folder is asked about before links are followed, and the room isn't given back.
 
@@ -146,7 +148,7 @@ Two planted faults, both of the kind nobody would notice: the folder is asked ab
 
 **Checks:** the builder runs `./check quick`. The reviewer runs the full check, in its merging turn. Trying it through real MCP waits until there's a folder to use.
 
-**Yes needed:** the chief architect, on both. architect-5 for the lines marked *.
+**Yes needed:** the chief architect, on both. architect-5 has agreed to the words: ask them if one changes.
 
 **Builder and reviewer:** opus.
 
