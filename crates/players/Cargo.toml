@@ -1,3 +1,6 @@
 [package]
 name = "players"
 edition.workspace = true
+
+[dependencies]
+rquickjs = { version = "=0.15.0", default-features = false }
