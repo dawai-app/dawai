@@ -10,7 +10,7 @@ Exactly what each tool accepts and returns. The ideas are in [agents.md](agents.
 - **A refusal is an MCP error result with two parts:** what was wrong, and what to do instead, with the right names listed. For an edit it also gives the step, and "Nothing was changed."
 - **An unknown field is refused,** with the ones that exist. So is a value outside its range.
 - **Replies say what isn't obvious.** A new clip in the grid isn't playing yet. Removing what's playing leaves the track silent. A launched clip is covering the song. Fresh agents got each of these wrong until the reply said so.
-- **All the descriptions together stay under 3,000 tokens,** because every agent carries them all the time. A check counts them. At four characters to a token they're about 2,600 now.
+- **All the descriptions together stay under 3,000 tokens,** because every agent carries them all the time. A check counts them. At four characters to a token they're about 2,700 now.
 - **A reply stays under 8,000 characters.** A longer one is cut at a whole item, and says what's missing and which call shows it. In an outline, clips go first: each track then gives only how many it has.
 - A call answers within a second, except `look` with a `wait`, `hear`, and `project` when it exports. None takes over 50 seconds. If an export isn't done by then, the reply says so, and `project` with `list` shows how far it is.
 
@@ -115,7 +115,7 @@ Takes one of `steps`, `apply` or `drop`. The rest is optional.
 | `set` | | `{setting: value}`, as many as you like. A list setting takes the whole list |
 | `notes` | `are`, `also` or `without`, and `bars` | `are` replaces them, in those bars or the whole clip |
 | `curve` | `are`, `in`, `bars` | Points, one a line: `17\|1 400 Hz line`, or `hold`. With neither word it's `line`, or `hold` for a switch or a choice. `are` replaces them, in those bars or the whole curve. `in` is for a clip's curve. Empty takes them away |
-| `connect` | `to`, `by` | See [connections](#connections) |
+| `connect` | `to`, `by`, `tap` | See [connections](#connections) |
 | `disconnect` | `from` | The same names as `connect` took |
 | `copy`, `move` | `to`, `at` or `row`, `for`, `name`, `over` | A clip. A copied timeline clip keeps its length unless you say `for` |
 | `copy`, `move` | `to`, `after`, `name` | A node. Moving keeps everything connected to it, and stays on its track. A copy takes its settings, not its connections or curves |
@@ -157,6 +157,8 @@ A node that takes sound is an effect. One that doesn't, such as a saw, a sampler
 | a node | a node on the same track | – | Sound from one to the other |
 
 - **A send is a `feed` node on the track it comes from, named after where it goes.** So `chords/reverb.level` sets it, and can be automated.
+- **`tap` says where the sound leaves a track:** `after` its level, `before` its level, or, for a trigger only, `raw`, before its mute. Without it a send uses `after` and a trigger uses `raw`.
+- Removing the last way out of a send removes its `feed` too. The reply says which tracks now go nowhere.
 - A new track goes to `main`. To put tracks through a group, send them to it at `0 dB` and disconnect them from `main`.
 - **A trigger can come from one Notes box,** such as `drums/kick`. A row inside a box can't be a trigger, and the refusal says so. dawai's own drum kits have a box for each drum, except hats that cut each other off, so the kick is always there to use.
 
@@ -236,7 +238,8 @@ Takes `change`, `group` or `try`, and `when`. An agent can undo only its own.
 |---|---|---|
 | `list` | | Songs, which one is open, and exports still going |
 | `open`, `new`, `copy` | `name`, `anyway` | Refused while someone else is here, unless `anyway` is true |
-| `export` | `name`, `what` (`mix` or `stems`), `bars` | Refused if there's nothing on the timeline. The reply gives the file, its length, and any silent bars |
+| `export` | `name`, `what` (`mix` or `stems`), `bars`, `as` | `as` is such as `16-bit 44.1 kHz`. Without it, 24-bit 48 kHz. Files go in `Exports`, inside the songs folder, and a name that's taken gets a number. Refused if there's nothing on the timeline. The reply gives the file, its length, and any silent bars |
+| `cancel` | `name` | An export that's still going |
 
 ## A player's code
 

@@ -22,6 +22,8 @@ Each record is one thing, such as a track or a note. It has an id, a kind and so
 
 "In" is what a record belongs to. **Removing something removes what's in it and what names it,** in one change that undo brings back whole. So a node takes its cables, curves and entries with it, a track takes everything of its own and other tracks' cables to it, and a row takes its clips. The one exception is a sample, which can't be removed while it's used.
 
+**A send goes with where it went.** When a removal takes the last cable out of a node that only sends sound on, such as a `feed`, that node goes too, in the same change. The list of nodes `song` is handed says which those are. Whoever asked is told which tracks now go nowhere.
+
 | Kind | Letter | Fields |
 |---|---|---|
 | **song** | `song` | name, key ("F minor"), aim (loudness target, in LUFS) |
@@ -50,7 +52,7 @@ Each record is one thing, such as a track or a note. It has an id, a kind and so
 
 ## Tracks and patches
 
-- **Every track has four nodes of its own,** made with it and only removed with it: `in` (sound arriving from other tracks), `mute`, `level` (with pan) and `out`. Instruments and effects go between `in` and `mute`. Something that has to come last, such as the final limiter, goes between `level` and `out`. `main` can't be removed.
+- **Every track has four nodes of its own,** made with it and only removed with it: `in` (sound arriving from other tracks), `mute`, `level` (with pan) and `out`. Instruments and effects go between `in` and `mute`. Something that has to come last, such as the final limiter, goes between `level` and `out`. `main` can't be removed. A new song names it "Master", and gives it a limiter after its level, with a push of 0 and a ceiling of -1 dB. That makes everything 3 ms later, live playing too. Anyone can take the limiter out.
 - **Sound cables have no amount.** Loudness is always a node, so it can always be automated. A control's cable has a fixed amount: to change how far it moves things while playing, move the control's own `depth`. That changes everything it's connected to. To change just one, give that one a control of its own: two LFOs with the same settings stay together, because both follow the beat. If `cycle` was changed while playing, they line up again the next time playback starts or jumps. A send is a small `feed` node with a level, cabled to another track.
 - **A cable from a track says where it leaves:** `raw` (before mute), `before` (after mute, before level) or `after` (at `out`). A trigger uses `raw` unless told otherwise, so a muted kick still ducks the bass. Everything else uses `after`.
 - A new track is cabled to `main`. One that goes nowhere is allowed: it's silent, and can still be a trigger.

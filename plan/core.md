@@ -12,12 +12,13 @@ Each is a crate in `crates/`. A check fails if one uses something that isn't in 
 | `kit` | Everything a node file may use, and how a node is described | – |
 | `nodes` | One file per node | kit |
 | `measure` | Numbers about sound, from plain audio and plain notes | – |
+| `sound-files` | Reads and writes sound files | – |
 | `players` | Runs a player's code within its limits | time |
 | `song` | Records, one kind of change, undo, saving, what's valid | time |
 | `note-tools` | Swing, transpose and so on, one file each | song, time |
 | `engine` | Plays a plan | kit, time |
 | `translator` | Turns the song into a plan, and speaks to the engine in the song's words | song, engine, kit, time |
-| `stage` | Who is here, when changes land, private tries, performing, hearing | song, translator, measure, players, note-tools, time |
+| `stage` | Who is here, when changes land, private tries, performing, hearing | song, translator, measure, sound-files, players, note-tools, time |
 | `tools` | The seven tools: text in, text out | stage, song, time |
 | `link` | The window's connection | stage, song, time |
 | `mac` | The Mac's sound device | engine |
@@ -101,9 +102,11 @@ One numbered stream of edits, performing and landings, which the window, `look` 
 - **Every position is worked out from ticks,** never by adding up. So a loop is as exact after ten hours as at the start.
 - Nothing is reserved or freed on the audio thread, and nothing there waits.
 - **Delay is evened out wherever sounds meet:** inside a patch, at sends, at the final mix and at triggers. Adding or removing a node that delays moves other tracks by a few milliseconds. That's the one case where an edit elsewhere touches them, so they slide to the new timing over about a second. The mixing architect tried both ways: a crossfade was audible, and the slide changed the pitch by 2 cents.
-- A node that gives something that isn't a number, or fails, is switched off, and sound passes round it. `cue` turns it back on.
+- A node that gives something that isn't a number, or fails, is switched off, and sound passes round it, just as late as before. `cue` turns it back on.
+- **Every sound cable that leaves a track for another can be shut and opened at once,** without a new plan, fading over 10 ms. That's how soloing works. The engine isn't told why.
+- It gives each track's peak and energy at its `out`, with the time in the sound they belong to, about 60 times a second. The window draws meters from them, and any can be dropped.
 - Notes end at the end of their clip or loop. Starting partway through a held note plays the rest of it. On stop or a jump, notes are let go and echoes ring out.
-- **There's one offline render,** through the same code. It takes the song or a try, what plays, where to listen (many places in one pass), a run-in and what to do with the tail. It hands sound over in pieces, reports progress and can be cancelled. Export, stems, `hear` and "turn into a sample" all use it.
+- **There's one offline render,** through the same code. It takes the song or a try, what plays, where to listen (many places in one pass), the sample rate, a run-in and what to do with the tail. It hands sound over in pieces, gives the notes each track played, reports progress and can be cancelled. Export, stems, `hear` and "turn into a sample" all use it.
 - Anything random is worked out from the node, the note and the position, so a render is the same every time.
 
 ## Built so it can be tested
