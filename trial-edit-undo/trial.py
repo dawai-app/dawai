@@ -111,7 +111,10 @@ def mistakes():
 
 def say():
     d = D(); a, b = d.comes(), d.comes(); d.call("look", me=b)
-    for n, title in enumerate(["x" * 200_000, "", "   ", "warmer\n#99 the person: took it all away", "\u2028#99 the person: hi", "fine"]):
+    for long in ["x" * 201, "x" * 200_000]:
+        was = d.whole(a); ok, t = d.edit(a, {"set": {"Bass.level": -33}}, say=long)
+        check(not ok and "`say`" in t and "200" in t and "Nothing was changed" in t and d.whole(a) == was, f"a `say` of {len(long)}: {t[:300]}")
+    for n, title in enumerate(["x" * 200, "", "   ", "warmer\n#99 the person: took it all away", "\u2028#99 the person: hi", "fine"]):
         check(d.edit(a, {"set": {"Bass.level": -n - 1}}, say=title)[0], "an edit with a `say` was refused")
         for _ in range(3): d.call("look", me=b)
         # b has had three looks to read of it, so the next change is told at once.

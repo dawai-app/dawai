@@ -1,5 +1,5 @@
 """Plants one fault at a time in a worktree, runs the tests that should notice, puts it back. plant.py <worktree> [n ...]
-plant.py <worktree> look: only says whether each old text is there once, and builds nothing. Written at bc58f03."""
+plant.py <worktree> look: only says whether each old text is there once, and builds nothing. Written at ab8cc8a."""
 import os, subprocess, sys, time
 from pathlib import Path
 W = Path(sys.argv[1]); T = "crates/tools/src/"; ALL = ["-p", "tools"]
@@ -18,7 +18,7 @@ F = {
 12: (T+"undo.rs", "refusal.causes.iter().all(is_own)", "refusal.causes.iter().any(is_own)"),
 13: (T+"seen.rs", "change.by.who != *me && change.number > seen", "change.number > seen"),
 14: (T+"names.rs", "find(|id| Some(**id) != is);", "find(|_| is.is_none());"),
-15: (T+"heard.rs", "title: title.and_then(titled),", "title: title.map(str::to_string),"),
+15: (T+"heard.rs", "title: title.map(titled).transpose()?.flatten(),", "title: title.map(str::to_string),"),
 16: (T+"edit.rs", "            can_be_counted(&after).map_err(|no| in_step(n, no))?;", "            let _ = can_be_counted(&after);"),
 17: (T+"edit.rs", "    not_too_much(&steps)?;", "    let _ = not_too_much(&steps);"),
 18: (T+"undo.rs", "plain(&change.title))", "plain(&title_of(change)))"),
