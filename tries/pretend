@@ -58,7 +58,7 @@ full = os.environ.get("PRETEND") == "full"  # no room for agents
 if not full:
     with open(os.path.join(sys.argv[sys.argv.index("--data") + 1], "agents-key"), "w") as file:
         file.write(KEY + "\n")
-print(json.dumps({"ready": True, "agents_port": None if full else port, "window_port": 1}).replace(": true", ":true"), flush=True)
+print(json.dumps({"ready": True, "agents_port": None if full else port, "window_port": 1}, separators=(",", ":")), flush=True)
 for line in sys.stdin:
     with wave.open(json.loads(line)["to"], "wb") as out:
         out.setnchannels(2); out.setsampwidth(2); out.setframerate(48000); out.writeframes(bytes(4800))
