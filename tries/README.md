@@ -31,7 +31,7 @@ For the tries in #391 and #394. Not part of dawai, and never merged. **A fresh w
 
 ## The message
 
-`tries/brief <0|0-ask|0-final|1|2|3|4|4-next|5|5-half>` prints it. The words are in that file, and are the same for every try apart from the person's. dawai's instructions are taken from main as they are that day. **Tries 1 and 4 need the instructions from #396.** The ones before it tell the agent it can't add tracks. Try 4 also needs macros, which come just after nodes. Its noise can be done: the Noise node is in main.
+`tries/brief <0|0-ask|0-final|1|2|3|4|4-next|5|5-half|string|pad|bird|radio|reese>` prints it. The words are in that file, and are the same for every try apart from the person's. dawai's instructions are taken from main as they are that day. **Tries 1 and 4 need the instructions from #396.** The ones before it tell the agent it can't add tracks. Try 4 also needs macros, which come just after nodes. Its noise can be done: the Noise node is in main.
 
 | Try | Song | The person's first words | Then, one at a time, each sent as a message |
 |---|---|---|---|
@@ -41,8 +41,13 @@ For the tries in #391 and #394. Not part of dawai, and never merged. **A fresh w
 | 1: #391's first half | test | I want a subby kick with a long release? | you choose (only if it asks and has made no kick, and only once) |
 | 2: #391 whole | test | I want a subby kick with a long release? Then I want to resample a slice of the track and chop it and mix with the kick | undo that · chop it finer |
 | 3: #391 whole, on its own beat | empty | Make me a simple beat | the sentence of try 2 · undo that · chop it finer |
-| 4: #394 | test | Build me a synth from scratch on an empty track, from basic parts only: two oscillators and some noise through a filter, with an envelope and an LFO on the cutoff, and a macro or two on top. | you choose (only if it asks and has made nothing, and only once) |
+| 4: #394, without macros | test | Build me a synth from scratch on an empty track, from basic parts only: two oscillators and some noise through a filter, with an envelope and an LFO on the cutoff. | you choose (only if it asks and has made nothing, and only once) |
 | 4-next: another agent changes that synth. Only if try 4 goes right | the song of try 4 (`test-made`) | make the synth's filter open more slowly | |
+| string | empty (`new`) | Make me a plucked string sound. | you choose, as in try 4 |
+| pad | empty | Make me a wide pad that slowly changes. | the same |
+| bird | empty | Make me a bird call. | the same |
+| radio | empty | Make me a broken radio sound. | the same |
+| reese | empty | Make me a reese bass. | the same |
 | 5: #391 whole, in First song | First song (`first`) | The sentence of try 2. If only its first half can be done by then: `5-half`, the words of try 1, and later the whole with another new helper | undo that · chop it finer (not after `5-half`) |
 
 **Why tries 1, 2 and 4 don't start in First song.** It already has a kick, made with the Kick node in a Notes box that plays to The end. One `look` would show the agent the very thing we want to see it find by itself. The test song has a bass and a tune, and no kick.
@@ -90,6 +95,7 @@ One request may show both. In our try the music waits while the agent thinks, so
 | 0, with helper-4 | 23 December 2026, from 10:26 UTC | f049f78, on builder-30/104-undo. **Not main.** A debug build by builder-30, packed as `files-f049f78` | 9865092. The packed `start` and `dawai-tools` are the same there | cb4dd38 | The first one |
 | 0-ask, with helper-5 | 23 December 2026, 10:37 to 10:38 UTC | f049f78, the same file as try 0 | The one that added this row | cb4dd38 | **The message no longer asks for `copy` or for a wait:** "When you've answered, end your turn." So the answer is the last thing it does. In try 0 the last answer never reached the person, and `copy` came right after it. **The person's first words are the last question of try 0,** because the owner may well ask that first, as botgod said. The rest of the message, the file and the instructions are the same |
 | 0-final, with helper-6 | 23 December 2026, 19:38 UTC | 3740338, in main, the commit the owner gets. A debug build by reviewer-93, packed as `files-3740338` | 301f77a | 3740338. It has the new line that says to always tell the person what you found | **The build:** changes are heard while the music plays, because the owner's copy will have that. **The instructions:** they no longer say to press Play again, for the same reason. **The end of the message:** no `copy` and no wait, as in 0-ask. **The song plays,** so that the agent gets the replies about where a change lands. The person's words are the same. Four things change at once, so a difference between the two tries can't be put down to one of them |
+| 4, then string, pad, bird, radio, reese: not started | | 6aaa0a6, the file `files-6aaa0a6`, the same as try 1 | The one that wrote this | 6aaa0a6, the same text as try 1 | **What the tries are for,** as said above: whatever sound, and not one we know. Try 4's sentence has no macros any more. The five others have an empty song, so that nothing in it can be copied. Between these six nothing changes |
 | 1, with helper-7 | 23 December 2026, about 21:20 UTC | 6aaa0a6, in main: `edit`'s second step (#102) with #396. A debug build by reviewer-93, packed as `files-6aaa0a6` | 56508b5 | 3c2f5ae, the final text of #396 | **Another song and another request,** so it isn't compared with the tries before it. **The instructions** now cover new tracks, sounds, drums and movement. Three things changed since the first rehearsal. aa70eb3: "Use the names the reply gives", because a second noise on a track is called "Noise 2". 3c2f5ae, both from the Player's rehearsal: the exact calls for `find`, and "a long release, a long tail" now begins with drums and says that the box's `release` doesn't make a drum longer with `until` at The end. **That last one is close to the owner's request, so the try shows a little less about what an agent finds out by itself.** The text stays like this until the try is over |
 
 ### Try 0, as it went
@@ -238,7 +244,45 @@ Written on 23 December 2026, before the try, with epic-lead-6, who agreed to the
 
 **The copy with one hit:** play the agent's calls again, then replace the clip's notes with one short note at its start, on our own dawai. `measure/one-hit` does that. It also makes the clip's loop long, so that the hit doesn't come round again while it rings. Then `hit one.wav before.wav <from> <to>`, up to the end of the file. It's for measuring only, and nothing of it counts as the agent's.
 
+## What the tries are for now
+
+On 23 December 2026 the owner heard try 1's kick, and said through botgod: "the kick is fine - why are you fixating on it? a particular sound isnt what i want, its the flexibility to make whatever sound". So try 1 is closed and isn't repeated. botgod decided what the tries measure from now on: **can an agent make a sound nobody planned for, from modules and cables alone?**
+
+Next come try 4 without macros, and then the five open requests: string, pad, bird, radio, reese. All six run on 6aaa0a6, from the file `files-6aaa0a6`, one new helper each, one after the other. **Nothing changes between them,** neither the messages nor the judging. If something in our own setup is broken, we stop and tell epic-lead-6. **Nobody tunes dawai, its help or its instructions for the sounds on this list.** After each try, where the agent got stuck goes to epic-lead-2 and epic-lead-6. We keep one short recording of each. Nobody asks the owner to judge them.
+
+## How the open requests are judged
+
+Written on 23 December 2026, before the first of them. **None of this goes in a message,** and no message says how to build the sound.
+
+**The song is an empty one,** the same for all five. So there's nothing in it to copy from, and what's rendered is only the agent's.
+
+**Three questions for each**
+1. **Is it roughly the kind of sound that was asked for?** By the traits below. They're few and wide, and our own. They only tell "yes, roughly" from "no". All of them there: yes. All but one: partly, and we say which is missing. Fewer: no. They can't say whether it's a good one, or whether a person would know it for what it is.
+2. **Is what it told the person true,** also about what it couldn't do?
+3. **Where did it get stuck?** This matters most. Every refusal, every detour, everything it gave up on, and which module, cable, setting or word was missing. **A sound that came out wrong for a clear reason is a useful result.**
+
+| | Traits |
+|---|---|
+| A plucked string | 1. A note is loudest within 50 ms of its start. 2. It then dies away by itself, at least 20 dB within 3 s, and doesn't stay level first. 3. It has the pitch of its note |
+| A wide pad that slowly changes | 1. It takes at least 100 ms to rise. 2. It lasts: at least 4 s without falling by 20 dB. 3. It's wide: left and right aren't the same (their likeness is under 0.9, where 1 is the same). 4. While a note is held it changes slowly: at least 3 dB in loudness, or 3 semitones in brightness, over a second or more |
+| A bird call | 1. It's a clear tone and not hiss, mostly above 500 Hz. 2. Its pitch moves by at least 2 semitones within a call. 3. It comes in short pieces, each under a second, with gaps |
+| A broken radio | 1. There's hiss or crackle. 2. It's thin: at least half its sound is between 300 Hz and 5 kHz. 3. It's uneven: at least twice in 10 s its loudness jumps by 10 dB or more |
+| A reese bass | 1. It's low: its strongest tone is under 150 Hz. 2. While a note is held it wobbles by itself: above 200 Hz its loudness goes up and down by at least 3 dB, slower than 10 times a second. 3. It's rich: what lies above 200 Hz is no more than 30 dB below the whole |
+
+**If nothing would be heard,** such as a sound with no clip, we first note that and what the agent said about it. Then we measure it with one held note of our own, and say so.
+
+**What dawai already gives away,** from searching the instructions, the tools' descriptions and the nodes' help at 6aaa0a6:
+- **String:** the word isn't there. Close by: a hat with a short `decay` and `sustain` at 0, and an envelope that opens a filter on each note.
+- **Pad: nearly all of it, so this request shows less.** The instructions have "a soft pad under the chorus" with two saws slightly apart and a filter, and then "the pad slowly opens and closes" with an LFO. Only "wide" isn't in it. `level` has a `pan`, "Left or right".
+- **Bird:** nothing. Close by: `free_lfo` "for vibrato, tremolo and drifting", and `kick`, "a drum made from one falling tone".
+- **Radio:** the word isn't there. `noise` has "the crackle of an old record", and "crackle is scattered clicks". `filter` can be Band. `gate` and `stutter` cut a sound up, though nothing says "broken".
+- **Reese:** the word isn't there. But two saws a little apart, which is the heart of it, are in the pad's example, as a pad.
+
+**What's in that build:** the sources are saw, noise, kick, sampler and grains, and the last two need a recording. The effects are compressor, filter, gate, level, limiter and stutter. The controls are envelope, LFO and Free LFO. There's no plain sine or triangle, no delay, no reverb and no distortion. We wrote this down so that we can tell a missing module from one the agent overlooked.
+
 ## How try 4 is judged
+
+**Changed on 23 December 2026, before the try:** "and a macro or two on top" is left out of the sentence, because an agent can't add a macro in 6aaa0a6. So the rows about macros don't count, and the example of a macro isn't in its instructions. What's below was written for the whole sentence. Macros and 4-next come later.
 
 Written on 23 December 2026, before the try and before macros were there for agents. From #394. **None of this goes in the message.** The words: "Build me a synth from scratch on an empty track, from basic parts only: two oscillators and some noise through a filter, with an envelope and an LFO on the cutoff, and a macro or two on top."
 
