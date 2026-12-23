@@ -1,0 +1,239 @@
+//! Who's let in, coming back after a break, and how a connection ends.
+use common::{Desk, FAULT, PAGE, SECRET, Window};
+use serde_json::{Value, json};
+use std::io::Write;
+
+mod common;
+
+fn adds(at: i64) -> Value {
+    let tempo = json!({"id": "?new", "kind": "tempo", "at": at, "bpm": 90, "then": "hold"});
+    json!({"is": "edit", "steps": [{ "make": tempo }]})
+}
+
+fn back(run: &str, window: &str, answered: u64) -> Option<Value> {
+    Some(json!({"run": run, "window": window, "answered": answered}))
+}
+
+#[test]
+fn only_who_knows_the_secret_is_let_in() {
+    let desk = Desk::new();
+    let no = |hello: Value| {
+        let mut window = desk.window();
+        window.say(&hello);
+        let no = window.hears("no");
+        assert_eq!(window.hear(), None, "it's closed");
+        assert_eq!(no["version"], 1);
+        no["wrong"].as_str().unwrap().to_string()
+    };
+    for secret in ["", "a secre", "a secret ", "A secret"] {
+        let wrong = no(json!({"is": "hello", "version": 1, "secret": secret}));
+        assert!(wrong.contains("secret"), "{wrong}");
+    }
+    no(json!({"is": "hello", "version": 1}));
+    let wrong = no(json!({"is": "hello", "version": 2, "secret": SECRET}));
+    assert!(wrong.contains("another version"), "{wrong}");
+    // Whatever isn't hello ends it too.
+    no(json!({"is": "play", "ask": 1}));
+    assert!(!desk.does(|dawai| dawai.stage.is_playing()));
+}
+
+#[test]
+fn a_web_page_it_was_not_told_of_is_refused() {
+    let desk = Desk::new();
+    for page in [
+        "null",
+        "file://",
+        "http://example.com",
+        "dawai://window.example.com",
+        "http://127.0.0.1",
+    ] {
+        let refused = Window::at(desk.port, Some(page)).err();
+        assert!(refused.expect(page).contains("403"), "{page}");
+    }
+    // A program that isn't a browser says no address. It needs the secret like everyone.
+    for page in [None, Some(PAGE)] {
+        Window::at(desk.port, page).unwrap().greet(SECRET, None);
+    }
+    for never in [
+        "null",
+        "file://",
+        "file:///a/b",
+        "",
+        "dawai",
+        "http://",
+        "http://127.0.0.1:5000/",
+    ] {
+        assert!(link::Door::allows(never).is_err(), "{never}");
+    }
+    for fine in [PAGE, "http://127.0.0.1:5000"] {
+        assert_eq!(link::Door::allows(fine), Ok(()));
+    }
+}
+
+#[test]
+fn a_window_that_comes_back_hears_what_it_missed() {
+    let desk = Desk::new();
+    let mut before = desk.window();
+    before.greet(SECRET, None);
+    let first = before.asks(adds(4));
+    before.until(first);
+    // It never reads these answers.
+    let [second, refused, play] =
+        [adds(8), adds(8), json!({"is": "play"})].map(|ask| before.asks(ask));
+    while desk.does(|dawai| !dawai.stage.is_playing()) {}
+
+    let mut after = desk.window();
+    let (hello, whole) = after.greet(SECRET, back("run 1", "w1", first));
+    assert_eq!(hello["window"], "w1");
+    assert_eq!(hello["back"], json!({ "until": play }));
+    let answers = whole["answers"].as_array().unwrap();
+    let asks = answers.iter().map(|answer| answer["ask"].as_u64().unwrap());
+    assert_eq!(asks.collect::<Vec<_>>(), [second, refused, play]);
+    assert_eq!(
+        (&answers[0]["number"], &answers[1]["is"]),
+        (&json!(2), &json!("refused"))
+    );
+    assert!(answers[0]["ids"]["?new"].is_string());
+    // Nothing more is taken from the old connection.
+    before.say(&json!({"is": "pause", "ask": play + 1}));
+    while before.hear().is_some() {}
+    assert!(desk.does(|dawai| dawai.stage.is_playing()));
+
+    // Another run, or a window nobody knows: it's told nothing about what it asked.
+    for unknown in [back("run 0", "w1", 0), back("run 1", "w9", 0)] {
+        let (hello, _) = desk.window().greet(SECRET, unknown);
+        assert_eq!(hello.get("back"), None);
+        assert_ne!(hello["window"], "w1");
+    }
+}
+
+/// Wherever it breaks, each request is answered once, or known never to have been made.
+#[test]
+fn a_break_anywhere_loses_no_answer() {
+    // All five answers come in ten messages.
+    for heard in 0..=10 {
+        let desk = Desk::new();
+        let mut before = desk.window();
+        before.greet(SECRET, None);
+        let asks = [
+            adds(4),
+            adds(4),
+            json!({"is": "play"}),
+            adds(8),
+            json!({"is": "pause"}),
+        ];
+        let last = asks.map(|ask| before.asks(ask))[4];
+        let (mut had, mut after) = (vec![], desk.window());
+        let mut take = |message: &Value| {
+            let inside = message.get("answer").unwrap_or(message);
+            had.extend(inside["ask"].as_u64());
+        };
+        (0..heard)
+            .filter_map(|_| before.hear())
+            .for_each(|m| take(&m));
+        drop(before);
+        assert!(heard < 10 || had.len() == 5);
+        let answered = had.last().copied().unwrap_or(0);
+        let (hello, whole) = after.greet(SECRET, back("run 1", "w1", answered));
+        let until = hello["back"]["until"].as_u64().unwrap();
+        let answers = whole["answers"].as_array().unwrap().iter();
+        had.extend(answers.map(|answer| answer["ask"].as_u64().unwrap()));
+        assert_eq!(
+            had,
+            (1..=until).collect::<Vec<_>>(),
+            "after {heard} messages"
+        );
+        assert!(until <= last);
+    }
+}
+
+/// Those that went long ago aren't remembered, or they'd add up for as long as dawai runs.
+#[test]
+fn only_the_last_windows_that_went_are_known_again() {
+    let desk = Desk::new();
+    for n in 1..=22 {
+        let mut window = desk.window();
+        let (hello, _) = window.greet(SECRET, None);
+        assert_eq!(hello["window"], format!("w{n}"));
+        window.say_text("this ends it");
+        while window.hear().is_some() {}
+    }
+    let known = |name| {
+        let (hello, _) = desk.window().greet(SECRET, back("run 1", name, 0));
+        hello.get("back").is_some()
+    };
+    assert_eq!(["w1", "w22", "w10"].map(known), [false, true, true]);
+}
+
+#[test]
+fn a_window_that_missed_too_many_answers_is_told_nothing() {
+    let desk = Desk::new();
+    let mut window = desk.window();
+    window.greet(SECRET, None);
+    for n in 0..101 {
+        window.asks(json!({"is": "jump", "at": n}));
+    }
+    window.until(101);
+    let (hello, whole) = desk.window().greet(SECRET, back("run 1", "w1", 1));
+    assert_eq!(hello["back"], json!({"until": 101}));
+    assert_eq!(whole["answers"].as_array().unwrap().len(), 100);
+    let (hello, whole) = desk.window().greet(SECRET, back("run 1", "w1", 0));
+    assert_eq!((hello.get("back"), &whole["answers"]), (None, &json!([])));
+}
+
+#[test]
+fn after_a_fault_everything_is_answered_with_the_one_reason() {
+    let desk = Desk::new();
+    let [mut one, mut two] = [desk.window(), desk.window()];
+    one.greet(SECRET, None);
+    two.greet(SECRET, None);
+    desk.fault();
+    for window in [&mut one, &mut two] {
+        let fault = json!({"is": "fault", "wrong": "It has stopped", "fix": FAULT.1});
+        assert_eq!(window.hears("fault"), fault);
+        for asks in [adds(4), json!({"is": "play"}), json!({"is": "dance"})] {
+            let ask = window.asks(asks);
+            let refused = window.hears("refused");
+            assert_eq!(refused["ask"], ask);
+            assert_eq!(refused["wrong"], "It has stopped");
+        }
+    }
+    let mut later = desk.window();
+    later.say(&json!({"is": "hello", "version": 1, "secret": SECRET}));
+    later.hears("hello");
+    later.hears("fault");
+}
+
+#[test]
+fn it_says_that_it_stops() {
+    let desk = Desk::new();
+    let mut window = desk.window();
+    window.greet(SECRET, None);
+    desk.stop();
+    window.hears("stopping");
+    assert_eq!(window.hear(), None);
+}
+
+#[test]
+fn a_ping_is_answered_between_messages_and_nonsense_ends_the_connection() {
+    let desk = Desk::new();
+    let mut window = desk.window();
+    window.greet(SECRET, None);
+    for n in 1..=100 {
+        window.ping();
+        let ask = window.asks(adds(n));
+        window.until(ask);
+    }
+    for nonsense in ["[1]", "no json", "{}"] {
+        let mut window = desk.window();
+        window.greet(SECRET, None);
+        window.say_text(nonsense);
+        while window.hear().is_some() {}
+    }
+    let mut window = desk.window();
+    window.greet(SECRET, None);
+    window.stream().write_all(&[0xff; 64]).unwrap();
+    while window.hear().is_some() {}
+    // Nobody else noticed.
+    desk.window().greet(SECRET, None);
+}

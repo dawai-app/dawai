@@ -1,3 +1,12 @@
 [package]
 name = "link"
 edition.workspace = true
+
+[dependencies]
+kit = { path = "../kit" }
+serde_json = { version = "1", features = ["float_roundtrip"] }
+song = { path = "../song" }
+stage = { path = "../stage" }
+time = { path = "../time" }
+# A WebSocket in plain threads.
+tungstenite = { version = "0.30", default-features = false, features = ["handshake"] }

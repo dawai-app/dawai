@@ -1,0 +1,194 @@
+//! The app's window, connected to a real copy of the program.
+mod common;
+
+use common::{Dawai, Place, both};
+use nodes as _; // so that this test program has them too
+use serde_json::{Value, json};
+use std::fs;
+
+#[path = "../../link/tests/common/window.rs"]
+mod window;
+use window::Window;
+
+/// What a window looks up before it connects.
+fn secret(place: &Place) -> String {
+    let said = fs::read_to_string(place.at("data/running.json")).expect("it's there");
+    let said: Value = serde_json::from_str(&said).expect("one line");
+    said["window_secret"].as_str().expect("a secret").into()
+}
+
+#[test]
+fn a_window_sees_the_song_changes_it_and_plays_it() {
+    let place = Place::new();
+    let mut dawai = Dawai::stepped(&place, "data", 1);
+    let secret = secret(&place);
+    let mut window = Window::at(dawai.window, None).expect("it's let in");
+    let (_, whole) = window.greet(&secret, None);
+    assert_eq!(whole["song"][0]["name"], "Test song 1");
+    assert_eq!(whole["saving"], json!({"saving": "never"}));
+    let all = whole["song"].as_array().unwrap();
+    let is = |one: &&Value, is: &str| one["is"] == is && one.get("own").is_none();
+    let filter = all
+        .iter()
+        .find(|one| is(one, "filter"))
+        .expect("it has one");
+
+    let ask = window.asks(json!({"is": "play"}));
+    let playing = window.until(ask);
+    assert_eq!(playing[0]["playback"]["unheard"], false);
+    let turn = playing[0]["playback"]["turn"].as_u64().unwrap();
+    // A name can't be heard, so that isn't news about what's heard.
+    let steps = json!([{"set": filter["id"], "field": "name", "now": "Dark"}]);
+    let ask = window.asks(json!({"is": "edit", "steps": steps}));
+    let all = window.until(ask);
+    assert!(all.iter().all(|m| m["is"] != "playback"), "{all:?}");
+    // JavaScript writes 900.0 like this.
+    let steps = json!([{"set": filter["id"], "field": "set.cutoff", "now": 900}]);
+    let ask = window.asks(json!({"is": "edit", "steps": steps}));
+    let all = window.until(ask);
+    let change = &all.last().unwrap()["change"];
+    assert_eq!(change["did"][0]["now"], 900.0);
+    let title = change["title"].as_str().unwrap();
+    assert!(title.contains(" to 900"), "{title}");
+    // It's heard at once, so no window says that it's only heard from the next Play.
+    assert!(all.iter().all(|m| m["is"] != "playback"), "{all:?}");
+
+    // The song goes on, and is where it was when it's paused.
+    dawai.does(r#"{"do":"go on","samples":48000}"#);
+    let ask = window.asks(json!({"is": "pause"}));
+    let paused = window.until(ask).remove(0);
+    assert_eq!(paused["playback"]["turn"], turn + 1);
+    let at = paused["playback"]["place"]["at"].as_f64().unwrap();
+    assert!((at - 91.0 / 60.0).abs() < 0.01, "{at}");
+    let ask = window.asks(json!({"is": "play"}));
+    assert_eq!(window.until(ask)[0]["playback"]["unheard"], false);
+
+    dawai.stops("TERM");
+    window.hears("stopping");
+    assert_eq!(window.hear(), None);
+}
+
+/// The playhead moves by these. They have a connection of their own, so that a whole song never holds them up.
+#[test]
+fn while_it_plays_a_window_is_told_where() {
+    let place = Place::new();
+    let mut dawai = Dawai::stepped(&place, "data", 1);
+    let secret = secret(&place);
+    let mut window = Window::at(dawai.window, None).expect("it's let in");
+    let (hello, _) = window.greet(&secret, None);
+    let mut places = Window::at(dawai.window, None).expect("it's let in");
+    let name = &hello["window"];
+    places.say(&json!({"is": "hello", "version": 1, "secret": secret, "window": name}));
+    let ask = window.asks(json!({"is": "play"}));
+    let turn = window.until(ask)[0]["playback"]["turn"].clone();
+    let first = places.hears("place");
+    assert_eq!(
+        (&first["turn"], &first["place"]["at"]),
+        (&turn, &json!(0.0))
+    );
+    dawai.does(r#"{"do":"go on","samples":48000}"#);
+    let at = |place: &Value| place["place"]["at"].as_f64().unwrap();
+    // One can have been on its way already.
+    let moved = (0..100)
+        .map(|_| places.hears("place"))
+        .find(|p| at(p) > 0.0);
+    let moved = moved.expect("it moves");
+    assert!((at(&moved) - 91.0 / 60.0).abs() < 0.01, "{moved}");
+    // Paused, nothing more comes: `playback` says exactly where it is.
+    let ask = window.asks(json!({"is": "pause"}));
+    let paused = window.until(ask).remove(0);
+    assert_eq!(paused["playback"]["place"], moved["place"]);
+    let still = &paused["playback"]["turn"];
+    for _ in 0..10 {
+        let ask = window.asks(json!({"is": "pause"}));
+        window.until(ask); // so there's time for one to come
+    }
+    let ask = window.asks(json!({"is": "play"}));
+    let again = window.until(ask)[0]["playback"]["turn"].clone();
+    assert_ne!(&again, still);
+    let told: Vec<_> = std::iter::repeat_with(|| places.hears("place")["turn"].clone())
+        .take_while(|turn| *turn != again)
+        .collect();
+    assert!(!told.contains(still), "{told:?}");
+
+    // A window nobody knows is told nothing.
+    let mut nobody = Window::at(dawai.window, None).expect("it's let in");
+    nobody.say(&json!({"is": "hello", "version": 1, "secret": secret, "window": "w9"}));
+    assert_eq!(nobody.hear(), None);
+    dawai.stops("TERM");
+}
+
+#[test]
+fn the_secret_is_new_each_time_and_is_never_printed() {
+    let place = Place::new();
+    let mut before = Dawai::stepped(&place, "data", 1);
+    let old = secret(&place);
+    assert_eq!(old.len(), 64);
+    assert!(!before.said.contains("secret"), "{}", before.said);
+    before.stops("TERM");
+    let mut after = Dawai::stepped(&place, "data", 1);
+    assert_ne!(secret(&place), old);
+    let mut window = Window::at(after.window, None).expect("it's let in");
+    window.say(&json!({"is": "hello", "version": 1, "secret": old}));
+    window.hears("no");
+    after.stops("TERM");
+}
+
+#[test]
+fn it_knows_the_pages_it_was_started_with() {
+    let place = Place::new();
+    let mut words = both(&place.at("data"), (0, 0));
+    words.extend(["--window-page", "http://127.0.0.1:5000"].map(Into::into));
+    let mut dawai = Dawai::try_start(&place, &words).expect("it starts");
+    assert!(Window::at(dawai.window, Some("http://127.0.0.1:5000")).is_ok());
+    assert!(Window::at(dawai.window, Some("http://127.0.0.1:5001")).is_err());
+    dawai.stops("TERM");
+    // Any page can say that it's `null`.
+    let mut words = both(&place.at("data"), (0, 0));
+    words.extend(["--window-page", "null"].map(Into::into));
+    let why = common::refused(&place, &words);
+    assert!(why.contains("can't be a page's address"), "{why}");
+}
+
+/// The list the window makes its panels from has every node, and what the example has of each.
+#[test]
+fn every_node_is_told() {
+    let nodes: Value =
+        serde_json::from_slice(&link::node_list(&translator::nodes())).expect("it's JSON");
+    let nodes = nodes["nodes"].as_array().unwrap();
+    assert_eq!(nodes.len(), kit::describe::nodes().len());
+    let example = include_str!("../../link/messages/dawai-nodes.json");
+    let example: Value = serde_json::from_str(example).expect("it's JSON");
+    let named = |all: &Value, id: &Value| {
+        let mut all = all.as_array().unwrap().iter();
+        all.find(|one| one["id"] == *id)
+            .cloned()
+            .unwrap_or_else(|| panic!("no {id}"))
+    };
+    let all = Value::from(nodes.clone());
+    for node in example["nodes"].as_array().unwrap() {
+        let ours = named(&all, &node["id"]);
+        assert_eq!(fields(&ours), fields(node));
+        for same in ["name", "inputs", "notes", "gives", "once", "holds"] {
+            assert_eq!(ours[same], node[same], "{same} of {}", node["id"]);
+        }
+        for (ours, theirs) in [
+            (&ours["settings"], &node["settings"]),
+            (&ours["list"]["each"], &node["list"]["each"]),
+        ] {
+            for setting in theirs.as_array().into_iter().flatten() {
+                let ours = named(ours, &setting["id"]);
+                assert_eq!(fields(&ours), fields(setting), "{setting}");
+                for same in ["name", "unit", "moves", "fast", "automates"] {
+                    assert_eq!(ours[same], setting[same], "{same} of {setting}");
+                }
+            }
+        }
+    }
+}
+
+fn fields(json: &Value) -> Vec<&String> {
+    let mut all: Vec<_> = json.as_object().unwrap().keys().collect();
+    all.sort();
+    all
+}

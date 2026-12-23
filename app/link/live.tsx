@@ -32,7 +32,8 @@ export function Live({ dawai, quit, first }: { dawai: Dawai; quit?: string; firs
     clipAt: (t, c) => { const p = placedAt(t, dawai.beat()); return p?.clip === c ? ((dawai.beat() - p.from + (p.into ?? 0)) % c.beats) / c.beats : 0; }, // from Clips nothing is launched yet
   }), [dawai, playback.playing]);
 
-  useHeardLater(known, who, say);
+  useHeardLater(known, who, say, unsay);
+  useArrivals(known, say);
   useEffect(() => { if (known.restarted) say({ id: "restarted", stays: true, text: `dawai stopped and started again. ${known.saving.saving === "never" ? "Everything you and agents did before that wasn’t saved, and is gone." : "Your song was saved."}` }); }, [known.restarted]);
 
   useEffect(() => {
@@ -89,6 +90,16 @@ function useGesture() {
   return useMemo(() => ({ gesture: () => hand.n, letGo: () => hand.down?.until }), [hand]);
 }
 
+/** Says who has come since the first song. dawai adds an agent when it first asks for something. */
+function useArrivals({ state, people }: Known, say: (m: Said) => void) {
+  const known = useRef<ReadonlySet<string>>(undefined);
+  useEffect(() => {
+    if (state !== "on") return;
+    if (known.current) for (const p of people) if (!p.person && !known.current.has(p.id)) say({ id: `here ${p.id}`, text: `${p.name} is here.` });
+    known.current = new Set(people.map((p) => p.id));
+  }, [state, people]);
+}
+
 /** What's waiting, counted again when what's waiting changes, or the bar that's playing. */
 function useComing(dawai: Dawai, { waiting, music }: Known, who: ReadonlyMap<string, Person>) {
   const [coming, set] = useState<Change[]>([]), last = useRef<unknown[]>([]);
@@ -102,8 +113,9 @@ function useComing(dawai: Dawai, { waiting, music }: Known, who: ReadonlyMap<str
 }
 
 /** The first change after each press of Play says that it's heard later. The rest only have the button in the top bar. */
-function useHeardLater({ playback, last }: Known, who: ReadonlyMap<string, Person>, say: (m: Said) => void) {
+function useHeardLater({ state, playback, last }: Known, who: ReadonlyMap<string, Person>, say: (m: Said) => void, unsay: (id: string) => void) {
   const { playing, unheard } = playback, owed = useRef(false), heard = useRef(last?.edit);
+  useEffect(() => { if (state !== "on") unsay("heard later"); }, [state]); // there's no Play to press then
   useEffect(() => { owed.current = playing; }, [playing]);
   useEffect(() => {
     if (!playing) heard.current = last?.edit;

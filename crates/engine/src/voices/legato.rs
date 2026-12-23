@@ -1,7 +1,7 @@
 //! The notes that one voice slides between while Legato plays, for as long as each is held.
 use super::{Rules, Voice, line::Line};
+use crate::score::Written;
 use kit::BLOCK;
-use time::Ticks;
 
 /// How many can be held at once. One more, and the oldest is forgotten.
 const MOST: usize = 128;
@@ -11,7 +11,7 @@ const MOST: usize = 128;
 pub(crate) struct Held {
     pub begins: i64,
     pub ends: i64,
-    pub written: Ticks,
+    pub written: Written,
     pub key: f32,
     pub velocity: f32,
 }
@@ -43,6 +43,19 @@ impl Legato {
         self.notes.iter_mut().for_each(|n| n.ends = n.ends.min(at));
     }
 
+    /// Another plan says when each of them ends. `None` for one that isn't there any more: it's let go.
+    pub fn end_by(&mut self, at: i64, ends: impl Fn(&Written) -> Option<i64>) {
+        for note in self.notes.iter_mut().filter(|n| n.ends > at) {
+            note.ends = ends(&note.written).unwrap_or(at);
+        }
+    }
+
+    /// When the last of them ends, if this voice plays them.
+    pub fn ends(&self, voice: &Voice) -> Option<i64> {
+        let plays = voice.order == self.voice;
+        self.notes.iter().map(|n| n.ends).max().filter(|_| plays)
+    }
+
     /// Whether this voice plays a note that's still held as another begins. One that ends right there isn't.
     pub fn slides(&self, voice: &Voice, begins: i64) -> bool {
         let plays = voice.on && !voice.is_taken() && voice.order == self.voice;
@@ -56,13 +69,13 @@ impl Legato {
         self.notes.push(note);
     }
 
-    /// The key a voice plays from this sample on, and the running tick that's written on. Every note that begins before it
-    /// has to be known. The voice itself is told only when its next block begins.
-    pub fn plays(&self, voice: &Voice, at: i64) -> (f32, Ticks) {
+    /// The note a voice plays from this sample on, or played last. Every note that begins before it has to be known. The
+    /// voice itself is told only when its next block begins.
+    pub fn plays(&self, voice: &Voice, at: i64) -> Written {
         let held = (self.notes.iter()).rfind(|n| n.ends > at);
         match held.filter(|_| voice.order == self.voice) {
-            Some(note) => (note.key, note.written),
-            None => (voice.key, voice.written),
+            Some(note) => note.written,
+            None => voice.written,
         }
     }
 
@@ -76,7 +89,7 @@ impl Legato {
         let Some(now) = self.notes.iter().rfind(|n| n.begins <= at) else {
             return;
         };
-        if (now.key, now.written) == (voice.key, voice.written) {
+        if (now.written.key, now.written.at) == (voice.written.key, voice.written.at) {
             return;
         }
         let loud = rules.loudness(now.velocity);

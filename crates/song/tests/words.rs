@@ -409,7 +409,7 @@ const EXAMPLES: &[(&str, &str)] = &[
     ),
     (
         r#"set wob on=no"#,
-        r#"turned Bass Filter off
+        r#"switched off Filter on Bass
          Bass Filter: on → off"#,
     ),
     (
@@ -562,20 +562,11 @@ fn an_undo_says_what_it_undid_and_what_is_back() {
     let title = "changed Bass Speed from 800 Hz to 900 Hz";
     let was = "Bass Speed: 900 Hz → 800 Hz";
     let is = "Bass Speed: 800 Hz → 900 Hz";
-    assert_eq!(
-        told.words(undo),
-        [&format!("undid #{turned}: {title}"), was]
-    );
+    assert_eq!(told.words(undo), [&format!("undid: {title}"), was]);
     let redo = told.song.undo(undo, by("bob")).unwrap();
-    assert_eq!(
-        told.words(redo),
-        [&format!("brought back #{turned}: {title}"), is]
-    );
+    assert_eq!(told.words(redo), [&format!("brought back: {title}"), is]);
     let again = told.song.undo(redo, by("bob")).unwrap();
-    assert_eq!(
-        told.words(again),
-        [&format!("undid #{turned}: {title}"), was]
-    );
+    assert_eq!(told.words(again), [&format!("undid: {title}"), was]);
 
     // What comes back isn't a copy, even with another just like it.
     let copy = told.edit(
@@ -605,10 +596,114 @@ fn a_group_is_undone_in_one_sentence() {
         last = made.unwrap().unwrap();
     }
     let undo = told.song.undo(last, by("anna")).unwrap();
-    let title =
-        format!("undid 2 changes, the last of them #{last}: changed Bass Depth from 20 to 30");
+    let title = "undid 2 changes, the last: changed Bass Depth from 20 to 30";
     let lines = ["Bass Depth: 30 → 20", "Bass Speed: 900 Hz → 800 Hz"];
-    assert_eq!(told.words(undo), [&title, lines[0], lines[1]]);
+    assert_eq!(told.words(undo), [title, lines[0], lines[1]]);
+    // Whoever wants the numbers gets them as data.
+    let undid = told.song.undid(told.song.change(undo).unwrap()).unwrap();
+    assert_eq!(
+        (undid.is_back, undid.changes),
+        (false, vec![last - 1, last])
+    );
+    assert_eq!(undid.words, "changed Bass Depth from 20 to 30");
+}
+
+#[test]
+fn a_track_is_muted_and_not_turned_on() {
+    let mut song = Song::new(common::all_nodes());
+    let (track, steps) = song.new_track("Bass", 1, 1.0);
+    song.edit(steps, by("anna")).unwrap();
+    let mute = song.records().own_node(track, Part::Mute).unwrap();
+    let mut told = |step| {
+        let change = song.edit(vec![step], by("anna")).unwrap().unwrap();
+        song.change(change).unwrap().title.clone()
+    };
+    assert_eq!(told(Step::set(mute, "set.mute", true)), "muted Bass");
+    assert_eq!(told(Step::set(mute, "set.mute", false)), "unmuted Bass");
+    // A second one there isn't the track's own, so switching that doesn't mute the track, whatever it's called.
+    let second = song.new_id(Kind::Node);
+    let fields = format!("in={track} is=hush name=Mute on=yes");
+    song.edit(vec![common::make(second, &fields)], by("anna"))
+        .unwrap();
+    let step = Step::set(second, "set.mute", true);
+    let change = song.edit(vec![step], by("anna")).unwrap().unwrap();
+    let title = &song.change(change).unwrap().title;
+    assert!(!title.contains("muted Bass"), "{title}");
+}
+
+/// A drag is many changes, and one move to whoever made it.
+#[test]
+fn a_drag_is_undone_as_one_move() {
+    let mut told = song();
+    let wob = told.id("wob");
+    let to = |speed: f64| vec![Step::set(wob, "set.speed", speed)];
+    let drag = |told: &mut Told, name: &str, all: &[f64]| {
+        let each = all.iter().map(|speed| {
+            let made = told.song.edit_group(name, to(*speed), by("anna"));
+            made.unwrap().unwrap()
+        });
+        each.collect::<Vec<u64>>()
+    };
+    // A number and its unit have a space between them that doesn't break.
+    let spaced = |words: String| words.replace('\u{a0}', " ");
+    let together = |told: &Told, number: u64| {
+        let change = told.song.change(number).unwrap();
+        told.song.group_in_words(change).map(spaced)
+    };
+    let undid = |told: &Told, number: u64| {
+        let undid = told.song.undid(told.song.change(number).unwrap());
+        undid.map(|undid| (undid.is_back, undid.changes, spaced(undid.words)))
+    };
+
+    let all = drag(&mut told, "one", &[900.0, 1000.0, 700.0, 1200.0]);
+    let words = "changed Bass Speed from 800 Hz to 1200 Hz";
+    // Each has the words for its own step, and the last one also those for all of it.
+    let step = "changed Bass Speed from 700 Hz to 1200 Hz";
+    assert_eq!(told.words(all[3])[0], step);
+    assert_eq!(together(&told, all[3]).as_deref(), Some(words));
+    // The song has gone on since that one.
+    assert_eq!(together(&told, all[2]), None);
+    let mut last = told.song.undo(all[1], by("anna")).unwrap();
+    let mut is_back = false;
+    for did in ["undid", "brought back", "undid", "brought back"] {
+        assert_eq!(told.words(last)[0], format!("{did}: {words}"));
+        let expected = (is_back, all.clone(), words.to_string());
+        assert_eq!(undid(&told, last), Some(expected));
+        last = told.song.undo(last, by("anna")).unwrap();
+        is_back = !is_back;
+    }
+
+    // One that ends where it began moved nothing in the end, so it says how many there were. Nobody had set it before: it was
+    // where it starts.
+    let there_and_back = drag(&mut told, "two", &[900.0, 800.0]);
+    assert_eq!(together(&told, there_and_back[1]), None);
+    let undo = told.song.undo(there_and_back[0], by("anna")).unwrap();
+    let title = "undid 2 changes, the last: changed Bass Speed from 900 Hz to 800 Hz";
+    assert_eq!(told.words(undo)[0], title);
+
+    // Neither is one move if whoever made it gave a part a title of its own.
+    let mut last = 0;
+    for (speed, title) in [(900.0, None), (1000.0, Some("opened it up".to_string()))] {
+        let titled = By {
+            title,
+            ..by("anna")
+        };
+        let made = told.song.edit_group("three", to(speed), titled);
+        last = made.unwrap().unwrap();
+    }
+    let undo = told.song.undo(last, by("anna")).unwrap();
+    let title = "undid 2 changes, the last: opened it up";
+    assert_eq!(told.words(undo)[0], title);
+    assert_eq!(undid(&told, last), None);
+
+    // Someone else sets it between two steps. Then only the step after that says where the drag is.
+    let first = drag(&mut told, "four", &[900.0, 1000.0]);
+    let theirs = told.song.edit(to(300.0), by("bob")).unwrap().unwrap();
+    assert_eq!(together(&told, first[1]), None, "it would say Bob's");
+    assert_eq!(together(&told, theirs), None, "that's in no group");
+    let last = drag(&mut told, "four", &[1100.0])[0];
+    let words = "changed Bass Speed from 800 Hz to 1100 Hz";
+    assert_eq!(together(&told, last).as_deref(), Some(words));
 }
 
 #[test]
@@ -627,10 +722,7 @@ fn an_agents_own_title_is_the_one_shown_and_dawais_is_kept() {
         "changed Bass Speed from 800 Hz to 900 Hz"
     );
     let undo = told.song.undo(number, by("anna")).unwrap();
-    assert_eq!(
-        told.words(undo)[0],
-        format!("undid #{number}: made the bass brighter")
-    );
+    assert_eq!(told.words(undo)[0], "undid: made the bass brighter");
     // Without one of its own, dawai's is shown.
     let undo = told.song.change(undo).unwrap();
     assert_eq!(undo.shown_title(), undo.title);
@@ -722,7 +814,7 @@ fn only_the_cable_a_node_replaced_goes_without_saying() {
     let added = "added P to Bass, with 2 cables";
     assert_eq!(told("remove ab"), ["added P to Bass", added]);
     // One that's new as well replaces nothing.
-    let direct = told("make other cable from=@a to=@b into=sound");
+    let direct = told("remove ab\nmake other cable from=@a to=@b into=sound");
     let line = "connected Bass A to Bass B Sound";
     assert_eq!(direct, ["added 2 things to Bass", added, line]);
     // Nor does one between two places that no single way joins.

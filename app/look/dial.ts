@@ -1,6 +1,6 @@
 // What every knob, level and amount does with the mouse and the keyboard. Values go from 0 to 1: whoever owns the
 // setting turns them into Hz, dB or semitones, and gives back the words to show.
-import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useLayoutEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 
 export interface Setting {
   name: string;
@@ -21,10 +21,16 @@ const clamp = (v: number) => Math.max(0, Math.min(1, v));
 export function useDial(s: Setting, { along, reach }: { along: "up" | "right"; reach: number | "itself" | (() => Element) }) {
   const [typing, setTyping] = useState(false);
   const [turning, setTurning] = useState(false);
-  const drag = useRef<{ at: number; value: number; from: number; long: number } | null>(null);
+  const drag = useRef<{ at: number; value: number; from: number; long: number; on: HTMLElement; pointer: number } | null>(null);
   const keying = useRef<number | null>(null); // the value before a key went down
   const last = useRef(s.value);
   last.current = s.value;
+
+  // When boxes change places, the browser takes the pointer from what was moved. The hand is still on it, so it's taken back.
+  useLayoutEffect(() => {
+    const d = drag.current;
+    if (d?.on.isConnected && !d.on.hasPointerCapture(d.pointer)) try { d.on.setPointerCapture(d.pointer); } catch { letGo(); } // or it was let go meanwhile
+  });
 
   const turn = (v: number) => {
     last.current = clamp(v);
@@ -60,7 +66,7 @@ export function useDial(s: Setting, { along, reach }: { along: "up" | "right"; r
       const box = (typeof reach === "function" ? reach() : e.currentTarget).getBoundingClientRect();
       const long = typeof reach === "number" ? reach : along === "right" ? box.width : box.height;
       e.currentTarget.setPointerCapture(e.pointerId);
-      drag.current = { at: along === "right" ? e.clientX : e.clientY, value: s.value, from: s.value, long };
+      drag.current = { at: along === "right" ? e.clientX : e.clientY, value: s.value, from: s.value, long, on: e.currentTarget, pointer: e.pointerId };
       setTurning(true);
     },
     onPointerMove(e: PointerEvent<HTMLElement>) {
@@ -74,7 +80,7 @@ export function useDial(s: Setting, { along, reach }: { along: "up" | "right"; r
     },
     onPointerUp: letGo,
     onPointerCancel: letGo, // the Mac took the mouse away
-    onLostPointerCapture: letGo,
+    onLostPointerCapture: (e: PointerEvent<HTMLElement>) => { if (!e.currentTarget.hasPointerCapture(e.pointerId)) letGo(); },
     onDoubleClick() {
       const from = last.current;
       if (s.disabled || s.start === undefined) return;

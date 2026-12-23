@@ -1,4 +1,5 @@
 //! When things land, in examples: at 120 beats a minute in 4/4, a bar is 3,840 ticks, two seconds and 96,000 samples.
+use common::both::finish;
 use common::{all_nodes, by};
 use song::{Id, Kind, Part, Song, Step, Value};
 use stage::{Ask, Asked, News, Stage, Told, Waiting, When};
@@ -92,7 +93,9 @@ impl Tried {
     }
 
     fn waiting(&self, asked: &Asked) -> Waiting {
-        let all = self.stage.waiting();
+        let mut stage = self.stage.clone();
+        finish(&mut stage);
+        let all = stage.waiting();
         all.into_iter().find(|w| w.number == asked.number).unwrap()
     }
 }
@@ -339,9 +342,9 @@ fn a_late_recording_moves_an_agents_edit_to_the_next_line() {
     }
     t.stage.play_to(6 * SAMPLES + 5_000);
     t.stage.take_news();
-    let landed = t.stage.loaded("b.wav").unwrap();
+    let landed = t.stage.loaded(&["b.wav"]).unwrap();
     assert_eq!(landed.edits, [persons.number]);
-    let landed = t.stage.loaded("a.wav").unwrap();
+    let landed = t.stage.loaded(&["a.wav"]).unwrap();
     assert_eq!(landed.edits, [now.number]);
     let told: Vec<News> = t.stage.take_news();
     assert_eq!(told.len(), 2);
@@ -450,7 +453,7 @@ fn starting_to_use_a_recording_that_is_not_loaded_waits() {
         ("name", "Tape".into()),
         ("on", true.into()),
     ];
-    t.stage.loaded("kick.wav");
+    t.stage.loaded(&["kick.wav"]);
     let made = t.stage.edit(vec![make, Step::make(tape, fields)], person());
     assert!(made.unwrap().unwrap().landed.is_some());
     // It's in the song, but has to be loaded again.
@@ -458,11 +461,12 @@ fn starting_to_use_a_recording_that_is_not_loaded_waits() {
     let plays = vec![Step::set(tape, "set.reel", kick)];
     let asked = t.stage.edit(plays, person()).unwrap().unwrap();
     assert_eq!(asked.waiting.unwrap().loading, ["kick.wav".into()]);
-    assert_eq!(t.stage.loaded("kick.wav").unwrap().edits, [asked.number]);
+    assert_eq!(t.stage.loaded(&["kick.wav"]).unwrap().edits, [asked.number]);
 }
 
 #[test]
 fn a_persons_edit_that_waits_lands_as_soon_as_another_makes_room() {
+    // As session 16220 once found: a later edit that changes the same thing again wasn't tried.
     let mut t = tried();
     t.stage.play_to(3 * SAMPLES + 100);
     let moves = |id, at| Step::set(id, "at", time(at));
@@ -486,6 +490,32 @@ fn a_persons_edit_that_waits_lands_as_soon_as_another_makes_room() {
     assert_eq!(again.landed.unwrap().edits, [held.number, again.number]);
 }
 
+/// As session 8287 once found. An edit that only changes something else about a recording was taken for one that brings it in,
+/// and left out with that. So a person waited for nothing.
+#[test]
+fn an_edit_about_a_recording_is_not_taken_for_what_brings_it_in() {
+    let mut t = tried();
+    let (kick, make) = sample(&mut t, "kick.wav");
+    t.stage.loaded(&["kick.wav"]);
+    t.stage.edit(vec![make], person()).unwrap().unwrap();
+    t.stage.play_to(3 * SAMPLES + 100);
+    // One gives it another file, which isn't loaded.
+    let swaps = vec![Step::set(kick, "file", "other.wav")];
+    let swaps = t.stage.edit(swaps, agent(When::Bar)).unwrap().unwrap();
+    // Another only says what its note is, and clears a place.
+    let moves = |id, at| Step::set(id, "at", time(at));
+    let clears = vec![Step::set(kick, "root", 60.0), moves(t.notes[1], 1_920)];
+    let clears = t.stage.edit(clears, agent(When::FourBars));
+    let clears = clears.unwrap().unwrap();
+    let mine = vec![moves(t.notes[0], 960)];
+    let mine = t.stage.edit(mine, person()).unwrap().unwrap();
+    assert_eq!(mine.landed.unwrap().edits, [clears.number, mine.number]);
+    // The other file is still waited for, by nobody else.
+    let waiting = t.stage.waiting();
+    let numbers: Vec<_> = waiting.iter().map(|one| one.number).collect();
+    assert_eq!(numbers, [swaps.number]);
+}
+
 #[test]
 fn the_loop_of_what_goes_with_a_removal_counts() {
     let mut t = tried();
@@ -507,8 +537,8 @@ fn a_recording_swapped_for_another_is_only_waited_for_until_the_swap_lands() {
         ("name", "Tape".into()),
         ("on", true.into()),
     ];
-    t.stage.loaded("kick.wav");
-    t.stage.loaded("hat.wav");
+    t.stage.loaded(&["kick.wav"]);
+    t.stage.loaded(&["hat.wav"]);
     let made = vec![make_kick, make_hat, Step::make(tape, fields)];
     let made = t.stage.edit(made, person()).unwrap().unwrap();
     assert!(made.landed.is_some());
@@ -529,14 +559,14 @@ fn a_recording_swapped_for_another_is_only_waited_for_until_the_swap_lands() {
     );
     // The agent's may still land before the person's, so it needs its own.
     assert_eq!(t.waiting(&clears).loading, ["kick.wav".into()]);
-    let landed = t.stage.loaded("hat.wav").unwrap();
+    let landed = t.stage.loaded(&["hat.wav"]).unwrap();
     assert_eq!(landed.edits, [clears.number, mine.number]);
 }
 
 #[test]
 fn an_undo_that_lands_with_what_it_undoes_needs_no_recording() {
     let mut t = tried();
-    t.stage.loaded("kick.wav");
+    t.stage.loaded(&["kick.wav"]);
     let (kick, make) = sample(&mut t, "kick.wav");
     t.stage.edit(vec![make], person()).unwrap();
     t.stage.not_loaded("kick.wav");
@@ -561,7 +591,7 @@ fn a_recording_a_new_thing_no_longer_uses_when_it_lands_is_not_waited_for() {
     let (kick, make_kick) = sample(&mut t, "kick.wav");
     let (hat, make_hat) = sample(&mut t, "hat.wav");
     for file in ["kick.wav", "hat.wav"] {
-        t.stage.loaded(file);
+        t.stage.loaded(&[file]);
     }
     t.stage.edit(vec![make_kick, make_hat], person()).unwrap();
     t.stage.not_loaded("kick.wav");
@@ -583,7 +613,7 @@ fn a_recording_a_new_thing_no_longer_uses_when_it_lands_is_not_waited_for() {
 
 #[test]
 fn a_person_waits_for_no_recording_that_a_later_edit_takes_away_again() {
-    // As in session 4197, which `sessions.rs` keeps as well.
+    // As in session 4197.
     let mut t = tried();
     t.stage.play_to(100);
     let (kick, make) = sample(&mut t, "kick.wav");
@@ -625,7 +655,7 @@ fn an_agent_that_cancels_a_persons_edit_brings_nothing_forward() {
     t.stage.play_to(100);
     // The person's recording is to land in four bars, and an agent's edits already use it. One renames it, and that's undone.
     let (kick, make) = sample(&mut t, "kick.wav");
-    t.stage.loaded("kick.wav");
+    t.stage.loaded(&["kick.wav"]);
     let later = person().at(When::FourBars);
     // Bringing in a recording is silent and would land at once, so a note moves with it.
     let steps = vec![make, Step::set(t.notes[0], "at", time(480))];
@@ -644,6 +674,7 @@ fn an_agent_that_cancels_a_persons_edit_brings_nothing_forward() {
     let landed = t.stage.play_to(5 * SAMPLES);
     let numbers = [&mine, &renames, &back, &uses].map(|asked| asked.number);
     assert_eq!(landed[0].edits, numbers);
+    finish(&mut t.stage);
     let waiting = t.stage.waiting();
     let line = waiting.iter().find(|w| w.number == undo).unwrap();
     assert_eq!(line.needs, [stops.number]);
@@ -685,7 +716,7 @@ fn a_late_edit_that_also_needs_a_persons_still_waits_for_its_next_line() {
     t.stage.play_to(SAMPLES + 1_000);
     let line = t.waiting(&plays);
     assert_eq!((line.held, line.needs), (true, vec![brings.number]));
-    let landed = t.stage.loaded("kick.wav").unwrap();
+    let landed = t.stage.loaded(&["kick.wav"]).unwrap();
     assert_eq!(landed.edits, [brings.number]);
     assert_eq!(t.lands(&plays), Some((2 * BAR, 2 * SAMPLES)));
     assert_eq!(t.stage.play_to(3 * SAMPLES)[0].edits, [plays.number]);

@@ -8,13 +8,13 @@ use std::time::{Duration, Instant};
 use time::*;
 
 /// As if it were looked at by hand, ten times a second.
-fn keep(device: &Pretend) -> Keeper<Pretend, Make> {
+fn keep(device: &Pretend) -> Song {
     let start = Start {
         at: Ticks(0),
         round: Some((Ticks(0), Ticks(16 * 960))),
     };
     let counts = Arc::new(Counts::default());
-    Keeper::new(device.clone(), Box::new(make), start, ALOUD, counts)
+    Song::new(device.clone(), make, start, ALOUD, counts)
 }
 
 /// The beats that are heard while the device asks for this long, first and last.
@@ -212,8 +212,7 @@ fn a_rate_the_engine_cant_play_is_said_and_the_next_one_plays() {
 #[test]
 fn speakers_look_by_themselves_and_stop_when_dropped() {
     let device = Pretend::default();
-    let start = Start::at(Ticks(0));
-    let speakers = Speakers::play(device.clone(), make, start, Out::Muted).unwrap();
+    let mut speakers = Speakers::open(device.clone(), Out::MUTED).unwrap();
     let until = |state: State| {
         let began = Instant::now();
         while speakers.state().as_ref() != Some(&state) {
@@ -221,13 +220,21 @@ fn speakers_look_by_themselves_and_stop_when_dropped() {
             std::thread::sleep(Duration::from_millis(5));
         }
     };
-    until(State::NoDevice);
+    // It has looked once by the time it's there.
+    assert_eq!(speakers.state(), Some(State::NoDevice));
     device.switch(1, 48_000);
     until(State::Starting(A));
     assert_eq!(speakers.numbers().callbacks, 0);
     device.ask(128, 2);
     assert_eq!(speakers.numbers().callbacks, 1);
-    assert_eq!(speakers.failed(), []);
+    until(State::Playing(A));
+    let (player, _remote) = Player::new(make(48_000).unwrap(), Start::at(Ticks(0))).unwrap();
+    let heard = speakers.play(player, 48_000, true).unwrap();
+    let sound = device.ask(128, 2);
+    assert_eq!(heard.samples(), 128);
+    // It plays in this very callback, and it's muted.
+    assert_eq!(speakers.numbers().song, 0.25);
+    assert!(sound.iter().all(|x| *x == 0.0));
     drop(speakers);
     assert!(!device.is_playing());
 }
@@ -263,8 +270,9 @@ fn another_device_begins_quietly_too() {
 #[test]
 fn stopping_doesnt_wait_for_ever_to_fade_out() {
     let device = Pretend::with(1, 48_000);
-    let start = Start::at(Ticks(0));
-    let speakers = Speakers::play(device.clone(), make, start, ALOUD).unwrap();
+    let mut speakers = Speakers::open(device.clone(), ALOUD).unwrap();
+    let (player, _remote) = Player::new(make(48_000).unwrap(), Start::at(Ticks(0))).unwrap();
+    speakers.play(player, 48_000, true).unwrap();
     while !device.is_playing() {
         std::thread::sleep(Duration::from_millis(5));
     }

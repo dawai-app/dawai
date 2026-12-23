@@ -13,7 +13,7 @@ const states = ["usual", "clips", "trouble", "full", "empty", "stopped"].flatMap
 // These begin like any other song, and change a moment later. Looked at before that, buttons would go off halfway through.
 const LATER: Record<string, string> = { later: "Not heard yet", stopped: "dawai has stopped", away: "Can’t reach dawai", lost: "Reconnecting to the sound…", fault: "The song can't be changed any more, because of a fault in dawai", other: "dawai was updated while it was running" };
 test("every view, in every state", { concurrency: 5 }, async (t) => {
-  await Promise.all([...states, "view=Song&open=bass", "view=Song&state=live&said=kept", "view=Song&state=starting&unsaved", ...["Song", "Clips", "Sound"].map((v) => `view=${v}&pretend`), ...["later&agents=5", "stopped", "away", "lost", "fault", "other"].map((s) => `view=Song&pretend=${s}`), "view=Clips&state=live&said=failed", "view=Song&open=perc", "view=Song&state=sevens&open=kick", ...["bass", "kick", "perc", "chords", "lead", "voice", "hats"].flatMap((t) => [`view=Song&state=notes&open=${t}`, `view=Clips&state=notes&selected=${t}&tab=notes`]), ...["lost", "starting", "opening", "newer"].map((s) => `view=Song&state=${s}`), ...["Sound", "Automation", "Fills"].map((tab) => `view=Clips&tab=${tab}`)].map((ask) => t.test(ask, async () => {
+  await Promise.all([...states, "view=Song&open=bass", "view=Sound&state=boxes", "view=Sound&pretend=unjoined", "view=Song&state=live&said=kept", "view=Song&state=starting&unsaved", ...["Song", "Clips", "Sound"].map((v) => `view=${v}&pretend`), ...["later&agents=5", "stopped", "away", "lost", "fault", "other"].map((s) => `view=Song&pretend=${s}`), "view=Clips&state=live&said=failed", "view=Song&open=perc", "view=Song&state=sevens&open=kick", ...["bass", "kick", "perc", "chords", "lead", "voice", "hats"].flatMap((t) => [`view=Song&state=notes&open=${t}`, `view=Clips&state=notes&selected=${t}&tab=notes`]), ...["lost", "starting", "opening", "newer"].map((s) => `view=Song&state=${s}`), ...["Sound", "Automation", "Fills"].map((tab) => `view=Clips&tab=${tab}`)].map((ask) => t.test(ask, async () => {
     const { page, faults } = await open(ask), shows = LATER[new URLSearchParams(ask).get("pretend") ?? ""];
     if (shows) {
       await page.getByText(shows, { exact: true }).first().waitFor();
@@ -102,7 +102,7 @@ test("waiting changes: a long one ends in “…”, and none goes under another
 });
 
 test("no cable in Sound goes behind anything, in every state", { concurrency: 3 }, async (t) => {
-  await Promise.all(["usual", "full", "trouble"].map((state) => t.test(state, async () => {
+  await Promise.all(["usual", "full", "trouble", "boxes"].map((state) => t.test(state, async () => {
     const { page } = await open(`view=Sound&state=${state}`);
     await page.locator(".sound-rows .cable").first().waitFor();
     const { cables, hidden } = await page.evaluate(async () => {
