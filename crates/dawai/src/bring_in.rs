@@ -140,6 +140,10 @@ pub fn bring_in(
         false => ControlFlow::Break(()),
     });
     let sound = sound.map_err(unreadable)?;
+    // What it's told at the very end doesn't stop it any more.
+    if !is_wanted() {
+        return Err(NotImported::Stopped);
+    }
     if sound.iter().flatten().any(|x| x.abs() > TOO_LOUD) {
         return Err(damaged());
     }
