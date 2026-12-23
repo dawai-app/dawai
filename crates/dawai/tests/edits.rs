@@ -1373,6 +1373,36 @@ fn a_track_gets_another_instrument_and_keeps_its_effects() {
     );
 }
 
+/// The new instrument has none of it, and nobody would hear why.
+#[test]
+fn another_instrument_says_what_the_old_one_moved_and_what_moved_it() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    desk.does(json!([
+        {"add": "node", "is": "filter", "name": "Tone", "to": "bass"},
+        {"add": "node", "is": "envelope", "name": "Shape", "to": "bass/voice"},
+        {"connect": "bass/shape", "to": "bass/tone.cutoff", "by": "+12 st"},
+        {"curve": "bass/saw.level", "are": "1|1 -12 dB\n5|1 -6 dB"},
+        {"curve": "bass/saw.tune", "are": "1|1 0 st\n2|1 1 st", "in": "bass/line"},
+        {"curve": "bass/tone.cutoff", "are": "1|1 400 Hz\n5|1 2 kHz"}
+    ]));
+    let says = desk
+        .does(json!([{"swap": "bass", "is": "notes", "name": "Lead", "inside": [{"is": "saw"}]}]));
+    let first = says.lines().next().unwrap();
+    assert!(
+        first.contains(
+            "Gone with the old one: Bass/Voice, and with it the automation of 2 settings. "
+        ),
+        "{says}"
+    );
+    assert!(
+        first.contains("Bass/Shape no longer moves Bass/Tone.cutoff"),
+        "{says}"
+    );
+    // The one on what stays is still there.
+    assert_eq!(desk.records().of(Kind::Curve).count(), 1);
+}
+
 #[test]
 fn a_swap_that_cant_be_says_what_to_do_instead() {
     let mut desk = Desk::new();

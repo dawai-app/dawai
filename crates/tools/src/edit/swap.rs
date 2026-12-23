@@ -1,6 +1,7 @@
 //! Puts another node in a node's place, or another instrument on a track. The song keeps what still fits; here are the
 //! words around that, and what an agent could ask that the song would only refuse in its own.
 use super::add::{Role, all_that_are, fill, kind_of, role, settings, within};
+use super::remove::what_moved_it;
 use super::step::{Fields, maybe, needed, only, with_article};
 use super::{Making, from_draft};
 use crate::Refusal;
@@ -9,6 +10,7 @@ use crate::look::values::Reading;
 use crate::names::Thing;
 use crate::places::plain;
 use song::{Id, Kind, NodeInfo, Record, Step, Swap, SwapInstrument, Value};
+use std::collections::BTreeSet;
 
 const SWAP: &str = "Use {\"swap\": \"bass/filter\", \"is\": \"stutter\"}";
 
@@ -282,33 +284,40 @@ fn node(draft: &mut Making, fields: &Fields, id: Id) -> Result<String, Refusal> 
     Ok(says)
 }
 
-/// A cable that moves a setting, and that setting's name while it's still there.
+/// A cable that moves a setting, with the names at both ends while they're still there.
 struct Moved {
     cable: Id,
     from: Id,
-    what: String,
+    to: Id,
+    says: String,
 }
 
+/// Everything that moves a setting of one of these, or that one of these moves elsewhere.
 fn what_moves(reading: &Reading, nodes: &[(Id, String)]) -> Vec<Moved> {
-    let mut all = vec![];
-    for (node, _) in nodes {
-        let settings = info(reading.song, *node).into_iter();
-        for setting in settings.flat_map(|info| &info.settings) {
-            let cables = reading.moving(*node, setting.id);
-            all.extend(cables.filter_map(|(cable, record)| {
-                Some(Moved {
-                    cable,
-                    from: record.get("from")?.id()?,
-                    what: reading.names.setting(*node, setting.id),
-                })
-            }));
-        }
-    }
-    all
+    let song = reading.song;
+    let cables = nodes
+        .iter()
+        .flat_map(|(node, _)| song.naming_of(*node, Kind::Cable));
+    let cables: BTreeSet<Id> = cables.collect();
+    let moved = cables.into_iter().filter_map(|cable| {
+        let record = song.get(cable)?;
+        let [from, to] = ["from", "to"].map(|end| record.get(end).and_then(Value::id));
+        let (from, to) = (from?, to?);
+        let setting = info(song, to)?.setting(record.get("into")?.text()?)?;
+        let names = &reading.names;
+        let (mover, moved) = (names.name(from), names.setting(to, setting.id));
+        Some(Moved {
+            cable,
+            from,
+            to,
+            says: format!("{mover} no longer moves {moved}"),
+        })
+    });
+    moved.collect()
 }
 
 fn instrument(draft: &mut Making, fields: &Fields, track: Id) -> Result<String, Refusal> {
-    let (swap, on, inside, before, moved) = {
+    let (swap, on, inside, before, moved, movers) = {
         let reading = draft.reading();
         let names = &reading.names;
         let on = names.name(track);
@@ -351,7 +360,13 @@ fn instrument(draft: &mut Making, fields: &Fields, track: Id) -> Result<String, 
         let nodes = nodes.filter(|id| track_of(reading.song, *id) == Some(track));
         let nodes: Vec<(Id, String)> = nodes.map(|id| (id, names.name(id))).collect();
         let moved = what_moves(&reading, &nodes);
-        (swap, on, inside, nodes, moved)
+        // Curves and players, also those in clips, which stay.
+        let movers = [Kind::Curve, Kind::Player].map(|kind| {
+            let all = nodes.iter();
+            all.flat_map(|(node, _)| reading.song.naming_of(*node, kind))
+                .collect::<BTreeSet<Id>>()
+        });
+        (swap, on, inside, nodes, moved, movers)
     };
     let swapped = from_draft(draft, |draft| draft.swap_instrument(swap))?;
     let node = swapped.added.node;
@@ -382,20 +397,19 @@ fn instrument(draft: &mut Making, fields: &Fields, track: Id) -> Result<String, 
         true => ". It had none before".into(),
         false => format!(". Gone with the old one: {}", listed(&went)),
     });
-    // What lost its trigger is told at the end of every edit.
     let song = reading.song;
-    let lost = moved
-        .into_iter()
-        .filter(|one| song.get(one.cable).is_none() && song.get(one.from).is_some());
-    let lost: Vec<String> = lost
-        .map(|one| {
-            format!(
-                "{} no longer moves {}",
-                reading.names.name(one.from),
-                one.what
-            )
-        })
-        .collect();
+    let [curves, players] =
+        movers.map(|all| all.iter().filter(|id| song.get(**id).is_none()).count());
+    let with = what_moved_it(curves, players);
+    if !with.is_empty() {
+        says.push_str(&format!(", and with it {}", few(&with)));
+    }
+    // What lost its trigger is told at the end of every edit. If both ends went, there's nothing left to say it of.
+    let lost = moved.into_iter().filter(|one| {
+        let stays = |id: Id| song.get(id).is_some();
+        !stays(one.cable) && (stays(one.from) || stays(one.to))
+    });
+    let lost: Vec<String> = lost.map(|one| one.says).collect();
     if !lost.is_empty() {
         says.push_str(&format!(". {}", few(&lost)));
     }
