@@ -94,3 +94,61 @@ fn it_stays_in_range_while_what_moves_it_changes() {
 fn what_is_only_ever_whole_does_not_slide() {
     assert_eq!(after(&mut slide("many", 48_000.0), 1.0, 9.0, 1), [9.0]);
 }
+
+mod follows {
+    use kit::*;
+    node! {
+        id: "follows", name: "Follows", about: "Gives its setting as sound.", takes: [], gives: Sound,
+        settings: { hz: Hz(20.0..20000.0) fast = 200.0, "What it gives."; }
+    }
+    pub struct State<const V: usize>;
+    impl<const V: usize> Node<V> for State<V> {
+        type Settings<'a> = Settings<'a, V>;
+        fn new(_: SampleRate) -> Self {
+            State
+        }
+        fn run(&mut self, set: &Settings<V>, io: &mut Io<V>) {
+            io.sound = std::array::from_fn(|i| Stereo::both(set.hz.at(i)));
+        }
+    }
+}
+
+/// In `Try`, as in the engine: what moves a setting also changes how far a step in it is.
+#[test]
+fn a_step_while_a_sound_moves_the_setting_is_as_smooth_as_the_sound_and_the_slide() {
+    let sway = |t: f64| (t * 300.0 * std::f64::consts::TAU).sin() as f32;
+    let moved = |hz: f32| Try::node("follows").set("hz", hz).moves("hz", 24.0, sway);
+    for (from, to) in [(200.0, 3000.0), (3000.0, 200.0)] {
+        let [before, after] = [from, to].map(|hz| moved(hz).play(1.0).sound);
+        let fastest = |x: &[f32]| {
+            x.windows(2)
+                .fold(0f32, |most, w| most.max((w[1] - w[0]).abs()))
+        };
+        let slide = before
+            .iter()
+            .zip(&after)
+            .fold(0f32, |most, (a, b)| most.max((a - b).abs()))
+            / 240.0;
+        let most = fastest(&before).max(fastest(&after)) + slide;
+        // Every place in a block, and in the sound that moves it.
+        for sample in 12_000..12_160 {
+            let heard = moved(from)
+                .then(sample as f64 / 24_000.0, "hz", to)
+                .play(1.0)
+                .sound;
+            assert!(
+                heard[..sample] == before[..sample],
+                "it changes before the step, at sample {sample}"
+            );
+            assert!(
+                heard[sample + 240..] == after[sample + 240..],
+                "it isn't there 5 ms after sample {sample}"
+            );
+            let jumps = fastest(&heard);
+            assert!(
+                jumps <= most * 1.01,
+                "from {from} to {to} at sample {sample} it jumps by {jumps} Hz, and {most} is the most it should"
+            );
+        }
+    }
+}
