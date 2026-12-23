@@ -1,0 +1,161 @@
+//! What Undo and Redo do for one person while others work too, against the plainest way to say it: a list of what they
+//! did, with a marker in it. Undo steps back over the last thing before the marker, and Redo over the first one after it.
+use song::random::Dice;
+use song::*;
+use std::collections::BTreeSet;
+
+mod common;
+
+fn by(who: &str) -> By {
+    By::new(&Who::new(who), 0, 1)
+}
+
+/// Each edit adds a row of its own, so nothing anyone does is ever in the way of an undo.
+fn add(song: &mut Song, who: &str, group: Option<&str>) -> (u64, Id) {
+    let row = song.new_id(Kind::Row);
+    let fields = [
+        ("name", "Row".into()),
+        ("order", (row.number() as f64).into()),
+    ];
+    let steps = vec![Step::make(row, fields)];
+    let made = match group {
+        Some(group) => song.edit_group(group, steps, by(who)),
+        None => song.edit(steps, by(who)),
+    };
+    (made.unwrap().unwrap(), row)
+}
+
+/// One thing that was done.
+#[derive(Clone, Debug, Default)]
+struct Did {
+    adds: Vec<Id>,
+    /// From taking back what someone else did.
+    removes: Vec<Id>,
+    group: Option<&'static str>,
+}
+
+#[derive(Default)]
+struct List {
+    all: Vec<Did>,
+    marker: usize,
+}
+
+impl List {
+    fn new(&mut self, did: Did) {
+        self.all.truncate(self.marker);
+        self.all.push(did);
+        self.marker += 1;
+    }
+}
+
+fn session(seed: u64, seen: &mut BTreeSet<&'static str>) {
+    let mut dice = Dice::new(seed.wrapping_mul(0x9e37_79b9_7f4a_7c15));
+    let mut song = Song::new(common::nodes());
+    let start: BTreeSet<Id> = song.records().of(Kind::Row).map(|(id, _)| id).collect();
+    let mut there = start;
+    let mut list = List::default();
+    let mut theirs: Vec<(u64, Id)> = vec![];
+    for step in 0..60 {
+        let said = format!("seed {seed}, step {step}");
+        let (undo, redo) = song.next_undo(&Who::new("p1"));
+        assert_eq!(undo.is_some(), list.marker > 0, "undo, {said}");
+        assert_eq!(redo.is_some(), list.marker < list.all.len(), "redo, {said}");
+        match dice.whole(1, 12) {
+            1..=3 => {
+                let (_, row) = add(&mut song, "p1", None);
+                there.insert(row);
+                list.new(Did {
+                    adds: vec![row],
+                    ..Did::default()
+                });
+            }
+            4 | 5 => {
+                let group = dice.pick(["one", "two"]).unwrap();
+                // Undoing a group ends it. Until then a later edit goes in with the rest, and is the newest of it.
+                let open = list.all[..list.marker]
+                    .iter()
+                    .rposition(|d| d.group == Some(group));
+                let goes_on = song.group(&Who::new("p1"), group).is_some();
+                let (_, row) = add(&mut song, "p1", Some(group));
+                there.insert(row);
+                let mut did = match open.filter(|_| goes_on) {
+                    Some(at) => {
+                        seen.insert("a group that goes on");
+                        list.marker -= 1;
+                        list.all.remove(at)
+                    }
+                    None => Did {
+                        group: Some(group),
+                        ..Did::default()
+                    },
+                };
+                did.adds.push(row);
+                list.new(did);
+            }
+            6 | 7 => {
+                let Some(number) = undo else { continue };
+                song.undo(number, by("p1")).unwrap();
+                list.marker -= 1;
+                let did = &list.all[list.marker];
+                did.adds.iter().for_each(|row| drop(there.remove(row)));
+                there.extend(&did.removes);
+                seen.insert("an undo");
+            }
+            8 | 9 => {
+                let Some(number) = redo else { continue };
+                song.undo(number, by("p1")).unwrap();
+                let did = &list.all[list.marker];
+                there.extend(&did.adds);
+                did.removes.iter().for_each(|row| drop(there.remove(row)));
+                list.marker += 1;
+                seen.insert("a redo");
+            }
+            10 | 11 => {
+                let (number, row) = add(&mut song, "a1", None);
+                there.insert(row);
+                theirs.push((number, row));
+            }
+            _ => {
+                let Some((number, row)) = theirs.pop() else {
+                    continue;
+                };
+                match dice.one_in(2) {
+                    true => song.undo(number, by("p1")).unwrap(),
+                    false => song.cancel(number, by("p1")).unwrap(),
+                };
+                there.remove(&row);
+                list.new(Did {
+                    removes: vec![row],
+                    ..Did::default()
+                });
+                seen.insert("taking back someone else's");
+            }
+        }
+        let now: BTreeSet<Id> = song.records().of(Kind::Row).map(|(id, _)| id).collect();
+        assert!(now == there, "what's there, {said}");
+    }
+}
+
+#[test]
+fn undo_and_redo_follow_what_this_person_did() {
+    let mut seen = BTreeSet::new();
+    for seed in 1..=300 {
+        session(seed, &mut seen);
+    }
+    assert_eq!(seen.len(), 4, "{seen:?}");
+}
+
+#[test]
+fn what_someone_else_took_back_is_passed_over() {
+    let mut song = Song::new(common::nodes());
+    let p1 = Who::new("p1");
+    let (first, _) = add(&mut song, "p1", None);
+    let (second, _) = add(&mut song, "p1", None);
+    let undone = song.undo(second, by("a1")).unwrap();
+    assert_eq!(song.next_undo(&p1), (Some(first), None));
+    // It's theirs to redo, not this person's.
+    assert_eq!(song.next_undo(&Who::new("a1")), (Some(undone), None));
+    song.undo(undone, by("a1")).unwrap();
+    assert_eq!(song.next_undo(&p1), (Some(second), None));
+    assert_eq!(song.next_undo(&Who::new("nobody")), (None, None));
+}

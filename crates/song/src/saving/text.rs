@@ -16,7 +16,7 @@ use time::Ticks;
 
 /// Why something couldn't be read.
 #[derive(Debug)]
-pub(super) enum NotRead {
+pub enum NotRead {
     /// It says something that this dawai doesn't know, and a newer one may.
     Newer(String),
     Damaged(String),
@@ -214,7 +214,7 @@ pub fn put_record(out: &mut Vec<u8>, id: Id, record: &Record) {
 }
 
 /// Reads lines. It knows which nodes there are, and what every setting is called, whichever node has it.
-pub(super) struct Reader {
+pub struct Reader {
     nodes: HashSet<&'static str>,
     settings: HashMap<&'static str, &'static str>,
 }

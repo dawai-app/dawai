@@ -34,7 +34,10 @@ impl Window {
     }
 
     pub fn say(&mut self, message: &Value) {
-        let text = message.to_string();
+        self.say_text(&message.to_string());
+    }
+
+    pub fn say_text(&mut self, text: &str) {
         let _ = self.socket.send(Message::text(text)); // it may have been closed
     }
 

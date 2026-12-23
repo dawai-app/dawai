@@ -1,0 +1,216 @@
+//! Real connections to a small dawai: what's said, to whom, and in what order.
+use common::{Desk, SECRET, agent};
+use serde_json::{Value, json};
+use song::{Kind, Step};
+use stage::{Ask, When};
+
+mod common;
+
+/// Adds a section, which can always be added and removed.
+fn adds(at: i64) -> Value {
+    let section = json!({"id": "?new", "kind": "section", "name": "Part", "at": at});
+    json!({"is": "edit", "steps": [{ "make": section }]})
+}
+
+fn are(all: &[Value]) -> Vec<&str> {
+    all.iter().map(|m| m["is"].as_str().unwrap()).collect()
+}
+
+#[test]
+fn the_whole_song_comes_first_and_then_each_change() {
+    let desk = Desk::new();
+    let mut one = desk.window();
+    let (hello, whole) = one.greet(SECRET, None);
+    assert_eq!(
+        (&hello["window"], &hello["you"]),
+        (&json!("w1"), &json!("p1"))
+    );
+    assert_eq!(hello.get("back"), None);
+    assert_eq!(
+        (&whole["number"], &whole["answers"]),
+        (&json!(0), &json!([]))
+    );
+    assert_eq!(whole["song"][0]["id"], "song");
+    let mut two = desk.window();
+    assert_eq!(two.greet(SECRET, None).0["window"], "w2");
+
+    let ask = one.asks(adds(16));
+    let mine = one.until(ask);
+    assert_eq!(are(&mine), ["next", "change"]);
+    let change = &mine[1];
+    assert_eq!(change["change"]["who"], "p1");
+    let made = &change["change"]["did"][0]["made"];
+    assert_eq!((&made["name"], &made["at"]), (&json!("Part"), &json!(16)));
+    assert_eq!(change["answer"]["ids"], json!({"?new": made["id"]}));
+    // The other window hears of the same change, and not of an answer to something it never asked.
+    assert_eq!(two.hears("next")["next"], json!({"undo": 1}));
+    let theirs = two.hears("change");
+    assert_eq!(
+        (&theirs["change"], theirs.get("answer")),
+        (&change["change"], None)
+    );
+
+    // Whoever comes later has it in the whole song.
+    let whole = desk.window().greet(SECRET, None).1;
+    assert_eq!(whole["number"], 1);
+    assert!(whole["song"].as_array().unwrap().contains(made));
+}
+
+#[test]
+fn everything_else_a_request_causes_comes_before_its_answer() {
+    let desk = Desk::new();
+    let mut window = desk.window();
+    window.greet(SECRET, None);
+    let ask = window.asks(json!({"is": "play"}));
+    let all = window.until(ask);
+    assert_eq!(are(&all), ["playback", "answer"]);
+    assert_eq!(all[0]["playback"]["playing"], true);
+    // An agent's change waits for its bar.
+    let number = desk.does(|dawai| {
+        let id = dawai.stage.make_steps(|song| song.new_id(Kind::Tempo));
+        let fields = [
+            ("at", time::Ticks(9_600).into()),
+            ("bpm", 90.0.into()),
+            ("then", "hold".into()),
+        ];
+        let ask = Ask::agent(agent()).at(When::AtBar(9));
+        let asked = dawai.stage.edit(vec![Step::make(id, fields)], ask);
+        asked.unwrap().unwrap().number
+    });
+    let waiting = window.hears("waiting");
+    assert_eq!(waiting["waiting"][0]["asked"], "bar 9");
+    assert_eq!(window.hears("change")["change"]["edit"], number);
+    let ask = window.asks(json!({"is": "cancel", "number": number}));
+    let all = window.until(ask);
+    assert_eq!(are(&all), ["waiting", "next", "change"]);
+    assert_eq!(all[0]["waiting"], json!([]));
+    assert_eq!(all[2]["change"]["undoes"], json!([number]));
+    // Undo takes that back, because the person did it.
+    assert_eq!(all[1]["next"]["undo"], all[2]["change"]["edit"]);
+
+    let ask = window.asks(json!({"is": "jump", "at": 32}));
+    let all = window.until(ask);
+    assert_eq!(are(&all), ["playback", "answer"]);
+    assert_eq!(all[0]["playback"]["place"]["at"], 32.0);
+}
+
+#[test]
+fn a_refusal_says_why_and_changes_nothing() {
+    let desk = Desk::new();
+    let mut window = desk.window();
+    window.greet(SECRET, None);
+    let ask = window.asks(adds(16));
+    window.until(ask);
+    let same = window.asks(adds(16));
+    let refused = window.hears("refused");
+    assert_eq!(refused["ask"], same);
+    assert_eq!(refused["why"], "in_the_way");
+    assert_eq!(refused["id"], "?new", "it only knows its own name for it");
+    assert_eq!(refused["causes"][0]["number"], 1);
+    assert_eq!(refused["causes"][0]["who"], "p1");
+    let edit = |step: Value| json!({"is": "edit", "steps": [step]});
+    for (asks, says) in [
+        (json!({"is": "edit"}), "needs its steps"),
+        (edit(json!(3)), "isn't an object"),
+        (edit(json!({"set": "x1"})), "doesn't say what to do"),
+        (
+            edit(json!({"make": {"id": "s9", "kind": "section"}})),
+            "can't be called \"s9\"",
+        ),
+        (
+            edit(json!({"make": {"id": "?a", "kind": "sofa"}})),
+            "called \"sofa\"",
+        ),
+        (edit(json!({"remove": "?b"})), "nothing called \"?b\""),
+        (
+            edit(json!({"set": "song", "field": "name", "now": null})),
+            "can't be read",
+        ),
+        (
+            edit(json!({"set": "song", "field": "size", "now": 3})),
+            "no 'size'",
+        ),
+        (json!({"is": "undo"}), "the number of a change"),
+        (json!({"is": "undo", "number": 99}), "99"),
+        (json!({"is": "cancel", "number": 1}), "isn't waiting"),
+        (json!({"is": "jump"}), "where to"),
+        (json!({"is": "dance"}), "how to do \"dance\""),
+    ] {
+        let ask = window.asks(asks.clone());
+        let refused = window.hears("refused");
+        assert_eq!(refused["ask"], ask);
+        let wrong = refused["wrong"].as_str().unwrap();
+        assert!(wrong.contains(says), "{asks}: {wrong}");
+        assert!(!wrong.starts_with(char::is_lowercase), "{wrong}");
+    }
+    // What was already so is answered, and makes no change.
+    let names = || edit(json!({"set": "song", "field": "name", "now": "Rain"}));
+    let ask = window.asks(names());
+    assert_eq!(are(&window.until(ask)), ["next", "change"]);
+    let ask = window.asks(names());
+    assert_eq!(are(&window.until(ask)), ["answer"]);
+}
+
+#[test]
+fn a_drag_is_undone_as_one_and_two_windows_can_call_theirs_the_same() {
+    let desk = Desk::new();
+    let [mut one, mut two] = [desk.window(), desk.window()];
+    one.greet(SECRET, None);
+    two.greet(SECRET, None);
+    let mut asked = vec![];
+    for (is_first, at) in [(true, 1), (false, 2), (true, 3)] {
+        let window = if is_first { &mut one } else { &mut two };
+        let mut edit = adds(at);
+        edit["group"] = "drag 1".into();
+        let ask = window.asks(edit);
+        let last = window.until(ask).pop().unwrap();
+        asked.push(last["change"]["edit"].clone());
+    }
+    let ask = one.asks(json!({"is": "undo", "number": asked[2]}));
+    let undo = one.until(ask).pop().unwrap();
+    assert_eq!(undo["change"]["undoes"], json!([asked[2], asked[0]]));
+}
+
+#[test]
+fn one_that_falls_too_far_behind_gets_the_whole_song_again() {
+    let desk = Desk::new();
+    let mut slow = desk.window();
+    slow.greet(SECRET, None);
+    // It asks for something and reads nothing, while an agent writes about 25 MB.
+    let asks = slow.asks(adds(4));
+    const ROUNDS: i64 = 80;
+    for round in 0..ROUNDS {
+        desk.does(move |dawai| {
+            let steps = (0..1_000).map(|n| {
+                let id = dawai.stage.make_steps(|song| song.new_id(Kind::Section));
+                let at = time::Ticks(100_000 + round * 1_000 + n);
+                Step::make(id, [("name", "x".repeat(200).into()), ("at", at.into())])
+            });
+            let steps: Vec<Step> = steps.collect();
+            dawai.stage.edit(steps, Ask::agent(agent())).unwrap();
+        });
+    }
+    let (mut wholes, mut answered, mut number) = (0, 0, 0);
+    while number < 1 + ROUNDS as u64 {
+        let next = slow.hear().expect("it's still connected");
+        match next["is"].as_str().unwrap() {
+            "whole" => {
+                wholes += 1;
+                number = next["number"].as_u64().unwrap();
+                answered += next["answers"].as_array().unwrap().len();
+            }
+            "change" => {
+                let edit = next["change"]["edit"].as_u64().unwrap();
+                assert_eq!(edit, number + 1, "none is left out");
+                number = edit;
+                answered += usize::from(next["answer"]["ask"] == asks);
+            }
+            _ => {}
+        }
+    }
+    assert!(wholes > 0);
+    assert_eq!(answered, 1);
+    // And it goes on as before.
+    let ask = slow.asks(adds(8));
+    assert_eq!(slow.until(ask).last().unwrap()["answer"]["ask"], ask);
+}
