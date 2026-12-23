@@ -439,7 +439,7 @@ fn put(out: &mut Vec<u8>, json: &Json) {
 mod tests {
     use super::*;
     use song::saving::text::Reader;
-    use song::{By, Kind, NodeInfo, Setting, Step, Who, Written};
+    use song::{By, Kind, NodeInfo, Scale, Setting, Step, Who, Written};
     use stage::{Ask, Place, Stage, When};
     use std::collections::BTreeSet;
     use std::sync::Arc;
@@ -475,6 +475,10 @@ mod tests {
         let setting = |id, holds, start| Setting {
             id,
             holds,
+            scale: match holds {
+                Hold::Number { .. } => Scale::Evenly,
+                _ => Scale::Never,
+            },
             start,
             unit: "",
             fast: false,

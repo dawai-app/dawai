@@ -507,6 +507,56 @@ fn the_ends_of_every_range_can_be_kept_in_a_song_and_played() {
     engine::Ready::new(plan, RATE).map(drop).unwrap();
 }
 
+/// What a line comes to is worked out twice: by the song, when it cuts a line or makes few points, and by the kit, when
+/// it's heard.
+#[test]
+fn partway_along_a_line_is_the_same_in_the_song_as_it_is_heard() {
+    let nodes = translator::nodes();
+    let mut looked_at = 0;
+    for def in kit::describe::nodes() {
+        for s in def.settings {
+            let told = about(nodes.get(def.id).unwrap(), s.id);
+            if !told.can_be_automated() {
+                continue;
+            }
+            looked_at += 1;
+            let value = |x: f32| match told.holds {
+                Hold::Number { .. } => Value::Number(x.into()),
+                Hold::Whole { .. } => Value::Whole(x as i64),
+                Hold::Switch => Value::Switch(x > 0.5),
+                Hold::Choice(names) => names[x as usize].into(),
+                _ => panic!("{} {} can't be on a curve", def.id, s.id),
+            };
+            let ends = [s.lowest, s.highest, s.start, s.at_place(0.3)];
+            for (from, to) in ends.iter().flat_map(|a| ends.map(|b| (*a, b))) {
+                for part in [0.0, 0.1, 0.25, 0.5, 0.77, 0.999, 1.0] {
+                    let song = told.between(&value(from), &value(to), part.into());
+                    let heard = s.between(from, to, part);
+                    let case = format!("{} {}: {part} from {from} to {to}", def.id, s.id);
+                    if let Value::Number(x) = song {
+                        let off = (x - f64::from(heard)).abs();
+                        let widest = f64::from(s.highest - s.lowest);
+                        // The kit counts in 32 bits, and the song keeps six digits.
+                        let allowed = 2e-5 * x.abs() + 1e-6 * widest;
+                        assert!(off <= allowed, "{case}: {x}, but {heard} is heard");
+                        continue;
+                    }
+                    // Right at a half, 32 bits and 64 can round to different sides: the step comes a hair sooner or later.
+                    let exact = f64::from(from) + f64::from(to - from) * f64::from(part);
+                    let at_a_half = (exact.fract().abs() - 0.5).abs() < 1e-4;
+                    match (&song, value(heard)) {
+                        (Value::Whole(a), Value::Whole(b)) if at_a_half => {
+                            assert!((a - b).abs() <= 1, "{case}: {a}, but {b} is heard");
+                        }
+                        (_, heard) => assert_eq!(song, heard, "{case}"),
+                    }
+                }
+            }
+        }
+    }
+    assert!(looked_at > 50, "only {looked_at} settings");
+}
+
 /// `song` takes any node with an input for one that sound goes through, unless it holds nodes.
 #[test]
 fn a_trigger_never_comes_without_sound() {
