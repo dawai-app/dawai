@@ -522,3 +522,16 @@ fn a_muted_device_gets_nothing_but_0_whatever_happens() {
         assert_eq!((n.out, n.would), (0.0, 1.0));
     }
 }
+
+#[test]
+fn the_first_two_seconds_are_measured_anew_for_each_player() {
+    let mut it = open(LOUD);
+    it.play(0, true);
+    it.ask(100_000);
+    assert!(it.counts.numbers().after_play.iter().all(|x| *x > 0.2));
+    // Nobody hears this one. The one before still fades in its first tenth.
+    it.play(3, false);
+    it.ask(1_000);
+    let after = it.counts.numbers().after_play;
+    assert!(after[1..].iter().all(|x| *x == 0.0), "{after:?}");
+}
