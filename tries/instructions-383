@@ -164,7 +164,7 @@ try:
         edit("remove takes the wrong part out again", {"remove": "kit/noise 2"}, has=("Removed Kit/Noise 2",))
         call("The kit, as it is now: the hat still has its noise", "look", {"me": one, "at": ["kit"]}, has=("In Hat: Noise",), hasnt=("Noise 2",))
         if "Once with each note" in text:
-            edit("An envelope in the box bends the pitch, and opens the filter", {"add": "node", "is": "envelope", "name": "Bend", "to": f"{pad}/voice"}, {"connect": f"{pad}/bend", "to": f"{pad}/low.tune", "by": "+12 st"}, {"connect": f"{pad}/bend", "to": f"{pad}/filter.cutoff", "by": "-12 st"}, {"connect": f"{pad}/bend", "to": f"{pad}/high.level", "by": "+6 dB"})
+            edit("An envelope in the box bends the pitch, and opens the filter", {"add": "node", "is": "envelope", "name": "Bend", "to": f"{pad}/voice"}, {"connect": f"{pad}/bend", "to": f"{pad}/low.tune", "by": "+12 st"}, {"connect": f"{pad}/bend", "to": f"{pad}/filter.cutoff", "by": "-12 st"}, {"connect": f"{pad}/bend", "to": f"{pad}/high.tune", "by": "-12 st"}, {"connect": f"{pad}/bend", "to": f"{pad}/high.level", "by": "+6 dB"}, has=("-12 st",))
             edit("Another source moves a setting, and the reply says how to stop hearing it by itself", {"add": "node", "is": "saw", "name": "Mover", "to": f"{pad}/voice"}, {"connect": f"{pad}/mover", "to": f"{pad}/low.tune", "by": "+3 st"}, has=("is also heard by itself", '"disconnect"'))
             edit("Both away again", {"remove": f"{pad}/mover"}, {"remove": f"{pad}/bend"})
         if "A sound is wide when" in text:
