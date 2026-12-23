@@ -145,6 +145,10 @@ try:
 
     edit("REFUSAL: two clips on one track can't overlap", {"add": "clip", "to": track, "name": "Too close", "at": later, "loop": "1 bar", "for": "2 bars", "notes": "1|1 C5 1"}, refused=True)
 
+    if track == "metal":  # In First song, clips share names. Pad has two on the timeline and one in the grid, which nobody can hear yet.
+        call("REFUSAL: a name that several clips share", "look", {"me": one, "at": ["bass/Answer"]}, refused=True, has=("at 1|1", "at 37|1"))
+        call("REFUSAL: also when only one of them is in the grid", "look", {"me": one, "at": ["pad/Held"]}, refused=True, has=("at 33|1", "at 57|1"))
+
     level = lambda db: {"set": {"bass.level": f"{db} dB"}}
     call("The second agent looks at the bass before it changes it", "look", {"me": two, "at": ["bass"]})
     edit("The second agent turns the bass down", level(-14), me=two)
