@@ -2,7 +2,7 @@
 use crate::gate::Gates;
 use crate::loudness::Shape;
 use crate::out::Out;
-use crate::place::{Both, Place};
+use crate::place::{Ahead, Both, Place};
 use crate::plan::{Entry, NodeId};
 use crate::remote::Failed;
 use crate::score::{Begins, Event, Scores};
@@ -131,7 +131,7 @@ pub(crate) struct Shared {
 /// What everything in a block needs.
 #[derive(Clone, Copy)]
 pub(crate) struct Around<'a> {
-    pub places: &'a [Box<[Place]>],
+    pub places: &'a [Ahead],
     pub time: Both<&'a TimeMap>,
     pub rate: SampleRate,
     pub gates: Gates<'a>,

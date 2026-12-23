@@ -118,13 +118,12 @@ impl Player {
             // Only the last is new. The others move up.
             let last = places.len() - 1;
             let before = places[last];
-            places.rotate_left(1);
             let ahead = self.played - *late as i64 + (last * BLOCK) as i64;
-            places[last] = if ahead >= self.stops {
+            places.go_on(if ahead >= self.stops {
                 before.standing()
             } else {
                 self.way.block(ahead, time)
-            };
+            });
         }
     }
 
