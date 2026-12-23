@@ -110,13 +110,8 @@ impl Stage {
         for number in self.queue.keys() {
             let after = self.landing.comes_after(*number, &all);
             let waits = files.get(number).is_some_and(|files| !files.is_empty());
-            let lands = self.when_it_lands(
-                *number,
-                &after,
-                waits || moments_can_move,
-                &all,
-                &coming.lands,
-            );
+            let lands =
+                self.when_it_lands(*number, &after, waits || moments_can_move, &all, &coming.lands);
             let mut needs = after.clone();
             for older in after {
                 needs.extend(coming.needs.get(&older).into_iter().flatten());
