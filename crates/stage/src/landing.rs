@@ -36,8 +36,11 @@ enum Stop {
     Needs { by: u64, on: u64 },
     /// The sounding copy wouldn't be valid.
     Refused(Refusal),
-    /// These use recordings that can't be heard yet.
-    Loading(HashSet<Id>),
+    /// `users` use `samples`, which can't be heard yet.
+    Loading {
+        users: HashSet<Id>,
+        samples: HashSet<Id>,
+    },
 }
 
 /// What landed, so that it can be taken back.
@@ -212,7 +215,7 @@ impl<'a> Together<'a> {
 
     /// Rule 6: the recordings these facts bring in or start to use that can't be heard yet. Only what's still used
     /// once all of them have landed counts.
-    fn not_loaded(&self, facts: &[Fact]) -> BTreeSet<Arc<str>> {
+    fn not_loaded(&self, facts: &[Fact]) -> BTreeMap<Id, Arc<str>> {
         let mut used = BTreeSet::new();
         for fact in facts {
             let id = fact.id();
@@ -229,7 +232,7 @@ impl<'a> Together<'a> {
             });
             used.extend(named);
         }
-        let files = used.into_iter().filter_map(|id| {
+        let samples = used.into_iter().filter_map(|id| {
             let sample = match id.kind() {
                 Kind::Sample => id,
                 // A slice is part of a sample. A line of a node's list isn't.
@@ -240,12 +243,12 @@ impl<'a> Together<'a> {
                 .value(sample, "file")
                 .filter(|_| sample.kind() == Kind::Sample);
             match file? {
-                Value::Text(file) => Some(file),
+                Value::Text(file) => Some((sample, file)),
                 _ => None,
             }
         });
         let loaded = &self.landing.loaded;
-        files.filter(|file| !loaded.contains(file)).collect()
+        samples.filter(|(_, file)| !loaded.contains(file)).collect()
     }
 }
 
@@ -358,10 +361,14 @@ impl Landing {
     fn try_land(&mut self, set: &BTreeSet<u64>, unloaded_too: bool) -> Result<Done, Stop> {
         let together = self.together(set)?;
         let facts = together.facts();
-        let uses = |fact: &&Fact| !together.not_loaded(std::slice::from_ref(*fact)).is_empty();
-        if !unloaded_too && facts.iter().any(|fact| uses(&fact)) {
-            let ids = facts.iter().filter(uses).map(Fact::id).collect();
-            return Err(Stop::Loading(ids));
+        let (mut users, mut samples) = (HashSet::new(), HashSet::new());
+        for fact in facts.iter().filter(|_| !unloaded_too) {
+            let missing = together.not_loaded(std::slice::from_ref(fact));
+            users.extend((!missing.is_empty()).then_some(fact.id()));
+            samples.extend(missing.into_keys());
+        }
+        if !users.is_empty() {
+            return Err(Stop::Loading { users, samples });
         }
         let marks = together.marks;
         if !facts.is_empty() {
@@ -466,14 +473,21 @@ impl Landing {
     ) -> Option<BTreeSet<u64>> {
         let mut set: BTreeSet<u64> = pool.iter().chain([&number]).copied().collect();
         while let Err(stop) = self.would(&set, unloaded_too) {
-            let others = set.iter().rev().filter(|n| **n != number);
+            let others = || set.iter().rev().filter(|n| **n != number);
+            let touching = |ids: &HashSet<Id>| -> Vec<u64> {
+                let all = others().filter(|n| self.touches(**n, ids));
+                all.copied().collect()
+            };
             let leave: Vec<u64> = match &stop {
-                Stop::Needs { by, .. } => others.filter(|n| *n == by).copied().collect(),
-                Stop::Loading(ids) => others.filter(|n| self.touches(**n, ids)).copied().collect(),
+                Stop::Needs { by, .. } => others().filter(|n| *n == by).copied().collect(),
+                // What brings the recording in goes before what only uses it, which may be fine with the one before.
+                Stop::Loading { users, samples } => match touching(samples) {
+                    none if none.is_empty() => touching(users),
+                    bring => bring,
+                },
                 Stop::Refused(refusal) => {
-                    let id = refusal.id.into_iter().collect();
-                    let mut touching = others.filter(|n| self.touches(**n, &id));
-                    touching.next().copied().into_iter().collect()
+                    let all = touching(&refusal.id.into_iter().collect());
+                    all.into_iter().take(1).collect()
                 }
             };
             if leave.is_empty() {
@@ -489,7 +503,10 @@ impl Landing {
         match stop {
             Stop::Needs { on, .. } => others.filter(|n| *n == on).copied().collect(),
             // Later ones can have put another recording there, or nothing.
-            Stop::Loading(ids) => others.filter(|n| self.touches(**n, ids)).copied().collect(),
+            Stop::Loading { users, .. } => others
+                .filter(|n| self.touches(**n, users))
+                .copied()
+                .collect(),
             Stop::Refused(refusal) => {
                 let causes = refusal.causes.iter().filter_map(|c| c.id).collect();
                 others
@@ -574,7 +591,10 @@ impl Landing {
             .needed(number, &everything, true)
             .expect("everything together is the song");
         let files = match self.together(&set) {
-            Ok(together) => together.not_loaded(&together.facts()),
+            Ok(together) => together
+                .not_loaded(&together.facts())
+                .into_values()
+                .collect(),
             Err(_) => BTreeSet::new(),
         };
         let changes = set.into_iter().filter(|n| *n != number).collect();
@@ -590,7 +610,8 @@ impl Landing {
         for (number, change) in &self.pending {
             let added = together.add(*number, change, &everything);
             debug_assert!(added.is_ok(), "they were made in this order");
-            files.insert(*number, together.not_loaded(&change.facts));
+            let own = together.not_loaded(&change.facts);
+            files.insert(*number, own.into_values().collect());
         }
         files
     }
