@@ -40,7 +40,7 @@ fn main() {
         }
         let heard = kick.play(9.0);
         let from = (at * RATE as f64).round() as usize;
-        // One kick at a time, as one voice outside a Notes box would: the next one ends this one.
+        // Each hit rings on under the next, as separate voices in a Notes box do. `until` is only for what is printed.
         let until = hits
             .get(n + 1)
             .map_or(all.len(), |next| (next.0 * RATE as f64).round() as usize);
