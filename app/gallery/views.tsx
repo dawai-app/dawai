@@ -6,10 +6,12 @@ import type { Act, Clip, Node, Now, Said, Song, Tab, Track, View } from "../view
 import { sounding } from "../views/model.ts";
 import { CouldNotOpen, Opening } from "../views/opening.tsx";
 import { Window } from "../views/window.tsx";
+import { big, long, showing } from "./big.ts";
 import { bass, chords, drums, hats, kick, moss, pico, still, tune, you } from "./song.ts";
 
 const TROUBLE = ["lost", "starting", "stopped"] as const;
 const ask = new URLSearchParams(location.search), state = ask.get("state") ?? "usual";
+const moving = showing(ask.get("move"));
 const clip = (name: string, beats: number, notes: Clip["notes"], more: Partial<Clip> = {}): Clip => ({ name, beats, notes, ...more });
 const s = (name: string, value: number, text: string, live?: number) => ({ name, value, text, live });
 const n = (name: string, ...settings: Node["settings"]): Node => ({ id: name.toLowerCase(), name, settings });
@@ -114,6 +116,8 @@ function make(): Song {
       happened: Array.from({ length: 40 }, (_, i) => ({ id: "e" + i, who: [you, moss, pico][i % 3]!, text: `changed ${names[i % 30]}, and moved its second half later`, when: `bar ${60 - i}`, edit: i % 5 !== 0 })),
       people: [...base.people, ...["Fern", "Otter", "Juniper"].map((name, i) => ({ name, shape: i + 3, is: "here" as const }))] };
   }
+  if (state === "big") return { ...base, ...big() };
+  if (state === "long") return { ...base, tracks: long(), macros: [], coming: [] };
   return base;
 }
 
@@ -186,5 +190,5 @@ export function Views() {
   act.startSound = () => { setTrouble("starting"); if (!still) setTimeout(() => setTrouble(undefined), 1500); };
   if (state === "opening") return <Opening name="Rain song" done={0.6} text="12 of 20" />;
   if (state === "newer") return <CouldNotOpen name="Rain song" why="It was made with a newer dawai than this one. Update dawai to open it. The song hasn’t been changed." actions={[{ name: "Open another song", onPress() {} }, { name: "Show it in Finder", onPress() {} }]} />;
-  return <Window trouble={trouble} said={said} onSaid={unsay} song={song} now={now} act={act} first={{ view: (ask.get("view") as View) ?? "Song", selected: song.tracks.some((t) => t.id === "bass") ? "bass" : song.tracks[8]?.id, open: ask.get("open") ?? undefined, tab: (ask.get("tab") as Tab) ?? "Notes" }} />;
+  return <Window trouble={trouble} said={said} onSaid={unsay} song={song} now={now} act={act} first={{ view: (ask.get("view") as View) ?? "Song", selected: song.tracks.some((t) => t.id === "bass") ? "bass" : song.tracks[8]?.id, open: ask.get("open") ?? undefined, showing: moving, tab: (ask.get("tab") as Tab) ?? "Notes" }} />;
 }

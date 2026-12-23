@@ -25,6 +25,7 @@ export * from "./dial.ts";
 export * from "./draw.tsx";
 export * from "./grid.ts";
 export * from "./keys.ts";
+export type { Run } from "./many.ts";
 export * from "./places.ts";
 export * from "./tokens.ts";
 export * from "./who.tsx";
