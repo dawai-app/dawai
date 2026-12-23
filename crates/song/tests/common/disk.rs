@@ -4,7 +4,9 @@ use song::saving::Disk;
 use std::collections::BTreeMap;
 use std::io::{self, ErrorKind};
 use std::ops::Range;
+use std::time::Duration;
 
+/// A folder is an empty file whose name ends with a `/`.
 type Names = BTreeMap<String, usize>;
 
 #[derive(Clone, Debug, Default)]
@@ -14,6 +16,8 @@ pub struct Pretend {
     /// The names as they were on disk, and then after each thing done to them since. A crash leaves one of these.
     names_since: Vec<Names>,
     steps: usize,
+    /// What day it is, for how old a file is.
+    pub day: u64,
     /// These steps fail, counted from the first.
     pub fails: Range<usize>,
     /// How many bytes fit on it, with everything that has a name.
@@ -43,6 +47,8 @@ pub struct Says {
 struct File {
     now: Vec<u8>,
     on_disk: Vec<u8>,
+    /// The day it was last written.
+    day: u64,
     /// A sync failed. The system then forgets what it had to write, and the next sync says all is well.
     forgotten: bool,
 }
@@ -133,6 +139,15 @@ impl Pretend {
         self.names.remove(name).expect("it was there");
     }
 
+    /// Every file in a folder.
+    pub fn files(&self, folder: &str) -> Vec<String> {
+        let its = self.names.keys().filter_map(|name| {
+            let (of, name) = name.rsplit_once('/').unwrap_or(("", name));
+            (of == folder && !name.is_empty()).then(|| name.to_string())
+        });
+        its.collect()
+    }
+
     pub fn has(&self, name: &str) -> bool {
         self.names.contains_key(name)
     }
@@ -162,17 +177,27 @@ impl Moment {
     /// The disk as it's found after a crash right then.
     pub fn crash(&self, way: usize, left: Left) -> Pretend {
         let names = self.disk.names_since.get(way);
+        let mut names = names.unwrap_or(&self.disk.names).clone();
+        // What's in a folder goes with it.
+        let there = names.clone();
+        let has_its_folder = |name: &str| match name.trim_end_matches('/').split_once('/') {
+            Some((folder, _)) => there.contains_key(&format!("{folder}/")),
+            None => true,
+        };
+        names.retain(|name, _| has_its_folder(name));
         let files = self.disk.files.iter().map(|file| {
             let now = file.after(left);
             File {
                 on_disk: now.clone(),
                 now,
+                day: file.day,
                 forgotten: false,
             }
         });
         Pretend {
             files: files.collect(),
-            names: names.unwrap_or(&self.disk.names).clone(),
+            names,
+            day: self.disk.day,
             ..Pretend::default()
         }
     }
@@ -211,6 +236,9 @@ impl Disk for Pretend {
 
     fn write(&mut self, name: &str, all: &[u8]) -> io::Result<()> {
         self.step()?;
+        if let Some((folder, _)) = name.split_once('/') {
+            self.find(&format!("{folder}/"))?;
+        }
         let n = self.find(name).unwrap_or_else(|_| {
             self.files.push(File::default());
             let n = self.files.len() - 1;
@@ -223,6 +251,7 @@ impl Disk for Pretend {
         let (fits, result) = self.fits(all);
         self.files[n].now = all[..fits].to_vec();
         self.files[n].forgotten = false;
+        self.files[n].day = self.day;
         self.done();
         result
     }
@@ -236,6 +265,7 @@ impl Disk for Pretend {
         let file = &mut self.files[n];
         file.now.extend(&more[..fits]);
         file.forgotten = false;
+        file.day = self.day;
         self.done();
         result
     }
@@ -273,10 +303,46 @@ impl Disk for Pretend {
         Ok(())
     }
 
-    fn sync_names(&mut self) -> io::Result<()> {
+    fn sync_names(&mut self, folder: &str) -> io::Result<()> {
         self.step()?;
-        self.names_since.clear();
+        // Only of this folder. What was done in another one since may still be lost.
+        let inside = |name: &String| {
+            let name = name.trim_end_matches('/');
+            name.rsplit_once('/').map_or("", |(of, _)| of) == folder
+        };
+        for names in &mut self.names_since {
+            names.retain(|name, _| !inside(name));
+            let now = self.names.iter().filter(|(name, _)| inside(name));
+            names.extend(now.map(|(name, n)| (name.clone(), *n)));
+        }
+        self.names_since.dedup();
+        if self.names_since.len() == 1 {
+            self.names_since.clear();
+        }
         self.done();
         Ok(())
+    }
+
+    fn make_folder(&mut self, name: &str) -> io::Result<()> {
+        self.step()?;
+        let name = format!("{name}/");
+        if self.find(&name).is_err() {
+            self.files.push(File::default());
+            let n = self.files.len() - 1;
+            self.change_names(|names| {
+                names.insert(name, n);
+            });
+        }
+        self.done();
+        Ok(())
+    }
+
+    fn names(&mut self, folder: &str) -> io::Result<Vec<String>> {
+        Ok(self.files(folder))
+    }
+
+    fn age(&mut self, name: &str) -> io::Result<Duration> {
+        let written = self.files[self.find(name)?].day;
+        Ok(Duration::from_secs((self.day - written) * 24 * 60 * 60))
     }
 }

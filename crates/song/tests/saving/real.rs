@@ -78,7 +78,7 @@ fn a_song_is_saved_and_opened_again() {
     assert_eq!(notes, Vec::<String>::new());
     let before = fs::read(folder.join("song.jsonl")).unwrap();
     let first = rename(&mut song, "One");
-    saver.save(&song);
+    saver.save(&song, &People::default());
     let saved = State {
         saved: first,
         trouble: None,
@@ -89,7 +89,7 @@ fn a_song_is_saved_and_opened_again() {
     assert!(history.contains("\"One\""), "{history}");
     assert_eq!(fs::read(folder.join("song.jsonl")).unwrap(), before);
     song.undo(first, by("agent 1")).unwrap();
-    saver.close(&song).unwrap();
+    saver.close(&song, &People::default()).unwrap();
     assert_ne!(fs::read(folder.join("song.jsonl")).unwrap(), before);
 
     let Opened {
@@ -103,7 +103,7 @@ fn a_song_is_saved_and_opened_again() {
     let mut song = opened;
     let mut saver = saver;
     rename(&mut song, "Two");
-    saver.save(&song);
+    saver.save(&song, &People::default());
     drop(saver);
     let again = open(&folder, all_nodes()).unwrap();
     super::is_same(&song, &again.song);
@@ -209,7 +209,10 @@ fn a_folder_that_cant_be_written_to_still_opens() {
         opened.song.new_id(Kind::Note);
     }
     rename(&mut opened.song, "One");
-    let why = opened.saver.close(&opened.song).unwrap_err();
+    let why = opened
+        .saver
+        .close(&opened.song, &People::default())
+        .unwrap_err();
     assert!(why.contains("isn't saved"), "{why}");
     allow(&folder, 0o600, 0o700);
     assert_eq!(open(&folder, all_nodes()).unwrap().song.since(0).count(), 0);
@@ -228,11 +231,11 @@ fn trouble_is_told_and_goes_away_by_itself() {
     let elsewhere = place.0.join("elsewhere");
     fs::rename(&folder, &elsewhere).unwrap();
     rename(&mut song, "One");
-    saver.save(&song);
+    saver.save(&song, &People::default());
     let trouble = saver.wait().trouble.expect("it says so");
     assert!(trouble.contains("can't be saved"), "{trouble}");
     let last = rename(&mut song, "Two");
-    saver.save(&song);
+    saver.save(&song, &People::default());
     fs::rename(&elsewhere, &folder).unwrap();
     until(&saver, "it's saved", |state| {
         state
@@ -255,7 +258,7 @@ fn another_song_in_its_place_is_left_alone() {
     for name in ["A", "B", "C"] {
         rename(&mut other.song, name);
     }
-    other.saver.close(&other.song).unwrap();
+    other.saver.close(&other.song, &People::default()).unwrap();
     fs::rename(&folder, &elsewhere).unwrap();
     fs::rename(place.0.join("other"), &folder).unwrap();
     let files = ["song.jsonl", "history.jsonl", "numbers.json"];
@@ -263,10 +266,12 @@ fn another_song_in_its_place_is_left_alone() {
     let before = read();
 
     rename(&mut ours.song, "Ours");
-    ours.saver.save(&ours.song);
+    ours.saver.save(&ours.song, &People::default());
     let trouble = ours.saver.wait().trouble.expect("it says so");
     assert!(trouble.contains("isn't at"), "{trouble}");
-    ours.saver.close(&ours.song).unwrap_err();
+    ours.saver
+        .close(&ours.song, &People::default())
+        .unwrap_err();
     assert!(read() == before);
     super::is_same(&other.song, &open(&folder, all_nodes()).unwrap().song);
 }
@@ -283,7 +288,7 @@ fn numbers_are_on_disk_before_theyre_given_out() {
     let elsewhere = place.0.join("elsewhere");
     fs::rename(place.song(), &elsewhere).unwrap();
     rename(&mut song, "One");
-    saver.save(&song);
+    saver.save(&song, &People::default());
     assert!(saver.wait().trouble.is_some());
     fs::rename(&elsewhere, place.song()).unwrap();
     until(&saver, "it's saved", |state| state.trouble.is_none());
@@ -320,7 +325,7 @@ fn works_until_its_killed() {
         let id = opened.song.new_id(Kind::Note).number();
         let number = opened.song.new_number() + 1;
         assert_eq!(rename(&mut opened.song, &number.to_string()), number);
-        opened.saver.save(&opened.song);
+        opened.saver.save(&opened.song, &People::default());
         if number.is_multiple_of(3) {
             opened.saver.wait();
         }

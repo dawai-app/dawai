@@ -43,6 +43,11 @@ impl<D: Disk> Steps<D> {
         Ok((song, steps, notes))
     }
 
+    /// The same on a disk that can't lock, so another dawai may have the song open too.
+    pub fn open_unprotected(disk: D, nodes: Arc<Nodes>) -> Result<D, String> {
+        Ok(begin(disk, nodes, false)?.writer.disk)
+    }
+
     /// As far as each count is taken: changes, then ids.
     pub fn aside(&self) -> (u64, u64) {
         (self.aside.changes, self.aside.ids)

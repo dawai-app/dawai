@@ -10,6 +10,8 @@ use song::*;
 use std::ops::Range;
 use std::sync::atomic::{AtomicU64, Ordering};
 
+#[path = "saving/beside.rs"]
+mod beside;
 mod common;
 #[path = "saving/real.rs"]
 mod real;
@@ -47,6 +49,19 @@ fn is_same(ours: &Song, theirs: &Song) {
             let last = both.map(|song| number(song.last_changed(id, &field.to_string())));
             assert_eq!(last[0], last[1], "{id}.{field}");
         }
+    }
+}
+
+/// Everyone who has worked on it gets a name, if they haven't got one.
+fn name_everyone(song: &Song, people: &mut People) {
+    for change in song.since(0) {
+        let who = &change.by.who;
+        let name = format!("{who} by name");
+        match who.is_person() {
+            true => people.person(who, &name),
+            false => people.agent(who, &name, 1),
+        }
+        .unwrap();
     }
 }
 
@@ -152,8 +167,9 @@ impl Work {
                     given: steps.aside(),
                 };
                 steps.disk().says.saved = steps.saved();
+                name_everyone(&self.song, &mut steps.people);
                 result = result.and_then(|()| match step {
-                    0 => steps.add(&self.song),
+                    0 => steps.write_people().and_then(|()| steps.add(&self.song)),
                     1 if whole => steps.write_song(),
                     2 if more => steps.set_aside(),
                     _ => Ok(()),
@@ -207,6 +223,11 @@ fn opens(work: &Work, says: Says, disk: Pretend, torn: bool) {
     is_same(work.after(last), &song);
     // Something that's written out of order leaves more than half a line, and that's told.
     assert!(notes.is_empty() || torn, "{notes:?}");
+    // Nobody's change is there without their name.
+    for change in song.since(0) {
+        let person = steps.people.get(&change.by.who).unwrap();
+        assert_ne!(person.name, person.who.id());
+    }
     // No number is given out twice.
     let given = (song.new_number(), song.new_id(Kind::Note).number());
     assert!(given.0 > says.given.0 && given.1 > says.given.1, "{says:?}");
