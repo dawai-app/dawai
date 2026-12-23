@@ -35,6 +35,18 @@ def log(s, who, text, **more):
     return s["n"]
 
 
+def shown_now(s, thing):
+    i, _, k = thing.partition(".")
+    for name, t in s["tracks"].items():
+        for c in t["clips"]:
+            if c["id"] == i:
+                return detail(s, f"{name}/{i}")
+        for n in every_node(t):
+            if n["id"] == i:
+                return node_text(n, f"{name}/{n['name']}", s)
+    return f"{thing} is gone, or was changed"
+
+
 def run_steps(s, steps, me, check=True):
     if not isinstance(steps, list) or not steps:
         raise No('"steps" is a list of changes, such as [{"set": {"bass.level": "-6 dB"}}].')
@@ -54,7 +66,8 @@ def run_steps(s, steps, me, check=True):
             both = set(l.get("touched", [])) & set(touched)
             if both and l["who"] != me and l["n"] > s["seen"].get(me, 0):
                 s["clash"] = l["n"]
-                raise No(f"Refused: {l['who']} changed the same thing since you looked: #{l['n']} {l['text']}. Send it again to go ahead anyway.\nNothing was changed.")
+                now = "\n\n".join(shown_now(s["now"], x) for x in sorted(both))
+                raise No(f"{l['who']} changed the same thing since you looked: #{l['n']} {l['text']}\nThis is how it is now:\n{now}\nNothing was changed. Fit yours to it. Or send the same edit again to replace it.")
     return said, touched
 
 
@@ -82,10 +95,12 @@ def edit(s, a, me):
         return f"In your try '{a['try']}', which nobody else hears:\n" + "\n".join(said) + f"\nHear it with hear {{\"try\": \"{a['try']}\", \"against\": \"song\"}}. Put it in the song with edit {{\"apply\": \"{a['try']}\"}}."
     steps = a.get("steps") or [x for l in (tried(s, a["apply"]) and s["tries"][a["apply"]]) for x in l]
     due, before = moment(s, a.get("when")), snapshot(s)
+    s["now"] = pickle.loads(pickle.dumps({k: v for k, v in s.items() if k != "now"}))
     said, touched = run_steps(s, steps, me)
     s["tries"].pop(a.get("apply"), None)
-    n = log(s, me, a.get("say") or "; ".join(said)[:100], touched=touched, steps=steps, before=before, group=a.get("group"))
+    n = log(s, me, (a["say"] + ". " if "say" in a else "") + "; ".join(x.split(". ")[0].split(", which")[0] for x in said)[:160], touched=touched, steps=steps, before=before, group=a.get("group"))
     s["waiting"].append([n, me, s["log"][-1]["text"], due])
+    s.pop("now", None)
     return f"#{n} {heard(s, due)}.\n" + "\n".join(said)
 
 
@@ -107,7 +122,7 @@ def undo(s, a, me):
     for l in gone:
         l["undone"] = True
     n = log(s, me, f"undid {', '.join('#' + str(l['n']) for l in gone)}")
-    return f"#{n} {heard(s, moment(s, None))}. Undid {len(gone)} change{'s' * (len(gone) > 1)}: " + "; ".join(f"#{l['n']} {l['text']}" for l in gone)
+    return f"#{n} {heard(s, moment(s, a.get('when')))}. Undid {len(gone)} change{'s' * (len(gone) > 1)}: " + "; ".join(f"#{l['n']} {l['text']}" for l in gone)
 
 
 def cue(s, a, me):
@@ -163,12 +178,17 @@ def cue(s, a, me):
             w = next((w for w in s["waiting"] if w[0] == v and w[1] == me), None)
             if not w:
                 raise No(f"Nothing of yours numbered {v} is waiting. If it's been heard, use `undo`.")
-            undo(s, {"change": v}, me)
+            if any(l["n"] == v and "steps" in l for l in s["log"]):
+                undo(s, {"change": v}, me)
             s["waiting"].remove(w)
             out.append(f"cancelled #{v}")
         else:
-            out.append(f"{k} {'' if v is True else v}".strip())
+            if k == "play" and v is not True:
+                s["clock"] = place(v)
+                due = s["clock"]
+            out.append(f"{k} {'' if v is True else 'from ' + v if k == 'play' else v}".strip())
     n = log(s, me, "; ".join(o.split(". ")[0] for o in out))
+    s["waiting"].append([n, me, s["log"][-1]["text"], due])
     return f"#{n} {heard(s, due)}.\n" + "\n".join(out)
 
 
@@ -201,7 +221,10 @@ def numbers(s, what, span):
     r = sounding(s, what, span)
     out, kick = {}, {b for ns, _, rows in r.values() for b, p in ns if rows.get("kick") == p}
     for k, (ns, long, rows) in r.items():
-        lvl = s["tracks"][k].get("strip", {"set": {"level": 0.0}})["set"]["level"]
+        lvl = strip(s["tracks"][k])["level"]
+        if strip(s["tracks"][k])["muted"] == "on":
+            out[k] = "silent: it's muted"
+            continue
         if ns:
             out[k + " loudness"] = f"{-22 + lvl + min(len(ns) / long, 4):.1f} LUFS"
             out[k + " brightness"] = f"{bright(s, k)[0]:.0f} Hz"
@@ -235,17 +258,22 @@ def bright(s, k):
 
 
 def now_value(s, name, stored):
-    for r_, x in s["ramps"].items():
-        if r_.lower().removesuffix(".value") == name.lower():
-            return x.get("now", stored)
-    for r_, x in s["held"].items():
-        if r_.lower().removesuffix(".value") == name.lower():
-            return x["at"]
-    return stored
+    """A macro's knob now: held or ramping, with what other macros add."""
+    for held in (s["ramps"], s["held"]):
+        for q, x in held.items():
+            if q.lower().removesuffix(".value") == name.lower():
+                stored = x.get("now", x.get("at", stored))
+    m = next((x for q, x in s["macros"].items() if q.lower() == name.lower()), None)
+    for a, by in (m["moved"].get("value", []) if m else []):
+        stored += float(by.split()[0]) * now_value(s, a, s["macros"][a]["set"]["value"]) / 100
+    return max(0, min(100, stored)) if m else stored
 
 
 def hear(s, a, me):
     here = tried(s, a["try"]) if "try" in a else s
+    if "note" in a and "against" in a:
+        new, old = (hear(s, {k: v for k, v in a.items() if k not in drop}, me).splitlines() for drop in (("against",), ("against", "try")))
+        return "\n".join(x + " (same)" if x in old else f"{x}   was: {old[i] if i < len(old) else 'nothing'}" for i, x in enumerate(new))
     if "note" in a:
         if len(a.get("what", [])) != 1:
             raise No('One note needs one track: {"what": ["lead"], "note": "C2 2 v100"}.')
@@ -268,7 +296,7 @@ def hear(s, a, me):
         return f"{k}, {pitch_name(p)} for {number(float(l))} beats:\npeak -8.4 dBTP; loudest at {number(box['set']['attack'])} ms; {number(box['set']['release'])} ms of tail after the note ends" + ("" if sample else f"\nstrongest at {440 * 2 ** ((p - 69) / 12):.1f} Hz ({pitch_name(p)})") + extra
     span = bars(a["bars"]) if "bars" in a else None
     now, old = numbers(here, a.get("what"), span), None
-    title = (f"Try '{a['try']}', " if "try" in a else "") + (f"bars {a['bars']}" if span else "what's playing now")
+    title = (f"Try '{a['try']}', " if "try" in a else "") + (f"bars {a['bars']}" if span else f"{', '.join(a['what'])}, once round" if a.get("what") and any("/" in w or w.lower() in [q.lower() for q in s["rows"]] for w in a["what"]) else "what's playing now, for 4 bars")
     if "against" in a:
         o = s
         if str(a["against"]) != "song":
@@ -292,7 +320,7 @@ def look(s, a, me):
         out.append("Changed by others since you looked:\n" + "\n".join(f"  #{l['n']} {l['who']}: {l['text']}" for l in new))
     out.append("Sections: " + ", ".join(f"{n} bar {x // 4 + 1}" for n, x in s2["sections"]) + ".  Rows: " + ", ".join(s2["rows"]))
     for k, t in s2["tracks"].items():
-        out.append(f"{k} ({t['id']}): {chain(t)}, level {show(t.get('strip', {'set': {'level': 0.0}})['set']['level'], 'Level')}. " + (f"Playing {s2['live'][k]} from the grid" if s2["live"].get(k) else "Stopped" if k in s2["live"] else "Following the timeline"))
+        out.append(f"{k} ({t['id']}): {chain(t)}, level {show(strip(t)['level'], 'Level')}{', muted' if strip(t)['muted'] == 'on' else ''}. " + (f"Playing {s2['live'][k]} from the grid" if s2["live"].get(k) else "Stopped" if k in s2["live"] else "Following the timeline"))
         for c in t["clips"]:
             out.append(f"  {k}/{c['name']}, loop {length_of(c['loop'])}, {len(c['notes'])} notes, " + (c["row"] if c["row"] else "at " + span_of(c)))
     out.append("Macros: " + ", ".join(f"{m} {live(s, m, n['set']['value'], 'Percent')}" for m, n in s2["macros"].items()))
@@ -321,14 +349,17 @@ def detail(s, x):
             if x == "players" or x.lower() == q.lower():
                 on = [k for k in s["tracks"] if y.get("on") and (y["to"] == "song" or track(s, y["to"].split("/")[0])[0] == k)]
                 out.append(f"{q} on {y['to']}, by {y['by']}, {'running' if y.get('on') else 'stopped'}" + (f"\n{y['code']}" if x != "players" else ""))
-                for k in on:
+                for k in [k for k in on if y["to"] != "song" or live_clip(s, k)]:
                     c = live_clip(s, k)
                     size = 16 if y["to"] == "song" else c["loop"] if c else 16
                     ns = played(s, k, int(s["clock"] // size) * size, size)
-                    out.append(f"  {k} in this loop: {len(ns)} notes" + ("" if x == "players" or not ns else "\n" + write(ns, rows_of(s["tracks"][k]))))
+                    out.append(f"  {k} in loop {int(s['clock'] // size) + 1}: {len(ns)} notes" + ("" if x == "players" or not ns else "\n" + write(ns, rows_of(s["tracks"][k]))))
         return "\n".join(out) or "None."
     if x in ("samples", "waiting"):
         return "\n".join(f"{k}: {json.dumps(v)}" for k, v in (s[x].items() if x != "waiting" else [(w[0], w[1:]) for w in s[x]])) or "None."
+    if "." in x:
+        n, k, d, x = setting(s, x)
+        return f"{x}: {live(s, x.removesuffix('.value'), n['set'][k], d[0])}" + (f", moved by {', '.join(a + ' ' + b for a, b in n['moved'][k])}" if n["moved"].get(k) else "")
     if "/" in x or "@" in x:
         try:
             k, t, c = find_clip(s, x)
@@ -343,7 +374,11 @@ def detail(s, x):
     if re.fullmatch(r"n\d+", x):
         return node_text(find_node(s, x)[1], x, s)
     k, t = track(s, x)
-    return f"{k} ({t['id']})\n" + "\n".join(node_text(n, k + "/" + n["name"], s) for n in every_node(t)) + "\nClips: " + (", ".join(c["name"] for c in t["clips"]) or "none") + (f"\nRows: {', '.join(r + ' ' + pitch_name(p) for r, p in rows_of(t).items())}" if rows_of(t) else "")
+    return f"{k} ({t['id']}): level {show(strip(t)['level'], 'Level')}, pan {show(strip(t)['pan'], 'Percent')}, mute {strip(t)['muted']}\n" + "\n".join(node_text(n, k + "/" + n["name"], s) for n in every_node(t)) + "\nClips: " + (", ".join(c["name"] for c in t["clips"]) or "none") + (f"\nRows: {', '.join(r + ' ' + pitch_name(p) for r, p in rows_of(t).items())}" if rows_of(t) else "")
+
+
+def strip(t):
+    return t.get("strip", {"set": {"level": 0.0, "pan": 0.0, "muted": "off"}})["set"]
 
 
 def chain(t):
@@ -360,7 +395,9 @@ def live(s, name, stored, unit):
     if now == stored:
         return show(stored, unit)
     held = next((x for q, x in s["held"].items() if q.lower() == name.lower()), None)
-    return f"{show(now, unit)} now ({'held by ' + held['who'] if held else 'on a ramp'}; {show(stored, unit)} in the song)"
+    ramp = any(q.lower() == name.lower() for q in s["ramps"])
+    m = next((x for q, x in s["macros"].items() if q.lower() == name.lower()), None)
+    return f"{show(round(now, 1), unit)} now ({'held by ' + held['who'] if held else 'on a ramp' if ramp else 'moved by ' + ', '.join(a for a, _ in m['moved']['value'])}; {show(stored, unit)} in the song)"
 
 
 def node_text(n, path, s=None):
@@ -387,12 +424,13 @@ def project(s, a, me):
     if a["do"] in ("open", "new") and not a.get("anyway"):
         raise No("Robin is here, playing this song. Opening another closes it for them. Ask them first, then say \"anyway\": true.")
     if a["do"] == "export":
-        full = [(c["at"], c["at"] + c["for"]) for t in s["tracks"].values() for c in t["clips"] if c["at"] is not None]
+        span = bars(a["bars"]) if "bars" in a else (0, 10 ** 9)
+        full = [(max(c["at"], span[0]), min(c["at"] + c["for"], span[1])) for t in s["tracks"].values() for c in t["clips"] if c["at"] is not None and c["at"] < span[1] and span[0] < c["at"] + c["for"]]
         end = max((b for _, b in full), default=0)
         if not end:
             raise No("There's nothing on the timeline to export. What's playing comes from the grid: put it in the song first with edit {\"keep\": \"last 8 bars\"}.")
-        quiet = [b for b in range(int(end // 4)) if not any(x < b * 4 + 4 and b * 4 < y for x, y in full)]
-        return f"Exported ~/Music/dawai/{a.get('name', 'Night Bus')}.wav: bars 1-{int(end // 4)}, {number(float(end) * 60 / s['bpm'])} s, 24-bit, 48 kHz." + (f" Bars {quiet[0] + 1}-{quiet[-1] + 1} are silent: there are no clips there." if quiet else "") + " Launched clips and players aren't in it, only what's on the timeline."
+        quiet = [b for b in range(int(span[0] // 4), int(end // 4)) if not any(x < b * 4 + 4 and b * 4 < y for x, y in full)]
+        return f"Exported ~/Music/dawai/{a.get('name', 'Night Bus')}.wav: bars {int(span[0] // 4) + 1}-{int(end // 4)}, {number(float(end - span[0]) * 60 / s['bpm'])} s, 24-bit, 48 kHz." + (f" Bars {quiet[0] + 1}-{quiet[-1] + 1} are silent: there are no clips there." if quiet else "") + " Launched clips and players aren't in it, only what's on the timeline."
     return "Night Bus (open), Old Idea" if a["do"] == "list" else f"Done: {a['do']} {a.get('name', '')}"
 
 
@@ -448,6 +486,11 @@ def answer(s, tool, a):
     s["who"] = me
     if tool == "find":
         return find(s, a)
+    if "wait" in a:
+        news = [l for l in s["log"] if l["n"] > s["seen"].get(me, 0) and l["who"] != me]
+        hello += f"Waited {number(a['wait'])} s. {'Something changed.' if news else 'Nobody changed anything.'}\n"
+        if news and "at" in a:
+            hello += "\n".join(f"  #{l['n']} {l['who']}: {l['text']}" for l in news) + "\n"
     return hello + {"look": look, "edit": edit, "cue": cue, "hear": hear, "undo": undo, "project": project}[tool](s, a, me)
 
 

@@ -28,9 +28,11 @@ SOUNDS = {"mono bass": ("instrument. A deep saw bass, one note at a time", [("no
     "small drum kit": ("instrument with rows kick, snare, closed hat, open hat, clap", [("notes", {"until": "the end", "rows": [{"name": "kick", "note": 36, "choke": 0}, {"name": "snare", "note": 38, "choke": 0}, {"name": "closed hat", "note": 42, "choke": 1}, {"name": "open hat", "note": 46, "choke": 1}, {"name": "clap", "note": 39, "choke": 0}]}, [("sampler", {})])]), "dub echo": ("effect. An echo that gets duller", [("echo", {"repeats": 65.0})])}
 TOOLS = {"swing": "amount 50 to 75 %. Delays every second sixteenth", "humanise": "amount 0 to 100 %. Small changes in timing and velocity", "transpose": "amount in semitones", "octave up": "", "octave down": "", "reverse": "", "snap": "amount, a grid in beats such as 0.25"}
 HELP = {"drum kit": "To make a drum kit from samples: add each sample, add an empty track, then add one Notes box with a sampler inside.\n{\"add\": \"node\", \"is\": \"notes\", \"name\": \"kit\", \"to\": \"drums\", \"set\": {\"until\": \"the end\", \"rows\": [{\"name\": \"kick\", \"note\": \"C2\"}]}, \"inside\": [{\"is\": \"sampler\", \"set\": {\"samples\": [{\"sample\": \"thud\", \"lowest\": \"C2\", \"highest\": \"C2\", \"follow\": \"off\"}]}}]}\nRows give the names used in notes and grids. Rows with the same choke number cut each other off.",
-    "player": "A player is a small piece of JavaScript that dawai runs before each loop. What it returns plays instead of the clip's own notes, and the clip isn't changed.\n{\"add\": \"player\", \"name\": \"hat variations\", \"to\": \"hats/Sixteens\", \"code\": \"function loop({n, random, notes}) { return notes.filter(x => random() > 0.2) }\"}\nIt's given: n, which loop, from 1. random(), from 0 to 1, the same each time for the same loop. notes, the clip's: each is {at, pitch, length, velocity}, where at counts beats from 0 at the clip's start, pitch is a number (60 is C4) and velocity is 1 to 127. beats, how long the loop is. key, such as \"F minor\". tracks, every track's notes for this loop by name, so parts can fit together. pitch(\"Ab1\") gives a number.\nReturn notes, or {\"set\": {\"filter.cutoff\": \"400 Hz\"}}. With \"to\": \"song\" it's run every 4 bars and returns {\"bass\": notes, \"hats\": notes}.\nStart and stop it with `cue`. look {\"at\": [\"hat variations\"]} shows what it played last. `keep` turns what it played into clips. Undoing the edit that added it stops and removes it.",
+    "player": "A player is a small piece of JavaScript that dawai runs before each loop. What it returns plays instead of the clip's own notes, and the clip isn't changed.\n{\"add\": \"player\", \"name\": \"hat variations\", \"to\": \"hats/Sixteens\", \"code\": \"function loop({n, random, notes}) { return notes.filter(x => random() > 0.2) }\"}\nIt's given: n, which loop, from 1. random(), from 0 to 1, the same each time for the same loop. notes, the clip's: each is {at, pitch, length, velocity}, where at counts beats from 0 at the clip's start, pitch is a number (60 is C4) and velocity is 1 to 127. beats, how long the loop is. key, such as \"F minor\". tracks, the notes in every track's clip for the whole of this loop by name, before any player changes them, so parts can fit together. Two players never get the same random numbers. pitch(\"Ab1\") gives a number.\nReturn notes, or {\"set\": {\"filter.cutoff\": \"400 Hz\"}}. With \"to\": \"song\" it's run every 4 bars and returns {\"bass\": notes, \"hats\": notes}.\nStart and stop it with `cue`. look {\"at\": [\"hat variations\"]} shows what it played last. `keep` turns what it played into clips. Undoing the edit that added it stops and removes it.",
     "export": "project {\"do\": \"export\", \"name\": \"Night Bus\", \"what\": \"mix\"}, or \"stems\" for a file for each track. \"bars\" for part of it. It exports the timeline, so `keep` launched clips and what players play first.",
     "grid and timeline": "The timeline is the song. The grid's rows hold loops to launch: cue {\"launch\": \"bass/Answer\"} or {\"launch\": \"Row 1\"}. A new clip in a row doesn't play until it's launched. A launched clip covers its track's timeline until cue {\"back\": \"bass\"}, or {\"back\": true} for all. To put a grid clip on the timeline: edit {\"copy\": \"bass/Answer\", \"at\": \"33|1\", \"for\": \"8 bars\"}. To put down everything that's playing, launched or not: `keep`.",
+    "connect": "edit {\"connect\": \"energy\", \"to\": \"bass/filter.cutoff\", \"by\": \"+12 st\"}. A macro at 0 % adds nothing, and at 100 % adds all of \"by\" to the stored value. An LFO goes both ways, an envelope up and back with each note. Several can move one setting, and a macro can move another macro. To play a kick into a compressor: {\"connect\": \"kick\", \"to\": \"bass/compressor.trigger\"}.",
+    "mute and level": "Every track has level, pan and mute: edit {\"set\": {\"bass.mute\": \"on\", \"bass.level\": \"-6 dB\"}}. That's in the song. To silence a track only for now: cue {\"stop\": \"bass\"}.",
     "undo": "undo {} takes back your last edit, undo {\"change\": 415} one by number, undo {\"group\": \"fills\"} all with that group. Cues aren't edits: stop them, or give things back with cue {\"back\": true}.",
     "ramp": "cue {\"ramp\": \"energy\", \"to\": \"90 %\", \"over\": \"16 bars\"}. If a person takes the knob, the ramp ends there and the knob stays with them. {\"back\": \"energy\"} gives it back to the song.",
     "instrument": "An instrument is a Notes box with nodes inside, in order: {\"add\": \"node\", \"is\": \"notes\", \"name\": \"voice\", \"to\": \"lead\", \"set\": {\"release\": \"200 ms\"}, \"inside\": [{\"is\": \"saw\"}, {\"is\": \"filter\", \"set\": {\"cutoff\": \"900 Hz\"}}, {\"is\": \"envelope\"}]}. Then connect: {\"connect\": \"lead/envelope\", \"to\": \"lead/filter.cutoff\", \"by\": \"+24 st\"}. Hear one note with hear {\"what\": [\"lead\"], \"note\": \"A3 2\"}.",
@@ -129,8 +131,10 @@ def setting(s, path):
         n = find_node(s, path[:-3])[1]
         n["set"].setdefault("on", "on")
         return n, "on", P("Choice", ["off", "on"], 0, "on"), path
+    if path.lower() in (m.lower() for m in s["macros"]):
+        path += ".value"
     if "." not in path:
-        raise No(f"'{path}' isn't a setting. Write bass/filter.cutoff, bass.level, or energy.value for a macro." if path.lower() not in (m.lower() for m in s["macros"]) else f"Write {path}.value for a macro's knob.")
+        raise No(f"'{path}' isn't a setting. Write bass/filter.cutoff or bass.level. A macro's name alone is its knob.")
     a, b = path.rsplit(".", 1)
     if "/" not in a and any(a.lower() in (k.lower(), t["id"]) for k, t in s["tracks"].items()):
         k, t = track(s, a)
@@ -189,7 +193,8 @@ def put(s, values, said, touch):
         else:
             old = n["set"][k]
             n["set"][k] = value(v, *d[:3], None, path) if not isinstance(d[1], list) else value(v, "Choice", 0, 0, d[1], path)
-            said.append(f"{path} {show(old, d[0])} → {show(n['set'][k], d[0])}" + (f" (also moved by {', '.join(a + ' ' + b for a, b in n['moved'][k])})" if n["moved"].get(k) else ""))
+            hold = next((x for q, x in s["held"].items() if q.lower().removesuffix(".value") == path.lower().removesuffix(".value")), None)
+            said.append(f"{path.removesuffix('.value')} {show(old, d[0])} → {show(n['set'][k], d[0])}" + (f", but {hold['who']} is holding it at {show(hold['at'], hold['unit'])}, so this won't be heard until it's given back" if hold else "") + (f" (also moved by {', '.join(a + ' ' + b for a, b in n['moved'][k])})" if n["moved"].get(k) else ""))
         touch(n["id"] + "." + k)
 
 
@@ -293,7 +298,8 @@ def step_add(s, st, said, touch):
         if after is not None and into is None:
             into = next((n for n in t["nodes"] if after in n["inside"]), None)
         n = add_node(s, t, st, said, touch, into, after)
-        said[-1] += f". Order now: {' → '.join(x['name'] for x in (into['inside'] if into else t['nodes']))}"
+        control = n["is"] in ("lfo", "envelope", "macro")
+        said[-1] += ". It moves nothing until you connect it" if control else f". Sound goes {' → '.join(x['name'] for x in (into['inside'] if into else t['nodes']) if x['is'] not in ('lfo', 'envelope', 'macro'))}"
         return n
     elif what == "sample":
         name = need(st, "name", '{"add": "sample", "name": "thud", "file": "/path/thud.wav"}')
@@ -336,7 +342,8 @@ def run_player(s, code, src, beats, loops):
     if "loop" not in code:
         raise No("A player's code needs a function called loop. " + HELP["player"].split("\n")[1])
     plain = lambda ns: [{"at": float(b), "pitch": p, "length": float(l), "velocity": v} for (b, p), (l, v) in sorted(ns.items())]
-    around = {k: plain(live_clip(s, k)["notes"]) for k in s["tracks"] if live_clip(s, k)}
+    over = lambda c: {(b + i * c["loop"], q): v for (b, q), v in c["notes"].items() for i in range(int(-(-beats // c["loop"]))) if b + i * c["loop"] < beats}
+    around = {k: plain(over(live_clip(s, k))) for k in s["tracks"] if live_clip(s, k)}
     js = """const L={C:0,D:2,E:4,F:5,G:7,A:9,B:11};globalThis.pitch=t=>{const m=/^([A-G])([#b]?)(-?\\d)$/.exec(t);return L[m[1]]+(m[2]=='#')-(m[2]=='b')+12*(+m[3]+1)};
 %s
 const g=%s;for(const n of g.loops){let k=n*7919+13;const random=()=>(k=(k*48271)%%2147483647)/2147483647;console.log('OUT'+JSON.stringify(loop({...structuredClone(g.given),n,random})))}""" % (code, json.dumps({"loops": loops, "given": {"notes": plain(src), "key": s["key"], "beats": float(beats), "bars": float(beats / 4), "tracks": around}}))

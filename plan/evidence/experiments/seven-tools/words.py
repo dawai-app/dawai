@@ -116,6 +116,9 @@ def notes(text, rows, start=0):
                         out[(start + bar * 4 + Fraction(4 * i, len(cell)), p)] = (Fraction(4, len(cell)), {"x": 96, "X": 120, "o": 60}[c])
             continue
         part = line.split()
+        named = next((q for q in sorted(rows, key=len, reverse=True) if " " in q and line.lower().split(None, 1)[-1].startswith(q + " ")), None)
+        if named:
+            part = [part[0], named, *line.split(None, 1)[1][len(named):].split()]
         if len(part) not in (3, 4):
             raise No(f"{where}: a note is start, pitch, length and velocity, such as '2|3.5 Ab1 .5 v96'.")
         try:
