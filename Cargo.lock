@@ -46,6 +46,11 @@ dependencies = [
 [[package]]
 name = "engine"
 version = "0.0.0"
+dependencies = [
+ "kit",
+ "nodes",
+ "time",
+]
 
 [[package]]
 name = "itoa"
