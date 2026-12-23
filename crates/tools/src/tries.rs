@@ -1,7 +1,7 @@
 //! Agents that try anything: edits of several steps, right, wrong and half wrong, and undos, on one song. Whatever they
 //! send, the song goes on, and a refusal changes nothing.
 use crate::names::Names;
-use crate::test_song::{Small, by, small, who};
+use crate::test_song::{Small, by, from_outside, small, who};
 use crate::{Call, Dawai, Playback, Refusal, Seen, Someone, edit, look, undo, words};
 use serde_json::{Map, Value, json};
 use song::random::Dice;
@@ -417,9 +417,12 @@ fn try_all(seed: u64, calls: usize) -> (usize, usize) {
     (went, refused)
 }
 
-fn try_songs(songs: u64, calls: usize) {
+/// checks/deep/agents-random-songs asks for more. What fails says its seed, for trying that song alone.
+fn try_songs(usual: u64, calls: usize) {
     let (mut went, mut refused) = (0, 0);
-    for seed in 0..songs {
+    let first = from_outside("AGENTS_SEED", 0);
+    let songs = from_outside("AGENTS_SONGS", usual);
+    for seed in first..first + songs {
         let (some, others) = try_all(seed, calls);
         went += some;
         refused += others;
@@ -427,7 +430,7 @@ fn try_songs(songs: u64, calls: usize) {
     // Or it would only try one of the two.
     let all = went + refused;
     assert!(
-        went * 10 > all && refused * 5 > all,
+        songs == 1 || went * 10 > all && refused * 5 > all,
         "{went} went in, and {refused} were refused"
     );
 }
@@ -440,5 +443,5 @@ fn whatever_agents_send_the_song_goes_on() {
 #[test]
 #[ignore = "checks/full/tests-in-full runs it"]
 fn whatever_agents_send_the_song_goes_on_in_full() {
-    try_songs(150, 120);
+    try_songs(40, 120);
 }

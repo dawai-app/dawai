@@ -137,6 +137,12 @@ fn nodes() -> Arc<Nodes> {
     }))
 }
 
+/// How many random songs to try, or the first of their dice: the deep level asks for others than the test has itself.
+pub fn from_outside(name: &str, usual: u64) -> u64 {
+    let given = std::env::var(name).ok();
+    given.map_or(usual, |n| n.parse().expect("a number"))
+}
+
 /// A song being put together, and then changed by several.
 pub struct Made {
     pub stage: Stage,
