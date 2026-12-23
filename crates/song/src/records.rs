@@ -412,7 +412,7 @@ impl Records {
         self.places.own(track, part).next()
     }
 
-    fn cables_from(&self, id: Id) -> impl Iterator<Item = (Id, &Record)> {
+    pub(crate) fn cables_from(&self, id: Id) -> impl Iterator<Item = (Id, &Record)> {
         let cables = self.naming_of(id, Kind::Cable).map(|c| (c, &self.all[&c]));
         cables.filter(move |(_, cable)| cable_from(cable) == Some(id))
     }
@@ -496,13 +496,6 @@ impl Records {
         self.edit_if(steps, rules::check)
     }
 
-    /// These, once such steps are done. The rules aren't looked at, so it's only for working out what comes next in an
-    /// edit that isn't whole yet: its later steps can be about what the first ones make.
-    pub fn with(mut self, steps: Vec<Step>) -> Result<Records, Refusal> {
-        self.edit_if(steps, |_, _| Ok(()))?;
-        Ok(self)
-    }
-
     pub(crate) fn edit_if(&mut self, steps: Vec<Step>, fits: Fits) -> Result<Vec<Fact>, Refusal> {
         let work = |draft: &mut Draft| {
             let mut made = HashSet::new();
@@ -583,7 +576,21 @@ impl Records {
         }
     }
 
-    fn put_back(&mut self, facts: Vec<Fact>) {
+    /// Does this without looking whether the song is valid after it: for a draft, which is put back.
+    pub(crate) fn in_a_draft(
+        &mut self,
+        work: impl FnOnce(&mut Draft) -> Result<(), Refusal>,
+    ) -> Result<Vec<Fact>, Refusal> {
+        self.change_if(work, |_, _| Ok(()))
+    }
+
+    /// The track something is on, in a box or not.
+    pub fn track_of(&self, id: Id) -> Option<Id> {
+        let mut up = std::iter::successors(Some(id), |id| self.get(*id)?.owner());
+        up.find(|id| id.kind() == Kind::Track)
+    }
+
+    pub(crate) fn put_back(&mut self, facts: Vec<Fact>) {
         for fact in facts.into_iter().rev() {
             self.put(&fact.reversed());
         }

@@ -1,0 +1,433 @@
+//! Where a new node goes among those that are there, and how the ends are joined when one is taken out. "How nodes are
+//! joined" in plan/tools.md has the rules.
+use super::{SongDraft, refuse};
+use crate::{Id, Kind, NodeInfo, Part, Record, Records, Refusal, Step, Value, Why, lookup};
+
+/// Where a new node goes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Place {
+    /// On this track or in this box: an effect last, and a source beside the others. A control can also be in the song.
+    In(Id),
+    /// Right after this node, in what holds that.
+    After(Id),
+}
+
+#[derive(Clone, Debug)]
+pub struct AddNode {
+    pub place: Place,
+    /// What it is, as a node's record has it.
+    pub is: String,
+    pub name: String,
+    /// What the box is called that's put round a node that plays notes, if it isn't in one.
+    pub box_name: String,
+    /// Its settings, by their ids.
+    pub set: Vec<(String, Value)>,
+}
+
+/// What was made.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Added {
+    pub node: Id,
+    /// The box that was put round it.
+    pub around: Option<Id>,
+}
+
+/// What sound does with a node.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Role {
+    /// It makes sound.
+    Source,
+    /// It takes sound and gives it on.
+    Effect,
+    /// It gives no sound.
+    Control,
+}
+
+fn role(info: &NodeInfo) -> Role {
+    match (info.gives_sound, info.takes_sound()) {
+        (false, _) => Role::Control,
+        (true, true) => Role::Effect,
+        (true, false) => Role::Source,
+    }
+}
+
+/// The sound cables between the nodes of a track or a box.
+pub(super) struct Flow<'a> {
+    records: &'a Records,
+    holder: Id,
+}
+
+impl<'a> Flow<'a> {
+    pub fn new(records: &'a Records, holder: Id) -> Flow<'a> {
+        Flow { records, holder }
+    }
+
+    fn info(&self, id: Id) -> Option<&'a NodeInfo> {
+        lookup::node(self.records, id)
+    }
+
+    fn owner(&self, id: Id) -> Option<Id> {
+        self.records.get(id)?.owner()
+    }
+
+    pub fn nodes(&self) -> impl Iterator<Item = Id> {
+        let all = self.records.naming_of(self.holder, Kind::Node);
+        all.filter(|id| self.owner(*id) == Some(self.holder))
+    }
+
+    /// Where sound goes into something here: a node's sound input, or the way out of the box.
+    pub fn input(&self, to: Id) -> Option<&'static str> {
+        let info = self.info(to)?;
+        let takes = info.takes_sound() || to == self.holder;
+        takes.then(|| info.inputs.first().copied()).flatten()
+    }
+
+    fn is_sound_into(&self, cable: &Record, to: Id) -> bool {
+        let into = cable.get("into").and_then(Value::text);
+        let here = to == self.holder || self.owner(to) == Some(self.holder);
+        here && into.is_some() && into == self.input(to)
+    }
+
+    /// The cables that take its sound on, and where each goes.
+    pub fn next(&self, from: Id) -> impl Iterator<Item = (Id, Id)> {
+        let cables = self.records.cables_from(from);
+        cables.filter_map(|(id, cable)| {
+            let to = cable.get("to")?.id()?;
+            self.is_sound_into(cable, to).then_some((id, to))
+        })
+    }
+
+    /// The cables that bring sound into it, wherever they come from.
+    pub fn into(&self, to: Id) -> impl Iterator<Item = (Id, &'a Record)> {
+        let cables = self.records.naming_of(to, Kind::Cable);
+        let cables = cables.filter_map(|id| Some((id, self.records.get(id)?)));
+        cables.filter(move |(_, cable)| {
+            let goes = cable.get("to").and_then(Value::id) == Some(to);
+            goes && self.is_sound_into(cable, to)
+        })
+    }
+
+    /// Whether sound gets from here to there, not counting what goes through `without`.
+    pub fn reaches(&self, from: Id, to: Id, without: Option<Id>) -> bool {
+        let (mut all, mut next) = (vec![from], 0);
+        while let Some(&at) = all.get(next) {
+            next += 1;
+            for (_, to) in self.next(at).filter(|(_, to)| Some(*to) != without) {
+                if !all.contains(&to) {
+                    all.push(to);
+                }
+            }
+        }
+        all[1..].contains(&to)
+    }
+
+    pub fn is_box(&self) -> bool {
+        self.holder.kind() == Kind::Node
+    }
+
+    /// Where all sound here ends up: a track's own node, or the way out of the box.
+    pub fn end(&self, part: Part) -> Id {
+        let own = self.records.own_node(self.holder, part);
+        own.filter(|_| !self.is_box()).unwrap_or(self.holder)
+    }
+
+    pub fn comes_in(&self) -> bool {
+        let cables = self.records.naming_of(self.holder, Kind::Cable);
+        let mut cables = cables.filter_map(|id| self.records.get(id)?.get("to")?.id());
+        !self.is_box() && cables.any(|to| to == self.holder)
+    }
+
+    pub fn sources(&self) -> impl Iterator<Item = Id> {
+        self.nodes().filter(|id| {
+            self.info(*id)
+                .is_some_and(|info| role(info) == Role::Source)
+        })
+    }
+
+    /// Where a new source goes: into the first node that everything here goes through already.
+    fn for_a_source(&self) -> Id {
+        let end = self.end(Part::Mute);
+        let arrives = self.records.own_node(self.holder, Part::In);
+        let arrives = arrives.filter(|id| self.reaches(*id, end, None));
+        let mut heads: Vec<Id> = self.sources().collect();
+        heads.retain(|id| self.reaches(*id, end, None));
+        if !heads.is_empty() || self.comes_in() {
+            heads.extend(arrives);
+            return self.first_shared(&heads, false, end);
+        }
+        // Without a source, an effect counts as if there were one in front of it, if nothing else is.
+        let own = |id: Id| {
+            self.records
+                .get(id)
+                .is_some_and(|node| node.get("own").is_some())
+        };
+        let effects = self.nodes().filter(|id| {
+            let info = self.info(*id);
+            let is_effect = info.is_some_and(|n| role(n) == Role::Effect && !n.only_sends_on);
+            let from_in = |cable: &Record| cable.get("from").and_then(Value::id) == arrives;
+            is_effect
+                && !own(*id)
+                && self
+                    .into(*id)
+                    .all(|(_, cable)| arrives.is_some() && from_in(cable))
+        });
+        let effects = effects.filter(|id| self.reaches(*id, end, None));
+        let effects: Vec<Id> = effects.collect();
+        self.first_shared(&effects, true, end)
+    }
+
+    /// The first node that all sound from each of these goes through on its way to the end. `themselves`: whether they can
+    /// be that node.
+    fn first_shared(&self, heads: &[Id], themselves: bool, end: Id) -> Id {
+        let is_shared = |at: &Id| {
+            heads.iter().all(|head| match at == head {
+                true => themselves,
+                false => {
+                    self.reaches(*head, *at, None)
+                        && (*at == end || !self.reaches(*head, end, Some(*at)))
+                }
+            })
+        };
+        let shared: Vec<Id> = self.nodes().chain([end]).filter(is_shared).collect();
+        let is_first = |at: &&Id| {
+            shared
+                .iter()
+                .all(|other| other == *at || self.reaches(**at, *other, None))
+        };
+        shared.iter().find(is_first).copied().unwrap_or(end)
+    }
+}
+
+impl SongDraft<'_> {
+    /// Adds a node and joins it to what's there.
+    pub fn add_node(&mut self, add: AddNode) -> Result<Added, Refusal> {
+        self.whole(|draft| draft.add_node_in(add))
+    }
+
+    fn add_node_in(&mut self, add: AddNode) -> Result<Added, Refusal> {
+        let records = self.records();
+        let on = match add.place {
+            Place::In(id) | Place::After(id) => id,
+        };
+        if records.get(on).is_none() {
+            return refuse(
+                format!("there's no {on}"),
+                "Name one that's there",
+                Why::NotThere,
+                on,
+            );
+        }
+        let Some(info) = records.nodes().get(&add.is) else {
+            let names: Vec<_> = records.nodes().all().iter().map(|node| node.id).collect();
+            let fix = format!("It can be one of: {}", names.join(", "));
+            return refuse(
+                format!("there's no node called \"{}\"", add.is),
+                fix,
+                Why::NotAllowed,
+                on,
+            );
+        };
+        let (role, plays_notes, sends) = (role(info), info.plays_notes, info.only_sends_on);
+        let (holder, after) = match add.place {
+            Place::In(holder) => (holder, None),
+            Place::After(node) => {
+                let owner = records.get(node).and_then(Record::owner);
+                match owner.filter(|_| node.kind() == Kind::Node) {
+                    Some(owner) => (owner, Some(node)),
+                    None => {
+                        return refuse(
+                            format!("{node} isn't a node"),
+                            "Name a node",
+                            Why::NotAllowed,
+                            node,
+                        );
+                    }
+                }
+            }
+        };
+        let is_box = lookup::node(records, holder).is_some_and(|node| node.holds_nodes);
+        if !(is_box || holder.kind() == Kind::Track || role == Role::Control && holder == Id::SONG)
+        {
+            let fix = "Put it on a track, or in a box that holds nodes";
+            return refuse(
+                format!("no node can be in {holder}"),
+                fix,
+                Why::NotAllowed,
+                holder,
+            );
+        }
+        if let Some(after) = after {
+            if role == Role::Control {
+                let wrong = "it gives no sound, so it can't come after another";
+                return refuse(
+                    wrong,
+                    "Leave out what it comes after, and connect it to a setting",
+                    Why::NotAllowed,
+                    after,
+                );
+            }
+            if lookup::node(records, after).is_some_and(|node| !node.gives_sound) {
+                let wrong = "that gives no sound, so nothing can come after it";
+                return refuse(
+                    wrong,
+                    "Name a node that sound goes through",
+                    Why::NotAllowed,
+                    after,
+                );
+            }
+            if self.own(holder, Part::Out) == Some(after) {
+                let wrong = "that's where the sound leaves the track, so nothing comes after it";
+                return refuse(
+                    wrong,
+                    "Put it after the track's level",
+                    Why::NotAllowed,
+                    after,
+                );
+            }
+        }
+        if sends {
+            let wrong = "a node that sends sound on is silent until it goes to another track";
+            return refuse(
+                wrong,
+                "Send the track to another track instead",
+                Why::NotAllowed,
+                holder,
+            );
+        }
+        if plays_notes && !is_box && role == Role::Control {
+            let wrong = "it follows notes, so it has to be in the box with the notes it follows";
+            return refuse(wrong, "Put it in a Notes box", Why::NotAllowed, holder);
+        }
+        let node = self.new_id(Kind::Node);
+        if !(plays_notes && !is_box) {
+            self.make_node(node, holder, &add.is, &add.name)?;
+            self.set_all(node, add.set)?;
+            self.join(node, role, holder, after)?;
+            return Ok(Added { node, around: None });
+        }
+        let boxes = self.records().nodes().all();
+        let Some(around_is) = boxes
+            .iter()
+            .find(|node| node.holds_nodes)
+            .map(|node| node.id)
+        else {
+            return refuse(
+                "there's no box for it to be in",
+                "Add another node",
+                Why::NotThere,
+                holder,
+            );
+        };
+        let around = self.new_id(Kind::Node);
+        self.make_node(around, holder, around_is, &add.box_name)?;
+        self.join(around, Role::Source, holder, after)?;
+        self.make_node(node, around, &add.is, &add.name)?;
+        self.set_all(node, add.set)?;
+        self.join(node, role, around, None)?;
+        self.boxes.push((around, node));
+        Ok(Added {
+            node,
+            around: Some(around),
+        })
+    }
+
+    fn set_all(&mut self, node: Id, set: Vec<(String, Value)>) -> Result<(), Refusal> {
+        let mut set = set.into_iter();
+        set.try_for_each(|(setting, to)| self.step(Step::set(node, format!("set.{setting}"), to)))
+    }
+
+    fn join(&mut self, node: Id, role: Role, holder: Id, after: Option<Id>) -> Result<(), Refusal> {
+        let flow = Flow::new(self.records(), holder);
+        match (role, after) {
+            (Role::Control, _) => Ok(()),
+            (Role::Source, None) => {
+                let to = flow.for_a_source();
+                self.cable(node, to, holder)
+            }
+            (Role::Source, Some(after)) => {
+                // After the mute, what counts is the way out of the track.
+                let ends = [Part::Mute, Part::Out].map(|part| flow.end(part));
+                let end = ends.into_iter().find(|end| flow.reaches(after, *end, None));
+                let to = end.map_or(ends[0], |end| flow.first_shared(&[after], false, end));
+                self.cable(node, to, holder)
+            }
+            (Role::Effect, None) => {
+                let end = flow.end(Part::Mute);
+                let (input, end_input) = (flow.input(node), flow.input(end));
+                let all: Vec<Id> = flow.into(end).map(|(cable, _)| cable).collect();
+                debug_assert!(input.is_some() && end_input.is_some());
+                for cable in all {
+                    self.turn(cable, node, input)?;
+                }
+                self.cable(node, end, holder)
+            }
+            (Role::Effect, Some(after)) => {
+                let all: Vec<Id> = flow.next(after).map(|(cable, _)| cable).collect();
+                for cable in all {
+                    self.step(Step::set(cable, "from", node))?;
+                }
+                self.cable(after, node, holder)
+            }
+        }
+    }
+
+    /// The same cable, into another node.
+    fn turn(&mut self, cable: Id, to: Id, input: Option<&'static str>) -> Result<(), Refusal> {
+        self.step(Step::set(cable, "to", to))?;
+        match input {
+            Some(input) => self.step(Step::set(cable, "into", input)),
+            None => Ok(()),
+        }
+    }
+
+    fn cable(&mut self, from: Id, to: Id, holder: Id) -> Result<(), Refusal> {
+        let input = Flow::new(self.records(), holder).input(to);
+        let id = self.new_id(Kind::Cable);
+        let ends = [("from", Value::Id(from)), ("to", to.into())];
+        let into = input.map(|input| ("into", Value::from(input)));
+        self.step(Step::make(id, ends.into_iter().chain(into)))
+    }
+
+    /// Takes a node out and joins the ends: whatever sound came into it goes on to where it went. A cable that's there already
+    /// isn't made again.
+    pub fn take_out(&mut self, node: Id) -> Result<(), Refusal> {
+        self.whole(|draft| {
+            let records = draft.records();
+            let holder = records.get(node).and_then(Record::owner);
+            if let Some(holder) = holder.filter(|_| node.kind() == Kind::Node) {
+                let flow = Flow::new(records, holder);
+                let goes: Vec<Id> = flow.next(node).map(|(_, to)| to).collect();
+                let comes: Vec<Vec<(&str, Value)>> = flow
+                    .into(node)
+                    .map(|(_, cable)| {
+                        let start = ["from", "tap"].into_iter();
+                        start
+                            .filter_map(|end| Some((end, cable.get(end)?.clone())))
+                            .collect()
+                    })
+                    .collect();
+                for (comes, to) in comes
+                    .iter()
+                    .flat_map(|comes| goes.iter().map(move |to| (comes, *to)))
+                {
+                    let flow = Flow::new(draft.records(), holder);
+                    let input = flow.input(to);
+                    let is_there = flow.into(to).any(|(_, cable)| {
+                        ["from", "tap"].iter().all(|end| {
+                            let ours = comes.iter().find(|(name, _)| name == end);
+                            cable.get(end) == ours.map(|(_, value)| value)
+                        })
+                    });
+                    if is_there {
+                        continue;
+                    }
+                    let id = draft.new_id(Kind::Cable);
+                    let into = input.map(|input| ("into", Value::from(input)));
+                    let ends = comes.iter().cloned().chain([("to", to.into())]).chain(into);
+                    draft.step(Step::make(id, ends.collect::<Vec<_>>()))?;
+                }
+            }
+            draft.step(Step::Remove(node))
+        })
+    }
+}

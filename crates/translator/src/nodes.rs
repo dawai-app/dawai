@@ -40,6 +40,7 @@ fn info(def: &'static Def) -> NodeInfo {
         holds_nodes: def.holds_nodes,
         only_sends_on: def.only_sends,
         runs_once: def.runs == Runs::Once,
+        plays_notes: def.takes(Input::Notes),
         gives_sound: def.gives == Gives::Sound,
         inputs,
         settings: def.settings.iter().map(setting).collect(),
