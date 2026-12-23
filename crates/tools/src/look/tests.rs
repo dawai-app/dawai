@@ -254,7 +254,7 @@ fn automation_in_the_arrangement_and_in_a_clip() {
     let in_clip = curve(Some(answer), &[(2.0, 90.0)]);
     let setting = desk.look(&["bass/filter.cutoff"]);
     let says = "Energy moves it, +12 st at full. It goes from 20 Hz to 20000 Hz. It's automated in Bass/Answer. \
-                It's automated in the song:\n";
+                It's automated in the song, and these points are heard instead of the value above:\n";
     assert!(setting.contains(says), "{setting}");
     let node = desk.look(&["bass/filter"]);
     let says = "[Energy moves it, +12 st at full; automated in the song and Bass/Answer]";
@@ -553,6 +553,25 @@ fn anything_in_a_random_song_can_be_read() {
                     assert_eq!(Note::read(&line, &bars, &rows), Ok(note), "{line}");
                 }
             }
+        }
+    }
+}
+
+/// Whoever turns on hearing changes while the song plays also has to tell agents what they can then read.
+#[test]
+fn the_words_say_what_can_be_asked_about_when_a_change_lands() {
+    let tools = include_str!("../tools.json");
+    let tools: serde_json::Value = serde_json::from_str(tools).unwrap();
+    let tools = tools["tools"].as_array().unwrap();
+    let look = tools.iter().find(|tool| tool["name"] == "look").unwrap();
+    let at = &look["inputSchema"]["properties"]["at"]["description"];
+    let has = |words: &serde_json::Value, word| words.as_str().unwrap().contains(word);
+    assert_eq!(has(at, "\"waiting\""), WHILE_PLAYING);
+    assert_eq!(has(&look["description"], "waiting to land"), WHILE_PLAYING);
+    for tool in tools {
+        if tool["name"] == "edit" || tool["name"] == "undo" {
+            let when = tool["inputSchema"]["properties"].get("when");
+            assert_eq!(when.is_some(), WHILE_PLAYING, "{}", tool["name"]);
         }
     }
 }
