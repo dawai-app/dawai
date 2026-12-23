@@ -241,8 +241,8 @@ impl<'t> Playing<'t> {
             let mut every =
                 fast.then(|| Box::new(from_fn(|i| self.value(place, now, block.first + i as i64))));
             match &mut every {
-                Some(every) => slide.next_every(every),
-                None => slide.next(to),
+                Some(every) => slide.next_every(every, |_| Wide::ZERO),
+                None => slide.next(to, Wide::ZERO),
             }
             Moved {
                 from: slide.from(),

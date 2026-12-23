@@ -30,7 +30,7 @@ fn slide(id: &str, rate: f32) -> Slide<1> {
 fn after(slide: &mut Slide<1>, from: f32, to: f32, blocks: usize) -> Vec<f32> {
     slide.step(0, Wide([from]), Wide([to]));
     let mut next = || {
-        slide.next(Wide([to]));
+        slide.next(Wide([to]), Wide::ZERO);
         slide.to().0[0]
     };
     (0..blocks).map(|_| next()).collect()
@@ -77,7 +77,7 @@ fn a_new_note_begins_at_its_value_even_during_a_slide() {
     let mut slide = slide("x", 48_000.0);
     after(&mut slide, 1.0, 41.0, 2);
     slide.begin(Which::ALL, Wide([5.0]));
-    slide.next(Wide([5.0]));
+    slide.next(Wide([5.0]), Wide::ZERO);
     assert_eq!((slide.from().0, slide.to().0), ([5.0], [5.0]));
 }
 
@@ -86,7 +86,7 @@ fn it_stays_in_range_while_what_moves_it_changes() {
     let mut slide = slide("x", 48_000.0);
     // Down from the top, and then a cable brings it up again at once.
     after(&mut slide, 48.0, 0.0, 1);
-    slide.next(Wide([40.0]));
+    slide.next(Wide([40.0]), Wide::ZERO);
     assert_eq!(slide.to().0, [48.0]);
 }
 

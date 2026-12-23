@@ -94,6 +94,60 @@ fn a_fade_goes_on_in_sound_that_waits() {
 }
 
 #[test]
+fn a_cable_shut_before_it_plays_is_silent_from_the_first_sample() {
+    let (plan, cable) = tone_to_mix(false);
+    let heard = play(plan, &[(0, cable, true), (9_600, cable, false)], 20_000);
+    assert!(heard[..9_600].iter().all(|x| *x == [0.0; 2]));
+    let (plan, _) = tone_to_mix(false);
+    assert!(heard[9_600 + 5 * MS..] == play(plan, &[], 20_000)[9_600 + 5 * MS..]);
+}
+
+#[test]
+fn a_cable_shuts_over_5_ms_at_any_rate() {
+    for rate in [44_100, 96_000] {
+        let (plan, cable) = tone_to_mix(false);
+        let ready = Ready::new(plan, rate).unwrap();
+        let (mut player, mut remote) = Player::new(ready, Start::at(Ticks(0))).unwrap();
+        player.fill(&mut [[0.0; 2]; 3_200]);
+        remote.shut(cable, true).unwrap();
+        let mut sound = [[0.0; 2]; 3_200];
+        player.fill(&mut sound);
+        // The fade is in whole blocks, and never over 5 ms.
+        let ms = clicks(&sound).last().copied().unwrap() as f64 / rate as f64 * 1_000.0;
+        assert!((4.2..5.0).contains(&ms), "{rate}: {ms} ms");
+    }
+}
+
+#[test]
+fn each_cable_is_shut_by_its_own_id_whatever_order_they_are_in() {
+    let ids = [7, 2, 9, 4].map(CableId);
+    for shut in 0..4 {
+        let mut w = Write::default();
+        let from: Vec<_> = (0..4)
+            .map(|i| {
+                w.track();
+                // 1, 2, 4 and 8, so that every sum of them is different.
+                w.node("test_percent", &[("x", Set::Still((1 << i) as f32))])
+            })
+            .collect();
+        w.track();
+        let mix = w.node("in", &[]);
+        for from in from {
+            w.cable(from, mix, Goes::Sound);
+        }
+        let mut plan = w.plan(tempo(120.0), mix);
+        for (cable, id) in plan.cables.iter_mut().zip(ids) {
+            cable.id = id;
+        }
+        let heard = play(plan, &[(960, ids[shut], true)], 2_000);
+        assert_eq!(
+            (heard[959][0], heard[1_999][0]),
+            (15.0, 15.0 - (1 << shut) as f32)
+        );
+    }
+}
+
+#[test]
 fn turning_back_halfway_through_a_fade_does_not_click() {
     let (plan, cable) = tone_to_mix(false);
     let asks = [(9_600, cable, true), (9_600 + 128, cable, false)];

@@ -88,6 +88,7 @@ mod probes {
     probe!(semitones "test_semitones" Semitones(-48.0..48.0) = 0.0);
     probe!(db "test_db" Db(-60.0..24.0) = 0.0);
     probe!(level "test_level" Level(-60.0..6.0) = 0.0);
+    probe!(level_fast "test_level_fast" Level(-60.0..6.0) fast = 0.0);
     probe!(percent "test_percent" Percent(0.0..100.0) = 0.0);
     probe!(ms "test_ms" Ms(0.1..2000.0) = 120.0);
     probe!(beats "test_beats" Beats(0.0625..64.0) = 1.0);
@@ -309,7 +310,7 @@ mod breaks {
         ($module:ident $id:literal $ms:literal) => {
             pub mod $module {
                 use kit::*;
-                choices!(How: No, NotANumber = "Not a number", Huge, Stops);
+                choices!(How: No, NotANumber = "Not a number", Huge, Stops, Right = "Right side", TooLoud = "Too loud", Loud);
                 node! {
                     id: $id, name: "Breaks", about: "Goes wrong.", takes: [sound], gives: Sound, delays: $ms ms,
                     settings: { how: Choice(How) = How::No, "How it goes wrong."; }
@@ -330,6 +331,9 @@ mod breaks {
                                 How::NotANumber => Stereo::both(Wide::all(f32::NAN)),
                                 How::Huge => Stereo::both(Wide::all(1e30)),
                                 How::Stops => self.0[long], // there's no such place
+                                How::Right => Stereo { right: Wide::all(f32::NAN), ..self.0[self.1] },
+                                How::TooLoud => Stereo::both(Wide::all(1.1e6)),
+                                How::Loud => Stereo::both(Wide::all(0.9e6)),
                             };
                         }
                     }
@@ -344,12 +348,12 @@ mod breaks {
 /// A loud low tone of its own on the left, and the same as a control. From some moment on, neither is a number.
 mod breaks_own {
     macro_rules! breaks_own {
-        ($module:ident $id:literal $gives:ident) => {
+        ($module:ident $id:literal $gives:ident $(($fast:ident))?) => {
             mod $module {
                 use super::super::breaks::on_time::How;
                 use kit::*;
                 node! {
-                    id: $id, name: "Breaks", about: "Goes wrong.", takes: [], gives: $gives,
+                    id: $id, name: "Breaks", about: "Goes wrong.", takes: [], gives: $gives $(($fast))?,
                     settings: { how: Choice(How) = How::No, "Whether it has gone wrong."; }
                 }
                 pub struct State<const V: usize>(u32, f32);
@@ -366,6 +370,8 @@ mod breaks_own {
                             self.0 += 1;
                             if stringify!($gives) == "Sound" {
                                 io.sound[i] = Stereo::both(Wide::all(x));
+                            } else if stringify!($($fast)?) == "fast" {
+                                io.controls[i] = Wide::all(x);
                             } else {
                                 io.control = Wide::all(x);
                             }
@@ -377,11 +383,15 @@ mod breaks_own {
     }
     breaks_own!(sound "test_breaks_sound" Sound);
     breaks_own!(control "test_breaks_control" Control);
+    breaks_own!(fast "test_breaks_fast" Control(fast));
 }
 
 pub const NOT_A_NUMBER: f32 = 1.0;
 pub const HUGE: f32 = 2.0;
 pub const STOPS: f32 = 3.0;
+pub const RIGHT_SIDE: f32 = 4.0;
+pub const OVER_120_DB: f32 = 5.0;
+pub const UNDER_120_DB: f32 = 6.0;
 
 /// Goes wrong in this way at this tick.
 pub fn breaks_at(tick: i64, how: f32) -> Set {

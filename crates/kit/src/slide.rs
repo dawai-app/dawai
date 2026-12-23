@@ -11,8 +11,9 @@ const SLIDE_MS: f32 = 5.0;
 ///
 /// - **A step that nobody saw coming,** such as a knob or an edit, is a [`step`](Self::step). The difference is kept, and
 ///   taken down to nothing over 5 ms. So it begins where it should, and whatever follows it isn't late.
-/// - **A step that can be seen coming,** such as a point in a curve, is [`coming`](Self::coming) in the blocks before it.
-///   It's there by the block the step falls in, so a drum that starts right on it is whole.
+/// - **A step that can be seen coming,** such as a point in a curve, is `coming` in the blocks before it. Whoever
+///   sees it says how far it has gone. It's there by the block the step falls in, so a drum that starts right on it is
+///   whole.
 ///
 /// Switches, choices, `Count` and `Pitch` change at once.
 #[derive(Clone, Debug)]
@@ -25,9 +26,6 @@ pub struct Slide<const V: usize> {
     to: Wide<V>,
     /// How far that is from what it's set to, because of steps.
     left: Wide<V>,
-    /// How far it has gone towards a step that's coming.
-    was_coming: Wide<V>,
-    coming: Wide<V>,
     /// How far `left` goes in one sample.
     each: Wide<V>,
 }
@@ -46,8 +44,6 @@ impl<const V: usize> Slide<V> {
             from: start,
             to: start,
             left: Wide::ZERO,
-            was_coming: Wide::ZERO,
-            coming: Wide::ZERO,
             each: Wide::ZERO,
         }
     }
@@ -56,8 +52,6 @@ impl<const V: usize> Slide<V> {
     pub fn begin(&mut self, which: Which<V>, x: Wide<V>) {
         self.to = which.pick(self.setting.gets(x), self.to);
         self.left.clear(which);
-        self.was_coming.clear(which);
-        self.coming.clear(which);
         self.each.clear(which);
     }
 
@@ -77,37 +71,24 @@ impl<const V: usize> Slide<V> {
         self.left = moved.pick(left - each * sample, self.left);
     }
 
-    /// A step is on its way, between these two values. At the end of the next block it's this part of the way there, from
-    /// 0 to 1.
-    pub fn coming(&mut self, part: f32, from: Wide<V>, to: Wide<V>) {
-        if self.setting.slides() {
-            self.coming = (self.setting.gets(to) - self.setting.gets(from)) * part;
-        }
-    }
-
-    /// The step that was coming is in the next block, which has its value from the first sample.
-    pub fn arrived(&mut self) {
-        (self.was_coming, self.coming) = (Wide::ZERO, Wide::ZERO);
-    }
-
-    /// The next block. `to` is where it would be at the end of it if nothing slid.
-    pub fn next(&mut self, to: Wide<V>) {
+    /// The next block. `to` is where it would be at the end of it if nothing slid. `coming` is how far it has gone by then
+    /// towards a step that can be seen coming, as the node gets it.
+    pub fn next(&mut self, to: Wide<V>, coming: Wide<V>) {
         self.from = self.to;
         self.left = towards_0(self.left, self.each * BLOCK as f32);
-        self.to = self.add(self.setting.gets(to), self.left + self.coming);
+        self.to = self.add(self.setting.gets(to), self.left + coming);
     }
 
-    /// The same for a `fast` setting, given where it would be at every sample. It turns them into what the node gets.
-    pub fn next_every(&mut self, every: &mut [Wide<V>; BLOCK]) {
-        let was = self.left + self.was_coming;
-        self.next(every[BLOCK - 1]);
-        let each = (self.left + self.coming - was) * (1.0 / BLOCK as f32);
+    /// The same for a `fast` setting, given both at every sample. It turns `every` into what the node gets.
+    pub fn next_every(&mut self, every: &mut [Wide<V>; BLOCK], coming: impl Fn(usize) -> Wide<V>) {
+        let was = self.left;
+        self.next(every[BLOCK - 1], coming(BLOCK - 1));
+        let each = (self.left - was) * (1.0 / BLOCK as f32);
         for (i, x) in every.iter_mut().enumerate() {
             let left = was + each * (i + 1) as f32;
-            *x = self.add(self.setting.gets(*x), left);
+            *x = self.add(self.setting.gets(*x), left + coming(i));
         }
         every[BLOCK - 1] = self.to;
-        self.was_coming = self.coming;
     }
 
     pub fn from(&self) -> Wide<V> {

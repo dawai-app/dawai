@@ -45,6 +45,8 @@ fn sound_passes_round_a_node_that_fails_just_as_late_as_before() {
             (NOT_A_NUMBER, Why::NotSound),
             (HUGE, Why::NotSound),
             (STOPS, Why::Stopped),
+            (RIGHT_SIDE, Why::NotSound),
+            (OVER_120_DB, Why::NotSound),
         ] {
             let (sound, failed) = hear(is, how);
             let node = NodeId(2);
@@ -105,20 +107,44 @@ fn whoever_comes_after_a_failed_node_is_not_blamed_and_plays_on() {
 }
 
 #[test]
+fn what_is_just_under_120_db_is_left_alone() {
+    let (sound, failed) = hear("test_breaks", UNDER_120_DB);
+    assert_eq!(failed, []);
+    assert_eq!(sound[47_999], [0.9e6; 2]);
+}
+
+#[test]
+fn a_failed_node_fades_for_5_ms_at_any_rate() {
+    hush();
+    for rate in [44_100, 96_000] {
+        let mut w = Write::default();
+        // The tone has gone round 12.76 times by then, so it's almost at its lowest.
+        let how = breaks_at(490, NOT_A_NUMBER);
+        let breaks = w.node("test_breaks_sound", &[("how", how)]);
+        let plan = w.plan(tempo(120.0), breaks);
+        let sound = hear_at(rate, plan, Start::at(Ticks(0)), rate as usize / 2);
+        let last = clicks(&sound).last().copied().unwrap() as f64;
+        // It fails in the block that tick 490 falls in.
+        let fades = last / rate as f64 - 490.0 / 1_920.0;
+        assert!((0.0043..0.0051).contains(&fades), "{rate}: {fades}");
+    }
+}
+
+#[test]
 fn a_control_that_fails_moves_nothing_from_then_on() {
-    let mut w = Write::default();
-    let control = w.node(
-        "test_breaks_control",
-        &[("how", breaks_at(961, NOT_A_NUMBER))],
-    );
-    let probe = w.node("test_semitones", &[]);
-    w.cable(control, probe, Goes::Setting("x", 12.0));
-    let ready = Ready::new(w.plan(tempo(120.0), probe), RATE).unwrap();
-    let mut sound = vec![];
-    let start = Start::at(Ticks(0));
-    let failed = render(ready, start, 48_000, |p| sound.extend_from_slice(p)).unwrap();
-    assert_eq!(failed.len(), 1);
-    assert!(sound[..24_000].iter().any(|x| x[0] != 0.0));
-    // From the end of the block it fails in. It's nothing by then, not what it was or what isn't a number.
-    assert!(sound[24_031..].iter().all(|x| x[0] == 0.0));
+    for is in ["test_breaks_control", "test_breaks_fast"] {
+        let mut w = Write::default();
+        let control = w.node(is, &[("how", breaks_at(961, NOT_A_NUMBER))]);
+        let probe = w.node("test_semitones", &[]);
+        w.cable(control, probe, Goes::Setting("x", 12.0));
+        let ready = Ready::new(w.plan(tempo(120.0), probe), RATE).unwrap();
+        let mut sound = vec![];
+        let start = Start::at(Ticks(0));
+        let failed = render(ready, start, 48_000, |p| sound.extend_from_slice(p)).unwrap();
+        let (node, why) = (control, Why::NotSound);
+        assert_eq!(failed, [Failed { node, why }], "{is}");
+        assert!(sound[..24_000].iter().any(|x| x[0] != 0.0));
+        // From the end of the block it fails in. It's nothing by then, not what it was or what isn't a number.
+        assert!(sound[24_031..].iter().all(|x| x[0] == 0.0), "{is}");
+    }
 }

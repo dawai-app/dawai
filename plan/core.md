@@ -122,7 +122,7 @@ One numbered stream of edits, performing and landings, which the window, `look` 
   - Switches, choices, `Count` and `Pitch` don't slide. They change on their exact sample.
 - A switch changes at most once in a block. If it's asked to change twice, the second is what's heard.
 - A node that gives something that isn't a number, or is over 120 dB, or fails, is switched off, and sound passes round it, just as late as before. What it was giving fades out over 5 ms. `cue` turns it back on.
-- **Every sound cable that leaves a track for another can be shut and opened at once,** without a new plan, fading over 5 ms from when it's asked for. That's how soloing works. The engine isn't told why.
+- **Every sound cable that leaves a track for another can be shut and opened at once,** without a new plan, fading over 5 ms from when it's asked for. One that's shut before playing starts is silent from the first sample. That's how soloing works. The engine isn't told why.
 - It gives each track's peak and energy at its `out`, with the time in the sound they belong to, about 60 times a second. The window draws meters from them, and any can be dropped.
 - **At the end of the song** it plays on in silence until someone stops it, so launched clips and later edits carry on. An export ends with the last timeline clip, and what's still ringing.
 - A note that's sounding ends when an edit removes it, moves it, or shortens it to before now, with its box's ordinary release.

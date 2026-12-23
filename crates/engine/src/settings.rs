@@ -49,6 +49,24 @@ pub(crate) struct Moving {
     long: usize,
     all: usize,
     since: usize,
+    /// How far it has gone towards the next step, from 0 to 1.
+    gone: f32,
+}
+
+/// A step that's on its way, and how far towards it this block begins and ends, from 0 to 1.
+struct Coming {
+    from: f32,
+    to: f32,
+    was: f32,
+    part: f32,
+}
+
+impl Coming {
+    /// How far it is from one to the other as the node gets it, with everything that moves it added to both.
+    fn far<const V: usize>(&self, of: &Setting, by: Wide<V>) -> Wide<V> {
+        let [from, to] = [self.from, self.to].map(|x| of.gets(of.moved(x, by)));
+        to - from
+    }
 }
 
 impl Moving {
@@ -57,7 +75,7 @@ impl Moving {
         let fast = movers.iter().any(|m| m.fast);
         let mut slide = Slide::new(of, rate);
         slide.begin(Which::ALL, Wide([still]));
-        slide.next(Wide([still]));
+        slide.next(Wide([still]), Wide::ZERO);
         Moving {
             of,
             set,
@@ -70,6 +88,7 @@ impl Moving {
             long: Slide::<1>::long(rate),
             all: with_soft_ends(rate),
             since: 0,
+            gone: 0.0,
         }
     }
 
@@ -91,11 +110,12 @@ impl Moving {
             self.was.1 = by;
             self.slide.begin(Which::ALL, self.moved(self.was.0, by));
         }
-        if self.of.slides() {
-            self.look_ahead(places, by);
+        let coming = if self.of.slides() {
+            self.look_ahead(places)
         } else {
             self.change(place, time, rate);
-        }
+            None
+        };
         let was = self.was;
         let set = match (&self.set, place.stretches().last()) {
             (Set::Curve(curve), Some(s)) => value(self.of, curve, s.ticks.1, s.last),
@@ -103,7 +123,8 @@ impl Moving {
         };
         self.was = (set, by);
         let Some(every) = &mut self.every else {
-            self.slide.next(self.moved(set, by));
+            let coming = coming.map_or(Wide::ZERO, |c| c.far(self.of, Wide([by])) * c.part);
+            self.slide.next(self.moved(set, by), coming);
             return;
         };
         let mut moved = Wide::<BLOCK>(from_fn(|i| part_way(was.1, by, i)));
@@ -112,20 +133,25 @@ impl Moving {
         }
         let set = Wide::<BLOCK>(from_fn(|i| part_way(was.0, set, i)));
         **every = self.of.moved(set, moved).0.map(|x| Wide([x]));
-        self.slide.next_every(every);
+        // What moves it changes how far the step is, so that's worked out at every sample too.
+        let far = coming.map(|c| (c.far(self.of, moved), c.was, c.part));
+        self.slide.next_every(every, |i| match &far {
+            Some((far, was, part)) => Wide([far.0[i] * part_way(*was, *part, i)]),
+            None => Wide::ZERO,
+        });
     }
 
     fn moved(&self, set: f32, by: f32) -> Wide<1> {
         self.of.moved(set, Wide([by]))
     }
 
-    /// Goes towards the next step in the curve, so as to be there by the block it falls in.
-    fn look_ahead(&mut self, places: &[Place], by: f32) {
+    /// How far it goes in this block towards the next step in the curve, so as to be there by the block that falls in.
+    fn look_ahead(&mut self, places: &[Place]) -> Option<Coming> {
         let Set::Curve(curve) = &self.set else {
-            return;
+            return None;
         };
         if places[0].starts.is_some() {
-            self.since = 0;
+            (self.since, self.gone) = (0, 0.0);
             for (step, place) in self.steps.iter_mut().zip(places) {
                 *step = step_in(self.of, curve, place);
             }
@@ -133,19 +159,19 @@ impl Moving {
             // The rest were found in the blocks before.
             *last = step_in(self.of, curve, place);
         }
-        self.slide.coming(0.0, Wide::ZERO, Wide::ZERO);
         if let Some(Some((from, to))) = self.steps.first() {
-            self.slide.arrived();
             // A line can still be on its way to where the loop goes round.
             self.was.0 = if self.was.0 == *from {
                 *to
             } else {
                 self.was.0 + to - from
             };
-            self.since = 0;
+            (self.since, self.gone) = (0, 0.0);
         }
-        let coming = self.steps.iter().enumerate().skip(1);
-        if let Some((blocks, (from, to))) = coming.filter_map(|(i, s)| Some((i, (*s)?))).next() {
+        let was = self.gone;
+        let mut coming = None;
+        let steps = self.steps.iter().enumerate().skip(1);
+        if let Some((blocks, (from, to))) = steps.filter_map(|(i, s)| Some((i, (*s)?))).next() {
             // It takes 5 ms and its soft ends, or what there is since the step before.
             let room = self.since + blocks * BLOCK;
             let (long, all) = (self.long.min(room), self.all.min(room));
@@ -153,12 +179,18 @@ impl Moving {
                 0 => 0.0,
                 left => left as f32 - (all - long) as f32 / 2.0,
             };
-            let [from, to] = [from, to].map(|x| self.moved(x, by));
-            self.slide
-                .coming((1.0 - left / long as f32).max(0.0), from, to);
+            let part = (1.0 - left / long as f32).max(0.0);
+            coming = Some(Coming {
+                from,
+                to,
+                was,
+                part,
+            });
         }
+        self.gone = coming.as_ref().map_or(0.0, |coming| coming.part);
         self.since += BLOCK;
         self.steps.rotate_left(1);
+        coming
     }
 
     /// For a switch or a choice: where in the block it changes.

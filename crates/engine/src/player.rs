@@ -93,6 +93,9 @@ impl Player {
             gates[cable].1.shut(shut);
         }
         for (_, gate) in gates.iter_mut() {
+            if self.played == 0 {
+                gate.begin();
+            }
             gate.next();
         }
         for (late, places) in latenesses.iter().zip(&mut self.places) {

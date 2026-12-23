@@ -31,6 +31,11 @@ impl Gate {
         self.goal = if shut { 0.0 } else { 1.0 };
     }
 
+    /// As it's asked to be, with no fade: for before anything has played.
+    pub fn begin(&mut self) {
+        self.to = self.goal;
+    }
+
     /// Once before every block.
     pub fn next(&mut self) {
         self.from = self.to;

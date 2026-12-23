@@ -242,6 +242,64 @@ fn a_step_right_after_another_has_what_time_there_is() {
 }
 
 #[test]
+fn a_step_arrives_whatever_else_moves_the_setting() {
+    // What moves it, by how much, and between which values it steps.
+    for (mover, is, from, to, by) in [
+        ("test_tone", "test_hz_fast", 800.0, 1_200.0, 7.0),
+        ("test_tone", "test_hz_fast", 800.0, 3_200.0, 24.0),
+        ("test_tone", "test_level_fast", -30.0, -6.0, 12.0),
+        ("lfo", "test_hz", 800.0, 1_200.0, 24.0), // a slow one
+        ("lfo", "test_level", -30.0, -12.0, 12.0),
+        ("lfo", "test_hz_fast", 1_200.0, 800.0, 24.0),
+    ] {
+        // Where the tone is at its top, where it crosses 0, and between.
+        for at in [970, 975, 980, 985] {
+            let hear = |x: Set| {
+                let mut w = Write::default();
+                let mover = match mover {
+                    "lfo" => w.node(mover, &[("cycle", Set::Still(1.7))]),
+                    _ => w.node(mover, &[("pitch", Set::Still(50.0))]),
+                };
+                let probe = w.node(is, &[("x", x)]);
+                w.cable(mover, probe, Goes::Setting("x", by));
+                set(w, probe, 30_000)
+            };
+            let heard = hear(curve(&[(0, from), (at, to)], Then::Hold));
+            let (before, after) = (hear(Set::Still(from)), hear(Set::Still(to)));
+            let block = at as usize * 25 / 32 * 32;
+            assert!(heard[..block - 256] == before[..block - 256], "{is}");
+            for (heard, after) in heard[block..].iter().zip(&after[block..]) {
+                near(*heard, *after, after.abs() * 1e-5);
+            }
+            // It may move as fast as either does alone, and as far as the slide goes on top.
+            let near = block - 256..block;
+            let far = near
+                .map(|i| (after[i] - before[i]).abs())
+                .fold(0.0, f32::max);
+            let may = most(&before).max(most(&after)) + far / 240.0 * 1.02;
+            let most = most(&heard);
+            assert!(
+                most <= may,
+                "{is} by {mover} at {at} went {most}, over {may}"
+            );
+        }
+    }
+}
+
+#[test]
+fn two_steps_in_one_block_are_one_from_the_first_to_the_last() {
+    let mut w = Write::default();
+    // Samples 24,000 and 24,025.
+    let points = [(0, 0.0), (960, 40.0), (961, 10.0)];
+    let probe = w.node("test_semitones", &[("x", curve(&points, Then::Hold))]);
+    let heard = set(w, probe, 48_000);
+    assert!(heard[..BEGINS].iter().all(|x| *x == 0.0));
+    assert!(heard[BLOCK_OF_STEP..].iter().all(|x| *x == 10.0));
+    let most = most(&heard);
+    assert!(most < 10.0 / 240.0 * 1.02, "it went {most} at once");
+}
+
+#[test]
 fn a_loop_going_round_slides_and_starting_does_not() {
     let points = [(0, -20.0), (960, 20.0)];
     for at in [0, 960] {
