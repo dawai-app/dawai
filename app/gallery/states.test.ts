@@ -1,12 +1,10 @@
 // Song, Clips and Sound in every state: readable, reached by keyboard, and nothing covers anything else.
 import assert from "node:assert/strict";
-import { after, before, test } from "node:test";
+import { test } from "node:test";
 import { problems } from "../look/check-screen.ts";
-import { openGallery, settled } from "./open.ts";
+import { settled, theGallery } from "./open.ts";
 
-let gallery: Awaited<ReturnType<typeof openGallery>>;
-before(async () => { gallery = await openGallery(); });
-after(() => gallery.close());
+const gallery = theGallery();
 const open = (ask: string) => gallery.open(ask);
 
 // Each page has a context of its own, so the browser gives each its own process and they run side by side.
@@ -16,7 +14,7 @@ test("every view, in every state", { concurrency: 5 }, async (t) => {
     const { page, faults } = await open(ask);
     assert.deepEqual(await problems(page), []);
     assert.deepEqual(faults, []);
-    await page.context().close();
+    await gallery.done(page);
   })));
 });
 
@@ -38,13 +36,15 @@ test("the top bar: names give way, and nothing runs over, from the smallest wind
       assert.equal(over, false, says);
       assert.equal(counted, { full: 6, empty: 1 }[state] ?? 3, says);
     }
-    await page.context().close();
+    await gallery.done(page);
   }));
 });
 
 test("names: at every width they settle at once, and nothing sticks out", async () => {
   const { page } = await open("");
   const wrong = await page.locator(".people").first().evaluate(async (row) => {
+    // The rest of the page would be drawn again for every width.
+    for (let x = row.parentElement!; x !== document.body; x = x.parentElement!) for (const e of x.parentElement!.children) if (e !== x) (e as HTMLElement).style.display = "none";
     const box = row.parentElement!, frame = () => new Promise(requestAnimationFrame), found: string[] = [];
     const now = () => [...row.children].filter((e) => !e.classList.contains("no-room")).map((e) => e.querySelector("button")!.innerText).join();
     for (let w = 68; w < 250; w++) {
@@ -57,7 +57,6 @@ test("names: at every width they settle at once, and nothing sticks out", async 
     }
     return found;
   });
-  await page.context().close();
   assert.deepEqual(wrong, []);
 });
 
@@ -79,7 +78,7 @@ test("waiting changes: a long one ends in “…”, and none goes under another
     });
     assert.deepEqual(over, [], `${state} at ${width}`);
     assert.ok(dots > 0, `${state} at ${width}: one that's cut`);
-    await page.context().close();
+    await gallery.done(page);
   }
 });
 
@@ -106,6 +105,6 @@ test("no cable in Sound goes behind anything, in every state", { concurrency: 3 
     });
     assert.ok(cables >= 3, `${cables} cables to measure`);
     assert.deepEqual(hidden, []);
-    await page.context().close();
+    await gallery.done(page);
   })));
 });
