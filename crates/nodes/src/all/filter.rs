@@ -4,7 +4,7 @@ choices!(Kind: Low, Band, High);
 
 node! {
     id: "filter", name: "Filter",
-    about: "Takes away the highs or the lows, and can ring at the edge.",
+    about: "Takes away the highs, so a sound gets darker, warmer or muffled, or the lows, so it gets thinner. It can ring at the edge.",
     takes: [sound],
     gives: Sound,
     settings: {
