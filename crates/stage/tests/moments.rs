@@ -663,3 +663,93 @@ fn an_edit_waits_for_the_copy_it_was_made_on() {
     assert_eq!(t.stage.play_to(5 * SAMPLES), []);
     assert_eq!(t.waiting(&louder).needs, [gone.number, back.number]);
 }
+
+#[test]
+fn a_late_edit_that_also_needs_a_persons_still_waits_for_its_next_line() {
+    let mut t = tried();
+    let tape = t.stage.make_steps(|song| song.new_id(Kind::Node));
+    let fields = [
+        ("in", t.track.into()),
+        ("is", "tape".into()),
+        ("name", "Tape".into()),
+        ("on", true.into()),
+    ];
+    let made = t.stage.edit(vec![Step::make(tape, fields)], person());
+    made.unwrap();
+    t.stage.play_to(100);
+    // The person brings in a recording that isn't loaded, and an agent plays it.
+    let (kick, make) = sample(&mut t, "kick.wav");
+    let brings = t.stage.edit(vec![make], person()).unwrap().unwrap();
+    let plays = vec![Step::set(tape, "set.reel", kick)];
+    let plays = t.stage.edit(plays, agent(When::Bar)).unwrap().unwrap();
+    t.stage.play_to(SAMPLES + 1_000);
+    let line = t.waiting(&plays);
+    assert_eq!((line.held, line.needs), (true, vec![brings.number]));
+    let landed = t.stage.loaded("kick.wav").unwrap();
+    assert_eq!(landed.edits, [brings.number]);
+    assert_eq!(t.lands(&plays), Some((2 * BAR, 2 * SAMPLES)));
+    assert_eq!(t.stage.play_to(3 * SAMPLES)[0].edits, [plays.number]);
+}
+
+#[test]
+fn many_held_edits_never_keep_a_person_from_what_can_land() {
+    let mut t = tried();
+    let mut steps = vec![];
+    let tape = |t: &mut Tried, reel: Option<Id>| {
+        let id = t.stage.make_steps(|song| song.new_id(Kind::Node));
+        let fields = [
+            ("in", t.track.into()),
+            ("is", "tape".into()),
+            ("name", "Tape".into()),
+            ("on", true.into()),
+        ];
+        let reel = reel.map(|reel| ("set.reel", reel.into()));
+        (id, Step::make(id, fields.into_iter().chain(reel)))
+    };
+    let mut tapes = vec![];
+    for _ in 0..150 {
+        let (id, make) = tape(&mut t, None);
+        tapes.push(id);
+        steps.push(make);
+    }
+    // Two clips that sound now, one after the other, and one that comes later.
+    let clips = [(0, 1), (1, 1), (6, 2)].map(|(bar, long)| {
+        let id = t.stage.make_steps(|song| song.new_id(Kind::Clip));
+        let fields = [
+            ("in", t.track.into()),
+            ("name", "Clip".into()),
+            ("loop", time(BAR)),
+            ("from", time(0)),
+            ("at", time(bar * BAR)),
+            ("for", time(long * BAR)),
+        ];
+        steps.push(Step::make(id, fields));
+        id
+    });
+    t.stage.edit(steps, person()).unwrap();
+    t.stage.play_to(100);
+
+    // A new sampler plays a recording that isn't loaded, and so do 150 others.
+    let asks = |t: &mut Tried, steps| {
+        let ask = agent(When::FourBars);
+        t.stage.edit(steps, ask).unwrap().unwrap().number
+    };
+    let (hat, make) = sample(&mut t, "hat.wav");
+    asks(&mut t, vec![make]);
+    let (new, make) = tape(&mut t, Some(hat));
+    asks(&mut t, vec![make]);
+    for tape in tapes {
+        asks(&mut t, vec![Step::set(tape, "set.reel", hat)]);
+    }
+    // Two edits move the first clips away. Another renames one of those and the new sampler.
+    let moves = |id, bar| vec![Step::set(id, "at", time(bar * BAR))];
+    let first = asks(&mut t, moves(clips[0], 20));
+    let second = asks(&mut t, moves(clips[1], 24));
+    let names = [clips[0], new].map(|id| Step::set(id, "name", "Verse"));
+    asks(&mut t, names.to_vec());
+    // The person needs only the two.
+    let mine = t.stage.edit(moves(clips[2], 0), person());
+    let mine = mine.unwrap().unwrap();
+    let together = [first, second, mine.number];
+    assert_eq!(mine.landed.unwrap().edits, together);
+}

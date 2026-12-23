@@ -440,6 +440,11 @@ impl Landing {
         unloaded_too: bool,
     ) -> Option<BTreeSet<u64>> {
         let mut found = self.close_by(number, pool, unloaded_too);
+        // What it would need if every recording were loaded may need none of those that aren't.
+        if found.is_none() && !unloaded_too {
+            let set = self.needed(number, pool, true)?;
+            found = self.would(&set, false).is_ok().then_some(set);
+        }
         if found.is_none() {
             let all = pool.iter().chain([&number]).copied().collect();
             let tried = &mut Search::default();

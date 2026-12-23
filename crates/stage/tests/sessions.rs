@@ -791,9 +791,11 @@ impl Session {
                 };
                 let id = self.stage.sound().of(kind).next().unwrap().0;
                 let (before, lines) = (self.course(), self.stage.waiting());
-                let edits = self.landed.len();
+                let (edits, map) = (self.landed.len(), self.stage.time_map().clone());
                 self.asks(vec![Step::set(id, field, to)], ask, counts);
-                if self.landed.len() == edits + 1 {
+                // A later one can have settled it already, and then the timing stays as it was.
+                let changed = *self.stage.time_map() != map;
+                if self.landed.len() == edits + 1 && changed {
                     self.moved_right(&before, &lines);
                 }
             }
@@ -837,7 +839,7 @@ impl Session {
         let sound = self.stage.sound().clone();
         let landed = self.stage.loaded(&file);
         // An agent's that only waited for this doesn't land partway through a bar, unless a person's needs it.
-        let mine = |w: &&Waiting| w.held && w.who != self.people[0] && w.needs.is_empty();
+        let mine = |w: &&Waiting| w.held && w.who != self.people[0];
         let mine = waiting
             .iter()
             .filter(mine)
@@ -1015,6 +1017,7 @@ impl Session {
             // Rule 1: no other one that's waiting would let a person's land. For more of them together the stage
             // only looks so many ways, so now and then it misses some. Those are counted, and still land in the end.
             if line.who == self.people[0] && !self.beside.contains(&line.number) {
+                assert!(!line.loading.is_empty(), "rule 1: {line:?}");
                 let others = waiting.iter().filter(|w| !w.is_cue).map(|w| w.number);
                 let others: Vec<u64> = others.filter(|n| *n != line.number).collect();
                 for other in &others {

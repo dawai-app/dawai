@@ -202,7 +202,8 @@ impl Stage {
         let mut late = vec![];
         for (number, item) in &mut self.queue {
             let waited = item.due && item.lacks.files.remove(file);
-            let ready = item.lacks.files.is_empty() && item.lacks.changes.is_empty();
+            // Even if it's held for others too: they may land right now, and it shouldn't.
+            let ready = item.lacks.files.is_empty();
             if waited && ready && !item.person && self.clock.playing && item.asked != When::Now {
                 late.push(*number);
             }
@@ -216,6 +217,7 @@ impl Stage {
             let item = self.queue.get_mut(&number).expect("it's in the queue");
             (item.moment, item.missed) = (moment, missed);
             item.due = moment.is_some_and(|at| at <= now);
+            item.lacks = Lacks::default();
             self.tell(&who, number, Told::Moved { from, to });
         }
         self.settle_what_is_due(true)
