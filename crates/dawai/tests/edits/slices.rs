@@ -1,5 +1,8 @@
 //! Cutting a sample into slices. The samples are put in the song by hand: agents can't add one yet.
 use super::*;
+use std::sync::mpsc::channel;
+use std::time::Duration;
+use tools::Dawai;
 
 const BREAK: [(&str, i64); 3] = [("rate", 48_000), ("frames", 96_001), ("channels", 1)];
 
@@ -480,4 +483,21 @@ fn hits_that_cannot_be_found_say_why() {
     let long = "Break is 11 minutes long, and dawai can find hits in 10 minutes at most. Use equal parts such as \"8 equal\", \
                 or a list of places such as [0, 0.75, 1.5].";
     assert!(no.starts_with(long), "{no}");
+}
+
+/// The song's thread asks for slow work and goes on at once, whatever that work takes.
+#[test]
+fn slow_work_does_not_hold_up_the_song() {
+    let mut desk = with_drums(None, &FOUR, 0.0);
+    let ((go, waits), (tell, told)) = (channel(), channel());
+    let job = move || {
+        let _ = waits.recv_timeout(Duration::from_secs(3)); // held up, but not for ever if this fails
+        tell.send(()).unwrap();
+    };
+    Dawai::works(&mut desk.song, Box::new(job)).unwrap();
+    desk.does(cut(json!("8 equal")));
+    assert_eq!(desk.slices().len(), 8);
+    assert!(told.try_recv().is_err(), "it was waited for");
+    go.send(()).unwrap();
+    told.recv_timeout(Duration::from_secs(20)).unwrap();
 }
