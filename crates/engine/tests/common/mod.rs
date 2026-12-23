@@ -88,6 +88,7 @@ mod probes {
     probe!(semitones "test_semitones" Semitones(-48.0..48.0) = 0.0);
     probe!(db "test_db" Db(-60.0..24.0) = 0.0);
     probe!(level "test_level" Level(-60.0..6.0) = 0.0);
+    probe!(level_fast "test_level_fast" Level(-60.0..6.0) fast = 0.0);
     probe!(percent "test_percent" Percent(0.0..100.0) = 0.0);
     probe!(ms "test_ms" Ms(0.1..2000.0) = 120.0);
     probe!(beats "test_beats" Beats(0.0625..64.0) = 1.0);
@@ -144,6 +145,68 @@ mod place {
                 io.sound[i].left = io.song.turn_at(i, set.cycle.end());
             }
             io.sound[0].right += if io.jumped { 10.0 } else { 0.0 };
+        }
+    }
+}
+
+/// The same click, beside sound that comes in.
+mod hits {
+    use kit::*;
+    node! {
+        id: "test_hits", name: "Hits", about: "Clicks on top of a sound.", takes: [sound], gives: Sound,
+        settings: { hit: Switch = false, "Each change is a click."; }
+    }
+    pub struct State<const V: usize>(Option<bool>);
+    impl<const V: usize> Node<V> for State<V> {
+        type Settings<'a> = Settings<'a, V>;
+        fn new(_: SampleRate) -> Self {
+            State(None)
+        }
+        fn run(&mut self, set: &Settings<V>, io: &mut Io<V>) {
+            for i in 0..BLOCK {
+                let now = set.hit.at(i);
+                if self.0.is_some_and(|was| was != now) {
+                    io.sound[i].left += 1.0;
+                }
+                self.0 = Some(now);
+            }
+        }
+    }
+}
+
+/// Counts samples from 1 on the left, and three times as fast below 0 on the right.
+mod sides {
+    use kit::*;
+    node! { id: "test_sides", name: "Sides", about: "Left and right differ.", takes: [], gives: Sound, settings: {} }
+    pub struct State<const V: usize>(f32);
+    impl<const V: usize> Node<V> for State<V> {
+        type Settings<'a> = Settings<'a, V>;
+        fn new(_: SampleRate) -> Self {
+            State(0.0)
+        }
+        fn run(&mut self, _: &Settings<V>, io: &mut Io<V>) {
+            for i in 0..BLOCK {
+                self.0 += 1.0;
+                io.sound[i] = Stereo {
+                    left: Wide::all(self.0),
+                    right: Wide::all(-3.0 * self.0),
+                };
+            }
+        }
+    }
+}
+
+mod beats {
+    use kit::*;
+    node! { id: "test_beats_in_a_block", name: "Beats", about: "How long a block is.", takes: [], gives: Sound, settings: {} }
+    pub struct State<const V: usize>;
+    impl<const V: usize> Node<V> for State<V> {
+        type Settings<'a> = Settings<'a, V>;
+        fn new(_: SampleRate) -> Self {
+            State
+        }
+        fn run(&mut self, _: &Settings<V>, io: &mut Io<V>) {
+            io.sound = [Stereo::both(Wide::all(io.beats)); BLOCK];
         }
     }
 }
@@ -241,6 +304,100 @@ mod list {
     }
 }
 
+/// Goes wrong in one of three ways, once it's told to. Until then it lets its sound through.
+mod breaks {
+    macro_rules! breaks {
+        ($module:ident $id:literal $ms:literal) => {
+            pub mod $module {
+                use kit::*;
+                choices!(How: No, NotANumber = "Not a number", Huge, Stops, Right = "Right side", TooLoud = "Too loud", Loud);
+                node! {
+                    id: $id, name: "Breaks", about: "Goes wrong.", takes: [sound], gives: Sound, delays: $ms ms,
+                    settings: { how: Choice(How) = How::No, "How it goes wrong."; }
+                }
+                pub struct State<const V: usize>(Vec<Stereo<V>>, usize);
+                impl<const V: usize> Node<V> for State<V> {
+                    type Settings<'a> = Settings<'a, V>;
+                    fn new(rate: SampleRate) -> Self {
+                        State(vec![Stereo::SILENCE; rate.samples($ms) + 1], 0)
+                    }
+                    fn run(&mut self, set: &Settings<V>, io: &mut Io<V>) {
+                        let long = self.0.len();
+                        for i in 0..BLOCK {
+                            self.0[self.1] = io.sound[i];
+                            self.1 = (self.1 + 1) % long;
+                            io.sound[i] = match set.how.at(i) {
+                                How::No => self.0[self.1],
+                                How::NotANumber => Stereo::both(Wide::all(f32::NAN)),
+                                How::Huge => Stereo::both(Wide::all(1e30)),
+                                How::Stops => self.0[long], // there's no such place
+                                How::Right => Stereo { right: Wide::all(f32::NAN), ..self.0[self.1] },
+                                How::TooLoud => Stereo::both(Wide::all(1.1e6)),
+                                How::Loud => Stereo::both(Wide::all(0.9e6)),
+                            };
+                        }
+                    }
+                }
+            }
+        };
+    }
+    breaks!(on_time "test_breaks" 0.0);
+    breaks!(late "test_breaks_late" 7.77);
+}
+
+/// A loud low tone of its own on the left, and the same as a control. From some moment on, neither is a number.
+mod breaks_own {
+    macro_rules! breaks_own {
+        ($module:ident $id:literal $gives:ident $(($fast:ident))?) => {
+            mod $module {
+                use super::super::breaks::on_time::How;
+                use kit::*;
+                node! {
+                    id: $id, name: "Breaks", about: "Goes wrong.", takes: [], gives: $gives $(($fast))?,
+                    settings: { how: Choice(How) = How::No, "Whether it has gone wrong."; }
+                }
+                pub struct State<const V: usize>(u32, f32);
+                impl<const V: usize> Node<V> for State<V> {
+                    type Settings<'a> = Settings<'a, V>;
+                    fn new(rate: SampleRate) -> Self {
+                        State(0, rate.0)
+                    }
+                    fn run(&mut self, set: &Settings<V>, io: &mut Io<V>) {
+                        for i in 0..BLOCK {
+                            let well = set.how.at(i) == How::No;
+                            let turn = (self.0 as f32 * 50.0 / self.1).fract();
+                            let x = if well { (turn * TAU).sin() } else { f32::NAN };
+                            self.0 += 1;
+                            if stringify!($gives) == "Sound" {
+                                io.sound[i] = Stereo::both(Wide::all(x));
+                            } else if stringify!($($fast)?) == "fast" {
+                                io.controls[i] = Wide::all(x);
+                            } else {
+                                io.control = Wide::all(x);
+                            }
+                        }
+                    }
+                }
+            }
+        };
+    }
+    breaks_own!(sound "test_breaks_sound" Sound);
+    breaks_own!(control "test_breaks_control" Control);
+    breaks_own!(fast "test_breaks_fast" Control(fast));
+}
+
+pub const NOT_A_NUMBER: f32 = 1.0;
+pub const HUGE: f32 = 2.0;
+pub const STOPS: f32 = 3.0;
+pub const RIGHT_SIDE: f32 = 4.0;
+pub const OVER_120_DB: f32 = 5.0;
+pub const UNDER_120_DB: f32 = 6.0;
+
+/// Goes wrong in this way at this tick.
+pub fn breaks_at(tick: i64, how: f32) -> Set {
+    curve(&[(-1_000_000, 0.0), (tick, how)], Then::Hold)
+}
+
 /// A plan being written.
 #[derive(Default)]
 pub struct Write {
@@ -277,16 +434,17 @@ impl Write {
         nodes.find(|n| n.id == id).unwrap()
     }
 
-    pub fn cable(&mut self, from: NodeId, to: NodeId, into: Goes) {
+    pub fn cable(&mut self, from: NodeId, to: NodeId, into: Goes) -> CableId {
         let id = CableId(self.cables.len() as u64 + 1);
         self.cables.push(Cable { id, from, to, into });
+        id
     }
 
-    /// Sound through each of these in turn.
-    pub fn chain(&mut self, nodes: &[NodeId]) {
-        for pair in nodes.windows(2) {
-            self.cable(pair[0], pair[1], Goes::Sound);
-        }
+    /// Sound through each of these in turn. It gives the last cable.
+    pub fn chain(&mut self, nodes: &[NodeId]) -> CableId {
+        let cables = nodes.windows(2);
+        let last = cables.map(|pair| self.cable(pair[0], pair[1], Goes::Sound));
+        last.last().expect("a chain has at least two nodes")
     }
 
     pub fn plan(self, time: TimeMap, heard: NodeId) -> Plan {
@@ -305,9 +463,13 @@ impl Write {
 
 /// Renders a plan. It fails if that reserves or frees anything once it's playing.
 pub fn hear(plan: Plan, start: Start, samples: usize) -> Vec<[f32; 2]> {
+    hear_at(RATE, plan, start, samples)
+}
+
+pub fn hear_at(rate: u32, plan: Plan, start: Start, samples: usize) -> Vec<[f32; 2]> {
     let mut sound = Vec::with_capacity(samples);
     let mut uses = None;
-    render(Ready::new(plan, RATE).unwrap(), start, samples, |piece| {
+    render(Ready::new(plan, rate).unwrap(), start, samples, |piece| {
         // From the first piece on, so that what's reserved to begin with isn't counted.
         let now = kit::CountMemory::uses();
         assert_eq!(*uses.get_or_insert(now), now, "it reserves or frees memory");
@@ -366,4 +528,37 @@ pub fn clicks(sound: &[[f32; 2]]) -> Vec<usize> {
 #[track_caller]
 pub fn near(a: f32, b: f32, within: f32) {
     assert!((a - b).abs() <= within, "{a} isn't within {within} of {b}");
+}
+
+/// The loudest thing above 2 kHz, in dB. Four filters that each take away what's low, one after another.
+pub fn loudest_above_2_khz(rate: u32, sound: impl Iterator<Item = f32>) -> f64 {
+    // A Butterworth of the 8th order. A 50 Hz tone comes out 250 dB down.
+    let turn = std::f64::consts::TAU * 2_000.0 / rate as f64;
+    let (cos, sin) = (turn.cos(), turn.sin());
+    let filters = [0.5098, 0.6013, 0.9000, 2.5629].map(|q| {
+        let a = sin / (2.0 * q);
+        let (b, a0) = ((1.0 + cos) / 2.0, 1.0 + a);
+        [
+            b / a0,
+            -2.0 * b / a0,
+            b / a0,
+            -2.0 * cos / a0,
+            (1.0 - a) / a0,
+        ]
+    });
+    let mut kept = [[0.0; 2]; 4];
+    let mut loudest: f64 = 0.0;
+    for (i, x) in sound.enumerate() {
+        let mut x = x as f64;
+        for (f, s) in filters.iter().zip(&mut kept) {
+            let y = f[0] * x + s[0];
+            *s = [f[1] * x - f[3] * y + s[1], f[2] * x - f[4] * y];
+            x = y;
+        }
+        // The tone itself begins with a corner.
+        if i > rate as usize / 4 {
+            loudest = loudest.max(x.abs());
+        }
+    }
+    20.0 * (loudest + 1e-12).log10()
 }
