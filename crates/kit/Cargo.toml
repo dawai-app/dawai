@@ -1,0 +1,3 @@
+[package]
+name = "kit"
+edition.workspace = true

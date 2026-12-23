@@ -1,0 +1,118 @@
+# The core
+
+The parts, what each may know, how a change reaches the sound, and what's performing rather than editing. The chief architect settled this. The song itself is in [song-format.md](song-format.md).
+
+## The parts
+
+Each is a crate in `crates/`. A check fails if one uses something that isn't in its row.
+
+| Crate | What it is | May use |
+|---|---|---|
+| `time` | Bars, beats and seconds | – |
+| `kit` | Everything a node file may use, and how a node is described | – |
+| `nodes` | One file per node | kit |
+| `measure` | Numbers about sound, from plain audio and plain notes | – |
+| `players` | Runs a player's code within its limits | time |
+| `song` | Records, one kind of change, undo, saving, what's valid | time |
+| `note-tools` | Swing, transpose and so on, one file each | song, time |
+| `engine` | Plays a plan | kit, time |
+| `translator` | Turns the song into a plan, and speaks to the engine in the song's words | song, engine, kit, time |
+| `stage` | Who is here, when changes land, private tries, performing, hearing | song, translator, measure, players, note-tools, time |
+| `tools` | The seven tools: text in, text out | stage, song, time |
+| `link` | The window's connection | stage, song, time |
+| `mac` | The Mac's sound device | engine |
+| `dawai` | The program, which joins them up | anything |
+
+- **Only `translator` knows both the song and the engine.** `song` learns which nodes exist through a list the translator hands it.
+- **`tools` and `link` both stand on `stage`,** so agents and the window have the same actions.
+- **A new feature should land at an edge:** a node file, a note tool, a record kind, a measurement, a panel. If it has to change `song`, `engine` or `stage`, ask the chief architect first.
+
+## Two copies
+
+**The song** has every edit at once. **The sounding copy** has only what has landed. Both follow the same rules, so the sound is always a valid song. Once everything has landed and nothing is being performed, the two are the same.
+
+## When changes land
+
+**Asked for.** A person's edits land now, an agent's on the next bar. Either can ask for `now`, `beat`, `bar`, `4 bars` (the next line of every four), `loop` (the end of that clip's loop) or `bar 33`.
+
+- Both what was asked and the moment it works out to are kept. The moment is worked out again after a jump, when playback starts, and when tempo or a signature changes, and whoever asked is told.
+- `bar 33` means the first time the song is at or past bar 33. The others keep their number of bars to go.
+- Asking for a bar that has already gone by is refused, and the reply offers the next one.
+- An edit that touches nothing sounding, or is made while playback is paused, lands at once.
+- **Cues while paused:** a person's launch starts the music, from a bar line. An agent's launch, and any ramp, waits for Play.
+
+**Moments are on the running clock,** which counts ticks played and never goes back. The song position is worked out from it, so loops and jumps never fire something twice or skip it.
+
+**One queue** holds edits, launches, ramps and other cues. What's due together lands together, on the exact sample, before that beat's notes. If a person and an agent launch on the same track for the same moment, the person's wins and the agent is told. Otherwise the latest wins.
+
+**Landing works field by field.** These rules were tried with a million landings. The first is the one that matters most:
+
+1. **A person's change never waits.** If an agent's waiting change is in its way, that comes forward with it, and only what's needed. The agent is told. For example, a person drags a note to a place that an agent's change is about to clear.
+2. A change leaves alone any field that a later change has already landed. So an agent's change can't put back a knob a person has moved since.
+3. A change made on a record waits for that record, and for that copy of it if it was removed and brought back.
+4. What's due lands one change at a time where it can. **What's left lands together, checked once at the end.** Two changes can each need the other gone first, and would otherwise wait for ever.
+5. If that still isn't valid, they need something that isn't due yet, so they wait for it. The list says for what. For example, adding B→A waits if removing A→B hasn't landed.
+6. A change that uses a new sample waits until it's loaded, and says so. This one can hold up a person too: there's nothing to hear yet.
+
+**Cancelling a waiting edit is undoing it,** recorded as done by whoever cancelled. Cancelling a cue just removes it.
+
+**Launching a clip that a waiting change is still making** brings that whole change forward to the launch.
+
+## Performing
+
+This is beside the song, never saved in it, undone or exported:
+
+- what's launched or stopped on each track, and what's soloed, with who did it
+- settings held by a hand or a ramp
+- which players are running, stopped, late or failed
+- nodes that failed and were switched off
+
+**What a setting is set to,** first that applies: a hand, a ramp, a player, the playing clip's curve, the arrangement's curve, the stored value. Then everything that adds to it is added, and the result is kept in range.
+
+- Turning a knob is an edit to the stored value. If a curve or ramp is moving that setting, the hand also holds it, until someone gives it back or presses "Back to the song". Undoing the edit gives it back too.
+- Grabbing a ramp ends it there, with no jump. A finished or stopped ramp holds its value.
+- An agent's edit to a setting a curve is moving changes the stored value and doesn't take over. The reply says the curve is hiding it.
+- While dragging, values are heard at once and the edit is made on release. If the window dies, the last value becomes the edit.
+- Recording writes only while a knob is held: into the curve moving that setting; if there's none, the launched clip's, for a setting on its track; otherwise the arrangement's. One pass, from record on to off, is one group.
+
+**Stop agents** ends everything agents have waiting or running, including what their players started, and leaves a person's things alone.
+
+**Exporting plays the song,** without launched clips or players, until they're kept.
+
+## Private tries
+
+A try is a list of edits on top of the current song, not a copy. It belongs to whoever made it. When the song moves on, the try is worked out again on the new one, and any edit that no longer fits is reported. Applying it is one change, and one undo.
+
+## The log
+
+One numbered stream of edits, performing and landings, which the window, `look` and "Keep" all read. It's as agreed in [the live playing plan](https://github.com/dawai-app/dawai/issues/5#issuecomment-7971793785): numbers never repeat, edits last as [song-format.md](song-format.md#saving) says, performing lasts until dawai closes. Dragged values and players' notes are a separate record on the same clock, kept for ten minutes. When old entries go, a picture of what was sounding then is kept, so "Keep" can still rebuild it.
+
+## The engine
+
+- One audio thread, blocks of 32 samples. The plan keeps tracks apart, so more threads can come later.
+- A new plan is built away from the audio thread and swapped in. A node that's in both plans keeps what it remembers.
+- **Every position is worked out from ticks,** never by adding up. So a loop is as exact after ten hours as at the start.
+- Nothing is reserved or freed on the audio thread, and nothing there waits.
+- **Delay is evened out wherever sounds meet:** inside a patch, at sends, at the final mix and at triggers. Adding or removing a node that delays moves other tracks by a few milliseconds. That's the one case where an edit elsewhere touches them, so they slide to the new timing over about a second. The mixing architect tried both ways: a crossfade was audible, and the slide changed the pitch by 2 cents.
+- A node that gives something that isn't a number, or fails, is switched off, and sound passes round it. `cue` turns it back on.
+- Notes end at the end of their clip or loop. Starting partway through a held note plays the rest of it. On stop or a jump, notes are let go and echoes ring out.
+- **There's one offline render,** through the same code. It takes the song or a try, what plays, where to listen (many places in one pass), a run-in and what to do with the tail. It hands sound over in pieces, reports progress and can be cancelled. Export, stems, `hear` and "turn into a sample" all use it.
+- Anything random is worked out from the node, the note and the position, so a render is the same every time.
+
+## Built so it can be tested
+
+- The program runs with no window and no sound device, on a clock a test can step as fast as it likes.
+- The data folder and ports are given at launch. Port 0 means any free one. It refuses `~/.dawai`, 8787 and 4173.
+- On the Mac there's a muted mode: the real sound callback runs, and silence comes out. What's measured is the sound before the mute.
+- It counts dropouts, the longest callback against what's allowed, nodes switched off, and memory reserved on the audio thread, and these can be read while it plays.
+- A random valid edit, and a random one that must be refused, can be made from the descriptions alone.
+- Two songs can be compared exactly. "Has everything landed?" and "what's sounding now?" can be asked.
+- The same edits, seed and clock give the same sound, sample for sample, on one build and one kind of processor. Between the sandbox and the Mac, compare with a tolerance.
+
+**On the Mac:** songs are in `~/Music/dawai`, and dawai's own files in `~/Library/Application Support/org.dawai.app`. Agents connect at `http://127.0.0.1:7373/mcp/<key>`, and the port and key stay the same after a restart. dawai answers only this Mac, and refuses web pages it doesn't know.
+
+## Not proven yet
+
+- Landing with real sound: the test had no engine.
+- Whether 7373 and that folder are free on the owner's Mac. The Tester can look.
+- Speed with a full-sized song, in the real engine.
