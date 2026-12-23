@@ -248,7 +248,16 @@ fn too_many_connections_are_refused_until_there_is_room() {
     drop(quiet);
     // It notices in a moment that they're gone.
     let since = Instant::now();
-    while there.sends(&request(LINE, HOST, "")).0 != 200 {
+    // Until then it closes without reading, so there may be no reply to read.
+    let is_let_in = || {
+        let mut stream = there.connect();
+        let (mut said, line) = (String::new(), LINE.replace("KEY", "wrong"));
+        let host = HOST.replace("PORT", &there.port.to_string());
+        let _ = stream.write_all(request(&line, &host, "").as_bytes());
+        let _ = stream.read_to_string(&mut said);
+        said.starts_with("HTTP/1.1 410")
+    };
+    while !is_let_in() {
         assert!(
             since.elapsed() < Duration::from_secs(30),
             "there's never room again"
