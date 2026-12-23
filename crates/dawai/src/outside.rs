@@ -15,9 +15,9 @@
 //! and how that rises, from the next sample the song plays: so asked before Play, it has the song from there. After that
 //! it has every sample the device asks for, also in a pause. While there's none open, nothing is asked for: when another
 //! device takes over, and a minute after a pause. So after one of those, the time since `began` says no longer where in the
-//! file something is. What nobody pressed Play for in the window is silent in it, as it
-//! would be in the room. It answers at once. How it goes is in `kept` when it's asked how it is: `is` is `waiting`, `going
-//! on`, `done` or `failed`, and only a file that's done is there.
+//! file something is. What nobody pressed Play for in the window is silent in it, as it would be in the room. It answers at
+//! once. How it goes is in `kept` when it's asked how it is: `is` is `waiting`, `going on`, `done` or `failed`, and only a
+//! file that's done is there.
 //!
 //! Each answer has `ok`. If that's false, `why` says why, and nothing has changed. There are no edits here: those come
 //! from agents and the window.

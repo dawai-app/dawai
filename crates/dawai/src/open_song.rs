@@ -776,8 +776,8 @@ impl OpenSong {
     }
 
     /// Writes so many seconds of what the device would be given if it weren't muted, from the next sample the song plays. If
-    /// it's paused, that's the first one after the next Play. It has the level in it and how that rises, and what nobody pressed Play for in the window is silent.
-    /// [`how_are_you`](Self::how_are_you) says how it goes. Only for tests, so only while dawai is muted.
+    /// it's paused, that's the first one after the next Play. It has the level in it and how that rises, and what nobody
+    /// pressed Play for in the window is silent. [`how_are_you`](Self::how_are_you) says how it goes. Only for tests, so only while dawai is muted.
     pub fn keep_what_plays(&mut self, seconds: u32, to: &Path) -> Result<(), String> {
         let (rate, plays) = (self.rate(), self.stage.is_playing());
         let started = self.started().filter(|_| plays);

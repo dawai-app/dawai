@@ -46,7 +46,7 @@ impl Drop for Place {
 
 /// The level and the rise that dawai has if nobody says anything about it.
 fn out(muted: bool) -> Out {
-    let words = "--data /a --agents-port 0 --window-port 0".split(' ');
+    let words = "--data /a --agents-port 0 --window-port 0 --test-song 1".split(' ');
     let usual = launch::read(words.map(Into::into)).unwrap().out();
     Out { muted, ..usual }
 }
