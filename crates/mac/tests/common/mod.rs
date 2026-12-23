@@ -48,9 +48,11 @@ mod place {
 
 /// It takes a second to get this loud.
 pub const fn aloud(db: f32) -> Out {
-    Out::Aloud {
+    Out {
         db,
         rises: Duration::from_secs(1),
+        eases: Duration::ZERO,
+        muted: false,
     }
 }
 /// As loud as the song is.
@@ -102,7 +104,7 @@ pub fn make(rate: u32) -> Result<Ready, String> {
 pub struct Song {
     keeper: Keeper<Pretend>,
     pub hands: Hands,
-    make: Make,
+    pub make: Make,
     /// Where it goes on from.
     start: Start,
     pub now: Option<Now>,
