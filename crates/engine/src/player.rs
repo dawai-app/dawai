@@ -184,21 +184,23 @@ impl Player {
             let out = &mut out[0];
             let places = &self.places[node.place];
             let first = Which([std::mem::take(&mut node.first)]);
-            let scores = Scores {
-                was: before.zip(node.was).map(|(swap, was)| {
+            // Only a box and what hears notes needs them.
+            let (was, track) = (node.was, node.track);
+            let scores = || Scores {
+                was: before.zip(was).map(|(swap, was)| {
                     let ready = &swap.ready;
                     &ready.scores[ready.nodes[was].track]
                 }),
                 before: before.and_then(|swap| {
-                    let track = played.get(node.track).copied().flatten()?;
+                    let track = played.get(track).copied().flatten()?;
                     Some(&swap.ready.scores[track])
                 }),
-                now: &scores[node.track],
-                afresh: before.is_some_and(|swap| swap.afresh.contains(&node.track)),
+                now: &scores[track],
+                afresh: before.is_some_and(|swap| swap.afresh.contains(&track)),
             };
             let mut io = io(&places[0], node.seed, rate);
             if let Some(newest) = &mut node.newest {
-                newest.next(scores, &places[0], time, rate.0 as f64);
+                newest.next(scores(), &places[0], time, rate.0 as f64);
                 newest.tell(&mut io, node.seed);
             }
             add_up(&mut io.sound, &node.sounds, given, gates);
@@ -224,7 +226,7 @@ impl Player {
                         rate,
                         gates,
                         before: given,
-                        scores,
+                        scores: scores(),
                         chokes,
                     };
                     let (sound, eight) = (&mut io.sound, &mut self.eight);
