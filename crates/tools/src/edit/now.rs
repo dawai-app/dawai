@@ -131,17 +131,11 @@ pub fn lines(reading: &Reading, before: &Before, steps: &[Step], outcome: &Outco
         lines.push(format!("Macros: {}", macros.join(", ")));
     }
     lines.extend(worth_knowing(reading, before, &tracks, outcome));
-    // Those on a track are in there.
+    // Those on a track are in there. That a new one moves nothing yet is in its own line.
     let is_macro = |id: &&Id| {
         song.get(**id)
             .is_some_and(|one| one.owner() == Some(Id::SONG))
     };
-    for id in outcome.made.iter().filter(is_macro) {
-        if reading.moves(*id).is_empty() && is_control(reading, *id) {
-            let name = reading.names.name(*id);
-            lines.push(format!("{name} moves nothing until you connect it"));
-        }
-    }
     for id in outcome.move_nothing.iter().filter(is_macro) {
         lines.push(format!("{} moves nothing now", reading.names.name(*id)));
     }

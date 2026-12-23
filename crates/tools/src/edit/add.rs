@@ -37,6 +37,14 @@ pub fn track(draft: &mut SongDraft, fields: &Fields) -> Result<String, Refusal> 
 
 /// One knob for the whole song. It's a node, but on no track, and it moves nothing until it's connected.
 pub fn a_macro(draft: &mut SongDraft, fields: &Fields) -> Result<String, Refusal> {
+    if is_given(fields, "to") {
+        let name = maybe(fields, "name")?.map_or("bite".into(), plain);
+        let wrong = "A macro is for the whole song, so it has no \"to\"";
+        let fix = format!(
+            "Connect it in a later step: {{\"connect\": \"{name}\", \"to\": \"bass/filter.cutoff\", \"by\": \"+24 st\"}}"
+        );
+        return Err(Refusal::new(wrong, fix));
+    }
     only(fields, "add", &["add", "name"])?;
     let Some(name) = maybe(fields, "name")? else {
         return Err(Refusal::new("A new macro needs a name", NEW_MACRO));

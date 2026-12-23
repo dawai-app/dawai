@@ -468,8 +468,7 @@ fn a_macro_goes_with_its_connections_and_comes_back_with_them() {
     let says = desk.does(json!([{"add": "macro", "name": "Energy"}]));
     let expected = "\
 Added the macro Energy
-Macros: Energy 0 %, moves nothing yet
-Energy moves nothing until you connect it";
+Macros: Energy 0 %, moves nothing yet";
     assert_eq!(says, expected);
     let energy = desk.id(Kind::Node, "Energy");
     let says =
@@ -720,8 +719,8 @@ fn what_is_refused_says_what_to_do() {
             "There's already a track called Bass. Use another name",
         ),
         (
-            json!({"add": "macro", "name": "Bite", "to": "bass"}),
-            "An \"add\" step has no \"to\". It has add and name",
+            json!({"add": "macro", "name": "Energy", "to": "bass"}),
+            "A macro is for the whole song, so it has no \"to\". Connect it in a later step: {\"connect\": \"energy\", \"to\": \"bass/filter.cutoff\", \"by\": \"+24 st\"}",
         ),
         (
             node(json!({"to": "bass/filter"})),
