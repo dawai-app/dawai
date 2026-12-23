@@ -209,6 +209,9 @@ try:
         if "find" in tools:
             call("find lists every node", "find", {"for": []}, has=("kick", "lfo", "noise"))
             call("find with kick says how to let it ring", "find", {"for": ["kick"]}, has=("The end",))
+            if "It takes any words" in text:
+                call("find without for lists every node", "find", {}, has=("kick", "lfo", "noise"))
+                call("find by a name and by what something does", "find", {"for": ["kick", "movement"]}, has=("tail:", "lfo"))
         else:
             wrong.append("there's no find in this dawai, and the text tells agents to use it")
     call("The bass and the new clip, as they are now", "look", {"me": one, "at": ["bass@1", clip]})
