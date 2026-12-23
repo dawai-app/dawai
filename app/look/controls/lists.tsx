@@ -144,12 +144,12 @@ export function Refusal({ text, causes = [], actions = [], onClose }: RefusalPro
   );
 }
 
-export interface NoticeProps { children: ReactNode; actions?: Action[] }
+export interface NoticeProps { children: ReactNode; actions?: Action[]; onPress?: () => void } // `onPress`: anywhere but on its buttons
 
 /** A short message at the bottom of the window, with room for one or two buttons. */
-export function Notice({ children, actions = [] }: NoticeProps) {
+export function Notice({ children, actions = [], onPress }: NoticeProps) {
   return (
-    <div className="notice" role="status">
+    <div className="notice" role="status" onPointerDown={onPress && ((e) => { if (!(e.target as Element).closest("button")) onPress(); })}>
       <span>{children}</span>
       {actions.map((a) => <button key={a.name} type="button" aria-label={a.label} onClick={a.onPress}>{a.name}</button>)}
     </div>
@@ -160,7 +160,8 @@ export interface Message { id: string; text: string; actions?: Action[]; stays?:
 
 /** Where notices go: bottom middle. Give it all there are, oldest first, and take one away when `onGone` names it, or when
  *  it's over. The newest takes the place of the others. It goes after 10 seconds, but not while it's pointed at or has the
- *  keyboard, and never takes the keyboard's place. Those that stay do, with the newest under them. */
+ *  keyboard, and never takes the keyboard's place. Pressed, it goes at once, so it's never in the way of what's under it.
+ *  Those that stay do, with the newest under them. */
 export function Notices({ messages, onGone }: { messages: Message[]; onGone: (id: string) => void }) {
   const [busy, setBusy] = useState(false), gone = useRef(onGone), place = useRef<HTMLDivElement>(null), before = useRef<HTMLElement | null>(null); // what had the keyboard before
   gone.current = onGone;
@@ -183,7 +184,7 @@ export function Notices({ messages, onGone }: { messages: Message[]; onGone: (id
     <div ref={place} className="notices" aria-live="polite" onPointerEnter={() => setBusy(true)} onPointerLeave={() => setBusy(inside())}
       onFocus={(e) => { if (!place.current?.contains(e.relatedTarget)) before.current = e.relatedTarget as HTMLElement | null; setBusy(true); }}
       onBlur={(e) => { const was = e.target; setTimeout(() => { setBusy(inside()); if (was.isConnected && !place.current?.contains(document.activeElement)) before.current = null; }); }}>
-      {shown.map((m) => <Notice key={m.id} actions={[...(m.actions ?? []), ...(m.stays ? [{ name: "Close", onPress: () => onGone(m.id) }] : [])]}>{m.text}</Notice>)}
+      {shown.map((m) => <Notice key={m.id} onPress={m.stays ? undefined : () => onGone(m.id)} actions={[...(m.actions ?? []), ...(m.stays ? [{ name: "Close", onPress: () => onGone(m.id) }] : [])]}>{m.text}</Notice>)}
     </div>
   );
 }
