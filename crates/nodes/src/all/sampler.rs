@@ -202,9 +202,11 @@ fn goes_round_its_loop_for_as_long_as_it_plays() {
     let all = Try::node("sampler").recording(made(100, Some((0, 100)), tone));
     let higher = all.note(58.3, 1.0).play(1.0).sound;
     let speed = 2f64.powf(1.3 / 12.0) / 100.0;
-    for (i, x) in higher.iter().enumerate().skip(1000) {
+    for (i, x) in higher.iter().enumerate() {
         let wants = (i as f64 * speed * TAU as f64).sin() as f32;
-        assert!((x - wants).abs() < 0.02, "at {i} it's {x}, not {wants}");
+        // A step where it goes round would show from the start. Later on, a hair of pitch adds up.
+        let near = if i < 1000 { 1e-3 } else { 0.02 };
+        assert!((x - wants).abs() < near, "at {i} it's {x}, not {wants}");
     }
     // A note that begins after the loop never goes back to it.
     let after = sampler.set("start", 90.0).play(1.0);
