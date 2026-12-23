@@ -37,7 +37,7 @@ impl Reading<'_> {
                 continue;
             };
             let into = cable.get("into").and_then(Value::text).unwrap_or_default();
-            let sound = into != "trigger" && !self.is_setting(to, into);
+            let sound = self.carries_sound(to, into);
             // Every track has a way in. It's only worth a line if something comes in there.
             if own(Part::In) == Some(from) && !arrives {
                 continue;
@@ -94,6 +94,37 @@ impl Reading<'_> {
         let off = self.song.value(id, "on") == Some(Value::Switch(false));
         let off = if off { ", switched off" } else { "" };
         format!("{} ({id}{off})", shown_name(self.song, id))
+    }
+
+    /// Whether a cable carries sound, and doesn't move a setting or trigger something.
+    pub fn is_sound(&self, cable: Id) -> bool {
+        let cable = self.song.get(cable);
+        let ends = cable.and_then(|cable| Some((cable.get("to")?.id()?, cable.get("into"))));
+        ends.is_some_and(|(to, into)| {
+            self.carries_sound(to, into.and_then(Value::text).unwrap_or_default())
+        })
+    }
+
+    fn carries_sound(&self, to: Id, into: &str) -> bool {
+        into != "trigger" && !self.is_setting(to, into)
+    }
+
+    /// Every cable that takes sound on from a track or from something on it, in its boxes too.
+    pub fn sound_from(&self, track: Id) -> Vec<Id> {
+        let mut cables = vec![];
+        let mut holders = vec![track];
+        while let Some(from) = holders.pop() {
+            let from_here = self.song.naming_of(from, Kind::Cable).filter(|cable| {
+                let is = self
+                    .song
+                    .get(*cable)
+                    .and_then(|cable| cable.get("from")?.id());
+                is == Some(from) && self.is_sound(*cable)
+            });
+            cables.extend(from_here);
+            holders.extend(inside(self.song, from, Kind::Node));
+        }
+        cables
     }
 
     fn is_setting(&self, node: Id, into: &str) -> bool {

@@ -1,7 +1,7 @@
 //! `undo`: takes back an agent's own edits. The song decides what can be undone. This puts it in words an agent can act
 //! on, because "undo #418 first" is no use to one if #418 is somebody else's.
-use crate::about::title_of;
-use crate::{Call, Refusal, Shown, heard};
+use crate::about::{plain_spaces, title_of};
+use crate::{Call, Refusal, heard};
 use serde_json::Value;
 use song::{Cause, Change, Song, Who, Why};
 use stage::Refused;
@@ -33,13 +33,13 @@ pub fn undo(call: &mut Call) -> Result<String, Refusal> {
     let mut lines = vec![heard::first_line(call.dawai, &asked)];
     let made = call.dawai.stage().song().change(asked.number);
     if let Some(change) = made {
-        lines.push(plain(&title_of(change)));
-        lines.extend(change.lines.iter().map(|line| plain(line)));
+        lines.push(plain_spaces(&title_of(change)));
+        lines.extend(change.lines.iter().map(|line| plain_spaces(line)));
     }
     Ok(lines.join("\n"))
 }
 
-/// A change this agent asks for by its number, if it's an edit of its own that still counts.
+/// A change this agent asks for by its number, if it's an edit of its own.
 fn own(call: &Call, number: i64) -> Result<u64, Refusal> {
     let song = call.dawai.stage().song();
     let change = u64::try_from(number)
@@ -60,10 +60,7 @@ fn own(call: &Call, number: i64) -> Result<u64, Refusal> {
             "To change how it is now, use `edit`",
         ));
     }
-    match song.undone_by(change.number).and_then(|by| song.change(by)) {
-        None => Ok(change.number),
-        Some(undo) => Err(already_undone(call, change.number, undo)),
-    }
+    Ok(change.number)
 }
 
 fn already_undone(call: &Call, number: u64, undo: &Change) -> Refusal {
@@ -90,7 +87,7 @@ fn why_not(call: &Call, number: u64, refusal: &song::Refusal) -> Refusal {
         return already_undone(call, number, undo);
     }
     if refusal.causes.is_empty() {
-        return Refusal::new(refusal.wrong.clone(), refusal.fix.clone());
+        return Refusal::new(plain_spaces(&refusal.wrong), plain_spaces(&refusal.fix));
     }
     let mut lines: Vec<String> = vec![];
     for cause in &refusal.causes {
@@ -124,21 +121,18 @@ fn why_not(call: &Call, number: u64, refusal: &song::Refusal) -> Refusal {
     )
 }
 
-/// What a refusal lists counts as seen: the agent now knows who changed what.
+/// What a refusal lists counts as seen: the agent now knows who changed what. Nothing else does.
 fn has_shown(call: &mut Call, refusal: &song::Refusal) {
     // An agent that never looked has everything to see still.
     let Some(mut seen) = call.dawai.take_seen(call.by) else {
         return;
     };
-    let mut shown = Shown::default();
+    let song = call.dawai.stage().song();
     for cause in &refusal.causes {
-        match (cause.id, &cause.field) {
-            (Some(id), Some(field)) => shown.fields.push((id, field.clone())),
-            (Some(id), None) => shown.records.push(id),
-            (None, _) => {}
+        if let (Some(id), Some(number)) = (cause.id, cause.change) {
+            seen.has_named(song, id, cause.field.as_deref(), number);
         }
     }
-    seen.has_shown(call.dawai.stage().song(), shown);
     call.dawai.keep_seen(call.by, seen);
 }
 
@@ -146,22 +140,22 @@ fn because(call: &Call, song: &Song, cause: &Cause) -> String {
     match cause.change.and_then(|number| song.change(number)) {
         Some(change) => {
             let name = call.name_of(&change.by.who);
-            format!("  #{} {name}: {}", change.number, plain(&title_of(change)))
+            // In dawai's own words, and not the agent's: they say what is in the way.
+            format!(
+                "  #{} {name}: {}",
+                change.number,
+                plain_spaces(&change.title)
+            )
         }
         // From before the history.
         None => {
             let name = cause.name.as_deref().unwrap_or("something");
             let id = cause.id.map(|id| format!(" ({id})"));
-            format!("  {name}{}", id.unwrap_or_default())
+            format!("  {}{}", plain_spaces(name), id.unwrap_or_default())
         }
     }
 }
 
 fn whose(call: &Call, who: &Who) -> String {
     format!("{}'s", call.name_of(who))
-}
-
-/// The song keeps a value and its unit on one line with a special space. An agent gets an ordinary one, as it writes them.
-fn plain(text: &str) -> String {
-    text.replace(['\u{a0}', '\u{202f}'], " ")
 }

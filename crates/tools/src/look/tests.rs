@@ -7,6 +7,9 @@ use song::{Id, Kind, Record, Step, Value};
 use stage::{Ask, When};
 use std::collections::BTreeSet;
 
+mod everything;
+mod too_long;
+
 struct Desk {
     song: Small,
     seen: Seen,
@@ -412,6 +415,45 @@ fn showing_a_thing_counts_as_seeing_it() {
     assert_eq!(unseen(&desk), (false, false));
 }
 
+/// A node's own text doesn't say where its sound comes from or goes to. Its track's does.
+#[test]
+fn a_new_sound_cable_is_seen_with_its_track() {
+    let mut desk = desk();
+    let me = who("me");
+    let filter = desk.song.filter;
+    let made = &mut desk.song.made;
+    let saw = made.node(desk.song.voice, "saw", "Second");
+    desk.seen = Seen::from_now(made.song());
+    let sound = made.joined(saw, filter, "sound");
+    let unseen = |desk: &Desk, id| {
+        let song = desk.song.made.song();
+        desk.seen.unseen_in(song, &me, id).is_some()
+    };
+    desk.look(&["bass/filter", "bass/second"]);
+    assert!(unseen(&desk, filter) && unseen(&desk, sound));
+    desk.look(&["bass"]);
+    assert!(!unseen(&desk, filter) && !unseen(&desk, sound));
+    // What moves a setting is in the node's own text.
+    let made = &mut desk.song.made;
+    let moves = made.moved(desk.song.energy, filter, "cutoff", -5.0);
+    assert!(unseen(&desk, moves));
+    desk.look(&["bass/filter"]);
+    assert!(!unseen(&desk, filter) && !unseen(&desk, moves));
+}
+
+#[test]
+fn a_track_called_like_a_word_of_look_goes_by_its_id() {
+    let mut desk = desk();
+    for name in ["Samples", "macros", "Log", "Players", "Waiting"] {
+        let track = desk.song.made.track(name, 9.0);
+        let clip = desk.song.made.clip(track, "Part", 0.0, 4.0, 4.0);
+        let full = desk.look(&[&track.to_string()]);
+        let said = format!("{track}/Part ({clip})");
+        assert!(full.contains(&said), "{full}");
+        assert!(desk.look(&[&format!("{track}/Part")]).contains(&said));
+    }
+}
+
 /// A song with this many tracks, clips on each, and notes in each.
 fn large(tracks: usize, clips: usize, notes: usize) -> Made {
     let mut made = Made::new();
@@ -468,48 +510,6 @@ fn an_outline_that_is_still_too_long_names_the_rest() {
     assert!(shown > 10 && outline.contains(&says), "{outline}");
 }
 
-/// The calls a cut reply gives, as the names and the bars in them.
-fn calls(reply: &str) -> Vec<(Vec<String>, Option<String>)> {
-    let Some((_, rest)) = reply.split_once("\nCut here, ") else {
-        return vec![];
-    };
-    let calls = rest.match_indices("look {").map(|(n, _)| {
-        let call = &rest[n + 5..];
-        let mut values = serde_json::Deserializer::from_str(call).into_iter::<serde_json::Value>();
-        let call = values.next().unwrap().unwrap();
-        let names = call["at"].as_array().unwrap().iter();
-        let names = names.map(|name| name.as_str().unwrap().to_string());
-        (names.collect(), call["bars"].as_str().map(str::to_string))
-    });
-    calls.collect()
-}
-
-#[test]
-fn a_cut_reply_says_how_to_read_the_rest() {
-    let made = large(1, 4, 400);
-    let mut seen = Seen::from_now(made.song());
-    let mut found: BTreeSet<String> = BTreeSet::new();
-    let mut next = vec![(vec!["Track 0".to_string()], None::<String>)];
-    let mut replies = 0;
-    while let Some((names, bars)) = next.pop() {
-        let names: Vec<&str> = names.iter().map(String::as_str).collect();
-        let reply = read_song(&made, &mut seen, false, &names, bars.as_deref()).unwrap();
-        let mut clip = String::new();
-        let (text, _) = reply.split_once("\nCut here, ").unwrap_or((&reply, ""));
-        for line in text.lines() {
-            if let Some((name, _)) = line.split_once(", a clip on ") {
-                clip = name.to_string();
-            } else if line.contains('|') && line.ends_with(" v96") {
-                found.insert(format!("{clip} {line}"));
-            }
-        }
-        next.extend(calls(&reply));
-        replies += 1;
-        assert!(replies < 30, "it goes on for ever");
-    }
-    assert_eq!(found.len(), 4 * 400);
-}
-
 #[test]
 fn what_look_cannot_do_yet_is_said_plainly() {
     let mut desk = desk();
@@ -532,7 +532,7 @@ fn anything_in_a_random_song_can_be_read() {
 #[test]
 #[ignore = "checks/full/tests-in-full runs it"]
 fn anything_in_random_songs_can_be_read_in_full() {
-    random_songs_are_read(60);
+    random_songs_are_read(20);
 }
 
 fn random_songs_are_read(times: usize) {

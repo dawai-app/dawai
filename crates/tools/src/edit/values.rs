@@ -38,9 +38,10 @@ pub fn read(reading: &Reading, thing: Thing, to: &Json) -> Result<Fields, Refusa
     match part {
         Some(Of::Setting(setting)) => of_setting(reading, id, setting, &text),
         Some(Of::Field(field)) => of_field(reading, id, field, &text),
-        Some(Of::Signature) => signature(&text).ok_or_else(|| {
+        Some(Of::Signature) => signature(id.kind(), &text).ok_or_else(|| {
             let wrong = format!("\"{text}\" isn't a signature");
-            Refusal::new(wrong, "Write it as 4/4 or 7/8")
+            let fix = "Write it as 4/4 or 7/8. The first can be 1 to 32, and the second 1, 2, 4, 8, 16 or 32";
+            Refusal::new(wrong, fix)
         }),
         Some(Of::List(_)) => Err(no_slices()),
         None => match names.knob(id) {
@@ -214,10 +215,22 @@ fn key(text: &str) -> String {
     first.into_iter().chain(letters).collect()
 }
 
-fn signature(text: &str) -> Option<Fields> {
+/// Only one the song's rules allow: the next step of the edit already counts in it.
+fn signature(kind: Kind, text: &str) -> Option<Fields> {
     let (top, bottom) = text.split_once('/')?;
-    let read = |part: &str| part.trim().parse::<i64>().ok();
-    let fields = [("top", read(top)?), ("bottom", read(bottom)?)];
+    let read = |field: &str, part: &str| {
+        let n = part.trim().parse::<i64>().ok()?;
+        let allowed = match kind.info().field(field)?.holds {
+            Hold::Whole { low, high } => (low..=high).contains(&n),
+            Hold::OneOf(all) => all.contains(&n),
+            _ => false,
+        };
+        allowed.then_some(n)
+    };
+    let fields = [
+        ("top", read("top", top)?),
+        ("bottom", read("bottom", bottom)?),
+    ];
     let fields = fields.map(|(field, n)| (field.to_string(), Some(n.into())));
     Some(fields.into())
 }

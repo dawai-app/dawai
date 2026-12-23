@@ -3,6 +3,7 @@
 //! - `outline` is the whole song in one reply, and what others changed.
 //! - `full` and `others` are one thing with everything it has.
 //! - `page` cuts a reply that's too long, and says what's missing.
+use crate::about::plain_spaces;
 use crate::heard::WHILE_PLAYING;
 use crate::{Call, Refusal, Seen, Shown};
 use song::Who;
@@ -103,9 +104,4 @@ pub fn read(room: &Room, me: &Who, seen: &mut Seen, asked: &Asked) -> Result<Str
     let (text, shown): (String, Shown) = page::fit(&blocks);
     seen.has_shown(song, shown);
     Ok(plain_spaces(&text))
-}
-
-/// dawai's own words for a change have spaces that never break. An agent is better off with ordinary ones.
-fn plain_spaces(text: &str) -> String {
-    text.replace('\u{a0}', " ")
 }

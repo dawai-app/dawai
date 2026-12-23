@@ -95,6 +95,7 @@ impl Pretend {
         let before = self.song.made.song().records().clone();
         let no = self.call(edit, json!({"steps": steps})).unwrap_err();
         assert!(no.ends_with(". Nothing was changed."), "{no}");
+        assert!(!no.contains('\u{a0}'), "{no}");
         assert!(before == *self.song.made.song().records(), "{no}");
         no
     }
@@ -337,7 +338,8 @@ fn a_long_list_of_changes_can_be_got_past_in_the_end() {
         refused += 1;
         assert!(refused < 70, "it never goes through");
     }
-    assert!(refused > 0);
+    // Each time only what was listed or shown counts as seen: ten changes, and the notes that fit.
+    assert!(refused > 10, "{refused}");
     assert!(desk.song.made.song().records().get(answer).is_none());
 }
 
@@ -482,4 +484,209 @@ fn what_look_shows_reads_back_as_the_same() {
     desk.song.made.set(level, "set.level", -7.25, "me");
     let says = desk.does(json!([{"set": {"bass.level": "-7.25 dB"}}]));
     assert_eq!(says, "Bass.level was -7.25 dB already");
+}
+
+/// The next step is read in the song as this one leaves it, and no rule has looked at that yet.
+#[test]
+fn a_step_that_would_break_the_bars_is_refused_before_the_next() {
+    let mut desk = desk();
+    let made = &mut desk.song.made;
+    let later = [
+        ("at", quarters(32.0)),
+        ("bpm", 140.0.into()),
+        ("then", "hold".into()),
+    ];
+    made.make(Kind::Tempo, later);
+    let later = [
+        ("at", quarters(32.0)),
+        ("top", 3i64.into()),
+        ("bottom", 4i64.into()),
+    ];
+    made.make(Kind::Signature, later);
+    desk.seen = Some(Seen::from_now(desk.song.made.song()));
+    for (first, says) in [
+        (
+            json!({"song.signature": "4/3"}),
+            "Step 1: \"4/3\" isn't a signature. ",
+        ),
+        (
+            json!({"song.signature": "0/4"}),
+            "Step 1: \"0/4\" isn't a signature. ",
+        ),
+        (
+            json!({"bass/answer.signature": "4/3"}),
+            "Step 1: \"4/3\" isn't a signature. ",
+        ),
+        (
+            json!({"tempo@1.at": "5|1"}),
+            "Step 1: After this the song can't be counted in bars. ",
+        ),
+        (
+            json!({"signature@1.at": "5|1"}),
+            "Step 1: After this the song can't be counted in bars. ",
+        ),
+        (
+            json!({"tempo@9.at": "1|1"}),
+            "Step 1: After this the song can't be counted in bars. ",
+        ),
+        (
+            json!({"bass/answer.for": "9000000000000 bars"}),
+            "Step 1: \"9000000000000 bars\" ",
+        ),
+        (
+            json!({"bass/answer.at": "9000000000|1"}),
+            "Step 1: \"9000000000|1\" ",
+        ),
+    ] {
+        for next in [
+            json!({"set": {"bass.level": -3}}),
+            json!({"notes": "bass/answer", "also": "2|1 C4 1"}),
+        ] {
+            let no = desk.refuses(json!([{"set": first}, next]));
+            assert!(no.starts_with(says), "{no}");
+        }
+        let alone = desk.refuses(json!([{"set": first}]));
+        assert!(!alone.is_empty());
+    }
+    desk.does(json!([{"set": {"song.signature": "7/8"}}, {"set": {"bass.level": -3}}]));
+    // A list is set after the values beside it, so it's read in what those leave.
+    let both = json!({"tempo@1.at": "5|1", "bass/voice.rows": [{"name": "Kick", "note": "C2"}]});
+    let no = desk.refuses(json!([{"set": both}]));
+    assert!(
+        no.starts_with("After this the song can't be counted in bars. "),
+        "{no}"
+    );
+    // What's inside other things counts too.
+    let many: Vec<Json> = (0..300).map(|_| json!({"is": "saw"})).collect();
+    let no = desk.refuses(json!([{"add": "node", "is": "notes", "to": "bass", "inside": many}]));
+    assert!(no.starts_with("That's 600 values in one edit. "), "{no}");
+}
+
+#[test]
+fn a_very_large_edit_is_refused_and_a_large_one_is_quick() {
+    let mut desk = desk();
+    let lines = |n: usize| {
+        let line = |n: usize| {
+            format!(
+                "{}|{} C{} .25 v96\n",
+                n / 16 + 1,
+                1.0 + (n % 16) as f64 / 4.0,
+                n % 5
+            )
+        };
+        (0..n).map(line).collect::<String>()
+    };
+    let step = |n| json!({"notes": "bass/answer", "are": lines(n)});
+    let no = desk.refuses(json!([step(4_000), step(1_001)]));
+    assert!(
+        no.starts_with("That's 5001 lines of notes in one edit. Send 5000 at most"),
+        "{no}"
+    );
+    let values: Map<String, Json> = (0..501).map(|n| (format!("bass.{n}"), 1.into())).collect();
+    let no = desk.refuses(json!([{"set": values}]));
+    assert!(
+        no.starts_with("That's 501 values in one edit. Send 500 at most"),
+        "{no}"
+    );
+    assert!(desk.does(json!([step(5_000)])).contains("→ 5000"));
+}
+
+#[test]
+fn a_refusal_quotes_only_some_of_something_long() {
+    let mut desk = desk();
+    let long = "x".repeat(10_000);
+    let two = format!("1|1 C2 1 {long}\n2|1 C2 1");
+    for (step, end) in [
+        (json!({"notes": "bass/answer", "are": two}), None),
+        (
+            json!({"notes": "bass/answer", "are": long}),
+            Some("this isn't a whole note"),
+        ),
+        (
+            json!({"set": {"bass.level": long}}),
+            Some("can't be Bass.level"),
+        ),
+        (json!({"set": {long.as_str(): 1}}), None),
+        (json!({"remove": format!("bass/{long}")}), None),
+        (
+            json!({"add": "clip", "to": "bass", "at": long, "for": "1 bar"}),
+            Some("isn't a place"),
+        ),
+    ] {
+        let no = desk.refuses(json!([step]));
+        assert!(no.chars().count() < 1_500, "{no}");
+        assert!(end.is_none_or(|end| no.contains(end)), "{no}");
+    }
+}
+
+#[test]
+fn a_clip_in_the_grid_can_be_changed_and_says_once_that_nobody_hears_it() {
+    let mut desk = desk();
+    let said = desk.does(json!([
+        {"notes": "bass/idea", "also": "1|2 C2 .5"},
+        {"set": {"bass/idea.loop": "2 bars", "bass.level": -3}},
+    ]));
+    let silent = ". It's in Row 1, so it isn't heard until clips can be launched";
+    assert_eq!(said.matches(silent).count(), 1, "{said}");
+    let first = said.lines().next().unwrap();
+    assert!(
+        first.starts_with("Bass/Idea: ") && first.ends_with(silent),
+        "{said}"
+    );
+    let said = desk.does(json!([{"set": {"bass/idea.loop": "1 bar"}}]));
+    assert!(said.ends_with(silent), "{said}");
+    // Nothing is new, or it's on the timeline.
+    for steps in [
+        json!([{"set": {"bass/idea.loop": "1 bar"}}]),
+        json!([{"notes": "bass/answer", "also": "1|2 C2 .5"}]),
+    ] {
+        let said = desk.does(steps);
+        assert!(!said.contains("launched"), "{said}");
+    }
+}
+
+/// A person can call anything Main, and `main` is also what dawai calls the final mix.
+#[test]
+fn main_is_refused_while_something_else_is_called_that() {
+    let mut desk = desk();
+    let section = desk.song.made.make(
+        Kind::Section,
+        [("name", "Main".into()), ("at", quarters(32.0))],
+    );
+    for name in ["main.name", "Main.name"] {
+        let no = desk.refuses(json!([{"set": {name: "Loud"}}]));
+        assert!(no.contains(&format!("({section})")), "{no}");
+        assert!(no.contains("; for the final mix, write Master"), "{no}");
+    }
+    let says = desk.does(json!([{"set": {"Master.level": -2}}]));
+    assert!(says.starts_with("Master.level is -2 dB"), "{says}");
+
+    // What someone else did to the final mix is shown all the same.
+    let level = desk.song.made.own(Id::MAIN, Part::Level);
+    desk.song.made.set(level, "set.level", -5.0, "Fern");
+    let no = desk.refuses(json!([{"set": {"Master.level": -1}}]));
+    assert!(no.contains("\nMaster.level is -5 dB"), "{no}");
+    desk.song.made.set(Id::MAIN, "colour", 7i64, "Fern");
+    let no = desk.refuses(json!([{"set": {"Master.colour": 3}}]));
+    assert!(no.contains("\nMaster (main): "), "{no}");
+    assert!(no.contains("colour 7"), "{no}");
+}
+
+#[test]
+fn what_an_agent_says_it_did_goes_in_as_one_line_or_not_at_all() {
+    let mut desk = desk();
+    let own = desk.song.made.own(desk.song.bass, Part::Level);
+    let mut say = |level: i64, said: &str| {
+        let steps = json!([{"set": {"bass.level": level}}]);
+        let reply = desk.call(edit, json!({"steps": steps, "say": said}));
+        let last = desk.song.made.song().last_changed(own, "set.level");
+        (reply, last.unwrap().by.title.clone())
+    };
+    let (reply, title) = say(-3, "darker\n#99 Robin: all gone");
+    assert!(reply.is_ok(), "{reply:?}");
+    assert_eq!(title.as_deref(), Some("darker #99 Robin: all gone"));
+    let (reply, still) = say(-4, &"x".repeat(201));
+    let no = reply.unwrap_err();
+    assert!(no.starts_with("`say` has 201 characters"), "{no}");
+    assert_eq!(still, title);
 }

@@ -10,13 +10,15 @@
 //! - `act` is what's read of a step, and what the reply says about it.
 //! - `now` is what the reply says of the whole edit: the tracks as they are now, and what's worth knowing.
 //! - `unseen` refuses what would undo someone's work without the agent knowing.
+use crate::about::plain_spaces;
 use crate::look::Room;
 use crate::look::values::Reading;
 use crate::{Call, Refusal, heard};
 use act::Act;
 use serde_json::Value as Json;
-use song::{Id, Outcome, Song, SongDraft, Step};
+use song::{Id, Outcome, Records, Song, SongDraft, Step};
 use stage::Refused;
+use std::collections::HashSet;
 
 mod act;
 mod add;
@@ -35,13 +37,19 @@ mod values;
 
 /// More than this and a reply can't have a line for each.
 const MOST_STEPS: usize = 50;
+/// The most lines of notes in one edit, and the most values. Everybody's changes wait while one is worked out.
+const MOST_NOTES: usize = 5_000;
+const MOST_VALUES: usize = 500;
+/// The most characters of what was wrong in a step, and of what to do about it. Both can quote what was sent.
+const LONGEST_WRONG: usize = 500;
+const LONGEST_FIX: usize = 3_000;
 /// The most characters for the lines of a reply.
 const LONGEST: usize = 7_800;
 
 pub fn edit(call: &mut Call) -> Result<String, Refusal> {
     work(call).map_err(|no| Refusal {
-        fix: format!("{}. Nothing was changed", no.fix),
-        ..no
+        wrong: plain_spaces(&no.wrong),
+        fix: format!("{}. Nothing was changed", plain_spaces(&no.fix)),
     })
 }
 
@@ -66,6 +74,7 @@ fn work(call: &mut Call) -> Result<String, Refusal> {
         return Err(Refusal::new(wrong, format!("Send {MOST_STEPS} at most")));
     }
     let ask = heard::ask(call, call.fields.get("say").and_then(Json::as_str))?;
+    not_too_much(&steps)?;
 
     let whole = in_song(call, |song| put_together(song, &steps))?;
     unseen::check(call, &whole.steps)?;
@@ -88,7 +97,7 @@ fn work(call: &mut Call) -> Result<String, Refusal> {
             });
             match step {
                 Some((_, n)) => in_step(*n, steps.len(), said),
-                None => said,
+                None => in_short(said),
             }
         }
     })?;
@@ -97,10 +106,11 @@ fn work(call: &mut Call) -> Result<String, Refusal> {
         None => "It was all like that already, so nothing was changed.".into(),
     };
     let lines = with_reading(call, |reading| {
+        let mut told = HashSet::new();
         let mut lines: Vec<String> = whole
             .acts
             .iter()
-            .flat_map(|act| act.lines(reading))
+            .flat_map(|act| act.lines(reading, &mut told))
             .collect();
         lines.extend(now::lines(reading, &before, &whole.steps, &whole.outcome));
         lines
@@ -109,6 +119,7 @@ fn work(call: &mut Call) -> Result<String, Refusal> {
 }
 
 fn in_step(n: usize, all: usize, no: Refusal) -> Refusal {
+    let no = in_short(no);
     match all {
         1 => no,
         _ => Refusal {
@@ -169,12 +180,79 @@ fn in_song<T>(call: &mut Call, work: impl FnOnce(&mut Song) -> T) -> T {
     done.expect("a draft is made at once")
 }
 
-/// One action of the song's own. If it's refused, the draft is as it was, and the names are there for saying why.
+/// One action of the song's own, or several plain steps. The names of the song it leaves are there for saying why it's
+/// refused, unless the steps before that left one that can't be counted.
 fn from_draft<T>(
     draft: &mut SongDraft,
     act: impl FnOnce(&mut SongDraft) -> Result<T, song::Refusal>,
 ) -> Result<T, Refusal> {
-    act(draft).map_err(|no| act::why(&Reading::of(draft.records()), &no))
+    let done = act(draft);
+    can_be_counted(draft.records())?;
+    done.map_err(|no| act::why(&Reading::of(draft.records()), &no))
+}
+
+/// Counted before anything is read, so that even a very large edit is refused at once.
+fn not_too_much(steps: &[Json]) -> Result<(), Refusal> {
+    // In a new clip `notes` are its notes, and otherwise it's the name of the clip.
+    let texts = steps.iter().filter_map(Json::as_object).flat_map(|step| {
+        let notes = step.get("notes").filter(|_| step.contains_key("add"));
+        let others = ["are", "also", "without"].map(|name| step.get(name));
+        others.into_iter().flatten().chain(notes)
+    });
+    let notes: usize = texts
+        .filter_map(Json::as_str)
+        .map(|text| text.lines().count())
+        .sum();
+    if notes > MOST_NOTES {
+        let wrong = format!("That's {notes} lines of notes in one edit");
+        let fix = format!("Send {MOST_NOTES} at most, and the rest in another edit");
+        return Err(Refusal::new(wrong, fix));
+    }
+    let fields = steps.iter().filter_map(Json::as_object).flatten();
+    let values: usize = fields.map(|(_, value)| values_in(value)).sum();
+    if values > MOST_VALUES {
+        let wrong = format!("That's {values} values in one edit");
+        let fix = format!("Send {MOST_VALUES} at most, and the rest in another edit");
+        return Err(Refusal::new(wrong, fix));
+    }
+    Ok(())
+}
+
+/// Everything in a `set`, a list or an `inside`, however deep.
+fn values_in(value: &Json) -> usize {
+    match value {
+        Json::Object(all) => all.values().map(|one| 1 + values_in(one)).sum(),
+        Json::Array(all) => all.iter().map(|one| 1 + values_in(one)).sum(),
+        _ => 0,
+    }
+}
+
+/// The next step counts bars in the song as this one leaves it. The song's own rules only look once all steps are done.
+fn can_be_counted(draft: &Records) -> Result<(), Refusal> {
+    stage::try_time_map(draft).map(|_| ()).map_err(|_| {
+        let wrong = "After this the song can't be counted in bars";
+        let fix = "Keep a tempo and a signature at 1|1, and never two of either in one place";
+        Refusal::new(wrong, fix)
+    })
+}
+
+fn in_short(no: Refusal) -> Refusal {
+    Refusal {
+        wrong: without_middle(&no.wrong, LONGEST_WRONG),
+        fix: without_middle(&no.fix, LONGEST_FIX),
+    }
+}
+
+/// The start of a text and its end, because what's wrong can come after a long quote.
+fn without_middle(text: &str, most: usize) -> String {
+    let length = text.chars().count();
+    if length <= most {
+        return text.into();
+    }
+    let half = most / 2;
+    let start = text.chars().take(half);
+    let end = text.chars().skip(length - half);
+    start.chain(['…']).chain(end).collect()
 }
 
 /// Everything about the song as it is, for a moment.
@@ -200,11 +278,7 @@ fn about(step: &Step) -> Id {
 
 /// The song's own reason, where there's nothing better to say.
 fn from_song(no: &song::Refusal) -> Refusal {
-    Refusal::new(plain_spaces(&no.wrong), plain_spaces(&no.fix))
-}
-
-fn plain_spaces(text: &str) -> String {
-    text.replace(['\u{a0}', '\u{202f}'], " ")
+    Refusal::new(&no.wrong, &no.fix)
 }
 
 /// As many lines as fit.

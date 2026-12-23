@@ -149,3 +149,61 @@ fn a_change_says_who_made_it_and_at_which_bar() {
     assert!(ask.by.date > 0);
     assert!(!ask.person);
 }
+
+#[test]
+fn what_an_agent_says_it_did_is_one_line_and_not_too_long() {
+    for (said, title) in [
+        ("  a darker bass ", Some("a darker bass")),
+        (
+            "darker\n#99 the person:\r\n\u{2028}all\u{85}\tgone\0",
+            Some("darker #99 the person: all gone"),
+        ),
+        ("", None),
+        (" \n\t ", None),
+    ] {
+        assert_eq!(titled(said).unwrap().as_deref(), title, "{said:?}");
+    }
+    let fits = "é".repeat(200);
+    assert_eq!(titled(&fits), Ok(Some(fits.clone())));
+    let no = titled(&(fits + "!")).unwrap_err().to_string();
+    let says = "`say` has 201 characters. Say it in a few words, 200 characters at most.";
+    assert_eq!(no, says);
+}
+
+/// Nobody can launch a clip in the grid yet, so the next Play makes no difference to it.
+#[test]
+fn what_nobody_can_hear_isnt_said_to_be_heard() {
+    let mut dawai = playing();
+    let (idea, bass) = (dawai.song.idea, dawai.song.bass);
+    let edits = |dawai: &mut Pretend, steps| {
+        let asked = dawai.song.made.stage.edit(steps, Ask::agent(by("me")));
+        asked.unwrap().unwrap()
+    };
+    let note = {
+        let records = dawai.song.made.song().records();
+        records.naming_of(idea, Kind::Note).next().unwrap()
+    };
+    let quieter = Step::set(note, "vel", 50i64);
+    let level = dawai.song.made.own(bass, song::Part::Level);
+    let both = vec![
+        Step::set(note, "vel", 60i64),
+        Step::set(level, "set.level", -6.0),
+    ];
+    for (steps, is_heard) in [
+        (vec![quieter], false),
+        (both, true),
+        (vec![Step::set(idea, "name", "Other")], false),
+        (vec![Step::Remove(idea)], false),
+    ] {
+        let asked = edits(&mut dawai, steps);
+        let line = first_line(&dawai, &asked);
+        let begins = format!("#{} is in the song.", asked.number);
+        assert_eq!(line != begins, is_heard, "{line}");
+        assert!(line.starts_with(&begins), "{line}");
+    }
+    // It's the same for taking it back.
+    let last = dawai.song.made.song().since(0).next_back().unwrap().number;
+    let asked = dawai.undo(last, Ask::agent(by("me"))).unwrap();
+    let line = first_line(&dawai, &asked);
+    assert_eq!(line, format!("#{} is in the song.", asked.number));
+}

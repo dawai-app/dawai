@@ -23,6 +23,12 @@ pub fn title_of(change: &Change) -> String {
     change.shown_title().to_string()
 }
 
+/// dawai's own words keep a value and its unit on one line with a special space. An agent gets an ordinary one, as it
+/// writes them.
+pub fn plain_spaces(text: &str) -> String {
+    text.replace(['\u{a0}', '\u{202f}'], " ")
+}
+
 /// What a node is.
 pub fn info(records: &Records, id: Id) -> Option<&NodeInfo> {
     let node = records.get(id).filter(|_| id.kind() == Kind::Node)?;
@@ -113,6 +119,14 @@ pub fn listed(names: &[String]) -> String {
             format!("{some} and {} more", n - MOST_LISTED)
         }
         _ => names.join(", "),
+    }
+}
+
+/// Cut to this many characters, with `…` in place of what's left out.
+pub fn shortened(text: &str, most: usize) -> String {
+    match text.char_indices().nth(most) {
+        None => text.to_string(),
+        Some(_) => text.chars().take(most - 1).chain(['…']).collect(),
     }
 }
 

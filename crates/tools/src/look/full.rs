@@ -41,20 +41,23 @@ pub fn full(reading: &Reading, asked: &str, bars: Option<&str>) -> Result<Vec<Bl
             let fix = format!("It can show a track, clip, node or setting, and {also}");
             return Err(Refusal::new(wrong, fix));
         }
-        _ => {
-            let Thing { id, part } = reading.names.find(asked)?;
-            let in_song = song.get(id).and_then(Record::owner) == Some(Id::SONG);
-            match (id.kind(), part) {
-                (Kind::Node, Some(Of::Setting(name))) => vec![setting(reading, id, name, bars)?],
-                (Kind::Node, _) if in_song => vec![a_macro(reading, id)],
-                (Kind::Node, _) => vec![node(reading, id)],
-                (Kind::Track, _) => track(reading, id, bars)?,
-                (Kind::Clip, _) => clip(reading, id, bars)?,
-                (Kind::Curve, _) => vec![curve(reading, id, bars)?],
-                (Kind::Song, _) => vec![whole_song(reading)],
-                _ => vec![other(reading, id)],
-            }
-        }
+        _ => in_full(reading, reading.names.find(asked)?, bars)?,
+    })
+}
+
+/// The same for something that's found already.
+pub fn in_full(reading: &Reading, thing: Thing, bars: Option<&str>) -> Result<Vec<Block>, Refusal> {
+    let Thing { id, part } = thing;
+    let owner = reading.song.get(id).and_then(Record::owner);
+    Ok(match (id.kind(), part) {
+        (Kind::Node, Some(Of::Setting(name))) => vec![setting(reading, id, name, bars)?],
+        (Kind::Node, _) if owner == Some(Id::SONG) => vec![a_macro(reading, id)],
+        (Kind::Node, _) => vec![node(reading, id)],
+        (Kind::Track, _) => track(reading, id, bars)?,
+        (Kind::Clip, _) => clip(reading, id, bars)?,
+        (Kind::Curve, _) => vec![curve(reading, id, bars)?],
+        (Kind::Song, _) => vec![whole_song(reading)],
+        _ => vec![other(reading, id)],
     })
 }
 
@@ -89,10 +92,11 @@ fn track(reading: &Reading, id: Id, bars: Option<&str>) -> Result<Vec<Block>, Re
             .is_some_and(|node| node.get("own").is_some())
     };
     let own = inside(song, id, Kind::Node).filter(is_own);
+    let joins = reading.sound_from(id);
     let mut blocks = vec![Block {
         name: reading.names.name(id),
         head: text.join("\n  "),
-        shows: own.chain([id]).collect(),
+        shows: own.chain([id]).chain(joins).collect(),
         ..Block::default()
     }];
     let mut holders = vec![id];
@@ -176,10 +180,13 @@ fn node(reading: &Reading, id: Id) -> Block {
             });
         }
     }
+    // Where its sound comes from and goes to is only said of its track.
+    let cables = song.naming_of(id, Kind::Cable);
+    let cables = cables.filter(|cable| !reading.is_sound(*cable));
     Block {
         name,
         head: text,
-        shows: song.naming_of(id, Kind::Cable).chain([id]).collect(),
+        shows: cables.chain([id]).collect(),
         lines,
         ..Block::default()
     }
@@ -225,14 +232,10 @@ fn clip(reading: &Reading, id: Id, bars: Option<&str>) -> Result<Vec<Block>, Ref
     let all = counted(notes.len(), "note");
     let late = notes.iter().filter(|(note, _)| note.at >= round).count();
     if late > 0 {
-        let start = if late == 1 {
-            "note starts"
-        } else {
-            "notes start"
-        };
-        about.push(format!(
-            "{late} {start} after its loop ends, so nobody hears them"
-        ));
+        about.push(match late {
+            1 => "1 note starts after its loop ends, so nobody hears it".into(),
+            _ => format!("{late} notes start after its loop ends, so nobody hears them"),
+        });
     }
     if let Some((from, to)) = stretch {
         notes.retain(|(note, _)| (from..to).contains(&note.at));
@@ -255,6 +258,7 @@ fn clip(reading: &Reading, id: Id, bars: Option<&str>) -> Result<Vec<Block>, Ref
         noun: Some("note"),
         shows_field: None,
         last_bar: notes.last().map_or(1, |(note, _)| count.bar(note.at)),
+        bars: bars.map(|bars| bars.trim().to_string()),
     }];
     for curve in song.naming_of(id, Kind::Curve) {
         blocks.push(self::curve(reading, curve, bars)?);
@@ -302,6 +306,7 @@ fn curve(reading: &Reading, id: Id, bars: Option<&str>) -> Result<Block, Refusal
         noun: Some("point"),
         shows_field: None,
         last_bar: points.last().map_or(1, |(at, _)| count.bar(*at)),
+        bars: bars.map(|bars| bars.trim().to_string()),
     })
 }
 

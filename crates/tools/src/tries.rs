@@ -1,0 +1,444 @@
+//! Agents that try anything: edits of several steps, right, wrong and half wrong, and undos, on one song. Whatever they
+//! send, the song goes on, and a refusal changes nothing.
+use crate::names::Names;
+use crate::test_song::{Small, by, small, who};
+use crate::{Call, Dawai, Playback, Refusal, Seen, Someone, edit, look, undo, words};
+use serde_json::{Map, Value, json};
+use song::random::Dice;
+use song::{Id, Kind, Records, Song, Step, Who};
+use stage::{Ask, Asked, Refused, Stage};
+use std::collections::HashMap;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+
+const AGENTS: [&str; 3] = ["Fern", "Moss", "Juniper"];
+
+struct Pretend {
+    song: Small,
+    seen: HashMap<Who, Seen>,
+}
+
+impl Dawai for Pretend {
+    fn stage(&self) -> &Stage {
+        &self.song.made.stage
+    }
+
+    fn playback(&self) -> Playback {
+        Playback {
+            is_playing: self.stage().is_playing(),
+            at: self.stage().now().song,
+        }
+    }
+
+    fn people(&self) -> Vec<Someone> {
+        vec![]
+    }
+
+    fn joins(&mut self, _: &Who, _: &str) {}
+
+    fn draft(&mut self, make: &mut dyn FnMut(&mut Song)) {
+        self.song.made.stage.make_steps(make)
+    }
+
+    fn edit(&mut self, steps: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused> {
+        self.song.made.stage.edit(steps, ask)
+    }
+
+    fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
+        self.song.made.stage.undo(number, ask)
+    }
+
+    fn take_seen(&mut self, who: &Who) -> Option<Seen> {
+        self.seen.remove(who)
+    }
+
+    fn keep_seen(&mut self, who: &Who, seen: Seen) {
+        self.seen.insert(who.clone(), seen);
+    }
+}
+
+/// Who writes the edits. Someone careful still gets some wrong, because of what the song is like.
+struct Hand {
+    dice: Dice,
+    is_careful: bool,
+}
+
+type Tool = fn(&mut Call) -> Result<String, Refusal>;
+
+impl Pretend {
+    fn call(&mut self, name: &str, tool: &'static str, fields: &Value) -> Result<String, String> {
+        let mut fields: Map<String, Value> = fields.as_object().unwrap().clone();
+        let run: Tool = match tool {
+            "look" => look::look,
+            "edit" => edit::edit,
+            _ => undo::undo,
+        };
+        fields.insert("me".into(), name.into());
+        words::check(tool, &mut fields).map_err(|no| no.to_string())?;
+        fields.remove("me");
+        let mut call = Call {
+            by: &who(name),
+            name,
+            fields: &fields,
+            here: &[],
+            dawai: self,
+        };
+        run(&mut call).map_err(|no| no.to_string())
+    }
+}
+
+/// Mostly one that's right, and otherwise one that nobody should write.
+fn text(hand: &mut Hand, right: &[&str], wrong: &[&str]) -> String {
+    let is_wrong = !hand.is_careful && hand.dice.one_in(3);
+    let from = if is_wrong { wrong } else { right };
+    hand.dice.pick(from.iter().copied()).unwrap().into()
+}
+
+fn place(hand: &mut Hand) -> String {
+    let wrong = [
+        "0|1",
+        "-1|1",
+        "1|0",
+        "1|9",
+        "bar 3",
+        "",
+        "|",
+        "1|1|1",
+        "99999999999|1",
+        "9000000000|1",
+        "1|1e300",
+        "NaN|1",
+    ];
+    text(
+        hand,
+        &[
+            "1|1", "2|1", "5|1", "9|1", "17|3.5", "33|1", "64|4.75", "200|1",
+        ],
+        &wrong,
+    )
+}
+
+fn length(hand: &mut Hand) -> String {
+    let wrong = [
+        "0 bars",
+        "-2 bars",
+        "9000000000000 bars",
+        "1e300 beats",
+        "bars",
+        "4",
+        "",
+        "0.0001 beats",
+        "NaN bars",
+    ];
+    text(
+        hand,
+        &[
+            "1 bar",
+            "2 bars",
+            "4 bars",
+            "16 bars",
+            "3 beats",
+            "0.5 beats",
+        ],
+        &wrong,
+    )
+}
+
+fn notes(hand: &mut Hand) -> String {
+    let count = hand.dice.whole(0, 5);
+    let line = |_| {
+        text(
+            hand,
+            &[
+                "1|1 C2 .5",
+                "1|2.5 Eb2 .25 v90",
+                "2|1 A1 1 v127",
+                "3|4 G#3 2",
+                "1|1.333 C5 .5",
+                "4|1 C4 1 v1",
+            ],
+            &[
+                "1|1 C2",
+                "1|1 C2 0",
+                "1|1 C2 -1",
+                "1|1 C99 1",
+                "1|1 H2 1",
+                "9000000|1 C2 1",
+                "1|1 C2 1e300",
+                "1|1 C2 1 v900",
+                "0|1 C2 1",
+                "é",
+                "1|1-2|1/4 C2 1",
+                "\u{0}",
+                "2|9 C2 1",
+            ],
+        )
+    };
+    let mut lines: Vec<String> = (0..count).map(line).collect();
+    if hand.is_careful {
+        // One note twice is a mistake.
+        lines.sort();
+        lines.dedup();
+    }
+    lines.join("\n")
+}
+
+/// Something in the song, by its name or its id, or something that isn't there.
+fn thing(hand: &mut Hand, records: &Records, kinds: &[Kind]) -> String {
+    if !hand.is_careful && hand.dice.one_in(12) {
+        return text(
+            hand,
+            &["bass/nothing", "n99999", "c1", "bass@77"],
+            &["", "/", "@", "bass@", "a/b/c/d", ".", "é.é"],
+        );
+    }
+    let all = records.iter().map(|(id, _)| id);
+    let id = hand.dice.pick(all.filter(|id| kinds.contains(&id.kind())));
+    let id = id.unwrap_or(Id::SONG);
+    if hand.dice.one_in(3) {
+        return id.to_string();
+    }
+    Names::new(records).name(id)
+}
+
+fn setting(hand: &mut Hand, records: &Records) -> (String, Value) {
+    use Kind::{Clip, Node, Section, Signature, Tempo, Track};
+    let one = match hand.is_careful {
+        true => hand.dice.pick([1, 2, 7, 8, 8, 8]).unwrap(),
+        false => hand.dice.whole(1, 12),
+    };
+    let level = |hand: &mut Hand| {
+        text(
+            hand,
+            &["-6 dB", "-3", "0 dB"],
+            &["99 dB", "1e999", "", "loud"],
+        )
+    };
+    match one {
+        1 => (
+            "song.signature".into(),
+            text(
+                hand,
+                &["7/8", "3/4", "4/4"],
+                &["4/3", "0/4", "4/0", "-1/4", "/", "4", "99999999999/4"],
+            )
+            .into(),
+        ),
+        2 => (
+            "song.tempo".into(),
+            text(hand, &["120", "90.5", "174"], &["0", "-5", "1e30", "fast"]).into(),
+        ),
+        3 | 4 => {
+            let what = thing(hand, records, &[Tempo, Signature, Section]);
+            (what + ".at", place(hand).into())
+        }
+        5 => {
+            let what = thing(hand, records, &[Signature, Clip]);
+            (
+                what + ".signature",
+                text(hand, &["7/8", "5/4"], &["4/3", "0/4", ""]).into(),
+            )
+        }
+        6 => (thing(hand, records, &[Clip]) + ".at", place(hand).into()),
+        7 => {
+            let part = hand.dice.pick([".for", ".loop", ".from"]).unwrap();
+            (thing(hand, records, &[Clip]) + part, length(hand).into())
+        }
+        8 => (
+            thing(hand, records, &[Track]) + ".level",
+            level(hand).into(),
+        ),
+        9 => {
+            let part = hand
+                .dice
+                .pick([
+                    ".cutoff", ".kind", ".release", ".value", ".level", ".rows", ".nothing",
+                ])
+                .unwrap();
+            (thing(hand, records, &[Node]) + part, level(hand).into())
+        }
+        10 => {
+            let name = text(
+                hand,
+                &["Deep", "Answer", "Bass"],
+                &["", "a/b", "song", "n12", "a\nb"],
+            );
+            (
+                thing(hand, records, &[Track, Node, Clip, Section]) + ".name",
+                name.into(),
+            )
+        }
+        11 => {
+            let odd = [
+                json!(null),
+                json!(true),
+                json!([]),
+                json!({}),
+                json!(1e308),
+                json!(-3),
+                json!(u64::MAX),
+                json!([{"name": 1}]),
+            ];
+            let part = hand
+                .dice
+                .pick([
+                    ".level",
+                    ".at",
+                    ".for",
+                    ".signature",
+                    ".name",
+                    ".on",
+                    ".cutoff",
+                    ".rows",
+                ])
+                .unwrap();
+            (
+                thing(hand, records, &[Track, Node, Clip, Tempo]) + part,
+                hand.dice.pick(odd).unwrap(),
+            )
+        }
+        _ => (
+            thing(hand, records, &[Track, Node, Clip]),
+            level(hand).into(),
+        ),
+    }
+}
+
+fn step(hand: &mut Hand, records: &Records) -> Value {
+    let all = [Kind::Clip, Kind::Track, Kind::Node, Kind::Note];
+    let one = hand.dice.whole(1, if hand.is_careful { 8 } else { 12 });
+    match one {
+        1..=6 => {
+            let count = hand.dice.whole(1, 2);
+            let values: Map<String, Value> = (0..count).map(|_| setting(hand, records)).collect();
+            json!({"set": values})
+        }
+        7 | 8 => {
+            let how = hand.dice.pick(["are", "also", "without"]).unwrap();
+            let mut step = json!({"notes": thing(hand, records, &all[..1]), how: notes(hand)});
+            if hand.dice.one_in(3) {
+                step["bars"] = text(
+                    hand,
+                    &["1", "1-2", "3-4"],
+                    &["0", "2-1", "-", "1-99999999999", ""],
+                )
+                .into();
+            }
+            step
+        }
+        9 | 10 => {
+            let mut step = json!({"add": "clip", "to": thing(hand, records, &all[1..2]), "at": place(hand), "notes": notes(hand)});
+            for part in ["loop", "for"] {
+                if !hand.dice.one_in(4) {
+                    step[part] = length(hand).into();
+                }
+            }
+            step
+        }
+        11 => json!({"remove": thing(hand, records, &all)}),
+        _ => hand
+            .dice
+            .pick([
+                json!({}),
+                json!({"set": {}}),
+                json!({"set": 1}),
+                json!({"add": 1}),
+                json!({"notes": null}),
+                json!({"connect": "a"}),
+                json!({"remove": ["a"]}),
+            ])
+            .unwrap(),
+    }
+}
+
+/// How many edits of several steps went in, and how many were refused.
+fn try_all(seed: u64, calls: usize) -> (usize, usize) {
+    let mut dice = Dice::new(seed);
+    let mut dawai = Pretend {
+        song: small(),
+        seen: HashMap::new(),
+    };
+    for name in AGENTS {
+        dawai.call(name, "look", &json!({})).unwrap();
+    }
+    if dice.one_in(2) {
+        dawai.song.made.stage.play();
+    }
+    let (mut went, mut refused) = (0, 0);
+    for n in 0..calls {
+        let before = dawai.stage().song().records().clone();
+        let name = dice.pick(AGENTS).unwrap();
+        let (tool, fields) = match dice.whole(1, 8) {
+            1 => ("look", json!({})),
+            2 => ("undo", json!({})),
+            3 => ("undo", json!({"change": dice.whole(-1, 60 + 2 * n as i64)})),
+            _ => {
+                let count = dice.whole(1, 5);
+                let is_careful = dice.one_in(2);
+                if is_careful {
+                    // Or most would be refused because of what others did meanwhile.
+                    dawai.call(name, "look", &json!({})).unwrap();
+                }
+                let mut hand = Hand { dice, is_careful };
+                // Each is made for the song as it is now, so a later one can be wrong because of an earlier one.
+                let steps: Vec<Value> = (0..count).map(|_| step(&mut hand, &before)).collect();
+                dice = hand.dice;
+                ("edit", json!({"steps": steps}))
+            }
+        };
+        let which = format!("seed {seed}, call {n}: {name}: {tool} {fields}");
+        // A fault here would take the song away from everyone.
+        let said = catch_unwind(AssertUnwindSafe(|| dawai.call(name, tool, &fields)));
+        let said = said.unwrap_or_else(|_| panic!("{which}"));
+        let is_several = fields["steps"]
+            .as_array()
+            .is_some_and(|steps| steps.len() > 1);
+        match &said {
+            Ok(_) => went += usize::from(is_several),
+            Err(_) => {
+                refused += usize::from(is_several);
+                assert!(before == *dawai.stage().song().records(), "{which}");
+            }
+        }
+        let text = said.unwrap_or_else(|no| no);
+        assert!(
+            text.chars().count() < 8_000 && !text.is_empty(),
+            "{which}\n{text}"
+        );
+        // Somebody else goes on working, and the song with it.
+        if dice.one_in(6) {
+            let steps = dawai
+                .song
+                .made
+                .stage
+                .make_steps(|song| song::random::allowed(song, &mut dice));
+            let _ = dawai.song.made.stage.edit(steps, Ask::person(by("Robin")));
+        }
+    }
+    (went, refused)
+}
+
+fn try_songs(songs: u64, calls: usize) {
+    let (mut went, mut refused) = (0, 0);
+    for seed in 0..songs {
+        let (some, others) = try_all(seed, calls);
+        went += some;
+        refused += others;
+    }
+    // Or it would only try one of the two.
+    let all = went + refused;
+    assert!(
+        went * 10 > all && refused * 5 > all,
+        "{went} went in, and {refused} were refused"
+    );
+}
+
+#[test]
+fn whatever_agents_send_the_song_goes_on() {
+    try_songs(6, 60);
+}
+
+#[test]
+#[ignore = "checks/full/tests-in-full runs it"]
+fn whatever_agents_send_the_song_goes_on_in_full() {
+    try_songs(150, 120);
+}

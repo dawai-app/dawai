@@ -1,9 +1,11 @@
 //! Whether someone else changed what an edit changes, and the agent doesn't know. Then the edit is refused, with who did
 //! what and the thing as it is now, so that the agent can fit its edit to that without asking anything more.
 use super::with_reading;
-use crate::about::{counted, title_of};
-use crate::look::full::full;
+use crate::about::{counted, info, title_of};
+use crate::look::full::in_full;
 use crate::look::page::fit_in;
+use crate::look::values::Reading;
+use crate::names::{Of, Thing};
 use crate::{Call, Refusal, Seen, Shown};
 use song::{Change, Id, Kind, Step};
 use std::collections::BTreeMap;
@@ -62,16 +64,14 @@ fn check_with(call: &Call, steps: &[Step], seen: &mut Seen) -> Result<(), Refusa
     }
 
     let (things, shown) = with_reading(call, |reading| {
-        let mut names: Vec<String> = vec![];
+        let mut things: Vec<Thing> = vec![];
         for ((id, field), _) in &all {
-            let name = what_to_show(reading, *id, field);
-            if !names.contains(&name) {
-                names.push(name);
-            }
+            let thing = what_to_show(reading, *id, field);
+            things.extend(thing.filter(|thing| !things.contains(thing)));
         }
-        let blocks = names
+        let blocks = things
             .iter()
-            .filter_map(|name| full(reading, name, None).ok());
+            .filter_map(|thing| in_full(reading, *thing, None).ok());
         let blocks: Vec<_> = blocks.flatten().collect();
         fit_in(&blocks, FOR_THE_THINGS)
     });
@@ -109,20 +109,25 @@ fn check_with(call: &Call, steps: &[Step], seen: &mut Seen) -> Result<(), Refusa
     ))
 }
 
-/// What to call the smallest thing that shows this field. A note says little without the rest of its clip.
-fn what_to_show(reading: &crate::look::values::Reading, id: Id, field: &str) -> String {
-    let owner = reading.song.get(id).and_then(song::Record::owner);
+/// The smallest thing that shows this field, if it's still there. A note says little without the rest of its clip.
+fn what_to_show(reading: &Reading, id: Id, field: &str) -> Option<Thing> {
+    let owner = reading.song.get(id)?.owner();
+    let whole = |id| Some(Thing { id, part: None });
     let setting = field
         .strip_prefix("set.")
         .filter(|_| id.kind() == Kind::Node);
     match (id.kind(), setting, owner) {
-        (_, Some(setting), _) => format!("{id}.{setting}"),
-        (Kind::Note | Kind::Point | Kind::Entry, _, Some(owner)) => owner.to_string(),
+        (_, Some(name), _) => {
+            let setting = info(reading.song, id)?.setting(name)?;
+            let part = Some(Of::Setting(setting.id));
+            Some(Thing { id, part })
+        }
+        (Kind::Note | Kind::Point | Kind::Entry, _, Some(owner)) => whole(owner),
         // A cable has no name. What it starts at shows where it goes.
         (Kind::Cable, ..) => {
             let from = reading.song.value(id, "from").and_then(|from| from.id());
-            from.unwrap_or(id).to_string()
+            whole(from.unwrap_or(id))
         }
-        _ => id.to_string(),
+        _ => whole(id),
     }
 }

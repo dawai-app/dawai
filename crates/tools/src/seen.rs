@@ -73,6 +73,22 @@ impl Seen {
         }
     }
 
+    /// A reply named this change to a field, or the one that made the thing if there's no field. What came after it, or was
+    /// changed beside it, wasn't told.
+    pub fn has_named(&mut self, song: &Song, id: Id, field: Option<&str>, number: u64) {
+        if number <= self.listed {
+            return;
+        }
+        let shown = match field {
+            Some(field) => self.fields.entry((id, field.into())).or_default(),
+            None if song.made_by(id).is_some_and(|made| made.number == number) => {
+                self.shown.entry(id).or_default()
+            }
+            None => return,
+        };
+        *shown = number.max(*shown);
+    }
+
     /// The newest change to this field, if it's someone else's and this agent hasn't seen it. A field is called as in
     /// [`song::Record`], such as `set.cutoff`.
     pub fn unseen<'a>(&self, song: &'a Song, me: &Who, id: Id, field: &str) -> Option<&'a Change> {
