@@ -51,13 +51,13 @@ function Steps({ act, agents, trouble }: { act: Act; agents: boolean; trouble?: 
     <div className="steps" tabIndex={-1}>
       <Heading>{agents ? "Connect another agent" : WORDS}</Heading>
       {got && got !== "asking" && "wrong" in got && !trouble ? <p>{got.wrong}</p> : trouble || !got ? <p>This needs the part of dawai that plays, and it isn’t answering. The steps will be here once it’s back.</p> : at && hidden && (<>
-        {at.isNew && <p>The old key was damaged, so there’s a new one. Do this again for the agents you connected before.</p>}
+        {at.isNew && <p>The old key was damaged, so there’s a new one. Do step 1 again in each app you connected before, then start that app again.</p>}
         <ol>
           <li>
-            <p>Keep dawai open, and tell the agent’s app where it is. Once is enough.</p>
+            <p>Keep dawai open, and tell the agent’s app where it is.{!at.isNew && " Once is enough."}</p>
             <p><b>Claude Code:</b> run this in Terminal</p>
-            <CopyBox label="The command for Claude Code" text={command(hidden)} copies={command(at.address)} />
-            <p><b>Any other app:</b> add this as an MCP server</p>
+            <CopyBox label="The command for Claude Code" text={command(hidden, at.isNew)} copies={command(at.address, at.isNew)} />
+            <p><b>Any other app:</b> add this as an MCP server{at.isNew && ", or replace dawai’s old address with it"}</p>
             <CopyBox label="The address for any other app" text={hidden} copies={at.address} />
             <p>Your private key is in both. Don’t share them.</p>
           </li>
@@ -71,6 +71,7 @@ function Steps({ act, agents, trouble }: { act: Act; agents: boolean; trouble?: 
   );
 }
 
-const command = (address: string) => `claude mcp add --scope user --transport http dawai ${address}`;
+/** Claude Code refuses a name it has already, so with a new key the old one goes first. If there was none, it's still added. */
+const command = (address: string, isNew?: boolean) => `${isNew ? "claude mcp remove --scope user dawai; " : ""}claude mcp add --scope user --transport http dawai ${address}`;
 /** The address with the key as dots. If the key isn't in it, nobody knows what to hide, so all of it is. */
 export const dotted = ({ address, key }: { address: string; key: string }) => (key && address.includes(key) ? address.replaceAll(key, "••••••••") : "••••••••");

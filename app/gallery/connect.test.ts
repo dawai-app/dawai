@@ -105,19 +105,27 @@ test("a break too short to be called one, just as the steps open: they still com
 });
 
 test("the old key was damaged: the steps say who has to do them again, and otherwise nothing", async () => {
-  const { page } = await open(), why = steps(page).getByText("The old key was damaged, so there’s a new one. Do this again for the agents you connected before.");
+  const { page } = await open(), why = steps(page).getByText("The old key was damaged, so there’s a new one. Do step 1 again in each app you connected before, then start that app again.");
+  await page.evaluate(() => { navigator.clipboard.writeText = async (text) => { (window as unknown as { copied: string }).copied = text; }; });
   await button(page).click();
   await steps(page).getByText(DOTS, { exact: true }).waitFor();
   assert.equal(await why.count(), 0);
+  await steps(page).getByText("Once is enough").waitFor();
   await page.keyboard.press("Escape");
   await pretend(page, (p) => { p.newKey = true; });
   await button(page).click();
   await why.waitFor();
-  await steps(page).getByText(DOTS, { exact: true }).waitFor();
+  await steps(page).getByText("add this as an MCP server, or replace dawai’s old address with it").waitFor();
+  assert.equal(await steps(page).getByText("Once is enough").count(), 0);
+  // Claude Code refuses a name it has already, so the old one goes first.
+  const command = "claude mcp remove --scope user dawai; claude mcp add --scope user --transport http dawai ";
+  await steps(page).getByText(command + DOTS, { exact: true }).waitFor();
+  await steps(page).getByRole("button", { name: "Copy", exact: true }).first().click();
+  assert.equal(await page.evaluate(() => (window as unknown as { copied: string }).copied), command + ADDRESS);
 });
 
 test("agents can't connect at all: dawai's own words, and no steps", async () => {
-  const { page } = await open("=taken&agents=0"), why = steps(page).getByText("Agents can’t connect right now, because something else on this Mac is using dawai’s address. Quit it, then start dawai again.");
+  const { page } = await open("=taken&agents=0"), why = steps(page).getByText("Agents can’t connect right now: port 7373 is taken by another program. Quit that program, then quit dawai and open it again.");
   await button(page).click();
   await why.waitFor();
   assert.equal(await steps(page).getByRole("listitem").count(), 0);
