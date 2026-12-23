@@ -174,6 +174,38 @@ fn a_knob_waits_for_nothing_and_stays_until_a_plan_sets_it() {
     is(14_000, 20_000, 400.0);
 }
 
+/// Also where a curve would set it and a cable moves it, and when a plan with another curve was on its way (seed 913 of the
+/// reviewer's trial of #393).
+#[test]
+fn a_knob_stays_where_a_curve_and_a_cable_set_it_too() {
+    let plan = |last: f32| {
+        let mut w = Write::default();
+        let source = w.node("test_hz", &[("x", still(100.0))]);
+        let follow = w.node("test_follow", &[]);
+        let points = [(0, 500.0), (400, 200.0), (800, last)];
+        let probe = w.node("test_hz", &[("x", curve(&points, Then::Hold))]);
+        w.chain(&[source, follow]);
+        // An octave up.
+        w.cable(follow, probe, Goes::Setting("x", 0.12));
+        (w.plan(tempo(120.0), probe), probe)
+    };
+    let (first, probe) = plan(900.0);
+    let turn = |remote: &mut Remote| remote.turn(probe, "x", 300.0).unwrap();
+    let asks = [
+        change(3_000, plan(700.0).0, When::At(8_000)),
+        (4_000, Box::new(turn) as Ask),
+    ];
+    let heard = play_on(first, START, &asks, 25_000);
+    let is = |from: usize, to: usize, x: f32| {
+        let mut all = heard[from + SETTLED..to].iter();
+        let other = all.find(|h| (h[0] / x - 1.0).abs() > 0.001);
+        assert_eq!(other, None, "from {from}, not {x}");
+    };
+    is(0, 4_000, 1_000.0);
+    // Before the plan is taken, after it, and past the curve's points on samples 10,000 and 20,000.
+    is(4_000, 25_000, 600.0);
+}
+
 #[test]
 fn a_knob_that_a_fast_cable_moves_too_does_not_jump() {
     let mut w = Write::default();
