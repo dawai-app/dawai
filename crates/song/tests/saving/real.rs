@@ -464,6 +464,34 @@ fn killing_it_loses_nothing_that_was_saved() {
     }
 }
 
+/// The first look of a new agent is only answered once it's on disk.
+#[test]
+fn people_are_saved_with_the_song() {
+    let place = Place::new();
+    let folder = place.song();
+    let mut opened = make(&folder, all_nodes()).unwrap();
+    let one = Who::new("agent 1");
+    let on_disk = || fs::read_to_string(folder.join("people.json")).unwrap();
+    assert!(!on_disk().contains("Juniper"));
+    opened.people.agent(&one, "Juniper", 1).unwrap();
+    opened.saver.save_people(&opened.people);
+    let handed = opened.saver.handed(&opened.people);
+    // Anyone can wait for it. A disk may take more than the second that waits.
+    let waits = std::thread::spawn(move || while !handed.wait() {});
+    waits.join().unwrap();
+    assert!(on_disk().contains("Juniper"));
+    rename(&mut opened.song, "One");
+    // How far it has seen is written when the song is closed.
+    opened.people.has_seen(&one, 2);
+    opened.saver.save_people(&opened.people);
+    opened.saver.close(&opened.song).unwrap();
+    let again = open(&folder, all_nodes()).unwrap();
+    assert_eq!(again.people.get(&one).unwrap().not_seen, 2);
+    // Whoever worked on it without being put in is there too.
+    let unnamed: Vec<_> = again.people.unnamed().map(|one| one.who.id()).collect();
+    assert_eq!(unnamed, ["person"]);
+}
+
 #[test]
 fn recordings_are_kept_in_the_folder() {
     let place = Place::new();

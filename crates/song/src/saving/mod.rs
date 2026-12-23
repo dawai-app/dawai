@@ -12,7 +12,9 @@
 //! # use song::{*, saving::*};
 //! # use std::{path::Path, sync::Arc};
 //! # fn example(folder: &Path, nodes: Arc<Nodes>, by: By) -> Result<(), Box<dyn std::error::Error>> {
-//! let Opened { mut song, mut saver, samples, notes } = open(folder, nodes)?;
+//! let Opened { mut song, mut people, samples, mut saver, notes } = open(folder, nodes)?;
+//! people.person(&by.who, "Anna")?;
+//! saver.save_people(&people); // before the changes they make
 //! song.edit(vec![Step::set(Id::SONG, "name", "Morning")], by)?;
 //! saver.save(&song); // after anything that may have changed it
 //! if let Some(trouble) = saver.state().trouble {
@@ -22,10 +24,10 @@
 //! # Ok(())
 //! # }
 //! ```
-use crate::aside::{Aside, Counts, LOT, Numbers};
+use crate::aside::{Aside, Counts, LONGEST_WAIT, LOT, Numbers};
 use crate::folders::{self, NotTaken};
 use crate::sentence::capital;
-use crate::{Change, Nodes, Song};
+use crate::{Change, Nodes, People, Song};
 use std::fs;
 use std::io::{self, ErrorKind};
 use std::path::{Path, PathBuf};
@@ -49,6 +51,7 @@ use write::Writer;
 const SONG: &str = "song.jsonl";
 const HISTORY: &str = "history.jsonl";
 const NUMBERS: &str = "numbers.json";
+const PEOPLE: &str = "people.json";
 const SAMPLES: &str = "samples";
 /// Whoever holds the system's lock on this is using the song. It stays behind, and there's nothing in it.
 const IN_USE: &str = "in-use";
@@ -69,6 +72,7 @@ const AGAIN: Duration = Duration::from_secs(1);
 #[derive(Debug)]
 pub struct Opened {
     pub song: Song,
+    pub people: People,
     pub saver: Saver,
     pub samples: Samples,
     /// What was wrong with it, for the person who opened it. Mostly there's nothing.
@@ -120,6 +124,7 @@ pub fn make_from(folder: &Path, song: Song) -> Result<Opened, String> {
             _ => couldnt(e),
         }
     })?;
+    let people = writer.people().clone();
     let samples = Samples::new(writer.disk.another());
     let saver = Saver::start(writer, Ok(on_disk), &mut song).map_err(couldnt)?;
     // It's there now, so this is no reason to say that it isn't.
@@ -132,6 +137,7 @@ pub fn make_from(folder: &Path, song: Song) -> Result<Opened, String> {
     let notes = notes.into_iter().collect();
     Ok(Opened {
         song,
+        people,
         saver,
         samples,
         notes,
@@ -192,12 +198,14 @@ pub fn open(folder: &Path, nodes: Arc<Nodes>) -> Result<Opened, String> {
     };
     let begun = begin(disk::Folder::new(real, in_use), nodes);
     let mut begun = begun.map_err(|why| couldnt(&why))?;
+    let people = begun.writer.people().clone();
     let samples = Samples::new(begun.writer.disk.another());
     let saver = Saver::start(begun.writer, begun.on_disk, &mut begun.song);
     let saver = saver.map_err(|e| couldnt(&e.to_string()))?;
     begun.notes.extend(note);
     Ok(Opened {
         song: begun.song,
+        people,
         saver,
         samples,
         notes: begun.notes,
@@ -225,6 +233,10 @@ fn begin<D: Disk>(mut disk: D, nodes: Arc<Nodes>) -> Result<Begun<D>, String> {
     let mut writer = Writer::new(disk, read.start);
     let aside = read.song.given().plus(LOT);
     let on_disk = writer.mend().and_then(|()| writer.set_aside(aside));
+    if on_disk.is_ok() {
+        // If this fails, it's tried again once the song is open.
+        let _ = writer.write_people();
+    }
     Ok(Begun {
         song: read.song,
         writer,
@@ -254,6 +266,18 @@ pub struct Saver {
     handed: u64,
     /// The last change there was when it was opened.
     opened: u64,
+    /// The edition of the people that was handed over, and the last one of theirs that can't wait.
+    people: u64,
+    urgent: u64,
+}
+
+/// The people as they were handed over by then. This can be waited for on any thread, so whoever has the song doesn't
+/// have to.
+#[derive(Clone, Debug)]
+pub struct Handed {
+    shared: Arc<Shared>,
+    /// The last edition of theirs that can't wait.
+    urgent: u64,
 }
 
 #[derive(Debug, Default)]
@@ -270,6 +294,11 @@ struct Shared {
 struct Work {
     /// Handed over, and not yet taken.
     changes: Vec<Arc<Change>>,
+    people: Option<People>,
+    /// The edition of the people that's on disk.
+    people_saved: u64,
+    /// The people couldn't be written the last time, though the changes may have been.
+    people_failed: bool,
     /// Numbers have to be set aside.
     numbers: bool,
     closing: Option<Closing>,
@@ -300,7 +329,13 @@ impl Saver {
             ..Shared::default()
         });
         let handed = writer.last();
-        shared.work().state.saved = writer.saved();
+        let (people, urgent) = (writer.people().edition(), writer.people().urgent());
+        {
+            let mut work = shared.work();
+            (work.state.saved, work.people_saved) = (writer.saved(), writer.people_saved());
+            // They couldn't be written while it was opened, so that's tried again first.
+            work.people = writer.people_cant_wait().then(|| writer.people().clone());
+        }
         if let Err(e) = &on_disk {
             shared.failed(e);
         }
@@ -318,7 +353,31 @@ impl Saver {
             thread: Some(thread),
             handed,
             opened: handed,
+            people,
+            urgent,
         })
+    }
+
+    /// Hands over the people, if anything about them is new. Like [`Saver::save`] it never waits. Do it before the changes
+    /// that someone new makes, so their name is on disk first.
+    ///
+    /// Someone new and a new name are written at once. How far an agent has seen is only written once a minute and when the
+    /// song is closed, so after a crash it may be told something twice.
+    pub fn save_people(&mut self, people: &People) {
+        if people.edition() == self.people {
+            return;
+        }
+        (self.people, self.urgent) = (people.edition(), people.urgent());
+        self.shared.work().people = Some(people.clone());
+        self.shared.asked.notify_one();
+    }
+
+    /// For whoever has to know that the people are on disk: a new agent has to be, before its first look is answered.
+    pub fn handed(&self, people: &People) -> Handed {
+        Handed {
+            shared: self.shared.clone(),
+            urgent: people.urgent(),
+        }
     }
 
     /// Hands over every change since the last time. It costs next to nothing, also when there's none, and never waits
@@ -344,10 +403,11 @@ impl Saver {
         state
     }
 
-    /// Waits until everything handed over is on disk, or something stops that.
+    /// Waits until everything handed over is on disk, or something stops that. How far agents have seen isn't waited for.
     pub fn wait(&self) -> State {
         let mut work = self.shared.work();
-        while work.state.saved < self.handed && !work.stuck {
+        let people_wait = |work: &Work| work.people_saved < self.urgent && !work.people_failed;
+        while (work.state.saved < self.handed || people_wait(&work)) && !work.stuck {
             // It looks up now and then, in case the thread has gone.
             let waited = self.shared.done.wait_timeout(work, AGAIN);
             drop(waited.unwrap_or_else(PoisonError::into_inner));
@@ -390,6 +450,20 @@ impl Drop for Saver {
         if self.thread.is_some() {
             self.finish(None);
         }
+    }
+}
+
+impl Handed {
+    /// Waits until they're on disk, a second at most, and not at all while they can't be written. The person is told of that
+    /// by [`Saver::state`]. Says whether they're there.
+    pub fn wait(&self) -> bool {
+        let work = self.shared.work();
+        let waits =
+            |work: &mut Work| work.people_saved < self.urgent && !work.people_failed && !work.stuck;
+        let done = &self.shared.done;
+        let waited = done.wait_timeout_while(work, LONGEST_WAIT, waits);
+        let (work, _) = waited.unwrap_or_else(PoisonError::into_inner);
+        work.people_saved >= self.urgent
     }
 }
 
@@ -469,7 +543,8 @@ fn keep_saving(mut writer: Writer<impl Disk>, shared: &Shared) {
             let mut work = shared.work();
             loop {
                 let now = Instant::now();
-                let new = (again.is_none() && work.numbers) || (!stuck && !work.changes.is_empty());
+                let other = work.numbers || work.people.is_some();
+                let new = (again.is_none() && other) || (!stuck && !work.changes.is_empty());
                 let next = again.or(behind.map(|since| since + SONG_EVERY));
                 if work.closing.is_some() || new || next.is_some_and(|next| next <= now) {
                     break;
@@ -481,6 +556,9 @@ fn keep_saving(mut writer: Writer<impl Disk>, shared: &Shared) {
             }
             changes.append(&mut work.changes);
             work.numbers = false;
+            if let Some(people) = work.people.take() {
+                writer.set_people(people);
+            }
             work.closing
         };
         let numbers = match shared.counts.to_set_aside() {
@@ -490,13 +568,21 @@ fn keep_saving(mut writer: Writer<impl Disk>, shared: &Shared) {
             }
             None => Ok(()),
         };
-        // Changes are tried even if the numbers failed: they matter more.
+        let mut people = match writer.people_cant_wait() || closing.is_some() {
+            true => writer.write_people(),
+            false => Ok(()),
+        };
+        // Changes are tried even if one of these failed: they matter more.
         let added = writer.add(&changes).map(|()| changes.clear());
         stuck = added.is_err();
-        if writer.song_is_behind() {
+        if writer.song_is_behind() || writer.people_are_behind() {
             let since = *behind.get_or_insert_with(Instant::now);
             if added.is_ok() && (closing.is_some() || since.elapsed() >= SONG_EVERY) {
-                song = writer.write_song();
+                song = match writer.song_is_behind() {
+                    true => writer.write_song(),
+                    false => Ok(()),
+                };
+                people = people.and_then(|()| writer.write_people());
                 // If it failed, it isn't tried before another minute: it's large, and what's been done is safe.
                 behind = song.is_err().then(Instant::now);
             }
@@ -505,13 +591,19 @@ fn keep_saving(mut writer: Writer<impl Disk>, shared: &Shared) {
             Some(given) if added.is_ok() => writer.set_aside(given),
             _ => Ok(()),
         });
-        shared.work().state.saved = writer.saved();
+        {
+            let mut work = shared.work();
+            (work.state.saved, work.people_saved) = (writer.saved(), writer.people_saved());
+            work.people_failed = people.is_err();
+        }
+        let numbers = numbers.map_err(|e| (NUMBERS, e));
+        let other = numbers.and(people.map_err(|e| (PEOPLE, e)));
         // On a full disk there can still be room for a change. Anything else that stops this stops the next change too.
-        let (added, numbers) = match (added, numbers) {
-            (Ok(()), Err(e)) if !is_full(&e) => (Err(e), Ok(())),
+        let (added, other) = match (added, other) {
+            (Ok(()), Err((_, e))) if !is_full(&e) => (Err(e), Ok(())),
             both => both,
         };
-        again = (added.is_err() || numbers.is_err()).then(|| Instant::now() + AGAIN);
+        again = (added.is_err() || other.is_err()).then(|| Instant::now() + AGAIN);
         // First, so nobody who hears of trouble waits for this disk any more.
         match again {
             None => shared.counts.works_again(),
@@ -520,8 +612,8 @@ fn keep_saving(mut writer: Writer<impl Disk>, shared: &Shared) {
         match added {
             Err(e) => shared.failed(&e),
             Ok(()) => {
-                let numbers = numbers.as_ref().err().map(|e| (NUMBERS, e));
-                let other = song.as_ref().err().map(|e| (SONG, e)).or(numbers);
+                let other = other.as_ref().err().map(|(name, e)| (*name, e));
+                let other = song.as_ref().err().map(|e| (SONG, e)).or(other);
                 let mut work = shared.work();
                 (work.stuck, work.why, work.state.trouble) = (false, None, None);
                 work.state.warning = other.map(|(name, e)| {
@@ -638,6 +730,8 @@ mod tests {
             in_song: last,
             history: 0,
             mend: None,
+            people: People::default(),
+            people_unread: None,
         };
         let on_disk = Err(io::Error::other("the disk said no"));
         let saver = Saver::start(Writer::new(disk, start), on_disk, &mut song).unwrap();
@@ -748,5 +842,31 @@ mod tests {
             thread::sleep(Duration::from_millis(5));
         }
         assert!(saver.shared.counts.waits());
+    }
+
+    /// A new agent's first look waits for this. It isn't held up by a disk that fails.
+    #[test]
+    fn someone_new_can_be_waited_for() {
+        let fails = Arc::new(AtomicBool::new(false));
+        let (_song, mut saver) = on(Fails(fails.clone()));
+        let mut people = People::default();
+        let one = Who::new("a1");
+        people.agent(&one, "Juniper", 1).unwrap();
+        saver.save_people(&people);
+        // However slow the disk is.
+        while !saver.handed(&people).wait() {}
+        // What it has seen can wait.
+        people.has_seen(&one, 5);
+        saver.save_people(&people);
+        assert!(saver.handed(&people).wait());
+        fails.store(true, Ordering::SeqCst);
+        people.rename_agent(&one, "Moss").unwrap();
+        saver.save_people(&people);
+        assert!(saver.wait().trouble.is_some());
+        assert!(!saver.handed(&people).wait());
+        fails.store(false, Ordering::SeqCst);
+        while !saver.handed(&people).wait() {
+            thread::sleep(Duration::from_millis(5));
+        }
     }
 }

@@ -7,7 +7,9 @@ use std::collections::HashMap;
 use std::fmt;
 use std::sync::Arc;
 
-/// The permanent id of a person or an agent. Their name is kept elsewhere, because it can change.
+/// The permanent id of a person or an agent. Their name is in [`People`](crate::People), because it can change.
+///
+/// A person's starts with `p`, and an agent's with `a`. It's the same in every song.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Who(Arc<str>);
 
@@ -18,6 +20,14 @@ impl Who {
 
     pub fn id(&self) -> &str {
         &self.0
+    }
+
+    pub fn is_person(&self) -> bool {
+        self.0.starts_with('p')
+    }
+
+    pub fn is_agent(&self) -> bool {
+        self.0.starts_with('a')
     }
 }
 
@@ -286,6 +296,11 @@ impl Song {
         by: By,
     ) -> Result<Option<u64>, Refusal> {
         self.edit_in(Some(group.into()), steps, by)
+    }
+
+    /// The number that the next change, cue or landing gets. For an agent that has seen everything until now.
+    pub fn next_number(&self) -> u64 {
+        self.next_number
     }
 
     /// The next number from the one count that changes, cues and landings share. Never given out
