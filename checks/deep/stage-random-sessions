@@ -1,0 +1,3 @@
+#!/bin/sh
+# Many more random sessions on when changes land than the quick level has. A failure prints the seed to run it again with.
+STAGE_SESSIONS=${STAGE_SESSIONS:-50000} exec cargo test --quiet --locked --release -p stage --test sessions
