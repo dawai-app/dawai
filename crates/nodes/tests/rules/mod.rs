@@ -182,6 +182,10 @@ fn its_description_is_right(def: &Def) {
         "`only_sends` is for a node that takes sound and gives it"
     );
     assert!(
+        (passes_sound && def.delays == 0.0) || !def.late_on_purpose,
+        "`late_on_purpose` is for a node that takes sound and gives it, and it can't have `delays` too"
+    );
+    assert!(
         !def.holds_nodes || def.module == "kit::notes",
         "`holds_nodes` is only for the Notes box, which the engine runs. The other rules don't look at such a node"
     );
@@ -380,6 +384,9 @@ fn it_is_as_late_as_it_says(def: &Def) {
     if !def.takes(Input::Sound) || def.gives != Gives::Sound {
         return;
     }
+    if def.late_on_purpose {
+        return nothing_leaves_within_1_ms(def);
+    }
     // Compared with silence coming in, because it may also make a sound of its own.
     // As loud as the loud part of the music, so a gate that lets that through opens for this too. Less than a 200th of
     // it is only a trace, not the sound.
@@ -400,6 +407,42 @@ fn it_is_as_late_as_it_says(def: &Def) {
         (late - says).abs() < 0.07,
         "its sound comes out {late:.2} ms late, and `delays` says {says} ms"
     );
+}
+
+/// What a node promises with `late_on_purpose`. A sound that goes round in a loop relies on it. It's tried as it starts, with
+/// each number at either end, and with all of them there.
+fn nothing_leaves_within_1_ms(def: &Def) {
+    let numbers = def.settings.iter().filter(|s| amount(s).is_some());
+    let numbers: Vec<_> = numbers.collect();
+    let mut setups = vec![(String::new(), base(def))];
+    for end in ["lowest", "highest"] {
+        let at = |s: &Setting| if end == "lowest" { s.lowest } else { s.highest };
+        let mut all = base(def);
+        for s in &numbers {
+            all = all.set(s.id, at(s));
+            let by_itself = base(def).set(s.id, at(s));
+            setups.push((format!(" with {} at its {end}", s.id), by_itself));
+        }
+        setups.push((format!(" with every number at its {end}"), all));
+    }
+    for (which, (with, setup)) in setups.iter().enumerate() {
+        let silent = play(&setup.sound(0.0), 1.0);
+        let heard = play(&setup.wave(|t| if t > 0.1 { 0.5 } else { 0.0 }), 1.0);
+        let sides = [(&heard.sound, &silent.sound), (&heard.right, &silent.right)];
+        let came = sides.map(|(a, b)| a.iter().zip(b).position(|(a, b)| (a - b).abs() > 1e-6));
+        let Some(came) = came.into_iter().flatten().min() else {
+            assert!(
+                which > 0,
+                "nothing came through, so there's no telling how late it is. Open it up in `test_with`"
+            );
+            continue;
+        };
+        let late = (came as f32 - 4801.0) / 48.0;
+        assert!(
+            late >= 1.0,
+            "`late_on_purpose` promises that no sound leaves within 1 ms, and some leaves after {late:.2} ms{with}"
+        );
+    }
 }
 
 fn a_reused_voice_is_like_a_new_one(def: &Def) {

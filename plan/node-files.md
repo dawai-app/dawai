@@ -175,6 +175,7 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 | `gives` | `Sound`, `Control`, or `Control(fast)` for one that gives a value for every sample |
 | `runs: Once` | Only for a node that would be wasteful inside a Notes box, such as an echo, or no use there, such as a `feed`. Leave it out otherwise |
 | `delays: 3.0 ms` | Only if its sound comes out late. Everything else is kept in time with it. It stays the same whatever the settings, and while the node is off |
+| `late_on_purpose: true` | Only for a node that's there to be late, such as a delay: nothing else is kept in time with it. It's a promise that nothing from its sound input leaves within 1 ms, whatever its numbers are, and a loop relies on it. So a node with it needs the chief architect's word first. An effect that lets the plain sound through can't have it |
 | `only_sends: true` | Only for a node that does nothing but send sound on, such as `feed`. A send left going nowhere is removed |
 | `holds_nodes: true` | Only for the Notes box: other nodes go inside it, and the engine does its work. The shared tests refuse it on any other node |
 | `settings` | Each has an id, which never changes, in small letters, digits and _. Then a unit, a range, a starting value and one plain line of help. `fast` after the range lets a sound move it |
@@ -294,7 +295,7 @@ The rest is in `crates/kit/src/wide.rs`.
 | `Square::new(rate)`, then `square.next(hz, width, ahead)` | A square that's high for `width` of its cycle, which can move at every sample. Always 0 on average, so a narrow one reaches further up than down: `2 - 2 * width` and `-2 * width`. One sample late too |
 | `x.sin_turn()` | The sine of so many whole turns: 0.25 gives 1. Much quicker than `x.sin()`, and within 5 millionths |
 | `Edge::new(rate, hz, peak)` | Where a filter splits, and how high it peaks there: 0.707 is flat. Make it at every sample if it moves, or once if several filters share it |
-| `Line::new(samples)`, then `line.push(sound)` at every sample | The last stretch of a sound, for echoes. `line.ago(n)` is the same whole number of samples back for every voice. `line.between(n)` has a distance for each voice, smooth between samples, for a chorus or a plucked string. Clear it in `clear` |
+| `Line::new(samples)`, then `line.push(sound)` at every sample | The last stretch of a sound, for echoes. `line.ago(n)` is the same whole number of samples back for every voice. `line.between(n)` has a distance for each voice, smooth between samples, for a chorus. `line.finely(n)` keeps the highs too, for what goes round many times, such as a plucked string: 6 samples back at the nearest, and it costs more. Clear it in `clear` |
 | `Peaks::new()`, then `peaks.next(&io.sound)` once a block | How loud the sound gets, its peaks between samples too. The answers are `LATE` samples late. [limiter.rs](../crates/nodes/src/all/limiter.rs) uses it |
 | `Filter::new()`, then `filter.next(sound, &edge)` at every sample | Gives `low`, `band` and `high` together, for an EQ, an echo or a room. However quickly its edge moves, it can't run away. Clear it in `clear`. [filter.rs](../crates/nodes/src/all/filter.rs) uses it |
 
@@ -308,7 +309,7 @@ The rest is in `crates/kit/src/wide.rs`.
 `crates/nodes/src/every_node.rs` never names a node, and checks every one:
 - each setting, choice, list value and input changes something, and so does everything that can be moved
 - levels stay sane, and the numbers it shows change
-- the same input gives the same output, and it's as late as it says
+- the same input gives the same output, and it's as late as it says. With `late_on_purpose`, nothing leaves within 1 ms
 - a note sounds, shows and ends the same whatever its voice played before, and whether it's alone or one of eight
 - one note never changes how another sounds, what it shows or when it ends
 - a `fast` setting is used at every sample

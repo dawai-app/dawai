@@ -133,6 +133,96 @@ fn a_line_goes_back_as_far_as_it_says_with_its_own_distance_for_each_voice() {
     near(b, 1000.0 - 50.0);
 }
 
+/// What comes of a single 1 that's read back at this distance, for as long as anything does.
+fn read_back(samples: f32, read: impl Fn(&Line<1>, Wide<1>) -> Stereo<1>) -> Vec<f64> {
+    let mut line = Line::<1>::new(100);
+    let mut all = vec![];
+    for i in 0..60 {
+        line.push(Stereo::both(Wide([if i == 0 { 1.0 } else { 0.0 }])));
+        all.push(f64::from(read(&line, Wide([samples])).left.0[0]));
+    }
+    all
+}
+
+/// How loud a pitch comes out of that, in dB. `turns` is how much of a cycle each sample is.
+fn comes_out(all: &[f64], turns: f64) -> f64 {
+    let (mut a, mut b) = (0.0, 0.0);
+    for (i, x) in all.iter().enumerate().filter(|(_, x)| **x != 0.0) {
+        let (sin, cos) = (i as f64 * turns * TAU).sin_cos();
+        (a, b) = (a + x * sin, b + x * cos);
+    }
+    db(a.hypot(b))
+}
+
+/// A Delay sends what it reads round again, thousands of times. If any pitch came out louder than it went in, it would swell by
+/// itself at a feedback of 100 %, up to a howl, and nobody would know why. So a change to the table has to keep to this.
+#[test]
+fn what_is_read_finely_is_never_louder() {
+    for place in 0..=256 {
+        let all = read_back(20.0 + place as f32 / 256.0, |line, n| line.finely(n));
+        for pitch in 0..=200 {
+            let louder = comes_out(&all, f64::from(pitch) / 400.0);
+            assert!(
+                louder <= 0.0002,
+                "{louder} dB at place {place} of 256, at {pitch} of 200 of the way up"
+            );
+        }
+    }
+}
+
+/// The notes E4 and F4, going round at 48,000 samples a second. What they lose has to be too little to tell them apart.
+#[test]
+fn what_is_read_finely_keeps_its_highs_from_note_to_note() {
+    for note in [64.0, 65.0] {
+        let often = 440.0 * ((note - 69.0) / 12.0_f64).exp2();
+        let samples = (48_000.0 / often) as f32 % 1.0 + 20.0;
+        for (hz, most) in [(5_000.0, 0.2), (10_000.0, 0.4)] {
+            // In dB a second.
+            let lost = |read: fn(&Line<1>, Wide<1>) -> Stereo<1>| {
+                -comes_out(&read_back(samples, read), hz / 48_000.0) * often
+            };
+            let fine = lost(|line, n| line.finely(n));
+            assert!((-0.08..most).contains(&fine), "{note} at {hz} Hz: {fine}");
+            // So that it's known to be a hard test.
+            let usual = lost(|line, n| line.between(n));
+            assert!(usual > most * 25.0, "{note} at {hz} Hz: {usual}");
+        }
+    }
+}
+
+#[test]
+fn what_is_read_finely_is_right_there_and_takes_any_distance() {
+    let wave = |i: f32| (i * 0.05).sin();
+    let mut line = Line::<2>::new(300);
+    for i in 0..1000 {
+        line.push(Stereo::both(Wide::all(wave(i as f32))));
+    }
+    // Exactly on a sample, up to the furthest, and where the memory begins again.
+    for ago in 6..=300 {
+        let read = line.finely(Wide([ago as f32, 306.0 - ago as f32]));
+        assert_eq!(
+            read.left.0,
+            [line.ago(ago).left.0[0], line.ago(306 - ago).left.0[1]]
+        );
+    }
+    let [a, b] = line.finely(Wide([100.5, 7.25])).right.0;
+    assert!((a - wave(999.0 - 100.5)).abs() < 1e-4, "{a}");
+    assert!((b - wave(999.0 - 7.25)).abs() < 1e-4, "{b}");
+    for (samples, ago) in [(f32::NAN, 6), (-5.0, 6), (f32::INFINITY, 300)] {
+        assert_eq!(line.finely(Wide::all(samples)).left, line.ago(ago).left);
+    }
+    // One voice forgets, and the other doesn't notice.
+    line.clear(Which([true, false]));
+    let [a, b] = line.finely(Wide::all(50.0)).left.0;
+    assert_eq!((a, b), (0.0, wave(949.0)));
+    // Shorter than what it looks at, it goes back the 6 it needs.
+    let mut short = Line::<1>::new(1);
+    for i in 0..20 {
+        short.push(Stereo::both(Wide([i as f32])));
+    }
+    assert_eq!(short.finely(Wide([1.0])).left.0, [13.0]);
+}
+
 /// A recording of this tone, made at this rate.
 fn recorded(hz: f64, rate: f64) -> Audio {
     let tone = |i: usize| (i as f64 * hz / rate * TAU).sin() as f32;
