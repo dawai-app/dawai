@@ -283,6 +283,7 @@ fn setting_line(space: &str, setting: &AboutSetting) -> String {
         start,
         help,
         fast,
+        ..
     } = setting;
     // Anything that moves settings can move the others as well.
     let fast = if *fast { " A sound can move it." } else { "" };
@@ -605,6 +606,13 @@ It plays notes, so it goes in a Notes box (notes).
         assert!(text.starts_with("Found for \"pan\":\n"), "{text}");
         assert!(
             text.contains(&format!("\n{level} Settings: pan.{own}")),
+            "{text}"
+        );
+        // One of the waves it can have.
+        let text = said(&["square"]);
+        assert!(text.contains("\n  tone, a source: "), "{text}");
+        assert!(
+            text.contains(" repeating shape. Settings: shape.\n"),
             "{text}"
         );
         // Its own line has this word, so there's nothing to explain.

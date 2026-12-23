@@ -4,7 +4,7 @@
 //! **For another source to join,** such as note tools: a line in [`Is`] and its words there, and its items in [`Things::of`].
 //! The matching never asks what an item is. `tools` then has a heading for it, and tools.json its word for `kind`.
 use song::{Id, Kind, Records};
-use translator::{About, Added, Sort, about_nodes};
+use translator::{About, AboutSetting, Added, Sort, about_nodes};
 
 /// Something that can be found.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -164,12 +164,13 @@ impl Item {
 
     fn node(node: &About) -> Item {
         let settings = node.settings.iter();
-        let settings = settings.map(|setting| (setting.id, setting.help.to_string()));
+        let says = |one: &AboutSetting| format!("{} {}", one.help, one.choices.join(" "));
+        let settings = settings.map(|setting| (setting.id, says(setting)));
         // A list has settings of its own, for each entry.
         let list = node.list.iter().map(|list| {
             let each = list.each.iter();
             let each: String = each
-                .map(|one| format!(" {} {}", one.id, one.help))
+                .map(|one| format!(" {} {}", one.id, says(one)))
                 .collect();
             (list.id, format!("{}{each}", list.help))
         });
@@ -269,7 +270,7 @@ fn fit(a: &str, b: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use translator::{AboutList, AboutSetting};
+    use translator::AboutList;
 
     fn setting(id: &'static str, help: &'static str) -> AboutSetting {
         AboutSetting {
@@ -277,6 +278,7 @@ mod tests {
             range: "0 to 1".into(),
             start: "Starts at 0".into(),
             help,
+            choices: &[],
             fast: false,
         }
     }
