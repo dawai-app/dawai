@@ -95,6 +95,8 @@ fn other_ways_to_write_each() {
         (&ATTACK, "1.5 seconds", 1500.0),
         (&ATTACK, "1/4 s", 250.0),
         (&CYCLE, "1/3 beats", 0.333333),
+        (&CYCLE, "1/16 beats", 0.0625),
+        (&CYCLE, "0.25", 0.25),
         (&RATIO, "4", 4.0),
         (&KEY, "60", 60.0),
         (&KEY, "Db4", 61.0),
@@ -125,6 +127,9 @@ fn what_cannot_be_read_is_not_guessed() {
         (&CUTOFF, "off"),
         (&THRESHOLD, "off"),
         (&CYCLE, "2 bars"),
+        // To a musician that's a note, and a beat has four of them.
+        (&CYCLE, "1/16"),
+        (&CYCLE, "1/3"),
         (&RATIO, "4:2"),
         (&VOICES, "3 voices"),
         (&KEY, "H2"),
