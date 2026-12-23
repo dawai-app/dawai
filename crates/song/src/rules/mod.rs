@@ -123,11 +123,12 @@ fn check_gone(records: &Records, facts: &[Fact], id: Id) -> Result<(), Refusal> 
         return Err(Refusal::new(wrong, "Change its fields instead").on(id));
     }
     // Using a slice is using the sample.
-    let slices = facts.iter().filter_map(|fact| match fact {
+    let kept = id.kind().info().kept_while_used;
+    let looked_at = if kept { facts } else { &[] };
+    let slices = looked_at.iter().filter_map(|fact| match fact {
         Fact::Gone(slice, record) if record.owner() == Some(id) => Some(*slice),
         _ => None,
     });
-    let slices = slices.filter(|_| id.kind().info().kept_while_used);
     let mut users: Vec<(Id, Vec<Field>)> = vec![];
     for used in [id].into_iter().chain(slices) {
         for user in records.naming(used) {
