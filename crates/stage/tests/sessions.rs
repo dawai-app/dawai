@@ -2,7 +2,8 @@
 //! compared with a much simpler way to work it out: the newest of the changes that have landed decides each thing, in
 //! the order they were made.
 //!
-//! `STAGE_SESSIONS=100000` for more of them, `STAGE_SEED=123` to start from one that failed.
+//! 20 in the quick check, 100 in the full one and 50,000 in the deep one. `STAGE_SESSIONS=100000` for more of them,
+//! `STAGE_SEED=123` to start from one that failed.
 use common::moments::{Course, clips, is_silent, time_map};
 use common::{Plain, check, files_for, made_on, plain, replay};
 use song::random::{Dice, allowed, proposed};
@@ -21,12 +22,13 @@ const RATE: f64 = 48_000.0;
 type Counts = BTreeMap<String, u64>;
 
 const MISSED: &str = "a person's could have landed with a few others";
-/// Sessions that once found a fault the others hadn't. They're always tried.
+/// Sessions that once found a fault the others hadn't. They're tried in the full and the deep check.
 const FOUND: [u64; 12] = [
     1_266, 1_520, 4_197, 7_160, 8_287, 8_514, 16_220, 17_631, 25_872, 33_214, 100_142, 102_808,
 ];
 
 #[test]
+#[ignore = "checks/full/stage-random-sessions runs it"]
 fn sessions_that_found_a_fault_stay_right() {
     for seed in FOUND {
         println!("STAGE_SEED={seed}");
@@ -43,7 +45,7 @@ fn once_everything_has_landed_the_sound_is_the_song() {
         given.map_or(usual, |n| n.parse::<u64>().expect("a number"))
     };
     let first = from_outside("STAGE_SEED", 1);
-    let end = first + from_outside("STAGE_SESSIONS", 100);
+    let end = first + from_outside("STAGE_SESSIONS", 20);
     let (next, total) = (AtomicU64::new(first), Mutex::new(Counts::new()));
     let threads = std::thread::available_parallelism().map_or(1, |n| n.get().min(4));
     std::thread::scope(|scope| {

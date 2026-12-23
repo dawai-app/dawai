@@ -21,11 +21,20 @@ fn map(dice: &mut Dice) -> TimeMap {
     TimeMap::new(&signatures, &tempos).unwrap()
 }
 
+/// A few in the quick check, and all of them in the full and the deep one.
+fn times(few: usize, all: usize) -> usize {
+    if std::env::var("STAGE_SESSIONS").is_ok() {
+        all
+    } else {
+        few
+    }
+}
+
 /// Going through it tick by tick, adding up the time, says the same.
 #[test]
 fn every_tick_is_on_one_sample_and_in_order() {
     let mut dice = Dice::new(1);
-    for _ in 0..150 {
+    for _ in 0..times(30, 150) {
         let map = map(&mut dice);
         let rate = dice.pick([44_100.0, 48_000.0, 96_000.0]).unwrap();
         let start = Ticks(dice.whole(0, 6_000));
@@ -66,7 +75,7 @@ fn every_tick_is_on_one_sample_and_in_order() {
 #[test]
 fn the_next_line_is_the_first_one_that_comes() {
     let mut dice = Dice::new(2);
-    for _ in 0..300 {
+    for _ in 0..times(60, 300) {
         let map = map(&mut dice);
         let from = dice.whole(0, 9_000);
         let round = (Ticks(from), Ticks(from + dice.whole(400, 9_000)));

@@ -1,0 +1,3 @@
+#!/bin/sh
+# More random sessions on when changes land than the quick level has, those that once found a fault, and the clock's.
+STAGE_SESSIONS=${STAGE_SESSIONS:-100} exec cargo test --quiet --locked -p stage --lib --test sessions -- --include-ignored
