@@ -99,8 +99,9 @@ try:
     send("notifications/initialized", {}, None)
     tools = {tool["name"]: tool for tool in send("tools/list", {})["result"]["tools"]}
     print("The tools:", ", ".join(tools))
-    lands = "when" in tools["edit"]["inputSchema"]["properties"]
-    print("A change is heard while it plays (#97):", "yes" if lands else "no", "\n\n" + hello["result"]["instructions"])
+    lands = "not while the music is playing" not in hello["result"]["instructions"]
+    when = "when" in tools["edit"]["inputSchema"]["properties"]
+    print("A change is heard while it plays (#97):", "yes" if lands else "no", "\nThe tools take `when`:", "yes" if when else "no", "\n\n" + hello["result"]["instructions"])
 
     first = call("The first look gives a name", "look", {})
     one = name(first)
@@ -181,7 +182,8 @@ try:
     pan = {"set": {f"{track}.pan": "20 %"}}
     said = edit("An edit while it plays, " + ("on the next bar" if lands else "heard the next time Play is pressed"), pan, has=("lands at bar",) if lands else ("next time Play is pressed",))
     if lands:
-        edit("now: a small correction", {"set": {f"{track}.pan": "10 %"}}, when="now")
+        if when:
+            edit("now: a small correction", {"set": {f"{track}.pan": "10 %"}}, when="now")
         ask(do="pause")
         edit("THE JAM: one clip on each track, from an empty bar", *[{"add": "clip", "to": to, "name": "Jam", "at": f"{empty}|1", "loop": "4 bars", "for": "200 bars", "notes": "1|1 A2 .5\n2|1 A2 .5\n3|1 A2 .5\n4|1 A2 .5"} for to in ("bass", track)])
         ask(do="play")
@@ -191,15 +193,17 @@ try:
             if bar > empty:
                 break
             ask(do="go on", samples=SECOND)
-        jam = number(edit("THE JAM: a change that comes in at the top of the next round", {"notes": "bass/Jam", "bars": "3-4", "are": "3|1 C3 .5\n4|1 C3 .5"}, when="loop", has=(f"lands at bar {empty + 4},",)))
+        top, how = (empty + 4, {"when": "loop"}) if when else (bar + 1, {})
+        said = edit(f"THE JAM: a change that comes in {'at the top of the next round' if when else 'on the next bar'}", {"notes": "bass/Jam", "bars": "3-4", "are": "3|1 C3 .5\n4|1 C3 .5"}, has=(f"lands at bar {top},",), **how)
+        jam = number(said)
         for _ in range(12):
             landed += ask(do="go on", samples=SECOND).get("landed", [])
         now = ask(do="what's sounding")
         print(f"\nThe jam was at bar {bar}. Landed in the next 12 seconds: {landed}. Now: {now}")
         if jam not in landed:
             wrong.append(f"the jam's change #{jam} hadn't landed after 12 seconds")
-    else:
-        ask(do="pause")
+    ask(do="pause")
+    if not when:
         edit("when is refused, because this dawai doesn't have it", pan, when="loop", refused=True, has=('no field "when"',))
     print("\nhow are you:", ask(do="how are you"))
 finally:
