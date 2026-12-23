@@ -1,7 +1,7 @@
 //! `hear` with real sound, as an agent's calls from the outside.
 use dawai::{Moves, OpenSong, test_song};
 use serde_json::{Value as Json, json};
-use song::{Id, Kind, Part, Who};
+use song::{By, Id, Kind, Part, Step, Value, Who};
 use tools::{Call, Refusal, edit, look};
 
 struct Desk {
@@ -213,4 +213,74 @@ fn one_note_through_a_track_is_heard_as_its_played() {
         .find(|line| line.starts_with("It's loudest"))
         .unwrap();
     assert!(line.contains(" s after the note ends."), "{line}");
+}
+
+/// It's told which notes have one, and that automation isn't in what's heard.
+#[test]
+fn a_note_without_a_recording_says_so() {
+    let mut desk = Desk::new();
+    let kit = json!({"steps": [
+        {"add": "track", "name": "Kit"},
+        {"add": "node", "is": "notes", "name": "Hits", "to": "kit", "inside": [{"is": "sampler", "name": "Pads"}]}
+    ]});
+    desk.with_call(kit, edit).unwrap();
+    let e2 = json!({"what": ["kit"], "note": "E2 1"});
+    let said = desk.hears(e2.clone());
+    let none = "Kit: silent. Kit/Pads has no recording for E2, or for any other note";
+    assert_eq!(line(&said, "Kit"), none);
+    assert!(!said.contains("automation"));
+
+    let records = desk.song.stage().song().records();
+    let mut nodes = records.of(Kind::Node).map(|(id, _)| id);
+    let pads = nodes.find(|id| records.name(*id) == Some("Pads")).unwrap();
+    drop(nodes);
+    let mut steps = vec![];
+    desk.song.make_steps(|song| {
+        let sample = song.new_id(Kind::Sample);
+        let fields: [(&str, Value); 5] = [
+            ("name", "break".into()),
+            ("file", "break.wav".into()),
+            ("rate", 48_000i64.into()),
+            ("frames", 1_000i64.into()),
+            ("channels", 2i64.into()),
+        ];
+        steps.push(Step::make(sample, fields));
+        for (order, [low, high]) in [[36i64, 36], [50, 52]].into_iter().enumerate() {
+            let line = song.new_id(Kind::Entry);
+            let fields: [(&str, Value); 6] = [
+                ("in", pads.into()),
+                ("list", "samples".into()),
+                ("order", (order as f64).into()),
+                ("set.sample", sample.into()),
+                ("set.lowest", low.into()),
+                ("set.highest", high.into()),
+            ];
+            steps.push(Step::make(line, fields));
+        }
+        let level = song
+            .records()
+            .own_node(song.records().track_of(pads).unwrap(), Part::Level);
+        let curve = song.new_id(Kind::Curve);
+        let fields: [(&str, Value); 2] =
+            [("node", level.unwrap().into()), ("setting", "pan".into())];
+        steps.push(Step::make(curve, fields));
+        let fields: [(&str, Value); 4] = [
+            ("in", curve.into()),
+            ("at", time::Ticks(0).into()),
+            ("value", 50.0.into()),
+            ("then", "hold".into()),
+        ];
+        steps.push(Step::make(song.new_id(Kind::Point), fields));
+    });
+    let by = By::new(&Who::new("p1"), 0, 1);
+    desk.song.edit(steps, stage::Ask::person(by)).unwrap();
+    let said = desk.hears(e2);
+    let some = "Kit: silent. Kit/Pads has no recording for E2. It has some for C2 and D3 to E3";
+    assert_eq!(line(&said, "Kit"), some);
+    let left_out = "\n\nKit has automation, and it's left out here: each setting is as it's set. To hear it with that, use `bars`.\n\n";
+    assert!(said.contains(left_out), "{said}");
+    // It has one for this note, so that isn't why.
+    let said = desk.hears(json!({"what": ["kit"], "note": "C2 1"}));
+    assert!(line(&said, "Kit").starts_with("Kit: silent, and it isn't clear why."));
+    assert!(said.contains("\n\nThe recording \"break\" isn't loaded, so it's silent here.\n\n"));
 }

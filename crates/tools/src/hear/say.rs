@@ -62,13 +62,21 @@ pub fn note(
     track: &Track,
     together_numbers: &Numbers,
     shape: Option<String>,
+    is_automated: bool,
     not_loaded: &[String],
 ) -> String {
     let together = together(master, together_numbers);
     let shape = shape.map_or(String::new(), |shape| format!("\n{shape}"));
     let tracks = tracks(std::slice::from_ref(track));
+    let name = &track.name;
+    let automated = match is_automated {
+        true => format!(
+            "\n\n{name} has automation, and it's left out here: each setting is as it's set. To hear it with that, use `bars`."
+        ),
+        false => String::new(),
+    };
     let missing = missing(not_loaded);
-    format!("{first}\n{tracks}\n{together}{shape}{missing}\n\n{MEANS}")
+    format!("{first}\n{tracks}\n{together}{shape}{automated}{missing}\n\n{MEANS}")
 }
 
 /// Under this, its windows are longer than the sound is.

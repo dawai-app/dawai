@@ -134,7 +134,7 @@
           },
           "note": {
             "type": "string",
-            "description": "One note through one track, played alone: pitch, length in beats, velocity, such as \"C2 2 v100\""
+            "description": "One note through one track, played alone and without automation: pitch, length in beats, velocity, such as \"C2 2 v100\""
           }
         }
       }

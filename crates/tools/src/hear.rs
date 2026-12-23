@@ -2,7 +2,7 @@
 //!
 //! - `asked` reads what an agent wants to hear.
 //! - `in_time` measures the sound while it's rendered, and gives up early if it takes too long.
-//! - `silence` knows why a track is silent, and `say` puts it all in words.
+//! - `silence` knows why a track is silent, with `recordings` for one that only plays those, and `say` puts it all in words.
 //!
 //! The song is only needed for a moment. The rest happens where the program renders, and whoever asked waits for it on a
 //! thread of its own.
@@ -11,6 +11,7 @@ use crate::names::Names;
 use crate::{Call, Dawai, Later, Refusal};
 use asked::{Asked, written};
 use in_time::{Cut, Heard, Stopped};
+use silence::Why;
 use song::{Hold, Id, Kind, Records, Song, Value, note_name};
 use stage::Stage;
 use std::sync::mpsc::{RecvTimeoutError, channel};
@@ -19,6 +20,7 @@ use time::Ticks;
 
 mod asked;
 mod in_time;
+mod recordings;
 mod say;
 mod silence;
 
@@ -69,8 +71,8 @@ const GIVES_UP: Duration = Duration::from_secs(48);
 /// What's known of a track before it's heard.
 struct Track {
     name: String,
-    /// Why it's silent, if it is: with no notes in those bars, and with some.
-    why: [String; 2],
+    /// Why it's silent, if it is.
+    why: Why,
     goes_nowhere: bool,
 }
 
@@ -101,7 +103,7 @@ fn some_bars(dawai: &mut dyn Dawai, asked: asked::Bars, called: Instant) -> Resu
         .iter()
         .map(|&track| Track {
             name: names.name(track),
-            why: [0, 1].map(|notes| silence::why(&names, track, (from, to), notes)),
+            why: Why::new(&names, track, (from, to)),
             goes_nowhere: records.goes_nowhere(track),
         })
         .collect();
@@ -157,7 +159,9 @@ fn one_note(dawai: &mut dyn Dawai, asked: asked::Note, called: Instant) -> Resul
     first += ".";
     first += &waiting(stage);
     let master = names.name(Id::MAIN);
-    let why_silent = silence::why(&names, track, (Ticks(0), note.length), 1);
+    let why = Why::new(&names, track, (Ticks(0), note.length));
+    let why_silent = why.says(&[note.pitch]);
+    let is_automated = recordings::is_automated(&names, track);
     let goes_nowhere = records.goes_nowhere(track);
     let not_loaded = not_loaded(dawai, records, &[track]);
     let ends = stage.time_map().seconds(note.length).0;
@@ -196,6 +200,7 @@ fn one_note(dawai: &mut dyn Dawai, asked: asked::Note, called: Instant) -> Resul
             &track,
             together,
             shape,
+            is_automated,
             &not_loaded,
         ))
     }))
@@ -363,11 +368,10 @@ fn reply(
     let tracks: Vec<say::Track> = tracks
         .map(|((track, numbers), pitches)| {
             let range = pitches.iter().min().zip(pitches.iter().max());
-            let [without, with] = track.why;
             say::Track {
                 name: track.name,
                 numbers: *numbers,
-                why_silent: if pitches.is_empty() { without } else { with },
+                why_silent: track.why.says(pitches),
                 notes: range.map(|(low, high)| (pitches.len(), *low, *high)),
                 goes_nowhere: track.goes_nowhere,
             }
