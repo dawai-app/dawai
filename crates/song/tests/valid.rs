@@ -199,6 +199,13 @@ fn a_clips_curve_only_moves_its_own_track() {
         "v61.node: \"Answer\" (c50) only moves settings on \"Pads\" (t40), and \"Sway\" (n60) isn't there. Choose a node on that track, or put the curve in the arrangement.",
     );
     assert_eq!(refusal.causes[0].id, "c50".parse().ok());
+    // Moving a track's own node is what's wrong, whatever a clip on that track does with it.
+    does(&mut song, &["v63 in=c50 node=n34 setting=level"]);
+    refuses(
+        &mut song,
+        &["n34 in=t40"],
+        "n34.in: it's one of the nodes \"Bass\" (t30) always has. Change its settings instead. It only goes when its track does.",
+    );
 }
 
 #[test]
@@ -432,6 +439,11 @@ fn a_track_keeps_its_own_nodes() {
         &mut song,
         &["n60 in=t30 is=leave name=Another on=yes"],
         "n60.is: \"leave\" is only for a track's own nodes, which are made with it. Use the one the track has.",
+    );
+    refuses(
+        &mut song,
+        &["n60 in=t30 is=loud own=yes name=Louder on=yes"],
+        "n60.own: \"Bass\" (t30) already has its own Level: n34. Leave 'own' out to add another.",
     );
     // Another level is fine, and so is changing what its own is set to.
     does(

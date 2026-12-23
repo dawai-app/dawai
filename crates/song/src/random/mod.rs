@@ -4,7 +4,9 @@ use crate::lookup::{
     automated, cable_inputs, is_own, is_so, lists, node, node_in, places, settings, settled,
 };
 use crate::value::Field;
-use crate::{FieldInfo, Hold, Id, If, KINDS, Kind, LONGEST, MODES, Needed, Record, Records};
+use crate::{
+    FieldInfo, Hold, Id, If, KINDS, Kind, LONGEST, MODES, Needed, NodeInfo, Record, Records,
+};
 use crate::{Song, Step, Value};
 use time::Ticks;
 
@@ -87,7 +89,10 @@ fn do_all(records: &mut Records, steps: &[Step]) {
 
 fn one_proposed(records: &Records, number: u64, dice: &mut Dice) -> Vec<Step> {
     loop {
-        let steps = match dice.whole(1, 10) {
+        let steps = match dice.whole(1, 12) {
+            11 => cable_of_a_box(records, Id::new(Kind::Cable, number), dice),
+            12 if dice.one_in(2) => filled_box(records, number, dice),
+            12 => slice_in_use(records, Id::new(Kind::Entry, number), dice),
             1..=5 => {
                 let kind = dice.pick(KINDS).map(|k| k.kind);
                 let kind = kind.filter(|k| *k != Kind::Song);
@@ -108,6 +113,83 @@ fn one_proposed(records: &Records, number: u64, dice: &mut Dice) -> Vec<Step> {
             return steps;
         }
     }
+}
+
+/// A cable from something in a box to that box, or to what's joined to something in there already.
+/// Others seldom come up by chance.
+fn cable_of_a_box(records: &Records, id: Id, dice: &mut Dice) -> Option<Vec<Step>> {
+    let owner = |id| records.get(id).and_then(Record::owner);
+    let boxed = records.of(Kind::Node).filter_map(|(id, record)| {
+        let holder = record.owner().filter(|of| of.kind() == Kind::Node)?;
+        Some((id, holder))
+    });
+    let (from, holder) = dice.pick(boxed)?;
+    let cables = records.of(Kind::Cable);
+    let into_it = cables.filter_map(|(_, cable)| {
+        let end = |field| cable.get(field).and_then(Value::id);
+        (owner(end("to")?) == Some(holder)).then(|| end("from"))?
+    });
+    let outside = dice.pick(into_it.filter(|id| owner(*id) != Some(holder)));
+    let to = outside.filter(|_| dice.one_in(2)).unwrap_or(holder);
+    let ends = [("from", from.into()), ("to", to.into())];
+    let cable = content_with(records, id, &ends, dice)?;
+    Some(vec![make(id, &cable)])
+}
+
+/// A new box with a control in it that something outside moves.
+fn filled_box(records: &Records, number: u64, dice: &mut Dice) -> Option<Vec<Step>> {
+    let kind_of = |fits: fn(&NodeInfo) -> bool, dice: &mut Dice| {
+        let all = records.nodes().all().iter().filter(|n| fits(n));
+        dice.pick(all.map(|n| n.id))
+    };
+    let moved = |n: &NodeInfo| n.settings.iter().any(|s| s.amount.is_some());
+    let controls = records.of(Kind::Node).map(|(id, _)| id);
+    let controls =
+        controls.filter(|id| node(records, *id).is_some_and(|n| !n.gives_sound && moved(n)));
+    let outside = dice.pick(controls)?;
+    let track = dice.pick(records.of(Kind::Track))?.0;
+    let mut ahead = records.clone();
+    let mut steps = vec![];
+    let mut add = |id, given: &[(&str, Value)], dice: &mut Dice| {
+        let step = make(id, &content_with(&ahead, id, given, dice)?);
+        ahead.edit(vec![step.clone()]).ok()?;
+        steps.push(step);
+        Some(())
+    };
+    let holder = Id::new(Kind::Node, number);
+    let is = kind_of(|n| n.holds_nodes, dice)?;
+    add(holder, &[("in", track.into()), ("is", is.into())], dice)?;
+    let control = |n: &NodeInfo| {
+        !n.gives_sound && !n.runs_once && n.settings.iter().any(|s| s.amount.is_some())
+    };
+    let is = kind_of(control, dice)?;
+    let inside = [1, 2].map(|n| Id::new(Kind::Node, number + n));
+    for id in inside {
+        add(id, &[("in", holder.into()), ("is", is.into())], dice)?;
+    }
+    let cable = Id::new(Kind::Cable, number + 3);
+    add(
+        cable,
+        &[("from", outside.into()), ("to", inside[0].into())],
+        dice,
+    )?;
+    Some(steps)
+}
+
+/// A new slice, and something that plays it.
+fn slice_in_use(records: &Records, id: Id, dice: &mut Dice) -> Option<Vec<Step>> {
+    let sample = dice.pick(records.of(Kind::Sample))?.0;
+    let slice = content_with(records, id, &[("in", sample.into())], dice)?;
+    let players = [Kind::Node, Kind::Entry].into_iter();
+    let players = players
+        .flat_map(|kind| records.of(kind))
+        .flat_map(|(id, record)| {
+            let all = settings(records, id.kind(), record).into_iter();
+            let all = all.filter(|s| s.holds == Hold::Recording);
+            all.map(move |s| (id, format!("set.{}", s.id)))
+        });
+    let (player, setting) = dice.pick(players)?;
+    Some(vec![make(id, &slice), Step::set(player, setting, id)])
 }
 
 /// What a new track needs besides itself. Mostly it goes to the final mix.
@@ -194,7 +276,14 @@ fn change(records: &Records, dice: &mut Dice) -> Option<Vec<Step>> {
 }
 
 fn remove(records: &Records, dice: &mut Dice) -> Option<Vec<Step>> {
-    let (id, _) = any(records, dice)?;
+    let (mut id, _) = any(records, dice)?;
+    // A slice that's in use takes more with it than most things do.
+    if dice.one_in(6) {
+        let slices = records.of(Kind::Entry).map(|(id, _)| id);
+        let slices =
+            slices.filter(|id| records.is_slice(*id) && records.naming(*id).next().is_some());
+        id = dice.pick(slices).unwrap_or(id);
+    }
     let stays = always_there(records, id) || used(records, id);
     (!stays).then(|| vec![Step::Remove(id)])
 }
@@ -231,6 +320,16 @@ fn others_depend_on(kind: Kind, name: &str) -> bool {
 
 /// Everything a record of this kind needs, and some of what it may have.
 fn content(records: &Records, id: Id, dice: &mut Dice) -> Option<Record> {
+    content_with(records, id, &[], dice)
+}
+
+/// The same, with some of it given.
+fn content_with(
+    records: &Records,
+    id: Id,
+    given: &[(&str, Value)],
+    dice: &mut Dice,
+) -> Option<Record> {
     let kind = id.kind();
     let place = dice.whole(0, places(kind).map(|p| p.0).max().unwrap_or(0).into());
     let mut record = Record::default();
@@ -259,7 +358,10 @@ fn content(records: &Records, id: Id, dice: &mut Dice) -> Option<Record> {
             }
             continue;
         }
-        let value = field_value(records, id, &record, info, dice)?;
+        let value = match given.iter().find(|(name, _)| *name == info.name) {
+            Some((_, value)) => value.clone(),
+            None => field_value(records, id, &record, info, dice)?,
+        };
         record.put(Field::own(info.name), Some(value));
     }
     Some(record)
@@ -328,9 +430,10 @@ fn value(records: &Records, id: Id, record: &Record, hold: Hold, dice: &mut Dice
         }
         Hold::Recording => {
             let slices = records.of(Kind::Entry).map(|(id, _)| id);
-            let slices = slices.filter(|id| records.is_slice(*id));
+            let slice = dice.pick(slices.filter(|id| records.is_slice(*id)));
             let samples = records.of(Kind::Sample).map(|(id, _)| id);
-            dice.pick(samples.chain(slices)).map(Value::Id)
+            let slice = slice.filter(|_| dice.one_in(2));
+            slice.or_else(|| dice.pick(samples)).map(Value::Id)
         }
         Hold::Key => {
             let note = dice.pick(["C", "F#", "Bb", "Cb", "A", "G"])?;

@@ -51,7 +51,7 @@ pub fn refused(song: &mut Song, dice: &mut Dice) -> Wrong {
 
 type Refused = (&'static str, Id, Option<String>, Step);
 
-const WAYS: i64 = 25;
+const WAYS: i64 = 28;
 
 /// One step that must be refused, in one of the [`WAYS`]. `None` if what was drawn doesn't suit it.
 fn one_refused(
@@ -265,15 +265,61 @@ fn doesnt_fit(
             elsewhere.then(|| (how, curve, Step::make(curve, fields)))
         }
         25 if record.get("own").is_some() => {
-            let step = match dice.one_in(2) {
-                true => Step::set(id, "on", false),
-                false => Step::clear(id, "own"),
+            let step = match dice.whole(1, 4) {
+                1 => Step::set(id, "on", false),
+                2 => Step::clear(id, "own"),
+                3 => Step::set(id, "is", "compressor"),
+                _ => {
+                    let tracks = records.of(Kind::Track).map(|(id, _)| id);
+                    Step::set(id, "in", dice.pick(tracks.filter(|id| Some(*id) != owner))?)
+                }
             };
             Some(("a track's own node changed", id, step))
         }
         25 => {
             let step = Step::set(id, "loop_to", record.get("loop_from")?.whole()?);
             Some(("a loop that ends too soon", id, step))
+        }
+        26 => {
+            let track = new(Kind::Track);
+            let made = make(track, &content(records, track, dice)?);
+            Some(("a track without its own nodes", track, made))
+        }
+        27 => {
+            // Anything that uses a slice keeps the whole sample.
+            let slices = records
+                .of(Kind::Entry)
+                .filter(|(id, _)| records.is_slice(*id));
+            let mut samples = slices.filter_map(|(id, slice)| {
+                records.naming(id).next()?;
+                slice.owner()
+            });
+            let sample = samples.next()?;
+            Some(("a sample with a slice in use", sample, Step::Remove(sample)))
+        }
+        28 => {
+            // Out of a box, back to what moves something else in there.
+            let (from, to) = (named("from")?, named("to")?);
+            let holder = records
+                .get(to)?
+                .owner()
+                .filter(|of| of.kind() == Kind::Node)?;
+            let inside = records.hanging_from(holder).into_iter();
+            let inside =
+                inside.filter(|id| *id != to && node(records, *id).is_some_and(|n| !n.gives_sound));
+            let other = dice.pick(inside)?;
+            if records.get(from)?.owner() == Some(holder) {
+                return None;
+            }
+            let settings = node(records, from)?.settings.iter();
+            let setting = dice.pick(settings.filter(|s| s.amount.is_some()))?;
+            let fields = vec![
+                ("from", other.into()),
+                ("to", from.into()),
+                ("into", setting.id.into()),
+                ("amount", 1.0.into()),
+            ];
+            cable("a loop through a box", fields)
         }
         _ => None,
     }

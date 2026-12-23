@@ -71,11 +71,16 @@ pub(crate) fn check(records: &Records, facts: &[Fact]) -> Result<(), Refusal> {
         some.sort();
         some.retain(|id| seen.insert(*id));
     }
-    ids.extend(depend);
     ids.iter().try_for_each(|id| touched(records, facts, *id))?;
     // The newest first: with two at one place, that's the one that shouldn't have come.
-    for fact in facts.iter().rev() {
-        own::check(records, fact)?;
+    let newest_first = || facts.iter().rev();
+    // Moving a track's own node is what's wrong, and not that something was set by it there.
+    newest_first().try_for_each(|fact| own::check(records, fact))?;
+    depend
+        .iter()
+        .try_for_each(|id| touched(records, facts, *id))?;
+    ids.extend(depend);
+    for fact in newest_first() {
         starts(records, fact)?;
         apart::check(records, fact)?;
     }

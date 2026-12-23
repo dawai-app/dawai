@@ -57,7 +57,7 @@ fn undo_returns_exactly_what_was_there() {
             assert!(seen(&format!("made a {}", kind.name)) || kind.kind == Kind::Song);
         }
         let ways = total.keys().filter(|k| k.starts_with("refused: ")).count();
-        assert_eq!(ways, 29, "every way to be wrong was tried");
+        assert_eq!(ways, 32, "every way to be wrong was tried");
         for what in [
             "undone",
             "cleared up a send",

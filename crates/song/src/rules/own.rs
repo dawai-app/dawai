@@ -3,7 +3,7 @@
 //! that they are.
 use super::apart::name;
 use crate::lookup::track_part;
-use crate::{Fact, Id, Kind, Record, Records, Refusal};
+use crate::{Fact, Id, Kind, Record, Records, Refusal, Value};
 
 /// A record on its own: only the right nodes can be a track's own, and those are always on.
 pub(super) fn check_node(records: &Records, id: Id, record: &Record) -> Result<(), Refusal> {
@@ -40,13 +40,15 @@ pub(super) fn check(records: &Records, fact: &Fact) -> Result<(), Refusal> {
         Refusal::new(wrong, fix).on(id)
     };
     match fact {
-        Fact::Set { id, field, .. } if id.kind() == Kind::Node => {
+        Fact::Set { id, field, was, .. } if id.kind() == Kind::Node => {
             let Some(record) = records.get(*id).filter(|_| !field.setting) else {
                 return Ok(());
             };
             let own = record.get("own").is_some();
             let refused = field.is("own") || own && (field.is("in") || field.is("is"));
-            match record.owner().filter(|_| refused) {
+            // The track it's a part of is the one it was on.
+            let was_on = was.as_ref().and_then(Value::id).filter(|_| field.is("in"));
+            match was_on.or(record.owner()).filter(|_| refused) {
                 Some(track) if own => Err(stays(*id, track).at(*id, field)),
                 Some(_) => {
                     let wrong = "'own' never changes";
