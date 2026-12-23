@@ -52,6 +52,7 @@ test("from a box's edge to another box: it shows where it can go, connects them 
   assert.deepEqual((await cables(page)).filter((c) => !before.includes(c)), ["Sound from Click to Echo"]);
   assert.deepEqual([await steps(page), await box(page, "click").boundingBox(), await pulled(page).count(), await page.locator("[data-pick]").count()], [1, was, 0, 0]);
   assert.deepEqual(faults, []);
+  await page.context().close();
 });
 
 test("where it can't go it's red and says why, and letting go there, beside everything, or after Escape does nothing", async () => {
@@ -97,6 +98,7 @@ test("where it can't go it's red and says why, and letting go there, beside ever
   await box(page, "echo").locator("> [data-out]").click();
   await same("a click");
   assert.equal(await head(page, "echo").getAttribute("aria-pressed"), "true", "a click there chooses the box");
+  await page.context().close();
 });
 
 test("a control: to a knob it's done, to a box it asks which setting, also when zoomed in or out", async () => {
@@ -125,17 +127,18 @@ test("a control: to a knob it's done, to a box it asks which setting, also when 
   await asks.getByRole("menuitem", { name: "Depth" }).press("Enter");
   await page.locator('[data-grip][aria-label="LFO moves Depth, +25 %"]').waitFor();
   assert.equal(await steps(page), 4);
+  await page.context().close();
 });
 
 test("the ring leaves short cables free, and what's outlined is what's under the pointer, also when that moves", async () => {
   const { page } = await opened();
   await page.locator('[data-grip="filter>notes"]').click();
   assert.equal(await page.locator('[data-grip="filter>notes"]').getAttribute("aria-pressed"), "true");
-  for (const zoom of ["75 %", "50 %"]) {
-    await page.getByRole("button", { name: "Zoom out" }).click();
+  for (const zoom of ["100 %", "75 %", "50 %"]) {
+    if (zoom !== "100 %") await page.getByRole("button", { name: "Zoom out" }).click();
     await page.getByText(zoom, { exact: true }).waitFor();
     await settled(page);
-    const taken = await page.locator("[data-grip]").evaluateAll((all) => all.filter((e) => { const r = e.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest("[data-out]"); }).map((e) => (e as HTMLElement).dataset.grip));
+    const taken = await page.locator("[data-grip], [data-place] button, [data-place] [role=slider]").evaluateAll((all) => all.filter((e) => { const r = e.getBoundingClientRect(); return document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)?.closest("[data-out]"); }).map((e) => e.getAttribute("aria-label")));
     assert.deepEqual(taken, [], zoom);
   }
   for (let i = 0; i < 2; i++) await page.getByRole("button", { name: "Zoom in" }).click();
@@ -158,6 +161,7 @@ test("the ring leaves short cables free, and what's outlined is what's under the
   assert.equal(await pulled(page).count(), 0);
   await page.mouse.up();
   assert.equal(await steps(page), 0);
+  await page.context().close();
 });
 
 test("someone removes either end meanwhile: it stops, and letting go does nothing", async () => {
@@ -172,6 +176,7 @@ test("someone removes either end meanwhile: it stops, and letting go does nothin
     await page.mouse.up();
     await settled(page);
     assert.equal(await steps(page), 0);
+    await page.context().close();
   }
 });
 
@@ -187,4 +192,5 @@ test("near the window's edge it scrolls that way, and connects what comes into s
   await over(page, "mixer");
   await page.mouse.up();
   await page.locator('[data-grip][aria-label="Sound from Click to Mixer"]').waitFor();
+  await page.context().close();
 });
