@@ -94,6 +94,9 @@ The same one in an open track and below Clips and Sound.
 - **Loop length:** "Loop 4 bars", a number field beside the clip's name. Shorter hides notes past the end, and longer shows them again.
 - **Step grid:** click a box to switch it, drag to paint or clear. Boxes follow the Grid, 1/16 when it follows the zoom, and there are none where one would be under 7 px. A hit is drawn at its true place, so swing shows. Clicking a box clears every hit nearest to it. Notes on no row get a last row, "Other notes", so nothing is hidden (A).
 - **Scrolling:** up and down moves through the pitches, then the page. A scroll that began on the page keeps moving the page. Sideways, and zooming, move the timeline. It's agreed with instruments for the [whole open track](https://github.com/dawai-app/dawai/issues/2#issuecomment-7971757394).
+- **Which clip an open track shows:** the one it was opened at while in sight, then one playing from Clips, then the one in sight nearest the playhead, otherwise "No clip here." One still waiting to land doesn't count, unless the track was opened at it (#172 changes that).
+- **Heights:** piano rows 12 px, 216 px in an open track. Drums 30 to 48 px a row; up to nine show whole in an open track, and with more, half a row shows there's more. Below the last drum it's plain dark.
+- **Drum names** too long for the strip take two lines, then "…", and pointing at one says it in full.
 - **Escape** clears the selection first, then closes the track.
 - **Velocity:** a strip 36 px high under the notes, 1 to 127. Drag a bar, or across to paint. Selected notes move together. In a step grid it shows the row you're on.
 - **A grid clip's bar lines** use its own signature, or the song's first.
