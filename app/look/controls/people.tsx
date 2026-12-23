@@ -22,6 +22,8 @@ export function Names({ people, about, add }: { people: Person[]; about: (who: P
     if (!open && document.activeElement === document.body) row.current!.querySelector<HTMLElement>(":scope > :not(.no-room) > button[tabindex='0'], :scope > .more-names > button")?.focus();
     look((n) => n + 1);
   };
+  // Someone who leaves takes their panel with them, and then nothing says it closed.
+  useLayoutEffect(() => { if (held.current) toggled(); });
 
   useLayoutEffect(() => {
     const measure = () => {
