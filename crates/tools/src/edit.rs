@@ -25,6 +25,7 @@ use std::collections::HashSet;
 mod act;
 mod add;
 mod connect;
+mod curve;
 mod ends;
 mod lists;
 mod notes;
@@ -33,6 +34,7 @@ mod remove;
 mod send;
 mod slices;
 mod step;
+mod swap;
 #[cfg(test)]
 mod tests;
 mod unseen;
@@ -40,7 +42,7 @@ mod values;
 
 /// More than this and a reply can't have a line for each.
 const MOST_STEPS: usize = 50;
-/// The most lines of notes in one edit, and the most values. Everybody's changes wait while one is worked out.
+/// The most lines of notes and points in one edit, and the most values. Everybody's changes wait while one is worked out.
 const MOST_NOTES: usize = 2_500;
 const MOST_VALUES: usize = 500;
 /// The most characters of what was wrong in a step, and of what to do about it. Both can quote what was sent.
@@ -222,7 +224,7 @@ impl<'a> Making<'a> {
 fn keeps_names_and_bars(step: &Step) -> bool {
     match step {
         Step::Set { id, field, .. } if id.kind() == Kind::Node => field.starts_with("set."),
-        step => [Kind::Note, Kind::Point].contains(&about(step).kind()),
+        step => [Kind::Note, Kind::Curve, Kind::Point].contains(&about(step).kind()),
     }
 }
 
@@ -255,7 +257,12 @@ fn not_too_much(steps: &[Json]) -> Result<(), Refusal> {
         .map(|text| text.lines().count())
         .sum();
     if notes > MOST_NOTES {
-        let wrong = format!("That's {notes} lines of notes in one edit");
+        let mut all = steps.iter().filter_map(Json::as_object);
+        let and_points = match all.any(|step| step.contains_key("curve")) {
+            true => " and points",
+            false => "",
+        };
+        let wrong = format!("That's {notes} lines of notes{and_points} in one edit");
         let fix = format!("Send {MOST_NOTES} at most, and the rest in another edit");
         return Err(Refusal::new(wrong, fix));
     }

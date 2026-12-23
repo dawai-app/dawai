@@ -1,0 +1,433 @@
+//! Another node in a node's place, and another instrument on a track. "Swapping" in plan/song-format.md has the rules.
+use super::joining::{AddNode, Added, Flow, Place, Role, known, role};
+use super::{SongDraft, refuse};
+use crate::value::Field;
+use crate::{Id, Kind, NodeInfo, Part, Record, Records, Refusal, Setting, Step, Value, Why, rules};
+use std::collections::BTreeSet;
+
+/// Puts another node in a node's place. It's the same record: only what it is changes, so what fits just stays.
+#[derive(Clone, Debug)]
+pub struct Swap {
+    pub node: Id,
+    /// What it is from now on, as a node's record has it.
+    pub is: String,
+    /// Without one it keeps its name.
+    pub name: Option<String>,
+    /// What the box is called that's put round a node that plays notes, if it isn't in one.
+    pub box_name: String,
+    /// Its settings, by their ids, on top of those that stay.
+    pub set: Vec<(String, Value)>,
+}
+
+/// Puts another source in place of everything on a track that makes sound.
+#[derive(Clone, Debug)]
+pub struct SwapInstrument {
+    pub track: Id,
+    pub is: String,
+    pub name: String,
+    pub box_name: String,
+    pub set: Vec<(String, Value)>,
+}
+
+/// What came, and what went with the old instrument. Everything that was in one of those went too.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Swapped {
+    pub added: Added,
+    pub sources: Vec<Id>,
+    /// Those that only some of the sources went through, and no sound from another track.
+    pub effects: Vec<Id>,
+    /// Those that moved something, and only things that went.
+    pub controls: Vec<Id>,
+}
+
+/// Something of a node that was swapped, and that the new one has no place for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Cleared {
+    /// The node or the line of its list whose setting was cleared. Or without a setting, what went: a curve, a line, a cable
+    /// or a player.
+    pub id: Id,
+    pub setting: Option<&'static str>,
+}
+
+impl Cleared {
+    /// Whether this is there, or set.
+    pub(super) fn is_in(&self, records: &Records) -> bool {
+        records
+            .get(self.id)
+            .is_some_and(|record| match self.setting {
+                Some(id) => record.at(Field::setting(id)).is_some(),
+                None => true,
+            })
+    }
+}
+
+/// What a cable did for the node it goes to.
+enum Brought {
+    Sound,
+    Trigger,
+    Moved(&'static str),
+}
+
+/// A setting stays if it's called the same and is in the same unit. Otherwise 50 Hz could become 50 semitones.
+fn is_same(old: &[Setting], new: &[Setting], id: &str) -> bool {
+    let unit = |all: &[Setting]| all.iter().find(|s| s.id == id).map(|s| s.unit);
+    unit(old).is_some() && unit(old) == unit(new)
+}
+
+fn in_words(role: Role) -> &'static str {
+    match role {
+        Role::Source => "makes sound",
+        Role::Effect => "changes the sound that comes in",
+        Role::Control => "gives no sound",
+    }
+}
+
+/// What makes the sound of a track, and what's only there for that.
+struct Instrument {
+    sources: Vec<Id>,
+    effects: Vec<Id>,
+    controls: Vec<Id>,
+    /// What stays and got sound from any of those.
+    into: Vec<Id>,
+}
+
+impl Instrument {
+    fn of(records: &Records, track: Id) -> Instrument {
+        let flow = Flow::new(records, track);
+        let end = flow.end(Part::Mute);
+        let record = |id: Id| records.get(id);
+        let is_own = |id: Id| record(id).is_some_and(|node| node.get("own").is_some());
+        let sources: Vec<Id> = flow.sources().collect();
+        let mut heard = sources.clone();
+        heard.retain(|id| flow.reaches(*id, end, None));
+        if heard.is_empty() {
+            heard = sources.clone();
+        }
+        let is_from_elsewhere = |cable: &Record| {
+            let from = cable.get("from").and_then(Value::id);
+            from.is_some_and(|from| {
+                from != track && record(from).and_then(Record::owner) != Some(track)
+            })
+        };
+        let mut arrives: Vec<Id> = flow.nodes().collect();
+        arrives.retain(|id| {
+            flow.coming_into(*id)
+                .any(|(_, cable)| is_from_elsewhere(cable))
+        });
+        arrives.extend(
+            records
+                .own_node(track, Part::In)
+                .filter(|_| flow.comes_in()),
+        );
+        let goes_too = |id: &Id| {
+            let through = |source: &Id| flow.reaches(*source, *id, None);
+            let is_effect = flow
+                .info(*id)
+                .is_some_and(|info| role(info) == Role::Effect);
+            is_effect
+                && !is_own(*id)
+                && sources.iter().any(through)
+                && !heard.iter().all(through)
+                && !arrives
+                    .iter()
+                    .any(|from| from == id || flow.reaches(*from, *id, None))
+        };
+        let effects: Vec<Id> = flow.nodes().filter(goes_too).collect();
+        let mut gone: BTreeSet<Id> = sources.iter().chain(&effects).copied().collect();
+        let mut into = vec![];
+        for from in &gone {
+            for (_, to) in flow.next(*from) {
+                if !gone.contains(&to) && !into.contains(&to) {
+                    into.push(to);
+                }
+            }
+        }
+        let mut controls = vec![];
+        loop {
+            // In a draft, boxes can be in each other, so it isn't followed for ever.
+            let goes = |id: Id| {
+                let up = std::iter::successors(Some(id), |id| record(*id)?.owner());
+                up.take(records.len() + 1).any(|id| gone.contains(&id))
+            };
+            let more = flow.nodes().find(|id| {
+                let is_control = flow
+                    .info(*id)
+                    .is_some_and(|info| role(info) == Role::Control);
+                let mut moves = records
+                    .cables_from(*id)
+                    .filter_map(|(_, cable)| cable.get("to")?.id())
+                    .peekable();
+                is_control && !gone.contains(id) && moves.peek().is_some() && moves.all(goes)
+            });
+            let Some(more) = more else { break };
+            gone.insert(more);
+            controls.push(more);
+        }
+        Instrument {
+            sources,
+            effects,
+            controls,
+            into,
+        }
+    }
+}
+
+impl SongDraft<'_> {
+    /// Puts another node in this one's place, and keeps what still fits. What doesn't is in [`crate::Outcome::cleared`].
+    pub fn swap(&mut self, swap: Swap) -> Result<Added, Refusal> {
+        self.whole(|draft| draft.swap_in(swap))
+    }
+
+    fn swap_in(&mut self, swap: Swap) -> Result<Added, Refusal> {
+        let node = swap.node;
+        let nodes = self.records().nodes().clone();
+        let there = self
+            .records()
+            .get(node)
+            .filter(|_| node.kind() == Kind::Node);
+        let is = there.and_then(|record| nodes.get(record.get("is")?.text()?));
+        let (Some(record), Some(old)) = (there, is) else {
+            return refuse(
+                format!("there's no node {node}"),
+                "Name a node that's there",
+                Why::NotThere,
+                node,
+            );
+        };
+        let new = known(&nodes, &swap.is, node)?;
+        let holder = record.owner().unwrap_or(Id::SONG);
+        let is_own = record.get("own").is_some();
+        let in_a_box = holder.kind() == Kind::Node;
+        let is_no = |wrong: String, fix: &str| refuse(wrong, fix, Why::NotAllowed, node);
+        if is_own {
+            let wrong = "it's one of the nodes every track has".into();
+            return is_no(wrong, "Change its settings instead");
+        }
+        if old.only_sends_on || new.only_sends_on {
+            let wrong = "a node that sends sound on can't be swapped".into();
+            return is_no(
+                wrong,
+                "Take it out, or send the track to another track instead",
+            );
+        }
+        if old.holds_nodes != new.holds_nodes {
+            let wrong = "one holds other nodes, and the other can't".into();
+            return is_no(wrong, "Swap what's in it, or the track's whole instrument");
+        }
+        if role(old) != role(new) {
+            let [was, now] = [old, new].map(|info| in_words(role(info)));
+            let wrong = format!("the one that's there {was}, and the new one {now}");
+            return is_no(wrong, "Take the old one out and add the new one");
+        }
+        if in_a_box && new.runs_once {
+            let wrong = "it can't be in a box, because it runs once and not for each note".into();
+            return is_no(
+                wrong,
+                "Choose one that can be in a box, or add this one to the track",
+            );
+        }
+        if new.plays_notes && !in_a_box && role(new) == Role::Control {
+            let wrong = "it follows notes, so it has to be in the box with the notes it follows";
+            return is_no(wrong.into(), "Add it in a Notes box instead");
+        }
+
+        // What each cable did is only known while it's still the old node.
+        let cables = self.records().naming_of(node, Kind::Cable);
+        let brings = cables.filter_map(|id| {
+            let cable = self.records().get(id)?;
+            let into = cable.get("into")?.text()?;
+            let is_into = cable.get("to")?.id()? == node;
+            let brought = if old.takes_sound() && old.inputs.first() == Some(&into) {
+                Brought::Sound
+            } else if old.trigger() == Some(into) {
+                Brought::Trigger
+            } else {
+                Brought::Moved(old.setting(into)?.id)
+            };
+            is_into.then_some((id, brought))
+        });
+        let brings: Vec<_> = brings.collect();
+        self.step(Step::set(node, "is", swap.is.as_str()))?;
+        self.keep_settings(node, &old.settings, &new.settings)?;
+        self.keep_lists(node, old, new)?;
+        for (cable, brought) in brings {
+            let into = match brought {
+                Brought::Sound => new.inputs.first().copied(),
+                Brought::Trigger => new.trigger(),
+                Brought::Moved(id) => is_same(&old.settings, &new.settings, id).then_some(id),
+            };
+            match into {
+                Some(into) => self.step(Step::set(cable, "into", into))?,
+                None => self.leave(cable)?,
+            }
+        }
+        self.keep_what_moves_it(node, old, new)?;
+        if let Some(name) = swap.name {
+            self.step(Step::set(node, "name", name.as_str()))?;
+        }
+        self.set_all(node, swap.set)?;
+        let around = match new.plays_notes && !new.holds_nodes && !in_a_box {
+            true => Some(self.put_in_a_box(node, holder, &swap.box_name)?),
+            false => None,
+        };
+        // Only now is it where it stays.
+        let cables: Vec<Id> = self.records().naming_of(node, Kind::Cable).collect();
+        for cable in cables {
+            if !self.fits(cable) {
+                self.leave(cable)?;
+            }
+        }
+        Ok(Added { node, around })
+    }
+
+    /// Of a node or a line of its list: what's set stays if the new settings have it and it may be that there.
+    fn keep_settings(&mut self, id: Id, old: &[Setting], new: &[Setting]) -> Result<(), Refusal> {
+        let record = self.records().get(id);
+        let fields = record.into_iter().flat_map(Record::fields);
+        let set: Vec<Field> = fields.map(|(field, _)| field).collect();
+        for field in set.into_iter().filter(|field| field.setting) {
+            let stays =
+                is_same(old, new, field.name) && rules::setting_fits(self.records(), id, field);
+            if !stays {
+                self.step(Step::clear(id, field.to_string()))?;
+                self.cleared.push(Cleared {
+                    id,
+                    setting: Some(field.name),
+                });
+            }
+        }
+        Ok(())
+    }
+
+    fn keep_lists(&mut self, node: Id, old: &NodeInfo, new: &NodeInfo) -> Result<(), Refusal> {
+        let lines: Vec<Id> = self.records().naming_of(node, Kind::Entry).collect();
+        for line in lines {
+            let list = self.records().value(line, "list");
+            let list = list.as_ref().and_then(Value::text).unwrap_or_default();
+            match (old.list(list), new.list(list)) {
+                (Some(old), Some(new)) => self.keep_settings(line, &old.values, &new.values)?,
+                _ => self.leave(line)?,
+            }
+        }
+        Ok(())
+    }
+
+    /// Curves and players. A curve goes whole if one of its points can't stay.
+    fn keep_what_moves_it(
+        &mut self,
+        node: Id,
+        old: &NodeInfo,
+        new: &NodeInfo,
+    ) -> Result<(), Refusal> {
+        let records = self.records();
+        let all = [Kind::Curve, Kind::Player].into_iter();
+        let all = all.flat_map(|kind| records.naming_of(node, kind));
+        let goes = all.filter(|id| {
+            let setting = records.value(*id, "setting");
+            let setting = setting.as_ref().and_then(Value::text).unwrap_or_default();
+            let mut points = records.naming_of(*id, Kind::Point);
+            !(is_same(&old.settings, &new.settings, setting)
+                && self.fits(*id)
+                && points.all(|point| self.fits(point)))
+        });
+        let goes: Vec<Id> = goes.collect();
+        goes.into_iter().try_for_each(|id| self.leave(id))
+    }
+
+    /// A node that plays notes and stands outside gets a box round it, as when it's added. What it gave now comes from the box.
+    fn put_in_a_box(&mut self, node: Id, holder: Id, name: &str) -> Result<Id, Refusal> {
+        let around = self.make_box(holder, name)?;
+        for place in ["x", "y"] {
+            let at = self.records().get(node).and_then(|node| node.get(place));
+            if let Some(at) = at.cloned() {
+                self.step(Step::set(around, place, at))?;
+                self.step(Step::clear(node, place))?;
+            }
+        }
+        let gives = self.records().cables_from(node).map(|(id, _)| id);
+        for cable in gives.collect::<Vec<_>>() {
+            self.step(Step::set(cable, "from", around))?;
+        }
+        self.step(Step::set(node, "in", around))?;
+        self.join(node, Role::Source, around, None)?;
+        self.boxes.push((around, node));
+        Ok(around)
+    }
+
+    /// Whether it's allowed by itself. Something in a draft can hang on boxes that are in each other, which the rules on one
+    /// record would follow for ever. The whole edit is refused then, so it doesn't matter here.
+    fn fits(&self, id: Id) -> bool {
+        let records = self.records();
+        let fields = records.get(id).into_iter().flat_map(Record::fields);
+        let named = fields.filter_map(|(_, value)| value.id());
+        let mut nodes = named.filter(|id| id.kind() == Kind::Node);
+        let is_somewhere = |id: Id| {
+            let up = std::iter::successors(Some(id), |id| records.get(*id)?.owner());
+            let mut up = up.take(records.len() + 1);
+            up.any(|id| [Kind::Track, Kind::Song].contains(&id.kind()))
+        };
+        !nodes.all(is_somewhere) || rules::fits(records, id)
+    }
+
+    fn leave(&mut self, id: Id) -> Result<(), Refusal> {
+        self.step(Step::Remove(id))?;
+        self.cleared.push(Cleared { id, setting: None });
+        Ok(())
+    }
+
+    /// Takes away everything on a track that makes sound, with what's only there for that, and puts one new source in its place.
+    /// It goes into whatever that sound went into, so the track's effects stay.
+    pub fn swap_instrument(&mut self, swap: SwapInstrument) -> Result<Swapped, Refusal> {
+        self.whole(|draft| draft.swap_instrument_in(swap))
+    }
+
+    fn swap_instrument_in(&mut self, swap: SwapInstrument) -> Result<Swapped, Refusal> {
+        let track = swap.track;
+        if track.kind() != Kind::Track || self.records().get(track).is_none() {
+            return refuse(
+                format!("there's no track {track}"),
+                "Name a track that's there",
+                Why::NotThere,
+                track,
+            );
+        }
+        let nodes = self.records().nodes().clone();
+        if role(known(&nodes, &swap.is, track)?) != Role::Source {
+            return refuse(
+                "an instrument has to make sound by itself",
+                "Name a node that does, or add this one beside it",
+                Why::NotAllowed,
+                track,
+            );
+        }
+        let old = Instrument::of(self.records(), track);
+        for id in old.sources.iter().chain(&old.effects).chain(&old.controls) {
+            self.step(Step::Remove(*id))?;
+        }
+        let added = self.add_node_in(AddNode {
+            place: Place::In(track),
+            is: swap.is,
+            name: swap.name,
+            box_name: swap.box_name,
+            set: swap.set,
+        })?;
+        if !old.into.is_empty() {
+            // Where it was joined by itself is right for a track that had nothing. Here it's known where it goes.
+            let head = added.around.unwrap_or(added.node);
+            let flow = Flow::new(self.records(), track);
+            let joined: Vec<Id> = flow.next(head).map(|(cable, _)| cable).collect();
+            for cable in joined {
+                self.step(Step::Remove(cable))?;
+            }
+            for to in old.into {
+                self.cable(head, to, track)?;
+            }
+        }
+        Ok(Swapped {
+            added,
+            sources: old.sources,
+            effects: old.effects,
+            controls: old.controls,
+        })
+    }
+}

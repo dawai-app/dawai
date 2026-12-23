@@ -271,7 +271,10 @@ fn worth_knowing(
             names.name(Id::MAIN)
         ));
     }
-    for node in &outcome.lost_trigger {
+    // One that was swapped for another without a trigger follows nothing.
+    let has_one =
+        |id: &&Id| info(reading.song, **id).is_some_and(|info| info.inputs.contains(&"trigger"));
+    for node in outcome.lost_trigger.iter().filter(has_one) {
         let name = names.name(*node);
         lines.push(format!(
             "{name} has no trigger now, so it follows its own sound"

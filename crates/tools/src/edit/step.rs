@@ -2,7 +2,7 @@
 use super::act::{Act, Change, NewClip};
 use super::add::{self, Role, role};
 use super::notes::{self, How};
-use super::{Making, connect, from_draft, lists, remove, slices, values};
+use super::{Making, connect, curve, from_draft, lists, remove, slices, swap, values};
 use crate::Refusal;
 use crate::about::{few, info, shown_name, time_in, timeline};
 use crate::look::values::Reading;
@@ -13,7 +13,7 @@ use song::{Id, Kind, Record};
 use time::Ticks;
 
 /// What there is, for refusing what there isn't.
-pub const THERE_IS: &str = "An edit can set, write notes, connect, disconnect, and add or remove a track, a node, a macro or a clip";
+pub const THERE_IS: &str = "An edit can set, write notes, draw a curve, connect, disconnect, swap, and add or remove a track, a node, a macro or a clip";
 /// The first of these in a step says what it is. An `add` or a `shape` can have a `set`, so that comes after them.
 const WORDS: [&str; 13] = [
     "add",
@@ -58,10 +58,15 @@ pub fn step(draft: &mut Making, step: &Json) -> Result<Vec<Act>, Refusal> {
             "macro" => add::a_macro(draft, fields).map(said),
             other => Err(not_yet(&format!("add {}", with_article(other)))),
         },
+        Some("curve") => {
+            let act = curve::read(&draft.reading(), fields)?;
+            from_draft(draft, |draft| act.put(draft)).map(|act| vec![act])
+        }
         Some("connect") => connect::connect(draft, fields).map(said),
         Some("disconnect") => connect::disconnect(draft, fields).map(said),
         Some("remove") => remove::remove(draft, fields).map(|act| vec![act]),
-        Some(word @ ("swap" | "move" | "copy")) => {
+        Some("swap") => swap::swap(draft, fields).map(said),
+        Some(word @ ("move" | "copy")) => {
             let reading = draft.reading();
             Err(way_round(&reading, fields, word))
         }
@@ -89,15 +94,6 @@ fn way_round(reading: &Reading, fields: &Fields, word: &str) -> Refusal {
     let node = id.and_then(|id| Some((id, info(reading.song, id)?)));
     let fix = match (word, node, id) {
         ("copy", ..) => "Add another one like it".into(),
-        ("swap", Some((id, info)), _) if role(info) == Role::Effect => {
-            let after = plain(&shown_name(reading.song, id));
-            let name = reading.names.name(id);
-            format!("Add the new one with \"after\": \"{after}\", then remove {name}")
-        }
-        ("swap", Some((id, _)), _) => {
-            let name = reading.names.name(id);
-            format!("Remove {name}, then add the new one to the same place")
-        }
         ("move", Some(_), _) => "Remove it, and add it again where it should go".into(),
         ("move", _, Some(id)) if id.kind() == Kind::Clip => {
             let name = reading.names.name(id);
@@ -240,7 +236,7 @@ fn twice(reading: &Reading, thing: Thing) -> Refusal {
     Refusal::new(wrong, "Set it once")
 }
 
-fn clip_called(reading: &Reading, name: &str) -> Result<Id, Refusal> {
+pub fn clip_called(reading: &Reading, name: &str) -> Result<Id, Refusal> {
     let id = reading.names.find(name)?.id;
     if id.kind() == Kind::Clip {
         return Ok(id);

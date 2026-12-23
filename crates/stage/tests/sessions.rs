@@ -6,7 +6,7 @@
 //! `STAGE_SEED=123` to start from one that failed.
 use common::both::Both;
 use common::moments::{Course, clips, is_silent, time_map};
-use common::{Plain, check, files_for, made_on, plain, replay};
+use common::{On, Plain, check, files_for, made_on, plain, replay};
 use song::random::{Dice, allowed, proposed};
 use song::*;
 use stage::*;
@@ -150,7 +150,7 @@ struct Known {
     changes: usize,
     gone: usize,
     landed: BTreeSet<u64>,
-    made_on: BTreeMap<u64, Vec<u64>>,
+    made_on: BTreeMap<u64, Vec<On>>,
     sounding: Result<Plain, String>,
 }
 
@@ -569,7 +569,7 @@ impl Session {
                     let mut since = since.flatten().filter(|f| f.id() == fact.id());
                     since.any(|f| !matches!(f, Fact::Set { .. }))
                 };
-                there && !all.contains(on) && !settled()
+                there && !all.contains(&on.copy) && !settled()
             });
             if twice {
                 return None;
@@ -1114,6 +1114,25 @@ impl Session {
                     let group = some.chain([line.number]).collect();
                     self.missed_some |= self.is_ready(&self.landed, &group);
                 }
+            }
+            let sets = |number: u64, what: &str| {
+                let facts = self.change(number).facts.iter();
+                let of = facts.filter_map(|fact| match fact {
+                    Fact::Set { id, field, .. } if id.kind() == Kind::Node => {
+                        field.to_string().starts_with(what).then_some(*id)
+                    }
+                    _ => None,
+                });
+                of.collect::<BTreeSet<Id>>()
+            };
+            let set = sets(line.number, "set.");
+            let mut swaps = line
+                .needs
+                .iter()
+                .filter(|n| !sets(**n, "is").is_disjoint(&set));
+            if swaps.next().is_some() {
+                let what = "a setting waited for a swap";
+                *counts.entry(what.into()).or_default() += 1;
             }
             if line.loading.is_empty() {
                 held.push(line.number);
