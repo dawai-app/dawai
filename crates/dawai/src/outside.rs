@@ -12,7 +12,7 @@
 //!
 //! Each answer has `ok`. If that's false, `why` says why, and nothing has changed. There are no edits here: those come
 //! from agents and the window.
-use crate::{Health, Off, OpenSong, Owner, folder};
+use crate::{Health, Off, OpenSong, Owner};
 use engine::Why;
 use mac::State;
 use serde_json::{Map, Value, json};
@@ -166,7 +166,7 @@ fn or_not_known(count: Option<impl Into<Value>>) -> Value {
 /// Makes the file, unless it would be in one of the other app's folders or there's something there already. Says how it
 /// went, for whoever reads the answer or the command's output.
 pub fn render(song: &mut OpenSong, to: &Path) -> Result<Value, String> {
-    let to = folder::ours(to)?;
+    let to = song::folders::ours(to)?;
     let rendered = song.to_render()?.write(&to)?;
     Ok(json!({
         "rendered": to.to_string_lossy(),

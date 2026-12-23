@@ -22,7 +22,9 @@ fn open(out: Out) -> Open {
     let start = Start::at(Ticks(0));
     let mut song = Song::new(device.clone(), make, start, out, counts.clone());
     song.look_after();
-    assert!(device.ask(24_000, 2).iter().all(|x| *x == 0.0));
+    for _ in 0..2 {
+        assert!(device.ask(12_000, 2).iter().all(|x| *x == 0.0));
+    }
     Open {
         device,
         counts,
@@ -168,12 +170,10 @@ fn a_player_for_another_rate_waits_in_silence_and_loses_nothing() {
     assert_eq!(it.heard(), 0);
     it.device.switch(1, 44_100);
     it.song.look_after();
-    it.ask(22_050);
-    assert_eq!(
-        it.heard(),
-        22_050 - 11_025,
-        "it waits a quarter of a second"
-    );
+    assert!(it.ask(11_025).iter().all(|x| *x == [0.0; 2]));
+    assert_eq!(it.heard(), 0, "it waits a quarter of a second");
+    assert!(it.ask(1_000).iter().all(|x| x[1] == RIGHT), "and is whole");
+    assert_eq!(it.heard(), 1_000);
 }
 
 /// Echoes would be lost with a new one.
