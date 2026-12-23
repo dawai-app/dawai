@@ -388,10 +388,11 @@ impl<'t> Playing<'t> {
         let note = self.split::<V>(block.first, 0.0, |v| v as f32 + 1.0).0;
         let other = self.of.random * 1000;
         let place = (block.first / BLOCK as i64) as u32;
-        let own = note.map(|note| note as u32 + other);
+        // Stirred once, because the usual note's 0 would make its first `random_at` exactly -1.
+        let own = note.map(|note| mix(note as u32 + other, 1));
         io.seed(
             own,
-            own.map(|own| mix(own, place)),
+            note.map(|note| mix(note as u32 + other, place)),
             SampleRate(self.of.rate as f32),
         );
         // The first sample of the block in which a note that isn't there from the start begins.
