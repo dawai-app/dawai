@@ -146,6 +146,10 @@ test("what dawai can't do yet is off, says so, and does nothing", async () => {
     const dim = await page.evaluate(() => { const e = document.body.appendChild(document.createElement("i")); e.style.color = "var(--dim)"; const { color } = getComputedStyle(e); e.remove(); return color; });
     for (const name of ["Stop agents", "Keep what I’m hearing", "Start", "Solo Bass"]) assert.equal(await page.getByRole("button", { name, exact: true }).evaluate((e) => getComputedStyle(e).color), dim, `${name} looks off`);
     if (view === "Clips") assert.equal(await page.getByRole("button", { name: /^Reply, Bass/ }).getAttribute("title"), "dawai can’t launch clips yet. This opens it below.");
+    if (view === "Clips") { // its first slot is empty
+      await page.locator(".clips .names").getByRole("button", { name: "Chords" }).click();
+      assert.equal(await page.getByRole("button", { name: "Add a clip" }).getAttribute("title"), "dawai can’t do this yet.");
+    }
     await page.locator("body").press("s");
     assert.deepEqual(await asked(page), []);
     await gallery.done(page);
@@ -298,7 +302,7 @@ test("dawai doesn't say yet how loud a track is, so its level never looks silent
   for (const view of ["1", "2", "3"]) {
     await page.keyboard.press(view);
     await page.locator(".level").first().waitFor();
-    assert.deepEqual(await page.locator(".level").evaluateAll((all) => [...new Set(all.map((e) => e.classList.contains("line")))]), [true], view);
+    assert.deepEqual(await page.locator(".level").evaluateAll((all) => [...new Set(all.map((e) => e.classList.contains("unmetered")))]), [true], view);
   }
 });
 

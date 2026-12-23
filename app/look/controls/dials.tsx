@@ -119,7 +119,7 @@ export function Level({ along = "up", meter, muted, clipped, onSeen, ...s }: Set
   const dial = useDial(s, { along, reach: "itself" });
   useMeter(ref, muted ? undefined : meter);
   return (
-    <div className={`level ${along}${meter ? "" : " line"}${muted ? " muted" : ""}${dial.turning ? " turning" : ""}`}>
+    <div className={`level ${along}${meter ? "" : " unmetered"}${muted ? " muted" : ""}${dial.turning ? " turning" : ""}`}>
       <div ref={ref} className="slot" style={{ "--at": s.value, "--live": s.live ?? s.value } as CSSProperties} {...dial.props}>
         <span className="well">{!muted && <><i className="fill" /><i className="peak" /></>}</span>
         {s.live !== undefined && Math.abs(s.live - s.value) > 0.004 && <i className="moved" />}
