@@ -255,6 +255,7 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 | `note` | One note through one track: `C2 2 v100` |
 | `try` | A private try, instead of the song |
 | `against` | `song`, or a change's number, for the song just before it |
+| `steps` | As in `edit`. It measures the song as if they had been made, and changes nothing |
 
 **It returns numbers with names, one a line, and never a judgement.** The first line says what was heard: these bars, a clip once round, or what's playing now. With `against`, each line is `before → after`, or `(same)`.
 
@@ -272,6 +273,7 @@ Takes `do`, a list of actions, and `when`. Like an edit, all happen or none.
 - **Every number comes from `measure`.** A new measurement is a new line, never a new field. The words agents are told describe the finished tool: until then, `hear`'s description names only what it has.
 - **Silence says why:** no clip or no notes in those bars, muted, its level is off, or no Notes box. A reason is only given when it's true all through those bars. A recording that dawai hasn't loaded is named. If all a track plays is recordings, and it has none for these notes, that's said too, with the notes it has some for.
 - **A note is played alone,** through its whole track and Master. Every setting is as it's set: automation belongs to the timeline, so it's left out. It's heard until it has rung out, at most 10 seconds after it ends.
+- **With `steps` it plays the song as that edit would leave it.** Nothing changes: no number, no line in the log, no sound for anyone. What `edit` would refuse is refused in the same words, but for what others changed since: nothing of theirs is written over. That still doesn't count as seen. Something that's only tried is called by its name and never by an id.
 - **It plays on a copy of the song,** on a thread that gives way to what people hear, and one at a time for all agents. The song is only needed for a moment.
 - **What takes over 45 seconds is refused as soon as that's clear,** with how many bars would fit. After 1.5 seconds it works that out from how fast this song goes on this Mac, so no number is fixed. A line with others before it counts in that time, and then the refusal says dawai was busy.
 
