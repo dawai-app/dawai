@@ -322,6 +322,40 @@ test("what waits to be sent when the connection is lost for longer is never sent
   assert.deepEqual([turns(), shown(), await outcome(last)], [[50], [50], "done"]);
 });
 
+test("a save comes after all that was asked before it, also what's still held back", async () => {
+  const { pretend, dawai, turns } = await start({ holding: true });
+  void dawai.edit(set(50), "drag 1"); void dawai.edit(set(51), "drag 1");
+  const saved = dawai.ask("save", {});
+  void dawai.edit(set(70));
+  assert.deepEqual(turns(), [50], "the drag's end waits, so the save does");
+  pretend.answer(1);
+  assert.deepEqual([turns(), await outcome(saved)], [[50, 51, "save", 70], "waiting"]);
+  pretend.answer();
+  assert.equal(await outcome(saved), "done");
+  // An undo waits until all before it has an answer, and holds up a save.
+  void dawai.edit(set(52)); void dawai.back("undo"); void dawai.ask("save", {});
+  assert.deepEqual(turns().slice(4), [52]);
+  pretend.answer(1);
+  assert.deepEqual(turns().slice(4), [52, "undo", "save"]);
+});
+
+test("a change and then a save during a short break: dawai hears them in that order", async () => {
+  const { pretend, time, dawai, turns } = await start();
+  pretend.cut();
+  void dawai.edit(set(50)); const saved = dawai.ask("save", {});
+  assert.equal(await outcome(saved), "waiting");
+  await time.pass(300);
+  assert.deepEqual([turns(), await outcome(saved)], [[50, "save"], "done"]);
+});
+
+test("a save that isn't answered yet doesn't hold up an undo", async () => {
+  const { pretend, dawai, turns } = await start();
+  void dawai.edit(set(50));
+  pretend.holding = true;
+  void dawai.ask("save", {}); void dawai.back("undo");
+  assert.deepEqual(turns(), [50, "save", "undo"]);
+});
+
 test("something else that waits to be sent then wasn't made", async () => {
   const { pretend, time, dawai, turns, shown } = await start({ holding: true });
   void dawai.edit(set(50), "drag 1"); void dawai.edit(set(51), "drag 1"); const other = dawai.edit(set(70));
@@ -338,6 +372,33 @@ test("dawai stopped and started again: everything is new, and nothing old is ask
   assert.deepEqual([await outcome(old), state(), shown(), dawai.known().restarted, dawai.known().happened], ["gone", "on", [44], 1, []]);
   void dawai.edit(set(51));
   assert.equal((pretend.heard.at(-1) as Ask).ask, 1);
+});
+
+test("dawai started again: whether the song was kept is what the one before it said", async () => {
+  const { pretend, time, dawai } = await start();
+  assert.equal(dawai.known().before, undefined);
+  pretend.say({ is: "saving", saving: { saving: "failing", why: "The disk is full." } });
+  pretend.saving = { saving: "yes" };
+  pretend.restart(SONG);
+  await time.pass(300);
+  assert.deepEqual([dawai.known().before, dawai.known().saving], [{ saving: "failing", why: "The disk is full." }, { saving: "yes" }]);
+});
+
+test("whether the song is saved isn't known until this dawai has said it", async () => {
+  const { pretend, time, dawai } = await start({ saving: { saving: "yes" } });
+  assert.deepEqual(dawai.known().saving, { saving: "yes" });
+  Object.assign(pretend, { version: 2 });
+  pretend.restart(SONG);
+  await time.pass(300);
+  assert.deepEqual([dawai.known().state, dawai.known().saving], ["other", undefined]);
+  // It starts again twice, and the first of them never gets as far as its song.
+  const b = await start({ saving: { saving: "yes" }, breaks: 0 });
+  b.pretend.breaks = 1;
+  b.pretend.restart(SONG);
+  await b.time.pass(100);
+  b.pretend.restart(SONG);
+  await b.time.pass(3000);
+  assert.deepEqual([b.state(), b.dawai.known().before], ["on", { saving: "yes" }]);
 });
 
 test("it stops on purpose: stopped. It stays away: only probably", async () => {

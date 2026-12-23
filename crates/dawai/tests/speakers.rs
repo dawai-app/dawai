@@ -559,7 +559,7 @@ fn stopping_while_it_plays_fades_out_and_closes_the_device() {
     something.expect("it played");
     // Another part of dawai can still hold on to the song's thread.
     let other = owner.clone();
-    owner.stop();
+    assert_eq!(owner.stop(), Ok(()));
     assert!(!device.is_playing());
     let heard = hears.join().unwrap();
     let last = &heard[heard.len() - 256..];
@@ -609,7 +609,7 @@ fn play_from_a_window_is_heard_and_from_anywhere_else_it_isnt() {
 
 /// What dawai gives the device if it's started without a word about that.
 fn usual() -> Out {
-    let words = "--data /a --agents-port 0 --window-port 0".split(' ');
+    let words = "--data /a --agents-port 0 --window-port 0 --songs /b".split(' ');
     dawai::launch::read(words.map(Into::into)).unwrap().out()
 }
 

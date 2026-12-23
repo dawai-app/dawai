@@ -312,6 +312,26 @@ fn everyone_hears_who_joins() {
     assert_eq!(people["people"][1], moss);
 }
 
+#[test]
+fn everyone_hears_that_saving_fails_and_works_again() {
+    let desk = Desk::new();
+    let mut window = desk.window();
+    let whole = window.greet(SECRET, None).1;
+    assert_eq!(whole["saving"], json!({"saving": "yes"}));
+    let ask = window.asks(json!({"is": "save"}));
+    assert_eq!(are(&window.until(ask)), ["answer"]);
+
+    desk.does(|dawai| dawai.saving = link::Saving::Failing("The disk is full.".into()));
+    let failing = json!({"saving": "failing", "why": "The disk is full."});
+    assert_eq!(window.hears("saving")["saving"], failing);
+    let ask = window.asks(json!({"is": "save"}));
+    let refused = window.until(ask).remove(0);
+    assert_eq!(refused["wrong"], "The disk is full.");
+
+    desk.does(|dawai| dawai.saving = link::Saving::Yes);
+    assert_eq!(window.hears("saving")["saving"], json!({"saving": "yes"}));
+}
+
 /// What was done before anyone was there is in the whole song, and nowhere else.
 #[test]
 fn a_window_that_comes_late_is_told_only_what_comes_after() {

@@ -7,6 +7,8 @@ REAL = Path.cwd()
 CHECK = "checks/full/nodes-keep-old-songs"
 NODES = "crates/nodes/src/all"
 PRINTER = "crates/nodes/examples/what_songs_need.rs"
+SONG = "crates/song/src/lib.rs"
+DAWAI = "crates/dawai/src"
 # The tests mostly wait for one small build after another, so they run in groups side by side, each in a folder of its
 # own. Those are in fixed places, so that what's built from outside is only built once in each.
 GROUP = os.environ.get("NODES_RULE_GROUP")
@@ -81,6 +83,10 @@ class Nodes(unittest.TestCase):
         shutil.copy(REAL / CHECK, WORK / CHECK)
         held(True)  # whichever way the real one is
         (WORK / ".gitignore").write_text("target/\n")
+        # A dawai that can't save, whatever the real one can.
+        shutil.rmtree(WORK / DAWAI)
+        (WORK / DAWAI).mkdir()
+        (WORK / DAWAI / "main.rs").write_text("fn main() {}\n")
         shutil.rmtree(WORK / NODES)
         (WORK / NODES).mkdir()
         (WORK / NODES / "tone.rs").write_text(TONE)
@@ -180,6 +186,37 @@ class Nodes(unittest.TestCase):
         git("checkout", "-q", "--", PRINTER)
         self.write("mine", TONE.replace('"tone"', '"mine"'))
         self.passes("All 3 nodes in main keep what songs rely on.")
+
+    def test_once_dawai_can_save_the_rule_has_to_be_held(self):
+        main = WORK / DAWAI / "main.rs"
+        same = "exactly as they are in main"
+        for uses in ("use song::saving;", "use song::{Song, saving::{self, Saver}};", "fn open() { song::saving::open(); }"):
+            held(False)
+            main.write_text(f"{uses}\nfn main() {{}}\n")
+            self.fails("Set HELD = True", f"it uses `saving` in {DAWAI}/main.rs")
+            held(True)
+            self.passes(same)
+        held(False)
+        main.write_text("/// Nothing is saved yet. use song::saving;\nfn main() { is_saving_time(); } // saving\n")
+        self.passes(same)
+        (WORK / DAWAI / "songs").mkdir()
+        (WORK / DAWAI / "songs/open.rs").write_text("use song::saving::Opened;\n")
+        self.fails("Set HELD = True", f"it uses `saving` in {DAWAI}/songs/open.rs")
+
+    def test_until_the_rule_is_held_it_has_to_know_whether_dawai_can_save(self):
+        song = WORK / SONG
+        text = song.read_text()
+        self.assertEqual(text.count("pub mod saving;"), 1)
+        for other in ("pub mod keeping;", "// pub mod saving;"):
+            held(False)
+            song.write_text(text.replace("pub mod saving;", other))
+            self.fails("has no `pub mod saving`, so this check can't tell")
+            held(True)
+            self.passes("exactly as they are in main")
+        song.write_text(text)
+        held(False)
+        shutil.rmtree(WORK / DAWAI)
+        self.fails(f"There's no Rust in {DAWAI}, so this check can't tell")
 
     def test_a_starting_value_that_only_a_build_can_know(self):
         self.change("tone", ("= 100.0", "= LONG"), ("node! {", "const LONG: f32 = 10.0 * 20.0;\nnode! {"))
