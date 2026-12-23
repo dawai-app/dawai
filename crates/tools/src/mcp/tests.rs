@@ -87,7 +87,11 @@ fn new_params(mut params: Value) -> Value {
 
 /// What an agent reads, and whether it's a refusal.
 fn look(desk: &Desk, fields: Value) -> (String, bool) {
-    let params = json!({"name": "look", "arguments": fields});
+    call(desk, "look", fields)
+}
+
+fn call(desk: &Desk, tool: &str, fields: Value) -> (String, bool) {
+    let params = json!({"name": tool, "arguments": fields});
     let (status, body) = ask(desk, &Head::default(), "tools/call", params);
     let result = &body["result"];
     assert_eq!(
@@ -337,4 +341,42 @@ fn a_song_that_has_stopped_is_a_refusal_too() {
         "the song has stopped. Ask the person to open dawai again."
     );
     assert!(is_error);
+}
+
+/// All the way in, because what's checked first can keep a tool from ever saying its own words.
+#[test]
+fn an_agent_reads_why_undo_was_refused() {
+    let (desk, _) = desk();
+    look(&desk, json!({"me": "Juniper"}));
+    for (fields, says) in [
+        (
+            json!({"me": "Juniper"}),
+            "You have no edits to undo in this song. `undo` only takes back your own.",
+        ),
+        (
+            json!({"me": "Juniper", "change": 999}),
+            "#999 isn't an edit in this song. Without `change`, `undo` takes back your last one.",
+        ),
+        (
+            json!({"me": "Juniper", "change": "416"}),
+            "`change` isn't a whole number. Pass a whole number for `change`.",
+        ),
+        (
+            json!({"me": "Fern"}),
+            "No agent has the name \"Fern\". Pass the name `look` gave you. To take this one, call `look` with it as `me`.",
+        ),
+        (
+            json!({}),
+            "`undo` needs `me`, your name. Pass the name `look` gave you. If you have none yet, call `look` first.",
+        ),
+    ] {
+        assert_eq!(call(&desk, "undo", fields), (says.into(), true));
+    }
+    if !crate::heard::WHILE_PLAYING {
+        let (text, _) = call(&desk, "undo", json!({"me": "Juniper", "when": "now"}));
+        assert_eq!(
+            text,
+            "`undo` has no field \"when\". `undo` takes `change`, `me`."
+        );
+    }
 }

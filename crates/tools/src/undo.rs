@@ -19,10 +19,7 @@ pub fn undo(call: &mut Call) -> Result<String, Refusal> {
             )
         })?,
     };
-    let ask = heard::ask(call, None).map_err(|refusal| Refusal {
-        fix: format!("{}. Nothing was undone", refusal.fix),
-        ..refusal
-    })?;
+    let ask = heard::ask(call, None)?;
     let asked = match call.dawai.undo(number, ask) {
         Ok(asked) => asked,
         Err(Refused::Song(refusal)) => {
@@ -108,11 +105,14 @@ fn why_not(call: &Call, number: u64, refusal: &song::Refusal) -> Refusal {
     // The newest goes first, as each may stand on the one before.
     let is_own = |cause: &Cause| cause.who.as_ref() == Some(call.by);
     let newest = refusal.causes.iter().filter_map(|cause| cause.change).max();
+    let instead = "To change how it is now, use `edit`";
     let fix = match newest {
-        Some(newest) if more == 0 && refusal.causes.iter().all(is_own) => {
+        // Whose the rest are isn't known.
+        _ if more > 0 => format!("That's more than can be listed here. {instead}"),
+        Some(newest) if refusal.causes.iter().all(is_own) => {
             format!("Undo #{newest} first: {{\"change\": {newest}}}")
         }
-        _ => "Not all of that is yours to undo. To change how it is now, use `edit`".into(),
+        _ => format!("Not all of that is yours to undo. {instead}"),
     };
     Refusal::new(
         format!(

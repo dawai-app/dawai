@@ -1,8 +1,8 @@
 use super::*;
-use crate::test_song::{Small, by, small, who};
+use crate::test_song::{Small, by, quarters, small, who};
 use crate::{Dawai, Playback, Seen, Someone};
 use serde_json::{Map, json};
-use song::{Id, Step};
+use song::{Id, Kind, Step};
 use stage::{Ask, Asked, Stage};
 
 /// A paused song. Robin made it, `me` is an agent that has looked, and Fern is another.
@@ -212,14 +212,14 @@ fn something_added_since_is_named_too() {
         .song
         .made
         .stage
-        .make_steps(|song| song.new_id(song::Kind::Clip));
+        .make_steps(|song| song.new_id(Kind::Clip));
     let fields = [
         ("in", bass.into()),
         ("name", "Breath".into()),
-        ("at", crate::test_song::quarters(64.0)),
-        ("for", crate::test_song::quarters(16.0)),
-        ("loop", crate::test_song::quarters(16.0)),
-        ("from", crate::test_song::quarters(0.0)),
+        ("at", quarters(64.0)),
+        ("for", quarters(16.0)),
+        ("loop", quarters(16.0)),
+        ("from", quarters(0.0)),
     ];
     let mine = song
         .song
@@ -234,16 +234,34 @@ fn something_added_since_is_named_too() {
 }
 
 #[test]
-fn a_when_is_refused_until_its_heard_while_playing() {
-    if heard::WHILE_PLAYING {
-        return;
+fn more_than_can_be_listed_says_so() {
+    for name in ["me", "Robin"] {
+        let mut song = Pretend::new();
+        let bass = song.song.bass;
+        let made = &mut song.song.made;
+        let clip = made.stage.make_steps(|song| song.new_id(Kind::Clip));
+        let fields = [
+            ("in", bass.into()),
+            ("name", "Breath".into()),
+            ("at", quarters(64.0)),
+            ("for", quarters(16.0)),
+            ("loop", quarters(16.0)),
+            ("from", quarters(0.0)),
+        ];
+        let mine = made.edit(vec![Step::make(clip, fields)], "me").number;
+        for at in 0..12 {
+            let note = made.stage.make_steps(|song| song.new_id(Kind::Note));
+            let fields = [
+                ("in", clip.into()),
+                ("at", quarters(at.into())),
+                ("pitch", 40i64.into()),
+                ("len", quarters(0.5)),
+                ("vel", 96i64.into()),
+            ];
+            made.edit(vec![Step::make(note, fields)], name);
+        }
+        let said = song.undoes(json!({"change": mine}));
+        let ends = "\n  and 2 more\nThat's more than can be listed here. To change how it is now, use `edit`.";
+        assert!(said.ends_with(ends), "{said}");
     }
-    let mut song = Pretend::new();
-    let mine = song.cutoff(900.0, "me");
-    let said = song.undoes(json!({"when": "now"}));
-    assert_eq!(
-        said,
-        "`when` isn't there yet: a change is heard the next time Play is pressed. Leave it out. Nothing was undone."
-    );
-    assert!(song.song.made.song().undone_by(mine).is_none());
 }
