@@ -1,13 +1,21 @@
 #!/usr/bin/env python3
-# affects: crates/**, Cargo.toml, Cargo.lock, .cargo/**, rust-toolchain*, plan/node-files.md, checks/only/*, checks/parts.json, checks/quick/rust-test
+# affects: crates/**, Cargo.toml, Cargo.lock, .cargo/**, rust-toolchain*, plan/node-files.md, checks/only/*, checks/parts.json, checks/programs.py, checks/quick/rust-test
 """Every Rust test passes.
 
 In `./check quick`, only the tests that the change can reach: those of the crates it changes, and of every crate that uses
 one of them, in its tests too. Everything is still built as for all tests, because asking cargo for some crates can give
 outside packages other features, and build them again.
+
+The test programs run a few at a time: see checks/programs.py. The examples in the crates' own words are left to cargo.
 """
-import fnmatch, json, os, subprocess, sys, tempfile
+import fnmatch, json, os, subprocess, sys
 from pathlib import Path
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, "checks")
+from programs import Program, built, run_all
+
+AT_ONCE = 3  # each runs its own tests side by side as well
 
 
 def reached(changed):
@@ -17,7 +25,7 @@ def reached(changed):
         return None
     packages = json.loads(read.stdout)["packages"]
     folders = {os.path.relpath(Path(p["manifest_path"]).parent): p["name"] for p in packages}
-    # What a crate reads outside its own folder. checks/full/rust-reads finds any that aren't said there.
+    # What a crate reads outside its own folder. checks/quick/rust-reads finds any that aren't said there.
     readers = {}
     for name, rule in json.loads(Path("checks/parts.json").read_text())["crates"].items():
         for file in rule.get("reads", []):
@@ -42,21 +50,25 @@ def reached(changed):
         found |= more
 
 
-command = ["cargo", "test", "--quiet", "--locked", "--workspace", *sys.argv[1:]]
+command = ["cargo", "test", "--quiet", "--locked", "--workspace"]
+if sys.argv[1:]:  # checks/build has this built first
+    os.execvp(command[0], [*command, *sys.argv[1:]])
 known = os.environ.get("CHANGED_FILES")  # ./check quick says which, when it knows
-only = reached(known.split("\n")) if known and not sys.argv[1:] else None
-if only is None:
-    os.execvp(command[0], command)
+only = reached(known.split("\n")) if known else None
 
-with tempfile.TemporaryDirectory() as folder:
-    ran = Path(folder, "ran")
-    ran.touch()
-    here = Path("checks/only").absolute()
-    runner = f"target.'cfg(all())'.runner=[{json.dumps(str(here / 'run'))}]"
-    tests = subprocess.run([*command, "--config", runner], env={**os.environ, "ONLY": " ".join(sorted(only)), "RAN": str(ran), "RUSTDOC": str(here / "rustdoc")})
-    missed = only - set(ran.read_text().split())
-if tests.returncode:
-    sys.exit(tests.returncode)
-if missed:
-    sys.exit(f"The tests of {', '.join(sorted(missed))} didn't run.")
-print(f"Note: tested only {', '.join(sorted(only))}: the crates this change can reach. ./check full tests all.")
+programs = [program for program in built() if only is None or program.crate in only]
+missed = (only or set()) - {program.crate for program in programs}
+if missed or not programs:
+    sys.exit(f"The tests of {', '.join(sorted(missed)) or 'every crate'} didn't run.")
+env = dict(os.environ)
+if only is not None:
+    env |= {"ONLY": " ".join(sorted(only)), "RUSTDOC": str(Path("checks/only/rustdoc").absolute())}
+here = Path.cwd()
+words = Program("the examples in the crates' words", "", here, here, [*command, "--doc"], env)
+
+went = run_all([words, *programs], AT_ONCE)
+which = f"only {', '.join(sorted(only))}: the crates this change can reach. ./check full tests all" if only else "every crate"
+passed, ignored = (sum(each.count(what) for each in went) for what in ("passed", "ignored"))
+print(f"Note: tested {which}. {passed} tests passed and {ignored} were left for later, in {len(programs)} programs and the crates' words.")
+most = sorted(went, key=lambda each: -each.processor)[:5]
+print(f"Note: most processor time: {'; '.join(f'{each.name} {each.processor:.1f} s' for each in most)}.")

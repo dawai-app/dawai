@@ -97,6 +97,8 @@ The first version has `at`, with `waiting` in it, and `bars`. `players`, `log`, 
 - The exact name of a node gives all its settings, with ranges, starting values and choices.
 - **Every tool and every kind of step has a help page with an example that works.** A check runs each example. When something isn't found, the reply lists what there is.
 
+The first version has `for`, with whole names of nodes or an empty list, which gives all the nodes that `edit` can add. The rest comes with #43.
+
 ## `edit`
 
 Takes one of `steps`, `apply` or `drop`. The rest is optional.
@@ -110,7 +112,7 @@ Takes one of `steps`, `apply` or `drop`. The rest is optional.
 | `apply`, `drop` | Put a try into the song as one change, or throw it away |
 | `group` | The agent's edits with the same group undo as one |
 
-The first version has `steps`, `say` and `when`, and four steps: `set` (but not for a list), `notes`, `add: "clip"` on the timeline without `over`, and `remove` for a clip. The rest is refused until it comes, and the reply says so.
+The first version has `steps`, `say` and `when`, and these steps: `set`, `notes`, `connect`, `disconnect`, `add` for a track without `sound`, a node, or a clip on the timeline without `over`, and `remove` for a track, a node or a clip. The rest is refused until it comes, and the reply says so.
 
 **The steps.** What a step is comes from its first word below. `add` and `notes` win over the others, so an `add` can have a `set`, and no step can be read two ways.
 
@@ -119,7 +121,7 @@ The first version has `steps`, `say` and `when`, and four steps: `set` (but not 
 | `add: "track"` | `name`, `sound` | `sound` is one from `find`, with its nodes. **It's refused if nothing would come out of it at the end of the edit:** no source reaches its own `out`, and no other track goes into it. A person may make an empty one |
 | `add: "clip"` | `to`, `name`, `loop`, `notes`, and `row` and `signature`, or `at` and `for` | `over: true` replaces what's in the way |
 | `add: "node"` | `is`, `to`, `name`, `after`, `set`, `inside` | See [how nodes are joined](#how-nodes-are-joined). `is` can also be the name of an effect that comes with dawai and is made of several nodes. The reply lists them |
-| `add: "sample"` | `name`, and `file`, or `render` with `bars` and `tail` | `render` takes any name `hear` does. `tail` is `cut`, `keep` to let it ring on, or `wrap` to fold it onto the start, for a loop. Without it, `cut`. The reply comes when it's made, and nothing is in the song before then. One that would take over 50 seconds is refused |
+| `add: "sample"` | `name`, and `file`, or `render` with `bars` and `tail` | See [recording the song](#recording-the-song). The reply comes when it's made, and nothing is in the song before then. One that would take over 50 seconds is refused |
 | `add: "player"` | `name`, `to`, `code` | It's tried for two loops first, and refused if it fails |
 | `add: "macro"` | `name` | One knob, in the song itself. Its name alone is its value. Removing it takes its connections and its automation |
 | `add: "row"`, `"section"`, `"tempo"`, `"signature"` | `name`, `at`, `bpm`, `then`, `is`, as they need | |
@@ -157,7 +159,7 @@ A node that takes sound is an effect. One that doesn't, such as a saw, a sampler
 - **"Everything there"** is every source on the track, and `in`. What reaches nothing doesn't count. In a Notes box it's every source in the box, with the box's `out` in place of the mute.
 - **When no source is left, or none is there yet, an effect with no sound cable into it, or only the one from `in`, counts as if a source were in front of it.** So a saw can be taken out and a kick put in, through the same filter, and an effect can be added before its source. If another track goes into this one, `in` counts as a source, and this doesn't apply. A source whose own sound reaches nothing doesn't count as one that's left.
 - So a second saw goes through the same filter as the first. A second Notes box is a layer, through the same effects, but not through an effect that's on another layer only. `after: "low"` puts an effect on the low layer only.
-- `after: "in"` is for sound arriving from other tracks, before anything else. `after: "level"` is right after the level, so before Master's limiter. To be last of all, name the last node: `after: "limiter"`. `after: "out"` is refused.
+- `after: "in"` is for sound arriving from other tracks, before anything else. `after: "level"` is right after the level, so before Master's limiter. To be last of all, name the last node: `after: "limiter"`. `after: "out"` is refused, and so is `after` a send's `feed`: its sound goes to another track, so nothing here comes after it.
 - `to` is a track, or a Notes box on it: `bass/voice`. If `after` names a node in a box, the new one goes in that box, and `to` can be the box or its track. Anything else is refused.
 - **`inside`** follows the same rules, in the order given. Each takes `is`, `name` and `set`.
 - The reply gives the order sound now goes in, and says if nothing reaches a node.
@@ -185,6 +187,25 @@ A node that takes sound is an effect. One that doesn't, such as a saw, a sampler
 - Connecting a send that's already there changes its level or `tap`. Without `by` it keeps its level. Removing the last way out of a send removes its `feed` too. The reply says which tracks now go nowhere.
 - A new track goes to `main`. To put tracks through a group, send them to it at `0 dB` and disconnect them from `main`.
 - **A trigger can come from one Notes box,** such as `drums/kick`. A row inside a box can't be a trigger, and the refusal says so. dawai's own drum kits have a box for each drum, so the kick is always there to use.
+
+### Recording the song
+
+`add: "sample"` with `render` turns some bars of the timeline into a recording the song can use.
+
+| `render` | Where the sound is taken | |
+|---|---|---|
+| A track, or a list of them | What arrives at Master, before anything on it | The others play too, unheard, by the same rule as solo. Groups, and their share of a shared reverb, are in it |
+| `main` | As it leaves Master | The whole song, finished. Played in the song it goes through Master again. The reply says so while something on Master is switched on besides its own mute and level |
+
+- **This is the one difference from `hear`,** which measures everything together as it leaves Master. A recording goes back into the song, so it would pass Master's limiter twice.
+- `bars` always has to be given. In `hear` it can be left out.
+- **It hears the song as it was before the edit,** with what's still waiting to land. So in the first version its step has to come first in the edit, and later steps can use the recording. Anywhere else it's refused, and so is a second recording in the same edit.
+- **Nothing is rounded or cut off.** Tracks by themselves can go over 0 dB before Master's limiter, so the recording is kept as 32-bit float, and it's exactly what was playing.
+- **Refused in `render`:** `main` together with other names, and naming only tracks that go nowhere, because nothing of them reaches Master. If only some of them go nowhere, the reply says which.
+- Whether someone else changed the same thing is looked at again when the recording is ready. If the edit is refused then, nothing is left behind.
+- **Silence is refused,** with the reason. Something very faint is recorded, and the reply says how faint. If only some of the named tracks give nothing, the reply says which.
+- `tail` is `cut`, `keep` to let it ring on, or `wrap` to fold it onto the start, for a loop. Without it, `cut`.
+- **The first version** records tracks and `main`, with `cut` only. Clips, rows and nodes come later, as in `hear`. So does recording in a private try, which then hears the try and not the song. Until then `render` with `try` is refused.
 
 ### Private tries
 

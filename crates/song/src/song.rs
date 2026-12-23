@@ -227,6 +227,11 @@ impl Song {
         &self.records
     }
 
+    /// For a draft, which leaves everything as it was.
+    pub(crate) fn records_mut(&mut self) -> &mut Records {
+        &mut self.records
+    }
+
     /// An id for something about to be made. It's never given out again, even if it isn't used.
     /// A private try takes its ids here too.
     pub fn new_id(&mut self, kind: Kind) -> Id {

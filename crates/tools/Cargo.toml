@@ -9,3 +9,6 @@ serde_json = "1"
 song = { path = "../song" }
 stage = { path = "../stage" }
 time = { path = "../time" }
+
+[dev-dependencies]
+nodes = { path = "../nodes" }
