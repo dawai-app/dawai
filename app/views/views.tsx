@@ -5,7 +5,7 @@ import {
 } from "../look/index.ts";
 import { Editor } from "./editor.tsx";
 import type { Keeping, Kept } from "./kept.ts";
-import { pitches, sounding, unheard, type Act, type Clip, type Node, type Now, type Song, type Tall, type Track } from "./model.ts";
+import { onRows, pitches, sounding, unheard, type Act, type Clip, type Node, type Now, type Song, type Tall, type Track } from "./model.ts";
 import type { Opened, Part, Slots } from "./slot.ts";
 import { openSound, useBox } from "./tabs/sound.tsx";
 
@@ -35,7 +35,7 @@ export function ClipsView(p: ViewProps & WithEditor & { openSlot: number; onSlot
         <div className="grid" role="group" aria-label="Clips" {...arrows}>
           {Array.from({ length: rows }, (_, r) => song.tracks.map((t) => {
             const c = t.clips[r], waits = t.waiting?.slot === r, show = () => { onSelect(t.id); p.onSlot(r); };
-            return <ClipTile key={t.id + r} name={c?.name} track={t.colour} trackName={t.name} notes={c?.notes} length={c?.beats} pitches={c && pitches(t, c.notes)} loading={c?.loading} problem={c?.problem} note={c?.note}
+            return <ClipTile key={t.id + r} name={c?.name} track={t.colour} trackName={t.name} notes={c && onRows(t, c.notes)} length={c?.beats} pitches={c && pitches(t, c.notes)} loading={c?.loading} problem={c?.problem} note={c?.note}
               playing={t.launched === r} unheard={unheard(t)} at={() => (c ? now.clipAt(t, c) : 0)} open={selected === t.id && openSlot === r}
               waiting={waits ? t.waiting : t.waiting?.slot === "stop" && t.launched === r ? t.waiting : undefined}
               onPress={() => { onSelect(t.id); p.onSlot(r); if (c) act.launch(t.id, r); }} onOpen={c && show}
@@ -102,7 +102,7 @@ function SoundRow({ song, now, act, track: t, selected, kept, onSelect }: { song
         <b>{t.name}</b>
         <Drawing moves={() => [clip && now.clipAt(t, clip)]} draw={(c, w, h) => {
           if (!clip) return;
-          drawNotes(c, clip.notes, { x: 0, y: 0, w, h }, [0, clip.beats], pitches(t, clip.notes), paint);
+          drawNotes(c, onRows(t, clip.notes), { x: 0, y: 0, w, h }, [0, clip.beats], pitches(t, clip.notes), paint);
           c.fillStyle = colours.dark;
           c.fillRect(now.clipAt(t, clip) * (w - 2), 0, 2, h);
         }} />

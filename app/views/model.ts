@@ -3,7 +3,7 @@
 import type { Message, Meter, Note, Person } from "../look/index.ts";
 import type { TimeMap } from "../time/map.ts";
 
-export interface Clip { name: string; beats: number; notes: Note[]; problem?: string; loading?: boolean; note?: string; bar?: { length: number; beat: number } } // `bar`: the song's first signature without it
+export interface Clip { id?: string; name: string; beats: number; notes: Note[]; problem?: string; loading?: boolean; note?: string; bar?: { length: number; beat: number } } // `bar`: the song's first signature without it
 /** A clip on the timeline, in beats. `into`: how far into its loop it starts, less than one loop. `waiting`: it isn't there
  *  yet, because someone's change that adds it hasn't landed. */
 export interface Placed { clip: Clip; from: number; beats: number; into?: number; waiting?: boolean }
@@ -11,11 +11,14 @@ export interface Setting { name: string; value: number; live?: number; text: str
 export interface Node { id: string; name: string; settings: Setting[]; state?: string; progress?: number }
 export interface Control extends Node { moves: { node: number; setting: number } } // an LFO or envelope in the patch
 
+/** Which note plays it. A clip's notes keep their own, on drums too. */
+export interface DrumRow { name: string; note: number }
+
 export interface Track {
   id: string;
   name: string;
   colour: number;
-  rows?: string[]; // a drum track's row names, top first. Without them it's a piano roll
+  rows?: DrumRow[]; // a drum track's, top first. Without them it's a piano roll
   noNotes?: boolean; // nothing in its sound plays notes. One that failed or is still loading counts as playing them
   clips: (Clip | undefined)[]; // the grid, top first
   placed: Placed[]; // the timeline
@@ -117,6 +120,18 @@ export const sounding = (t: Track, beat: number) => {
   if (t.muted || t.hushed || t.launched === "stopped") return undefined;
   return typeof t.launched === "number" ? t.clips[t.launched] : placedAt(t, beat)?.clip;
 };
+
+/** A clip's notes, to be drawn within `pitches`. On drums `pitch` is then the row it's on, from the bottom, or -1 when it's on
+ *  none. It's the same list until the notes or the rows change. */
+export function onRows({ rows }: Pick<Track, "rows">, notes: Note[]): Note[] {
+  if (!rows) return notes;
+  const was = placedOn.get(notes);
+  if (was?.rows === rows) return was.notes;
+  const row = new Map(rows.map((r, i) => [r.note, rows.length - 1 - i])), now = notes.map((n) => ({ ...n, pitch: row.get(n.pitch) ?? -1 }));
+  placedOn.set(notes, { rows, notes: now });
+  return now;
+}
+const placedOn = new WeakMap<Note[], { rows: DrumRow[]; notes: Note[] }>();
 
 export function pitches(t: Pick<Track, "rows">, notes: Note[]): [number, number] {
   if (t.rows) return [0, t.rows.length - 1];

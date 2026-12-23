@@ -64,7 +64,7 @@ function Below({ all, beat, song, now, act }: { all: Bar[]; beat: () => number; 
   // In the grid a clip starts at nought, and its bars are its own.
   const first = useMemo(() => { const c = clips.find((x) => x.track === id)!; return { clip: { ...c, at: 0, from: 0, long: c.loop }, notes: withIds(c.notes, track.rows ? 0 : 36) }; }, [id, track]);
   const own = useMemo(() => barsUntil(64, [{ at: 0, top: 4, bottom: 4 }]), []);
-  const shown = { ...song, tracks: tracks.map((t) => ({ ...song.tracks[0]!, id: t.id, name: t.name, colour: t.colour, rows: t.rows, clips: clips.filter((c) => c.track === t.id).slice(0, 3).map((c) => ({ name: c.name, beats: c.loop, notes: c.notes })) })) };
+  const shown = { ...song, tracks: tracks.map((t) => ({ ...song.tracks[0]!, id: t.id, name: t.name, colour: t.colour, rows: t.rows?.map((name, i, all) => ({ name, note: all.length - 1 - i })), clips: clips.filter((c) => c.track === t.id).slice(0, 3).map((c) => ({ name: c.name, beats: c.loop, notes: c.notes })) })) };
   const names = [track.rows ? "Steps" : "Notes", "Sound", "Automation", "Fills"], [tab, setTab] = useState(ask.get("tab") ?? names[0]!);
   const extra = <><b className="track-name">{track.name}</b><Choices tabs label="What to edit" options={names} value={tab} onChoose={setTab} /></>;
   // The song's own bars, round the playhead.

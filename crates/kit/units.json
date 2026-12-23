@@ -1,0 +1,90 @@
+[
+  {"unit": "hz", "moves": "semitones", "low": 20, "high": 20000, "values": [
+    {"value": 20, "written": "20 Hz", "place": 0},
+    {"value": 33.3333, "written": "33.3333 Hz", "place": 0.07394945},
+    {"value": 440, "written": "440 Hz", "place": 0.4474742},
+    {"value": 999.999, "written": "999.999 Hz", "place": 0.5663233},
+    {"value": 999.9999, "written": "1 kHz", "place": 0.56632334},
+    {"value": 1000, "written": "1 kHz", "place": 0.56632334},
+    {"value": 1234.567, "written": "1.23457 kHz", "place": 0.5968282},
+    {"value": 12345.67, "written": "12.3457 kHz", "place": 0.93016165},
+    {"value": 20000, "written": "20 kHz", "place": 1}
+  ]},
+  {"unit": "semitones", "moves": "evenly", "low": -48, "high": 48, "values": [
+    {"value": -48, "written": "-48 st", "place": 0},
+    {"value": -7, "written": "-7 st", "place": 0.42708334},
+    {"value": -0, "written": "0 st", "place": 0.5},
+    {"value": 0, "written": "0 st", "place": 0.5},
+    {"value": 0.1234567, "written": "+0.123457 st", "place": 0.501286},
+    {"value": 12, "written": "+12 st", "place": 0.625},
+    {"value": 48, "written": "+48 st", "place": 1}
+  ]},
+  {"unit": "db", "moves": "evenly", "low": -60, "high": 0, "values": [
+    {"value": -60, "written": "-60 dB", "place": 0},
+    {"value": -18.25, "written": "-18.25 dB", "place": 0.6958333},
+    {"value": -3.333333, "written": "-3.33333 dB", "place": 0.9444445},
+    {"value": -0.0001, "written": "-0.0001 dB", "place": 0.99999833},
+    {"value": 0, "written": "0 dB", "place": 1}
+  ]},
+  {"unit": "level", "moves": "evenly", "low": -60, "high": 6, "values": [
+    {"value": -60, "written": "off", "place": 0},
+    {"value": -59.99, "written": "-59.99 dB", "place": 0.00015148972},
+    {"value": -4.8, "written": "-4.8 dB", "place": 0.8363637},
+    {"value": 0, "written": "0 dB", "place": 0.90909094},
+    {"value": 6, "written": "6 dB", "place": 1}
+  ]},
+  {"unit": "percent", "moves": "evenly", "low": -100, "high": 100, "values": [
+    {"value": -100, "written": "-100 %", "place": 0},
+    {"value": -33.33333, "written": "-33.3333 %", "place": 0.33333337},
+    {"value": 0, "written": "0 %", "place": 0.5},
+    {"value": 0.1, "written": "0.1 %", "place": 0.50049996},
+    {"value": 35, "written": "35 %", "place": 0.675},
+    {"value": 100, "written": "100 %", "place": 1}
+  ]},
+  {"unit": "ms", "moves": "times", "low": 0.1, "high": 20000, "values": [
+    {"value": 0.1, "written": "0.1 ms", "place": 0},
+    {"value": 1, "written": "1 ms", "place": 0.18864259},
+    {"value": 325, "written": "325 ms", "place": 0.6624907},
+    {"value": 999.9999, "written": "1 s", "place": 0.75457036},
+    {"value": 1000, "written": "1 s", "place": 0.75457036},
+    {"value": 1500, "written": "1.5 s", "place": 0.7877887},
+    {"value": 20000, "written": "20 s", "place": 1}
+  ]},
+  {"unit": "beats", "moves": "times", "low": 0.0625, "high": 64, "values": [
+    {"value": 0.0625, "written": "0.0625 beats", "place": 0},
+    {"value": 0.25, "written": "0.25 beats", "place": 0.2},
+    {"value": 0.333333, "written": "0.333333 beats", "place": 0.2415036},
+    {"value": 1, "written": "1 beat", "place": 0.4},
+    {"value": 4, "written": "4 beats", "place": 0.6},
+    {"value": 64, "written": "64 beats", "place": 1}
+  ]},
+  {"unit": "ratio", "moves": "times", "low": 1, "high": 20, "values": [
+    {"value": 1, "written": "1:1", "place": 0},
+    {"value": 1.5, "written": "1.5:1", "place": 0.13534757},
+    {"value": 4, "written": "4:1", "place": 0.46275643},
+    {"value": 20, "written": "20:1", "place": 1}
+  ]},
+  {"unit": "count", "moves": "evenly", "low": 1, "high": 64, "values": [
+    {"value": 1, "written": "1", "place": 0},
+    {"value": 2, "written": "2", "place": 0.015873017},
+    {"value": 8, "written": "8", "place": 0.11111111},
+    {"value": 64, "written": "64", "place": 1}
+  ]},
+  {"unit": "pitch", "moves": "never", "low": 0, "high": 127, "values": [
+    {"value": 0, "written": "C-1", "place": 0},
+    {"value": 11, "written": "B-1", "place": 0.08661418},
+    {"value": 12, "written": "C0", "place": 0.09448819},
+    {"value": 60, "written": "C4", "place": 0.47244096},
+    {"value": 61, "written": "C#4", "place": 0.48031497},
+    {"value": 127, "written": "G9", "place": 1}
+  ]},
+  {"unit": "choice", "moves": "never", "choices": ["Sine", "Saw", "Square"], "values": [
+    {"value": 0, "written": "Sine", "place": 0},
+    {"value": 1, "written": "Saw", "place": 0.5},
+    {"value": 2, "written": "Square", "place": 1}
+  ]},
+  {"unit": "switch", "moves": "never", "choices": ["off", "on"], "values": [
+    {"value": 0, "written": "off", "place": 0},
+    {"value": 1, "written": "on", "place": 1}
+  ]}
+]
