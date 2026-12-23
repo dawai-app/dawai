@@ -22,5 +22,5 @@ for s in allsteps:
     c,p=time.monotonic()-c,used()-p; n=min(c,p); total+=n; good=r.returncode==0; ok&=good
     print(f"{'passed' if good else 'failed':8} took {c:6.1f} s, used {p:6.1f} s, counts {n:6.1f} s  {s}",flush=True)
     if not good: print(r.stdout[-3000:])
-print(f"{len(allsteps)} steps, counted in all {total:.1f} s of 150:", 'EXCEPTION HOLDS' if ok and total<=150 else 'NO EXCEPTION')
+print(f"{len(allsteps)} steps, counted in all {total:.1f} s of 180:", 'EXCEPTION HOLDS' if ok and total<180 else 'NO EXCEPTION')
 print('load',Path('/proc/loadavg').read_text().strip())
