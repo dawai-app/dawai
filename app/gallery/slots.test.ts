@@ -1,14 +1,11 @@
 // What other epics add to Song and the editor, with the examples in examples/: a tab, lanes, drawings over a track and tool buttons.
 import assert from "node:assert/strict";
-import { after, afterEach, before, test } from "node:test";
+import { test } from "node:test";
 import type { Locator, Page } from "playwright";
 import { problems } from "../look/check-screen.ts";
-import { openGallery, settled } from "./open.ts";
+import { settled, theGallery } from "./open.ts";
 
-let gallery: Awaited<ReturnType<typeof openGallery>>;
-before(async () => { gallery = await openGallery(); });
-afterEach(() => gallery.closePages());
-after(() => gallery.close());
+const gallery = theGallery();
 
 /** Real scrolling at the middle of something. How long after the last (in seconds) goes by the events' own clock, so a slow
  *  computer changes nothing. */
@@ -106,9 +103,8 @@ test("the examples can be read, and a tool's form opens, stays while the song ch
   await settled(page);
   assert.equal(await form.getByLabel("How much").inputValue(), "12", "also when the button is switched off meanwhile");
   await form.getByRole("button", { name: "Done" }).click();
-  await form.waitFor({ state: "detached" });
   const button = page.getByRole("button", { name: "Example form" });
-  assert.equal(await button.isDisabled(), true, "it can't be opened again now");
+  await button.and(page.locator(":disabled")).waitFor(); // it can't be opened again now
   await page.getByRole("button", { name: "Mute Bass", exact: true }).click();
   await button.click();
   assert.equal(await form.getByLabel("How much").inputValue(), "1", "it starts afresh");

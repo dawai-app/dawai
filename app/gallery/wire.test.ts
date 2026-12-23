@@ -1,13 +1,11 @@
 // A patch: connecting by dragging from a box's edge.
 import assert from "node:assert/strict";
-import { after, before, test } from "node:test";
+import { test } from "node:test";
 import type { Page } from "playwright";
 import { problems } from "../look/check-screen.ts";
-import { openGallery, settled } from "./open.ts";
+import { settled, theGallery } from "./open.ts";
 
-let gallery: Awaited<ReturnType<typeof openGallery>>;
-before(async () => { gallery = await openGallery(); });
-after(() => gallery.close());
+const gallery = theGallery();
 
 /** With room for all of it, unless it should scroll. */
 async function opened(width = 1400) {
@@ -52,7 +50,6 @@ test("from a box's edge to another box: it shows where it can go, connects them 
   assert.deepEqual((await cables(page)).filter((c) => !before.includes(c)), ["Sound from Click to Echo"]);
   assert.deepEqual([await steps(page), await box(page, "click").boundingBox(), await pulled(page).count(), await page.locator("[data-pick]").count()], [1, was, 0, 0]);
   assert.deepEqual(faults, []);
-  await page.context().close();
 });
 
 test("where it can't go it's red and says why, and letting go there, beside everything, or after Escape does nothing", async () => {
@@ -98,7 +95,6 @@ test("where it can't go it's red and says why, and letting go there, beside ever
   await box(page, "echo").locator("> [data-out]").click();
   await same("a click");
   assert.equal(await head(page, "echo").getAttribute("aria-pressed"), "true", "a click there chooses the box");
-  await page.context().close();
 });
 
 test("a control: to a knob it's done, to a box it asks which setting, also when zoomed in or out", async () => {
@@ -127,7 +123,6 @@ test("a control: to a knob it's done, to a box it asks which setting, also when 
   await asks.getByRole("menuitem", { name: "Depth" }).press("Enter");
   await page.locator('[data-grip][aria-label="LFO moves Depth, +25 %"]').waitFor();
   assert.equal(await steps(page), 4);
-  await page.context().close();
 });
 
 test("the ring leaves short cables free, and what's outlined is what's under the pointer, also when that moves", async () => {
@@ -161,7 +156,6 @@ test("the ring leaves short cables free, and what's outlined is what's under the
   assert.equal(await pulled(page).count(), 0);
   await page.mouse.up();
   assert.equal(await steps(page), 0);
-  await page.context().close();
 });
 
 test("someone removes either end meanwhile: it stops, and letting go does nothing", async () => {
@@ -176,7 +170,7 @@ test("someone removes either end meanwhile: it stops, and letting go does nothin
     await page.mouse.up();
     await settled(page);
     assert.equal(await steps(page), 0);
-    await page.context().close();
+    await gallery.done(page);
   }
 });
 
@@ -192,5 +186,4 @@ test("near the window's edge it scrolls that way, and connects what comes into s
   await over(page, "mixer");
   await page.mouse.up();
   await page.locator('[data-grip][aria-label="Sound from Click to Mixer"]').waitFor();
-  await page.context().close();
 });

@@ -1,14 +1,11 @@
 // A paused window draws nothing, and yet no picture is ever out of date.
 import assert from "node:assert/strict";
-import { after, afterEach, before, test } from "node:test";
+import { test } from "node:test";
 import type { Page } from "playwright";
 import type { Song } from "../views/model.ts";
-import { openGallery } from "./open.ts";
+import { theGallery } from "./open.ts";
 
-let gallery: Awaited<ReturnType<typeof openGallery>>;
-before(async () => { gallery = await openGallery(); });
-afterEach(() => gallery.closePages());
-after(() => gallery.close());
+const gallery = theGallery();
 
 const frames = (page: Page, n = 4) => page.evaluate(async (n) => { for (let i = 0; i < n; i++) await new Promise(requestAnimationFrame); }, n);
 
@@ -32,10 +29,11 @@ const inOneSecond = (page: Page) => page.evaluate(async () => {
 
 test("a paused window where nothing changes draws nothing for a second", async (t) => {
   await Promise.all(["view=Song", "view=Clips&state=live", "view=Sound", "view=Song&state=full&open=t0"].map((ask) => t.test(ask, async () => {
-    const { page } = await gallery.open(ask);
+    const { page } = await gallery.own(ask);
     await page.keyboard.press("Space");
     await page.getByRole("button", { name: "Play", exact: true }).waitFor();
     assert.deepEqual(await inOneSecond(page), {});
+    await gallery.done(page);
   })));
 });
 
@@ -86,6 +84,7 @@ test("no picture is out of date after a change while paused, whatever changed", 
       assert.deepEqual(await stuck(page), [], name);
     }
     assert.deepEqual(faults, []);
+    await gallery.done(page);
   })));
 });
 

@@ -1,12 +1,10 @@
 // Points on a shape and cuts in a sample: by keyboard, by mouse, and one step to undo for each change.
 import assert from "node:assert/strict";
-import { after, before, test } from "node:test";
+import { test } from "node:test";
 import type { Locator, Page } from "playwright";
-import { openGallery, settled } from "./open.ts";
+import { settled, theGallery } from "./open.ts";
 
-let gallery: Awaited<ReturnType<typeof openGallery>>;
-before(async () => { gallery = await openGallery(); });
-after(() => gallery.close());
+const gallery = theGallery();
 
 async function open(says: string) {
   const { page, faults } = await gallery.open(""), item = page.locator(".item", { hasText: says }).first();
@@ -36,7 +34,6 @@ test("a shape by keyboard: arrows go between points, Option moves one, Enter typ
   await page.keyboard.press("End");
   assert.match((await held(page))!, /^Release/);
   assert.deepEqual(faults, []);
-  await page.context().close();
 });
 
 test("a shape by mouse: a drag is one step, Escape puts it back, and of two together the nearest is taken", async () => {
@@ -58,7 +55,6 @@ test("a shape by mouse: a drag is one step, Escape puts it back, and of two toge
   await page.mouse.up();
   assert.equal(await decay.getAttribute("aria-label"), now);
   assert.equal(await steps(), "1");
-  await page.context().close();
 });
 
 test("cuts: added, moved and removed by keyboard and by mouse, and the keyboard stays among them", async () => {
@@ -84,7 +80,6 @@ test("cuts: added, moved and removed by keyboard and by mouse, and the keyboard 
   assert.ok(await item.getByRole("button", { name: /, 1.3\d s$/ }).count(), "dragged");
   assert.equal(await steps(), "5");
   assert.deepEqual(faults, []);
-  await page.context().close();
 });
 
 test("the editor's top edge: by keyboard, by mouse, back to usual, and the same in Clips and Sound", async () => {
@@ -108,7 +103,6 @@ test("the editor's top edge: by keyboard, by mouse, back to usual, and the same 
   assert.equal(await high(), 280, "and it comes back");
   await edge.press("Delete");
   assert.equal(await high(), 344);
-  await page.context().close();
 });
 
 test("cuts close together: the nearest is taken, also beside and under a handle", async () => {
@@ -124,7 +118,6 @@ test("cuts close together: the nearest is taken, also beside and under a handle"
   assert.match((await taken(gap * 10 + 5))!, /^Cut 11,/);
   assert.match((await taken(gap - 2))!, /^Cut 1,/, "beside Start, and nearer than it");
   assert.match((await taken(1))!, /Start$/);
-  await page.context().close();
 });
 
 test("someone else changes the cuts: the keyboard stays among them, and never leaves for a new one", async () => {
@@ -138,7 +131,6 @@ test("someone else changes the cuts: the keyboard stays among them, and never le
   await change("[...all, { id: 'theirs', at: 0.9 }]");
   await settled(page);
   assert.equal(await held(page), "Cut 3, 1.95 s");
-  await page.context().close();
 });
 
 test("the editor back to its usual height in a small window: it's usual again when the window grows", async () => {
@@ -150,5 +142,4 @@ test("the editor back to its usual height in a small window: it's usual again wh
   await page.setViewportSize({ width: 1440, height: 900 });
   await settled(page);
   assert.equal((await page.locator(".editor").boundingBox())!.height, 344);
-  await page.context().close();
 });
