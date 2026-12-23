@@ -58,7 +58,7 @@ Each try has a new helper. Try 3's first words are mine: #391 only says "a beat 
 
 | Try | Day | dawai built from | Commit of this folder | SKILL.md at | What changed since the last try, and why |
 |---|---|---|---|---|---|
-| 0, not started | | Waits for builder-30's next build, with the change to clip names. Not main | | bd8dc34 | The first one |
+| 0, not started | | Waits for builder-30's next build, with the change to clip names. Not main | | cb4dd38 | The first one |
 
 ## Does the try count?
 
