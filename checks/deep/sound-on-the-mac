@@ -1,0 +1,7 @@
+#!/bin/sh
+# The Mac's own sound device plays a song for 20 seconds, muted: no sound comes out. Off a Mac there's nothing to check.
+if [ "$(uname -s)" != Darwin ]; then
+  echo "Left out: this isn't a Mac."
+  exit 0
+fi
+exec cargo run --quiet --locked --release -p mac --example speakers -- 20
