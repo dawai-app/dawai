@@ -4,7 +4,13 @@
 //! begin partway through a block. What it gives is put in the right place when the voices are added together.
 use crate::score::{Begins, Event};
 use kit::BLOCK;
+use kit::notes::Play;
+use legato::{Held, Legato};
+use line::Line;
 use time::Ticks;
+
+mod legato;
+pub(crate) mod line;
 
 #[cfg(test)]
 mod tests;
@@ -29,17 +35,22 @@ pub(crate) struct Voice {
     /// Which note it is, counted from the first. The newest has the highest.
     pub order: u64,
     /// The running tick its note is written to begin on. With `key` that says which note it is, for when the plan changes.
-    #[cfg_attr(not(test), expect(dead_code))] // until a plan can change while it plays (#97)
     pub written: Ticks,
     /// The beat of the song that its age is counted from.
     pub began: f64,
     /// How many seconds of the note had gone by when it began to sound.
     pub since: f64,
     pub key: f32,
+    /// Its key, and the way there if it glides. It changes at the start of a block, and only in Legato.
+    pub pitch: Line,
     /// From 0 to 1.
     pub velocity: f32,
     /// How loud that makes it.
-    pub loud: f32,
+    pub loud: Line,
+    /// It plays to the end of its sound, so letting it go changes nothing.
+    pub rings: bool,
+    /// The song jumped or stopped, so it's let go whatever it does.
+    pub cut: bool,
     /// How loud it was at the end of its last block.
     pub now: f32,
     /// Where its random numbers come from.
@@ -54,6 +65,27 @@ pub(crate) struct Rules {
     pub highest: f32,
     /// How much a soft note is softer, from 0 to 1.
     pub velocity: f32,
+    pub play: Play,
+    /// How many samples the pitch takes from one note to the next. 0 means it doesn't glide.
+    pub glide: f64,
+    /// Notes play to the end of their sound.
+    pub to_the_end: bool,
+}
+
+impl Rules {
+    /// How loud a note played this hard is.
+    fn loudness(&self, velocity: f32) -> f32 {
+        1.0 - self.velocity * (1.0 - velocity * velocity)
+    }
+}
+
+/// The last note that began, for the next one to glide from.
+#[derive(Clone, Copy)]
+struct Last {
+    pitch: Line,
+    starts: i64,
+    /// Where it glided from itself. The other notes of its chord do too.
+    from: Option<f32>,
 }
 
 pub(crate) struct Voices {
@@ -65,6 +97,9 @@ pub(crate) struct Voices {
     /// How many samples late what they give leaves the box.
     pub late: i64,
     notes: u64,
+    /// None once the song has jumped: the first note after that doesn't glide.
+    last: Option<Last>,
+    legato: Legato,
 }
 
 impl Voice {
@@ -79,8 +114,11 @@ impl Voice {
         began: 0.0,
         since: 0.0,
         key: 60.0,
+        pitch: Line::still(60.0),
         velocity: 0.0,
-        loud: 0.0,
+        loud: Line::still(0.0),
+        rings: false,
+        cut: false,
         now: 0.0,
         seed: 0,
     };
@@ -98,7 +136,15 @@ impl Voice {
     /// Whether the key is down in its next block, for a node that's this many blocks late. It always is in the first.
     pub fn held(&self, late: usize) -> bool {
         let block = self.blocks - late as i64;
-        block == 0 || (block > 0 && self.starts + block * (BLOCK as i64) < self.ends)
+        block == 0
+            || (block > 0 && (self.rings || self.starts + block * (BLOCK as i64) < self.ends))
+    }
+
+    /// Fades from this sample on.
+    pub fn fade_from(&mut self, at: i64) {
+        // What it has given already can't be faded, and one that hasn't begun needn't be heard at all.
+        self.taken = at.max(self.next());
+        self.on = self.starts < at;
     }
 
     pub fn is_taken(&self) -> bool {
@@ -124,6 +170,8 @@ impl Voices {
             fade: fade.max(1) as i64,
             late: 0,
             notes: 0,
+            last: None,
+            legato: Legato::new(),
         }
     }
 
@@ -135,7 +183,10 @@ impl Voices {
                 let at = self.now + at as i64;
                 for voice in self.all.iter_mut() {
                     voice.ends = voice.ends.min(at);
+                    (voice.cut, voice.rings) = (true, false);
                 }
+                self.legato.let_go(at);
+                self.last = None;
             }
             Event::Begins(begins) => {
                 let key = begins.note.key as f32;
@@ -148,29 +199,87 @@ impl Voices {
 
     fn begin(&mut self, begins: &Begins, rules: &Rules, beat: f64) {
         let starts = self.now + begins.sample as i64;
+        let key = begins.note.key as f32;
+        let velocity = begins.note.velocity as f32 / 127.0;
+        let held = Held {
+            begins: starts,
+            ends: self.now + begins.ends,
+            written: begins.written,
+            key,
+            velocity,
+        };
+        let legato = &mut self.legato;
+        if rules.play == Play::Legato
+            && let Some(voice) = self.all.iter_mut().find(|v| legato.slides(v, starts))
+        {
+            voice.ends = voice.ends.max(held.ends);
+            legato.add(held);
+            return;
+        }
         let playing = self.all.iter().filter(|v| v.on && !v.is_taken()).count();
-        for _ in rules.voices..playing + 1 {
+        let most = if rules.play == Play::Poly {
+            rules.voices
+        } else {
+            1
+        };
+        for _ in most..playing + 1 {
             self.make_room(starts);
         }
-        let velocity = begins.note.velocity as f32 / 127.0;
         self.notes += 1;
+        self.legato.begin(self.notes, held);
+        // The rest of a note that began earlier is past its glide.
+        let from = match self.last {
+            Some(last) if last.starts == starts => last.from,
+            Some(last) if begins.since == 0.0 => Some(last.pitch.at(starts)),
+            _ => None,
+        };
+        let pitch = match from {
+            Some(from) if rules.play != Play::Legato => Line::new(from, key, starts, rules.glide),
+            _ => Line::still(key),
+        };
+        self.last = Some(Last {
+            pitch,
+            starts,
+            from,
+        });
         let voice = Voice {
             on: true,
             starts,
-            ends: self.now + begins.ends,
+            ends: held.ends,
             order: self.notes,
             written: begins.written,
             began: beat - begins.gone,
             since: begins.since,
-            key: begins.note.key as f32,
+            key,
+            pitch,
             velocity,
-            loud: 1.0 - rules.velocity * (1.0 - velocity * velocity),
+            loud: Line::still(rules.loudness(velocity)),
+            rings: rules.to_the_end,
             seed: begins.seed,
             ..Voice::FREE
         };
         let free = self.all.iter().position(|v| !v.on);
         if let Some(free) = free.or_else(|| self.nearest_to_silent()) {
             self.all[free] = voice;
+        }
+    }
+
+    /// Fades the voices whose key is in one of these choke groups, each a bit of `chokes`. `groups` has the group of every
+    /// key. The notes that are written on the same tick play together.
+    pub fn choke(&mut self, begins: &Begins, chokes: u32, groups: &[u8; 128]) {
+        let at = self.now + begins.sample as i64;
+        for voice in self.all.iter_mut().filter(|v| v.on && !v.is_taken()) {
+            let group = groups[voice.key as usize & 127];
+            if group > 0 && chokes >> group & 1 == 1 && voice.written != begins.written {
+                voice.fade_from(at);
+            }
+        }
+    }
+
+    /// Before every block, once its notes are known: in Legato, the voice goes to the note that's held now.
+    pub fn slide(&mut self, rules: &Rules) {
+        for voice in self.all.iter_mut().filter(|v| v.on && !v.is_taken()) {
+            self.legato.slide(voice, rules, self.fade);
         }
     }
 
@@ -185,9 +294,7 @@ impl Voices {
             first.then(a.order.cmp(&b.order))
         });
         if let Some(voice) = least {
-            // What it has given already can't be faded, and one that hasn't begun needn't be heard at all.
-            voice.taken = at.max(voice.next());
-            voice.on = voice.starts < at;
+            voice.fade_from(at);
         }
     }
 

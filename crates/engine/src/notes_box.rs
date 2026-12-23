@@ -5,21 +5,25 @@ use crate::out::Out;
 use crate::place::Place;
 use crate::plan::{CableId, Entry, NodeId};
 use crate::remote::Failed;
-use crate::score::Score;
+use crate::score::{Event, Score};
 use crate::settings::{Mover, Moving};
 use crate::spare::Spare;
 use crate::voices::{Rules, Voices};
 use crate::wiring::Comes;
+use chokes::{Chokes, Groups};
 use eight::{Eight, Group, Leave};
-use kit::describe::Def;
+use kit::describe::{Choices, Def};
+use kit::notes::{Play, Until};
 use kit::{BLOCK, SampleRate, Sound, Stereo, Wide};
 use leaving::Leaving;
 use std::sync::Arc;
 use time::TimeMap;
 
+pub(crate) mod chokes;
 mod each;
 mod eight;
 mod leaving;
+mod told;
 
 /// How many voices run together.
 pub(crate) const V: usize = 8;
@@ -47,6 +51,9 @@ pub(crate) struct NotesBox {
     /// The song's beat at the end of the last block.
     beat: f64,
     leaving: Vec<Leaving>,
+    /// The choke group of each of its keys, and which of the boxes with such groups are on its track.
+    keys: Groups,
+    beside: Vec<usize>,
 }
 
 /// What a box is made from.
@@ -63,11 +70,16 @@ pub(crate) struct Parts {
     pub leaves: Vec<usize>,
     /// How many notes it can ever be set to play at once.
     pub most: usize,
+    pub keys: Groups,
+    pub beside: Vec<usize>,
 }
 
 /// The place of each setting in the box's description.
 pub(crate) struct Own {
     pub voices: usize,
+    play: usize,
+    glide: usize,
+    until: usize,
     lowest: usize,
     highest: usize,
     velocity: usize,
@@ -86,6 +98,8 @@ pub(crate) struct Inside {
     /// Which of the places it runs in, and how many blocks later than the box.
     pub place: usize,
     pub late: usize,
+    /// It makes sound that leaves the box, and takes none in: it decides when a note is at its end.
+    pub source: bool,
     /// Sound from outside, and from the other nodes in the box.
     pub sounds: [Vec<Comes>; 2],
     pub triggers: [Vec<Comes>; 2],
@@ -112,13 +126,15 @@ pub(crate) struct Around<'a> {
     pub gates: &'a [(CableId, Gate)],
     /// What the nodes before the box gave.
     pub before: &'a [Out],
+    /// Every box with choke groups.
+    pub chokes: &'a [Chokes],
 }
 
 impl NotesBox {
     pub fn new(parts: Parts, rate: SampleRate) -> Result<Self, String> {
         let mut voices = Voices::new(parts.most, rate.samples(FADE_MS));
         voices.late = (parts.late * BLOCK) as i64;
-        let groups = (0..voices.all.len() / V).map(|_| Group::new(&parts.inside, rate));
+        let groups = (0..voices.all.len() / V).map(|_| Group::new(&parts.inside, parts.late, rate));
         Ok(NotesBox {
             seed: parts.seed,
             place: parts.place,
@@ -132,6 +148,8 @@ impl NotesBox {
             beat: 0.0,
             leaving: parts.leaves.into_iter().map(Leaving::new).collect(),
             inside: parts.inside,
+            keys: parts.keys,
+            beside: parts.beside,
         })
     }
 
@@ -168,6 +186,7 @@ impl NotesBox {
                 continue;
             }
             let eight = Eight::new(voices, self.seed, place);
+            group.begin(&eight);
             for (at, node) in self.inside.iter_mut().enumerate() {
                 if let Some(why) = group.run(at, node, &eight, around, spare) {
                     node.on = false;
@@ -192,7 +211,7 @@ impl NotesBox {
                 leaving.give(&group.outs, v, &self.voices.all[newest], out);
             }
         }
-        self.finish();
+        self.finish(self.own.rules(settings, around.rate).to_the_end);
     }
 
     fn find_notes(&mut self, settings: &[Moving], place: &Place, around: &Around) {
@@ -202,23 +221,36 @@ impl NotesBox {
             self.voices.all.iter_mut().for_each(|v| v.began += by);
         }
         self.beat = place.beat + place.each * BLOCK as f64;
-        let rules = self.own.rules(settings);
+        let rules = self.own.rules(settings, around.rate);
         let (voices, song) = (&mut self.voices, (place.beat, place.each));
+        let (keys, beside) = (&self.keys, &self.beside);
         let rate = around.rate.0 as f64;
         (self.score).block(place, around.time, rate, |event| {
+            if let Event::Begins(begins) = &event
+                && !beside.is_empty()
+            {
+                let by = beside.iter().map(|&i| around.chokes[i].by(begins.note.key));
+                voices.choke(begins, by.fold(0, |all, one| all | one), keys);
+            }
             voices.take(event, &rules, song);
         });
+        self.voices.slide(&rules);
     }
 
     /// Moves every voice on, and frees those that are over.
-    fn finish(&mut self) {
+    fn finish(&mut self, to_the_end: bool) {
         let (late, samples, fade) = (self.late as i64, self.voices.late, self.voices.fade);
         for (group, voices) in self.groups.iter().zip(self.voices.all.chunks_mut(V)) {
             let (over, now) = (group.loudness.over(), group.loudness.now());
             for (v, voice) in voices.iter_mut().enumerate().filter(|(_, v)| v.on) {
                 let over = voice.blocks >= late && over.0[v];
                 voice.blocks += 1;
-                voice.now = now.0[v] * voice.loud;
+                voice.now = now.0[v] * voice.loud.to;
+                voice.rings = to_the_end && !voice.cut && !group.stays.0[v];
+                if to_the_end && !voice.is_taken() && group.is_done(v) {
+                    // Everything it has to play has been played. What a filter still gives fades with it.
+                    voice.fade_from(voice.next());
+                }
                 voice.on = !over && voice.left(voice.next() - 1 - samples, fade) > 0.0;
             }
         }
@@ -234,6 +266,9 @@ impl Own {
         };
         Ok(Own {
             voices: at("voices")?,
+            play: at("play")?,
+            glide: at("glide")?,
+            until: at("until")?,
             lowest: at("lowest")?,
             highest: at("highest")?,
             velocity: at("velocity")?,
@@ -244,13 +279,20 @@ impl Own {
         })
     }
 
-    fn rules(&self, settings: &[Moving]) -> Rules {
+    fn rules(&self, settings: &[Moving], rate: SampleRate) -> Rules {
         let at = |i: usize| settings[i].end();
         Rules {
             voices: at(self.voices).round().max(1.0) as usize,
             lowest: at(self.lowest),
             highest: at(self.highest),
             velocity: at(self.velocity) / 100.0,
+            play: Play::at(at(self.play)),
+            // Its shortest means none.
+            glide: match at(self.glide) {
+                ms if ms > 0.1 => ms as f64 * rate.0 as f64 / 1000.0,
+                _ => 0.0,
+            },
+            to_the_end: Until::at(at(self.until)) == Until::TheEnd,
         }
     }
 

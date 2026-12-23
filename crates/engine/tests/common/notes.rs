@@ -85,6 +85,34 @@ mod upset {
     }
 }
 
+/// Its pitch on the left. On the right how many samples it has played since it was cleared.
+mod key {
+    use kit::*;
+    node! {
+        id: "test_key", name: "Key", about: "Says its pitch.", takes: [notes], gives: Sound,
+        settings: {}
+    }
+    pub struct State<const V: usize>(Wide<V>);
+    impl<const V: usize> Node<V> for State<V> {
+        type Settings<'a> = Settings<'a, V>;
+        fn new(_: SampleRate) -> Self {
+            State(Wide::ZERO)
+        }
+        fn run(&mut self, _: &Settings<V>, io: &mut Io<V>) {
+            for i in 0..BLOCK {
+                self.0 += 1.0;
+                io.sound[i] = Stereo {
+                    left: io.note.pitch.at(i),
+                    right: self.0,
+                };
+            }
+        }
+        fn clear(&mut self, which: Which<V>) {
+            self.0.clear(which);
+        }
+    }
+}
+
 /// How many samples it has played since it was new or cleared on the left, and its switch on the right.
 mod count {
     use kit::*;
