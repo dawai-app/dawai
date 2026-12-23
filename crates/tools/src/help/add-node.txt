@@ -1,0 +1,12 @@
+Add a source, an effect or a control, and say where it goes
+also: new create insert chain order layer before after
+
+With `after`, an effect works on the sound of that one node. So with two Notes boxes on a track, it changes one layer and not the other:
+
+{"add": "node", "is": "compressor", "to": "bass", "after": "voice"}
+
+`"after": "level"` puts it after the track's level, and `"after": "in"` before everything else, on what comes from other tracks.
+
+A source added to a Notes box plays the same notes, and goes through the same effects:
+
+{"add": "node", "is": "tone", "name": "High", "to": "bass/voice", "set": {"tune": "12 st", "level": "-18 dB"}}
