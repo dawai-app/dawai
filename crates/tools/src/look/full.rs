@@ -349,7 +349,9 @@ fn setting(
     // The song itself has at most one.
     if let Some(curve) = own.first() {
         block = self::curve(reading, *curve, bars)?;
-        head.push_str(". It's automated in the song:");
+        head.push_str(
+            ". It's automated in the song, and these points are heard instead of the value above:",
+        );
     }
     // Only this setting is shown, so the node itself doesn't count as seen.
     let cables = reading.moving(node, name).map(|(cable, _)| cable);
