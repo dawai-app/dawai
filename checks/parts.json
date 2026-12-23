@@ -11,7 +11,7 @@
     "engine":     { "uses": ["kit", "time"], "outside": ["rtrb"] },
     "translator": { "uses": ["song", "engine", "kit", "time"] },
     "stage":      { "uses": ["song", "translator", "measure", "sound-files", "players", "note-tools", "time"] },
-    "tools":      { "uses": ["stage", "song", "time"] },
+    "tools":      { "uses": ["stage", "song", "time"], "outside": ["httparse", "serde_json"] },
     "link":       { "uses": ["stage", "song", "time"] },
     "mac":        { "uses": ["engine", "kit", "time"], "outside": ["coreaudio-rs", "objc2-core-audio"] },
     "dawai":      { "uses": "anything" }

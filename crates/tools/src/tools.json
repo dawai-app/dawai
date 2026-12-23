@@ -1,0 +1,19 @@
+{
+  "instructions": "dawai is a music app. A person and several agents play the same song together, live. Start with `look`: it gives you a name. Pass it as `me` in every call after that.",
+  "tools": [
+    {
+      "name": "look",
+      "description": "Read the song: its tracks, and whether it's playing. Your first look, without `me`, gives you a name. To take up a name you had before, or one the person gives you, pass it.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "me": {
+            "type": "string",
+            "description": "Your name, from your first look"
+          }
+        }
+      }
+    }
+  ]
+}
