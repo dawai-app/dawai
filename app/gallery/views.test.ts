@@ -668,6 +668,27 @@ test("a box chosen in Sound is in sight in the tab, and one chosen in the tab st
   assert.equal(await inSight("Clap"), true);
 });
 
+test("a Notes box chosen in Sound brings what's inside it into sight too, or starts at the left when it doesn't fit", async () => {
+  const { page } = await open("view=Sound&pretend=boxes"), row = page.getByRole("group", { name: "Drums: sound" }), patch = page.locator(".patch");
+  /** Where a box and the last one inside it are, from the tab's left edge, and how wide the tab is. */
+  const places = (name: string, inside: number) => patch.evaluate((e, [name, inside]) => {
+    const all = [...e.querySelectorAll('[data-part="chain"]')], at = all.findIndex((x) => x.querySelector("button")!.getAttribute("aria-label") === name), from = e.getBoundingClientRect().left;
+    return { left: Math.round(all[at]!.getBoundingClientRect().left - from), right: Math.round(all[at + inside]!.getBoundingClientRect().right - from), wide: e.clientWidth };
+  }, [name, inside] as const);
+  await page.setViewportSize({ width: 1080, height: 900 });
+  await row.getByRole("button", { name: /^Kick/ }).click();
+  assert.ok((await places("Clap", 2)).right > (await places("Clap", 2)).wide, "what's in Clap starts out of sight");
+  await row.getByRole("button", { name: /^Clap/ }).click();
+  const clap = await places("Clap", 2);
+  assert.ok(clap.left >= 20 && clap.right <= clap.wide, JSON.stringify(clap));
+  await row.getByRole("button", { name: /^Kick/ }).click();
+  await patch.evaluate((e) => { e.style.width = "300px"; });
+  await row.getByRole("button", { name: /^Hats/ }).click();
+  const hats = await places("Hats", 2);
+  assert.ok(hats.right > hats.wide, "too wide to fit");
+  assert.equal(hats.left, 20);
+});
+
 test("a box in a track's sound: its menu, its keys, and its panel", async () => {
   const { page } = await open("view=Sound");
   const boxes = page.getByRole("group", { name: "Bass: sound" }), box = (name: string) => boxes.getByRole("button", { name: new RegExp(`^${name}`) }), names = () => boxes.locator(".node > button b").allInnerTexts();

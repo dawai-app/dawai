@@ -63,11 +63,12 @@ function Patch({ song, track, act, box: chosen, back, shows, onBox }: { song: So
     return () => watch.disconnect();
   }, [track, trigger, listener]);
   useLayoutEffect(() => {
-    const at = shows && box.current!.querySelector("[aria-pressed=true]")?.closest("[data-part]");
-    if (!at) return;
-    // Sideways, and no further than it takes.
-    const lane = box.current!.parentElement!, all = lane.getBoundingClientRect(), r = at.getBoundingClientRect(), room = 20;
-    const left = r.left - room - all.left, right = r.right + room - all.left - lane.clientWidth;
+    const at = shows ? track.nodes.findIndex((n) => n.id === chosen) : -1;
+    if (at < 0) return;
+    // Sideways, and no further than it takes. A Notes box with all that's in it, from its left when that's too wide.
+    const chain = box.current!.querySelectorAll('[data-part="chain"]'), last = track.nodes.findLastIndex((n) => n.id === chosen || n.inside === chosen);
+    const lane = box.current!.parentElement!, all = lane.getBoundingClientRect(), room = 20;
+    const left = chain[at]!.getBoundingClientRect().left - room - all.left, right = chain[last]!.getBoundingClientRect().right + room - all.left - lane.clientWidth;
     if (left < 0) lane.scrollLeft += left;
     else if (right > 0) lane.scrollLeft += Math.min(left, right);
   }, [shows]);
