@@ -5,4 +5,4 @@ Not product code, and not for merging. Results are in the mixing architect's com
 - `src/main.rs`: loudness, stems, solo and delay changes. `cargo run --release`
 - `limiter/limiter.rs`: the example limiter, changed so that peaks between samples stay under the ceiling and `push` can go below 0. It was tried in a copy of `example-nodes`, under the name `limiter2`, beside the one there.
 - `limiter/compare.rs`: the comparison of the two. It needs both files in that copy, and `ebur128` for its tests.
-- `blur/`: how far the balance bands are out near 60 Hz, and two rules for finding clashes. `clash2` is the one in #117. `cargo run --release --bin blur 48000`, `--bin clash`, `--bin clash2`
+- `blur/`: how far the balance bands are out near 60 Hz, and two rules for finding clashes. `clash2` is the rule in #117, and `clash3` tries it at three sample rates, with and without silence after each window: #117 uses it with. `cargo run --release --bin blur 48000`, `--bin clash`, `--bin clash2`
