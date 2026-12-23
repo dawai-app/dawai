@@ -1,0 +1,19 @@
+{
+  "is": "change",
+  "change": {
+    "edit": 414,
+    "after": 412,
+    "who": "p1",
+    "date": 1798000000000,
+    "bar": 21,
+    "title": "changed Bass",
+    "lines": ["Bass/Reply: added with 1 note", "Bass/Answer: moved 1 note", "Bass/Long notes: removed 1 note"],
+    "undoes": [],
+    "did": [
+      {"made": {"id": "c60", "kind": "clip", "in": "t10", "name": "Reply", "loop": 8, "from": 0, "at": 96, "for": 16}},
+      {"made": {"id": "x61", "kind": "note", "in": "c60", "at": 0, "pitch": 46, "len": 1, "vel": 100}},
+      {"set": "x33", "field": "pitch", "was": 44, "now": 45},
+      {"gone": {"id": "x34", "kind": "note", "in": "c32", "at": 0, "pitch": 41, "len": 4, "vel": 100}}
+    ]
+  }
+}
