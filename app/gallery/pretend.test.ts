@@ -341,7 +341,7 @@ test("Cmd S says that it's saved only once dawai has answered, and asks once", a
 test("saving fails by itself: said once, in red as long as it lasts, and it goes when saving works", async () => {
   const { page } = await open("failing"), notice = page.locator(".notice"), button = page.getByRole("button", { name: "Not saved" }), panel = page.getByRole("dialog", { name: "Not saved" });
   await says(page, "Your last changes couldn’t be saved. The disk is full. Make room, and dawai saves again by itself.");
-  assert.notEqual(await button.locator(".not-saved").evaluate((e) => getComputedStyle(e).color), await page.getByRole("button", { name: "Play", exact: true }).evaluate((e) => getComputedStyle(e).color));
+  assert.ok(await button.locator(".not-saved").evaluate((e) => { const red = document.body.appendChild(document.createElement("i")); red.style.color = "var(--alarm)"; const is = getComputedStyle(e).color === getComputedStyle(red).color; red.remove(); return is; }), "in red");
   await notice.getByRole("button", { name: "Close" }).click();
   await pretend(page, (p) => p.say({ is: "saving", saving: { saving: "failing", why: "The disk is still full." } }));
   await frames(page);
