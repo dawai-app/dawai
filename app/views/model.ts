@@ -1,11 +1,12 @@
 // What the three views need to be drawn, in plain words. They own none of it: whoever connects them to the core turns
 // the song into this, and turns `Act` into the same actions agents send.
-import type { Meter, Note, Person } from "../look/index.ts";
+import type { Message, Meter, Note, Person } from "../look/index.ts";
+import type { TimeMap } from "../time/map.ts";
 
-export interface Clip { name: string; beats: number; notes: Note[]; problem?: string; loading?: boolean; note?: string }
+export interface Clip { name: string; beats: number; notes: Note[]; problem?: string; loading?: boolean; note?: string; bar?: { length: number; beat: number } } // `bar`: 4/4 without it
 export interface Placed { clip: Clip; from: number; beats: number } // on the timeline, in beats
 export interface Setting { name: string; value: number; live?: number; text: string; movedBy?: string }
-export interface Node { name: string; settings: Setting[]; state?: string; progress?: number }
+export interface Node { id: string; name: string; settings: Setting[]; state?: string; progress?: number }
 export interface Control extends Node { moves: { node: number; setting: number } } // an LFO or envelope in the patch
 
 export interface Track {
@@ -30,15 +31,15 @@ export interface Track {
   fills: { from: number; beats: number; rate: 0 | 1 | 2 | 3 }[];
 }
 
-export interface Macro extends Setting { id: string; moves: { track: string; node: number }[]; movesMacros: string[]; ramp?: { to: number; text: string } }
-export interface Change { id: string; who: Person; text: string; track?: string; bar: number } // about to land, counted in bars from now
+export interface Macro extends Setting { id: string; moves: { track: string; node: number }[]; movesMacros: string[]; ramp?: { to: number; text: string }; held?: string } // `held`: what letting go goes back to, "35 %" or "automation"
+export interface Change { id: string; who: Person; text: string; track?: string; bar: number; long?: number } // about to land, counted in bars from now. `long`: it takes that many, such as a ramp
 export interface Event { id: string; who: Person; text: string; when: string; edit: boolean; undone?: string }
 export interface Player { id: string; who: Person; text: string; when: string; running: boolean }
 
 export interface Song {
   name: string;
   bars: number;
-  beatsInBar: number;
+  time: TimeMap; // where its bars are, which can differ in length. Asked through bars.ts
   tempo: number;
   metre: string;
   key: string;
@@ -51,6 +52,9 @@ export interface Song {
   people: Person[];
 }
 
+/** A notice at the bottom of the window. `kept`: it's about "Keep what I'm hearing", so it can be changed too. */
+export interface Said extends Message { kept?: boolean }
+
 /** What moves on every frame. Read from here while drawing, never through React. */
 export interface Now {
   playing: boolean;
@@ -59,6 +63,9 @@ export interface Now {
   meter: (track: string) => Meter;
 }
 
+export interface Chosen { track: string; id: string; open?: boolean } // a box. `open`: its whole panel shows
+/** How tall the editor is, in pixels. None: as tall as usual. */
+export interface Tall { tall?: number; onTall: (tall?: number) => void }
 export type View = "Song" | "Clips" | "Sound";
 export type Tab = "Notes" | "Sound" | "Automation" | "Fills";
 
@@ -80,7 +87,12 @@ export interface Act {
   undo: (event: string) => void;
   player: (id: string) => void;
   stopAgents: () => void;
-  keep: (bars: number) => void;
+  renameMacro: (id: string, name: string) => string | void; // answers with what's wrong, if anything
+  box: (track: string, box: string, does: "switch" | "restart" | "duplicate" | "sample" | "remove") => void; // a box in a track's sound
+  renameBox: (track: string, box: string, name: string) => string | void;
+  findSound: () => void;
+  giveBack: (macro: string) => void; // stop holding it
+  keep: (bars?: number) => void; // without a number, the core says how many
   addTrack: () => void;
   startSound: () => void; // after it stopped
 }

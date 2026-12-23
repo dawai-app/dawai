@@ -1,26 +1,22 @@
 // Song, Clips and Sound: three ways to draw one song. None of them keeps anything about it.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
-  Blank, Box, Button, Cable, ClipTile, Drawing, Launch, Level, Mute, Solo, colours, drawGrid, drawNotes, drawPlayhead, letters, trackPaint, trackVars, useArrows, type Point,
+  Blank, Box, Button, Cable, ClipTile, Drawing, Launch, Level, Mute, Solo, Stop, colours, drawGrid, drawNotes, drawPlayhead, drawWho, failed, letters, trackPaint, trackVars, useArrows, type MenuItem, type Person, type Point,
 } from "../look/index.ts";
+import { barAt, barsIn, beatFrom, page, startOf } from "./bars.ts";
 import { Automation, Editor, Fills, Notes, NoteTools, Patch } from "./editor.tsx";
-import { pitches, sounding, unheard, type Act, type Clip, type Now, type Song, type Tab, type Track } from "./model.ts";
+import { pitches, sounding, unheard, type Act, type Chosen, type Clip, type Node, type Now, type Song, type Tab, type Tall, type Track } from "./model.ts";
 
-export interface ViewProps { song: Song; now: Now; act: Act; selected?: string; onSelect: (track: string) => void; tab: Tab; onTab: (tab: Tab) => void }
+export interface ViewProps { song: Song; now: Now; act: Act; selected?: string; onSelect: (track: string) => void; tab: Tab; onTab: (tab: Tab) => void; box?: Chosen; onBox: (box?: Chosen) => void; tall: Tall }
 
 const NoTracks = ({ act }: { act: Act }) => (
-  <Blank title="No tracks yet" action={{ name: "Add a track", onPress: act.addTrack }}>Add one, or ask an agent to start something.</Blank>
+  <Blank title="No tracks yet" action={[{ name: "Add a track", onPress: act.addTrack }, { name: "Find a sound", onPress: act.findSound }]}>Add one, or ask an agent to start something.</Blank>
 );
 
 /* ---- Song ---- */
 
 export function SongView({ song, now, act, onSelect, open, onOpen }: ViewProps & { open?: string; onOpen: (track?: string) => void }) {
-  const whole = song.bars * song.beatsInBar;
-  const range = (): [number, number] => {
-    if (!open) return [0, whole];
-    const long = song.beatsInBar * 4, from = Math.floor(now.beat() / long) * long;
-    return [from, from + long];
-  };
+  const end = startOf(song, song.bars + 1), range = (): [number, number] => (open ? page(song, now.beat(), 4) : [0, end]);
   if (!song.tracks.length) return <NoTracks act={act} />;
   return (
     <div className="song scrolls">
@@ -35,7 +31,7 @@ export function SongView({ song, now, act, onSelect, open, onOpen }: ViewProps &
 
 /** Click a place to go there, or use the keys: a bar, a beat with Shift, or a section at a time. */
 function Ruler({ song, now, act, range }: { song: Song; now: Now; act: Act; range: () => [number, number] }) {
-  const n = song.beatsInBar, shown = Math.floor(now.beat() / n), section = song.sections.findLast((s) => s.bar <= shown);
+  const shown = barAt(song, now.beat()) - 1, section = song.sections.findLast((s) => s.bar <= shown);
   return (
     <div className="ruler-strip" role="slider" tabIndex={0} aria-label="Place in the song" aria-valuemin={1} aria-valuemax={song.bars} aria-valuenow={shown + 1} aria-valuetext={`Bar ${shown + 1}${section ? `, ${section.name}` : ""}`}
       onClick={(e) => {
@@ -45,12 +41,12 @@ function Ruler({ song, now, act, range }: { song: Song; now: Now; act: Act; rang
       onKeyDown={(e) => {
         if (e.metaKey || e.ctrlKey || e.altKey) return;
         // Asked again for each key: the last one may not have been drawn yet.
-        const beat = Math.floor(now.beat()), bar = Math.floor(beat / n), on = e.shiftKey ? beat + 1 : (bar + 1) * n, back = e.shiftKey ? beat - 1 : (bar - 1) * n;
-        const next = song.sections.find((s) => s.bar > bar)?.bar ?? song.bars - 1, before = song.sections.findLast((s) => s.bar < bar)?.bar ?? 0;
-        const to = ({ ArrowRight: on, ArrowUp: on, ArrowLeft: back, ArrowDown: back, PageUp: next * n, PageDown: before * n, Home: 0, End: (song.bars - 1) * n } as Record<string, number>)[e.key];
+        const beat = now.beat(), bar = barAt(song, beat), on = e.shiftKey ? beatFrom(song, beat, 1) : startOf(song, bar + 1), back = e.shiftKey ? beatFrom(song, beat, -1) : startOf(song, bar - 1);
+        const next = song.sections.find((s) => s.bar >= bar)?.bar ?? song.bars - 1, before = song.sections.findLast((s) => s.bar < bar - 1)?.bar ?? 0;
+        const to = ({ ArrowRight: on, ArrowUp: on, ArrowLeft: back, ArrowDown: back, PageUp: startOf(song, next + 1), PageDown: startOf(song, before + 1), Home: 0, End: startOf(song, song.bars) } as Record<string, number>)[e.key];
         if (to === undefined) return;
         e.preventDefault();
-        act.seek(Math.max(0, Math.min(song.bars * n - 1, to)));
+        act.seek(Math.max(0, Math.min(beatFrom(song, startOf(song, song.bars + 1), -1), to)));
       }}>
       <Drawing draw={(c, w, h) => drawRuler(c, w, h, song, range(), now.beat())} />
     </div>
@@ -61,7 +57,7 @@ function drawRuler(c: CanvasRenderingContext2D, w: number, h: number, song: Song
   const x = (b: number) => ((b - from) / (to - from)) * w;
   c.font = `${letters.strong} 12px ${letters.font}`;
   song.sections.forEach((s, i) => {
-    const l = x(s.bar * song.beatsInBar), r = x((s.bar + s.bars) * song.beatsInBar);
+    const l = x(startOf(song, s.bar + 1)), r = x(startOf(song, s.bar + s.bars + 1));
     c.fillStyle = i % 2 ? colours.raised : colours.lifted;
     c.fillRect(l, 0, r - l - 1, 19);
     c.fillStyle = colours.ink;
@@ -69,8 +65,13 @@ function drawRuler(c: CanvasRenderingContext2D, w: number, h: number, song: Song
   });
   c.font = `${letters.normal} 12px ${letters.font}`;
   c.fillStyle = colours.dim;
-  const bar = (w / (to - from)) * song.beatsInBar, every = [1, 2, 4, 8, 16, 32].find((n) => n * bar > 34) ?? 64;
-  for (let b = Math.ceil(from / song.beatsInBar / every) * every; b * song.beatsInBar < to; b += every) c.fillText(String(b + 1), x(b * song.beatsInBar) + 4, 33);
+  const bars = barsIn(song, [from, to]), every = [1, 2, 4, 8, 16, 32].find((n) => (n * w) / bars.length > 34) ?? 64;
+  let room = -Infinity; // numbers never touch, also where bars are short
+  for (const b of bars) {
+    if ((b.bar - 1) % every || b.at < from || x(b.at) < room) continue;
+    c.fillText(String(b.bar), x(b.at) + 4, 33);
+    room = x(b.at) + 30;
+  }
   drawPlayhead(c, x(beat), 0, h);
 }
 
@@ -78,7 +79,7 @@ function SongTrack({ song, now, act, track: t, range, open, onOpen }: { song: So
   const playing = typeof t.launched === "number" ? t.launched : -1, arrows = useArrows<HTMLDivElement>("row");
   const here = t.placed.find((p) => now.beat() >= p.from && now.beat() < p.from + p.beats);
   const clip = typeof t.launched === "number" ? t.clips[t.launched] : here?.clip ?? t.placed[0]?.clip ?? t.clips[0];
-  const inside = { song, now, track: t, range, at: now.beat, beatsInBar: song.beatsInBar };
+  const inside = { song, now, track: t, range, at: now.beat, bars: (r: [number, number]) => barsIn(song, r) };
   return (
     <section className={"song-track" + (open ? " open" : "")} style={trackVars(t.colour)} aria-label={t.name}>
       <div className="pair-row">
@@ -94,7 +95,7 @@ function SongTrack({ song, now, act, track: t, range, open, onOpen }: { song: So
         </div>
       </div>
       {open && <div className="inside">
-        <div className="pair-row"><div><h3>{t.rows ? "Steps" : "Notes"}</h3><NoteTools drums={!!t.rows} /></div>{clip ? <Notes {...inside} clip={clip} from={here?.from ?? 0} until={here ? here.from + here.beats : song.bars * song.beatsInBar} /> : <div className="lane"><p className="none inside">No clip here.</p></div>}</div>
+        <div className="pair-row"><div><h3>{t.rows ? "Steps" : "Notes"}</h3><NoteTools drums={!!t.rows} /></div>{clip ? <Notes {...inside} clip={clip} from={here?.from ?? 0} until={here ? here.from + here.beats : startOf(song, song.bars + 1)} /> : <div className="lane"><p className="none inside">No clip here.</p></div>}</div>
         <div className="pair-row"><h3>Automation</h3><Automation {...inside} /></div>
         <div className="pair-row"><h3>Stutter fills</h3><Fills {...inside} /></div>
         <div className="pair-row"><h3>Sound</h3><Patch song={song} track={t} act={act} /></div>
@@ -112,7 +113,7 @@ const fit = (c: CanvasRenderingContext2D, text: string, wide: number) => {
 
 function drawLane(c: CanvasRenderingContext2D, w: number, h: number, song: Song, t: Track, [from, to]: [number, number], now: Now) {
   const beat = w / (to - from), x = (b: number) => (b - from) * beat, at = now.beat(), paint = trackPaint(t.colour), away = t.launched !== undefined;
-  drawGrid(c, { x: 0, y: 0, w, h }, [from, to], song.beatsInBar);
+  drawGrid(c, { x: 0, y: 0, w, h }, [from, to], barsIn(song, [from, to]));
   for (const p of t.placed) {
     const l = Math.max(0, x(p.from)) + 1, r = Math.min(w, x(p.from + p.beats)) - 1;
     if (r <= l) continue;
@@ -133,6 +134,22 @@ function drawLane(c: CanvasRenderingContext2D, w: number, h: number, song: Song,
     if (r - l > 28) c.fillText(fit(c, p.clip.name, r - l - 12), l + 7, 15);
     c.restore();
   }
+  const landing = new Map<number, Person[]>();
+  for (const change of song.coming) {
+    if (change.track !== t.id) continue;
+    const b = startOf(song, barAt(song, at) + Math.ceil(change.bar));
+    if (b >= from && b <= to) landing.set(b, [...(landing.get(b) ?? []), change.who]);
+  }
+  for (const b of landing.keys()) {
+    c.strokeStyle = colours.ink;
+    c.lineWidth = 1.5;
+    c.setLineDash([3, 3]);
+    c.beginPath();
+    c.moveTo(x(b), 0);
+    c.lineTo(x(b), h);
+    c.stroke();
+    c.setLineDash([]);
+  }
   if (away) {
     // What's playing instead, from the playhead on.
     const name = t.launched === "stopped" ? "Stopped" : `${t.clips[t.launched as number]?.name ?? ""}, from Clips`;
@@ -145,19 +162,7 @@ function drawLane(c: CanvasRenderingContext2D, w: number, h: number, song: Song,
     c.fillStyle = silent ? colours.ink : colours.dark;
     c.fillText(name, left + 9, h / 2 + 4);
   }
-  for (const change of song.coming) {
-    if (change.track !== t.id) continue;
-    const b = (Math.floor(at / song.beatsInBar) + Math.ceil(change.bar)) * song.beatsInBar;
-    if (b < from || b > to) continue;
-    c.strokeStyle = colours.ink;
-    c.lineWidth = 1.5;
-    c.setLineDash([3, 3]);
-    c.beginPath();
-    c.moveTo(x(b), 0);
-    c.lineTo(x(b), h);
-    c.stroke();
-    c.setLineDash([]);
-  }
+  for (const [b, who] of landing) drawWho(c, who.length > 1 ? who.length : who[0]!, Math.max(9, Math.min(w - 9, x(b))), h - 9);
   drawPlayhead(c, x(at), 0, h);
 }
 
@@ -178,19 +183,20 @@ export function ClipsView(p: ViewProps & { openSlot: number; onSlot: (slot: numb
         </div>
         <div className="grid" role="group" aria-label="Clips" {...arrows}>
           {Array.from({ length: rows }, (_, r) => song.tracks.map((t) => {
-            const c = t.clips[r], waits = t.waiting?.slot === r;
+            const c = t.clips[r], waits = t.waiting?.slot === r, show = () => { onSelect(t.id); p.onSlot(r); };
             return <ClipTile key={t.id + r} name={c?.name} track={t.colour} trackName={t.name} notes={c?.notes} length={c?.beats} pitches={c && pitches(t, c.notes)} loading={c?.loading} problem={c?.problem} note={c?.note}
               playing={t.launched === r} unheard={unheard(t)} at={() => (c ? now.clipAt(t, c) : 0)} open={selected === t.id && openSlot === r}
               waiting={waits ? t.waiting : t.waiting?.slot === "stop" && t.launched === r ? t.waiting : undefined}
-              onPress={() => { onSelect(t.id); p.onSlot(r); if (c) act.launch(t.id, r); }} />;
+              onPress={() => { onSelect(t.id); p.onSlot(r); if (c) act.launch(t.id, r); }} onOpen={c && show}
+              menu={c && [{ name: "Launch", keys: "↩", onPress: () => { show(); act.launch(t.id, r); } }, { name: "Open without launching", keys: "⌥↩", onPress: show }]} />;
           }))}
         </div>
         <div className="corner stop"><Button small onPress={() => act.launchRow("stop")}>Stop all</Button></div>
-        <div className="stops">{song.tracks.map((t) => <Button key={t.id} small label={`Stop ${t.name}`} onPress={() => act.launch(t.id, "stop")}>Stop</Button>)}</div>
+        <div className="stops">{song.tracks.map((t) => <Stop key={t.id} track={t.name} waiting={t.waiting?.slot === "stop" ? t.waiting : undefined} stopped={t.launched === "stopped"} onPress={() => act.launch(t.id, "stop")} />)}</div>
         <div className="corner foot" />
         <div className="strips">{song.tracks.map((t) => <Strip key={t.id} {...{ song, now, act }} track={t} />)}</div>
       </div>
-      <Editor song={song} now={now} act={act} track={track} clip={track?.clips[openSlot]} tab={p.tab} onTab={p.onTab} />
+      <Editor song={song} now={now} act={act} track={track} clip={track?.clips[openSlot]} tab={p.tab} onTab={p.onTab} box={p.box} onBox={p.onBox} tall={p.tall} />
     </>
   );
 }
@@ -209,7 +215,7 @@ function Strip({ song, now, act, track: t }: { song: Song; now: Now; act: Act; t
       <div>
         <Mute track={t.name} on={!!t.muted} onPress={() => act.mute(t.id)} />
         <Solo track={t.name} on={!!t.soloed} onPress={() => act.solo(t.id)} />
-        {trigger && <span className="dim">Ducks to {trigger.name}</span>}
+        {trigger && <span className="dim">Listens to {trigger.name}</span>}
       </div>
     </div>
   );
@@ -226,20 +232,22 @@ export function SoundView(p: ViewProps & { macroAt: (id: string) => HTMLElement 
       <div className="sound scrolls">
         <div className="sound-rows">
           <SoundCables {...p} />
-          {song.tracks.map((t) => <SoundRow key={t.id} {...{ song, now, act }} track={t} selected={t.id === selected} onSelect={(tab) => { onSelect(t.id); p.onTab(tab); }} />)}
+          {song.tracks.map((t) => <SoundRow key={t.id} {...{ song, now, act }} track={t} selected={t.id === selected} box={p.box?.track === t.id ? p.box.id : undefined} onSelect={(box, open) => { onSelect(t.id); p.onTab(box ? "Sound" : "Notes"); p.onBox(box === undefined ? undefined : { track: t.id, id: box, open }); }} />)}
         </div>
       </div>
-      <Editor song={song} now={now} act={act} track={track} tab={p.tab} onTab={p.onTab} />
+      <Editor song={song} now={now} act={act} track={track} tab={p.tab} onTab={p.onTab} box={p.box} onBox={p.onBox} tall={p.tall} />
     </>
   );
 }
 
-function SoundRow({ song, now, act, track: t, selected, onSelect }: { song: Song; now: Now; act: Act; track: Track; selected: boolean; onSelect: (tab: Tab) => void }) {
+/** `onSelect` without a box: the track itself. `open`: its whole panel, below. */
+function SoundRow({ song, now, act, track: t, selected, box, onSelect }: { song: Song; now: Now; act: Act; track: Track; selected: boolean; box?: string; onSelect: (box?: string, open?: boolean) => void }) {
+  const [renaming, rename] = useState<string>();
   const clip: Clip | undefined = sounding(t, now.beat()), arrows = useArrows<HTMLDivElement>("row"), paint = trackPaint(t.colour)[clip ? "lit" : "rest"];
   return (
     <div className={"sound-row" + (selected ? " selected" : "") + (clip ? "" : " silent")} style={trackVars(t.colour)} data-track={t.id}>
       <i className="wire" />
-      <button type="button" className={"source" + (clip ? " playing" : "")} aria-pressed={selected} aria-label={`${t.name}: ${clip ? clip.name : "silent"}`} onClick={() => onSelect("Notes")}>
+      <button type="button" className={"source" + (clip ? " playing" : "")} aria-pressed={selected} aria-label={`${t.name}: ${clip ? clip.name : "silent"}`} onClick={() => onSelect()}>
         <b>{t.name}</b>
         <Drawing draw={(c, w, h) => {
           if (!clip) return;
@@ -249,12 +257,23 @@ function SoundRow({ song, now, act, track: t, selected, onSelect }: { song: Song
         }} />
       </button>
       <div className="row-nodes" role="group" aria-label={`${t.name}: sound`} {...arrows}>
-        {t.nodes.map((n, i) => <div key={i} data-node={i}><Box name={n.name} track={t.colour} state={n.state} progress={n.progress} moved={song.macros.some((m) => m.moves.some((v) => v.track === t.id && v.node === i))} onPress={() => onSelect("Sound")} /></div>)}
+        {t.nodes.map((n, i) => <div key={n.id} data-node={i}><Box selected={selected && box === n.id} onOpen={() => onSelect(n.id, true)} menu={boxMenu(act, t.id, n, () => onSelect(n.id, true), () => rename(n.id))}
+          onRename={renaming === n.id ? (name) => { const wrong = name && name !== n.name ? act.renameBox(t.id, n.id, name) : undefined; if (!wrong) rename(undefined); return wrong; } : undefined}
+           name={n.name} track={t.colour} state={n.state} progress={n.progress} moved={song.macros.some((m) => m.moves.some((v) => v.track === t.id && v.node === i))} onPress={() => onSelect(n.id)} /></div>)}
       </div>
       <div className="out"><Level along="right" name={`${t.name} level`} value={t.level} text={t.levelText} meter={now.meter(t.id)} muted={t.muted} clipped={t.clipped} onSeen={() => act.seen(t.id)} onTurn={(v) => act.level(t.id, v)} /></div>
     </div>
   );
 }
+
+/** What can be done with a box from its row. Connecting it and moving it are for the patch, where there's room to see it. */
+const boxMenu = (act: Act, track: string, n: Node, open: () => void, rename: () => void): MenuItem[] => [
+  ...(failed(n.state) ? [{ name: "Start it again", onPress: () => act.box(track, n.id, "restart") }] : []),
+  { name: "Open", keys: "↩", onPress: open }, { name: "Rename", keys: "⌘R", onPress: rename },
+  { name: n.state === "Off" ? "Switch on" : "Switch off", keys: "0", disabled: failed(n.state), onPress: () => act.box(track, n.id, "switch") },
+  { name: "Duplicate", keys: "⌘D", onPress: () => act.box(track, n.id, "duplicate") }, { name: "Turn into a sample…", onPress: () => act.box(track, n.id, "sample") },
+  { name: "Remove", keys: "⌫", onPress: () => act.box(track, n.id, "remove") },
+];
 
 interface Way { kind: "control" | "trigger"; from: Point; by: Point[]; to: Point; track?: number; state?: "high" | "silent" | "faded" }
 
@@ -267,7 +286,7 @@ function SoundCables({ song, now, selected, macroAt }: ViewProps & { macroAt: (i
   const playing = song.tracks.map((t) => (sounding(t, now.beat()) ? 1 : 0)).join(""); // measured again when it changes
 
   useEffect(() => {
-    const macro = (at: EventTarget | Element | null) => song.macros.find((m) => macroAt(m.id)?.contains(at as Node | null))?.id;
+    const macro = (at: EventTarget | Element | null) => song.macros.find((m) => macroAt(m.id)?.contains(at as globalThis.Node | null))?.id;
     let under: string | undefined; // the pointer. Without one, the macro the keyboard is on.
     const look = () => point(under ?? macro(document.querySelector(":focus-visible")));
     const over = (e: PointerEvent) => { under = macro(e.target); look(); };

@@ -1,7 +1,7 @@
 // Drawing shared by every view: notes, grid lines and the playhead. All of it takes plain numbers.
 import { useRef } from "react";
 import { useFrame } from "./clock.ts";
-import { colours, type Paint } from "./tokens.ts";
+import { colours, mix, type Paint } from "./tokens.ts";
 
 export interface Note { at: number; long: number; pitch: number; loud: number }
 export interface Area { x: number; y: number; w: number; h: number }
@@ -42,16 +42,30 @@ export function drawNotes(c: CanvasRenderingContext2D, notes: Note[], a: Area, [
   c.globalAlpha = 1;
 }
 
-/** Lines at each beat, bar and four bars, thinning out as they get close. */
-export function drawGrid(c: CanvasRenderingContext2D, a: Area, [from, to]: [number, number], beatsInBar = 4) {
-  const beat = a.w / (to - from);
-  const step = beat > 40 ? 0.25 : beat > 10 ? 1 : beat * beatsInBar > 10 ? beatsInBar : beatsInBar * 4;
-  c.fillStyle = colours.ink;
-  for (let b = Math.ceil(from / step) * step; b <= to; b += step) {
-    c.globalAlpha = b % (beatsInBar * 4) === 0 ? 0.2 : b % beatsInBar === 0 ? 0.12 : b % 1 === 0 ? 0.06 : 0.03;
-    c.fillRect(Math.round(a.x + (b - from) * beat), a.y, 1, a.h);
-  }
+/** A line that can be moved: automation, an envelope, a filter. `points` and `floor` in pixels: the colour goes down (or up)
+ *  to the floor. `faint`: where it was left. */
+export function drawLine(c: CanvasRenderingContext2D, points: { x: number; y: number }[], { paint, floor, faint }: { paint: { colour: string; tint: string }; floor?: number; faint?: boolean }) {
+  if (!points.length) return;
+  c.beginPath();
+  points.forEach((p, i) => (i ? c.lineTo(p.x, p.y) : c.moveTo(p.x, p.y)));
+  c.lineJoin = "round";
+  c.strokeStyle = mix(paint.colour, colours.well, faint ? 0.4 : 0.75);
+  c.lineWidth = faint ? 1.5 : 2;
+  c.stroke();
+  if (floor === undefined) return;
+  c.lineTo(points.at(-1)!.x, floor);
+  c.lineTo(points[0]!.x, floor);
+  c.fillStyle = paint.tint;
+  c.globalAlpha = 0.6;
+  c.fill();
   c.globalAlpha = 1;
+}
+
+/** A point on it. Selected, it has a ring. */
+export function drawPoint(c: CanvasRenderingContext2D, x: number, y: number, selected?: boolean) {
+  const dot = (r: number, colour: string) => { c.fillStyle = colour; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); };
+  if (selected) dot(8, colours.ink), dot(6, colours.dark);
+  dot(3.5, colours.ink);
 }
 
 /** The playhead: pale, with a dark edge so it shows on a sounding clip as well. */
