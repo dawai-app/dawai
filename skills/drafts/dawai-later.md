@@ -29,7 +29,7 @@ For [dawai/SKILL.md](../dawai/SKILL.md), which is what ships. Each part goes in 
 > - Start a new sound quiet, at a level of -18 to -12 dB. Several at once add up, and so do the notes of a chord.
 > - The sampler and the grains need a recording, and you can't add one yet. Without one they're silent.
 
-**When Kick and Noise are in main (#334, #295),** the section gets a small drum kit: a Notes box for each drum, so that a later `connect` can take the kick by itself. Their settings have to be read from the code then.
+**When Kick and Noise are in main (#334, #295),** the section gets a small drum kit: a Notes box for each drum, so that a later `connect` can take the kick by itself. Their settings have to be read from the code then. Noise takes no notes: outside a Notes box it sounds all the time, so the text says to put it inside one.
 
 ## With step 3: `connect`
 
