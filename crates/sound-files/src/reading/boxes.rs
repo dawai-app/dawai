@@ -12,6 +12,8 @@ const MOST: usize = 10_000;
 pub struct Notes {
     /// The first frame of the loop, and the first one after it.
     pub loops: Option<(u64, u64)>,
+    /// The note it was recorded at, in semitones.
+    pub note: Option<f64>,
     /// The parts of an M4A that are meant to be heard, one after another. Empty when it doesn't say.
     pub edits: Vec<Edit>,
     /// The same from a comment, which is all that Apple's own AAC files have: where the sound starts, and its length, both
@@ -103,9 +105,14 @@ pub fn wav(file: &mut File, end: u64) -> io::Result<Notes> {
     }
 
     // A sampler box: 36 bytes about the sound, with the number of loops at 28, then 24 for each loop.
-    let mut loops = None;
+    let (mut loops, mut note) = (None, None);
     if let Some(part) = find(&parts, b"smpl") {
         let bytes = contents(file, part, 36 + 24 * 64)?;
+        // The note, then how far above it, where all 32 bits are a whole semitone.
+        note = bytes.get(12..20).and_then(|at| {
+            let above = little(&at[4..]) as f64 / 2f64.powi(32);
+            is_a_note(little(&at[..4])).map(|note| note + above)
+        });
         let count = bytes.get(28..32).map_or(0, little) as usize;
         let mut each = bytes
             .get(36..)
@@ -121,19 +128,32 @@ pub fn wav(file: &mut File, end: u64) -> io::Result<Notes> {
     }
     Ok(Notes {
         loops,
+        note,
         mend,
         ..Notes::default()
     })
 }
 
+/// Programs that don't know write 0, and more than 127 is no note.
+fn is_a_note(number: u64) -> Option<f64> {
+    (1..=127).contains(&number).then_some(number as f64)
+}
+
 pub fn aiff(file: &mut File, end: u64) -> io::Result<Notes> {
     let parts = parts(file, end, big)?;
     let mut notes = Notes::default();
-    let (Some(instrument), Some(marks)) = (find(&parts, b"INST"), find(&parts, b"MARK")) else {
+    let Some(instrument) = find(&parts, b"INST") else {
+        return Ok(notes);
+    };
+    let instrument = contents(file, instrument, 20)?;
+    // Its second byte is a fine tuning, and programs don't agree on which way that goes.
+    notes.note = instrument
+        .first()
+        .and_then(|&note| is_a_note(note.into()));
+    let Some(marks) = find(&parts, b"MARK") else {
         return Ok(notes);
     };
     // The loop while a key is held: how it plays, then the marks it runs between. 1 is forwards.
-    let instrument = contents(file, instrument, 20)?;
     if instrument.get(8..10).map(big) != Some(1) {
         return Ok(notes);
     }
