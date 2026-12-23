@@ -47,6 +47,8 @@ struct Round {
 pub(crate) struct Place {
     /// The song starts in this block or after it. What it starts from.
     pub starts: Option<Ticks>,
+    /// The song has stopped, and stands still at `beat`.
+    pub stands: bool,
     /// The song started or went back somewhere in this block.
     pub jumped: bool,
     /// The song's place at the start of the block, in beats. If it jumped partway through, it's as if it had jumped
@@ -92,6 +94,25 @@ impl Place {
     /// In order. There are none before the song starts.
     pub fn stretches(&self) -> &[Stretch] {
         &self.stretches[..self.count]
+    }
+
+    /// How many beats the song goes on by in a sample. `each` goes on while it stands still, for notes that still ring.
+    pub fn song_each(&self) -> f64 {
+        if self.stands { 0.0 } else { self.each }
+    }
+
+    /// The next block, with the song standing still from its start on. `sample` goes on, so that noise does too.
+    pub fn standing(&self) -> Place {
+        let long = if self.stands { 0.0 } else { BLOCK as f64 };
+        Place {
+            starts: None,
+            stands: true,
+            jumped: false,
+            beat: self.beat + self.each * long,
+            sample: self.sample + BLOCK as i64,
+            count: 0,
+            ..*self
+        }
     }
 }
 
@@ -175,6 +196,7 @@ impl Course {
         let start = beat(sample);
         Place {
             starts: (played <= 0).then_some(self.at),
+            stands: false,
             jumped,
             beat: start,
             each: (beat(after) - start) / BLOCK as f64,

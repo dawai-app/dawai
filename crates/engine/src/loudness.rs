@@ -45,6 +45,14 @@ impl<const V: usize> Loudness<V> {
         }
     }
 
+    /// These voices are silent until they begin, whatever they played before.
+    pub fn forget(&mut self, which: Which<V>) {
+        self.now.clear(which);
+        self.left.clear(which);
+        self.let_go = self.let_go.or(which);
+        self.rising = Which(std::array::from_fn(|v| self.rising.0[v] && !which.0[v]));
+    }
+
     /// One block. A voice that begins rises from silence.
     pub fn block(
         &mut self,
