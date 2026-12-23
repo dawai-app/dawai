@@ -209,7 +209,7 @@ impl Voices {
                 voice.gone &= ends <= at;
             }
             if std::mem::take(&mut voice.gone) && !voice.is_taken() {
-                (voice.cut, voice.rings) = (true, false);
+                // Only that: letting it go as well would begin its release at the edge of a block, before the plan takes over.
                 voice.fade_from(at);
             }
         }
