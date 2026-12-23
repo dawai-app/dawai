@@ -4,7 +4,7 @@ use dawai::{Moves, OpenSong};
 use serde_json::{Value as Json, json};
 use song::{By, Id, Kind, Records, Song, Step, Value, Who};
 use stage::Ask;
-use tools::{Call, edit, find, look};
+use tools::{Call, edit, find, look, undo};
 
 struct Desk {
     song: OpenSong,
@@ -41,6 +41,28 @@ impl Desk {
         let reply = self.call("Juniper", edit, json!({"steps": steps}));
         let reply = reply.unwrap_or_else(|no| panic!("{no}"));
         no_ids(reply.split_once('\n').map_or("", |(_, rest)| rest))
+    }
+
+    /// What an undo of the last edit says, or of this one. Without its first line and the ids.
+    #[track_caller]
+    fn undoes(&mut self, change: Option<u64>) -> String {
+        let fields = change.map_or(json!({}), |number| json!({"change": number}));
+        let reply = self.call("Juniper", undo, fields);
+        let reply = no_ids(&reply.unwrap_or_else(|no| panic!("{no}")));
+        // Words for what's between nodes, which nobody has seen as places.
+        for place in ["Mute", "In", "Sound"] {
+            let is_one = |line: &str| {
+                let words = line.trim_start().split([' ', ',', ':', '.']);
+                line.contains(&format!(" {place} to ")) || words.last() == Some(place)
+            };
+            assert!(!reply.lines().any(is_one), "{reply}");
+        }
+        reply.split_once('\n').map_or("", |(_, rest)| rest).into()
+    }
+
+    fn newest(&self) -> u64 {
+        let song = self.song.stage().song();
+        song.since(0).next_back().unwrap().number
     }
 
     #[track_caller]
@@ -1018,4 +1040,82 @@ fn find_lists_what_edit_can_add() {
     listed.sort();
     can.sort();
     assert_eq!(listed, can);
+}
+
+/// An undo that changed where sound goes shows it as an edit does, and says nothing of each cable.
+#[test]
+fn an_undo_shows_where_everything_goes_now() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    desk.does(json!([{"add": "node", "is": "compressor", "to": "bass"}]));
+    let added = desk.newest();
+    let says = desk.undoes(None);
+    assert!(says.starts_with(&format!("undid #{added}: ")), "{says}");
+    assert!(
+        says.contains("\nBass now:\n  Sound: Voice → level\n"),
+        "{says}"
+    );
+    assert!(!says.contains("onnected"), "{says}");
+    // The same when it's brought back.
+    let says = desk.undoes(Some(desk.newest()));
+    assert!(
+        says.starts_with(&format!("brought back #{added}: ")),
+        "{says}"
+    );
+    assert!(
+        says.contains("\nBass now:\n  Sound: Voice → Compressor → level\n"),
+        "{says}"
+    );
+}
+
+/// It did nothing but that, so there's nothing between its title and the track.
+#[test]
+fn an_undone_send_and_an_undone_connection_of_a_macro_are_gone_from_what_is_shown() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    desk.does(json!([
+        {"add": "track", "name": "Echo"},
+        {"add": "node", "is": "filter", "to": "echo"},
+        {"connect": "bass", "to": "echo", "by": "-12 dB"}
+    ]));
+    desk.does(json!([{"connect": "bass", "to": "echo", "by": "-6 dB", "tap": "before"}]));
+    desk.does(json!([{"disconnect": "bass", "from": "echo"}]));
+    let says = desk.undoes(None);
+    let mut lines = says.lines().skip(1);
+    assert_eq!(lines.next(), Some("Bass now:"), "{says}");
+    assert!(lines.any(|line| line.contains("Echo")), "{says}");
+    let says = desk.undoes(Some(desk.newest()));
+    let mut lines = says.lines().skip(1);
+    assert_eq!(lines.next(), Some("Bass now:"), "{says}");
+    assert!(!lines.any(|line| line.contains("Echo")), "{says}");
+
+    desk.does(json!([{"add": "macro", "name": "Energy"}]));
+    desk.does(json!([{"connect": "energy", "to": "bass/filter.cutoff", "by": "+24 st"}]));
+    let says = desk.undoes(None);
+    assert!(says.contains("\nBass now:\n"), "{says}");
+    assert!(
+        says.contains("\nMacros: Energy 0 %, moves nothing"),
+        "{says}"
+    );
+    assert!(!says.contains("+24 st"), "{says}");
+}
+
+/// What nobody would see from the tracks is said too, and an undo of values or notes ends where it did.
+#[test]
+fn an_undo_says_whats_worth_knowing_only_if_it_changed_what_goes_where() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    desk.does(kick());
+    // Its trigger is taken away, and what's undone is that it came back.
+    desk.does(json!([{"disconnect": "drums/kick", "from": "bass/compressor.trigger"}]));
+    desk.does(json!([{"connect": "drums/kick", "to": "bass/compressor.trigger"}]));
+    desk.does(json!([{"set": {"bass/filter.cutoff": "500 Hz"}}]));
+    let says = desk.undoes(None);
+    assert!(
+        says.ends_with("500 Hz → 300 Hz") && !says.contains("now:"),
+        "{says}"
+    );
+    let says = desk.undoes(None);
+    let line = "Bass/Compressor has no trigger now, so it follows its own sound";
+    assert!(says.lines().any(|one| one == line), "{says}");
 }

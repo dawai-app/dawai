@@ -278,6 +278,7 @@ The first version has `change` and `when`.
 
 - **With none of them it takes back the agent's last edit that isn't undone.** So doing it again goes back one more.
 - **To bring something back, undo the undo,** by its number.
+- **If it changed nodes or cables, the reply ends as one to `edit` does:** where everything goes now on each track it touched, and what's worth knowing about that.
 - **A change that's in a group takes the whole group with it,** and the reply says so. Anything in it that's already undone is skipped.
 - **To take back only what's still waiting, use `cancel` in `cue`.** It takes that one change and leaves the rest of its group.
 - Undoing a group ends it. The next edit with that name starts a new group, and `group` means the newest with that name.

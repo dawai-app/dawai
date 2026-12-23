@@ -17,7 +17,7 @@ use crate::names::Known;
 use crate::{Call, Refusal, heard};
 use act::Act;
 use serde_json::Value as Json;
-use song::{Id, Kind, Outcome, Records, Song, SongDraft, Step};
+use song::{Fact, Id, Kind, Outcome, Records, Song, SongDraft, Step};
 use stage::Refused;
 use std::collections::HashSet;
 
@@ -169,6 +169,11 @@ fn put_together(song: &mut Song, steps: &[Json]) -> Result<Whole, Refusal> {
         of,
         outcome,
     })
+}
+
+/// How a reply to an undo goes on, if it changed any nodes or cables: as one to an edit would.
+pub(crate) fn after_undoing(call: &Call, facts: &[Fact]) -> Option<Vec<String>> {
+    with_reading(call, |reading| now::after_undoing(reading, facts))
 }
 
 /// Work on the song itself, for as long as it leaves it as it was.
@@ -326,7 +331,7 @@ fn from_song(no: &song::Refusal) -> Refusal {
 }
 
 /// As many lines as fit.
-fn short(mut text: String, lines: &[String]) -> String {
+pub(crate) fn short(mut text: String, lines: &[String]) -> String {
     let mut length = text.chars().count();
     for (n, line) in lines.iter().enumerate() {
         length += line.chars().count() + 1;

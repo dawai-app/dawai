@@ -40,6 +40,7 @@ pub use look::look;
 pub use random::random;
 pub use refusal::Refusal;
 pub use seen::{Seen, Shown};
+pub use undo::undo;
 
 use serde_json::{Map, Value};
 use song::{Song, Step, Who};

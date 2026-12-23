@@ -7,7 +7,7 @@ use crate::about::{entries, info, inside, track_of};
 use crate::look::outline::{connections, knob, unused};
 use crate::look::values::Reading;
 use crate::places::plain;
-use song::{Hold, Id, Kind, NodeInfo, Outcome, Step, Value};
+use song::{Fact, Hold, Id, Kind, NodeInfo, Outcome, Step, Value};
 use std::collections::{BTreeSet, HashSet};
 
 /// The most tracks a reply shows.
@@ -140,6 +140,39 @@ pub fn lines(reading: &Reading, before: &Before, steps: &[Step], outcome: &Outco
         lines.push(format!("{} moves nothing now", reading.names.name(*id)));
     }
     lines
+}
+
+/// The same for an undo, from what it did. Nothing if it only changed values, notes or clips.
+pub fn after_undoing(reading: &Reading, facts: &[Fact]) -> Option<Vec<String>> {
+    let joins = |fact: &Fact| match fact.id().kind() {
+        Kind::Cable => true,
+        Kind::Node => !matches!(fact, Fact::Set { .. }),
+        _ => false,
+    };
+    if !facts.iter().any(joins) {
+        return None;
+    }
+    let mut old = reading.song.clone();
+    let back = facts.iter().rev().cloned().map(Fact::reversed);
+    old.apply(back.collect()).ok()?;
+    let steps = facts.iter().map(|fact| match fact.clone() {
+        Fact::Made(id, record) => {
+            let fields = record.fields();
+            Step::make(
+                id,
+                fields.map(|(field, value)| (field.to_string(), value.clone())),
+            )
+        }
+        Fact::Gone(id, _) => Step::Remove(id),
+        Fact::Set { id, field, now, .. } => match now {
+            Some(now) => Step::set(id, field.to_string(), now),
+            None => Step::clear(id, field.to_string()),
+        },
+    });
+    let steps: Vec<Step> = steps.collect();
+    let before = Before::new(&Reading::of(&old), &steps);
+    let outcome = Outcome::of(&old, reading.song, facts);
+    Some(lines(reading, &before, &steps, &outcome))
 }
 
 fn worth_knowing(

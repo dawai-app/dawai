@@ -47,6 +47,17 @@ pub(crate) fn what_an_undo_changed(records: &Records, facts: &[Fact]) -> Vec<Str
     Items::new(records, facts, true).lines(facts)
 }
 
+/// The same without what it did to cables, for whoever is shown where everything goes now. That can be nothing at all.
+pub fn what_an_undo_changed_but_cables(records: &Records, facts: &[Fact]) -> Vec<String> {
+    let mut items = Items::new(records, facts, true);
+    items.all.retain(|item| !item.is_a_cable());
+    match items.all.is_empty() {
+        true => vec![],
+        // Which tracks go nowhere now is shown there as well.
+        false => items.lines(&[]),
+    }
+}
+
 /// What a person calls something that's behind a refusal: `Bass Cutoff`, or `"Answer" on Bass`. If it's
 /// gone, these are the facts that removed it. Nothing for a point or a line of a list, or if it isn't in
 /// either.

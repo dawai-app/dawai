@@ -124,6 +124,14 @@ fn is_unheard(records: &Records, id: Id) -> bool {
 }
 
 impl Outcome {
+    /// The same for a change that's made already, such as an undo: from the song before it, the song after it, and its facts.
+    pub fn of(before: &Records, after: &Records, facts: &[Fact]) -> Outcome {
+        let touched = Touched::by(facts, after);
+        let mut outcome = Outcome::after(after, facts, &touched, vec![]);
+        outcome.lost(&Has::new(before, &touched), &Has::new(after, &touched));
+        outcome
+    }
+
     /// All but what was lost, which [`Outcome::lost`] adds. `records` is the song after these facts.
     pub(super) fn after(
         records: &Records,
