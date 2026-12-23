@@ -75,7 +75,7 @@ This is beside the song, never saved in it, undone or exported:
 - While dragging, values are heard at once and the edit is made on release. If the window dies, the last value becomes the edit.
 - Recording writes only while a knob is held: into the curve moving that setting; if there's none, the launched clip's, for a setting on its track; otherwise the arrangement's. One pass, from record on to off, is one group.
 
-**Stop agents** ends everything agents have waiting or running, including what their players started, and leaves a person's things alone. It cancels the newest first, so none is refused for a later one.
+**Stop agents** ends everything agents have waiting or running, including what their players started, and leaves a person's things alone. It cancels the newest first, so none is refused for a later one of the agents' own. One that a person's edit needs stays, and the message says so.
 
 **Exporting plays the song,** without launched clips or players, until they're kept.
 
