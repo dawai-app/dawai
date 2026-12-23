@@ -3,10 +3,14 @@
 //! - [`KINDS`] is the one table of what a song can hold. A new kind or field is one entry there.
 //! - [`Records`] is what's in a song, and always valid. The sounding copy is one of these too.
 //! - [`Song`] is that and its history: [`Song::edit`], [`Song::undo`], and who changed what.
+//! - [`saving`] keeps a song in a folder, with its history, and opens it again.
+//! - [`folders`] says which folders dawai may use at all, for songs and for its own files.
 //! - [`random`] makes edits from the table alone, for tests here and in the crates above.
 //!
 //! It never names a node. It's told which exist, in [`Nodes`].
 
+mod aside;
+pub mod folders;
 mod history;
 mod id;
 mod kinds;
@@ -18,6 +22,7 @@ pub mod random;
 mod records;
 mod refusal;
 mod rules;
+pub mod saving;
 mod sentence;
 mod slices;
 mod song;
