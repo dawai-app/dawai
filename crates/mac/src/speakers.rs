@@ -1,6 +1,7 @@
 //! Keeps the Mac's sound device open from a thread of its own, and plays what it's handed.
 use crate::callback::Out;
 use crate::counts::{Counts, Numbers};
+use crate::keep::Kept;
 use crate::keeper::{Devices, Keeper, State};
 use crate::voice::{Hands, Heard};
 use engine::Player;
@@ -100,6 +101,13 @@ impl Speakers {
     /// The song stands still. See [`Hands::rest`].
     pub fn rest(&self) {
         self.hands.rest();
+    }
+
+    /// See [`Hands::keep`]. It's at the rate of the device there is now.
+    pub fn keep(&mut self, seconds: u32) -> Result<Kept, String> {
+        let device = self.state().and_then(|state| state.device());
+        let device = device.ok_or("there's no sound device")?;
+        self.hands.keep(seconds, device.rate)
     }
 
     /// Frees the players that are done with. Call it now and then.
