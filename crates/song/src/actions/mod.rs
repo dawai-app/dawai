@@ -81,6 +81,11 @@ impl SongDraft<'_> {
         self.song.records()
     }
 
+    /// The steps so far, with those that actions made.
+    pub fn steps(&self) -> &[Step] {
+        &self.steps
+    }
+
     pub fn new_id(&mut self, kind: Kind) -> Id {
         self.song.new_id(kind)
     }
@@ -112,8 +117,9 @@ impl SongDraft<'_> {
 
     /// The steps for [`Song::edit`], and what they do to the song, all together.
     pub fn done(mut self) -> (Vec<Step>, Outcome) {
-        let after = outcome::See::new(self.records());
         let facts = std::mem::take(&mut self.facts);
+        let facts = self.song.records_mut().end_draft(facts);
+        let after = outcome::See::new(self.records());
         self.song.records_mut().put_back(facts.clone());
         let before = outcome::See::new(self.records());
         let outcome = Outcome::between(&before, &after, &facts, std::mem::take(&mut self.boxes));
