@@ -4,7 +4,10 @@ use kit::describe::{Def, Gives, Input, Moves, Runs, Unit, nodes};
 use kit::*;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 
+mod clicks;
 mod rates;
+
+pub use clicks::turning_makes_no_click_in_full;
 
 pub type Rule = fn(&Def);
 
@@ -45,6 +48,7 @@ pub const RULES: &[(&str, Rule)] = &[
         "it_sounds_the_same_at_another_rate",
         rates::it_sounds_the_same_at_another_rate,
     ),
+    ("turning_makes_no_click", clicks::turning_makes_no_click),
 ];
 
 /// What a rule says about one node, if it's broken. The engine does the Notes box's work, so here only its description

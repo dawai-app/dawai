@@ -6,7 +6,7 @@
 mod rules;
 use kit::CountMemory;
 use kit::describe::{find, nodes};
-use rules::{RULES, broken};
+use rules::{RULES, Rule, broken, turning_makes_no_click_in_full};
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
@@ -17,6 +17,10 @@ fn hold_every_node_to(name: &str) {
         .iter()
         .find(|rule| rule.0 == name)
         .expect("there's no such rule");
+    hold_every_node_to_this(*rule);
+}
+
+fn hold_every_node_to_this(rule: Rule) {
     let uses = CountMemory::uses();
     drop(std::hint::black_box(Box::new([0u8; 64])));
     assert!(
@@ -39,7 +43,7 @@ fn hold_every_node_to(name: &str) {
         {
             scope.spawn(|| {
                 while let Some(def) = defs.get(next.fetch_add(1, Ordering::Relaxed)) {
-                    if let Some(what) = broken(*rule, def) {
+                    if let Some(what) = broken(rule, def) {
                         let file = def
                             .module
                             .trim_start_matches("nodes::")
@@ -84,4 +88,12 @@ rules! {
     one_voice_sounds_like_one_of_eight
     a_control_that_moves_by_itself_has_a_depth
     it_sounds_the_same_at_another_rate
+    turning_makes_no_click
+}
+
+/// Both ways, further, and with a tempo that glides.
+#[test]
+#[ignore = "checks/full/tests-in-full runs it"]
+fn turning_makes_no_click_in_full_for_every_node() {
+    hold_every_node_to_this(turning_makes_no_click_in_full);
 }

@@ -153,6 +153,89 @@ faulty! {
     a_control_that_moves_by_itself_has_a_depth: "restless" says "needs a `depth`";
     every_entry_in_its_list_matters: "first_only" says "with three entries in parts, the second does nothing";
     it_sounds_the_same_at_another_rate: "filters_at_48k" says "it sounds different at another sample rate";
+    turning_makes_no_click: "echo_by_the_moment" says "it clicks when the tempo steps from 120 to 90";
+}
+
+#[test]
+fn a_node_that_jumps_to_a_new_setting_is_noticed() {
+    let rule = RULES.iter().find(|rule| rule.0 == "turning_makes_no_click");
+    let said = broken(rule.unwrap().1, find("jumper").unwrap()).unwrap_or_default();
+    assert!(
+        said.contains("it clicks when far goes from 25 % to 75 %"),
+        "{said}"
+    );
+}
+
+/// The way an echo should do it: every turn of the tempo is left alone.
+#[test]
+fn an_echo_that_counts_the_beats_does_not_click() {
+    let echo = find("echo_by_the_beat").unwrap();
+    assert_eq!(broken(rules::turning_makes_no_click_in_full, echo), None);
+    let tone = |t: f64| (t * 110.0 * std::f64::consts::TAU).sin() as f32;
+    let heard = kit::Try::node("echo_by_the_beat").wave(tone).play(2.0);
+    assert!(heard.loud(1.0, 2.0) > 0.5, "it's silent");
+}
+
+// A quarter of a beat ago, worked out from how fast the song goes now.
+test_node!(echo_by_the_moment: {
+    id: "echo_by_the_moment", name: "Echo", about: "Plays what was heard a while ago.", takes: [sound], gives: Sound, settings: {}
+} |me, set, io| {
+    let long = me.room.len();
+    let ago = (0.25 / io.song.each) as usize;
+    for x in &mut io.sound {
+        me.room[me.at] = *x;
+        *x = me.room[(me.at + long - ago.min(long - 1)) % long];
+        me.at = (me.at + 1) % long;
+    }
+});
+
+// It looks at its setting only now and then.
+test_node!(jumper: {
+    id: "jumper", name: "Jumper", about: "Turns the sound down.", takes: [sound], gives: Sound,
+    settings: { far: Percent(0.0..100.0) = 50.0, "How loud it is."; }
+} |me, set, io| {
+    for x in &mut io.sound {
+        if me.at == 0 {
+            me.kept = set.far.end() / 100.0;
+        }
+        me.at = (me.at + 1) % 1_000;
+        *x = *x * me.kept;
+    }
+});
+
+mod echo_by_the_beat {
+    use kit::*;
+    node! {
+        id: "echo_by_the_beat", name: "Echo", about: "Plays what was heard a quarter of a beat ago.",
+        takes: [sound], gives: Sound, settings: {}
+    }
+
+    pub struct State<const V: usize> {
+        passed: Passed<V>,
+        line: Line<V>,
+    }
+
+    impl<const V: usize> Node<V> for State<V> {
+        type Settings<'a> = Settings<'a, V>;
+
+        fn new(rate: SampleRate) -> Self {
+            let passed = Passed::new(rate, 0.25);
+            let line = Line::new(passed.longest());
+            State { passed, line }
+        }
+
+        fn run(&mut self, _: &Settings<V>, io: &mut Io<V>) {
+            self.passed.next(io);
+            for i in 0..BLOCK {
+                self.line.push(io.sound[i]);
+                io.sound[i] = self.line.back(&self.passed.ago(Wide::all(0.25), i));
+            }
+        }
+
+        fn clear(&mut self, which: Which<V>) {
+            self.line.clear(which);
+        }
+    }
 }
 
 kit::choices!(Kind: One, Two);
