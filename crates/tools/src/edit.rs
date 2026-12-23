@@ -22,6 +22,12 @@ mod values;
 
 /// More than this and a reply can't have a line for each.
 const MOST_STEPS: usize = 50;
+/// The most lines of notes in one edit, and the most values. Everybody's changes wait while one is worked out.
+const MOST_NOTES: usize = 5_000;
+const MOST_VALUES: usize = 500;
+/// The most characters of what was wrong in a step, and of what to do about it. Both can quote what was sent.
+const LONGEST_WRONG: usize = 500;
+const LONGEST_FIX: usize = 3_000;
 /// The most characters for the lines of a reply.
 const LONGEST: usize = 7_800;
 
@@ -44,12 +50,16 @@ fn work(call: &mut Call) -> Result<String, Refusal> {
         return Err(Refusal::new(wrong, format!("Send {MOST_STEPS} at most")));
     }
     let ask = heard::ask(call, call.fields.get("say").and_then(Json::as_str))?;
-    let in_step = |n: usize, no: Refusal| match steps.len() {
-        1 => no,
-        _ => Refusal {
-            wrong: format!("Step {}: {}", n + 1, no.wrong),
-            ..no
-        },
+    not_too_much(&steps)?;
+    let in_step = |n: usize, no: Refusal| {
+        let no = in_short(no);
+        match steps.len() {
+            1 => no,
+            _ => Refusal {
+                wrong: format!("Step {}: {}", n + 1, no.wrong),
+                ..no
+            },
+        }
     };
 
     // The song as the steps so far leave it, once there are any.
@@ -66,7 +76,9 @@ fn work(call: &mut Call) -> Result<String, Refusal> {
             let before = draft.take();
             let before = before.unwrap_or_else(|| call.dawai.stage().song().records().clone());
             let after = before.with(made.clone());
-            draft = Some(after.map_err(|no| in_step(n, from_song(&no)))?);
+            let after = after.map_err(|no| in_step(n, from_song(&no)))?;
+            can_be_counted(&after).map_err(|no| in_step(n, no))?;
+            draft = Some(after);
         }
         all.extend(made);
         acts.push(act);
@@ -79,7 +91,7 @@ fn work(call: &mut Call) -> Result<String, Refusal> {
             let said = with_reading(call, draft.as_ref(), |reading| act::why(reading, &no));
             match n {
                 Some((_, n)) => in_step(*n, said),
-                None => said,
+                None => in_short(said),
             }
         }
         Refused::Stage { wrong, fix } => Refusal { wrong, fix },
@@ -93,6 +105,57 @@ fn work(call: &mut Call) -> Result<String, Refusal> {
         lines.collect::<Vec<String>>()
     });
     Ok(plain_spaces(&short(first, &lines)))
+}
+
+/// Counted before anything is read, so that even a very large edit is refused at once.
+fn not_too_much(steps: &[Json]) -> Result<(), Refusal> {
+    let fields = || steps.iter().filter_map(Json::as_object).flatten();
+    let texts =
+        fields().filter(|(name, _)| ["notes", "are", "also", "without"].contains(&name.as_str()));
+    let texts = texts.filter_map(|(_, text)| text.as_str());
+    let notes: usize = texts.map(|text| text.lines().count()).sum();
+    if notes > MOST_NOTES {
+        let wrong = format!("That's {notes} lines of notes in one edit");
+        let fix = format!("Send {MOST_NOTES} at most, and the rest in another edit");
+        return Err(Refusal::new(wrong, fix));
+    }
+    let values: usize = fields()
+        .filter_map(|(_, value)| Some(value.as_object()?.len()))
+        .sum();
+    if values > MOST_VALUES {
+        let wrong = format!("That's {values} values in one edit");
+        let fix = format!("Send {MOST_VALUES} at most, and the rest in another edit");
+        return Err(Refusal::new(wrong, fix));
+    }
+    Ok(())
+}
+
+/// The next step counts bars in the song as this one leaves it. The song's own rules only look once all steps are done.
+fn can_be_counted(draft: &Records) -> Result<(), Refusal> {
+    stage::try_time_map(draft).map(|_| ()).map_err(|_| {
+        let wrong = "After this the song can't be counted in bars";
+        let fix = "Keep a tempo and a signature at 1|1, and never two of either in one place";
+        Refusal::new(wrong, fix)
+    })
+}
+
+fn in_short(no: Refusal) -> Refusal {
+    Refusal {
+        wrong: without_middle(&no.wrong, LONGEST_WRONG),
+        fix: without_middle(&no.fix, LONGEST_FIX),
+    }
+}
+
+/// The start of a text and its end, because what's wrong can come after a long quote.
+fn without_middle(text: &str, most: usize) -> String {
+    let length = text.chars().count();
+    if length <= most {
+        return text.into();
+    }
+    let half = most / 2;
+    let start = text.chars().take(half);
+    let end = text.chars().skip(length - half);
+    start.chain(['…']).chain(end).collect()
 }
 
 /// Everything about the song that a step can ask, for a moment: ids can only be given out in between.

@@ -20,7 +20,7 @@ mod settle;
 mod stage;
 mod when;
 
-pub use clock::{Place, time_map};
+pub use clock::{Place, time_map, try_time_map};
 pub use said::{Ask, Asked, Cancelled, Landed, News, Told, Waiting};
 pub use stage::Stage;
 pub use when::{Refused, When};

@@ -478,3 +478,125 @@ fn what_look_shows_reads_back_as_the_same() {
     let says = desk.does(json!([{"set": {"bass.level": "-7.25 dB"}}]));
     assert_eq!(says, "Bass.level was -7.25 dB already");
 }
+
+/// The next step is read in the song as this one leaves it, and no rule has looked at that yet.
+#[test]
+fn a_step_that_would_break_the_bars_is_refused_before_the_next() {
+    let mut desk = desk();
+    let made = &mut desk.song.made;
+    let later = [
+        ("at", quarters(32.0)),
+        ("bpm", 140.0.into()),
+        ("then", "hold".into()),
+    ];
+    made.make(Kind::Tempo, later);
+    let later = [
+        ("at", quarters(32.0)),
+        ("top", 3i64.into()),
+        ("bottom", 4i64.into()),
+    ];
+    made.make(Kind::Signature, later);
+    desk.seen = Some(Seen::from_now(desk.song.made.song()));
+    for (first, says) in [
+        (
+            json!({"song.signature": "4/3"}),
+            "Step 1: \"4/3\" isn't a signature. ",
+        ),
+        (
+            json!({"song.signature": "0/4"}),
+            "Step 1: \"0/4\" isn't a signature. ",
+        ),
+        (
+            json!({"bass/answer.signature": "4/3"}),
+            "Step 1: \"4/3\" isn't a signature. ",
+        ),
+        (
+            json!({"tempo@1.at": "5|1"}),
+            "Step 1: After this the song can't be counted in bars. ",
+        ),
+        (
+            json!({"signature@1.at": "5|1"}),
+            "Step 1: After this the song can't be counted in bars. ",
+        ),
+        (
+            json!({"tempo@9.at": "1|1"}),
+            "Step 1: After this the song can't be counted in bars. ",
+        ),
+        (
+            json!({"bass/answer.for": "9000000000000 bars"}),
+            "Step 1: \"9000000000000 bars\" ",
+        ),
+        (
+            json!({"bass/answer.at": "9000000000|1"}),
+            "Step 1: \"9000000000|1\" ",
+        ),
+    ] {
+        for next in [
+            json!({"set": {"bass.level": -3}}),
+            json!({"notes": "bass/answer", "also": "2|1 C4 1"}),
+        ] {
+            let no = desk.refuses(json!([{"set": first}, next]));
+            assert!(no.starts_with(says), "{no}");
+        }
+        let alone = desk.refuses(json!([{"set": first}]));
+        assert!(!alone.is_empty());
+    }
+    desk.does(json!([{"set": {"song.signature": "7/8"}}, {"set": {"bass.level": -3}}]));
+}
+
+#[test]
+fn a_very_large_edit_is_refused_and_a_large_one_is_quick() {
+    let mut desk = desk();
+    let lines = |n: usize| {
+        let line = |n: usize| {
+            format!(
+                "{}|{} C{} .25 v96\n",
+                n / 16 + 1,
+                1.0 + (n % 16) as f64 / 4.0,
+                n % 5
+            )
+        };
+        (0..n).map(line).collect::<String>()
+    };
+    let step = |n| json!({"notes": "bass/answer", "are": lines(n)});
+    let no = desk.refuses(json!([step(4_000), step(1_001)]));
+    assert!(
+        no.starts_with("That's 5001 lines of notes in one edit. Send 5000 at most"),
+        "{no}"
+    );
+    let values: Map<String, Json> = (0..501).map(|n| (format!("bass.{n}"), 1.into())).collect();
+    let no = desk.refuses(json!([{"set": values}]));
+    assert!(
+        no.starts_with("That's 501 values in one edit. Send 500 at most"),
+        "{no}"
+    );
+    assert!(desk.does(json!([step(5_000)])).contains("→ 5000"));
+}
+
+#[test]
+fn a_refusal_quotes_only_some_of_something_long() {
+    let mut desk = desk();
+    let long = "x".repeat(10_000);
+    let two = format!("1|1 C2 1 {long}\n2|1 C2 1");
+    for (step, end) in [
+        (json!({"notes": "bass/answer", "are": two}), None),
+        (
+            json!({"notes": "bass/answer", "are": long}),
+            Some("this isn't a whole note"),
+        ),
+        (
+            json!({"set": {"bass.level": long}}),
+            Some("can't be Bass.level"),
+        ),
+        (json!({"set": {long.as_str(): 1}}), None),
+        (json!({"remove": format!("bass/{long}")}), None),
+        (
+            json!({"add": "clip", "to": "bass", "at": long, "for": "1 bar"}),
+            Some("isn't a place"),
+        ),
+    ] {
+        let no = desk.refuses(json!([step]));
+        assert!(no.chars().count() < 1_500, "{no}");
+        assert!(end.is_none_or(|end| no.contains(end)), "{no}");
+    }
+}

@@ -4,7 +4,7 @@ use crate::Refusal;
 use crate::about::counted;
 use crate::places::{Bars, Note, Rows};
 use song::{Id, Kind, Records};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 use time::Ticks;
 
 /// How notes are written, for a refusal.
@@ -43,6 +43,7 @@ struct Written {
 /// One note on each line, none of them twice.
 fn read(text: &str, how: How, bars: &Bars, rows: &Rows) -> Result<Vec<Written>, Refusal> {
     let mut all: Vec<Written> = vec![];
+    let mut places = HashSet::new();
     let lines = text.lines().map(str::trim).filter(|line| !line.is_empty());
     for line in lines {
         if line.matches('|').count() > 1 {
@@ -59,7 +60,7 @@ fn read(text: &str, how: How, bars: &Bars, rows: &Rows) -> Result<Vec<Written>, 
             (Err(no), _) => return Err(no),
         };
         let (Note { at, pitch, .. }, note) = note;
-        if all.iter().any(|one| (one.at, one.pitch) == (at, pitch)) {
+        if !places.insert((at, pitch)) {
             let wrong = format!("\"{line}\": there's already a note with that start and pitch");
             return Err(Refusal::new(wrong, "Write each note once"));
         }
@@ -127,10 +128,9 @@ pub fn compare(
         }
     }
     if how == How::Are {
-        let is_written =
-            |place: &(Ticks, i64)| written.iter().any(|one| (one.at, one.pitch) == *place);
+        let places: HashSet<(Ticks, i64)> = written.iter().map(|one| (one.at, one.pitch)).collect();
         let gone = is.iter().filter(|((at, _), _)| is_in(*at));
-        let gone = gone.filter(|(place, _)| !is_written(place));
+        let gone = gone.filter(|(place, _)| !places.contains(place));
         diff.gone.extend(gone.map(|(_, (id, _))| *id));
     }
     Ok(diff)
