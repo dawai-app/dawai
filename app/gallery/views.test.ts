@@ -184,6 +184,14 @@ test("an open name panel stays open and in sight while people come, go and start
   assert.deepEqual(await problems(page), []);
 });
 
+test("when the person whose name panel is open leaves, the names are in order again", async () => {
+  const { page } = await open("view=Clips&state=full"), names = page.getByRole("group", { name: "Who’s here" });
+  await names.getByRole("button", { name: "Pico" }).click();
+  await page.getByRole("dialog", { name: "Pico" }).waitFor();
+  await page.evaluate(() => (window as unknown as { agent: (f: (s: Song) => Partial<Song>) => void }).agent((s) => ({ people: s.people.filter((p) => p.name !== "Pico").map((p) => ({ ...p, is: p.shape === 0 || p.name === "Juniper" ? "working" as const : "here" as const })) })));
+  await names.getByRole("button", { name: "Juniper" }).waitFor();
+});
+
 test("Cmd . stops the agents, also while typing", async () => {
   const { page } = await open("view=Song");
   await page.getByRole("textbox", { name: /over/ }).focus();
