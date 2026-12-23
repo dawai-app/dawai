@@ -302,7 +302,19 @@ impl OpenSong {
     /// [`work_on_the_list`](Self::work_on_the_list) says there's no more. But it doesn't wait for ever: after twice as many
     /// pieces as there are held edits, it asks anyway.
     pub fn loaded<S: Into<Arc<[[f32; 2]]>>>(&mut self, new: Vec<(&str, u32, S)>) -> Option<Landed> {
-        let files: Vec<&str> = new.iter().map(|(file, ..)| *file).collect();
+        self.arrive(new, &[])
+    }
+
+    /// These are loaded, and those can't come. The stage is told of both at once: after something has landed, telling it
+    /// again can take some hundred milliseconds.
+    fn arrive<S: Into<Arc<[[f32; 2]]>>>(
+        &mut self,
+        new: Vec<(&str, u32, S)>,
+        cant: &[&str],
+    ) -> Option<Landed> {
+        let is_new = !new.is_empty();
+        let mut files: Vec<&str> = new.iter().map(|(file, ..)| *file).collect();
+        files.extend(cant);
         for (file, rate, sound) in new {
             // It may have come from elsewhere, and then it needn't be read.
             if let Some(reader) = &mut self.reader {
@@ -313,7 +325,7 @@ impl OpenSong {
         let landed = self.stage.loaded(&files);
         self.has_landed(landed.as_ref());
         // Nothing lands if no edit waited for them, such as those that were in the song from the start. But now they sound.
-        if !files.is_empty() {
+        if is_new {
             self.sounds_different(self.stage.now().sample);
         }
         self.hand_over_what_landed();
@@ -324,10 +336,7 @@ impl OpenSong {
     /// by the same rules as for one that's loaded, and it's silent. If one turns up later, [`loaded`](Self::loaded) makes it
     /// heard. Call it only once that's certain.
     pub fn cant_come(&mut self, files: &[&str]) -> Option<Landed> {
-        let landed = self.stage.loaded(files);
-        self.has_landed(landed.as_ref());
-        self.hand_over_what_landed();
-        landed
+        self.arrive(Vec::<(&str, u32, Vec<[f32; 2]>)>::new(), files)
     }
 
     /// Has the recordings read that the song needs and that nobody has asked for yet. It doesn't wait, and only looks if the
@@ -373,15 +382,10 @@ impl OpenSong {
                 Err(file) => cant.push(file),
             }
         }
-        if !new.is_empty() {
-            let new = new
-                .iter()
-                .map(|one| (&*one.file, one.rate, one.sound.clone()));
-            self.loaded(new.collect());
-        }
-        if !cant.is_empty() {
-            self.cant_come(&cant.iter().map(String::as_str).collect::<Vec<_>>());
-        }
+        let new = new.iter();
+        let new = new.map(|one| (&*one.file, one.rate, one.sound.clone()));
+        let cant: Vec<&str> = cant.iter().map(String::as_str).collect();
+        self.arrive(new.collect(), &cant);
         true
     }
 
@@ -491,7 +495,7 @@ impl OpenSong {
     /// [`saving`](Self::saving) goes on saying how this went.
     pub fn close(&mut self) -> Result<(), String> {
         // It stops in the middle of a file.
-        self.reader = None;
+        (self.reader, self.arrived) = (None, vec![]);
         let Some(saver) = self.saver.take() else {
             return Ok(());
         };
