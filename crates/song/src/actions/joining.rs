@@ -144,6 +144,15 @@ impl<'a> Flow<'a> {
         })
     }
 
+    /// Whether any sound gets here. A box makes none by itself: something in it has to.
+    pub fn sounds(&self, to: Id) -> bool {
+        self.sources().any(|id| {
+            let is_box = self.info(id).is_some_and(|info| info.holds_nodes);
+            let inside = Flow::new(self.records, id);
+            self.reaches(id, to, None) && (!is_box || inside.sounds(id))
+        })
+    }
+
     /// Where a new source goes: into the first node that everything here goes through already.
     fn for_a_source(&self) -> Id {
         let end = self.end(Part::Mute);

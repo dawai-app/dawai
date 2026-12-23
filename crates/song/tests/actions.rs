@@ -432,6 +432,14 @@ fn a_track_goes_to_another_once() {
         desk.does(|draft| draft.send(send(keys, Id::MAIN, None))).0,
         None
     );
+    // A send goes with the track it goes to, and the outcome says so, though nobody asked for that.
+    let mut draft = desk.song.draft();
+    draft.step(Step::Remove(hall)).unwrap();
+    let outcome = draft.done().1;
+    assert!(
+        outcome.gone.contains(&hall) && outcome.gone.contains(&feed),
+        "{outcome:?}"
+    );
     // And with both gone it goes nowhere.
     let (_, outcome) = desk.does(|draft| {
         draft.step(Step::Remove(feed))?;

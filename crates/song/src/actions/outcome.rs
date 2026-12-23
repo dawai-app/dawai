@@ -48,7 +48,7 @@ impl See {
         let is_silent = |track: &Id| {
             let flow = Flow::new(records, *track);
             let out = flow.end(Part::Out);
-            !flow.comes_in() && !flow.sources().any(|id| flow.reaches(id, out, None))
+            !flow.comes_in() && !flow.sounds(out)
         };
         let is_unheard = |id: &Id| {
             let Some(record) = records.get(*id) else {
