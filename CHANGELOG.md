@@ -4,6 +4,8 @@ What's new in dawai, newest first.
 
 ## 2026-12-22
 
+- For building dawai: musical time is worked out for any time signature and tempo changes, with tests against counting it out by hand. ([#72](https://github.com/dawai-app/dawai/pull/72))
+- For building dawai: the app's look and shared controls are in place, with a gallery to see them all. ([#64](https://github.com/dawai-app/dawai/pull/64))
 - The clickable design shows Undo only on edits to the song, not on launches or stops. ([#65](https://github.com/dawai-app/dawai/pull/65))
 - For building dawai: the song format and how changes are saved and played back are settled on paper, with a throwaway test of the core idea. ([#57](https://github.com/dawai-app/dawai/pull/57))
 - For building dawai: the Rust project is set up, with checks that stop one part of dawai from using another part it shouldn't. ([#55](https://github.com/dawai-app/dawai/pull/55))
