@@ -465,7 +465,7 @@ pub fn breaks_at(tick: i64, how: f32) -> Set {
 }
 
 /// A plan being written.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Write {
     tracks: Vec<Track>,
     cables: Vec<Cable>,
@@ -532,6 +532,38 @@ impl Write {
     pub fn hear(self, time: TimeMap, heard: NodeId, start: Start, samples: usize) -> Vec<[f32; 2]> {
         hear(self.plan(time, heard), start, samples)
     }
+}
+
+/// Something that's asked once so many samples have been played.
+pub type Ask<'a> = (usize, Box<dyn Fn(&mut Remote) + 'a>);
+
+/// Another plan, once so many samples have been played.
+pub fn change<'a>(played: usize, plan: Plan, when: When) -> Ask<'a> {
+    let ask = move |remote: &mut Remote| {
+        remote.change(plan.clone(), when, &[]).unwrap();
+    };
+    (played, Box::new(ask))
+}
+
+/// Plays a plan and asks these things on the way, in order. What nodes delay is still in the sound. It fails if the player
+/// reserves or frees anything.
+pub fn play_on(plan: Plan, start: Start, asks: &[Ask], samples: usize) -> Vec<[f32; 2]> {
+    let (mut player, mut remote) = Player::new(Ready::new(plan, RATE).unwrap(), start).unwrap();
+    let mut sound = vec![[0.0; 2]; samples];
+    let mut played = 0;
+    let mut fill = |player: &mut Player, sound: &mut [[f32; 2]]| {
+        let before = kit::CountMemory::uses();
+        player.fill(sound);
+        assert_eq!(before, kit::CountMemory::uses(), "it reserves or frees");
+    };
+    for (at, ask) in asks {
+        fill(&mut player, &mut sound[played..*at]);
+        ask(&mut remote);
+        played = *at;
+    }
+    fill(&mut player, &mut sound[played..]);
+    assert_eq!(remote.failed(), None);
+    sound
 }
 
 /// Renders a plan. It fails if that reserves or frees anything once it's playing.

@@ -4,6 +4,7 @@ use kit::describe::Def;
 use std::sync::Arc;
 use time::{Ticks, TimeMap};
 
+#[derive(Clone)]
 pub struct Plan {
     pub time: TimeMap,
     pub tracks: Vec<Track>,
@@ -15,7 +16,7 @@ pub struct Plan {
 
 /// Nodes that belong together. They run next to each other where the cables allow it. A node that belongs to no track,
 /// such as a macro for the whole song, goes in a track of its own.
-#[derive(Default)]
+#[derive(Clone, Default)]
 pub struct Track {
     pub nodes: Vec<Node>,
     /// The notes of every node here that takes notes, and of every box. In order, and none starts before the last one
