@@ -5,7 +5,7 @@ import { problems } from "../../look/check-screen.ts";
 const to = process.argv[2] ?? "/tmp", browser = await chromium.launch(), page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
 page.on("pageerror", (e) => console.log("ERROR", e.stack?.slice(0, 400)));
 const open = async (ask: string) => { await page.goto(`http://localhost:5313/?still&state=picked&${ask}`); await page.waitForTimeout(500); };
-const lane = page.locator(".lane.edit"), shot = (name: string) => page.screenshot({ path: `${to}/note-${name}.png` });
+const lane = page.locator(".lane.notes.edit"), shot = (name: string) => page.screenshot({ path: `${to}/note-${name}.png` });
 const count = async () => (await lane.getAttribute("aria-label"))!.split(".")[0], says = () => lane.locator(".spoken").textContent();
 const press = async (...keys: string[]) => { for (const k of keys) await page.keyboard.press(k); await page.waitForTimeout(40); };
 

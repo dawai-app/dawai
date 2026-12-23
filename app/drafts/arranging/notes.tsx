@@ -204,7 +204,7 @@ export function NoteEditor({ track, clip, first, bars, range, beat, grid, setGri
   const escape = (e: React.KeyboardEvent) => { if (e.key === "Escape" && before.current) { setNotes(before.current); before.current = undefined; setSwing(0); } };
   const toolbar = <div className="tools" ref={box} onKeyDown={escape}>{tools}{!inSong && <><span className="gap" /><GridMenu grid={grid} set={setGrid} beat={px()} /></>}</div>;
   const note = said && <Notice actions={[{ name: "Close", onPress: () => say(undefined) }]}>{said}</Notice>;
-  if (inSong) return <div className="pair-row note-row"><div><h3>{drums ? "Steps" : "Notes"}</h3><div className="with-tools">{loopField}</div>{toolbar}<div className="with-tools"><Button small>Copy to Clips</Button></div></div><div className="stacked">{strip}{roll}</div>{note}</div>;
+  if (inSong) return <div className="pair-row note-row"><div><h3>{drums ? "Steps" : "Notes"}</h3><div className="with-tools">{loopField}</div>{toolbar}<div className="with-tools apart"><Button small>Copy to Clips</Button></div></div><div className="stacked">{strip}{roll}</div>{note}</div>;
   return (
     <section className="editor mine" aria-label={`${track.name} editor`} style={trackVars(track.colour)}>
       <div className="bar">{extra}<span>{clip.name}</span>{loopField}<span className="gap" /><Button>Put in the song</Button></div>

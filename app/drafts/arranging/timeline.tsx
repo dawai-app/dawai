@@ -5,6 +5,7 @@ import {
 } from "../../look/index.ts";
 import { moss } from "../../gallery/song.ts";
 import { GridMenu, snapTo, stepLong, stepOf, type Grid } from "./grid.tsx";
+import { Automation, Fills } from "./lanes.tsx";
 import { NoteEditor, withIds } from "./notes.tsx";
 import { barAt, barsUntil, clips as usual, endOf, full, put, sections, signatures, split, tempos, tracks as few, trim, type Bar, type Clip, type Track } from "./song.ts";
 
@@ -24,7 +25,10 @@ export function Timeline({ beat, playing, seek, waitingJump, onSeek }: {
   const [grid, setGrid] = useState<Grid>({ by: "auto", triplets: false }), [open, setOpen] = useState<string | undefined>(ask.get("open") ?? undefined), [agent, setAgent] = useState(ask.get("agent"));
   const [said, say] = useState<Said>(), [menu, setMenu] = useState<{ at: { x: number; y: number }; clip?: string; track?: string }>();
   const past = useRef<{ clips: Clip[]; tracks: Track[] }[]>([]);
-  const bars = useMemo(() => { const all = barsUntil(endOf(clips) + 200), last = all.findIndex((b) => b.at >= endOf(clips)); return all.slice(0, last + EMPTY_BARS); }, [clips]);
+  // Playing carries on in silence past the last clip, so there are always empty bars ahead. They come 8 at a time, so the whole song isn't redrawn smaller at every bar.
+  const [extra, setExtra] = useState(0);
+  const [bars, usually] = useMemo(() => { const all = barsUntil(endOf(clips) + 200 + extra * 4), last = all.findIndex((b) => b.at >= endOf(clips)) + EMPTY_BARS; return [all.slice(0, last + extra), all[last - 1]!.at] as const; }, [clips, extra]);
+  useFrame(() => { const b = beat(); if (b >= bars.at(-1)!.at) setExtra(extra + 8); else if (extra && b < usually) setExtra(0); });
   const whole = bars.at(-1)!.at + bars.at(-1)!.long;
 
   // What's in view, in beats. Read while drawing, so scrolling never goes through React.
@@ -36,6 +40,8 @@ export function Timeline({ beat, playing, seek, waitingJump, onSeek }: {
     setZoomed(wide < whole - 0.01);
     look((n) => n + 1);
   }, [whole]);
+  const drawn = useRef(false);
+  useEffect(() => { if (drawn.current && !zoomed) show(0, whole); drawn.current = true; }, [whole]); // eslint-disable-line
   const zoom = useCallback((by: number, round = beat()) => { const v = view.current, long = (v.to - v.from) * by; show(round - ((round - v.from) / (v.to - v.from)) * long, long); }, [beat, show]);
   useEffect(() => { if (state === "usual" || state === "waiting" || state === "empty" || state === "full") { if (state === "full") show(0, 300); else show(0, whole); } else show(8, open ? 16 : 40); }, []); // eslint-disable-line
 
@@ -208,8 +214,9 @@ export function Timeline({ beat, playing, seek, waitingJump, onSeek }: {
               if (!c) return <div className="pair-row"><h3>{t.rows ? "Steps" : "Notes"}</h3><div className="lane"><p className="none inside">No clip here. Click to make one.</p></div></div>;
               const notes = withIds(c.notes, t.rows ? 0 : 36);
               if (agent === "waiting") { notes[4]!.waiting = "going"; notes[8]!.waiting = "going"; notes.push({ ...notes[2]!, id: "m1", at: 6, waiting: "new" }, { ...notes[2]!, id: "m2", at: 12, pitch: 44, waiting: "new" }); }
-              return <NoteEditor key={c.id} inSong track={t} clip={c} first={notes} bars={bars} range={() => [view.current.from, view.current.to]} beat={beat} grid={grid} setGrid={setGrid} pickFirst={ask.has("notes") ? 2 : 0} panel={ask.get("panel") ?? undefined}
-                agent={agent === "waiting" ? { who: moss, what: "Thin out the low notes: 2 new, 2 going", when: "in 2 bars", act: "Cancel" } : agent === "forward" ? { who: moss, what: "Thinned out the low notes. It came forward with your change", when: "just now", act: "Undo" } : agent === "landed" ? { who: moss, what: "Changed 4 notes", when: "just now", act: "Undo" } : undefined} onAgent={(d) => setAgent(d === "forward" ? d : null)} />;
+              const lanes = { track: t, clip: c, bars, range: (): [number, number] => [view.current.from, view.current.to], beat, grid };
+              return <>{!ask.has("auto") && <NoteEditor key={c.id} inSong track={t} clip={c} first={notes} bars={bars} range={() => [view.current.from, view.current.to]} beat={beat} grid={grid} setGrid={setGrid} pickFirst={ask.has("notes") ? 2 : 0} panel={ask.get("panel") ?? undefined}
+                agent={agent === "waiting" ? { who: moss, what: "Thin out the low notes: 2 new, 2 going", when: "in 2 bars", act: "Cancel" } : agent === "forward" ? { who: moss, what: "Thinned out the low notes. It came forward with your change", when: "just now", act: "Undo" } : agent === "landed" ? { who: moss, what: "Changed 4 notes", when: "just now", act: "Undo" } : undefined} onAgent={(d) => setAgent(d === "forward" ? d : null)} />}<Automation {...lanes} /><Fills {...lanes} /></>;
             })()}</div>}
           </section>
         ))}

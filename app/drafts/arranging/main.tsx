@@ -3,14 +3,15 @@
 // With an open track: &notes selects two, &agent=waiting, landed or forward, &panel=Swing. &still stops the playhead, for pictures.
 import { useCallback, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { Choices, useFrame } from "../../look/index.ts";
+import { Choices, trackVars, useFrame } from "../../look/index.ts";
 import { moss, pico, you } from "../../gallery/song.ts";
 import { AgentsPanel, Frame, Macros, Road, TopBar } from "../../views/frame.tsx";
 import type { Act, Now, Song } from "../../views/model.ts";
 import "../../views/views.css";
 import "./draft.css";
 import { ClipsView } from "../../views/views.tsx";
-import type { Grid } from "./grid.tsx";
+import { GridMenu, type Grid } from "./grid.tsx";
+import { Automation, Fills } from "./lanes.tsx";
 import { NoteEditor, withIds } from "./notes.tsx";
 import { barAt, barsUntil, clips, sections, tracks, type Bar } from "./song.ts";
 import { Timeline } from "./timeline.tsx";
@@ -20,7 +21,7 @@ const all = barsUntil(2000);
 
 function Page() {
   const [playing, play] = useState(!still || state === "waiting"), [jump, setJump] = useState<Bar | undefined>(state === "waiting" ? all[16] : undefined);
-  const place = useRef({ beat: 18.3, since: performance.now() });
+  const place = useRef({ beat: Number(ask.get("at") ?? 18.3), since: performance.now() });
   const beat = useCallback(() => place.current.beat + (playing && !still ? ((performance.now() - place.current.since) / 1000) * (122 / 60) : 0), [playing]);
   const seek = useCallback((to: number) => { place.current = { beat: to, since: performance.now() }; }, []);
   const bar = useRef(0);
@@ -50,11 +51,15 @@ function Below({ beat, song, now, act }: { beat: () => number; song: Song; now: 
   const first = useMemo(() => { const c = clips.find((x) => x.track === id)!; return { clip: { ...c, at: 0, from: 0, long: c.loop }, notes: withIds(c.notes, track.rows ? 0 : 36) }; }, [id, track]);
   const own = useMemo(() => barsUntil(64, [{ at: 0, top: 4, bottom: 4 }]), []);
   const shown = { ...song, tracks: tracks.map((t) => ({ ...song.tracks[0]!, id: t.id, name: t.name, colour: t.colour, rows: t.rows, clips: clips.filter((c) => c.track === t.id).slice(0, 3).map((c) => ({ name: c.name, beats: c.loop, notes: c.notes })) })) };
+  const names = [track.rows ? "Steps" : "Notes", "Sound", "Automation", "Fills"], [tab, setTab] = useState(ask.get("tab") ?? names[0]!);
+  const extra = <><b className="track-name">{track.name}</b><Choices tabs label="What to edit" options={names} value={tab} onChoose={setTab} /></>;
+  // The song's own bars, round the playhead.
+  const near = (): [number, number] => { const from = Math.floor(beat() / 16) * 16; return [from, from + 16]; };
+  const lane = { track, clip: first.clip, bars: own, range: (): [number, number] => [0, first.clip.long], beat: () => beat() % first.clip.long, grid, song: { bars: all, range: near, beat } };
   return (
     <>
       <ClipsView song={shown} now={now} act={act} selected={id} onSelect={() => {}} tab="Notes" onTab={() => {}} openSlot={0} onSlot={() => {}} />
-      <NoteEditor track={track} clip={first.clip} first={first.notes} bars={own} range={() => [0, first.clip.long]} beat={() => beat() % first.clip.long} grid={grid} setGrid={setGrid} pickFirst={ask.has("notes") ? 2 : 0}
-        extra={<><b className="track-name">{track.name}</b><Choices tabs label="What to edit" options={[track.rows ? "Steps" : "Notes", "Sound", "Automation", "Fills"]} value={track.rows ? "Steps" : "Notes"} onChoose={() => {}} /></>} />
+      {tab === "Automation" || tab === "Fills" ? <section className="editor mine below" aria-label={`${track.name} editor`} style={trackVars(track.colour)}><div className="bar">{extra}<span>{tab === "Fills" ? "In the song" : first.clip.name}</span><span className="gap" /><GridMenu grid={grid} set={setGrid} beat={50} /></div>{tab === "Fills" ? <Fills {...lane} {...lane.song} /> : <Automation {...lane} />}</section> : <NoteEditor track={track} clip={first.clip} first={first.notes} bars={own} range={() => [0, first.clip.long]} beat={() => beat() % first.clip.long} grid={grid} setGrid={setGrid} pickFirst={ask.has("notes") ? 2 : 0} panel={ask.get("panel") ?? undefined} extra={extra} />}
     </>
   );
 }
