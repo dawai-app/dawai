@@ -153,6 +153,8 @@ try:
         edit("until The end and Mono, for a long kick in a box of its own", {"add": "node", "is": "notes", "name": "Boom", "to": "kit", "set": {"lowest": "C2", "highest": "C2", "until": "The end", "play": "Mono"}, "inside": [{"is": "kick", "set": {"tail": "2 s"}}]}, has=("a Notes box",))
         edit("A compressor on another track, with a drum's box as its trigger", {"add": "node", "is": "compressor", "to": pad}, {"connect": "kit/boom", "to": f"{pad}/compressor.trigger"})
         edit("A track of its own for a shared effect, and the send, in one edit", {"add": "track", "name": "Space"}, {"add": "node", "is": "filter", "to": "space"}, {"connect": pad, "to": "space", "by": "-12 dB"})
+        if "free_lfo" in text:
+            edit("vibrato on each note, with a free_lfo in the box", {"add": "node", "is": "free_lfo", "name": "Vibrato", "to": f"{pad}/voice", "set": {"speed": "5 Hz"}}, {"connect": f"{pad}/vibrato", "to": f"{pad}/low.tune", "by": "+0.2 st"})
         edit("REFUSAL: a new track that nothing sounds on", {"add": "track", "name": "Empty"}, refused=True)
         edit("noise outside a Notes box sounds all the time, and the reply says so", {"add": "node", "is": "noise", "to": "kit"}, has=("all the time",))
         edit("remove takes the wrong part out again", {"remove": "kit/noise"})
