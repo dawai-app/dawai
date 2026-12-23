@@ -411,7 +411,8 @@ fn it_is_as_late_as_it_says(def: &Def) {
 }
 
 /// What a node promises with `late_on_purpose`. A sound that goes round in a loop relies on it. It's tried as it starts, with
-/// each number at either end, and with all of them there.
+/// each number at either end, and with all of them there. Outside a Notes box, because following a note may make it shorter
+/// there.
 fn nothing_leaves_within_1_ms(def: &Def) {
     let numbers = def.settings.iter().filter(|s| amount(s).is_some());
     let numbers: Vec<_> = numbers.collect();

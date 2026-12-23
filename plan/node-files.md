@@ -175,7 +175,7 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 | `gives` | `Sound`, `Control`, or `Control(fast)` for one that gives a value for every sample |
 | `runs: Once` | Only for a node that would be wasteful inside a Notes box, such as an echo, or no use there, such as a `feed`. Leave it out otherwise |
 | `delays: 3.0 ms` | Only if its sound comes out late. Everything else is kept in time with it. It stays the same whatever the settings, and while the node is off |
-| `late_on_purpose: true` | Only for a node that's there to be late, such as a delay: nothing else is kept in time with it. It's a promise that nothing from its sound input leaves within 1 ms, whatever its numbers are, and a loop relies on it. So a node with it needs the chief architect's word first. An effect that lets the plain sound through can't have it |
+| `late_on_purpose: true` | Only for a node that's there to be late, such as a delay: nothing else is kept in time with it. It's a promise that nothing from its sound input leaves within 1 ms, whatever its numbers are, but for a trace up to 6 samples sooner, from reading between samples. Only following the note, in a Notes box, may make it shorter. Loops of cables will rely on it (#501), so a node with it needs the chief architect's word first. An effect that lets the plain sound through can't have it |
 | `only_sends: true` | Only for a node that does nothing but send sound on, such as `feed`. A send left going nowhere is removed |
 | `holds_nodes: true` | Only for the Notes box: other nodes go inside it, and the engine does its work. The shared tests refuse it on any other node |
 | `settings` | Each has an id, which never changes, in small letters, digits and _. Then a unit, a range, a starting value and one plain line of help. `fast` after the range lets a sound move it |
@@ -310,7 +310,7 @@ The rest is in `crates/kit/src/wide.rs`.
 `crates/nodes/src/every_node.rs` never names a node, and checks every one:
 - each setting, choice, list value and input changes something, and so does everything that can be moved
 - levels stay sane, and the numbers it shows change
-- the same input gives the same output, and it's as late as it says. With `late_on_purpose`, nothing leaves within 1 ms
+- the same input gives the same output, and it's as late as it says. With `late_on_purpose`, nothing leaves within 1 ms, outside a Notes box
 - a note sounds, shows and ends the same whatever its voice played before, and whether it's alone or one of eight
 - one note never changes how another sounds, what it shows or when it ends
 - a `fast` setting is used at every sample
