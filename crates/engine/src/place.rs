@@ -93,7 +93,7 @@ impl<T: Copy> Both<T> {
 }
 
 /// Part of a block with no jump inside it.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub(crate) struct Stretch {
     /// Which samples of the block it is.
     pub first: usize,
