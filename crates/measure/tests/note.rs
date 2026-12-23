@@ -143,9 +143,9 @@ fn several_notes_at_once_have_no_pitch() {
     for root in [36.0, 48.0, 60.0, 72.0] {
         for chord in chords {
             let notes = || chord.iter().map(|above| hz(root + above));
-            let plain = |t| notes().map(|hz| 0.2 * sine(hz * t)).sum::<f64>();
+            let plain = |t: f64| notes().map(|hz| 0.2 * sine(hz * t)).sum::<f64>();
             let voices: Vec<_> = notes().map(|hz| saw(48_000, hz, |_| 0.5)).collect();
-            let rich = |t| voices.iter().map(|voice| voice(t)).sum::<f64>();
+            let rich = |t: f64| voices.iter().map(|voice| voice(t)).sum::<f64>();
             for (name, sound) in [
                 ("sines", sound(48_000, 0.3, plain)),
                 ("saws", sound(48_000, 0.3, rich)),
