@@ -4,6 +4,9 @@ What's new in dawai, newest first.
 
 ## 2026-12-23
 
+- Agents can now build a sound from nothing: they add tracks, sounds and effects, connect them, write a clip, and look up the parts of a song. Playing, samples and the grid are not in yet. ([#482](https://github.com/dawai-app/dawai/pull/482))
+- For building dawai: sine, triangle and square waves are in place for oscillators, and the saw and filter now share their maths. Nobody has listened to them yet. ([#476](https://github.com/dawai-app/dawai/pull/476))
+- For building dawai: the quick check runs its Rust tests three at a time, and counts every test, so it is faster and still complete. ([#471](https://github.com/dawai-app/dawai/pull/471))
 - The plan now has a "Turn automation back on" button and a "Volume" control for this Mac in the design. Only the plan changed, so nothing in dawai does this yet. ([#464](https://github.com/dawai-app/dawai/pull/464))
 - dawai can find where each hit in a sound begins, so a recording can be cut into pieces. Nothing uses it yet. ([#465](https://github.com/dawai-app/dawai/pull/465))
 - The plan now says what wins when several things move the same knob, how a knob's automation comes back, and what agents need first. Only the plan changed, so nothing in dawai does this yet. ([#366](https://github.com/dawai-app/dawai/pull/366))

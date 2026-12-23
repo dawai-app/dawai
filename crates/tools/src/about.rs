@@ -1,5 +1,7 @@
 //! Small questions about what's in a song, that several tools ask.
 use song::{Change, Id, Kind, NodeInfo, Record, Records, Song};
+use stage::Found;
+use std::sync::LazyLock;
 use time::Ticks;
 
 /// How many names a list has before it says how many more there are.
@@ -16,6 +18,26 @@ pub fn shown_name(records: &Records, id: Id) -> String {
         "" => format!("(a {} with no name)", id.kind()),
         name => name.to_string(),
     }
+}
+
+/// What a node of this sort is called in the window, and in `find`, such as `Free LFO` or `Notes box`.
+pub fn kind_name(info: &NodeInfo) -> String {
+    // They're the same as long as the program runs, and a long `look` asks for hundreds.
+    static ALL: LazyLock<Vec<(&str, &str)>> = LazyLock::new(|| {
+        let all = Found::every_node().into_iter();
+        all.map(|node| (node.id, node.name)).collect()
+    });
+    let found = ALL.iter().find(|(id, _)| *id == info.id);
+    found.map_or_else(
+        || capital(&info.id.replace('_', " ")),
+        |(_, name)| name.to_string(),
+    )
+}
+
+pub fn capital(text: &str) -> String {
+    let mut letters = text.chars();
+    let first = letters.next().map(|first| first.to_ascii_uppercase());
+    first.into_iter().chain(letters).collect()
 }
 
 /// What a change is called wherever an agent reads it.
