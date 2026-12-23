@@ -112,6 +112,8 @@ test("what dawai can't do yet is off, says so, and does nothing", async () => {
       assert.ok(await button.evaluate((e) => e === document.activeElement), `${name} can be reached by keyboard`);
       await page.keyboard.press("Enter");
     }
+    const dim = await page.evaluate(() => { const e = document.body.appendChild(document.createElement("i")); e.style.color = "var(--dim)"; const { color } = getComputedStyle(e); e.remove(); return color; });
+    for (const name of ["Stop agents", "Keep what I’m hearing", "Start", "Solo Bass"]) assert.equal(await page.getByRole("button", { name, exact: true }).evaluate((e) => getComputedStyle(e).color), dim, `${name} looks off`);
     await page.locator("body").press("s");
     assert.deepEqual(await asked(page), []);
     await gallery.done(page);
