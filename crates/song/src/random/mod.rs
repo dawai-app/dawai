@@ -5,7 +5,10 @@ use crate::lookup::{
 };
 use crate::records::{Draft, Fits};
 use crate::value::Field;
-use crate::{AddNode, AddSend, AddTrack, Fact, Place, Refusal, Song, Step, Value};
+use crate::{
+    AddNode, AddSend, AddTrack, CopyNode, CopyTrack, Fact, Order, Place, Refusal, Song, Step, Swap,
+    SwapInstrument, Value,
+};
 use crate::{
     FieldInfo, Hold, Id, If, KINDS, Kind, LONGEST, MODES, Needed, NodeInfo, Record, Records,
 };
@@ -54,7 +57,7 @@ pub fn allowed(song: &mut Song, dice: &mut Dice) -> Vec<Step> {
     let mut all = vec![];
     // Looking ahead uses up nothing, so without an action it all goes as it did before there were any.
     if dice.clone().one_in(12)
-        && let Some(steps) = acted(song, dice)
+        && let Some((_, steps)) = acted(song, dice)
         && ahead.edit(steps.clone()).is_ok()
     {
         all = steps;
@@ -110,7 +113,7 @@ fn do_all(records: &mut Records, steps: &[Step]) {
 }
 
 /// The steps of one of the larger actions, on whatever the dice pick. Nothing if it's refused.
-fn acted(song: &mut Song, dice: &mut Dice) -> Option<Vec<Step>> {
+fn acted(song: &mut Song, dice: &mut Dice) -> Option<(&'static str, Vec<Step>)> {
     // Whether to do this was seen by looking ahead, so the next number is one that divides by 12, and would pick the first of
     // everything: the final mix.
     dice.whole(0, 1);
@@ -119,8 +122,83 @@ fn acted(song: &mut Song, dice: &mut Dice) -> Option<Vec<Step>> {
     let (track, other) = (one_of(Kind::Track, dice)?, one_of(Kind::Track, dice)?);
     let node = one_of(Kind::Node, dice);
     let is = dice.pick(records.nodes().all()).map(|node| node.id);
+    let what = dice.whole(1, 12);
+    // One that isn't a track's own, and another that could be in its place. By chance alone that would hardly ever come.
+    let nodes = records.of(Kind::Node);
+    let nodes = nodes.filter(|(_, node)| node.get("own").is_none());
+    let old = dice.pick(nodes).map(|(id, _)| id);
+    let all = records.nodes().all().iter();
+    let like = |info: &&NodeInfo| {
+        let of = |info: &NodeInfo| (info.gives_sound, info.takes_sound(), info.holds_nodes);
+        let old = old.and_then(|id| crate::lookup::node(records, id));
+        match what {
+            7 => old.is_some_and(|old| of(old) == of(info)),
+            _ => info.gives_sound && !info.takes_sound(),
+        }
+    };
+    let new = dice.pick(all.filter(like)).map(|info| info.id);
     let mut draft = song.draft();
-    let done = match (dice.whole(1, 6), node, is) {
+    let (name, done) = match (what, node, is) {
+        (7, ..) => {
+            let swap = Swap {
+                node: old?,
+                is: new?.into(),
+                name: Some("New".into()).filter(|_| dice.one_in(2)),
+                box_name: "Box".into(),
+                set: vec![],
+            };
+            ("swap a node", draft.swap(swap).map(drop))
+        }
+        // Or copies of copies would make a long session longer and longer.
+        (9 | 10, ..) if draft.records().len() > 3_000 => return None,
+        (9, ..) => {
+            let copy = CopyTrack {
+                track,
+                name: "New".into(),
+                colour: None,
+            };
+            ("copy a track", draft.copy_track(copy).map(drop))
+        }
+        (10, ..) => {
+            let after = node.filter(|_| dice.one_in(2));
+            let copy = CopyNode {
+                node: old?,
+                place: after.map_or(Place::In(track), Place::After),
+                name: "New".into(),
+                box_name: "Box".into(),
+            };
+            ("copy a node", draft.copy_node(copy).map(drop))
+        }
+        (11, ..) => {
+            let old = old?;
+            let on = draft.records().get(old)?.owner()?;
+            // After something that's in the same, or last there.
+            let beside = dice.pick(draft.records().naming_of(on, Kind::Node));
+            let after = beside.filter(|_| !dice.one_in(3));
+            let place = after.map_or(Place::In(on), Place::After);
+            ("move a node", draft.move_node(old, place).map(drop))
+        }
+        (12, ..) => {
+            let row = dice.pick(draft.records().of(Kind::Row)).map(|(id, _)| id);
+            let id = row.filter(|_| dice.one_in(2)).unwrap_or(track);
+            let others: Vec<Id> = draft.records().of(id.kind()).map(|(id, _)| id).collect();
+            let place = match dice.whole(1, 4) {
+                1 => Order::First,
+                2 => Order::Last,
+                _ => Order::After(dice.pick(others)?),
+            };
+            ("move a track or a row", draft.reorder(id, place).map(drop))
+        }
+        (8, ..) => {
+            let swap = SwapInstrument {
+                track,
+                is: new?.into(),
+                name: "New".into(),
+                box_name: "Box".into(),
+                set: vec![],
+            };
+            ("swap an instrument", draft.swap_instrument(swap).map(drop))
+        }
         (1, ..) => {
             let after = Some(track).filter(|_| dice.one_in(2));
             let add = AddTrack {
@@ -128,7 +206,7 @@ fn acted(song: &mut Song, dice: &mut Dice) -> Option<Vec<Step>> {
                 colour: None,
                 after,
             };
-            draft.add_track(add).map(drop)
+            ("add a track", draft.add_track(add).map(drop))
         }
         (2, ..) => {
             let level = Some(dice.whole(-40, 0) as f64).filter(|_| dice.one_in(2));
@@ -140,9 +218,9 @@ fn acted(song: &mut Song, dice: &mut Dice) -> Option<Vec<Step>> {
                 tap,
                 name: "New".into(),
             };
-            draft.send(send).map(drop)
+            ("send a track", draft.send(send).map(drop))
         }
-        (3, Some(node), _) => draft.take_out(node),
+        (3, Some(node), _) => ("take one out", draft.take_out(node)),
         (_, _, Some(is)) => {
             let after = node.filter(|_| dice.one_in(2));
             let add = AddNode {
@@ -152,11 +230,11 @@ fn acted(song: &mut Song, dice: &mut Dice) -> Option<Vec<Step>> {
                 box_name: "Box".into(),
                 set: vec![],
             };
-            draft.add_node(add).map(drop)
+            ("add a node", draft.add_node(add).map(drop))
         }
         _ => return None,
     };
-    done.ok().map(|()| draft.done().0)
+    done.ok().map(|()| (name, draft.done().0))
 }
 
 fn one_proposed(records: &Records, number: u64, dice: &mut Dice) -> Vec<Step> {
@@ -568,10 +646,10 @@ mod tests {
             gives_sound: true,
             ..NodeInfo::default()
         };
-        let mut all: Vec<_> = ["in", "mute", "level", "out", "dirt"]
+        let mut all: Vec<_> = ["in", "mute", "level", "out", "dirt", "fuzz"]
             .map(|id| node(id, vec!["sound"]))
             .into();
-        all.push(node("hum", vec![]));
+        all.extend(["hum", "buzz"].map(|id| node(id, vec![])));
         all.push(NodeInfo {
             only_sends_on: true,
             ..node("feed", vec!["sound"])
@@ -608,49 +686,45 @@ mod tests {
         small.edit(steps, by()).unwrap();
         let mut done = BTreeMap::<&str, u32>::new();
         // With three tracks a number that divides by 12 always picks the first, so a slip with the dice shows here.
-        for seed in 0..1_500 {
+        for seed in 0..3_000 {
             let (mut song, mut dice) = (small.clone(), Dice::new(seed));
             {
                 // As `allowed` does it, but every time.
                 while !dice.clone().one_in(12) {
                     dice.whole(0, 1);
                 }
-                let Some(steps) = acted(&mut song, &mut dice) else {
+                let Some((name, steps)) = acted(&mut song, &mut dice) else {
                     continue;
                 };
-                let made = |kind: Kind| {
-                    let mut ids = steps.iter().filter_map(|step| match step {
-                        Step::Make { id, .. } => Some(*id),
-                        _ => None,
-                    });
-                    ids.find(|id| id.kind() == kind)
+                let in_the_mix = |step: &Step| {
+                    let Step::Make { id, fields } = step else {
+                        return false;
+                    };
+                    let mut fields = fields.iter();
+                    let main = Value::Id(Id::MAIN);
+                    id.kind() == Kind::Node && fields.any(|(f, to)| f == "in" && *to == main)
                 };
-                let what = match (steps.last(), made(Kind::Track), made(Kind::Node)) {
-                    (Some(Step::Remove(_)), ..) => "take one out",
-                    (_, Some(_), _) => "add a track",
-                    (_, _, Some(node)) => {
-                        let make = steps.iter().find_map(|step| match step {
-                            Step::Make { id, fields } if *id == node => Some(fields),
-                            _ => None,
-                        });
-                        let is = |name: &str, to: Value| {
-                            let mut fields = make.into_iter().flatten();
-                            fields.any(|(field, value)| field == name && *value == to)
-                        };
-                        match (is("is", "feed".into()), is("in", Id::MAIN.into())) {
-                            (_, true) => "on the final mix",
-                            (true, false) => "send a track",
-                            (false, false) => "add a node",
-                        }
-                    }
-                    _ => "something else",
+                let what = match steps.iter().any(in_the_mix) {
+                    true => "on the final mix",
+                    false => name,
                 };
                 if let Ok(Some(_)) = song.edit(steps, by()) {
                     *done.entry(what).or_default() += 1;
                 }
             }
         }
-        for what in ["add a track", "send a track", "add a node", "take one out"] {
+        for what in [
+            "add a track",
+            "send a track",
+            "add a node",
+            "take one out",
+            "swap a node",
+            "swap an instrument",
+            "copy a track",
+            "copy a node",
+            "move a node",
+            "move a track or a row",
+        ] {
             let times = done.get(what).copied().unwrap_or(0);
             assert!(times > 20, "{what}: {done:?}");
         }

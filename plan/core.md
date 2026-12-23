@@ -54,7 +54,7 @@ Each is a crate in `crates/`. A check fails if one uses something that isn't in 
 
 1. **A person's change never waits.** If an agent's waiting change is in its way, that comes forward with it, and only what's needed. The agent is told. For example, a person drags a note to a place that an agent's change is about to clear.
 2. A change leaves alone any field that a later change has already landed. So an agent's change can't put back a knob a person has moved since.
-3. A change made on a record waits for that record, and for that copy of it if it was removed and brought back.
+3. A change made on a record waits for that record, and for that copy of it if it was removed and brought back. A node's setting also waits for a swap that's still to land, if it was made after it: the new node can have a setting of the same name that means something else.
 4. What's due lands one change at a time where it can. **What's left lands together, checked once at the end.** Two changes can each need the other gone first, and would otherwise wait for ever.
 5. If that still isn't valid, they need something that isn't due yet, so they wait for it. The list says for what. For example, adding B→A waits if removing A→B hasn't landed.
 6. A change that uses a new sample waits until it's loaded, and says so. This one can hold up a person too: there's nothing to hear yet. If its recording can't come, it lands without it, and says so.
