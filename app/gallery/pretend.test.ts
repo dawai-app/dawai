@@ -396,3 +396,29 @@ test("a box that nobody has joined up isn't in Sound's row, and stands after the
   assert.equal(await page.locator(".sound-row .wire").count(), 2, "the others keep theirs");
   assert.deepEqual(faults, []);
 });
+
+test("a setting that holds a recording or words says what's in it, and is nothing to turn", async () => {
+  const { page, faults } = await gallery.open("view=Sound&pretend=recordings"), patch = page.locator(".patch"), box = (at: Locator, name: string) => at.locator(".node", { has: page.getByRole("button", { name, exact: true }) });
+  await page.getByRole("group", { name: "Vox: sound" }).getByRole("button", { name: "Cloud" }).click();
+  await settled(page);
+  const has = async (at: Locator) => [await at.getByRole("slider").evaluateAll((all) => all.map((e) => e.getAttribute("aria-label"))), await at.locator(".holds").allInnerTexts().then((all) => all.map((x) => x.replace(/\s*\n\s*/g, ": ")))];
+  assert.deepEqual(await has(box(patch, "Cloud")), [["Size"], ["Sample: Break 1", "Remark: Slow and wide"]]);
+  assert.deepEqual(await has(box(patch, "Dust")), [["Size"], ["Sample: Nothing", "Remark: Nothing"]]);
+  // They're read out, stand level with the knob's words, and don't reach out of the box.
+  const words = box(patch, "Cloud").locator(".holds"), low = async (at: Locator) => at.evaluateAll((all) => all.map((e) => Math.round(e.getBoundingClientRect().bottom)));
+  assert.equal(await words.locator("[aria-hidden]").count(), 0);
+  assert.deepEqual((await low(words.first().locator(".reads")))[0], (await low(box(patch, "Cloud").locator(".knob:not(.holds) .reads")))[0]);
+  // A long name goes on to the next line, and stays inside its box.
+  const inside = await box(patch, "Shards").evaluate((e) => { const name = e.querySelector(".holds .reads")!, range = document.createRange(), r = e.getBoundingClientRect(); range.selectNodeContents(name); const all = [...range.getClientRects()]; return [name.textContent, new Set(all.map((x) => Math.round(x.top))).size > 1, all.every((x) => x.left >= r.left && x.right <= r.right && x.bottom <= r.bottom), e.scrollWidth <= e.clientWidth]; });
+  assert.deepEqual(inside, ["Amen break, resampled at 174 and cut", true, true, true]);
+  // The knob after a recording still turns its own setting, here and in the whole panel.
+  await box(patch, "Cloud").getByRole("slider", { name: "Size" }).press("ArrowUp");
+  await page.getByRole("group", { name: "Vox: sound" }).getByRole("button", { name: "Cloud" }).press("Enter");
+  const panel = page.getByRole("group", { name: "Cloud", exact: true });
+  await panel.waitFor();
+  assert.deepEqual(await has(panel), [["Size"], ["Sample: Break 1", "Remark: Slow and wide"]]);
+  await panel.getByRole("slider", { name: "Size" }).press("ArrowUp");
+  await settled(page);
+  assert.deepEqual(await page.evaluate(() => [...(window as unknown as Its).pretend.song.values()].filter((x) => x.kind === "node" && x.name === "Cloud").map((x) => { const { set } = x as unknown as { set: Record<string, unknown> }; return [Object.keys(set).sort(), Number(set.size) > 80]; })), [[["remark", "sample", "size"], true]]);
+  assert.deepEqual(faults, []);
+});

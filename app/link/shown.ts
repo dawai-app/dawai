@@ -241,15 +241,17 @@ export class Shown {
 
   #reads(s: SettingInfo, set: Settings = {}) {
     const value = set[s.id] ?? s.start;
-    if (s.unit === "sample") return { value: 0, text: value && typeof value === "object" && "id" in value ? this.#recording(value.id) : "Nothing" };
+    if (s.unit === "sample") return { value: 0, words: true, text: value && typeof value === "object" && "id" in value ? this.#recording(value.id) : "Nothing" };
+    if (s.unit === "text") return { value: 0, words: true, text: (typeof value === "string" && value.trim()) || "Nothing" };
     const x = asNumber(s, value) ?? 0;
     return { value: place(s, x), text: written(s, x) };
   }
 
-  /** A slice goes by the name of its recording. */
+  /** What a setting that holds one says. */
   #recording(id: Ref) {
     const slice = this.#held.is(id, "entry");
-    return this.#held.is(slice ? slice.in : id, "sample")?.name ?? "Nothing";
+    const name = this.#held.is(slice ? slice.in : id, "sample")?.name;
+    return name === undefined ? "Nothing" : slice ? `Slice of ${name}` : name;
   }
 
   /** The track a node is on, also when it's in a Notes box there. */

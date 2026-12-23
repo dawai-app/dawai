@@ -195,7 +195,7 @@ fn playing_from_the_middle_of_a_held_note_plays_the_rest_of_its_recording() {
     let (track, _) = tone(&mut desk, "Long", 1.0, 16.0);
     // It gets louder all through, so how loud it is says how far into it this is.
     let rises = (0..480_000).map(|i| [i as f32 / 480_000.0; 2]);
-    desk.recordings.add("Long", RATE, rises.collect());
+    desk.recordings.add("Long", RATE, rises.collect::<Vec<_>>());
     let whole = desk.hear(0.0, 18 * BEAT);
     near(at(&whole, 9.0), 0.4);
     for from in [2.0, 9.0, 13.3] {

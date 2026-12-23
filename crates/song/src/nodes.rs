@@ -1,6 +1,6 @@
 use crate::value::rounded;
 use crate::words::may_be;
-use crate::{Hold, Id, Kind, Step, Value};
+use crate::{Hold, Id, Kind, NoteNames, Step, Value};
 use std::collections::HashMap;
 use std::fmt;
 use std::sync::Arc;
@@ -96,6 +96,8 @@ pub struct Setting {
     pub start: Option<Value>,
     /// What its numbers are in, as one plain word. The song only compares it with another: a value goes from one node to another
     /// only in the same unit.
+    ///
+    /// `pitch` is the one it knows, because how a note is spelled depends on the song's key: [`Setting::write`].
     pub unit: &'static str,
     /// Whether a sound can move it. A control can move any that has an `amount`.
     pub fast: bool,
@@ -105,6 +107,16 @@ pub struct Setting {
     pub written: Written,
     /// How a cable's amount is written, such as `+7 st`.
     pub amount_written: Written,
+}
+
+impl Setting {
+    /// A number in words, with a note as the song's key spells it.
+    pub fn write(&self, x: f64, notes: NoteNames) -> String {
+        match self.unit {
+            "pitch" => notes.write(x.round() as i64),
+            _ => self.written.write(x),
+        }
+    }
 }
 
 /// How a setting's values lie between the ends of its range.
