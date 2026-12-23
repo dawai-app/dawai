@@ -39,3 +39,7 @@ ok 9 a_crash_anywhere_leaves_the_song_whole 19849 crashes, finished in 33.04s
 ok 9 a_disk_that_fails_loses_nothing 19849 crashes, finished in 32.90s
 # frozen 09:48:57
 # stopped by aaw's upgrade at about 09:52, frozen since 09:48:57
+# on 09:55:21
+# frozen 09:59:15
+# on 10:01:41
+ok 10 a_crash_anywhere_leaves_the_song_whole 82419 crashes, finished in 693.19s
