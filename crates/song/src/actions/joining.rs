@@ -240,7 +240,9 @@ impl SongDraft<'_> {
                 on,
             );
         };
-        let (role, plays_notes, sends) = (role(info), info.plays_notes, info.only_sends_on);
+        let (role, sends) = (role(info), info.only_sends_on);
+        // A box takes notes too, but it's never put in another.
+        let plays_notes = info.plays_notes && !info.holds_nodes;
         let (holder, after) = match add.place {
             Place::In(holder) => (holder, None),
             Place::After(node) => {
