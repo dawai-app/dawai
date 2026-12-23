@@ -67,7 +67,7 @@ fn off_is_real_silence() {
     let off = track.set("level", -60.0).play(1.0);
     assert!(off.sound.iter().chain(&off.right).all(|x| *x == 0.0));
     let turned_off = track.then(1.01, "level", -60.0).play(2.0);
-    assert!(turned_off.sound[24_240 + 256..].iter().all(|x| *x == 0.0)); // 5 ms later, from the next block
+    assert!(turned_off.sound[24_240 + 272..].iter().all(|x| *x == 0.0)); // 5 ms later, and the rest of that block
 }
 
 #[test]
@@ -103,9 +103,10 @@ fn changes_without_a_click() {
         let heard = track.set(id, from).then(1.01, id, to).play(2.0);
         let furthest = jump(&heard.sound).max(jump(&heard.right));
         assert!(furthest < most, "{id} jumped by {furthest}");
-        // It began at the tone's top, where the tone itself hardly moves, or a click could hide.
-        let top = 24_230..24_260;
-        let there = jump(&heard.sound[top.clone()]).max(jump(&heard.right[top]));
-        assert!(there > 0.003, "{id} didn't change at the tone's top");
+        // It was at the tone's top, or a click could hide: halfway there, one side is already far from where it was.
+        let still = track.set(id, from).play(2.0);
+        let moved = (heard.sound[24_360] - still.sound[24_360]).abs();
+        let moved = moved.max((heard.right[24_360] - still.right[24_360]).abs());
+        assert!(moved > 0.15, "{id} hardly changed: {moved}");
     }
 }

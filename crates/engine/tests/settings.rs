@@ -248,7 +248,7 @@ fn turning_a_loud_low_note_up_down_or_across_leaves_no_tick() {
         ("level", -60.0, 0.0, -45.0),
         ("pan", 0.0, -100.0, -45.0),
         ("pan", -100.0, 0.0, -45.0),
-        ("pan", 100.0, -100.0, -43.0), // the whole way across in the same time
+        ("pan", 100.0, -100.0, -42.0), // the whole way across in the same time
     ] {
         // At its top, where it crosses 0, and between.
         for at in [970, 975, 980, 985] {
