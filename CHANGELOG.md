@@ -4,6 +4,8 @@ What's new in dawai, newest first.
 
 ## 2026-12-23
 
+- For building dawai: merges now go one at a time, so main does not move while someone is checking a change. ([#256](https://github.com/dawai-app/dawai/pull/256))
+- The window has its shared controls for arranging the song, live playing, and instruments and effects, with pictures checked by eye. ([#237](https://github.com/dawai-app/dawai/pull/237))
 - There is a draft of the mixing and mastering screens, with made-up data. It isn't part of the app yet. ([#197](https://github.com/dawai-app/dawai/pull/197))
 - For building dawai: a command now plays any sound part to a file, and tells how much work it costs, with clearer messages for mistakes in part files. ([#251](https://github.com/dawai-app/dawai/pull/251))
 - Bars can now have different lengths, such as a 7/8 bar in a song of 4/4, and the grid, ruler and position follow them. ([#205](https://github.com/dawai-app/dawai/pull/205))
