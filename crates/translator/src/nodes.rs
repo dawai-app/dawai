@@ -8,17 +8,19 @@ pub(crate) const VOICES_LEAVE: &str = "out";
 pub(crate) const SOUND: &str = "sound";
 pub(crate) const TRIGGER: &str = "trigger";
 
+/// What every track has.
+pub(crate) const TRACK: TrackNodes = TrackNodes {
+    arrives: "in",
+    mute: "mute",
+    level: "level",
+    leaves: "out",
+};
+
 /// Every node in the program, as the song needs to know them, and which of them every track and a new song's final mix
 /// have. Panics if those aren't there: whoever builds a program or a test says `use nodes as _;` once.
 pub fn nodes() -> Arc<Nodes> {
     let all = describe::nodes().into_iter().map(info).collect();
-    let track = TrackNodes {
-        arrives: "in",
-        mute: "mute",
-        level: "level",
-        leaves: "out",
-    };
-    let nodes = Nodes::new(all).with_track(track);
+    let nodes = Nodes::new(all).with_track(TRACK);
     Arc::new(nodes.with_final_mix("limiter", "Limiter"))
 }
 
