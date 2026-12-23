@@ -41,8 +41,14 @@ pub const RULES: &[(&str, Rule)] = &[
     ),
 ];
 
-/// What a rule says about one node, if it's broken.
+/// What a rule says about one node, if it's broken. The engine does the Notes box's work, so here only its description
+/// can be looked at.
 pub fn broken(rule: Rule, def: &Def) -> Option<String> {
+    let rule = if def.holds_nodes {
+        its_description_is_right
+    } else {
+        rule
+    };
     let wrong = catch_unwind(AssertUnwindSafe(|| rule(def))).err()?;
     let text = wrong
         .downcast_ref::<String>()
@@ -165,6 +171,10 @@ fn its_description_is_right(def: &Def) {
     assert!(
         passes_sound || !def.only_sends,
         "`only_sends` is for a node that takes sound and gives it"
+    );
+    assert!(
+        !def.holds_nodes || def.module == "kit::notes",
+        "`holds_nodes` is only for the Notes box, which the engine runs. The other rules don't look at such a node"
     );
 }
 

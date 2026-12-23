@@ -56,6 +56,7 @@ def commit():
     return git("rev-parse", "HEAD")
 
 
+# The count of nodes in main is one more than the files here, because the Notes box is described in the kit.
 class Nodes(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -122,13 +123,13 @@ class Nodes(unittest.TestCase):
             ('"A tone."', '"Another line of help."'),
             ("        time:", '        colour: Percent(0.0..100.0) = 0.0, "New.";\n        time:'))
         self.change("player", ("Forwards, Backwards", "Forwards, Backwards, Both"), ("takes: [notes]", "takes: [sound, notes]"), ("Db(-24.0..24.0)", "Db(-30.0..30.0)"), ("        trim:", '        pan: Percent(-100.0..100.0) = 0.0, "New.";\n        trim:'))
-        self.passes("All 2 nodes in main")
+        self.passes("All 3 nodes in main")
 
     def test_a_node_written_differently_but_saying_the_same(self):
         self.change("tone",
             ("time: Ms(1.0..500.0) fast = 100.0,", "/* time: Ms(1.0..500.0) = 7.0, */ time\n:   Ms ( 1.0 .. 500.0 )fast=\n // = 9.0\n 50.0 * 2.0 ,"),
             ("choices!(Shape: Sine, Saw, Square);", "// choices!(Shape: Saw, Sine);\nchoices! ( Shape :\n Sine,Saw , Square, ) ;"))
-        self.passes("All 2 nodes in main")
+        self.passes("All 3 nodes in main")
 
     def test_each_change_to_a_setting(self):
         self.change("tone", ("Sine, Saw, Square", "Saw, Sine, Square"), ("Shape::Sine", "Shape::Saw"), ("= 100.0", "= 200.0"))
@@ -167,14 +168,14 @@ class Nodes(unittest.TestCase):
         self.change("tone", ("gives: Sound,", "gives: Sound,\n    runs: Once,"))
         self.main_is(commit())
         self.write("tone", TONE)
-        self.passes("All 2 nodes in main")
+        self.passes("All 3 nodes in main")
 
     def test_something_printed_that_main_does_not_print_yet(self):
         self.without_fast()
         self.main_is(commit())
         git("checkout", "-q", self.start, "--", PRINTER)
         self.change("tone", (") fast", ")"))
-        self.passes("All 2 nodes in main", "main doesn't print it yet: fast.")
+        self.passes("All 3 nodes in main", "main doesn't print it yet: fast.")
         self.change("tone", ("= 100.0", "= 200.0"))  # and the rest is still compared
         self.fails("tone: `time` starts at 200 ms here", count=1)
 
@@ -188,7 +189,7 @@ class Nodes(unittest.TestCase):
         self.main_is(commit())
         (WORK / PRINTER).write_text(printer.replace("{fast}", "false"))
         self.write("mine", TONE.replace('"tone"', '"mine"'))
-        self.passes("All 2 nodes in main")
+        self.passes("All 3 nodes in main")
         (WORK / PRINTER).write_text(printer)
         self.change("tone", (") fast", ")"))
         self.fails("tone: `time` is `fast` in main, and it isn't here.", count=1)
@@ -203,7 +204,7 @@ class Nodes(unittest.TestCase):
         self.change("tone", ("Level(-60.0..6.0) = -60.0", "Level(-80.0..12.0) = -60.0"))
         self.fails("tone: the lowest of `level` is -80 dB here, and -60 dB in main. Put it back: the lowest of a Level means off", count=1)
         self.change("tone", ("Level(-80.0..12.0) = -60.0", "Level(-60.0..12.0) = -60.0"))
-        self.passes("All 2 nodes in main")
+        self.passes("All 3 nodes in main")
         # Up as well as down.
         self.write("tone", TONE.replace("Level(-60.0..6.0) = -60.0", "Level(-60.0..6.0) = 0.0"))
         self.main_is(commit())
@@ -232,11 +233,11 @@ class Nodes(unittest.TestCase):
         self.main_is(commit())
         git("checkout", "-q", began)
         self.write("mine", TONE.replace('"tone"', '"mine"'))
-        self.passes("All 2 nodes in main")
+        self.passes("All 3 nodes in main")
         # Now with main brought in, the new node counts. What was built for the older main isn't used again.
         commit()
         git("merge", "-q", "-m", "test", "origin/main")
-        self.passes("All 3 nodes in main")
+        self.passes("All 4 nodes in main")
         self.change("newer", ("= 100.0", "= 200.0"))
         self.fails("newer: `time` starts at 200 ms here, and at 100 ms in main.", count=1)
 
@@ -245,7 +246,7 @@ class Nodes(unittest.TestCase):
         self.change("tone", ("= 100.0", "= 200.0"))
         self.main_is(commit())
         self.write("mine", TONE.replace('"tone"', '"mine"'))
-        self.passes("All 2 nodes in main")
+        self.passes("All 3 nodes in main")
         self.main_is(older)
         self.fails("tone: `time` starts at 200 ms here, and at 100 ms in main.", count=1)
 
