@@ -109,6 +109,16 @@ The last question goes to a new helper, as try 0-ask.
 
 **What this shows:** the message was the same as try 0's but for the copy, the wait and the first words. So our copying step was the likely cause of the missing answer. The question also came first here and last there, and it's one run, so it isn't proof.
 
+### After these two tries: main at cea1e1e
+
+`look`, `edit` and `undo` are in main as cea1e1e, with the same files as 61c4f29, which builder-30 had built. Compared with f049f78, by reading and by trying First song on 61c4f29:
+- What dawai's tools say about themselves is the same to the letter, and so are the instructions of tries 0 and 0-ask.
+- "Main", in any letters, is refused with the section, the row and the final mix listed. Before, it meant Master. Three edits that used it changed nothing. "Master" works.
+- A shortened reply suggests at most 50 things.
+- Values in some replies have an ordinary space before their unit.
+
+Neither helper wrote "Main". Their looks, made again here on f049f78, were at most 4,345 characters, and none was shortened. So I expect both tries would have gone the same way on main.
+
 ## Does the try count?
 
 Whoever started the worker can read its transcript. The Player can't, so please send the Player the list of its tool calls and what it told the person.
