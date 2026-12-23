@@ -75,3 +75,6 @@ void (no step failed) 13 a_disk_that_fails_loses_nothing 23832 crashes, finished
 # frozen 19:44:56
 # on 19:45:56
 # frozen 19:46:00
+# frozen 19:48:44
+# on 19:49:18
+# held back: 17 (failing disk), 18, 22, 26, 28, 38, with a text of 100,000 letters; two processors 19:50:20

@@ -1,0 +1,46 @@
+
+running 1 test
+test zz_size ... song 1: 32 records, 13 changes, song 2450 B, history 6705 B, longest line 1070 B, bytes a crash can lose 23279, open 0.14 ms, write 0.01 ms, is_same 0.02 ms
+song 2: 26 records, 14 changes, song 2324 B, history 6957 B, longest line 1065 B, bytes a crash can lose 32331, open 0.14 ms, write 0.01 ms, is_same 0.01 ms
+song 3: 48 records, 15 changes, song 3984 B, history 8436 B, longest line 1348 B, bytes a crash can lose 31436, open 0.23 ms, write 0.01 ms, is_same 0.03 ms
+song 4: 43 records, 13 changes, song 3752 B, history 7589 B, longest line 2101 B, bytes a crash can lose 35889, open 0.19 ms, write 0.01 ms, is_same 0.03 ms
+song 5: 37 records, 12 changes, song 2975 B, history 8814 B, longest line 2238 B, bytes a crash can lose 37044, open 0.16 ms, write 0.01 ms, is_same 0.02 ms
+song 6: 35 records, 17 changes, song 2927 B, history 8543 B, longest line 1310 B, bytes a crash can lose 42699, open 0.15 ms, write 0.01 ms, is_same 0.02 ms
+song 7: 29 records, 19 changes, song 2408 B, history 11131 B, longest line 2180 B, bytes a crash can lose 30059, open 0.14 ms, write 0.01 ms, is_same 0.02 ms
+song 8: 23 records, 14 changes, song 2009 B, history 5011 B, longest line 611 B, bytes a crash can lose 17483, open 0.07 ms, write 0.01 ms, is_same 0.01 ms
+song 9: 23 records, 11 changes, song 1922 B, history 4501 B, longest line 621 B, bytes a crash can lose 15199, open 0.07 ms, write 0.01 ms, is_same 0.01 ms
+song 10: 64 records, 15 changes, song 5687 B, history 11955 B, longest line 1760 B, bytes a crash can lose 76885, open 0.21 ms, write 0.01 ms, is_same 0.04 ms
+song 11: 62 records, 18 changes, song 5457 B, history 12032 B, longest line 1776 B, bytes a crash can lose 38584, open 0.26 ms, write 0.03 ms, is_same 0.09 ms
+song 12: 22 records, 13 changes, song 1749 B, history 5078 B, longest line 556 B, bytes a crash can lose 17842, open 0.08 ms, write 0.01 ms, is_same 0.01 ms
+song 13: 46 records, 10 changes, song 3672 B, history 8476 B, longest line 2438 B, bytes a crash can lose 18778, open 0.15 ms, write 0.01 ms, is_same 0.02 ms
+song 14: 42 records, 15 changes, song 3941 B, history 10441 B, longest line 1524 B, bytes a crash can lose 37721, open 0.16 ms, write 0.01 ms, is_same 0.02 ms
+song 15: 44 records, 18 changes, song 4568 B, history 10349 B, longest line 1466 B, bytes a crash can lose 36519, open 0.16 ms, write 0.01 ms, is_same 0.03 ms
+song 16: 23 records, 9 changes, song 1965 B, history 5020 B, longest line 928 B, bytes a crash can lose 21132, open 0.07 ms, write 0.01 ms, is_same 0.01 ms
+song 17: 27 records, 13 changes, song 102359 B, history 108883 B, longest line 100393 B, bytes a crash can lose 324371, open 0.27 ms, write 0.06 ms, is_same 0.02 ms
+song 18: 54 records, 18 changes, song 4367 B, history 210848 B, longest line 101822 B, bytes a crash can lose 1032230, open 0.46 ms, write 0.01 ms, is_same 0.04 ms
+song 19: 34 records, 15 changes, song 3164 B, history 9301 B, longest line 1448 B, bytes a crash can lose 33553, open 0.15 ms, write 0.01 ms, is_same 0.02 ms
+song 20: 30 records, 17 changes, song 4569 B, history 9918 B, longest line 2506 B, bytes a crash can lose 23828, open 0.13 ms, write 0.01 ms, is_same 0.02 ms
+song 21: 32 records, 12 changes, song 2617 B, history 6415 B, longest line 1086 B, bytes a crash can lose 15669, open 0.10 ms, write 0.01 ms, is_same 0.02 ms
+song 22: 35 records, 21 changes, song 102983 B, history 109519 B, longest line 100258 B, bytes a crash can lose 748119, open 0.33 ms, write 0.05 ms, is_same 0.03 ms
+song 23: 31 records, 9 changes, song 2832 B, history 4839 B, longest line 1556 B, bytes a crash can lose 24879, open 0.11 ms, write 0.01 ms, is_same 0.02 ms
+song 24: 34 records, 19 changes, song 3043 B, history 9799 B, longest line 1091 B, bytes a crash can lose 39433, open 0.20 ms, write 0.01 ms, is_same 0.02 ms
+song 25: 45 records, 17 changes, song 3671 B, history 9733 B, longest line 1265 B, bytes a crash can lose 33749, open 0.23 ms, write 0.01 ms, is_same 0.04 ms
+song 26: 33 records, 14 changes, song 3216 B, history 208611 B, longest line 101613 B, bytes a crash can lose 824895, open 0.26 ms, write 0.01 ms, is_same 0.02 ms
+song 27: 28 records, 12 changes, song 2394 B, history 6190 B, longest line 1362 B, bytes a crash can lose 29226, open 0.16 ms, write 0.01 ms, is_same 0.02 ms
+song 28: 41 records, 19 changes, song 3919 B, history 214402 B, longest line 101834 B, bytes a crash can lose 836388, open 0.38 ms, write 0.01 ms, is_same 0.20 ms
+song 29: 55 records, 14 changes, song 4633 B, history 9071 B, longest line 1567 B, bytes a crash can lose 36235, open 0.18 ms, write 0.01 ms, is_same 0.18 ms
+song 30: 36 records, 16 changes, song 3789 B, history 9304 B, longest line 1701 B, bytes a crash can lose 29412, open 0.30 ms, write 0.01 ms, is_same 0.02 ms
+song 31: 31 records, 13 changes, song 2501 B, history 6150 B, longest line 1159 B, bytes a crash can lose 26650, open 0.14 ms, write 0.07 ms, is_same 0.04 ms
+song 32: 45 records, 17 changes, song 3900 B, history 9034 B, longest line 1332 B, bytes a crash can lose 59636, open 0.30 ms, write 0.01 ms, is_same 0.03 ms
+song 33: 45 records, 14 changes, song 4230 B, history 8428 B, longest line 1543 B, bytes a crash can lose 42178, open 0.16 ms, write 0.01 ms, is_same 0.03 ms
+song 34: 27 records, 14 changes, song 2255 B, history 6344 B, longest line 896 B, bytes a crash can lose 28502, open 0.09 ms, write 0.01 ms, is_same 0.01 ms
+song 35: 41 records, 15 changes, song 3659 B, history 7782 B, longest line 1087 B, bytes a crash can lose 25748, open 0.29 ms, write 0.01 ms, is_same 0.02 ms
+song 36: 32 records, 21 changes, song 2929 B, history 13313 B, longest line 2041 B, bytes a crash can lose 52701, open 0.18 ms, write 0.01 ms, is_same 0.02 ms
+song 37: 31 records, 16 changes, song 2799 B, history 8011 B, longest line 1535 B, bytes a crash can lose 28371, open 0.12 ms, write 0.01 ms, is_same 0.02 ms
+song 38: 34 records, 18 changes, song 103055 B, history 308096 B, longest line 100784 B, bytes a crash can lose 518278, open 0.78 ms, write 0.05 ms, is_same 0.03 ms
+song 39: 44 records, 12 changes, song 3784 B, history 7254 B, longest line 1320 B, bytes a crash can lose 31910, open 0.14 ms, write 0.01 ms, is_same 0.02 ms
+song 40: 38 records, 15 changes, song 3124 B, history 8218 B, longest line 1189 B, bytes a crash can lose 35034, open 0.14 ms, write 0.01 ms, is_same 0.02 ms
+ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 29 filtered out; finished in 0.30s
+
