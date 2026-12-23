@@ -111,3 +111,16 @@ fn no_position_or_time_makes_it_panic() {
         map.first_tick(i64::MAX, number);
     }
 }
+
+#[test]
+fn other_bars_are_the_same_tempo() {
+    let steady = map(4, 4, &[(0, 120.0, false)]).unwrap();
+    assert!(steady.has_the_tempo_of(&map(3, 4, &[(0, 120.0, false)]).unwrap()));
+    let glides = [(0, 120.0, true), (3_840, 121.0, false)];
+    let steps = [(0, 120.0, false), (3_840, 121.0, false)];
+    for tempos in [&[(0, 120.5, false)][..], &glides, &steps] {
+        assert!(!steady.has_the_tempo_of(&map(4, 4, tempos).unwrap()));
+    }
+    let [glides, steps] = [glides, steps].map(|tempos| map(4, 4, &tempos).unwrap());
+    assert!(!glides.has_the_tempo_of(&steps));
+}
