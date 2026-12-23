@@ -13,7 +13,7 @@ export function Window({ trouble, first = {}, ...live }: {
   now: Now;
   act: Act;
   trouble?: Trouble; // the song stays, to look at, as if at rest
-  first?: { view?: View; selected?: string; tab?: Tab; open?: string }; // where it starts
+  first?: { view?: View; selected?: string; tab?: Tab; open?: string; showing?: () => [number, number] }; // where it starts. `showing`: the beats Song shows, until it can be zoomed (#151)
 }) {
   const [view, setView] = useState<View>(first.view ?? "Song"), [tab, setTab] = useState<Tab>(first.tab ?? "Notes");
   const [selected, select] = useState(first.selected), [open, setOpen] = useState(first.open), [slot, setSlot] = useState(0);
@@ -93,7 +93,7 @@ export function Window({ trouble, first = {}, ...live }: {
       onPanel={setPanel}
       off={!!trouble}
     >
-      {view === "Song" && <SongView {...shared} open={open} onOpen={setOpen} />}
+      {view === "Song" && <SongView {...shared} open={open} onOpen={setOpen} showing={first.showing} />}
       {view === "Clips" && <ClipsView {...shared} openSlot={slot} onSlot={setSlot} />}
       {view === "Sound" && <SoundView {...shared} macroAt={macroAt} />}
     </Frame>

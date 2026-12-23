@@ -14,9 +14,10 @@ const NoTracks = ({ act }: { act: Act }) => (
 
 /* ---- Song ---- */
 
-export function SongView({ song, now, act, onSelect, open, onOpen }: ViewProps & { open?: string; onOpen: (track?: string) => void }) {
+export function SongView({ song, now, act, onSelect, open, onOpen, showing }: ViewProps & { open?: string; onOpen: (track?: string) => void; showing?: () => [number, number] }) {
   const whole = song.bars * song.beatsInBar;
   const range = (): [number, number] => {
+    if (showing) return showing();
     if (!open) return [0, whole];
     const long = song.beatsInBar * 4, from = Math.floor(now.beat() / long) * long;
     return [from, from + long];
