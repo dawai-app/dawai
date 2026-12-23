@@ -186,7 +186,17 @@ fn main() -> Result<(), String> {
     let speakers = Speakers::play(devices()?, make, start, out)?;
     let began = Instant::now();
     let mut state = None;
+    let mut faults = (0, 0);
     while began.elapsed() < long {
+        // The callback only counts. When each one came is worked out here, so it's right to about 20 ms.
+        let n = speakers.numbers();
+        let now = (n.dropouts, n.overloads.unwrap_or(0));
+        if now != faults {
+            let (dropouts, overloads) = (now.0 - faults.0, now.1 - faults.1);
+            let at = began.elapsed().as_secs_f64();
+            println!("{at:6.2} s: {dropouts} dropouts and {overloads} overloads more");
+            faults = now;
+        }
         let now = speakers.state();
         if now != state {
             if let Some(now) = &now {
