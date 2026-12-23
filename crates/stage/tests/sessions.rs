@@ -575,8 +575,10 @@ impl Session {
             self.gone.extend([waiting.number, undo]);
             self.when.push((self.played, undo));
             self.when.push((self.played, waiting.number));
+            // Others may have been held up by it. What they do is checked with every landing.
+            let others = cancelled.landed.as_ref().map_or(0, |l| l.edits.len());
             assert!(
-                *self.stage.sound() == before,
+                others > 0 || *self.stage.sound() == before,
                 "nothing heard changes: {:?}",
                 cancelled.landed
             );
