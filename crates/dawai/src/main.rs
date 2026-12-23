@@ -120,6 +120,7 @@ fn run() -> Result<(), String> {
     }
     // The terminal it was started from has closed. That's whoever started it going away, so the music plays on.
     stop.forever().find(|signal| *signal != SIGHUP);
+    owner.stop();
     Ok(())
 }
 

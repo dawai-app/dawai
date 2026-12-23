@@ -431,6 +431,11 @@ impl OpenSong {
         place.collect()
     }
 
+    /// Lets go of the sound device, for when dawai stops. What plays fades out first, so this takes up to half a second.
+    pub fn close_speakers(&mut self) {
+        self.moves = Moves::Nothing;
+    }
+
     // What can be asked.
 
     /// What's sounding now.

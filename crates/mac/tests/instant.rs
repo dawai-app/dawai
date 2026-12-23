@@ -281,3 +281,17 @@ fn taking_over_reserves_and_frees_nothing_on_the_audio_thread() {
     }
     assert_eq!(it.counts.numbers().memory, Some(0));
 }
+
+/// What played before was only heard on the old device.
+#[test]
+fn a_jump_while_a_new_device_settles_brings_nothing_back_of_what_played_before() {
+    let mut it = open(LOUD);
+    it.play(0, true);
+    it.ask(5_000);
+    it.device.switch(2, RATE);
+    it.song.look_after();
+    assert!(it.ask(6_000).iter().all(|x| *x == [0.0; 2]));
+    it.play(3, true);
+    assert!(it.ask(6_000).iter().all(|x| *x == [0.0; 2]));
+    assert!(it.ask(1_000) == rendered(3, 1_000));
+}

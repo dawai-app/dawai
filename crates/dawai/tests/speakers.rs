@@ -317,3 +317,32 @@ fn whoever_starts_it_is_told_if_nothing_can_be_heard() {
     assert!(none.contains("no speakers"), "{none}");
     assert_eq!(Moves::Steps.silent_because(), None);
 }
+
+#[test]
+fn stopping_while_it_plays_fades_out_and_closes_the_device() {
+    let device = Pretend::with(1, RATE);
+    device.world().settles = true;
+    let moves = speakers(&device, LOUD);
+    let owner = Owner::start(|| OpenSong::new(test_song(1).unwrap(), moves)).unwrap();
+    owner.ask(OpenSong::play_aloud).unwrap().unwrap();
+    ask(&device, 12_000);
+    let asks = device.clone();
+    let hears = std::thread::spawn(move || {
+        let mut heard = vec![];
+        while let Some(sound) = asks.ask_if_open(128, 2) {
+            heard.extend(sound);
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        heard
+    });
+    std::thread::sleep(Duration::from_millis(50));
+    // Another part of dawai can still hold on to the song's thread.
+    let other = owner.clone();
+    owner.stop();
+    assert!(!device.is_playing());
+    let heard = hears.join().unwrap();
+    assert!(heard.iter().any(|x| x.abs() > 0.01), "it played");
+    let last = &heard[heard.len() - 256..];
+    assert!(last.iter().all(|x| *x == 0.0), "it was cut off");
+    drop(other);
+}
