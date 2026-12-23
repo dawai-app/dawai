@@ -1,6 +1,6 @@
 //! When things land, in examples: at 120 beats a minute in 4/4, a bar is 3,840 ticks, two seconds and 96,000 samples.
 use common::both::finish;
-use common::{all_nodes, by};
+use common::{all_nodes, by, check, plain};
 use song::{Id, Kind, Part, Song, Step, Value};
 use stage::{Ask, Asked, News, Stage, Told, Waiting, When};
 use time::Ticks;
@@ -678,6 +678,58 @@ fn an_agent_that_cancels_a_persons_edit_brings_nothing_forward() {
     let waiting = t.stage.waiting();
     let line = waiting.iter().find(|w| w.number == undo).unwrap();
     assert_eq!(line.needs, [stops.number]);
+}
+
+/// The random sessions once said that the second could do without the first (#489): the test took 6 for 6.0.
+#[test]
+fn a_point_waits_for_the_setting_its_value_is_for() {
+    let mut t = tried();
+    let ids = [Kind::Node, Kind::Curve, Kind::Point];
+    let [node, curve, point] = ids.map(|kind| t.stage.make_steps(|song| song.new_id(kind)));
+    let wobbler = [
+        ("in", t.track.into()),
+        ("is", "wobbler".into()),
+        ("name", "Wobble".into()),
+        ("on", true.into()),
+    ];
+    let speed = [("node", node.into()), ("setting", "speed".into())];
+    let first = [
+        ("in", curve.into()),
+        ("at", time(0)),
+        ("value", 5.0.into()),
+        ("then", "hold".into()),
+    ];
+    let steps = vec![
+        Step::make(node, wobbler),
+        Step::make(curve, speed),
+        Step::make(point, first),
+    ];
+    let made = t.stage.edit(steps, person()).unwrap().unwrap();
+    assert!(made.waiting.is_none());
+    // `speed` is a number and `count` a whole one.
+    let count = vec![
+        Step::set(curve, "setting", "count"),
+        Step::set(point, "value", 5i64),
+    ];
+    let count = t.stage.edit(count, agent(When::Bar)).unwrap().unwrap();
+    let six = vec![Step::set(point, "value", 6i64)];
+    let six = t.stage.edit(six, agent(When::Now)).unwrap().unwrap();
+    let line = t.waiting(&six);
+    assert!(line.held);
+    assert_eq!(line.needs, [count.number]);
+
+    // What the sessions compare with says so too.
+    let start = Song::new(all_nodes()).records().clone();
+    let mut alone = plain(t.stage.sound());
+    assert_eq!(check(&alone, &start), Ok(()));
+    let value = alone.get_mut(&point).unwrap();
+    value.insert("value".into(), 6i64.into());
+    assert!(check(&alone, &start).is_err());
+
+    let landed = t.stage.play_to(SAMPLES + 32);
+    assert_eq!(landed.len(), 1);
+    assert_eq!(landed[0].edits, [count.number, six.number]);
+    assert_eq!(check(&plain(t.stage.sound()), &start), Ok(()));
 }
 
 #[test]
