@@ -378,7 +378,11 @@ fn time<const V: usize>(def: &Def, set: &[f32], runner: &mut dyn Runner<V>, time
             };
             io.age = io.song;
             io.jumped = b == 0 && !in_box;
-            io.seed([b as u32; V], SampleRate(RATE as f32));
+            io.seed(
+                std::array::from_fn(|v| v as u32),
+                [b as u32; V],
+                SampleRate(RATE as f32),
+            );
             if notes {
                 // A new note on every beat, so a recording that ends doesn't make it look cheap.
                 let age = io.song.beat[0].fract();

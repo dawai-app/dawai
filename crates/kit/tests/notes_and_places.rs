@@ -179,14 +179,54 @@ fn a_turn_is_never_1() {
 #[test]
 fn random_numbers_are_each_voices_own() {
     let mut io = Io::<3>::quiet();
-    io.seed([1, 2, 3], SampleRate(48_000.0));
+    io.seed([7; 3], [1, 2, 3], SampleRate(48_000.0));
     let first = [io.random(), io.random()];
-    io.seed([9, 2, 8], SampleRate(48_000.0));
+    io.seed([7; 3], [9, 2, 8], SampleRate(48_000.0));
     for _ in 0..5 {
         io.random_for(0);
     } // another voice takes some
     assert_eq!([io.random_for(1), io.random_for(1)], first.map(|x| x.0[1]));
     assert!(first[0].0.iter().all(|x| (-1.0..=1.0).contains(x)) && first[0] != first[1]);
+}
+
+#[test]
+fn a_random_number_can_belong_to_a_count() {
+    let mut io = Io::<3>::quiet();
+    io.seed([5, 6, 7], [1, 2, 3], SampleRate(48_000.0));
+    let first = [io.random(), io.random()];
+    let far = [0, 1, -1, i64::MIN, 1 << 32, (1 << 32) + 1, i64::MAX];
+    let given = far.map(|count| io.random_at(1, count));
+    for (i, x) in given.iter().enumerate() {
+        assert!(
+            (-1.0..=1.0).contains(x) && !given[..i].contains(x),
+            "{given:?}"
+        );
+    }
+    // In another block it's the same, however many were asked for before. Asking takes nothing from the others.
+    io.seed([5, 6, 7], [1, 2, 3], SampleRate(96_000.0));
+    let mut taken = [Wide::ZERO; 2];
+    for taken in &mut taken {
+        assert_eq!(far.map(|count| io.random_at(1, count)), given);
+        *taken = io.random();
+    }
+    assert_eq!(taken, first);
+    io.seed([5, 6, 7], [8, 9, 10], SampleRate(48_000.0));
+    assert_eq!(far.map(|count| io.random_at(1, count)), given);
+    // Another node or note has its own.
+    assert!((0..100).all(|count| io.random_at(0, count) != io.random_at(2, count)));
+
+    let all: Vec<f64> = (0..10_001)
+        .map(|count| io.random_at(0, count).into())
+        .collect();
+    let average = all.iter().sum::<f64>() / all.len() as f64;
+    assert!(average.abs() < 0.03, "{average}");
+    // How much one says about the next, and of two asked for at the same count, about the other. It would be a third if they
+    // were the same.
+    let next = all.windows(2).map(|two| two[0] * two[1]).sum::<f64>() / 10_000.0;
+    let pairs = (0..5_000).map(|n| all[2 * n] * all[2 * n + 1]).sum::<f64>() / 5_000.0;
+    assert!(next.abs() < 0.02 && pairs.abs() < 0.03, "{next}, {pairs}");
+    let high = all.iter().filter(|x| **x > 0.9).count();
+    assert!((400..600).contains(&high), "{high} of 10,001 are over 0.9");
 }
 
 #[test]
@@ -293,7 +333,7 @@ fn a_test_can_have_other_random_numbers() {
 fn noise_is_as_loud_at_every_pitch_whatever_the_rate() {
     let mut io = Io::<3>::quiet();
     let mut drawn = |rate, noise| {
-        io.seed([1, 2, 3], SampleRate(rate));
+        io.seed([7; 3], [1, 2, 3], SampleRate(rate));
         if noise { io.noise() } else { io.random() }
     };
     let usual = drawn(48_000.0, false);
