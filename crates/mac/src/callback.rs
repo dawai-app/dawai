@@ -1,9 +1,8 @@
 //! What runs on the audio thread. Nothing in here reserves or frees memory, or waits.
 use crate::counts::{Counts, Done};
-use engine::Player;
-use kit::BLOCK;
-use std::sync::Arc;
+use crate::voice::Voice;
 use std::sync::atomic::{AtomicBool, Ordering::Relaxed};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 /// How many samples are worked out at a time. The device may ask for any number.
@@ -24,10 +23,11 @@ const LONGEST: Duration = Duration::from_secs(2);
 pub enum Out {
     /// Silence. The song plays and is measured all the same.
     Muted,
-    /// The song, for everyone in the room to hear. 0 dB is the level it was made at, and below that is quieter. It's
+    /// The song, for everyone in the room to hear, if it was handed over to be heard. 0 dB is the level it was made at, and below that is quieter. It's
     /// never made louder, and whatever is over what a device can play is held there first.
     ///
-    /// It takes `rises` to get there, each time a device is opened, and at least 5 ms.
+    /// It takes `rises` to get there, each time a device is opened, and at least 5 ms. A song that hasn't begun yet waits
+    /// for the device in silence, and it gets louder during that. So with a short `rises` the song begins whole.
     Aloud { db: f32, rises: Duration },
 }
 
@@ -89,9 +89,14 @@ impl Settling {
     }
 }
 
-/// Gives a device its sound, each time it asks.
+/// Where the voice is while no device has it. The audio thread never looks.
+pub(crate) type Home = Arc<Mutex<Option<Voice>>>;
+
+/// Gives a device its sound, each time it asks. When this is dropped, the voice goes home, to be given to the next device.
 pub struct Callback {
-    player: Player,
+    /// Always there, until it's dropped.
+    voice: Option<Voice>,
+    home: Home,
     out: Out,
     /// What the song is multiplied by now, and by how much that changes with each sample.
     level: f32,
@@ -101,19 +106,25 @@ pub struct Callback {
     rate: u32,
     counts: Arc<Counts>,
     sound: Box<[[f32; 2]; PIECE]>,
+    heard: Box<[[f32; 2]; PIECE]>,
+    spare: Box<[[f32; 2]; PIECE]>,
     /// What the device's clock should say next.
     due: Option<f64>,
-    /// Nothing once the song has begun.
+    /// Nothing once the device has run evenly.
     settling: Option<Settling>,
-    /// The song's first block, and how much of it hasn't been handed over. It's played during the silence, so whatever
-    /// playing touches for the first time is touched then, on this thread, and not on the first beat.
-    first: [[f32; 2]; BLOCK],
-    kept: usize,
+}
+
+impl Drop for Callback {
+    fn drop(&mut self) {
+        let mut home = self.home.lock().unwrap_or_else(PoisonError::into_inner);
+        *home = self.voice.take();
+    }
 }
 
 impl Callback {
     pub(crate) fn new(
-        player: Player,
+        voice: Voice,
+        home: Home,
         out: Out,
         rate: u32,
         counts: Arc<Counts>,
@@ -126,7 +137,8 @@ impl Callback {
         };
         let each = |long: Duration| out.level() / (long.as_secs_f32() * rate as f32);
         Callback {
-            player,
+            voice: Some(voice),
+            home,
             out,
             level: 0.0,
             rises: each(out.rises()),
@@ -135,10 +147,10 @@ impl Callback {
             rate,
             counts,
             sound: Box::new([[0.0; 2]; PIECE]),
+            heard: Box::new([[0.0; 2]; PIECE]),
+            spare: Box::new([[0.0; 2]; PIECE]),
             due: None,
             settling: Some(settling),
-            first: [[0.0; 2]; BLOCK],
-            kept: 0,
         }
     }
 
@@ -149,7 +161,8 @@ impl Callback {
     /// Fills the device's samples, which have a number for each channel in turn. `clock` is how many samples the
     /// device has played by the first of these. If it had to go on without us, that's more than we gave.
     ///
-    /// It's silence at first, until the device runs evenly. The song begins after that, and loses nothing.
+    /// It's silence at first, until the device runs evenly, and whenever there's nothing to play. A song that comes before
+    /// that waits for it, and loses nothing. One that comes later begins with these very samples.
     ///
     /// With one channel, both sides go into it. With more than two, the first two are used.
     pub fn fill(&mut self, to: &mut [f32], channels: usize, clock: Option<f64>) {
@@ -166,8 +179,10 @@ impl Callback {
         let hush = self.hush.asked.load(Relaxed);
         let dropout = clock.map(|now| self.due.is_some_and(|due| (now - due).abs() >= 1.0));
         self.due = clock.map(|now| now + samples as f64);
+        let Some(voice) = &mut self.voice else { return };
         // A fault seen now came before these samples.
-        let early = self.settling.is_some();
+        let early = self.settling.is_some() || !voice.plays(self.rate);
+        voice.take(self.rate, self.settling.is_none());
         if let Some(settling) = &mut self.settling
             && settling.is_over(samples, self.rate, dropout, &self.counts)
             && !hush
@@ -175,23 +190,26 @@ impl Callback {
             self.settling = None;
             self.counts.begins();
         }
-        let song_plays = self.settling.is_none();
-        if !song_plays && self.kept == 0 {
-            self.player.fill(&mut self.first);
-            self.kept = BLOCK;
-        }
         let most = self.out.level();
+        // One that leaves has always had another after it, so it needs no look of its own.
+        let song_plays = self.settling.is_none() && voice.plays(self.rate);
+        if !song_plays {
+            if hush {
+                self.level = 0.0;
+            } else if !voice.goes_on() {
+                // What goes on from the middle of a sound has to fade in, once it's heard. A new song hasn't.
+                self.level = (self.level + self.rises * samples as f32).min(most);
+            }
+        }
+        self.counts.plays(song_plays);
         let mut song = 0.0;
         for piece in to.chunks_mut(PIECE * channels).filter(|_| song_plays) {
             let sound = &mut self.sound[..piece.len() / channels];
-            let kept = self.kept.min(sound.len());
-            let (now, later) = sound.split_at_mut(kept);
-            now.copy_from_slice(&self.first[BLOCK - self.kept..][..kept]);
-            self.kept -= kept;
-            self.player.fill(later);
+            let heard = &mut self.heard[..sound.len()];
+            voice.fill(self.rate, sound, heard, &mut self.spare[..]);
             song = loudest(sound.as_flattened(), song);
             if self.out != Out::Muted {
-                for (to, sides) in piece.chunks_exact_mut(channels).zip(&*sound) {
+                for (to, sides) in piece.chunks_exact_mut(channels).zip(&*heard) {
                     self.level = match hush {
                         true => (self.level - self.falls).max(0.0),
                         false => (self.level + self.rises).min(most),
