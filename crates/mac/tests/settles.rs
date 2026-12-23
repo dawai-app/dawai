@@ -92,14 +92,15 @@ fn the_song_is_exact_after_the_silence() {
         while heard.len() < 2_000 {
             heard.extend(it.device.ask(samples, 2).chunks(2).map(|x| [x[0], x[1]]));
         }
-        // By then it's at its full level. Before that, the two sides still say where it is.
+        // By then it's at its full level. Before that, each sample still says which beat it's on.
         assert!(
             heard[300..] == song[300..heard.len()],
             "{samples} at a time"
         );
-        for (i, (heard, song)) in heard.iter().zip(&song).enumerate().take(300) {
-            let apart = (heard[0] * song[1] - heard[1] * song[0]).abs();
-            assert!(apart < 1e-7, "{samples} at a time, sample {i}");
+        for i in 0..300 {
+            let apart = beat(&heard[i]) - beat(&song[i]);
+            // From one sample to the next it's 0.00004.
+            assert!(apart.abs() < 0.00001, "{samples} at a time, sample {i}");
         }
     }
 }
@@ -242,6 +243,8 @@ fn stopping_while_it_settles_is_silent_at_once() {
     // And the song never begins after that.
     assert!(it.device.ask(200_000, 2).iter().all(|x| *x == 0.0));
     assert!(it.device.ask(200_000, 2).iter().all(|x| *x == 0.0));
+    assert_eq!(it.counts.numbers().song, 0.0);
+    assert_eq!(it.keeper.look(), State::Starting(A));
 }
 
 #[test]
