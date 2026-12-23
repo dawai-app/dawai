@@ -11,6 +11,11 @@ pub struct Counts {
     /// In billionths of a second.
     played: AtomicU64,
     dropouts: AtomicU64,
+    /// A device is open, and the song waits for it to run evenly.
+    waiting: AtomicBool,
+    /// Those of the dropouts and overloads that came while it waited.
+    early_dropouts: AtomicU64,
+    early_overloads: AtomicU64,
     /// Whether the device tells us of overloads at all.
     tells: AtomicBool,
     overloads: AtomicU64,
@@ -30,13 +35,17 @@ pub struct Numbers {
     pub callbacks: u64,
     /// How many samples it asked for the last time.
     pub samples: u32,
-    /// How much sound it has been given.
+    /// How much sound it has been given, with the silence before the song begins.
     pub played: Duration,
     /// How often the device's clock had moved on by more or less than the sound it was given.
     pub dropouts: u64,
     /// How often the Mac itself said that sound didn't come in time. The same fault can be in both. Nothing if it
     /// doesn't say.
     pub overloads: Option<u64>,
+    /// Those of the dropouts and overloads that came before the song began. Nobody can hear them, because the device
+    /// was only getting silence.
+    pub early_dropouts: u64,
+    pub early_overloads: Option<u64>,
     /// How many callbacks took longer than the sound they gave lasts.
     pub over_time: u64,
     pub longest: Option<Longest>,
@@ -62,6 +71,8 @@ pub(crate) struct Done {
     pub took: Duration,
     pub allowed: Duration,
     pub dropout: bool,
+    /// The song hadn't begun when it came.
+    pub early: bool,
     pub memory: u64,
     pub song: f32,
     pub out: f32,
@@ -75,7 +86,30 @@ impl Counts {
 
     /// It does say so. Fine on any thread.
     pub fn overload(&self) {
+        let early = self.waiting.load(Relaxed);
+        self.early_overloads.fetch_add(early as u64, Relaxed);
         self.overloads.fetch_add(1, Relaxed);
+    }
+
+    pub(crate) fn overloads(&self) -> u64 {
+        self.overloads.load(Relaxed)
+    }
+
+    pub(crate) fn is_told_of_overloads(&self) -> bool {
+        self.tells.load(Relaxed)
+    }
+
+    /// A device is about to be opened, and the song waits for it.
+    pub(crate) fn waits(&self) {
+        self.waiting.store(true, Relaxed);
+    }
+
+    pub(crate) fn begins(&self) {
+        self.waiting.store(false, Relaxed);
+    }
+
+    pub(crate) fn is_waiting(&self) -> bool {
+        self.waiting.load(Relaxed)
     }
 
     pub(crate) fn callbacks(&self) -> u64 {
@@ -86,6 +120,8 @@ impl Counts {
         self.samples.store(done.samples, Relaxed);
         self.played.fetch_add(billionths(done.allowed), Relaxed);
         self.dropouts.fetch_add(done.dropout as u64, Relaxed);
+        let early = done.dropout && done.early;
+        self.early_dropouts.fetch_add(early as u64, Relaxed);
         let over = done.took > done.allowed;
         self.over_time.fetch_add(over as u64, Relaxed);
         self.memory.fetch_add(done.memory, Relaxed);
@@ -103,13 +139,16 @@ impl Counts {
 
     pub fn numbers(&self) -> Numbers {
         let (took, allowed) = apart(self.longest.load(Relaxed));
+        let told = |x: &AtomicU64| self.is_told_of_overloads().then(|| x.load(Relaxed));
         let loud = |x: &AtomicU32| f32::from_bits(x.load(Relaxed));
         Numbers {
             callbacks: self.callbacks(),
             samples: self.samples.load(Relaxed),
             played: Duration::from_nanos(self.played.load(Relaxed)),
             dropouts: self.dropouts.load(Relaxed),
-            overloads: (self.tells.load(Relaxed)).then(|| self.overloads.load(Relaxed)),
+            overloads: told(&self.overloads),
+            early_dropouts: self.early_dropouts.load(Relaxed),
+            early_overloads: told(&self.early_overloads),
             over_time: self.over_time.load(Relaxed),
             longest: (allowed > 0).then(|| Longest {
                 took: Duration::from_nanos(took as u64),
@@ -158,6 +197,7 @@ mod tests {
             took: Duration::from_micros(took),
             allowed: Duration::from_micros(allowed),
             dropout: false,
+            early: false,
             memory: 0,
             song: 0.0,
             out: 0.0,
