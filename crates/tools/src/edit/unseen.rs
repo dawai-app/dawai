@@ -51,7 +51,7 @@ fn check_with(call: &Call, steps: &[Step], seen: &mut Seen) -> Result<(), Refusa
     let mut lines: Vec<String> = listed
         .clone()
         .map(|change| {
-            let title = title_of(change);
+            let title = title_of(song, change);
             let title: String = title.chars().take(ONE_CHANGE).collect();
             let who = call.name_of(&change.by.who);
             format!("  #{} {who}: {title}", change.number)

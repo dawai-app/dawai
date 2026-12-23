@@ -77,6 +77,27 @@ impl<const V: usize> Out<V> {
         }
     }
 
+    /// The same node goes on in another plan, where something else may wait for it. What's before the longest wait there was
+    /// is silent, or for a control the oldest there is.
+    pub fn go_on_from(&mut self, was: &mut Out<V>) {
+        match (self, was) {
+            (Out::Sound { now, kept }, Out::Sound { now: b, kept: old }) => {
+                *now = *b;
+                go_on(kept, old, now);
+            }
+            (Out::FastControl { now, kept }, Out::FastControl { now: b, kept: old }) => {
+                *now = *b;
+                go_on(kept, old, now);
+            }
+            (Out::Control(ends), Out::Control(old)) => {
+                for (i, end) in ends.iter_mut().enumerate() {
+                    *end = old[i.min(old.len() - 1)];
+                }
+            }
+            _ => {}
+        }
+    }
+
     /// The last sample it gave before this block, once the block is over.
     pub fn last(&self) -> Stereo<V> {
         match self {
@@ -140,6 +161,15 @@ impl<const V: usize> Out<V> {
             }
             _ => self.at(wait, BLOCK - 1),
         }
+    }
+}
+
+fn go_on<T: Copy>(kept: &mut Option<Kept<T>>, was: &mut Option<Kept<T>>, now: &[T; BLOCK]) {
+    match (kept, was) {
+        (Some(kept), Some(was)) if kept.is_as_long(was) => std::mem::swap(kept, was),
+        (Some(kept), Some(was)) => kept.copy(was),
+        (Some(kept), None) => kept.push(now),
+        (None, _) => {}
     }
 }
 

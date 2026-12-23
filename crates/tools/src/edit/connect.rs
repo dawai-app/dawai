@@ -17,7 +17,7 @@ pub enum Work {
     Nothing(String),
     Steps(Vec<Make>, String),
     /// With what the send was before, if it was there.
-    Send(song::Send, Option<send::Was>),
+    Send(song::AddSend, Option<send::Was>),
 }
 
 pub enum Make {

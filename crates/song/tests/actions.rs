@@ -198,6 +198,7 @@ fn a_source_goes_through_what_everything_goes_through() {
     let mut desk = Desk::new();
     let track = desk.track("Bass");
     let low = desk.adds(Place::In(track), "hum", "Low");
+    assert_eq!(desk.ways(low), ["Low > Mute > Level > Out"]);
     desk.adds(Place::In(track), "wobbler", "Filter");
     assert_eq!(desk.ways(low), ["Low > Filter > Mute > Level > Out"]);
     let high = desk.adds(Place::In(track), "hum", "High");
@@ -298,7 +299,7 @@ fn a_track_that_another_goes_into_has_a_source() {
         desk.ways(arrives),
         ["In > Dark > Echo > Mute > Level > Out"]
     );
-    let send = Send {
+    let send = AddSend {
         from: keys,
         to: hall,
         level: Some(-12.0),
@@ -377,8 +378,8 @@ fn around_the_final_mixs_own_limiter() {
     assert_eq!(desk.ways(level), ["Level > Before > Last > Out"]);
 }
 
-fn send(from: Id, to: Id, level: Option<f64>) -> Send {
-    Send {
+fn send(from: Id, to: Id, level: Option<f64>) -> AddSend {
+    AddSend {
         from,
         to,
         level,
@@ -406,7 +407,7 @@ fn a_track_goes_to_another_once() {
         .does(|draft| draft.send(send(keys, hall, Some(-6.0))))
         .0;
     assert_eq!(again, Some(feed));
-    let before = Send {
+    let before = AddSend {
         tap: Some("before"),
         ..send(keys, hall, None)
     };
@@ -461,16 +462,20 @@ fn a_track_goes_to_another_once() {
 }
 
 #[test]
-fn a_control_moves_a_setting_by_one_cable() {
+fn a_control_that_moved_the_node_moves_nothing_then() {
     let mut desk = Desk::new();
     let track = desk.track("Bass");
     desk.adds(Place::In(track), "hum", "Hum");
     let filter = desk.adds(Place::In(track), "wobbler", "Filter");
     let sway = desk.adds(Place::In(track), "sway", "Sway");
-    let (cable, _) = desk.does(|draft| draft.control(sway, filter, "speed", 12.0));
-    let (again, outcome) = desk.does(|draft| draft.control(sway, filter, "speed", 7.0));
-    assert_eq!((again, outcome.made), (cable, vec![]));
-    assert_eq!(desk.song.records().value(cable, "amount"), Some(7.0.into()));
+    let ends = [
+        ("from", Value::Id(sway)),
+        ("to", filter.into()),
+        ("into", "speed".into()),
+        ("amount", 12.0.into()),
+    ];
+    let cable = Step::make(desk.song.new_id(Kind::Cable), ends);
+    desk.does(|draft| draft.step(cable));
     let (_, outcome) = desk.does(|draft| draft.take_out(filter));
     assert_eq!(outcome.move_nothing, [sway]);
     // One in the song itself.
@@ -537,6 +542,28 @@ fn a_draft_can_be_half_done() {
         .unwrap();
     let steps = draft.steps().len();
     assert_eq!(draft.done().0.len(), steps);
+}
+
+/// The same for records that are only looked ahead in: `edit` in tools puts its steps on them one after another.
+#[test]
+fn looking_ahead_works_nothing_out_from_a_half_done_edit() {
+    let mut desk = Desk::new();
+    let track = desk.track("Bass");
+    let clip = desk.song.new_id(Kind::Clip);
+    let note = desk.song.new_id(Kind::Note);
+    let steps = vec![
+        common::make(
+            clip,
+            &format!("in={track} name=Part loop=4q from=0q at=0q for=4q"),
+        ),
+        common::make(note, &format!("in={clip} at=1q pitch=44 len=1q vel=96")),
+    ];
+    desk.song.edit(steps, by("anna")).unwrap();
+    let signature = desk.song.records().of(Kind::Signature).next().unwrap().0;
+    let odd = vec![Step::set(signature, "bottom", 0i64)];
+    let ahead = desk.song.records().clone().with(odd).unwrap();
+    let refusal = ahead.with(vec![Step::set(note, "bogus", 1.0)]).unwrap_err();
+    assert_eq!((refusal.id, refusal.name), (Some(note), None));
 }
 
 #[test]

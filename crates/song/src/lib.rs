@@ -31,7 +31,7 @@ mod song;
 mod value;
 mod words;
 
-pub use actions::{AddNode, AddTrack, Added, Outcome, Place, Send, SongDraft};
+pub use actions::{AddNode, AddSend, AddTrack, Added, Outcome, Place, SongDraft};
 pub use id::Id;
 pub use kinds::{FieldInfo, Hold, If, KINDS, Kind, KindInfo, LONGEST, MODES, Needed, SAMPLE_LISTS};
 pub use nodes::{List, NodeInfo, Nodes, Part, Setting, TrackNodes, Written};

@@ -64,11 +64,11 @@ pub(super) fn has_its_place(records: &Records, id: Id) -> Result<(), Refusal> {
                 None => named("to"),
             };
             let wrong = format!("{other} already goes from {} to {into}", named("from"));
-            (
-                "to",
-                wrong,
-                format!("Leave this one out: {other} does the same"),
-            )
+            let fix = match record.get("amount") {
+                Some(_) => format!("Change the amount of {other} instead"),
+                None => format!("Use {other} instead, or remove it first"),
+            };
+            ("to", wrong, fix)
         }
         Kind::Entry => {
             let wrong = format!("{other} is already the slice at {}", value("set.at"));

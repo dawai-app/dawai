@@ -6,7 +6,7 @@ use crate::Refusal;
 use crate::about::{info, shown_name};
 use crate::look::values::Reading;
 use crate::places::plain;
-use song::{Id, Kind, Send, Setting, Value};
+use song::{AddSend, Id, Kind, Setting, Value};
 
 /// What a send was before.
 pub struct Was {
@@ -90,7 +90,7 @@ pub fn send(
     {
         return Ok(already(&from_name, &to_name));
     }
-    let send = Send {
+    let send = AddSend {
         from,
         to,
         level: by,

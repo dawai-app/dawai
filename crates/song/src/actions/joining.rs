@@ -189,6 +189,9 @@ impl<'a> Flow<'a> {
     /// The first node that all sound from each of these goes through on its way to the end. `themselves`: whether they can
     /// be that node.
     fn first_shared(&self, heads: &[Id], themselves: bool, end: Id) -> Id {
+        if heads.is_empty() {
+            return end; // nothing goes through anything yet
+        }
         let is_shared = |at: &Id| {
             heads.iter().all(|head| match at == head {
                 true => themselves,

@@ -805,7 +805,7 @@ fn only_the_cable_a_node_replaced_goes_without_saying() {
     let added = "added P to Bass, with 2 cables";
     assert_eq!(told("remove ab"), ["added P to Bass", added]);
     // One that's new as well replaces nothing.
-    let direct = told("make other cable from=@a to=@b into=sound");
+    let direct = told("remove ab\nmake other cable from=@a to=@b into=sound");
     let line = "connected Bass A to Bass B Sound";
     assert_eq!(direct, ["added 2 things to Bass", added, line]);
     // Nor does one between two places that no single way joins.

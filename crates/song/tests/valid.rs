@@ -191,7 +191,7 @@ fn no_two_cables_go_from_one_place_into_another() {
     let refusal = refuses(
         &mut song,
         &["w66 from=n52 to=n60 into=sound"],
-        "w66.to: w61 already goes from \"Dirt\" (n52) to sound of \"Echo\" (n60). Leave this one out: w61 does the same.",
+        "w66.to: w61 already goes from \"Dirt\" (n52) to sound of \"Echo\" (n60). Use w61 instead, or remove it first.",
     );
     assert_eq!(refusal.why, Why::InTheWay);
     assert_eq!(refusal.causes[0].id, "w61".parse().ok());
@@ -199,12 +199,12 @@ fn no_two_cables_go_from_one_place_into_another() {
     refuses(
         &mut song,
         &["w66 from=n54 to=n60 into=speed amount=5.0"],
-        "w66.to: w63 already goes from \"Energy\" (n54) to speed of \"Echo\" (n60). Leave this one out: w63 does the same.",
+        "w66.to: w63 already goes from \"Energy\" (n54) to speed of \"Echo\" (n60). Change the amount of w63 instead.",
     );
     refuses(
         &mut song,
         &["w66 from=t30 tap=raw to=main"],
-        "w66.to: w65 already goes from \"Bass\" (t30) to \"Master\" (main). Leave this one out: w65 does the same.",
+        "w66.to: w65 already goes from \"Bass\" (t30) to \"Master\" (main). Use w65 instead, or remove it first.",
     );
     let turned = song.edit(vec![set("w65", "tap", "before")], by("anna"));
     assert_eq!(turned.unwrap_err().why, Why::InTheWay);

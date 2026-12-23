@@ -5,7 +5,7 @@ use crate::lookup::{
 };
 use crate::records::{Draft, Fits};
 use crate::value::Field;
-use crate::{Fact, Refusal, Song, Step, Value};
+use crate::{AddNode, AddSend, AddTrack, Fact, Place, Refusal, Song, Step, Value};
 use crate::{
     FieldInfo, Hold, Id, If, KINDS, Kind, LONGEST, MODES, Needed, NodeInfo, Record, Records,
 };
@@ -52,6 +52,13 @@ pub fn allowed(song: &mut Song, dice: &mut Dice) -> Vec<Step> {
     let count = if dice.one_in(3) { dice.whole(2, 5) } else { 1 };
     let mut ahead = song.records().clone();
     let mut all = vec![];
+    // Looking ahead uses up nothing, so without an action it all goes as it did before there were any.
+    if dice.clone().one_in(12)
+        && let Some(steps) = acted(song, dice)
+        && ahead.edit(steps.clone()).is_ok()
+    {
+        all = steps;
+    }
     for _ in 0..count {
         let number = numbers(song);
         all.extend(loop {
@@ -100,6 +107,53 @@ fn do_all(records: &mut Records, steps: &[Step]) {
     if let Err(refusal) = records.edit(steps.to_vec()) {
         panic!("this should be allowed: {steps:?}\n{refusal}");
     }
+}
+
+/// The steps of one of the larger actions, on whatever the dice pick. Nothing if it's refused.
+fn acted(song: &mut Song, dice: &mut Dice) -> Option<Vec<Step>> {
+    let records = song.records();
+    let one_of = |kind, dice: &mut Dice| dice.pick(records.of(kind)).map(|(id, _)| id);
+    let (track, other) = (one_of(Kind::Track, dice)?, one_of(Kind::Track, dice)?);
+    let node = one_of(Kind::Node, dice);
+    let is = dice.pick(records.nodes().all()).map(|node| node.id);
+    let mut draft = song.draft();
+    let done = match (dice.whole(1, 6), node, is) {
+        (1, ..) => {
+            let after = Some(track).filter(|_| dice.one_in(2));
+            let add = AddTrack {
+                name: "New".into(),
+                colour: None,
+                after,
+            };
+            draft.add_track(add).map(drop)
+        }
+        (2, ..) => {
+            let level = Some(dice.whole(-40, 0) as f64).filter(|_| dice.one_in(2));
+            let tap = dice.pick(["before", "after"]).filter(|_| dice.one_in(2));
+            let send = AddSend {
+                from: track,
+                to: other,
+                level,
+                tap,
+                name: "New".into(),
+            };
+            draft.send(send).map(drop)
+        }
+        (3, Some(node), _) => draft.take_out(node),
+        (_, _, Some(is)) => {
+            let after = node.filter(|_| dice.one_in(2));
+            let add = AddNode {
+                place: after.map_or(Place::In(track), Place::After),
+                is: is.into(),
+                name: "New".into(),
+                box_name: "Box".into(),
+                set: vec![],
+            };
+            draft.add_node(add).map(drop)
+        }
+        _ => return None,
+    };
+    done.ok().map(|()| draft.done().0)
 }
 
 fn one_proposed(records: &Records, number: u64, dice: &mut Dice) -> Vec<Step> {

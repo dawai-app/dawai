@@ -81,6 +81,11 @@ impl TimeMap {
         })
     }
 
+    /// Whether every position is at the same time in both. The bars can differ.
+    pub fn has_the_tempo_of(&self, other: &TimeMap) -> bool {
+        self.tempos == other.tempos
+    }
+
     /// When a position is. Takes [`Ticks`], or [`FineTicks`] for a place between two.
     pub fn seconds(&self, position: impl Into<FineTicks>) -> Seconds {
         let ticks = position.into().0;
