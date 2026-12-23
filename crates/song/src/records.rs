@@ -499,26 +499,12 @@ impl Records {
     /// These, once such steps are done. The rules aren't looked at, so it's only for working out what comes next in an
     /// edit that isn't whole yet: its later steps can be about what the first ones make.
     pub fn with(mut self, steps: Vec<Step>) -> Result<Records, Refusal> {
-        self.edit_if(steps, |_, _| Ok(()))?;
+        self.in_a_draft(|draft| draft.steps(steps))?;
         Ok(self)
     }
 
     pub(crate) fn edit_if(&mut self, steps: Vec<Step>, fits: Fits) -> Result<Vec<Fact>, Refusal> {
-        let work = |draft: &mut Draft| {
-            let mut made = HashSet::new();
-            steps.into_iter().try_for_each(|step| match step {
-                Step::Make { id, .. } if !made.insert(id) => Err(Refusal::new(
-                    "this edit makes it twice",
-                    "Take a new id for each new record",
-                )
-                .on(id)),
-                Step::Make { id, fields } => draft.make(id, fields),
-                Step::Set { id, field, to } => draft.set(id, &field, to),
-                Step::Remove(id) => draft.remove(id),
-            })?;
-            draft.remove_what_sends_nowhere()
-        };
-        self.change_if(work, fits)
+        self.change_if(|draft| draft.steps(steps), fits)
     }
 
     /// The only way records change: `work` does something, then the rules look at all of it once.
@@ -757,6 +743,32 @@ impl Draft<'_> {
         self.records.put(&fact);
         self.facts.push(fact);
         Ok(())
+    }
+
+    /// All steps of an edit, and what goes along at its end.
+    fn steps(&mut self, steps: Vec<Step>) -> Result<(), Refusal> {
+        let mut made = HashSet::new();
+        for step in steps {
+            if let Step::Make { id, .. } = &step
+                && !made.insert(*id)
+            {
+                let refusal = Refusal::new(
+                    "this edit makes it twice",
+                    "Take a new id for each new record",
+                );
+                return Err(refusal.on(*id));
+            }
+            self.step(step)?;
+        }
+        self.remove_what_sends_nowhere()
+    }
+
+    pub fn step(&mut self, step: Step) -> Result<(), Refusal> {
+        match step {
+            Step::Make { id, fields } => self.make(id, fields),
+            Step::Set { id, field, to } => self.set(id, &field, to),
+            Step::Remove(id) => self.remove(id),
+        }
     }
 
     fn make(&mut self, id: Id, fields: Vec<(Cow<str>, Value)>) -> Result<(), Refusal> {

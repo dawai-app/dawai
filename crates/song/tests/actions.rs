@@ -544,6 +544,28 @@ fn a_draft_can_be_half_done() {
     assert_eq!(draft.done().0.len(), steps);
 }
 
+/// The same for records that are only looked ahead in: `edit` in tools puts its steps on them one after another.
+#[test]
+fn looking_ahead_works_nothing_out_from_a_half_done_edit() {
+    let mut desk = Desk::new();
+    let track = desk.track("Bass");
+    let clip = desk.song.new_id(Kind::Clip);
+    let note = desk.song.new_id(Kind::Note);
+    let steps = vec![
+        common::make(
+            clip,
+            &format!("in={track} name=Part loop=4q from=0q at=0q for=4q"),
+        ),
+        common::make(note, &format!("in={clip} at=1q pitch=44 len=1q vel=96")),
+    ];
+    desk.song.edit(steps, by("anna")).unwrap();
+    let signature = desk.song.records().of(Kind::Signature).next().unwrap().0;
+    let odd = vec![Step::set(signature, "bottom", 0i64)];
+    let ahead = desk.song.records().clone().with(odd).unwrap();
+    let refusal = ahead.with(vec![Step::set(note, "bogus", 1.0)]).unwrap_err();
+    assert_eq!((refusal.id, refusal.name), (Some(note), None));
+}
+
 #[test]
 fn an_empty_box_makes_no_sound() {
     let mut desk = Desk::new();

@@ -9,7 +9,6 @@ mod outcome;
 pub use joining::{AddNode, Added, Place};
 pub use outcome::Outcome;
 
-use crate::records::Draft;
 use crate::{Fact, Id, Kind, Part, Records, Refusal, Song, Step, Value, Why, lookup};
 
 /// An edit that's being put together. The song is as it would be after the steps so far, and is put back when this ends, so
@@ -345,15 +344,5 @@ impl SongDraft<'_> {
 
     fn own(&self, track: Id, part: Part) -> Option<Id> {
         self.records().own_node(track, part)
-    }
-}
-
-impl Draft<'_> {
-    fn step(&mut self, step: Step) -> Result<(), Refusal> {
-        match step {
-            Step::Make { id, fields } => self.make(id, fields),
-            Step::Set { id, field, to } => self.set(id, &field, to),
-            Step::Remove(id) => self.remove(id),
-        }
     }
 }
