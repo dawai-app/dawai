@@ -70,7 +70,7 @@ It's never in a Notes box, so `clear` only has to clear the lines, the filters a
 
 **Memory:** two lines of 12 seconds, four beats at the slowest tempo. That's about 9 MB at 48,000 samples a second. Say in the pull request what it is.
 
-**Known, and not to solve here:** a render of the whole song ends after 2 quiet seconds (`crates/dawai/src/render/ends.rs`), so it can end between two repeats that are further apart than that, such as 4 beats at under 120 a minute. That's a ticket of its own in the core.
+**Known, and not to solve here:** a render of the whole song ends after 2 quiet seconds (`crates/dawai/src/render/ends.rs`), so it can end between two repeats that are further apart than that, such as 4 beats at under 120 a minute. #538 sees to that, and this doesn't wait for it.
 
 **What a moving tempo does to the pitch,** worked out for `time` at 0.75, from 126 down to 96: the first repeat goes 79 to 99 cents down when it takes a bar, 10 to 13 when it takes eight. Later repeats bend more, and never more than 471, which is the two tempos against each other.
 
