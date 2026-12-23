@@ -125,6 +125,10 @@ export const noSong = (trouble?: Trouble) => trouble === "other" || trouble === 
 
 /** Whether the song is kept when dawai stops. `failing`: not right now, and why. */
 export type Saved = "yes" | "never" | { failing: string };
+/** One of three words for it. */
+export const kept = (saved: Saved, yes: string, never: string, failing: string) => (saved === "yes" ? yes : saved === "never" ? never : failing);
+/** What's left of the song once dawai has stopped. */
+export const LOST = "This song wasn’t saved, so everything you and agents did is gone.", LAST_LOST = "Your last changes couldn’t be saved, and are gone.";
 
 /** Why a track can't be heard, whatever is playing on it. */
 export const unheard = (t: Track) => (t.muted ? "muted" : t.hushed ? "not soloed" : undefined);

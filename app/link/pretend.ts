@@ -4,7 +4,7 @@ import type { Connect, Hears, Line } from "./dawai.ts";
 import type { Ask, FromDawai, FromWindow, HelloAgain, MadeUp, NodeInfo, Playback, Refused, Step, WindowHello, Whole } from "./messages.ts";
 import type { Edit, Fact, Id, Kind, Thing } from "./records.ts";
 
-const TAKES = ["edit", "undo", "cancel", "play", "pause", "jump"];
+const TAKES = ["edit", "undo", "cancel", "play", "pause", "jump", "save"];
 const LETTERS: Partial<Record<Kind, string>> = { note: "x", clip: "c", track: "t", node: "n", cable: "w" };
 
 export class Pretend {

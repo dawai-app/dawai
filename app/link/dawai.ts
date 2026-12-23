@@ -39,6 +39,7 @@ export interface Known {
   happened: readonly Happened[]; // since this window opened, newest first
   last?: Edit; // the newest change
   fault?: Pick<Fault, "wrong" | "fix">;
+  before?: Saving; // whether the song was kept, in the dawai that ran before the last restart
   restarted: number; // how many times dawai was found to have started again, without this window having said that it stopped
 }
 
@@ -360,7 +361,7 @@ export class Dawai {
     // What was to come after one that's gone now may be about its new things, and never can be sent.
     for (const p of [...this.#pending]) if (p.steps && p.ask === undefined && [...needs(p.steps)].some((id) => !this.#pending.some((o) => made(o.steps).includes(id)))) { this.#held.drop(p.key); this.#finish(p, { is: "went along" }); }
     if (!was || again || !m.back) { this.#answered = 0; this.#asks = again ? 0 : this.#asks; }
-    this.#tell({ you: m.you, takes: new Set(m.takes), ...(again && { restarted: this.#known.restarted + Number(this.#known.state !== "stopped" && this.#known.state !== "fault"), happened: [], last: undefined }) });
+    this.#tell({ you: m.you, takes: new Set(m.takes), ...(again && { before: this.#known.saving, restarted: this.#known.restarted + Number(this.#known.state !== "stopped" && this.#known.state !== "fault"), happened: [], last: undefined }) });
   }
 
   #whole(m: Whole) {
