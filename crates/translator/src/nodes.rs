@@ -91,13 +91,14 @@ fn amount(s: &describe::Setting) -> Option<Hold> {
     let [low, high] = [s.lowest, s.highest].map(f64::from);
     let most = match s.unit.moves() {
         Moves::Never => return None,
-        Moves::BySemitones => 12.0 * (high / low).log2(),
-        Moves::Evenly => high - low,
+        Moves::BySemitones => outward(12.0 * (high / low).log2()),
+        Moves::Evenly => outward(high - low),
         Moves::ByTimes => {
-            let most = high / low;
+            let times = high / low;
+            let down = 10f64.powi(5 - (1.0 / times).log10().floor() as i32);
             return Some(Hold::Number {
-                low: 1.0 / most,
-                high: most,
+                low: (down / times).floor() / down,
+                high: outward(times),
             });
         }
     };
@@ -105,4 +106,10 @@ fn amount(s: &describe::Setting) -> Option<Hold> {
         low: -most,
         high: most,
     })
+}
+
+/// Up to six digits, as the song keeps numbers, so that the end itself is always allowed.
+fn outward(x: f64) -> f64 {
+    let digits = 10f64.powi(5 - x.log10().floor() as i32);
+    (x * digits).ceil() / digits
 }
