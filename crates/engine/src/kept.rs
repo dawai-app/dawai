@@ -28,6 +28,24 @@ impl<T: Copy> Kept<T> {
         self.next = (self.next + BLOCK) & (self.ring.len() - 1);
     }
 
+    pub fn is_as_long(&self, other: &Kept<T>) -> bool {
+        self.ring.len() == other.ring.len()
+    }
+
+    /// The last of what another one has, as much as there's room for.
+    pub fn copy(&mut self, other: &Kept<T>) {
+        let (long, blocks) = (
+            other.ring.len(),
+            self.ring.len().min(other.ring.len()) / BLOCK,
+        );
+        for i in (0..blocks).rev() {
+            let first = (other.next + long - (i + 1) * BLOCK) & (long - 1);
+            let to = self.next;
+            self.ring[to..to + BLOCK].copy_from_slice(&other.ring[first..first + BLOCK]);
+            self.next = (to + BLOCK) & (self.ring.len() - 1);
+        }
+    }
+
     /// Sample `i` of the block pushed last, or what came this many samples before it.
     pub fn ago(&self, wait: usize, i: usize) -> T {
         let long = self.ring.len();

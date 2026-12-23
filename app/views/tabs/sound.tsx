@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Box, Button, Cable, Heading, Knob, failed, type Point } from "../../look/index.ts";
 import { useKept, useOpened, type Kept } from "../kept.ts";
-import type { Act, Node, Song, Track } from "../model.ts";
+import { whyLoose, type Act, type Node, type Song, type Track } from "../model.ts";
 import { tab, type Open, type TabPart } from "../slot.ts";
 
 /** A box that's gone by then is ignored. `panel`: everything it has. */
@@ -41,8 +41,10 @@ function BoxPanel({ track, node, act, take, onClose }: { track: Track; node: Nod
  *  it has so many. The rest are in its panel. `back`: from a box's panel, so the keyboard goes back to the box.
  *  `shows`: another number each time the box was chosen from outside, so it may be out of sight. */
 function Patch({ song, track, act, box: chosen, back, shows, onBox }: { song: Song; track: Track; act: Act; box?: string; back: boolean; shows: number; onBox: (box: string, panel?: boolean) => void }) {
-  const box = useRef<HTMLDivElement>(null), [cables, setCables] = useState<{ kind: "sound" | "control" | "trigger"; from: Point; to: Point; track?: number }[]>([]);
+  const box = useRef<HTMLDivElement>(null), [cables, setCables] = useState<{ kind: "sound" | "control" | "trigger"; from: Point; by?: Point[]; to: Point; track?: number }[]>([]);
   const trigger = song.tracks.find((t) => t.id === track.trigger), listener = track.listens ?? track.nodes.length - 1;
+  // What isn't joined up stands after the mixer. `place`: where one of the nodes is in the row, with the mixer among them.
+  const first = track.nodes.findIndex((n) => n.loose && !n.inside), mixer = first < 0 ? track.nodes.length : first, place = (i: number) => (i < mixer ? i : i + 1), mixes = track.mixes ?? mixer - 1;
   useEffect(() => { if (back) box.current!.querySelector<HTMLElement>("[aria-pressed=true]")?.focus(); }, []);
   useLayoutEffect(() => {
     const measure = () => {
@@ -51,11 +53,16 @@ function Patch({ song, track, act, box: chosen, back, shows, onBox }: { song: So
       const home = e.getBoundingClientRect(), of = (part: string) => [...e.querySelectorAll(`[data-part="${part}"]`)].map((x) => x.getBoundingClientRect());
       const chain = of("chain"), under = of("control"), out: typeof cables = [];
       const at = (r: DOMRect, x: number, y: number) => ({ x: r.left - home.left + r.width * x, y: r.top - home.top + (y < 0 ? 18 : r.height * y) });
-      // Two that play side by side, such as Notes boxes, have no cable between them.
-      chain.slice(1).forEach((r, i) => track.nodes[i + 1]?.apart || out.push({ kind: "sound", from: at(chain[i]!, 1, -1), to: at(r, 0, -1), track: track.colour }));
-      track.controls.forEach((k, i) => under[i] && out.push({ kind: "control", from: at(under[i], 0.5, 0), to: at(chain[k.moves.node]!, 0.4, 1) }));
+      // Two that play side by side, such as Notes boxes, have no cable between them. One that isn't joined up is passed over, along the top.
+      const join = (i: number, j: number) => {
+        const from = at(chain[i]!, 1, -1), to = at(chain[j]!, 0, -1), top = at(chain[j]!, 0, 0).y - 8, aside = 12;
+        out.push({ kind: "sound", from, to, track: track.colour, ...(j > i + 1 && { by: [{ x: from.x + aside, y: from.y }, { x: from.x + aside, y: top }, { x: to.x - aside, y: top }, { x: to.x - aside, y: to.y }] }) });
+      };
+      track.nodes.forEach((n, i) => { if (i && !n.apart) join(place(n.after ?? i - 1), place(i)); });
+      if (mixes >= 0) join(place(mixes), mixer);
+      track.controls.forEach((k, i) => under[i] && out.push({ kind: "control", from: at(under[i], 0.5, 0), to: at(chain[place(k.moves.node)]!, 0.4, 1) }));
       const listens = of("trigger")[0];
-      if (listens && trigger) out.push({ kind: "trigger", from: at(listens, 0.5, 0), to: at(chain[listener]!, 0.7, 1), track: trigger.colour });
+      if (listens && trigger) out.push({ kind: "trigger", from: at(listens, 0.5, 0), to: at(chain[place(listener)]!, 0.7, 1), track: trigger.colour });
       setCables(out);
     };
     measure();
@@ -69,7 +76,7 @@ function Patch({ song, track, act, box: chosen, back, shows, onBox }: { song: So
     // Sideways, and no further than it takes. A Notes box with all that's in it, from its left when that's too wide.
     const chain = box.current!.querySelectorAll('[data-part="chain"]'), last = track.nodes.findLastIndex((n) => n.id === chosen || n.inside === chosen);
     const lane = box.current!.parentElement!, all = lane.getBoundingClientRect(), room = 20;
-    const left = chain[at]!.getBoundingClientRect().left - room - all.left, right = chain[last]!.getBoundingClientRect().right + room - all.left - lane.clientWidth;
+    const left = chain[place(at)]!.getBoundingClientRect().left - room - all.left, right = chain[place(last)]!.getBoundingClientRect().right + room - all.left - lane.clientWidth;
     if (left < 0) lane.scrollLeft += left;
     else if (right > 0) lane.scrollLeft += Math.min(left, right);
   }, [shows]);
@@ -82,13 +89,12 @@ function Patch({ song, track, act, box: chosen, back, shows, onBox }: { song: So
         <svg className="cables" aria-hidden>{cables.map((k, i) => <Cable key={i} {...k} />)}</svg>
         <div className="chain">
           {track.nodes.map((n, i) => { const here = knobs(i, false); return (
-            <div key={n.id} className={"stack" + (n.holds && i ? " beside" : "")}>
-              <div data-part="chain"><Box name={n.name} selected={chosen === n.id} onPress={() => onBox(n.id)} track={track.colour} state={n.state} progress={n.progress} more={n.settings.length - here.length} onOpen={() => onBox(n.id, true)}>{here.length > 0 && here}</Box></div>
+            <div key={n.id} className={"stack" + ((n.holds && i) || (n.loose && (n.apart || !i)) ? " beside" : "")}>
+              <div data-part="chain"><Box name={n.name} hint={whyLoose(n)} selected={chosen === n.id} onPress={() => onBox(n.id)} track={track.colour} state={n.state} progress={n.progress} more={n.settings.length - here.length} onOpen={() => onBox(n.id, true)}>{here.length > 0 && here}</Box></div>
               {track.controls.map((k, c) => k.moves.node === i && <div key={k.id} data-part="control"><Box name={k.name}>{knobs(c, true)}</Box></div>)}
               {trigger && i === listener && <div data-part="trigger"><Box name={`Listens to ${trigger.name}`} /></div>}
             </div>
-          ); })}
-          <div data-part="chain"><Box name="Mixer" /></div>
+          ); }).toSpliced(mixer, 0, <div key="mixer" data-part="chain"><Box name="Mixer" /></div>)}
         </div>
       </div>
     </div>
