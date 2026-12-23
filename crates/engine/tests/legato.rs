@@ -373,3 +373,18 @@ fn a_glide_begins_where_a_slide_has_got_to_whatever_play_is_by_then() {
         assert_eq!(heard[401 * 25 + 4_900][0], 48.0);
     }
 }
+
+#[test]
+fn a_glide_begins_at_the_newest_note_whichever_voice_that_is_in() {
+    // The third takes over the first one's voice, so it comes before the second, which is still held.
+    let set = [("glide", still(100.0)), ("release", still(1.0))];
+    let notes = [
+        note(0, 100, 50, 127),
+        note(50, 1_200, 60, 127),
+        note(200, 1_000, 72, 127),
+        note(401, 800, 48, 127),
+    ];
+    let heard = keys(&set, &notes, START);
+    // Halfway from 72 to 48.
+    near(heard[401 * 25 + 2_400][0], 60.0 + 72.0 + 60.0, 0.1);
+}
