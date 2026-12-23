@@ -228,7 +228,7 @@ Takes `change`, `group` or `try`, and `when`. An agent can undo only its own.
 - **To take back only what's still waiting, use `cancel` in `cue`.** It takes that one change and leaves the rest of its group.
 - Undoing a group ends it. The next edit with that name starts a new group, and `group` means the newest with that name.
 - A change too old to be in the song's [history](song-format.md#saving) can't be undone, and the reply says so.
-- An undone player stops. It's refused, naming who and what, if the same thing has been changed since, by anyone. Cues aren't edits: they're stopped, or given back.
+- An undone player stops. It's refused, naming who and what, if the same thing has been changed since, by anyone. A later edit that has itself been undone doesn't count, nor does its undo, so going back edit by edit works. Cues aren't edits: they're stopped, or given back.
 
 ## `project`
 
