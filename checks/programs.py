@@ -2,7 +2,7 @@
 
 cargo itself runs one after another, and most of them wait for one slow test.
 """
-import json, os, re, signal, subprocess, sys
+import json, os, re, signal, subprocess, sys, threading
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from pathlib import Path
@@ -12,6 +12,9 @@ ALONE = {
     "players": "a player is stopped by how much processor time it uses, and that grows on a busy computer",
     "dawai, tests/runs_players.rs": "it runs players too",
 }
+
+# After so many seconds a program is named while it still runs. ./check stops a step that takes too long, and then shows this.
+LONG = 15
 
 
 @dataclass
@@ -60,7 +63,10 @@ def built(*which):
 
 def run(program, words):
     p = subprocess.Popen([*program.start, *words], cwd=program.folder, env=program.env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, errors="replace")
+    slow = threading.Timer(LONG, print, [f"{program.name} is still running after {LONG} s."], {"flush": True})
+    slow.start()
     said = p.stdout.read()
+    slow.cancel()
     _, status, used = os.wait4(p.pid, 0)
     p.returncode = code = os.waitstatus_to_exitcode(status)
     if code < 0:  # a crash, or no memory left

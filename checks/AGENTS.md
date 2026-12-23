@@ -7,4 +7,5 @@
 - If a check builds a lot, put a file at the same path in `build` that builds it with the same command: `checks/build/quick/rust-test` is for `checks/quick/rust-test`. Those run first, and only for the checks that will run.
 - The first build in a new copy, or after a change to `Cargo.toml`, `Cargo.lock` or the Rust version, has the `build` limit. Later ones count towards the level's own limit.
 - A test in quick takes under half a second, never waits for time to pass, and never fails because the computer is slow. What needs more, such as long random runs, goes in full with `in_full` in its name, and quick keeps a short one. Both are the same code with another number, and the long one is `#[ignore]`. `checks/full/tests-in-full` runs them all, and `checks/quick/long-tests` sees that both marks are there.
+- Rust test programs run a few at once: see `checks/programs.py`. So a test takes a port the system picks, and puts its process number in the name of any file or folder it makes.
 - Break the thing it checks once, to see the check fail.

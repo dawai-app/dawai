@@ -411,6 +411,14 @@ class SideBySide(unittest.TestCase):
         self.assertIn("no good", said.getvalue())
         self.assertTrue((self.work / "ran").exists())
 
+    def test_one_that_runs_long_is_named_before_it_ends(self):
+        # It only ends once that's said, so what's said can't be held back until the end.
+        said = self.work / "said"
+        self.program("slow", "n=0; until grep -q 'slow is still running after 0 s' said; do sleep 0.01; n=$((n+1)); [ $n -lt 3000 ] || exit 1; done")
+        code = "import os, sys; sys.path.insert(0, sys.argv[1]); import programs; programs.LONG = 0; here = os.getcwd(); programs.run_all([programs.Program('slow', 'slow', here, here, ['./slow'], dict(os.environ))], 1)"
+        with said.open("w") as out:
+            subprocess.run([sys.executable, "-B", "-c", code, str(REAL / "checks")], cwd=self.work, stdout=out, check=True)
+
     def test_what_runs_alone_is_still_there(self):
         for name in programs.ALONE:
             self.assertTrue((REAL / "crates" / name.replace(", ", "/")).exists(), name)
@@ -437,6 +445,11 @@ class WithTheRealCargo(InASmallWorkspace):
         p = subprocess.run(["checks/quick/rust-test"], cwd=self.work, env={**self.env, "CHANGED_FILES": "crates/base/src/lib.rs"}, capture_output=True, text=True)
         self.assertNotEqual(p.returncode, 0)
         self.assertIn("no good", p.stdout + p.stderr)
+        (self.work / "crates/base/tests/fails.rs").unlink()
+        self.write("crates/base/src/lib.rs", '//! ```\n//! panic!("wrong words");\n//! ```\n#[test]\nfn it_runs() {}\n')
+        p = subprocess.run(["checks/quick/rust-test"], cwd=self.work, env={**self.env, "CHANGED_FILES": "crates/base/src/lib.rs"}, capture_output=True, text=True)
+        self.assertNotEqual(p.returncode, 0)
+        self.assertIn("wrong words", p.stdout + p.stderr)
 
 
 def alone(test):
