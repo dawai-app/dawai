@@ -8,7 +8,7 @@ export default lanes({
   name: "Example lanes",
   Show: ({ track, line, now, open }) => ["Example lane", "Another lane"].map((name, i) => (
     <LaneRow key={name} name={name} head={i ? undefined : <><h3>{name}</h3><Button small onPress={() => open({ tab: "example", track: track.id, at: "a lane" })}>Open the example</Button></>}>
-      <div className="lane"><Drawing label={name} draw={(c, w, h) => {
+      <div className="lane"><Drawing label={name} moves={() => [now.beat(), ...line.moves()]} draw={(c, w, h) => {
         drawGrid(c, { x: 0, y: 0, w, h }, line.view, line.bars());
         c.fillStyle = colours.ink;
         c.fillRect(line.x(8), 20, line.x(16) - line.x(8), 20);

@@ -44,7 +44,7 @@ export function ClipTile({ name, track, trackName, notes = NONE, length = 4, pit
       style={trackVars(track)} aria-label={[`${name}, ${trackName}`, ...says].join(", ")} onClick={(e) => (e.altKey && onOpen ? onOpen() : onPress())}
       onKeyDown={(e) => { if (e.key === "Enter" && e.altKey && onOpen) { e.preventDefault(); onOpen(); } }} {...opens}>
       <span className="name"><span>{name}</span></span>
-      <Drawing when={() => [runs, paint.note]} notes={(w, h) => ({ runs, area: { x: 0, y: 0, w, h }, view: [0, length], edge: 0, note: paint.note })} draw={(c, _w, _h, put) => put(c)} over={playing && at ? (c, w, h) => {
+      <Drawing when={() => [runs, paint.note]} notes={(w, h) => ({ runs, area: { x: 0, y: 0, w, h }, view: [0, length], edge: 0, note: paint.note })} draw={(c, _w, _h, put) => put(c)} moves={() => [at?.()]} over={playing && at ? (c, w, h) => {
         c.fillStyle = unheard ? colours.dim : colours.dark;
         c.fillRect(Math.round(at() * (w - 2)), 0, 2, h);
       } : undefined} />
@@ -200,10 +200,11 @@ export function Waveform({ name, peaks, track, handles, cuts, at, state, onMove,
   onMove: (handle: number, at: number) => void;
   onDone?: (handle: number) => void;
 }) {
-  const box = useRef<HTMLDivElement>(null), head = useRef<HTMLElement>(null), take = useRef<(e: PointerEvent<HTMLElement>, unless?: number) => boolean>(() => false);
+  const box = useRef<HTMLDivElement>(null), head = useRef<HTMLElement>(null), drawn = useRef<{ head?: HTMLElement; p?: number }>({}), take = useRef<(e: PointerEvent<HTMLElement>, unless?: number) => boolean>(() => false);
   useFrame(() => {
     const p = at?.();
-    if (head.current) {
+    if (head.current && (drawn.current.head !== head.current || drawn.current.p !== p)) {
+      drawn.current = { head: head.current, p };
       head.current.style.display = p === undefined ? "none" : "";
       head.current.style.left = `${(p ?? 0) * 100}%`;
     }
@@ -216,7 +217,7 @@ export function Waveform({ name, peaks, track, handles, cuts, at, state, onMove,
       const at = e.target as HTMLElement, handle = at.closest(".handle"), r = handle?.getBoundingClientRect();
       if (r && !at.closest("span") && take.current(e, Math.abs(r.left + r.width / 2 - e.clientX))) e.stopPropagation();
     }}>
-      <Drawing label={`${name}, waveform`} draw={(c, w, h) => {
+      <Drawing label={`${name}, waveform`} moves={() => []} draw={(c, w, h) => {
         for (let x = 0; x < w; x += 2) {
           const f = x / w, tall = Math.max(1, (peaks[Math.floor(f * peaks.length)] ?? 0) * (h - 6));
           c.fillStyle = f >= from && f <= to ? paint.colour : paint.rest.fill;
