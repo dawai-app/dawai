@@ -77,7 +77,7 @@ fn new_head(method: &str, name: Option<&str>) -> Head {
 }
 
 fn new_params(mut params: Value) -> Value {
-    params["_meta"] = json!({VERSION_KEY: NEWEST});
+    params["_meta"] = json!({VERSION_KEY: NEWEST, ABILITIES_KEY: {}});
     params
 }
 
@@ -116,6 +116,7 @@ fn an_app_with_the_newest_version_needs_no_hello() {
         new_params(json!({})),
     );
     assert_eq!(body["result"]["tools"][0]["name"], "look");
+    assert_eq!(body["result"]["_meta"][SERVER_KEY]["name"], "dawai");
     let call = || new_params(json!({"name": "look", "arguments": {}}));
     // The name can also come in base64.
     for name in ["look", "=?base64?bG9vaw==?="] {
@@ -229,6 +230,13 @@ fn a_message_that_isnt_right_is_refused_with_the_protocols_numbers() {
             400,
             NOT_THIS_VERSION,
         ),
+        // It has to say what the app can do.
+        (
+            right(),
+            json!({"name": "look", "_meta": {VERSION_KEY: NEWEST}}),
+            400,
+            WRONG_PARAMS,
+        ),
         (right(), call(), 200, 0),
     ] {
         let (got, body) = ask(&desk, &head, "tools/call", params);
@@ -277,7 +285,9 @@ fn a_message_that_isnt_right_is_refused_with_the_protocols_numbers() {
         (r#"{"id": 1, "method": "ping"}"#, NOT_A_REQUEST),
     ] {
         let answer = desk.answer(&Head::default(), body.as_bytes());
-        let error = &answer.body.unwrap()["error"];
+        let answered = answer.body.unwrap();
+        assert!(answered.get("id").is_none(), "{answered}");
+        let error = &answered["error"];
         assert_eq!(
             (answer.status, error["code"].as_i64()),
             (400, Some(code)),
@@ -294,12 +304,30 @@ fn a_look_gives_a_name_and_the_song_hears_of_it_once() {
     assert!(text.starts_with(begins) && !is_error, "{text}");
     assert!(text.contains("Its timeline is empty"), "{text}");
     let (text, _) = look(&desk, json!({"me": "Juniper"}));
-    let begins =
-        "You are Juniper. That name was last used less than a minute ago. If that wasn't you, ";
-    assert!(text.starts_with(begins), "{text}");
+    assert!(
+        text.starts_with("You are Juniper, as before.\n\n"),
+        "{text}"
+    );
     let people = &stand.lock().unwrap().people;
     assert_eq!(people.len(), 1);
     assert!(people[0].who.id().starts_with('a') && people[0].name == "Juniper");
+}
+
+/// A person can give it another name while it's working, or it got one on another Mac.
+#[test]
+fn an_agent_has_the_name_the_song_has() {
+    let (desk, stand) = desk();
+    look(&desk, json!({}));
+    {
+        let juniper = &mut stand.lock().unwrap().people[0];
+        juniper
+            .before
+            .push(std::mem::replace(&mut juniper.name, "Bassist".into()));
+    }
+    let (text, _) = look(&desk, json!({"me": "Juniper"}));
+    assert!(text.starts_with("You are Bassist, as before."), "{text}");
+    let people = &stand.lock().unwrap().people;
+    assert_eq!((people.len(), people[0].name.as_str()), (1, "Bassist"));
 }
 
 #[test]

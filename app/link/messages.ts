@@ -135,10 +135,14 @@ export type Why = "not_allowed" | "not_there" | "in_the_way" | "loop" | "in_use"
 export interface Refused { is: "refused"; ask: number; wrong: string; fix?: string; why?: Why; id?: Ref; name?: string; field?: string; causes?: Cause[]; causes_in_all?: number }
 export interface Cause { id?: Ref; name?: string; field?: string; number?: number; who?: string }
 
+/** The song has stopped for good because of a fault in dawai. The sound may go on. It answers all that was still open: nobody
+ *  knows any more what became of it. A window that connects later hears this after `hello`, instead of `nodes` and `whole`.
+ *  `wrong` and `fix` are as in `refused`. */
+export interface Fault { is: "fault"; wrong: string; fix: string }
 /** dawai is about to stop, on purpose. */
 export interface Stopping { is: "stopping" }
 
-export type FromDawai = Hello | No | NodeList | Whole | Changed | PeopleNow | WaitingNow | PlaybackNow | SavingNow | NextNow | Answer | Refused | Stopping;
+export type FromDawai = Hello | No | NodeList | Whole | Changed | PeopleNow | WaitingNow | PlaybackNow | SavingNow | NextNow | Answer | Refused | Fault | Stopping;
 export type FromWindow = WindowHello | Ask;
 
 // The second connection. The window says `hello` there too, with the `window` it was given, and dawai says nothing back.

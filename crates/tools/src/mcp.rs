@@ -6,6 +6,7 @@
 use crate::agents::{Asker, Came};
 use crate::{Agents, Ask, Call, Refusal, TOOLS, words};
 use serde_json::{Map, Value, json};
+use song::Who;
 use std::sync::mpsc::channel;
 use std::time::{Duration, Instant};
 
@@ -14,6 +15,7 @@ const NEWEST: &str = "2026-07-28";
 const OLDER: [&str; 3] = ["2025-11-25", "2025-06-18", "2025-03-26"];
 
 const VERSION_KEY: &str = "io.modelcontextprotocol/protocolVersion";
+const ABILITIES_KEY: &str = "io.modelcontextprotocol/clientCapabilities";
 const SERVER_KEY: &str = "io.modelcontextprotocol/serverInfo";
 
 // The protocol's numbers for what can be wrong.
@@ -72,10 +74,7 @@ impl Desk {
         let message: Value = match serde_json::from_slice(body) {
             Ok(message) => message,
             Err(_) => {
-                return refuse(
-                    Value::Null,
-                    Wrong::new(400, NOT_JSON, "The message isn't JSON."),
-                );
+                return refuse(None, Wrong::new(400, NOT_JSON, "The message isn't JSON."));
             }
         };
         let id = message.get("id").cloned();
@@ -88,7 +87,7 @@ impl Desk {
         if !right {
             let wrong =
                 "The message isn't one JSON-RPC 2.0 request. Send one at a time, not a list.";
-            return refuse(Value::Null, Wrong::new(400, NOT_A_REQUEST, wrong));
+            return refuse(None, Wrong::new(400, NOT_A_REQUEST, wrong));
         }
         // Something to know, or an answer to a question that was never asked.
         let (Some(id), Some(method)) = (id, method) else {
@@ -104,7 +103,7 @@ impl Desk {
                 status: 200,
                 body: Some(json!({"jsonrpc": "2.0", "id": id, "result": result})),
             },
-            Err(wrong) => refuse(id, wrong),
+            Err(wrong) => refuse(Some(id), wrong),
         }
     }
 
@@ -122,7 +121,6 @@ impl Desk {
                 "supportedVersions": versions(),
                 "capabilities": {"tools": {}},
                 "instructions": words::introduction(),
-                "_meta": {SERVER_KEY: server()},
             }),
             "tools/list" => json!({"tools": words::tools()}),
             "tools/call" => self.call(params)?,
@@ -137,6 +135,7 @@ impl Desk {
         };
         if is_new {
             result["resultType"] = "complete".into();
+            result["_meta"] = json!({SERVER_KEY: server()});
             if method != "tools/call" {
                 result["ttlMs"] = KEEP_FOR.into();
                 result["cacheScope"] = "private".into();
@@ -200,13 +199,16 @@ impl Desk {
             .expect("it's there")
             .1;
         let said = self.on_the_song(move |dawai| {
-            let Asker { who, name } = &asker;
-            if !people
-                .iter()
-                .any(|one| one.who == *who && one.name == *name)
-            {
-                dawai.joins(who, name);
+            // Asked again, because others may have come, or got another name, since.
+            let people = dawai.people();
+            let in_song = |who: &Who| people.iter().find(|one| one.who == *who);
+            let named = |one: Asker| in_song(&one.who).map_or(one.name, |song| song.name.clone());
+            let who = &asker.who;
+            if in_song(who).is_none() {
+                dawai.joins(who, &asker.name);
             }
+            let name = &named(asker.clone());
+            let here: Vec<String> = here.into_iter().map(named).collect();
             run(&mut Call {
                 by: who,
                 name,
@@ -294,6 +296,12 @@ fn is_new(head: &Head, method: &str, params: &Map<String, Value>) -> Result<bool
             return differs("Mcp-Name");
         }
     }
+    // Nothing here depends on what the app can do, but the protocol wants it said.
+    let meta = params.get("_meta").unwrap_or(&Value::Null);
+    if !meta[ABILITIES_KEY].is_object() {
+        let message = format!("`_meta` needs `{ABILITIES_KEY}`.");
+        return Err(Wrong::new(400, WRONG_PARAMS, message));
+    }
     Ok(true)
 }
 
@@ -316,14 +324,19 @@ fn versions() -> Vec<&'static str> {
     [NEWEST].into_iter().chain(OLDER).collect()
 }
 
-fn refuse(id: Value, wrong: Wrong) -> Answer {
+/// Without an id if it isn't known: the protocol has no `null` there.
+fn refuse(id: Option<Value>, wrong: Wrong) -> Answer {
     let mut error = json!({"code": wrong.code, "message": wrong.message});
     if let Some(data) = wrong.data {
         error["data"] = data;
     }
+    let mut body = json!({"jsonrpc": "2.0", "error": error});
+    if let Some(id) = id {
+        body["id"] = id;
+    }
     Answer {
         status: wrong.status,
-        body: Some(json!({"jsonrpc": "2.0", "id": id, "error": error})),
+        body: Some(body),
     }
 }
 
