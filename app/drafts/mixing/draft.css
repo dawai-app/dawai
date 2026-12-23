@@ -1,0 +1,50 @@
+/* Only places and sizes. How things look comes from look/. */
+.draft { height: 100vh; display: grid; grid-template-columns: minmax(0, 1fr) 284px; }
+.draft > main { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 18px; padding: 14px; overflow: auto; }
+.draft > .side { grid-area: auto; }
+.draft h3 { font-size: var(--text-body); color: var(--dim); }
+
+.strip-row { display: flex; gap: 6px; }
+.strip-row .column { flex: 1 0 104px; min-width: 0; display: grid; gap: 6px; }
+.strip-row .column > .track-name { color: var(--track); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.master-cell { position: sticky; left: 0; z-index: 2; flex: 0 0 58px; display: grid; justify-items: start; align-content: start; gap: 6px; background: var(--ground); font-stretch: var(--width-wide); }
+.master-cell .level .slot, .strip > .level .slot { height: 102px; }
+.master-cell .level .clipped { top: 0; left: 28px; padding: 0 3px; }
+.strip > div:last-child { flex: 1; gap: 2px; justify-items: stretch; }
+.strip .amount { width: 100%; }
+.strip > div > .button.quiet { justify-content: start; padding: 0; min-width: 0; font-stretch: var(--width-narrow); }
+.nowhere { color: var(--ink); }
+.two { display: flex; gap: 3px; min-width: 0; }
+.two .button { flex: 1 1 auto; min-width: 0; padding: 0 2px; font-stretch: var(--width-narrow); }
+
+.slots { display: grid; grid-template-columns: 196px 300px; gap: 48px; }
+.head.with-mixer { padding: 4px 0; row-gap: 2px; }
+.head .mix .level { grid-column: auto; }
+.mix { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr) 86px; gap: 8px; }
+.sound-end { display: flex; align-items: center; min-height: 58px; }
+.sound-end > i { flex: 1; height: 3px; background: var(--track); }
+.sound-end .end { width: 128px; padding: 0 8px; display: grid; justify-items: start; }
+.sound-end.silent > i { background: var(--rest); }
+.sound-end .end > div { width: 100%; }
+.sound-end .both { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px; }
+.sound-end .end > .button.quiet { padding: 0; }
+
+.goes { display: grid; gap: 10px; width: 244px; }
+.goes > * { justify-self: start; }
+.goes > .place, .goes > .refusal { justify-self: stretch; margin: 0; }
+.place .top { display: flex; align-items: center; gap: 8px; }
+.place .top b { flex: 1; }
+.popover.actions { max-height: 320px; overflow: auto; }
+
+.stack { display: grid; gap: 8px; }
+.stack .refusal { margin: 0; }
+.pair { display: grid; grid-template-columns: 76px minmax(0, 1fr); align-items: center; gap: 8px; }
+.halves { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.halves .menu select { padding-right: 20px; }
+.measure { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; }
+.knobs { display: grid; grid-template-columns: 64px 64px minmax(0, 1fr); gap: 6px; align-items: center; }
+.knobs .reading { min-width: 0; }
+.bands { display: grid; gap: 7px; }
+.number { display: flex; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--line); }
+.number > :first-child { flex: 1; }
+.goes .level .slot { height: 24px; }

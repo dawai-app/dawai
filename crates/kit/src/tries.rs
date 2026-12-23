@@ -1,13 +1,13 @@
 //! Runs one node on its own, for a test.
 use crate::describe::{Def, Input, Moves, Runs, find, nodes};
 use crate::engine::{Runner, SHOWS};
-use crate::{SampleRate, Which};
+use crate::{Audio, SampleRate, Which};
 use playing::Playing;
 use std::sync::Arc;
 
 mod playing;
 
-/// Samples in a second.
+/// Samples in a second, unless a test says otherwise.
 const RATE: f64 = 48_000.0;
 
 /// Left and right at a time in seconds.
@@ -34,16 +34,24 @@ pub struct Try {
     entries: Vec<Vec<f32>>,
     /// Which recordings aren't there.
     without: Vec<String>,
+    /// What plays in place of the test recording.
+    recording: Option<Arc<Audio>>,
     sound: Option<Wave>,
     trigger: Option<Wave>,
     /// Which key, and for how many beats.
     note: Option<(f32, f64)>,
+    /// Which pitch the note slides from.
+    glides_from: Option<f32>,
     others: Option<f64>,
     /// For how many beats its voice played another note first.
     reused: Option<f64>,
     alone: bool,
     from: f64,
     bpm: f64,
+    /// Samples in a second.
+    rate: f64,
+    /// Which random numbers it gets. 0 is the usual ones.
+    random: u32,
 }
 
 /// What came out: one of each for every sample.
@@ -59,6 +67,48 @@ pub struct Heard {
     pub all_shown: Vec<[f32; SHOWS]>,
     /// The first sample of the block in which it said it had nothing left to play.
     pub finished: Option<usize>,
+    /// The beat it started from, and how many beats a sample lasts.
+    from: f64,
+    each: f64,
+    /// Samples in a second.
+    rate: f64,
+}
+
+impl Heard {
+    /// The left side between two beats of the song.
+    #[track_caller]
+    fn part(&self, from: f64, to: f64) -> &[f32] {
+        let sample = |beat: f64| ((beat - self.from) / self.each).round().max(0.0) as usize;
+        let part = sample(from)..sample(to).min(self.sound.len());
+        assert!(
+            part.len() > 1,
+            "nothing was played from beat {from} to {to}"
+        );
+        &self.sound[part]
+    }
+
+    /// How loud the left side is between two beats, as the ear adds it up: a steady level is itself, and a full tone 0.707.
+    #[track_caller]
+    pub fn loud(&self, from: f64, to: f64) -> f32 {
+        let part = self.part(from, to);
+        (part.iter().map(|x| x * x).sum::<f32>() / part.len() as f32).sqrt()
+    }
+
+    /// The pitch of the left side between two beats, from how often it rises through 0. Only for a sound that does so once
+    /// in each cycle.
+    #[track_caller]
+    pub fn hz(&self, from: f64, to: f64) -> f32 {
+        let part = self.part(from, to);
+        // Where between two samples it crosses, so that a short stretch is enough.
+        let rises: Vec<_> = (1..part.len())
+            .filter(|i| part[i - 1] < 0.0 && part[*i] >= 0.0)
+            .map(|i| i as f64 - (part[i] / (part[i] - part[i - 1])) as f64)
+            .collect();
+        let [first, .., last] = rises[..] else {
+            panic!("there's no tone from beat {from} to {to}")
+        };
+        (self.rate * (rises.len() - 1) as f64 / (last - first)) as f32
+    }
 }
 
 /// Within 0.01 of each other.
@@ -102,14 +152,18 @@ impl Try {
             moves: vec![],
             entries: vec![],
             without: vec![],
+            recording: None,
             sound: None,
             trigger: None,
             note: def.takes(Input::Notes).then_some((57.0, f64::MAX)),
+            glides_from: None,
             others: None,
             reused: None,
             alone: false,
             from: 0.0,
             bpm: 120.0,
+            rate: RATE,
+            random: 0,
         };
         for (id, value) in def.test_with {
             new = new.set(id, value());
@@ -233,6 +287,14 @@ impl Try {
         new
     }
 
+    /// Every `Sample` is this recording, in place of the test one: a short slice, or one that loops. `rate` is its own.
+    pub fn recording(&self, recording: Audio) -> Self {
+        Try {
+            recording: Some(Arc::new(recording)),
+            ..self.clone()
+        }
+    }
+
     /// The same level coming in all the time, for when only loudness matters.
     #[track_caller]
     pub fn sound(&self, level: f32) -> Self {
@@ -289,6 +351,14 @@ impl Try {
         }
     }
 
+    /// The note's pitch slides from this one to its own key over the first tenth of a second.
+    pub fn glides_from(&self, pitch: f32) -> Self {
+        Try {
+            glides_from: Some(pitch),
+            ..self.clone()
+        }
+    }
+
     /// Starts the song from this beat.
     pub fn jump_to(&self, beat: f64) -> Self {
         Try {
@@ -300,6 +370,24 @@ impl Try {
     pub fn bpm(&self, bpm: f64) -> Self {
         Try {
             bpm,
+            ..self.clone()
+        }
+    }
+
+    /// Runs it at this many samples a second. It's 48,000 otherwise. The test recording then has another rate too, so a
+    /// node can't take that one for granted either.
+    pub fn rate(&self, rate: f64) -> Self {
+        Try {
+            rate,
+            ..self.clone()
+        }
+    }
+
+    /// Gives it other random numbers, as another note would get, with all else the same. Each `which` has its own, and 0
+    /// is the usual ones.
+    pub fn random(&self, which: u32) -> Self {
+        Try {
+            random: which,
             ..self.clone()
         }
     }
@@ -337,7 +425,7 @@ impl Try {
     /// Plays this many beats.
     #[track_caller]
     pub fn play(&self, beats: f64) -> Heard {
-        let rate = SampleRate(RATE as f32);
+        let rate = SampleRate(self.rate as f32);
         match self.def.eight {
             Some(eight) if !self.alone => self.play_on(&mut *eight(rate), beats),
             _ => self.play_on(&mut *(self.def.one)(rate), beats),

@@ -1,23 +1,34 @@
 //! Gives a node just what the engine would, block by block.
 use super::{Heard, RATE, Try, Wave};
 use crate::describe::{Gives, Setting, Unit};
-use crate::engine::{Cell, Given, Row, Runner, SHOWS, mix};
-use crate::{Audio, BLOCK, Clock, CountMemory, Io, Note, Sound, Stereo, TAU, Value, Which, Wide};
+use crate::engine::{Cell, Given, Row, Runner, SHOWS, Slide, mix};
+use crate::{
+    Audio, BLOCK, Clock, CountMemory, Io, Note, SampleRate, Sound, Stereo, TAU, Value, Which, Wide,
+};
 use std::array::from_fn;
 use std::sync::OnceLock;
 
-/// What every `Sample` is set to: one second of a 220 Hz tone that fades out, called an A3.
-fn test_recording() -> &'static Audio {
-    static MADE: OnceLock<Audio> = OnceLock::new();
-    MADE.get_or_init(|| {
-        let sample =
-            |i: usize| (i as f32 / 48_000.0 * 220.0 * TAU).sin() * (1.0 - i as f32 / 48_000.0);
+/// What every `Sample` is set to: one second of a 220 Hz tone that fades out, called an A3. It has 48,000 samples when
+/// the node runs at that rate, and 32,000 at any other, so that neither rate can be mistaken for the other.
+fn test_recording(rate: f64) -> &'static Audio {
+    static USUAL: OnceLock<Audio> = OnceLock::new();
+    static OTHER: OnceLock<Audio> = OnceLock::new();
+    let (made, samples) = if rate == RATE {
+        (&USUAL, 48_000)
+    } else {
+        (&OTHER, 32_000)
+    };
+    made.get_or_init(|| {
+        let sample = |i: usize| {
+            let t = i as f32 / samples as f32;
+            (t * 220.0 * TAU).sin() * (1.0 - t)
+        };
         Audio {
-            rate: 48_000.0,
+            rate: samples as f32,
             root: 57.0,
             beats: None,
             loops: None,
-            sound: (0..48_000).map(|i| [sample(i); 2]).collect(),
+            sound: (0..samples).map(|i| [sample(i); 2]).collect(),
         }
     })
 }
@@ -44,11 +55,10 @@ struct Block<const V: usize> {
 /// Every setting, from one block to the next.
 struct Settings<const V: usize> {
     now: Vec<f32>,
-    /// Where each one was when the last block ended.
-    last: Vec<Wide<V>>,
+    slides: Vec<Slide<V>>,
 }
 
-/// A setting's values in one block, before they're handed to the node.
+/// What a node gets for a setting in one block.
 struct Moved<const V: usize> {
     from: Wide<V>,
     to: Wide<V>,
@@ -58,7 +68,7 @@ struct Moved<const V: usize> {
 
 impl<'t> Playing<'t> {
     pub fn new(of: &'t Try) -> Self {
-        let each = of.bpm / 60.0 / RATE;
+        let each = of.bpm / 60.0 / of.rate;
         Playing {
             of,
             each,
@@ -102,7 +112,9 @@ impl<'t> Playing<'t> {
             .collect();
         let mut settings = Settings {
             now: of.set.clone(),
-            last: vec![Wide::ZERO; of.set.len()],
+            slides: (of.def.settings.iter())
+                .map(|s| Slide::new(s, SampleRate(of.rate as f32)))
+                .collect(),
         };
         let mut heard = Heard {
             sound: vec![],
@@ -111,6 +123,9 @@ impl<'t> Playing<'t> {
             shown: [0.0; SHOWS],
             all_shown: vec![],
             finished: None,
+            from: of.from,
+            each: self.each,
+            rate: of.rate,
         };
         let end = (beats / self.each / BLOCK as f64).ceil() as i64;
         for b in self.others.unwrap_or(0).min(0)..end {
@@ -186,7 +201,7 @@ impl<'t> Playing<'t> {
         let setting = &self.of.def.settings[place];
         let moves = self.of.moves.iter().filter(|m| m.0 == place);
         let by = moves
-            .map(|(_, amount, f)| amount * f(sample as f64 / RATE))
+            .map(|(_, amount, f)| amount * f(sample as f64 / self.of.rate))
             .sum();
         let mine = setting.moved(set, Wide([by])).0[0];
         let far = if mine > setting.lowest {
@@ -197,47 +212,100 @@ impl<'t> Playing<'t> {
         self.split(sample, mine, |_| setting.between(mine, far, 0.5))
     }
 
+    /// The sample that something at this beat lands on, allowing for a little rounding.
+    fn lands(&self, beat: f64) -> i64 {
+        ((beat - self.of.from) / self.each - 1e-6).ceil() as i64
+    }
+
+    /// A setting that a sound moves, at every sample of a block, as if its steps came at once. It gives how far short of
+    /// that each sample still is, while the setting slides to a step. What moves it changes how far that is too, so one
+    /// number for the whole slide would make it jump.
+    fn every<const V: usize>(
+        &self,
+        place: usize,
+        block: &Block<V>,
+        every: &mut [Wide<V>; BLOCK],
+    ) -> [Wide<V>; BLOCK] {
+        let setting = &self.of.def.settings[place];
+        let long = Slide::<V>::long(SampleRate(self.of.rate as f32)) as i64;
+        let starts = self.starts::<V>().map(|start| start * BLOCK as i64);
+        let mut short = [Wide::ZERO; BLOCK];
+        for i in 0..BLOCK {
+            let sample = block.first + i as i64;
+            let mut now = self.of.set[place];
+            for (_, beat, to) in self.of.steps.iter().filter(|step| step.0 == place) {
+                let on = self.lands(*beat);
+                if on > sample {
+                    break;
+                }
+                if sample - on < long {
+                    let [was, is] =
+                        [now, *to].map(|x| setting.gets(self.value::<V>(place, x, sample)));
+                    let left = 1.0 - (sample - on + 1) as f32 / long as f32;
+                    // A voice that starts right on the step, or after it, has the new value already.
+                    let slides = Which(starts.map(|start| on > start));
+                    short[i] += slides.pick((was - is) * left, 0.0);
+                }
+                now = *to;
+            }
+            every[i] = self.value(place, now, sample);
+        }
+        short
+    }
+
     fn settings<const V: usize>(
         &self,
         block: &Block<V>,
         settings: &mut Settings<V>,
     ) -> Vec<Moved<V>> {
-        let Settings { now, last } = settings;
+        let Settings { now, slides } = settings;
         let before = now.clone();
         let mut step = vec![0; now.len()];
         for (place, beat, x) in &self.of.steps {
-            // The sample it lands on, allowing for a little rounding.
-            let on = ((beat - block.song) / self.each - 1e-6).ceil();
-            if on < BLOCK as f64 {
+            let on = self.lands(*beat) - block.first;
+            if on < BLOCK as i64 {
                 now[*place] = *x;
-                step[*place] = on.max(0.0) as usize;
+                step[*place] = on.max(0) as usize;
             }
         }
         let place = |(place, setting): (usize, &Setting)| {
             let (now, step) = (now[place], step[place]);
             let to = self.value(place, now, block.first + BLOCK as i64 - 1);
             // A new voice begins from the value at its own start, not from where the last block ended.
-            let own = self.value(
-                place,
-                if step > 0 { before[place] } else { now },
-                block.first,
-            );
-            let from = block.starts.pick(own, last[place]);
-            last[place] = to;
-            let fast = setting.fast && self.of.moves.iter().any(|m| m.0 == place);
-            let every =
-                fast.then(|| Box::new(from_fn(|i| self.value(place, now, block.first + i as i64))));
+            let slide = &mut slides[place];
+            let [was, is] = [before[place], now].map(|x| self.value(place, x, block.first));
+            slide.begin(block.starts, if step > 0 { was } else { is });
+            if setting.fast && self.of.moves.iter().any(|m| m.0 == place) {
+                let mut every = Box::new([Wide::ZERO; BLOCK]);
+                let far = self.every(place, block, &mut every);
+                slide.next_every(&mut every, |i| far[i]);
+                return Moved {
+                    from: slide.from(),
+                    to: slide.to(),
+                    step: 0,
+                    every: Some(every),
+                };
+            }
+            if was != is {
+                // A voice that starts right on the step has the new value already.
+                let new = if step > 0 { Which::NONE } else { block.starts };
+                slide.step(step, new.pick(is, was), is);
+            }
+            slide.next(to, Wide::ZERO);
             Moved {
-                from,
-                to,
+                from: slide.from(),
+                to: slide.to(),
                 step: if self.of.in_box() { 0 } else { step },
-                every,
+                every: None,
             }
         };
         self.of.def.settings.iter().enumerate().map(place).collect()
     }
 
-    fn given<'m, const V: usize>(&self, place: usize, moved: &'m Moved<V>) -> Given<'m, V> {
+    fn given<'m, const V: usize>(&self, place: usize, moved: &'m Moved<V>) -> Given<'m, V>
+    where
+        't: 'm,
+    {
         let Moved {
             from,
             to,
@@ -254,7 +322,7 @@ impl<'t> Playing<'t> {
         }
     }
 
-    fn cells(&self, entry: &[f32]) -> Vec<Cell<'static>> {
+    fn cells(&self, entry: &[f32]) -> Vec<Cell<'t>> {
         let each = self.of.def.list.as_ref().map_or(&[][..], |list| list.each);
         let cell = |(s, x): (&Setting, &f32)| match s.unit {
             Unit::Sample => Cell::Sample(self.recording(s)),
@@ -264,10 +332,11 @@ impl<'t> Playing<'t> {
         each.iter().zip(entry).map(cell).collect()
     }
 
-    fn recording(&self, setting: &Setting) -> Option<&'static Audio> {
+    fn recording(&self, setting: &Setting) -> Option<&'t Audio> {
         let there =
             setting.unit == Unit::Sample && !self.of.without.iter().any(|id| id == setting.id);
-        there.then(test_recording)
+        let of: &'t Try = self.of;
+        there.then(|| (of.recording.as_deref()).unwrap_or_else(|| test_recording(of.rate)))
     }
 
     /// Once they've started, the others are quieter, and each is somewhere else in the sound. With the same rhythm, none
@@ -276,7 +345,7 @@ impl<'t> Playing<'t> {
         let loud = self.split(block.first, 1.0, |_| 0.3);
         let ahead: [_; V] = self.split(block.first, 0.0, |v| 0.07 * (v + 1) as f32).0;
         from_fn(|i| {
-            let time = (block.first + i as i64) as f64 / RATE;
+            let time = (block.first + i as i64) as f64 / self.of.rate;
             let mine = wave(time);
             let each: [_; V] = from_fn(|v| {
                 if ahead[v] == 0.0 {
@@ -306,7 +375,12 @@ impl<'t> Playing<'t> {
         io.jumped = block.first == 0 && !self.of.in_box();
         // By note, as the engine does, and not by which of the eight voices plays it.
         let note = self.split::<V>(block.first, 0.0, |v| v as f32 + 1.0).0;
-        io.seed(note.map(|note| mix(note as u32, (block.first / BLOCK as i64) as u32)));
+        let other = self.of.random * 1000;
+        let place = (block.first / BLOCK as i64) as u32;
+        io.seed(
+            note.map(|note| mix(note as u32 + other, place)),
+            SampleRate(self.of.rate as f32),
+        );
         if let Some((key, long)) = self.of.note {
             let age = self
                 .starts::<V>()
@@ -315,10 +389,16 @@ impl<'t> Playing<'t> {
                 io.age.beat = age;
             }
             let number = self.split(block.first, key, |v| key + 7.0 - v as f32);
+            // How far the pitch still is from the key, at this block's start and at its end.
+            let left = |blocks: i64| {
+                let gone = (block.first + blocks * BLOCK as i64) as f64 / self.of.rate / 0.1;
+                let from = self.of.glides_from.unwrap_or(key) - key;
+                number + from * (1.0 - gone).clamp(0.0, 1.0) as f32
+            };
             io.started = block.starts;
             io.note = Note {
                 number,
-                pitch: Value::sliding(number, number),
+                pitch: Value::sliding(left(0), left(1)),
                 velocity: self.split(block.first, 0.8, |_| 0.4),
                 held: Which(age.map(|age| (0.0..long).contains(&age))),
                 luck: self.split(block.first, 0.5, |v| v as f32 / 9.0),

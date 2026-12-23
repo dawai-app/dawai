@@ -2,6 +2,19 @@
 .mark.here, .mark.quiet { fill: none; }
 .mark.quiet { stroke: var(--dim); }
 .who { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+/* Names in the top bar take the room that's left. The ones that don't fit are kept, unseen, so they can be measured. */
+.people { flex: 1 1 0; min-width: 68px; display: flex; justify-content: flex-end; gap: 2px; position: relative; }
+.people .no-room { position: absolute; visibility: hidden; }
+.people .popover { visibility: visible; position-visibility: always; } /* also when its name has just given way */
+.widest { display: grid; justify-items: center; font-variant-numeric: tabular-nums; }
+.widest > * { grid-area: 1 / 1; }
+.widest > i { visibility: hidden; font-style: normal; }
+.people .button.quiet { padding: 0 8px; }
+.people .button.quiet:has(.who) { color: var(--ink); }
+.name-list { display: grid; min-width: 150px; margin: -8px -10px; }
+.name-list .button.quiet { width: 100%; justify-content: flex-start; background: none; }
+.name-list .button.quiet:hover, .name-list .button.quiet:focus-visible { background: var(--lifted); }
+.about { display: grid; gap: 6px; justify-items: start; max-width: 250px; }
 
 /* clips */
 .tile { position: relative; display: grid; grid-template-rows: 22px minmax(0, 1fr) auto; width: 100%; height: 100%; min-height: 58px; padding: 3px 7px 6px; background: var(--rest); text-align: left; overflow: hidden; }
@@ -29,6 +42,7 @@
 .launch:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 
 .waiting-label { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 24px; padding: 0 8px 0 7px; background: var(--tint, var(--raised)); outline: 1.5px dashed var(--track, var(--ink)); outline-offset: -1.5px; font-size: var(--text-small); font-weight: var(--weight-strong); }
+.waiting-label.lasts { width: 100%; }
 .waiting-label:hover { background: var(--rest, var(--lifted)); }
 .waiting-label:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .waiting-label span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -39,13 +53,23 @@
 .node > button { position: relative; display: grid; justify-items: start; align-content: center; min-height: 32px; padding: 4px 11px; background: none; text-align: left; }
 .node > button:hover { background: var(--lifted); }
 .node b { font-weight: 560; white-space: nowrap; }
+.node > .renaming { padding: 4px 6px; }
 .node.selected { background: var(--lifted); box-shadow: inset 0 -2px var(--track, var(--ink)); }
 .node .moved:not(path) { position: absolute; top: -3px; left: 50%; width: 7px; height: 7px; margin-left: -3px; border-radius: 7px; background: var(--dim); }
 .node .state { font-size: var(--text-small); color: var(--dim); }
 .node.idle { background: var(--ground); box-shadow: inset 0 0 0 1px var(--edge); }
 .node.failed { box-shadow: inset 0 0 0 1.5px var(--alarm); }
+.node.idle > button:hover { background: none; }
+.node.idle > button:hover b { text-decoration: underline; text-underline-offset: 3px; }
+.node.idle.selected { box-shadow: inset 0 0 0 1px var(--edge), inset 0 -4px var(--track, var(--ink)); }
+.node.failed.selected { box-shadow: inset 0 0 0 1.5px var(--alarm), inset 0 -4px var(--ink); }
 .node.failed .state { color: var(--alarm); }
 .node .wait { display: flex; align-items: center; gap: 5px; padding: 1px 6px; margin: 3px 0 2px -4px; outline: 1.5px dashed var(--ink); outline-offset: -1px; border-radius: 2px; font-size: var(--text-small); white-space: nowrap; }
+.node .wait.plain { padding: 0; margin: 2px 0 0; outline: none; }
+.node.coming { background: var(--ground); outline: 1.5px dashed var(--ink); outline-offset: -1.5px; }
+.node.going { outline: 1.5px dashed var(--ink); outline-offset: -1.5px; }
+.node .knobs { max-width: 210px; flex-wrap: wrap; }
+.node > .button { justify-self: start; margin: -4px 0 6px 6px; }
 .node .wait .mark { width: 10px; height: 10px; }
 .node .knobs { display: flex; gap: 2px; padding: 2px 6px 8px; }
 .node .knob .face .track { stroke: var(--ground); }
@@ -61,13 +85,35 @@
 .cable.control.high { stroke: var(--ink); }
 .cable.faded { opacity: 0.15; }
 .cable.drawing { stroke: var(--ink); stroke-dasharray: 5 4; opacity: 1; }
+.cable.coming { stroke-dasharray: 6 5; }
 .cable.refused { stroke: var(--alarm); stroke-dasharray: 5 4; opacity: 1; }
 
 /* samples */
 .waveform { position: relative; height: 120px; background: var(--well); border-radius: var(--size-radius); }
 .waveform.none { display: grid; place-content: center; justify-items: center; gap: 8px; }
+.waveform .spots { inset: 0; }
 .waveform .playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ink); }
 .waveform .handle { position: absolute; top: 0; bottom: 0; width: 24px; margin-left: -12px; cursor: ew-resize; touch-action: none; }
 .waveform .handle i { position: absolute; left: 11px; top: 0; bottom: 0; width: 2px; background: var(--ink); }
 .waveform .handle span { position: absolute; left: 12px; top: calc(var(--row) * 20px); padding: 1px 6px; background: var(--ink); color: var(--dark); font-size: var(--text-small); white-space: nowrap; border-radius: 0 2px 2px 0; }
 .waveform .handle.end span { left: auto; right: 12px; border-radius: 2px 0 0 2px; }
+
+/* points and cuts to move, over a drawing */
+.spots { position: absolute; inset: 10px; touch-action: none; }
+.spot { position: absolute; width: 24px; height: 24px; margin: -12px 0 0 -12px; padding: 0; background: none; border-radius: 24px; pointer-events: none; }
+.spot > i { position: absolute; inset: 8.5px; border-radius: 9px; background: var(--ink); box-shadow: 0 0 0 1.5px var(--well); }
+.spot.over > i, .spot:focus > i { inset: 7px; }
+.spot.cut { top: 0; height: 100%; margin-top: 0; border-radius: var(--size-radius); }
+.spot.cut > i { inset: 0 auto 0 11.5px; width: 1px; border-radius: 0; background: var(--edge); box-shadow: none; }
+.spot.cut.over > i, .spot.cut:focus > i { inset: 0 auto 0 11px; width: 2px; background: var(--ink); }
+.spot:disabled > i { background: var(--dim); }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.shape { display: grid; gap: 4px; }
+.shape .picture { position: relative; height: 130px; background: var(--well); border-radius: var(--size-radius); overflow: hidden; }
+.shape .picture canvas { position: absolute; inset: 0; }
+.shape .says { position: relative; height: 24px; font-size: var(--text-small); }
+.shape .says > span { position: absolute; top: 2px; display: inline-flex; gap: 5px; color: var(--dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.shape .says b { color: var(--ink); font-weight: 560; }
+.shape .says > .on { color: var(--ink); }
+.shape .says.names > :not(.on) b { display: none; }
+.shape .says.crowded > :not(.on) { visibility: hidden; }

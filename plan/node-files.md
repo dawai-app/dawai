@@ -2,18 +2,18 @@
 
 A node is anything that makes, changes or controls sound. **Each one is a single file in the nodes folder,** `crates/nodes/src/all/`. The file is named after the node's `id`. Nothing else has to be edited: no list, panel, tool or save code. Copy the example nearest to what you want.
 
-The chief architect settled this. The kit is `crates/kit`. The two nodes on this page are the real ones, and a test checks they match. The other examples still run against a throwaway stand-in for the kit, until the real ones replace them.
+The chief architect settled this. The kit is `crates/kit`. The two nodes on this page are the real ones, and a test checks they match. In the table, a file in `crates/nodes` is real too. The rest still run against a throwaway stand-in for the kit, until the real ones replace them (#70).
 
 | To write | Start from |
 |---|---|
 | A control that moves by itself | **LFO,** below |
 | An effect, with a trigger or a number to show | **Compressor,** below |
-| A sound that plays notes, and a setting another sound can move | [saw.rs](evidence/experiments/example-nodes/nodes/src/all/saw.rs) |
-| A control that has to be right for every sample | [envelope.rs](evidence/experiments/example-nodes/nodes/src/all/envelope.rs) |
-| An effect with a setting that moves fast | [filter.rs](evidence/experiments/example-nodes/nodes/src/all/filter.rs) |
-| Something that plays recordings, with a list | [sampler.rs](evidence/experiments/example-nodes/nodes/src/all/sampler.rs) |
+| A sound that plays notes, and a setting another sound can move | [saw.rs](../crates/nodes/src/all/saw.rs) |
+| A control that has to be right for every sample | [envelope.rs](../crates/nodes/src/all/envelope.rs) |
+| An effect with a setting that moves fast | [filter.rs](../crates/nodes/src/all/filter.rs) |
+| Something that plays recordings, with a list | [sampler.rs](../crates/nodes/src/all/sampler.rs) |
 | Something with one recording, and its own random numbers | [grains.rs](evidence/experiments/example-nodes/nodes/src/all/grains.rs) |
-| An effect that makes the sound late | [limiter.rs](evidence/experiments/example-nodes/nodes/src/all/limiter.rs) |
+| An effect that makes the sound late | [limiter.rs](../crates/nodes/src/all/limiter.rs) |
 | An effect with a switch drawn on the timeline | [stutter.rs](evidence/experiments/example-nodes/nodes/src/all/stutter.rs) |
 
 ## A control: the LFO
@@ -182,6 +182,21 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 | `shows` | Numbers it sends to its panel, each with a unit, a range and one line of help. The range says what a full meter is: a number outside it is drawn at the end. They can be dropped, and never go in the song. 8 at most |
 | `test_with` | What to set so that the shared tests hear it work, such as `hold` for a stutter |
 
+`list`, `shows` and `test_with` go below `settings`, in that order. None of the parts from `settings` on needs a comma after it. If one is in the wrong place, the build says which has to move, and where to. A stutter that's only heard while it holds ends like this:
+
+```rust
+    settings: {
+        hold: Switch = false, "Whether it repeats.";
+    }
+    shows: {
+        place: Percent(0.0..100.0), "How far through the slice it is.";
+    }
+    test_with: { hold: true }
+}
+```
+
+**`test_with` is for the node's own tests too,** not only the shared ones: `Try::node` starts with it already set. To test the node without it, set it back: `.set("hold", false)`.
+
 **Once a node is in main, what songs rely on never changes:** its id, what it `gives`, and its settings' ids, units and starting values. The same goes for the names of a choice and their order, and for a list's id and its values. A song stores only what was set, so an old song would sound different. To start new songs elsewhere, change the sound that uses the node. For anything else, add a new setting beside the old one.
 
 **Some things can only grow,** so that every value and cable in an old song still fits. A range can get wider, never narrower. But a `Level`'s lowest can't move at all, because it means off. An input or `fast` can be added, never taken away. `runs: Once` can be taken out, never added. New nodes, new settings and new choices at the end are fine.
@@ -221,7 +236,7 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 - `State` holds what the node remembers. `new` is the only place memory is reserved. `run` handles one block of 32 samples.
 - **`Wide` is one number for each voice.** Write the maths once and it works for one voice or eight. Whether a node is inside a Notes box decides which, so the file doesn't mention it.
 - **Settings.** `set.ratio.at(i)` is the value at one sample, sliding smoothly. `set.cycle.end()` is the value at the end of the block. Automation, LFOs and macros are already in both: a node never knows what's moving it.
-- **Switches and choices change on the exact sample,** with `.at(i)`. Inside a Notes box they change at the start of the block, up to 0.7 ms early, so a note starting right on the change has the new value. Where a wait of under a millisecond doesn't matter, as with an LFO's shape, `.end()` is enough. A number that steps slides over one block, under a millisecond, so it doesn't click.
+- **Switches and choices change on the exact sample,** with `.at(i)`. Inside a Notes box they change at the start of the block, up to 0.7 ms early, so a note starting right on the change has the new value. Where a wait of under a millisecond doesn't matter, as with an LFO's shape, `.end()` is enough. **A number that steps slides over about 5 ms, so it doesn't click.** It's done for every setting, so no node needs a fade of its own for this. A step the engine sees coming, such as a point in a curve, is there by the start of the block it falls in, so what starts on that beat gets the new value from its first sample. One it can't see coming, such as a turned knob, begins when it comes, and so does `Try`'s `.then`. For a `Level` it's what it multiplies by that slides, so "off" still ends in real silence. `Count` and `Pitch` change at once, like switches. What a cable brings stays quick: it slides over one block, under a millisecond. The start of playback and a new note begin at their value.
 - **A control gives a number from −1 to 1,** in `io.control`, or in `io.controls[i]` if it's fast. How far that moves something is on the cable. **A control that moves by itself has a `depth`,** so that something else can move how much it does.
 - **Notes.** `io.note` has the `number` of the key that was played, the `pitch` in semitones with glides already in it, the `velocity` from 0 to 1, whether it's `held`, and `luck`, a random number that stays the same for the whole note. `io.started` marks voices whose note begins in this block. Outside a Notes box, all of this follows the newest note. Choose a recording by `number`, and play it at `pitch`.
 - **A note starts on the exact sample without the node doing anything.** The engine runs a voice from its own start and puts the result in the right place.
@@ -230,10 +245,46 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 - **`io.jumped` says the song's place jumped** just before this block: it started, someone moved it, or a loop over part of the song went round. A clip looping isn't a jump. Inside a Notes box it's never set, because the note's own age goes on. Most nodes don't need it.
 - **A voice ends by itself:** the Notes box fades it once the note is let go. A node with nothing left to play sets `io.finished`.
 - **Place.** `io.age.turn(cycle)` is how far through a cycle it is since the note began, or in the song outside a box. `io.song` is always the song. A cycle that may change length keeps a `Turning`, as the LFO does. **Never add up beats yourself:** that LFO was 109 ms out after an hour.
-- `io.random()` gives a number for each voice, and `io.random_for(v)` for one. They're the same every time for the same node, note and place, and one note never changes another's. Nothing else may be random.
+- `io.random()` gives a number for each voice, and `io.random_for(v)` for one. They're the same every time for the same node, note and place, and one note never changes another's. Nothing else may be random. **Use it for choices and movement,** such as scatter or drift.
+- **`io.noise()` is for noise that's heard,** such as a hi-hat's: ask at least once for every sample, and again for each side if they should differ. Made with `io.random()`, noise is 3 dB quieter at 96,000 samples a second, because it's spread over twice as many pitches.
 - `io.trigger` is empty when nothing is connected. The node decides what to do then.
-- **Not in the kit yet:** `Line` and reading a recording smoothly, which come with the first nodes that need them (#70). `Line` will be a stretch of past sound, for echoes. `ago` is the same whole number of samples for every voice. `between` has a distance for each voice, smooth between samples, for a chorus or a plucked string.
+- **A recording is read with a `Reader`,** made in `new`. `reader.read(audio, at, speed)` gives left and right, where `at` is a place in the recording's own samples, as an `f64`, and `speed` is how many of them each step goes on by. It adds no wrong notes: what would be too high to play is taken out first. On a whole sample, at a speed of 1, it's exactly that sample, and outside the recording it's silent. `reader.read_round(audio, at, speed, loop)` does the same for a recording with a loop: `at` goes on past the loop's end, and `Reader::back_round` brings it back when that can't be heard. [sampler.rs](../crates/nodes/src/all/sampler.rs) uses both. Work out speeds and levels for all voices at once, before going through them one by one: that halved what the sampler costs.
 - `io.show` sends a number to the panel. Inside a Notes box, the panel gets the newest note's.
+
+**What most nodes use** from `Wide`, `Stereo` and `SampleRate`:
+
+| Written | What it gives |
+|---|---|
+| `Wide::ZERO`, `Wide::ONE`, `Wide::all(x)` | The same number for every voice |
+| `a + b`, `a * 0.5`, `1.0 - a` | Maths on each voice's number, with another `Wide` or a plain number |
+| `a.max(b)`, `a.min(b)`, `a.abs()`, `a.sin()` | The same as for a plain number, for each voice |
+| `a.fract()` | The part after the point, from 0 up to 1. This is what keeps a cycle going round |
+| `a.above(b)`, `a.below(b)` | Yes or no for each voice: a `Which` |
+| `which.pick(yes, no)` | `yes` for the voices that are, `no` for the rest. Use it where you'd write `if` |
+| `a.clear(which)` | Puts these voices back to 0 |
+| `a.to_db()`, `a.from_db()` | How loud in dB, and dB as what to multiply by |
+| `a.to_hz()` | A pitch in semitones, such as `io.note.pitch.at(i)`, in Hz |
+| `a.pow2()` | 2 to this power: `(semitones / 12.0).pow2()` is what to multiply a pitch by |
+| `io.sound[i] * a`, `one + other` | Turns a sound up or down, and mixes two |
+| `Stereo::both(a)`, `Stereo::SILENCE` | The same on both sides, and nothing on either |
+| `sound.loudest()` | How far from silence the louder side is |
+| `sound.each(\|side, x\| ...)` | Does the same to each side. `side` is 0 for left and 1 for right |
+| `rate.samples(ms)` | How many samples last this many ms, as a whole number. `ms` is a plain number |
+| `rate.glide(ms)` | How much of the way to go in each sample, to move smoothly: `now = now + (want - now) * glide`. `ms` is a `Wide` |
+
+**`glide`'s time isn't when it arrives.** After that many ms it's about two thirds of the way there. After three times as long it's all but there. For something that has to end on time, count with `rate.samples(ms)`.
+
+The rest is in `crates/kit/src/wide.rs`.
+
+**Shared sound,** from `crates/kit/src/sound/`. Use these before writing your own: they're quick, and have been measured.
+
+| Written | What it is |
+|---|---|
+| `Saw::new(rate)`, then `saw.next(hz)` at every sample | A saw without harsh wrong notes high up. `saw.begin(which, turn)` starts these voices somewhere in the cycle. [saw.rs](../crates/nodes/src/all/saw.rs) uses it |
+| `Edge::new(rate, hz, peak)` | Where a filter splits, and how high it peaks there: 0.707 is flat. Make it at every sample if it moves, or once if several filters share it |
+| `Line::new(samples)`, then `line.push(sound)` at every sample | The last stretch of a sound, for echoes. `line.ago(n)` is the same whole number of samples back for every voice. `line.between(n)` has a distance for each voice, smooth between samples, for a chorus or a plucked string. Clear it in `clear` |
+| `Peaks::new()`, then `peaks.next(&io.sound)` once a block | How loud the sound gets, its peaks between samples too. The answers are `LATE` samples late. [limiter.rs](../crates/nodes/src/all/limiter.rs) uses it |
+| `Filter::new()`, then `filter.next(sound, &edge)` at every sample | Gives `low`, `band` and `high` together, for an EQ, an echo or a room. However quickly its edge moves, it can't run away. Clear it in `clear`. [filter.rs](../crates/nodes/src/all/filter.rs) uses it |
 
 **Not allowed**
 - Using anything outside the kit, including other nodes and `std`. The build stops and says so. So tests are written straight in the file, with no `mod tests`. If two nodes need the same maths, it goes in `crates/kit/src/sound/`, with the chief architect's yes.
@@ -242,22 +293,53 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 
 ## Tests
 
-`crates/nodes/tests/every_node.rs` never names a node, and checks every one:
+`crates/nodes/src/every_node.rs` never names a node, and checks every one:
 - each setting, choice, list value and input changes something, and so does everything that can be moved
 - levels stay sane, and the numbers it shows change
 - the same input gives the same output, and it's as late as it says
 - a note sounds, shows and ends the same whatever its voice played before, and whether it's alone or one of eight
 - one note never changes how another sounds, what it shows or when it ends
 - a `fast` setting is used at every sample
-- a control that moves by itself has a `depth`.
+- a control that moves by itself has a `depth`
+- with three entries in its list, each one matters
+- it has the same pitch, length and level at 96,000 samples a second as at 48,000.
 
-**Add one or two tests for what makes this node itself,** using `Try`: `.set`, `.note`, `.sound`, `.wave`, `.trigger`, `.trigger_wave`, `.moves`, `.then` (a step at a beat), `.entry`, `.no_sample`, `.jump_to`, `.bpm`. The shared tests can't know which way round things go: a compressor with its attack and release swapped passed them all. Break the node once to see your tests fail.
+**What the last one can't notice:** a time shorter than about 3 ms or longer than the 1 s test, a small difference in pitch or level (under 3 dB around any pitch), anything only above about 6 kHz, and most of what a node's own random numbers hide. It plays no more than one setting away from the starting values. So test a time or a pitch that matters at another rate yourself, with `.rate(96_000.0)`.
+
+**Add one or two tests for what makes this node itself,** using `Try`: `.set`, `.note`, `.sound`, `.wave`, `.trigger`, `.trigger_wave`, `.moves`, `.then` (a step at a beat), `.entry`, `.no_sample`, `.recording` (your own in place of the test one, such as a short slice), `.glides_from`, `.jump_to`, `.bpm`, `.rate`. The shared tests can't know which way round things go: a compressor with its attack and release swapped passed them all. Break the node once to see your tests fail.
+
+**To test a time, count samples.** `Try` plays 48,000 of them a second unless the test says otherwise, with `.rate`, so 1 ms is 48. It plays 120 beats a minute, so a beat is half a second, or 24,000 samples. `.play(beats)` returns a `Heard`:
+
+| In it | What it is |
+|---|---|
+| `sound`, `right` | The left side and the right side, one number for every sample |
+| `control` | What a control gave, for every sample. One that isn't fast gives the same for a whole block |
+| `shown` | The last numbers it sent to its panel, in the order of `shows`. `all_shown` has them for every block |
+| `loud(from, to)`, `hz(from, to)` | How loud the left side is between two beats, and its pitch if it's one plain tone |
+| `finished` | The first sample of the block where it set `io.finished`, if it did |
+
+**`assert_near` means within 0.01,** whatever is being compared. For a sound that's only 40 dB down, so it can't tell quiet from silent. For silence, compare with exactly 0: `assert!(heard.sound.iter().all(|x| *x == 0.0))`.
+
+**What `Try` can't do,** such as a recording that loads during a note or a synth outside a Notes box, goes in `crates/nodes/tests/beyond_try.rs`. That's also where a node is held to a meter from outside.
 
 To check one node:
 
 ```
-cargo test -p nodes --lib lfo:: && NODE=lfo cargo test -p nodes --test every_node
+NODE=lfo cargo test -p nodes --lib -- lfo:: every_node::
 ```
+
+## Hear it, and what it costs
+
+```
+cargo run --release -p nodes --example hear -- compressor threshold=-30 ratio=8
+```
+
+This works for any node, with nothing to add for a new one. It writes four seconds to `target/hear/compressor.wav`, and prints how many ns one voice takes for each sample, and eight together.
+
+- **Settings** are written `id=value`, with the number alone in the setting's own unit. A choice or a switch goes by its name: `shape=saw`, `hold=on`. Quote a name of several words: `"until=the end"`. Any you leave out are as `test_with` says, or where they start.
+- **What it's given** depends on what it `takes`: music, a kick on every beat of its trigger, four notes one after another, or all of them. A control moves a steady tone up and down, so you can hear it.
+- **The cost** is with its settings standing still. Without `--release` it means nothing, and the command says so. A busy computer makes it higher, so run it again if it surprises you.
+- The Notes box only holds other nodes, so by itself there's nothing to hear.
 
 ## Nodes that are part of the core
 
@@ -285,7 +367,7 @@ The panel made from the description always works. If a node deserves better, add
 - The real engine. `Try` runs one node at a time.
 - Finding every node in an optimised build on the Mac. It works in the sandbox, and `./check full` tests it wherever it runs.
 - Checking one changed node within 5 s, once there are 150. On a very busy Mac it took 4.6 to 9.4 s, nearly all of it building.
-- **Speed.** A voice of five stereo nodes, its filter moved every sample, took 11.5 ns a sample in the sandbox: about 1,800 voices on one core. The filter was the dearest, at 4.9 ns. The real compressor takes 5.6 ns. Quicker shared maths in the kit should cut that.
+- **Speed.** A voice of five stereo nodes, its filter moved every sample, took 11.5 ns a sample in the sandbox: about 1,800 voices on one core. The filter was the dearest, at 4.9 ns. The real nodes, for each of eight voices on 23 December: filter 3.2 ns, where the throwaway one took 4.8 in the same minute, saw 3.7 (from 2.0, for fewer wrong notes high up), envelope 1.3, sampler 12 to 14 (9.8 for one voice by itself), or up to about 6 more in a loop of under 50 samples, compressor 5.6. The limiter, which runs once, takes 16.8.
 - The real engine calling `clear`. Glides, voices that are taken, choke groups, and starting on the exact sample.
 - A tempo change in the middle of a stutter, and a click where its slice changes. Both are left to the real node.
 - A drawn shape, for a custom LFO. A list should hold it.

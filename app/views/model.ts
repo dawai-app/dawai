@@ -1,11 +1,14 @@
 // What the three views need to be drawn, in plain words. They own none of it: whoever connects them to the core turns
 // the song into this, and turns `Act` into the same actions agents send.
-import type { Meter, Note, Person } from "../look/index.ts";
+import type { Message, Meter, Note, Person } from "../look/index.ts";
+import type { TimeMap } from "../time/map.ts";
 
-export interface Clip { name: string; beats: number; notes: Note[]; problem?: string; loading?: boolean; note?: string }
-export interface Placed { clip: Clip; from: number; beats: number } // on the timeline, in beats
+export interface Clip { name: string; beats: number; notes: Note[]; problem?: string; loading?: boolean; note?: string; bar?: { length: number; beat: number } } // `bar`: 4/4 without it
+/** A clip on the timeline, in beats. `into`: how far into its loop it starts, less than one loop. `waiting`: it isn't there
+ *  yet, because someone's change that adds it hasn't landed. */
+export interface Placed { clip: Clip; from: number; beats: number; into?: number; waiting?: boolean }
 export interface Setting { name: string; value: number; live?: number; text: string; movedBy?: string }
-export interface Node { name: string; settings: Setting[]; state?: string; progress?: number }
+export interface Node { id: string; name: string; settings: Setting[]; state?: string; progress?: number }
 export interface Control extends Node { moves: { node: number; setting: number } } // an LFO or envelope in the patch
 
 export interface Track {
@@ -30,15 +33,15 @@ export interface Track {
   fills: { from: number; beats: number; rate: 0 | 1 | 2 | 3 }[];
 }
 
-export interface Macro extends Setting { id: string; moves: { track: string; node: number }[]; movesMacros: string[]; ramp?: { to: number; text: string } }
-export interface Change { id: string; who: Person; text: string; track?: string; bar: number } // about to land, counted in bars from now
+export interface Macro extends Setting { id: string; moves: { track: string; node: number }[]; movesMacros: string[]; ramp?: { to: number; text: string }; held?: string } // `held`: what letting go goes back to, "35 %" or "automation"
+export interface Change { id: string; who: Person; text: string; track?: string; bar: number; long?: number } // about to land, counted in bars from now. `long`: it takes that many, such as a ramp
 export interface Event { id: string; who: Person; text: string; when: string; edit: boolean; undone?: string }
 export interface Player { id: string; who: Person; text: string; when: string; running: boolean }
 
 export interface Song {
   name: string;
   bars: number;
-  beatsInBar: number;
+  time: TimeMap; // where its bars are, which can differ in length. Asked through bars.ts
   tempo: number;
   metre: string;
   key: string;
@@ -51,6 +54,9 @@ export interface Song {
   people: Person[];
 }
 
+/** A notice at the bottom of the window. `kept`: it's about "Keep what I'm hearing", so it can be changed too. */
+export interface Said extends Message { kept?: boolean }
+
 /** What moves on every frame. Read from here while drawing, never through React. */
 export interface Now {
   playing: boolean;
@@ -59,6 +65,9 @@ export interface Now {
   meter: (track: string) => Meter;
 }
 
+export interface Chosen { track: string; id: string; open?: boolean } // a box. `open`: its whole panel shows
+/** How tall the editor is, in pixels. None: as tall as usual. */
+export interface Tall { tall?: number; onTall: (tall?: number) => void }
 export type View = "Song" | "Clips" | "Sound";
 export type Tab = "Notes" | "Sound" | "Automation" | "Fills";
 
@@ -80,7 +89,12 @@ export interface Act {
   undo: (event: string) => void;
   player: (id: string) => void;
   stopAgents: () => void;
-  keep: (bars: number) => void;
+  renameMacro: (id: string, name: string) => string | void; // answers with what's wrong, if anything
+  box: (track: string, box: string, does: "switch" | "restart" | "duplicate" | "sample" | "remove") => void; // a box in a track's sound
+  renameBox: (track: string, box: string, name: string) => string | void;
+  findSound: () => void;
+  giveBack: (macro: string) => void; // stop holding it
+  keep: (bars?: number) => void; // without a number, the core says how many
   addTrack: () => void;
   startSound: () => void; // after it stopped
 }
@@ -91,14 +105,24 @@ export type Trouble = "lost" | "starting" | "stopped";
 /** Why a track can't be heard, whatever is playing on it. */
 export const unheard = (t: Track) => (t.muted ? "muted" : t.hushed ? "not soloed" : undefined);
 
+/** The clip the timeline has at a beat, unless it's still waiting to land. */
+export const placedAt = (t: Track, beat: number) => t.placed.find((p) => !p.waiting && beat >= p.from && beat < p.from + p.beats);
+
 export const sounding = (t: Track, beat: number) => {
   if (t.muted || t.hushed || t.launched === "stopped") return undefined;
-  return typeof t.launched === "number" ? t.clips[t.launched] : t.placed.find((p) => beat >= p.from && beat < p.from + p.beats)?.clip;
+  return typeof t.launched === "number" ? t.clips[t.launched] : placedAt(t, beat)?.clip;
 };
 
-export function pitches(t: Track, notes: Note[]): [number, number] {
+export function pitches(t: Pick<Track, "rows">, notes: Note[]): [number, number] {
   if (t.rows) return [0, t.rows.length - 1];
-  const all = notes.map((n) => n.pitch), low = Math.min(...all, 60), high = Math.max(...all, low);
-  const spare = Math.max(0, 11 - (high - low)); // never less than an octave, so a drone isn't one fat bar
-  return [low - Math.floor(spare / 2), high + Math.ceil(spare / 2)];
+  let span = spans.get(notes);
+  if (!span) {
+    let low = 60, high = -Infinity;
+    for (const n of notes) { low = Math.min(low, n.pitch); high = Math.max(high, n.pitch); }
+    high = Math.max(high, low);
+    const spare = Math.max(0, 11 - (high - low)); // never less than an octave, so a drone isn't one fat bar
+    spans.set(notes, (span = [low - Math.floor(spare / 2), high + Math.ceil(spare / 2)]));
+  }
+  return span;
 }
+const spans = new WeakMap<Note[], [number, number]>(); // a clip's notes are never changed in place

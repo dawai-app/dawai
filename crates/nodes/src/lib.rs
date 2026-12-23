@@ -11,5 +11,8 @@
 #[global_allocator]
 static MEMORY: kit::CountMemory = kit::CountMemory;
 
+#[cfg(test)]
+mod every_node;
+
 // One module for each file in src/all, from build.rs.
 include!(concat!(env!("OUT_DIR"), "/all.rs"));

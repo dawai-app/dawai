@@ -4,3 +4,12 @@ edition.workspace = true
 
 [dependencies]
 kit = { path = "../kit" }
+
+[dev-dependencies]
+# The standard meter for peaks between samples, to hold the limiter to.
+ebur128 = "0.1"
+
+# Its tests play every node, so `cargo test` runs them too.
+[[example]]
+name = "hear"
+test = true

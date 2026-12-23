@@ -1,6 +1,7 @@
 use crate::history::History;
-use crate::words::what_it_did;
-use crate::{Fact, Id, Kind, Nodes, Records, Refusal, Step, Why, rules};
+use crate::sentence::{Words, cut, full_name, what_an_undo_changed, what_changed};
+use crate::value::Field;
+use crate::{Cause, Fact, Id, Kind, Nodes, Records, Refusal, Step, Value, Why, rules};
 use std::collections::HashMap;
 use std::fmt;
 use std::sync::Arc;
@@ -70,12 +71,23 @@ pub struct Change {
     pub by: By,
     /// An undo is never in one.
     pub group: Option<Group>,
-    /// One line for a person, such as `Filter: cutoff 800 → 1200`.
-    pub did: String,
+    /// What it did, in dawai's words, to go after a person's name: `changed Bass Cutoff from 400 Hz
+    /// to 900 Hz`. [`Change::shown_title`] is the one to show.
+    pub title: String,
+    /// One for each thing it changed, such as `Bass/Answer: 4 notes → 16`. At most ten, and then how
+    /// many more there are.
+    pub lines: Vec<String>,
     /// The changes this undoes, newest first. More than one when it undoes a group.
     pub undoes: Vec<u64>,
     /// In the order they were done.
     pub facts: Vec<Fact>,
+}
+
+impl Change {
+    /// The agent's own title if it gave one, and otherwise dawai's.
+    pub fn shown_title(&self) -> &str {
+        self.by.title.as_deref().unwrap_or(&self.title)
+    }
 }
 
 /// A song and everything that was done to it.
@@ -91,7 +103,7 @@ pub struct Change {
 /// let fields = [("name", "Bass".into()), ("colour", 4i64.into()), ("order", 3.0.into())];
 /// song.edit(vec![Step::make(bass, fields)], anna.clone())?;
 /// let change = song.edit(vec![Step::set(bass, "name", "Sub")], anna.clone())?.unwrap();
-/// assert_eq!(song.change(change).unwrap().did, r#"Bass: name "Bass" → "Sub""#);
+/// assert_eq!(song.change(change).unwrap().title, "renamed Bass to Sub");
 ///
 /// song.undo(change, anna.clone())?;
 /// assert_eq!(song.records().get(bass).unwrap().get("name"), Some(&"Bass".into()));
@@ -142,6 +154,29 @@ impl Song {
         id
     }
 
+    /// The steps that make a track with the nodes it always has, joined up and going to the final mix.
+    /// More can go in the same edit. Without the cable to the final mix, it's silent.
+    pub fn new_track(&mut self, name: &str, colour: i64, order: f64) -> (Id, Vec<Step>) {
+        let track = self.new_id(Kind::Track);
+        let mut steps = vec![Step::make(
+            track,
+            [
+                ("name", name.into()),
+                ("colour", colour.into()),
+                ("order", order.into()),
+            ],
+        )];
+        steps.extend(self.records.nodes().own_nodes(track, self.next_id));
+        self.next_id += self.records.nodes().numbers_for_a_track();
+        let fields = [
+            ("from", Value::Id(track)),
+            ("tap", "after".into()),
+            ("to", Id::MAIN.into()),
+        ];
+        steps.push(Step::make(self.new_id(Kind::Cable), fields));
+        (track, steps)
+    }
+
     /// Does every step or none, and returns the change's number. `None` if everything was already
     /// as asked, so there's nothing to undo.
     pub fn edit(&mut self, steps: Vec<Step>, by: By) -> Result<Option<u64>, Refusal> {
@@ -178,15 +213,12 @@ impl Song {
                 self.check_new(*id)?;
             }
         }
-        let asked = steps.iter().rev().find_map(|step| match step {
-            Step::Remove(id) => Some(*id),
-            _ => None,
-        });
-        let facts = self.records.edit(steps).map_err(|r| self.with_who(r))?;
+        let facts = self.records.edit(steps);
+        let facts = facts.map_err(|r| self.with_who(r, &[]))?;
         if facts.is_empty() {
             return Ok(None);
         }
-        let did = what_it_did(&self.records, &facts, asked);
+        let words = what_changed(&self.records, &facts);
         let number = self.new_number();
         let group = group.map(|name| {
             let key = (by.who.clone(), name.clone());
@@ -198,7 +230,7 @@ impl Song {
             last.place += 1;
             last.clone()
         });
-        self.log(number, by, group, did, vec![], facts);
+        self.log(number, by, group, words, vec![], facts);
         Ok(Some(number))
     }
 
@@ -235,10 +267,13 @@ impl Song {
             undoes = history.undo(draft, targets)?;
             Ok(())
         });
-        let facts = facts.map_err(|r| self.with_who(r))?;
-        let did = self.what_undoing_did(&undoes);
+        let facts = facts.map_err(|r| self.with_who(r, &undoes))?;
+        let words = Words {
+            title: self.title_of_undoing(&undoes),
+            lines: what_an_undo_changed(&self.records, &facts),
+        };
         let number = self.new_number();
-        self.log(number, by, None, did, undoes, facts);
+        self.log(number, by, None, words, undoes, facts);
         Ok(number)
     }
 
@@ -286,7 +321,7 @@ impl Song {
         number: u64,
         by: By,
         group: Option<Group>,
-        did: String,
+        words: Words,
         undoes: Vec<u64>,
         facts: Vec<Fact>,
     ) {
@@ -294,20 +329,100 @@ impl Song {
             number,
             by,
             group,
-            did,
+            title: words.title,
+            lines: words.lines,
             undoes,
             facts,
         });
     }
 
-    /// The rules only know what's in the way. The history knows who made it, and when.
-    fn with_who(&self, mut refusal: Refusal) -> Refusal {
+    /// The rules only know what's in the way. The history knows who put it there, and when.
+    fn with_who(&self, mut refusal: Refusal, undoing: &[u64]) -> Refusal {
+        let hangs_on = std::mem::take(&mut refusal.hangs_on);
+        if let Some(oldest) = undoing.iter().min() {
+            refusal = self.changed_since(refusal, &hangs_on, *oldest, undoing);
+        }
         for cause in refusal.causes.iter_mut().filter(|c| c.change.is_none()) {
-            let made = cause.id.and_then(|id| self.made_by(id));
-            cause.change = made.map(|c| c.number);
-            cause.who = made.map(|c| c.by.who.clone());
+            let fields = hangs_on.iter().find(|(id, _)| cause.id == Some(*id));
+            if let Some((id, fields)) = fields {
+                self.say_who(cause, self.history.put_there(*id, fields, undoing));
+            }
+        }
+        for cause in &mut refusal.causes {
+            let change = cause.change.and_then(|change| self.change(change));
+            let facts = change.map_or(&[][..], |change| &change.facts);
+            let field = cause.field.as_deref();
+            let name = cause
+                .id
+                .and_then(|id| full_name(&self.records, facts, id, field));
+            // The refused edit itself may have made what's in the way, and then the rule named it.
+            cause.name = name.or(cause.name.take());
         }
         refusal
+    }
+
+    fn say_who(&self, cause: &mut Cause, put: Option<(Option<Field>, u64)>) {
+        let Some((field, change)) = put else { return };
+        cause.field = field.map(|field| field.to_string());
+        cause.change = Some(change);
+        cause.who = self.change(change).map(|c| c.by.who.clone());
+    }
+
+    /// An undo goes back to something that was fine once, so if a rule refuses it, something has
+    /// changed since. That may be the very thing the rule refused, or something that decides what it
+    /// can be, which an edit's refusal doesn't list.
+    fn changed_since(
+        &self,
+        refusal: Refusal,
+        hangs_on: &[(Id, Vec<Field>)],
+        oldest: u64,
+        undoing: &[u64],
+    ) -> Refusal {
+        let mut since = vec![];
+        let listed = |id| refusal.causes.iter().any(|c| c.id == Some(id));
+        let own = refusal.id.map(|id| {
+            let its = hangs_on.iter().filter(|(of, _)| *of == id);
+            let its = its.flat_map(|(_, fields)| fields).copied();
+            (
+                id,
+                its.chain(rules::placed_by(id.kind()).iter().copied())
+                    .collect::<Vec<_>>(),
+            )
+        });
+        for (id, fields) in own.iter().chain(hangs_on) {
+            // One field at a time: the undo itself may put back one, and someone else have set another.
+            // And someone may have made it since.
+            let each = fields.iter().map(std::slice::from_ref);
+            let each = [&[][..]].into_iter().chain(each);
+            let each = each.filter_map(|field| self.history.put_there(*id, field, undoing));
+            let put = each.max_by_key(|(_, change)| *change);
+            let known = since.iter().any(|c: &Cause| c.id == Some(*id)) || listed(*id);
+            if !known && put.is_some_and(|(_, change)| change > oldest) {
+                let mut cause = Cause::new(&self.records, *id);
+                self.say_who(&mut cause, put);
+                since.push(cause);
+            }
+        }
+        let later = since.len() as u32;
+        let newest = |causes: &[Cause]| causes.iter().filter_map(|c| c.change).max();
+        let listed = hangs_on.iter().filter(|(id, _)| listed(*id));
+        let listed = listed.filter_map(|(id, fields)| {
+            let (_, change) = self.history.put_there(*id, fields, undoing)?;
+            (change > oldest).then_some(change)
+        });
+        // What to do about an edit isn't what to do about an undo.
+        let fix = match newest(&since).max(listed.max()) {
+            Some(change) => format!("Undo change {change} first"),
+            None => refusal.fix.clone(),
+        };
+        since.extend(refusal.causes.iter().cloned());
+        since.truncate(Refusal::MOST_CAUSES);
+        Refusal {
+            fix,
+            causes_in_all: refusal.causes_in_all + later,
+            causes: since,
+            ..refusal
+        }
     }
 
     fn check_by(&self, by: &By) -> Result<(), Refusal> {
@@ -336,18 +451,21 @@ impl Song {
     }
 
     /// Undoing an undo says what's back, instead of "undid the undoing of the undoing".
-    fn what_undoing_did(&self, undoes: &[u64]) -> String {
+    fn title_of_undoing(&self, undoes: &[u64]) -> String {
         let (mut undoes, mut did) = (undoes, "undid");
         loop {
             let Some(change) = undoes.first().and_then(|n| self.change(*n)) else {
-                return did.into();
+                return format!("{did} an earlier change");
             };
+            let (number, title) = (change.number, change.shown_title());
             if undoes.len() > 1 {
                 let count = undoes.len();
-                return format!("{did} {count} changes, the last of them {}", change.did);
+                return cut(&format!(
+                    "{did} {count} changes, the last of them #{number}: {title}"
+                ));
             }
             if change.undoes.is_empty() {
-                return format!("{did} change {}: {}", change.number, change.did);
+                return cut(&format!("{did} #{number}: {title}"));
             }
             undoes = &change.undoes;
             did = if did == "undid" {

@@ -160,15 +160,25 @@ pub struct Io<'a, const V: usize> {
     pub shown: [Wide<V>; SHOWS],
     seed: [u32; V],
     drawn: [u32; V],
+    /// What makes noise as strong at every pitch as it is at 48,000 samples a second.
+    noise: f32,
 }
 
 impl<const V: usize> Io<'_, V> {
-    /// A random number from -1 to 1 for each voice. The same node, note and place always give the same ones.
+    /// A random number from -1 to 1 for each voice. The same node, note and place always give the same ones. It's for
+    /// choices and movement: for noise that's heard, use [`noise`](Self::noise).
     pub fn random(&mut self) -> Wide<V> {
         Wide(from_fn(|v| self.random_for(v)))
     }
 
-    /// The same for one voice. It never changes what the others get.
+    /// Noise, for each voice: ask at least once for every sample. It's `random`, made as much stronger as it takes to be equally
+    /// loud at every pitch whatever the sample rate. At 48,000 they're the same number, and at a higher rate it goes past
+    /// 1.
+    pub fn noise(&mut self) -> Wide<V> {
+        self.random() * self.noise
+    }
+
+    /// `random` for one voice. It never changes what the others get.
     pub fn random_for(&mut self, v: usize) -> f32 {
         self.drawn[v] += 1;
         crate::engine::mix(self.seed[v], self.drawn[v]) as f32 / u32::MAX as f32 * 2.0 - 1.0
@@ -206,12 +216,15 @@ impl<const V: usize> Io<'_, V> {
             shown: [Wide::ZERO; SHOWS],
             seed: [0; V],
             drawn: [0; V],
+            noise: 1.0,
         }
     }
 
     /// For the engine, before every block: where this block's random numbers come from. Work it out with
-    /// [`mix`](crate::engine::mix) from the node, the note and the place, so a render is the same every time.
-    pub fn seed(&mut self, seed: [u32; V]) {
+    /// [`mix`](crate::engine::mix) from the node, the note and the place, so a render is the same every time. The rate is
+    /// for `noise`.
+    pub fn seed(&mut self, seed: [u32; V], rate: SampleRate) {
         (self.seed, self.drawn) = (seed, [0; V]);
+        self.noise = (rate.0 / 48_000.0).sqrt();
     }
 }

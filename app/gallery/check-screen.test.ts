@@ -37,10 +37,43 @@ test("lettering that's scrolled away is judged where it shows, and the page is p
   assert.match(await says(scrolls("#ccc")), /contrast.*Line number 5/);
 });
 
+test("an open panel is judged by itself, and so is what it covers", async () => {
+  const found = await says(`<p>Under it, and it can be read</p><button>Also under it</button><button popovertarget="p">Open</button><div popover id="p" style="inset: 0 auto auto 0; margin: 0; width: 400px; height: 200px; background: #223"><p style="color: #fff">Fine</p></div>`);
+  assert.equal(found, "");
+  await page.getByRole("button", { name: "Open" }).click();
+  assert.deepEqual(await problems(page), []);
+  await page.locator("[popover] p").evaluate((e) => (e.style.color = "#334"));
+  assert.match((await problems(page)).join(), /contrast/i);
+  await page.locator("[popover] p").evaluate((e) => (e.style.color = "#fff"));
+  await page.locator("p").first().evaluate((e) => (e.style.color = "#eee"));
+  assert.match((await problems(page)).join(), /contrast.*Under it/i);
+});
+
+test("an open panel inside something that scrolls is judged too, and what's beside it isn't in its way", async () => {
+  const panel = (colour: string) => `<div tabindex="0" style="height: 200px; overflow: auto; position: relative"><p style="height: 400px">Under it</p>
+    <div tabindex="0" style="height: 90px; overflow: auto"><p style="height: 200px">In the inner one</p><div popover id="p" style="position: absolute; inset: 0 auto auto 0; margin: 0; width: 400px; height: 150px; background: #223"><h2 style="color: ${colour}">Swing</h2></div></div>
+    <div style="position: absolute; z-index: 5; inset: 0; background: #223">${" "}</div></div>`;
+  const opened = async (colour: string) => {
+    await says(panel(colour));
+    await page.locator("#p").evaluate((e: HTMLElement) => e.showPopover());
+    return problems(page);
+  };
+  assert.deepEqual((await opened("#fff")).filter((s) => s.includes("Swing")), []);
+  assert.match((await opened("#334")).join("\n"), /contrast.*Swing/);
+  assert.equal(await page.locator("[style*=visibility]").count(), 0, "everything is put back");
+});
+
 test("a part that's switched off needn't be reached, but has to be readable", async () => {
   const off = (colour: string) => `<button>On</button><div inert style="color: ${colour}"><button style="color: inherit; background: #fff">Off</button> Some words to read</div>`;
   assert.equal(await says(off("#555")), "");
   assert.match(await says(off("#ccc")), /contrast.*: <div style/);
+});
+
+test("things may be close together only where the nearest is taken", async () => {
+  const two = (where: string) => `<div ${where} role="group" aria-label="Cuts" style="position: relative; height: 40px">${[0, 8].map((x) => `<button aria-label="Cut at ${x}" style="position: absolute; left: ${x}px; width: 24px; height: 30px; min-width: 0"></button>`).join("")}</div>`;
+  assert.match(await says(two("")), /24px/);
+  assert.equal(await says(two("data-nearest")), "");
+  assert.match(await says(two("data-nearest").replace("width: 24px", "width: 12px")), /Too small to press/, "each still has its size");
 });
 
 const planted: [string, RegExp, string, string?][] = [

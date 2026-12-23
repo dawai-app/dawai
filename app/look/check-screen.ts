@@ -19,18 +19,42 @@ async function readable(page: Page) {
     interface Fault { html: string; element: HTMLElement; any: { message: string; data?: { messageKey?: string } }[] }
     interface Ran { violations: { id: string; help: string; nodes: Fault[] }[]; incomplete: { id: string; help: string; nodes: Fault[] }[] }
     const { axe } = window as unknown as { axe: { run: (where: unknown, options: object) => Promise<Ran> } };
-    const run = async (where: unknown) => {
+    // An open panel is on top of the page, which axe doesn't know. So each is judged by itself, with the rest unseen.
+    const panels = [...document.querySelectorAll<HTMLElement>(":popover-open")];
+    const only = async <T>(layer: HTMLElement | null, look: () => Promise<T>) => {
+      // What the panel scrolls with has to be seen too, or axe fails. What else is in there doesn't.
+      const around: HTMLElement[] = [];
+      for (let x = layer?.parentElement; x && x !== document.body; x = x.parentElement) if (getComputedStyle(x).overflow !== "visible") around.unshift(x);
+      const set = ([...panels.map((e) => [e, "hidden"]), ...(layer ? [[document.body, "hidden"]] : []),
+        ...around.flatMap((x) => [[x, "visible"], ...[...x.children].map((e) => [e, "hidden"])]), ...(layer ? [[layer, "visible"]] : [])] as [HTMLElement, string][])
+        .map(([e, to]) => [e, to, e.style.visibility] as const);
+      set.forEach(([e, to]) => (e.style.visibility = to));
+      const found = await look();
+      set.forEach(([e, , was]) => (e.style.visibility = was));
+      return found;
+    };
+    const run = async (elements?: HTMLElement[]) => {
+      const found: Awaited<ReturnType<typeof judge>> = [];
+      for (const layer of [null, ...panels]) {
+        const here = elements?.filter((e) => e.closest(":popover-open") === layer) ?? layer ?? document;
+        if (!Array.isArray(here) || here.length) found.push(...(await only(layer, () => judge(here))));
+      }
+      return found;
+    };
+    const judge = async (where: unknown) => {
       const all = await axe.run(where, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"], elementRef: true });
       // Lettering whose contrast it can't work out is a fault too. A tick or a cross isn't lettering.
       const unsure = all.incomplete.filter((v) => v.id === "color-contrast").map((v) => ({ ...v, help: "Can't tell whether this is readable" }));
-      return [...all.violations, ...unsure].flatMap((v) => v.nodes.map((n) => ({ n, key: n.any[0]?.data?.messageKey ?? "", says: `${v.help}: ${n.html.slice(0, 140)} ${n.any[0]?.message ?? ""}` })))
+      // In a group where the nearest to the pointer is taken, things may be close together: there's no hitting the wrong one's edge.
+      const close = (v: { id: string }, n: Fault) => v.id === "target-size" && n.element.closest("[data-nearest]");
+      return [...all.violations, ...unsure].flatMap((v) => v.nodes.filter((n) => !close(v, n)).map((n) => ({ n, key: n.any[0]?.data?.messageKey ?? "", says: `${v.help}: ${n.html.slice(0, 140)} ${n.any[0]?.message ?? ""}` })))
         .filter((f) => !["shortTextContent", "nonBmp"].includes(f.key));
     };
     // Parts that are switched off can still be read, but axe passes over them. So they're on while it looks.
     const off = [...document.querySelectorAll("[inert]")];
     off.forEach((e) => e.removeAttribute("inert"));
     const hidden = (f: { key: string }) => /outsideViewport|bgOverlap|bscur/.test(f.key);
-    const first = await run(document), found = first.filter((f) => !hidden(f)).map((f) => f.says), moved = new Map<Element, [number, number]>();
+    const first = await run(), found = first.filter((f) => !hidden(f)).map((f) => f.says), moved = new Map<Element, [number, number]>();
     // Scrolled away, or under something that stays put while the rest scrolls: judge it where it shows. Each is
     // brought to the middle in turn, unless it could already be judged beside an earlier one.
     let left = [...new Set(first.filter(hidden).map((f) => f.n.element))];
@@ -78,7 +102,8 @@ async function pressable(page: Page) {
 }
 
 /** Goes through the page with Tab, from the top: everything that can be pressed is reached, and shows it. In a group
- *  with arrow keys (`useArrows`), one of its items has to be: the arrows do the rest. */
+ *  with arrow keys (`useArrows`), one of its items has to be: the arrows do the rest. `data-place` is around an item and
+ *  its own controls, which Tab reaches once the arrows have got there. */
 async function reachable(page: Page) {
   const total = await page.evaluate((PRESSABLE) => {
     const top = document.createElement("span");
@@ -118,7 +143,7 @@ async function reachable(page: Page) {
   const missed = await page.evaluate(() => {
     const groups = new Set<Element>(), said: string[] = [];
     for (const e of document.querySelectorAll<HTMLElement>("[data-tried=no]")) {
-      const item = e.closest("[data-item]"), group = item?.closest<HTMLElement>("[data-arrows]");
+      const item = e.closest("[data-item], [data-place]"), group = item?.closest<HTMLElement>("[data-arrows]");
       if (!group || (e !== item && group.dataset.arrows !== "list")) said.push(`Tab never reaches: ${e.outerHTML.slice(0, 140)}`);
       else if (!group.querySelector("[data-item][data-tried=yes]") && !groups.has(group)) {
         groups.add(group);

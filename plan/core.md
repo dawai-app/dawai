@@ -93,6 +93,15 @@ Each says who did it. If a player did, it also says who started that player, so 
 - **One that fails is stopped at once,** and so is one that hits its limit on time or memory, such as code that never ends.
 - **When a player leaves something out, or is stopped or failed,** the next one in that order is heard, or what's written if there's none.
 
+**Players run in a helper,** a process of its own, because some of JavaScript's own functions can't be stopped from inside. Only `players` starts it and speaks to it. It's dawai's own program, started with one extra word, which is looked at before anything else. So it never opens a song, a port or a sound device.
+
+- **Three things stop a player,** in this order: the JavaScript engine's own limits, at 50 ms or 16 MB; a second thread in the helper, which ends the helper at 100 ms; and dawai, which kills the helper if there's still no answer long after that. The first two count processor time, so a busy Mac never fails a good player. The third goes by the clock, so it only makes one late. The first two begin with the player's own code, on top of what it's given, so a big song never stops a small player. Getting ready and clearing up have a count of their own, and running out of that only makes it late.
+- **One player runs at a time,** so it's always known which one went wrong. Those about to play go before one that's being tried out. After any failure the helper is thrown away, and the rest run in a new one.
+- **Each loop has a JavaScript engine of its own,** so nothing is remembered from one to the next.
+- **What comes back can't be over 1 MB,** which dawai checks while reading it.
+- **Nothing that asks ever waits for a helper.** If one can't be started, every player is late, and dawai says why.
+- When dawai is gone, so is its helper, even one that's stuck.
+
 **Trying something out,** such as clicking a piano key or a sound that isn't in the song, plays it once: through its track if it has one, and always through the final mix. It's never in the song, the log or undo.
 
 **Exporting plays the song,** without launched clips or players, until they're kept.
@@ -112,9 +121,17 @@ One numbered stream of edits, performing and landings, which the window, `look` 
 - **When a plan is swapped in, notes and settings change on the exact sample.** Nodes and sound cables come and go at the start of that block, up to 0.7 ms early, and what's already sounding fades over 5 ms so nothing clicks. Something new that starts from silence doesn't fade, so a new drum track's first hit is whole. When something inside a Notes box changes, notes already sounding finish as they were, and new ones use the new patch.
 - **Every position is worked out from ticks,** never by adding up. So a loop is as exact after ten hours as at the start.
 - Nothing is reserved or freed on the audio thread, and nothing there waits.
-- **Delay is evened out wherever sounds meet:** inside a patch, at sends, at the final mix and at triggers. Adding or removing a node that delays moves other tracks by a few milliseconds. That's the one case where an edit elsewhere touches them, so they slide to the new timing over about a second. The mixing architect tried both ways: a crossfade was audible, and the slide changed the pitch by 2 cents.
-- A node that gives something that isn't a number, or fails, is switched off, and sound passes round it, just as late as before. `cue` turns it back on.
-- **Every sound cable that leaves a track for another can be shut and opened at once,** without a new plan, fading over 10 ms. That's how soloing works. The engine isn't told why.
+- **Delay is evened out wherever sounds meet:** inside a patch, at sends, at the final mix and at triggers. A node is as late as the latest thing that reaches it, be it a sound, a trigger or a control, and everything else that reaches it waits.
+- **So each node runs in its own time.** After a limiter that makes the sound 3 ms late, a level's curve, its switches, the LFO that moves it and where it thinks the song is are all 3 ms later too. What's asked for at a beat then lands on that beat of the sound. The engine says how late the whole mix is, and a render leaves that much off its start.
+- Adding or removing a node that delays moves other tracks by a few milliseconds. That's the one case where an edit elsewhere touches them, so they slide to the new timing over about a second. The mixing architect tried both ways: a crossfade was audible, and the slide changed the pitch by 2 cents.
+- **When a loop goes round in the middle of a block,** switches change on the exact sample, and numbers slide so as to be there by then, as they do for any step seen coming. The song's place, as nodes see it, jumps at the start of that block. It's then the loop's start less the samples still to go, so it's exact from the jump on. Each time round starts on the sample nearest to where it should, worked out from how many times it has gone round.
+- **Whatever would click slides or fades for 5 ms instead.** One rule holds for all of it:
+  - **Seen coming: it arrives on its moment.** That's a point in a curve that holds, or a loop going round to another value. The slide is over by the start of the block the point falls in, up to 0.7 ms early. So a drum that starts right on that beat is whole, and one that starts as the level goes off is silent. If the point before is less than 5 ms away, it slides over what there is.
+  - **Not seen coming: it begins when it comes.** That's a knob, an edit made now, a jump by hand, a cable that's shut, or a node that fails. If one comes during a slide, it goes on from where that has got to.
+  - Switches, choices, `Count` and `Pitch` don't slide. They change on their exact sample.
+- A switch changes at most once in a block. If it's asked to change twice, the second is what's heard.
+- A node that gives something that isn't a number, or is over 120 dB, or fails, is switched off, and sound passes round it, just as late as before. What it was giving fades out over 5 ms. `cue` turns it back on.
+- **Every sound cable that leaves a track for another can be shut and opened at once,** without a new plan, fading over 5 ms from when it's asked for. One that's shut before playing starts is silent from the first sample. That's how soloing works. The engine isn't told why.
 - It gives each track's peak and energy at its `out`, with the time in the sound they belong to, about 60 times a second. The window draws meters from them, and any can be dropped.
 - **At the end of the song** it plays on in silence until someone stops it, so launched clips and later edits carry on. An export ends with the last timeline clip, and what's still ringing.
 - A note that's sounding ends when an edit removes it, moves it, or shortens it to before now, with its box's ordinary release.
@@ -143,4 +160,4 @@ One numbered stream of edits, performing and landings, which the window, `look` 
 - Whether a quarter of the Mac's memory is a good limit for recordings.
 - Fading nodes and cables in and out, and old notes finishing beside new ones.
 - Whether another app ever uses port 7373 on the owner's Mac. Nothing did when the Tester looked, on 23 December 2026, and neither folder existed yet.
-- Speed with a full-sized song, in the real engine.
+- Speed with a full-sized song, in the real engine. Without Notes boxes, one core plays about 700 tracks of seven simple nodes, on a busy Mac.

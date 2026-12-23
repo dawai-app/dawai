@@ -88,14 +88,15 @@ fn switches_are_exact_outside_a_box_and_change_with_the_block_inside() {
         .then(1.001, "level", 100.0);
     let inside = steps.play(2.0);
     assert_eq!((inside.sound[23_999], inside.sound[24_000]), (0.0, 1.0));
-    // A number slides over the whole block, so it doesn't click.
-    assert_eq!(
-        (
-            inside.right[23_999],
-            inside.right[24_015],
-            inside.right[24_031]
-        ),
-        (0.0, 50.0, 100.0)
+    // A number slides from there for 5 ms, so it doesn't click: 240 samples, less what the block had already gone.
+    let at = |i: usize| inside.right[i];
+    assert_eq!((at(23_999), at(24_000 + 288)), (0.0, 100.0));
+    assert_near(at(24_063), 100.0 * 40.0 / 240.0); // block by block, so it's right at the end of each
+    let furthest =
+        (1..inside.right.len()).fold(0f32, |most, i| most.max((at(i) - at(i - 1)).abs()));
+    assert!(
+        (0.4..0.43).contains(&furthest),
+        "it went {furthest} at once"
     );
 }
 
@@ -178,9 +179,9 @@ fn a_turn_is_never_1() {
 #[test]
 fn random_numbers_are_each_voices_own() {
     let mut io = Io::<3>::quiet();
-    io.seed([1, 2, 3]);
+    io.seed([1, 2, 3], SampleRate(48_000.0));
     let first = [io.random(), io.random()];
-    io.seed([9, 2, 8]);
+    io.seed([9, 2, 8], SampleRate(48_000.0));
     for _ in 0..5 {
         io.random_for(0);
     } // another voice takes some
@@ -234,4 +235,70 @@ fn a_trigger_can_have_a_rhythm() {
     }
     let steady = Try::node("follower").trigger(0.5).play(1.0).sound;
     assert!(steady.iter().all(|x| *x == 0.5));
+}
+
+/// Gives its rate and its recording's, in thousands, and a random number.
+mod rates {
+    use kit::*;
+
+    node! {
+        id: "rates", name: "Rates", about: "Gives its rate back.", takes: [], gives: Sound,
+        settings: { tape: Sample = (), "A recording."; }
+        shows: { random: Percent(0.0..100.0), "A random number."; }
+    }
+
+    pub struct State<const V: usize>(SampleRate);
+
+    impl<const V: usize> Node<V> for State<V> {
+        type Settings<'a> = Settings<'a, V>;
+
+        fn new(rate: SampleRate) -> Self {
+            State(rate)
+        }
+
+        fn run(&mut self, set: &Settings<V>, io: &mut Io<V>) {
+            let tape = set.tape.map_or(0.0, |tape| tape.rate);
+            io.sound = [Stereo {
+                left: Wide::all(self.0.0 / 1000.0),
+                right: Wide::all(tape / 1000.0),
+            }; BLOCK];
+            let random = io.random();
+            io.show(Shows::random, random);
+        }
+    }
+}
+
+#[test]
+fn a_test_can_choose_the_sample_rate() {
+    let usual = Try::node("rates").play(2.0); // one second
+    assert_eq!((usual.sound[0], usual.right[0]), (48.0, 48.0));
+    assert_eq!(usual.sound.len(), 48_000);
+    let other = Try::node("rates").rate(96_000.0).play(2.0);
+    assert_eq!((other.sound[0], other.right[0]), (96.0, 32.0)); // no two the same
+    assert_eq!(other.sound.len(), 96_000);
+}
+
+#[test]
+fn a_test_can_have_other_random_numbers() {
+    let random = |node: &Try| node.play(1.0).all_shown;
+    let node = Try::node("rates");
+    assert_eq!(random(&node), random(&node));
+    let other = node.random(1);
+    assert_eq!(random(&other), random(&other));
+    assert_ne!(random(&other), random(&node));
+    assert_ne!(random(&other), random(&node.random(2)));
+}
+
+#[test]
+fn noise_is_as_loud_at_every_pitch_whatever_the_rate() {
+    let mut io = Io::<3>::quiet();
+    let mut drawn = |rate, noise| {
+        io.seed([1, 2, 3], SampleRate(rate));
+        if noise { io.noise() } else { io.random() }
+    };
+    let usual = drawn(48_000.0, false);
+    assert_eq!(drawn(48_000.0, true), usual); // the same number
+    assert_eq!(drawn(96_000.0, false), usual); // `random` takes no notice
+    // Spread over twice as many pitches, so twice the power.
+    assert_eq!(drawn(96_000.0, true), usual * 2f32.sqrt());
 }
