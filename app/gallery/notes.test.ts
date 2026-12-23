@@ -170,13 +170,13 @@ const seek = (page: Page, beat: number) => page.evaluate((beat) => (window as un
 const change = (page: Page, id: string, by: Partial<Song["tracks"][number]>) => page.evaluate(({ id, by }) => (window as unknown as { agent: (f: (s: Song) => Partial<Song>) => void }).agent((s) => ({ tracks: s.tracks.map((t) => (t.id === id ? { ...t, launched: undefined, muted: undefined, hushed: undefined, ...by } : t)) })), { id, by });
 
 test("in an open track, notes light up only when that clip is heard, and the playhead goes over them anyway", async () => {
-  // "Answer" is in the song from beat 64, and four bars show, from 80. It has a note at 2.75 in its loop.
+  // "Answer" is in the song from beat 64, and has a note at 2.75 in its loop. Opened there, the four bars from 64 show.
   const { page, faults } = await gallery.open("view=Song&open=bass&still"), roll = (name: string) => page.locator(".song-track.open").getByRole("group", { name: `${name}, notes` }).waitFor();
   await page.locator(".song-track.open .timeline").dblclick({ position: { x: 600, y: 30 } }); // so it stays the one that shows
   await roll("Answer");
-  await seek(page, 90);
+  await seek(page, 74);
   const rest = await column(page, 3), away = await column(page, 2.85);
-  await seek(page, 82.85);
+  await seek(page, 66.85);
   const lit = await column(page, 3);
   assert.notEqual(lit, rest, "it's heard");
   for (const [why, by] of Object.entries({ muted: { muted: true }, "another is soloed": { hushed: true }, stopped: { launched: "stopped" }, "another plays from Clips": { launched: 1 }, "the same one plays from Clips, but not here": { launched: 0 } } as const)) {
