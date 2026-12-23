@@ -20,11 +20,13 @@
 //! ```
 
 mod clashes;
+mod note;
 mod spectrum;
 mod tone;
 
 pub use clashes::{Clash, ClashMeter, Clashes, Unusable};
 use ebur128::{EbuR128, Mode};
+pub use note::{Moves, Note, NoteMeter, Pitch};
 use std::fmt;
 pub use tone::BANDS;
 use tone::Tone;
