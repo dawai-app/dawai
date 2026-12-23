@@ -64,7 +64,7 @@ pub fn first_song(song: &mut Song, name: &str) -> Result<(), String> {
 
     let kick = kick(&mut to)?;
     // Each track, with the bars it plays in: from the start of one to the start of another.
-    let tracks: [(Id, Plays, &[(i32, i32)]); 6] = [
+    let tracks: [(Id, Plays, &[(i32, i32)]); 7] = [
         (kick, four_to_the_floor(), &[(1, 33), (41, 61)]),
         (
             drums(&mut to, &knobs)?,
@@ -75,6 +75,12 @@ pub fn first_song(song: &mut Song, name: &str) -> Result<(), String> {
         (chord(&mut to, &knobs, kick)?, off_the_beat(), &[(9, 65)]),
         (echo(&mut to, &knobs, kick)?, repeats(), &[(9, 65)]),
         (metal(&mut to)?, struck(), &[(17, 33), (41, 61)]),
+        // Between short chords there would be nothing at all while neither the kick nor the bass plays.
+        (
+            held(&mut to, &knobs, kick)?,
+            one_chord_a_bar(),
+            &[(33, 41), (57, 65)],
+        ),
     ];
     for (track, plays, places) in &tracks {
         for (from, until) in *places {
@@ -87,7 +93,7 @@ pub fn first_song(song: &mut Song, name: &str) -> Result<(), String> {
     let rows: [(f64, &str, &[usize]); 3] = [
         (1.0, "Start", &[0, 2]),
         (2.0, "Main", &[0, 1, 2, 3, 4, 5]),
-        (3.0, "Quiet", &[3, 4]),
+        (3.0, "Quiet", &[3, 4, 6]),
     ];
     for (order, name, play) in rows {
         let row = to.make(Kind::Row, &[("name", name.into()), ("order", order.into())])?;
@@ -168,6 +174,17 @@ fn repeats() -> Plays {
         name: "Repeats",
         round: 16.0,
         notes: hits.concat(),
+    }
+}
+
+/// The same chords as the short ones, one after the other with nothing between.
+fn one_chord_a_bar() -> Plays {
+    let bars = [(0.0, 57), (4.0, 57), (8.0, 57), (12.0, 55)];
+    let bars = bars.map(|(at, root)| minor(at, 4.0, root, 80));
+    Plays {
+        name: "Held",
+        round: 16.0,
+        notes: bars.concat(),
     }
 }
 
@@ -307,7 +324,6 @@ fn echo(to: &mut Making, knobs: &Knobs, kick: Id) -> Result<Id, String> {
     Ok(track)
 }
 
-/// Two saws a little apart in pitch, this far to each side.
 fn stabs(
     to: &mut Making,
     track: Id,
@@ -319,15 +335,39 @@ fn stabs(
     let short = [("release", 90.0.into()), ("voices", 8i64.into())];
     let voices = to.node(track, "notes", name, &short)?;
     let filter = to.opens(voices, 320.0, 30.0)?;
+    saws(to, voices, filter, 0.07, wide)?;
+    to.moves(knobs.energy, filter, "cutoff", 30.0)?;
+    to.ducked(voices, track, kick, knobs)
+}
+
+/// Two saws, this far from the note in pitch and this far to each side.
+fn saws(to: &mut Making, voices: Id, filter: Id, apart: f64, wide: f64) -> Result<(), String> {
     for (side, name) in [(-1.0, "Left"), (1.0, "Right")] {
-        let saw = [("tune", (0.07 * side).into()), ("level", (-12.0).into())];
+        let saw = [("tune", (apart * side).into()), ("level", (-12.0).into())];
         let saw = to.node(voices, "saw", "Saw", &saw)?;
         let place = to.node(voices, "level", name, &[("pan", (wide * side).into())])?;
         to.sound(saw, place, "sound")?;
         to.sound(place, filter, "sound")?;
     }
-    to.moves(knobs.energy, filter, "cutoff", 30.0)?;
-    to.ducked(voices, track, kick, knobs)
+    Ok(())
+}
+
+/// Soft and quiet, behind the others.
+fn held(to: &mut Making, knobs: &Knobs, kick: Id) -> Result<Id, String> {
+    let track = to.track("Held chord", 9, &[("level", (-11.0).into())])?;
+    let slow = [
+        ("attack", 300.0.into()),
+        ("sustain", 100.0.into()),
+        ("release", 1_200.0.into()),
+        ("voices", 8i64.into()),
+    ];
+    let voices = to.node(track, "notes", "Held synth", &slow)?;
+    let soft = to.node(voices, "filter", "Soft", &[("cutoff", 600.0.into())])?;
+    to.sound(soft, voices, "out")?;
+    saws(to, voices, soft, 0.06, 80.0)?;
+    to.moves(knobs.energy, soft, "cutoff", 12.0)?;
+    to.ducked(voices, track, kick, knobs)?;
+    Ok(track)
 }
 
 /// A struck bar is a few tones that don't fit together. The kick node gives plain ones when it doesn't fall, but always at
