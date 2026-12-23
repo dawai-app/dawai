@@ -15,8 +15,8 @@ struct Loaded {
 }
 
 impl Recordings {
-    /// `file` is what a sample has in `file`, and `sound` is left and right.
-    pub fn add(&mut self, file: &str, rate: u32, sound: Vec<[f32; 2]>) {
+    /// `file` is what a sample has in `file`, and `sound` is left and right. One that's in an `Arc` already isn't copied.
+    pub fn add(&mut self, file: &str, rate: u32, sound: impl Into<Arc<[[f32; 2]]>>) {
         let loaded = Loaded {
             rate: rate as f32,
             sound: sound.into(),
@@ -43,11 +43,16 @@ struct Cut {
     root: f32,
     beats: Option<f32>,
     loops: Option<(usize, usize)>,
+    /// How many of its last samples fade out. Only a slice does.
+    fades: usize,
 }
 
 impl Cut {
     fn is(&self, other: &Cut) -> bool {
-        let numbers = |cut: &Cut| (cut.from, cut.to, cut.root, cut.beats, cut.loops);
+        let numbers = |cut: &Cut| {
+            let part = (cut.from, cut.to, cut.fades);
+            (part, cut.root, cut.beats, cut.loops)
+        };
         Arc::ptr_eq(&self.of, &other.of) && numbers(self) == numbers(other)
     }
 
@@ -58,10 +63,25 @@ impl Cut {
             beats: self.beats,
             loops: self.loops,
             sound: match &self.of.sound {
-                all if (self.from, self.to) == (0, all.len()) => all.clone(),
-                all => all[self.from..self.to].into(),
+                all if (self.from, self.to, self.fades) == (0, all.len(), 0) => all.clone(),
+                all => {
+                    let mut part = all[self.from..self.to].to_vec();
+                    fade_out(&mut part, self.fades);
+                    part.into()
+                }
             },
         }
+    }
+}
+
+/// Takes the last so many samples down to nothing, in a straight line. A Notes box brings each note in over 1 ms in the same
+/// way, so a slice that goes and the next one that comes add up to the recording.
+fn fade_out(sound: &mut [[f32; 2]], long: usize) {
+    let long = long.min(sound.len());
+    let starts = sound.len() - long;
+    for (i, sample) in sound[starts..].iter_mut().enumerate() {
+        let left = 1.0 - (i + 1) as f32 / long as f32;
+        *sample = sample.map(|x| x * left);
     }
 }
 
@@ -117,6 +137,7 @@ fn cut(records: &Records, from: &Recordings, id: Id) -> Option<Cut> {
             root,
             beats: beats.map(|beats| beats as f32),
             loops: loops.filter(|(from, to)| from < to),
+            fades: 0,
         });
     };
     let at = |slice| records.value(slice, "set.at")?.whole();
@@ -126,12 +147,17 @@ fn cut(records: &Records, from: &Recordings, id: Id) -> Option<Cut> {
     let next = slices.filter_map(at).filter(|at| *at > starts).min();
     let ends = next.unwrap_or(frames);
     let part = (ends - starts) as f64 / frames as f64;
+    // It runs on for 1 ms and fades out there, so that it doesn't click. With nothing left to run on into, as in the last one,
+    // its own end fades. What it says about its beats stays from cut to cut.
+    let fades = (of.rate / 1000.0).round() as usize;
+    let runs_on = ends.saturating_add(fades as i64).min(frames);
     Some(Cut {
         from: place(starts),
-        to: place(ends),
+        to: place(runs_on),
         of,
         root,
         beats: beats.map(|beats| (beats * part) as f32),
         loops: None,
+        fades,
     })
 }

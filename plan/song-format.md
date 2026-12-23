@@ -66,7 +66,7 @@ Each record is one thing, such as a track or a note. It has an id, a kind and so
 The same rules check edits, undo, opened files and the copy that's sounding:
 
 - **A slice is a place in a sample:** `at`, in whole frames from 0 to less than the sample's length, and no two at one place. It lasts until the next one, or the end.
-- **Where a recording is chosen, a slice can be too,** by its id. It's then a shorter recording: from that slice to the next, with no loop points. Taking a cut away takes the entries that play that slice with it. A node that has the slice in a plain setting, such as grains, stays: the setting is emptied in the same change, and the node is silent until something else is chosen. A whole recording still can't be removed while anything uses it or a slice of it, a plain setting included.
+- **Where a recording is chosen, a slice can be too,** by its id. It's then a shorter recording: from that slice to the next, with no loop points. So that it doesn't click, it runs on for 1 ms past its end, fading out in a straight line. The last one has nothing after it, and fades within its own last 1 ms. Its beats are still counted from cut to cut. Taking a cut away takes the entries that play that slice with it. A node that has the slice in a plain setting, such as grains, stays: the setting is emptied in the same change, and the node is silent until something else is chosen. A whole recording still can't be removed while anything uses it or a slice of it, a plain setting included.
 - **Setting all of a sample's slices again** keeps the id of each one that's still at the same place, so what plays it stays. The others are cuts taken away.
 - **When a sample gets a different recording,** its slices and loop points keep their time, even at another sample rate. Slices past the new end are cuts taken away, and loop points that no longer fit go. Whoever asked is told which.
 - A point on a switch or a choice can only `hold`.
@@ -139,7 +139,7 @@ A song is a folder, `Name.dawai`:
 | `song.jsonl` | The song, one record a line. Its first line gives the format's version, the last edit it includes and how many records follow, so a file that lost its end is noticed |
 | `numbers.json` | How far the counts are taken, for changes and for ids |
 | `in-use` | Nothing. Whoever holds the system's lock on it has the song open. The other files are swapped for new ones, so a lock on those would protect nothing |
-| `samples/` | Audio, named by a fingerprint of its contents, so the same sound is stored once |
+| `samples/` | Audio, named by a fingerprint of its contents, so the same sound is stored once. The ending says what's in the file, such as `.wav` or `.flac`, so other programs can open it |
 
 - Each edit is on disk within a second. `song.jsonl` is written beside the old one, then swapped in. That's once a minute at most, and when the song is closed: the history keeps the edits safe, and `song.jsonl` only makes opening quick.
 - **Saving has a thread and a copy of the song of its own,** so editing never waits for it. If the disk is full or can't be written to, the person is told for as long as that lasts. It's tried again every second, and nothing is lost while the song stays open. If only `song.jsonl` doesn't fit, its half-written copy goes, so that the history has the room, and it's tried again after a minute. A folder that can't be written to still opens. If the folder is moved while the song is open, nothing is written to what's there instead.
@@ -161,6 +161,8 @@ A song is a folder, `Name.dawai`:
 - **An undo's line says which group it ended,** because cancelling a group's only edit doesn't end it.
 - A song from a newer dawai is refused with a message, never half-opened. So is one with a node, a kind or a setting that this dawai doesn't know, also if that's only in edits that `song.jsonl` hasn't got yet.
 - **A missing recording that turns up again** goes back by itself if its contents are the same, with no edit. A different one in its place is an edit, after asking.
+- **A recording's ending comes from what's in it, never from the name it had.** So the same recording always has one name. One is looked up by the fingerprint alone, and read through to see that it's the same as ever.
+- **A recording is on disk before the edit that uses it.**
 - A sample's file goes only when neither the song nor its history uses it.
 - A new setting on an old node has to start at a value that keeps old songs sounding the same. [node-files.md](node-files.md) has the rule.
 

@@ -883,6 +883,75 @@ fn a_draft_that_is_given_up_leaves_nothing() {
     assert!(before == *desk.song.records() && desk.song.records().lookups_are_right());
 }
 
+/// A sample of 1,000 frames, made and cut in one edit, and a node that plays a slice of it in a setting and one in a list.
+#[test]
+fn a_sample_made_in_the_same_edit_can_be_cut_and_a_cut_takes_what_plays_the_slice() {
+    let mut desk = Desk::new();
+    let track = desk.track("Kit");
+    let tape = desk.adds(Place::In(track), "tape", "Tape");
+    let slices = |draft: &SongDraft, sample| {
+        let records = draft.records();
+        let at = |id| records.value(id, "set.at")?.whole();
+        let all = records.naming_of(sample, Kind::Entry);
+        let mut all: Vec<(i64, Id)> = all.filter_map(|id| Some((at(id)?, id))).collect();
+        all.sort();
+        all
+    };
+    let ((sample, cut, lines), _) = desk.does(|draft| {
+        let sample = draft.new_id(Kind::Sample);
+        let fields = [
+            ("name", Value::from("Break")),
+            ("file", "ab12.wav".into()),
+            ("rate", 1000i64.into()),
+            ("frames", 1000i64.into()),
+            ("channels", 1i64.into()),
+        ];
+        draft.step(Step::make(sample, fields))?;
+        draft.cut(sample, &[0, 400, 900])?;
+        let cut = slices(draft, sample);
+        draft.step(Step::set(tape, "set.reel", cut[1].1))?;
+        let mut lines = vec![];
+        for (order, (_, slice)) in [(1.0, cut[1]), (2.0, cut[2])] {
+            let line = draft.new_id(Kind::Entry);
+            let fields = [
+                ("in", Value::from(tape)),
+                ("list", "reels".into()),
+                ("order", order.into()),
+                ("set.reel", slice.into()),
+            ];
+            draft.step(Step::make(line, fields))?;
+            lines.push(line);
+        }
+        Ok((sample, cut, lines))
+    });
+    let (now, outcome) = desk.does(|draft| {
+        draft.cut(sample, &[900, 0, 250])?;
+        Ok(slices(draft, sample))
+    });
+    assert_eq!((now[0], now[2]), (cut[0], cut[2]));
+    assert_eq!((now[1].0, now.len()), (250, 3));
+    let mut gone = outcome.gone;
+    gone.sort();
+    let mut expected = vec![cut[1].1, lines[0]];
+    expected.sort();
+    assert_eq!(gone, expected);
+    let records = desk.song.records();
+    assert!(records.get(lines[1]).is_some());
+    assert_eq!(records.value(tape, "set.reel"), None);
+}
+
+#[test]
+fn a_cut_of_a_sample_that_is_not_there_is_refused_with_its_edit() {
+    let mut desk = Desk::new();
+    let before = desk.song.records().clone();
+    let mut draft = desk.song.draft();
+    // A draft looks at each step by itself. What a slice is in is looked at once the edit is whole.
+    draft.cut("a999".parse().unwrap(), &[0]).unwrap();
+    let (steps, _) = draft.done();
+    assert!(desk.song.edit(steps, by("anna")).is_err());
+    assert!(before == *desk.song.records());
+}
+
 #[test]
 fn an_outcome_misses_nothing_the_edit_did_further_on() {
     outcomes(40);

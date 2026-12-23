@@ -4,9 +4,10 @@ use super::IN_USE;
 use std::fs::{self, File};
 use std::io::{self, ErrorKind, Seek, SeekFrom, Write};
 use std::os::unix::fs::MetadataExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, Weak};
 
-/// One song's folder.
+/// One song's folder. A file in a folder in it is called `samples/name`.
 pub trait Disk: Send {
     /// Nothing, if there's no such file.
     fn read(&mut self, name: &str) -> io::Result<Option<Vec<u8>>>;
@@ -19,8 +20,18 @@ pub trait Disk: Send {
     /// Gives a file the name of another, which is then gone.
     fn rename(&mut self, from: &str, to: &str) -> io::Result<()>;
     fn remove(&mut self, name: &str) -> io::Result<()>;
-    /// When this returns, which files there are, and their names, is on disk.
-    fn sync_names(&mut self) -> io::Result<()>;
+    /// When this returns, which files are in this folder, and their names, is on disk. `""` is the song's own.
+    fn sync_names(&mut self, folder: &str) -> io::Result<()>;
+    /// Makes a folder in the song's own, if it isn't there yet.
+    fn make_folder(&mut self, name: &str) -> io::Result<()>;
+    /// What the files in a folder are called, but for the ones macOS puts beside others on some disks, such as
+    /// `._song.jsonl` on exFAT. Nothing, if there's no such folder.
+    fn names(&mut self, folder: &str) -> io::Result<Vec<String>>;
+}
+
+/// The folder a file is in.
+fn folder_of(name: &str) -> &str {
+    name.split_once('/').map_or("", |(folder, _)| folder)
 }
 
 /// What a file is called until it's all there.
@@ -38,25 +49,44 @@ pub(super) fn swap_in(disk: &mut impl Disk, name: &str, all: &[u8]) -> io::Resul
         let _ = disk.remove(&new);
         return Err(e);
     }
-    disk.sync_names()
+    disk.sync_names(folder_of(name))
 }
 
 /// A folder on the Mac's own disk.
+#[derive(Debug)]
 pub(super) struct Folder {
     path: PathBuf,
     /// The file whose lock says that nobody else is saving here. Without it, nothing is ever written.
-    in_use: Option<File>,
+    in_use: Option<Weak<File>>,
+    /// The same, for the one that keeps it. Once that goes, the song is closed.
+    keeps: Option<Arc<File>>,
     /// What was written last, still open: syncing it then also reports what went wrong while writing.
     written: Option<(String, File)>,
 }
 
 impl Folder {
     pub fn new(path: PathBuf, in_use: Option<File>) -> Folder {
+        let keeps = in_use.map(Arc::new);
         Folder {
             path,
-            in_use,
+            in_use: keeps.as_ref().map(Arc::downgrade),
+            keeps,
             written: None,
         }
+    }
+
+    /// The same folder, for something else to work in for as long as this one is open.
+    pub fn another(&self) -> Folder {
+        Folder {
+            path: self.path.clone(),
+            in_use: self.in_use.clone(),
+            keeps: None,
+            written: None,
+        }
+    }
+
+    pub fn path(&self) -> &Path {
+        &self.path
     }
 
     /// It was made under another name.
@@ -76,6 +106,9 @@ impl Folder {
                 "dawai isn't allowed to write in the song's folder",
             ));
         };
+        let Some(in_use) = in_use.upgrade() else {
+            return Err(io::Error::other("the song is closed"));
+        };
         let there = fs::symlink_metadata(self.path.join(IN_USE));
         let ours = in_use.metadata()?;
         if there.is_ok_and(|there| (there.dev(), there.ino()) == (ours.dev(), ours.ino())) {
@@ -87,9 +120,18 @@ impl Folder {
             format!("the song's folder isn't at {path} any more"),
         ))
     }
-}
 
-impl Folder {
+    /// Where to write this file. A folder that's a link would take it somewhere else.
+    fn to_write(&self, name: &str) -> io::Result<PathBuf> {
+        self.may_write()?;
+        let folder = folder_of(name);
+        if !folder.is_empty() && self.path.join(folder).is_symlink() {
+            let why = format!("{folder} is a link, and should be a folder");
+            return Err(io::Error::other(why));
+        }
+        Ok(self.path.join(name))
+    }
+
     /// One that has to be there. Someone can have taken it away while the song is open.
     fn open(&self, name: &str) -> io::Result<File> {
         let file = File::options().write(true).open(self.path.join(name));
@@ -107,7 +149,7 @@ impl Drop for Folder {
     fn drop(&mut self) {
         // Closing the file isn't enough: a program that's just being started, such as a helper for players, has it open
         // too for a moment. If this fails, there was no lock.
-        if let Some(in_use) = &self.in_use {
+        if let Some(in_use) = &self.keeps {
             let _ = in_use.unlock();
         }
     }
@@ -123,8 +165,7 @@ impl Disk for Folder {
     }
 
     fn write(&mut self, name: &str, all: &[u8]) -> io::Result<()> {
-        self.may_write()?;
-        let path = self.path.join(name);
+        let path = self.to_write(name)?;
         // A link would take it somewhere else.
         if path.is_symlink() {
             fs::remove_file(&path)?;
@@ -136,8 +177,7 @@ impl Disk for Folder {
     }
 
     fn add(&mut self, name: &str, after: u64, more: &[u8]) -> io::Result<()> {
-        self.may_write()?;
-        let path = self.path.join(name);
+        let path = self.to_write(name)?;
         if path.is_symlink() {
             return Err(io::Error::other(format!("{name} is a link, not a file")));
         }
@@ -158,7 +198,7 @@ impl Disk for Folder {
     }
 
     fn sync(&mut self, name: &str) -> io::Result<()> {
-        self.may_write()?;
+        self.to_write(name)?;
         let file = match self.written.take().filter(|(written, _)| written == name) {
             Some((_, file)) => file,
             None => self.open(name)?,
@@ -168,18 +208,37 @@ impl Disk for Folder {
     }
 
     fn rename(&mut self, from: &str, to: &str) -> io::Result<()> {
-        self.may_write()?;
-        fs::rename(self.path.join(from), self.path.join(to))
+        fs::rename(self.to_write(from)?, self.to_write(to)?)
     }
 
     fn remove(&mut self, name: &str) -> io::Result<()> {
-        self.may_write()?;
+        let path = self.to_write(name)?;
         self.written = None;
-        fs::remove_file(self.path.join(name))
+        fs::remove_file(path)
     }
 
-    fn sync_names(&mut self) -> io::Result<()> {
+    fn sync_names(&mut self, folder: &str) -> io::Result<()> {
         self.may_write()?;
-        File::open(&self.path)?.sync_all()
+        File::open(self.path.join(folder))?.sync_all()
+    }
+
+    fn make_folder(&mut self, name: &str) -> io::Result<()> {
+        let path = self.to_write(&format!("{name}/"))?;
+        match fs::create_dir(&path) {
+            Err(e) if e.kind() == ErrorKind::AlreadyExists && path.is_dir() => Ok(()),
+            done => done,
+        }
+    }
+
+    fn names(&mut self, folder: &str) -> io::Result<Vec<String>> {
+        let files = match fs::read_dir(self.path.join(folder)) {
+            Err(e) if e.kind() == ErrorKind::NotFound => return Ok(vec![]),
+            files => files?,
+        };
+        let names = files.map(|file| Ok(file?.file_name().into_string()));
+        let names: io::Result<Vec<_>> = names.collect();
+        // One that isn't text isn't ours.
+        let names = names?.into_iter().filter_map(Result::ok);
+        Ok(names.filter(|name| !name.starts_with("._")).collect())
     }
 }

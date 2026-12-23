@@ -137,7 +137,9 @@ pub struct Audio {
     pub rate: f32,
     /// The note it was recorded at.
     pub root: f32,
-    /// How many beats long it is, if it's known.
+    /// How many beats long it is, if it's known. For a slice it's from its cut to the next one, but its `sound` goes on for
+    /// up to 1 ms more, to fade out. So don't work out a speed as one divided by the other: a slice of 125 ms would play
+    /// 0.8 % too fast, which is 14 cents.
     pub beats: Option<f32>,
     /// Which sample to go back to, and from which, to hold it for longer. A slice has none.
     pub loops: Option<(usize, usize)>,
