@@ -125,7 +125,7 @@ Then it makes every call again, the refused ones too, because they may use up an
 
 **Nobody makes a `look` for the agent.** It would see its own work once more, and be better off than a real one. `replay` makes one at the very end, for us.
 
-It makes `calls.txt` and `outline.txt`, which can be read, `before.wav`, and `copy-1.wav` and so on, one for each answer. Song minus before is only what the agent added, if it changed nothing else and Master's limiter isn't working.
+It makes `calls.txt` and `outline.txt`, which can be read, `before.wav`, and `copy-1.wav` and so on, one for each answer. It also makes one after each call that changed the song, such as `call-5.wav`, because an agent may make one copy for several answers. Each takes about 15 seconds for First song. Song minus before is only what the agent added, if it changed nothing else and Master's limiter isn't working.
 
 ## Not proven
 

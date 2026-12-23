@@ -3,7 +3,7 @@
 
 Use the very file the agent had. The one with what was printed has every part that `dawai-tools part` printed in that try, in any order. A part can
 be there twice: one that's whole is enough. It makes calls.txt and outline.txt, which can be read, before.wav, and a sound file
-for each copy. It ends with 0 only if every line was copied right and every reply was the same as the agent got.
+for each copy and each call that changed something. It ends with 0 only if every line was copied right and every reply was the same as the agent got.
 
 What's printed comes from a sandbox where an agent did as it liked. So it's only ever read as a list of calls: nothing in
 it is run, no name in it becomes a file, a call that isn't to one of dawai's own tools is never made, and nothing is played if there's
@@ -115,6 +115,8 @@ def main(packed, song, printed, folder):
             if (code, dawai.short(dawai.lasting(now))) != (was["code"], was["said"]):
                 wrong += 1
                 print(f"Call {number}, {was['tool']}, got another answer than the agent did. Compare this with the transcript:\n{now}\n")
+            if was["tool"] != "look" and code == 0 and "nothing was changed" not in now:  # an agent may make one copy for several answers
+                print(f"call-{number}.wav:", sound(f"call-{number}"))
     # Only now, because a look changes what dawai says next.
     (folder / "outline.txt").write_text(dawai.call("look", json.dumps(me))[0] + "\n")
     print(f"{number} calls, {copies} copies, {wrong} that differ." + ("" if wrong else " It's the same song, as far as the replies show."))
