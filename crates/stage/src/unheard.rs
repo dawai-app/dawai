@@ -1,5 +1,6 @@
 //! Which lines of the list nobody has to wait for, because nothing will be heard of them.
 use crate::Stage;
+use crate::landing::ByRecord;
 use song::{Fact, Field, Id};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use time::Ticks;
@@ -101,12 +102,12 @@ impl Stage {
                 by.push(change.number);
             }
         }
-        let (makers, files) = (self.landing.makers(), self.landing.files_to_come());
+        let (all, files) = (self.landing.by_record(), self.landing.files_to_come());
         // Each only counts on older ones.
         for number in self.queue.keys() {
-            let after = self.landing.comes_after(*number, &makers);
+            let after = self.landing.comes_after(*number, &all);
             let waits = files.get(number).is_some_and(|files| !files.is_empty());
-            let lands = self.when_it_lands(*number, &after, waits, &coming.lands);
+            let lands = self.when_it_lands(*number, &after, waits, &all, &coming.lands);
             let mut needs = after.clone();
             for older in after {
                 needs.extend(coming.needs.get(&older).into_iter().flatten());
@@ -142,6 +143,7 @@ impl Stage {
         number: u64,
         after: &BTreeSet<u64>,
         waits_for_a_recording: bool,
+        all: &ByRecord,
         lands: &BTreeMap<u64, Option<Lands>>,
     ) -> Option<Lands> {
         let item = &self.queue[&number];
@@ -167,7 +169,7 @@ impl Stage {
         let is_undo = item.cue.is_none() && !self.change(number).undoes.is_empty();
         let could_be_refused = || {
             let behind = self.everything_behind(number);
-            is_undo && self.landing.could_be_refused(number, &behind)
+            is_undo && self.landing.could_be_refused(number, &behind, all)
         };
         let is_unknown = waits_for_a_recording
             || !item.lacks.files.is_empty()

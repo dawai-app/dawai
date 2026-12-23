@@ -7,6 +7,9 @@ use std::sync::Arc;
 /// One thing that can change: a field, or without one, whether the record is there.
 type Spot = (Id, Option<Field>);
 
+/// The changes that are still to land on each record.
+pub(crate) type ByRecord = HashMap<Id, BTreeSet<u64>>;
+
 /// A change that's still to land.
 #[derive(Clone, Debug)]
 struct Pending {
@@ -393,22 +396,25 @@ impl Landing {
         all.is_some() && all == facts(beside.clone())
     }
 
-    /// For each record that a change still to land makes, which ones do. The oldest comes first.
-    pub fn makers(&self) -> HashMap<Id, Vec<u64>> {
-        let mut makers: HashMap<Id, Vec<u64>> = HashMap::new();
+    /// For each record, the changes still to land that make it, set something on it or remove it. The oldest comes first.
+    pub fn by_record(&self) -> ByRecord {
+        let mut all = ByRecord::new();
         for (number, change) in &self.pending {
             for fact in &change.facts {
-                if let Fact::Made(id, _) = fact {
-                    makers.entry(*id).or_default().push(*number);
-                }
+                all.entry(fact.id()).or_default().insert(*number);
             }
         }
-        makers
+        all
+    }
+
+    fn makes(&self, number: u64, id: Id) -> bool {
+        let mut facts = self.pending[&number].facts.iter();
+        facts.any(|fact| matches!(fact, Fact::Made(made, _) if *made == id))
     }
 
     /// The older changes that this one can't land before: those that make what it sets something on or names, and those
     /// that remove what it makes again.
-    pub fn comes_after(&self, number: u64, makers: &HashMap<Id, Vec<u64>>) -> BTreeSet<u64> {
+    pub fn comes_after(&self, number: u64, all: &ByRecord) -> BTreeSet<u64> {
         let mut after = BTreeSet::new();
         for (fact, on) in self.still_to_do_on(number) {
             let needs_it = match fact {
@@ -423,8 +429,9 @@ impl Landing {
                 Fact::Gone(..) => vec![],
             };
             for id in names.into_iter().filter(|id| self.sound.get(*id).is_none()) {
-                let older = makers.get(&id).into_iter().flatten();
-                after.extend(older.filter(|maker| **maker <= number).max());
+                let older = all.get(&id).into_iter();
+                let mut newest_first = older.flat_map(|all| all.range(..=number).rev().copied());
+                after.extend(newest_first.find(|older| self.makes(*older, id)));
             }
         }
         after.remove(&number);
@@ -432,7 +439,7 @@ impl Landing {
     }
 
     /// Whether an older one that isn't in `but` is still to change something a rule could refuse this one for.
-    fn is_still_changed_before(&self, number: u64, but: &BTreeSet<u64>) -> bool {
+    fn is_still_changed_before(&self, number: u64, but: &BTreeSet<u64>, all: &ByRecord) -> bool {
         let (mut spots, mut ids, mut whole) = (HashSet::new(), HashSet::new(), HashSet::new());
         for fact in self.still_to_do(number).filter(|fact| !always_fits(fact)) {
             ids.insert(fact.id());
@@ -441,30 +448,31 @@ impl Landing {
                 fact => drop(whole.insert(fact.id())),
             }
         }
-        if ids.is_empty() {
-            return false;
-        }
         let is_the_same = |fact: &Fact| match fact {
             Fact::Set { id, field, .. } => whole.contains(id) || spots.contains(&(*id, *field)),
             fact => ids.contains(&fact.id()),
         };
-        let older = self.pending.range(..number).map(|(older, _)| *older);
+        let older = ids.iter().filter_map(|id| all.get(id));
+        let older = older.flat_map(|all| all.range(..number).copied());
         let mut others = older.filter(|older| !but.contains(older));
         others.any(|older| self.still_to_do(older).any(is_the_same))
     }
 
     /// Whether a rule could refuse this undo, now or by the time it's due, together with those of `with` that are
     /// pending: it would change more than numbers and names, or an older one is still to change the same things. Then
-    /// something else may hold it back. If it can't be tried yet, that's for [`Landing::comes_after`] to say.
-    pub fn could_be_refused(&self, number: u64, with: &BTreeSet<u64>) -> bool {
-        if self.is_still_changed_before(number, with) {
+    /// something else may hold it back. If it can't be tried yet, because something it needs isn't there, it could be
+    /// refused unless all it has to do is numbers and names.
+    pub fn could_be_refused(&self, number: u64, with: &BTreeSet<u64>, all: &ByRecord) -> bool {
+        if self.is_still_changed_before(number, with, all) {
             return true;
         }
         let pending = with.iter().copied();
         let set = pending.filter(|n| self.pending.contains_key(n));
         let set = set.chain([number]).collect();
-        let together = self.together(&set);
-        together.is_ok_and(|together| !together.facts().iter().all(always_fits))
+        match self.together(&set) {
+            Ok(together) => !together.facts().iter().all(always_fits),
+            Err(_) => !self.still_to_do(number).all(always_fits),
+        }
     }
 
     /// A change that's still to land and the newest one, which undid it, are as if they had never been. Only if

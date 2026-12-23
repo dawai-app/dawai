@@ -1112,6 +1112,38 @@ fn the_rest_of_a_group_is_heard_if_its_undo_has_to_wait_for_room() {
     assert!(t.stage.sound() == t.stage.song().records());
 }
 
+/// As above, but the undo can't even be tried yet: it also sets something on a note that comes at bar 5.
+#[test]
+fn an_edit_is_heard_if_its_undo_waits_for_something_new_and_for_room() {
+    let mut t = tried();
+    t.stage.play_to(100);
+    let clip = t.line();
+    let to = |clip, bar: i64| Step::set(clip, "at", time((bar - 1) * BAR));
+    let group = |bar| Ask {
+        group: Some("both".into()),
+        ..agent(When::AtBar(bar))
+    };
+    t.agents(vec![to(clip, 33)], group(2));
+    t.stage.play_to(SAMPLES + 100);
+    let other = t.another_clip(3);
+    let new = t.stage.make_steps(|song| song.new_id(Kind::Note));
+    let make = vec![Step::make(new, note(other, 960))];
+    let make = t.agents(make, agent(When::AtBar(5)));
+    let away = t.agents(vec![to(other, 25)], agent(When::AtBar(9)));
+    let edit = vec![
+        Step::set(new, "vel", 120i64),
+        Step::set(t.level, "set.level", -3.0),
+    ];
+    let edit = t.agents(edit, group(7));
+    let undo = t.stage.undo(edit, agent(When::AtBar(4))).unwrap().number;
+    let all = [make, away, edit, undo].map(|number| (number, false, false));
+    assert_eq!(hears(&t), all);
+    t.stage.play_to(6 * SAMPLES + 100);
+    assert_eq!(t.sounding(), Some((-3.0).into()), "it's heard");
+    t.stage.play_to(8 * SAMPLES + 100);
+    assert!(t.stage.sound() == t.stage.song().records());
+}
+
 #[test]
 fn an_undo_and_a_redo_of_it_in_time_come_to_nothing() {
     let mut t = tried();
