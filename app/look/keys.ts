@@ -26,6 +26,12 @@ export const keys: Record<string, Key[]> = {
     { keys: "Delete", does: "Back to where it started. Double-click does the same" },
     { keys: "Cmd Enter", does: "Its menu. Right-click does the same" },
   ],
+  "Points on a shape, and cuts in a sample": [
+    { keys: "Left, Right", does: "Go to the next one" },
+    { keys: "Option Arrows", does: "Move it. With Shift, a fine step" },
+    { keys: "Enter", does: "Type a value. On a cut, add another halfway to the next" },
+    { keys: "Delete", does: "Remove the cut" },
+  ],
   "Grids, lists and tabs": [
     { keys: "Arrows", does: "Move to the next one. In a list, right goes to a row's buttons" },
     { keys: "Home, End", does: "The first, the last. In a grid, of that row" },

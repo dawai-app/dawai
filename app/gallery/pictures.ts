@@ -7,7 +7,8 @@ const pictures = {
   "colour-and-buttons": ["Colour", "Buttons, choices and fields"],
   "knobs-and-levels": ["Knobs", "Levels, amounts and readings"],
   "clips-and-nodes": ["Clips", "Samples and settings"],
-  "lists-and-messages": ["Lines with controls", "Empty, loading and failed"],
+  "shapes-and-lines": ["Shapes and slices", "Lines with controls"],
+  "lists-and-messages": ["Who", "Empty, loading and failed"],
 };
 
 const gallery = await openGallery();

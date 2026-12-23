@@ -1,10 +1,10 @@
 // The editor: below Clips and Sound, and inside an open track in Song. It's the same one everywhere.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
-  Blank, Box, Button, Cable, Choices, Drawing, Heading, Knob, colours, drawGrid, drawNotes, drawPlayhead, evenBars, failed, letters, mix, trackPaint, trackVars, type BarStart, type Point,
+  Blank, Box, Button, Cable, Choices, Drawing, Edge, Heading, Knob, colours, drawGrid, drawLine, drawNotes, drawPoint, drawPlayhead, evenBars, failed, letters, trackPaint, trackVars, type BarStart, type Point,
 } from "../look/index.ts";
 import { barsIn, page } from "./bars.ts";
-import { pitches, sounding, type Act, type Chosen, type Clip, type Node, type Now, type Song, type Tab, type Track } from "./model.ts";
+import { pitches, sounding, type Act, type Chosen, type Clip, type Node, type Now, type Song, type Tab, type Tall, type Track } from "./model.ts";
 
 type Range = () => [number, number];
 type Bars = (range: [number, number]) => readonly BarStart[];
@@ -71,30 +71,15 @@ const wide = ([low, high]: [number, number], rows: number): [number, number] => 
 };
 
 export function Automation({ track, range, at, bars }: { track: Track; range: Range; at: () => number; bars: Bars }) {
-  const a = track.automation, { colour, tint } = trackPaint(track.colour);
+  const a = track.automation, paint = trackPaint(track.colour);
   if (!a) return <div className="lane"><p className="none inside">Nothing is automated yet. Turn a knob while recording moves, or draw here.</p></div>;
   return (
     <div className="lane">
       <Drawing label={`${a.name} automation, ${a.points.length} points`} draw={(c, w, h) => {
         const [from, to] = range(), x = (b: number) => ((b - from) / (to - from)) * w, y = (v: number) => 8 + (1 - v) * (h - 16);
         drawGrid(c, { x: 0, y: 0, w, h }, [from, to], bars([from, to]));
-        c.beginPath();
-        a.points.forEach(([b, v], i) => (i ? c.lineTo(x(b), y(v)) : c.moveTo(x(b), y(v))));
-        c.strokeStyle = mix(colour, colours.well, 0.75);
-        c.lineWidth = 2;
-        c.stroke();
-        c.lineTo(x(a.points.at(-1)![0]), h);
-        c.lineTo(x(a.points[0]![0]), h);
-        c.fillStyle = tint;
-        c.globalAlpha = 0.6;
-        c.fill();
-        c.globalAlpha = 1;
-        c.fillStyle = colours.ink;
-        for (const [b, v] of a.points) {
-          c.beginPath();
-          c.arc(x(b), y(v), 3.5, 0, 7);
-          c.fill();
-        }
+        drawLine(c, a.points.map(([b, v]) => ({ x: x(b), y: y(v) })), { paint, floor: h });
+        for (const [b, v] of a.points) drawPoint(c, x(b), y(v));
         c.font = `${letters.normal} 12px ${letters.font}`;
         const wideText = c.measureText(a.name).width;
         c.fillStyle = colours.well;
@@ -202,20 +187,32 @@ export function Patch({ song, track, act, box: chosen, onBox }: { song: Song; tr
   );
 }
 
+const USUAL = 344, LEAST = 180, ABOVE = 230; // pixels. ABOVE: what the view above it always keeps, with the space round it
+
 const TOOLS = ["Swing", "Humanise", "Octave up", "Octave down", "Reverse", "Snap to grid", "Turn into a sample"];
 export const NoteTools = ({ drums }: { drums: boolean }) => <div className="tools">{TOOLS.filter((t) => !drums || !t.startsWith("Octave")).map((t) => <Button key={t} small>{t}</Button>)}</div>;
 
 /** The editor below Clips and Sound. In Clips it edits the clip that's open, and in Sound whatever is playing. */
-export function Editor({ song, now, track, clip, act, tab, onTab, box, onBox }: { song: Song; now: Now; track?: Track; clip?: Clip; act: Act; tab: Tab; onTab: (tab: Tab) => void; box?: Chosen; onBox: (box?: Chosen) => void }) {
-  const lane = useRef<HTMLElement>(null);
-  if (!track) return <section className="editor" aria-label="Editor"><Blank title="Nothing selected">Select a track to see its notes and its sound.</Blank></section>;
+export function Editor({ song, now, track, clip, act, tab, onTab, box, onBox, tall }: { song: Song; now: Now; track?: Track; clip?: Clip; act: Act; tab: Tab; onTab: (tab: Tab) => void; box?: Chosen; onBox: (box?: Chosen) => void; tall: Tall }) {
+  const lane = useRef<HTMLElement>(null), [most, setMost] = useState(USUAL + 100);
+  useLayoutEffect(() => {
+    const around = lane.current!.parentElement!, measure = () => setMost(Math.max(LEAST + 20, around.clientHeight - ABOVE));
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(around);
+    return () => watch.disconnect();
+  }, []);
+  const high = Math.min(most, Math.max(LEAST, tall.tall ?? USUAL)), part = (px: number) => (Math.min(most, px) - LEAST) / (most - LEAST);
+  const edge = <Edge name="Height of the editor" value={part(high)} start={part(USUAL)} text={`${Math.round(part(high) * 100)} %`} reach={most - LEAST} onTurn={(v) => tall.onTall(Math.round(LEAST + v * (most - LEAST)))} />;
+  if (!track) return <section ref={lane} className="editor" aria-label="Editor" style={{ height: high }}>{edge}<Blank title="Nothing selected">Select a track to see its notes and its sound.</Blank></section>;
   const shown = clip ?? sounding(track, now.beat()) ?? track.clips.find((c) => c);
   const first = track.rows ? "Steps" : "Notes", at = () => (shown ? now.clipAt(track, shown) * shown.beats : 0);
   const range = () => page(song, now.beat(), 16), bars = (r: [number, number]) => barsIn(song, r);
   const mine = box?.track === track.id ? box : undefined, panel = mine?.open ? track.nodes.find((n) => n.id === mine.id) : undefined;
   const names = [first, "Sound", "Automation", "Fills"] as const;
   return (
-    <section ref={lane} className="editor" aria-label={`${track.name} editor`} style={trackVars(track.colour)}>
+    <section ref={lane} className="editor" aria-label={`${track.name} editor`} style={{ ...trackVars(track.colour), height: high }}>
+      {edge}
       <div className="bar">
         <b className="track-name">{track.name}</b>
         <Choices tabs label="What to edit" options={names} value={tab === "Notes" ? first : tab} onChoose={(t) => onTab(t === first ? "Notes" : (t as Tab))} />

@@ -59,14 +59,15 @@ export function Knob(p: KnobProps) {
   );
 }
 
-function Type({ setting, close }: { setting: Setting; close: () => void }) {
+/** `back`: puts the keyboard back, when it isn't a dial. */
+export function Type({ setting, close, back }: { setting: Setting; close: () => void; back?: () => void }) {
   const [text, setText] = useState(setting.text);
   const [problem, setProblem] = useState<string>();
   const box = useRef<HTMLInputElement>(null);
   const leave = () => {
     const dial = box.current?.closest(".knob, .level, .amount")?.querySelector<HTMLElement>("[role=slider]");
     close();
-    dial?.focus();
+    back ? back() : dial?.focus();
   };
   return (
     <span className="typing">
@@ -160,4 +161,10 @@ export function Reading({ name, text, meter, value, was, from = "left" }: {
       </div>
     </div>
   );
+}
+
+/** The top edge of a part of the window that can be made taller. Put it first in that part. */
+export function Edge(s: Omit<Setting, "live" | "movedBy" | "onType"> & { reach: number }) { // `reach`: pixels from the lowest to the tallest
+  const dial = useDial(s, { along: "up", reach: s.reach });
+  return <div className={"edge" + (dial.turning ? " turning" : "")} title="Drag to make it taller. Double-click puts it back" {...dial.props}><i /></div>;
 }

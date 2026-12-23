@@ -91,8 +91,29 @@
 /* samples */
 .waveform { position: relative; height: 120px; background: var(--well); border-radius: var(--size-radius); }
 .waveform.none { display: grid; place-content: center; justify-items: center; gap: 8px; }
+.waveform .spots { inset: 0; }
 .waveform .playhead { position: absolute; top: 0; bottom: 0; width: 2px; background: var(--ink); }
 .waveform .handle { position: absolute; top: 0; bottom: 0; width: 24px; margin-left: -12px; cursor: ew-resize; touch-action: none; }
 .waveform .handle i { position: absolute; left: 11px; top: 0; bottom: 0; width: 2px; background: var(--ink); }
 .waveform .handle span { position: absolute; left: 12px; top: calc(var(--row) * 20px); padding: 1px 6px; background: var(--ink); color: var(--dark); font-size: var(--text-small); white-space: nowrap; border-radius: 0 2px 2px 0; }
 .waveform .handle.end span { left: auto; right: 12px; border-radius: 2px 0 0 2px; }
+
+/* points and cuts to move, over a drawing */
+.spots { position: absolute; inset: 10px; touch-action: none; }
+.spot { position: absolute; width: 24px; height: 24px; margin: -12px 0 0 -12px; padding: 0; background: none; border-radius: 24px; pointer-events: none; }
+.spot > i { position: absolute; inset: 8.5px; border-radius: 9px; background: var(--ink); box-shadow: 0 0 0 1.5px var(--well); }
+.spot.over > i, .spot:focus > i { inset: 7px; }
+.spot.cut { top: 0; height: 100%; margin-top: 0; border-radius: var(--size-radius); }
+.spot.cut > i { inset: 0 auto 0 11.5px; width: 1px; border-radius: 0; background: var(--edge); box-shadow: none; }
+.spot.cut.over > i, .spot.cut:focus > i { inset: 0 auto 0 11px; width: 2px; background: var(--ink); }
+.spot:disabled > i { background: var(--dim); }
+.unseen { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.shape { display: grid; gap: 4px; }
+.shape .picture { position: relative; height: 130px; background: var(--well); border-radius: var(--size-radius); overflow: hidden; }
+.shape .picture canvas { position: absolute; inset: 0; }
+.shape .says { position: relative; height: 24px; font-size: var(--text-small); }
+.shape .says > span { position: absolute; top: 2px; display: inline-flex; gap: 5px; color: var(--dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.shape .says b { color: var(--ink); font-weight: 560; }
+.shape .says > .on { color: var(--ink); }
+.shape .says.names > :not(.on) b { display: none; }
+.shape .says.crowded > :not(.on) { visibility: hidden; }

@@ -64,6 +64,8 @@ export interface Now {
 }
 
 export interface Chosen { track: string; id: string; open?: boolean } // a box. `open`: its whole panel shows
+/** How tall the editor is, in pixels. None: as tall as usual. */
+export interface Tall { tall?: number; onTall: (tall?: number) => void }
 export type View = "Song" | "Clips" | "Sound";
 export type Tab = "Notes" | "Sound" | "Automation" | "Fills";
 

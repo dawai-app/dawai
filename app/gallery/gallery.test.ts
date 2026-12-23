@@ -141,7 +141,7 @@ test("a list: keeps its place when a button changes, and remembers where it was 
 
 test("handles on a sample: one step to undo a drag or a held key, Escape puts it back", async () => {
   const start = page.getByRole("slider", { name: "Rain on tin: Start" }), at = async () => Number(await start.getAttribute("aria-valuenow"));
-  const steps = async () => Number((await page.getByText(/^Steps to undo/).textContent())!.match(/\d+/)![0]);
+  const steps = async () => Number((await page.locator(".item", { hasText: "Handles work with the arrow keys" }).getByText(/^Steps to undo/).textContent())!.match(/\d+/)![0]);
   await start.scrollIntoViewIfNeeded();
   const box = (await start.boundingBox())!, x = box.x + 12, y = box.y + 50;
   await page.mouse.move(x, y);

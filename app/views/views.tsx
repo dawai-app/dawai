@@ -5,9 +5,9 @@ import {
 } from "../look/index.ts";
 import { barAt, barsIn, beatFrom, page, startOf } from "./bars.ts";
 import { Automation, Editor, Fills, Notes, NoteTools, Patch } from "./editor.tsx";
-import { pitches, sounding, unheard, type Act, type Chosen, type Clip, type Node, type Now, type Song, type Tab, type Track } from "./model.ts";
+import { pitches, sounding, unheard, type Act, type Chosen, type Clip, type Node, type Now, type Song, type Tab, type Tall, type Track } from "./model.ts";
 
-export interface ViewProps { song: Song; now: Now; act: Act; selected?: string; onSelect: (track: string) => void; tab: Tab; onTab: (tab: Tab) => void; box?: Chosen; onBox: (box?: Chosen) => void }
+export interface ViewProps { song: Song; now: Now; act: Act; selected?: string; onSelect: (track: string) => void; tab: Tab; onTab: (tab: Tab) => void; box?: Chosen; onBox: (box?: Chosen) => void; tall: Tall }
 
 const NoTracks = ({ act }: { act: Act }) => (
   <Blank title="No tracks yet" action={[{ name: "Add a track", onPress: act.addTrack }, { name: "Find a sound", onPress: act.findSound }]}>Add one, or ask an agent to start something.</Blank>
@@ -196,7 +196,7 @@ export function ClipsView(p: ViewProps & { openSlot: number; onSlot: (slot: numb
         <div className="corner foot" />
         <div className="strips">{song.tracks.map((t) => <Strip key={t.id} {...{ song, now, act }} track={t} />)}</div>
       </div>
-      <Editor song={song} now={now} act={act} track={track} clip={track?.clips[openSlot]} tab={p.tab} onTab={p.onTab} box={p.box} onBox={p.onBox} />
+      <Editor song={song} now={now} act={act} track={track} clip={track?.clips[openSlot]} tab={p.tab} onTab={p.onTab} box={p.box} onBox={p.onBox} tall={p.tall} />
     </>
   );
 }
@@ -215,7 +215,7 @@ function Strip({ song, now, act, track: t }: { song: Song; now: Now; act: Act; t
       <div>
         <Mute track={t.name} on={!!t.muted} onPress={() => act.mute(t.id)} />
         <Solo track={t.name} on={!!t.soloed} onPress={() => act.solo(t.id)} />
-        {trigger && <span className="dim">Ducks to {trigger.name}</span>}
+        {trigger && <span className="dim">Listens to {trigger.name}</span>}
       </div>
     </div>
   );
@@ -235,7 +235,7 @@ export function SoundView(p: ViewProps & { macroAt: (id: string) => HTMLElement 
           {song.tracks.map((t) => <SoundRow key={t.id} {...{ song, now, act }} track={t} selected={t.id === selected} box={p.box?.track === t.id ? p.box.id : undefined} onSelect={(box, open) => { onSelect(t.id); p.onTab(box ? "Sound" : "Notes"); p.onBox(box === undefined ? undefined : { track: t.id, id: box, open }); }} />)}
         </div>
       </div>
-      <Editor song={song} now={now} act={act} track={track} tab={p.tab} onTab={p.onTab} box={p.box} onBox={p.onBox} />
+      <Editor song={song} now={now} act={act} track={track} tab={p.tab} onTab={p.onTab} box={p.box} onBox={p.onBox} tall={p.tall} />
     </>
   );
 }

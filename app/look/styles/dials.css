@@ -82,3 +82,8 @@
 .reading .peak { width: 2px; left: calc(var(--peak, 0) * 100% - 2px); background: var(--ink); }
 .reading .right { transform: scaleX(-1); }
 .reading .was { width: 2px; left: calc(var(--was) * 100% - 1px); background: var(--ink); }
+
+.edge { position: absolute; left: 0; right: 0; top: -12px; height: 24px; cursor: ns-resize; touch-action: none; border-radius: var(--size-radius); z-index: 2; }
+.edge > i { position: absolute; left: calc(50% - 18px); top: 10px; width: 36px; height: 3px; border-radius: 3px; background: var(--edge); }
+.edge:hover > i, .edge.turning > i { background: var(--ink); }
+.edge:focus-visible { outline-offset: -4px; }

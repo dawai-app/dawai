@@ -6,6 +6,7 @@ import {
   drawSelected, keys, trackColours, trackPaint, trackVars, useArrows, type KnobProps,
 } from "../look/index.ts";
 import { bass, beat, chords, hats, kick, moss, pico, still, you } from "./song.ts";
+import { Envelope, Eq, Filter, Slices } from "./shapes.tsx";
 
 const nothing = () => {};
 const Item = ({ says, wide, children }: { says?: string; wide?: boolean; children: ReactNode }) => (
@@ -306,6 +307,15 @@ export function Controls() {
       <Item says="Handles work with the arrow keys"><Wave /></Item>
       <Item wide says="No sample yet"><Waveform name="Empty" peaks={[]} track={0} handles={[]} state={{ text: "Drop a sound here, or find one", action: <Button>Find a sound</Button> }} onMove={nothing} /></Item>
       <Item wide says="A setting in a node’s panel"><SettingRow name="Release" help="How long it takes to let go." control={<Dial name="Release" first={0.4} words={(v) => Math.round(5 + v * v * 2000) + " ms"} />} movedBy={<Button small kind="quiet">Energy adds 20 %</Button>} /></Item>
+    </Section>
+
+    <Section name="Shapes and slices">
+      <Item says="An envelope. Drag a point, or go to it with arrows and move it with Option"><Envelope /></Item>
+      <Item says="All its times at their shortest"><Envelope first={[0, 0, 0.6, 0.1]} /></Item>
+      <Item says="A filter an LFO moves: bright is now, faint is where you left it"><Filter moved /></Item>
+      <Item says="Five bands. There’s no room for all they say, so each says it when it’s used"><Eq /></Item>
+      <Item says="Cuts. Double-click adds one, Delete removes it"><Slices /></Item>
+      <Item says="64 slices"><Slices many /></Item>
     </Section>
 
     <Section name="Lines with controls">

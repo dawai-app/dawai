@@ -33,9 +33,13 @@ One colour stands outside them: **red**, for recording, clipping and failure. A 
 - **Lists that change by themselves** hold still while they're used. A row that's gone stays, dim, and says "No longer waiting". New ones wait behind "3 new" in the heading. Leaving the list, or ten seconds without a move, lets them in.
 - **Held:** a knob a hand has taken from the song says "Held", with the way back under it: "Back to 35 %" or "Back to automation".
 - **Menus** open with a right-click or Cmd Enter. While the thing has the keyboard, the keys its menu shows work without opening it.
+- **Shapes,** such as an envelope, a filter or an EQ: bright is what's heard now, and a faint line is where you left it. There's a point for each thing to move, and what it says is under it. The points are the sound's own, so none can be added. Every setting is also a knob below, so nothing depends on dragging. Automation is drawn the same way, and there points can be added.
+- **Cuts in a sample** are quiet lines, and the one in use is bright. However close together they are, the nearest to the pointer is taken.
+- **The editor's top edge** can be dragged, or moved by keyboard. The view above it always keeps some room. Double-click puts it back.
+- **A box in the Sound view** can be opened, renamed, switched off, duplicated and removed there. Connecting and moving it are for the patch, where there's room to see it.
 - **Lines with controls,** such as a drum's rows, have each control at the same place on every line, with its name once at the top.
 - **What can't be chosen in a menu** says why: "Chords (would make a loop)".
-- **Sizes:** at least 24 px to press, except notes and points in an editor, which the keyboard reaches too.
+- **Sizes:** at least 24 px to press, except notes, points and cuts in a drawing. There the nearest to the pointer is taken, and the keyboard reaches them too.
 - **Between controls:** 4, 8, 12, 16 or 24 px.
 
 A check fails when text is hard to read or under 12 px, when something is too small to press, when the keyboard can't reach it, or when focus doesn't show. It runs on all three views when they're ordinary, launched from Clips, very full, empty, with things missing, loading or failed, and with the sound stopped.
@@ -90,7 +94,8 @@ Made with those controls in [app/views](../app/views/window.tsx), with made-up s
 ![Colour, lettering, buttons and fields](look/colour-and-buttons.png)
 ![Knobs, levels, amounts and readings](look/knobs-and-levels.png)
 ![Clips, nodes, cables and samples](look/clips-and-nodes.png)
-![Lines with controls, who, lists, messages, empty and failed](look/lists-and-messages.png)
+![Shapes, slices, and lines with controls](look/shapes-and-lines.png)
+![Who, lists, messages, empty and failed](look/lists-and-messages.png)
 
 ## What else was tried
 

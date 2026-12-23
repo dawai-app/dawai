@@ -4,6 +4,7 @@ import { useDial } from "../dial.ts";
 import { Drawing, drawNotes, type Note } from "../draw.tsx";
 import { colours, trackPaint, trackVars } from "../tokens.ts";
 import { Mark, type Person } from "../who.tsx";
+import { Spots } from "./shape.tsx";
 import { Button, Rename, keyName, useMenu, type MenuItem } from "./basic.tsx";
 
 /** Something that will happen, and who asked for it. */
@@ -186,12 +187,14 @@ export function Cable({ kind, from, by, to, track, state }: {
   return <path className={`cable ${kind} ${state ?? ""}`} style={track === undefined ? undefined : trackVars(track)} d={by ? cableRoute([from, ...by, to]) : cablePath(from, to, kind !== "sound")} />;
 }
 
-/** A sample, with handles for where it starts, ends and loops. `peaks`: 0 to 1, left to right. */
-export function Waveform({ name, peaks, track, handles, at, state, onMove, onDone }: {
+/** A sample, with handles for where it starts, ends and loops. `peaks`: 0 to 1, left to right. Its cuts are quiet lines that
+ *  drag, however many there are. */
+export function Waveform({ name, peaks, track, handles, cuts, at, state, onMove, onDone }: {
   name: string;
   peaks: number[];
   track: number;
   handles: { name: string; at: number; text: string }[]; // start, end, then any others
+  cuts?: { list: { id: string; at: number; text: string }[]; onMove: (id: string, at: number) => void; onDone?: (id: string) => void; onAdd: (at: number) => void; onRemove: (id: string) => void };
   at?: () => number | undefined; // where it's playing
   state?: { text: string; action?: ReactNode }; // instead of the wave: loading, missing, empty
   onMove: (handle: number, at: number) => void;
@@ -217,6 +220,7 @@ export function Waveform({ name, peaks, track, handles, at, state, onMove, onDon
           c.fillRect(x, (h - tall) / 2, 1.25, tall);
         }
       }} />
+      {cuts && <Spots label={`${name}: cuts`} near={8} spots={cuts.list.map((c, i) => ({ id: c.id, name: `Cut ${i + 1}`, text: c.text, x: c.at }))} onMove={(id, x) => cuts.onMove(id, x)} onDone={cuts.onDone} onAdd={cuts.onAdd} onRemove={cuts.onRemove} />}
       <i ref={head} className="playhead" />
       {handles.map((k, i) => <Handle key={k.name} {...{ k, i, name, onMove, onDone }} along={() => box.current!} />)}
     </div>

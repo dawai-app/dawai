@@ -40,7 +40,9 @@ async function readable(page: Page) {
       const all = await axe.run(where, { runOnly: ["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"], elementRef: true });
       // Lettering whose contrast it can't work out is a fault too. A tick or a cross isn't lettering.
       const unsure = all.incomplete.filter((v) => v.id === "color-contrast").map((v) => ({ ...v, help: "Can't tell whether this is readable" }));
-      return [...all.violations, ...unsure].flatMap((v) => v.nodes.map((n) => ({ n, key: n.any[0]?.data?.messageKey ?? "", says: `${v.help}: ${n.html.slice(0, 140)} ${n.any[0]?.message ?? ""}` })))
+      // In a group where the nearest to the pointer is taken, things may be close together: there's no hitting the wrong one's edge.
+      const close = (v: { id: string }, n: Fault) => v.id === "target-size" && n.element.closest("[data-nearest]");
+      return [...all.violations, ...unsure].flatMap((v) => v.nodes.filter((n) => !close(v, n)).map((n) => ({ n, key: n.any[0]?.data?.messageKey ?? "", says: `${v.help}: ${n.html.slice(0, 140)} ${n.any[0]?.message ?? ""}` })))
         .filter((f) => !["shortTextContent", "nonBmp"].includes(f.key));
     };
     // Parts that are switched off can still be read, but axe passes over them. So they're on while it looks.
