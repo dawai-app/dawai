@@ -409,7 +409,7 @@ const EXAMPLES: &[(&str, &str)] = &[
     ),
     (
         r#"set wob on=no"#,
-        r#"turned Bass Filter off
+        r#"switched off Filter on Bass
          Bass Filter: on → off"#,
     ),
     (
@@ -606,6 +606,20 @@ fn a_group_is_undone_in_one_sentence() {
         (false, vec![last - 1, last])
     );
     assert_eq!(undid.words, "changed Bass Depth from 20 to 30");
+}
+
+#[test]
+fn a_track_is_muted_and_not_turned_on() {
+    let mut song = Song::new(common::all_nodes());
+    let (track, steps) = song.new_track("Bass", 1, 1.0);
+    song.edit(steps, by("anna")).unwrap();
+    let mute = song.records().own_node(track, Part::Mute).unwrap();
+    let mut told = |step| {
+        let change = song.edit(vec![step], by("anna")).unwrap().unwrap();
+        song.change(change).unwrap().title.clone()
+    };
+    assert_eq!(told(Step::set(mute, "set.mute", true)), "muted Bass");
+    assert_eq!(told(Step::set(mute, "set.mute", false)), "unmuted Bass");
 }
 
 /// A drag is many changes, and one move to whoever made it.

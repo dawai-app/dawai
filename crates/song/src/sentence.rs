@@ -183,6 +183,18 @@ impl Items<'_> {
             _ => format!("the {} of {}", field_words(field.name), subject()),
         };
         if let (true, Some(is)) = (sides.is_switch(After, id, field), &is) {
+            // The two that people do all the time, as they'd say them.
+            if let Some(track) = sides.muted_by(After, id).filter(|_| field.setting) {
+                let did = if is == "on" { "muted" } else { "unmuted" };
+                return format!("{did} {}", sides.name(After, track));
+            }
+            if id.kind() == Kind::Node && !field.setting {
+                let on = sides.track(After, id);
+                let on = on.map_or(String::new(), |track| {
+                    format!(" on {}", sides.name(After, track))
+                });
+                return format!("switched {is} {}{on}", sides.name(After, id));
+            }
             return format!("turned {what} {is}");
         }
         match (was, is) {
