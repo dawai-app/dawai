@@ -77,9 +77,9 @@ mod tests {
 
     #[test]
     fn it_reads_the_folder_and_both_ports_in_any_order() {
-        let launch = read("--window-port 0 --data /a/b --agents-port 7373").expect("it's right");
+        let launch = read("--window-port 0 --data /a/b --agents-port 5001").expect("it's right");
         assert_eq!(launch.data, PathBuf::from("/a/b"));
-        assert_eq!((launch.agents_port, launch.window_port), (7373, 0));
+        assert_eq!((launch.agents_port, launch.window_port), (5001, 0));
     }
 
     #[test]
