@@ -162,7 +162,7 @@
 .source canvas { height: 24px; }
 .sound-row.selected::after { content: ""; position: absolute; left: -10px; top: 50%; width: 3px; height: 36px; margin-top: -18px; background: var(--ink); }
 .row-nodes { display: flex; align-items: center; gap: 14px; }
-.out { position: relative; z-index: 1; width: 128px; margin-left: auto; padding: 2px 8px; background: var(--ground); }
+.out { display: grid; position: relative; z-index: 1; width: 128px; margin-left: auto; padding: 2px 8px; background: var(--ground); }
 .sound-row > .row-nodes { flex: 1; min-width: max-content; }
 /* From the macros, across the window, behind every box. */
 .sound .cables { position: fixed; }

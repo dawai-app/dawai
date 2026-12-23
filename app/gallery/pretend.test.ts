@@ -392,6 +392,14 @@ test("dawai couldn't start: why, and what to do", async () => {
   assert.equal(await page.getByRole("button").count(), 0);
 });
 
+test("in Sound a level is in line with its track's cable", async () => {
+  const { page } = await open();
+  await page.keyboard.press("3");
+  await page.locator(".sound-row .level").first().waitFor();
+  const off = await page.locator(".sound-row").evaluateAll((all) => all.map((row) => { const [a, b] = [".wire", ".level .slot"].map((s) => row.querySelector(s)!.getBoundingClientRect()); return Math.abs(a!.top + a!.height / 2 - b!.top - b!.height / 2); }));
+  assert.ok(off.length > 1 && off.every((d) => d <= 0.5), String(off));
+});
+
 test("S alone is still Solo", async () => {
   const { page } = await open();
   assert.equal(await page.evaluate(() => { const e = new KeyboardEvent("keydown", { key: "s", bubbles: true, cancelable: true }); document.body.dispatchEvent(e); return document.querySelectorAll(".notice").length; }), 0);
