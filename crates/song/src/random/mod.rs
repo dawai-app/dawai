@@ -181,7 +181,7 @@ fn acted(song: &mut Song, dice: &mut Dice) -> Option<(&'static str, Vec<Step>)> 
         (12, ..) => {
             let row = dice.pick(draft.records().of(Kind::Row)).map(|(id, _)| id);
             let id = row.filter(|_| dice.one_in(2)).unwrap_or(track);
-            let others = draft.records().of(id.kind()).map(|(id, _)| id);
+            let others: Vec<Id> = draft.records().of(id.kind()).map(|(id, _)| id).collect();
             let place = match dice.whole(1, 4) {
                 1 => Order::First,
                 2 => Order::Last,

@@ -138,9 +138,9 @@ fn a_copy_comes_right_after_the_first_with_a_colour_of_its_own() {
 #[test]
 fn what_stays_with_the_first_is_told() {
     let mut desk = Desk::new(all_nodes());
-    let [bass, pad, echo] = ["Bass", "Pad", "Echo"].map(|name| desk.track(name));
+    let [bass, pad, echo, lead] = ["Bass", "Pad", "Echo", "Lead"].map(|name| desk.track(name));
     let inside = desk.adds(Place::In(bass), "wobbler", "In");
-    let outside = desk.adds(Place::In(pad), "wobbler", "Out");
+    let outside = desk.adds(Place::In(lead), "wobbler", "Out");
     let turn = desk.adds(Place::In(bass), "sway", "Turn");
     let hand = desk.adds(Place::In(pad), "sway", "Hand");
     let mut adds = |kind: Kind, fields: String| {
@@ -167,7 +167,7 @@ fn what_stays_with_the_first_is_told() {
         format!("from={bass} tap=raw to={outside} into=trigger"),
     );
     let sent = adds(Kind::Cable, format!("from={pad} tap=after to={bass}"));
-    let sends = adds(Kind::Cable, format!("from={bass} tap=before to={echo}"));
+    let sends = adds(Kind::Cable, format!("from={bass} tap=before to={lead}"));
     let player = adds(
         Kind::Player,
         format!("name=Moves on={inside} setting=depth code=x seed=1 by=anna"),
@@ -190,7 +190,7 @@ fn what_stays_with_the_first_is_told() {
         to
     };
     // The final mix, and the send. Not the trigger.
-    let mut own = vec![Id::MAIN, echo];
+    let mut own = vec![Id::MAIN, lead];
     own.sort();
     assert_eq!(goes(new), own);
     assert_eq!(goes(hand).len(), 2);
@@ -247,7 +247,7 @@ fn a_copied_node_is_joined_like_a_new_one() {
     assert_eq!(records.value(added.node, "x"), None);
     // What moves it stays with the first.
     assert_eq!(records.of(Kind::Curve).count(), 1);
-    assert_eq!(records.cables_from(sway).count(), 1);
+    assert_eq!(records.naming_of(sway, Kind::Cable).count(), 1);
 
     let (added, _) = desk.does(|draft| draft.copy_node(copied(first, Place::In(pad))));
     assert_eq!(desk.song.records().track_of(added.node), Some(pad));
