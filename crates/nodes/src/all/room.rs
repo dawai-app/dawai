@@ -10,7 +10,7 @@ node! {
         size:  Percent(0.0..100.0) = 50.0,   "How big the room is. Small is tight, large is a hall.";
         decay: Ms(100.0..20000.0)  = 1800.0, "How long it takes to fade by 60 dB.";
         tone:  Hz(500.0..20000.0)  = 6000.0, "Sounds above this fade sooner, so it gets duller as it goes.";
-        wait:  Ms(0.1..500.0)      = 10.0,   "How long before the room answers. 0.1 ms means at once.";
+        wait:  Ms(0.1..500.0)      = 10.0,   "How long the sound waits before it goes into the room. The first echo comes a little later: 12 ms in a small room, 61 in a large one.";
         mix:   Percent(0.0..100.0) = 30.0,   "How much of the room is heard, against the sound as it came.";
     }
 }
@@ -20,39 +20,50 @@ node! {
 const LINES_MS: [f32; 8] = [61.3, 68.9, 76.1, 84.7, 93.7, 103.9, 113.3, 127.1];
 /// How many times shorter they are in the smallest room, as a power of 2: five times.
 const SMALLEST: f32 = 2.321_928;
-/// When `size` turns, the longest line changes by this many samples in each sample. That bends what's ringing by a third
-/// of a semitone, and takes about 5 s from one end to the other.
-const TURNS: f32 = 0.02;
+/// When `size` turns, each line fades from its old length to its new one. Sliding there would bend what's ringing, a little
+/// more on every trip through the line, and by octaves in the end. A fade doesn't touch the pitch.
+const TURN_MS: f32 = 10.0;
+/// A little is lost in each fade, so they come this far apart. While somebody turns `size`, it follows five times a second.
+const APART_MS: f32 = 200.0;
 
 /// Each line sways a little by itself, so a pitch that fits it now doesn't in a moment: how far in ms, and how often in
-/// a second. Each one after the first is faster by `FASTER`, and begins `APART` of a turn further on.
+/// a second. Each one after the first is faster by `FASTER`, and begins `FURTHER` of a turn on. That puts the eight an
+/// eighth of a turn apart, so they never all bend the pitch the same way.
 const SWAY_MS: f32 = 0.333;
 const SWAYS_HZ: f32 = 0.7;
 const FASTER: f32 = 0.13;
-const APART: f32 = 0.06;
+const FURTHER: f32 = 0.375;
 
 /// Before the lines, the sound is spread out over a few ms, or a drum would come back as separate knocks.
 const SPREAD_MS: [f32; 4] = [3.3, 5.3, 8.3, 12.7];
 const SPREAD: f32 = 0.6;
+/// They ring for a while themselves, up to 170 ms. With a short `decay` they spread less, so that they've faded by 60 dB
+/// after this much of it.
+const SPREAD_FADES: f32 = 0.5;
 
 /// How long it takes from one `wait` to the next.
 const FADE_MS: f32 = 30.0;
 
 /// Highs fade by this many times as many dB as the rest.
 const DULLER: f32 = 4.0;
-/// Makes a steady noise about as loud in the room as it came.
-const LOUDNESS: f32 = 1.4;
+/// Makes a steady sound below `tone` as loud in the room as it came, by sums: 1 over the square root of 2. What goes round
+/// adds up to 1 / (1 - what's kept), and `comes` takes that back.
+const LOUDNESS: f32 = std::f32::consts::FRAC_1_SQRT_2;
 
 /// All that's worked out once in a block. It slides from one block's to the next's.
 #[derive(Clone, Copy)]
 struct Now<const V: usize> {
-    /// How long each line is, in samples.
+    /// How long each line is, in samples, and how long it's going to be. `turned` is how far it has faded there, 0 to 1.
     far: [Wide<V>; 8],
+    next: [Wide<V>; 8],
+    turned: Wide<V>,
     /// What's left after going through each, and what's left of its highs.
     left: [Wide<V>; 8],
     highs: [Wide<V>; 8],
     /// How quickly what's kept of the lows follows, which is where highs begin.
     split: Wide<V>,
+    /// How strongly each of the first four spreads the sound.
+    spread: [Wide<V>; 4],
     /// How much goes into the lines, and how much of each is heard.
     comes: Wide<V>,
     dry: Wide<V>,
@@ -66,9 +77,14 @@ impl<const V: usize> Now<V> {
         let mut now = *self;
         for j in 0..8 {
             now.far[j] = slide(self.far[j], other.far[j]);
+            now.next[j] = slide(self.next[j], other.next[j]);
             now.left[j] = slide(self.left[j], other.left[j]);
             now.highs[j] = slide(self.highs[j], other.highs[j]);
         }
+        for j in 0..4 {
+            now.spread[j] = slide(self.spread[j], other.spread[j]);
+        }
+        now.turned = slide(self.turned, other.turned);
         now.split = slide(self.split, other.split);
         now.comes = slide(self.comes, other.comes);
         now.dry = slide(self.dry, other.dry);
@@ -82,8 +98,12 @@ pub struct State<const V: usize> {
     /// These voices begin with this block, so nothing slides from where it was.
     begins: Which<V>,
     was: Now<V>,
-    /// How long the lines are against the largest room's, and how far each is through its sway.
+    /// How long the lines are against the largest room's, and how long they're going to be.
     scale: Wide<V>,
+    next: Wide<V>,
+    /// How far they've faded there, from 0 to 1. Below 0 it's waiting for the next fade.
+    turned: Wide<V>,
+    /// How far each is through its sway.
     sways: [Wide<V>; 8],
     /// `wait` fades from one distance to another. This is how far it has got, from 0 to 1.
     waits: Line<V>,
@@ -105,14 +125,19 @@ impl<const V: usize> Node<V> for State<V> {
             begins: Which::ALL,
             was: Now {
                 far: [Wide::ZERO; 8],
+                next: [Wide::ZERO; 8],
+                turned: Wide::ZERO,
                 left: [Wide::ZERO; 8],
                 highs: [Wide::ZERO; 8],
                 split: Wide::ZERO,
+                spread: [Wide::ZERO; 4],
                 comes: Wide::ZERO,
                 dry: Wide::ZERO,
                 room: Wide::ZERO,
             },
             scale: Wide::ZERO,
+            next: Wide::ZERO,
+            turned: Wide::ZERO,
             sways: [Wide::ZERO; 8],
             waits: Line::new(rate.samples(500.0)),
             from: Wide::ZERO,
@@ -131,6 +156,7 @@ impl<const V: usize> Node<V> for State<V> {
         self.begins = Which::NONE;
         self.was = now;
         let fades = 1.0 / self.rate.samples(FADE_MS) as f32;
+        let turns = was.turned.above(0.0).or(now.turned.above(0.0)).any();
 
         for i in 0..BLOCK {
             let now = was.towards(&now, Wide::all((i + 1) as f32 / BLOCK as f32));
@@ -140,12 +166,15 @@ impl<const V: usize> Node<V> for State<V> {
             if self.part.below(1.0).any() {
                 x = x * (1.0 - self.part) + self.waits.between(self.to) * self.part;
                 self.part = (self.part + fades).min(1.0);
+                // It can get there in the middle of a block, and the rest of the block is read from the new place.
+                self.from = self.part.below(1.0).pick(self.from, self.to);
             }
 
             // Each of these lets every pitch through as loud as it came, and only spreads it in time. Every other one is
             // turned over on the right, so a sound that's the same on both sides isn't any more.
             for (j, (late, line)) in self.spreads.iter_mut().enumerate() {
-                let sign = |side: usize| if side * j % 2 == 1 { -SPREAD } else { SPREAD };
+                let much = now.spread[j];
+                let sign = |side: usize| if side * j % 2 == 1 { -much } else { much };
                 // Before the push, the newest is already one sample old.
                 let old = line.ago(*late - 1);
                 let goes = x + old.each(|side, y| y * sign(side));
@@ -156,10 +185,15 @@ impl<const V: usize> Node<V> for State<V> {
             let mut ends = [Stereo::SILENCE; 8];
             let mut heard = Stereo::SILENCE;
             for j in 0..8 {
-                let end = self.lines[j].between(now.far[j] - 1.0);
+                let mut end = self.lines[j].between(now.far[j] - 1.0);
+                if turns {
+                    let next = self.lines[j].between(now.next[j] - 1.0);
+                    end = end * (1.0 - now.turned) + next * now.turned;
+                }
                 self.lows[j] = self.lows[j] + less(end, self.lows[j]) * now.split;
                 ends[j] = end * now.highs[j] + self.lows[j] * (now.left[j] - now.highs[j]);
-                heard = heard + signs(ends[j], j & 1, j & 2);
+                // Heard before it's turned down, or a short `decay` in a large room would be silent.
+                heard = heard + signs(end, j & 1, j & 2);
             }
             io.sound[i] = came * now.dry + heard * (now.room * 0.5);
 
@@ -197,23 +231,29 @@ impl<const V: usize> State<V> {
     fn work_out(&mut self, set: &Settings<V>) -> Now<V> {
         let ms = self.rate.0 / 1000.0;
         let want = ((set.size.end() / 100.0 - 1.0) * SMALLEST).pow2();
-        let most = BLOCK as f32 * TURNS / (LINES_MS[7] * ms);
-        let turned = self.scale + (want - self.scale).max(-most).min(most);
-        self.scale = self.begins.pick(want, turned);
+        let starts = self.next_size(want);
 
         let mut now = self.was;
+        now.turned = self.turned.max(0.0);
+        let scale = self.scale * (1.0 - now.turned) + self.next * now.turned;
         let mut kept = Wide::ZERO;
         for j in 0..8 {
             let speed = SWAYS_HZ * (1.0 + FASTER * j as f32);
             self.sways[j] = (self.sways[j] + speed * BLOCK as f32 / self.rate.0).fract();
-            let sway = ((self.sways[j] + APART * j as f32) * TAU).sin() * SWAY_MS;
-            let long = self.scale * LINES_MS[j];
-            now.far[j] = (long + sway) * ms;
+            let sway = ((self.sways[j] + FURTHER * j as f32) * TAU).sin() * SWAY_MS;
+            now.far[j] = (self.scale * LINES_MS[j] + sway) * ms;
+            now.next[j] = (self.next * LINES_MS[j] + sway) * ms;
+            // A new length is there from the first sample of its fade.
+            self.was.next[j] = starts.pick(now.next[j], self.was.next[j]);
             // Each by its own length, so that all of them fade together.
-            let fades = long / set.decay.end() * -60.0;
+            let fades = scale * LINES_MS[j] / set.decay.end() * -60.0;
             now.left[j] = fades.from_db();
             now.highs[j] = (fades * DULLER).from_db();
             kept += now.left[j] * now.left[j] / 8.0;
+        }
+        for (spread, ms) in now.spread.iter_mut().zip(SPREAD_MS) {
+            let fades = ms / (set.decay.end() * SPREAD_FADES) * -60.0;
+            *spread = fades.from_db().min(SPREAD);
         }
         now.split = self.rate.glide(1000.0 / (set.tone.end() * TAU));
         // The longer it rings, the more is in it at once.
@@ -223,6 +263,37 @@ impl<const V: usize> State<V> {
         now.dry = (PI / 2.0 - turn).sin();
         now.room = turn.sin();
         now
+    }
+
+    /// Where `size` goes next, and which voices start to fade there now.
+    ///
+    /// It waits first and then goes to where `size` is by that time. So a jump is one fade, though a setting slides there.
+    fn next_size(&mut self, want: Wide<V>) -> Which<V> {
+        let step = BLOCK as f32 / self.rate.samples(TURN_MS) as f32;
+        // A fade that ended with the last block: the new length is the length now.
+        let goes_on = self.turned.below(1.0);
+        self.scale = goes_on.pick(self.scale, self.next);
+        self.turned = goes_on.pick(self.turned, 0.0);
+        self.was.turned = goes_on.pick(self.was.turned, 0.0);
+        for j in 0..8 {
+            self.was.far[j] = goes_on.pick(self.was.far[j], self.was.next[j]);
+        }
+
+        // Something to do, and neither waiting nor fading yet: it waits.
+        let moves = want.above(self.scale).or(want.below(self.scale));
+        let busy = self.turned.below(0.0).or(self.turned.above(0.0));
+        let waits = busy.pick(self.turned, moves.pick(-APART_MS / TURN_MS, 0.0));
+        let waited = waits.below(0.0);
+        let on = waits + waits.above(0.0).or(waited).pick(step, 0.0);
+        // When it's over, the fade starts.
+        let starts = Which(std::array::from_fn(|v| waited.0[v] && on.0[v] >= 0.0));
+        self.next = starts.pick(want, self.next);
+        self.turned = starts.pick(step, on).min(1.0);
+
+        self.scale = self.begins.pick(want, self.scale);
+        self.next = self.begins.pick(want, self.next);
+        self.turned = self.begins.pick(0.0, self.turned);
+        starts
     }
 
     /// Where `wait` goes next. A fade that has begun is finished first.
@@ -322,6 +393,7 @@ fn down(from: f64, to: f64) -> f64 {
 #[test]
 fn it_fades_by_60_db_in_as_long_as_decay_says() {
     let ways = [
+        (0.0, 0.1, 48_000.0),
         (0.0, 0.3, 48_000.0),
         (100.0, 0.3, 48_000.0),
         (0.0, 2.0, 48_000.0),
@@ -338,7 +410,12 @@ fn it_fades_by_60_db_in_as_long_as_decay_says() {
         } else {
             decay / 2.0
         };
-        let (from, lasts) = (0.2, (decay * 0.1).max(0.06));
+        // The tones stop at 0.1 s. A tenth of a second later the shortest one is over already.
+        let (from, lasts) = if decay < 0.2 {
+            (0.12, 0.03)
+        } else {
+            (0.2, (decay * 0.1).max(0.06))
+        };
         let room = bare().set("size", size).set("decay", decay as f32 * 1000.0);
         let heard = room
             .rate(rate)
@@ -388,7 +465,42 @@ fn no_pitch_rings_on_above_the_rest() {
         let heard = room.wave(click).play(4.1);
         for side in [&heard.sound, &heard.right] {
             let by = rings(side, decay);
+            println!("size {size}, decay {decay} s: {by:.1} dB");
             assert!(by < 17.0, "size {size}: one pitch is {by} dB above");
+        }
+    }
+}
+
+/// Hiss that's mostly below 4,000 Hz: a new value that often, and straight lines between them.
+#[cfg(test)]
+fn rumble(t: f64) -> f32 {
+    let place = t * 4000.0;
+    let at = |i: f64| hiss(i / 48_000.0);
+    let part = (place - place.floor()) as f32;
+    at(place.floor()) * (1.0 - part) + at(place.floor() + 1.0) * part
+}
+
+#[test]
+fn the_room_is_as_loud_as_the_sound_below_tone() {
+    // The third would be all but silent if each line were turned down before it's heard.
+    for (size, decay) in [
+        (50.0, 1.8),
+        (0.0, 0.3),
+        (100.0, 0.1),
+        (0.0, 4.0),
+        (100.0, 4.0),
+    ] {
+        let room = Try::node("room").alone().set("mix", 100.0);
+        let room = room.set("size", size).set("decay", decay as f32 * 1000.0);
+        let heard = room.wave(rumble).play((decay + 2.1) * 2.0);
+        let came: Vec<f32> = (0..96_000)
+            .map(|i| rumble(decay + i as f64 / 48_000.0))
+            .collect();
+        let came = loud(&came, 48_000.0, 0.0, 2.0);
+        for side in [&heard.sound, &heard.right] {
+            let by = -down(came, loud(side, 48_000.0, decay, 2.0));
+            println!("size {size}, decay {decay} s: {by:.1} dB");
+            assert!(by.abs() < 2.0, "size {size}, decay {decay} s: {by} dB");
         }
     }
 }
@@ -444,6 +556,48 @@ fn turning_size_and_wait_never_clicks_or_cuts() {
 }
 
 #[test]
+fn a_new_wait_is_reached_in_the_middle_of_a_block_without_a_click() {
+    // At 44,100 a fade is 1,323 samples, which is no whole number of blocks. The two waits are half a cycle apart, so a
+    // single sample from the old one is as far off as it can be.
+    let slow = |t: f64| (t * 50.0 * TAU as f64).sin() as f32;
+    let room = bare().set("wait", 10.0).rate(44_100.0).wave(slow);
+    let steepest = |heard: &Heard| {
+        let steps = heard.sound[44_100..].windows(2);
+        steps.fold(0f32, |most, w| most.max((w[1] - w[0]).abs()))
+    };
+    let usual = steepest(&room.play(6.0));
+    let most = steepest(&room.then(4.0, "wait", 20.0).play(6.0));
+    assert!(most < usual * 1.6, "steps of {most}, not {usual}");
+}
+
+#[test]
+fn turning_size_leaves_what_rings_at_its_pitch() {
+    // From the largest to the smallest while a tone rings on. Sliding there, it would be three semitones up in a second.
+    let short = |t: f64| {
+        if t < 0.5 {
+            (t * 440.0 * TAU as f64).sin() as f32
+        } else {
+            0.0
+        }
+    };
+    let room = bare().set("size", 100.0).set("decay", 10_000.0).wave(short);
+    let heard = room.then(1.0, "size", 0.0).play(5.0);
+    let part = &heard.sound[72_000..120_000];
+    let strength = |hz: f64| {
+        let turn = |i: usize| (i as f64 / 48_000.0 * hz * TAU as f64).sin_cos();
+        let both = part.iter().enumerate().fold((0.0, 0.0), |(a, b), (i, x)| {
+            let (sin, cos) = turn(i);
+            (a + *x as f64 * sin, b + *x as f64 * cos)
+        });
+        both.0.hypot(both.1) * 2.0 / part.len() as f64
+    };
+    // A sixth of a semitone either way is 4 Hz, and the lines' own sway is in there.
+    let near: f64 = (436..=444).map(|hz| strength(hz as f64).powi(2)).sum();
+    let all: f64 = (300..=900).map(|hz| strength(hz as f64).powi(2)).sum();
+    assert!(near > all * 0.8, "only {near} of {all} is still at 440 Hz");
+}
+
+#[test]
 fn turning_size_never_makes_it_grow() {
     let up_and_down = |hz: f64| move |t: f64| (t * hz * TAU as f64).sin() as f32;
     for hz in [0.1, 0.5, 3.0] {
@@ -453,6 +607,7 @@ fn turning_size_never_makes_it_grow() {
             .map(|t| both(&heard, 48_000.0, t as f64, 1.0))
             .collect();
         assert!(each.windows(2).all(|w| w[1] < w[0]), "{hz} Hz: {each:?}");
+        println!("{hz} Hz: {:.1} dB in ten seconds", down(each[0], each[10]));
         // Ten seconds of twenty is 30 dB.
         let fell = down(each[0], each[10]);
         assert!((fell - 30.0).abs() < 4.0, "{hz} Hz: it fell by {fell} dB");
