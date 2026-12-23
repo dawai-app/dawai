@@ -163,6 +163,15 @@ try:
         edit("noise outside a Notes box sounds all the time, and the reply says so", {"add": "node", "is": "noise", "to": "kit"}, has=("all the time", "Added Kit/Noise 2"))
         edit("remove takes the wrong part out again", {"remove": "kit/noise 2"}, has=("Removed Kit/Noise 2",))
         call("The kit, as it is now: the hat still has its noise", "look", {"me": one, "at": ["kit"]}, has=("In Hat: Noise",), hasnt=("Noise 2",))
+        if "Once with each note" in text:
+            edit("An envelope in the box bends the pitch, and opens the filter", {"add": "node", "is": "envelope", "name": "Bend", "to": f"{pad}/voice"}, {"connect": f"{pad}/bend", "to": f"{pad}/low.tune", "by": "+12 st"}, {"connect": f"{pad}/bend", "to": f"{pad}/filter.cutoff", "by": "-12 st"}, {"connect": f"{pad}/bend", "to": f"{pad}/high.level", "by": "+6 dB"})
+            edit("Another source moves a setting, and the reply says how to stop hearing it by itself", {"add": "node", "is": "saw", "name": "Mover", "to": f"{pad}/voice"}, {"connect": f"{pad}/mover", "to": f"{pad}/low.tune", "by": "+3 st"}, has=("is also heard by itself", '"disconnect"'))
+            edit("Both away again", {"remove": f"{pad}/mover"}, {"remove": f"{pad}/bend"})
+        if "| wider |" in text:
+            edit("Wider: a level after each source, one left and one right", {"add": "node", "is": "level", "name": "Left", "to": f"{pad}/voice", "after": "low", "set": {"pan": "-60 %"}}, {"add": "node", "is": "level", "name": "Right", "to": f"{pad}/voice", "after": "high", "set": {"pan": "60 %"}})
+            call("The pad, as it is now", "look", {"me": one, "at": [pad]}, has=("Left", "Right"))
+        if "song.key" in text:
+            edit("The song's key", {"set": {"song.key": "F minor"}})
         if "A macro is one knob" in text:
             edit("A macro on two things, starting at 0", {"add": "macro", "name": "Bite"}, {"connect": "bite", "to": f"{pad}/filter.cutoff", "by": "+24 st"}, {"connect": "bite", "to": f"{pad}/voice.release", "by": "x2"}, has=("Added the macro Bite", "Bite is at 0 %"))
             edit("Its name alone is its value", {"set": {"bite": "40 %"}}, has=("Bite is 40 %",))
