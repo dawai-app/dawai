@@ -212,6 +212,7 @@ try:
             if "It takes any words" in text:
                 call("find without for lists every node", "find", {}, has=("kick", "lfo", "noise"))
                 call("find by a name and by what something does", "find", {"for": ["kick", "movement"]}, has=("tail:", "lfo"))
+                call("find only by what something does", "find", {"for": ["something that repeats the sound"]}, has=("stutter",))
         else:
             wrong.append("there's no find in this dawai, and the text tells agents to use it")
     call("The bass and the new clip, as they are now", "look", {"me": one, "at": ["bass@1", clip]})
