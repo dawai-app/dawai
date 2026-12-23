@@ -268,12 +268,14 @@ impl Pace {
         }
         let (took, most) = (self.took.as_secs_f64(), most.as_secs_f64());
         let needs = took * self.all / self.done;
-        if needs > most {
-            return Err(Stopped::TooLong(most * SPARE * self.done / took));
+        if waited.as_secs_f64() + needs <= most {
+            return Ok(());
         }
-        match waited.as_secs_f64() + needs > most {
-            true => Err(Stopped::Busy),
-            false => Ok(()),
+        // Even the first to ask has waited a moment. So it only blames the others if this would fit easily without them.
+        let comfortable = most * SPARE;
+        match needs > comfortable {
+            true => Err(Stopped::TooLong(comfortable * self.done / took)),
+            false => Err(Stopped::Busy),
         }
     }
 }
@@ -461,17 +463,19 @@ mod tests {
         let most = Duration::from_secs(45);
         let after = |waited, done, all, took| {
             let took = Duration::from_secs_f64(took);
-            Pace { done, all, took }.is_in_time(Duration::from_secs(waited), most)
+            Pace { done, all, took }.is_in_time(Duration::from_secs_f64(waited), most)
         };
         // Ten times as quick as it's played.
-        assert_eq!(after(0, 20.0, 400.0, 2.0), Ok(()));
-        assert_eq!(after(0, 20.0, 500.0, 2.0), Err(Stopped::TooLong(360.0)));
+        assert_eq!(after(0.0, 20.0, 400.0, 2.0), Ok(()));
+        assert_eq!(after(0.0, 20.0, 500.0, 2.0), Err(Stopped::TooLong(360.0)));
         // It would fit, if others hadn't been first.
-        assert_eq!(after(10, 20.0, 400.0, 2.0), Err(Stopped::Busy));
-        assert_eq!(after(40, 20.0, 500.0, 2.0), Err(Stopped::TooLong(360.0)));
+        assert_eq!(after(12.0, 20.0, 340.0, 2.0), Err(Stopped::Busy));
+        assert_eq!(after(40.0, 20.0, 500.0, 2.0), Err(Stopped::TooLong(360.0)));
+        // Nobody was first, and it turned out slower than it began: 44.95 s, after a tenth of a second.
+        assert_eq!(after(0.1, 20.0, 449.5, 2.0), Err(Stopped::TooLong(360.0)));
         // The first moment says too little, and what's done is done.
-        assert_eq!(after(0, 0.1, 500.0, 1.0), Ok(()));
-        assert_eq!(after(40, 90.0, 90.0, 9.0), Ok(()));
+        assert_eq!(after(0.0, 0.1, 500.0, 1.0), Ok(()));
+        assert_eq!(after(40.0, 90.0, 90.0, 9.0), Ok(()));
     }
 
     #[test]
