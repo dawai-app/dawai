@@ -290,8 +290,9 @@ fn a_message_that_isnt_right_is_refused_with_the_protocols_numbers() {
 fn a_look_gives_a_name_and_the_song_hears_of_it_once() {
     let (desk, stand) = desk();
     let (text, is_error) = look(&desk, json!({}));
-    let begins = "You are Juniper. Pass that as `me` in every call.\n\nThe song has no tracks yet.";
+    let begins = "You are Juniper. Pass that as `me` in every call.\n\n";
     assert!(text.starts_with(begins) && !is_error, "{text}");
+    assert!(text.contains("Its timeline is empty"), "{text}");
     let (text, _) = look(&desk, json!({"me": "Juniper"}));
     let begins =
         "You are Juniper. That name was last used less than a minute ago. If that wasn't you, ";
