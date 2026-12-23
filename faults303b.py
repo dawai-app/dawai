@@ -3,8 +3,9 @@ import subprocess,shutil,os,re,sys
 from concurrent.futures import ThreadPoolExecutor
 A='/work/dawai/app'
 F=[('no fault','link/live.tsx','return null;','return null;'),
-('every drag the same group','link/live.tsx','n.current++;',''),
+('every drag the same group','link/live.tsx','hand.n++;',''),
 ('the notice at each change, not once a Play','link/live.tsx','owed.current = false;',''),
+('settled under the hand','link/live.tsx','letGo: () => hand.down?.until','letGo: () => undefined'),
 ('coming not counted again as it plays','link/live.tsx','music && barAt(music, beat)]','0]'),
 ('nothing said after dawai restarted','link/live.tsx','if (known.restarted) say(','if (false) say('),
 ('a refused name closes its field','link/live.tsx','return !!at && at !== document.body && !at.matches("input.rename");','return true;'),
