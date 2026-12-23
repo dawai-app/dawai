@@ -397,7 +397,8 @@ fn lists_are_set_whole() {
             ("name", Value::from("Break")),
             ("file", "break.wav".into()),
             ("rate", 48_000i64.into()),
-            ("length", 48_000i64.into()),
+            ("frames", 48_000i64.into()),
+            ("channels", 1i64.into()),
         ],
     )];
     for (n, slice) in slices.into_iter().enumerate() {
@@ -445,4 +446,279 @@ fn lists_are_set_whole() {
     }
     let no = desk.refuses(json!([{"connect": "kit/low", "to": "kit/hits.release", "by": "x2"}]));
     assert!(no.starts_with("\"low\" is a row in Kit/Hits"), "{no}");
+}
+
+/// Every refusal says what's wrong and what to do, by the names the agent used.
+#[test]
+fn what_is_refused_says_what_to_do() {
+    let mut desk = Desk::new();
+    desk.does(bass());
+    desk.does(kick());
+    desk.does(json!([{"add": "node", "is": "lfo", "name": "Slow", "to": "bass"}]));
+    let node = |more: Json| {
+        let mut step = json!({"add": "node", "is": "filter", "to": "bass"});
+        for (name, to) in more.as_object().unwrap() {
+            step[name] = to.clone();
+        }
+        step
+    };
+    let connect = |from: &str, to: &str, by: Json| json!({"connect": from, "to": to, "by": by});
+    let none = Json::Null;
+    for (step, says) in [
+        (json!({"add": "track"}), "A new track needs a name. Use"),
+        (
+            json!({"add": "track", "name": "bass"}),
+            "There's already a track called Bass. Use another name",
+        ),
+        (
+            json!({"add": "track", "name": "Pad", "sound": "pad"}),
+            "dawai has no ready-made sounds yet. Leave",
+        ),
+        (
+            json!({"add": "track", "name": "Pad", "colour": 2}),
+            "An \"add\" step has no \"colour\"",
+        ),
+        (
+            json!({"add": "sample", "name": "Pad"}),
+            "dawai can't add a sample yet. An edit can",
+        ),
+        (
+            json!({"add": "node", "to": "bass"}),
+            "A new node needs \"is\". You can add sources: ",
+        ),
+        (
+            json!({"add": "node", "is": "filter"}),
+            "A new node needs \"to\", a track or a Notes box. The tracks are",
+        ),
+        (
+            node(json!({"is": "reverb"})),
+            "There's no node called \"reverb\". You can add sources: grains, kick, notes, sampler, saw. Effects: compressor, filter, gate, level, limiter, stutter. Controls: envelope, lfo",
+        ),
+        (
+            node(json!({"is": "mute"})),
+            "Every track has its own mute already. Set bass.mute",
+        ),
+        (
+            node(json!({"is": "out"})),
+            "Every track has its own out already. Leave this step out",
+        ),
+        (
+            node(json!({"is": "feed"})),
+            "A feed is made by connecting. Use",
+        ),
+        (
+            node(json!({"is": "macro"})),
+            "A macro is for the whole song, not a track.",
+        ),
+        (
+            node(json!({"to": "bass/filter"})),
+            "Bass/Filter can't hold nodes. To put one after it, use \"to\": \"bass\", \"after\": \"filter\"",
+        ),
+        (
+            node(json!({"to": "bass/line"})),
+            "Bass/Line isn't a track or a Notes box. The tracks are",
+        ),
+        (
+            node(json!({"inside": [{"is": "saw"}]})),
+            "Only a Notes box can have \"inside\". Use \"is\": \"notes\"",
+        ),
+        (
+            node(json!({"name": "filter"})),
+            "Bass already has a node called Filter. Use another name, or leave it out",
+        ),
+        (
+            node(json!({"set": {"freq": 3}})),
+            "A filter has no \"freq\". It has kind, cutoff and resonance",
+        ),
+        (
+            node(json!({"set": {"cutoff": "30 khz"}})),
+            "\"30 khz\" can't be Bass/Filter 2.cutoff. It can be from 20 Hz to 20",
+        ),
+        (
+            node(json!({"is": "limiter", "to": "bass/voice"})),
+            "Limiter works on the whole sound, so it can't go in a Notes box. Use \"to\": \"bass\"",
+        ),
+        (
+            node(json!({"is": "notes", "to": "bass/voice"})),
+            "A Notes box can't go in another one. Use \"to\": \"bass\", and it's a layer",
+        ),
+        (
+            node(json!({"is": "envelope"})),
+            "An envelope follows the notes of a Notes box, so it goes in one. Use \"to\": \"bass/voice\"",
+        ),
+        (
+            node(json!({"is": "envelope", "to": "main"})),
+            "An envelope follows the notes of a Notes box, and Master has none yet. Add one",
+        ),
+        (
+            node(json!({"is": "lfo", "after": "voice"})),
+            "LFO is a control, so no sound goes through it",
+        ),
+        (
+            node(json!({"after": "out"})),
+            "Nothing comes after out. Leave \"after\" out",
+        ),
+        (
+            node(json!({"after": "slow"})),
+            "Nothing can go after Slow, because no sound comes out of it. The sound goes Voice → Compressor → level",
+        ),
+        (
+            node(json!({"after": "chorus"})),
+            "There's no \"chorus\" on Bass. The sound goes Voice → Compressor → level",
+        ),
+        (
+            node(json!({"to": "drums", "after": "bass/filter"})),
+            "Filter is in Bass/Voice, and \"to\" says Drums. Use \"to\": \"bass/voice\"",
+        ),
+        (
+            json!({"connect": "bass/slow"}),
+            "\"connect\" needs \"to\". Name a setting",
+        ),
+        (
+            connect("bass/slow", "bass/filter.resonance", none.clone()),
+            "\"connect\" needs \"by\" here: how far Bass/Slow moves Bass/Filter.resonance. Use \"by\": \"+20 %\"",
+        ),
+        (
+            connect("bass/slow", "bass/filter.cutoff", json!("500 Hz")),
+            "\"500 Hz\" can't be how far Bass/Filter.cutoff moves. Use \"by\": \"+12 st\"",
+        ),
+        (
+            connect("bass/slow", "bass/filter.cutoff", json!("+3000 st")),
+            "\"+3000 st\" is too far for Bass/Filter.cutoff. It can be",
+        ),
+        (
+            connect("bass/slow", "bass/filter.kind", json!(1)),
+            "Nothing can move Bass/Filter.kind. Set it: {\"set\": {\"bass/filter.kind\": \"Low\"}}",
+        ),
+        (
+            connect("bass/slow", "bass/filter", none.clone()),
+            "Bass/Slow is a control, so it moves a setting. Use \"to\": \"bass/filter.cutoff\"",
+        ),
+        (
+            connect("bass/saw", "bass/filter.resonance", json!("+5 %")),
+            "Bass/Saw is a sound, and can't move Bass/Filter.resonance. Use an LFO or an envelope. It can move cutoff",
+        ),
+        (
+            connect("bass/envelope", "bass/voice.release", json!("x2")),
+            "Envelope is in Bass/Voice, so it can't move Bass/Voice itself",
+        ),
+        (
+            connect("bass", "drums", json!("+12 st")),
+            "\"+12 st\" can't be how much a send lets through. It's a level",
+        ),
+        (
+            connect("bass", "main", json!("-6 dB")),
+            "Bass already goes to Master in full. Set bass.level, or disconnect it from main first",
+        ),
+        (
+            connect("drums", "bass/compressor", none.clone()),
+            "Drums can't go into Bass/Compressor. A track goes to another track, or to a trigger. Use \"to\": \"bass/compressor.trigger\"",
+        ),
+        (
+            connect("drums/kick", "bass/filter", none.clone()),
+            "Drums/Kick and Bass/Filter are on different tracks. Only a whole track",
+        ),
+        (
+            connect("drums/kick", "bass", none.clone()),
+            "Only a whole track can be sent. Use {\"connect\": \"drums\", \"to\": \"bass\"",
+        ),
+        (
+            connect("bass/saw", "bass/compressor", none.clone()),
+            "Saw is in Bass/Voice, and its sound only leaves through that. Use {\"connect\": \"bass/voice\", \"to\": \"bass/compressor\"}",
+        ),
+        (
+            connect("drums/kick", "bass/filter.trigger", none.clone()),
+            "Bass/Filter has no trigger. These do: compressor and gate",
+        ),
+        (
+            connect("drums/kick", "bass/compressor.trigger", json!("-6 dB")),
+            "A trigger has no \"by\". Leave it out, and set Bass/Compressor",
+        ),
+        (
+            json!({"connect": "bass", "to": "drums", "by": "-6 dB", "tap": "raw"}),
+            "\"tap\" can't be \"raw\" for a send",
+        ),
+        (
+            json!({"connect": "drums", "to": "bass/compressor.trigger", "tap": "wet"}),
+            "\"tap\" can't be \"wet\". It can be \"raw\"",
+        ),
+        (
+            json!({"connect": "drums/kick", "to": "bass/compressor.trigger", "tap": "raw"}),
+            "Only a track's send or trigger has a \"tap\". Leave it out",
+        ),
+        (
+            json!({"connect": "bass/voice", "to": "bass/line"}),
+            "Bass/Line is a clip, so nothing connects to it",
+        ),
+        (
+            json!({"disconnect": "bass/envelope"}),
+            "\"disconnect\" needs \"from\". Use",
+        ),
+        (
+            json!({"disconnect": "bass/slow", "from": "bass/filter.cutoff"}),
+            "Bass/Slow isn't connected to Bass/Filter.cutoff. It goes nowhere",
+        ),
+        (
+            json!({"disconnect": "bass/envelope", "from": "bass/filter.resonance"}),
+            "Bass/Envelope isn't connected to Bass/Filter.resonance. It goes to Bass/Filter.cutoff",
+        ),
+        (
+            json!({"remove": "main"}),
+            "Master can't be removed, because every track ends there",
+        ),
+        (
+            json!({"remove": "song"}),
+            "dawai can't remove a song yet. An edit can",
+        ),
+        (
+            json!({"swap": "bass/filter", "is": "gate"}),
+            "dawai can't swap yet. Add the new one with \"after\": \"filter\", then remove Bass/Filter",
+        ),
+        (
+            json!({"swap": "bass/saw", "is": "kick"}),
+            "dawai can't swap yet. Remove Bass/Saw, then add",
+        ),
+        (
+            json!({"move": "bass/line", "at": "9|1"}),
+            "dawai can't move yet. Set where it starts: {\"set\": {\"bass/Line.at\": \"25|1\"}}",
+        ),
+        (
+            json!({"move": "bass/filter"}),
+            "dawai can't move yet. Remove it, and add it again",
+        ),
+        (
+            json!({"copy": "bass"}),
+            "dawai can't copy yet. Add another one like it",
+        ),
+        (
+            json!({"shape": "bass/line"}),
+            "dawai can't shape yet. An edit can",
+        ),
+    ] {
+        let no = desk.refuses(json!([step]));
+        assert!(
+            no.starts_with(says),
+            "{step}\n  wanted: {says}\n  got: {no}"
+        );
+    }
+}
+
+/// The song itself refuses this one, and the reply still has the names.
+#[test]
+fn a_circle_is_named() {
+    let mut desk = Desk::new();
+    desk.does(json!([{"add": "track", "name": "Bass"}, a_box("Voice", "bass")]));
+    desk.does(
+        json!([{"add": "track", "name": "Echo"}, {"connect": "bass", "to": "echo", "by": "-6 dB"}]),
+    );
+    let no = desk.refuses(json!([
+        {"set": {"bass.level": "-3 dB"}},
+        {"connect": "echo", "to": "bass", "by": "-6 dB"}
+    ]));
+    let says = "Step 2: That goes round in a circle: ";
+    assert!(no.starts_with(says), "{no}");
+    assert!(
+        no.contains("Bass > Echo") || no.contains("Echo > Bass"),
+        "{no}"
+    );
 }

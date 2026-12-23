@@ -450,15 +450,17 @@ fn a_jam_on_four_bars() {
 fn with_id(desk: &mut Pretend, step: &Json) -> Vec<Step> {
     let fields = Map::new();
     let me = who("me");
-    let call = Call {
+    let mut call = Call {
         by: &me,
         name: "Juniper",
         fields: &fields,
         here: &[],
         dawai: desk,
     };
-    let act = with_reading(&call, None, |reading| step::step(reading, step)).unwrap();
-    act.steps(&mut |kind| call.dawai.new_id(kind)).1
+    let steps = std::slice::from_ref(step);
+    in_song(&mut call, |song| put_together(song, steps))
+        .unwrap()
+        .steps
 }
 
 /// Whatever `look` shows of a clip can be written back, and then nothing has changed.
