@@ -40,6 +40,7 @@
 //! ```
 #![cfg_attr(not(test), deny(clippy::unwrap_used, clippy::expect_used))]
 
+mod gate;
 mod kept;
 mod order;
 mod out;
@@ -47,6 +48,7 @@ mod place;
 pub mod plan;
 mod player;
 mod ready;
+mod remote;
 mod settings;
 
 pub use place::Start;
@@ -55,3 +57,4 @@ pub use plan::{
 };
 pub use player::{Player, render};
 pub use ready::Ready;
+pub use remote::{Failed, Remote, Why};

@@ -1,14 +1,18 @@
 //! Makes a plan ready to play. Everything is reserved, worked out and checked here, so that playing does none of it.
+use crate::gate::Gate;
 use crate::kept::Kept;
 use crate::order::{Knot, lateness, order};
 use crate::out::Out;
-use crate::plan::{Cable, Entry, EntryValue, Goes, Node, NodeId, Plan, Set, Track};
+use crate::plan::{Cable, CableId, Entry, EntryValue, Goes, Node, NodeId, Plan, Set, Track};
 use crate::settings::{Mover, Moving};
 use kit::SampleRate;
 use kit::describe::{Def, Gives, Input, Setting, Unit};
 use kit::engine::{Runner, mix};
 use std::collections::HashMap;
 use time::TimeMap;
+
+/// How long a node that fails takes to fade out, so that it doesn't click.
+const FADE_MS: f32 = 5.0;
 
 /// A plan that can be played at once. Make it away from the audio thread: this is where all the work is.
 pub struct Ready {
@@ -23,6 +27,8 @@ pub struct Ready {
     /// Which node goes to the speakers, and how late its sound is.
     pub(crate) heard: usize,
     pub(crate) late: usize,
+    /// The cables that can be shut while it plays, in the order of their ids.
+    pub(crate) gates: Vec<(CableId, Gate)>,
     /// The most settings any node has, and the most values and entries in any list.
     pub(crate) most: [usize; 3],
 }
@@ -30,24 +36,44 @@ pub struct Ready {
 /// A node that's ready to play.
 pub(crate) struct Playing {
     pub runner: Box<dyn Runner<1>>,
-    /// Only while it's off.
-    pub off: Option<Off>,
+    pub id: NodeId,
+    pub on: bool,
+    /// What it does while it's off, or once it has failed.
+    pub round: Round,
     pub place: usize,
-    /// Which nodes' sound comes in, and how long each waits.
-    pub sounds: Vec<(usize, usize)>,
-    pub triggers: Vec<(usize, usize)>,
+    pub sounds: Vec<Comes>,
+    pub triggers: Vec<Comes>,
     pub settings: Vec<Moving>,
     pub list: Vec<Entry>,
     /// Where its random numbers come from.
     pub seed: u32,
 }
 
-/// What a node does while it's off.
-pub(crate) enum Off {
-    /// It gives nothing.
-    Quiet,
-    /// It lets its sound through, this many samples late.
-    Through(Kept<[f32; 2]>, usize),
+/// Sound that comes in by one cable.
+#[derive(Clone, Copy)]
+pub(crate) struct Comes {
+    /// Which node it's from, in the order they run.
+    pub from: usize,
+    pub wait: usize,
+    /// Which gate it goes through, if it can be shut.
+    pub gate: Option<usize>,
+}
+
+/// What goes round a node that isn't playing.
+pub(crate) struct Round {
+    /// The sound that came in, and how many samples late it goes out. Without it, nothing does.
+    pub through: Option<(Kept<[f32; 2]>, usize)>,
+    /// What's left of the node's own sound, right after it failed.
+    pub fading: Fading,
+}
+
+/// Something that would jump, brought down to nothing instead.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Fading {
+    pub from: [f32; 2],
+    /// How many samples are left, of how many.
+    pub left: usize,
+    pub long: usize,
 }
 
 impl Ready {
@@ -65,6 +91,7 @@ impl Ready {
             cables,
             heard,
         } = plan;
+        let track_sizes: Vec<_> = tracks.iter().map(|track| track.nodes.len()).collect();
         let nodes: Vec<Node> = tracks
             .into_iter()
             .flat_map(|Track { nodes }| nodes)
@@ -97,12 +124,29 @@ impl Ready {
         for (at, &node) in order.iter().enumerate() {
             runs[node] = at;
         }
-        let mut comes_in: Vec<Vec<(usize, usize, Goes)>> = vec![vec![]; nodes.len()];
+        let mut track = vec![];
+        for (i, long) in track_sizes.into_iter().enumerate() {
+            track.extend(std::iter::repeat_n(i, long));
+        }
+        let mut gates: Vec<_> = (cables.iter().zip(&ends))
+            .filter(|(cable, (from, to))| cable.into == Goes::Sound && track[*from] != track[*to])
+            .map(|(cable, _)| (cable.id, Gate::open(samples)))
+            .collect();
+        gates.sort_by_key(|(id, _)| *id);
+        gates.dedup_by_key(|(id, _)| *id);
+        let mut comes_in: Vec<Vec<(Comes, Goes)>> = vec![vec![]; nodes.len()];
         let mut longest_wait = vec![0; nodes.len()];
         for (cable, &(from, to)) in cables.iter().zip(&ends) {
             let wait = late[to] - (late[from] + knots[from].delays);
             longest_wait[from] = longest_wait[from].max(wait);
-            comes_in[to].push((from, wait, cable.into));
+            let between = cable.into == Goes::Sound && track[from] != track[to];
+            let gate = gates.binary_search_by_key(&cable.id, |(id, _)| *id).ok();
+            let comes = Comes {
+                from: runs[from],
+                wait,
+                gate: gate.filter(|_| between),
+            };
+            comes_in[to].push((comes, cable.into));
         }
         let mut latenesses = late.clone();
         latenesses.sort_unstable();
@@ -116,6 +160,7 @@ impl Ready {
             late: late[heard] + knots[heard].delays,
             heard: runs[heard],
             latenesses,
+            gates,
             most: [0; 3],
         };
         let mut nodes: Vec<_> = nodes.into_iter().map(Some).collect();
@@ -126,7 +171,7 @@ impl Ready {
             let gives = node.is.gives;
             ready.outs.push(Out::new(gives, longest_wait[at]));
             let comes_in = &comes_in[at];
-            let mut playing = play(node, comes_in, &runs, &ready.outs, samples)?;
+            let mut playing = play(node, comes_in, &ready.outs, samples)?;
             playing.place = ready.latenesses.partition_point(|&l| l < late[at]);
             let list = &playing.list;
             let sizes = [
@@ -213,14 +258,13 @@ fn setting(node: &Node, id: &str) -> Result<&'static Setting, String> {
 
 fn play(
     node: Node,
-    comes_in: &[(usize, usize, Goes)],
-    runs: &[usize],
+    comes_in: &[(Comes, Goes)],
     outs: &[Out],
     rate: SampleRate,
 ) -> Result<Playing, String> {
     let into = |input: Goes| {
-        let these = comes_in.iter().filter(|c| c.2 == input);
-        these.map(|&(from, wait, _)| (runs[from], wait)).collect()
+        let these = comes_in.iter().filter(|c| c.1 == input);
+        these.map(|(comes, _)| *comes).collect()
     };
     let (sounds, triggers) = (into(Goes::Sound), into(Goes::Trigger));
     let mut set: Vec<Set> = (node.is.settings.iter())
@@ -238,11 +282,10 @@ fn play(
     }
     check_list(&node)?;
     let movers = |setting: &Setting| {
-        let mover = |&(from, wait, into): &(usize, usize, Goes)| {
+        let mover = |&(Comes { from, wait, .. }, into): &(Comes, Goes)| {
             let Goes::Setting(id, amount) = into else {
                 return None;
             };
-            let from = runs[from];
             (id == setting.id).then_some(Mover {
                 from,
                 wait,
@@ -257,7 +300,9 @@ fn play(
         .collect();
     Ok(Playing {
         runner: (node.is.one)(rate),
-        off: (!node.on).then(|| off(node.is, rate)),
+        id: node.id,
+        on: node.on,
+        round: round(node.is, rate),
         place: 0,
         sounds,
         triggers,
@@ -267,12 +312,15 @@ fn play(
     })
 }
 
-fn off(is: &Def, rate: SampleRate) -> Off {
-    if is.gives == Gives::Sound && is.takes(Input::Sound) {
-        let late = rate.samples(is.delays);
-        Off::Through(Kept::new(late, [0.0; 2]), late)
-    } else {
-        Off::Quiet
+fn round(is: &Def, rate: SampleRate) -> Round {
+    let goes_through = is.gives == Gives::Sound && is.takes(Input::Sound);
+    let late = rate.samples(is.delays);
+    Round {
+        through: goes_through.then(|| (Kept::new(late, [0.0; 2]), late)),
+        fading: Fading {
+            long: rate.samples(FADE_MS),
+            ..Fading::default()
+        },
     }
 }
 
