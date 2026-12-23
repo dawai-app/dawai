@@ -3,6 +3,8 @@ import type { Note } from "../look/index.ts";
 
 export const drums = (...rows: string[]): Note[] =>
   rows.flatMap((row, r) => [...row].flatMap((c, i) => (c === "." ? [] : [{ at: i / 4, long: 0.25, pitch: rows.length - 1 - r, loud: c === "x" ? 1 : 0.4 }])));
+/** Its rows, top first, to go with `drums`: the lowest has note 0. */
+export const rowsOf = (...names: string[]) => names.map((name, i) => ({ name, note: names.length - 1 - i }));
 export const tune = (text: string): Note[] =>
   text.split(" ").map((n) => {
     const [at, pitch, long] = n.split(",").map(Number);

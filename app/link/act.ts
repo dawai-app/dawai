@@ -1,0 +1,106 @@
+// What a person does in the views, as requests to dawai, and what to say when one didn't happen.
+import type { Act, Said } from "../views/model.ts";
+import type { Dawai, Outcome } from "./dawai.ts";
+import type { Ref, Step } from "./messages.ts";
+import { atPlace } from "./units.ts";
+
+/** `say`: a notice at the bottom. The same `id` again takes its place. `refuse`: under a row, until it's closed. `gesture`:
+ *  another number after each press or key is let go, so a whole drag is one thing to undo. `letGo`: when what's down now is let
+ *  go, or nothing if nothing is. `elsewhere`: the person has gone
+ *  on to something else than the name they typed. */
+export interface Window { say: (m: Said) => void; refuse: (row: string, why?: string) => void; gesture: () => number; letGo: () => Promise<void> | undefined; elsewhere: () => boolean }
+
+/** What dawai can't do yet, whatever it says it takes: the core has no way for it, or this window doesn't. */
+const NOT_YET = ["launch", "launchRow", "backToSong", "solo", "clearSolo", "player", "stopAgents", "duplicate", "sample", "remove", "restart", "findSound", "giveBack", "keep", "addTrack", "startSound", "ramp", "tools", "putInSong", "addClip"];
+
+/** What was done to what: “Bass” wasn’t *changed*, while you were *changing* “Bass”. */
+interface What { name: string; done: string; doing: string }
+const changed = (name: string): What => ({ name, done: "changed", doing: "changing" });
+export const sentence = (text?: string) => (text ? ` ${text}${/[.!?…]$/.test(text) ? "" : "."}` : "");
+const reason = (why: { wrong: string; fix?: string }) => (sentence(why.wrong) + sentence(why.fix)).trim();
+
+/** The notices for requests that didn't happen. A break in the connection can end several at once, and that's one notice. */
+export function telling(say: Window["say"]) {
+  let broken: { what: What; is: "unknown" | "not made" }[] = [];
+  const flush = () => {
+    // A drag is many requests, and one thing to say. If nobody knows what became of one of them, that's what counts.
+    const each = new Map<string, (typeof broken)[number]>();
+    for (const b of broken) { const id = `${b.what.done} ${b.what.name}`; if (each.get(id)?.is !== "unknown") each.set(id, b); }
+    broken = [...each.values()];
+    for (const is of ["not made", "unknown"] as const) {
+      const all = broken.filter((b) => b.is === is), [first] = all;
+      if (!first) continue;
+      const one = all.length === 1, { name, done, doing } = first.what;
+      say({ id: `broken ${is}`, stays: true, text: is === "not made"
+        ? one ? `“${name}” wasn’t ${done}. The connection to dawai broke.` : `${all.length} of your changes weren’t made. The connection to dawai broke.`
+        : one ? `The connection broke while you were ${doing} “${name}”. Check whether it ${done === "removed" ? "is gone" : "happened"}.` : `The connection broke while you were making ${all.length} changes. Check whether they’re there.` });
+    }
+    broken = [];
+  };
+  return (outcome: Outcome, what: What) => {
+    if (outcome.is === "refused") {
+      const { along } = outcome, nor = along ? `, nor the ${along === 1 ? "change" : `${along} changes`} you made to it` : "";
+      say({ id: `refused ${what.done} ${what.name}`, stays: true, text: `“${what.name}” wasn’t ${what.done}${nor}. ${reason(outcome.why)}` });
+    } else if (outcome.is === "unknown" || outcome.is === "not made") {
+      if (!broken.length) queueMicrotask(flush);
+      broken.push({ what, is: outcome.is });
+    }
+  };
+}
+
+export function acting(dawai: Dawai, { say, refuse, gesture, letGo, elsewhere }: Window): Act {
+  const { song } = dawai, tell = telling(say), { takes } = dawai.known();
+  const edit = (what: What, steps: Step[], group?: string) => void dawai.edit(steps, group, group ? letGo() : undefined).then((o) => tell(o, what));
+  const own = (track: string, is: string) => song.naming(track as Ref, "node").find((n) => n.in === track && n.own && n.is === is);
+  /** Turns a knob, by the setting's own name or its place among the node's. */
+  const turn = (id: string, which: string | number, at: number, called?: string) => {
+    const node = song.is(id as Ref, "node"), all = dawai.known().nodes.find((n) => n.id === node?.is)?.settings, s = typeof which === "number" ? all?.[which] : all?.find((x) => x.id === which);
+    if (!node || !s || s.unit === "sample" || s.unit === "text") return;
+    edit(changed(called ?? `${node.name} ${s.name}`), [{ set: node.id, field: `set.${s.id}`, now: atPlace(s, at) }], `turn ${gesture()} ${node.id} ${s.id}`);
+  };
+  /** The field stays open until dawai has said yes. */
+  const rename = async (id: string, name: string) => {
+    const was = song.is(id as Ref, "node")?.name ?? name, o = await dawai.edit([{ set: id as Ref, field: "name", now: name }]);
+    if (o.is !== "refused") { tell(o, { name: was, done: "renamed", doing: "renaming" }); return; }
+    if (!elsewhere()) return reason(o.why);
+    tell(o, { name: was, done: "renamed", doing: "renaming" });
+  };
+  /** Refused, it says so under the row. Otherwise the row changes or goes by itself. */
+  const row = async (id: string, request: Promise<Outcome>, what: What) => {
+    refuse(id);
+    const o = await request;
+    if (o.is === "refused") refuse(id, reason(o.why)); else tell(o, what);
+  };
+  const nothing = () => {};
+  const cannot = new Set(NOT_YET);
+  for (const [ask, does] of [["undo", ["undo", "back"]], ["cancel", ["cancel"]], ["jump", ["seek"]], ["play", ["play"]], ["pause", ["play"]]] as const) if (!takes.has(ask)) for (const d of does) cannot.add(d);
+  return {
+    cannot,
+    play: () => {
+      const { playing } = dawai.known().playback;
+      void dawai.ask(playing ? "pause" : "play", {}).then((o) => { if (o.is === "refused") say({ id: "play", stays: true, text: `It didn’t ${playing ? "pause" : "play"}. ${reason(o.why)}` }); });
+    },
+    seek: (beat) => void dawai.ask("jump", { at: Math.max(0, Math.round(beat * 1000) / 1000) }),
+    level: (track, value) => { const n = own(track, "level"); if (n) turn(n.id, "level", value, `${song.is(track as Ref, "track")?.name} level`); },
+    mute: (track) => { const n = own(track, "mute"); if (n) edit(changed(`${song.is(track as Ref, "track")?.name} mute`), [{ set: n.id, field: "set.mute", now: n.set?.mute !== true }]); },
+    macro: (id, value) => turn(id, "value", value, song.is(id as Ref, "node")?.name),
+    setting: (track, node, setting, value, control) => {
+      const t = dawai.known().music?.tracks.find((x) => x.id === track), n = t?.[control ? "controls" : "nodes"][node];
+      if (n) turn(n.id, setting, value);
+    },
+    renameMacro: rename,
+    renameBox: (_, box, name) => rename(box, name),
+    box: (_, box, does) => {
+      const n = song.is(box as Ref, "node");
+      if (does === "switch" && n) edit({ name: n.name, done: n.on ? "switched off" : "switched on", doing: "switching" }, [{ set: n.id, field: "on", now: !n.on }]);
+    },
+    cancel: (id) => void row(`cancel ${id}`, dawai.ask("cancel", { number: Number(id) }), { name: "The change", done: "cancelled", doing: "cancelling" }),
+    undo: (id) => {
+      const h = dawai.known().happened.find((x) => String(x.change.edit) === id);
+      if (h) void row(`undo ${id}`, dawai.ask("undo", { number: h.undone?.by ?? h.redone ?? h.change.edit }), { name: h.change.called ?? h.change.title, done: h.undone ? "redone" : "undone", doing: h.undone ? "redoing" : "undoing" });
+    },
+    back: (which) => void dawai.back(which).then((o) => tell(o, { name: "Your last change", done: which === "undo" ? "undone" : "redone", doing: which === "undo" ? "undoing" : "redoing" })),
+    closeRefusal: (id) => { refuse(`cancel ${id}`); refuse(`undo ${id}`); }, // the same number can be in both lists
+    launch: nothing, launchRow: nothing, backToSong: nothing, solo: nothing, clearSolo: nothing, seen: nothing, player: nothing, stopAgents: nothing, findSound: nothing, giveBack: nothing, keep: nothing, addTrack: nothing, startSound: nothing,
+  };
+}

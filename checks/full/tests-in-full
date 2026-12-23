@@ -1,0 +1,10 @@
+#!/bin/sh
+# The long form of every Rust test that's short in the quick level: those with in_full in their name, in all crates.
+# cargo passes when it finds none, or when one isn't marked #[ignore], so this counts them.
+wanted=$(grep -rhE --include='*.rs' '^ *fn [a-z0-9_]*in_full[a-z0-9_]*\(' crates | wc -l)
+out=$(cargo test --locked --workspace --tests -- --ignored in_full 2>&1) || { echo "$out"; exit 1; }
+ran=$(echo "$out" | awk '/^test result: ok\. / { ran += $4 } END { print ran + 0 }')
+[ "$wanted" -gt 0 ] && [ "$ran" -eq "$wanted" ] && exit
+echo "$out" | grep '^test .*in_full'
+echo "$((wanted)) tests have in_full in their name, and $ran of them ran. Each needs #[test] and #[ignore]."
+exit 1
