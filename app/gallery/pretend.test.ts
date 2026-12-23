@@ -208,6 +208,20 @@ test("the connection breaks: said after a moment, and back again everything is w
   assert.equal(await page.locator(".notice").count(), 0, "nothing to say");
 });
 
+test("a double-click and the drag after it are two changes to take back", async () => {
+  const { page } = await open(), reads = (what: string) => page.waitForFunction((what) => document.querySelector('[role="slider"][aria-label="Energy"]')!.getAttribute("aria-valuetext") === what, what);
+  await knob(page).dblclick();
+  await reads("0 %");
+  await turn(page, 30);
+  await page.mouse.up();
+  await page.waitForFunction(() => document.querySelector('[role="slider"][aria-label="Energy"]')!.getAttribute("aria-valuetext") !== "0 %");
+  await page.waitForFunction(() => new Set((window as unknown as Its).pretend.heard.map((m) => (m.is === "edit" ? m.group : undefined)).filter(Boolean)).size === 2);
+  await page.keyboard.press("Control+z");
+  await reads("0 %");
+  await page.keyboard.press("Control+z");
+  await reads("35 %");
+});
+
 test("the connection breaks during a drag: one notice, and the knob is as dawai has it", async () => {
   const { page } = await open("broken");
   await turn(page, 30);
