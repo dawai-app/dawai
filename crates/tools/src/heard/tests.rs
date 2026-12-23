@@ -2,8 +2,8 @@ use super::*;
 use crate::test_song::{Small, by, small, who};
 use crate::{Playback, Seen, Someone};
 use serde_json::{Map, Value, json};
-use song::{Step, Who};
-use stage::Stage;
+use song::{Id, Kind, Step, Who};
+use stage::{Refused, Stage};
 
 struct Pretend {
     song: Small,
@@ -27,6 +27,14 @@ impl Dawai for Pretend {
     }
 
     fn joins(&mut self, _: &Who, _: &str) {}
+
+    fn new_id(&mut self, kind: Kind) -> Id {
+        self.song.made.stage.make_steps(|song| song.new_id(kind))
+    }
+
+    fn edit(&mut self, steps: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused> {
+        self.song.made.stage.edit(steps, ask)
+    }
 
     fn take_seen(&mut self, _: &Who) -> Option<Seen> {
         None

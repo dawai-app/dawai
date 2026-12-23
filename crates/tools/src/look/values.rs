@@ -16,7 +16,11 @@ pub struct Reading<'a> {
 
 impl<'a> Reading<'a> {
     pub fn new(room: &'a Room<'a>) -> Reading<'a> {
-        let song = room.stage.song().records();
+        Reading::of(room, room.stage.song().records())
+    }
+
+    /// Of a song that isn't there yet, such as halfway through an edit.
+    pub fn of(room: &'a Room<'a>, song: &'a Records) -> Reading<'a> {
         Reading {
             room,
             song,

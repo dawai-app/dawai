@@ -35,8 +35,15 @@ impl Bars {
         let record = records.get(clip);
         let whole = |field| record.and_then(|r| r.get(field)?.whole());
         let at = record.and_then(|r| r.get("at")?.time());
-        let of_song = || signature_at(records, at.unwrap_or(Ticks(0)));
-        let (top, bottom) = whole("top").zip(whole("bottom")).unwrap_or_else(of_song);
+        match whole("top").zip(whole("bottom")) {
+            Some((top, bottom)) => Bars::counted(top, bottom),
+            None => Bars::of_clip_at(records, at.unwrap_or_default()),
+        }
+    }
+
+    /// Those of a clip on the timeline that starts here.
+    pub fn of_clip_at(records: &Records, at: Ticks) -> Bars {
+        let (top, bottom) = signature_at(records, at);
         Bars::counted(top, bottom)
     }
 

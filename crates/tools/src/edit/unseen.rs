@@ -1,0 +1,123 @@
+//! Whether someone else changed what an edit changes, and the agent doesn't know. Then the edit is refused, with who did
+//! what and the thing as it is now, so that the agent can fit its edit to that without asking anything more.
+use super::with_reading;
+use crate::about::counted;
+use crate::look::full::full;
+use crate::look::page::fit_in;
+use crate::{Call, Refusal, Seen, Shown};
+use song::{Change, Id, Kind, Step};
+use std::collections::BTreeMap;
+
+/// The most changes a refusal lists.
+const MOST_CHANGES: usize = 10;
+/// The most characters for the things as they are now.
+const FOR_THE_THINGS: usize = 5_500;
+/// The most characters for one change.
+const ONE_CHANGE: usize = 150;
+
+pub fn check(call: &mut Call, steps: &[Step]) -> Result<(), Refusal> {
+    let seen = call.dawai.take_seen(call.by);
+    // Everything from before its first look counts as seen.
+    let mut seen = seen.unwrap_or_else(|| Seen::from_now(call.dawai.stage().song()));
+    let answer = check_with(call, steps, &mut seen);
+    call.dawai.keep_seen(call.by, seen);
+    answer
+}
+
+fn check_with(call: &Call, steps: &[Step], seen: &mut Seen) -> Result<(), Refusal> {
+    let song = call.dawai.stage().song();
+    let mut all: Vec<((Id, String), &Change)> = vec![];
+    for step in steps {
+        match step {
+            Step::Make { .. } => {}
+            Step::Set { id, field, .. } => {
+                let change = seen.unseen(song, call.by, *id, field);
+                all.extend(change.map(|change| ((*id, field.to_string()), change)));
+            }
+            Step::Remove(id) => all.extend(seen.all_unseen_in(song, call.by, *id)),
+        }
+    }
+    if all.is_empty() {
+        return Ok(());
+    }
+    let changes: BTreeMap<u64, &Change> = all
+        .iter()
+        .map(|(_, change)| (change.number, *change))
+        .collect();
+    // The newest say most about how it is now.
+    let listed = changes.values().rev().take(MOST_CHANGES);
+    let mut lines: Vec<String> = listed
+        .clone()
+        .map(|change| {
+            let title = change.shown_title();
+            let title: String = title.chars().take(ONE_CHANGE).collect();
+            let who = call.name_of(&change.by.who);
+            format!("  #{} {who}: {title}", change.number)
+        })
+        .collect();
+    let oldest = listed.last().map_or(0, |change| change.number);
+    if changes.len() > MOST_CHANGES {
+        let more = counted(changes.len() - MOST_CHANGES, "older change");
+        lines.push(format!("  and {more}"));
+    }
+
+    let (things, shown) = with_reading(call, None, |reading| {
+        let mut names: Vec<String> = vec![];
+        for ((id, field), _) in &all {
+            let name = what_to_show(reading, *id, field);
+            if !names.contains(&name) {
+                names.push(name);
+            }
+        }
+        let blocks = names
+            .iter()
+            .filter_map(|name| full(reading, name, None).ok());
+        let blocks: Vec<_> = blocks.flatten().collect();
+        fit_in(&blocks, FOR_THE_THINGS)
+    });
+    let mut names: Vec<String> = vec![];
+    for change in changes.values() {
+        let name = call.name_of(&change.by.who);
+        if !names.contains(&name) {
+            names.push(name);
+        }
+    }
+    let who = match &names[..] {
+        [one] => format!("{one}'s work"),
+        _ => "their work".into(),
+    };
+    seen.has_shown(song, shown);
+    // What the list names is known now too, even if the thing itself is too long to be shown whole.
+    let told = all
+        .into_iter()
+        .filter(|(_, change)| change.number >= oldest);
+    seen.has_shown(
+        song,
+        Shown {
+            records: vec![],
+            fields: told.map(|(field, _)| field).collect(),
+        },
+    );
+    Err(Refusal::new(
+        format!(
+            "Someone else changed this, and you hadn't seen it yet:\n{}\nHow it is now:\n{things}",
+            lines.join("\n")
+        ),
+        format!(
+            "Fit your edit to that and send it again. Sending the same edit again replaces {who}"
+        ),
+    ))
+}
+
+/// What to call the smallest thing that shows this field. A note says little without the rest of its clip.
+fn what_to_show(reading: &crate::look::values::Reading, id: Id, field: &str) -> String {
+    let owner = reading.song.get(id).and_then(song::Record::owner);
+    let setting = field
+        .strip_prefix("set.")
+        .filter(|_| id.kind() == Kind::Node);
+    match (id.kind(), setting, owner) {
+        (_, Some(setting), _) => format!("{id}.{setting}"),
+        (Kind::Note | Kind::Point | Kind::Entry, _, Some(owner)) => owner.to_string(),
+        _ => id.to_string(),
+    }
+}

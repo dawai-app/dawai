@@ -1,8 +1,8 @@
 //! Lets agents in, and does for the tools what they need of the song.
 use crate::folder::Folder;
 use crate::{OpenSong, Owner};
-use song::Who;
-use stage::Stage;
+use song::{Id, Kind, Step, Who};
+use stage::{Ask, Asked, Refused, Stage};
 use std::io;
 use std::net::TcpListener;
 use tools::{Agents, Door, Key, Playback, Seen, Someone};
@@ -93,6 +93,14 @@ impl tools::Dawai for OpenSong {
 
     /// Nobody has to know yet. The window does, once it's connected (#303).
     fn joins(&mut self, _: &Who, _: &str) {}
+
+    fn new_id(&mut self, kind: Kind) -> Id {
+        self.make_steps(|song| song.new_id(kind))
+    }
+
+    fn edit(&mut self, steps: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused> {
+        self.edit(steps, ask)
+    }
 
     /// Once songs are opened (#326), an agent the song knows starts from the number that's kept with it.
     fn take_seen(&mut self, who: &Who) -> Option<Seen> {

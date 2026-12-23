@@ -1,5 +1,5 @@
 {
-  "instructions": "dawai is a music app. A person and several agents work on the same song together, live. Start with `look`: it gives you a name. Pass it as `me` in every call after that.\n\nThis is an early version, and `look` is the only tool there is. You can read the song, but not change it yet, or start or stop the music.",
+  "instructions": "dawai is a music app. A person and several agents work on the same song together, live. Start with `look`: it gives you a name. Pass it as `me` in every call after that.\n\nThis is an early version. You can read the song with `look` and change it with `edit`, but not start or stop the music.\n\nA change you make is heard the next time Play is pressed, not while the music is playing.",
   "tools": [
     {
       "name": "look",
@@ -22,6 +22,34 @@
           "bars": {
             "type": "string",
             "description": "Only these bars, such as \"17-24\". For a clip, the clip's own bars"
+          }
+        }
+      }
+    },
+    {
+      "name": "edit",
+      "description": "Change the song. All the steps happen, or none do. It's refused if someone else changed the same thing and you haven't seen it. The reply shows how it is now, so you can fit yours to it. Sending the same edit again replaces theirs.\n\nEach step is one of these. A clip you add can be used by its name in later steps.\n{\"set\": {\"bass/filter.cutoff\": \"400 Hz\", \"bass.level\": \"-6 dB\", \"bass/filter.on\": \"off\", \"bass@17.for\": \"8 bars\", \"song.tempo\": 124}}  Tracks have level, pan and mute, clips have at, for and loop, and anything has a name\n{\"notes\": \"bass/Answer\", \"bars\": \"1-2\", \"are\": \"...\"}  replaces all notes there; without bars, the whole clip. Or \"also\": \"...\" to add some, \"without\": \"2|3.5 Ab1\" to take some out\n{\"add\": \"clip\", \"to\": \"bass\", \"name\": \"Answer\", \"at\": \"17|1\", \"loop\": \"4 bars\", \"for\": \"16 bars\", \"notes\": \"...\"}  \"loop\" is how long it is before it goes round, \"for\" is how long it goes on\n{\"remove\": \"bass/Answer\"}  a clip\n\nNotes, one a line: start, pitch, length in beats, velocity: \"2|3.5 Ab1 .5 v96\". C4 is middle C. 1/3 works for triplets: \"2|1+1/3 C4 1/3\". Bars count from the clip's start.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "me",
+          "steps"
+        ],
+        "properties": {
+          "me": {
+            "type": "string",
+            "description": "Your name, from your first look"
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "say": {
+            "type": "string",
+            "description": "A few words for the log, such as \"make the bass answer the kick\""
           }
         }
       }

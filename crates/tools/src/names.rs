@@ -15,6 +15,24 @@ mod tests;
 /// These go by the bar they start at, such as `section@33`.
 const BY_BAR: [Kind; 3] = [Kind::Section, Kind::Tempo, Kind::Signature];
 
+/// These mean something of their own in one tool or another, so an agent can't call anything by them.
+const DAWAIS_WORDS: [&str; 14] = [
+    "song",
+    "main",
+    "in",
+    "out",
+    "set",
+    "macros",
+    "samples",
+    "players",
+    "waiting",
+    "log",
+    "section",
+    "tempo",
+    "signature",
+    "none",
+];
+
 /// Something in the song, and which part of it if the name said.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Thing {
@@ -284,6 +302,59 @@ impl<'a> Names<'a> {
         }
     }
 
+    /// What can come after something's dot, for a refusal.
+    pub fn all_of(&self, id: Id) -> Vec<&'static str> {
+        self.parts(id).into_iter().map(|(name, _)| name).collect()
+    }
+
+    /// Whether an agent can call something this: a name that would be unclear is refused, though a person can give it.
+    /// `is` is the thing if it's there already, and `on` the track it's on.
+    pub fn can_call(&self, is: Option<Id>, on: Option<Id>, name: &str) -> Result<(), Refusal> {
+        let said = plain(name);
+        if said.is_empty() {
+            return Err(Refusal::new("A name can't be empty", "Use a word or two"));
+        }
+        if name.contains(['/', '.', '@', '|']) || name.contains(char::is_control) {
+            let wrong = "A name can't have / . @ or | in it";
+            return Err(Refusal::new(wrong, "Use letters, numbers and spaces"));
+        }
+        if said.parse::<Id>().is_ok() && !DAWAIS_WORDS.contains(&said.as_str()) {
+            let wrong = format!("\"{name}\" looks like an id");
+            return Err(Refusal::new(wrong, "Use another name"));
+        }
+        if DAWAIS_WORDS.contains(&said.as_str()) {
+            let wrong = format!("\"{name}\" means something else in dawai");
+            return Err(Refusal::new(wrong, "Use another name"));
+        }
+        let taken = self.called(on, name).iter().find(|id| Some(**id) != is);
+        let Some(taken) = taken.copied() else {
+            return Ok(());
+        };
+        let kind = match info(self.records, taken) {
+            // The only nodes that go by their name alone.
+            Some(_) if on.is_none() => "macro",
+            Some(_) => "node",
+            None => taken.kind().info().name,
+        };
+        let known = format!(
+            "a {kind} called {} ({taken})",
+            shown_name(self.records, taken)
+        );
+        let wrong = match on {
+            Some(track) => format!("{} already has {known}", shown_name(self.records, track)),
+            None => format!("There's already {known}"),
+        };
+        Err(Refusal::new(wrong, "Use another name"))
+    }
+
+    /// `Clip`, or the next that's free on a track: `Clip 2`.
+    pub fn free(&self, on: Id, name: &str) -> String {
+        let is_free = |name: &String| self.called(Some(on), name).is_empty();
+        let more = (2..).map(|n| format!("{name} {n}"));
+        let mut all = std::iter::once(name.to_string()).chain(more);
+        all.find(is_free).expect("the numbers never run out")
+    }
+
     /// The part of something that comes after the dot.
     fn part(&self, id: Id, name: &str) -> Result<Thing, Refusal> {
         let wanted = plain(name).replace([' ', '-'], "_");
@@ -384,6 +455,18 @@ impl Names<'_> {
         match self.name_of(id) {
             Some(name) => format!("{name} ({id})"),
             None => format!("{} ({id})", shown_name(self.records, id)),
+        }
+    }
+
+    /// What to call one part of something: `Bass/Filter.cutoff`, `Bass/Answer.for` or `song.tempo`.
+    pub fn part_of(&self, id: Id, part: Of) -> String {
+        let at_start = time_in(self.records, id, "at") == Some(Ticks(0));
+        match (id.kind(), part) {
+            (Kind::Tempo, Of::Field("bpm")) if at_start => "song.tempo".into(),
+            (Kind::Signature, Of::Signature) if at_start => "song.signature".into(),
+            (_, Of::Setting(name)) => self.setting(id, name),
+            (_, Of::Field(name) | Of::List(name)) => format!("{}.{name}", self.name(id)),
+            (_, Of::Signature) => format!("{}.signature", self.name(id)),
         }
     }
 
