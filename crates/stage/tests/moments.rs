@@ -753,3 +753,15 @@ fn many_held_edits_never_keep_a_person_from_what_can_land() {
     let together = [first, second, mine.number];
     assert_eq!(mine.landed.unwrap().edits, together);
 }
+
+#[test]
+fn after_a_jump_loop_is_the_end_of_the_loop_there() {
+    let mut t = tried();
+    t.stage.play_to(2 * SAMPLES + 1_000);
+    // The line goes round every two bars, from bar 3 on.
+    let quieter = vec![Step::set(t.notes[0], "vel", 60)];
+    let asked = t.stage.edit(quieter, agent(When::Loop)).unwrap().unwrap();
+    assert_eq!(t.lands(&asked).unwrap().0, 4 * BAR);
+    t.stage.jump(Ticks(4 * BAR + 100));
+    assert_eq!(t.lands(&asked).unwrap().0, 6 * BAR);
+}
