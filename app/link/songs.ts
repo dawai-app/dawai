@@ -10,6 +10,8 @@ export const NODES: NodeInfo[] = [
   node("filter", [setting("kind", "choice", "never", { choices: ["Low", "Band", "High"], start: "Low" }), setting("cutoff", "hz", "semitones", { low: 20, high: 20000, start: 1000 })]),
   node("compressor", [setting("threshold", "db", "evenly", { low: -60, high: 0, start: -18 })], { inputs: ["sound", "trigger"] }),
   node("sampler", [setting("tune", "semitones", "evenly", { low: -48, high: 48, start: 0 })], { inputs: [], notes: true }),
+  // The words are only here: no real node has any yet.
+  node("grains", [setting("sample", "sample", "never", { automates: false }), setting("size", "ms", "times", { low: 1, high: 1000, start: 80 }), setting("remark", "text", "never", { start: "", automates: false })], { inputs: [], notes: true }),
   // All it really has, as it makes the largest box in the Sound tab.
   node("notes", [
     setting("voices", "count", "evenly", { low: 1, high: 64, start: 16 }), setting("play", "choice", "never", { choices: ["Poly", "Mono", "Legato"], start: "Poly" }), setting("glide", "ms", "times", { low: 0.1, high: 5000, start: 0.1 }),
@@ -106,6 +108,16 @@ export function unjoined() {
   w.cable(saw, filter); w.cable(filter, notes, "out"); w.cable(notes, duck); const last = w.cable(duck, bass.mute); w.cable(energy, filter, "cutoff", { amount: 12 }); w.cable(energy, added, "cutoff", { amount: 12 }); main(bass.track);
   w.clip(kick.track, "Four floor", { at: 0, for: 64, loop: 4 }, [0, 1, 2, 3].map((at) => [at, 36])); w.clip(chord.track, "Off the beat", { at: 0, for: 64, loop: 4 }, [[1.5, 57], [1.5, 60], [1.5, 64]]); w.clip(bass.track, "Answer", { at: 0, for: 64, loop: 4 }, [[0.5, 33], [1.5, 33], [2.75, 36]]);
   return { song: w.song, bass: bass.track, mute: bass.mute, notes, saw, filter, duck, inside, added, off, last };
+}
+
+/** One track with two that play recordings: one has a recording and some words, the other has neither yet. */
+export function recordings() {
+  const w = new Writing();
+  w.track("Master", 0, "main");
+  const vox = w.track("Vox", 7), sample = w.add("sample", "a", { name: "Break 1", file: "1f3a.wav", rate: 44100, frames: 88200, channels: 2 });
+  const full = w.node(vox.track, "grains", { name: "Cloud", set: { sample: { id: sample }, remark: "Slow and wide" } }), empty = w.node(vox.track, "grains", { name: "Dust" });
+  w.cable(full, vox.mute); w.cable(empty, vox.mute); w.cable(vox.track, "main", undefined, { tap: "after" });
+  return { song: w.song, vox: vox.track, sample, full, empty };
 }
 
 /** A small song: drums, a bass with a macro and an LFO, and chords. For the gallery. */

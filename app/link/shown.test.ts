@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { lineOf, onLine, onRows, pitches } from "../views/model.ts";
 import { example } from "./examples.ts";
-import { NODES, Writing, large, unjoined } from "./songs.ts";
+import { NODES, Writing, large, recordings, unjoined } from "./songs.ts";
 import { Held } from "./held.ts";
 import type { NodeList, Whole } from "./messages.ts";
 import type { Fact, Id, Kinds, Thing } from "./records.ts";
@@ -173,6 +173,13 @@ test("a track says when no sound gets to its level, whether it has boxes or not"
   const on = { id: "w901" as Id, kind: "cable", from: a.track, to: b.track, into: "sound" } as Thing;
   did({ made: on });
   assert.deepEqual(unreached(), [false, false], "it passes on the other's sound");
+});
+
+test("a recording or some words in a setting are words, and nothing to turn", () => {
+  const { song, vox, sample, full, empty } = recordings(), { now, did } = shown(song), says = () => now().tracks.find((t) => t.id === vox)!.nodes.map((n) => n.settings.map((s) => [s.name, s.text, !!s.words]));
+  assert.deepEqual(says(), [[["Sample", "Break 1", true], ["Size", "80 ms", false], ["Remark", "Slow and wide", true]], [["Sample", "Nothing", true], ["Size", "80 ms", false], ["Remark", "Nothing", true]]]);
+  did({ set: empty, field: "set.sample", was: undefined, now: { id: sample } }, { set: full, field: "set.remark", was: "Slow and wide", now: "  " });
+  assert.deepEqual(says().map(([a, , c]) => [a![1], c![1]]), [["Break 1", "Nothing"], ["Break 1", "Nothing"]]);
 });
 
 test("drums: each row by its note, in its order", () => {
