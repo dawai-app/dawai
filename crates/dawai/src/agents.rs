@@ -139,7 +139,8 @@ impl tools::Dawai for OpenSong {
         self.edit(steps, ask)
     }
 
-    /// Once songs are opened (#326), an agent the song knows starts from the number that's kept with it.
+    /// Once people are kept with the song (#60), an agent it knows starts from the number that's kept there. Until then one
+    /// that comes back after dawai has started again counts as new to the song.
     fn take_seen(&mut self, who: &Who) -> Option<Seen> {
         self.seen.remove(who)
     }
