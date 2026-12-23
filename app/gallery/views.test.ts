@@ -532,6 +532,24 @@ test("pressing a notice that goes by itself takes it away, so the knob under it 
   }
 });
 
+test("the press that takes a notice away does nothing else: not to a button under it, nor to the keyboard's place", async () => {
+  const { page } = await open("view=Sound&said=kept"), notice = page.locator(".notice"), under = page.locator(".source").nth(2), knob = page.getByRole("slider", { name: "Energy" });
+  const pressed = () => under.getAttribute("aria-pressed"), held = () => knob.evaluate((e) => e === document.activeElement), was = await pressed();
+  const b = (await under.boundingBox())!, x = b.x + b.width / 2, y = b.y + b.height / 2;
+  await page.evaluate(([x, y]) => {
+    const place = document.querySelector<HTMLElement>(".notices")!, words = place.querySelector("span")!.getBoundingClientRect(), now = place.getBoundingClientRect();
+    Object.assign(place.style, { left: `${now.left + x! - (words.left + words.width / 2)}px`, top: `${now.top + y! - (words.top + words.height / 2)}px`, bottom: "auto", translate: "none" });
+  }, [x, y]);
+  await knob.focus();
+  await page.mouse.click(x, y);
+  await settled(page);
+  assert.deepEqual([await notice.count(), await pressed(), await held()], [0, was, true]);
+  // The next press is the button's again.
+  await page.mouse.click(x, y);
+  await settled(page);
+  assert.notEqual(await pressed(), was);
+});
+
 test("Escape takes away a notice that goes by itself, but only when nothing else uses it", async () => {
   const notice = (page: Page) => page.locator(".notice"), gone = async (page: Page, what: string) => {
     await settled(page);
@@ -763,12 +781,30 @@ test("in a narrow window, cables to boxes out of sight are cut off with their ro
   for (const part of [0.5, 1]) {
     await sound.evaluate((e, part) => { e.scrollLeft = (e.scrollWidth - e.clientWidth) * part; }, part);
     await settled(page);
-    const seen = await page.locator(".sound [data-node]:has(.moved)").evaluateAll((all, left) => all.filter((e) => e.getBoundingClientRect().right > left).length, left);
+    const seen = await page.locator(".sound [data-node]:has(.moved)").evaluateAll((all, left) => all.filter((e) => { const r = e.getBoundingClientRect(); return r.left + r.width / 2 > left; }).length, left);
     assert.equal(await page.locator(".sound .cable.control").count(), seen);
     assert.ok(high.length > seen - 1 && (await heights()).every((y) => high.includes(y)), `${await heights()} and not ${high}`);
   }
-  // In a row that's longer still, Kick's level goes out of sight on the left, and so does the cable that goes down beside it.
   const listens = page.locator(".sound .cable.trigger"), longer = await page.addStyleTag({ content: '[aria-label="Bass: sound"] { padding-right: 1500px; }' });
+  // With a quarter of a box still in sight, its middle is past the edge: no cable comes down there, over the macros.
+  const ways = () => page.locator(".sound .cable").evaluateAll((all) => all.map((e) => { const p = e as SVGPathElement, end = p.getPointAtLength(p.getTotalLength()); return [e.classList.contains("trigger"), end.x] as const; }));
+  const bass = page.getByRole("group", { name: "Bass: sound" }), chord = page.getByRole("group", { name: "Chord: sound" });
+  for (const [box, trigger] of [[bass.locator("[data-node]:has(.moved)").first(), false], [chord.locator("[data-node]").last(), true]] as const) {
+    await sound.evaluate((e) => { e.scrollLeft = 0; });
+    await settled(page);
+    const b = (await box.boundingBox())!, before = (await ways()).filter(([t]) => t === trigger).length;
+    const over = trigger ? b.width - 6 : b.width * 0.75; // the last ends 12 px from the box's right
+    await sound.evaluate((e, by) => { e.scrollLeft += by; }, b.x + over - left);
+    await settled(page);
+    const now = (await box.boundingBox())!;
+    assert.ok(Math.abs(now.x + over - left) < 2, "it went that far");
+    const after = await ways();
+    assert.ok(after.every(([, x]) => x >= left), `${JSON.stringify(after)}, and the edge is at ${left}`);
+    assert.ok(after.filter(([t]) => t === trigger).length < before, "that one is gone");
+  }
+  // Further on, Kick's level goes out of sight on the left, and so does the cable that goes down beside it.
+  await sound.evaluate((e) => { e.scrollLeft = 0; });
+  await settled(page);
   assert.equal(await listens.count(), 1);
   await sound.evaluate((e) => { e.scrollLeft = e.scrollWidth; });
   await settled(page);
