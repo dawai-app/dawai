@@ -1,5 +1,6 @@
 //! Replies that would be too long: what they leave out, how the rest is asked for, and that it never goes on for ever.
 use super::*;
+use crate::about::in_order;
 
 /// The calls a cut reply gives, as the names and the bars in them.
 fn calls(reply: &str) -> Vec<(Vec<String>, Option<String>)> {
@@ -251,4 +252,26 @@ fn what_a_cut_reply_left_out_is_not_seen() {
     let reply = read_song(&made, &mut seen, false, &[&player.to_string()], None).unwrap();
     assert!(reply.contains("which look can't show yet"), "{reply}");
     assert!(seen.unseen(song, &me, player, "code").is_some());
+}
+
+#[test]
+fn a_name_with_quotes_is_right_in_the_calls_of_an_outline() {
+    // With the first the clips are left out, and with the second tracks are too.
+    for (tracks, clips) in [(24, 7), (100, 0)] {
+        let mut made = large(tracks, clips, 1);
+        let records = made.song().records();
+        let all: Vec<Id> = in_order(records, Kind::Track);
+        for id in all.into_iter().filter(|id| *id != Id::MAIN) {
+            let name = format!("{} \"b\"", made.song().records().name(id).unwrap());
+            made.set(id, "name", name.as_str(), "Robin");
+        }
+        let mut seen = Seen::from_now(made.song());
+        let outline = read_song(&made, &mut seen, false, &[], None).unwrap();
+        let (_, call) = outline.rsplit_once("look {").unwrap();
+        let call = format!("{{{call}");
+        let mut call = serde_json::Deserializer::from_str(&call).into_iter();
+        let call: serde_json::Value = call.next().unwrap().unwrap();
+        let name = call["at"][0].as_str().unwrap();
+        read_song(&made, &mut seen, false, &[name], None).unwrap();
+    }
 }

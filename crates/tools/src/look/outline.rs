@@ -1,5 +1,5 @@
 //! The outline: the whole song in one reply, so that an agent that has nothing else knows what's here.
-use super::page::LONGEST;
+use super::page::{LONGEST, quoted};
 use super::values::Reading;
 use crate::about::{
     MOST_LISTED, counted, few, in_order, info, inside, listed, shortened, shown_name, time_in,
@@ -48,7 +48,7 @@ pub fn news(reading: &Reading, seen: &Seen, me: &Who) -> News {
     for change in &changes {
         let line = one_change(reading, change);
         length += line.chars().count() + 1;
-        if length > FOR_CHANGES {
+        if length > FOR_CHANGES && !lines.is_empty() {
             break;
         }
         lines.push(line);
@@ -135,11 +135,11 @@ pub fn outline(
     // Clips go first: then each track only says how many it has.
     let short = all(false);
     let without = format!(
-        "{}\n\nThe clips are left out, because this is too long for one reply. look {{\"at\": [\"{}\"]}} shows a track's.",
+        "{}\n\nThe clips are left out, because this is too long for one reply. look {{\"at\": [{}]}} shows a track's.",
         whole(&short),
         tracks
             .first()
-            .map_or("main".into(), |id| reading.names.name(*id)),
+            .map_or("\"main\"".into(), |id| quoted(&reading.names.name(*id))),
     );
     if !long(&without) {
         return without;
@@ -155,11 +155,11 @@ pub fn outline(
         .map(|id| reading.names.name(*id))
         .collect();
     format!(
-        "{}\n\nCut here, because this is too long for one reply. {} left out: {}. look {{\"at\": [\"{}\"]}} shows one.",
+        "{}\n\nCut here, because this is too long for one reply. {} left out: {}. look {{\"at\": [{}]}} shows one.",
         whole(&short[..fits]),
         counted(left.len(), "track"),
         shortened(&listed(&left), MOST_NAMES),
-        left.first().map_or("", |name| name),
+        left.first().map_or(String::new(), |name| quoted(name)),
     )
 }
 

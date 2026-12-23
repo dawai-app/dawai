@@ -85,17 +85,21 @@ fn everything() -> (Made, Seen) {
     );
     let [from, tapped, to] = tap("after", drums, squash);
     made.make(Kind::Cable, [from, tapped, to, ("into", "trigger".into())]);
-    let [from, tapped, to] = tap("after", drums, filter);
-    let into = ("into", "cutoff".into());
+    let [from, tapped, to] = tap("after", drums, saw);
+    let into = ("into", "tune".into());
     made.make(
         Kind::Cable,
         [from, tapped, to, into, ("amount", (-7.0).into())],
     );
 
-    // Four bars of 7/8 are 14 quarter notes.
-    let line = made.clip(bass, "Line", 16.0, 28.0, 14.0);
+    // On the timeline from bar 5 up to the start of bar 12.
+    made.clip(bass, "Long", 16.0, 28.0, 16.0);
+    // Only a clip in the grid has a signature of its own. Four bars of 7/8 are 14 quarter notes.
+    let row = made.make(Kind::Row, [("name", "Row 1".into()), ("order", 1.0.into())]);
+    let line = made.grid_clip(bass, "Line", row);
     let seven = [("top", 7i64), ("bottom", 8)].map(|(field, to)| Step::set(line, field, to));
-    made.edit(seven.into(), "Robin");
+    let round = Step::set(line, "loop", quarters(14.0));
+    made.edit(seven.into_iter().chain([round]).collect(), "Robin");
     for (at, pitch) in [(0.0, 36), (3.5, 38), (7.0, 40), (10.5, 41), (14.0, 43)] {
         made.note(line, at, pitch);
     }
@@ -148,12 +152,12 @@ fn all_that_look_says_about_a_song_with_everything_in_it() {
     all.push(look(&["song", "samples", "drums", "bass", "group"], None));
     // Bar 2 of the clip begins on one note and point, and bar 3 on the next.
     all.push(look(&["bass/line"], Some("2")));
-    // It plays from 5|1 to 12|1.
+    // Long plays from 5|1 to 12|1.
     for bars in ["1-4", "5", "11", "12-20"] {
-        let there = look(&["bass"], Some(bars)).contains("Bass/Line (");
+        let there = look(&["bass"], Some(bars)).contains("Bass/Long (");
         all.push(format!(
             "Bars {bars}: {there}, {}",
-            look(&[], Some(bars)).contains("Clips: Line (")
+            look(&[], Some(bars)).contains("Clips: Long (")
         ));
     }
     let all = all.join("\n\n---\n\n");

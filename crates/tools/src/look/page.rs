@@ -218,6 +218,6 @@ fn call<'a>(names: impl Iterator<Item = &'a str>, bars: Option<String>, calls: u
 }
 
 /// As JSON has it. A name in a call is on one line, so this is all it takes.
-fn quoted(name: &str) -> String {
+pub fn quoted(name: &str) -> String {
     format!("\"{}\"", name.replace('\\', "\\\\").replace('"', "\\\""))
 }
