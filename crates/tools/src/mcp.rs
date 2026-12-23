@@ -226,7 +226,7 @@ impl Desk {
         job: impl FnOnce(&mut dyn crate::Dawai) -> T + Send + 'static,
     ) -> Result<T, Refusal> {
         let (tell, told) = channel();
-        let fix = "Ask the person to open dawai again";
+        let fix = "Ask the person to quit dawai and open it again";
         let asked = (self.ask)(Box::new(move |dawai| {
             let _ = tell.send(job(dawai)); // whoever asked can be gone
         }));
