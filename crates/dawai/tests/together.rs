@@ -81,7 +81,7 @@ fn an_agent_cant_undo_past_the_person_until_they_do() {
     assert!(theirs.is_number(), "{answer}");
 
     let why = juniper.refused("undo", json!({}));
-    assert!(why.contains(&format!("#{theirs} You: ")), "{why}");
+    assert!(why.contains(&format!("#{theirs} the person: ")), "{why}");
     let ask = window.asks(json!({"is": "undo", "number": theirs}));
     window.until(ask);
     assert!(
