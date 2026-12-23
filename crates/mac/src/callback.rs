@@ -367,7 +367,9 @@ mod tests {
     #[test]
     fn only_a_device_that_was_heard_last_is_known() {
         let mut ease = Ease::default();
-        (0..3).for_each(|_| drop(ease.next(1, HALF, SOUND)));
+        for _ in 0..3 {
+            ease.next(1, HALF, SOUND);
+        }
         // Nothing was heard on the second one, so the first is still known.
         ease.next(2, HALF, QUIET);
         assert_eq!(ease.next(1, HALF, SOUND), 1.0);

@@ -417,7 +417,7 @@ fn a_pause_in_the_first_second_goes_on_from_there_and_later_plays_are_whole() {
         ..usual()
     });
     // The loudest of the first tenth, which is always the same note.
-    let mut plays = |open: &mut OpenSong, samples: usize| {
+    let plays = |open: &mut OpenSong, samples: usize| {
         open.jump(Ticks(0)).unwrap();
         open.play_aloud().unwrap();
         assert!(silent(&ask(&device, samples)));

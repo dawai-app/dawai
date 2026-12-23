@@ -440,13 +440,16 @@ fn muted_is_the_very_last_step_so_what_would_be_heard_is_measured() {
             assert!(it.ask(100_000).iter().all(|x| *x == [0.0; 2]));
             let n = it.counts.numbers();
             assert_eq!(n.out, 0.0);
-            for (i, tenth) in n.after_play.into_iter().enumerate() {
+            // The second one begins while the first still fades.
+            let from = if first { 0 } else { 1 };
+            for (i, tenth) in n.after_play.into_iter().enumerate().skip(from) {
                 let part = if first { (i as f32 + 1.0) / 10.0 } else { 1.0 };
                 let wanted = 10_f32.powf(part.min(1.0) - 1.0) * level;
                 let wanted = if aloud { wanted } else { 0.0 };
                 assert!((tenth - wanted).abs() < 0.02 * level, "{tenth} in {i}");
             }
-            assert!((n.would - if aloud { level } else { 0.0 }).abs() < 0.000_1);
+            let most = if first { level } else { 2.0 * level };
+            assert!((n.would - if aloud { most } else { 0.0 }).abs() < 0.000_2);
         }
     }
 }
