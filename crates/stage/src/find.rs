@@ -20,8 +20,10 @@ pub struct Item {
     pub is_hidden: bool,
     /// Its id and its name, for whoever knows those exactly.
     exact: [Exact; 2],
-    /// Its words, the places that count most first: names, what it is, what it does, and the rest.
-    places: [Vec<String>; 4],
+    /// Its words, the places that count most first: names, what it is, and what it does.
+    places: [Vec<String>; 3],
+    /// What it has, by name, with the words for that. This counts least.
+    has: Vec<(String, Vec<String>)>,
 }
 
 /// What an item is, for asking for only those.
@@ -82,7 +84,7 @@ impl Things {
         let nodes = about_nodes().into_iter().map(|node| Item::node(&node));
         let samples = song.of(Kind::Sample).map(|(id, _)| {
             let name = song.name(id).unwrap_or_default();
-            let item = Item::new(Is::Sample, &id.to_string(), name, "", "");
+            let item = Item::new(Is::Sample, &id.to_string(), name, "", []);
             Item {
                 record: Some(id),
                 ..item
@@ -132,8 +134,15 @@ impl Things {
 }
 
 impl Item {
-    /// `more` is anything else it can be found by.
-    fn new(is: Is, id: &str, name: &str, about: &str, more: &str) -> Item {
+    /// `has` is what else it can be found by, such as its settings: the name of each, and what it says of itself.
+    fn new<'a>(
+        is: Is,
+        id: &str,
+        name: &str,
+        about: &str,
+        has: impl IntoIterator<Item = (&'a str, String)>,
+    ) -> Item {
+        let has = has.into_iter();
         Item {
             is,
             id: id.into(),
@@ -146,36 +155,57 @@ impl Item {
                 words(&format!("{id} {name}")),
                 words(is.words()),
                 words(about),
-                words(more),
             ],
+            has: has
+                .map(|(name, says)| (name.into(), words(&format!("{name} {says}"))))
+                .collect(),
         }
     }
 
     fn node(node: &About) -> Item {
-        let list = node.list.iter();
-        let lists = list.clone().map(|list| (list.id, list.help));
-        let settings = node.settings.iter().chain(list.flat_map(|list| &list.each));
-        let settings = settings.map(|setting| (setting.id, setting.help));
-        let more: Vec<String> = settings
-            .chain(lists)
-            .map(|(id, help)| format!("{id} {help}"))
-            .collect();
-        let is = Is::Node(node.sort);
+        let settings = node.settings.iter();
+        let settings = settings.map(|setting| (setting.id, setting.help.to_string()));
+        // A list has settings of its own, for each entry.
+        let list = node.list.iter().map(|list| {
+            let each = list.each.iter();
+            let each: String = each
+                .map(|one| format!(" {} {}", one.id, one.help))
+                .collect();
+            (list.id, format!("{}{each}", list.help))
+        });
+        let has = settings.chain(list);
         Item {
             is_hidden: node.added != Added::ByAnyone,
-            ..Item::new(is, node.id, node.name, node.about, &more.join(" "))
+            ..Item::new(Is::Node(node.sort), node.id, node.name, node.about, has)
         }
     }
 
-    /// The first place each word fits in, in order. A word that fits nowhere gives nothing.
+    /// The first place a word fits in. What it has comes after all of those.
+    fn place(&self, word: &str) -> Option<usize> {
+        let fits = |own: &[String]| own.iter().any(|own| fit(own, word));
+        let place = self.places.iter().position(|own| fits(own));
+        let has = || self.has.iter().any(|(_, own)| fits(own));
+        place.or_else(|| has().then_some(self.places.len()))
+    }
+
+    /// That of each word, in order. A word that fits nowhere gives nothing.
     fn fits(&self, words: &[String]) -> Vec<usize> {
-        let place = |word: &String| {
-            let mut places = self.places.iter();
-            places.position(|own| own.iter().any(|own| fit(own, word)))
-        };
-        let mut places: Vec<usize> = words.iter().filter_map(place).collect();
+        let mut places: Vec<usize> = words.iter().filter_map(|word| self.place(word)).collect();
         places.sort();
         places
+    }
+
+    /// Which of its settings a search found it by, in its own order: those that fit a word that fits nothing else in it.
+    pub fn found_by(&self, asked: &str) -> Vec<&str> {
+        let mut words = words(asked);
+        words.retain(|word| self.place(word) == Some(self.places.len()));
+        let fits = |own: &[String]| {
+            words
+                .iter()
+                .any(|word| own.iter().any(|own| fit(own, word)))
+        };
+        let has = self.has.iter().filter(|(_, own)| fits(own));
+        has.map(|(name, _)| name.as_str()).collect()
     }
 }
 
@@ -271,7 +301,7 @@ mod tests {
         let number = id[1..].parse().unwrap();
         Item {
             record: Some(Id::new(Kind::Sample, number)),
-            ..Item::new(Is::Sample, id, name, "", "")
+            ..Item::new(Is::Sample, id, name, "", [])
         }
     }
 
@@ -311,6 +341,34 @@ mod tests {
         assert_eq!(ids(&all, "sample"), (false, vec!["a1"]));
         // Not by its ranges, which nearly every node has.
         assert_eq!(ids(&all, "starts"), (false, vec![]));
+    }
+
+    #[test]
+    fn it_says_which_settings_it_was_found_by() {
+        let mut made_up = node("wobbler", "Wobbler", "Bends the tone.");
+        made_up.settings = vec![
+            setting("depth", "How far the tone goes."),
+            setting("speed", "How fast."),
+            setting("shape", "How it goes."),
+        ];
+        made_up.list = Some(AboutList {
+            id: "wheels",
+            help: "Which reels turn.",
+            each: vec![setting("grip", "Whether it slips.")],
+        });
+        let item = Item::node(&made_up);
+        for (asked, by) in [
+            ("shape", vec!["shape"]),
+            ("fast", vec!["speed"]),
+            ("goes speed", vec!["depth", "speed", "shape"]),
+            ("slips", vec!["wheels"]),
+            // Its own line has this one already.
+            ("tone", vec![]),
+            ("tone speed", vec!["speed"]),
+            ("reverb", vec![]),
+        ] {
+            assert_eq!(item.found_by(asked), by, "{asked}");
+        }
     }
 
     #[test]

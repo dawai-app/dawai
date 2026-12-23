@@ -5,7 +5,7 @@ use crate::look::{full, page, values::Reading};
 use crate::names::Thing;
 use crate::{MOST, Refusal};
 use serde_json::{Map, Value};
-use song::{Id, Records};
+use song::{Id, Part as TrackPart, Records};
 use stage::{About, AboutSetting, Added, Found, Is, Item, Sort, Things};
 use std::fmt::Write;
 
@@ -17,8 +17,9 @@ const NAMES: usize = 10;
 const SEARCHES: usize = 50;
 const LONGEST: usize = 200;
 
-/// The most lines one search gives.
+/// The most lines one search gives, and settings that a line says it was found by.
 const LINES: usize = 10;
+const SETTINGS: usize = 5;
 
 /// Every sort of thing there is to find, in the order they're listed: what's above them there, and what one is called.
 /// **A new source needs a line here,** and what [`about`] says of one.
@@ -83,7 +84,7 @@ pub fn find(song: &Records, fields: &Map<String, Value>) -> Result<String, Refus
                 let node = nodes.iter().find(|node| node.id == item.id);
                 let text = match (item.record, node) {
                     (Some(id), _) => as_look_says(song, id),
-                    (None, Some(node)) => in_full(node, &holds),
+                    (None, Some(node)) => in_full(song, node, &holds),
                     (None, None) => line(song, item, true),
                 };
                 let ask = item.id.clone();
@@ -91,7 +92,7 @@ pub fn find(song: &Records, fields: &Map<String, Value>) -> Result<String, Refus
             }
         } else {
             let ask = quoted(asked);
-            let text = by_words(song, &ask, &found.items);
+            let text = by_words(song, asked, &found.items);
             last_by_words = Some(parts.len());
             parts.push(Part { ask, text });
         }
@@ -150,9 +151,18 @@ fn cut(parts: Vec<Part>) -> String {
 
 /// The best few, in a line each.
 fn by_words(song: &Records, asked: &str, items: &[&Item]) -> String {
-    let mut text = format!("Found for {asked}:\n");
+    let mut text = format!("Found for {}:\n", quoted(asked));
     for item in items.iter().take(LINES) {
-        text += &line(song, item, true);
+        text += line(song, item, true).trim_end();
+        let by = item.found_by(asked);
+        if !by.is_empty() {
+            let by = &by[..by.len().min(SETTINGS)];
+            let _ = write!(text, " Settings: {}.", by.join(", "));
+        }
+        if is_a_tracks_level(song, &item.id) {
+            text += " Every track has its own, such as bass.pan.";
+        }
+        text.push('\n');
     }
     if items.len() > LINES {
         let more = items.len() - LINES;
@@ -172,6 +182,11 @@ fn line(song: &Records, item: &Item, says_what: bool) -> String {
         false => String::new(),
     };
     format!("  {name}{what}: {}\n", about(song, item))
+}
+
+/// Every track has one, and unlike the others it has from the start, anyone can add more.
+fn is_a_tracks_level(song: &Records, node: &str) -> bool {
+    song.nodes().part(node) == Some(TrackPart::Level)
 }
 
 fn called(is: Is) -> &'static str {
@@ -201,10 +216,14 @@ fn as_look_says(song: &Records, id: Id) -> String {
 }
 
 /// `holds` is the name and the id of the node that others go in.
-fn in_full(node: &About, (holds, id): &(String, &str)) -> String {
+fn in_full(song: &Records, node: &About, (holds, id): &(String, &str)) -> String {
     let sort = called(Is::Node(node.sort));
     let mut text = format!("{}, {sort}. {}\n", node.id, node.about);
     match node.added {
+        Added::ByAnyone if is_a_tracks_level(song, node.id) => {
+            text += "Every track has its own, set with bass.level and bass.pan. \
+                     Add another only for a part of the track, such as one layer.\n"
+        }
         Added::ByAnyone => {}
         Added::WithItsTrack => text += "Every track has one already.\n",
         // Until there's `add: "macro"`. Then it's in the list too.
@@ -488,8 +507,9 @@ It plays notes, so it goes in a Notes box (notes).
             .find(|node| node.id == "saw")
             .unwrap();
         let holds = ("Notes box".to_string(), "notes");
+        let made = Made::new();
         node.takes_notes = false;
-        let text = in_full(&node, &holds);
+        let text = in_full(made.song(), &node, &holds);
         let says = "\nIt sounds all the time. Inside a Notes box, it sounds with each note.\n";
         assert!(
             text.contains(says) && !text.contains("It plays notes"),
@@ -497,14 +517,14 @@ It plays notes, so it goes in a Notes box (notes).
         );
         // One that never goes in a box doesn't sound with its notes.
         node.runs_once = true;
-        let text = in_full(&node, &holds);
+        let text = in_full(made.song(), &node, &holds);
         assert!(
             text.contains("\nIt sounds all the time.\nIt can't go in a Notes box.\n"),
             "{text}"
         );
         node.runs_once = false;
         node.sort = Sort::Control;
-        let text = in_full(&node, &holds);
+        let text = in_full(made.song(), &node, &holds);
         assert!(
             text.starts_with("saw, a control. ")
                 && !text.contains("all the time")
@@ -574,10 +594,21 @@ It plays notes, so it goes in a Notes box (notes).
     /// An agent asked for it, and was told that there's no such node.
     #[test]
     fn a_settings_name_finds_the_node_that_has_it() {
+        let level = "  level, an effect: Sets how loud the sound is, and where it is between left and right.";
+        let own = " Every track has its own, such as bass.pan.\n";
         let text = said(&["pan"]);
         assert!(text.starts_with("Found for \"pan\":\n"), "{text}");
-        assert!(text.contains("\n  level, an effect: "), "{text}");
-        assert!(said(&["level"]).contains("\n  pan: "));
+        assert!(
+            text.contains(&format!("\n{level} Settings: pan.{own}")),
+            "{text}"
+        );
+        // Its own line has this word, so there's nothing to explain.
+        let text = said(&["loud"]);
+        assert!(text.contains(&format!("\n{level}{own}")), "{text}");
+        let text = said(&["level"]);
+        let says = "\nEvery track has its own, set with bass.level and bass.pan. Add another only for a part of the track, such as one layer.\n  level: ";
+        assert!(text.contains(says) && text.contains("\n  pan: "), "{text}");
+        assert!(!said(&["filter"]).contains("Every track has"));
     }
 
     /// Whatever it says about itself has to be a way to it.
