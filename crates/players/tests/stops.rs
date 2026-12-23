@@ -55,21 +55,46 @@ fn process_in(file: &Path) -> String {
     process.trim().into()
 }
 
+/// One attempt for each way of being stopped, so that ./check quick stays quick.
+const TELLING: &[&str] = &[
+    "sort_callback",
+    "regex",
+    "recursion",
+    "memory_catch",
+    "proxy_recursion",
+    "reverse_len",
+    "gives_huge_text",
+    "message_never_ends",
+];
+
 #[test]
+fn one_attempt_of_each_kind_fails_and_the_next_player_runs() {
+    let telling: Vec<_> = ATTEMPTS
+        .iter()
+        .filter(|(name, _)| TELLING.contains(name))
+        .collect();
+    assert_eq!(telling.len(), TELLING.len());
+    all_fail(&telling);
+}
+
+/// It uses over 4 s of processor time, so ./check full runs it, in checks/full/players-are-stopped.
+#[test]
+#[ignore = "./check full runs it"]
 fn every_attempt_fails_and_the_next_player_runs() {
+    all_fail(&ATTEMPTS.iter().collect::<Vec<_>>());
+}
+
+fn all_fail(attempts: &[&(&str, &str)]) {
     let at_once = 4;
     scope(|s| {
         for part in 0..at_once {
             s.spawn(move || {
                 let runner = Runner::new(helper(), LONG);
-                for (name, code) in ATTEMPTS.iter().skip(part).step_by(at_once) {
-                    let attempt = went(&runner, code);
-                    let (message, _) = why(attempt);
+                for (name, code) in attempts.iter().skip(part).step_by(at_once) {
+                    let (message, _) = why(went(&runner, code));
                     // One that finished by itself shows nothing about stopping.
-                    assert!(
-                        !message.is_empty() && !message.contains("gave nothing back"),
-                        "{name}: {message}"
-                    );
+                    let stopped = !message.is_empty() && !message.contains("gave nothing back");
+                    assert!(stopped, "{name}: {message}");
                     assert_eq!(went(&runner, "return n"), number(7.0), "after {name}");
                 }
             });
