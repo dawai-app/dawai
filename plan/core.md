@@ -40,7 +40,8 @@ Each is a crate in `crates/`. A check fails if one uses something that isn't in 
 - `bar 33` means the first time the song is at or past bar 33. The others keep their number of bars to go.
 - Asking for a bar that has already gone by is refused, and the reply offers the next one.
 - An edit that touches nothing sounding, or is made while playback is paused, lands at once.
-- **Cues while paused:** a person's launch starts the music, from a bar line. An agent's launch, and any ramp, waits for Play.
+- **Cues while paused:** a person's launch starts the music, from a bar line. An agent's launch, and any ramp, waits for Play. Stopping, giving back and moving the position happen at once.
+- **Launching a clip whose recordings are still loading** waits for them, and says so. In a row, only that track waits.
 
 **Moments are on the running clock,** which counts ticks played and never goes back. The song position is worked out from it, so loops and jumps never fire something twice or skip it.
 
@@ -74,7 +75,8 @@ Each says who did it. If a player did, it also says who started that player, so 
 
 **What a setting is set to,** first that applies: a hand, a ramp, a player, the playing clip's curve, the arrangement's curve, the stored value. Then everything that adds to it is added, and the result is kept in range.
 
-- Turning a knob is an edit to the stored value. If a curve or ramp is moving that setting, the hand also holds it, until someone gives it back or presses "Back to the song". Undoing the edit gives it back too.
+- Turning a knob is an edit to the stored value. If a curve, a ramp or a player is moving that setting, the hand also holds it, until someone gives it back or presses "Back to the song". Undoing the edit gives it back too.
+- What sets a value can be a line from one moment to another, not only a number. It follows the unit's scale, as automation does. So ramps and players need nothing of their own in the engine.
 - Grabbing a ramp ends it there, with no jump. A finished or stopped ramp holds its value.
 - **Taking a knob ends every ramp already asked for on that setting,** waiting ones too, and whoever asked is told. So a ramp never pulls a knob away from someone who took it later. A ramp asked for after the hand has let go starts from where the hand left it, and takes over. One asked for while the hand is still on the knob is refused.
 - While a hand is on a knob, only that person can give it back.
@@ -82,7 +84,11 @@ Each says who did it. If a player did, it also says who started that player, so 
 - While dragging, values are heard at once and the edit is made on release. If the window dies, the last value becomes the edit.
 - Recording writes only while a knob is held: into the curve moving that setting; if there's none, the launched clip's, for a setting on its track; otherwise the arrangement's. One pass, from record on to off, is one group.
 
-**Stop agents** ends everything agents have waiting or running, including what their players started, and leaves a person's things alone. It cancels the newest first, so none is refused for a later one of the agents' own. One that a person's edit needs stays, and the message says so.
+**Stop agents** ends everything agents have waiting or running, including what their players started, and leaves a person's things alone. It cancels the newest first, so none is refused for a later one of the agents' own. One that a person's edit needs stays, and the message says so. What's launched, stopped or soloed stays as it is, and a stopped ramp holds its value, so the music carries on.
+
+**Players.** One runs for each clip or setting, and starting another there stops the first. Any number can run on the whole song: for each track or setting, the newest that gives something for it is the one that's heard. A clip's or setting's own player wins over the song's. One that misses a loop is late, and what's written plays for that loop. Three in a row stops it.
+
+**Trying something out,** such as clicking a piano key or a sound that isn't in the song, plays it once: through its track if it has one, and always through the final mix. It's never in the song, the log or undo.
 
 **Exporting plays the song,** without launched clips or players, until they're kept.
 
@@ -92,7 +98,7 @@ A try is a list of edits on top of the current song, not a copy. It belongs to w
 
 ## The log
 
-One numbered stream of edits, performing and landings, which the window, `look` and "Keep" all read. It's as agreed in [the live playing plan](https://github.com/dawai-app/dawai/issues/5#issuecomment-7971793785): numbers never repeat, edits last as [song-format.md](song-format.md#saving) says, performing lasts until dawai closes. Dragged values and players' notes are a separate record on the same clock, kept for ten minutes. When old entries go, a picture of what was sounding then is kept, so "Keep" can still rebuild it.
+One numbered stream of edits, performing and landings, which the window, `look` and "Keep" all read. It's as agreed in [the live playing plan](https://github.com/dawai-app/dawai/issues/5#issuecomment-7971793785): numbers never repeat, edits last as [song-format.md](song-format.md#saving) says, performing lasts until dawai closes. Dragged values and players' notes are a separate record on the same clock, kept for ten minutes of playing, so a pause doesn't use them up. "Keep" never reaches further back than that. When old entries go, a picture of what was sounding then is kept, so "Keep" can still rebuild it.
 
 ## The engine
 
@@ -107,6 +113,8 @@ One numbered stream of edits, performing and landings, which the window, `look` 
 - It gives each track's peak and energy at its `out`, with the time in the sound they belong to, about 60 times a second. The window draws meters from them, and any can be dropped.
 - Notes end at the end of their clip or loop. Starting partway through a held note plays the rest of it. On stop or a jump, notes are let go and echoes ring out.
 - **There's one offline render,** through the same code. It takes the song or a try, what plays, where to listen (many places in one pass), the sample rate, a run-in and what to do with the tail. It hands sound over in pieces, gives the notes each track played, reports progress and can be cancelled. Export, stems, `hear` and "turn into a sample" all use it.
+- A source that's switched off is silent. An effect that's switched off lets the sound through.
+- **Recordings are held in memory,** up to a quarter of the Mac's. One that won't fit is refused, and the message says how much is used. The processor only gets a warning: nothing is refused for it.
 - Anything random is worked out from the node, the note and the position, so a render is the same every time.
 
 ## Built so it can be tested
@@ -124,6 +132,7 @@ One numbered stream of edits, performing and landings, which the window, `look` 
 ## Not proven yet
 
 - Landing with real sound: the test had no engine.
+- Whether a quarter of the Mac's memory is a good limit for recordings.
 - Fading nodes and cables in and out, and old notes finishing beside new ones.
 - Whether another app ever uses port 7373 on the owner's Mac. Nothing did when the Tester looked, on 23 December 2026, and neither folder existed yet.
 - Speed with a full-sized song, in the real engine.
