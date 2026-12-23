@@ -208,6 +208,15 @@ impl Dawai {
         line["ready"] == true
     }
 
+    /// Whether the line in the folder is what it said, with the window's secret as well.
+    pub fn said_in(&self, line: &str) -> bool {
+        let start = self.said.trim_end().trim_end_matches('}');
+        let rest = line.strip_prefix(start);
+        rest.is_some_and(|rest| {
+            rest.starts_with(",\"window_secret\":\"") && rest.ends_with("\"}\n")
+        })
+    }
+
     pub fn is_running(&mut self) -> bool {
         self.child.try_wait().expect("it can be asked").is_none()
     }
