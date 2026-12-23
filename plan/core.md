@@ -129,6 +129,12 @@ One numbered stream of edits, performing and landings, which the window, `look` 
 - One audio thread, blocks of 32 samples. The plan keeps tracks apart, so more threads can come later.
 - A new plan is built away from the audio thread and swapped in. A node that's in both plans keeps what it remembers.
 - **When a plan is swapped in, notes and settings change on the exact sample.** Nodes and sound cables come and go at the start of that block, up to 0.7 ms early, and what's already sounding fades over 5 ms so nothing clicks. Something new that starts from silence doesn't fade, so a new drum track's first hit is whole. When something inside a Notes box changes, notes already sounding finish as they were, and new ones use the new patch.
+- **What makes another patch in a Notes box:** a node, a cable or an entry in a list comes or goes, a node in it is switched on or off, or a list gets another recording. Then the old box rings on until its notes are over. At most four old ones do. After that the oldest fades in 5 ms. In `Mono` and `Legato`, and in a choke group, new notes also end what sounds in the old ones.
+- **Numbers aren't another patch,** also those in lists and how far a cable moves a setting. Held notes follow them. Nor is a recording that arrives where there was none yet.
+- **A deleted or moved note ends when the plan takes over,** even with `until` at "The end". One that only gets shorter or longer ends where it's written to end now.
+- **A plan can come early and wait for its exact sample.** One that comes late is taken at the next block. A knob never waits: it counts at once, and also for the plans still waiting.
+- **A plan says which tracks begin afresh,** as with a launch. There the rest of a held note plays from the moment on. An edit never does that.
+- **A node that failed stays off when plans change.** Switched off and on again, it gets another try.
 - **Every position is worked out from ticks,** never by adding up. So a loop is as exact after ten hours as at the start.
 - Nothing is reserved or freed on the audio thread, and nothing there waits.
 - **Delay is evened out wherever sounds meet:** inside a patch, at sends, at the final mix and at triggers. A node is as late as the latest thing that reaches it, be it a sound, a trigger or a control, and everything else that reaches it waits.

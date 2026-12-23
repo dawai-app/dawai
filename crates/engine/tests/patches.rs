@@ -1,0 +1,202 @@
+//! A Notes box gets another patch while its notes sound, and nodes that failed.
+mod common;
+use common::notes::*;
+use common::*;
+use engine::*;
+use time::*;
+
+const START: Start = Start {
+    at: Ticks(0),
+    round: None,
+};
+
+fn still(x: f32) -> Set {
+    Set::Still(x)
+}
+
+/// A box whose voices each give 1 on the right. With `more`, nodes nobody hears make it another patch.
+fn build(set: &[(&'static str, Set)], notes: &[Note], more: usize) -> Plan {
+    let mut w = Write::default();
+    let mut all = vec![("release", still(1.0))];
+    all.extend_from_slice(set);
+    let holds = w.notes_box(&all);
+    let count = w.inside(holds, "test_count_up", &[("on", still(1.0))]);
+    w.chain(&[count, holds]);
+    let out = w.node("out", &[]);
+    w.chain(&[holds, out]);
+    for _ in 0..more {
+        w.inside(holds, "saw", &[]);
+    }
+    w.plays(once(notes.iter().copied()));
+    w.plan(tempo(120.0), out)
+}
+
+#[test]
+fn held_notes_keep_the_old_patch_and_new_ones_get_the_new() {
+    let notes = [note(0, 800, 60, 100), note(500, 500, 62, 100)];
+    let asks = [change(9_000, build(&[], &notes, 1), When::At(10_000))];
+    let heard = play_on(build(&[], &notes, 0), START, &asks, 26_000);
+    // It plays on without a break: it has counted every sample since its start.
+    assert_eq!(heard[12_000], [12_001.0, 1.0]);
+    assert_eq!(heard[14_000][1], 2.0);
+    // The first is let go when it's written to be, and the new one is still there.
+    assert_eq!(heard[21_000], [21_001.0 - 12_500.0, 1.0]);
+    assert_eq!(heard[25_800], [0.0; 2]);
+}
+
+#[test]
+fn in_mono_and_legato_a_note_of_the_new_patch_ends_the_old_one() {
+    let notes = [note(0, 800, 60, 100), note(500, 500, 62, 100)];
+    for play in [1.0, 2.0] {
+        let set = [("play", still(play))];
+        let asks = [change(9_000, build(&set, &notes, 1), When::At(10_000))];
+        let heard = play_on(build(&set, &notes, 0), START, &asks, 20_000);
+        assert_eq!(heard[12_000][1], 1.0);
+        assert_eq!(heard[12_900], [401.0, 1.0], "{play}");
+    }
+}
+
+#[test]
+fn four_old_patches_ring_and_then_the_oldest_fades() {
+    // A new note after every change, all held to the end.
+    let notes: Vec<_> = (0..7)
+        .map(|i| note(i * 100, 2_000, 60 + i as u8, 100))
+        .collect();
+    let asks: Vec<_> = (1..7)
+        .map(|i| {
+            let at = i * 2_500 - 500;
+            change(at, build(&[], &notes, i), When::Now)
+        })
+        .collect();
+    let heard = play_on(build(&[], &notes, 0), START, &asks, 20_000);
+    for i in 0..7 {
+        let expected = (i + 1).min(5) as f32;
+        assert_eq!(heard[i * 2_500 + 1_500][1], expected, "after {i} changes");
+    }
+}
+
+#[test]
+fn a_number_in_a_box_is_no_new_patch_and_held_notes_follow() {
+    let build = |x: f32, amount: f32| {
+        let mut w = Write::default();
+        let holds = w.notes_box(&[]);
+        let opens = w.inside(holds, "envelope", &[("sustain", still(100.0))]);
+        let probe = w.inside(holds, "test_semitones", &[("x", still(x))]);
+        w.cable(opens, probe, Goes::Setting("x", amount));
+        w.chain(&[probe, holds]);
+        w.plays(once([note(0, 5_000, 60, 100)]));
+        w.plan(tempo(120.0), holds)
+    };
+    // Dragged through many values, 20 ms apart, and then it stays.
+    let asks: Vec<_> = (1..=20)
+        .map(|i| {
+            change(
+                9_600 + i * 960,
+                build(i as f32, 20.0 - 2.0 * i as f32),
+                When::Now,
+            )
+        })
+        .collect();
+    let heard = play_on(build(0.0, 20.0), START, &asks, 40_000);
+    let near = |at: usize, x: f32| {
+        assert!((heard[at][0] - x).abs() < 0.01, "{} at {at}", heard[at][0]);
+    };
+    near(9_000, 20.0);
+    (1..=20).for_each(|i| near(9_600 + i * 960 + 900, 20.0 - i as f32));
+    // One semitone less each time. At once that would be a click.
+    let jumps = heard[5_000..].windows(2).map(|w| (w[1][0] - w[0][0]).abs());
+    assert!(jumps.fold(0.0, f32::max) < 0.02);
+}
+
+/// A tone through something that breaks at tick 200, if it's switched on.
+fn breaking(on: bool) -> (Plan, NodeId) {
+    let mut w = Write::default();
+    let tone = w.node("test_tone", &[]);
+    let broken = w.node("test_breaks", &[("how", breaks_at(200, NOT_A_NUMBER))]);
+    w.find(broken).on = on;
+    w.chain(&[tone, broken]);
+    (w.plan(tempo(120.0), broken), broken)
+}
+
+#[test]
+fn a_node_that_failed_stays_off_until_it_is_switched_off_and_on() {
+    let (first, broken) = breaking(true);
+    let (mut player, mut remote) = Player::new(Ready::new(first, RATE).unwrap(), START).unwrap();
+    let mut sound = vec![[0.0; 2]; 6_400];
+    let failed = Failed {
+        node: broken,
+        why: Why::NotSound,
+    };
+    let mut after = |remote: &mut Remote, on: Option<bool>| {
+        if let Some(on) = on {
+            remote.change(breaking(on).0, When::Now, &[]).unwrap();
+        }
+        player.fill(&mut sound);
+        assert!(sound.iter().all(|x| x[0].is_finite()));
+        remote.failed()
+    };
+    assert_eq!(after(&mut remote, None), Some(failed));
+    assert_eq!(after(&mut remote, Some(true)), None);
+    assert_eq!(after(&mut remote, Some(false)), None);
+    // It tries again, and fails again.
+    assert_eq!(after(&mut remote, Some(true)), Some(failed));
+}
+
+#[test]
+fn the_place_stays_true_when_what_delays_the_sound_goes() {
+    let build = |late: bool| {
+        let mut w = Write::default();
+        let tone = w.node("test_tone", &[]);
+        let out = w.node("out", &[]);
+        if late {
+            let limiter = w.node("limiter", &[]);
+            w.chain(&[tone, limiter, out]);
+        } else {
+            w.chain(&[tone, out]);
+        }
+        w.plan(tempo(120.0), out)
+    };
+    let (mut player, mut remote) =
+        Player::new(Ready::new(build(true), RATE).unwrap(), START).unwrap();
+    let mut sound = vec![[0.0; 2]; 9_600];
+    player.fill(&mut sound);
+    let late = player.late() as i64;
+    assert!(late > 0);
+    let tick = |samples: i64| Ticks((samples + 24).div_euclid(25));
+    assert_eq!(remote.place().at, tick(9_600 - late));
+    remote.change(build(false), When::Now, &[]).unwrap();
+    player.fill(&mut sound);
+    assert_eq!(player.late(), 0);
+    assert_eq!(remote.place().at, tick(19_200));
+}
+
+#[test]
+fn a_track_that_begins_afresh_plays_the_rest_of_a_held_note() {
+    let plan = || build(&[], &[note(0, 900, 60, 100)], 0);
+    let hear = |afresh: &'static [usize]| {
+        let ask = move |remote: &mut Remote| {
+            remote.change(plan(), When::At(10_000), afresh).unwrap();
+        };
+        let asks: [Ask; 1] = [(9_000, Box::new(ask))];
+        play_on(plan(), START, &asks, 16_000)
+    };
+    assert_eq!(hear(&[])[12_000], [12_001.0, 1.0]);
+    // The old one is let go, and a new voice has counted from the moment on.
+    assert_eq!(hear(&[0])[12_000], [2_001.0, 1.0]);
+}
+
+#[test]
+fn a_plan_that_is_refused_changes_nothing() {
+    let notes = [note(0, 800, 60, 100)];
+    let refused = |remote: &mut Remote| {
+        let mut wrong = build(&[], &notes, 0);
+        wrong.heard = NodeId(99);
+        assert!(remote.change(wrong, When::Now, &[]).is_err());
+    };
+    let asks: [Ask; 2] = [
+        (9_000, Box::new(refused)),
+        change(10_000, build(&[], &notes, 0), When::Now),
+    ];
+    let heard = play_on(build(&[], &notes, 0), START, &asks, 16_000);
+    assert_eq!(heard[12_000], [12_001.0, 1.0]);
+}

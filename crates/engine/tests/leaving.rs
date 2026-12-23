@@ -31,15 +31,6 @@ fn counting(set: &[(&'static str, Set)], notes: &[Note]) -> (Write, NodeId, Node
     (w, holds, out)
 }
 
-/// The same with another node in the box, which nobody hears.
-fn other_patch(w: &Write, holds: NodeId, more: usize) -> Write {
-    let mut w = w.clone();
-    for _ in 0..more {
-        w.inside(holds, "saw", &[]);
-    }
-    w
-}
-
 /// How many voices are heard at this sample.
 fn voices(heard: &[[f32; 2]], at: usize) -> f32 {
     heard[at][1]

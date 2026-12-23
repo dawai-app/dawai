@@ -71,7 +71,8 @@ Answers from chief-architect-1 are in the last comment on #97. builder-33's side
   When making boxes, set `Known.room` (0 until then). Tests of joined.rs are written too.
 - Written 2026-12-23 07:20 (never built): ready.rs (`Ready::after(plan, rate, &mut Described)`, `Does::GoesOn(parts)`, `was`, `leaves`, `serial`, `track`, `tails`, `scores`). The branch does not compile until player.rs and remote.rs follow.
 - Written 2026-12-23 07:45 (never built): the switch in player/changes.rs, player.rs, remote.rs (`change`, `turn`, `tidy`, `landed`, `When`). All of the first pull request's code is there now.
-  Next: tests (tests/changing.rs), notes-97's wishes from chief-architect-1, plan/core.md, then the first build.
+- Written 2026-12-23 08:00 (never built): tests changing.rs, leaving.rs, patches.rs, and the lines in plan/core.md.
+  Still to write: choke by the new patch's hit, random edits against each other, the time of the worst block with a swap and of `change` for 200 tracks (speed.rs). Tempo agreeing with the stage: one test here, the rest in the second pull request. Then the first build.
 
 ## Limits
 - The swap by itself: 0.17 ms at worst on 200 tracks, 2,000 nodes. `change`: over 10 ms goes to chief-architect-1.
