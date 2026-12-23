@@ -7,7 +7,7 @@ node! {
     gives: Sound,
     runs: Once,
     settings: {
-        hold:  Switch = false, "Repeat while this is on. Draw it on the timeline to make a fill.";
+        hold:  Switch = false, "While this is on, the last slice of sound repeats. A beat or two of it makes a fill.";
         slice: Beats(0.03125..4.0) = 0.25, "How long each repeat is.";
         fade:  Percent(0.0..100.0) = 0.0, "How much quieter each repeat gets.";
     }

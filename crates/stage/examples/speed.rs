@@ -13,6 +13,7 @@ fn nodes() -> Arc<Nodes> {
             high: 12.0,
         },
         start: Some(0.0.into()),
+        unit: "db",
         fast: false,
         amount: None,
         written: Written::new(|x| format!("{x} dB")),
@@ -22,6 +23,7 @@ fn nodes() -> Arc<Nodes> {
         id: "reel",
         holds: Hold::Recording,
         start: None,
+        unit: "sample",
         ..level.clone()
     };
     let node = |id, settings| NodeInfo {
