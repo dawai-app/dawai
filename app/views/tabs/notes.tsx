@@ -21,7 +21,7 @@ function Notes({ track, clip, line, from = 0, until, into = 0, at }: { track: Tr
   const paint = trackPaint(track.colour);
   return (
     <div className="lane notes" style={{ minHeight: track.rows ? track.rows.length * 30 : undefined }}>
-      <Drawing label={`${clip.name}: ${clip.notes.length} notes`} draw={(c, w, h) => {
+      <Drawing label={`${clip.name}: ${clip.notes.length} notes`} moves={() => [at(), ...line.moves()]} draw={(c, w, h) => {
         const { view, beat } = line, all = { x: 0, y: 0, w, h }, end = until ?? from + clip.beats;
         const span = track.rows ? pitches(track, clip.notes) : wide(pitches(track, clip.notes), Math.floor(h / 12));
         const row = h / (span[1] - span[0] + 1), head = track.rows && row >= 44 ? 22 : 0; // a drum row's name goes above its steps
