@@ -6,8 +6,9 @@ import {
 import { moss } from "../../gallery/song.ts";
 import { GridMenu, snapTo, stepLong, stepOf, type Grid } from "./grid.tsx";
 import { Automation, Fills } from "./lanes.tsx";
+import { changeTimes } from "./times.tsx";
 import { NoteEditor, withIds } from "./notes.tsx";
-import { barAt, barsUntil, clips as usual, endOf, full, put, sections, signatures, split, tempos, tracks as few, trim, type Bar, type Clip, type Track } from "./song.ts";
+import { barAt, barsUntil, clips as usual, endOf, full, put, sections, signatures, split, tempos, tracks as few, trim, useTimes, type Bar, type Clip, type Track } from "./song.ts";
 
 const ask = new URLSearchParams(location.search), state = ask.get("state") ?? "usual";
 const EMPTY_BARS = 8, EDGE = 7;
@@ -16,8 +17,8 @@ const near = (n: number) => Math.round(n * 960) / 960;
 interface Draft { kind: "move" | "copy" | "start" | "end"; was: Clip[]; now: Clip[] }
 interface Said { text: string; undo?: boolean }
 
-export function Timeline({ beat, playing, seek, waitingJump, onSeek }: {
-  beat: () => number; playing: boolean; seek: (beat: number) => void; waitingJump?: Bar; onSeek: (bar?: Bar) => void;
+export function Timeline({ beat, playing, seek, waitingJump, onSeek, onMark }: {
+  beat: () => number; playing: boolean; seek: (beat: number) => void; waitingJump?: Bar; onSeek: (bar?: Bar) => void; onMark: (at: number) => void;
 }) {
   const first = useMemo(() => (state === "full" ? full() : state === "empty" ? { tracks: [], clips: [] } : { tracks: few, clips: usual }), []);
   const [tracks, setTracks] = useState<Track[]>(first.tracks), [clips, setClips] = useState<Clip[]>(first.clips);
@@ -26,8 +27,8 @@ export function Timeline({ beat, playing, seek, waitingJump, onSeek }: {
   const [said, say] = useState<Said>(), [menu, setMenu] = useState<{ at: { x: number; y: number }; clip?: string; track?: string }>();
   const past = useRef<{ clips: Clip[]; tracks: Track[] }[]>([]);
   // Playing carries on in silence past the last clip, so there are always empty bars ahead. They come 8 at a time, so the whole song isn't redrawn smaller at every bar.
-  const [extra, setExtra] = useState(0);
-  const [bars, usually] = useMemo(() => { const all = barsUntil(endOf(clips) + 200 + extra * 4), last = all.findIndex((b) => b.at >= endOf(clips)) + EMPTY_BARS; return [all.slice(0, last + extra), all[last - 1]!.at] as const; }, [clips, extra]);
+  const [extra, setExtra] = useState(0), changed = useTimes(), mark = useRef<{ from: number; to: number }>(undefined);
+  const [bars, usually] = useMemo(() => { const all = barsUntil(endOf(clips) + 200 + extra * 4), last = all.findIndex((b) => b.at >= endOf(clips)) + EMPTY_BARS; return [all.slice(0, last + extra), all[last - 1]!.at] as const; }, [clips, extra, changed]); // eslint-disable-line
   useFrame(() => { const b = beat(); if (b >= bars.at(-1)!.at) setExtra(extra + 8); else if (extra && b < usually) setExtra(0); });
   const whole = bars.at(-1)!.at + bars.at(-1)!.long;
 
@@ -129,6 +130,18 @@ export function Timeline({ beat, playing, seek, waitingJump, onSeek }: {
       { name: "Delete", keys: "Delete", onPress: () => { const n = clips.filter((c) => c.track === t.id).length; past.current.push({ clips, tracks }); setTracks(tracks.filter((x) => x !== t)); setClips(clips.filter((c) => c.track !== t.id)); say({ text: `Deleted ${t.name} and its ${n} clips.${t.id === "kick" ? " Bass and Chords lost their trigger." : ""}`, undo: true }); } },
     ];
   };
+  // Drag a track's name to put it somewhere else. A line shows where.
+  const [going, go] = useState<{ id: string; to: number }>(), dragged = useRef(false);
+  const lift = (e: React.PointerEvent<HTMLElement>, t: Track) => {
+    if (e.button) return;
+    const el = e.currentTarget, all = [...el.closest(".lanes")!.querySelectorAll(".song-track")], start = e.clientY;
+    let to: number | undefined;
+    dragged.current = false;
+    const move = (m: PointerEvent) => { if (!dragged.current && Math.abs(m.clientY - start) < 5) return; if (!dragged.current) { dragged.current = true; el.setPointerCapture(m.pointerId); } to = all.filter((s) => { const r = s.getBoundingClientRect(); return m.clientY > r.top + r.height / 2; }).length; go({ id: t.id, to }); };
+    const end = (keep: boolean) => { removeEventListener("pointermove", move); removeEventListener("pointerup", up); removeEventListener("keydown", esc, true); go(undefined); const i = tracks.indexOf(t); if (!keep || to === undefined || to === i || to === i + 1) return; past.current.push({ clips, tracks }); const next = tracks.filter((x) => x !== t); next.splice(to > i ? to - 1 : to, 0, t); setTracks(next); };
+    const up = () => end(true), esc = (k: KeyboardEvent) => { if (k.key === "Escape") { k.stopPropagation(); end(false); } };
+    addEventListener("pointermove", move); addEventListener("pointerup", up); addEventListener("keydown", esc, true);
+  };
   const addTrack = (at = tracks.length) => { past.current.push({ clips, tracks }); const id = "new" + past.current.length; setTracks([...tracks.slice(0, at), { id, name: `Track ${tracks.length + 1}`, colour: tracks.length }, ...tracks.slice(at)]); rename(id); };
 
   const keys = (e: React.KeyboardEvent) => {
@@ -184,18 +197,36 @@ export function Timeline({ beat, playing, seek, waitingJump, onSeek }: {
           <GridMenu grid={grid} set={setGrid} beat={px()} />
         </div>
         <div ref={strip} className="ruler-strip" style={{ height: tall }} role="slider" tabIndex={0} aria-label="Place in the song" aria-valuemin={1} aria-valuemax={bars.length} aria-valuenow={barAt(bars, beat()).number} aria-valuetext={`Bar ${barAt(bars, beat()).number}`}
-          onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(), bar = barAt(bars, view.current.from + (e.clientX - r.left) / px()); if (playing) onSeek(bar); else seek(bar.at); }}>
-          <Drawing draw={(c, w, h) => drawRuler(c, w, h, bars, view.current, beat(), waitingJump)} />
+          onPointerDown={(e) => {
+            // A change of signature or tempo: click opens its panel, dragging moves it to another bar.
+            const el = e.currentTarget, r = el.getBoundingClientRect(), beatOf = (m: { clientX: number }) => view.current.from + (m.clientX - r.left) / px(), at = beatOf(e);
+            const from = e.clientY - r.top < 40 ? undefined : [...signatures.slice(1), ...tempos.slice(1)].map((m) => m.at).sort((a, b) => b - a).find((m) => m <= at + 3 / px() && (at - m) * px() < 90);
+            if (from === undefined) return;
+            mark.current = { from, to: from };
+            el.setPointerCapture(e.pointerId);
+            const others = barsUntil(whole, signatures.filter((s) => s.at !== from));
+            const go = (m: PointerEvent) => { if (Math.abs(m.clientX - e.clientX) > 4) mark.current = { from, to: Math.max(others[1]!.at, snapTo(beatOf(m), "bar", others)) }; };
+            const up = () => {
+              const to = mark.current!.to, move = <T extends { at: number }>(list: T[]) => (list.some((x) => x.at === from) ? [...list.filter((x) => x.at !== from && x.at !== to), { ...list.find((x) => x.at === from)!, at: to }].sort((a, b) => a.at - b.at) : list);
+              el.removeEventListener("pointermove", go);
+              if (to !== from) changeTimes({ signatures: move(signatures), tempos: move(tempos) }); else onMark(from);
+              setTimeout(() => (mark.current = undefined));
+            };
+            el.addEventListener("pointermove", go);
+            el.addEventListener("pointerup", up, { once: true });
+          }}
+          onClick={(e) => { if (mark.current) return; const r = e.currentTarget.getBoundingClientRect(), bar = barAt(bars, view.current.from + (e.clientX - r.left) / px()); if (playing) onSeek(bar); else seek(bar.at); }}>
+          <Drawing draw={(c, w, h) => drawRuler(c, w, h, bars, view.current, beat(), waitingJump, mark.current)} />
         </div>
       </div>
       <div className="lanes" role="application" tabIndex={0} aria-label="Clips on the timeline. Arrows move the place">
         <span className="spoken" role="status">{where}</span>
         {tracks.map((t, i) => (
-          <section key={t.id} className={"song-track" + (open === t.id ? " open" : "")} style={trackVars(t.colour)} aria-label={t.name}>
+          <section key={t.id} className={"song-track" + (open === t.id ? " open" : "") + (going?.to === i ? " drop-before" : going?.to === tracks.length && i === tracks.length - 1 ? " drop-after" : "")} style={trackVars(t.colour)} aria-label={t.name}>
             <div className="pair-row">
               <div className="head two-rows" onContextMenu={(e) => { e.preventDefault(); setMenu({ at: { x: e.clientX, y: e.clientY }, track: t.id }); }}>
                 {renaming === t.id ? <Rename label="Track name" name={t.name} onDone={(name) => { if (name) setTracks(tracks.map((x) => (x === t ? { ...t, name } : x))); rename(undefined); }} />
-                  : <button type="button" className="track-name" aria-expanded={open === t.id} onClick={() => (open === t.id ? setOpen(undefined) : openAt(t.id))}>{t.name}</button>}
+                  : <button type="button" className="track-name" aria-expanded={open === t.id} onPointerDown={(e) => lift(e, t)} onClick={() => (dragged.current ? undefined : open === t.id ? setOpen(undefined) : openAt(t.id))}>{t.name}</button>}
                 <span className="more-button"><Actions small button={<span aria-label={`${t.name} menu`}>⋯</span>} label={`${t.name} menu`} items={trackMenu(t)} /></span>
                 <div className="launches" role="group" aria-label={`${t.name} clips`}>{[1, 2, 3].map((n) => <Launch key={n} track={t.colour} label={`Launch row ${n}`} onPress={() => {}}>{n}</Launch>)}</div>
                 <div className="mix"><Level along="right" name={`${t.name} level`} value={0.7} text="−4.8 dB" meter={() => 0} onTurn={() => {}} /><Mute track={t.name} on={false} onPress={() => {}} /><Solo track={t.name} on={false} onPress={() => {}} /></div>
@@ -206,6 +237,7 @@ export function Timeline({ beat, playing, seek, waitingJump, onSeek }: {
                 onDoubleClick={(e) => { const at = view.current.from + (e.clientX - e.currentTarget.getBoundingClientRect().left) / px(), bar = barAt(bars, at); if (clips.some((c) => c.track === t.id && at >= c.at && at < c.at + c.long)) return openAt(t.id, clips.find((c) => c.track === t.id && at >= c.at && at < c.at + c.long)); const made: Clip = { id: "n" + past.current.length, track: t.id, name: "Clip", notes: [], loop: bar.long, from: 0, at: bar.at, long: bar.long }; change([...clips, made]); pick([made.id]); }}
                 onContextMenu={(e) => { e.preventDefault(); const at = view.current.from + (e.clientX - e.currentTarget.getBoundingClientRect().left) / px(), c = clips.find((x) => x.track === t.id && at >= x.at && at < x.at + x.long); if (c) { if (!picked.includes(c.id)) pick([c.id]); setMenu({ at: { x: e.clientX, y: e.clientY }, clip: c.id }); } }}>
                 <Drawing draw={(c, w, h) => drawLane(c, w, h, { t, bars, view: view.current, beat: beat(), clips, picked, draft: draft.current, place: place.current?.track === i ? { at: place.current.at, long: stepLong(step(), bars, place.current.at) } : undefined })} />
+                {t.id.startsWith("new") && !clips.some((c) => c.track === t.id) && <p className="none">No sound yet. Add one from Sounds.</p>}
                 {clips.map((c) => c.id === renaming && c.track === t.id && <div key={c.id} className="rename-clip" style={{ left: Math.max(0, (c.at - view.current.from) * px()) + 4 }}><Rename label="Clip name" name={c.name} onDone={(name) => { if (name) change(clips.map((x) => (x === c ? { ...c, name } : x))); rename(undefined); }} /></div>)}
               </div>
             </div>
@@ -245,7 +277,7 @@ export function drawBars(c: CanvasRenderingContext2D, w: number, h: number, bars
   c.globalAlpha = 1;
 }
 
-function drawRuler(c: CanvasRenderingContext2D, w: number, h: number, bars: Bar[], view: { from: number; to: number }, at: number, jump?: Bar) {
+function drawRuler(c: CanvasRenderingContext2D, w: number, h: number, bars: Bar[], view: { from: number; to: number }, at: number, jump?: Bar, moving?: { from: number; to: number }) {
   const beat = w / (view.to - view.from), x = (b: number) => (b - view.from) * beat;
   font(c, true);
   sections.forEach((s, i) => {
@@ -278,6 +310,7 @@ function drawRuler(c: CanvasRenderingContext2D, w: number, h: number, bars: Bar[
       c.fillText(text, l + 6, 54);
     }
   }
+  if (moving && moving.to !== moving.from) { c.fillStyle = colours.ink; c.fillRect(x(moving.to) - 1, 19, 2, h - 19); }
   if (jump) {
     const l = x(jump.at), text = "Next bar", wide = c.measureText(text).width + 12;
     c.fillStyle = colours.ground;

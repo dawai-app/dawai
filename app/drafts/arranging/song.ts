@@ -1,4 +1,5 @@
 // A made-up song with odd bars, and the sums the mock-ups need. The real ones are the core's.
+import { useSyncExternalStore } from "react";
 import type { Note } from "../../look/index.ts";
 import { bass, chords, drums, hats, kick, tune } from "../../gallery/song.ts";
 
@@ -14,9 +15,26 @@ export const tracks: Track[] = [
   { id: "bass", name: "Bass", colour: 3 }, { id: "chords", name: "Chords", colour: 4 }, { id: "lead", name: "Lead", colour: 5 }, { id: "dust", name: "Dust", colour: 6 },
 ];
 // 4/4, then 7/8 from bar 9 (beat 32), then 4/4 again from bar 17 (beat 60).
-export const signatures: Signature[] = [{ at: 0, top: 4, bottom: 4 }, { at: 32, top: 7, bottom: 8 }, { at: 60, top: 4, bottom: 4 }];
-export const tempos: Tempo[] = [{ at: 0, bpm: 122, then: "hold" }, { at: 60, bpm: 122, then: "line" }, { at: 76, bpm: 140, then: "hold" }];
+export let signatures: Signature[] = [{ at: 0, top: 4, bottom: 4 }, { at: 32, top: 7, bottom: 8 }, { at: 60, top: 4, bottom: 4 }];
+export let tempos: Tempo[] = [{ at: 0, bpm: 122, then: "hold" }, { at: 60, bpm: 122, then: "line" }, { at: 76, bpm: 140, then: "hold" }];
 export const sections: Section[] = [{ at: 0, name: "Intro" }, { at: 32, name: "Sevens" }, { at: 60, name: "Drop" }, { at: 92, name: "Outro" }];
+
+/** One of 12 notes and one of seven modes, or no key at all. */
+export interface Key { note: string; mode: string }
+export let key: Key | undefined = new URLSearchParams(location.search).has("nokey") ? undefined : { note: "F", mode: "minor" };
+
+// The panel in the top bar changes these three. Everything that draws them calls `useTimes`.
+let changes = 0;
+const told = new Set<() => void>();
+export interface Times { signatures: Signature[]; tempos: Tempo[]; key: Key | undefined }
+export const times = (): Times => ({ signatures, tempos, key });
+export function setTimes(next: Partial<Times>) { ({ signatures, tempos, key } = { ...times(), ...next }); changes++; told.forEach((f) => f()); }
+export const useTimes = () => useSyncExternalStore((f) => (told.add(f), () => told.delete(f)), () => changes);
+/** The tempo at a beat, partway through a glide too. */
+export function tempoAt(beat: number) {
+  const i = Math.max(0, tempos.findLastIndex((t) => t.at <= beat + 1e-6)), a = tempos[i]!, b = tempos[i + 1];
+  return a.then === "line" && b ? a.bpm + ((b.bpm - a.bpm) * (beat - a.at)) / (b.at - a.at) : a.bpm;
+}
 
 let made = 0;
 const clip = (track: string, name: string, notes: Note[], loop: number, at: number, long: number, more: Partial<Clip> = {}): Clip => ({ id: "c" + ++made, track, name, notes, loop, from: 0, at, long, ...more });

@@ -32,8 +32,8 @@ The keys are in [keys.ts](../../app/look/keys.ts), the same for clips, notes, po
 
 ## The timeline
 
-- **Zoom:** pinch, Cmd-scroll, or + and −. 0 or "Whole song" shows everything. "Whole song" shows whenever you're zoomed in, not only with a track open.
-- **Scroll:** sideways and down. The ruler and track names stay put. There are always 8 empty bars after the last clip, for the next one.
+- **Zoom:** pinch, Cmd-scroll, or + and −. 0 or "Whole song" shows everything: the last clip and its 8 empty bars, and any more the playhead has reached. "Whole song" shows whenever you're zoomed in, not only with a track open.
+- **Scroll:** sideways and down. The ruler and track names stay put. There are always 8 empty bars after the last clip, for the next one. Playing carries on in silence past them, and 8 more come each time the playhead reaches the last one, so the whole song isn't drawn smaller at every bar. They go when the playhead comes back.
 - **Following:** while playing, the page turns with the playhead, but never during a drag. Scrolling away or editing stops it, until F or Play.
 - **Bars** can differ in length, and a short bar is drawn short. Bar numbers thin out before they touch.
 - **The ruler:** click to jump to the start of that bar. While playing it waits for the next bar: a dashed line with "Next bar" at the target, and "jump to bar 33" in About to land, with Cancel. A second click replaces the first. Paused, it's at once.
@@ -62,12 +62,12 @@ One button in the top bar, "122 bpm  4/4  F minor", opens one panel with all thr
 
 - **Tempo:** 20 to 400. If the song's tempo changes, the panel says "From bar 17" and has "Until the next change: Stay / Glide to it".
 - **Signature:** top 1 to 32, bottom 1, 2, 4, 8, 16 or 32. "Notes stay where they are. Only the bar lines move."
-- Both have "Change it from bar 21 on" and "Remove this change", except for the one at the start.
+- Both have "Change from bar 21" (the next bar line) and "Remove this change", except for the one at the start. The panel then shows the new change. While you play on, it stays on the place you opened it for.
 - **In the ruler:** changes after bar 1 get a row of their own under the bar numbers, such as "7/8" and "90 bpm". A glide is a slope between two. Click one to open the panel for it, drag it to move it. With no changes the row isn't there. Where two marks are too close, the first shortens to "4/4 …", then to only its edge.
 - If clips then start off a bar line, a notice counts them: "3 clips no longer start on a bar line." [Undo]
 - A change may leave the bar before it short.
 - While the tempo glides, the top bar shows the tempo now.
-- **Key:** one of 12 notes, and one of seven modes, major and minor first, in two menus, or "No key". The core allows nothing else. With none, the top bar says "No key". "Agents and players go by this. Your notes don't change."
+- **Key:** one of 12 notes, and one of seven modes, major and minor first, in two menus, or "No key". The core allows nothing else. With none, the top bar says "No key". "Agents and players go by this. Your notes don't change." Notes have one name each: C, D♭, D, E♭, E, F, G♭, G, A♭, A, B♭, B. With no key the second menu goes, and it says "Agents and players choose their own notes."
 
 ## Tracks
 
@@ -100,7 +100,7 @@ The same one in an open track and below Clips and Sound.
 
 - They act on the selected notes, or all if none are. The buttons come from the tools' own descriptions, then "Turn into a sample" (instruments), then the Grid menu.
 - **At once:** Octave up, Octave down, Reverse, Snap to grid.
-- **With a small panel:** Swing (how much, and 1/8 or 1/16 notes), Humanise (timing and velocity, and "Try again"), Transpose (semitones). You hear it as you change it. Closing leaves one undo, and Escape puts everything back (A).
+- **With a small panel:** Swing (how much, and 1/8 or 1/16 notes), Humanise (timing and velocity, and "Try again"), Transpose (semitones). You hear it as you change it. Closing leaves one undo, and Escape puts everything back (A). The panel opens where it leaves the notes in sight, because you turn it while looking at them: under the tools in Song, above them below Clips.
 - Swing sets an amount, so twice is the same as once.
 - A step grid has no Transpose or Octave. If a note would go out of range: "Two notes would be too high. Nothing was changed."
 
@@ -116,8 +116,12 @@ The same one in an open track and below Clips and Sound.
 - **A lane's name is a menu:** "Has automation" first, then the track (Level, Pan, Mute), each node by name, "Sends" ("Reverb: Level"), then "Shared by the whole song" (macros, then Master). Values inside a list, such as one drum's level, can't be automated, so they aren't there.
 - **"Add lane"** is below. Opening a track shows the lanes you last had, or up to three that have automation. Closing one only hides it. Below Clips and Sound there's one lane.
 - **Song / Clip switch:** which line you edit. The other is faint. Where a clip's own line plays: "The clip's line plays here". It repeats with the clip's loop. Shared settings have no switch, because clips can't move them.
-- **Points:** click the line to add, drag to move, Delete removes. Option-drag draws freehand (A). A point's menu has "Straight to the next", "Hold until the next", a value to type, and Delete.
-- **What's moving it,** when it isn't the line, is said beside the lane's name: "Held by You", "Ramp by Moss", "Player: Hat variations". The line is then faint, and a level line shows the value. When held, the shared give-back button says "Back to automation" here and under the knob.
+- **Points:** click to add, drag to move, Delete removes. Option-drag draws freehand (A). A point's menu has "Straight to the next", "Hold until the next", a value to type, and Delete. Enter on a chosen point types its value. A freehand stroke never changes the line outside it.
+- **A sudden jump** is one upright line. Drag the upright and both ends go sideways. Drag an end up or down and only that end moves. Put a point down where there already is one, at another height, and the two make a jump. Underneath, it's two points one tick apart.
+- **A shared setting's line is grey,** not the track's colour, because it belongs to no track.
+- **What's moving it,** when it isn't the line, is said at the lane's top right, with its value: "Held by You", "Ramp by Moss", "Player: Hat variations". The line is then faint, and a level line shows the value. When held, the shared give-back button says "Back to automation" here and under the knob.
+- **A waiting change** is a dashed line, with the agent's row above the lane.
+- **Below Clips,** the Clip line shows the clip's own bars. The Song line shows the song's bars round the playhead.
 - **Any knob's menu** has "Show its automation".
 
 ## Record moves
@@ -211,11 +215,11 @@ Answered on 23 December 2026.
 - **To show:** `Row` at the top of an editor, for an agent's change.
 - **Shared with instruments:** how a line and its points look, and their keys. Not the control itself.
 
-## Still to draw
+## The mock-ups
 
 In `app/drafts/arranging/`, with the real controls:
 
 1. **The timeline: drawn.** In `app/`, run `npx vite --config drafts/arranging/vite.config.ts` and open port 5313. `?state=` takes `usual`, `picked`, `drag`, `waiting`, `full` or `empty`. Clicking, dragging, trimming, splitting, zooming and the keys work. Drag-selecting bars, paste and editing sections don't yet.
 2. **The note editor: drawn.** Same page, with `?open=bass` or `?open=kick` in Song, and `?view=Clips&open=bass` below Clips. Add `&agent=waiting` or `&agent=landed`. Adding, moving, stretching, selecting, painting, velocity, the tools and the keys work. Copy, paste and a new clip from an empty place don't yet.
-3. **Automation, recording and fills:** the lane menu, both lines, a held setting, recording, joined and cut fills.
-4. **Tracks and the top bar:** the track menu, adding and deleting, and the tempo, signature and key panels.
+3. **Automation, recording and fills: drawn.** Same page, with `?open=bass&auto=` and `usual`, `clip`, `held`, `recording`, `recorded`, `ramp`, `player`, `waiting` or `empty`. Below Clips, add `&view=Clips&tab=Automation` or `&tab=Fills`. Points, jumps, freehand, typing a value, fills and the keys work. Real recording doesn't: it's a picture. A slice that isn't one of the four rows isn't drawn.
+4. **Tracks and the top bar: drawn.** Same page. Point at a track for its menu, or drag its name. `&times` opens the panel for tempo, signature and key, `&nokey` has none, `&at=70` puts the playhead in the glide. Click or drag a mark in the ruler. Sounds opening beside a new track isn't drawn: that panel belongs to instruments.
