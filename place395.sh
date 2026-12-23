@@ -16,4 +16,9 @@ cargo clippy -q -p measure --all-targets -- -D warnings 2>&1 | tail -20
 cargo fmt -p measure -- --check | head -20
 say "how long a minute takes"
 cargo run -q --release -p measure --example hits
+say "the table for the owner's song"
+cp /work/try/table395.rs crates/measure/examples/zz_table.rs
+cargo run -q --release -p measure --example zz_table -- /work/try/first-song.wav
+rm crates/measure/examples/zz_table.rs
+git status --short
 say done
