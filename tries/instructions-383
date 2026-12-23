@@ -147,7 +147,9 @@ try:
 
     if track == "metal":  # In First song, clips share names. Pad has two on the timeline and one in the grid, which nobody can hear yet.
         call("REFUSAL: a name that several clips share", "look", {"me": one, "at": ["bass/Answer"]}, refused=True, has=("at 1|1", "at 37|1"))
-        call("REFUSAL: also when only one of them is in the grid", "look", {"me": one, "at": ["pad/Held"]}, refused=True, has=("at 33|1", "at 57|1"))
+        call("REFUSAL: also when only one of them is in the grid", "look", {"me": one, "at": ["pad/Held"]}, refused=True, has=("at 33|1", "at 57|1", "in Quiet, not heard until clips can be launched"))
+        silent = re.search(r"Held \((c\d+)\) in Quiet", first)[1]
+        edit("A clip in the grid, by its id, can be changed. The reply says it isn't heard", {"notes": silent, "also": "1|1 A2 1"}, has=("isn't heard until clips can be launched",))
 
     level = lambda db: {"set": {"bass.level": f"{db} dB"}}
     call("The second agent looks at the bass before it changes it", "look", {"me": two, "at": ["bass"]})
@@ -172,6 +174,10 @@ try:
         sys.exit(bool(wrong))
 
     print("\nPlay:", ask(do="play"), ask(do="go on", samples=SECOND // 10))
+    if track == "metal":
+        said = edit("The same while it plays: it never says it's heard at the next Play", {"notes": silent, "without": "1|1 A2"}, has=("isn't heard until clips can be launched",))
+        if "next time Play" in said:
+            wrong.append(f"{count}. it says that a clip in the grid is heard the next time Play is pressed")
     pan = {"set": {f"{track}.pan": "20 %"}}
     said = edit("An edit while it plays, " + ("on the next bar" if lands else "heard the next time Play is pressed"), pan, has=("lands at bar",) if lands else ("next time Play is pressed",))
     if lands:
