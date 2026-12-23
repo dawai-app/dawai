@@ -1,8 +1,8 @@
 //! Takes something away, and says what went with it.
 use super::act::Act;
 use super::ends::goes_to;
-use super::{Making, from_draft};
 use super::step::{Fields, needed, only, with_article};
+use super::{Making, from_draft};
 use crate::Refusal;
 use crate::about::{counted, few, info, listed};
 use crate::look::values::Reading;

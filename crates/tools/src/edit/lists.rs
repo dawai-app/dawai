@@ -1,6 +1,6 @@
 //! Sets a whole list of a node: the rows of a Notes box, or the samples of a sampler.
-use super::{Making, from_draft};
 use super::step::Fields;
+use super::{Making, from_draft};
 use crate::Refusal;
 use crate::about::{entries, few, info};
 use crate::look::values::Reading;

@@ -281,12 +281,7 @@ struct New {
     around: Option<Id>,
 }
 
-fn one(
-    draft: &mut Making,
-    fields: &Fields,
-    into: Id,
-    after: Option<&str>,
-) -> Result<New, Refusal> {
+fn one(draft: &mut Making, fields: &Fields, into: Id, after: Option<&str>) -> Result<New, Refusal> {
     let add = {
         let reading = draft.reading();
         let names = &reading.names;
