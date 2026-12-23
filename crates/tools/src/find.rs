@@ -571,6 +571,15 @@ It plays notes, so it goes in a Notes box (notes).
         assert!(two.ends_with(vibrato.trim_end()), "{two}");
     }
 
+    /// An agent asked for it, and was told that there's no such node.
+    #[test]
+    fn a_settings_name_finds_the_node_that_has_it() {
+        let text = said(&["pan"]);
+        assert!(text.starts_with("Found for \"pan\":\n"), "{text}");
+        assert!(text.contains("\n  level, an effect: "), "{text}");
+        assert!(said(&["level"]).contains("\n  pan: "));
+    }
+
     /// Whatever it says about itself has to be a way to it.
     #[test]
     fn every_node_is_found_by_its_name_and_its_first_word() {
