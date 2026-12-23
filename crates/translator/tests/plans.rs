@@ -1,7 +1,7 @@
 //! What a song becomes: clips, curves, cables and tracks.
 use common::*;
 use engine::{EntryValue, Goes, Plan, Then};
-use song::{Fact, Id, Kind, Part, Step, Value};
+use song::{Id, Kind, Part, Step, Value};
 use std::sync::Arc;
 use time::Ticks;
 use translator::{Plays, cable_id, node_id, song_id};
@@ -419,16 +419,15 @@ fn a_try_shares_what_is_long_and_leaves_the_song_alone() {
     let clips = [0.0, 4.0].map(|at| desk.clip(bass, at, 4.0, 4.0, 0.0));
     let [notes, _] = clips.map(|clip| desk.notes(clip, &[(0.0, 1.0, 36, 100)]));
     let before = desk.plan();
+    // The same change, made and taken back in the song.
+    let higher = desk.set(notes[0], "pitch", 48i64);
+    let facts = desk.song.change(higher).unwrap().facts.clone();
+    desk.undo(higher);
+    desk.plan();
     let mut trying = desk.translator.clone();
     let mut records = desk.song.records().clone();
-    let higher = Fact::Set {
-        id: notes[0],
-        field: "pitch".into(),
-        was: Some(36i64.into()),
-        now: Some(48i64.into()),
-    };
-    records.apply(vec![higher.clone()]).unwrap();
-    trying.changed(&records, &[higher]);
+    records.apply(facts.clone()).unwrap();
+    trying.changed(&records, &facts);
     let tried = trying.plan(&records, &desk.playing, &desk.recordings);
     let tried = tried.unwrap();
     let key = |plan: &Plan| plays(plan)[0].notes[0].key;
