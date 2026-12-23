@@ -130,7 +130,7 @@ export function Timeline({ beat, playing, seek, waitingJump, onSeek, onMark }: {
       { name: "Open", keys: "Enter", onPress: () => openAt(t.id) }, { name: "Rename", keys: "Cmd R", onPress: () => rename(t.id) },
       { name: "Duplicate", keys: "Cmd D", onPress: () => { past.current.push({ clips, tracks }); const id = t.id + "2" + past.current.length; setTracks([...tracks.slice(0, i + 1), { ...t, id, name: t.name + " 2", colour: nextColour() }, ...tracks.slice(i + 1)]); setClips([...clips, ...clips.filter((c) => c.track === t.id).map((c) => ({ ...c, id: c.id + id, track: id }))]); } },
       { name: "Add a track after", keys: "Cmd T", onPress: () => addTrack(i + 1) }, { name: "Move up", keys: "Option Up", disabled: i === 0, onPress: () => swap(i - 1) }, { name: "Move down", keys: "Option Down", disabled: i === tracks.length - 1, onPress: () => swap(i + 1) },
-      { name: "Delete", keys: "Delete", onPress: () => { const n = clips.filter((c) => c.track === t.id).length; past.current.push({ clips, tracks }); setTracks(tracks.filter((x) => x !== t)); setClips(clips.filter((c) => c.track !== t.id)); say({ text: `Deleted ${t.name} and its ${n} clips.${t.id === "kick" ? " Bass and Chords lost their trigger." : ""}`, undo: true }); } },
+      { name: "Delete", keys: "Delete", onPress: () => { const n = clips.filter((c) => c.track === t.id).length; past.current.push({ clips, tracks }); setTracks(tracks.filter((x) => x !== t)); setClips(clips.filter((c) => c.track !== t.id)); say({ text: `Deleted ${t.name}${n ? ` and its ${n === 1 ? "clip" : `${n} clips`}` : ""}.${t.id === "kick" ? " Bass and Chords lost their trigger." : ""}`, undo: true }); } },
     ];
   };
   // Drag a track's name to put it somewhere else. A line shows where.
@@ -172,6 +172,26 @@ export function Timeline({ beat, playing, seek, waitingJump, onSeek, onMark }: {
     e.preventDefault();
     e.stopPropagation();
   };
+
+  // The track menu's keys, on a track's name.
+  const nameKeys = (e: React.KeyboardEvent<HTMLElement>, t: Track) => {
+    const cmd = e.metaKey || e.ctrlKey, k = e.key.toLowerCase(), name = cmd ? { r: "Rename", d: "Duplicate", t: "Add a track after" }[k] : e.altKey ? { arrowup: "Move up", arrowdown: "Move down" }[k] : k === "delete" || k === "backspace" ? "Delete" : undefined;
+    if (cmd && k === "enter") { const r = e.currentTarget.getBoundingClientRect(); setMenu({ at: { x: r.left, y: r.bottom }, track: t.id }); }
+    else if (name) {
+      const item = trackMenu(t).find((x) => x.name === name)!, el = e.currentTarget, lanes = el.closest<HTMLElement>(".lanes");
+      if (!item.disabled) item.onPress();
+      // Moving a row drops the focus. After a delete it goes to the clips.
+      if (e.altKey) setTimeout(() => el.focus()); else if (name === "Delete") setTimeout(() => lanes?.focus());
+    } else return;
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  // Cmd+T works wherever you are.
+  useEffect(() => {
+    const add = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "t" && !e.defaultPrevented) { e.preventDefault(); addTrack(); } };
+    addEventListener("keydown", add);
+    return () => removeEventListener("keydown", add);
+  });
 
   // Scroll sideways and pinch. Following stops when you go elsewhere.
   const box = useRef<HTMLDivElement>(null);
@@ -229,7 +249,7 @@ export function Timeline({ beat, playing, seek, waitingJump, onSeek, onMark }: {
             <div className="pair-row">
               <div className="head two-rows" onContextMenu={(e) => { e.preventDefault(); setMenu({ at: { x: e.clientX, y: e.clientY }, track: t.id }); }}>
                 {renaming === t.id ? <Rename label="Track name" name={t.name} onDone={(name) => { if (name) setTracks(tracks.map((x) => (x === t ? { ...t, name } : x))); rename(undefined); }} />
-                  : <button type="button" className="track-name" aria-expanded={open === t.id} onPointerDown={(e) => lift(e, t)} onClick={() => (dragged.current ? undefined : open === t.id ? setOpen(undefined) : openAt(t.id))}>{t.name}</button>}
+                  : <button type="button" className="track-name" aria-expanded={open === t.id} onPointerDown={(e) => lift(e, t)} onKeyDown={(e) => nameKeys(e, t)} onClick={() => (dragged.current ? undefined : open === t.id ? setOpen(undefined) : openAt(t.id))}>{t.name}</button>}
                 <span className="more-button"><Actions small button={<span aria-label={`${t.name} menu`}>⋯</span>} label={`${t.name} menu`} items={trackMenu(t)} /></span>
                 <div className="launches" role="group" aria-label={`${t.name} clips`}>{[1, 2, 3].map((n) => <Launch key={n} track={t.colour} label={`Launch row ${n}`} onPress={() => {}}>{n}</Launch>)}</div>
                 <div className="mix"><Level along="right" name={`${t.name} level`} value={0.7} text="−4.8 dB" meter={() => 0} onTurn={() => {}} /><Mute track={t.name} on={false} onPress={() => {}} /><Solo track={t.name} on={false} onPress={() => {}} /></div>
@@ -248,10 +268,15 @@ export function Timeline({ beat, playing, seek, waitingJump, onSeek, onMark }: {
               const v = view.current, seen = clips.filter((c) => c.track === t.id && c.at < v.to && c.at + c.long > v.from), c = seen.find((x) => picked.includes(x.id)) ?? seen.find((x) => beat() >= x.at && beat() < x.at + x.long) ?? seen[0];
               if (!c) return <div className="pair-row"><h3>{t.rows ? "Steps" : "Notes"}</h3><div className="lane"><p className="none inside">No clip here. Click to make one.</p></div></div>;
               const notes = withIds(c.notes, t.rows ? 0 : 36);
-              if (agent === "waiting") { notes[4]!.waiting = "going"; notes[8]!.waiting = "going"; notes.push({ ...notes[2]!, id: "m1", at: 6, waiting: "new" }, { ...notes[2]!, id: "m2", at: 12, pitch: 44, waiting: "new" }); }
+              // The agent's change: up to two notes go, and two come where nothing starts yet. A clip can be short or empty.
+              const low = !t.rows && c.loop > 12, going = notes.filter((_, k) => (notes.length > 8 ? k === 4 || k === 8 : k === 1 || k === 3)), like = notes[2] ?? notes[0];
+              const free = low ? [6, 12] : Array.from({ length: Math.ceil(c.loop * 2) }, (_, k) => k / 2).filter((b) => b < c.loop && !notes.some((n) => Math.abs(n.at - b) < 0.01)).slice(-2);
+              const changing = agent === "waiting" && !!like;
+              if (changing) { for (const n of going) n.waiting = "going"; free.forEach((b, k) => notes.push({ ...like, id: "m" + (k + 1), at: b, pitch: low && k ? 44 : like.pitch, waiting: "new" })); }
+              const asked = low ? "Thin out the low notes" : "Change the pattern";
               const lanes = { track: t, clip: c, bars, range: (): [number, number] => [view.current.from, view.current.to], beat, grid };
               return <>{!ask.has("auto") && <NoteEditor key={c.id} inSong track={t} clip={c} first={notes} bars={bars} range={() => [view.current.from, view.current.to]} beat={beat} grid={grid} setGrid={setGrid} pickFirst={ask.has("notes") ? 2 : 0} panel={ask.get("panel") ?? undefined}
-                agent={agent === "waiting" ? { who: moss, what: "Thin out the low notes: 2 new, 2 going", when: "in 2 bars", act: "Cancel" } : agent === "forward" ? { who: moss, what: "Thinned out the low notes. It came forward with your change", when: "just now", act: "Undo" } : agent === "landed" ? { who: moss, what: "Changed 4 notes", when: "just now", act: "Undo" } : undefined} onAgent={(d) => setAgent(d === "forward" ? d : null)} />}<Automation {...lanes} /><Fills {...lanes} /></>;
+                agent={changing ? { who: moss, what: `${asked}: ${free.length} new, ${going.length} going`, when: "in 2 bars", act: "Cancel" } : agent === "forward" ? { who: moss, what: `${low ? "Thinned out the low notes" : "Changed the pattern"}. It came forward with your change`, when: "just now", act: "Undo" } : agent === "landed" ? { who: moss, what: "Changed 4 notes", when: "just now", act: "Undo" } : undefined} onAgent={(d) => setAgent(d === "forward" ? d : null)} />}<Automation {...lanes} /><Fills {...lanes} /></>;
             })()}</div>}
           </section>
         ))}

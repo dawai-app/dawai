@@ -73,7 +73,7 @@ One button in the top bar, "122 bpm  4/4  F minor", opens one panel with all thr
 ## Tracks
 
 - **"Add a track"** sits under the last track in Song, and Cmd+T works everywhere. Its name is ready to type, and Sounds opens beside it. Until it has a sound, it says "No sound yet. Add one from Sounds."
-- **Track menu,** from a small button that shows when you point at or focus the header (its room is always kept), a right-click, or Cmd+Enter: Open, Rename, Duplicate, Add a track after, Move up, Move down, Delete.
+- **Track menu,** from a small button that shows when you point at or focus the header (its room is always kept), a right-click, or Cmd+Enter: Open, Rename, Duplicate, Add a track after, Move up, Move down, Delete. The keys it shows work when the track's name has the focus. Moving keeps the focus on the name.
 - **Reorder:** drag the name. A line shows where it will go, and the moving track's name area has a selected thing's pale edge. Option+Up/Down does the same.
 - **Delete** doesn't ask. The notice says what it did, only the parts that are true, with Undo: "Deleted Kick and its 6 clips. Bass and Chords lost their trigger." "Hats now goes nowhere, so it's silent."
 - **Duplicate** copies the clips, sound, sends and trigger. The copy, like any new track, takes the first colour no other track has, then the next in turn. What other tracks send to it, or trigger from it, stays with the original. Players aren't copied: "Duplicated Bass as Bass 2. Its player, Hat variations, wasn't copied." [Undo]. With more: "Its 2 players weren't copied." With none, only the first sentence.

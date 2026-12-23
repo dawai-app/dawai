@@ -76,5 +76,30 @@ async function tracks() {
   await page.waitForTimeout(60);
   console.log("added and named:", await names());
 }
-await Promise.all([(async () => { await check("times"); await check("state=usual&at=70&times"); })(), (async () => { await check("nokey&times"); await check("x", 1200); })(), panel(), Promise.all([ruler(), tracks()])]);
+async function trackKeys() {
+  const { page, notice } = await part("x"), names = async () => (await page.locator(".track-name").allInnerTexts()).join(", "), key = async (k: string) => { await page.keyboard.press(k); await page.waitForTimeout(60); };
+  await page.locator(".track-name", { hasText: "Bass" }).focus();
+  await key("Alt+ArrowUp"); await key("Alt+ArrowUp");
+  console.log("Option+Up twice on Bass:", await names());
+  await key("Alt+ArrowDown");
+  console.log("Option+Down:", await names());
+  await key("Meta+d");
+  console.log("Cmd+D:", await names());
+  await key("Meta+Enter");
+  console.log("Cmd+Enter opens a menu with", await page.getByRole("menuitem").count(), "items");
+  await key("Escape");
+  await page.locator(".track-name", { hasText: /^Bass$/ }).focus();
+  await key("Meta+t"); await page.keyboard.type("Pads"); await key("Enter");
+  console.log("Cmd+T on Bass:", await names());
+  await page.locator(".track-name", { hasText: "Pads" }).focus();
+  await key("Meta+r"); await page.keyboard.type("Air"); await key("Enter");
+  console.log("Cmd+R:", await names());
+  await page.locator(".track-name", { hasText: "Air" }).focus();
+  await key("Delete");
+  console.log("Delete:", await names(), "|", await notice());
+  await page.getByRole("button", { name: "Stop agents" }).focus();
+  await key("Meta+t"); await page.keyboard.type("Last"); await key("Enter");
+  console.log("Cmd+T from the top bar:", await names());
+}
+await Promise.all([(async () => { await check("times"); await check("state=usual&at=70&times"); })(), (async () => { await check("nokey&times"); await check("x", 1200); })(), panel(), trackKeys(), Promise.all([ruler(), tracks()])]);
 await browser.close();

@@ -9,7 +9,7 @@ const lane = page.locator(".lane.notes.edit"), shot = (name: string) => page.scr
 const count = async () => (await lane.getAttribute("aria-label"))!.split(".")[0], says = () => lane.locator(".spoken").textContent();
 const press = async (...keys: string[]) => { for (const k of keys) await page.keyboard.press(k); await page.waitForTimeout(40); };
 
-for (const ask of ["open=bass&notes", "open=kick", "open=bass&agent=waiting", "open=bass&agent=landed", "view=Clips&open=bass", "view=Clips&open=kick"]) {
+for (const ask of ["open=bass&notes", "open=kick", "open=bass&agent=waiting", "open=kick&agent=waiting", "open=hats&agent=waiting", "open=chords&agent=waiting", "open=lead&agent=waiting", "open=dust&agent=waiting", "open=bass&agent=landed", "view=Clips&open=bass", "view=Clips&open=kick"]) {
   await open(ask);
   const p = await problems(page);
   console.log(ask, p.length ? [...new Set(p)].slice(0, 5) : "fine");
@@ -50,4 +50,11 @@ const a = (await lane.boundingBox())!, ab = (a.width - 34) / 16;
 await page.mouse.move(a.x + 34 + 6.2 * ab, a.y + 103); await page.mouse.down(); await page.mouse.move(a.x + 34 + 7.2 * ab, a.y + 80, { steps: 6 }); await page.mouse.up();
 await page.waitForTimeout(80);
 await shot("forward");
+// A short clip on the same track.
+await page.goto("http://localhost:5313/?still&state=usual&open=bass&agent=waiting"); await page.waitForTimeout(400);
+const t = (await page.locator('[data-lane="bass"]').boundingBox())!, end = Number(await page.locator(".ruler-strip").getAttribute("aria-valuemax"));
+await page.getByRole("button", { name: "Whole song" }).click().catch(() => {});
+for (const part of [0.3, 0.35, 0.4]) { await page.mouse.click(t.x + t.width * part, t.y + 30); await page.waitForTimeout(80); }
+console.log("the short clip, waiting:", await count(), "| bars", end, "|", await page.locator(".agent-row").innerText().then((x) => x.replace(/\s+/g, " ")));
+await shot("short-waiting");
 await browser.close();
