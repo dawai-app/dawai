@@ -100,6 +100,13 @@ fn the_window_hears_of_an_agent_that_joins() {
     let id = &list(&place)["agents"][0]["id"];
     let juniper = json!({"id": id, "name": "Juniper", "person": false});
     assert_eq!(window.hears("people")["people"], json!([you, juniper]));
+
+    // No agent can pass for the person, by either name.
+    for name in ["you", "The person"] {
+        let text = look(dawai.agents, &key(&place), json!({"me": name}));
+        assert!(text.contains("Pass another name to `look`"), "{text}");
+    }
+    assert_eq!(list(&place)["agents"].as_array().map(Vec::len), Some(1));
 }
 
 #[test]

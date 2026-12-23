@@ -8,7 +8,7 @@ use std::net::{Ipv4Addr, TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use time::Ticks;
-use tools::{Agents, Dawai, Door, Job, Key, Playback, Seen, Someone};
+use tools::{Agents, Dawai, Door, Job, Key, Playback, Seen, Someone, Within};
 
 struct Stand(Stage);
 
@@ -43,6 +43,10 @@ struct There {
 }
 
 fn open() -> There {
+    waits(Within::default())
+}
+
+fn waits(within: Within) -> There {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     let port = listener.local_addr().unwrap().port();
     let key = Key::new().unwrap();
@@ -58,6 +62,7 @@ fn open() -> There {
         key: key.clone(),
         agents: Agents::new(None, |_| Ok(())).unwrap(),
         ask: Box::new(ask),
+        within,
     };
     tools::open(listener, door).unwrap();
     There { port, key }
@@ -276,15 +281,17 @@ fn too_many_connections_are_refused_until_there_is_room() {
     }
 }
 
-/// It has 5 seconds for the head of a request, and 10 for the message.
+/// Only one of the two is short each time. With the other it would take longer than this waits for a reply.
 #[test]
-#[ignore = "it waits 15 seconds: checks/full/tests-in-full"]
-fn half_a_request_is_given_up_on_in_full() {
-    let there = open();
+fn half_a_request_is_given_up_on() {
+    let (short, long) = (Duration::from_millis(100), Duration::from_secs(60));
     let head = format!("{LINE} HTTP/1.1\r\n{HOST}Content-Length: 9\r\n\r\nhalf");
-    for (half, seconds) in [("POST /mcp/", 5), (head.as_str(), 10)] {
+    for (half, head, body) in [("POST /mcp/", short, long), (head.as_str(), long, short)] {
+        let there = waits(Within { head, body });
         let since = Instant::now();
         assert_eq!(there.sends(half).0, 408);
-        assert!(since.elapsed() >= Duration::from_secs(seconds));
+        assert!(since.elapsed() >= short);
     }
+    let (head, body) = (Duration::from_secs(5), Duration::from_secs(10));
+    assert_eq!(Within::default(), Within { head, body });
 }

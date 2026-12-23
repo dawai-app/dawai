@@ -35,7 +35,7 @@ mod test_song;
 mod words;
 
 pub use agents::{Agents, Someone};
-pub use door::{Door, open};
+pub use door::{Door, Within, open};
 pub use key::Key;
 pub use look::look;
 pub use random::random;
