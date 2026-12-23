@@ -2,7 +2,7 @@
 // connection breaks. messages.ts says what goes over it. It knows no React and no browser, so tests can be dawai.
 import { TICKS_PER_QUARTER } from "../time/map.ts";
 import { Held, needs, renamed } from "./held.ts";
-import { VERSION, type Ask, type AskName, type Asks, type Droppable, type FromDawai, type Hello, type HelloAgain, type MadeUp, type NodeInfo, type Next, type Place, type Playback, type Refused, type Saving, type Someone, type Step, type Waiting, type Whole } from "./messages.ts";
+import { VERSION, type Ask, type AskName, type Asks, type Droppable, type Fault, type FromDawai, type Hello, type HelloAgain, type MadeUp, type NodeInfo, type Next, type Place, type Playback, type Refused, type Saving, type Someone, type Step, type Waiting, type Whole } from "./messages.ts";
 import type { Edit, Id } from "./records.ts";
 import { Shown, type Music } from "./shown.ts";
 
@@ -16,8 +16,8 @@ export interface Clock { now: () => number; later: (run: () => void, after: numb
 const REAL: Clock = { now: () => performance.now(), later: (run, after) => { const t = setTimeout(run, after); return () => clearTimeout(t); } };
 
 /** `opening`: it hasn't had a song yet. `other`: dawai is another version, and nothing here works with it. `stopped`: it said
- *  so itself. `away`: it has been gone for so long that it probably has. */
-export type State = "opening" | "on" | "lost" | "away" | "stopped" | "other";
+ *  so itself. `away`: it has been gone for so long that it probably has. `fault`: it's there, but its song has stopped for good. */
+export type State = "opening" | "on" | "lost" | "away" | "stopped" | "fault" | "other";
 /** What became of a request. `not made`: the connection broke before it got there. `unknown`: it broke, and nobody can say.
  *  `along`: how many later ones went with it, because they were about something new in it. */
 export type Outcome = { is: "done" } | { is: "nothing" } | { is: "refused"; why: Refused; along: number } | { is: "not made" } | { is: "unknown" } | { is: "went along" } | { is: "gone" };
@@ -38,6 +38,7 @@ export interface Known {
   next: Next;
   happened: readonly Happened[]; // since this window opened, newest first
   last?: Edit; // the newest change
+  fault?: Pick<Fault, "wrong" | "fix">;
   restarted: number; // how many times dawai was found to have started again, without this window having said that it stopped
 }
 
@@ -309,16 +310,34 @@ export class Dawai {
         this.#tell({});
         return this.#send();
       case "refused": this.#settle(m.ask, m); this.#tell({}); return this.#send();
+      case "fault": return this.#fault(m);
       case "stopping": this.#stopping = true; return;
       default: return; // from a newer dawai, and nothing this window needs
     }
   }
 
   #other() {
-    this.#calm();
-    this.#tell({ state: "other", music: undefined, people: [], waiting: [], happened: [], last: undefined });
-    [...this.#pending, ...this.#plain].forEach((p) => this.#finish(p, { is: "gone" }));
+    this.#nothing("other");
     this.close();
+  }
+  /** It stays connected, to hear when dawai has started again. */
+  #fault({ wrong, fix }: Fault) {
+    this.#broken = false;
+    this.#retry = RETRY;
+    this.#places?.close();
+    this.#places = undefined;
+    this.#nothing("fault", { wrong, fix });
+  }
+  /** There's no song to show, and nothing can be asked. */
+  #nothing(state: State, fault?: Known["fault"]) {
+    this.#calm();
+    this.#ready = false;
+    const all = [...this.#pending, ...this.#plain, ...this.#under, ...(this.#jump ? [this.#jump.made] : [])];
+    this.#jump = undefined;
+    this.#under.clear();
+    this.#held.drop(...all.map((p) => p.key));
+    this.#tell({ state, fault, music: undefined, people: [], waiting: [], happened: [], last: undefined });
+    all.forEach((p) => this.#finish(p, { is: "gone" }));
   }
 
   /** It knows this window, or it's all new. */
@@ -341,7 +360,7 @@ export class Dawai {
     // What was to come after one that's gone now may be about its new things, and never can be sent.
     for (const p of [...this.#pending]) if (p.steps && p.ask === undefined && [...needs(p.steps)].some((id) => !this.#pending.some((o) => made(o.steps).includes(id)))) { this.#held.drop(p.key); this.#finish(p, { is: "went along" }); }
     if (!was || again || !m.back) { this.#answered = 0; this.#asks = again ? 0 : this.#asks; }
-    this.#tell({ you: m.you, takes: new Set(m.takes), ...(again && { restarted: this.#known.restarted + Number(this.#known.state !== "stopped"), happened: [], last: undefined }) });
+    this.#tell({ you: m.you, takes: new Set(m.takes), ...(again && { restarted: this.#known.restarted + Number(this.#known.state !== "stopped" && this.#known.state !== "fault"), happened: [], last: undefined }) });
   }
 
   #whole(m: Whole) {
@@ -352,7 +371,7 @@ export class Dawai {
     this.#retry = RETRY;
     this.#ready = true;
     this.#at(m.playback.place);
-    this.#tell({ state: "on", people: m.people, waiting: m.waiting, playback: m.playback, saving: m.saving, next: m.next });
+    this.#tell({ state: "on", fault: undefined, people: m.people, waiting: m.waiting, playback: m.playback, saving: m.saving, next: m.next });
     if (!this.#places) this.#watchPlace();
     for (const p of this.#plain) if (p.ask === undefined) this.#put(p, { ...p.plain!, ask: ++this.#asks });
     this.#send();

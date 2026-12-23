@@ -236,7 +236,7 @@ test("dawai is away for long: it says only what it knows, and takes it back when
 });
 
 test("what the window says about dawai is read aloud, and fits in the smallest window", async () => {
-  for (const ask of ["pretend=lost", "pretend=away", "pretend=stopped", "pretend=other", "state=starting&unsaved", "state=stopped&unsaved"]) {
+  for (const ask of ["pretend=lost", "pretend=away", "pretend=stopped", "pretend=fault", "pretend=other", "state=starting&unsaved", "state=stopped&unsaved"]) {
     const { page } = await gallery.open(`view=Song&${ask}`), says = page.locator(".road").getByRole("alert");
     await page.setViewportSize({ width: 1080, height: 900 });
     await says.waitFor();
@@ -246,12 +246,35 @@ test("what the window says about dawai is read aloud, and fits in the smallest w
   }
 });
 
-test("another version: no song, and nothing that says there isn't one", async () => {
-  const { page } = await open("other");
-  await page.getByText("dawai was updated while it was running").waitFor();
-  for (const gone of [page.getByText("No tracks yet"), page.getByText("No players yet."), page.getByRole("timer"), page.locator(".people .name")]) assert.equal(await gone.count(), 0);
-  await page.keyboard.press("2");
-  assert.equal(await page.getByText("No tracks yet").count(), 0);
+test("another version, or a fault in dawai: no song, and nothing that says there isn't one", async () => {
+  for (const [scene, says] of [["other", "dawai was updated while it was running"], ["fault", "The song has stopped because of a fault in dawai. Open dawai again. Any music goes on until then. This song wasn’t saved, so everything you and agents did is gone."]] as const) {
+    const { page } = await open(scene);
+    await page.getByText(says).waitFor();
+    for (const gone of [page.getByText("No tracks yet"), page.getByText("No players yet."), page.getByRole("timer"), page.locator(".people .name")]) assert.equal(await gone.count(), 0);
+    await page.keyboard.press("2");
+    assert.equal(await page.getByText("No tracks yet").count(), 0);
+    await gallery.done(page);
+  }
+});
+
+test("Cmd S says whether the song is saved, and the browser doesn't save the page", async () => {
+  const { page } = await open(), press = () => page.evaluate(() => { const e = new KeyboardEvent("keydown", { key: "s", metaKey: true, bubbles: true, cancelable: true }); document.body.dispatchEvent(e); return e.defaultPrevented; });
+  assert.equal(await press(), true);
+  await says(page, "dawai can’t save yet. When dawai stops, everything you and agents did here is gone.");
+  await pretend(page, (p) => p.say({ is: "saving", saving: { saving: "yes" } }));
+  assert.equal(await press(), true);
+  await says(page, "Your song is saved. dawai saves it as you go.");
+  assert.equal(await page.locator(".notice").count(), 1);
+  assert.equal(await page.evaluate(() => { const e = new KeyboardEvent("keydown", { key: "s", bubbles: true, cancelable: true }); document.body.dispatchEvent(e); return document.querySelectorAll(".notice").length; }), 1, "S alone is Solo");
+});
+
+test("dawai doesn't say yet how loud a track is, so its level never looks silent", async () => {
+  const { page } = await open();
+  for (const view of ["1", "2", "3"]) {
+    await page.keyboard.press(view);
+    await page.locator(".level").first().waitFor();
+    assert.deepEqual(await page.locator(".level").evaluateAll((all) => [...new Set(all.map((e) => e.classList.contains("line")))]), [true], view);
+  }
 });
 
 /** How many pictures were drawn anew while something was done. Putting a kept one back on the page, under the playhead, isn't

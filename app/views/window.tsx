@@ -6,7 +6,7 @@ import { AgentsPanel, Frame, Macros, Road, SoundTrouble, TopBar, changeRow, type
 import { Tools } from "./buttons.tsx";
 import type { Grid } from "./grid.tsx";
 import { Keeping } from "./kept.ts";
-import type { Act, Now, Said, Saved, Song, Trouble, View } from "./model.ts";
+import { noSong, type Act, type Now, type Said, type Saved, type Song, type Trouble, type View } from "./model.ts";
 import type { Open, Opened, Slots } from "./slot.ts";
 import { slots as ours } from "./slots.ts";
 import { SongView, type OpenTrack } from "./song.tsx";
@@ -16,11 +16,12 @@ import "./views.css";
 
 const NOTHING = () => {};
 
-export function Window({ trouble, saved = "yes", unheard = false, said = [], onSaid = NOTHING, onDrop, slots = ours, first = {}, ...live }: {
+export function Window({ trouble, fault, saved = "yes", unheard = false, said = [], onSaid = NOTHING, onDrop, slots = ours, first = {}, ...live }: {
   song: Song;
   now: Now;
   act: Act;
   trouble?: Trouble; // the song stays, to look at, as if at rest
+  fault?: string; // what dawai says about it, with that trouble
   saved?: Saved; // the song, when dawai stops
   unheard?: boolean; // something was changed that's only heard from the next Play
   said?: Said[]; // the notices at the bottom, oldest first
@@ -63,7 +64,7 @@ export function Window({ trouble, saved = "yes", unheard = false, said = [], onS
   const lastBeat = useRef(live.now.beat()); // so the position stays put
   if (!trouble) lastBeat.current = live.now.beat();
   const song = useMemo(() => (trouble ? { ...live.song, tracks: live.song.tracks.map((t) => ({ ...t, hushed: true, launched: undefined, waiting: undefined })), people: live.song.people.filter((p) => p.shape === 0) } : live.song), [live.song, trouble]);
-  const now = useMemo<Now>(() => (trouble ? { ...live.now, playing: false, beat: () => lastBeat.current, meter: () => () => 0 } : live.now), [live.now, trouble]);
+  const now = useMemo<Now>(() => (trouble ? { ...live.now, playing: false, beat: () => lastBeat.current, meter: live.now.meter && (() => () => 0) } : live.now), [live.now, trouble]);
 
   useLayoutEffect(() => { line.song = song; }, [line, song]);
   useFrame(() => { if (!trouble) line.step(now.beat(), now.playing); });
@@ -155,22 +156,22 @@ export function Window({ trouble, saved = "yes", unheard = false, said = [], onS
     };
   }, [onDrop, trouble]);
 
-  const part = { song, now, act, open: openTab, grid, onGrid: setGrid };
+  const none = noSong(trouble), part = { song, now, act, open: openTab, grid, onGrid: setGrid };
   const shared = { part, keeping, selected, onSelect: select, opened }, editor = { tabs: slots.tabs, tab, onTab: setTab, tall: { tall, onTall: setTall } };
   return (
     <Tools value={slots.tools}><Frame
       top={<TopBar song={song} now={now} view={view} act={act} trouble={trouble} saved={saved} unheard={unheard} onView={setView} changing={changing} onChanging={change} />}
-      macros={trouble !== "other" && <Macros song={song} act={act} knobs={(id, e) => macros.current.set(id, e)} />}
-      road={trouble ? <SoundTrouble trouble={trouble} act={act} saved={saved} /> : <Road song={song} now={now} onOpen={(change) => { setPanel("Agents"); want({ change }); }} />}
-      side={trouble !== "other" && <AgentsPanel song={song} act={act} />}
+      macros={!none && <Macros song={song} act={act} knobs={(id, e) => macros.current.set(id, e)} />}
+      road={trouble ? <SoundTrouble trouble={trouble} act={act} saved={saved} fault={fault} /> : <Road song={song} now={now} onOpen={(change) => { setPanel("Agents"); want({ change }); }} />}
+      side={!none && <AgentsPanel song={song} act={act} />}
       notices={<Notices onGone={onSaid} messages={said.map((m) => ({ ...m, actions: [...(m.actions ?? []), ...(m.kept && !trouble ? [{ name: "Change", label: "Change how much was kept", onPress: () => { onSaid(m.id); change(true); } }] : [])] }))} />}
       panel={panel}
       onPanel={setPanel}
       off={!!trouble}
     >
-      {trouble !== "other" && view === "Song" && <SongView {...shared} slots={slots} open={open} onOpen={setOpen} line={line} />}
-      {trouble !== "other" && view === "Clips" && <ClipsView {...shared} {...editor} openSlot={slot} onSlot={setSlot} />}
-      {trouble !== "other" && view === "Sound" && <SoundView {...shared} {...editor} macroAt={macroAt} />}
+      {!none && view === "Song" && <SongView {...shared} slots={slots} open={open} onOpen={setOpen} line={line} />}
+      {!none && view === "Clips" && <ClipsView {...shared} {...editor} openSlot={slot} onSlot={setSlot} />}
+      {!none && view === "Sound" && <SoundView {...shared} {...editor} macroAt={macroAt} />}
     </Frame></Tools>
   );
 }

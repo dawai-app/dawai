@@ -66,7 +66,7 @@ export interface Now {
   playing: boolean;
   beat: () => number; // in the song
   clipAt: (track: Track, clip: Clip) => number; // how far through a playing clip, 0 to 1
-  meter: (track: string) => Meter;
+  meter?: (track: string) => Meter; // none while dawai can't say how loud it is
 }
 
 /** How tall the editor is, in pixels. None: as tall as usual. */
@@ -117,8 +117,9 @@ export interface Act {
 export const notYet = (act: Act, what: string) => (act.cannot?.has(what) ? "dawai can’t do this yet." : undefined);
 
 /** How the window and dawai are getting on, when it isn't well. Shown after half a second, so a blink isn't seen. `other`:
- *  they're different versions, so there's no song to show. */
-export type Trouble = "lost" | "away" | "starting" | "ended" | "stopped" | "other"; // ended: on purpose, and nothing went wrong
+ *  they're different versions, so there's no song to show. With `fault` there's none either: the song has stopped for good. */
+export type Trouble = "lost" | "away" | "starting" | "ended" | "stopped" | "other" | "fault"; // ended: on purpose, and nothing went wrong
+export const noSong = (trouble?: Trouble) => trouble === "other" || trouble === "fault";
 
 /** Whether the song is kept when dawai stops. `failing`: not right now, and why. */
 export type Saved = "yes" | "never" | { failing: string };

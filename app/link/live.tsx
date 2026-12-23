@@ -3,15 +3,16 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { useFrame, type Person } from "../look/index.ts";
 import { barAt } from "../views/bars.ts";
 import { placedAt, type Change, type Now, type Said, type Saved, type Trouble } from "../views/model.ts";
+import { Reaching } from "../views/opening.tsx";
 import { Window } from "../views/window.tsx";
-import { acting } from "./act.ts";
+import { acting, reason } from "./act.ts";
 import type { Dawai, Known } from "./dawai.ts";
 import type { Saving } from "./messages.ts";
 import { comingOf, peopleOf, songOf } from "./now.ts";
 
 const savedAs = (s: Saving): Saved => (s.saving === "failing" ? { failing: s.why } : s.saving);
 /** Until there's a first song nothing is wrong yet: that takes less than a blink. */
-const troubleOf = (known: Known): Trouble | undefined => ({ opening: undefined, on: undefined, lost: "lost", away: "away", stopped: "ended", other: "other" } as const)[known.state];
+const troubleOf = (known: Known): Trouble | undefined => ({ opening: undefined, on: undefined, lost: "lost", away: "away", stopped: "ended", fault: "fault", other: "other" } as const)[known.state];
 
 export function Live({ dawai, first }: { dawai: Dawai; first?: Parameters<typeof Window>[0]["first"] }) {
   const known = useSyncExternalStore(dawai.watch, dawai.known), { playback, music, takes } = known;
@@ -29,14 +30,32 @@ export function Live({ dawai, first }: { dawai: Dawai; first?: Parameters<typeof
   const now = useMemo<Now>(() => ({
     playing: playback.playing, beat: dawai.beat,
     clipAt: (t, c) => { const p = placedAt(t, dawai.beat()); return p?.clip === c ? ((dawai.beat() - p.from + (p.into ?? 0)) % c.beats) / c.beats : 0; }, // from Clips nothing is launched yet
-    meter: () => () => 0, // dawai doesn't say yet how loud it is
   }), [dawai, playback.playing]);
 
   useHeardLater(known, who, say);
   useEffect(() => { if (known.restarted) say({ id: "restarted", stays: true, text: `dawai stopped and started again. ${known.saving.saving === "never" ? "Everything you and agents did before that wasn’t saved, and is gone." : "Your song was saved."}` }); }, [known.restarted]);
 
-  if (known.state === "opening") return null;
-  return <Window song={song} now={now} act={act} trouble={troubleOf(known)} saved={savedAs(known.saving)} unheard={playback.unheard} said={said} onSaid={unsay} first={first} />;
+  useEffect(() => {
+    const save = (e: KeyboardEvent) => {
+      if (e.key.toLowerCase() !== "s" || !(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey) return;
+      e.preventDefault(); // or the browser saves this page
+      const { saving } = dawai.known(), text = { never: "dawai can’t save yet. When dawai stops, everything you and agents did here is gone.", yes: "Your song is saved. dawai saves it as you go.", failing: saving.saving === "failing" ? saving.why : "" }[saving.saving];
+      if (!e.repeat && dawai.known().state !== "opening") say({ id: "save", text });
+    };
+    addEventListener("keydown", save);
+    return () => removeEventListener("keydown", save);
+  }, [dawai, say]);
+
+  const fault = useMemo(() => known.fault && reason(known.fault), [known.fault]);
+  if (known.state === "opening") return <NotYet />;
+  return <Window fault={fault} song={song} now={now} act={act} trouble={troubleOf(known)} saved={savedAs(known.saving)} unheard={playback.unheard} said={said} onSaid={unsay} first={first} />;
+}
+
+/** Before the first song: nothing for a blink, then that it's opening, and after ten seconds that something is wrong. */
+function NotYet() {
+  const [at, set] = useState(0);
+  useEffect(() => { const all = [500, 10_000].map((ms, i) => setTimeout(() => set(i + 1), ms)); return () => all.forEach(clearTimeout); }, []);
+  return at ? <Reaching long={at > 1} /> : null;
 }
 
 /** Another number after each press or key is let go, and when what's down now will be. */

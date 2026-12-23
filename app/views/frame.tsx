@@ -4,7 +4,7 @@ import {
   Blank, Button, Choices, Drawing, Field, Heading, Knob, LiveList, Menu, Names, PanelUnder, PastLine, Popover, Row, WaitingLabel, Who, off as switchedOff, colours, letters, useArrows, useFrame, type Person,
 } from "../look/index.ts";
 import { barAt, position, through } from "./bars.ts";
-import { closes, notYet, type Act, type Now, type Saved, type Song, type Trouble, type View } from "./model.ts";
+import { closes, noSong, notYet, type Act, type Now, type Saved, type Song, type Trouble, type View } from "./model.ts";
 
 function Position({ song, now }: { song: Song; now: Now }) {
   const ref = useRef<HTMLSpanElement>(null);
@@ -18,7 +18,7 @@ function Position({ song, now }: { song: Song; now: Now }) {
 export function TopBar({ song, now, view, act, trouble, saved, unheard, changing, onView, onChanging }: { song: Song; now: Now; view: View; act: Act; trouble?: Trouble; saved: Saved; unheard: boolean; changing: boolean; onView: (view: View) => void; onChanging: (on: boolean) => void }) {
   const keep = useRef<HTMLSpanElement>(null);
   const solo = song.tracks.filter((t) => t.soloed), away = song.tracks.some((t) => t.launched !== undefined);
-  const off = !!trouble, none = trouble === "other"; // no song
+  const off = !!trouble, none = noSong(trouble);
   const heard = `Only ${solo.length > 2 ? `${solo.length} tracks` : solo.map((t) => t.name).join(" and ")} ${solo.length > 1 ? "are" : "is"} heard`;
   return (
     <header className="topbar">
@@ -181,7 +181,7 @@ export function AgentsPanel({ song, act }: { song: Song; act: Act }) {
 }
 
 /** Instead of the next 8 bars, which mean nothing while nothing plays. */
-export function SoundTrouble({ trouble, act, saved }: { trouble: Trouble; act: Act; saved: Saved }) {
+export function SoundTrouble({ trouble, act, saved, fault }: { trouble: Trouble; act: Act; saved: Saved; fault?: string }) {
   const safe = saved === "yes", cannot = notYet(act, "startSound"), again = cannot ? undefined : { name: "Start it again", main: true, onPress: act.startSound };
   return (
     <div className="road">
@@ -195,6 +195,7 @@ export function SoundTrouble({ trouble, act, saved }: { trouble: Trouble; act: A
       {trouble === "stopped" && <Blank wide aloud failed title={safe ? "The sound has stopped" : "dawai has stopped"} action={again}>
         {safe ? "Something went wrong in the part of dawai that plays. Your song is saved, up to the last second." : "Something went wrong. This song wasn’t saved, so everything you and agents did is gone."}{cannot && " Open dawai again to start it."}
       </Blank>}
+      {trouble === "fault" && <Blank wide aloud failed title="Something went wrong in dawai">{fault} {safe ? "Your song is saved." : "This song wasn’t saved, so everything you and agents did is gone."}</Blank>}
       {trouble === "other" && <Blank wide aloud title="dawai was updated while it was running">
         This window can’t show your song until you quit dawai and open it again. Any music goes on until then. {safe ? "Your song is saved." : "The song isn’t saved, so quitting loses it."}
       </Blank>}
