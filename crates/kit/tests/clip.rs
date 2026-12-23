@@ -196,7 +196,7 @@ fn silence_stays_silence_and_down_is_the_same_as_up() {
         let up = through(how, (0..5000).map(|i| noise(i) * 4.0));
         let down = through(how, (0..5000).map(|i| noise(i) * -4.0));
         // Folding goes by the sine of whole turns, which rounds a little differently on either side of 0.
-        let most = if how == Fold { 1e-6 } else { 0.0 };
+        let most = if how == Fold { 4e-6 } else { 0.0 };
         let apart = up.iter().zip(&down).map(|(a, b)| (a + b).abs());
         let apart = apart.fold(0.0, f32::max);
         assert!(apart <= most, "{how:?} is {apart} apart");

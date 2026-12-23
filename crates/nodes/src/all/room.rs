@@ -27,6 +27,8 @@ const TURN_MS: f32 = 5.0;
 /// They take turns, and one begins this often. So the room as a whole hardly dips, and it glides. Each fade costs a little of
 /// what rings, so they don't come more often.
 const EVERY_MS: f32 = 50.0;
+/// The first one waits for this many fades, so that `size` has got to where it was turned.
+const IDLE: f32 = -SETTLES_MS / TURN_MS;
 
 /// Each line sways a little by itself, so a pitch that fits it now doesn't in a moment: how far in ms, and how often in
 /// a second. They go in four pairs, each pair faster than the one before by `FASTER`. The two of a pair are always half a turn
@@ -36,7 +38,8 @@ const SWAYS_HZ: f32 = 0.7;
 const FASTER: f32 = 0.26;
 
 /// Before the lines, the sound is spread out over a few ms, or a drum would come back as separate knocks.
-const SPREAD_MS: [f32; 4] = [3.3, 5.3, 8.3, 12.7];
+/// At the usual rate these are 157, 257, 397 and 613 samples: whole ones, so that it's the same room at twice the rate.
+const SPREAD_MS: [f32; 4] = [157.0 / 48.0, 257.0 / 48.0, 397.0 / 48.0, 613.0 / 48.0];
 const SPREAD: f32 = 0.6;
 /// They ring for a while themselves, up to 170 ms. With a short `decay` they spread less, so that they've faded by 60 dB
 /// after this much of it.
@@ -44,12 +47,14 @@ const SPREAD_FADES: f32 = 0.5;
 
 /// How long it takes from one `wait` to the next.
 const FADE_MS: f32 = 30.0;
+/// How long a setting takes to get to where it was turned.
+const SETTLES_MS: f32 = 5.0;
 
 /// Highs fade by this many times as many dB as the rest.
 const DULLER: f32 = 4.0;
 /// Makes a steady sound below `tone` as loud in the room as it came, by sums: 1 over the square root of 2. What goes round
 /// adds up to 1 / (1 - what's kept), and `comes` takes that back.
-const LOUDNESS: f32 = std::f32::consts::FRAC_1_SQRT_2;
+const LOUDNESS: f32 = 0.707_106_77;
 
 /// All that's worked out once in a block. It slides from one block's to the next's.
 #[derive(Clone, Copy)]
@@ -159,7 +164,7 @@ impl<const V: usize> Node<V> for State<V> {
         self.begins = Which::NONE;
         self.was = now;
         let fades = 1.0 / self.rate.samples(FADE_MS) as f32;
-        let turns: [bool; 8] = std::array::from_fn(|j| {
+        let turns: [bool; 8] = [0, 1, 2, 3, 4, 5, 6, 7].map(|j: usize| {
             let [before, after] = [was.turned[j], now.turned[j]].map(|x| x.above(0.0));
             before.or(after).any()
         });
@@ -170,7 +175,8 @@ impl<const V: usize> Node<V> for State<V> {
             self.waits.push(came);
             let mut x = self.waits.between(self.from);
             if self.part.below(1.0).any() {
-                x = x * (1.0 - self.part) + self.waits.between(self.to) * self.part;
+                let part = self.part.max(0.0);
+                x = x * (1.0 - part) + self.waits.between(self.to) * part;
                 self.part = (self.part + fades).min(1.0);
                 // It can get there in the middle of a block, and the rest of the block is read from the new place.
                 self.from = self.part.below(1.0).pick(self.from, self.to);
@@ -251,7 +257,7 @@ impl<const V: usize> State<V> {
             // A new length is there from the first sample of its fade.
             self.was.next[j] = starts[j].pick(now.next[j], self.was.next[j]);
             let its = Which(self.turn.map(|turn| turn == j));
-            now.turned[j] = its.pick(self.turned.max(0.0), 0.0);
+            now.turned[j] = its.pick(self.turned.max(0.0).min(1.0), 0.0);
             let scale = self.scale[j] * (1.0 - now.turned[j]) + self.next[j] * now.turned[j];
             // Each by its own length, so that all of them fade together.
             let fades = scale * LINES_MS[j] / set.decay.end() * -60.0;
@@ -284,7 +290,7 @@ impl<const V: usize> State<V> {
                     self.scale[j].0[v] = want;
                     self.next[j].0[v] = want;
                 }
-                self.turned.0[v] = 0.0;
+                self.turned.0[v] = IDLE;
                 self.turn[v] = 0;
                 continue;
             }
@@ -295,39 +301,47 @@ impl<const V: usize> State<V> {
                 self.was.far[j].0[v] = self.was.next[j].0[v];
                 self.was.turned[j].0[v] = 0.0;
                 self.turn[v] = (j + 1) % 8;
-                self.turned.0[v] = 1.0 - EVERY_MS / TURN_MS;
+                // What's past the end counts for the next, or their pace would go by the length of a block.
+                self.turned.0[v] -= EVERY_MS / TURN_MS;
             }
-            if self.turned.0[v] > 0.0 {
-                self.turned.0[v] = (self.turned.0[v] + step).min(1.0);
-                continue;
-            }
-            self.turned.0[v] = (self.turned.0[v] + step).min(0.0);
-            if self.turned.0[v] < 0.0 {
-                continue;
-            }
+            let fading = self.turned.0[v] > 0.0;
             // The next one that isn't there yet.
             let mut after = (0..8).map(|k| (self.turn[v] + k) % 8);
-            if let Some(j) = after.find(|j| self.scale[*j].0[v] != want) {
+            let next = after.find(|j| self.scale[*j].0[v] != want);
+            if !fading && self.turned.0[v] >= IDLE && next.is_none() {
+                self.turned.0[v] = IDLE;
+                continue;
+            }
+            self.turned.0[v] += step;
+            if fading || self.turned.0[v] <= 0.0 {
+                continue;
+            }
+            if let Some(j) = next {
                 self.turn[v] = j;
                 self.next[j].0[v] = want;
-                self.turned.0[v] = step;
                 starts[j].0[v] = true;
+            } else {
+                self.turned.0[v] = IDLE;
             }
         }
         starts
     }
 
-    /// Where `wait` goes next. A fade that has begun is finished first.
+    /// Where `wait` goes next. A fade that has begun is finished first, and one that's about to begin waits below 0, so that
+    /// `wait` has got to where it was turned.
     fn next_wait(&mut self, wait: Wide<V>) {
-        let want = wait.map(|ms| self.rate.samples(ms) as f32);
-        let fading = self.part.below(1.0);
-        self.from = fading.pick(self.from, self.to);
-        self.to = fading.pick(self.to, want);
-        let moves = self.to.above(self.from).or(self.to.below(self.from));
-        self.part = fading.pick(self.part, moves.pick(0.0, 1.0));
-        self.from = self.begins.pick(want, self.from);
-        self.to = self.begins.pick(want, self.to);
-        self.part = self.begins.pick(1.0, self.part);
+        for v in 0..V {
+            let want = self.rate.samples(wait.0[v]) as f32;
+            let [from, to, part] =
+                [&mut self.from, &mut self.to, &mut self.part].map(|x| &mut x.0[v]);
+            if self.begins.0[v] {
+                (*from, *to, *part) = (want, want, 1.0);
+            } else if *part >= 1.0 && *to != want {
+                (*from, *to, *part) = (*to, want, -SETTLES_MS / FADE_MS);
+            } else if *part <= 0.0 {
+                *to = want;
+            }
+        }
     }
 }
 
@@ -413,7 +427,7 @@ fn down(from: f64, to: f64) -> f64 {
 
 #[test]
 fn it_fades_by_60_db_in_as_long_as_decay_says() {
-    let ways = [
+    let ways: [(f32, f64, f64); 8] = [
         (0.0, 0.1, 48_000.0),
         (0.0, 0.3, 48_000.0),
         (100.0, 0.3, 48_000.0),
@@ -584,13 +598,12 @@ fn a_new_wait_is_reached_in_the_middle_of_a_block_without_a_click() {
     // at their furthest from 0 when the fade ends.
     let slow = |t: f64| (t * 50.0 * TAU as f64).sin() as f32;
     let room = bare().set("wait", 10.0).rate(44_100.0).wave(slow);
-    let steepest = |heard: &Heard| {
-        let steps = heard.sound[44_100..].windows(2);
-        steps.fold(0f32, |most, w| most.max((w[1] - w[0]).abs()))
-    };
-    let usual = steepest(&room.play(6.0));
-    let most = steepest(&room.then(4.01, "wait", 20.0).play(6.0));
-    assert!(most < usual * 1.6, "steps of {most}, not {usual}");
+    let heard = room.then(4.01, "wait", 20.0).play(6.0);
+    // The room is louder for a while after this turn, so its steps say little. A slow tone is all but straight from one
+    // sample to the next, however loud, and a single wrong sample bends it by 0.15.
+    let bends = heard.sound[44_100..].windows(3);
+    let most = bends.fold(0f32, |most, w| most.max((w[2] - 2.0 * w[1] + w[0]).abs()));
+    assert!(most < 0.002, "it bends by {most}");
 }
 
 #[test]
