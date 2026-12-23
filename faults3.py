@@ -21,7 +21,7 @@ F=[("nothing planted",[]),
 ("the second look doubles hits",[("kept.iter().all(|k| k.frame.abs_diff(begin.frame) >= close)","kept.iter().all(|k| k.frame.abs_diff(begin.frame) >= 1)")]),
 ("only the lower of the two looks",[("[f64; 2] = [800.0, 5_000.0]","[f64; 2] = [800.0, 800.0]")]),
 ]
-part=[f for f in F if f[0] in ('no least rise in the close look','swells kept','close hits kept apart')] if sys.argv[1:]==['three'] else sys.argv[1:] and [F[i] for i in range(*map(int,sys.argv[1:3]))] or F
+part=[f for f in F if f[0] in ('the second look keeps what goes on growing',"the second look keeps what isn't much louder")] if sys.argv[1:]==['three'] else sys.argv[1:] and [F[i] for i in range(*map(int,sys.argv[1:3]))] or F
 try:
   for name,edits in part:
     s=src
