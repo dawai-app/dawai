@@ -34,14 +34,15 @@ const CABLES: BoardCable[] = [
 /** `many`: a hundred boxes, to see how it holds up. */
 export function Patch({ many }: { many?: boolean }) {
   const [boxes, set] = useState<Thing[]>(() => (many ? lots() : START)), [cables, setCables] = useState(() => (many ? lotsOfCables() : CABLES)), [selected, select] = useState<string[]>([many ? "b60" : "filter"]);
-  const [cable, choose] = useState<{ id: string; at: HTMLElement }>(), [open, setOpen] = useState<string>(), [amount, setAmount] = useState(0.7), [steps, count] = useState(0);
+  const [cable, choose] = useState<{ id: string; at: HTMLElement }>(), [open, setOpen] = useState<string>(), [renaming, rename] = useState<string>(), [amount, setAmount] = useState(0.7), [steps, count] = useState(0);
   const change = (f: (b: Thing) => Thing) => { count((n) => n + 1); set((o) => o.map(f)); };
   const remove = (ids: string[]) => { count((n) => n + 1); set((o) => o.filter((b) => !ids.includes(b.id) && !(b.in && ids.includes(b.in)))); setCables((o) => o.filter((c) => !ids.includes(c.from) && !ids.includes(c.to))); };
+  Object.assign(window, { agent: (f: (boxes: Thing[]) => Thing[]) => set(f) }); // for the tests: someone else changes it
   const menu = (b: Thing): MenuItem[] => {
     const mine = selected.includes(b.id) ? selected : [b.id];
     if (b.id === "mixer") return [{ name: "Open", keys: "↩", onPress: () => setOpen(b.id) }];
     return [
-      { name: "Open", keys: "↩", onPress: () => setOpen(b.id) }, { name: "Rename", keys: "⌘R", onPress: nothing },
+      { name: "Open", keys: "↩", onPress: () => setOpen(b.id) }, { name: "Rename", keys: "⌘R", onPress: () => rename(b.id) },
       { name: b.off ? "Switch on" : "Switch off", keys: "0", onPress: () => change((x) => (x.id === b.id ? { ...x, off: !x.off, state: x.off ? undefined : "Off" } : x)) },
       { name: "Connect to…", keys: "C", onPress: nothing }, { name: "Duplicate", keys: "⌘D", onPress: nothing },
       ...(b.frame === undefined ? [{ name: b.in ? "Move out" : "Move into Notes", disabled: !b.in && !!b.refuses?.("notes"), onPress: () => change((x) => (x.id === b.id ? { ...x, in: x.in ? undefined : "notes", x: undefined, y: undefined } : x)) }] : []),
@@ -50,7 +51,7 @@ export function Patch({ many }: { many?: boolean }) {
   };
   if (open) return <div className="opened"><Button kind="quiet" onPress={() => setOpen(undefined)}>‹ Bass’s sound</Button><Heading>{boxes.find((b) => b.id === open)?.name}</Heading><p className="dim">Its full panel goes here.</p></div>;
   return <>
-    <Board label="Bass’s sound" boxes={boxes.map((b) => ({ ...b, track: 3, menu: menu(b) }))} cables={cables.map((c) => ({ ...c, menu: [{ name: "Disconnect", keys: "⌫", onPress: () => setCables((o) => o.filter((k) => k.id !== c.id)) }] }))}
+    <Board label="Bass’s sound" boxes={boxes.map((b) => ({ ...b, track: 3, menu: menu(b), onRename: renaming === b.id ? (name) => { if (name && name !== b.name) change((x) => (x.id === b.id ? { ...x, name } : x)); rename(undefined); } : undefined }))} cables={cables.map((c) => ({ ...c, menu: [{ name: "Disconnect", keys: "⌫", onPress: () => setCables((o) => o.filter((k) => k.id !== c.id)) }] }))}
       selected={selected} cable={cable?.id} tools={<><Button small>Add</Button><Button small onPress={() => change((b) => ({ ...b, x: undefined, y: undefined }))}>Tidy</Button></>}
       onSelect={(ids) => { select(ids); choose(undefined); }} onCable={(id, at) => choose(id && at ? { id, at } : undefined)} onOpen={setOpen}
       onMove={(moves) => change((b) => { const m = moves.find((x) => x.id === b.id); return m ? { ...b, ...m } : b; })} />

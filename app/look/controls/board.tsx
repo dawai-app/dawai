@@ -17,6 +17,7 @@ export interface BoardBox extends Omit<BoxProps, "selected" | "onPress" | "onOpe
 }
 export interface Move { id: string; x: number; y: number; in?: string }
 type Area = Place & Size;
+interface Drag { ids: string[]; dx: number; dy: number; home?: string; over?: string } // `home`: the frame it started in. `over`: the one it's over now
 
 const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5], EDGE = 20, SMALL = 28, LINE = 16; // a box with only its name; how far down it its sound goes in
 const limit = (v: number, low: number, high: number) => Math.max(low, Math.min(high, v));
@@ -39,7 +40,7 @@ export function Board({ label, boxes, cables, selected, cable, tools, onSelect, 
 }) {
   const view = useRef<HTMLDivElement>(null), inner = useRef<HTMLDivElement>(null);
   const [zoom, setZoom] = useState(1), [sizes, setSizes] = useState(new Map<string, Size & { name: number }>()), [, again] = useState(0);
-  const [drag, setDrag] = useState<{ ids: string[]; dx: number; dy: number; over?: string }>(), [band, setBand] = useState<Area>();
+  const [drag, setDrag] = useState<Drag>(), [band, setBand] = useState<Area>();
   const [refused, refuse] = useState<{ id: string; text: string }>(), [hover, point] = useState<string>();
   const scale = Math.max(1, zoom), shrink = Math.min(1, zoom), small = shrink < 1; // under 100 %, boxes come closer but letters don't shrink
   const byId = new Map(boxes.map((b) => [b.id, b]));
@@ -49,7 +50,10 @@ export function Board({ label, boxes, cables, selected, cable, tools, onSelect, 
   useLayoutEffect(() => {
     if (small) return; // it's their size at 100 % that counts
     const measure = () => setSizes((was) => {
-      const next = new Map([...inner.current!.querySelectorAll<HTMLElement>("[data-place]:not([data-frame])")].map((e) => [e.dataset.place!, { w: e.offsetWidth, h: e.offsetHeight, name: e.querySelector("b")!.offsetWidth }]));
+      const next = new Map([...inner.current!.querySelectorAll<HTMLElement>("[data-place]:not([data-frame])")].map((e) => {
+        const id = e.dataset.place!, name = e.querySelector("b"); // none while it's being renamed: then it keeps its size, so nothing moves
+        return [id, (!name && was.get(id)) || { w: e.offsetWidth, h: e.offsetHeight, name: name?.offsetWidth ?? 60 }];
+      }));
       return next.size === was.size && [...next].every(([id, s]) => was.get(id)?.w === s.w && was.get(id)?.h === s.h) ? was : next;
     });
     measure();
@@ -64,23 +68,40 @@ export function Board({ label, boxes, cables, selected, cable, tools, onSelect, 
   const place = (b: BoardBox): Place => (b.x === undefined || b.y === undefined ? laid!.get(b.id)! : { x: b.x, y: b.y });
 
   // On the screen, before anything that's being dragged has moved. So a frame doesn't grow after what leaves it.
-  const rest = new Map<string, Area>();
-  for (const b of boxes) {
-    const at = place(b), s = full(b.id);
-    if (b.frame === undefined) rest.set(b.id, { x: at.x * shrink, y: at.y * shrink, w: small ? Math.max(44, s.w * shrink) : s.w, h: small ? (failed(b.state) ? SMALL + 16 : SMALL) : s.h });
+  const areas = (k: number) => {
+    const rest = new Map<string, Area>(), small = k < 1;
+    for (const b of boxes) {
+      const at = place(b), s = full(b.id);
+      if (b.frame === undefined) rest.set(b.id, { x: at.x * k, y: at.y * k, w: small ? Math.max(44, s.w * k) : s.w, h: small ? (failed(b.state) ? SMALL + 16 : SMALL) : s.h });
+    }
+    // Closer together, a name may use the room beside its box, up to the next one.
+    if (small) for (const b of boxes) {
+      const r = rest.get(b.id);
+      if (r) r.w = Math.max(r.w, Math.min(full(b.id).name + 17, ...[...rest.values()].filter((o) => o.x > r.x && o.y < r.y + r.h && r.y < o.y + o.h).map((o) => o.x - r.x - 10)));
+    }
+    for (const b of boxes) {
+      if (b.frame === undefined) continue;
+      const mine = boxes.filter((o) => o.in === b.id && rest.has(o.id)).map((o) => rest.get(o.id)!), at = place(b);
+      const x = Math.min(...mine.map((r) => r.x)) - FRAME.side, y = Math.min(...mine.map((r) => r.y)) - FRAME.head;
+      rest.set(b.id, mine.length ? { x, y, w: Math.max(...mine.map((r) => r.x + r.w)) + FRAME.side - x, h: Math.max(...mine.map((r) => r.y + r.h)) + FRAME.side - y } : { x: at.x * k, y: at.y * k, ...FRAME.empty });
+    }
+    return rest;
+  };
+  const rest = areas(shrink);
+  // Names and frames' edges don't shrink, so what only now comes to lie over something else moves down.
+  if (small) {
+    const whole = areas(1), done: string[] = [];
+    for (const { id } of boxes.filter((b) => b.in === undefined).sort((a, b) => rest.get(a.id)!.y - rest.get(b.id)!.y)) {
+      const r = rest.get(id)!, was = r.y;
+      for (let on: string | undefined; (on = done.find((o) => overlaps(rest.get(o)!, r) && !overlaps(whole.get(o)!, whole.get(id)!))); ) r.y = rest.get(on)!.y + rest.get(on)!.h + 8;
+      for (const b of boxes) if (b.in === id) rest.get(b.id)!.y += r.y - was;
+      done.push(id);
+    }
   }
-  // Closer together, a name may use the room beside its box, up to the next one.
-  if (small) for (const b of boxes) {
-    const r = rest.get(b.id);
-    if (r) r.w = Math.max(r.w, Math.min(full(b.id).name + 17, ...[...rest.values()].filter((o) => o.x > r.x && o.y < r.y + r.h && r.y < o.y + o.h).map((o) => o.x - r.x - 10)));
-  }
-  for (const b of boxes) {
-    if (b.frame === undefined) continue;
-    const mine = boxes.filter((o) => o.in === b.id && rest.has(o.id)).map((o) => rest.get(o.id)!), at = place(b);
-    const x = Math.min(...mine.map((r) => r.x)) - FRAME.side, y = Math.min(...mine.map((r) => r.y)) - FRAME.head;
-    rest.set(b.id, mine.length ? { x, y, w: Math.max(...mine.map((r) => r.x + r.w)) + FRAME.side - x, h: Math.max(...mine.map((r) => r.y + r.h)) + FRAME.side - y } : { x: at.x * shrink, y: at.y * shrink, ...FRAME.empty });
-  }
-  const all = [...rest.values()], left = Math.min(0, ...all.map((r) => r.x)), top = Math.min(0, ...all.map((r) => r.y));
+  // Something further left or up than everything makes room there. The room stays, so nothing jumps when it goes again.
+  const far = useRef({ x: 0, y: 0 }), all = [...rest.values()];
+  far.current = { x: Math.min(far.current.x, ...all.map((r) => r.x / shrink)), y: Math.min(far.current.y, ...all.map((r) => r.y / shrink)) };
+  const left = far.current.x * shrink, top = far.current.y * shrink;
   const wide = Math.max(0, ...all.map((r) => r.x + r.w)) - left + EDGE * 2, high = Math.max(0, ...all.map((r) => r.y + r.h)) - top + EDGE * 2;
   const moving = new Set(drag && (drag.dx || drag.dy) ? drag.ids : []);
   const rect = (id: string): Area => { const r = rest.get(id)!, on = moving.has(id); return { ...r, x: r.x - left + EDGE + (on ? drag!.dx * shrink : 0), y: r.y - top + EDGE + (on ? drag!.dy * shrink : 0) }; };
@@ -124,7 +145,7 @@ export function Board({ label, boxes, cables, selected, cable, tools, onSelect, 
     for (const id of d.ids) {
       const b = byId.get(id);
       if (!b) continue; // someone removed it meanwhile
-      const stays = !into || b.frame !== undefined || (b.in !== undefined && d.ids.includes(b.in)), to = stays ? b.in : d.over, why = to === b.in ? undefined : b.refuses?.(to);
+      const stays = !into || b.frame !== undefined || (b.in !== undefined && d.ids.includes(b.in)), to = stays || d.over === d.home ? b.in : d.over, why = to === b.in ? undefined : b.refuses?.(to);
       if (why) return refuse({ id, text: why }); // all of them go back
       const p = place(b);
       moves.push({ id, x: Math.round(p.x + d.dx), y: Math.round(p.y + d.dy), in: to });
@@ -132,8 +153,8 @@ export function Board({ label, boxes, cables, selected, cable, tools, onSelect, 
     refuse(undefined);
     onMove?.(moves);
   };
-  const latest = useRef({ drag, drop, boxes, rect });
-  latest.current = { drag, drop, boxes, rect };
+  const latest = useRef({ drop, boxes, rect });
+  latest.current = { drop, boxes, rect };
 
   const leave = useRef<() => void>(undefined), dragged = useRef(false), shift = useRef(false), used = useRef<string>(undefined);
   function press(e: PointerEvent<HTMLElement>) {
@@ -141,18 +162,20 @@ export function Board({ label, boxes, cables, selected, cable, tools, onSelect, 
     if (e.button !== 0 || (!id && target.closest("button, input, [role=slider], .node, .refusal, .popover, [data-cable]"))) return;
     if (id && !e.shiftKey && !selected.includes(id)) onSelect([id]);
     const from = spot(e), ids = id ? withInside(selected.includes(id) ? selected : [id]) : [], pointer = e.pointerId;
+    let last: Drag | undefined;
     const move = (m: globalThis.PointerEvent) => {
       const at = spot(m);
       if (m.pointerId !== pointer || (id && !onMove) || (!dragged.current && Math.hypot(at.x - from.x, at.y - from.y) * scale < 4)) return;
       dragged.current = true;
       if (!id) return setBand(between(from, at));
       const over = latest.current.boxes.find((b) => b.frame !== undefined && !ids.includes(b.id) && holds(latest.current.rect(b.id), at));
-      setDrag({ ids, dx: (at.x - from.x) / shrink, dy: (at.y - from.y) / shrink, over: over?.id });
+      setDrag((last = { ids, dx: (at.x - from.x) / shrink, dy: (at.y - from.y) / shrink, home: byId.get(id)?.in, over: over?.id }));
     };
     const end = () => {
       removeEventListener("pointermove", move);
       removeEventListener("pointerup", up);
       removeEventListener("pointercancel", end);
+      removeEventListener("keydown", escape, true);
       leave.current = undefined;
       setDrag(undefined);
       setBand(undefined);
@@ -160,16 +183,25 @@ export function Board({ label, boxes, cables, selected, cable, tools, onSelect, 
     };
     const up = (u: globalThis.PointerEvent) => {
       if (u.pointerId !== pointer) return;
-      const { drag: d, boxes: now, rect: at } = latest.current;
+      move(u); // it may be further than where it was last seen
+      const { boxes: now, rect: at } = latest.current;
       end();
-      if (id) return d && latest.current.drop(d, true);
+      if (id) return last && latest.current.drop(last, true);
       const caught = dragged.current ? now.filter((b) => b.frame === undefined && overlaps(at(b.id), between(from, spot(u)))).map((b) => b.id) : [];
       onSelect(u.shiftKey ? [...new Set([...selected, ...caught])] : caught);
       onCable?.(undefined);
+      buttonOf(caught[0] ?? stop())?.focus({ preventScroll: true }); // so the keys work on them
+    };
+    const escape = (k: globalThis.KeyboardEvent) => {
+      if (k.key !== "Escape") return;
+      k.preventDefault();
+      k.stopPropagation();
+      end();
     };
     addEventListener("pointermove", move);
     addEventListener("pointerup", up);
     addEventListener("pointercancel", end);
+    addEventListener("keydown", escape, true);
     leave.current = end;
   }
   useEffect(() => () => leave.current?.(), []);
@@ -206,9 +238,9 @@ export function Board({ label, boxes, cables, selected, cable, tools, onSelect, 
   function keyDown(e: KeyboardEvent<HTMLElement>) {
     const target = e.target as HTMLElement, id = target.matches(".node > [data-item]") ? target.closest<HTMLElement>("[data-place]")?.dataset.place : undefined;
     const plain = !e.metaKey && !e.ctrlKey && !e.altKey, arrow = e.key.startsWith("Arrow");
-    if (e.key === "Escape" && (leave.current || nudged.current)) {
+    if (e.key === "Escape" && nudged.current) {
       nudged.current = false;
-      leave.current ? leave.current() : setDrag(undefined);
+      setDrag(undefined);
     } else if (target.closest("input, textarea, select, .popover")) return;
     else if (plain && ["+", "=", "-", "−"].includes(e.key)) step(e.key === "+" || e.key === "=" ? 1 : -1);
     else if (plain && e.key.toLowerCase() === "f") fit();
@@ -231,9 +263,18 @@ export function Board({ label, boxes, cables, selected, cable, tools, onSelect, 
     if (drag) drop(drag, false);
   }
 
+  /** Where Tab goes into it. */
+  const stop = () => [used.current, selected[0], boxes[0]?.id].find((id) => id !== undefined && byId.has(id)) ?? "";
+  // What had the keyboard is gone, whoever removed it: the one after it gets it, else the one before.
+  const inUse = useRef<HTMLElement>(null), order = useRef<string[]>([]);
+  useEffect(() => {
+    const was = order.current, i = was.indexOf(used.current ?? "");
+    order.current = boxes.map((b) => b.id);
+    if (inUse.current && !inUse.current.isConnected && document.activeElement === document.body) buttonOf((i < 0 ? [] : [...was.slice(i), ...was.slice(0, i).reverse()]).find((id) => byId.has(id)) ?? stop())?.focus();
+  });
   // One stop for Tab among the boxes, then that box's own controls.
   useEffect(() => {
-    const now = [used.current, selected[0], boxes[0]?.id].find((id) => id && byId.has(id));
+    const now = stop();
     inner.current!.querySelectorAll<HTMLElement>("[data-place]").forEach((p) => p.querySelectorAll<HTMLElement>("button, [role=slider], select, input").forEach((e) => (e.tabIndex = p.dataset.place === now ? 0 : -1)));
   });
 
@@ -256,6 +297,12 @@ export function Board({ label, boxes, cables, selected, cable, tools, onSelect, 
     if (k) view.current!.scrollTo(k.at.x * zoom - k.x, k.at.y * zoom - k.y);
     keep.current = undefined;
   }, [zoom]);
+  const seen = useRef({ left, top, zoom });
+  useLayoutEffect(() => { // room made on the left or above: what's in sight stays where it is
+    const was = seen.current;
+    seen.current = { left, top, zoom };
+    if (was.zoom === zoom && (was.left !== left || was.top !== top)) view.current!.scrollBy((was.left - left) * scale, (was.top - top) * scale);
+  }, [left, top, zoom]);
   const pinch = useRef((_: WheelEvent) => {});
   pinch.current = (e) => {
     if (!e.metaKey && !e.ctrlKey) return; // a pinch says ctrl
@@ -284,7 +331,7 @@ export function Board({ label, boxes, cables, selected, cable, tools, onSelect, 
     const r = rect(id), on = selected.includes(id), lifted = moving.has(id) ? " moving" : "";
     const part = <Box {...box} selected={on} hint={box.hint ?? (small ? [box.name, box.state].filter(Boolean).join(", ") : undefined)} more={small ? undefined : more} onPress={() => pressed(id)} onOpen={onOpen && (() => onOpen(id))}>{small ? undefined : children}</Box>;
     if (frame === undefined) return <div key={id} data-place={id} className={"at" + lifted} style={{ left: r.x, top: r.y, ...(small && { width: r.w, height: r.h }) }}>{part}</div>;
-    const takes = moving.size > 0 && drag!.over === id && !drag!.ids.every((d) => byId.get(d)?.in === id);
+    const takes = moving.size > 0 && drag!.over === id && drag!.home !== id && !drag!.ids.every((d) => byId.get(d)?.in === id);
     return (
       <div key={id} data-place={id} data-frame className={"at frame-box" + lifted + (on ? " selected" : "") + (takes ? " takes" : "") + (box.coming || box.going ? " waits" : "")} style={{ left: r.x, top: r.y, width: r.w, height: r.h }}>
         <i className="back" />
@@ -296,7 +343,7 @@ export function Board({ label, boxes, cables, selected, cable, tools, onSelect, 
   const middle = (c: BoardCable) => { const e = ends(c); if (!e) return; const by = round(c, e); return by ? { x: (by[1]!.x + by[2]!.x) / 2, y: by[1]!.y } : cableMiddle(e[0], e[1], c.kind !== "sound"); };
   const beside = refused && byId.has(refused.id) ? rect(refused.id) : undefined;
   return (
-    <section className={"board" + (small ? " small" : "")} aria-label={label} onKeyDown={keyDown} onKeyUp={(e) => (e.key.startsWith("Arrow") || e.key === "Alt") && settle()} onBlur={settle}>
+    <section className={"board" + (small ? " small" : "")} aria-label={label} onKeyDown={keyDown} onKeyUp={(e) => (e.key.startsWith("Arrow") || e.key === "Alt") && settle()} onFocus={(e) => (inUse.current = e.target)} onBlur={(e) => { settle(); if (!e.currentTarget.contains(e.relatedTarget)) inUse.current = null; }}>
       <div className="tools">
         {tools}
         <span className="gap" />
@@ -306,9 +353,9 @@ export function Board({ label, boxes, cables, selected, cable, tools, onSelect, 
         <Button small label="Zoom in" disabled={zoom >= 1.5} onPress={() => step(1)}>+</Button>
       </div>
       <div className="window" ref={view}>
-        <div className="ground" style={{ width: wide * scale, height: high * scale }}>
+        <div className="ground" style={{ width: wide * scale, height: high * scale, minWidth: `calc(100% + ${-left * scale}px)`, minHeight: `calc(100% + ${-top * scale}px)` }}>
           <div className="things" ref={inner} style={{ width: wide, height: high, scale: String(scale) } as CSSProperties} onPointerDownCapture={(e) => { shift.current = e.shiftKey; }} onPointerDown={press}
-            onPointerOver={(e) => point((e.target as Element).closest<SVGElement>("[data-cable], [data-grip]")?.dataset.cable)} onPointerLeave={() => point(undefined)}
+            onPointerOver={(e) => { const on = (e.target as Element).closest<SVGElement>("[data-cable], [data-grip]")?.dataset; point(on?.cable ?? on?.grip); }} onPointerLeave={() => point(undefined)}
             onFocus={(e) => { const id = e.target.closest<HTMLElement>("[data-place]")?.dataset.place; if (id && id !== used.current) { used.current = id; again((n) => n + 1); } }}>
             <div role="group" aria-label={label} data-arrows="list">{[...boxes].sort((a, b) => Number(b.frame !== undefined) - Number(a.frame !== undefined)).map(draw)}</div>
             <svg className="cables" aria-hidden>

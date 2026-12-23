@@ -110,3 +110,45 @@ test("the editor's top edge: by keyboard, by mouse, back to usual, and the same 
   assert.equal(await high(), 344);
   await page.context().close();
 });
+
+test("cuts close together: the nearest is taken, also beside and under a handle", async () => {
+  const { page } = await gallery.open(""), item = page.locator(".item", { hasText: "64 slices" }).first();
+  await item.scrollIntoViewIfNeeded();
+  const wave = (await item.locator(".waveform").boundingBox())!, gap = wave.width / 64, taken = async (x: number, y = 90) => {
+    await page.mouse.move(wave.x + x, wave.y + y);
+    await page.mouse.down();
+    await page.mouse.up();
+    return held(page);
+  };
+  assert.match((await taken(gap * 10 + 2))!, /^Cut 10,/);
+  assert.match((await taken(gap * 10 + 5))!, /^Cut 11,/);
+  assert.match((await taken(gap - 2))!, /^Cut 1,/, "beside Start, and nearer than it");
+  assert.match((await taken(1))!, /Start$/);
+  await page.context().close();
+});
+
+test("someone else changes the cuts: the keyboard stays among them, and never leaves for a new one", async () => {
+  const { page, item } = await open("Cuts. Double-click"), change = (f: string) => page.evaluate((f) => (window as unknown as { cuts: (f: unknown) => void }).cuts(new Function("all", `return ${f}`)), f);
+  await item.locator(".cut").nth(2).focus();
+  await change("all.filter((c) => c.id !== 's2')");
+  await settled(page);
+  assert.equal(await held(page), "Cut 3, 1.95 s");
+  await page.evaluate(() => (window as unknown as { refuse: (yes: boolean) => void }).refuse(true));
+  await page.keyboard.press("Enter"); // refused
+  await change("[...all, { id: 'theirs', at: 0.9 }]");
+  await settled(page);
+  assert.equal(await held(page), "Cut 3, 1.95 s");
+  await page.context().close();
+});
+
+test("the editor back to its usual height in a small window: it's usual again when the window grows", async () => {
+  const { page } = await gallery.open("view=Sound&tab=Sound"), edge = page.getByRole("slider", { name: "Height of the editor" });
+  await edge.press("Home");
+  await page.setViewportSize({ width: 1080, height: 600 });
+  await settled(page);
+  await edge.press("Delete");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await settled(page);
+  assert.equal((await page.locator(".editor").boundingBox())!.height, 344);
+  await page.context().close();
+});

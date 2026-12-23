@@ -203,7 +203,7 @@ export function Editor({ song, now, track, clip, act, tab, onTab, box, onBox, ta
     return () => watch.disconnect();
   }, []);
   const high = Math.min(most, Math.max(LEAST, tall.tall ?? USUAL)), part = (px: number) => (Math.min(most, px) - LEAST) / (most - LEAST);
-  const edge = <Edge name="Height of the editor" value={part(high)} start={part(USUAL)} text={`${Math.round(part(high) * 100)} %`} reach={most - LEAST} onTurn={(v) => tall.onTall(Math.round(LEAST + v * (most - LEAST)))} />;
+  const edge = <Edge name="Height of the editor" value={part(high)} start={part(USUAL)} text={`${Math.round(part(high) * 100)} %`} reach={most - LEAST} onTurn={(v) => tall.onTall(v === part(USUAL) ? undefined : Math.round(LEAST + v * (most - LEAST)))} />;
   if (!track) return <section ref={lane} className="editor" aria-label="Editor" style={{ height: high }}>{edge}<Blank title="Nothing selected">Select a track to see its notes and its sound.</Blank></section>;
   const shown = clip ?? sounding(track, now.beat()) ?? track.clips.find((c) => c);
   const first = track.rows ? "Steps" : "Notes", at = () => (shown ? now.clipAt(track, shown) * shown.beats : 0);

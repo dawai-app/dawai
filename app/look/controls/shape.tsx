@@ -20,9 +20,10 @@ const limit = (v: number) => Math.max(0, Math.min(1, v));
 
 /** Lies over a drawing. One Tab stop: arrows go from one to the next, Option arrows move it. The nearest to the pointer is
  *  the one that's taken, so they can be as close together as they like. */
-export function Spots({ label, spots, near = 16, disabled, onMove, onDone, onAdd, onRemove, onType, onPoint }: {
+export function Spots({ label, spots, near = 16, disabled, onMove, onDone, onAdd, onRemove, onType, onPoint, take }: {
   label: string;
   spots: Spot[];
+  take?: { current: (e: PointerEvent<HTMLElement>, unless?: number) => boolean }; // for what lies over it: takes the nearest, unless something is nearer still, in pixels
   near?: number; // pixels
   disabled?: boolean;
   onMove: (id: string, x: number, y: number) => void;
@@ -44,20 +45,22 @@ export function Spots({ label, spots, near = 16, disabled, onMove, onDone, onAdd
   };
   const finish = (id: string, from: Point) => { if (last.current.x !== from.x || last.current.y !== from.y) onDone?.(id); };
 
-  const nearest = (e: { clientX: number; clientY: number }) => {
+  const nearest = (e: { clientX: number; clientY: number }, unless = Infinity) => {
     const r = box.current!.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-    return all.map((s) => ({ s, far: Math.hypot(s.x * r.width - x, s.y === undefined ? 0 : (1 - s.y) * r.height - y) })).filter((o) => o.far <= near).sort((a, b) => a.far - b.far || Number(b.s.id === here) - Number(a.s.id === here))[0]?.s;
+    return all.map((s) => ({ s, far: Math.hypot(s.x * r.width - x, s.y === undefined ? 0 : (1 - s.y) * r.height - y) })).filter((o) => o.far <= near && o.far < unless).sort((a, b) => a.far - b.far || Number(b.s.id === here) - Number(a.s.id === here))[0]?.s;
   };
   const focused = () => (document.activeElement as HTMLElement | null)?.dataset.spot;
-  function down(e: PointerEvent<HTMLElement>) {
-    const s = disabled || e.button !== 0 ? undefined : nearest(e);
-    if (!s) return;
+  function down(e: PointerEvent<HTMLElement>, unless = Infinity) {
+    const s = disabled || e.button !== 0 ? undefined : nearest(e, unless);
+    if (!s) return false;
     e.preventDefault();
-    e.currentTarget.setPointerCapture(e.pointerId);
+    box.current!.setPointerCapture(e.pointerId);
     button(s.id)?.focus({ focusVisible: false } as FocusOptions);
     last.current = { x: s.x, y: s.y ?? 0 };
     drag.current = { id: s.id, from: last.current, at: { x: e.clientX, y: e.clientY }, x: s.x, y: s.y ?? 0 };
+    return true;
   }
+  if (take) take.current = down;
   function moves(e: PointerEvent<HTMLElement>) {
     const d = drag.current;
     if (!d) {
@@ -83,16 +86,19 @@ export function Spots({ label, spots, near = 16, disabled, onMove, onDone, onAdd
     if (k && of(k.id)) finish(k.id, k);
   }
 
-  // A new one gets the keyboard, when it was added from here. A removed one leaves it to the next.
-  const known = useRef<string[]>([]), wants = useRef(false);
+  // A new one gets the keyboard, when it was just added from here. One that's gone, whoever removed it, leaves it to the next.
+  const known = useRef<Spot[]>([]), wants = useRef({ x: 0, until: 0 }), used = useRef<string>(undefined);
   useEffect(() => {
-    const fresh = spots.find((s) => !known.current.includes(s.id));
-    if (wants.current && fresh) button(fresh.id)?.focus();
-    if (fresh) wants.current = false;
-    known.current = spots.map((s) => s.id);
-  }, [spots]);
+    const was = known.current, w = wants.current, i = was.findIndex((s) => s.id === used.current);
+    const fresh = performance.now() < w.until ? spots.find((s) => !was.some((k) => k.id === s.id) && Math.abs(s.x - w.x) < 0.02) : undefined;
+    known.current = all;
+    if (fresh) {
+      wants.current.until = 0;
+      button(fresh.id)?.focus();
+    } else if (i >= 0 && !of(used.current) && document.activeElement === document.body) button([...was.slice(i), ...was.slice(0, i).reverse()].find((s) => of(s.id))?.id)?.focus();
+  });
   const add = (x: number) => {
-    wants.current = true;
+    wants.current = { x, until: performance.now() + 2000 };
     onAdd!(x);
   };
 
@@ -124,11 +130,11 @@ export function Spots({ label, spots, near = 16, disabled, onMove, onDone, onAdd
   }
   return (
     <div ref={box} className="spots" role="group" data-arrows="row" data-nearest aria-label={label} style={{ cursor: over ? (of(over)?.y === undefined || of(over)?.only === "across" ? "ew-resize" : of(over)?.only === "up" ? "ns-resize" : "move") : undefined }}
-      onPointerDown={down} onPointerMove={moves} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up} onPointerLeave={() => { if (over !== undefined && !drag.current) setOver(undefined), onPoint?.(focused()); }} onKeyDown={keyDown} onKeyUp={keyUp} onBlur={keyUp}
+      onPointerDown={(e) => down(e)} onPointerMove={moves} onPointerUp={up} onPointerCancel={up} onLostPointerCapture={up} onPointerLeave={() => { if (over !== undefined && !drag.current) setOver(undefined), onPoint?.(focused()); }} onKeyDown={keyDown} onKeyUp={keyUp} onBlur={(e) => { keyUp(); if (!e.currentTarget.contains(e.relatedTarget)) used.current = undefined; }}
       onDoubleClick={(e: MouseEvent<HTMLElement>) => { if (!onAdd || disabled || nearest(e)) return; const r = box.current!.getBoundingClientRect(); add(limit((e.clientX - r.left) / r.width)); }}>
       {all.map((s) => <button key={s.id} type="button" data-item data-spot={s.id} className={"spot" + (s.y === undefined ? " cut" : "") + (over === s.id ? " over" : "")} tabIndex={s === stop ? 0 : -1} disabled={disabled}
         aria-label={`${s.name}, ${s.text}`} aria-description="Option and an arrow moves it" style={{ left: `${s.x * 100}%`, top: s.y === undefined ? undefined : `${(1 - s.y) * 100}%` }}
-        onFocus={() => { setHere(s.id); say(false); onPoint?.(s.id); }} onBlur={() => onPoint?.(undefined)}><i /></button>)}
+        onFocus={() => { used.current = s.id; setHere(s.id); say(false); onPoint?.(s.id); }} onBlur={() => onPoint?.(undefined)}><i /></button>)}
       <span className="unseen" role="status">{says && stop?.text}</span>
     </div>
   );

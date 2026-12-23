@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { after, before, test } from "node:test";
 import type { Page } from "playwright";
 import { problems } from "../look/check-screen.ts";
-import { openGallery } from "./open.ts";
+import { openGallery, settled } from "./open.ts";
 
 let gallery: Awaited<ReturnType<typeof openGallery>>;
 before(async () => { gallery = await openGallery(); });
@@ -147,4 +147,101 @@ test("zoom: + and −, Cmd-scroll keeps what's under the pointer, and F fits eve
   assert.equal(await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest<HTMLElement>("[data-place]")?.dataset.place, [x, y]), "b22");
   await page.keyboard.press("f");
   assert.equal(await zoom.innerText(), "50 %", "as small as it goes");
+});
+
+type Agent = { agent: (f: (all: { id: string; x?: number; y?: number }[]) => unknown[]) => void };
+const heldBox = (page: Page) => page.evaluate(() => (document.activeElement?.closest("[data-place]") as HTMLElement | null)?.dataset.place);
+
+test("renaming a box where it stands, from its menu: nothing else moves, and the keyboard is back on it", async () => {
+  const { page, faults } = await gallery.open("patch"), echo = await at(page, "echo");
+  await head(page, "filter").press("ControlOrMeta+Enter");
+  await page.getByRole("menuitem", { name: "Rename" }).press("Enter");
+  await page.getByRole("textbox", { name: "Name of Filter" }).fill("Wah");
+  assert.deepEqual(await at(page, "echo"), echo);
+  await page.keyboard.press("Enter");
+  await settled(page);
+  assert.match(await head(page, "filter").innerText(), /^Wah/);
+  assert.equal(await heldBox(page), "filter");
+  assert.deepEqual(faults, []);
+  await page.context().close();
+});
+
+test("several boxes, a little way: each stays in its own frame, or out of it. Over another frame, they all go in", async () => {
+  const { page } = await gallery.open("patch"), homes = () => page.evaluate(() => new Promise<Record<string, string | undefined>>((done) => (window as unknown as { agent: (f: (all: { id: string; in?: string }[]) => unknown[]) => void }).agent((all) => { done(Object.fromEntries(all.map((b) => [b.id, b.in]))); return all; })));
+  await head(page, "saw").click();
+  await head(page, "phaser").click({ modifiers: ["Shift"] });
+  await drag(page, "phaser", 10, 6);
+  await drag(page, "saw", 10, 6);
+  assert.equal(await steps(page), 2);
+  assert.deepEqual([(await homes()).saw, (await homes()).phaser], ["notes", undefined]);
+  const from = await at(page, "phaser"), to = await at(page, "click");
+  await drag(page, "phaser", to.x + 20 - from.x, to.y + 30 - from.y);
+  assert.deepEqual([(await homes()).saw, (await homes()).phaser], ["click", "click"]);
+  await page.context().close();
+});
+
+test("a quick drag lands where it's let go, even with one move", async () => {
+  const { page } = await gallery.open("patch"), was = await at(page, "lfo"), r = (await head(page, "lfo").boundingBox())!;
+  await page.evaluate(([x, y]) => { // all in one go, before anything is drawn
+    const e = document.elementFromPoint(x!, y!)!, send = (type: string, dx: number) => e.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, pointerId: 1, clientX: x! + dx, clientY: y! }));
+    send("pointerdown", 0), send("pointermove", 40), send("pointerup", 100);
+  }, [r.x + 20, r.y + 14]);
+  await settled(page);
+  assert.equal((await at(page, "lfo")).x - was.x, 100);
+  await page.context().close();
+});
+
+test("the keyboard stays in the patch: after Delete, when an agent removes the box, and after drawing round some", async () => {
+  const { page } = await gallery.open("patch");
+  await page.addStyleTag({ content: ".patch-page { height: 640px !important }" });
+  await head(page, "saw").focus();
+  await page.keyboard.press("Delete");
+  await settled(page);
+  assert.equal(await heldBox(page), "filter");
+  await page.evaluate(() => (window as unknown as Agent).agent((all) => all.filter((b) => b.id !== "filter")));
+  await settled(page);
+  assert.equal(await heldBox(page), "envelope");
+
+  const a = await at(page, "phaser"), b = await at(page, "lfo"), round = async (letGo: boolean) => {
+    await page.mouse.move(a.x + a.width + 12, b.y + b.height + 6);
+    await page.mouse.down();
+    await page.mouse.move(a.x + 40, a.y + 30, { steps: 3 });
+    if (letGo) await page.mouse.up();
+  };
+  await round(true);
+  assert.deepEqual((await chosen(page)).sort(), ["lfo", "phaser"]);
+  await round(false);
+  await page.locator(".band").waitFor();
+  await page.keyboard.press("Escape");
+  assert.equal(await page.locator(".band").count(), 0);
+  await page.mouse.up();
+  await round(true);
+  await page.keyboard.press("Delete");
+  assert.equal(await box(page, "lfo").count() + await box(page, "phaser").count(), 0);
+  await page.context().close();
+});
+
+test("something put left of everything, by hand or by an agent: nothing in sight moves", async () => {
+  const { page } = await gallery.open("patch"), names = ["notes", "echo", "lfo"], all = () => Promise.all(names.map((n) => at(page, n)));
+  await page.addStyleTag({ content: ".patch-page { height: 640px !important }" }); // room for all of it
+  await settled(page);
+  const was = await all(), click = await at(page, "click");
+  await drag(page, "click", -90, 0);
+  await settled(page);
+  assert.deepEqual(await all(), was);
+  assert.equal((await at(page, "click")).x, click.x - 90);
+  await page.evaluate(() => (window as unknown as Agent).agent((all) => [...all, { id: "new", name: "New", x: -300, y: -200 } as never]));
+  await settled(page);
+  assert.deepEqual(await all(), was);
+  await page.context().close();
+});
+
+test("zoomed out, frames and boxes that stood apart still do", async () => {
+  const { page } = await gallery.open("patch");
+  await page.evaluate(() => (window as unknown as Agent).agent(() => ["a", "b", "c"].flatMap((f) => [{ id: f, name: f, frame: "" }, { id: f + "1", name: "Saw", in: f }]) as never));
+  for (let i = 0; i < 2; i++) await page.getByRole("button", { name: "Zoom out" }).press("Enter");
+  await settled(page);
+  const rs = await Promise.all(["a", "b", "c"].map((n) => at(page, n))), over = rs.flatMap((p, i) => rs.slice(i + 1).filter((q) => p.x < q.x + q.width && q.x < p.x + p.width && p.y < q.y + q.height && q.y < p.y + p.height));
+  assert.deepEqual(over, []);
+  await page.context().close();
 });

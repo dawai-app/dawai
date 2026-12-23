@@ -55,6 +55,13 @@ test("a part that's switched off needn't be reached, but has to be readable", as
   assert.match(await says(off("#ccc")), /contrast.*: <div style/);
 });
 
+test("things may be close together only where the nearest is taken", async () => {
+  const two = (where: string) => `<div ${where} role="group" aria-label="Cuts" style="position: relative; height: 40px">${[0, 8].map((x) => `<button aria-label="Cut at ${x}" style="position: absolute; left: ${x}px; width: 24px; height: 30px; min-width: 0"></button>`).join("")}</div>`;
+  assert.match(await says(two("")), /24px/);
+  assert.equal(await says(two("data-nearest")), "");
+  assert.match(await says(two("data-nearest").replace("width: 24px", "width: 12px")), /Too small to press/, "each still has its size");
+});
+
 const planted: [string, RegExp, string, string?][] = [
   ["a group Tab can't get into", /^Tab never reaches anything in: <ul/, group("list", -1)],
   ["a row outside a list", /^Tab never reaches: <li/, `<ul><li data-item tabindex="-1">Alone</li></ul>`],

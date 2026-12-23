@@ -1,4 +1,4 @@
-import { useRef, type CSSProperties, type ReactNode } from "react";
+import { useRef, type CSSProperties, type PointerEvent, type ReactNode } from "react";
 import { useFrame } from "../clock.ts";
 import { useDial } from "../dial.ts";
 import { Drawing, drawNotes, type Note } from "../draw.tsx";
@@ -200,7 +200,7 @@ export function Waveform({ name, peaks, track, handles, cuts, at, state, onMove,
   onMove: (handle: number, at: number) => void;
   onDone?: (handle: number) => void;
 }) {
-  const box = useRef<HTMLDivElement>(null), head = useRef<HTMLElement>(null);
+  const box = useRef<HTMLDivElement>(null), head = useRef<HTMLElement>(null), take = useRef<(e: PointerEvent<HTMLElement>, unless?: number) => boolean>(() => false);
   useFrame(() => {
     const p = at?.();
     if (head.current) {
@@ -212,7 +212,10 @@ export function Waveform({ name, peaks, track, handles, cuts, at, state, onMove,
   const paint = trackPaint(track);
   const [from, to] = [handles[0]?.at ?? 0, handles[1]?.at ?? 1];
   return (
-    <div ref={box} className="waveform" style={trackVars(track)}>
+    <div ref={box} className="waveform" style={trackVars(track)} onPointerDownCapture={(e) => { // a cut beside a handle, or under it: the nearer one is taken. A handle's name is always its own
+      const at = e.target as HTMLElement, handle = at.closest(".handle"), r = handle?.getBoundingClientRect();
+      if (r && !at.closest("span") && take.current(e, Math.abs(r.left + r.width / 2 - e.clientX))) e.stopPropagation();
+    }}>
       <Drawing label={`${name}, waveform`} draw={(c, w, h) => {
         for (let x = 0; x < w; x += 2) {
           const f = x / w, tall = Math.max(1, (peaks[Math.floor(f * peaks.length)] ?? 0) * (h - 6));
@@ -220,7 +223,7 @@ export function Waveform({ name, peaks, track, handles, cuts, at, state, onMove,
           c.fillRect(x, (h - tall) / 2, 1.25, tall);
         }
       }} />
-      {cuts && <Spots label={`${name}: cuts`} near={8} spots={cuts.list.map((c, i) => ({ id: c.id, name: `Cut ${i + 1}`, text: c.text, x: c.at }))} onMove={(id, x) => cuts.onMove(id, x)} onDone={cuts.onDone} onAdd={cuts.onAdd} onRemove={cuts.onRemove} />}
+      {cuts && <Spots label={`${name}: cuts`} near={8} take={take} spots={cuts.list.map((c, i) => ({ id: c.id, name: `Cut ${i + 1}`, text: c.text, x: c.at }))} onMove={(id, x) => cuts.onMove(id, x)} onDone={cuts.onDone} onAdd={cuts.onAdd} onRemove={cuts.onRemove} />}
       <i ref={head} className="playhead" />
       {handles.map((k, i) => <Handle key={k.name} {...{ k, i, name, onMove, onDone }} along={() => box.current!} />)}
     </div>

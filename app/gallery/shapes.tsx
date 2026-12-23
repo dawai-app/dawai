@@ -1,5 +1,5 @@
 // The shared shapes: an envelope, a filter, an EQ, and a sample that's cut into slices.
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Shape, Waveform, type Point, type Spot } from "../look/index.ts";
 import { beat } from "./song.ts";
 
@@ -48,8 +48,11 @@ export function Eq() {
 
 export function Slices({ many }: { many?: boolean }) {
   const [cuts, set] = useState(() => Array.from({ length: many ? 63 : 7 }, (_, i) => ({ id: `s${i}`, at: (i + 1) / (many ? 64 : 8) }))), [next, count] = useState(100), { done, said } = useSteps();
-  const peaks = Array.from({ length: 320 }, (_, i) => Math.exp(-((i % 40) / 14)) * (0.55 + 0.45 * Math.abs(Math.sin(i * 1.7))));
-  const put = (at: number) => { set((o) => [...o, { id: `s${next}`, at }].sort((a, b) => a.at - b.at)); count(next + 1); done(); };
+  const refused = useRef(false), peaks = Array.from({ length: 320 }, (_, i) => Math.exp(-((i % 40) / 14)) * (0.55 + 0.45 * Math.abs(Math.sin(i * 1.7))));
+  if (!many) Object.assign(window, { cuts: set, refuse: (yes: boolean) => (refused.current = yes) }); // for the tests: someone else changes them, or one is refused
+  const put = (at: number) => {
+    if (refused.current) return;
+    set((o) => [...o, { id: `s${next}`, at }].sort((a, b) => a.at - b.at)); count(next + 1); done(); };
   return <div style={{ width: 460 }}><Waveform name={many ? "Break, 64 slices" : "Break"} track={2} peaks={peaks} at={() => (beat() / 8) % 1} onMove={() => {}}
     handles={[{ name: "Start", at: 0, text: "0 s" }, { name: "End", at: 1, text: "3.9 s" }]}
     cuts={{ list: cuts.map((c) => ({ ...c, text: `${(c.at * 3.9).toFixed(2)} s` })), onMove: (id, at) => set((o) => o.map((c) => (c.id === id ? { id, at } : c))), onDone: done, onAdd: put, onRemove: (id) => { set((o) => o.filter((c) => c.id !== id)); done(); } }} />{said}</div>;
