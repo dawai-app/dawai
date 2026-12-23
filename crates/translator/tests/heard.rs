@@ -268,7 +268,7 @@ impl Chops {
             let here = |id: &Id| records.value(*id, "set.at") == Some((*at).into());
             let slice = slices.find(here).unwrap();
             drop(slices);
-            let key = 60.0 + i as f64;
+            let key = 60 + i as i64;
             let plays = [
                 ("sample", slice.into()),
                 ("lowest", key.into()),
@@ -298,8 +298,14 @@ impl Chops {
         let row = self.in_a_row();
         let all = 0..4 * BEAT - 60;
         let far = |(a, b): (&[f32; 2], &[f32; 2])| (a[0] - b[0]).abs().max((a[1] - b[1]).abs());
-        let off = row[all.clone()].iter().zip(&self.whole[all.clone()]).map(far);
-        let loudest = self.whole[all].iter().flatten().fold(0.0f32, |most, x| most.max(x.abs()));
+        let off = row[all.clone()]
+            .iter()
+            .zip(&self.whole[all.clone()])
+            .map(far);
+        let loudest = self.whole[all]
+            .iter()
+            .flatten()
+            .fold(0.0f32, |most, x| most.max(x.abs()));
         assert!(loudest > 0.4, "{loudest}");
         off.fold(0.0, f32::max) / loudest
     }
@@ -380,5 +386,8 @@ fn slices_with_the_quickest_attack_are_too_loud_for_a_moment_at_a_cut() {
     chops = Chops::new(48_000);
     chops.desk.set(chops.kit, "set.until", "The end");
     let [quieter, louder] = chops.strays();
-    assert!(louder < 0.05 && quieter < 0.05, "with the usual one: {quieter} and {louder}");
+    assert!(
+        louder < 0.05 && quieter < 0.05,
+        "with the usual one: {quieter} and {louder}"
+    );
 }

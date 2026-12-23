@@ -207,7 +207,11 @@ fn is_part(sound: &Audio, part: std::ops::Range<usize>, fades: usize) {
         let left = 1.0 - (i + 1) as f32 / fades as f32;
         for side in 0..2 {
             let (is, wants) = (sound.sound[full + i][side], whole[full + i][side] * left);
-            assert!((is - wants).abs() < 1e-3, "at {}: {is}, not {wants}", full + i);
+            assert!(
+                (is - wants).abs() < 1e-3,
+                "at {}: {is}, not {wants}",
+                full + i
+            );
         }
     }
     assert_eq!(sound.sound.last(), Some(&[0.0; 2]));
