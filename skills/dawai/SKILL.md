@@ -106,6 +106,7 @@ Add the track, something that makes sound, and its notes in one edit. A new trac
 
 - **A Notes box plays the notes on its track.** What makes sound from notes goes inside it, and so does what should happen to each note by itself, such as an envelope on a filter. Effects for the whole track go after the box.
 - **Start quiet:** -18 to -12 dB for a sound that plays chords. Several sources add up, and so do the notes of a chord.
+- **A sound is wide when left and right differ.** Sources that are only tuned apart both stay in the middle.
 - The reply gives the order sound goes in. Read it: is that what you meant?
 - **Use the names the reply gives.** No two parts of a track share a name. So a second `noise` on it, also one in another box, is called `Noise 2`, and `drums/noise` still means the first. Names of your own, such as `Hat noise`, keep them apart.
 - If the wrong thing was built, `undo` it, or `remove` the part and add another.
@@ -184,7 +185,6 @@ Rules of thumb, for when you have nothing better to go on. What the person wants
 | brighter, closer | a higher cutoff |
 | deep, subby | low notes, and little above them: a lower cutoff |
 | a long release, a long tail | for a drum, a longer ring on the drum itself, with `until` at `The end`: the box's `release` doesn't make it longer then. For anything else, a longer `release` on the Notes box |
-| wider | two sources that differ a little, each with a `level` after it, one panned left and one right. If they're only tuned apart, both stay in the middle |
 | tighter | shorter notes, a shorter `release`, or a drum that rings less |
 | softer, dreamier | longer notes, a longer `attack` and `release`, lower velocities |
 | too busy | fewer notes, before you turn anything down |
