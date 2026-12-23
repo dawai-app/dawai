@@ -7,4 +7,4 @@ time = { path = "../time" }
 # Without `float_roundtrip` some numbers read back a little different from what was saved.
 serde_json = { version = "1", features = ["float_roundtrip"] }
 # A recording's file is named by a fingerprint of what's in it.
-sha2 = "0.10"
+sha2 = { version = "0.11", default-features = false }

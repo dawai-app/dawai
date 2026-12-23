@@ -98,13 +98,11 @@ impl Samples {
         let mut found = Found::Missing;
         for name in Ending::ALL.map(|ending| name(its, ending)) {
             let path = self.folder.join(name);
-            let mut contents = match File::open(&path) {
+            let contents = match File::open(&path) {
                 Err(e) if e.kind() == ErrorKind::NotFound => continue,
                 opened => opened?,
             };
-            let mut sha = Sha256::new();
-            io::copy(&mut contents, &mut sha)?;
-            if in_letters(sha) == its {
+            if read_through(contents, |_| Ok(()))? == its {
                 return Ok(Found::At(path));
             }
             found = Found::Changed;
@@ -164,23 +162,31 @@ fn bring_in(
 }
 
 /// Writes it in pieces, and gives its fingerprint.
-fn copy(disk: &mut impl Disk, mut contents: impl Read, to: &str) -> io::Result<String> {
+fn copy(disk: &mut impl Disk, contents: impl Read, to: &str) -> io::Result<String> {
+    disk.write(to, b"")?;
+    let mut at = 0;
+    read_through(contents, |piece| {
+        disk.add(to, at, piece)?;
+        at += piece.len() as u64;
+        Ok(())
+    })
+}
+
+/// Gives the fingerprint of it all, and hands over each piece on the way.
+fn read_through(
+    mut contents: impl Read,
+    mut each: impl FnMut(&[u8]) -> io::Result<()>,
+) -> io::Result<String> {
     let mut sha = Sha256::new();
     let mut piece = vec![];
-    let mut at = 0;
     loop {
         piece.clear();
         (&mut contents).take(PIECE).read_to_end(&mut piece)?;
-        if at == 0 {
-            disk.write(to, &piece)?;
-        } else if !piece.is_empty() {
-            disk.add(to, at, &piece)?;
-        }
         if piece.is_empty() {
             return Ok(in_letters(sha));
         }
         sha.update(&piece);
-        at += piece.len() as u64;
+        each(&piece)?;
     }
 }
 
