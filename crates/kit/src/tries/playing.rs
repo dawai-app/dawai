@@ -302,7 +302,10 @@ impl<'t> Playing<'t> {
         self.of.def.settings.iter().enumerate().map(place).collect()
     }
 
-    fn given<'m, const V: usize>(&self, place: usize, moved: &'m Moved<V>) -> Given<'m, V> {
+    fn given<'m, const V: usize>(&self, place: usize, moved: &'m Moved<V>) -> Given<'m, V>
+    where
+        't: 'm,
+    {
         let Moved {
             from,
             to,

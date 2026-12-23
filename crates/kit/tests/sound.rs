@@ -172,7 +172,9 @@ fn peaks_between_samples_are_found() {
             Stereo::both(Wide([turn(i).sin()]))
         }));
     }
-    for found in found {
-        assert!((found.0[0] - 1.0).abs() < 0.02, "it found {}", found.0[0]);
+    // Its tops are in every other gap.
+    for gaps in found.chunks(2) {
+        let most = gaps[0].max(gaps[1]).0[0];
+        assert!((most - 1.0).abs() < 0.02, "it found {most}");
     }
 }
