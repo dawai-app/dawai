@@ -1,6 +1,5 @@
 //! Made-up nodes from the song's own tests, and a simple way to work out what should be sounding.
 #![allow(dead_code)] // each test file uses some of it
-use song::random::edit_seen_whole;
 use song::{Change, Fact, Id, Kind, Records, Song, Step, Value};
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -92,7 +91,16 @@ pub fn check(song: &Plain, start: &Records) -> Result<(), String> {
     // Such as the first tempo, once another is at the start.
     let gone = there.keys().filter(|id| !song.contains_key(id));
     steps.extend(gone.map(|id| Step::Remove(*id)));
-    edit_seen_whole(start, steps).map_err(|refusal| refusal.to_string())
+    let made = start.clone().with(steps).map_err(|r| r.to_string())?;
+    // A step turns a whole number into the number that's meant there. What sounds is taken as it is, so a point's value that was
+    // right for another setting is wrong here.
+    let differs = plain(&made)
+        .into_iter()
+        .find(|(id, fields)| song.get(id) != Some(fields));
+    if let Some((id, fields)) = differs {
+        return Err(format!("{id} would have to be {fields:?}"));
+    }
+    made.check().map_err(|refusal| refusal.to_string())
 }
 
 /// The files that have to be loaded to go from one to the other: of each sample that's new or different, and of each

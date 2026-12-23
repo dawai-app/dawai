@@ -8,19 +8,25 @@
 //! - `moments` works out when something lands, and works it out again when the song's course changes.
 //! - `landing` is what may land, and what that does to the sounding copy. It knows nothing of time.
 //! - `about` says which tracks and clips an edit is about, and whether it can be heard before its moment.
+//! - `unheard` says which waiting lines nothing will be heard of.
 //! - `asking`, `settle` and `stage` join those up, with the one queue.
 
 mod about;
 mod asking;
 mod clock;
+mod find;
 mod landing;
 mod moments;
 mod said;
 mod settle;
 mod stage;
+mod unheard;
 mod when;
 
 pub use clock::{Place, time_map, try_time_map};
+pub use find::{Found, find};
 pub use said::{Ask, Asked, Cancelled, Landed, News, Told, Waiting};
 pub use stage::Stage;
+pub use translator::{About, AboutSetting, Added, MACRO, Sort};
+pub use unheard::Unheard;
 pub use when::{Refused, When};

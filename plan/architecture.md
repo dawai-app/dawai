@@ -28,11 +28,12 @@ Each part knows as little as possible about the others. The engine has never hea
 **2. Everything that makes or shapes sound is a node.** Instruments, effects and channel strips are patches of nodes, which people and agents can build while the music plays. A node is one file, and everything else is made from it: its panel, help, automation and most of its tests. [node-files.md](node-files.md) has two examples.
 
 **3. Every setting is an input, and every control is a node.** Automation, LFOs, envelopes and macros all connect in the same way.
-- **Setting** a value replaces it. A person's hand comes first, then a ramp, then the playing clip's automation, then the arrangement's.
+- **Setting** a value replaces it. A person's hand comes first, then a ramp, then a player, then the playing clip's automation, then the arrangement's.
+- **Once a hand, a ramp or a player has moved a setting, its written automation is off,** the clip's and the arrangement's. It stays off when that hand, ramp or player is done, and the setting stays where it is. It never comes back by itself: someone turns it back on, or launches a clip that has automation for that setting, as in Ableton. Agents can do both too.
 - **Adding** pushes it up or down, in musical amounts such as "+7 semitones". Any number of things can add at once.
 - Turning a knob is an edit that can be undone. If automation is moving that knob, the hand takes over without changing the automation, unless recording is on.
 
-**4. Macros are ordinary nodes.** So a macro can move a macro, which moves an LFO, which moves a filter, with no special code. Loops are refused, and the message says where the loop is.
+**4. Macros are ordinary nodes.** So a macro can move a macro, which moves an LFO, which moves a filter, with no special code. Loops are refused, unless they go through a Delay. The message says where the loop is.
 
 ```
 automation ──sets──▶ energy ──adds──▶ dirt ──adds──▶ filter cutoff
@@ -60,6 +61,7 @@ automation ──sets──▶ energy ──adds──▶ dirt ──adds──�
 
 They're painful to add later:
 - any time signature, and tempo changes within a song
+- moving and gliding the tempo while the song plays, by a person, a macro, a ramp or an agent. Notes, clips and automation stay on the beat, and echoes and reverbs carry on through it, with no restart, cut or click
 - keeping every track in time around a node that delays the sound, such as a limiter
 - turning a performance into part of the song
 - low delay, so a MIDI keyboard can be added

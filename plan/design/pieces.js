@@ -13,7 +13,7 @@ function Knob(p,{size=44,c='var(--acc)',note=true}={}){const m=size/2,r=m-4;cons
  const s=sv('svg',{width:size,height:size},sv('path',{d:arc(m,r,K0,K0+KR),class:'kt'}),live,val,hand),read=$('span',{class:'kr'});
  const k=$('div',{class:'knob',tabindex:0,role:'slider','aria-label':p.n,'aria-valuemin':0,'aria-valuemax':100},s,$('span',{class:'kn'},p.n),read,note&&p.by&&$('span',{class:'kb'},'moved by '+p.by));
  let was='';onFrame(k,()=>{const e=eff(p),key=p.v.toFixed(3)+e.toFixed(3);if(key===was)return;was=key;const a=K0+KR*p.v,b=K0+KR*e;val.setAttribute('d',arc(m,r,K0,a+.001));live.setAttribute('d',Math.abs(a-b)>.01?arc(m,r,Math.min(a,b),Math.max(a,b)):'');for(const[i,q]of[[1,.25],[2,.72]]){hand.setAttribute('x'+i,m+Math.sin(b)*r*q);hand.setAttribute('y'+i,m-Math.cos(b)*r*q)}read.textContent=p.f(e);k.setAttribute('aria-valuenow',Math.round(e*100))});
- const set=v=>{p.v=clamp(v);if(S.rec)record(p)};
+ const set=v=>{p.v=clamp(v);if(S.rec)record(p);else touch(p)};
  drag(k,e=>{const y=e.clientY,v=p.v;k.focus();if(ramp&&M[ramp.m]===p)ramp=null;return(q,end)=>{set(v+(y-q.clientY)/160);if(end&&Math.abs(p.v-v)>.02)say('You',`moved ${p.n} to ${p.f(p.v)}`)}});
  k.addEventListener('keydown',e=>{const d={ArrowUp:.02,ArrowRight:.02,ArrowDown:-.02,ArrowLeft:-.02}[e.key];if(d){e.preventDefault();set(p.v+d)}});return k}
 
@@ -34,9 +34,12 @@ function Roll(t,{h=200,range=()=>[0,editing(t).len],origin=()=>0,span=null}={}){
  c.addEventListener('dblclick',e=>{const L=editing(t);if(stp)return;const a=at(e);L.notes=L.notes.filter(n=>!(n.p===a.p&&a.b>=n.s-.3&&a.b<n.s+n.l+.3))});return c}
 
 const page=(len=64)=>()=>{const b=Math.floor(songBeat()/len)*len;return[b,b+len]};
-const AUTO=T.map((t,i)=>({n:t.chain[Math.min(1,t.chain.length-1)].p[0].n,pts:Array.from({length:17},(_,k)=>[k*16,clamp(.5+.35*Math.sin(k*.9+i)+(k%4===3?.1:0))])}));
-function record(p){const a=AUTO[S.sel],b=songBeat();a.n=p.n;a.pts=a.pts.filter(q=>Math.abs(q[0]-b)>1.5);a.pts.push([b,p.v]);a.pts.sort((x,y)=>x[0]-y[0])}
-function AutoLane(i,{h=64,range=page()}={}){const c=Canvas(h,(x,w,H)=>{const[b0,b1]=range(),X=b=>(b-b0)/(b1-b0)*w,Y=v=>6+(1-v)*(H-12),a=AUTO[i],t=T[i];lines(x,w,H,b0,b1);x.beginPath();a.pts.forEach(([b,v],k)=>k?x.lineTo(X(b),Y(v)):x.moveTo(X(b),Y(v)));x.strokeStyle=t.c;x.lineWidth=2;x.stroke();x.lineTo(X(a.pts.at(-1)[0]),H);x.lineTo(X(a.pts[0][0]),H);x.fillStyle=alpha(t.c,.14);x.fill();x.fillStyle=INK;a.pts.forEach(([b,v])=>{x.beginPath();x.arc(X(b),Y(v),3.5,0,7);x.fill()});x.fillText(a.n+(S.rec?' (recording your moves)':''),7,15);x.fillStyle=ACC;x.fillRect(X(songBeat()),0,2,H)},{class:'lane auto','aria-label':'Automation'});
+const AUTO=T.map((t,i)=>({p:t.chain[Math.min(1,t.chain.length-1)].p[0],n:t.chain[Math.min(1,t.chain.length-1)].p[0].n,pts:Array.from({length:17},(_,k)=>[k*16,clamp(.5+.35*Math.sin(k*.9+i)+(k%4===3?.1:0))])}));
+// Settings whose automation is off, because a hand or a ramp has moved them. It stays off until someone asks for it back. Recording is asking for it.
+const OFF=new Set(),touch=p=>{if(!OFF.has(p)&&AUTO.some(a=>a.p===p)){OFF.add(p);changed()}};
+const offNames=()=>{const l=[...OFF].map(p=>Object.values(M).includes(p)?p.n:T[AUTO.findIndex(a=>a.p===p)].name+' '+p.n.toLowerCase());return l.length<3?l.join(' and '):`${l[0]}, ${l[1]} and ${l.length-2} more`};
+function record(p){const a=AUTO[S.sel],b=songBeat();if(a.p!==p)OFF.delete(a.p);a.p=p;if(OFF.delete(p))changed();a.n=p.n;a.pts=a.pts.filter(q=>Math.abs(q[0]-b)>1.5);a.pts.push([b,p.v]);a.pts.sort((x,y)=>x[0]-y[0])}
+function AutoLane(i,{h=64,range=page()}={}){const c=Canvas(h,(x,w,H)=>{const[b0,b1]=range(),X=b=>(b-b0)/(b1-b0)*w,Y=v=>6+(1-v)*(H-12),a=AUTO[i],t=T[i],off=OFF.has(a.p);lines(x,w,H,b0,b1);x.beginPath();a.pts.forEach(([b,v],k)=>k?x.lineTo(X(b),Y(v)):x.moveTo(X(b),Y(v)));x.strokeStyle=off?alpha(t.c,.35):t.c;x.lineWidth=2;x.stroke();x.lineTo(X(a.pts.at(-1)[0]),H);x.lineTo(X(a.pts[0][0]),H);x.fillStyle=alpha(t.c,off?.05:.14);x.fill();x.fillStyle=INK;a.pts.forEach(([b,v])=>{x.beginPath();x.arc(X(b),Y(v),3.5,0,7);x.fill()});x.fillText(a.n+(S.rec?' (recording your moves)':off?': automation off':''),7,15);x.fillStyle=ACC;x.fillRect(X(songBeat()),0,2,H)},{class:'lane auto','aria-label':'Automation'});
  drag(c,e=>{const q=c.getBoundingClientRect(),[b0,b1]=range(),A=AUTO[i],f=z=>[b0+clamp((z.clientX-q.left)/q.width)*(b1-b0),clamp(1-(z.clientY-q.top-6)/(q.height-12))],s=f(e);let p=A.pts.find(k=>Math.abs(k[0]-s[0])<(b1-b0)*.012);if(!p){p=s;A.pts.push(p);A.pts.sort((x,y)=>x[0]-y[0])}p[1]=s[1];return z=>{p[1]=f(z)[1]}});return c}
 
 const FILLS=T.map((_,i)=>i===7?[[78,2,2],[94,1,3],[95,1,4],[126,2,3]]:i===1?[[94,2,3]]:i===2?[[79,1,4]]:[]),RATES=['1/4','1/8','1/16','1/32'];

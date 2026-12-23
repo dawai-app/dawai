@@ -1,10 +1,13 @@
-//! How long one change holds up the song's thread while the song plays: a knob, and a tempo.
+//! How long one change holds up the song's thread while the song plays: a knob, a tempo, and what agents send. And how long
+//! `hear` takes.
 //! `cargo run --release -p dawai --example edit_speed`
 use dawai::{FIRST, Moves, OpenSong, first_song};
+use serde_json::{Value as Json, json};
 use song::{By, Id, Kind, Part, Song, Step, Value, Who};
-use stage::Ask;
+use stage::{Ask, Asked, Refused, Stage};
 use std::time::Instant;
 use time::Ticks;
+use tools::Call;
 
 fn by() -> By {
     By::new(&Who::new("p1"), 0, 1)
@@ -102,9 +105,278 @@ fn takes(song: &Song, id: Id, field: &'static str, values: [f64; 2]) -> Result<[
     Ok([took[took.len() / 2], took[took.len() - 1]])
 }
 
+/// An agent's call, and how long it took in milliseconds.
+fn asks(
+    open: &mut dyn tools::Dawai,
+    tool: fn(&mut Call) -> Result<String, tools::Refusal>,
+    fields: Json,
+) -> Result<f64, String> {
+    let mut call = Call {
+        by: &Who::new("a1"),
+        name: "Juniper",
+        is_new: true,
+        fields: fields.as_object().ok_or("it's an object")?,
+        here: &[],
+        dawai: open,
+    };
+    let began = Instant::now();
+    let said = tool(&mut call);
+    let took = began.elapsed().as_secs_f64() * 1_000.0;
+    said.map(|_| took).map_err(|no| no.to_string())
+}
+
+/// `hear` for these bars: how long it held up the song in milliseconds, how long all of it took in seconds, and the first line.
+fn hears(song: &Song, bars: &str) -> Result<(f64, f64, String), String> {
+    let mut open = OpenSong::new(song.clone(), Moves::Steps);
+    asks(&mut open, tools::look, json!({}))?;
+    let fields = json!({"bars": bars});
+    let mut call = Call {
+        by: &Who::new("a1"),
+        name: "Juniper",
+        is_new: true,
+        fields: fields.as_object().ok_or("it's an object")?,
+        here: &[],
+        dawai: &mut open,
+    };
+    let began = Instant::now();
+    let later = tools::hear(&mut call).map_err(|no| no.to_string())?;
+    let held = began.elapsed().as_secs_f64() * 1_000.0;
+    let said = later().unwrap_or_else(|no| no.to_string());
+    let first = said.lines().next().unwrap_or_default().to_string();
+    Ok((held, began.elapsed().as_secs_f64(), first))
+}
+
+/// The same edit again and again while it plays, each undone before the next. The middle one and the worst.
+fn agents(song: &Song, times: usize, steps: &Json) -> Result<[f64; 2], String> {
+    let mut open = OpenSong::new(song.clone(), Moves::Steps);
+    asks(&mut open, tools::look, json!({}))?;
+    open.play()?;
+    let mut took = vec![];
+    for _ in 0..times {
+        open.go_on(4_800, |_| {})?;
+        took.push(asks(&mut open, tools::edit, json!({"steps": steps}))?);
+        let newest = open.stage().song().since(0).next_back();
+        let newest = newest.ok_or("it was an edit")?.number;
+        let by = By::new(&Who::new("a1"), 0, 1);
+        open.undo(newest, Ask::agent(by))
+            .map_err(|no| no.to_string())?;
+    }
+    if let Some(why) = open.how_are_you().refused {
+        return Err(why);
+    }
+    took.sort_by(f64::total_cmp);
+    Ok([took[took.len() / 2], took[took.len() - 1]])
+}
+
+/// The song of an agent's call, that takes the time of each part. An edit is done on copies as well, to see how much of it is
+/// the song alone, and the stage alone.
+struct Timed {
+    open: OpenSong,
+    draft: f64,
+    song: f64,
+    stage: f64,
+    all: f64,
+    measuring: f64,
+}
+
+fn took<T>(work: impl FnOnce() -> T) -> (T, f64) {
+    let began = Instant::now();
+    let done = work();
+    (done, began.elapsed().as_secs_f64() * 1_000.0)
+}
+
+impl tools::Dawai for Timed {
+    fn stage(&self) -> &Stage {
+        self.open.stage()
+    }
+
+    fn playback(&self) -> tools::Playback {
+        tools::Dawai::playback(&self.open)
+    }
+
+    fn people(&self) -> Vec<tools::Someone> {
+        tools::Dawai::people(&self.open)
+    }
+
+    fn joins(&mut self, who: &Who, name: &str) {
+        tools::Dawai::joins(&mut self.open, who, name);
+    }
+
+    fn draft(&mut self, make: &mut dyn FnMut(&mut Song)) {
+        self.draft += took(|| tools::Dawai::draft(&mut self.open, make)).1;
+    }
+
+    fn edit(&mut self, steps: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused> {
+        // All of this is only for measuring, and is taken off again.
+        let own = took(|| {
+            let mut song = self.open.stage().song().clone();
+            let (same, by) = (steps.clone(), ask.by.clone());
+            self.song = took(|| song.edit(same, by)).1;
+            let mut stage = self.open.stage().clone();
+            let (same, as_well) = (steps.clone(), ask.clone());
+            self.stage = took(|| stage.edit(same, as_well)).1;
+        });
+        self.measuring = own.1;
+        let (went, all) = took(|| self.open.edit(steps, ask));
+        self.all = all;
+        went
+    }
+
+    fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
+        self.open.undo(number, ask)
+    }
+
+    fn is_loaded(&self, sample: Id) -> bool {
+        tools::Dawai::is_loaded(&self.open, sample)
+    }
+
+    fn render(&mut self, what: tools::ToHear, listens: tools::Listens) -> Result<(), String> {
+        tools::Dawai::render(&mut self.open, what, listens)
+    }
+
+    fn take_seen(&mut self, who: &Who) -> Option<tools::Seen> {
+        tools::Dawai::take_seen(&mut self.open, who)
+    }
+
+    fn keep_seen(&mut self, who: &Who, seen: tools::Seen) {
+        tools::Dawai::keep_seen(&mut self.open, who, seen);
+    }
+}
+
+/// Where the time of an agent's edit goes, each part the middle one of several.
+fn parts(song: &Song, times: usize, steps: &Json) -> Result<String, String> {
+    let mut open = OpenSong::new(song.clone(), Moves::Steps);
+    asks(&mut open, tools::look, json!({}))?;
+    open.play()?;
+    let mut timed = Timed {
+        open,
+        draft: 0.0,
+        song: 0.0,
+        stage: 0.0,
+        all: 0.0,
+        measuring: 0.0,
+    };
+    let names = [
+        "put together",
+        "the song's rules",
+        "the stage",
+        "the plan",
+        "seen before, and the reply",
+    ];
+    let mut each = names.map(|_| vec![]);
+    for _ in 0..times {
+        timed.open.go_on(4_800, |_| {})?;
+        timed.draft = 0.0;
+        let whole = asks(&mut timed, tools::edit, json!({"steps": steps}))?;
+        let rest = whole - timed.measuring - timed.draft - timed.all;
+        let these = [
+            timed.draft,
+            timed.song,
+            timed.stage - timed.song,
+            timed.all - timed.stage,
+            rest,
+        ];
+        each.iter_mut()
+            .zip(these)
+            .for_each(|(all, one)| all.push(one));
+        let newest = timed.open.stage().song().since(0).next_back();
+        let newest = newest.ok_or("it was an edit")?.number;
+        let by = By::new(&Who::new("a1"), 0, 1);
+        let undone = timed.open.undo(newest, Ask::agent(by));
+        undone.map_err(|no| no.to_string())?;
+    }
+    let middle = |mut all: Vec<f64>| {
+        all.sort_by(f64::total_cmp);
+        all[all.len() / 2]
+    };
+    let says = names
+        .iter()
+        .zip(each)
+        .map(|(name, all)| format!("{name} {:.2}", middle(all)));
+    Ok(says.collect::<Vec<_>>().join(", "))
+}
+
+/// A bass with three nodes in its box and eight settings.
+fn bass() -> Json {
+    json!([
+        {"add": "track", "name": "New bass"},
+        {"add": "node", "is": "notes", "name": "Voice", "to": "new bass", "set": {"play": "Mono", "release": "80 ms"}, "inside": [
+            {"is": "saw", "set": {"level": "-12 dB"}},
+            {"is": "filter", "set": {"kind": "Low", "cutoff": "300 Hz", "resonance": "25 %"}},
+            {"is": "envelope", "set": {"decay": "250 ms", "sustain": "20 %"}}]},
+        {"connect": "new bass/envelope", "to": "new bass/filter.cutoff", "by": "+36 st"},
+        {"add": "clip", "to": "new bass", "name": "Line", "at": "1|1", "loop": "1 bar", "for": "64 bars", "notes": "1|1 C2 1"}
+    ])
+}
+
+/// `Bass/Filter`: the first filter that has its name to itself on its track. Agents write names, and those cost more to find
+/// than ids.
+fn a_filter(song: &Song) -> Option<String> {
+    let records = song.records();
+    let called = |id: Id| {
+        let mut on = id;
+        while on.kind() == Kind::Node {
+            on = records.get(on)?.get("in")?.id()?;
+        }
+        Some(format!("{}/{}", records.name(on)?, records.name(id)?))
+    };
+    let all: Vec<String> = (records.of(Kind::Node).map(|(id, _)| id))
+        .filter_map(called)
+        .collect();
+    let mut filters = records
+        .of(Kind::Node)
+        .filter(|(_, node)| node.get("is") == Some(&"filter".into()));
+    filters.find_map(|(id, _)| {
+        let name = called(id)?;
+        let same = all.iter().filter(|one| one.eq_ignore_ascii_case(&name));
+        (same.count() == 1).then_some(name)
+    })
+}
+
+/// As many steps and values as one edit can have, and this many notes.
+fn largest(song: &Song, count: usize) -> Json {
+    let records = song.records();
+    // The final mix can share its name with something else.
+    let tracks = records.of(Kind::Track).filter(|(id, _)| *id != Id::MAIN);
+    let tracks: Vec<&str> = tracks.filter_map(|(id, _)| records.name(id)).collect();
+    let names = tracks
+        .iter()
+        .flat_map(|name| [format!("{name}.level"), format!("{name}.pan")]);
+    let names: Vec<String> = names.collect();
+    let mut steps: Vec<Json> = vec![];
+    let mut next = names.iter().cycle();
+    for step in 0..49 {
+        // Ten in each, and never one twice in a step. The rest of the 500 is in the clip.
+        let some = next.by_ref().take(names.len().min(10));
+        let set: serde_json::Map<String, Json> = some
+            .map(|name| (name.clone(), json!(-1 - step % 7)))
+            .collect();
+        steps.push(json!({"set": set}));
+    }
+    let line = |n: usize| {
+        let (bar, sixteenth, pitch) = (n / 80, n % 80 / 5, n % 5);
+        let beat = 1.0 + sixteenth as f64 / 4.0;
+        format!("{}|{beat} C{} .25", bar + 1, pitch + 1)
+    };
+    let notes: Vec<String> = (0..count).map(line).collect();
+    steps.push(
+        json!({"add": "clip", "to": tracks[0], "name": "Long", "at": "900|1",
+        "loop": "64 bars", "for": "64 bars", "notes": notes.join("\n")}),
+    );
+    json!(steps)
+}
+
 fn main() -> Result<(), String> {
     let mut first = Song::new(translator::nodes());
     first_song(&mut first, FIRST)?;
+    for (what, song) in [("First song", &first), ("30 tracks", &large(30)?)] {
+        for bars in ["1-8", "1-64"] {
+            let (held, took, said) = hears(song, bars)?;
+            println!(
+                "{what}, hear {bars}: held up the song for {held:.2} ms, {took:.2} s in all. {said}"
+            );
+        }
+    }
     for (what, song) in [("First song", first), ("200 tracks", large(200)?)] {
         let records = song.records();
         let is = |is: &str| {
@@ -117,6 +389,31 @@ fn main() -> Result<(), String> {
         let tempo = takes(&song, tempo, "bpm", [120.0, 121.0])?;
         for (changed, [middle, worst]) in [("a knob", knob), ("the tempo", tempo)] {
             println!("{what}, {changed}: {middle:.2} ms in the middle, {worst:.2} at worst");
+        }
+        let cutoff = format!("{}.cutoff", a_filter(&song).ok_or("it has a filter")?);
+        // The clip with the notes is the last step.
+        let split = |whole: &Json| {
+            let mut values = whole.as_array().cloned().unwrap_or_default();
+            let notes = values.pop();
+            (json!(values), json!([notes]))
+        };
+        let [some, whole] = [1_000, 2_500].map(|count| largest(&song, count));
+        let (values, notes) = split(&whole);
+        let set = json!([{"set": {cutoff: "777 Hz"}}]);
+        for (edit, times, steps) in [
+            ("one set", 40, set),
+            ("a new bass", 40, bass()),
+            ("the largest edit", 10, whole),
+            ("the same with 1,000 notes", 10, some.clone()),
+            ("only 2,500 notes", 10, notes),
+            ("only 1,000 notes", 10, split(&some).1),
+            ("only the values", 10, values),
+        ] {
+            let [middle, worst] = agents(&song, times, &steps)?;
+            println!(
+                "{what}, an agent's {edit}: {middle:.2} ms in the middle, {worst:.2} at worst"
+            );
+            println!("    {}", parts(&song, times, &steps)?);
         }
     }
     Ok(())

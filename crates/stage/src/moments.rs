@@ -1,7 +1,7 @@
 //! Which moment something lands on, and working that out again.
 use crate::clock::Clock;
 use crate::{Place, Refused, Stage, Told, When};
-use song::{Id, Value};
+use song::{Id, Kind, Value};
 use std::num::NonZeroU32;
 use time::{BarBeat, Line, Ticks};
 
@@ -133,6 +133,17 @@ impl Stage {
             self.tell(&who, number, what);
         }
     }
+}
+
+/// Whether every moment is worked out again when a change of this lands. A new signature moves the bars, and with a new
+/// tempo the end of a loop is looked up in the clip as it sounds then.
+pub(crate) fn moves_moments(id: Id) -> bool {
+    matches!(id.kind(), Kind::Tempo | Kind::Signature)
+}
+
+/// Whether that can give something that asked for this another moment. A new tempo leaves the bars where they are.
+pub(crate) fn can_move(asked: When, by: Id) -> bool {
+    by.kind() == Kind::Signature || asked == When::Loop && moves_moments(by)
 }
 
 /// How many bar lines there are from one running tick to another, with both counted.

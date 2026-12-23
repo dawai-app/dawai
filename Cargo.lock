@@ -715,6 +715,7 @@ version = "0.0.0"
 dependencies = [
  "song",
  "time",
+ "translator",
 ]
 
 [[package]]
@@ -902,6 +903,8 @@ name = "tools"
 version = "0.0.0"
 dependencies = [
  "httparse",
+ "measure",
+ "nodes",
  "serde_json",
  "song",
  "stage",

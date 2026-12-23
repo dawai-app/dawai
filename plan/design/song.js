@@ -64,9 +64,9 @@ const IDEAS=[['Moss','Bass: swap to “Rolling”',3,1],['Pico','Hats: open the 
 const addPend=d=>{const[w,x,ti,k]=IDEAS[idea++%IDEAS.length];pend.push({who:w,what:x,ti,k,at:barNow()+d});pend.sort((a,b)=>a.at-b.at)};addPend(2);addPend(4);addPend(7);
 function launch(t,k){t.queued={k,at:barNow()+1};changed()}
 function stopAgents(){const n=pend.length+players.filter(p=>p.go).length;pend=[];players.forEach(p=>p.go=false);S.quiet=true;did('You','stopped everything agents had running');toast(n+' things stopped. Your own clips keep playing.')}
-function startRamp(m,to,bars){ramp={m,from:M[m].v,to,a:S.abs,n:bars*4}}
+function startRamp(m,to,bars){touch(M[m]);ramp={m,from:M[m].v,to,a:S.abs,n:bars*4}}
 let last=performance.now(),lastBar=barNow();
-function tick(now){const dt=Math.min(.1,Math.max(0,now-last)/1000);last=now;if(S.play)S.abs+=dt*S.bpm/60;
+function tick(now){const dt=Math.min(.1,Math.max(0,now-last)/1000);last=now;if(S.play)S.abs+=dt*S.bpm/60;if(LOOP.on&&!inLoop())goRound();
  const b=barNow();if(b!==lastBar){lastBar=b;let ch=false;
   T.forEach(t=>{if(t.queued&&b>=t.queued.at){if(t.queued.k<0)t.stopped=true;else{t.play=t.queued.k;t.stopped=false}t.over=true;t.queued=null;ch=true}});
   pend.filter(p=>p.at<=b).forEach(p=>{if(p.k!=null)Object.assign(T[p.ti],{play:p.k,over:true,stopped:false});log.unshift({who:p.who,what:p.what,edit:p.k==null,bar:b%SONG+1});ch=true});
@@ -76,5 +76,11 @@ function tick(now){const dt=Math.min(.1,Math.max(0,now-last)/1000);last=now;if(S
  requestAnimationFrame(tick)}
 requestAnimationFrame(tick);
 // Jump to a place in the song, keeping waiting changes the same distance away.
-function seek(b){const d=Math.floor(b/4)*4-Math.floor(songBeat()/4)*4;S.abs+=d;pend.forEach(p=>p.at+=d/4);T.forEach(t=>{if(t.queued)t.queued.at+=d/4});lastBar=barNow()}
+function seek(b){const d=Math.floor(b/4)*4-Math.floor(songBeat()/4)*4;S.abs+=d;pend.forEach(p=>p.at+=d/4);T.forEach(t=>{if(t.queued)t.queued.at+=d/4});lastBar=barNow();if(LOOP.on&&!inLoop())setLoop(false)}
+// Bars that go round. a is the first bar and b the one after the last, both counted from 0. It's how you listen: the song itself doesn't change.
+const LOOP={a:0,b:0,on:false},inLoop=()=>songBeat()>=LOOP.a*4&&songBeat()<LOOP.b*4,loopBars=()=>LOOP.b-LOOP.a>1?`${LOOP.a+1}–${LOOP.b}`:`${LOOP.b}`;
+function goRound(){const n=LOOP.b-LOOP.a;S.abs-=n*4;pend.forEach(p=>p.at-=n);T.forEach(t=>{if(t.queued)t.queued.at-=n});if(ramp)ramp.a-=n*4;lastBar=-1}
+function setLoop(on,a=LOOP.a,b=LOOP.b){if(b<=a)return;Object.assign(LOOP,{a,b,on});if(on&&!inLoop())seek(a*4);changed()}
+// The bar of the song you'll hear at bar b, which counts on without going round.
+const heardBar=b=>LOOP.on?LOOP.a+(b-barNow()+barNow()%SONG-LOOP.a)%(LOOP.b-LOOP.a):b%SONG;
 let tt;function toast(m){document.querySelector('.toast')?.remove();const t=$('div',{class:'toast',role:'status'},m);document.body.append(t);clearTimeout(tt);tt=setTimeout(()=>t.remove(),4200)}

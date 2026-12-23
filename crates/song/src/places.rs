@@ -6,6 +6,9 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 use time::Ticks;
 
+/// Where a cable can leave a track. The table of kinds says the same.
+const TAPS: [&str; 3] = ["raw", "before", "after"];
+
 /// Where something is, in the record it's kept under: a clip's notes under the clip, the clips on a
 /// timeline under their track.
 pub(crate) type Key = (i64, i64, Option<Arc<str>>);
@@ -32,6 +35,16 @@ pub(crate) fn placed_by(kind: Kind) -> &'static [Field] {
         }
         Kind::Curve => const { &[Field::own("in"), Field::own("node"), Field::own("setting")] },
         Kind::Entry => const { &[Field::own("in"), AT] },
+        Kind::Cable => {
+            const {
+                &[
+                    Field::own("from"),
+                    Field::own("tap"),
+                    Field::own("to"),
+                    Field::own("into"),
+                ]
+            }
+        }
         Kind::Node => const { &[Field::own("in"), Field::own("is"), Field::own("own")] },
         _ => &[],
     }
@@ -68,6 +81,19 @@ pub(crate) fn place(nodes: &Nodes, id: Id, record: &Record) -> Option<(Id, Key)>
             // Until it's set, it's where a setting starts.
             let at = record.get("set.at").map_or(Some(0), Value::whole)?;
             (sample, plain(at, 0))
+        }
+        // Before everything else that's kept under a node or a track.
+        Kind::Cable => {
+            let text = |field| match record.get(field) {
+                Some(Value::Text(text)) => Some(text.clone()),
+                _ => None,
+            };
+            let tap = TAPS
+                .iter()
+                .position(|tap| text("tap").as_deref() == Some(*tap));
+            let tap = tap.map_or(0, |tap| tap as i64 + 1);
+            let from = i64::MIN + named("from")?.number() as i64;
+            (named("to")?, (from, tap, text("into")))
         }
         Kind::Node => {
             record.get("own")?;

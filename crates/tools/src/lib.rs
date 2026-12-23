@@ -6,14 +6,18 @@
 //! - `mcp` reads and writes the messages of the Model Context Protocol.
 //! - `words` has what agents are told, from tools.json, and refuses fields that aren't there.
 //! - [`Agents`] knows who's asking.
+//! - `bell` wakes a `look` that waits for something to change.
 //! - A tool then does it, on the thread that has the song. Each has a file of its own.
 //!
 //! **To add a tool:** its words and fields in tools.json, a function that takes a [`Call`], and a line in `TOOLS`.
 
 mod about;
 mod agents;
+mod bell;
 mod door;
 mod edit;
+mod find;
+mod hear;
 mod heard;
 mod key;
 mod look;
@@ -31,15 +35,20 @@ mod undo;
 mod words;
 
 pub use agents::{Agents, Someone};
+pub use bell::Bell;
 pub use door::{Door, Within, open};
+pub use edit::edit;
+pub use find::find;
+pub use hear::{Listens, Sound, ToHear, hear};
 pub use key::Key;
 pub use look::look;
 pub use random::random;
 pub use refusal::Refusal;
 pub use seen::{Seen, Shown};
+pub use undo::undo;
 
 use serde_json::{Map, Value};
-use song::{Id, Kind, Step, Who};
+use song::{Id, Song, Step, Who};
 use stage::Stage;
 use time::Ticks;
 
@@ -51,8 +60,9 @@ pub trait Dawai {
     fn people(&self) -> Vec<Someone>;
     /// An agent works on the song from now on. It isn't there yet.
     fn joins(&mut self, who: &Who, name: &str);
-    /// An id for something an edit is about to make.
-    fn new_id(&mut self, kind: Kind) -> Id;
+    /// For putting an edit together, with [`Song::draft`]. The song is as it was afterwards, and the ids that were given
+    /// out are used up.
+    fn draft(&mut self, make: &mut dyn FnMut(&mut Song));
     /// Changes the song, as the stage does. What it lands is heard like any other. `None` if everything was like that
     /// already.
     fn edit(
@@ -62,7 +72,12 @@ pub trait Dawai {
     ) -> Result<Option<stage::Asked>, stage::Refused>;
     /// Undoes a change, as the stage does. What it lands is heard like any other.
     fn undo(&mut self, number: u64, ask: stage::Ask) -> Result<stage::Asked, stage::Refused>;
-    /// Hands over what an agent has seen of this song. `None` if it never looked at it before.
+    /// Whether a recording's sound is there, so that it can be heard.
+    fn is_loaded(&self, sample: Id) -> bool;
+    /// Plays some of the song where nobody hears it, and hands the sound over. That's done elsewhere, after whatever was
+    /// asked for before, so this returns at once. An error says why it can't be done.
+    fn render(&mut self, what: ToHear, listens: Listens) -> Result<(), String>;
+    /// Hands over what an agent has seen of this song. `None` if it hasn't looked at it since dawai was started.
     fn take_seen(&mut self, who: &Who) -> Option<Seen>;
     /// And back, once a tool is done with it.
     fn keep_seen(&mut self, who: &Who, seen: Seen);
@@ -81,6 +96,8 @@ pub struct Call<'a> {
     /// The agent that's asking. Its changes are by this.
     pub by: &'a Who,
     pub name: &'a str,
+    /// Whether it has only just got its name, so there's nothing it could have seen before.
+    pub is_new: bool,
     /// What it passed, without `me`. The fields are ones tools.json has, and of the right type.
     pub fields: &'a Map<String, Value>,
     /// Every agent that called in the last ten minutes, by name.
@@ -100,14 +117,30 @@ impl Call<'_> {
     }
 }
 
-/// What a tool does. An `Ok` is what the agent reads, under 8,000 characters.
-type Tool = fn(&mut Call) -> Result<String, Refusal>;
+/// What a tool does. An `Ok` is what the agent reads, under [`MOST`] characters.
+#[derive(Clone, Copy)]
+enum Tool {
+    /// Needs to know who's asking, and has the song.
+    WithSong(fn(&mut Call) -> Result<String, Refusal>),
+    /// The same, but it only has the song to begin with. Its answer takes a while.
+    TakesLong(fn(&mut Call) -> Result<Later, Refusal>),
+    /// Is the same for everyone, whatever the song is. It's handed the fields, without `me`.
+    ForAnyone(fn(&Map<String, Value>) -> Result<String, Refusal>),
+}
+
+/// Waits for what an agent reads. It's called on that agent's own thread, without the song.
+pub type Later = Box<dyn FnOnce() -> Result<String, Refusal> + Send>;
+
+/// The most characters in a reply.
+const MOST: usize = 8_000;
 
 /// Each is in tools.json too, in the same order.
-const TOOLS: [(&str, Tool); 3] = [
-    ("look", look::look),
-    ("edit", edit::edit),
-    ("undo", undo::undo),
+const TOOLS: [(&str, Tool); 5] = [
+    ("look", Tool::WithSong(look::look)),
+    ("edit", Tool::WithSong(edit::edit)),
+    ("undo", Tool::WithSong(undo::undo)),
+    ("find", Tool::ForAnyone(find::find)),
+    ("hear", Tool::TakesLong(hear::hear)),
 ];
 
 /// Whether agents have this tool.

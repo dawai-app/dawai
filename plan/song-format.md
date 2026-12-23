@@ -73,6 +73,7 @@ The same rules check edits, undo, opened files and the copy that's sounding:
 - Every field is known and in range, and everything named exists. An unknown field is refused, never ignored.
 - Clips on one track's timeline don't overlap. A row has one clip for each track.
 - A clip has no two notes with the same start and pitch. A curve has no two points at one time. So a note or a point can be named by where it is.
+- **No two cables go from the same place into the same place:** the same `from`, `tap`, `to` and `into`. Two alike would double the sound. An `amount` makes no difference: to move a setting further, change the one that's there.
 - One curve for each setting in each clip, and one in the arrangement. A clip's curves only move settings on its own track.
 - No loops, through sound, triggers and controls together. The message gives the path: `Energy > Dirt > Energy`. A box giving its notes to what's inside doesn't count.
 - **In a loop, a Notes box counts as one thing.** Whatever comes from outside to the box, its settings or anything inside arrives at the box, and whatever leaves from inside leaves from the box. So a control inside can't move its own box's settings, or go out through a macro and back in. Cables between two nodes inside are followed as usual.
@@ -93,6 +94,13 @@ A change is a list of small facts: this field was X and is now Y, this record wa
 - the group it belongs to and its place in it, if any, and the change it undoes, if it's an undo
 
 **Larger actions are built from these in `song`,** so the window and agents share them: put a node between two others, take one out and join the ends, swap one and keep what still fits, put a clip here and trim what's in the way, replace a stretch of notes or of a curve, copy things with everything in them, move a drum row to another note with its hits in every clip, swap a track's instrument and keep its effects.
+
+**An edit that uses them is put together in a draft:** plain steps and actions, done in turn, each on the song as the ones before left it. What comes out is one list of plain steps, so it's one change and one undo, and landing and saving know nothing of actions. Whether the song is valid is looked at once, at the end, so on the way a draft may be what no song can be. It's put back when it's done or given up, and nothing has changed until the steps are carried out. Ids it gave out are used up.
+
+- **`song` only knows ids.** Names for new things come from whoever asks. `song` finds a free one: the name itself, or with the next free number among everything on that track.
+- **What the edit did comes back as data,** the song before all of it against the song after: what's new and what's gone, which box was put round which node, new tracks that nothing comes out of, nodes whose sound goes nowhere, tracks that go nowhere now, nodes that lost their trigger, and controls that move nothing now.
+- **There so far:** add a track, send a track to another, add a node, and take one out and join its ends. [tools.md](tools.md#how-nodes-are-joined) says where a new node goes. Taking one out joins whatever came into it to wherever it went, and never makes a cable that's there already.
+- A new track gets the first colour no other track has. When there's no number left between two tracks for another one, they all get new ones in the same change.
 
 **Replacing a stretch of a curve changes nothing outside it.** A curve keeps its first and last values for ever, so a point goes in one tick before the stretch and one at its end, with the value that was there. A line that's cut follows the unit's scale. That's so even if there was no curve before.
 
@@ -137,7 +145,7 @@ A song is a folder, `Name.dawai`:
 - **Saving has a thread and a copy of the song of its own,** so editing never waits for it. If the disk is full or can't be written to, the person is told for as long as that lasts. It's tried again every second, and nothing is lost while the song stays open. If only `song.jsonl` doesn't fit, its half-written copy goes, so that the history has the room, and it's tried again after a minute. A folder that can't be written to still opens. If the folder is moved while the song is open, nothing is written to what's there instead.
 - **One dawai has a song open at a time.** A second one is refused. On a disk that can't lock, it opens and says that it isn't protected.
 - **The other app's folders are refused** before anything is made or written, however they're spelled or linked to. It's one check, in `song`, for songs and for dawai's own files.
-- **A new song is made under another name,** and gets its own once it's all there.
+- **A new song is made under another name,** and gets its own once it's all there. One that's already made, such as First song, starts with an empty history, so nobody can undo a part of it. Its counts go on from what making it used.
 - Opening reads the song, then any later edits. A half-written last line is cut off the file, so the next one doesn't run on from it. So a crash loses at most the last second, and never leaves the two out of step.
 - **The history is tidied now and then, never while adding to it.** A group's edits become one entry, and only the newest 20,000 entries are kept. **`song.jsonl` is saved first,** up to the last edit, so nothing that's dropped is needed to open the song. The new history is written beside the old one, then swapped in, so a crash leaves one or the other whole.
 - **The one entry goes where the group's last edit was,** keeps its number, and lists the numbers it stands for, so undoing any of them still finds it. It counts as one of the 20,000.
@@ -154,7 +162,7 @@ A song is a folder, `Name.dawai`:
 - A song from a newer dawai is refused with a message, never half-opened. So is one with a node, a kind or a setting that this dawai doesn't know, also if that's only in edits that `song.jsonl` hasn't got yet.
 - **A missing recording that turns up again** goes back by itself if its contents are the same, with no edit. A different one in its place is an edit, after asking.
 - A sample's file goes only when neither the song nor its history uses it.
-- A new setting on an old node has to start at a value that keeps old songs sounding the same. This starts with the first dawai given to the owner that can save a song. Until then nodes may still change, as [node-files.md](node-files.md) says.
+- A new setting on an old node has to start at a value that keeps old songs sounding the same. [node-files.md](node-files.md) has the rule.
 
 **A name is the same agent in every song.** Its permanent id is looked up in the song's own people first, then in dawai's list. The person's name starts as the Mac account's, and they can change it. It's one name for all of dawai, kept with dawai's own files and written into each song as it's opened.
 

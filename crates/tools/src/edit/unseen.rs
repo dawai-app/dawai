@@ -18,9 +18,13 @@ const FOR_THE_THINGS: usize = 5_500;
 const ONE_CHANGE: usize = 150;
 
 pub fn check(call: &mut Call, steps: &[Step]) -> Result<(), Refusal> {
-    let seen = call.dawai.take_seen(call.by);
-    // Everything from before its first look counts as seen.
-    let mut seen = seen.unwrap_or_else(|| Seen::from_now(call.dawai.stage().song()));
+    // An agent gets its name from a look. So one that hasn't looked was here before dawai was started again.
+    let mut seen = call.dawai.take_seen(call.by).ok_or_else(|| {
+        Refusal::new(
+            "dawai has been started again, and no longer knows what you have seen",
+            "Look at what you want to change, then send this again",
+        )
+    })?;
     let answer = check_with(call, steps, &mut seen);
     call.dawai.keep_seen(call.by, seen);
     answer
@@ -51,7 +55,7 @@ fn check_with(call: &Call, steps: &[Step], seen: &mut Seen) -> Result<(), Refusa
     let mut lines: Vec<String> = listed
         .clone()
         .map(|change| {
-            let title = title_of(change);
+            let title = title_of(song, change);
             let title: String = title.chars().take(ONE_CHANGE).collect();
             let who = call.name_of(&change.by.who);
             format!("  #{} {who}: {title}", change.number)
@@ -63,7 +67,7 @@ fn check_with(call: &Call, steps: &[Step], seen: &mut Seen) -> Result<(), Refusa
         lines.push(format!("  and {more}"));
     }
 
-    let (things, shown) = with_reading(call, None, |reading| {
+    let (things, shown) = with_reading(call, |reading| {
         let mut things: Vec<Thing> = vec![];
         for ((id, field), _) in &all {
             let thing = what_to_show(reading, *id, field);
@@ -123,6 +127,11 @@ fn what_to_show(reading: &Reading, id: Id, field: &str) -> Option<Thing> {
             Some(Thing { id, part })
         }
         (Kind::Note | Kind::Point | Kind::Entry, _, Some(owner)) => whole(owner),
+        // A cable has no name. What it starts at shows where it goes.
+        (Kind::Cable, ..) => {
+            let from = reading.song.value(id, "from").and_then(|from| from.id());
+            whole(from.unwrap_or(id))
+        }
         _ => whole(id),
     }
 }

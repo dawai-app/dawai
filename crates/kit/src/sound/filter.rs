@@ -52,7 +52,7 @@ impl<const V: usize> Edge<V> {
     pub fn new(rate: SampleRate, hz: Wide<V>, peak: Wide<V>) -> Self {
         let x = (hz * (PI / rate.0)).max(0.0).min(0.49 * PI);
         // The tangent of x is sin / cos. Kept apart, they need only one division between them.
-        let (sin, cos) = (sine(x), sine(PI / 2.0 - x));
+        let (sin, cos) = (x.sin_quarter(), (PI / 2.0 - x).sin_quarter());
         let k = 1.0 / peak;
         let all = 1.0 / (cos * cos + sin * sin + k * sin * cos);
         Edge {
@@ -62,15 +62,6 @@ impl<const V: usize> Edge<V> {
             k,
         }
     }
-}
-
-/// The sine of a number from 0 to a quarter turn, within 4 millionths. Quick for eight voices at once.
-fn sine<const V: usize>(x: Wide<V>) -> Wide<V> {
-    let xx = x * x;
-    let part = xx * (1.0 / 362_880.0) - 1.0 / 5040.0;
-    let part = xx * part + 1.0 / 120.0;
-    let part = xx * part - 1.0 / 6.0;
-    x + x * (xx * part)
 }
 
 impl<const V: usize> Default for Filter<V> {

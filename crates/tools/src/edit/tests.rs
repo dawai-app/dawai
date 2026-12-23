@@ -37,8 +37,8 @@ impl Dawai for Pretend {
 
     fn joins(&mut self, _: &Who, _: &str) {}
 
-    fn new_id(&mut self, kind: Kind) -> Id {
-        self.song.made.stage.make_steps(|song| song.new_id(kind))
+    fn draft(&mut self, make: &mut dyn FnMut(&mut Song)) {
+        self.song.made.stage.make_steps(make)
     }
 
     fn edit(&mut self, steps: Vec<Step>, ask: Ask) -> Result<Option<Asked>, Refused> {
@@ -47,6 +47,14 @@ impl Dawai for Pretend {
 
     fn undo(&mut self, number: u64, ask: Ask) -> Result<Asked, Refused> {
         self.song.made.stage.undo(number, ask)
+    }
+
+    fn is_loaded(&self, _: song::Id) -> bool {
+        true
+    }
+
+    fn render(&mut self, _: crate::ToHear, _: crate::Listens) -> Result<(), String> {
+        Err("nothing is rendered here".into())
     }
 
     fn take_seen(&mut self, _: &Who) -> Option<Seen> {
@@ -72,6 +80,7 @@ impl Pretend {
         let mut call = Call {
             by: &who("me"),
             name: "Juniper",
+            is_new: true,
             fields: &fields,
             here: &[],
             dawai: self,
@@ -278,6 +287,26 @@ fn what_someone_else_changed_is_refused_until_it_has_been_seen() {
     assert!(says.contains("is 2000 Hz. It was 400 Hz"), "{says}");
 }
 
+/// Names and bars are kept from step to step for as long as they stay the same.
+#[test]
+fn a_step_finds_names_and_bars_as_the_step_before_it_left_them() {
+    let mut desk = desk();
+    let says = desk.does(json!([
+        {"set": {"bass/filter.cutoff": "500 Hz"}},
+        {"set": {"bass.name": "Low"}},
+        {"set": {"low/filter.cutoff": "600 Hz"}},
+        {"add": "clip", "to": "low", "name": "First", "at": "101|1", "for": "1 bar"},
+        {"set": {"low/first.name": "Second", "song.signature": "3/4"}},
+        {"set": {"low/second.at": "201|1"}}
+    ]));
+    assert!(says.contains("Low/Filter.cutoff is 600 Hz"), "{says}");
+    let records = desk.song.made.song().records();
+    let mut clips = records.of(Kind::Clip);
+    let second = clips.find(|(id, _)| records.name(*id) == Some("Second"));
+    // 200 bars of three beats.
+    assert_eq!(second.unwrap().1.get("at"), Some(&quarters(600.0)));
+}
+
 #[test]
 fn two_agents_on_different_things_are_not_in_each_others_way() {
     let mut desk = desk();
@@ -346,12 +375,11 @@ fn a_long_list_of_changes_can_be_got_past_in_the_end() {
 #[test]
 fn a_refusal_says_what_to_do_instead() {
     let mut desk = desk();
-    let there_is =
-        "An edit can set, write notes, add a clip or remove a clip. Nothing was changed.";
+    let there_is = "An edit can set, write notes, connect, disconnect, and add or remove a track, a node, a macro or a clip. Nothing was changed.";
     for (step, says) in [
-        (json!({"add": "track", "name": "Lead"}), format!("dawai can't add a track yet. {there_is}")),
-        (json!({"remove": "bass"}), format!("dawai can't remove a track yet. {there_is}")),
-        (json!({"connect": "energy", "to": "bass"}), format!("dawai can't connect yet. {there_is}")),
+        (json!({"add": "sample", "name": "Lead"}), format!("dawai can't add a sample yet. {there_is}")),
+        (json!({"remove": "section@5"}), format!("dawai can't remove a section yet. {there_is}")),
+        (json!({"keep": "bass", "at": "17|1"}), format!("dawai can't keep yet. {there_is}")),
         (json!({}), format!("This step is empty. {there_is}")),
         (
             json!({"set": {"bass/filter.cutoff": "30000 Hz"}}),
@@ -456,15 +484,18 @@ fn a_jam_on_four_bars() {
 fn with_id(desk: &mut Pretend, step: &Json) -> Vec<Step> {
     let fields = Map::new();
     let me = who("me");
-    let call = Call {
+    let mut call = Call {
         by: &me,
         name: "Juniper",
+        is_new: true,
         fields: &fields,
         here: &[],
         dawai: desk,
     };
-    let act = with_reading(&call, None, |reading| step::step(reading, step)).unwrap();
-    act.steps(&mut |kind| call.dawai.new_id(kind)).1
+    let steps = std::slice::from_ref(step);
+    in_song(&mut call, |song| put_together(song, steps))
+        .unwrap()
+        .steps
 }
 
 /// Whatever `look` shows of a clip can be written back, and then nothing has changed.
@@ -548,6 +579,17 @@ fn a_step_that_would_break_the_bars_is_refused_before_the_next() {
         assert!(!alone.is_empty());
     }
     desk.does(json!([{"set": {"song.signature": "7/8"}}, {"set": {"bass.level": -3}}]));
+    // A list is set after the values beside it, so it's read in what those leave.
+    let both = json!({"tempo@1.at": "5|1", "bass/voice.rows": [{"name": "Kick", "note": "C2"}]});
+    let no = desk.refuses(json!([{"set": both}]));
+    assert!(
+        no.starts_with("After this the song can't be counted in bars. "),
+        "{no}"
+    );
+    // What's inside other things counts too.
+    let many: Vec<Json> = (0..300).map(|_| json!({"is": "saw"})).collect();
+    let no = desk.refuses(json!([{"add": "node", "is": "notes", "to": "bass", "inside": many}]));
+    assert!(no.starts_with("That's 600 values in one edit. "), "{no}");
 }
 
 #[test]
@@ -565,9 +607,9 @@ fn a_very_large_edit_is_refused_and_a_large_one_is_quick() {
         (0..n).map(line).collect::<String>()
     };
     let step = |n| json!({"notes": "bass/answer", "are": lines(n)});
-    let no = desk.refuses(json!([step(4_000), step(1_001)]));
+    let no = desk.refuses(json!([step(2_000), step(501)]));
     assert!(
-        no.starts_with("That's 5001 lines of notes in one edit. Send 5000 at most"),
+        no.starts_with("That's 2501 lines of notes in one edit. Send 2500 at most"),
         "{no}"
     );
     let values: Map<String, Json> = (0..501).map(|n| (format!("bass.{n}"), 1.into())).collect();
@@ -576,7 +618,7 @@ fn a_very_large_edit_is_refused_and_a_large_one_is_quick() {
         no.starts_with("That's 501 values in one edit. Send 500 at most"),
         "{no}"
     );
-    assert!(desk.does(json!([step(5_000)])).contains("→ 5000"));
+    assert!(desk.does(json!([step(2_500)])).contains("→ 2500"));
 }
 
 #[test]

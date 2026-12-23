@@ -1,7 +1,7 @@
 //! `undo`: takes back an agent's own edits. The song decides what can be undone. This puts it in words an agent can act
 //! on, because "undo #418 first" is no use to one if #418 is somebody else's.
-use crate::about::{plain_spaces, title_of};
-use crate::{Call, Refusal, heard};
+use crate::about::{dawais_title, plain_spaces, title_of};
+use crate::{Call, Refusal, edit, heard};
 use serde_json::Value;
 use song::{Cause, Change, Song, Who, Why};
 use stage::Refused;
@@ -35,10 +35,11 @@ pub fn undo(call: &mut Call) -> Result<String, Refusal> {
         }
         Err(Refused::Stage { wrong, fix }) => return Err(Refusal { wrong, fix }),
     };
-    let mut lines = vec![heard::first_line(call.dawai, &asked)];
-    let made = call.dawai.stage().song().change(asked.number);
-    if let Some(change) = made {
-        lines.push(plain_spaces(&title_of(change)));
+    let first = heard::first_line(call.dawai, &asked);
+    let mut lines = vec![];
+    let song = call.dawai.stage().song();
+    if let Some(change) = song.change(asked.number) {
+        lines.push(plain_spaces(&title_of(song, change)));
         // If the undo lands later than the edit, it's heard in between.
         let undone = asked.waiting.as_ref().map(|waiting| waiting.lands);
         let in_time = would_land.is_some_and(|edit| match undone {
@@ -48,11 +49,18 @@ pub fn undo(call: &mut Call) -> Result<String, Refusal> {
         if heard::WHILE_PLAYING && in_time {
             lines.push(format!("#{number} was still waiting, so it's never heard."));
         }
-        lines.extend(change.lines.iter().map(|line| plain_spaces(line)));
+        let ends = edit::after_undoing(call, &change.facts);
+        let did = match ends {
+            // Where everything goes is shown whole, so what became of each cable says nothing more.
+            Some(_) => song::what_an_undo_changed_but_cables(song.records(), &change.facts),
+            None => change.lines.clone(),
+        };
+        let ends = ends.into_iter().flatten();
+        lines.extend(did.into_iter().chain(ends).map(|line| plain_spaces(&line)));
     }
     let silent = heard::silent_clips(call.dawai, asked.number);
     lines.extend(silent.map(|line| plain_spaces(&line)));
-    Ok(lines.join("\n"))
+    Ok(edit::short(first, &lines))
 }
 
 /// A change this agent asks for by its number, if it's an edit of its own.
@@ -139,7 +147,7 @@ fn why_not(call: &Call, number: u64, refusal: &song::Refusal) -> Refusal {
 
 /// What a refusal lists counts as seen: the agent now knows who changed what. Nothing else does.
 fn has_shown(call: &mut Call, refusal: &song::Refusal) {
-    // An agent that never looked has everything to see still.
+    // One that hasn't looked since dawai was started has to do that before it can edit anyway.
     let Some(mut seen) = call.dawai.take_seen(call.by) else {
         return;
     };
@@ -160,7 +168,7 @@ fn because(call: &Call, song: &Song, cause: &Cause) -> String {
             format!(
                 "  #{} {name}: {}",
                 change.number,
-                plain_spaces(&change.title)
+                plain_spaces(&dawais_title(song, change))
             )
         }
         // From before the history.

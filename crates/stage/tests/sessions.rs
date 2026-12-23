@@ -2,7 +2,7 @@
 //! compared with a much simpler way to work it out: the newest of the changes that have landed decides each thing, in
 //! the order they were made.
 //!
-//! 10 in the quick check, 28 in the full one and 50,000 in the deep one. `STAGE_SESSIONS=100000` for more of them,
+//! 10 in the quick check, 23 in the full one and 50,000 in the deep one. `STAGE_SESSIONS=100000` for more of them,
 //! `STAGE_SEED=123` to start from one that failed.
 use common::both::Both;
 use common::moments::{Course, clips, is_silent, time_map};
@@ -25,10 +25,10 @@ const RATE: f64 = 48_000.0;
 type Counts = BTreeMap<String, u64>;
 
 const MISSED: &str = "a person's could have landed with a few others";
-/// Sessions that once found a fault the others hadn't.
-const FOUND: [u64; 12] = [
-    1_266, 1_520, 4_197, 7_160, 8_287, 8_514, 16_220, 17_631, 25_872, 33_214, 100_142, 102_808,
-];
+/// Sessions that once found a fault the others hadn't. A new rule in `song`, or a new random edit, changes what a seed gives, and
+/// nobody is told. So these may no longer try what they once found, most of all since #61's actions are among the random edits:
+/// #469 looks at them one by one. What a session finds needs a small test of its own. 4197, 8287 and 16220 have one in moments.rs.
+const FOUND: [u64; 8] = [1_266, 1_520, 7_160, 8_514, 17_631, 25_872, 100_142, 102_808];
 
 fn from_outside(name: &str, usual: u64) -> u64 {
     let given = std::env::var(name).ok();
@@ -49,8 +49,8 @@ fn once_everything_has_landed_the_sound_is_the_song() {
 #[test]
 #[ignore = "checks/full/stage-random-sessions runs it"]
 fn many_sessions_go_right_and_try_everything() {
-    // Two edits that each need the other are rare. 26 has them.
-    let total = run(FOUND.into_iter().chain(seeds(15)).chain([26]));
+    // Two edits that each need the other are rare. 25872, in `FOUND`, has them.
+    let total = run(FOUND.into_iter().chain(seeds(15)));
     for what in [
         "a person's brought forward 1",
         "a person's brought forward more",
@@ -69,6 +69,7 @@ fn many_sessions_go_right_and_try_everything() {
         "ten minutes went by",
         "refused: gone by",
         "landed with the list unfinished",
+        "hidden, and not heard",
     ] {
         assert!(
             total.get(what).is_some_and(|n| *n > 0),
@@ -114,6 +115,35 @@ fn run(seeds: impl Iterator<Item = u64> + Send) -> Counts {
         "{missed} of {sessions} sessions had: {MISSED}"
     );
     total
+}
+
+/// What's different once all of these are done, field by field. A change and its undo can both be among them.
+fn comes_to(facts: &[Fact]) -> BTreeMap<(Id, String), [Option<Value>; 2]> {
+    let mut all: BTreeMap<(Id, String), [Option<Value>; 2]> = BTreeMap::new();
+    let mut set = |id, field: String, was: Option<&Value>, now: Option<&Value>| {
+        let first = [was.cloned(), None];
+        all.entry((id, field)).or_insert(first)[1] = now.cloned();
+    };
+    for fact in facts {
+        match fact {
+            Fact::Set {
+                id,
+                field,
+                was,
+                now,
+            } => set(*id, field.to_string(), was.as_ref(), now.as_ref()),
+            Fact::Made(id, record) => {
+                let fields = record.fields();
+                fields.for_each(|(field, value)| set(*id, field.to_string(), None, Some(value)));
+            }
+            Fact::Gone(id, record) => {
+                let fields = record.fields();
+                fields.for_each(|(field, value)| set(*id, field.to_string(), Some(value), None));
+            }
+        }
+    }
+    all.retain(|_, [was, now]| was != now);
+    all
 }
 
 struct Known {
@@ -204,6 +234,9 @@ impl Session {
             }
             let person = |w: &Waiting| w.held && w.who == self.people[0];
             let persons = self.dice.one_in(3) && self.stage.waiting().iter().any(person);
+            if turn % 10 == 5 {
+                self.nothing_is_heard_of_what_is_hidden(counts);
+            }
             if turn % 10 == 0 || persons {
                 self.nothing_waits_for_nothing(counts);
             }
@@ -961,6 +994,38 @@ impl Session {
             let alone = |n: &&u64| self.fits(&only, &[**n].into());
             if landed.len() == 1 && !one.edits.iter().any(|n| alone(&n)) {
                 *counts.entry("landed together".into()).or_default() += 1;
+            }
+        }
+    }
+
+    /// With nothing more asked, whatever lands by itself and wasn't in a person's list changes nothing.
+    fn nothing_is_heard_of_what_is_hidden(&self, counts: &mut Counts) {
+        let unheard = self.stage.unheard();
+        let hidden = self.stage.waiting().into_iter().map(|w| w.number);
+        let hidden = hidden.filter(|n| unheard.comes_to_nothing(*n));
+        let hidden: BTreeSet<u64> = hidden.collect();
+        if hidden.is_empty() || !self.stage.is_playing() {
+            return;
+        }
+        let mut ahead = Stage::clone(&self.stage);
+        let ends = |ahead: &Stage| {
+            let lands = ahead.waiting().into_iter().filter_map(|w| w.lands);
+            lands.map(|at| at.sample).max()
+        };
+        let mut turns = 0;
+        while let Some(last) = ends(&ahead) {
+            turns += 1;
+            assert!(turns < 500, "it goes on for ever");
+            for landed in ahead.play_to(last + 32) {
+                if !landed.edits.is_empty() && landed.edits.iter().all(|n| hidden.contains(n)) {
+                    let differs = comes_to(&landed.facts);
+                    let edits = &landed.edits;
+                    assert!(
+                        differs.is_empty(),
+                        "{edits:?} should be in the list: {differs:?}"
+                    );
+                    *counts.entry("hidden, and not heard".into()).or_default() += 1;
+                }
             }
         }
     }

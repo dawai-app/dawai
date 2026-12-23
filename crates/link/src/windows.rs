@@ -21,7 +21,7 @@ const ANSWERS: usize = 100;
 const GONE: usize = 20;
 
 /// What can always be asked for.
-const TAKES: [&str; 6] = ["edit", "undo", "cancel", "play", "pause", "jump"];
+const TAKES: [&str; 7] = ["edit", "undo", "cancel", "play", "pause", "jump", "save"];
 /// And this too, once an agent has something to come for.
 const ADDRESS: &str = "address";
 
@@ -37,6 +37,17 @@ pub struct Playback {
     pub unheard: bool,
     /// It comes out of the speakers. An agent's Play alone doesn't.
     pub is_heard: bool,
+}
+
+/// What becomes of the song.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Saving {
+    /// It's gone when dawai stops.
+    Never,
+    /// By itself, all the time.
+    Yes,
+    /// It can't be saved for now, and this is why, for a person.
+    Failing(String),
 }
 
 pub struct Windows {
@@ -225,12 +236,16 @@ impl Windows {
         let stage = dawai.stage();
         let playback = dawai.playback();
         let has_changed = stage.song().since(self.number).next().is_some();
+        // A person looks there for what they'll hear.
+        let mut waiting = stage.waiting();
+        let unheard = stage.unheard();
+        waiting.retain(|one| !unheard.comes_to_nothing(one.number));
         let mut now = Now {
             people: messages::people(dawai.people()),
-            waiting: messages::waiting(&stage.waiting()),
+            waiting: messages::waiting(&waiting),
             ..self.now.clone()
         };
-        now.saving = messages::saving();
+        now.saving = messages::saving(&dawai.saving());
         if has_changed || now.next.is_null() {
             now.next = messages::next(stage.song().next_undo(&self.you));
         }
@@ -256,7 +271,7 @@ impl Windows {
             self.number = newest.map_or(self.number, |change| change.number);
         }
         for change in stage.song().since(self.number) {
-            let text = messages::change(self.number, change);
+            let text = messages::change(self.number, change, stage.song().group_in_words(change));
             all.push((Some(change.number), Text::new(text.into())));
             self.number = change.number;
         }
@@ -286,6 +301,22 @@ impl Windows {
         }
         for window in behind {
             self.start_again(window, dawai);
+        }
+    }
+
+    /// How often windows are told where the song is while it plays. They move it on by themselves in between.
+    pub const EVERY: Duration = Duration::from_millis(33);
+
+    /// Whether anyone wants to know where the song is.
+    pub fn want_places(&self) -> bool {
+        !self.places.is_empty()
+    }
+
+    /// Where it's heard now. It's only for while it plays: when that changes, [`Windows::look`] says exactly where.
+    pub fn tell_place(&self, dawai: &impl Dawai) {
+        let text = Text::new(messages::place_now(&dawai.playback()).into());
+        for (_, to) in &self.places {
+            to.newest(text.clone());
         }
     }
 
@@ -365,6 +396,7 @@ impl Windows {
             ("undo" | "cancel", None) => {
                 Answer::cannot(number, "it doesn't say the number of a change")
             }
+            ("save", _) => plain(dawai.save()),
             ("play", _) => plain(dawai.play()),
             ("pause", _) => plain(dawai.pause()),
             ("jump", _) => match ask.get("at").and_then(Json::as_f64) {

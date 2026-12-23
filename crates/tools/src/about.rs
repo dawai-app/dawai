@@ -1,5 +1,7 @@
 //! Small questions about what's in a song, that several tools ask.
-use song::{Change, Id, Kind, NodeInfo, Record, Records};
+use song::{Change, Id, Kind, NodeInfo, Record, Records, Song};
+use stage::Found;
+use std::sync::LazyLock;
 use time::Ticks;
 
 /// How many names a list has before it says how many more there are.
@@ -18,9 +20,55 @@ pub fn shown_name(records: &Records, id: Id) -> String {
     }
 }
 
+/// What a node of this sort is called in the window, and in `find`, such as `Free LFO` or `Notes box`.
+pub fn kind_name(info: &NodeInfo) -> String {
+    // They're the same as long as the program runs, and a long `look` asks for hundreds.
+    static ALL: LazyLock<Vec<(&str, &str)>> = LazyLock::new(|| {
+        let all = Found::every_node().into_iter();
+        all.map(|node| (node.id, node.name)).collect()
+    });
+    let found = ALL.iter().find(|(id, _)| *id == info.id);
+    found.map_or_else(
+        || capital(&info.id.replace('_', " ")),
+        |(_, name)| name.to_string(),
+    )
+}
+
+pub fn capital(text: &str) -> String {
+    let mut letters = text.chars();
+    let first = letters.next().map(|first| first.to_ascii_uppercase());
+    first.into_iter().chain(letters).collect()
+}
+
 /// What a change is called wherever an agent reads it.
-pub fn title_of(change: &Change) -> String {
-    change.shown_title().to_string()
+pub fn title_of(song: &Song, change: &Change) -> String {
+    match &change.by.title {
+        Some(own) => own.clone(),
+        None => dawais_title(song, change),
+    }
+}
+
+/// The same in dawai's own words, even if whoever made it had some. An undo has the number of what it undid: the song leaves
+/// that out, because people read its words too, and an agent can't bring anything back without it.
+pub fn dawais_title(song: &Song, change: &Change) -> String {
+    let Some(undid) = song.undid(change).filter(|undid| !undid.words.is_empty()) else {
+        return change.title.clone();
+    };
+    let did = if undid.is_back {
+        "brought back"
+    } else {
+        "undid"
+    };
+    let words = undid.words;
+    match undid.changes[..] {
+        [one] => format!("{did} #{one}: {words}"),
+        // Others can have changed something in between, so it isn't "from the first to the last".
+        [first, .., last] => {
+            let all = undid.changes.len();
+            format!("{did} {all} changes, the first #{first} and the last #{last}: {words}")
+        }
+        [] => change.title.clone(),
+    }
 }
 
 /// dawai's own words keep a value and its unit on one line with a special space. An agent gets an ordinary one, as it

@@ -4,9 +4,11 @@ mod filter;
 mod line;
 mod recording;
 mod saw;
+mod waves;
 
 pub use between::Peaks;
 pub use filter::{Bands, Edge, Filter};
 pub use line::Line;
 pub use recording::Reader;
 pub use saw::Saw;
+pub use waves::{Sine, Square, Triangle};

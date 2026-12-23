@@ -4,6 +4,19 @@ What's new in dawai, newest first.
 
 ## 2026-12-23
 
+- Agents can now use macros, wait for a change by someone else, and call things by freer names. Edits are quicker, and the checks are shorter. ([#516](https://github.com/dawai-app/dawai/pull/516))
+- Agents can hear the song as numbers, and there are two new parts, Tone and Multiply. The waiting list now shows only changes that will sound different. ([#510](https://github.com/dawai-app/dawai/pull/510))
+- After dawai is started again, an agent has to look at a song before it can change it, so it can't change a person's work without knowing about it. ([#507](https://github.com/dawai-app/dawai/pull/507))
+- dawai opens a song from a folder and saves it as you work, so nobody has to press Save. The first time, it makes "First song" to start from. ([#475](https://github.com/dawai-app/dawai/pull/475))
+- Agents can now build a sound from nothing: they add tracks, sounds and effects, connect them, write a clip, and look up the parts of a song. Playing, samples and the grid are not in yet. ([#482](https://github.com/dawai-app/dawai/pull/482))
+- For building dawai: sine, triangle and square waves are in place for oscillators, and the saw and filter now share their maths. Nobody has listened to them yet. ([#476](https://github.com/dawai-app/dawai/pull/476))
+- For building dawai: the quick check runs its Rust tests three at a time, and counts every test, so it is faster and still complete. ([#471](https://github.com/dawai-app/dawai/pull/471))
+- The plan now has a "Turn automation back on" button and a "Volume" control for this Mac in the design. Only the plan changed, so nothing in dawai does this yet. ([#464](https://github.com/dawai-app/dawai/pull/464))
+- dawai can find where each hit in a sound begins, so a recording can be cut into pieces. Nothing uses it yet. ([#465](https://github.com/dawai-app/dawai/pull/465))
+- The plan now says what wins when several things move the same knob, how a knob's automation comes back, and what agents need first. Only the plan changed, so nothing in dawai does this yet. ([#366](https://github.com/dawai-app/dawai/pull/366))
+- The history reads better: a drag says where it started and ended, muting says "muted" or "unmuted", and two identical cables into the same place are refused. ([#425](https://github.com/dawai-app/dawai/pull/425))
+- There is a new Free LFO sound part, which moves at its own speed in seconds, for vibrato, tremolo and slow drifts. Nobody has listened to it yet. ([#456](https://github.com/dawai-app/dawai/pull/456))
+- The window has a "Connect an agent" button that shows how to connect Claude Code or another app to dawai. It has not yet been tried with a real Claude Code. Sound cables also stay inside a narrow window. ([#438](https://github.com/dawai-app/dawai/pull/438))
 - A change to the song is heard while it plays, not only after pausing and pressing Play. Some changes to the tempo still cut what is ringing, and that is not fixed yet. ([#393](https://github.com/dawai-app/dawai/pull/393))
 - Agents can now read the song, change it, and take their own changes back. A change someone else made since the agent last looked is refused, not overwritten. Nobody hears a change made from an agent yet. ([#446](https://github.com/dawai-app/dawai/pull/446))
 - An agent's app can now connect to dawai, gets a name of its own, and is the same agent when it comes back, even after dawai restarts. Nothing has tried it with a real agent yet. ([#408](https://github.com/dawai-app/dawai/pull/408))
