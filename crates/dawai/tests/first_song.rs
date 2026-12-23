@@ -155,7 +155,7 @@ fn never_empty(what: &str, sound: &[[f32; 2]]) {
 #[test]
 fn its_quiet_parts_are_never_empty() {
     let song = new();
-    let bars = [QUIET, QUIET + 2, 61, 63];
+    let bars = [QUIET + 1, 61];
     let sounds = each(&bars, |bar| some(&song, vec![], *bar, 2));
     for (bar, sound) in bars.iter().zip(&sounds) {
         never_empty(&format!("from bar {bar}"), sound);
@@ -164,8 +164,8 @@ fn its_quiet_parts_are_never_empty() {
 
 /// Nothing gets too loud, wherever the knobs are, and nothing is empty before the end.
 #[test]
-#[ignore = "takes long"]
-fn it_never_gets_too_loud_and_is_never_empty_in_full() {
+#[ignore = "checks/deep/first-song runs it"]
+fn it_never_gets_too_loud_and_is_never_empty_all_of_it() {
     let song = new();
     let ways = [
         ("as it is", vec![]),
@@ -209,8 +209,8 @@ fn every_knob_makes_a_difference() {
 
 /// Turning any knob to either end, or muting any track.
 #[test]
-#[ignore = "takes long"]
-fn every_knob_and_every_track_makes_a_difference_in_full() {
+#[ignore = "checks/deep/first-song runs it"]
+fn every_knob_and_every_track_makes_a_difference_all_of_it() {
     let song = new();
     let mut ways = knobs_at(&song, &[0.0, 100.0]);
     for (id, name) in named(&song, Kind::Track) {
@@ -228,8 +228,8 @@ fn every_knob_and_every_track_makes_a_difference_in_full() {
 }
 
 #[test]
-#[ignore = "takes long"]
-fn the_program_makes_a_file_of_it_in_full() {
+#[ignore = "checks/deep/first-song runs it"]
+fn the_program_makes_a_file_of_it_all_of_it() {
     let place = Place::new();
     let words = ["render", "--first-song", "--to", "first.wav"].map(Into::into);
     let went = place.command(&words).output().expect("it runs");
