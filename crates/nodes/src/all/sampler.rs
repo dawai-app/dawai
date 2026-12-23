@@ -199,7 +199,10 @@ fn goes_round_its_loop_for_as_long_as_it_plays() {
     let all = Try::node("sampler").recording(made(100, Some((0, 100)), tone));
     let speed = 2f64.powf(1.3 / 12.0) / 100.0;
     for (which, higher) in [("only a loop", all), ("with a tail", sampler.clone())] {
-        let higher = higher.note(58.3, 1.0).play(1.0).sound;
+        let heard = higher.note(58.3, 1.0).play(1.0);
+        // Also when the recording ends where its loop does, it never stops by itself.
+        assert_eq!(heard.finished, None, "{which}");
+        let higher = heard.sound;
         // It begins out of silence, which takes 12 samples to settle.
         for (i, x) in higher.iter().enumerate().skip(12) {
             let wants = (i as f64 * speed * TAU as f64).sin() as f32;
