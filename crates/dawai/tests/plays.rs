@@ -63,6 +63,10 @@ fn rendering_is_the_same_as_playing_sample_for_sample() {
         let mut open = open(number);
         let render = rendered(&mut open);
         assert!(loudest(&render) > 0.05);
+        // The final mix ends in a limiter, which delays the sound by 3 ms. Neither lets that be heard.
+        let mut nodes = open.stage().song().records().of(Kind::Node);
+        assert!(nodes.any(|(_, node)| node.get("is") == Some(&"limiter".into())));
+        drop(nodes);
         let mut dice = Dice::new(number.into());
         open.play().unwrap();
         let mut heard = vec![];

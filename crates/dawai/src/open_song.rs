@@ -153,6 +153,10 @@ impl OpenSong {
     /// What #97 needs here: the plan's moment, which is `landed.at.sample` less the stage's sample when the player was
     /// made. `go_on` then has to land things one place at a time, so that each plan is the song as it was there. And what
     /// `Heard` keeps of the plan changes at that moment too.
+    ///
+    /// One change comes with nothing landing: a recording that's loaded when no edit waited for it, such as one that was in
+    /// the song from the start. [`loaded`](Self::loaded) then has `None` here, and still the plan changes, from silent to
+    /// heard. So #97 has to hand over a plan for that as well.
     fn has_landed(&mut self, landed: Option<&Landed>) {
         if let Some(landed) = landed {
             self.translator.changed(self.stage.sound(), &landed.facts);

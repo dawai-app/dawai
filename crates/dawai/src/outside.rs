@@ -29,16 +29,15 @@ enum Request {
     HowAreYou,
 }
 
-/// Answers every line until there are no more, or the song is gone.
+/// Answers every line until there are no more. If the song is gone because of a fault, each answer says so, and nobody
+/// waits for one that never comes.
 pub fn answer_all(mut lines: impl BufRead, owner: &Owner, say: impl Fn(&str)) {
     let mut line = vec![];
     while lines.read_until(b'\n', &mut line).is_ok_and(|n| n > 0) {
         let asked = String::from_utf8_lossy(&line).into_owned();
         line.clear();
-        match owner.ask(move |song| answer(song, &asked)) {
-            Ok(answer) => say(&answer),
-            Err(why) => return say(&refused(&why)),
-        }
+        let answer = owner.ask(move |song| answer(song, &asked));
+        say(&answer.unwrap_or_else(|why| refused(&why)));
     }
 }
 
@@ -176,6 +175,23 @@ fn about(song: &OpenSong, id: song::Id) -> Value {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{Moves, test_song};
+    use std::cell::RefCell;
+
+    #[test]
+    fn after_a_fault_it_still_answers_every_line() {
+        let song = test_song(1).unwrap();
+        let owner = Owner::start(|| OpenSong::new(song, Moves::Steps)).unwrap();
+        let fault = owner.ask(|_| -> () { panic!("a fault, for a test") });
+        assert!(fault.is_err());
+        let said = RefCell::new(vec![]);
+        let lines = "{\"do\":\"play\"}\nnonsense\n{\"do\":\"how are you\"}\n";
+        answer_all(lines.as_bytes(), &owner, |line| {
+            said.borrow_mut().push(line.to_string());
+        });
+        let gone = refused("the song has stopped because of a fault in dawai");
+        assert_eq!(said.into_inner(), vec![gone; 3]);
+    }
 
     #[test]
     fn it_knows_these_and_nothing_else() {

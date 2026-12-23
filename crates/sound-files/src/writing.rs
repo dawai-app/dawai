@@ -13,7 +13,8 @@ const BYTES_A_FRAME: u64 = 2 * BITS as u64 / 8;
 const MOST_FRAMES: u64 = (u32::MAX as u64 - 1024) / BYTES_A_FRAME;
 
 /// A WAV being written: 24 bits, left and right. It takes the sound in pieces, so a long one never has to be in memory
-/// whole. Until it's finished it has another name, and if it never is, it's removed.
+/// whole. Until it's finished it has another name, and if it never is, it's removed. Only when the program is stopped in
+/// the middle does that hidden `.part` file stay.
 ///
 /// ```no_run
 /// use sound_files::NewWav;
