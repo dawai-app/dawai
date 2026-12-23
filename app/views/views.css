@@ -23,7 +23,8 @@
 .road { grid-area: road; position: relative; z-index: 1; margin: 10px 14px 0; background: var(--well); overflow: hidden; border-radius: var(--size-radius); }
 .road > canvas { position: absolute; inset: 0; }
 .landing { position: absolute; left: max(6px, calc((var(--bar) - var(--into, 0)) * 12.5% + 1px)); top: calc(18px + var(--line) * 26px); }
-.landing .waiting-label { max-width: 280px; }
+.landing { pointer-events: none; } /* as wide as there's room for, so a long one ends in "…" */
+.landing .waiting-label { max-width: min(280px, 100%); pointer-events: auto; }
 .more { position: absolute; right: 6px; bottom: 2px; }
 
 .no-song { height: 100vh; display: grid; place-content: center; }

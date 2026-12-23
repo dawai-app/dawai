@@ -1,5 +1,5 @@
 // Song, Clips and Sound: three ways to draw one song. None of them keeps anything about it.
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   Blank, Box, Button, Cable, ClipTile, Drawing, Launch, Level, Mute, Solo, colours, drawGrid, drawNotes, drawPlayhead, letters, trackPaint, trackVars, useArrows, type Point,
 } from "../look/index.ts";
@@ -256,35 +256,74 @@ function SoundRow({ song, now, act, track: t, selected, onSelect }: { song: Song
   );
 }
 
-/** Pale cables show what macros move: those of the selected track are stronger. Coloured ones show who listens to whom. */
+interface Way { kind: "control" | "trigger"; from: Point; by: Point[]; to: Point; track?: number; state?: "high" | "silent" | "faded" }
+
+/** Pale cables show what macros move, coloured ones who listens to whom. None goes behind a box: from a knob they go down
+ *  a channel beside the macros, along the gap above the track, and into the box. The selected track's are bright. Pointing
+ *  at a macro brings out what it moves, also through other macros. */
 function SoundCables({ song, now, selected, macroAt }: ViewProps & { macroAt: (id: string) => HTMLElement | null | undefined }) {
   const svg = useRef<SVGSVGElement>(null);
-  const [cables, set] = useState<{ kind: "control" | "trigger"; from: Point; to: Point; track?: number; state?: "high" | "silent" }[]>([]);
+  const [cables, set] = useState<Way[]>([]), [pointed, point] = useState<string>();
   const playing = song.tracks.map((t) => (sounding(t, now.beat()) ? 1 : 0)).join(""); // measured again when it changes
+
+  useEffect(() => {
+    const macro = (at: EventTarget | Element | null) => song.macros.find((m) => macroAt(m.id)?.contains(at as Node | null))?.id;
+    let under: string | undefined; // the pointer. Without one, the macro the keyboard is on.
+    const look = () => point(under ?? macro(document.querySelector(":focus-visible")));
+    const over = (e: PointerEvent) => { under = macro(e.target); look(); };
+    const out = (e: PointerEvent) => { if (!e.relatedTarget) { under = undefined; look(); } }; // it left the window
+    const focus = (e: FocusEvent) => { if (macro(e.target)) under = undefined; look(); };
+    const blur = (e: FocusEvent) => { if (!e.relatedTarget) point(under); };
+    addEventListener("pointerover", over);
+    addEventListener("pointerout", out);
+    addEventListener("focusin", focus);
+    addEventListener("focusout", blur);
+    return () => {
+      removeEventListener("pointerover", over);
+      removeEventListener("pointerout", out);
+      removeEventListener("focusin", focus);
+      removeEventListener("focusout", blur);
+    };
+  }, [song.macros, macroAt]);
+
   useLayoutEffect(() => {
     const rows = svg.current!.parentElement!, scrolls = rows.parentElement!;
+    const moving = new Set(pointed === undefined ? [] : [pointed]);
+    for (const id of moving) song.macros.find((m) => m.id === id)?.movesMacros.forEach((other) => moving.add(other));
+    const listened = song.tracks.filter((o) => song.tracks.some((t) => t.trigger === o.id));
     const measure = () => {
-      const seen = scrolls.getBoundingClientRect(), found: typeof cables = [];
+      const seen = scrolls.getBoundingClientRect(), found: Way[] = [];
       const part = (track: string, what: string) => {
         const r = rows.querySelector(`[data-track="${CSS.escape(track)}"] ${what}`)?.getBoundingClientRect();
         return r && r.top >= seen.top - 4 && r.bottom <= seen.bottom + 4 ? r : undefined; // scrolled away: no cable
       };
-      for (const m of song.macros) {
+      // Each macro and each track that's listened to has its own place in the gap above a row.
+      const users = new Map(song.tracks.map((t) => [t.id, [...song.macros.filter((m) => m.moves.some((v) => v.track === t.id)).map((m) => m.id), ...(t.trigger ? [t.trigger] : [])]]));
+      const gap = (track: string, who: string) => {
+        const all = users.get(track) ?? [], top = Math.min(...[".source", ".row-nodes"].map((w) => part(track, w)?.top ?? Infinity));
+        return top - 4 - all.indexOf(who) * Math.min(4, 8 / Math.max(1, all.length - 1));
+      };
+      song.macros.forEach((m, i) => {
         const knob = macroAt(m.id), k = knob?.querySelector(".face")?.getBoundingClientRect(), column = knob?.parentElement?.getBoundingClientRect();
         const middle = k ? k.top + k.height / 2 : 0;
-        if (k && column && middle > column.top && middle < column.bottom) for (const to of m.moves) {
+        if (!k || !column || middle < column.top || middle > column.bottom) return;
+        const others = song.macros.length - 1, x = column.right + 2 + (others - i) * Math.min(4, 10 / Math.max(1, others));
+        for (const to of m.moves) {
           const n = part(to.track, `[data-node="${to.node}"]`);
-          if (n) found.push({ kind: "control", from: { x: k.right + 2, y: middle }, to: { x: n.left + n.width / 2, y: n.top }, state: to.track === selected ? "high" : undefined });
+          if (!n) continue;
+          const y = gap(to.track, m.id), end = n.left + n.width / 2;
+          found.push({ kind: "control", from: { x: k.right + 2, y: middle }, by: [{ x, y: middle }, { x, y }, { x: end, y }], to: { x: end, y: n.top },
+            state: pointed === undefined ? (to.track === selected ? "high" : undefined) : moving.has(m.id) ? "high" : "faded" });
         }
-      }
+      });
       for (const t of song.tracks) {
         const heard = song.tracks.find((o) => o.id === t.trigger), n = part(t.id, `[data-node="${t.nodes.length - 1}"]`), out = heard && part(heard.id, ".out");
-        if (heard && n && out) {
-          const down = n.top > out.top;
-          found.push({ kind: "trigger", track: heard.colour, state: sounding(heard, now.beat()) ? undefined : "silent", from: { x: out.left - 14, y: out.top + out.height / 2 }, to: { x: n.left + n.width / 2, y: down ? n.top : n.bottom } });
-        }
+        if (!heard || !n || !out) continue;
+        const x = out.left - 14 - listened.indexOf(heard) * 4, y = gap(t.id, heard.id), end = n.right - 12;
+        found.push({ kind: "trigger", track: heard.colour, state: pointed !== undefined ? "faded" : sounding(heard, now.beat()) ? undefined : "silent",
+          from: { x, y: out.top + out.height / 2 }, by: [{ x, y }, { x: end, y }], to: { x: end, y: n.top } });
       }
-      set(found);
+      set(found.sort((a, b) => Number(a.state === "high") - Number(b.state === "high"))); // bright ones on top
     };
     measure();
     const watch = new ResizeObserver(measure);
@@ -296,6 +335,6 @@ function SoundCables({ song, now, selected, macroAt }: ViewProps & { macroAt: (i
       watch.disconnect();
       removeEventListener("scroll", measure, true);
     };
-  }, [song.macros, song.tracks, selected, macroAt, now, playing]);
+  }, [song.macros, song.tracks, selected, macroAt, now, playing, pointed]);
   return <svg ref={svg} className="cables" aria-hidden>{cables.map((c, i) => <Cable key={i} {...c} />)}</svg>;
 }

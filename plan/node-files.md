@@ -168,6 +168,8 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 | `shows` | Numbers it sends to its panel. They can be dropped, and never go in the song |
 | `test_with` | What to set so that the shared tests hear it work, such as `hold` for a stutter |
 
+**Once a node is in main, its settings' starting values never change,** nor do its ids. A song stores only what was set, so an old song would sound different. To start new songs elsewhere, change the sound that uses the node.
+
 **Numbers are always in the real unit.** 4 beats is 4 in the file, in the song, on the panel and to an agent. Nothing is secretly 0 to 1.
 
 **The unit says everything about how a setting behaves,** so there's one table to follow and no rule per setting:
@@ -234,7 +236,7 @@ From the `node!` part alone, dawai makes the panel, what `find` tells agents, au
 **The Notes box's settings:** `voices` (1 to 64), `play` (poly, mono, legato), `glide`, `lowest` and `highest` note, `until` (`let go`, or `the end` for drums), `velocity` (how much it changes the loudness), and an envelope for the loudness of each voice: `attack`, `decay`, `sustain`, `release`. Its list is `rows`: `name`, `note`, `choke`.
 
 - With `until` at `the end`, a note plays until its nodes say they've finished. If none ever does, it ends when it's let go.
-- A new note in a choke group ends the others in it. A voice that's taken for a new note fades in 5 ms.
+- A new note in a choke group ends the others in it, in every Notes box on the track. So a closed hat can have its own box and still cut off an open one. A voice that's taken for a new note fades in 5 ms.
 
 ## A hand-made panel
 

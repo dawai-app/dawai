@@ -1,5 +1,5 @@
 // What stays in place while the views change: the top bar, the macros, the next 8 bars and the panel on the right.
-import { useRef, useState, type ReactNode } from "react";
+import { useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import {
   Blank, Button, Choices, Drawing, Field, Heading, Knob, List, Menu, PastLine, Popover, Row, WaitingLabel, Who, off as switchedOff, colours, letters, useArrows, useFrame, type Person,
 } from "../look/index.ts";
@@ -67,14 +67,24 @@ export const changeRow = (id: string) => `change-${id}`; // where a waiting chan
 /** The next 8 bars, moving left. What agents and people have waiting sits where it will land. Pressing it shows its row. */
 export function Road({ song, now, onOpen }: { song: Song; now: Now; onOpen: (change: string) => void }) {
   const strip = useRef<HTMLDivElement>(null), arrows = useArrows<HTMLDivElement>("row");
-  // Two lines of labels. Whatever doesn't fit on them is counted at the end.
-  const lines = [-1, -1];
-  const shown = song.coming.map((c) => {
-    const line = lines.findIndex((full) => full <= c.bar);
-    if (line >= 0) lines[line] = c.bar + (c.text.length * 6.6 + 34) / 125;
-    return { ...c, line };
-  });
-  const hidden = shown.filter((c) => c.line < 0 || c.bar >= AHEAD);
+  const [wide, measure] = useState(125); // one bar
+  useLayoutEffect(() => {
+    const watch = new ResizeObserver(([e]) => measure(e!.contentRect.width / AHEAD));
+    watch.observe(strip.current!);
+    return () => watch.disconnect();
+  }, []);
+  // Two lines of labels. What doesn't fit on them is counted at the end of the second, which then ends sooner.
+  const place = (ends: [number, number]) => {
+    const full = [-1, -1];
+    return song.coming.map((c) => {
+      const line = full.findIndex((to, i) => to <= c.bar && (AHEAD - c.bar) * wide - ends[i]! >= 60);
+      if (line >= 0) full[line] = c.bar + (Math.min(280, c.text.length * 6.6 + 30) + 4) / wide;
+      return { ...c, line, end: ends[line] };
+    });
+  };
+  let shown = place([4, 4]);
+  if (shown.some((c) => c.line < 0)) shown = place([4, 76]);
+  const hidden = shown.filter((c) => c.line < 0);
   useFrame(() => {
     if (strip.current) strip.current.style.setProperty("--into", String((now.beat() / song.beatsInBar) % 1));
   });
@@ -101,9 +111,9 @@ export function Road({ song, now, onOpen }: { song: Song; now: Now; onOpen: (cha
         c.fillRect(0, 0, 2, h);
       }} />
       <div role="group" aria-label="The next 8 bars" {...arrows}>
-        {shown.filter((c) => c.line >= 0 && c.bar < AHEAD).map((c) => {
+        {shown.filter((c) => c.line >= 0).map((c) => {
           const track = song.tracks.find((t) => t.id === c.track);
-          return <div key={c.id} className="landing" style={{ "--bar": c.bar, "--line": c.line } as Record<string, number>}><WaitingLabel who={c.who} text={c.text} track={track?.colour} onPress={() => onOpen(c.id)} /></div>;
+          return <div key={c.id} className="landing" style={{ "--bar": c.bar, "--line": c.line, right: c.end } as CSSProperties}><WaitingLabel who={c.who} text={c.text} track={track?.colour} onPress={() => onOpen(c.id)} /></div>;
         })}
       </div>
       {hidden.length > 0 && <div className="more"><WaitingLabel text={`${hidden.length} more`} onPress={() => onOpen(hidden[0]!.id)} /></div>}
