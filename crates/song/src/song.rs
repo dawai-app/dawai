@@ -554,6 +554,10 @@ impl Song {
 
     /// Ids are never used again, even after an undo.
     fn check_new(&self, id: Id) -> Result<(), Refusal> {
+        if id.kind() == Kind::Song {
+            let refusal = Refusal::new("there's only ever one song", "Change that one instead");
+            return Err(refusal.on(id));
+        }
         let wrong = if self.records.get(id).is_some() {
             "it's already there"
         } else if self.history.was_ever_there(id) || id.number() < self.first_new {
