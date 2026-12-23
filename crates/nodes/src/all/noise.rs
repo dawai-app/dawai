@@ -4,7 +4,7 @@ choices!(Kind: White, Pink, Crackle);
 
 node! {
     id: "noise", name: "Noise",
-    about: "Hiss for claps, snares, hats and wind, or the crackle of an old record. For a hit, let an Envelope move its level.",
+    about: "Hiss for claps, snares, hats and wind, or the crackle of an old record. For a hit, set level to off and let an Envelope lift it.",
     takes: [],
     gives: Sound,
     settings: {
