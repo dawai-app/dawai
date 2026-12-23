@@ -180,6 +180,14 @@ impl Dawai {
         answer
     }
 
+    /// What else it said, once it has stopped.
+    pub fn rest(&mut self) -> String {
+        let (_, answers) = self.talks.as_mut().expect("it can be read");
+        let mut rest = String::new();
+        answers.read_to_string(&mut rest).expect("it's text");
+        rest
+    }
+
     /// Nobody asks it anything any more.
     pub fn is_left_alone(&mut self) {
         self.talks = None;

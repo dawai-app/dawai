@@ -41,6 +41,9 @@ fn read(path: &Path) -> (u32, usize, Box<[[f32; 2]]>) {
     (rate, channels, sound)
 }
 
+/// The smallest step in 24 bits.
+const SMALLEST: f32 = 1.0 / 8_388_608.0;
+
 /// Every value here can be said exactly in 24 bits.
 fn exact(i: usize) -> [f32; 2] {
     let left = (i * 7_919) % (1 << 24);
@@ -77,12 +80,15 @@ fn what_is_too_loud_is_held_and_what_is_no_number_is_silent() {
         [all, -all],
         [nan, 0.0],
         [-0.0, 0.5],
+        [0.6 * SMALLEST, -0.6 * SMALLEST],
     ])
     .unwrap();
     wav.finish().unwrap();
     let most = 8_388_607.0 / 8_388_608.0;
     let held = [most, -1.0];
-    let want = [held, held, held, [0.0, 0.0], [0.0, 0.5]];
+    // What's in between goes to the nearest.
+    let small = [SMALLEST, -SMALLEST];
+    let want = [held, held, held, [0.0, 0.0], [0.0, 0.5], small];
     assert_eq!(read(&path).2[..], want);
 }
 

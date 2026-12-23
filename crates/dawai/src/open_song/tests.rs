@@ -138,6 +138,68 @@ fn whatever_makes_something_land_the_translator_is_told() {
     }
 }
 
+/// The first note and the last, which are in clips of their own: the translator keeps the notes of each clip.
+fn two_notes(open: &OpenSong) -> [Id; 2] {
+    let records = open.stage.song().records();
+    let notes: Vec<Id> = records.of(Kind::Note).map(|(id, _)| id).collect();
+    [notes[0], notes[notes.len() - 1]]
+}
+
+#[test]
+fn an_edit_and_its_undo_are_told() {
+    let mut open = OpenSong::new(crate::test_song(1).unwrap(), Moves::Steps);
+    let [note, _] = two_notes(&open);
+    open.play().unwrap();
+    let edit = vec![Step::set(note, "vel", 3)];
+    let edit = open.edit(edit, Ask::person(by())).unwrap().unwrap();
+    assert!(edit.landed.is_some());
+    nothing_was_missed(&mut open, "an edit");
+    let undo = open.undo(edit.number, Ask::person(by())).unwrap();
+    assert!(undo.landed.is_some());
+    nothing_was_missed(&mut open, "an undo");
+}
+
+#[test]
+fn all_that_lands_in_one_step_is_told() {
+    let mut open = OpenSong::new(crate::test_song(1).unwrap(), Moves::Steps);
+    open.play().unwrap();
+    for (note, bar) in two_notes(&open).into_iter().zip([2, 3]) {
+        let ask = Ask::agent(by()).at(When::AtBar(bar));
+        open.edit(vec![Step::set(note, "vel", 3)], ask).unwrap();
+    }
+    let landed = open.go_on(8 * RATE as usize, |_| {}).unwrap();
+    assert_eq!(landed.len(), 2, "each at its own bar");
+    nothing_was_missed(&mut open, "going on");
+}
+
+/// Nothing lands then, because no edit was waiting for it. But from then on it can be heard.
+#[test]
+fn a_recording_that_was_in_the_song_from_the_start_can_be_loaded() {
+    let mut song = crate::test_song(1).unwrap();
+    let track = song.records().of(Kind::Track).next().unwrap().0;
+    let [node, kick] = [Kind::Node, Kind::Sample].map(|kind| song.new_id(kind));
+    let sample: [(&str, Value); 5] = [
+        ("name", "Kick".into()),
+        ("file", "kick.wav".into()),
+        ("rate", 48_000i64.into()),
+        ("frames", 100i64.into()),
+        ("channels", 1i64.into()),
+    ];
+    let grains: [(&str, Value); 5] = [
+        ("in", track.into()),
+        ("is", "grains".into()),
+        ("name", "Grains".into()),
+        ("on", true.into()),
+        ("set.sample", kick.into()),
+    ];
+    let steps = vec![Step::make(kick, sample), Step::make(node, grains)];
+    song.edit(steps, by()).unwrap();
+    let mut open = OpenSong::new(song, Moves::Steps);
+    let before = told(&open.plan().unwrap());
+    assert_eq!(open.loaded("kick.wav", RATE, vec![[0.5; 2]; 100]), None);
+    assert!(told(&open.plan().unwrap()) != before);
+}
+
 /// Cancelling seldom makes anything land, and then it's easily forgotten.
 #[test]
 fn what_lands_because_something_was_cancelled_is_told_too() {

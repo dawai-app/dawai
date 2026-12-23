@@ -3,7 +3,6 @@ use hound::{SampleFormat, WavSpec, WavWriter};
 use std::fs::{self, File};
 use std::io::{self, BufWriter, ErrorKind};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, Ordering};
 
 const BITS: u16 = 24;
 /// The most that 24 bits can say, and one more.
@@ -110,22 +109,21 @@ fn is_free(to: &Path) -> io::Result<()> {
 
 /// A new file beside it that nobody else has.
 fn part_of(to: &Path) -> io::Result<(PathBuf, File)> {
-    static NEXT: AtomicU32 = AtomicU32::new(0);
     let Some(name) = to.file_name() else {
         return Err(io::Error::new(
             ErrorKind::InvalidInput,
             "that isn't the name of a file",
         ));
     };
+    let mut number = 0;
     loop {
-        let next = NEXT.fetch_add(1, Ordering::Relaxed);
         let mut part = std::ffi::OsString::from(".");
         part.push(name);
-        part.push(format!(".{}-{next}.part", std::process::id()));
+        part.push(format!(".{number}.part"));
         let part = to.with_file_name(part);
         match File::create_new(&part) {
-            // Left by a crash of another one that had this number.
-            Err(e) if e.kind() == ErrorKind::AlreadyExists => {}
+            // Another one is being written, or was left by a crash.
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => number += 1,
             made => return made.map(|file| (part, file)),
         }
     }
@@ -135,5 +133,21 @@ fn plain(e: hound::Error) -> io::Error {
     match e {
         hound::Error::IoError(e) => e,
         other => io::Error::other(other.to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Four hours of sound would take too long to write here, so it's told that it has nearly all of it.
+    #[test]
+    fn it_refuses_more_than_a_wav_can_say() {
+        let name = format!("sound-files-long-{}.wav", std::process::id());
+        let mut wav = NewWav::create(&std::env::temp_dir().join(name), 48_000).unwrap();
+        wav.frames = MOST_FRAMES - 1;
+        wav.add(&[[0.0; 2]]).unwrap();
+        let why = wav.add(&[[0.0; 2]]).unwrap_err().to_string();
+        assert!(why.contains("4 GB"), "{why}");
     }
 }

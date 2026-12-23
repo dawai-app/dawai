@@ -173,9 +173,9 @@ fn it_stops_when_asked_even_while_it_is_busy() {
 fn it_only_listens_when_it_was_started_to() {
     let place = Place::new();
     let mut dawai = Dawai::deaf(&place, "data", 1);
-    dawai.asks(&render_to(&place.at("song.wav")));
+    // It would answer this at once.
+    dawai.asks(r#"{"do":"how are you"}"#);
     std::thread::sleep(std::time::Duration::from_millis(200));
-    assert!(!place.at("song.wav").exists());
-    assert!(dawai.is_running());
     dawai.stops("TERM");
+    assert_eq!(dawai.rest(), "");
 }

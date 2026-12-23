@@ -166,6 +166,17 @@ fn an_edit_is_heard_from_the_next_start_or_jump() {
 }
 
 #[test]
+fn play_does_nothing_when_it_already_plays() {
+    let [mut open, mut same] = [1, 1].map(open);
+    for each in [&mut open, &mut same] {
+        each.play().unwrap();
+        played(each, 10_000);
+    }
+    open.play().unwrap();
+    assert!(played(&mut open, 10_000) == played(&mut same, 10_000));
+}
+
+#[test]
 fn a_pause_lets_it_ring_and_playing_goes_on_from_there() {
     let mut open = open(2);
     assert_eq!(
@@ -357,5 +368,12 @@ fn every_test_song_is_its_own_and_can_be_heard() {
 fn it_ends_two_seconds_after_the_last_clip() {
     // 91 beats a minute, and eight beats.
     let long = (8.0 * 60.0 / 91.0 + 2.0) * f64::from(RATE);
-    assert_eq!(rendered(&mut open(1)).len(), long.round() as usize);
+    let mut open = open(1);
+    assert_eq!(rendered(&mut open).len(), long.round() as usize);
+    // The other one goes on for four beats more.
+    let clip = open.stage().song().records().of(Kind::Clip).last();
+    let later = Step::set(clip.unwrap().0, "at", Ticks(4 * 960));
+    open.edit(vec![later], person()).unwrap();
+    let long = (12.0 * 60.0 / 91.0 + 2.0) * f64::from(RATE);
+    assert_eq!(rendered(&mut open).len(), long.round() as usize);
 }

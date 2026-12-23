@@ -176,7 +176,24 @@ fn about(song: &OpenSong, id: song::Id) -> Value {
 mod tests {
     use super::*;
     use crate::{Moves, test_song};
+    use song::{By, Kind, Step, Who};
+    use stage::{Ask, When};
     use std::cell::RefCell;
+
+    #[test]
+    fn going_on_says_which_edits_landed() {
+        let mut open = OpenSong::new(test_song(1).unwrap(), Moves::Steps);
+        let note = open.stage().song().records().of(Kind::Note).next();
+        let louder = vec![Step::set(note.unwrap().0, "vel", 3)];
+        answer(&mut open, r#"{"do":"play"}"#);
+        let ask = Ask::agent(By::new(&Who::new("a1"), 0, 1)).at(When::AtBar(2));
+        let number = open.edit(louder, ask).unwrap().unwrap().number;
+        for want in [json!([]), json!([number]), json!([])] {
+            let went = answer(&mut open, r#"{"do":"go on","samples":100000}"#);
+            let went: Value = serde_json::from_str(&went).unwrap();
+            assert_eq!(went["landed"], want);
+        }
+    }
 
     #[test]
     fn after_a_fault_it_still_answers_every_line() {
