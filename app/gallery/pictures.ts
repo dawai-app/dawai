@@ -33,4 +33,13 @@ await page.goto(`${gallery.url}?still&patch`);
 await page.addStyleTag({ content: ".patch-page { width: 1400px !important; height: 620px !important; margin-block: 20px !important }" });
 await page.waitForTimeout(400);
 await page.locator(".board").screenshot({ path: `${folder}patch.png` });
+// Halfway through connecting its LFO to a knob.
+await page.locator("[data-place=lfo] .node > button").first().hover();
+for (const [i, at] of ["[data-place=lfo] > [data-out]", "[data-place=filter] [aria-label=Reso]"].entries()) {
+  const r = (await page.locator(at).boundingBox())!;
+  await page.mouse.move(r.x + r.width / 2, r.y + r.height / 2, { steps: 4 });
+  if (!i) await page.mouse.down();
+}
+await page.waitForTimeout(200);
+await page.locator(".board").screenshot({ path: `${folder}connecting.png` });
 await gallery.close();

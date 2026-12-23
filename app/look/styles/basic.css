@@ -12,6 +12,9 @@ kbd { font: inherit; font-size: var(--text-small); color: var(--dim); margin-lef
 :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 ::selection { background: var(--ink); color: var(--dark); }
 [data-pick="can"] { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: var(--size-radius); }
+.knob[data-pick="can"] { outline-width: 1px; outline-offset: -0.5px; }
+[data-pick="over"] { outline: 4px solid var(--ink); outline-offset: 2px; border-radius: var(--size-radius); }
+.knob[data-pick="over"] { outline-width: 3px; outline-offset: 0; background: var(--lifted); }
 [data-pick="cannot"] { opacity: 0.35; }
 
 .button { min-height: var(--size-control); padding: 0 11px; background: var(--raised); white-space: nowrap; display: inline-flex; align-items: center; justify-content: center; }

@@ -1,33 +1,95 @@
 // Drawing shared by every view: notes, grid lines and the playhead. All of it takes plain numbers.
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 import { useFrame } from "./clock.ts";
+import { gpuLost, withNotes, type Notes, type Put } from "./many.ts";
 import { colours, mix, type Paint } from "./tokens.ts";
 
 export interface Note { at: number; long: number; pitch: number; loud: number }
 export interface Area { x: number; y: number; w: number; h: number }
 
-/** A canvas that fits its box and is drawn on every frame. */
-export function Drawing({ draw, className, label }: {
-  draw: (c: CanvasRenderingContext2D, w: number, h: number) => void;
+let fonts = 0; // lettering drawn before its font had loaded is drawn again
+document.fonts.addEventListener("loadingdone", () => fonts++);
+/** Changes when a font loads: anything measured before then is out of date. */
+export const fontsLoaded = () => fonts;
+
+/** Every canvas's box, measured only when it changes. Asking on each frame makes the browser lay the page out again. */
+const boxes = new WeakMap<Element, { w: number; h: number }>();
+const measure = (e: Element) => boxes.set(e, { w: e.clientWidth, h: e.clientHeight });
+const sizes = new ResizeObserver((all) => all.forEach(({ target }) => measure(target)));
+
+/** A canvas that fits its box. It's drawn on every frame, or with `when`, only when something in that list changes: what
+ *  moves then goes in `over`, drawn on top on every frame. `notes` is for a lot of them: `put` in `draw` puts them there. */
+export function Drawing({ draw, when, over, notes, className, label }: {
+  draw: (c: CanvasRenderingContext2D, w: number, h: number, put: Put) => void;
+  when?: () => readonly unknown[];
+  over?: (c: CanvasRenderingContext2D, w: number, h: number) => void;
+  notes?: (w: number, h: number) => Notes;
   className?: string;
   label?: string; // leave it out when the words beside it already say it
 }) {
-  const ref = useRef<HTMLCanvasElement>(null);
+  const ref = useRef<HTMLCanvasElement>(null), last = useRef<readonly unknown[]>(undefined), kept = useRef<HTMLCanvasElement>(undefined);
+  const again = useRef(() => { last.current = undefined; }).current; // the GPU was taken away and came back, with the canvas empty
+  useEffect(() => {
+    const e = ref.current!;
+    measure(e);
+    sizes.observe(e);
+    e.addEventListener("contextrestored", again);
+    return () => {
+      sizes.unobserve(e);
+      e.removeEventListener("contextrestored", again);
+    };
+  }, []);
   useFrame(() => {
-    const e = ref.current;
-    if (!e) return;
-    const w = e.clientWidth, h = e.clientHeight, d = devicePixelRatio || 1;
-    if (e.width !== Math.round(w * d) || e.height !== Math.round(h * d)) {
-      e.width = Math.round(w * d);
-      e.height = Math.round(h * d);
-    }
+    const e = ref.current, box = e && boxes.get(e);
+    if (!e || !box) return;
+    const { w, h } = box, d = devicePixelRatio || 1;
+    fit(e, w * d, h * d);
     const c = e.getContext("2d");
     if (!c || !w || !h) return;
-    c.setTransform(d, 0, 0, d, 0, 0);
-    c.clearRect(0, 0, w, h);
-    draw(c, w, h);
+    const finish = () => {
+      if (!over) return;
+      c.setTransform(1, 0, 0, 1, 0, 0);
+      c.clearRect(0, 0, e.width, e.height);
+      c.drawImage(kept.current!, 0, 0);
+      c.setTransform(d, 0, 0, d, 0, 0);
+      over(c, w, h);
+    };
+    const failed = () => { // it's drawn again on the next frame, without what it left half done, such as a clip
+      last.current = undefined;
+      c.reset();
+      kept.current?.getContext("2d")?.reset();
+    };
+    try {
+      if (when) {
+        const now = [w, h, d, fonts, gpuLost(), !over, ...when()], was = last.current;
+        if (was?.length === now.length && now.every((v, i) => Object.is(v, was[i]))) return finish();
+        last.current = now;
+      }
+      if (over && !kept.current) {
+        kept.current = document.createElement("canvas");
+        kept.current.addEventListener("contextrestored", again);
+      }
+      const on = over ? kept.current! : e, k = over ? on.getContext("2d")! : c;
+      if (over) fit(on, w * d, h * d);
+      const paint = (put: Put) => {
+        k.setTransform(d, 0, 0, d, 0, 0);
+        k.clearRect(0, 0, w, h);
+        draw(k, w, h, put);
+        finish();
+      };
+      if (notes) withNotes(on, notes(w, h), paint, failed);
+      else paint(() => {});
+    } catch (wrong) {
+      failed();
+      throw wrong; // the clock reports it
+    }
   });
   return <canvas ref={ref} className={className} {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })} />;
+}
+
+function fit(e: HTMLCanvasElement, w: number, h: number) {
+  if (e.width !== Math.round(w)) e.width = Math.round(w);
+  if (e.height !== Math.round(h)) e.height = Math.round(h);
 }
 
 /** Notes from beat `from` to beat `to`. `pitches`: lowest and highest to fit. Quieter notes are fainter. `tallest`: in pixels. */
