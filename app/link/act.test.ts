@@ -1,0 +1,170 @@
+// What a person does, as requests, and what's said when one didn't happen.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { Said } from "../views/model.ts";
+import { acting, telling } from "./act.ts";
+import { Dawai } from "./dawai.ts";
+import { NODES, Writing } from "./songs.ts";
+import type { Ask, Waiting } from "./messages.ts";
+import { comingOf, happenedOf, peopleOf } from "./now.ts";
+import { Pretend } from "./pretend.ts";
+
+const settled = () => new Promise<void>((r) => setImmediate(r));
+
+async function start(takes?: string[]) {
+  const w = new Writing(), bass = w.track("Bass", 1), sampler = w.node(bass.track, "sampler"), filter = w.node(bass.track, "filter"), lfo = w.node(bass.track, "lfo"), macro = w.node("song", "macro", { name: "Energy" });
+  w.cable(sampler, filter); w.cable(filter, bass.mute); w.cable(lfo, filter, "cutoff", { amount: 7 });
+  const pretend = Object.assign(new Pretend(w.song, NODES), takes && { takes }), dawai = new Dawai(pretend.connect);
+  await settled();
+  const said: Said[] = [], refused = new Map<string, string | undefined>(), here = { gesture: 1, elsewhere: false };
+  const act = acting(dawai, { say: (m) => said.push(m), refuse: (row, why) => refused.set(row, why), gesture: () => here.gesture, letGo: () => undefined, elsewhere: () => here.elsewhere });
+  const asked = () => pretend.heard.filter((m): m is Ask => m.is !== "hello").map(({ ask: _, ...a }) => a);
+  const track = () => dawai.known().music!.tracks[0]!;
+  return { pretend, dawai, act, asked, said, refused, here, track, ids: { ...bass, sampler, filter, lfo, macro } };
+}
+
+test("levels, mute, knobs and macros become edits, in real units", async () => {
+  const { act, asked, ids, here, track } = await start(), edit = (set: string, field: string, now: unknown, group?: string) => ({ is: "edit", steps: [{ set, field, now }], ...(group && { group }) });
+  act.level(ids.track, 0.5); act.mute(ids.track);
+  here.gesture = 2;
+  act.setting(ids.track, 1, 1, 0.5); act.setting(ids.track, 1, 0, 1); act.setting(ids.track, 0, 0, 0.25, true); act.macro(ids.macro, 0.35);
+  assert.deepEqual(asked(), [
+    edit(ids.level, "set.level", -27, `turn 1 ${ids.level} level`), edit(ids.mute, "set.mute", true),
+    edit(ids.filter, "set.cutoff", 632, `turn 2 ${ids.filter} cutoff`), edit(ids.filter, "set.kind", "High", `turn 2 ${ids.filter} kind`), edit(ids.lfo, "set.depth", 25, `turn 2 ${ids.lfo} depth`), edit(ids.macro, "set.value", 35, `turn 2 ${ids.macro} value`),
+  ]);
+  assert.deepEqual([track().levelText, track().muted, track().nodes[1]!.settings.map((s) => s.text)], ["-27 dB", true, ["High", "632 Hz"]]);
+  act.mute(ids.track);
+  assert.equal(track().muted, false);
+  act.box(ids.track, ids.filter, "switch");
+  assert.deepEqual([asked().at(-1), track().nodes[1]!.state], [edit(ids.filter, "on", false), "Off"]);
+});
+
+test("a knob inside a Notes box turns that one, and goes by its proper name", async () => {
+  const w = new Writing(), bass = w.track("Bass", 1), name = (is: string) => ({ name: is }), drive = w.node(bass.track, "filter", name("filter")), notes = w.node(bass.track, "notes", name("notes")), saw = w.node(notes, "sampler", name("sampler")), filter = w.node(notes, "filter", name("filter")), lfo = w.node(notes, "lfo", name("lfo"));
+  w.cable(saw, filter); w.cable(filter, notes, "out"); w.cable(notes, drive); w.cable(drive, bass.mute); w.cable(lfo, filter, "cutoff");
+  const pretend = new Pretend(w.song, NODES), dawai = new Dawai(pretend.connect), said: Said[] = [];
+  await settled();
+  const act = acting(dawai, { say: (m) => said.push(m), refuse: () => {}, gesture: () => 1, letGo: () => undefined, elsewhere: () => false });
+  const set = () => pretend.heard.flatMap((m) => (m.is === "edit" ? m.steps : [])).map((s) => "set" in s && [s.set, s.field]), track = dawai.known().music!.tracks[0]!;
+  track.nodes.forEach((n, i) => n.settings.length && act.setting(track.id, i, n.settings.length - 1, 0.5));
+  act.setting(track.id, 0, 0, 0.5, true);
+  assert.deepEqual(set(), [[notes, "set.release"], [saw, "set.tune"], [filter, "set.cutoff"], [drive, "set.cutoff"], [lfo, "set.depth"]]);
+  await settled();
+  pretend.refusal = { wrong: "Moss is changing it" };
+  act.setting(track.id, 2, 1, 0.7);
+  await settled();
+  pretend.refusal = { wrong: "Moss is changing it" };
+  act.box(track.id, filter, "switch");
+  await settled();
+  assert.deepEqual(said.map((m) => m.text), ["“Filter Cutoff” wasn’t changed. Moss is changing it.", "“Filter” wasn’t switched off. Moss is changing it."]);
+});
+
+test("play and pause, the ruler, cancel and undo", async () => {
+  const { act, asked, pretend, dawai } = await start();
+  act.play(); act.play(); act.seek(12.34567);
+  pretend.by("a2", { set: "song", field: "name", now: "New" });
+  act.undo("501"); act.cancel("412"); act.back!("undo");
+  await settled();
+  assert.deepEqual(asked(), [{ is: "play" }, { is: "pause" }, { is: "jump", at: 12.346 }, { is: "undo", number: 501 }, { is: "cancel", number: 412 }]);
+  // The same button on an undone change does it again: it undoes the undo.
+  pretend.say({ is: "change", change: { edit: 600, after: 501, who: "p1", date: 0, bar: 1, title: "undid it", lines: [], undoes: [501], did: [] } });
+  assert.deepEqual(dawai.known().happened.map((h) => h.undone), [{ by: 600, who: "p1" }]);
+  act.undo("501");
+  assert.deepEqual(asked().at(-1), { is: "undo", number: 600 });
+  pretend.say({ is: "change", change: { edit: 601, after: 600, who: "p1", date: 0, bar: 1, title: "redid it", lines: [], undoes: [600], did: [] } });
+  assert.deepEqual(dawai.known().happened.map((h) => h.undone), [undefined]);
+  act.undo("501");
+  assert.deepEqual(asked().at(-1), { is: "undo", number: 601 }, "and undoing it again undoes that");
+});
+
+test("a refused edit says what didn't happen and why, and stays", async () => {
+  const { act, pretend, said, ids } = await start();
+  pretend.refusal = { wrong: "Filter is being changed by an agent", fix: "Wait for it" };
+  act.setting(ids.track, 1, 1, 0.5);
+  await settled();
+  assert.deepEqual(said, [{ id: "refused changed Filter Cutoff", stays: true, text: "“Filter Cutoff” wasn’t changed. Filter is being changed by an agent. Wait for it." }]);
+  pretend.refusal = { wrong: "Again." };
+  act.setting(ids.track, 1, 1, 0.6);
+  await settled();
+  assert.equal(said[1]!.id, said[0]!.id, "the same thing refused again takes the place of its own message");
+  pretend.refusal = { wrong: "There's no sound" };
+  act.play();
+  await settled();
+  assert.equal(said.at(-1)!.text, "It didn’t play. There's no sound.");
+});
+
+test("a refused row says so under it, until it's tried again or closed", async () => {
+  const { act, pretend, refused, said } = await start();
+  pretend.refusal = { wrong: "It has landed", fix: "Undo it instead" };
+  act.cancel("412");
+  await settled();
+  assert.deepEqual([[...refused], said], [[["cancel 412", "It has landed. Undo it instead."]], []]);
+  act.closeRefusal!("412");
+  assert.equal(refused.get("cancel 412"), undefined);
+});
+
+test("a refused name: in its field, or a notice when the person has gone on", async () => {
+  const { act, pretend, said, here, ids, track } = await start(), long = "x".repeat(300);
+  assert.equal(await act.renameBox(ids.track, ids.filter, "Dirt"), undefined);
+  assert.equal(track().nodes[1]!.name, "Dirt");
+  pretend.refusal = { wrong: "It's too long" };
+  assert.equal(await act.renameBox(ids.track, ids.filter, long), "It's too long.");
+  assert.deepEqual([said, track().nodes[1]!.name], [[], "Dirt"]);
+  here.elsewhere = true;
+  pretend.refusal = { wrong: "It's too long" };
+  assert.equal(await act.renameMacro(ids.macro, long), undefined);
+  assert.equal(said[0]!.text, "“Energy” wasn’t renamed. It's too long.");
+});
+
+test("what dawai doesn't take is off, and so is what nobody can do yet", async () => {
+  const all = (await start()).act.cannot!, few = (await start(["play", "pause"])).act.cannot!;
+  for (const does of ["solo", "launch", "keep", "stopAgents", "duplicate"]) assert.ok(all.has(does), does);
+  for (const does of ["undo", "back", "cancel", "seek", "play"]) assert.deepEqual([all.has(does), few.has(does)], [false, does !== "play"], does);
+});
+
+test("a break that ends several requests is one notice", async () => {
+  const say = async (...all: ["unknown" | "not made", string][]) => {
+    const said: Said[] = [], tell = telling((m) => said.push(m));
+    for (const [is, name] of all) tell({ is }, { name, done: "changed", doing: "changing" });
+    await settled();
+    return said.map((m) => m.text);
+  };
+  assert.deepEqual(await say(["unknown", "Answer"]), ["The connection broke while you were changing “Answer”. Check whether it happened."]);
+  assert.deepEqual(await say(["not made", "Answer"]), ["“Answer” wasn’t changed. The connection to dawai broke."]);
+  assert.deepEqual(await say(["unknown", "A"], ["not made", "A"], ["not made", "A"]), ["The connection broke while you were changing “A”. Check whether it happened."], "a whole drag");
+  assert.deepEqual(await say(["not made", "A"], ["unknown", "B"], ["not made", "C"], ["unknown", "D"], ["unknown", "E"]), ["2 of your changes weren’t made. The connection to dawai broke.", "The connection broke while you were making 3 changes. Check whether they’re there."]);
+});
+
+test("later changes to something that's refused are in the same notice", async () => {
+  const said: Said[] = [], tell = telling((m) => said.push(m)), why = { is: "refused", ask: 1, wrong: "There's a clip there" } as const;
+  tell({ is: "refused", along: 3, why }, { name: "Answer", done: "added", doing: "adding" });
+  tell({ is: "refused", along: 1, why }, { name: "Reply", done: "added", doing: "adding" });
+  tell({ is: "went along" }, { name: "x", done: "", doing: "" });
+  assert.deepEqual(said.map((m) => m.text), ["“Answer” wasn’t added, nor the 3 changes you made to it. There's a clip there.", "“Reply” wasn’t added, nor the change you made to it. There's a clip there."]);
+});
+
+test("who's here, what's waiting and what has happened, for the views", async () => {
+  const { dawai } = await start(), { music } = dawai.known(), who = peopleOf({ you: "p1", people: [{ id: "a2", name: "Moss", person: false }, { id: "p1", name: "Anna", person: true }, { id: "a3", name: "Pico", person: false }] });
+  assert.deepEqual([...who.values()], [{ name: "Moss", shape: 1, is: "here" }, { name: "You", shape: 0 }, { name: "Pico", shape: 2, is: "here" }]);
+  const waiting: Waiting = { number: 7, who: "a2", title: "added 3 notes", tracks: ["t100"], cue: false, asked: "4 bars", lands: { at: 0, running: 116 }, held: false, needs: [], loading: [] };
+  // It's at beat 9, in bar 3, and has played 101 in all: 15 beats on is beat 24, the start of bar 7.
+  const coming = comingOf([waiting, { ...waiting, number: 8, held: true, loading: ["a.wav"] }, { ...waiting, number: 9, lands: undefined, needs: [8], tracks: ["t1", "t2"] }], who, music!, 9, 101);
+  assert.deepEqual(coming.map((c) => [c.id, c.track, c.bar, c.when]), [["7", "t100", 4, undefined], ["8", "t100", 0, "once its sound has loaded"], ["9", undefined, 0, "after what it needs"]]);
+  const change = { edit: 5, after: 4, who: "a3", date: 0, bar: 12, title: "added a clip", called: "a reply for the bass", lines: [], undoes: [], did: [] };
+  assert.deepEqual(happenedOf([{ change, undone: { by: 6, who: "p1" } }], who, new Map([["undo 5", "No."], ["cancel 5", "Not this one."]])), [{ id: "5", who: who.get("a3"), text: "a reply for the bass", when: "bar 12", edit: true, undone: "you", refused: "No." }]);
+  const [whole, other] = happenedOf([{ change, together: "changed Level from 0 to -6 dB" }, { change, undone: { by: 6, who: "a2" } }], who, new Map());
+  assert.deepEqual([whole!.text, other!.undone], ["changed Level from 0 to -6 dB", "Moss"], "a drag in the words for all of it");
+});
+
+test("the address for agents: asked for only when it's wanted, and only if dawai can say it", async () => {
+  const { act, asked, pretend, said } = await start();
+  assert.deepEqual(asked(), []);
+  assert.deepEqual(await act.connect!(), { address: `http://127.0.0.1:7373/mcp/${pretend.key}`, key: pretend.key });
+  assert.deepEqual(asked(), [{ is: "address" }]);
+  pretend.refusal = { wrong: "Something else is using dawai's address", fix: "Close it" };
+  assert.deepEqual(await act.connect!(), { wrong: "Something else is using dawai’s address. Close it." });
+  assert.deepEqual(said, [], "its panel says so");
+  pretend.key = "";
+  assert.equal(await act.connect!(), undefined, "without the key nobody could tell what to hide in it");
+  assert.equal((await start(["edit", "play"])).act.connect, undefined);
+});

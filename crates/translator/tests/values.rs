@@ -2,7 +2,7 @@
 use common::*;
 use engine::{EntryValue, Set};
 use kit::Audio;
-use song::{Hold, Kind, NodeInfo, Setting};
+use song::{Hold, Kind, NodeInfo, Setting, Value};
 use std::sync::Arc;
 
 mod common;
@@ -249,6 +249,123 @@ fn the_song_is_told_about_every_node() {
     assert_eq!(about(get("sampler"), "tune").written.write(-3.0), "-3 st");
     assert_eq!(about(get("grains"), "sample").start, None);
     assert_eq!(about(get("mute"), "mute").amount, None);
+}
+
+/// Every setting and every value in a list, of every node in the program.
+fn all_settings() -> Vec<(&'static str, Setting)> {
+    let nodes = translator::nodes();
+    let all = nodes.all().iter().flat_map(|node| {
+        let in_lists = node.lists.iter().flat_map(|list| &list.values);
+        let own = node.settings.iter().chain(in_lists);
+        own.map(|setting| (node.id, setting.clone()))
+    });
+    all.collect()
+}
+
+/// Both ends, and many in between, close together at the low end and at the high one.
+fn some_of(low: f64, high: f64) -> Vec<f64> {
+    let parts = (0..=1000).map(|n| f64::from(n) / 1000.0);
+    let spread = |part: f64| {
+        let evenly = low + (high - low) * part;
+        [evenly, low + (high - low) * part.powi(4)]
+    };
+    parts.flat_map(spread).chain([low, high]).collect()
+}
+
+/// As the song keeps it, which is what it's compared with.
+fn kept(x: f64) -> f64 {
+    format!("{x:.5e}").parse().unwrap()
+}
+
+#[test]
+fn every_value_reads_back_from_its_words() {
+    for (node, setting) in all_settings() {
+        let same = |value: Value, words: &str| {
+            for words in [words.to_string(), words.replace(' ', "\u{a0}")] {
+                let read = setting.read(&words);
+                let of = setting.id;
+                assert_eq!(read, Ok(value.clone()), "{node}'s {of} from \"{words}\"");
+            }
+        };
+        match setting.holds {
+            Hold::Number { low, high } => {
+                for x in some_of(low, high).into_iter().map(kept) {
+                    same(x.into(), &setting.written.write(x));
+                }
+            }
+            Hold::Whole { low, high } => {
+                for x in low..=high.min(low + 10_000) {
+                    same(x.into(), &setting.written.write(x as f64));
+                }
+            }
+            Hold::Choice(all) => all.iter().for_each(|one| same((*one).into(), one)),
+            Hold::Switch => {
+                same(false.into(), "off");
+                same(true.into(), "on");
+            }
+            // A name is kept just as it's written.
+            Hold::Text { .. } => {
+                for name in ["Kick, 2", "Kick,\u{a0}2"] {
+                    assert_eq!(setting.read(name), Ok(name.into()));
+                }
+            }
+            _ => assert!(setting.read("C4").is_err()),
+        }
+    }
+}
+
+#[test]
+fn every_amount_reads_back_from_its_words() {
+    for (node, setting) in all_settings() {
+        let Some(Hold::Number { low, high }) = setting.amount else {
+            assert!(setting.read_amount("1").is_err());
+            continue;
+        };
+        for x in some_of(low, high).into_iter().map(kept) {
+            // Rounding can leave the ends a hair outside.
+            if x < low || x > high {
+                continue;
+            }
+            let words = setting.amount_written.write(x);
+            let read = setting.read_amount(&words);
+            assert_eq!(read, Ok(x.into()), "{node}'s {} by {words}", setting.id);
+        }
+    }
+}
+
+#[test]
+fn a_value_out_of_range_is_refused_in_its_own_unit() {
+    let nodes = translator::nodes();
+    let refused = |node, setting, words: &str| {
+        let setting = about(nodes.get(node).unwrap(), setting);
+        setting.read(words).unwrap_err()
+    };
+    assert_eq!(
+        refused("filter", "cutoff", "5 Hz"),
+        "It can be from 20 Hz to 20 kHz"
+    );
+    assert_eq!(
+        refused("filter", "cutoff", "loud"),
+        "It can be from 20 Hz to 20 kHz"
+    );
+    assert_eq!(
+        refused("level", "level", "12 dB"),
+        "It can be from off to 6 dB"
+    );
+    assert_eq!(
+        refused("notes", "voices", "2.5"),
+        "It can be from 1 to 64 in whole numbers"
+    );
+    assert_eq!(
+        refused("notes", "play", "duet"),
+        "It can be one of: Poly, Mono, Legato"
+    );
+    let lowest = refused("notes", "lowest", "H2");
+    assert_eq!(lowest, "It can be from C-1 to G9");
+    assert_eq!(refused("mute", "mute", "maybe"), "It can be on or off");
+    let cutoff = about(nodes.get("filter").unwrap(), "cutoff");
+    let by = cutoff.read_amount("+200 st").unwrap_err();
+    assert_eq!(by, "It can be from -119.59 st to +119.59 st");
 }
 
 #[test]

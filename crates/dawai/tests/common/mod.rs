@@ -88,6 +88,7 @@ pub fn send(signal: &str, id: u32) -> bool {
 /// It's killed when this is dropped, so a failed test leaves nothing running.
 pub struct Dawai {
     pub child: Child,
+    /// 0 if it let no agents in.
     pub agents: u16,
     pub window: u16,
     /// The line it said when it was ready.
@@ -201,11 +202,23 @@ impl Dawai {
                 .as_u64()
                 .and_then(|port| u16::try_from(port).ok())
         };
-        let (Some(agents), Some(window)) = (port("agents_port"), port("window_port")) else {
+        // Without agents it says why.
+        let none = line["no_agents"].is_string().then_some(0);
+        let (Some(agents), Some(window)) = (port("agents_port").or(none), port("window_port"))
+        else {
             return false;
         };
         (self.agents, self.window, self.said) = (agents, window, said.into());
         line["ready"] == true
+    }
+
+    /// Whether the line in the folder is what it said, with the window's secret as well.
+    pub fn said_in(&self, line: &str) -> bool {
+        let start = self.said.trim_end().trim_end_matches('}');
+        let rest = line.strip_prefix(start);
+        rest.is_some_and(|rest| {
+            rest.starts_with(",\"window_secret\":\"") && rest.ends_with("\"}\n")
+        })
     }
 
     pub fn is_running(&mut self) -> bool {

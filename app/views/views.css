@@ -1,5 +1,6 @@
 /* Where things go. How they look comes from look/. */
 .frame { height: 100vh; min-width: 1080px; display: grid; grid-template: 54px 80px minmax(0, 1fr) / 124px minmax(0, 1fr) 284px; grid-template-areas: "top top top" "macros road side" "macros view side"; overflow: hidden; }
+.frame:has(> .road.grows) { grid-template-rows: 54px minmax(80px, auto) minmax(0, 1fr); } /* a long message, with nothing below it */
 .scrolls { overflow: auto; scrollbar-width: thin; scrollbar-color: var(--lifted) transparent; min-height: 0; }
 .gap { flex: 1; }
 .track-name { font-size: var(--text-name); font-weight: var(--weight-strong); font-stretch: var(--width-wide); }
@@ -12,6 +13,17 @@
 .facts-panel { display: grid; grid-template-columns: auto auto; gap: 6px 16px; margin: 0; }
 .facts-panel dt { color: var(--dim); }
 .facts-panel dd { margin: 0; }
+.topbar .not-saved { color: var(--ink); }
+.topbar .says { margin: 0; max-width: 300px; white-space: normal; }
+.connect { position: relative; flex: none; display: flex; }
+.connect .words { position: absolute; visibility: hidden; white-space: nowrap; }
+.steps { width: 420px; max-width: calc(100vw - 40px); max-height: calc(100vh - 90px); overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+.steps:focus-visible { outline: none; } /* only there to be read, so not framed like a field */
+.popover:has(> .steps) { max-width: none; }
+.steps ol { display: grid; gap: 12px; margin: 0; padding: 0 0 0 20px; }
+.steps li > * { margin: 0 0 8px; }
+.steps li > :last-child, .steps > p { margin: 0; }
+.steps > p + ol { margin-top: 12px; }
 .solo-note { display: flex; align-items: center; gap: 10px; min-width: 160px; }
 .solo-note b { overflow: hidden; text-overflow: ellipsis; }
 @media (max-width: 1320px) { .facts span:not(:first-child) { display: none; } }
@@ -31,7 +43,9 @@
 .macros > .button { width: 100%; padding: 0; }
 
 .road { grid-area: road; position: relative; z-index: 1; margin: 10px 14px 0; background: var(--well); overflow: hidden; border-radius: var(--size-radius); }
+.road.grows .blank { padding: 10px 16px; }
 .road > canvas { position: absolute; inset: 0; }
+.road > .for { position: absolute; left: 50%; bottom: 12px; translate: -50%; padding: 4px 12px; background: var(--well); color: var(--dim); white-space: nowrap; } /* the bar lines go on behind it */
 .landing { --from: max(6px, calc((var(--bar) - var(--into, 0)) * 12.5% + 1px)); position: absolute; left: var(--from); top: calc(18px + var(--line) * 26px); }
 .landing { pointer-events: none; } /* as wide as there's room for, so a long one ends in "…" */
 .landing .waiting-label { max-width: min(280px, 100%); pointer-events: auto; }
@@ -69,6 +83,7 @@
 .patch .inner { position: relative; width: max-content; min-width: 100%; min-height: 100%; padding: 16px 20px; }
 .patch .chain { display: flex; gap: 34px; align-items: start; }
 .patch .stack { display: grid; gap: 30px; justify-items: start; }
+.patch .stack.beside { margin-left: 34px; } /* another Notes box: it plays beside the one before, not after it */
 .box-panel { overflow: auto; padding: 6px 14px 14px; }
 .box-panel > .back { margin-left: -8px; }
 .box-panel .all { display: flex; flex-wrap: wrap; gap: 10px 14px; padding-top: 8px; }
@@ -148,7 +163,8 @@
 /* Sound */
 .sound { flex: 1; }
 .sound-rows { position: relative; min-height: 100%; display: flex; flex-direction: column; justify-content: space-between; padding: 6px 4px 6px 26px; }
-.sound-row { position: relative; flex: 1; min-height: 50px; display: flex; align-items: center; gap: 16px; }
+/* As wide as its boxes when they don't fit, so its cable goes on to the level. */
+.sound-row { position: relative; flex: 1; width: max-content; min-width: 100%; min-height: 50px; display: flex; align-items: center; gap: 16px; }
 .sound-row > .wire { position: absolute; z-index: 0; left: 20px; right: 20px; top: 50%; height: 3px; margin-top: -1.5px; background: var(--track); }
 .sound-row.silent > .wire { background: var(--rest); }
 .source { position: relative; z-index: 1; flex: none; width: 176px; height: 36px; display: grid; grid-template-columns: 62px 1fr; align-items: center; gap: 6px; padding: 4px 8px 4px 10px; background: var(--rest); text-align: left; }
@@ -157,7 +173,7 @@
 .source canvas { height: 24px; }
 .sound-row.selected::after { content: ""; position: absolute; left: -10px; top: 50%; width: 3px; height: 36px; margin-top: -18px; background: var(--ink); }
 .row-nodes { display: flex; align-items: center; gap: 14px; }
-.out { position: relative; z-index: 1; width: 128px; margin-left: auto; padding: 2px 8px; background: var(--ground); }
+.out { position: relative; z-index: 1; flex: none; width: 128px; margin-left: auto; padding: 2px 8px; background: var(--ground); }
 .sound-row > .row-nodes { flex: 1; min-width: max-content; }
 /* From the macros, across the window, behind every box. */
 .sound .cables { position: fixed; }

@@ -9,6 +9,8 @@ use std::fmt;
 pub struct Refusal {
     pub why: Why,
     pub id: Option<Id>,
+    /// What a person calls that, as in [`Cause::name`]. Nothing for something new that never got as far as being made.
+    pub name: Option<String>,
     /// The field as it was given, such as `set.cutoff`.
     pub field: Option<String>,
     pub wrong: String,
@@ -81,6 +83,7 @@ impl Refusal {
         Refusal {
             why: Why::NotAllowed,
             id: None,
+            name: None,
             field: None,
             wrong: wrong.into(),
             fix: fix.into(),

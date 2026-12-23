@@ -88,7 +88,10 @@ fn session(seed: u64, counts: &mut Counts) {
                     continue;
                 };
                 let sound = vec![[0.1; 2]; dice.whole(1, 2_000) as usize];
-                ("a recording that's loaded", open.loaded(&file, RATE, sound))
+                (
+                    "a recording that's loaded",
+                    open.loaded(vec![(&file, RATE, sound)]),
+                )
             }
             17 => {
                 open.pause().unwrap();
@@ -107,9 +110,29 @@ fn session(seed: u64, counts: &mut Counts) {
             }
         };
         nothing_was_missed(&mut open, way);
+        everything_waits_its_turn(&open);
         if landed.is_some_and(|landed| matters(&landed)) {
             *counts.entry(way).or_default() += 1;
         }
+    }
+    // And the player has all of it soon after the last.
+    for _ in 0..20 {
+        open.go_on(2_000, |_| {}).unwrap();
+        everything_waits_its_turn(&open);
+    }
+    let last = open.go_on(2_000, |_| {}).unwrap();
+    assert!(
+        last.iter().any(matters) || !open.is_unheard(),
+        "seed {seed}"
+    );
+}
+
+/// Plans never queue up, and none was refused.
+#[track_caller]
+fn everything_waits_its_turn(open: &OpenSong) {
+    if let Some(heard) = &open.heard {
+        assert!(heard.away.len() <= AWAY);
+        assert_eq!(heard.refused, None);
     }
 }
 
@@ -207,7 +230,8 @@ fn a_recording_that_was_in_the_song_from_the_start_can_be_loaded() {
     song.edit(steps, by()).unwrap();
     let mut open = OpenSong::new(song, Moves::Steps);
     let before = told(&open.plan().unwrap());
-    assert_eq!(open.loaded("kick.wav", RATE, vec![[0.5; 2]; 100]), None);
+    let kick = ("kick.wav", RATE, vec![[0.5; 2]; 100]);
+    assert_eq!(open.loaded(vec![kick]), None);
     assert!(told(&open.plan().unwrap()) != before);
 }
 
@@ -247,4 +271,55 @@ fn what_lands_because_something_was_cancelled_is_told_too() {
     let landed = cancelled.landed.expect("something lands");
     assert!(matters(&landed), "{landed:?}");
     nothing_was_missed(&mut open, "cancelling");
+}
+
+/// No song that's valid is known to do this, so here it's only said that the player refused one.
+#[test]
+fn only_what_the_player_refused_waits_for_the_next_play() {
+    let unheard = |open: &OpenSong| link::Dawai::playback(open).unheard;
+    let mut open = OpenSong::new(crate::test_song(1).unwrap(), Moves::Steps);
+    open.play().unwrap();
+    open.sounds_different(0);
+    assert!(open.is_unheard() && !unheard(&open));
+    open.heard.as_mut().unwrap().refused = Some("too much".into());
+    assert!(unheard(&open));
+    assert_eq!(open.how_are_you().refused.as_deref(), Some("too much"));
+    open.pause().unwrap();
+    assert!(!unheard(&open));
+    open.play().unwrap();
+    assert!(!unheard(&open));
+    assert_eq!(open.how_are_you().refused, None);
+}
+
+/// As when a knob is dragged: far more edits than the player can take.
+#[test]
+fn quick_edits_never_queue_up_and_the_last_one_is_heard() {
+    let mut open = OpenSong::new(crate::test_song(1).unwrap(), Moves::Steps);
+    let mut filters = open.stage.song().records().of(Kind::Node);
+    let filter = filters.find(|(_, node)| node.get("is") == Some(&"filter".into()));
+    let filter = filter.unwrap().0;
+    drop(filters);
+    open.play().unwrap();
+    for i in 0..300 {
+        let step = Step::set(filter, "set.cutoff", 300.0 + i as f64);
+        open.edit(vec![step], Ask::person(by())).unwrap();
+        everything_waits_its_turn(&open);
+        // Some with nothing played in between, as when several come before the next wake-up.
+        if i % 3 == 0 {
+            open.go_on(100, |_| {}).unwrap();
+        }
+    }
+    assert!(open.is_unheard());
+    open.go_on(2_000, |_| {}).unwrap();
+    assert!(!open.is_unheard());
+    let mut heard = vec![];
+    open.go_on(20_000, |piece| heard.extend_from_slice(piece))
+        .unwrap();
+    let mut whole = vec![];
+    let render = open.to_render().unwrap();
+    render.run(|piece| whole.extend_from_slice(piece)).unwrap();
+    // 100 pieces of 100 samples, and then 2,000.
+    let pairs = heard.iter().zip(&whole[12_000..]).skip(10_000);
+    let apart = pairs.fold(0.0, |most: f32, (a, b)| most.max((a[0] - b[0]).abs()));
+    assert!(apart < 1e-3, "{apart} apart");
 }
