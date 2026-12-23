@@ -227,6 +227,35 @@ fn stop_on_ctrl_c() {
     unsafe { signal(CTRL_C, stop as extern "C" fn(i32) as usize) };
 }
 
+/// Whoever has the song makes its players. This one starts at once, and makes another when the device's rate changes.
+struct Song {
+    start: Start,
+    now: Option<(Remote, Heard, u32)>,
+    failed: Vec<Failed>,
+}
+
+impl Song {
+    fn fits(&mut self, speakers: &mut Speakers) -> Result<(), String> {
+        speakers.tidy();
+        if let Some((remote, heard, _)) = &mut self.now {
+            self.failed.extend(std::iter::from_fn(|| remote.failed()));
+            if heard.samples() > 0 {
+                self.start = remote.place();
+            }
+        }
+        let device = speakers.state().and_then(|state| state.device());
+        let made_for = self.now.as_ref().map(|(_, _, rate)| *rate);
+        if let Some(Device { rate, .. }) = device
+            && made_for != Some(rate)
+        {
+            let (player, remote) = Player::new(Ready::new(song()?, rate)?, self.start)?;
+            // Whether anyone hears it is up to the speakers, which are muted unless they're asked not to be.
+            self.now = Some((remote, speakers.play(player, rate, true)?, rate));
+        }
+        Ok(())
+    }
+}
+
 fn main() -> Result<(), String> {
     let (long, out) = asked()?;
     println!("speakers: {out:?} for {} s, on {DEVICE}", long.as_secs());
@@ -235,8 +264,12 @@ fn main() -> Result<(), String> {
         at: Ticks(0),
         round: Some((Ticks(0), Ticks(STEPS * STEP))),
     };
-    let make = |rate| Ready::new(song()?, rate);
-    let speakers = Speakers::play(devices()?, make, start, out)?;
+    let mut speakers = Speakers::open(devices()?, out)?;
+    let mut song = Song {
+        start,
+        now: None,
+        failed: vec![],
+    };
     let began = Instant::now();
     let mut state = None;
     let mut faults = (0, 0);
@@ -250,6 +283,7 @@ fn main() -> Result<(), String> {
             println!("{at:6.2} s: {dropouts} dropouts and {overloads} overloads more");
             faults = now;
         }
+        song.fits(&mut speakers)?;
         let now = speakers.state();
         if now != state {
             if let Some(now) = &now {
@@ -259,7 +293,7 @@ fn main() -> Result<(), String> {
         }
         std::thread::sleep(Duration::from_millis(20));
     }
-    let (ran, n, failed) = (began.elapsed(), speakers.numbers(), speakers.failed());
+    let (ran, n, failed) = (began.elapsed(), speakers.numbers(), song.failed);
     drop(speakers); // it fades out first
     if STOP.load(Relaxed) {
         println!("Stopped by Ctrl-C.");

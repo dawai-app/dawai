@@ -1,11 +1,13 @@
 //! The program. Starts everything and joins it up.
 //!
-//! `dawai --data <folder> --agents-port <port> --window-port <port>` starts it with no window and no sound device. Once
+//! `dawai --data <folder> --agents-port <port> --window-port <port>` starts it with no window. On a Mac it opens the sound
+//! device, on silence: nothing is heard until a person presses Play in the window. Anywhere else it can't play. Once
 //! everything is open it says so in one line on standard output, with the ports it got:
 //!
 //! `{"ready":true,"agents_port":40123,"window_port":40124}`
 //!
-//! With `--stepped` the song's clock only moves when it's told to, on standard input: see [`outside`]. With
+//! With `--stepped` there's no sound device, and the song's clock only moves when it's told to, on standard input: see
+//! [`outside`]. With `--muted` the device gets silence whoever presses Play, and it takes the same requests. With
 //! `--test-song <number>` it starts with one of the small songs for tests, and not with a new song.
 //!
 //! `dawai render --test-song <number> --to <file.wav>` makes a sound file and stops. It opens no folder or port.
@@ -19,8 +21,10 @@
 
 use std::io::Write;
 use std::process::ExitCode;
+use std::time::Duration;
 
 use dawai::{Moves, OpenSong, Owner, folder, launch, outside, ports, test_song};
+use mac::Out;
 use signal_hook::consts::{SIGHUP, SIGINT, SIGTERM};
 use signal_hook::iterator::Signals;
 use song::Song;
@@ -33,6 +37,16 @@ const RENDER: &str = "render";
 
 /// What the program ends with when it couldn't start, or couldn't make the file.
 const REFUSED: u8 = 2;
+
+/// So that what's reserved on the audio thread is counted.
+#[global_allocator]
+static MEMORY: kit::CountMemory = kit::CountMemory;
+
+/// The song at its own level. Its first beat is whole, because it fades in during the silence before it.
+const ALOUD: Out = Out::Aloud {
+    db: 0.0,
+    rises: Duration::ZERO,
+};
 
 fn main() -> ExitCode {
     // Before anything else, so that a helper never opens a song, a port or a sound device.
@@ -83,7 +97,7 @@ fn run() -> Result<(), String> {
     let moves = if asked.stepped {
         Moves::Steps
     } else {
-        Moves::Nothing
+        speakers(if asked.muted { Out::Muted } else { ALOUD })
     };
     let owner = Owner::start(move || OpenSong::new(song, moves))?;
 
@@ -95,12 +109,30 @@ fn run() -> Result<(), String> {
     // In the folder first, so it's there for whoever has read the line.
     folder.says(&ready)?;
     say(std::io::stdout(), &ready);
-    if asked.stepped {
+    if asked.stepped || asked.muted {
         listen(owner.clone())?;
     }
     // The terminal it was started from has closed. That's whoever started it going away, so the music plays on.
     stop.forever().find(|signal| *signal != SIGHUP);
     Ok(())
+}
+
+/// The Mac's sound device, open on silence. If that doesn't work, dawai runs without one, and says why on the error stream.
+#[cfg(target_os = "macos")]
+fn speakers(out: Out) -> Moves {
+    let speakers = mac::CoreAudio::new().and_then(|devices| mac::Speakers::open(devices, out));
+    match speakers {
+        Ok(speakers) => Moves::Speakers(speakers),
+        Err(why) => {
+            say(std::io::stderr(), &format!("dawai can't play: {why}"));
+            Moves::Nothing
+        }
+    }
+}
+
+#[cfg(not(target_os = "macos"))]
+fn speakers(_: Out) -> Moves {
+    Moves::Nothing
 }
 
 /// Answers what's asked on standard input. When that closes, dawai runs on.

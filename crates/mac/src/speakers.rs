@@ -24,6 +24,7 @@ const LAST: Duration = Duration::from_millis(50);
 pub struct Speakers {
     counts: Arc<Counts>,
     hands: Hands,
+    out: Out,
     /// Nothing before the first look.
     state: Arc<Mutex<Option<State>>>,
     /// Saying something makes it look at once.
@@ -65,6 +66,7 @@ impl Speakers {
         Ok(Speakers {
             counts,
             hands,
+            out,
             state,
             look: Some(look),
             thread: Some(thread),
@@ -78,6 +80,11 @@ impl Speakers {
             let _ = look.send(()); // the thread is only gone after a mistake of its own
         }
         Ok(heard)
+    }
+
+    /// Whether nothing is ever heard, whatever is played.
+    pub fn is_muted(&self) -> bool {
+        self.out == Out::Muted
     }
 
     /// The song stands still. See [`Hands::rest`].
