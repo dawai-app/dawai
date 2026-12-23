@@ -1,6 +1,6 @@
 use crate::lookup::{setting, settled};
 use crate::places::{Places, place, placed_by};
-use crate::sentence::{Before, Sides, full_name};
+use crate::sentence::{Before, Sides, full_name, short};
 use crate::value::{Field, rounded};
 use crate::{Hold, Id, Kind, Nodes, Part, Refusal, Value, Why, lookup, rules};
 use std::borrow::Cow;
@@ -574,11 +574,13 @@ impl Records {
         let on = up.find(|id| [Kind::Track, Kind::Song].contains(&id.kind()));
         let track = on.filter(|id| id.kind() == Kind::Track);
         let track = track.and_then(|track| get(track)?.get("name")?.text());
+        // Nobody has looked at how long they are.
+        let (name, track) = (short(name), track.map(short));
         match (id.kind(), track) {
             (Kind::Clip, Some(track)) => Some(format!("\"{name}\" on {track}")),
             (Kind::Node, Some(track)) => Some(format!("{track} {name}")),
             (Kind::Node, None) if on.is_none() => None,
-            (Kind::Node | Kind::Track, None) => Some(name.into()),
+            (Kind::Node | Kind::Track, None) => Some(name),
             _ => None,
         }
     }

@@ -16,6 +16,7 @@ A fairly standard DAW that agents can play as well as a person can.
 - Piano roll, step grid and a timeline.
 - A small set of note tools, such as swing, humanise and transpose.
 - Any time signature, and tempo changes within a song.
+- Looping a stretch of the song while you work on it: the same few bars go round while you change things.
 
 **Sound and mixing**
 - Instruments and effects made of nodes, with a few open starter sounds.
@@ -68,5 +69,6 @@ Beside them: the agents' log and waiting changes, the sound browser, and masteri
 - A clip on the timeline is its own copy. Changing it doesn't change the one in the grid.
 - Clips can be copied either way between Song and Clips.
 - A launched clip takes over its track until someone presses "Back to the song".
+- Once a hand, a ramp or a player has moved a setting, its automation is off and the setting stays where it is. There's a way to turn automation back on, for people and for agents. Launching a clip also turns on the automation that clip has.
 
 **What the design settles.** [The clickable design](design/index.html) settles the layout and where each feature lives. It doesn't settle colours, lettering or spacing: the chief designer does that. It uses a made-up song and makes no sound.
