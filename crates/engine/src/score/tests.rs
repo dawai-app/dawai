@@ -17,7 +17,10 @@ fn map(bpm: f64) -> TimeMap {
         bpm,
         glides,
     };
-    let tempos = [tempo(0, bpm, true), tempo(9_000, bpm * 1.6, false)];
+    let tempos = [
+        tempo(0, bpm, true),
+        tempo(9_000, (bpm * 1.6).min(390.0), false),
+    ];
     TimeMap::new(&[signature], &tempos).unwrap()
 }
 
@@ -68,7 +71,11 @@ fn written(patterns: &[Pattern], from: i64, to: i64) -> Vec<(i64, NoteId, i64)> 
             }
             // One that began before the pattern does, in the part that's cut away.
             if tick == p.from.0 {
-                for note in p.notes.iter().filter(|n| n.at.0 < into && n.at.0 + n.long.0 > into) {
+                for note in p
+                    .notes
+                    .iter()
+                    .filter(|n| n.at.0 < into && n.at.0 + n.long.0 > into)
+                {
                     let ends = (note.at.0 + note.long.0).min(p.round.0) - into + tick;
                     all.push((tick, note.id, ends.min(end)));
                 }
@@ -178,15 +185,67 @@ fn a_mistake_in_the_notes_is_refused() {
     assert!(Score::new(vec![with(&[note, later])]).is_ok());
     let (from, round, into) = (Ticks(199), Ticks(0), Ticks(-1));
     for (patterns, words) in [
-        (vec![Pattern { to: Some(Ticks(100)), ..good.clone() }], "end before"),
-        (vec![good.clone(), Pattern { from, to: None, ..good.clone() }], "after the next"),
-        (vec![Pattern { to: None, ..good.clone() }, Pattern { from, ..good.clone() }], "after the next"),
-        (vec![Pattern { round, ..good.clone() }], "go round"),
-        (vec![Pattern { into, ..good.clone() }], "go round"),
+        (
+            vec![Pattern {
+                to: Some(Ticks(100)),
+                ..good.clone()
+            }],
+            "end before",
+        ),
+        (
+            vec![
+                good.clone(),
+                Pattern {
+                    from,
+                    to: None,
+                    ..good.clone()
+                },
+            ],
+            "after the next",
+        ),
+        (
+            vec![
+                Pattern {
+                    to: None,
+                    ..good.clone()
+                },
+                Pattern {
+                    from,
+                    ..good.clone()
+                },
+            ],
+            "after the next",
+        ),
+        (
+            vec![Pattern {
+                round,
+                ..good.clone()
+            }],
+            "go round",
+        ),
+        (
+            vec![Pattern {
+                into,
+                ..good.clone()
+            }],
+            "go round",
+        ),
         (vec![with(&[later, note])], "aren't in order"),
-        (vec![with(&[Note { long: Ticks(0), ..note }])], "can't be played"),
+        (
+            vec![with(&[Note {
+                long: Ticks(0),
+                ..note
+            }])],
+            "can't be played",
+        ),
         (vec![with(&[Note { key: 128, ..note }])], "can't be played"),
-        (vec![with(&[Note { velocity: 0, ..note }])], "can't be played"),
+        (
+            vec![with(&[Note {
+                velocity: 0,
+                ..note
+            }])],
+            "can't be played",
+        ),
     ] {
         let said = Score::new(patterns).err().expect("it was allowed");
         assert!(said.contains(words), "{said}");

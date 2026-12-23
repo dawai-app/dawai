@@ -20,7 +20,9 @@ const ON: usize = 1_025;
 /// Where notes begin, and how many at once.
 fn pings(sound: &[[f32; 2]]) -> Vec<(usize, usize)> {
     let these = sound.iter().enumerate().filter(|(_, x)| x[0].abs() > 0.5);
-    these.map(|(i, x)| (i - 10, x[0].round() as usize)).collect()
+    these
+        .map(|(i, x)| (i - 10, x[0].round() as usize))
+        .collect()
 }
 
 #[test]
@@ -140,7 +142,14 @@ fn synth(notes: &[Note], voices: f32) -> Vec<[f32; 2]> {
 #[test]
 fn one_note_never_changes_another() {
     let mine = note(501, 700, 52, 90);
-    let other = |i: i64| note(100 + i * 97, 150 + i * 60, 40 + i as u8 * 3, 60 + i as u8 * 4);
+    let other = |i: i64| {
+        note(
+            100 + i * 97,
+            150 + i * 60,
+            40 + i as u8 * 3,
+            60 + i as u8 * 4,
+        )
+    };
     let others: Vec<_> = (0..14).map(other).collect();
     let alone = synth(&[mine], 24.0);
     let all = synth(&[&others[..], &[mine]].concat(), 24.0);
@@ -191,8 +200,14 @@ fn a_voice_that_is_taken_fades_in_5_ms_and_the_new_note_is_on_time() {
             let late = left - should;
             assert!((-0.001..0.134).contains(&late), "{left} at {i}");
         }
-        assert_eq!(heard[new + 272], [273.0, 1.0], "it didn't begin at its start");
-        let steps = heard[new + 6..].windows(2).map(|w| (w[1][1] - w[0][1]).abs());
+        assert_eq!(
+            heard[new + 272],
+            [273.0, 1.0],
+            "it didn't begin at its start"
+        );
+        let steps = heard[new + 6..]
+            .windows(2)
+            .map(|w| (w[1][1] - w[0][1]).abs());
         assert!(steps.fold(0.0, f32::max) < 1.05 / 240.0);
     }
 }

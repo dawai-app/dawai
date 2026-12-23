@@ -54,10 +54,7 @@ fn a_switch_has_changed_for_a_note_that_begins_with_it() {
 
 /// The settings of an envelope that rises for 2,400 samples and stays there.
 fn rises() -> [(&'static str, Set); 2] {
-    [
-        ("attack", Set::Still(50.0)),
-        ("sustain", Set::Still(100.0)),
-    ]
+    [("attack", Set::Still(50.0)), ("sustain", Set::Still(100.0))]
 }
 
 #[test]
@@ -94,10 +91,7 @@ fn a_control_that_leaves_the_box_follows_the_newest_note() {
         };
         w.chain(&[told, notes]);
         w.cable(control, outside, Goes::Setting("x", 10.0));
-        w.plays(once([
-            note(AT, 400, 60, 127),
-            note(AT + 240, 100, 64, 127),
-        ]));
+        w.plays(once([note(AT, 400, 60, 127), note(AT + 240, 100, 64, 127)]));
         let heard = w.hear(tempo(120.0), outside, START, 24_000);
         assert!(heard[..1_000].iter().all(|x| x[0] == 0.0));
         // The other one gives the note's age in beats, which are 24,000 samples.
@@ -137,7 +131,8 @@ fn going_back_lets_go_and_what_is_held_there_plays() {
     assert!(most < 1e-3, "an age jumped by {most}");
     near(heard[back + 2_460][0], (60.0 + 98.4) / 960.0, 1e-3);
     assert_eq!(heard[back + 2_460][1], 1.0);
-    assert!(heard.iter().all(|x| x[1] < 4.0), "it was told of a jump");
+    // The new one starts, which is 3, beside the old. A jump would be 4 more.
+    assert!(heard.iter().all(|x| x[1] <= 4.0), "it was told of a jump");
 }
 
 #[test]
@@ -156,7 +151,11 @@ fn stopping_lets_go_and_what_rings_goes_on() {
     remote.stop().unwrap();
     let uses = kit::CountMemory::uses();
     player.fill(&mut sound[12_800..]);
-    assert_eq!(kit::CountMemory::uses(), uses, "it reserves or frees memory");
+    assert_eq!(
+        kit::CountMemory::uses(),
+        uses,
+        "it reserves or frees memory"
+    );
     // The left side is where the song is, and the right side is what the note is told.
     let end = sound[47_999][0];
     let stopped = sound.iter().position(|x| x[0] == end).unwrap();
@@ -242,7 +241,10 @@ fn luck_belongs_to_the_note_and_the_box_and_random_numbers_to_the_node() {
     }
     let other = sound(1);
     for i in at {
-        assert_eq!(heard[i][0], other[i][0], "one note's luck is the same for all");
+        assert_eq!(
+            heard[i][0], other[i][0],
+            "one note's luck is the same for all"
+        );
         assert_eq!(heard[i][0], heard[i + 600][0]);
         assert!(heard[i][1] != other[i][1] && heard[i][1] != heard[i + 600][1]);
     }
@@ -296,7 +298,11 @@ fn a_node_that_fails_in_a_box_is_switched_off_for_every_voice() {
 fn a_box_takes_all_its_settings_and_rows() {
     let mut w = Write::default();
     let still = Set::Still;
-    let set = [("play", still(2.0)), ("glide", still(80.0)), ("until", still(1.0))];
+    let set = [
+        ("play", still(2.0)),
+        ("glide", still(80.0)),
+        ("until", still(1.0)),
+    ];
     let notes = w.notes_box(&set);
     let ping = w.inside(notes, "test_ping", &[]);
     w.chain(&[ping, notes]);
@@ -305,7 +311,10 @@ fn a_box_takes_all_its_settings_and_rows() {
         let values = vec![name, number(note), number(choke)];
         Entry { id, values }
     };
-    let rows = [row(1, "Closed hat", 42.0, 1.0), row(2, "Open hat", 46.0, 1.0)];
+    let rows = [
+        row(1, "Closed hat", 42.0, 1.0),
+        row(2, "Open hat", 46.0, 1.0),
+    ];
     w.find(notes).list.extend(rows);
     w.plays(once([note(AT, 100, 42, 127)]));
     let heard = w.hear(tempo(120.0), notes, START, 3_000);

@@ -69,7 +69,7 @@ impl Shared {
     }
 
     /// Room for where it is in each voice, if something in the box moves it.
-    pub fn each(&self, rate: SampleRate) -> Option<Each> {
+    pub(super) fn each(&self, rate: SampleRate) -> Option<Each> {
         let fast = self.every.is_some() || self.movers.iter().any(|m| m.fast);
         (!self.movers.is_empty()).then(|| Each {
             slide: Slide::new(self.moving.of, rate),
@@ -93,7 +93,8 @@ impl Each {
         self.by = now;
         if starts.any() {
             let by = along(went.by, into) + was;
-            self.slide.begin(starts, of.moved(along(went.set, into), by));
+            self.slide
+                .begin(starts, of.moved(along(went.set, into), by));
         }
         let Some(every) = &mut self.every else {
             let by = now + went.by.1;
