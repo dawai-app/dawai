@@ -15,7 +15,7 @@ U=[('no fault','link/socket.ts','let socket','let socket'),
 ]
 B=[
 ('saved before the answer','link/saving.ts','const what = await dawai.ask("save", {});','const what = { is: "done" } as Awaited<ReturnType<typeof dawai.ask>>; void dawai.ask("save", {});','pretend'),
-('asks twice','link/saving.ts','if (waiting.current) return;','','pretend'),
+('the second press is dropped','link/saving.ts','{ again.current = true; return; }','return;','pretend'),
 ('asks only once ever','link/saving.ts','      waiting.current = false;\n','','pretend'),
 ('a failure is not said','link/saving.ts','if (!waiting.current && saving.saving === "failing") say','if (false) say','pretend'),
 ('a failure stays when saving works','link/saving.ts','if (!failing) return unsay("not saved");','if (!failing) return;','pretend'),
@@ -39,9 +39,11 @@ B=[
 ('pressed twice','window/main.tsx','  if (beginning) return;\n','','window'),
 ('the last changes are not said','link/saving.ts','saved, except perhaps your last changes.','saved.','pretend'),
 ('stopped after a fault sounds sure','views/frame.tsx','fault ? MAYBE :','','pretend'),
+('what an earlier dawai said counts','link/dawai.ts','this.#tell({ saving: undefined });','','pretend'),
+('nothing said is not saved','link/saving.ts','!s ? "unsaid"','!s ? "never"','pretend'),
 ('the level is above its cable','views/views.css','.out { display: grid;','.out {','pretend'),
 ]
-P=["asks once","asks once","asks once","fails by itself","fails by itself","fails by itself","fails by itself","slow disk","breaks after Cmd S","breaks after Cmd S","while saving failed","while saving failed","couldn't start","couldn't start","last song can't","then can't start","then can't start","panel opens","panel opens","slow disk","asked for once","asked for once","asked for once","while saving worked","after a fault","in line with"]
+P=["asks once","before the first is answered","asks once","fails by itself","fails by itself","fails by itself","fails by itself","slow disk","breaks after Cmd S","breaks after Cmd S","while saving failed","while saving failed","couldn't start","couldn't start","last song can't","then can't start","then can't start","panel opens","panel opens","slow disk","asked for once","asked for once","asked for once","while saving worked","after a fault","another version of dawai: nothing","another version of dawai: nothing","in line with"]
 def copy(root,f,x,y,t=None):
     app=root+'/app'; os.makedirs(app)
     subprocess.run(f'cd {A} && cp -r $(ls -A | grep -v -e node_modules -e dist) {app}/ && ln -s {A}/node_modules {app}/node_modules && mkdir -p {root}/crates/kit {root}/crates/time && cp -r ../crates/link {root}/crates/ && cp ../crates/kit/units.json {root}/crates/kit/ && cp ../crates/time/examples.json {root}/crates/time/ && cp -r ../plan {root}/',shell=True,check=True)
