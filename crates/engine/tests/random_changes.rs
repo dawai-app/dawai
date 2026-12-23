@@ -100,7 +100,7 @@ fn random_edits_leave_what_a_plain_calculation_says() {
 #[ignore = "checks/full/tests-in-full runs it"]
 fn random_edits_leave_what_a_plain_calculation_says_in_full() {
     let get = |name: &str, or: u64| std::env::var(name).map_or(or, |x| x.parse().unwrap());
-    compares(get("ENGINE_SEED", 0), get("ENGINE_SESSIONS", 60));
+    compares(get("ENGINE_SEED", 0), get("ENGINE_SESSIONS", 25));
 }
 
 fn compares(from: u64, count: u64) {

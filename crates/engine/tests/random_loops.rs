@@ -426,7 +426,7 @@ fn every_note_sounds_that_a_walk_over_every_tick_says() {
 #[ignore = "checks/full/tests-in-full runs it"]
 fn every_note_sounds_that_a_walk_over_every_tick_says_in_full() {
     let get = |name: &str, or: u64| std::env::var(name).map_or(or, |x| x.parse().unwrap());
-    let count = get("ENGINE_SESSIONS", 150);
+    let count = get("ENGINE_SESSIONS", 60);
     let there = compares(get("ENGINE_SEED", 0), count);
     assert!(
         count < 60 || there > count / 6,

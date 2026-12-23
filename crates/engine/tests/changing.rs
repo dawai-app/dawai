@@ -59,6 +59,16 @@ fn song() -> (Write, NodeId) {
 
 #[test]
 fn a_plan_that_changes_nothing_changes_nothing() {
+    changes_nothing(8);
+}
+
+#[test]
+#[ignore = "checks/deep/engine-random-sessions runs it"]
+fn a_plan_that_changes_nothing_changes_nothing_all_of_it() {
+    changes_nothing(200);
+}
+
+fn changes_nothing(seeds: usize) {
     let (w, out) = song();
     let round = Start {
         at: Ticks(0),
@@ -67,7 +77,7 @@ fn a_plan_that_changes_nothing_changes_nothing() {
     for start in [START, round] {
         let whole = play_on(w.clone().plan(tempo(120.0), out), start, &[], 40_000);
         assert!(whole.iter().any(|x| x[0].abs() > 0.05));
-        for seed in 1..25 {
+        for seed in 1..=seeds {
             // Moments all over a block, asked for early, late, and for as soon as it can. Several can be on their way.
             let mut other = w.clone().plan(tempo(120.0), out);
             if seed % 2 == 0 {

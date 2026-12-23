@@ -310,7 +310,17 @@ fn beats(count: f64) -> usize {
 
 #[test]
 fn what_is_edited_while_it_plays_is_heard_and_then_it_is_the_finished_song() {
-    for seed in 1..=4 {
+    is_the_finished_song(2);
+}
+
+#[test]
+#[ignore = "checks/deep/song-open-random-sessions runs it"]
+fn what_is_edited_while_it_plays_becomes_the_finished_song_all_of_it() {
+    is_the_finished_song(40);
+}
+
+fn is_the_finished_song(seeds: u64) {
+    for seed in 1..=seeds {
         let mut dice = Dice::new(seed);
         let mut open = open(1);
         let before = rendered(&mut open);
