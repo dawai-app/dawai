@@ -27,6 +27,9 @@
 .blank > div { margin-bottom: 6px; }
 .blank .progress { width: 220px; }
 .blank.failed h3 { color: var(--alarm); }
+.blank.wide { grid-template-columns: minmax(0, 1fr) auto; align-content: center; align-items: center; gap: 2px 16px; max-width: none; height: 100%; padding: 0 16px; }
+.blank.wide > .buttons { grid-area: 1 / 2 / span 2; }
+.blank.wide > div { margin: 0; grid-column: 1; }
 
 .progress { display: grid; gap: 4px; }
 .progress .top { display: flex; align-items: center; gap: 8px; min-height: 24px; }

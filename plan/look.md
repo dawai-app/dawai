@@ -1,6 +1,6 @@
 # How dawai looks
 
-The code is in [app/look](../app/look/index.ts). To see every control moving, run `npm run gallery` in `app/`. To change anything here, ask the chief designer.
+The code is in [app/look](../app/look/index.ts). To see every control and view moving, run `npm run gallery` in `app/`. To change anything here, ask the chief designer.
 
 ## Four rules
 
@@ -24,14 +24,40 @@ One colour stands outside them: **red**, for recording, clipping and failure. A 
 - **Off, stopped, undone, missing and failed are said in words.** Never by colour or striking through alone.
 - **Undo** is only on edits to the song. What someone performed is one dim line.
 - **Selected things that are drawn** have a solid pale edge. The keyboard's place is four corners.
-- **Cables** go behind boxes. Sound is thick, in its track's colour, and dim when silent. Controls are thin and pale. A trigger is thin, in the colour of the track it listens to.
+- **Cables** in Sound go round things, never behind them, so each can be followed from end to end. A sound's cable is thick, in its track's colour, and dim when silent. Controls are thin and pale. A trigger is thin, in the colour of the track it listens to, and dims with it.
 - **Filled or hollow shape:** in the top bar, filled is working now and hollow is connected. In lists they're all filled.
 - **Sizes:** at least 24 px to press, except notes and points in an editor, which the keyboard reaches too.
 - **Between controls:** 4, 8, 12, 16 or 24 px.
 
-A check fails when text is hard to read or under 12 px, when something is too small to press, when the keyboard can't reach it, or when focus doesn't show.
+A check fails when text is hard to read or under 12 px, when something is too small to press, when the keyboard can't reach it, or when focus doesn't show. It runs on all three views when they're ordinary, launched from Clips, very full, empty, with things missing, loading or failed, and with the sound stopped.
 
-## Pictures
+## The three views
+
+Made with those controls in [app/views](../app/views/window.tsx), with made-up songs until the core is there. What's where is [the owner's design](design/index.html).
+
+- **Song:** a clip launched from Clips covers its track's lane with a label saying so, and the song's own clips fade until "Back to the song".
+- **An open track** keeps every track's lane above it at the same scale, so what's edited lines up with the rest.
+- **Clips:** names stay at the top, rows at the left, and stops and levels at the bottom, however far it scrolls.
+- **Sound:** cables from the selected track's macros are bright, the others faint. Pointing at a macro, or reaching it by keyboard, brings out everything it moves, also through other macros, and fades the rest. Selected is a pale bar beside the track.
+- **Drums** are edited as steps, everything else as notes.
+- **Soloing** makes the other tracks look silent. The top bar says "Only Kick is heard", with "Clear solo".
+- **A launched clip that can't be heard** isn't lit. Its line still moves, and it says "Muted" or "Not soloed".
+- **When it's very full:** long names end in "…", waiting changes that don't fit are counted, such as "5 more", and lists scroll.
+
+**When something's wrong with the whole window:**
+
+- **The sound has stopped:** a message takes the place of the next 8 bars, so nothing moves. It says the song is saved, with one bright button, "Start it again". Everything looks at rest. Buttons become plain words, handles go grey, and the views and tabs still switch.
+- **The window has lost touch with the sound:** the same, but it says the music may still be playing, and comes back by itself. It shows only after half a second.
+- **A song is opening:** its name, and how many samples are loaded. Most songs open too fast to see it.
+- **A song can't be opened:** why, that it hasn't been changed, and a way to another song.
+
+![Song](look/song.png)
+![A track open in Song](look/track-open.png)
+![Clips](look/clips.png)
+![Sound](look/sound.png)
+![The sound has stopped](look/sound-stopped.png)
+
+## The controls
 
 ![Colour, lettering, buttons and fields](look/colour-and-buttons.png)
 ![Knobs, levels, amounts and readings](look/knobs-and-levels.png)

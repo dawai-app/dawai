@@ -30,9 +30,9 @@ export function Drawing({ draw, className, label }: {
   return <canvas ref={ref} className={className} {...(label ? { role: "img", "aria-label": label } : { "aria-hidden": true })} />;
 }
 
-/** Notes from beat `from` to beat `to`. `pitches`: lowest and highest to fit. Quieter notes are fainter. */
-export function drawNotes(c: CanvasRenderingContext2D, notes: Note[], a: Area, [from, to]: [number, number], [low, high]: [number, number], paint: Paint) {
-  const beat = a.w / (to - from), row = a.h / (high - low + 1), tall = Math.max(2, Math.min(row * 0.8, 12));
+/** Notes from beat `from` to beat `to`. `pitches`: lowest and highest to fit. Quieter notes are fainter. `tallest`: in pixels. */
+export function drawNotes(c: CanvasRenderingContext2D, notes: Note[], a: Area, [from, to]: [number, number], [low, high]: [number, number], paint: Paint, tallest = 12) {
+  const beat = a.w / (to - from), row = a.h / (high - low + 1), tall = Math.max(2, Math.min(row * 0.8, tallest));
   c.fillStyle = paint.note;
   for (const n of notes) {
     if (n.at + n.long <= from || n.at >= to) continue;

@@ -31,6 +31,11 @@ export const keys: Record<string, Key[]> = {
     { keys: "Enter", does: "Launch a clip, open a row" },
     { keys: "T", does: "Try the sound, in the list of sounds" },
   ],
+  "The ruler, above the song": [
+    { keys: "Left, Right", does: "Go a bar back or on. With Shift, a beat" },
+    { keys: "Page Up, Page Down", does: "The next section, the one before" },
+    { keys: "Home, End", does: "The first bar, the last" },
+  ],
   "Clips, notes, points, fills and sections": [
     { keys: "Arrows", does: "Move the place" },
     { keys: "Cmd Left, Cmd Right", does: "To the next edge" },

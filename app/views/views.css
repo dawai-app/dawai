@@ -1,0 +1,114 @@
+/* Where things go. How they look comes from look/. */
+.frame { height: 100vh; min-width: 1080px; display: grid; grid-template: 54px 80px minmax(0, 1fr) / 124px minmax(0, 1fr) 284px; grid-template-areas: "top top top" "macros road side" "macros view side"; overflow: hidden; }
+.scrolls { overflow: auto; scrollbar-width: thin; scrollbar-color: var(--lifted) transparent; min-height: 0; }
+.gap { flex: 1; }
+.track-name { font-size: var(--text-name); font-weight: var(--weight-strong); font-stretch: var(--width-wide); }
+
+.topbar { grid-area: top; display: flex; align-items: center; gap: 12px; padding: 0 16px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.topbar .button.main { min-width: 84px; }
+.position { min-width: 66px; font-size: var(--text-big); font-weight: var(--weight-strong); font-stretch: var(--width-wide); font-variant-numeric: tabular-nums; }
+.facts { display: flex; gap: 12px; margin-right: 8px; color: var(--dim); }
+.people { display: flex; gap: 14px; margin-right: 6px; }
+.solo-note { display: flex; align-items: center; gap: 10px; }
+@media (max-width: 1320px) { .facts span:not(:first-child) { display: none; } }
+
+.macros { grid-area: macros; display: flex; flex-direction: column; align-items: center; gap: 16px; padding: 14px 8px 16px; border-right: 1px solid var(--line); overflow: hidden auto; scrollbar-width: none; }
+.ramp-box { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; width: 100%; margin-top: auto; padding-top: 6px; border-top: 1px solid var(--line); }
+.ramp-box .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.ramp-box .field { min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.ramp-box .field .box { width: 100%; padding-right: 5px; font-size: var(--text-small); }
+.ramp-box .field input { padding: 0 0 0 5px; }
+.macros > .button { width: 100%; padding: 0; }
+
+.road { grid-area: road; position: relative; z-index: 1; margin: 10px 14px 0; background: var(--well); overflow: hidden; border-radius: var(--size-radius); }
+.road > canvas { position: absolute; inset: 0; }
+.landing { position: absolute; left: max(6px, calc((var(--bar) - var(--into, 0)) * 12.5% + 1px)); top: calc(18px + var(--line) * 26px); }
+.landing { pointer-events: none; } /* as wide as there's room for, so a long one ends in "…" */
+.landing .waiting-label { max-width: min(280px, 100%); pointer-events: auto; }
+.more { position: absolute; right: 6px; bottom: 2px; }
+
+.no-song { height: 100vh; display: grid; place-content: center; }
+
+.view { grid-area: view; min-height: 0; display: flex; flex-direction: column; padding: 10px 14px 0; }
+.side { grid-area: side; display: flex; flex-direction: column; gap: 10px; padding: 12px 0 0 14px; border-left: 1px solid var(--line); min-height: 0; }
+.side > .choices { margin-right: 14px; }
+.side > .scrolls { display: grid; align-content: start; gap: 14px; padding: 2px 14px 20px 2px; }
+
+/* the editor's lanes, in every view */
+.lane { position: relative; flex: 1; min-height: 0; background: var(--well); border-radius: var(--size-radius); overflow: hidden; }
+.lane canvas { position: absolute; inset: 0; }
+.lane .inside { padding: 14px; }
+.tools { display: flex; flex-wrap: wrap; gap: 6px; }
+.editor { flex: none; height: 320px; display: flex; flex-direction: column; gap: 8px; padding: 10px 0 12px; margin-top: 10px; border-top: 1px solid var(--line); }
+.editor .bar { display: flex; align-items: center; gap: 12px; min-height: 28px; }
+.editor .bar .track-name { color: var(--track); min-width: 60px; }
+.patch { overflow: auto; scrollbar-width: thin; scrollbar-color: var(--lifted) transparent; }
+.patch .inner { position: relative; width: max-content; min-width: 100%; min-height: 100%; padding: 16px 20px; }
+.patch .chain { display: flex; gap: 34px; align-items: start; }
+.patch .stack { display: grid; gap: 30px; justify-items: start; }
+
+/* Song */
+.song { flex: 1; scroll-padding-top: 42px; margin-right: -8px; padding-right: 8px; }
+.pair-row { display: grid; grid-template: minmax(0, 1fr) / 196px minmax(0, 1fr); gap: 12px; }
+.timeline { position: relative; }
+.timeline canvas { position: absolute; inset: 0; }
+.ruler { position: sticky; top: 0; z-index: 3; height: 42px; background: var(--ground); }
+.ruler-strip { height: 38px; cursor: pointer; }
+.song-track { border-top: 1px solid var(--line); }
+.song-track > .pair-row { height: 58px; }
+.song-track.open { background: color-mix(in srgb, var(--track) 9%, var(--ground)); }
+.song-track.open > .pair-row { height: 46px; margin-bottom: 6px; }
+.head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; align-items: center; gap: 0 8px; }
+.head .track-name { min-height: 24px; padding: 0; background: none; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.head .track-name::before { content: ""; display: inline-block; width: 5px; height: 5px; margin: 0 9px 2px 2px; border: solid var(--dim); border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
+.song-track.open .track-name::before { transform: rotate(45deg); }
+.head .launches { display: flex; gap: 3px; }
+.head .level { grid-column: 1 / -1; }
+.song-track.open .head .level { display: none; }
+.inside { display: grid; gap: 8px; padding-bottom: 12px; }
+.inside h3 { font-size: var(--text-body); padding: 4px 0 6px 18px; }
+.inside .tools { padding-left: 18px; gap: 4px; }
+.inside .lane { height: 72px; }
+.inside .lane.notes { height: 210px; }
+.inside .lane.fills { height: 80px; }
+.inside .lane.patch { height: auto; max-height: 270px; overflow: auto; }
+
+/* Clips */
+.clips { flex: 1; scroll-padding: 38px 4px 130px 68px; display: grid; grid-template: 34px minmax(calc(var(--rows) * 64px), 1fr) 30px 96px / 58px minmax(calc(var(--tracks) * 104px), 1fr); gap: 0 6px; }
+.clips .names, .clips .stops, .clips .strips { display: grid; grid-template-columns: repeat(var(--tracks), minmax(0, 1fr)); gap: 6px; }
+.clips .names button { min-height: 28px; padding: 0 2px; background: none; color: var(--track); text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.clips .names button[aria-pressed="true"] { color: var(--ink); box-shadow: inset 0 -2px var(--track); }
+/* The names stay on top, the mixer at the bottom and the rows on the left, however far the clips scroll. */
+.clips .names, .clips .stops, .clips .strips, .clips .corner { position: sticky; z-index: 2; background: var(--ground); }
+.clips .names, .clips .corner.top { top: 0; }
+.clips .stops, .clips .corner.stop { bottom: 96px; padding-top: 6px; }
+.clips .strips, .clips .corner.foot { bottom: 0; padding-top: 6px; }
+.clips .corner { left: 0; z-index: 3; }
+.clips .rows { position: sticky; left: 0; z-index: 1; background: var(--ground); display: grid; grid-auto-rows: minmax(0, 1fr); gap: 6px; }
+.clips .rows .button { height: 100%; padding: 0; }
+.clips .corner .button { width: 100%; padding: 0; }
+.clips .grid { display: grid; grid-template-columns: repeat(var(--tracks), minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 6px; }
+.clips .stops .button { width: 100%; }
+.strip { display: flex; gap: 7px; min-width: 0; }
+.strip .level .slot { height: 88px; }
+.strip > div:last-child { display: grid; gap: 4px; align-content: start; justify-items: start; min-width: 0; font-size: var(--text-small); line-height: 1.25; }
+.strip .level .clipped { top: 0; left: -3px; padding: 0 2px; min-width: 26px; }
+
+/* Sound */
+.sound { flex: 1; }
+.sound-rows { position: relative; min-height: 100%; display: flex; flex-direction: column; justify-content: space-between; padding: 6px 4px 6px 26px; }
+.sound-row { position: relative; flex: 1; min-height: 50px; display: flex; align-items: center; gap: 16px; }
+.sound-row > .wire { position: absolute; z-index: 0; left: 20px; right: 20px; top: 50%; height: 3px; margin-top: -1.5px; background: var(--track); }
+.sound-row.silent > .wire { background: var(--rest); }
+.source { position: relative; z-index: 1; flex: none; width: 176px; height: 36px; display: grid; grid-template-columns: 62px 1fr; align-items: center; gap: 6px; padding: 4px 8px 4px 10px; background: var(--rest); text-align: left; }
+.source.playing { background: var(--track); color: var(--dark); }
+.source b { font-stretch: var(--width-wide); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.source canvas { height: 24px; }
+.sound-row.selected::after { content: ""; position: absolute; left: -10px; top: 50%; width: 3px; height: 36px; margin-top: -18px; background: var(--ink); }
+.row-nodes { display: flex; align-items: center; gap: 14px; }
+.out { position: relative; z-index: 1; width: 128px; margin-left: auto; padding: 2px 8px; background: var(--ground); }
+.sound-row > .row-nodes { flex: 1; min-width: max-content; }
+/* From the macros, across the window, behind every box. */
+.sound .cables { position: fixed; }
+.sound .cable.control { opacity: 0.4; }
+.sound .cable.control.high { opacity: 1; stroke-width: 1.75; }

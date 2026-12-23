@@ -23,6 +23,7 @@
 .launch { min-width: 24px; min-height: 24px; padding: 0 6px; background: var(--rest); font-size: var(--text-small); }
 .launch:hover { background: color-mix(in srgb, var(--track) 12%, var(--rest)); }
 .launch.playing { background: var(--track); color: var(--dark); font-weight: var(--weight-strong); }
+.launch.unheard { box-shadow: inset 0 -3px var(--track); }
 .launch.waiting { outline: 1.5px dashed var(--ink); outline-offset: -1.5px; }
 .launch.playing.waiting { outline-color: var(--dark); }
 .launch:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
@@ -54,8 +55,8 @@
 .cable { fill: none; stroke: var(--track, var(--dim)); stroke-width: 1.5; }
 .cable.sound { stroke-width: 3; }
 .cable.silent { stroke: var(--rest); }
-.cable.control { stroke: var(--dim); opacity: 0.6; }
-.cable.high { stroke-width: 3; opacity: 1; }
+.cable.control { stroke: color-mix(in srgb, var(--dim) 75%, var(--ground)); } /* solid, so cables that share a way don't add up */
+.cable.high { stroke-width: 2.5; }
 .cable.sound.high { stroke-width: 5; }
 .cable.control.high { stroke: var(--ink); }
 .cable.faded { opacity: 0.15; }
