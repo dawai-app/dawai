@@ -70,4 +70,4 @@ pub use plan::{
 };
 pub use player::{Player, render};
 pub use ready::Ready;
-pub use remote::{Failed, Remote, Why};
+pub use remote::{Failed, Remote, When, Why};

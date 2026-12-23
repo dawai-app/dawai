@@ -70,7 +70,8 @@ Answers from chief-architect-1 are in the last comment on #97. builder-33's side
   The speakers are a line too (`to: None`, `Wiring.heard`). An old line that would close a loop is `cut`: its fade needs a tail from the old Out at the swap (`Wiring.fades`).
   When making boxes, set `Known.room` (0 until then). Tests of joined.rs are written too.
 - Written 2026-12-23 07:20 (never built): ready.rs (`Ready::after(plan, rate, &mut Described)`, `Does::GoesOn(parts)`, `was`, `leaves`, `serial`, `track`, `tails`, `scores`). The branch does not compile until player.rs and remote.rs follow.
-  Next: the swap in player.rs (a leaving box takes no new notes but ends its voices by them), then remote.rs, player.rs, tests, plan/core.md.
+- Written 2026-12-23 07:45 (never built): the switch in player/changes.rs, player.rs, remote.rs (`change`, `turn`, `tidy`, `landed`, `When`). All of the first pull request's code is there now.
+  Next: tests (tests/changing.rs), notes-97's wishes from chief-architect-1, plan/core.md, then the first build.
 
 ## Limits
 - The swap by itself: 0.17 ms at worst on 200 tracks, 2,000 nodes. `change`: over 10 ms goes to chief-architect-1.
