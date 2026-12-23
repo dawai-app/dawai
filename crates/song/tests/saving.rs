@@ -1,7 +1,7 @@
 //! Whatever is saved opens again as exactly the same song, wherever saving was stopped.
 //!
 //! `SAVING_SESSIONS=300 SAVING_EVERY=1` for more songs, and a crash at every byte. `SAVING_SEED=12` to start from one that
-//! failed.
+//! failed. `SAVING_MADE=1` to have them all begin with a song that was made before it was saved, not only every second one.
 use common::disk::{Left, Pretend, Says};
 use common::{all_nodes, by, make, nodes_with_a_final_mix, set};
 use song::random::{Dice, allowed};
@@ -87,7 +87,8 @@ impl Work {
         }
     }
 
-    /// The same, with a song that was already made before anyone saved it. Its history starts after that.
+    /// The same, with a song that was already made before anyone saved it, such as First song. Its history starts after
+    /// that.
     fn on_a_made_song(seed: u64) -> Work {
         let mut work = Work::new(seed);
         let [unused, removed] = [(); 2].map(|()| work.song.new_id(Kind::Section));
@@ -97,7 +98,7 @@ impl Work {
             work.states.push((done.unwrap(), work.song.clone()));
         }
         // Edits, groups, undos and cues.
-        while work.states.len() < 20 {
+        for _ in 0..work.dice.whole(1, 200) {
             work.work();
         }
         let (song, last) = made_before(work.song);
@@ -329,7 +330,13 @@ fn crash_everywhere(work: &Work, disk: &mut Pretend, every: usize) -> usize {
 }
 
 /// Works on a song, saves it in between, closes it and opens it again, twice.
-fn session(mut work: Work, every: usize, fails: impl Fn(usize) -> Range<usize>) -> usize {
+fn session(seed: u64, every: usize, fails: impl Fn(usize) -> Range<usize>) -> usize {
+    // Every second one, with either set of nodes.
+    let made = seed % 4 > 1 || asked("SAVING_MADE", 0) == 1;
+    let mut work = match made {
+        true => Work::on_a_made_song(seed),
+        false => Work::new(seed),
+    };
     let nodes = work.song.records().nodes().clone();
     // A new song only gets its folder's name once it's all there, so a crash before that leaves no song.
     let mut steps = Steps::make(Pretend::default(), &work.song).unwrap();
@@ -370,12 +377,7 @@ fn session(mut work: Work, every: usize, fails: impl Fn(usize) -> Range<usize>) 
     count
 }
 
-fn sessions(
-    begin: fn(u64) -> Work,
-    every: usize,
-    usual: u64,
-    fails: fn(u64, usize) -> Range<usize>,
-) {
+fn sessions(every: usize, usual: u64, fails: fn(u64, usize) -> Range<usize>) {
     let every = asked("SAVING_EVERY", every as u64) as usize;
     let first = asked("SAVING_SEED", 1);
     let end = first + asked("SAVING_SESSIONS", usual);
@@ -387,7 +389,7 @@ fn sessions(
             if seed >= end {
                 break;
             }
-            let run = || session(begin(seed), every, |step| fails(seed, step));
+            let run = || session(seed, every, |step| fails(seed, step));
             let Ok(count) = std::panic::catch_unwind(run) else {
                 next.store(end, Ordering::Relaxed); // the others can stop
                 panic!("run it again with SAVING_SEED={seed} SAVING_SESSIONS=1");
@@ -405,19 +407,13 @@ fn sessions(
 
 #[test]
 fn a_crash_anywhere_leaves_the_song_whole() {
-    sessions(Work::new, 997, 2, |_, _| 0..0);
-}
-
-/// Such as our First song.
-#[test]
-fn nor_does_it_harm_a_song_that_was_made_before() {
-    sessions(Work::on_a_made_song, 4_999, 1, |_, _| 0..0);
+    sessions(997, 2, |_, _| 0..0);
 }
 
 /// The disk says no to one step, or to a few in a row. It's tried again, and a crash is still no trouble.
 #[test]
 fn a_disk_that_fails_loses_nothing() {
-    sessions(Work::new, 1_999, 3, |seed, step| {
+    sessions(1_999, 3, |seed, step| {
         let from = step + seed as usize * 3 % 40;
         from..from + 1 + seed as usize % 5
     });
