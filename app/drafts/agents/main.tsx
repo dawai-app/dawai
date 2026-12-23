@@ -53,7 +53,7 @@ const dust = <Row key="d" who={moss} what="built Dust from your rain recording" 
 
 const ADDRESS = "http://127.0.0.1:7373/mcp/••••••••", ADD = `claude mcp add --scope user --transport http dawai ${ADDRESS}`;
 const SEEN = "Agents see this name, and it’s saved in your songs. In this window you’re always “You”.";
-const PRIVATE = "Both have your private key in them, shown as dots. Don’t share them: whoever has the key can change your songs from this Mac.";
+const PRIVATE = "Your private key is in both. Don’t share them.";
 /** The same for every app: Claude Code only gets a command because it has one. */
 const Ways = ({ again }: { again?: boolean }) => (
   <>
@@ -83,7 +83,7 @@ function Board() {
 
       <h2>Top bar: who is here</h2>
       <div className="states two">
-        <State name="No agent yet" says="A button with words, until the first agent arrives."><Bar people={[{ ...you, is: "working" }]} first /></State>
+        <State name="No agent yet" says="A button with words, until the first agent arrives. When the bar is too full for them, it’s the + here too."><Bar people={[{ ...you, is: "working" }]} first /></State>
         <State name="Moss is working, Pico is here" says="Filled: a call is running now. Hollow: one in the last ten minutes, or something waiting or running."><Bar people={[{ ...you, is: "working" }, { ...moss, is: "working" }, { ...pico, is: "here" }]} /></State>
         <State name="Pico is quiet" says="Neither of those. After an hour the name leaves the bar. Its lines stay in the log."><Bar people={[{ ...you, is: "working" }, { ...moss, is: "here" }, { ...pico, is: "quiet" }]} /></State>
         <State name="Every agent has left" says="The + stays."><Bar people={[{ ...you, is: "working" }]} /></State>
@@ -108,7 +108,7 @@ function Board() {
       <h2>Connecting an agent</h2>
       <div className="states">
         <State name="Before the first agent: the panel" says="Its button opens the same steps as the one in the top bar."><Panel><div className="steps"><p>No agent has used dawai yet.</p><span className="buttons"><Button>Connect an agent</Button></span></div><section><Heading>About to land</Heading><List label="About to land" empty="Nothing is waiting to land." /></section><section><Heading>Players</Heading><List label="Players" empty="No players running." /></section><Log alone empty="Changes to the song show up here, and any of them can be undone." /></Panel></State>
-        <State name="The steps" says="From either button. The command and the address are both there at once."><Pop><Steps /></Pop></State>
+        <State name="The steps" says="From either button. When the window is low, the panel scrolls inside itself."><Pop><Steps /></Pop></State>
         <State name="Another one, from the +" says="The same steps, whichever app it is."><Pop><Steps another /></Pop></State>
         <State name="Copied, nobody after a minute" says="Above the steps, which stay. Goes when an agent arrives."><Pop><Heading>No agent yet</Heading><p>Agents show up once they use dawai. If the agent’s app was already open, start it again. Then ask it to “look at my dawai song”.</p><p className="dim">An app that connects from the internet can’t reach dawai, only one running on this Mac. That includes connectors added in the Claude desktop app.</p><Ways /></Pop></State>
         <State name="Before making a new key" says="Asks first. The bright button is the safe one."><Pop><Heading>Make a new key?</Heading><p>Every agent loses touch with dawai until you connect it again. What they have waiting or running carries on.</p><p className="dim">Do this if someone else may have your key.</p><span className="buttons"><Button kind="main">Keep this key</Button><Button>Make a new key</Button></span></Pop></State>
