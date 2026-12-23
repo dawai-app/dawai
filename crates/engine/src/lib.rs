@@ -44,6 +44,8 @@
 mod gate;
 mod kept;
 mod loudness;
+mod newest;
+mod notes_box;
 mod order;
 mod out;
 mod place;
@@ -51,9 +53,12 @@ pub mod plan;
 mod player;
 mod ready;
 mod remote;
+mod round;
 mod score;
 mod settings;
+mod spare;
 mod voices;
+mod wiring;
 
 pub use place::Start;
 pub use plan::{

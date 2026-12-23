@@ -1,0 +1,247 @@
+//! Eight voices of a Notes box, run together.
+use super::each::Each;
+use super::{Around, Inside, V};
+use crate::loudness::{Loudness, Shape};
+use crate::newest::luck;
+use crate::out::Out;
+use crate::place::Place;
+use crate::player::add_up;
+use crate::wiring::Comes;
+use crate::remote::Why;
+use crate::round::{Round, is_sound};
+use crate::spare::Spare;
+use crate::voices::Voice;
+use kit::engine::{Runner, mix};
+use kit::{BLOCK, Clock, Io, SampleRate, Sound, Stereo, Value, Which, Wide};
+use std::array::from_fn;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+
+pub(super) struct Group {
+    nodes: Vec<Running>,
+    pub outs: Vec<Out<V>>,
+    pub loudness: Loudness<V>,
+}
+
+/// A node as one group of voices runs it.
+struct Running {
+    runner: Box<dyn Runner<V>>,
+    on: bool,
+    round: Round<V>,
+    /// For each setting, where it is in every voice, if something in the box moves it.
+    each: Vec<Option<Each>>,
+}
+
+/// How the voices leave the box.
+pub(super) struct Leave<'a> {
+    pub exits: &'a [Comes],
+    /// How many blocks late.
+    pub late: usize,
+    pub shape: Shape,
+    pub rate: SampleRate,
+    /// How many samples a voice that's taken takes to fade.
+    pub fade: i64,
+}
+
+/// What a group is told about its voices.
+pub(super) struct Eight {
+    voices: [Voice; V],
+    on: Which<V>,
+    /// Those that start with this block.
+    new: Which<V>,
+    /// How far into the engine's block each one's own begins, from 0 to 1.
+    into: Wide<V>,
+    /// How old each one's note is, in beats, and how many beats a sample lasts.
+    age: [f64; V],
+    each: f64,
+    luck: Wide<V>,
+}
+
+impl Eight {
+    /// `seed` is the box's.
+    pub fn new(voices: &[Voice], seed: u32, place: &Place) -> Self {
+        let voices: [Voice; V] = from_fn(|v| voices[v]);
+        let beat = |v: &Voice| place.beat + place.each * v.offset() as f64;
+        Eight {
+            on: Which(voices.map(|v| v.on)),
+            new: Which(voices.map(|v| v.on && v.blocks == 0)),
+            into: Wide(voices.map(|v| v.offset() as f32 / BLOCK as f32)),
+            age: voices.map(|v| beat(&v) - v.began),
+            each: place.each,
+            luck: Wide(voices.map(|v| luck(seed, v.seed))),
+            voices,
+        }
+    }
+
+    /// The voices whose note begins with this block, for a node that's this many blocks late.
+    fn starts(&self, late: usize) -> Which<V> {
+        Which(self.voices.map(|v| v.on && v.blocks == late as i64))
+    }
+
+    fn held(&self, late: usize) -> Which<V> {
+        Which(self.voices.map(|v| v.on && v.held(late)))
+    }
+
+    /// What a node is told, apart from its sound.
+    fn io(&self, node: &Inside, place: &Place, rate: SampleRate) -> Io<'static, V> {
+        let mut io = Io::quiet();
+        let key = Wide(self.voices.map(|v| v.key));
+        io.note.number = key;
+        io.note.pitch = Value::sliding(key, key);
+        io.note.velocity = Wide(self.voices.map(|v| v.velocity));
+        io.note.held = self.held(node.late);
+        io.note.luck = self.luck;
+        io.started = self.starts(node.late);
+        io.beats = (self.each * BLOCK as f64) as f32;
+        let late = self.each * (node.late * BLOCK) as f64;
+        io.age = Clock {
+            beat: self.age.map(|age| (age - late).max(0.0)),
+            each: self.each,
+        };
+        let each = place.song_each();
+        io.song = Clock {
+            beat: self.voices.map(|v| place.beat + each * v.offset() as f64),
+            each,
+        };
+        // By how old the voice is, so that it's the same wherever in a block the note begins.
+        let seed = |v: Voice| {
+            let block = v.blocks - node.late as i64;
+            mix(mix(node.seed, v.seed), block as u32)
+        };
+        io.seed(self.voices.map(seed), rate);
+        io
+    }
+}
+
+impl Group {
+    pub fn new(inside: &[Inside], rate: SampleRate) -> Result<Self, String> {
+        let node = |node: &Inside| {
+            let (name, id) = (node.is.name, node.id.0);
+            let eight = (node.is.eight)
+                .ok_or_else(|| format!("{name} (node {id}) can't go inside a Notes box"))?;
+            Ok::<_, String>(Running {
+                runner: eight(rate),
+                on: node.on,
+                round: Round::new(node.is, rate),
+                each: node.settings.iter().map(|s| s.each(rate)).collect(),
+            })
+        };
+        let out = |node: &Inside| Out::new(node.is.gives, node.longest_wait);
+        Ok(Group {
+            nodes: inside.iter().map(node).collect::<Result<_, _>>()?,
+            outs: inside.iter().map(out).collect(),
+            loudness: Loudness::new(),
+        })
+    }
+
+    /// Runs one node for one block. It says why if the node went wrong.
+    pub fn run(
+        &mut self,
+        at: usize,
+        node: &Inside,
+        eight: &Eight,
+        around: &Around,
+        spare: &mut Spare<V>,
+    ) -> Option<Why> {
+        let running = &mut self.nodes[at];
+        let (before, rest) = self.outs.split_at_mut(at);
+        let out = &mut rest[0];
+        let (new, starts) = (eight.new, eight.starts(node.late));
+        let mut io = eight.io(node, &around.places[node.place][0], around.rate);
+        hear(&mut io.sound, &node.sounds, before, around);
+        running.round.keep(&io.sound, new);
+        if !node.on {
+            if running.on {
+                // It failed in another group.
+                running.on = false;
+                running.round.fade_from(out.last());
+            }
+            running.round.go(&mut io);
+            out.take(&io, new);
+            return None;
+        }
+        let mut trigger = [Stereo::SILENCE; BLOCK];
+        if node.triggers.iter().any(|from| !from.is_empty()) {
+            hear(&mut trigger, &node.triggers, before, around);
+            io.trigger = Some(&trigger);
+        }
+        for (each, shared) in running.each.iter_mut().zip(&node.settings) {
+            if let Some(each) = each {
+                each.next(shared, starts, eight.into, before);
+            }
+        }
+        let settings = running.each.iter().zip(&node.settings);
+        let given = settings.map(|(each, shared)| match each {
+            Some(each) => each.given(),
+            None => shared.given(starts, eight.into),
+        });
+        let runner = &mut running.runner;
+        // A mistake that stops a node's code reserves memory while it does, once. That beats stopping the music.
+        let played = spare.with(given, &node.list, |given, rows| {
+            catch_unwind(AssertUnwindSafe(|| {
+                if new.any() {
+                    runner.clear_voices(new);
+                }
+                runner.play(given, rows, &mut io);
+            }))
+        });
+        let why = match played {
+            Err(_) => Some(Why::Stopped),
+            Ok(()) if !is_sound(&io, out, eight.on) => Some(Why::NotSound),
+            Ok(()) => None,
+        };
+        if why.is_some() {
+            running.on = false;
+            running.round.fade_from(out.last());
+            running.round.go(&mut io);
+        }
+        out.take(&io, new);
+        why
+    }
+
+    /// Adds what leaves the voices to what's heard, each as loud as it is and in its own place.
+    pub fn leave(&mut self, eight: &Eight, leave: &Leave, heard: &mut [[f32; 2]; 2 * BLOCK]) {
+        self.loudness.forget(eight.new);
+        let (starts, held) = (eight.starts(leave.late), eight.held(leave.late));
+        let mut loud = self.loudness.block(starts, held, leave.shape, leave.rate);
+        let each = Wide(eight.voices.map(|v| v.loud));
+        let fades = eight.voices.iter().any(|v| v.on && v.is_taken());
+        for (i, loud) in loud.iter_mut().enumerate() {
+            *loud = *loud * each;
+            if fades {
+                let left = |v: Voice| v.left(v.next() + i as i64, leave.fade);
+                *loud = *loud * Wide(eight.voices.map(left));
+            }
+        }
+        let mut sound = [Stereo::SILENCE; BLOCK];
+        for exit in leave.exits {
+            self.outs[exit.from].add_to(&mut sound, exit.wait);
+        }
+        for (sample, loud) in sound.iter_mut().zip(&loud) {
+            *sample = *sample * *loud;
+        }
+        for (v, voice) in eight.voices.iter().enumerate().filter(|(_, v)| v.on) {
+            for (heard, x) in heard[voice.offset()..].iter_mut().zip(&sound) {
+                heard[0] += x.left.0[v];
+                heard[1] += x.right.0[v];
+            }
+        }
+    }
+}
+
+/// Adds up what comes from outside, the same for every voice, and from the box's own nodes.
+fn hear(sound: &mut Sound<V>, from: &[Vec<Comes>; 2], inside: &[Out<V>], around: &Around) {
+    let [outside, own] = from;
+    if !outside.is_empty() {
+        let mut one = [Stereo::SILENCE; BLOCK];
+        add_up(&mut one, outside, around.before, around.gates);
+        for (sample, one) in sound.iter_mut().zip(one) {
+            *sample = Stereo {
+                left: Wide::all(one.left.0[0]),
+                right: Wide::all(one.right.0[0]),
+            };
+        }
+    }
+    for comes in own {
+        inside[comes.from].add_to(sound, comes.wait);
+    }
+}

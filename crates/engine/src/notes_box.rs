@@ -1,0 +1,265 @@
+//! Runs the nodes in a Notes box, eight voices at a time, and adds the voices together.
+use crate::gate::Gate;
+use crate::loudness::Shape;
+use crate::out::Out;
+use crate::place::Place;
+use crate::plan::{CableId, Entry, NodeId};
+use crate::wiring::Comes;
+use crate::remote::Failed;
+use crate::score::Score;
+use crate::settings::{Mover, Moving};
+use crate::spare::Spare;
+use crate::voices::{Rules, Voices};
+use eight::{Eight, Group, Leave};
+use kit::describe::Def;
+use kit::{BLOCK, SampleRate, Sound, Stereo, Wide};
+use leaving::Leaving;
+use std::sync::Arc;
+use time::TimeMap;
+
+mod each;
+mod eight;
+mod leaving;
+
+/// How many voices run together.
+pub(crate) const V: usize = 8;
+
+/// How long a voice that's taken for a new note takes to fade.
+const FADE_MS: f32 = 5.0;
+
+pub(crate) struct NotesBox {
+    /// Where the luck of its notes comes from.
+    seed: u32,
+    /// Which of the places it runs in.
+    place: usize,
+    score: Arc<Score>,
+    /// Where its own settings are among those of its description.
+    own: Own,
+    /// In the order they run.
+    inside: Vec<Inside>,
+    /// The sounds that leave the voices, and how many blocks late they do.
+    exits: Vec<Comes>,
+    late: usize,
+    groups: Vec<Group>,
+    voices: Voices,
+    /// What the voices have given that belongs in the next block.
+    rest: [[f32; 2]; BLOCK],
+    /// The song's beat at the end of the last block.
+    beat: f64,
+    leaving: Vec<Leaving>,
+}
+
+/// What a box is made from.
+pub(crate) struct Parts {
+    pub is: &'static Def,
+    pub seed: u32,
+    pub place: usize,
+    pub score: Arc<Score>,
+    /// In the order they run.
+    pub inside: Vec<Inside>,
+    pub exits: Vec<Comes>,
+    pub late: usize,
+    /// The controls in it that something outside follows.
+    pub leaves: Vec<usize>,
+    /// How many notes it can ever be set to play at once.
+    pub most: usize,
+}
+
+/// The place of each setting in the box's description.
+pub(crate) struct Own {
+    pub voices: usize,
+    lowest: usize,
+    highest: usize,
+    velocity: usize,
+    attack: usize,
+    decay: usize,
+    sustain: usize,
+    release: usize,
+}
+
+/// A node in the box, and what all of its voices share.
+pub(crate) struct Inside {
+    pub is: &'static Def,
+    pub id: NodeId,
+    pub on: bool,
+    pub seed: u32,
+    /// Which of the places it runs in, and how many blocks later than the box.
+    pub place: usize,
+    pub late: usize,
+    /// Sound from outside, and from the other nodes in the box.
+    pub sounds: [Vec<Comes>; 2],
+    pub triggers: [Vec<Comes>; 2],
+    pub settings: Vec<Shared>,
+    pub list: Vec<Entry>,
+    /// How long the others wait for what it gives, at the longest.
+    pub longest_wait: usize,
+}
+
+/// One setting. What moves it from outside is the same for every voice.
+pub(crate) struct Shared {
+    pub moving: Moving,
+    /// The cables from nodes in the box.
+    pub movers: Vec<Mover>,
+    every: Option<Box<[Wide<V>; BLOCK]>>,
+}
+
+/// What everything in a block needs.
+#[derive(Clone, Copy)]
+pub(crate) struct Around<'a> {
+    pub places: &'a [Box<[Place]>],
+    pub time: &'a TimeMap,
+    pub rate: SampleRate,
+    pub gates: &'a [(CableId, Gate)],
+    /// What the nodes before the box gave.
+    pub before: &'a [Out],
+}
+
+impl NotesBox {
+    pub fn new(parts: Parts, rate: SampleRate) -> Result<Self, String> {
+        let voices = Voices::new(parts.most, rate.samples(FADE_MS));
+        let groups = (0..voices.all.len() / V).map(|_| Group::new(&parts.inside, rate));
+        Ok(NotesBox {
+            seed: parts.seed,
+            place: parts.place,
+            score: parts.score,
+            own: Own::new(parts.is)?,
+            groups: groups.collect::<Result<_, _>>()?,
+            exits: parts.exits,
+            late: parts.late,
+            voices,
+            rest: [[0.0; 2]; BLOCK],
+            beat: 0.0,
+            leaving: parts.leaves.into_iter().map(Leaving::new).collect(),
+            inside: parts.inside,
+        })
+    }
+
+    /// Plays the next block into `sound`. `outs` is for the controls that leave it.
+    pub fn block(
+        &mut self,
+        settings: &[Moving],
+        around: &Around,
+        sound: &mut Sound<1>,
+        outs: &mut [Out],
+        spare: &mut Spare<V>,
+        mut failed: impl FnMut(Failed),
+    ) {
+        let place = &around.places[self.place][0];
+        self.find_notes(settings, place, around);
+        for node in &mut self.inside {
+            let places = &around.places[node.place];
+            for setting in &mut node.settings {
+                setting.next(places, around);
+            }
+        }
+
+        let leave = Leave {
+            exits: &self.exits,
+            late: self.late,
+            shape: self.own.shape(settings),
+            rate: around.rate,
+            fade: self.voices.fade,
+        };
+        let mut heard = [[0.0; 2]; 2 * BLOCK];
+        heard[..BLOCK].copy_from_slice(&self.rest);
+        for (group, voices) in self.groups.iter_mut().zip(self.voices.all.chunks(V)) {
+            if !voices.iter().any(|v| v.on) {
+                continue;
+            }
+            let eight = Eight::new(voices, self.seed, place);
+            for (at, node) in self.inside.iter_mut().enumerate() {
+                if let Some(why) = group.run(at, node, &eight, around, spare) {
+                    node.on = false;
+                    failed(Failed { node: node.id, why });
+                }
+            }
+            group.leave(&eight, &leave, &mut heard);
+        }
+        for (sample, [left, right]) in sound.iter_mut().zip(heard) {
+            *sample = Stereo {
+                left: Wide([left]),
+                right: Wide([right]),
+            };
+        }
+        self.rest.copy_from_slice(&heard[BLOCK..]);
+
+        if !self.leaving.is_empty()
+            && let Some(newest) = self.voices.newest()
+        {
+            let (group, v) = (&self.groups[newest / V], newest % V);
+            for (leaving, out) in self.leaving.iter_mut().zip(outs) {
+                leaving.give(&group.outs, v, &self.voices.all[newest], out);
+            }
+        }
+        self.finish();
+    }
+
+    fn find_notes(&mut self, settings: &[Moving], place: &Place, around: &Around) {
+        // A note's age never jumps, so what it's counted from moves with the song.
+        if place.stands || place.stretches().iter().any(|s| s.jumped_from.is_some()) {
+            let by = place.beat - self.beat;
+            self.voices.all.iter_mut().for_each(|v| v.began += by);
+        }
+        self.beat = place.beat + place.each * BLOCK as f64;
+        let rules = self.own.rules(settings);
+        let (voices, song) = (&mut self.voices, (place.beat, place.each));
+        let rate = around.rate.0 as f64;
+        (self.score).block(place, around.time, rate, |event| {
+            voices.take(event, &rules, song);
+        });
+    }
+
+    /// Moves every voice on, and frees those that are over.
+    fn finish(&mut self) {
+        let (late, fade) = (self.late as i64, self.voices.fade);
+        for (group, voices) in self.groups.iter().zip(self.voices.all.chunks_mut(V)) {
+            let (over, now) = (group.loudness.over(), group.loudness.now());
+            for (v, voice) in voices.iter_mut().enumerate().filter(|(_, v)| v.on) {
+                let over = voice.blocks >= late && over.0[v];
+                voice.blocks += 1;
+                voice.now = now.0[v] * voice.loud;
+                voice.on = !over && voice.left(voice.next() - 1, fade) > 0.0;
+            }
+        }
+        self.voices.now += BLOCK as i64;
+    }
+}
+
+impl Own {
+    pub fn new(is: &Def) -> Result<Own, String> {
+        let at = |id: &str| {
+            let found = is.settings.iter().position(|s| s.id == id);
+            found.ok_or_else(|| format!("{} has no setting \"{id}\"", is.name))
+        };
+        Ok(Own {
+            voices: at("voices")?,
+            lowest: at("lowest")?,
+            highest: at("highest")?,
+            velocity: at("velocity")?,
+            attack: at("attack")?,
+            decay: at("decay")?,
+            sustain: at("sustain")?,
+            release: at("release")?,
+        })
+    }
+
+    fn rules(&self, settings: &[Moving]) -> Rules {
+        let at = |i: usize| settings[i].end();
+        Rules {
+            voices: at(self.voices).round().max(1.0) as usize,
+            lowest: at(self.lowest),
+            highest: at(self.highest),
+            velocity: at(self.velocity) / 100.0,
+        }
+    }
+
+    fn shape(&self, settings: &[Moving]) -> Shape {
+        let at = |i: usize| settings[i].end();
+        Shape {
+            attack: at(self.attack),
+            decay: at(self.decay),
+            sustain: at(self.sustain) / 100.0,
+            release: at(self.release),
+        }
+    }
+}

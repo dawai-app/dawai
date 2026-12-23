@@ -20,7 +20,7 @@ pub(crate) struct Score {
 /// What happens to notes in a block, in order.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) enum Event {
-    /// The song goes back at this sample. Every note is let go.
+    /// The song goes back at this sample, or has stopped. Every note is let go.
     Back(usize),
     Begins(Begins),
 }
@@ -51,28 +51,22 @@ impl Score {
         })
     }
 
-    pub fn is_empty(&self) -> bool {
-        self.patterns.is_empty()
-    }
-
     /// Everything that happens in a block.
     pub fn block(&self, place: &Place, time: &TimeMap, rate: f64, mut take: impl FnMut(Event)) {
+        if place.stands {
+            take(Event::Back(0));
+        }
         for (i, s) in place.stretches().iter().enumerate() {
+            if s.jumped_from.is_some() {
+                take(Event::Back(s.first));
+            }
             let mut begins = |played: Played| {
                 take(Event::Begins(played.in_block(s, time, rate)));
             };
-            let starts = i == 0 && place.starts.is_some();
-            if s.jumped_from.is_some() {
-                take(Event::Back(s.first));
-                self.sounding(s.ticks.0, &mut |played| {
-                    take(Event::Begins(played.in_block(s, time, rate)));
-                });
-            } else if starts {
+            if s.jumped_from.is_some() || (i == 0 && place.starts.is_some()) {
                 self.sounding(s.ticks.0, &mut begins);
             }
-            self.begin(s.ticks, &mut |played| {
-                take(Event::Begins(played.in_block(s, time, rate)));
-            });
+            self.begin(s.ticks, &mut begins);
         }
     }
 

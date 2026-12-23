@@ -18,9 +18,9 @@ impl<T: Copy> Kept<T> {
         }
     }
 
-    /// As if it had always been this.
-    pub fn fill(&mut self, x: T) {
-        self.ring.fill(x);
+    /// Changes everything that's kept, for a voice that begins: it can't hear what the one before it left.
+    pub fn change(&mut self, f: impl Fn(T) -> T) {
+        self.ring.iter_mut().for_each(|x| *x = f(*x));
     }
 
     pub fn push(&mut self, block: &[T; BLOCK]) {
