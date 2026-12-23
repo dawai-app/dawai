@@ -8,8 +8,8 @@ const START: Start = Start {
     at: Ticks(0),
     round: None,
 };
-/// So many samples are a tick at 120.
-const TICK: usize = 25;
+/// Whole blocks, and less than 128 samples before the click: it comes at tick 961, and a tick at 120 is 25 samples.
+const BEFORE: usize = 748 * 32;
 
 /// A track that clicks once, and one that goes on for ever, twice as far on the right as on the left. Only what's named is
 /// measured, also when it isn't heard, as the click here.
@@ -30,15 +30,15 @@ fn a_loud_moment_is_told_once_also_when_another_plan_takes_over() {
         let (plan, click, sides) = plan();
         let ready = Ready::new(plan.clone(), RATE).unwrap();
         let (mut player, mut remote) = Player::new(ready, START).unwrap();
-        let mut sound = vec![[0.0; 2]; 961 * TICK - 64];
+        let mut sound = vec![[0.0; 2]; BEFORE];
         let mut play = |samples: usize| {
             sound.resize(samples, [0.0; 2]);
             let before = kit::CountMemory::uses();
             player.fill(&mut sound);
             assert_eq!(before, kit::CountMemory::uses(), "it reserves or frees");
         };
-        play(961 * TICK - 64);
-        let far = (961 * TICK - 64) as f32;
+        play(BEFORE);
+        let far = BEFORE as f32;
         assert_eq!(
             remote.levels(),
             [(click, [0.0; 2]), (sides, [far, 3.0 * far])]

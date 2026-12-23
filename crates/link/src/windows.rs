@@ -12,7 +12,7 @@ use song::{By, Who};
 use stage::Ask;
 use std::collections::VecDeque;
 use std::sync::Arc;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use time::Ticks;
 
 /// How many of its last answers are kept for a window that comes back.
@@ -69,6 +69,8 @@ pub struct Windows {
     listening: bool,
     /// Something was still sounding when they were last told.
     sounds: bool,
+    /// When something was last heard.
+    heard: Option<Instant>,
     names: u64,
 }
 
@@ -105,6 +107,7 @@ impl Windows {
             places: vec![],
             listening: false,
             sounds: false,
+            heard: None,
             names: 0,
         }
     }
@@ -319,19 +322,33 @@ impl Windows {
         !self.places.is_empty()
     }
 
-    /// Whether something still rings after a pause, as far as anyone who wants to know was told. They're told until it's silent.
-    pub fn hear_it_ring(&self) -> bool {
-        self.want_places() && self.sounds
+    /// How long after a pause it's still asked how loud the tracks are, once nothing is heard any more. The slowest echo repeats
+    /// every 12 seconds.
+    const RINGS: Duration = Duration::from_millis(12_500);
+
+    /// Whether something may still ring after a pause, for anyone who wants to know.
+    pub fn may_ring(&self) -> bool {
+        let lately = |heard: Instant| heard.elapsed() < Self::RINGS;
+        self.want_places() && (self.sounds || self.heard.is_some_and(lately))
     }
 
-    /// Where it's heard now, and how loud each track is. When it begins or stops, [`Windows::look`] says exactly where.
+    /// Where it's heard now, and how loud each track is. When it begins or stops, [`Windows::look`] says exactly where. After a
+    /// pause it only says anything if something is heard, and once each time it falls silent.
     pub fn tell_place(&mut self, dawai: &mut impl Dawai) {
         let mut levels = messages::levels(&dawai.levels());
         if !std::mem::replace(&mut self.listening, true) {
             levels.clear(); // it's how loud it has been since nobody listened any more, which can be long ago
         }
-        self.sounds = !levels.is_empty();
-        let text = Text::new(messages::place_now(&dawai.playback(), &levels).into());
+        let sounds = !levels.is_empty();
+        if sounds {
+            self.heard = Some(Instant::now());
+        }
+        let before = std::mem::replace(&mut self.sounds, sounds);
+        let now = dawai.playback();
+        if !(now.is_playing || sounds || before) {
+            return;
+        }
+        let text = Text::new(messages::place_now(&now, &levels).into());
         for (_, to) in &self.places {
             to.newest(text.clone());
         }

@@ -110,17 +110,13 @@ fn while_it_plays_a_window_is_told_where() {
     let again = window.until(ask)[0]["playback"]["turn"].clone();
     assert_ne!(&again, still);
     let told = std::iter::repeat_with(|| places.hears("place"));
-    let told: Vec<_> = told.take_while(|place| place["turn"] != again).collect();
-    let told: Vec<_> = told
-        .iter()
-        .filter(|place| place["turn"] == *still)
-        .collect();
-    assert!(
-        told.iter()
-            .all(|now| now["place"] == paused["playback"]["place"])
-    );
-    let silent = told.iter().filter(|now| !is_loud(now)).count();
-    assert!(silent == 1 && !is_loud(told[told.len() - 1]), "{told:?}");
+    let told = told.take_while(|place| place["turn"] != again);
+    let told: Vec<_> = told.collect();
+    assert!(told.last().is_some_and(|last| !is_loud(last)), "{told:?}");
+    let told: Vec<_> = told.iter().filter(|one| one["turn"] == *still).collect();
+    assert!(told.len() <= 1, "{told:?}");
+    let place = &paused["playback"]["place"];
+    assert!(told.iter().all(|one| one["place"] == *place));
 
     // A window nobody knows is told nothing.
     let mut nobody = Window::at(dawai.window, None).expect("it's let in");

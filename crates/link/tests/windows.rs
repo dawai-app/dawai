@@ -389,6 +389,28 @@ fn while_it_plays_the_place_alone_is_no_news() {
     assert_eq!(paused["playback"]["place"], *place);
 }
 
+/// Paused, an echo still comes back after a gap. The window hears of the gap once.
+#[test]
+fn after_a_pause_a_window_hears_how_loud_an_echo_is_each_time() {
+    let desk = Desk::new();
+    let mut window = desk.window();
+    let (hello, _) = window.greet(SECRET, None);
+    let mut places = desk.window();
+    let name = &hello["window"];
+    places.say(&json!({"is": "hello", "version": 1, "secret": SECRET, "window": name}));
+    let track = Id::new(Kind::Track, 10);
+    // It takes a moment until it's known, and what sounded before that doesn't count.
+    while !desk.sounds(&[(track, [0.5, 0.25])]) {}
+    let mut hears = || places.hears("place")["levels"].clone();
+    assert_eq!(hears(), json!({"t10": [0.5, 0.25]}));
+    for _ in 0..3 {
+        assert!(desk.sounds(&[(track, [0.00001, 0.0])]), "it goes on asking");
+    }
+    assert_eq!(hears(), json!({}));
+    assert!(desk.sounds(&[(track, [0.1, 0.0])]));
+    assert_eq!(hears(), json!({"t10": [0.1, 0.0]}));
+}
+
 #[test]
 fn one_that_falls_too_far_behind_gets_the_whole_song_again() {
     let desk = Desk::new();

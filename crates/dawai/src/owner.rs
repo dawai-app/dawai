@@ -40,7 +40,7 @@ enum Work {
 /// What was asked next, or `Some(None)` if that's nothing and there's `more` to do meanwhile. `None` once nobody is left to
 /// ask.
 ///
-/// It waits no longer than [`LOOKS`], or [`WAKES`] while the song's clock `moves` by itself or something rings.
+/// It waits no longer than [`LOOKS`], or [`WAKES`] while the song's clock `moves` by itself or something may ring.
 fn next(asked: &Receiver<Work>, more: bool, moves: bool) -> Option<Option<Work>> {
     if !more {
         let long = if moves { WAKES } else { LOOKS };
@@ -149,11 +149,7 @@ fn keep(song: &mut OpenSong, windows: &mut Windows, asked: &Receiver<Work>, bell
     let mut more = true;
     let mut saving = song.saving();
     let mut told_where = Instant::now();
-    while let Some(work) = next(
-        asked,
-        more,
-        song.moves_by_itself() || windows.hear_it_ring(),
-    ) {
+    while let Some(work) = next(asked, more, song.moves_by_itself() || windows.may_ring()) {
         // Whatever is due on the song's clock goes first, here and before the piece below. Each of the two can take some
         // 20 ms.
         let mut news = song.wake() || work.is_some();
@@ -177,8 +173,8 @@ fn keep(song: &mut OpenSong, windows: &mut Windows, asked: &Receiver<Work>, bell
         }
         // A clock that's moved by hand only moves when it's asked to, so then every time counts.
         let is_time = song.moves_by_hand() || told_where.elapsed() >= Windows::EVERY;
-        // After a pause it's told until nothing rings any more.
-        let changes = song.stage().is_playing() || windows.hear_it_ring();
+        // After a pause something can still ring.
+        let changes = song.stage().is_playing() || windows.may_ring();
         if is_time && windows.want_places() && changes {
             windows.tell_place(song);
             told_where = Instant::now();
