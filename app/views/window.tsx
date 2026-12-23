@@ -126,7 +126,8 @@ export function Window({ trouble, said = [], onSaid = NOTHING, onDrop, slots = o
 
   // What's dropped where nothing takes it. Without this the browser would leave dawai and open the file.
   useEffect(() => {
-    const takes = (e: DragEvent) => !e.defaultPrevented && !(e.target as HTMLElement).matches?.("input, textarea");
+    // Words dragged into a field are the field's. A file isn't: the browser would open that too.
+    const takes = (e: DragEvent) => !e.defaultPrevented && (e.dataTransfer!.types.includes("Files") || !(e.target as HTMLElement).matches?.("input, textarea"));
     const over = (e: DragEvent) => {
       if (!takes(e)) return;
       e.preventDefault();

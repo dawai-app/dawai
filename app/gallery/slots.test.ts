@@ -23,6 +23,14 @@ async function scroller(page: Page) {
   };
 }
 
+/** Drops a file, or without a name, words. Gives back what of it the browser is left to do. */
+const drop = (on: Locator, type: string, name?: string) => on.evaluate((e, [type, name]) => {
+  const data = new DataTransfer();
+  if (name) data.items.add(new File(["x"], name, { type: type! }));
+  else data.setData(type!, "x");
+  return ["dragover", "drop"].filter((what) => e.dispatchEvent(new DragEvent(what, { bubbles: true, cancelable: true, dataTransfer: data })));
+}, [type, name]);
+
 test("a tab takes scrolling, keys and what's dropped on it, and finds its place again", async () => {
   const { page, faults } = await gallery.open("view=Song&examples&open=bass"), tab = page.getByRole("group", { name: "Example", exact: true }), says = (words: string) => tab.getByText(words).waitFor();
   const scroll = await scroller(page), list = page.locator(".song"), top = () => list.evaluate((e) => e.scrollTop), goesTo = (to: number) => page.waitForFunction((to) => document.querySelector(".song")!.scrollTop === to, to, { timeout: 5000 }), whole = page.getByRole("button", { name: "Whole song" });
@@ -83,15 +91,10 @@ test("a tab takes scrolling, keys and what's dropped on it, and finds its place 
   await says("Scrolled 1000, pressed 1");
 
   // A sound is the tab's. The rest is the window's.
-  const drop = (type: string, name: string) => tab.evaluate((e, [type, name]) => {
-    const data = new DataTransfer();
-    data.items.add(new File(["x"], name!, { type }));
-    for (const what of ["dragover", "drop"]) e.dispatchEvent(new DragEvent(what, { bubbles: true, cancelable: true, dataTransfer: data }));
-  }, [type, name]);
-  await drop("audio/wav", "rain.wav");
+  await drop(tab, "audio/wav", "rain.wav");
   await says("took a sound");
   assert.equal(await page.getByText("Dropped on the window").count(), 0);
-  await drop("text/plain", "notes.txt");
+  await drop(tab, "text/plain", "notes.txt");
   await page.getByText("Dropped on the window: notes.txt").waitFor();
   assert.deepEqual(faults, []);
 });
@@ -102,6 +105,9 @@ test("the examples can be read, and a tool's form opens, stays while the song ch
   assert.equal(await page.getByRole("button", { name: "Example switched off" }).isDisabled(), true);
   await page.getByRole("button", { name: "Example form" }).click();
   await form.getByLabel("How much").fill("12");
+  assert.deepEqual(await drop(form.getByLabel("How much"), "text/plain"), ["dragover", "drop"], "words are the field's");
+  assert.deepEqual(await drop(form.getByLabel("How much"), "text/plain", "rain.txt"), [], "a file isn't: the browser would open it");
+  await page.getByText("Dropped on the window: rain.txt").waitFor();
   assert.equal(await form.evaluate((e) => e.dispatchEvent(new WheelEvent("wheel", { deltaY: 10, ctrlKey: true, bubbles: true, cancelable: true }))), false, "a pinch over it doesn't make the page bigger");
   await page.evaluate(() => (window as unknown as { agent: (f: (s: { tracks: object[] }) => object) => void }).agent((s) => ({ tracks: s.tracks.map((t) => ({ ...t, muted: true })) })));
   await settled(page);
