@@ -42,7 +42,7 @@ pub struct Room<'a> {
 pub struct Asked {
     pub at: Vec<String>,
     pub bars: Option<String>,
-    /// Whether this is the agent's first look ever, so there's nothing to compare with.
+    /// Whether this agent hasn't looked since dawai was started. Then there's nothing to compare with.
     pub is_first: bool,
 }
 
@@ -53,7 +53,7 @@ pub fn look(call: &mut Call) -> Result<String, Refusal> {
     let at = at.map(str::to_string).collect();
     let bars = text("bars").map(str::to_string);
     let seen = call.dawai.take_seen(call.by);
-    let is_first = seen.is_none() && call.is_new;
+    let is_first = seen.is_none();
     let asked = Asked { at, bars, is_first };
     let song = call.dawai.stage().song();
     let mut seen = seen.unwrap_or_else(|| match call.is_new {
