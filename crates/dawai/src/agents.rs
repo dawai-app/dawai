@@ -80,11 +80,12 @@ impl tools::Dawai for OpenSong {
         }
     }
 
-    /// Until people are kept with the song (#60), there's one: whoever is at this Mac.
+    /// Until people are kept with the song (#60), there's one: whoever is at this Mac. An agent reads this name, so it
+    /// can't be "You", as in the window.
     fn people(&self) -> Vec<Someone> {
         vec![Someone {
             who: Who::new("p1"),
-            name: "You".into(),
+            name: "the person".into(),
             before: vec![],
             is_person: true,
         }]
