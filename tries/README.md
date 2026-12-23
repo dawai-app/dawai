@@ -236,7 +236,7 @@ It makes `calls.txt` and `outline.txt`, which can be read, `before.wav`, and `co
 
 ## Not proven
 
-- **Hits near the song's end.** A render stops 2 s after the last clip ends, so a hit with a longer tail is cut off in the file there. The test song is about 5.3 s long and its render 7.3 s. A hit on the first beat has room for its 3 s. Later ones can't be measured, and the owner's recording needs a longer song or a cut that's said.
+- **Hits near the song's end.** A render stops 2 s after the last clip ends, so a hit with a longer tail is cut off in the file there. The test song is about 5.3 s long and its render 7.3 s. A hit on the first beat has room for its 3 s. Later ones can't be measured. **For the recording the owner hears,** the song is made longer on our own copy, or empty time is left after the last hit, so that no tail is cut. An empty clip far enough on might do that, which hasn't been tried. Only the recording may change for this, never the song the agent gets (epic-lead-6, 23 December 2026).
 - **Songs with more than one changed setting.** Rehearsed so far, all on 23 December 2026, with debug builds that aren't main:
   - 833d71d, which can only `look`: 15 calls, six of them refused, played again with the same replies. Four renders of the same song were the same file. The same day the whole round worked with helper-3: the file in, three calls, `copy-1` out, and the same three replies here.
   - c45b54d, with `look`, `edit` and `undo`, in First song: 10 calls, among them one change to the bass's cutoff and its undo, played again with the same replies. The render after the change was a different file, and the one after the undo was the same file as before. Notes, clips and new tracks haven't been tried.
