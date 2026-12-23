@@ -268,7 +268,7 @@ impl Chops {
             let here = |id: &Id| records.value(*id, "set.at") == Some((*at).into());
             let slice = slices.find(here).unwrap();
             drop(slices);
-            let key = 60.0 + i as f64;
+            let key = 60 + i as i64;
             let plays = [
                 ("sample", slice.into()),
                 ("lowest", key.into()),
@@ -329,7 +329,8 @@ impl Chops {
 
 #[test]
 fn slices_in_a_row_are_the_recording_again() {
-    for (rate, near) in [(48_000, 0.001), (44_100, 0.01), (96_000, 0.01)] {
+    // At another rate the two fades are up to half a sample apart, and there are 48 in one.
+    for (rate, near) in [(48_000, 0.001), (44_100, 0.015), (96_000, 0.015)] {
         let mut chops = Chops::new(rate);
         chops.desk.set(chops.kit, "set.until", "The end");
         let off = chops.off();
