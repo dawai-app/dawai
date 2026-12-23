@@ -20,7 +20,7 @@ mod refusal;
 mod words;
 
 pub use agents::{Agents, Someone};
-pub use door::{Door, open};
+pub use door::{Door, Within, open};
 pub use key::Key;
 pub use random::random;
 pub use refusal::Refusal;
