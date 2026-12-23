@@ -63,6 +63,7 @@ struct Moved<const V: usize> {
     from: Wide<V>,
     to: Wide<V>,
     step: usize,
+    fade: Option<(Wide<V>, Wide<V>)>,
     every: Option<Box<[Wide<V>; BLOCK]>>,
 }
 
@@ -274,7 +275,9 @@ impl<'t> Playing<'t> {
             // A new voice begins from the value at its own start, not from where the last block ended.
             let slide = &mut slides[place];
             let [was, is] = [before[place], now].map(|x| self.value(place, x, block.first));
-            slide.begin(block.starts, if step > 0 { was } else { is });
+            // Inside a Notes box a switch has changed by then, wherever in the block it does.
+            let changed = step == 0 || (setting.fades() && self.of.in_box());
+            slide.begin(block.starts, if changed { is } else { was });
             if setting.fast && self.of.moves.iter().any(|m| m.0 == place) {
                 let mut every = Box::new([Wide::ZERO; BLOCK]);
                 let far = self.every(place, block, &mut every);
@@ -283,19 +286,24 @@ impl<'t> Playing<'t> {
                     from: slide.from(),
                     to: slide.to(),
                     step: 0,
+                    fade: None,
                     every: Some(every),
                 };
             }
             if was != is {
                 // A voice that starts right on the step has the new value already.
-                let new = if step > 0 { Which::NONE } else { block.starts };
+                let new = if changed { block.starts } else { Which::NONE };
                 slide.step(step, new.pick(is, was), is);
             }
             slide.next(to, Wide::ZERO);
+            let slid = (slide.from(), slide.to());
+            // A switch itself is what it was and what it is, and only its fade slides.
+            let (from, to) = if setting.fades() { (was, is) } else { slid };
             Moved {
-                from: slide.from(),
-                to: slide.to(),
+                from,
+                to,
                 step: if self.of.in_box() { 0 } else { step },
+                fade: setting.fades().then_some(slid),
                 every: None,
             }
         };
@@ -310,6 +318,7 @@ impl<'t> Playing<'t> {
             from,
             to,
             step,
+            fade,
             every,
         } = moved;
         let sample = self.recording(&self.of.def.settings[place]);
@@ -317,6 +326,7 @@ impl<'t> Playing<'t> {
             from: *from,
             to: *to,
             step: *step,
+            fade: *fade,
             every: every.as_deref(),
             sample,
         }

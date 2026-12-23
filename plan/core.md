@@ -39,7 +39,9 @@ Each is a crate in `crates/`. A check fails if one uses something that isn't in 
 - Both what was asked and the moment it works out to are kept. The moment is worked out again after a jump, when playback starts, and when tempo or a signature changes, and whoever asked is told.
 - `bar 33` means the first time the song is at or past bar 33. The others keep their number of bars to go.
 - Asking for a bar that has already gone by is refused, and the reply offers the next one.
-- An edit that touches nothing sounding, or is made while playback is paused, lands at once.
+- An edit that touches nothing sounding, or is made while playback is paused, lands at once. **"Nothing sounding" means nothing it touches is heard between now and its moment,** as things stand when it's asked for: names, colours, orders, and clips that don't play before then, with their notes and curves. If one part of an edit can be heard, all of it waits. So does what isn't certain: nodes, cables, tempo, the arrangement's curves, and a clip that a waiting cue is about.
+- **After a jump,** `beat` is the next beat. `bar` and `4 bars` keep the number of bar lines still to go, and landing right on a line counts as the first. `loop` is that clip's next loop end if it still plays there, and otherwise keeps its bar lines to go.
+- **While the song goes round a stretch that never reaches it,** `bar 33` has no moment, and the list says so. If there's no bar line in the stretch at all, going back counts as one.
 - **Cues while paused:** a person's launch starts the music, from a bar line. An agent's launch, and any ramp, waits for Play. Stopping, giving back and moving the position happen at once.
 - **Launching a clip whose recordings are still loading** waits for them, and says so. In a row, only that track waits.
 
@@ -55,8 +57,16 @@ Each is a crate in `crates/`. A check fails if one uses something that isn't in 
 4. What's due lands one change at a time where it can. **What's left lands together, checked once at the end.** Two changes can each need the other gone first, and would otherwise wait for ever.
 5. If that still isn't valid, they need something that isn't due yet, so they wait for it. The list says for what. For example, adding B→A waits if removing A→B hasn't landed.
 6. A change that uses a new sample waits until it's loaded, and says so. This one can hold up a person too: there's nothing to hear yet.
+   - **Loaded late:** an agent's change then lands on the next line of the kind it asked for, never partway through a bar. `now` means once it's loaded, and a bar that has gone by becomes the next bar. A person's lands once it's loaded. Whoever asked is told the new moment.
+   - A person's change that needs an agent's, whose sample isn't loaded, waits too if nothing else makes room. The list names the sample.
+   - What else makes room is looked for among everything that's waiting, but only so many ways (100), as trying all of them could take for ever. In a rare tangle a person's change then waits for its sample, as the list says, although a few others could have let it land.
+
+**Undo can bring an agent's change forward too.** An agent's value for a knob is waiting, a person turns the same knob, and then undoes that. Undo gives back what the song had, which is the agent's value, so it's heard before its moment. Both are told, with the number of the agent's change.
 
 **Cancelling a waiting edit is undoing it,** recorded as done by whoever cancelled. It takes back that one edit, even if it's in a group, so nothing already heard changes. If a later waiting edit needs it, cancelling is refused, and says which. Cancelling a cue just removes it.
+
+- The edit and its undo both leave the queue, and neither ever lands. So the copy that's sounding is still the right one for later changes: remove a note, cancel that, and the note can be moved.
+- If the same thing was changed again in between, and that was undone, the two land together at the edit's own moment instead.
 
 **Launching a clip that a waiting change is still making** brings that whole change forward to the launch.
 
@@ -129,13 +139,14 @@ One numbered stream of edits, performing and landings, which the window, `look` 
   - **Seen coming: it arrives on its moment.** That's a point in a curve that holds, or a loop going round to another value. The slide is over by the start of the block the point falls in, up to 0.7 ms early. So a drum that starts right on that beat is whole, and one that starts as the level goes off is silent. If the point before is less than 5 ms away, it slides over what there is.
   - **Not seen coming: it begins when it comes.** That's a knob, an edit made now, a jump by hand, a cable that's shut, or a node that fails. If one comes during a slide, it goes on from where that has got to.
   - Switches, choices, `Count` and `Pitch` don't slide. They change on their exact sample.
+  - **A node can ask for a switch's fade as well:** a number from 0 to 1 that follows this same rule. That's how `mute` works, so a track un-muted on a beat has that beat's kick whole.
 - A switch changes at most once in a block. If it's asked to change twice, the second is what's heard.
 - A node that gives something that isn't a number, or is over 120 dB, or fails, is switched off, and sound passes round it, just as late as before. What it was giving fades out over 5 ms. `cue` turns it back on.
 - **Every sound cable that leaves a track for another can be shut and opened at once,** without a new plan, fading over 5 ms from when it's asked for. One that's shut before playing starts is silent from the first sample. That's how soloing works. The engine isn't told why.
 - It gives each track's peak and energy at its `out`, with the time in the sound they belong to, about 60 times a second. The window draws meters from them, and any can be dropped.
 - **At the end of the song** it plays on in silence until someone stops it, so launched clips and later edits carry on. An export ends with the last timeline clip, and what's still ringing.
 - A note that's sounding ends when an edit removes it, moves it, or shortens it to before now, with its box's ordinary release.
-- Notes end at the end of their clip or loop. Starting partway through a held note plays the rest of it. On stop or a jump, notes are let go and echoes ring out.
+- Notes end at the end of their clip or loop. Starting partway through a held note plays the rest of it. On stop or a jump, notes are let go and echoes ring out. Once stopped, the song stands still and the engine goes on running, so whatever still rings is heard.
 - **There's one offline render,** through the same code. It takes the song or a try, what plays, where to listen (many places in one pass), the sample rate, a run-in and what to do with the tail. It hands sound over in pieces, gives the notes each track played, reports progress and can be cancelled. Export, stems, `hear` and "turn into a sample" all use it.
 - A source that's switched off is silent. An effect that's switched off lets the sound through.
 - **Recordings are held in memory,** up to a quarter of the Mac's. One that won't fit is refused, and the message says how much is used. The processor only gets a warning: nothing is refused for it.
