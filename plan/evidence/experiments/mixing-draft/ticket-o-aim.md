@@ -1,6 +1,6 @@
 # Draft ticket O: `hear` finds the Push for a loudness
 
-Not an issue yet. It waits for `song.aim` to be settled (in a comment on #102). When it's an issue, the issue wins.
+**This is [#388](https://github.com/dawai-app/dawai/issues/388) now, and the issue wins.** This file is the first draft, and isn't kept up to date.
 
 Mixing lead: worked out by the mixing architect. The plan files win where this ticket differs. It's checked against main again just before a builder starts.
 
