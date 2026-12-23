@@ -1,6 +1,6 @@
 //! Plays a plan. It has never heard of songs, clips or agents.
 //!
-//! A [`Plan`] is plain data: nodes, the cables between them, what sets each setting, and a tempo map. [`Ready`] is that
+//! A [`Plan`] is plain data: nodes, the cables between them, what sets each setting, notes, and a tempo map. [`Ready`] is that
 //! plan made ready to play. Making it reserves everything, puts the nodes in order, works out how long each sound has
 //! to wait for the others, and refuses a mistake. A [`Player`] then plays it, and [`render`] does so without waiting
 //! for a sound device.
@@ -29,6 +29,7 @@
 //!     ).map_err(|e| e.to_string())?,
 //!     tracks: vec![Track {
 //!         nodes: vec![plan::Node { set: vec![("level", Set::Still(25.0))], ..plan::Node::new(hum, find("hum")?) }],
+//!         plays: vec![],
 //!     }],
 //!     cables: vec![],
 //!     heard: hum,
@@ -42,6 +43,7 @@
 
 mod gate;
 mod kept;
+mod loudness;
 mod order;
 mod out;
 mod place;
@@ -49,11 +51,14 @@ pub mod plan;
 mod player;
 mod ready;
 mod remote;
+mod score;
 mod settings;
+mod voices;
 
 pub use place::Start;
 pub use plan::{
-    Cable, CableId, Curve, Entry, EntryValue, Goes, NodeId, Plan, Point, Set, Then, Track,
+    Cable, CableId, Curve, Entry, EntryValue, Goes, Note, NoteId, NodeId, Pattern, Plan, Point, Set,
+    Then, Track,
 };
 pub use player::{Player, render};
 pub use ready::Ready;
