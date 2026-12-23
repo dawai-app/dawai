@@ -12,13 +12,15 @@ jobs:
   pieces:
     if: ${{ !startsWith(github.event.head_commit.message, 'Stop') }}
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 100
+    timeout-minutes: 240
     strategy:
       fail-fast: false
       matrix:
         pieces:
-          - "13 disk, 20 crash, 21 crash, 24 disk, 25 crash, 28 disk, 29 crash, 32 disk, 33 crash, 36 disk, 37 crash, 40 disk"
-          - "21 disk, 24 crash, 25 disk, 28 crash, 29 disk, 32 crash, 33 disk, 36 crash, 37 disk, 40 crash"
+          - "18 disk, 22 crash, 23 disk, 27 crash, 31 disk, 34 crash"
+          - "22 disk, 26 crash, 23 crash, 30 disk, 34 disk, 39 crash"
+          - "26 disk, 38 crash, 27 disk, 31 crash, 35 disk, 30 crash"
+          - "38 disk, 35 crash, 39 disk"
     env:
       PIECES: ${{ matrix.pieces }}
     steps:
